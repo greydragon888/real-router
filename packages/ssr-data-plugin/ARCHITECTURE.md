@@ -225,6 +225,7 @@ Data lives directly on the state object's context. No separate retrieval method 
 const router = cloneRouter(baseRouter, deps);
 router.usePlugin(ssrDataPluginFactory(loaders));
                                                     ← factory validates loaders (once)
+                                                    ← usePlugin throws before claiming anything if baseRouter carries the plugin too: a clone carries its base's plugins (REGISTERED)
                                                     ← usePlugin claims the four namespaces, registers the interceptor + leave listener
 
 const state = await router.start(url);

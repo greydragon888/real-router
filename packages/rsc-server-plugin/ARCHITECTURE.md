@@ -288,6 +288,7 @@ The `ReactNode` lives directly on the state object's context. No separate retrie
 const router = cloneRouter(baseRouter, deps);
 router.usePlugin(rscServerPluginFactory(loaders));
                                                     ← factory validates loaders (once)
+                                                    ← usePlugin throws before claiming anything if baseRouter carries the plugin too: a clone carries its base's plugins (REGISTERED)
                                                     ← usePlugin claims "rsc" + "ssrRscMode", registers the interceptor + leave listener
 
 const state = await router.start(url);

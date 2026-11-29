@@ -480,11 +480,13 @@ router.usePlugin(browserPluginFactory(opts))
   browserPlugin(router)  ← called by the core
         │
         └── createBrowserPlugin(router, api, options, browser, ...)   ← internal function
+              ├── REGISTERED.has(router)? → throws, nothing registered
               ├── Claims context namespace ("browser")
               ├── Creates updateState = createUpdateBrowserState() (per-instance buffer)
               ├── Registers start interceptor (closure-captured removeStartInterceptor)
               ├── api.extendRouter({buildUrl, matchUrl, replaceHistoryState})
               │     → closure-captured removeExtensions
+              ├── REGISTERED.add(router); teardown deletes it
               └── Returns Plugin { onStart, onStop, onTransitionSuccess, teardown }
 
 router.start()

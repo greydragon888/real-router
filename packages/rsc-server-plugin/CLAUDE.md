@@ -35,7 +35,7 @@ Re-exported from `@real-router/ssr-utils`, their home (`packages/ssr-utils/src/e
 ## How It Works
 
 1. `rscServerPluginFactory(loaders)` validates loaders at factory call time, returns `PluginFactory`
-2. On `router.usePlugin()`: claims the `"rsc"` and `"ssrRscMode"` namespaces via `api.claimContextNamespace()`, registers a `start` interceptor and subscribes the `subscribeLeave` revalidation listener
+2. On `router.usePlugin()`: throws before registering anything if the router already carries the plugin — a clone included, which re-runs the base's factories (`REGISTERED`); otherwise claims the `"rsc"` and `"ssrRscMode"` namespaces via `api.claimContextNamespace()`, registers a `start` interceptor and subscribes the `subscribeLeave` revalidation listener
 3. On `router.start(url)`: interceptor wraps `next(path)`, awaits the state, calls the matching loader, writes the resulting `ReactNode` to `state.context.rsc` via `claim.write()`
 4. The caller pipes `state.context.rsc` through their bundler's `renderToReadableStream` (e.g. `@vitejs/plugin-rsc/rsc`, `react-server-dom-webpack/server.edge`)
 

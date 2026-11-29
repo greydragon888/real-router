@@ -13,7 +13,7 @@
 ## How It Works
 
 1. `lifecyclePluginFactory()` returns a `PluginFactory` (no configuration)
-2. On `router.usePlugin()`: gets `PluginApi` via `getPluginApi(router)`
+2. On `router.usePlugin()`: throws before registering anything if the router already carries the plugin — a clone included, which re-runs the base's factories (`REGISTERED`); otherwise gets `PluginApi` via `getPluginApi(router)`
 3. On `onTransitionSuccess` — the commit, the only transition event the plugin listens to: the previous commit's signal aborts first. If the route name changed → the left route's `onEnter` signal aborts, then `onLeave` on the route being left, then `onEnter` on the target; otherwise `onStay`. Then `onNavigate` — hooks are orthogonal, each fires independently based on its own condition
 4. On `onStop` and `teardown`: every live signal aborts
 

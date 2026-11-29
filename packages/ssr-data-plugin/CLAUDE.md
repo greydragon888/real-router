@@ -49,7 +49,7 @@ Their home is `@real-router/ssr-utils` (`packages/ssr-utils/src/errors.ts`): thi
 ## How It Works
 
 1. `ssrDataPluginFactory(loaders)` validates loaders at factory call time, returns `PluginFactory`
-2. On `router.usePlugin()`: claims the `"data"`, `"ssrDataMode"`, `"ssrDataDeferred"` and `"ssrDataDeferredKeys"` namespaces via `api.claimContextNamespace()`, registers a `start` interceptor and subscribes the `subscribeLeave` revalidation listener
+2. On `router.usePlugin()`: throws before registering anything if the router already carries the plugin — a clone included, which re-runs the base's factories (`REGISTERED`); otherwise claims the `"data"`, `"ssrDataMode"`, `"ssrDataDeferred"` and `"ssrDataDeferredKeys"` namespaces via `api.claimContextNamespace()`, registers a `start` interceptor and subscribes the `subscribeLeave` revalidation listener
 3. On `router.start(url)`: interceptor wraps `next(path)`, awaits the state, calls matching loader, writes result to `state.context.data` via `claim.write()`
 4. Data is accessible via `state.context.data` after `await router.start(url)`
 

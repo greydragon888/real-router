@@ -15,7 +15,7 @@
 ## How It Works
 
 1. `searchSchemaPlugin(options)` returns a `PluginFactory`
-2. On `router.usePlugin()`: registers `forwardState` interceptor + (dev mode only) subscribes to `TREE_CHANGED` via `getRoutesApi(router).subscribeChanges()`
+2. On `router.usePlugin()`: throws before registering anything if the router already carries the plugin — a clone included, which re-runs the base's factories (`REGISTERED`); otherwise registers `forwardState` interceptor + (dev mode only) subscribes to `TREE_CHANGED` via `getRoutesApi(router).subscribeChanges()`
 3. `forwardState` interceptor: `next()` → schema validate → a rejected number or boolean is tried once more as its text, `String(value)`, and again for each one a staged schema names next → on the issues left: strip the rejected keys → restore their `defaultSearch` values → validate the repaired query once more
 4. `TREE_CHANGED` listener: re-validates `defaultSearch` on `add` / `replace` (whole added subtree) and `update` (when `defaultSearch` changed) — dev mode only. A tree-change subscription sees `update` and `replace`, which an `add` interceptor would not
 5. Both directions (URL→State and State→URL) go through `forwardState` — single validation point
