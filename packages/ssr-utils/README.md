@@ -39,7 +39,7 @@ await hydrateRouter(router, window.__SSR_STATE__);
 | `hydrateRouter(router, source, opts?)`              | Hydrate a fresh router from server-serialized state                |
 | `getHydrationState(router)`                         | The state an in-flight `hydrateRouter` call deposited, or `null`   |
 | `getStaticPaths(router, entries?)`                  | Enumerate leaf routes and build URLs for SSG pre-rendering         |
-| `createRequestScope(request, base, deps?)`          | Per-request SSR isolation via a cloned router                      |
+| `createRequestScope(request, base, deps?)`          | Per-request router clone, stopped when the request closes          |
 | `withTimeout(routeName, ms, loader, opts?)`         | Race a loader against a deadline; rejects with `LoaderTimeout`     |
 | `LoaderNotFound`, `LoaderRedirect`, `LoaderTimeout` | Loader errors a server handler maps to 404, 30x and 504            |
 
@@ -141,23 +141,57 @@ export async function render(url: string, req: IncomingMessage) {
   const scope = createRequestScope(req, baseRouter, { currentUser });
   try {
     scope.router.usePlugin(ssrDataPluginFactory(loaders));
-    return await renderShell(scope.router, url);
+    await scope.router.start(url);
+    return await renderShell(scope.router);
+  } catch (error) {
+    if (req.signal.aborted) return undefined; // closed: neither a page nor an error
+    throw error;
   } finally {
     await scope.dispose();
   }
 }
 
-// `await using` (Node 24+, Bun, Deno, modern browsers)
+// `await using` (Node 24+, Bun, Deno, modern browsers) in place of `finally`
 export async function render(url: string, req: IncomingMessage) {
   await using scope = createRequestScope(req, baseRouter, { currentUser });
-  return await renderShell(scope.router, url);
+  scope.router.usePlugin(ssrDataPluginFactory(loaders));
+  try {
+    await scope.router.start(url);
+    return await renderShell(scope.router);
+  } catch (error) {
+    if (req.signal.aborted) return undefined; // closed: neither a page nor an error
+    throw error;
+  }
 }
 ```
 
-Binds an `AbortSignal` to the request lifetime (Node `"close"` event / Web
-`request.signal`), injected into the clone's dependencies under
-`abortSignal` — loaders read `getDep("abortSignal")` for cooperative
-cancellation.
+`request` is anything whose `signal` is an `AbortSignal`: a Web `Request`, or a
+Node `IncomingMessage` through its `req.signal`. The clone gets that signal in
+its dependencies under `abortSignal` — loaders read `getDep("abortSignal")` for
+cooperative cancellation.
+
+A request is closed when its `signal` aborts, and only then. The scope then
+stops `scope.router`: the signals of a guard still running and of
+`lifecycle-plugin`'s hooks abort, and a `start()` still running rejects with
+`CANCELLED` — before the commit, and after it while a start interceptor such as
+an SSR loader still works. A `start()` of a request closed before it rejects the
+same way once its interceptor chain reaches the scope's own start interceptor:
+one added after the scope runs first, and if it settles before it calls
+`next()`, its outcome stands. The start interceptors of this repository's
+plugins call `next()` before they wait on anything. A React render started
+after the close throws on `useRoute`, since the stopped router has no active
+route. So the entry above asks `req.signal.aborted` in its `catch`, not the
+code of a rejection: a closed request whose `start()` or render rejects gets
+neither a page nor an error. If the request closes while the render runs and
+the render resolves, the entry returns that page to a client that is gone.
+
+⚠ A Node request's `req.signal` aborts only when the client goes away from
+Node 24.20.0 on the 24 line and 26.7.0 on the 26 line. On 24.16–24.19 and
+26.1–26.6 it also aborts once the request message completes normally, so there
+the scope stops `scope.router` at that moment, while the client may still wait
+for its response. On 26.0, before 24.16 and on Node 22 a request has no
+`signal`, and `createRequestScope(req)` throws a `TypeError`. On all of these
+versions, pass an object whose `signal` aborts only when the client goes away.
 
 ### Loader errors and `withTimeout(routeName, ms, loader, options?)`
 

@@ -178,7 +178,7 @@ export class Router<
    * suppressor moved to `NavigationNamespace`, which is where those promises are
    * created and therefore the only layer that knows which of them are already
    * pre-suppressed. Start keeps its own because it suppresses a promise the
-   * FACADE builds (`internalStart.catch(#unwindFailedStart)`), and because the
+   * FACADE builds (`internalStart.then(…, #unwindFailedStart)`), and because the
    * #931 category split survives — start failures log under "router.start" (a
    * start interceptor throwing a plain Error after next() committed, #763, or a
    * cryptic path TypeError — neither a suppressed RouterError). Both sides still
@@ -1120,7 +1120,8 @@ export class Router<
     // start, not silently no-op. `sendStop()` takes STARTING → IDLE (FSM table),
     // and `RouterLifecycleNamespace.start` re-checks `isIdle()` after the
     // interceptor chain and rejects with TRANSITION_CANCELLED — mirroring the
-    // guard-phase behavior (which already cancels from TRANSITION_STARTED).
+    // guard-phase behavior (which already cancels from TRANSITION_STARTED). A
+    // stop after the commit is caught at the chain's exit (#refuseStoppedStart).
     if (
       !this.#eventBus.isReady() &&
       !this.#eventBus.isTransitioning() &&
@@ -1620,8 +1621,8 @@ export class Router<
       const chainResult: unknown = this.#startChain(startPath);
 
       // A `start` interceptor that returns without calling next() yields a
-      // non-thenable (typically undefined); the `.catch` below would then throw
-      // a cryptic `TypeError: ...reading 'catch'` and leave the FSM stuck in
+      // non-thenable (typically undefined); the `.then` below would then throw
+      // a cryptic `TypeError: ...reading 'then'` and leave the FSM stuck in
       // STARTING. Reject with an actionable message so recovery unwinds via
       // #unwindFailedStart — the same deferred-crash class as the #939
       // start-path guard (#1411).
@@ -1637,9 +1638,35 @@ export class Router<
       internalStart = Promise.reject(syncError);
     }
 
-    return internalStart.catch((error: unknown) =>
-      this.#unwindFailedStart(error),
+    return internalStart.then(
+      (state) => {
+        this.#refuseStoppedStart();
+
+        return state;
+      },
+      (error: unknown) => this.#unwindFailedStart(error),
     );
+  }
+
+  /**
+   * `IDLE` at the exit of the `start` interceptor chain means `stop()` ran
+   * during this start, so the start rejects with `CANCELLED` whatever the chain
+   * settled with (#2976). The target of the chain asks the same question when
+   * `next()` reaches it, before the commit (#1185); asked at the exit, it also
+   * covers a stop after the commit and one under an interceptor that never
+   * calls `next()`.
+   *
+   * ⚠ `DISPOSED` is not `IDLE`: a `dispose()` during the start is not a stop,
+   * and the rest of the pipeline decides its outcome (#1186).
+   *
+   * ⚠ A `stop()` and a new `start()` before the first start's promise settles
+   * are unsupported, an interceptor of the first still running or not: the
+   * first one's exit reads the machine, which the second start has moved.
+   */
+  #refuseStoppedStart(): void {
+    if (this.#eventBus.isIdle()) {
+      throw freezeThrownError(new RouterError(errorCodes.TRANSITION_CANCELLED));
+    }
   }
 
   /**
@@ -1741,9 +1768,12 @@ export class Router<
 
   /**
    * Settles the FSM after a failed start pipeline, then re-throws so the
-   * rejection still surfaces to the caller. Three cases, by what the pipeline
+   * rejection still surfaces to the caller. Four cases, by what the pipeline
    * reached before throwing:
    *
+   * - **Stopped, IDLE**: `stop()` ran during this start, so the start rejects
+   *   with `CANCELLED` instead of the chain's error and nothing is left to
+   *   unwind — `#refuseStoppedStart`, asked before the branches below.
    * - **Pre-commit, READY** (`isReady()` and no committed state): an interceptor
    *   threw after `completeStart()` reached READY but before any state committed
    *   (e.g. an activation guard blocked the start navigation) — return READY →
@@ -1759,6 +1789,8 @@ export class Router<
    *   the error still surfaces via the re-throw.
    */
   #unwindFailedStart(error: unknown): never {
+    this.#refuseStoppedStart();
+
     if (this.#eventBus.isReady() && this.#state.get() === undefined) {
       this.#eventBus.sendStop();
     } else if (this.#eventBus.isStarting()) {

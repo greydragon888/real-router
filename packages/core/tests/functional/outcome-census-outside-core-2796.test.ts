@@ -1529,6 +1529,11 @@ const LEDGER: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   "packages/sources/src/stabilizeState.ts": {
     "readReloadFlag › read:transition": NO,
   },
+  "packages/ssr-utils/src/createRequestScope.ts": {
+    "createRequestScope › slot:disposed": NO,
+    "stopRouter › code:.code(ROUTER_DISPOSED)": NO,
+    "stopRouter › code:instanceof RouterError": NO,
+  },
   "packages/ssr-utils/src/hydrateRouter.ts": {
     "hydrateRouter › sign:start": NO,
   },

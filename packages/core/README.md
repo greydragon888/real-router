@@ -481,7 +481,7 @@ and no match, `start()` commits `UNKNOWN_ROUTE`.
 
 **`start()` rejection vs committed state.** `start()` commits INSIDE the
 interceptable chain, and SSR loader plugins run after `await next(path)` — i.e.
-after the commit emitted `TRANSITION_SUCCESS`. So the facade distinguishes two
+after the commit emitted `TRANSITION_SUCCESS`. So the facade distinguishes three
 shapes:
 
 - **Pre-commit failure** (route not found, a blocking activation guard, a sync
@@ -489,8 +489,16 @@ shapes:
   `getState()` is `undefined`, `isActive()` is `false`.
 - **Post-commit interceptor failure** (a loader throws after `next()`):
   subscribers already observed `TRANSITION_SUCCESS`, so core does **not** roll
-  back. The committed state stands and the loader error surfaces only via the
-  rejected `start()` promise — rolling back would retract an observed success.
+  back — rolling back would retract an observed success. Unless the router was
+  stopped meanwhile (below), the committed state stands and the loader error
+  surfaces only via the rejected `start()` promise.
+- **Stopped during the start** (`stop()` before the `start()` promise settles:
+  while a start interceptor waits — before `next()` or after the commit — from
+  a listener of the start's own commit, or right after a `start()` whose chain
+  committed synchronously): `start()` rejects with `CANCELLED`, whatever the
+  interceptor chain settled with, and the router's logger writes nothing for
+  it. A new `start()` in that window is unsupported. `dispose()` is not a stop:
+  after the commit, `start()` settles as the chain does.
 
 **`UNKNOWN_ROUTE` state shape**:
 `{ name: UNKNOWN_ROUTE, params: {}, search: {}, path: "/the/url", transition }` —

@@ -12,7 +12,7 @@ import type { Route } from "@real-router/core";
  * ⚑ **This package's contract, asserted in this package.** `createRequestScope`
  * calls `cloneRouter` and does nothing else to routes, so whatever a clone gets
  * wrong it gets wrong once per request. The rest of the suite covers the scope's
- * OWN concerns — deps, abort signal, close-listener lifetime, error paths — and
+ * OWN concerns — deps, abort signal, abort-listener lifetime, error paths — and
  * none of it asks what the cloned router answers.
  *
  * ⚠ **The fixture must carry a FORWARDING route or the tier is vacuous.** The

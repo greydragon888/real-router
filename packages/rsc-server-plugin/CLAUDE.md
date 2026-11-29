@@ -250,7 +250,7 @@ Idempotent — multiple `invalidate()` calls before the next navigation collapse
 
 If a loader throws, the error propagates through the `start()` promise. The caller's `try/catch` handles it — same as any async guard failure or `ssr-data-plugin` loader.
 
-The RSC loader runs **after** `await next(path)` committed the state and emitted `TRANSITION_SUCCESS`, so a rejection here does **not** roll the start back (#763): the committed state stands and `router.isActive()` stays `true` — only the `start()` promise rejects. On SSR the per-request router is discarded; on the client the router stays consistent with the observed success.
+The RSC loader runs **after** `await next(path)` committed the state and emitted `TRANSITION_SUCCESS`, so a rejection here does **not** roll the start back (#763): the committed state stands and `router.isActive()` stays `true` — only the `start()` promise rejects. If the router is stopped while the loader runs — `createRequestScope` stops it when the request closes — `start()` rejects with `CANCELLED` instead and the router is stopped (core README, "Stopped during the start"). On SSR the per-request router is discarded; on the client the router stays consistent with the observed success.
 
 ### Sync loader allowed
 
