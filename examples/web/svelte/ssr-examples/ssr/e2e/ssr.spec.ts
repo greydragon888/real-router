@@ -1109,9 +1109,10 @@ test.describe("SSR (Svelte)", () => {
     request,
   }) => {
     // /slow loader sleeps 5 s but registers an abort listener via
-    // getDep("abortSignal"). server/index.ts attaches the controller
-    // to req.on("close") — when the client gives up before the
-    // response, the loader cleans up its setTimeout and rejects.
+    // getDep("abortSignal") — the request's own `signal`, which
+    // createRequestScope hands to loaders. When the client gives up
+    // before the response, the loader cleans up its setTimeout and
+    // rejects.
     //
     // Test: cancel the request via AbortSignal.timeout(150ms).
     // The HTTP error surfaces as a Playwright error; the test checks

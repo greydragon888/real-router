@@ -69,21 +69,27 @@ async function startServer(): Promise<void> {
         } | null;
         req: import("node:http").IncomingMessage;
       },
-    ) => Promise<RenderResult>;
+    ) => Promise<RenderResult | undefined>;
   };
 
   app.get("/{*path}", async (request, response) => {
     const url = request.originalUrl;
     const currentUser = getCurrentUserFromCookies(request.headers.cookie);
 
-    // createRequestScope (inside renderPage) wires AbortController +
-    // req.on("close") + cloneRouter + dispose. Loaders can read
-    // getDep("abortSignal") to cancel pending I/O when the client
-    // disconnects mid-render — see /slow loader for the pattern.
+    // createRequestScope (inside renderPage) clones the base router with
+    // the request's `signal` as the `abortSignal` dependency and stops the
+    // clone when that signal aborts. Loaders can read getDep("abortSignal") to
+    // cancel pending I/O when the client disconnects mid-render — see /slow
+    // loader for the pattern.
     const result = await module_.renderPage(url, {
       currentUser,
       req: request,
     });
+
+    // A closed request: the client went away, and there is nothing to send.
+    if (result === undefined) {
+      return;
+    }
 
     if (result.redirect) {
       response.redirect(result.statusCode, result.redirect);

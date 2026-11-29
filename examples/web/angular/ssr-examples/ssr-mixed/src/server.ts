@@ -50,10 +50,10 @@ function escapeHtmlAttribute(value: string): string {
  */
 app.use((request, nodeResponse, next) => {
   const url = request.originalUrl;
-  // createRequestScope: AbortController + req.on("close") + cloneRouter +
-  // dispose, all in one. abortSignal is injected into deps so loaders can
-  // read getDep("abortSignal") for cooperative cancellation when the
-  // client disconnects mid-render.
+  // createRequestScope clones the base router with the request's `signal`
+  // as the `abortSignal` dependency — loaders read getDep("abortSignal") for
+  // cooperative cancellation — and stops the clone when that signal aborts,
+  // when the client goes away mid-render.
   const scope = createRequestScope(request, baseRouter);
 
   scope.router.usePlugin(ssrDataPluginFactory(loaders));
@@ -97,6 +97,13 @@ app.use((request, nodeResponse, next) => {
         .send(shell);
     })
     .catch((error: unknown) => {
+      // The client went away: a closed request gets neither a page nor an
+      // error. The sign is the request's aborted `signal`, not the code of
+      // what `start()` rejected with.
+      if (request.signal.aborted) {
+        return;
+      }
+
       next(error);
     })
     .finally(() => {
@@ -126,6 +133,11 @@ app.use((request, nodeResponse, next) => {
       });
     })
     .catch((error: unknown) => {
+      // A closed request logs no error: the client went away.
+      if (request.signal.aborted) {
+        return;
+      }
+
       next(error);
     });
 });

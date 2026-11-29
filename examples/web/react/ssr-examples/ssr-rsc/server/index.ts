@@ -34,21 +34,20 @@ async function startServer(): Promise<void> {
   };
 
   app.all(/.*/, async (request_, expressResponse, next) => {
-    // AbortController per request — fired on client disconnect.
-    // Propagated into the Web Request via expressToFetchRequest so
-    // the RSC handler (and any loader reading getDep("abortSignal"))
-    // can observe disconnects and stop work.
-    const abortController = new AbortController();
-
-    request_.on("close", () => {
-      if (!expressResponse.writableEnded) {
-        abortController.abort();
-      }
-    });
-
     try {
-      const request = expressToFetchRequest(request_, abortController.signal);
+      // The Node request's own `signal` aborts when the client goes away,
+      // and only then. The Web Request built from it hands it to the RSC
+      // handler, whose createRequestScope stops the request router on it.
+      const request = expressToFetchRequest(request_, request_.signal);
       const response = await rscModule.default.fetch(request);
+
+      // A closed request: the client went away, and there is nothing to send.
+      // Cancelling the body ends the HTML or Flight render that writes it.
+      if (request_.signal.aborted) {
+        await response.body?.cancel();
+
+        return;
+      }
 
       // Per-route Cache-Control on top of whatever the RSC handler
       // already set. Note: ETag is intentionally absent — both HTML
@@ -62,13 +61,10 @@ async function startServer(): Promise<void> {
         response.headers.set("Cache-Control", cacheControl);
       }
 
-      await streamResponseToExpress(response, expressResponse);
+      await streamResponseToExpress(response, expressResponse, request_.signal);
     } catch (error) {
-      // AbortError from a cancelled signal is expected on client
-      // disconnect — log+swallow rather than letting Express's
-      // default error handler emit "Cannot set headers after sent"
-      // noise.
-      if ((error as { name?: string } | null)?.name === "AbortError") {
+      // A closed request logs no error: the client went away.
+      if (request_.signal.aborted) {
         return;
       }
 

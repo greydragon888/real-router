@@ -48,7 +48,7 @@ src/
   server.ts              Express + AngularNodeAppEngine; maps CANNOT_ACTIVATE → 302,
                          LOADER_REDIRECT → 301/302, LOADER_NOT_FOUND → 404 text/plain,
                          LOADER_TIMEOUT → 504 text/plain; buffers Web Response via
-                         arrayBuffer() for sha256 ETag; per-request AbortController
+                         arrayBuffer() for sha256 ETag; the request's own signal
                          attached to req.abortSignal
   router/
     createBaseRouter.ts  createRouter(routes, options) — base for cloneRouter per request
@@ -76,7 +76,7 @@ Server (per request, via AngularNodeAppEngine):
         usePlugin(ssrDataPluginFactory(loaders))    # NO browser-plugin on server
         DestroyRef.onDestroy(router.dispose)        # cleanup after response
     → provideAppInitializer:
-        await router.start(request.url)             # loaders run, state.context.data populated
+        await router.start(pathname + search)       # of request.url; loaders run, state.context.data populated
         # TransferState bridge (#599):
         # transferState.set(ROUTER_STATE_KEY, serializeRouterState(state))
         # The serialized state ends up in <script id="ng-state"> in the response
@@ -205,7 +205,7 @@ The e2e suite verifies both strategies in one test (`serverRoutes status overrid
 - **Strategy A** ships a richer body (full SSR render through Angular) and integrates with build-time prerendering / CDN cache headers. Limited to status overrides knowable at routing time.
 - **Strategy B** carries any data-derived status, but the body in this example is `text/plain "Not Found"` for simplicity. Rendering a rich 404 from middleware would require a second `angularApp.handle()` pass against a `/__not-found` URL with `res.status(404)`.
 
-`withTimeout()` cancellation is cooperative (#598): the loader receives `{ signal }` that aborts *before* the race rejects with `LoaderTimeout`, so loader I/O honoring the signal (`fetch(url, { signal })`, DB drivers, etc.) actually cancels the underlying work. Loaders that don't propagate the signal still run to completion in the background. The `slow` loader composes the deadline with `options.upstreamSignal` (client disconnect from per-request DI) — composed signal aborts on whichever fires first.
+`withTimeout()` cancellation is cooperative (#598): the loader receives `{ signal }` that aborts *before* the race rejects with `LoaderTimeout`, so loader I/O honoring the signal (`fetch(url, { signal })`, DB drivers, etc.) actually cancels the underlying work. Loaders that don't propagate the signal still run to completion in the background. The `slow` loader composes the deadline with `options.upstreamSignal` from per-request DI, and the composed signal aborts on whichever fires first; on the server that upstream is `undefined` (#2973), so the deadline fires.
 
 ### Strategy C — render-time `<http-status-code [code]>` component (component-based status)
 
@@ -224,13 +224,13 @@ Closes a previous Angular known-limitation: `Real-Router`'s `allowNotFound: true
 
 ## Production HTTP semantics: ETag, Cache-Control, AbortController
 
-`server.ts` adds three production-grade pieces on top of the AngularNodeAppEngine pipeline:
+`server.ts` adds two production-grade pieces on top of the AngularNodeAppEngine pipeline, and attaches a third that does not reach the loaders yet:
 
 - **Strong `ETag`** — the Web Response from `angularApp.handle(req)` is buffered (`response.arrayBuffer()`), hashed (sha256 → 16 base64url chars), and the hash is set as the `ETag` header. Conditional GET (`If-None-Match`) returns `304 Not Modified` with an empty body. Distinct routes yield distinct ETags; identical routes with deterministic loaders yield the same ETag across requests.
 - **Per-route `Cache-Control`** — `src/router/cache-policies.ts` maps URL paths to directives: `/` → `public, max-age=300, s-maxage=3600, must-revalidate`, `/users` → `public, max-age=60, must-revalidate`, `/users/:id` → `public, max-age=120, must-revalidate`, `/dashboard` and `/admin` → `private, no-store`, `/legacy-user/:id` → 1-day cache for the redirect itself, `/slow`/`/boom` → `no-store`.
-- **`AbortController` per request** — the controller's signal is attached to the Express request object (`(req as { abortSignal? }).abortSignal = signal`) so the `provideRealRouterFactory({ deps })` factory in `app.config.ts` can forward it into Real-Router's per-request dep map. The `slow` loader pulls it via `getDep("abortSignal")` and forwards it as `withTimeout(..., { upstreamSignal })`; the composed signal aborts on either the 250 ms deadline or `req.on("close")`, and `fetch(..., { signal })` propagates the abort to the network layer (#598). Without this wiring a 5 s upstream `fetch` would hold the worker even after the client gives up. The e2e suite verifies the server releases the handler within 1 s and asserts via `/__bench/abort-count` that the upstream fetch is cancelled at the network layer.
+- **The request's `signal`** — `req.signal`, which aborts when the client goes away, is attached to the Express request object (`(req as { abortSignal? }).abortSignal = req.signal`) for the `provideRealRouterFactory({ deps })` factory in `app.config.ts`. That factory reads Angular's `REQUEST`, a fresh Web `Request` without custom properties, so on the server the `abortSignal` it forwards is `undefined`: the `slow` loader's `withTimeout(..., { upstreamSignal })` aborts on the 250 ms deadline alone, and the client going away does not reach it — #2973 tracks the gap. `fetch(..., { signal })` carries the deadline's abort to the network layer (#598), which the e2e suite asserts via `/__bench/abort-count`.
 
-These are demonstrated end-to-end by 4 dedicated tests in `e2e/ssr.spec.ts` (Cache-Control routing, 304 on identical content, distinct routes → distinct hashes, AbortController fast release).
+Three dedicated tests in `e2e/ssr.spec.ts` demonstrate the first two end-to-end (Cache-Control routing, 304 on identical content, distinct routes → distinct hashes); a fourth has a client leave `/slow` mid-render and checks the client's side alone.
 
 ## Why `provideRealRouterFactory` (not `provideRealRouter`)?
 

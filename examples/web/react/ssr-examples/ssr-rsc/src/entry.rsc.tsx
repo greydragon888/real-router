@@ -109,10 +109,12 @@ async function handler(request: Request): Promise<Response> {
       ? (url.searchParams.get("route") ?? "/")
       : url.pathname + url.search;
 
-  // Web Request shape — createRequestScope reads `request.signal` directly,
-  // no req.on("close") wiring needed. abortSignal is injected into deps
-  // for loaders that read getDep("abortSignal") (none today, but the
-  // pattern is consistent with the Node-runtime adapters). Explicit
+  // createRequestScope reads `request.signal` — the server builds this
+  // Request from the Node request's own `signal`, which aborts when the
+  // client goes away — and stops the request router when it aborts.
+  // abortSignal is injected into deps for loaders that read
+  // getDep("abortSignal") (none today, but the pattern is consistent with
+  // the Node-runtime adapters). Explicit
   // try/finally + await scope.dispose() is used (instead of `await using`)
   // so the example does not depend on how the deployment toolchain lowers
   // that syntax — see the `createRequestScope` JSDoc in
@@ -173,6 +175,15 @@ async function handler(request: Request): Promise<Response> {
     };
     const flightStream = renderRscToReadableStream(rscPayload, {
       temporaryReferences,
+      onError(error: unknown) {
+        // A client that disconnected cancels the stream, and React reports
+        // the abort once while tasks are pending — not an error of the render.
+        if (request.signal.aborted) {
+          return;
+        }
+
+        console.error(error);
+      },
     });
 
     if (url.pathname === "/__rsc" || request.method === "POST") {
@@ -189,8 +200,16 @@ async function handler(request: Request): Promise<Response> {
     return await ssr.renderHTML(flightStream, {
       ssrState: serializeRouterState(state, { excludeContext: ["rsc"] }),
       statusCode,
+      signal: request.signal,
     });
   } catch (error) {
+    // The client went away: a closed request gets neither a page nor an
+    // error. The sign is the request's aborted `signal`, not the code of
+    // what `start()` or the render rejected with.
+    if (request.signal.aborted) {
+      return new Response(null);
+    }
+
     const code = (error as { code?: string } | null)?.code;
 
     if (code === "LOADER_NOT_FOUND") {

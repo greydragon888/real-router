@@ -3,7 +3,7 @@ import { ssrDataPluginFactory } from "@real-router/ssr-data-plugin";
 import {
   createRequestScope,
   serializeRouterState,
-  type IncomingMessageLike,
+  type RequestLike,
 } from "@real-router/ssr-utils";
 import { render } from "svelte/server";
 
@@ -14,7 +14,7 @@ import { loaders } from "./router/loaders";
 const baseRouter = createAppRouter();
 
 export interface RenderContext {
-  req: IncomingMessageLike;
+  req: RequestLike;
 }
 
 export interface RenderResult {
@@ -39,7 +39,7 @@ function readErrorCode(error: unknown): string | undefined {
 export async function renderPage(
   url: string,
   context: RenderContext,
-): Promise<RenderResult> {
+): Promise<RenderResult | undefined> {
   // Explicit try/finally + await scope.dispose() (instead of `await using`)
   // so the example does not depend on how the deployment toolchain lowers
   // that syntax — see the `createRequestScope` JSDoc in
@@ -67,6 +67,13 @@ export async function renderPage(
       statusCode,
     };
   } catch (error) {
+    // The client went away: a closed request gets neither a page nor an
+    // error. The sign is the request's aborted `signal`, not the code of
+    // what `start()` or the render rejected with.
+    if (context.req.signal.aborted) {
+      return undefined;
+    }
+
     const code = readErrorCode(error);
 
     if (code === "LOADER_NOT_FOUND") {

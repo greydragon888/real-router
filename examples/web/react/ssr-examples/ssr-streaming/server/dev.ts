@@ -37,10 +37,16 @@ async function startDevServer(): Promise<void> {
         render: (
           url: string,
           ctx: { req: import("node:http").IncomingMessage },
-        ) => Promise<RenderResult>;
+        ) => Promise<RenderResult | undefined>;
       };
 
       const result = await module_.render(url, { req: request });
+
+      // A closed request: the client went away, and there is nothing to send.
+      if (result === undefined) {
+        return;
+      }
+
       const {
         ssrJson,
         statusCode,
@@ -120,6 +126,11 @@ async function startDevServer(): Promise<void> {
 
       await cleanup();
     } catch (error) {
+      // A closed request logs no error: the client went away.
+      if (request.signal.aborted) {
+        return;
+      }
+
       vite.ssrFixStacktrace(error as Error);
       console.error(error);
       next(error);

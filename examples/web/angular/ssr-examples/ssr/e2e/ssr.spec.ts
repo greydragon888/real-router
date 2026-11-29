@@ -942,19 +942,17 @@ test.describe("SSR (Angular)", () => {
     expect(homeEtag).not.toBe(usersEtag);
   });
 
-  test("AbortController: client disconnect mid-render fires the slow loader's abort listener", async ({
+  test("client disconnect mid-render: the client's request on /slow ends within a second", async ({
     request,
   }) => {
-    // /slow loader sleeps 5 s but registers an abort listener via
-    // getDep("abortSignal"). server.ts attaches the controller to
-    // req.on("close") — when the client gives up before the response,
-    // the loader cleans up its setTimeout and rejects.
+    // /slow loader fetches a 5 s upstream under withTimeout's 250 ms
+    // deadline. The request's own `signal` does not reach the loader — the
+    // deps factory reads Angular's `REQUEST`, which carries no custom
+    // property (#2973) — so the deadline, not the disconnect, ends the fetch.
     //
-    // Test: cancel the request via Playwright's `timeout` option.
-    // The HTTP error surfaces as a Playwright error; the test checks
-    // that the request did NOT take 5+ seconds (proving the server
-    // released its handler quickly). Also verifies the existing
-    // /slow → 504 path still works for full requests via withTimeout.
+    // Test: cancel the request via Playwright's `timeout` option. The HTTP
+    // error surfaces as a Playwright error, and the client's request ends
+    // within a second. The next test holds the /slow → 504 path.
     const startedAt = Date.now();
     let aborted = false;
 
@@ -967,8 +965,7 @@ test.describe("SSR (Angular)", () => {
     const elapsed = Date.now() - startedAt;
 
     expect(aborted).toBe(true);
-    // Client gave up at ~150 ms, server should release its handler
-    // within a few hundred ms — well under the 5 s loader delay.
+    // The client gives up at ~150 ms, well under the 5 s upstream.
     expect(elapsed).toBeLessThan(1000);
   });
 

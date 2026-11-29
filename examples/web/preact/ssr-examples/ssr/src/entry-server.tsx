@@ -7,7 +7,7 @@ import { ssrDataPluginFactory } from "@real-router/ssr-data-plugin";
 import {
   createRequestScope,
   serializeRouterState,
-  type IncomingMessageLike,
+  type RequestLike,
 } from "@real-router/ssr-utils";
 import { renderToStringAsync } from "preact-render-to-string";
 
@@ -26,10 +26,10 @@ export interface CurrentUser {
 
 interface RenderContext {
   currentUser: CurrentUser | null;
-  /** Per-request handle. `createRequestScope` wires `AbortSignal` to its
-   * `"close"` event so loaders can `getDep("abortSignal")` and cancel
-   * pending work as soon as the client disconnects. */
-  req: IncomingMessageLike;
+  /** The request: `createRequestScope` passes its `signal` to loaders as
+   * the `abortSignal` dependency and stops the request router when it
+   * aborts — when the client goes away. */
+  req: RequestLike;
 }
 
 export interface RenderResult {
@@ -91,12 +91,12 @@ function renderErrorPage(message: string): string {
 export async function render(
   url: string,
   context: RenderContext,
-): Promise<RenderResult> {
-  // createRequestScope: AbortController + req.on("close") + cloneRouter +
-  // dispose, all in one. abortSignal is injected into deps so loaders can
-  // read getDep("abortSignal"). Explicit try/finally + await scope.dispose()
-  // is used (instead of `await using`) so the example does not depend on how
-  // the deployment toolchain lowers that syntax — see the `createRequestScope`
+): Promise<RenderResult | undefined> {
+  // createRequestScope: cloneRouter with the request's `signal` as the
+  // `abortSignal` dependency, a stop of the clone when that signal aborts, and
+  // dispose — all in one. Explicit try/finally + await scope.dispose() is used
+  // (instead of `await using`) so the example does not depend on how the
+  // deployment toolchain lowers that syntax — see the `createRequestScope`
   // JSDoc in @real-router/ssr-utils.
   const scope = createRequestScope(context.req, baseRouter, {
     currentUser: context.currentUser,
@@ -149,6 +149,13 @@ export async function render(
       head: renderHeadFor(meta),
     };
   } catch (error) {
+    // The client went away: a closed request gets neither a page nor an
+    // error. The sign is the request's aborted `signal`, not the code of
+    // what `start()` or the render rejected with.
+    if (context.req.signal.aborted) {
+      return undefined;
+    }
+
     const code = readErrorCode(error);
 
     if (code === "CANNOT_ACTIVATE") {

@@ -20,11 +20,13 @@ type AppPayload = RscPayload<unknown, ReactFormState>;
 interface RenderHTMLOptions {
   ssrState: string;
   statusCode: number;
+  /** The request's `signal`: once it aborts, `onError` prints nothing. */
+  signal: AbortSignal;
 }
 
 export async function renderHTML(
   rscStream: ReadableStream<Uint8Array>,
-  { ssrState, statusCode }: RenderHTMLOptions,
+  { ssrState, statusCode, signal }: RenderHTMLOptions,
 ): Promise<Response> {
   const [flightForSsr, flightForBrowser] = rscStream.tee();
   const payload = createFromReadableStream<AppPayload>(flightForSsr);
@@ -38,6 +40,15 @@ export async function renderHTML(
     {
       bootstrapScriptContent: `window.__SSR_STATE__=${ssrState};`,
       bootstrapModules: [getClientEntryUrl()],
+      onError(error: unknown) {
+        // A client that disconnected cancels the stream, and React reports
+        // the abort once per pending boundary — not an error of the render.
+        if (signal.aborted) {
+          return;
+        }
+
+        console.error(error);
+      },
     },
   );
 

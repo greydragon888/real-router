@@ -44,10 +44,15 @@ async function startServer(): Promise<void> {
         render: (
           url: string,
           ctx: { req: import("node:http").IncomingMessage },
-        ) => Promise<RenderResult>;
+        ) => Promise<RenderResult | undefined>;
       };
 
       const result = await module_.render(url, { req: request });
+
+      // A closed request: the client went away, and there is nothing to send.
+      if (result === undefined) {
+        return;
+      }
 
       try {
         if (result.rawBody !== undefined) {
@@ -103,6 +108,11 @@ async function startServer(): Promise<void> {
         await result.cleanup();
       }
     } catch (error) {
+      // A closed request logs no error: the client went away.
+      if (request.signal.aborted) {
+        return;
+      }
+
       vite.ssrFixStacktrace(error as Error);
       console.error(error);
       response.status(500).send((error as Error).message);

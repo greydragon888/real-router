@@ -82,21 +82,12 @@ function computeStrongEtag(body: Uint8Array): string {
 }
 
 app.use((request, nodeResponse, next) => {
-  // AbortController per request — server fires .abort() if the client
-  // disconnects mid-render (browser tab closed, fetch cancelled,
-  // network drop). The signal is attached to the Express request so
-  // app.config.ts's deps factory can read it and forward into the
-  // Real-Router per-request dep map. Loaders then `getDep("abortSignal")`
-  // — see /slow loader for the demonstrated pattern.
-  const abortController = new AbortController();
-
-  (request as { abortSignal?: AbortSignal }).abortSignal =
-    abortController.signal;
-  request.on("close", () => {
-    if (!nodeResponse.writableEnded) {
-      abortController.abort();
-    }
-  });
+  // The request's own `signal` aborts when the client goes away mid-render
+  // (browser tab closed, fetch cancelled, network drop), and only then. It is
+  // attached to the Express request for app.config.ts's deps factory, but
+  // that factory reads Angular's `REQUEST`, a fresh Web `Request` without
+  // custom properties, so the router gets no request signal yet (#2973).
+  (request as { abortSignal?: AbortSignal }).abortSignal = request.signal;
 
   // Per-request HTTP status sink. `<http-status-code [code]="N"/>` writes
   // through `HTTP_STATUS_SINK` (provided per-request in `app.config.ts` via
@@ -166,9 +157,9 @@ app.use((request, nodeResponse, next) => {
       nodeResponse.end(buffer);
     })
     .catch((error: unknown) => {
-      // The client disconnected: `handle()` rejects with an AbortError, and
-      // there is no one left to answer — not an error to hand to Express.
-      if (abortController.signal.aborted) {
+      // A closed request logs no error: the client went away, and there is
+      // no one left to answer.
+      if (request.signal.aborted) {
         return;
       }
 

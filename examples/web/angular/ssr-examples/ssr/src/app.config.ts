@@ -120,12 +120,11 @@ export const appConfig: ApplicationConfig = {
               browserPluginFactory(),
               ssrDataPluginFactory(withLoaderCounter(loaders)),
             ],
-      // server.ts attaches an AbortSignal to the Express request via
-      // (req as { abortSignal? }).abortSignal = controller.signal so
-      // the deps factory can forward it into Real-Router's per-request
-      // dep map. Loaders pull it via getDep("abortSignal") to cancel
-      // pending I/O when the client disconnects mid-render — see
-      // /slow loader for the demonstrated pattern.
+      // server.ts attaches the request's own `signal` to the Express request
+      // as `abortSignal`, but `request` here is Angular's `REQUEST`, the
+      // fresh Web `Request` without custom properties (see REQUEST_CONTEXT
+      // above). So `abortSignal` is `undefined` on the server, and the `slow`
+      // loader's `upstreamSignal` with it — #2973 tracks the gap.
       deps: (request) => ({
         currentUser: getCurrentUserFromRequest(request),
         abortSignal: (request as { abortSignal?: AbortSignal } | undefined)

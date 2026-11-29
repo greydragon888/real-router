@@ -26,11 +26,10 @@ export function expressToFetchRequest(
   const init: RequestInit & { duplex?: "half" } = {
     method: request.method,
     headers: toFetchHeaders(request.headers),
-    // Wire the per-request AbortSignal into the Web Request so the
-    // RSC handler (and any loaders that read it via getDep) can
-    // observe disconnects. Without this, mid-stream cancellation
-    // on `req.on("close")` is invisible to the handler — the
-    // server keeps doing work for a response no one will read.
+    // Wire the request's AbortSignal into the Web Request so the RSC
+    // handler (and any loaders that read it via getDep) see the client
+    // go away. Without it the server keeps doing work for a response
+    // no one will read.
     signal,
   };
 
@@ -45,6 +44,7 @@ export function expressToFetchRequest(
 export async function streamResponseToExpress(
   response: Response,
   expressResponse: express.Response,
+  signal: AbortSignal,
 ): Promise<void> {
   expressResponse.status(response.status);
   response.headers.forEach((value, key) =>
@@ -58,6 +58,12 @@ export async function streamResponseToExpress(
   }
 
   for await (const chunk of response.body) {
+    // The client went away: leaving the loop cancels the body, and with it
+    // the render that writes it.
+    if (signal.aborted) {
+      return;
+    }
+
     expressResponse.write(Buffer.from(chunk));
   }
 

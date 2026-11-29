@@ -473,9 +473,9 @@ test.describe("Streaming SSR Example (Vue)", () => {
     request,
   }) => {
     // /products/1 streams over ~1200 ms (RelatedItems is the slowest
-    // <Suspense> child at 1200 ms server delay). server/index.ts
-    // wires `req.on("close")` → `abortController.abort()` and the
-    // stream-pump loop checks `signal.aborted` between `reader.read()`
+    // <Suspense> child at 1200 ms server delay). The request's own
+    // `signal` aborts when the client goes away, and the stream-pump
+    // loop checks `signal.aborted` between `reader.read()`
     // calls; on abort, `reader.cancel()` releases stream resources
     // and `cleanup()` calls `router.dispose()`.
     //

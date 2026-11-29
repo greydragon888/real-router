@@ -12,12 +12,15 @@ interface RenderModule {
   render: (
     url: string,
     ctx: { req: import("node:http").IncomingMessage },
-  ) => Promise<{
-    html: string;
-    hydrationScript: string;
-    serializedData: string;
-    statusCode: number;
-  }>;
+  ) => Promise<
+    | {
+        html: string;
+        hydrationScript: string;
+        serializedData: string;
+        statusCode: number;
+      }
+    | undefined
+  >;
 }
 
 async function startServer(): Promise<void> {
@@ -46,6 +49,11 @@ async function startServer(): Promise<void> {
       )) as RenderModule;
 
       const result = await module_.render(url, { req: request });
+
+      // A closed request: the client went away, and there is nothing to send.
+      if (result === undefined) {
+        return;
+      }
 
       const page = template
         .replace("<!--ssr-hydration-script-->", () => result.hydrationScript)

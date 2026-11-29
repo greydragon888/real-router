@@ -62,15 +62,18 @@ async function startServer(): Promise<void> {
             } | null;
             req: import("node:http").IncomingMessage;
           },
-        ) => Promise<{
-          html: string;
-          serializedData: string;
-          statusCode: number;
-          redirect: string | null;
-          head: string;
-          rawBody?: string;
-          contentType?: string;
-        }>;
+        ) => Promise<
+          | {
+              html: string;
+              serializedData: string;
+              statusCode: number;
+              redirect: string | null;
+              head: string;
+              rawBody?: string;
+              contentType?: string;
+            }
+          | undefined
+        >;
       };
 
       const currentUser = getCurrentUserFromCookies(request.headers.cookie);
@@ -79,6 +82,11 @@ async function startServer(): Promise<void> {
         currentUser,
         req: request,
       });
+
+      // A closed request: the client went away, and there is nothing to send.
+      if (result === undefined) {
+        return;
+      }
 
       if (result.redirect) {
         response.redirect(result.statusCode, result.redirect);

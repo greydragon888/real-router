@@ -27,7 +27,7 @@ async function startServer(): Promise<void> {
     render: (
       url: string,
       ctx: { req: import("node:http").IncomingMessage },
-    ) => Promise<RenderResult>;
+    ) => Promise<RenderResult | undefined>;
   };
 
   // HEAD requests must NOT trigger the streaming pipeline. CDN probes,
@@ -46,6 +46,11 @@ async function startServer(): Promise<void> {
 
     try {
       const result = await module_.render(url, { req: request });
+
+      // A closed request: the client went away, and there is nothing to send.
+      if (result === undefined) {
+        return;
+      }
 
       // Typed loader-error short-circuit (e.g. LoaderNotFound for an
       // unknown product id). Skip the streaming pipeline entirely and
@@ -104,6 +109,11 @@ async function startServer(): Promise<void> {
       response.end();
       await cleanup();
     } catch (error) {
+      // A closed request logs no error: the client went away.
+      if (request.signal.aborted) {
+        return;
+      }
+
       console.error(error);
       next(error);
     }

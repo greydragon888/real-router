@@ -82,11 +82,12 @@ export const loaders: DataLoaderFactoryMap = {
     },
 
   // The `slow` loader makes a real HTTP fetch to /__bench/slow-fetch on
-  // the preview server (port 4173), which is instrumented to count
+  // the preview server (port 4211), which is instrumented to count
   // client-side aborts (server.ts). The composed AbortSignal from
-  // withTimeout (#598) fires on the 250 ms deadline OR on client
-  // disconnect (upstreamSignal from per-request deps), and
-  // `fetch(..., { signal })` propagates the abort to the network layer
+  // withTimeout (#598) fires on the 250 ms deadline; `upstreamSignal` from
+  // the per-request deps is `undefined` on the server, because Angular's
+  // `REQUEST` carries no custom property (#2973). `fetch(..., { signal })`
+  // propagates the abort to the network layer
   // — the e2e test asserts that the bench counter ticks up when the
   // deadline elapses, proving fetch is actually cancelled.
   slow: (_router, getDep) => () => {

@@ -11,7 +11,7 @@ Server-side rendering with Real-Router, Preact 10, Express, and Vite.
 - **Auth-gated routes** — dashboard / admin pages protected by `canActivate` guard with server-side dependency injection (cookie → `currentUser`)
 - **Typed loader errors** — `LoaderNotFound` / `LoaderRedirect` / `LoaderTimeout` from `@real-router/ssr-data-plugin/errors` map to 404 / 30x / 504 HTTP responses
 - **Per-route meta** — title + description + canonical (absolute URL) + OpenGraph block spliced into HTML head
-- **Production HTTP semantics** — strong ETag (sha256 of body), per-route Cache-Control, AbortController on request close (cancels slow loaders)
+- **Production HTTP semantics** — strong ETag (sha256 of body), per-route Cache-Control, the request's `signal` (aborts when the client goes away, cancels slow loaders)
 - **`useId()` for SSR-stable form IDs** — supported in `preact-render-to-string@6.6.5+` (Dec 2025), same hook name as React 18+; deterministic per-instance, no hydration mismatch
 - **Client-side navigation** — after hydration, `@real-router/browser-plugin` handles SPA navigation; `ssr-data-plugin` is registered on the client too, so hydration reuses the server-resolved `state.context.data` instead of calling the loader again; a client navigation re-runs loaders only after `invalidate(router, "data")` marks the data stale
 - **SSR boundaries demo** — `<ClientOnly>` + `<ServerOnly>` from `@real-router/preact/ssr` on the Home page (#604). `e2e/ssr-boundaries.spec.ts` verifies server HTML emits the SSR-side branch with JS disabled and the post-hydration DOM swaps both branches without `console.error` hydration mismatch warnings.
@@ -115,7 +115,7 @@ Replaces the prior `state.name === UNKNOWN_ROUTE ? 404 : 200` server-side check 
 
 - **Strong `ETag`** — sha256 of the final HTML bytes, truncated to 16 base64url chars. Conditional GET (`If-None-Match`) returns `304 Not Modified` with empty body.
 - **Per-route `Cache-Control`** — `src/router/cache-policies.ts` maps URL paths to directives. Auth-private paths get `private, no-store`; public paths get long max-age + s-maxage.
-- **`AbortController` per request** — `req.on("close")` aborts the controller; the `slow` loader pulls the signal via `getDep("abortSignal")` and forwards it as `withTimeout(..., { upstreamSignal })`; the composed signal aborts on either the 250 ms deadline or client disconnect, and `fetch(..., { signal })` propagates the abort to the network layer (#598). Without this wiring a 5 s upstream `fetch` would hold the worker even after the client gives up.
+- **The request's `signal`** — `createRequestScope` passes `req.signal`, which aborts when the client goes away, to loaders as `abortSignal` and stops the request router when it aborts; the `slow` loader pulls the signal via `getDep("abortSignal")` and forwards it as `withTimeout(..., { upstreamSignal })`; the composed signal aborts on either the 250 ms deadline or client disconnect, and `fetch(..., { signal })` propagates the abort to the network layer (#598). Without this wiring a 5 s upstream `fetch` would hold the worker even after the client gives up.
 
 ## Running
 

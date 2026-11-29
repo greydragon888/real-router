@@ -6,7 +6,7 @@ import {
 import {
   createRequestScope,
   serializeRouterState,
-  type IncomingMessageLike,
+  type RequestLike,
 } from "@real-router/ssr-utils";
 import { render } from "svelte/server";
 
@@ -17,7 +17,7 @@ import { loaders } from "./router/loaders";
 const baseRouter = createAppRouter();
 
 export interface RenderContext {
-  req: IncomingMessageLike;
+  req: RequestLike;
 }
 
 export interface RenderResult {
@@ -37,7 +37,7 @@ function wrapInScript(json: string): string {
 export async function renderApp(
   url: string,
   context: RenderContext,
-): Promise<RenderResult> {
+): Promise<RenderResult | undefined> {
   const scope = createRequestScope(context.req, baseRouter);
 
   scope.router.usePlugin(ssrDataPluginFactory(loaders));
@@ -73,6 +73,15 @@ export async function renderApp(
       serializedData: wrapInScript(serializeRouterState(state)),
       statusCode: 200,
     };
+  } catch (error) {
+    // The client went away: a closed request gets neither a page nor an
+    // error. The sign is the request's aborted `signal`, not the code of
+    // what `start()` or the render rejected with.
+    if (context.req.signal.aborted) {
+      return undefined;
+    }
+
+    throw error;
   } finally {
     await scope.dispose();
   }

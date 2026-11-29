@@ -170,12 +170,12 @@ The RSC database (`src/database.ts`) fabricates fake users on-demand for unknown
 
 Verified by Scenarios 16a (HTML 404) and 16b (Flight 404).
 
-## Production HTTP semantics: Cache-Control + AbortController (no ETag)
+## Production HTTP semantics: Cache-Control + request signal (no ETag)
 
 Both endpoints (`GET /:path` and `GET /__rsc?route=...`) get production-grade pieces tailored to the dual-shape architecture:
 
 - **Per-route `Cache-Control`** — `src/router/cache-policies.ts` holds a path→header lookup; the path-extraction helper that decides whether to use `request.url` (HTML endpoint) or `?route=` query (Flight endpoint) lives in `server/index.ts:effectivePathForCache` (and its dev mirror in `server/dev.ts`). Directives: `/` → `public, max-age=300, s-maxage=3600`; `/users` → `public, max-age=60`; `/users/:id` → `public, max-age=120`; `/boom` → `no-store`. **Note:** unlike sibling `ssr/` and `ssr-streaming/` examples, this example does NOT add `must-revalidate` — Flight bodies are streamed and the freshness check is delegated entirely to the CDN edge layer (which applies its own ETag/revalidation strategy on top of the chunked origin response).
-- **`AbortController` per request** — `server/index.ts` creates a per-request controller, fires `.abort()` on `req.on("close")`, and threads the signal through `expressToFetchRequest(req, signal)` into the Web `Request`. The RSC handler observes disconnects via `request.signal`. (Note: unlike the runtime `ssr/` example, this RSC example does NOT inject `abortSignal` into the loader DI map — `cloneRouter(baseRouter, { db: database })` carries only the database. Loaders that need to bail out on disconnect would extend the deps map.)
+- **The request's `signal`** — `server/index.ts` (and `server/dev.ts`) build the Web `Request` with `expressToFetchRequest(req, req.signal)`, so the RSC handler gets the Node request's own `signal`, which aborts when the client goes away. `createRequestScope` in `entry.rsc.tsx` injects it into the loader DI map as `abortSignal` and stops the request router when it aborts; for a closed request the handler and the server send neither a page nor an error. No loader of this example reads `abortSignal` today.
 - **No ETag (intentional)** — both HTML and Flight responses are streamed; buffering for hashing would defeat streaming. Production setups rely on CDN-level caching with the CDN's own buffered ETag layer applied at the edge. Verified by Scenario 18.
 
 3 dedicated tests in `e2e/ssr-rsc.spec.ts`:

@@ -136,7 +136,7 @@ pnpm test:e2e     # Playwright — 18 acceptance scenarios
 **Production HTTP semantics (12-14)**
 12. Per-route `Cache-Control` from `cache-policies.ts`
 13. **No `ETag`** (intentional) — streamed responses can't be hashed without buffering, which would defeat streaming.
-14. `AbortController` per request fires on `req.on("close")` — stream pump exits, reader disposed, no router leak
+14. The request's `signal` aborts when the client goes away — stream pump exits, reader disposed, no router leak
 
 **createPortal (15-16)** — see "createPortal modal" section below
 **Selective hydration wire signature (17-18)** — see "Selective hydration" section below
@@ -184,7 +184,7 @@ Streaming pipelines have a different production-grade footprint than classical S
 
 - **Per-route `Cache-Control`** — `src/router/cache-policies.ts` maps URL paths to directives: `/` → `public, max-age=300, s-maxage=3600, must-revalidate`; `/products` → `public, max-age=60`; `/products/:id` → `public, max-age=120`. Headers are set BEFORE the stream starts (Express `res.setHeader` before the first `res.write`).
 - **No `ETag`** (intentional) — buffering the streamed HTML to hash it would defeat streaming (TTFB jumps to "after the slowest deferred section resolves"). Production CDNs add their own buffered ETag layer at the edge while still benefiting from the origin's chunked transfer.
-- **`AbortController` per request** — `req.on("close")` aborts the controller; the stream-pump loop exits within ~800 ms even if the client gives up mid-flight, the reader is disposed, and `cleanup()` runs in `finally` so the per-request router is never held past the connection. Without this wiring, a client who closed the tab during the 1.2 s related-items delay would still hold the worker until the loader settled.
+- **The request's `signal`** — it aborts when the client goes away; the stream-pump loop exits within ~800 ms even if the client gives up mid-flight, the reader is disposed, and `cleanup()` runs in `finally` so the per-request router is never held past the connection. Without this wiring, a client who closed the tab during the 1.2 s related-items delay would still hold the worker until the loader settled.
 
 Verified by Scenarios 12, 13, 14 (Cache-Control values, no ETag header, AbortController fast-release).
 

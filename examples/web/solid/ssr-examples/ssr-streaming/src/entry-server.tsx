@@ -4,7 +4,7 @@ import { ssrDataPluginFactory } from "@real-router/ssr-data-plugin";
 import {
   createRequestScope,
   serializeRouterState,
-  type IncomingMessageLike,
+  type RequestLike,
 } from "@real-router/ssr-utils";
 import { generateHydrationScript, renderToStream } from "solid-js/web";
 
@@ -15,7 +15,7 @@ import { loaders } from "./router/loaders";
 const baseRouter = createAppRouter();
 
 export interface RenderContext {
-  req: IncomingMessageLike;
+  req: RequestLike;
 }
 
 export interface RenderResult {
@@ -23,8 +23,8 @@ export interface RenderResult {
   ssrJson: string;
   hydrationScript: string;
   statusCode: number;
-  /** AbortSignal tied to request close — pump loop breaks early on
-   * client disconnect without buffering the rest of the stream. */
+  /** The request's `signal` — the pump loop breaks early when the client
+   * goes away, without buffering the rest of the stream. */
   signal: AbortSignal;
   cleanup: () => Promise<void>;
   /** Pre-rendered body that bypasses the streaming pipeline — used for
@@ -54,11 +54,12 @@ function emptyStream(): ReadableStream<Uint8Array> {
 export async function render(
   url: string,
   context: RenderContext,
-): Promise<RenderResult> {
-  // createRequestScope: AbortController + req.on("close") + cloneRouter +
-  // dispose, all in one. Cannot use `await using` here — the cloned
-  // router must outlive this function for the streaming pipeline; instead
-  // we hand `cleanup` (alias of scope.dispose) back to the server.
+): Promise<RenderResult | undefined> {
+  // createRequestScope: cloneRouter with the request's `signal` as the
+  // `abortSignal` dependency, a stop of the clone when that signal aborts, and
+  // dispose — all in one. Cannot use `await using` here — the cloned router
+  // must outlive this function for the streaming pipeline; instead we hand
+  // `cleanup` (alias of scope.dispose) back to the server.
   const scope = createRequestScope(context.req, baseRouter);
 
   scope.router.usePlugin(ssrDataPluginFactory(loaders));
@@ -68,6 +69,15 @@ export async function render(
   try {
     state = await scope.router.start(url);
   } catch (error) {
+    // The client went away: a closed request gets neither a page nor an
+    // error. The sign is the request's aborted `signal`, not the code of
+    // what `start()` rejected with.
+    if (context.req.signal.aborted) {
+      await scope.dispose();
+
+      return undefined;
+    }
+
     const code = readErrorCode(error);
 
     if (code === "LOADER_NOT_FOUND") {

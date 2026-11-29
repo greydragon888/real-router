@@ -8,7 +8,7 @@ import {
 import {
   createRequestScope,
   serializeRouterState,
-  type IncomingMessageLike,
+  type RequestLike,
 } from "@real-router/ssr-utils";
 import { renderToReadableStream } from "preact-render-to-string/stream";
 
@@ -19,7 +19,7 @@ import { loaders } from "./router/loaders";
 const baseRouter = createAppRouter();
 
 export interface RenderContext {
-  req: IncomingMessageLike;
+  req: RequestLike;
 }
 
 export interface RenderResult {
@@ -47,7 +47,7 @@ function readErrorCode(error: unknown): string | undefined {
 export async function render(
   url: string,
   context: RenderContext,
-): Promise<RenderResult> {
+): Promise<RenderResult | undefined> {
   const scope = createRequestScope(context.req, baseRouter);
 
   scope.router.usePlugin(ssrDataPluginFactory(loaders));
@@ -57,6 +57,15 @@ export async function render(
   try {
     state = await scope.router.start(url);
   } catch (error) {
+    // The client went away: a closed request gets neither a page nor an
+    // error. The sign is the request's aborted `signal`, not the code of
+    // what `start()` rejected with.
+    if (context.req.signal.aborted) {
+      await scope.dispose();
+
+      return undefined;
+    }
+
     const code = readErrorCode(error);
 
     if (code === "LOADER_NOT_FOUND") {

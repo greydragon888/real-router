@@ -9,11 +9,17 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(__dirname, "..");
 
 interface RenderModule {
-  render: (url: string) => Promise<{
-    html: string;
-    serializedData: string;
-    statusCode: number;
-  }>;
+  render: (
+    url: string,
+    ctx: { req: import("node:http").IncomingMessage },
+  ) => Promise<
+    | {
+        html: string;
+        serializedData: string;
+        statusCode: number;
+      }
+    | undefined
+  >;
 }
 
 async function startServer(): Promise<void> {
@@ -41,7 +47,12 @@ async function startServer(): Promise<void> {
         "/src/entry-server.tsx",
       )) as RenderModule;
 
-      const result = await module_.render(url);
+      const result = await module_.render(url, { req: request });
+
+      // A closed request: the client went away, and there is nothing to send.
+      if (result === undefined) {
+        return;
+      }
 
       const page = template
         .replace("<!--ssr-outlet-->", () => result.html)

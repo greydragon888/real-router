@@ -39,22 +39,24 @@ async function startDevServer(): Promise<void> {
   const rscRunner = createServerModuleRunner(vite.environments.rsc);
 
   app.all(/.*/, async (request_, expressResponse, next) => {
-    const abortController = new AbortController();
-
-    request_.on("close", () => {
-      if (!expressResponse.writableEnded) {
-        abortController.abort();
-      }
-    });
-
     try {
       const rscModule =
         await rscRunner.import<typeof import("../src/entry.rsc")>(
           "/src/entry.rsc.tsx",
         );
 
-      const request = expressToFetchRequest(request_, abortController.signal);
+      // The Node request's own `signal` aborts when the client goes away,
+      // and only then — see server/index.ts.
+      const request = expressToFetchRequest(request_, request_.signal);
       const response = await rscModule.default.fetch(request);
+
+      // A closed request: the client went away, and there is nothing to send.
+      // Cancelling the body ends the HTML or Flight render that writes it.
+      if (request_.signal.aborted) {
+        await response.body?.cancel();
+
+        return;
+      }
 
       const cacheControl = getCachePolicy(
         effectivePathForCache(request_.originalUrl),
@@ -64,9 +66,10 @@ async function startDevServer(): Promise<void> {
         response.headers.set("Cache-Control", cacheControl);
       }
 
-      await streamResponseToExpress(response, expressResponse);
+      await streamResponseToExpress(response, expressResponse, request_.signal);
     } catch (error) {
-      if ((error as { name?: string } | null)?.name === "AbortError") {
+      // A closed request logs no error: the client went away.
+      if (request_.signal.aborted) {
         return;
       }
 

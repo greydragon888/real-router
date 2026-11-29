@@ -29,15 +29,15 @@ async function startServer(): Promise<void> {
     render: (
       url: string,
       ctx: { req: import("node:http").IncomingMessage },
-    ) => Promise<RenderResult>;
+    ) => Promise<RenderResult | undefined>;
   };
 
   app.get("/{*path}", async (request, response, next) => {
     const url = request.originalUrl;
 
-    // AbortSignal lives inside RenderResult — createRequestScope (in
-    // entry-server.ts) wires req.on("close") → controller.abort(). Used
-    // to bail out of the stream-pump loop early (otherwise we'd keep
+    // AbortSignal lives inside RenderResult — the request's own `signal`,
+    // which createRequestScope (in entry-server.ts) also hands to the router.
+    // Used to bail out of the stream-pump loop early (otherwise we'd keep
     // pulling chunks from the ReadableStream and discarding them). The
     // same signal is propagated to ssrDataPlugin loaders via
     // cloneRouter deps. Note: ETag/If-None-Match is intentionally NOT
@@ -50,6 +50,11 @@ async function startServer(): Promise<void> {
 
     try {
       const result = await module_.render(url, { req: request });
+
+      // A closed request: the client went away, and there is nothing to send.
+      if (result === undefined) {
+        return;
+      }
 
       cleanup = result.cleanup;
 
@@ -122,6 +127,11 @@ async function startServer(): Promise<void> {
         response.end();
       }
     } catch (error) {
+      // A closed request logs no error: the client went away.
+      if (request.signal.aborted) {
+        return;
+      }
+
       console.error(error);
       next(error);
     } finally {

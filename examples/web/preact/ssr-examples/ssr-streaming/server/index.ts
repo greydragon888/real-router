@@ -38,12 +38,17 @@ async function startServer(): Promise<void> {
     render: (
       url: string,
       ctx: { req: import("node:http").IncomingMessage },
-    ) => Promise<RenderResult>;
+    ) => Promise<RenderResult | undefined>;
   };
 
   app.get("/{*path}", async (request, response) => {
     const url = request.originalUrl;
     const result = await module_.render(url, { req: request });
+
+    // A closed request: the client went away, and there is nothing to send.
+    if (result === undefined) {
+      return;
+    }
 
     try {
       if (result.rawBody !== undefined) {

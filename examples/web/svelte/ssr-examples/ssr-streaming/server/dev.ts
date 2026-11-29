@@ -35,10 +35,15 @@ async function startDevServer(): Promise<void> {
         renderPage: (
           url: string,
           ctx: { req: import("node:http").IncomingMessage },
-        ) => Promise<RenderResult>;
+        ) => Promise<RenderResult | undefined>;
       };
 
       const result = await module_.renderPage(url, { req: request });
+
+      // A closed request: the client went away, and there is nothing to send.
+      if (result === undefined) {
+        return;
+      }
 
       if (result.rawBody !== undefined) {
         response
@@ -63,6 +68,11 @@ async function startDevServer(): Promise<void> {
         .set("Content-Type", "text/html; charset=utf-8")
         .send(page);
     } catch (error) {
+      // A closed request logs no error: the client went away.
+      if (request.signal.aborted) {
+        return;
+      }
+
       vite.ssrFixStacktrace(error as Error);
       console.error(error);
       next(error);

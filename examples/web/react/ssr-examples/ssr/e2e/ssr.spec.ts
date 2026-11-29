@@ -870,8 +870,8 @@ test.describe("SSR", () => {
     request,
   }) => {
     // /slow loader fetches /__bench/slow-fetch (5 s) with a composed
-    // AbortSignal that includes the per-request upstream signal.
-    // server/index.ts attaches the controller to req.on("close") —
+    // AbortSignal that includes the per-request upstream signal, the
+    // request's own `signal` createRequestScope hands to loaders —
     // when the client gives up before the response, upstream aborts,
     // the composed signal aborts, the fetch rejects, withTimeout
     // returns the loader's error.
