@@ -104,7 +104,7 @@ pnpm test:e2e     # Playwright tests
 
 ## Loader-driven build: `LoaderNotFound` aborts the build
 
-`@real-router/ssr-data-plugin/errors` exports `LoaderNotFound`. The `users.profile` loader throws it for ids absent from the database. `scripts/ssg-build.ts` catches typed errors per URL, collects failures, and exits with a non-zero code if any URL errored.
+`@real-router/ssr-data-plugin/errors` re-exports `LoaderNotFound` from `@real-router/ssr-utils`. The `users.profile` loader throws it for ids absent from the database. `scripts/ssg-build.ts` catches typed errors per URL, collects failures, and exits with a non-zero code if any URL errored.
 
 This guards against a real failure mode: an id remains in `entries.ts` after the corresponding row is deleted from the database. Without the typed error, the loader would resolve `user: undefined`, the build would silently emit a "user not found" page for the stale id, and 404 would be served as a 200 with empty content.
 
@@ -129,6 +129,6 @@ The `ssgServe()` Vite plugin in `vite.config.ts` runs `getCachePolicy(url)` for 
 - `@real-router/core` — router + `cloneRouter()`
 - `@real-router/ssr-utils` — `getStaticPaths()`, `serializeRouterState()`
 - `@real-router/ssr-data-plugin` — per-route data loading at build time
-- `@real-router/ssr-data-plugin/errors` — typed loader errors
+- `@real-router/ssr-data-plugin/errors` — re-exports the typed loader errors of `@real-router/ssr-utils`
 - `@real-router/preact` — `RouterProvider`, `RouteView`, `Link`, hooks
 - `@real-router/browser-plugin` — client-side URL sync after hydration

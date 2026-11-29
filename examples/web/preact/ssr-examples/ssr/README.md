@@ -87,7 +87,7 @@ Verified by 3 dedicated e2e tests:
 
 ## Loader-driven HTTP: typed errors → 301/404/504
 
-`@real-router/ssr-data-plugin/errors` exposes the canonical error classes. Loaders throw them; `entry-server.tsx` catches by `code`, maps each to a `RenderResult` shape; `server/index.ts` emits the corresponding HTTP status:
+`@real-router/ssr-data-plugin/errors` re-exports the typed loader errors of `@real-router/ssr-utils`. Loaders throw them; `entry-server.tsx` catches by `code`, maps each to a `RenderResult` shape; `server/index.ts` emits the corresponding HTTP status:
 
 | Error `code`       | HTTP response                                |
 | ------------------ | -------------------------------------------- |
@@ -146,6 +146,6 @@ This is the canonical Vite-monorepo-Preact pitfall — repeats whenever a new Pr
 - `@real-router/core` — router + `cloneRouter()`
 - `@real-router/ssr-utils` — `serializeRouterState()`, `hydrateRouter()`
 - `@real-router/ssr-data-plugin` — per-route data loading
-- `@real-router/ssr-data-plugin/errors` — typed loader errors
+- `@real-router/ssr-data-plugin/errors` — re-exports the typed loader errors of `@real-router/ssr-utils`
 - `@real-router/preact` — `RouterProvider`, `RouteView`, `Link`, hooks
 - `@real-router/browser-plugin` — client-side URL sync after hydration

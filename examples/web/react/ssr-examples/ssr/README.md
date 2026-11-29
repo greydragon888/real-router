@@ -86,7 +86,7 @@ The e2e tests verify: home title/description in raw SSR HTML, sort-param interpo
 
 ## Loader-driven HTTP: typed errors → 301/404/504
 
-Typed loader errors live in `@real-router/ssr-data-plugin/errors` (hoisted from per-example `_loader-errors.ts` files in commit `e7ad413e`). The package exports `LoaderRedirect`, `LoaderNotFound`, `LoaderTimeout`, and a `withTimeout()` helper. Loaders throw them; `entry-server.tsx` catches by `code`, maps each to a `RenderResult` shape; `server/index.ts` emits the corresponding HTTP status:
+Typed loader errors live in `@real-router/ssr-utils`, and `@real-router/ssr-data-plugin/errors` re-exports them. Both export `LoaderRedirect`, `LoaderNotFound`, `LoaderTimeout`, and a `withTimeout()` helper. Loaders throw them; `entry-server.tsx` catches by `code`, maps each to a `RenderResult` shape; `server/index.ts` emits the corresponding HTTP status:
 
 | Error `code`       | HTTP response                                |
 | ------------------ | -------------------------------------------- |

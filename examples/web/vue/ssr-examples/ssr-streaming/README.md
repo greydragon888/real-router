@@ -119,7 +119,7 @@ Two of the products in `database.ts` exist specifically for streaming-edge-case 
 
 ## Loader-driven HTTP: typed LoaderNotFound for unknown ids
 
-Typed loader errors live in `@real-router/ssr-data-plugin/errors` (hoisted from per-example `_loader-errors.ts` files in commit `e7ad413e`). `src/router/loaders.ts` imports `LoaderNotFound` from the package; the `products.detail` loader throws it for ids not in the in-memory store. `entry-server.ts` catches the typed error BEFORE constructing the stream and returns a plain-text 404 result. This avoids a leak in the previous design — a generic `throw new Error()` could bubble past the streaming pipeline's catch path, `cleanup()` was never called, and the per-request router was held until GC. Now the catch path always disposes.
+Typed loader errors live in `@real-router/ssr-utils`, and `@real-router/ssr-data-plugin/errors` re-exports them. `src/router/loaders.ts` imports `LoaderNotFound` from that subpath; the `products.detail` loader throws it for ids not in the in-memory store. `entry-server.ts` catches the typed error BEFORE constructing the stream and returns a plain-text 404 result. This avoids a leak in the previous design — a generic `throw new Error()` could bubble past the streaming pipeline's catch path, `cleanup()` was never called, and the per-request router was held until GC. Now the catch path always disposes.
 
 | Error `code`       | HTTP response                                |
 | ------------------ | -------------------------------------------- |

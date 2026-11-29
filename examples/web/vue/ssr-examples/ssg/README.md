@@ -30,8 +30,8 @@ src/
   router/
     routes.ts         Route definitions (home, users, users.profile, users.profile.posts)
     loaders.ts        Per-route data loaders; imports LoaderNotFound from
-                      @real-router/ssr-data-plugin/errors (typed errors hoisted in
-                      commit e7ad413e)
+                      @real-router/ssr-data-plugin/errors, which re-exports
+                      it from @real-router/ssr-utils
     entries.ts        Parameter sets for dynamic routes (users.profile + users.profile.posts → ids 1, 2, 3)
     meta.ts           Per-route meta tag resolver (title/description/canonical/og*)
     createAppRouter.ts  Router factory
@@ -125,7 +125,7 @@ Multiple dedicated tests in `e2e/ssg.spec.ts` cover this surface (nested routes,
 
 ## Loader-driven build: typed LoaderNotFound at build time
 
-Typed loader errors live in `@real-router/ssr-data-plugin/errors` (hoisted from per-example `_loader-errors.ts` files in commit `e7ad413e`). `loaders.ts` imports `LoaderNotFound` from the package; the `users.profile` and `users.profile.posts` loaders throw it for ids that aren't in the database. `scripts/ssg-build.ts` wraps every `render(url)` call in `try/catch` and pushes failures into a list; if any URL errored, the script exits with a non-zero code.
+Typed loader errors live in `@real-router/ssr-utils`, and `@real-router/ssr-data-plugin/errors` re-exports them. `loaders.ts` imports `LoaderNotFound` from that subpath; the `users.profile` and `users.profile.posts` loaders throw it for ids that aren't in the database. `scripts/ssg-build.ts` wraps every `render(url)` call in `try/catch` and pushes failures into a list; if any URL errored, the script exits with a non-zero code.
 
 This guards against a real failure mode: an id remains in `entries.ts` after the corresponding row is deleted from the database. Without the typed error, the loader would resolve `user: undefined`, the build would silently emit a "user not found" page for the stale id, and 404 would be served as a 200 with empty content. With it, the build aborts loudly.
 
@@ -162,7 +162,7 @@ pnpm test:e2e                       # Playwright tests
 - `@real-router/core/api` — `cloneRouter()` (subpath, NOT root export)
 - `@real-router/ssr-utils` — `getStaticPaths()`, `serializeRouterState()`, `hydrateRouter()`
 - `@real-router/ssr-data-plugin` — per-route data loading at build time
-- `@real-router/ssr-data-plugin/errors` — typed loader errors (`LoaderNotFound`, etc.)
+- `@real-router/ssr-data-plugin/errors` — re-exports the typed loader errors of `@real-router/ssr-utils` (`LoaderNotFound`, etc.)
 - `@real-router/vue` — `RouterProvider`, `RouteView`, `Link`, `useRoute`
 - `@real-router/browser-plugin` — client-side URL sync after hydration
 

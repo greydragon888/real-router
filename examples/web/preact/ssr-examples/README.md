@@ -17,7 +17,7 @@ What Real-Router actually delivers on Preact 10 across these three shapes, group
 
 **Per-request isolation.** `cloneRouter(base, deps?)` produces an isolated router per request; the three examples all dispose it in `finally` so a typed-error short-circuit, a streaming pump exit, or a client disconnect never leaks state. The DI seam carries `currentUser`, `abortSignal`, and other per-request values; `entry-client.tsx` mirrors the same DI wiring (over `document.cookie`) so post-hydration guard checks see the same values as the SSR pass.
 
-**Single data-loading plugin shape.** `@real-router/ssr-data-plugin` writes plain JSON-shaped data into `state.context.data` for all three pipelines. It is a start-interceptor plugin and ships a typed-errors subpath (`@real-router/ssr-data-plugin/errors`) with `LoaderNotFound`/`LoaderRedirect`/`LoaderTimeout` + `withTimeout` helper. Unified across `ssr/`, `ssr-streaming/`, and `ssg/` — application catch-paths look identical regardless of pipeline shape.
+**Single data-loading plugin shape.** `@real-router/ssr-data-plugin` writes plain JSON-shaped data into `state.context.data` for all three pipelines. It is a start-interceptor plugin and ships a typed-errors subpath (`@real-router/ssr-data-plugin/errors`) with `LoaderNotFound`/`LoaderRedirect`/`LoaderTimeout` + `withTimeout` helper. The subpath re-exports them from `@real-router/ssr-utils`. Unified across `ssr/`, `ssr-streaming/`, and `ssg/` — application catch-paths look identical regardless of pipeline shape.
 
 **State serialization + hydration.** `serializeRouterState()` is XSS-safe; the resulting blob lands in `window.__SSR_STATE__`. `hydrateRouter(router, ssrState)` deposits the parsed state into a one-shot scratchpad in `@real-router/ssr-utils` and calls `router.start(state.path)` once on the client; `ssr-data-plugin`'s start interceptor reads the scratchpad and reuses the server-resolved `state.context.data` directly, skipping the loader call (#596). Preact's `hydrate(vnode, parent)` reuses server-rendered DOM without mismatch. SSG additionally auto-detects the SSG vs dev path: `if (rootElement.firstElementChild)` → `hydrate()`; else → `render()` — same `entry-client.tsx` works for SSG-built pages and Vite dev fallbacks.
 
@@ -94,7 +94,7 @@ Findings that the three READMEs flag as non-obvious, empirically-verified, or fo
 
 - [`@real-router/preact`](../../../../packages/preact) — adapter package (`RouterProvider`, `RouteView`, `Link`, hooks)
 - [`@real-router/ssr-data-plugin`](../../../../packages/ssr-data-plugin) — JSON-shaped per-route data loading (used by all three pipelines)
-- [`@real-router/ssr-data-plugin/errors`](../../../../packages/ssr-data-plugin/src/errors.ts) — typed loader errors (`LoaderRedirect`, `LoaderNotFound`, `LoaderTimeout`, `withTimeout`)
+- [`@real-router/ssr-data-plugin/errors`](../../../../packages/ssr-data-plugin/src/errors.ts) — re-exports `LoaderRedirect`, `LoaderNotFound`, `LoaderTimeout` and `withTimeout` from `@real-router/ssr-utils`
 - [`@real-router/browser-plugin`](../../../../packages/browser-plugin) — client-side URL sync after hydration
 - [React SSR examples](../../react/ssr-examples) — full feature parity reference, plus `ssr-rsc/` for React Server Components
 - [Preact SSR Guide v10](https://preactjs.com/guide/v10/server-side-rendering/) — official docs noting v10 hydration limits

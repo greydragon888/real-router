@@ -122,7 +122,7 @@ pnpm test:e2e     # Playwright — 6 acceptance scenarios
 
 ## Loader-driven HTTP
 
-`@real-router/ssr-data-plugin/errors` exports `LoaderNotFound`. The `products.detail` loader throws it for unknown ids; `entry-server.tsx` catches BEFORE the stream is constructed and returns a plain-text 404 result. Without this typed-error path, a generic throw would bubble past the streaming pipeline's catch site and skip `cleanup()` — leaking the per-request router until GC.
+`@real-router/ssr-data-plugin/errors` re-exports `LoaderNotFound` from `@real-router/ssr-utils`. The `products.detail` loader throws it for unknown ids; `entry-server.tsx` catches BEFORE the stream is constructed and returns a plain-text 404 result. Without this typed-error path, a generic throw would bubble past the streaming pipeline's catch site and skip `cleanup()` — leaking the per-request router until GC.
 
 ## Required: `resolve.dedupe` for Preact
 

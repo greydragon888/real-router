@@ -99,7 +99,7 @@ Verified by e2e tests in this file: meta per route (home title/description, sort
 
 ## Loader-driven HTTP: typed errors → 301/404/504
 
-Typed loader errors live in `@real-router/ssr-data-plugin/errors` (hoisted from per-example `_loader-errors.ts` files in commit `e7ad413e`). The package exports `LoaderRedirect`, `LoaderNotFound`, `LoaderTimeout`, and a `withTimeout()` helper. Loaders throw them; `entry-server.ts` catches by `code`, maps each to a `RenderResult` shape; `server/index.ts` emits the corresponding HTTP status:
+Typed loader errors live in `@real-router/ssr-utils`, and `@real-router/ssr-data-plugin/errors` re-exports them. Both export `LoaderRedirect`, `LoaderNotFound`, `LoaderTimeout`, and a `withTimeout()` helper. Loaders throw them; `entry-server.ts` catches by `code`, maps each to a `RenderResult` shape; `server/index.ts` emits the corresponding HTTP status:
 
 | Error `code`       | HTTP response                                |
 | ------------------ | -------------------------------------------- |
@@ -157,7 +157,7 @@ pnpm test:e2e     # Playwright tests
 - `@real-router/core/api` — `cloneRouter()` (subpath, NOT root export)
 - `@real-router/ssr-utils` — `serializeRouterState()`, `hydrateRouter()`
 - `@real-router/ssr-data-plugin` — per-route data loading
-- `@real-router/ssr-data-plugin/errors` — typed loader errors (`LoaderNotFound`, etc.)
+- `@real-router/ssr-data-plugin/errors` — re-exports the typed loader errors of `@real-router/ssr-utils` (`LoaderNotFound`, etc.)
 - `@real-router/vue` — `RouterProvider`, `RouteView`, `Link`, `useRoute`
 - `@real-router/browser-plugin` — client-side URL sync
 
