@@ -11,7 +11,7 @@ src/
 ├── hydrateRouter.ts         — JSON/object → router.start(), imports getPluginApi from @real-router/core/api
 ├── hydrationScratchpad.ts   — Module-private WeakMap; getHydrationState (exported) and the deposit hydrateRouter uses
 ├── getStaticPaths.ts        — Leaf-route enumeration, imports getPluginApi from @real-router/core/api
-├── createRequestScope.ts    — Per-request router clone, imports cloneRouter from @real-router/core/api
+├── createRequestScope.ts    — Per-request router clone, stopped by the request's signal; imports cloneRouter and getPluginApi from @real-router/core/api, RouterError and errorCodes from @real-router/core
 ├── errors.ts                — Loader errors and withTimeout, no core dependency
 └── index.ts                 — Public exports (incl. SerializedRouterState re-export from core)
 
@@ -26,8 +26,9 @@ tests/
 
 A package of their own keeps the SSR helpers out of core, so core stays a pure
 router: no SSR-specific code ships in the core bundle. Nothing ties them to
-core's internals — their runtime dependencies, `cloneRouter` and
-`getPluginApi`, come from the public `@real-router/core/api`.
+core's internals — their runtime dependencies come from core's public entry
+points: `cloneRouter` and `getPluginApi` from `@real-router/core/api`,
+`RouterError` and `errorCodes` from `@real-router/core`.
 
 - The whole SSR surface sits outside core under two speaking names:
   `ssr-utils` (router-level, published) + `shared/ssr` (plugin-level,
@@ -41,11 +42,12 @@ core's internals — their runtime dependencies, `cloneRouter` and
 ```
 @real-router/ssr-utils
     │
+    ├── @real-router/core              (RouterError, errorCodes; types Router, RouteTree)
     ├── @real-router/core/api          (cloneRouter, getPluginApi)
     └── @real-router/core/types        (State, Router, SerializedRouterState, ...)
 ```
 
-One-way: `ssr-utils` depends on `core`'s public subpaths, `core` has zero
+One-way: `ssr-utils` depends on `core`'s public entry points, `core` has zero
 runtime edge back. `SerializedRouterState` is defined in `core/src/types/base.ts`
 — the shape is core's own `State` — and imported here from
 `@real-router/core/types`. No cycle: the type flows core → ssr-utils.
@@ -98,10 +100,10 @@ Not consumed by `@real-router/core` itself, and not merged into
 | `serializeState` / `serializeRouterState` | ✅ primary use | usable, rarely needed |
 | `hydrateRouter` | usable, rarely needed | ✅ primary use |
 | `getStaticPaths` | ✅ SSG build step | not typically called |
-| `createRequestScope` | ✅ Node/Web request lifetime | N/A (no request object) |
+| `createRequestScope` | ✅ a request's `signal`, Web or Node | N/A (no request object) |
 | `withTimeout`, loader errors | ✅ in a loader the server runs | usable in a loader the client runs |
 
 No platform-specific imports (`window`, `document`, Node built-ins) appear in
-any module — `createRequestScope`'s Node-vs-Web branch duck-types on the
-shape of its `request` argument (`"signal" in request`) rather than importing
-`node:http` types.
+any module — `createRequestScope` reads only the `signal` of its `request`
+argument — a Web `Request`'s, or a Node `IncomingMessage`'s on the Node
+versions the README names — rather than importing `node:http` types.

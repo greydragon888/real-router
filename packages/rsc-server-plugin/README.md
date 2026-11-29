@@ -233,6 +233,7 @@ try {
   const state = await router.start(pathname);
   return new Response(renderToReadableStream(buildRscPayload(state)));
 } catch (error) {
+  if (request.signal.aborted) return new Response(null); // a closed request: neither a page nor an error
   // `error` is `unknown`; each class's literal `code` narrows the union
   const failure = error as LoaderNotFound | LoaderRedirect;
 

@@ -131,6 +131,9 @@ describe("door total (#2303)", () => {
     // platform adapters an application may IMPLEMENT and hand over
     "Browser",
     "Observer",
+    // the request `createRequestScope` serves: its `signal` becomes the
+    // clone's `abortSignal` and the stop of the request router
+    "RequestLike",
   ]);
 
   /** The declaration of a shape, found rather than named. */
@@ -463,9 +466,6 @@ describe("door total (#2303)", () => {
     TreeChangedEvent: "output",
     TreeStructuralPatch: "output",
     Matcher: "surface",
-    // Shapes of the host platform, not of this library.
-    IncomingMessageLike: "external platform shape",
-    RequestLike: "external platform shape",
     // Error classes: their one static member is `Symbol.hasInstance`, which
     // answers from the value `instanceof` hands it — its prototype chain, or
     // its mark — and keeps nothing.
@@ -1088,7 +1088,7 @@ describe("door total (#2303)", () => {
         .map(([label]) => label),
     ).toStrictEqual([]);
 
-    expect(Object.keys(buckets)).toHaveLength(48);
+    expect(Object.keys(buckets)).toHaveLength(49);
   });
 
   it("no door is counted twice — the sum is a union", () => {
@@ -1130,6 +1130,7 @@ describe("door total (#2303)", () => {
       "bag: PreloadPluginOptions": 2,
       "bag: QueryParamsOptions": 4,
       "bag: RealRouterOptions": 3,
+      "bag: RequestLike": 1,
       "bag: Route": 10,
       "bag: RouteAnnouncerOptions": 2,
       "bag: RouteConfigUpdate": 7,
@@ -1157,6 +1158,6 @@ describe("door total (#2303)", () => {
   it("the total", () => {
     // ⚠ The bucket table above is what a reader diffs; this line exists so the
     // headline is a test rather than a sentence somebody wrote down once.
-    expect(union.size).toBe(295);
+    expect(union.size).toBe(296);
   });
 });

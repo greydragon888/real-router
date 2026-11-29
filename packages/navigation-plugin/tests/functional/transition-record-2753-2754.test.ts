@@ -1372,30 +1372,34 @@ describe("the activation's record reaches the router's first transition or commi
     env.router.stop();
   });
 
+  // The listener's stop() stops the router during its start, so start()
+  // rejects (#2976) and the record is read off the state the listener saw.
   it("the start transition whose success an earlier listener interrupts with a refused restart publishes it", async () => {
     let restart = true;
     let refused: string | undefined;
+    let seen: State | undefined;
     const env = createUnstartedEnv(`${ORIGIN}/home`, {
       allowNotFound: true,
       activation: "reload",
       before: (router) => {
-        router.subscribe(() => {
+        router.subscribe(({ route }) => {
           if (restart) {
             restart = false;
+            seen = route;
             refused = restartInside(router, "/home");
           }
         });
       },
     });
 
-    const first = await env.router.start("/home");
+    await expect(codeOf(env.router.start("/home"))).resolves.toBe(
+      errorCodes.TRANSITION_CANCELLED,
+    );
 
     await settle();
 
     expect(refused).toBe(errorCodes.REENTRANT_NAVIGATION);
-    expect(first.context.navigation?.navigationType).toBe("reload");
-
-    env.router.stop();
+    expect(seen?.context.navigation?.navigationType).toBe("reload");
   });
 
   it("a start that commits a URL no route matches consumes it", async () => {

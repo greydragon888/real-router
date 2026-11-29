@@ -233,7 +233,7 @@ The only standalone router that ships the **same SSR contract** across React 19,
 - **Per-route SSR mode** — `full` / `data-only` / `client-only` + function form `(state) => SsrMode` (data-driven, not path-based)
 - **Cross-adapter SSR components** — `<ClientOnly>`, `<ServerOnly>`, `<Await>`, `<Streamed>`, `<HttpStatusCode>` shipped symmetric across 5 adapters via `/ssr` subpath
 - **Typed loader errors → HTTP** — a loader throws `LoaderRedirect` / `LoaderNotFound` / `LoaderTimeout`; each carries a `code` (a redirect also its `status`) that your server maps to 30x / 404 / 504 — `@real-router/ssr-utils` exports them and the SSR and RSC loader plugins re-export them; match on `code`, or with `instanceof`, which holds across copies of `ssr-utils` and its ESM and CJS builds
-- **`createRequestScope(req, baseRouter, deps)`** — correct-by-construction request DI: clone + AbortController + `req.on("close")` + dispose in one call
+- **`createRequestScope(request, baseRouter, deps)`** — correct-by-construction request DI in one call: a clone that carries the request's `signal`, stops when it aborts, and is disposed with the scope
 - **Network-level cancellation** — `withTimeout()` composes deadline + client-disconnect into one `AbortSignal`; in-flight `fetch` aborts at TCP level when deadline fires
 - **Post-hydration loader skip** — after `hydrateRouter()` the SSR loader plugins take the first client load from the server's payload instead of calling the loader, when that payload describes the state being started; works with every adapter (Angular's `provideRealRouterFactory` calls `hydrateRouter()` for you)
 

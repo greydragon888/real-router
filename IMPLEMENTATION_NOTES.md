@@ -6872,6 +6872,8 @@ Render-scoped HTTP status sink requires that the client tree match the server tr
 
 ## `createRequestScope(req | request, baseRouter, deps?)` — correct-by-construction request-scoped DI (#603)
 
+> ⚠ Superseded in part on 2026-11-29: the Node branch is gone. `createRequestScope` takes a request whose `signal` is an `AbortSignal`, reads nothing else of it, and stops the request router when that signal aborts — "`createRequestScope` reads the close of a request off its `signal`, and a `start()` stopped during it rejects with `CANCELLED` (#2976, 2026-11-29)". The Problem's snippet, its hazards 1 and 4 and the first sentence of hazard 3, steps 1 and 2 of the Solution and "Why dual Node `IncomingMessage` / Web `Request` shape" describe the removed branch. The order that sentence of hazard 3 asks for, the listener before `cloneRouter`, is the reverse of the order step 1 gives (#969), which holds today.
+
 ### Problem
 
 The naive SSR pattern requires four steps per request, each easy to forget:
@@ -7370,6 +7372,8 @@ Under `@real-router/navigation-plugin` there is **no behaviour change** — ever
 - `packages/angular/src/dom-utils/scroll-restore.ts` is regenerated from `shared/dom-utils/scroll-restore.ts` by the existing `prebundle` script (`pnpm -F @real-router/angular bundle`) — ng-packagr cannot follow the symlinks the other adapters use, so the file is git-tracked and must be kept in sync.
 
 ## `cloneRouter` keeps dependency values shared by reference, on purpose (#664)
+
+> ⚠ Superseded in part on 2026-11-29: `createRequestScope` injects no fresh `AbortController().signal` — the clone's `abortSignal` is the request's own `signal`, one per request as before ("`createRequestScope` reads the close of a request off its `signal`, and a `start()` stopped during it rejects with `CANCELLED` (#2976, 2026-11-29)").
 
 ### Problem
 
@@ -16292,3 +16296,44 @@ So a pull request that edits the dir gets no shard for a consumer without the in
 - `twin-lockstep.test.mjs` compares top-level declarations with comments and layout aside. Here the comments are part of the copy, and two of the segments are arguments of the `tsEslint.config(…)` call rather than declarations.
 - A setting found by its spreads also holds the trap the copies share: a test-file block that drops `...ISOLATE_PRODUCE_RESTRICTIONS` is not found, so a copy that loses the guard for its tests fails as well as one that drifts.
 - Measured on the tree: the thirteen cells pass, and seven mutants each fail the tree cell with one finding — a byte of a message in `examples/`, a comment line of the bench's base rule, the examples' block 12.2 without the guard's spread, the bench gaining the listener's constants, the bench losing the guard, a package config naming `ISOLATE_PRODUCE_RESTRICTIONS`, and the root renaming that constant.
+
+## `createRequestScope` reads the close of a request off its `signal`, and a `start()` stopped during it rejects with `CANCELLED` (#2976, 2026-11-29)
+
+**Problem.** `createRequestScope` took a Node `IncomingMessage` or a Web `Request`, told them apart by the shape of `request.signal` — present, an object, with a boolean `aborted` — and on the Node branch aborted a controller of its own on the request's `"close"` event. Nothing stopped the request router when the signal aborted. Measured on Node 26.13 with a real `http` server (probes M3 and M4 of the RFC's delta audit of 2026-11-18):
+
+- a request's `"close"` says its message ended, not that the client left: a POST's comes 0–1 ms after its body is read, a GET's, whose body nobody reads, after the response or on the drop — the socket stays alive and the client gets its 200;
+- `req.signal` aborts when the client goes away — GET at 102–103 ms, POST at 100–101 ms, for a client leaving at 100 ms — and not while it waits;
+- an `IncomingMessage` on 26.13 carries `.signal`, so it took the Web branch; the Node branch ran where a request has none, and there a POST body read after the scope was built aborted the signal of a connected client (+120 ms, the client got its 200);
+- the `ssr-rsc` example's bridge built its Web `Request` from `req.on("close")` and read the Server Action body before the scope, so the scope got a signal already aborted.
+
+And an aborted signal changed nothing the router does: the probe I2 on `cb644facc` — the client leaves at 50 ms, a load takes 400 ms, the page waits 300 ms — ran the load until the page deadline aborted it at 304 ms, and a close during a 200 ms guard let `start()` run to its end at 204 ms and commit.
+
+**Solution.**
+
+- `createRequestScope(request: RequestLike, base, deps?)`: `IncomingMessageLike`, `RequestScopeSource` and the `close` branch are gone. The scope reads `request.signal` alone — a Web `Request`'s, or a Node request's `req.signal` — and a request is closed when that signal aborts, and only then.
+- The scope stops `scope.router` on the signal's `abort` event. The listener is added after `cloneRouter`, which throws on a disposed base, and removed by `scope.dispose()`: the signal is the caller's and outlives the scope. The scope registers no plugin: a plugin takes a slot of `limits.maxPlugins`, and `validation-plugin` refuses a registration over the limit when the clone already exists. So `scope.router.dispose()` leaves the listener on the signal, and the listener ignores the `ROUTER_DISPOSED` that `stop()` throws on a disposed router: a throw inside the caller's `abort` dispatch escapes to the host. Any other error of `stop()` goes through. A start interceptor of the scope asks `signal.aborted`, because an aborted signal sends no `abort` event and `stop()` on a router that has not started does nothing; an interceptor added after the scope's runs before it, and one that settles before it calls `next()` keeps its own outcome.
+- A request whose `signal` lacks a member the scope uses — `aborted`, `addEventListener`, `removeEventListener` — throws a `TypeError` that names what to pass, before `cloneRouter`: a clone runs the base's plugin factories, and one built for a refused request is never disposed.
+- Core: at the exit of the `start` interceptor chain, on both of its outcomes, `start()` rejects with `CANCELLED` when the machine is `IDLE` — `stop()` ran during this start (`#refuseStoppedStart` in `Router.ts`). The target of the chain asks the same before the commit (#1185); at the exit the question also covers a stop after the commit, while an interceptor such as an SSR loader still works, and a stop under an interceptor that never calls `next()`. A start that fails by itself is not `IDLE` at the exit — `#unwindFailedStart` moves it there afterwards — so it keeps its error. `DISPOSED` is not `IDLE`: `dispose()` before the start transition still gives `ROUTER_DISPOSED` (#1186), and after the commit `start()` settles as the chain does. `CANCELLED` is a suppressed code, so the router's logger writes nothing for the refused start. The exit runs a microtask after the chain settles, so the window is the `start()` promise: `stop()` right after a `start()` whose chain committed synchronously is refused too, where `cb644facc` resolved that start with the state the stop had cleared.
+- `RequestLike` is a counted bag of the door census (`door-census/total.test.ts`). Typed as the union `RequestScopeSource`, the parameter never showed the census the name; typed `RequestLike`, the walk of accepting signatures refuted its verdict "external platform shape", and by the census's definition — an application's value crossing into the library's state — the request's `signal` is a door.
+- The cell of `navigation-plugin` whose `subscribe` listener stops the router on the start's success and is refused a restart (`transition-record-2753-2754.test.ts`) asserts the start's new outcome, `CANCELLED`, and reads the record off the state the listener saw.
+
+**Why.**
+
+- The signal is the one source that says the client left; `close` says the request message ended, which a body read brings about.
+- A server entry asks the aborted signal, not the code of a rejection: the close also reaches it as the throw of a render started after the stop — `useRoute` finds no active route (probe R1) — while a render started before it completes with the state it had.
+- The machine, not a stop counter: `dispose()` of a started router sends `STOP` too, so a counter would cancel a start whose commit happened alive.
+
+**Measured.** The probe I2 on the branch, with no wiring of its own: the load aborted 49 ms after it started (the close at 50 ms), and a close during the guard gave `CANCELLED` at 52 ms with no hook run. The probe R1: a render started before `stop()` shows `home` in both parts. The cells are `packages/core/tests/functional/routerLifecycle/start/stopped-start-rejects-2976.test.ts`, the closed-request cells of `packages/ssr-utils/tests/functional/createRequestScope.test.ts` and `request-close-http-2976.test.ts`, on a real `http` server. On `cb644facc` the cells of a stopped start and of a request closed before or during one are red. Each mutant of the RFC's gates fails its run: no `abort` listener, no look at an already aborted signal, a look at creation only and the signal from `req.on("close")` redden cells; no removal in `scope.dispose()` and a `stop()` outside `try` redden the cells of the listener's lifetime; a `catch` that swallows every error reddens every row of the cell an error of `stop()` passes through, and one that swallows any `RouterError` or compares the code without `instanceof` reddens its own row; a plugin the scope registers reddens the cell of a base at its plugin limit; the listener before `cloneRouter` reddens its cell and gives `Unhandled Errors` — `ReferenceError` under `const`, `TypeError` under `let`; the signal check after `cloneRouter`, and each of its four tests dropped, redden the cells of a request without a usable signal; the exit skipped for a chain that committed before `start()` returned reddens the cell of a `stop()` right after such a start; `IncomingMessageLike` back in the parameter fails `type-check:tests` with TS2578.
+
+**Node versions.** `req.signal` aborts only when the client goes away from 24.20.0 on the 24 line and 26.7.0 on the 26 line. On 24.16–24.19 and 26.1–26.6 it also aborts once the request message completes normally, so there the scope stops the router while the client may still wait for its response. On 26.0, before 24.16 and on Node 22 a request has no `signal`, and `createRequestScope(req)` throws a `TypeError`. On all of these a server passes an object whose signal aborts only when the client goes away. The source is Node's `http` documentation: `message.signal` is added in 24.16.0 and 26.1.0 and "no longer aborted after the message completes normally" from 24.20.0 and 26.7.0 (nodejs/node#64392), and the 22 line lists no `signal` on `IncomingMessage`. Measured on 26.13 alone: the 24.18.1 binary on the dev host does not run (`dyld: Library not loaded: libsimdjson.33.dylib`).
+
+**Unsupported.** `stop()` and a new `start()` before the first start's promise settles, an interceptor of the first still running or none: the first start's exit reads a machine the second start has moved, and the first's unwind can move the second's `STARTING`. Measured with no interceptor, `start(a); stop(); start(b)` — the order a double-run effect gives:
+
+| `a`, `b` | `cb644facc`: first / second | this change: first / second |
+| --- | --- | --- |
+| `/`, `/` | `home` / `home` | `home` / `home` |
+| `/nope`, `/nope` | `ROUTE_NOT_FOUND` / `ROUTE_NOT_FOUND` | `ROUTE_NOT_FOUND` / `CANCELLED` |
+| `/nope`, `/` | `ROUTE_NOT_FOUND` / `home` | `ROUTE_NOT_FOUND` / `home` |
+| `/`, `/nope` | `home` / `ROUTE_NOT_FOUND` | `CANCELLED` / `ROUTE_NOT_FOUND` |
+
+The router ends in the same state on both columns of every row. No adapter or example starts the router in an effect, so the order is contrived; no issue is filed. A start generation, a counter each start takes, would tell the two starts apart.

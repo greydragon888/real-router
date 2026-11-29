@@ -241,6 +241,7 @@ try {
   const state = await router.start(url);
   return renderHtml(state);
 } catch (error) {
+  if (req.signal.aborted) return; // a closed request: neither a page nor an error
   // `error` is `unknown`; each class's literal `code` narrows the union
   const failure = error as LoaderNotFound | LoaderRedirect | LoaderTimeout;
 

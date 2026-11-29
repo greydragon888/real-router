@@ -1,49 +1,19 @@
 import { RouterError, errorCodes } from "@real-router/core";
-import { getDependenciesApi, getRoutesApi } from "@real-router/core/api";
+import {
+  cloneRouter,
+  getDependenciesApi,
+  getPluginApi,
+  getRoutesApi,
+} from "@real-router/core/api";
+import { validationPlugin } from "@real-router/validation-plugin";
 import { describe, it, expect, vi } from "vitest";
 
 import { createRequestScope } from "@real-router/ssr-utils";
 
 import { createTestRouter } from "../helpers";
 
-import type { Router } from "@real-router/core";
-import type { IncomingMessageLike } from "@real-router/ssr-utils";
-
-interface FakeIncomingMessage extends IncomingMessageLike {
-  emitClose: () => void;
-  listenerCount: () => number;
-}
-
-function createFakeIncomingMessage(): FakeIncomingMessage {
-  const listeners = new Set<() => void>();
-
-  const fake: FakeIncomingMessage = {
-    on(event, listener) {
-      if (event === "close") {
-        listeners.add(listener);
-      }
-
-      return fake;
-    },
-    removeListener(event, listener) {
-      if (event === "close") {
-        listeners.delete(listener);
-      }
-
-      return fake;
-    },
-    emitClose() {
-      for (const listener of listeners) {
-        listener();
-      }
-    },
-    listenerCount() {
-      return listeners.size;
-    },
-  };
-
-  return fake;
-}
+import type { Router, State } from "@real-router/core";
+import type { RequestLike, RequestScope } from "@real-router/ssr-utils";
 
 /**
  * Public disposal probe. After `dispose()`, every mutating router method throws
@@ -51,9 +21,7 @@ function createFakeIncomingMessage(): FakeIncomingMessage {
  * disposal without reaching into `getInternals().isDisposed()`.
  *
  * NB: `router.isActive()` cannot be used here — it is ALSO `false` on a
- * never-started clone, so it does not distinguish "disposed" from "idle"
- * (audit 2026-06-23). On a live (non-disposed) clone the probe simply registers
- * one inert route and returns `false`; the clone is torn down immediately after.
+ * never-started clone, so it does not distinguish "disposed" from "idle".
  */
 function isRouterDisposed(router: Router): boolean {
   try {
@@ -123,189 +91,591 @@ const ASYNC_DISPOSE: typeof Symbol.asyncDispose =
     ? Symbol.asyncDispose
     : (Symbol.for("Symbol.asyncDispose") as typeof Symbol.asyncDispose);
 
+/** A fresh open request. */
+function openRequest(): { controller: AbortController; signal: AbortSignal } {
+  const controller = new AbortController();
+
+  return { controller, signal: controller.signal };
+}
+
+interface Deferred {
+  promise: Promise<void>;
+  resolve: () => void;
+}
+
+function deferred(): Deferred {
+  let resolve!: () => void;
+  const promise = new Promise<void>((settle) => {
+    resolve = settle;
+  });
+
+  return { promise, resolve };
+}
+
+/** A base router whose logger lines — the clone's included — land in `lines`. */
+function loggedBase(): { base: Router; lines: string[] } {
+  const lines: string[] = [];
+  const base = createTestRouter({
+    logger: {
+      level: "all",
+      callback: (_level, context, message) => {
+        lines.push(`[${context}] ${message}`);
+      },
+    },
+  });
+
+  return { base, lines };
+}
+
+/**
+ * What `start()` settled with: the state's name, the code of a `RouterError`,
+ * or the name of any other rejection — an `AbortError` among them.
+ */
+function outcomeOf(promise: Promise<State>): Promise<string> {
+  return promise.then(
+    (state) => `resolved ${state.name}`,
+    (error: unknown) =>
+      `rejected ${error instanceof RouterError ? error.code : (error as Error).name}`,
+  );
+}
+
+/** The commits the request router announces. */
+function commitsOf(scope: RequestScope): string[] {
+  const commits: string[] = [];
+
+  scope.router.subscribe(({ route }) => {
+    commits.push(route.name);
+  });
+
+  return commits;
+}
+
+/**
+ * A wait that rejects with the signal's reason when it aborts — the shape of
+ * `fetch(url, { signal })`.
+ */
+function waitWith(signal: AbortSignal, gate: Promise<void>): Promise<void> {
+  return new Promise<void>((resolve, reject) => {
+    signal.addEventListener(
+      "abort",
+      () => {
+        reject(signal.reason as Error);
+      },
+      { once: true },
+    );
+    void gate.then(resolve);
+  });
+}
+
+const CANCELLED = `rejected ${errorCodes.TRANSITION_CANCELLED}`;
+
+const NO_SIGNAL =
+  "[createRequestScope] The request's `signal` is not an `AbortSignal`. " +
+  "Pass a Web `Request`, a Node request from Node 24.20.0 on the 24 line or " +
+  "26.7.0 on the 26 line, or an object whose `signal` aborts when the client " +
+  "goes away.";
+
+/** The `abort` listener the scope added to the request's signal. */
+function abortListenerOf(addListener: ReturnType<typeof vi.spyOn>): unknown {
+  return (addListener.mock.calls as unknown[][]).find(
+    ([type]) => type === "abort",
+  )?.[1];
+}
+
 describe("createRequestScope", () => {
-  describe("Node IncomingMessage shape", () => {
-    it("creates a request-scoped router clone with an AbortSignal tied to the close event", () => {
-      const baseRouter = createTestRouter();
-      const request = createFakeIncomingMessage();
-
-      const scope = createRequestScope(request, baseRouter);
-
-      expect(scope.router).not.toBe(baseRouter);
-      expect(scope.signal.aborted).toBe(false);
-      expect(request.listenerCount()).toBe(1);
-
-      request.emitClose();
-
-      expect(scope.signal.aborted).toBe(true);
-
-      baseRouter.stop();
-    });
-
-    it("injects abortSignal into the cloned router's dependencies and merges user-supplied deps", () => {
+  describe("the request and its signal", () => {
+    it("the clone carries the request's signal as abortSignal, beside the caller's deps", () => {
       interface Deps extends Record<string, unknown> {
         currentUser: string;
         abortSignal?: AbortSignal;
       }
 
-      const baseRouter = createTestRouter() as unknown as Parameters<
+      const base = createTestRouter() as unknown as Parameters<
         typeof createRequestScope<Deps>
       >[1];
-      const request = createFakeIncomingMessage();
-      const scope = createRequestScope<Deps>(request, baseRouter, {
+      const request = openRequest();
+      const scope = createRequestScope<Deps>(request, base, {
         currentUser: "alice",
       });
 
-      // Public read of the cloned router's merged dependencies.
       const deps = getDependenciesApi(scope.router).getAll() as Deps;
 
+      expect(scope.router).not.toBe(base);
+      expect(scope.signal).toBe(request.signal);
       expect(deps.currentUser).toBe("alice");
-      expect(deps.abortSignal).toBe(scope.signal);
+      expect(deps.abortSignal).toBe(request.signal);
 
-      baseRouter.stop();
+      void scope.dispose();
     });
 
-    it("dispose detaches the close listener and disposes the cloned router", async () => {
-      const baseRouter = createTestRouter();
-      const request = createFakeIncomingMessage();
+    it("the request's signal overrides a caller-supplied deps.abortSignal (spread order)", () => {
+      interface Deps extends Record<string, unknown> {
+        abortSignal?: AbortSignal;
+      }
 
-      const scope = createRequestScope(request, baseRouter);
+      const base = createTestRouter() as unknown as Parameters<
+        typeof createRequestScope<Deps>
+      >[1];
+      const request = openRequest();
+      const userSignal = new AbortController().signal;
 
-      expect(request.listenerCount()).toBe(1);
+      const scope = createRequestScope<Deps>(request, base, {
+        abortSignal: userSignal,
+      });
+
+      const deps = getDependenciesApi(scope.router).getAll() as Deps;
+
+      expect(deps.abortSignal).toBe(request.signal);
+      expect(deps.abortSignal).not.toBe(userSignal);
+
+      void scope.dispose();
+    });
+
+    it("a Node request shape without a signal is refused by the types, and throws a TypeError before any clone is built", () => {
+      const base = createTestRouter();
+      let factoryRuns = 0;
+
+      base.usePlugin(() => {
+        factoryRuns += 1;
+
+        return { teardown: () => {} };
+      });
+
+      const before = factoryRuns;
+
+      expect(() =>
+        // @ts-expect-error — a request is closed when its signal aborts, so a request carries one
+        createRequestScope({ on: () => {} }, base),
+      ).toThrow(new TypeError(NO_SIGNAL));
+      // A clone runs the base's plugin factories once more.
+      expect(factoryRuns).toBe(before);
+    });
+
+    // A null signal, or one that lacks a single member the scope uses.
+    it.each([
+      ["a null signal", { signal: null }],
+      [
+        "a signal without `aborted`",
+        {
+          signal: { addEventListener: () => {}, removeEventListener: () => {} },
+        },
+      ],
+      [
+        "a signal without `addEventListener`",
+        { signal: { aborted: false, removeEventListener: () => {} } },
+      ],
+      [
+        "a signal without `removeEventListener`",
+        { signal: { aborted: false, addEventListener: () => {} } },
+      ],
+    ])("a request with %s throws the same TypeError", (_label, request) => {
+      expect(() =>
+        createRequestScope(
+          request as unknown as RequestLike,
+          createTestRouter(),
+        ),
+      ).toThrow(new TypeError(NO_SIGNAL));
+    });
+
+    it("the scope takes no plugin slot: a base at its plugin limit still gets a scope", async () => {
+      const base = createTestRouter({ limits: { maxPlugins: 2 } });
+
+      // validation-plugin enforces `limits.maxPlugins`, and the clone replays it.
+      base.usePlugin(validationPlugin(), () => ({}));
+
+      const scope = createRequestScope(openRequest(), base);
+
+      await expect(scope.router.start("/home")).resolves.toMatchObject({
+        name: "home",
+      });
+
+      await scope.dispose();
+    });
+  });
+
+  describe("a closed request stops the request router (#2976)", () => {
+    it("control: on an open request, an interceptor's own error is logged as an unexpected start error", async () => {
+      const { base, lines } = loggedBase();
+      const scope = createRequestScope(openRequest(), base);
+
+      getPluginApi(scope.router).addInterceptor("start", () =>
+        Promise.reject(new Error("boom")),
+      );
+
+      await expect(outcomeOf(scope.router.start("/home"))).resolves.toBe(
+        "rejected Error",
+      );
+      expect(lines).toStrictEqual(["[router.start] Unexpected start error"]);
+
+      await scope.dispose();
+    });
+
+    it("an open request: start() resolves and the router stays started", async () => {
+      const { base, lines } = loggedBase();
+      const scope = createRequestScope(openRequest(), base);
+
+      await expect(outcomeOf(scope.router.start("/home"))).resolves.toBe(
+        "resolved home",
+      );
+      expect(scope.router.isActive()).toBe(true);
+      expect(lines).toStrictEqual([]);
+
+      await scope.dispose();
+    });
+
+    it("the signal aborted when the scope is built: start() rejects with CANCELLED, nothing commits, nothing is logged", async () => {
+      const { base, lines } = loggedBase();
+      const request = openRequest();
+
+      request.controller.abort();
+
+      const scope = createRequestScope(request, base);
+      const commits = commitsOf(scope);
+
+      await expect(outcomeOf(scope.router.start("/home"))).resolves.toBe(
+        CANCELLED,
+      );
+      expect(commits).toStrictEqual([]);
+      expect(lines).toStrictEqual([]);
+      expect(scope.router.isActive()).toBe(false);
+
+      await scope.dispose();
+    });
+
+    it("the signal aborted between the scope and start(): CANCELLED, nothing commits", async () => {
+      const { base, lines } = loggedBase();
+      const request = openRequest();
+      const scope = createRequestScope(request, base);
+      const commits = commitsOf(scope);
+
+      request.controller.abort();
+
+      await expect(outcomeOf(scope.router.start("/home"))).resolves.toBe(
+        CANCELLED,
+      );
+      expect(commits).toStrictEqual([]);
+      expect(lines).toStrictEqual([]);
+
+      await scope.dispose();
+    });
+
+    describe("the signal aborted during start(), before the commit, while a start interceptor waits", () => {
+      it("an interceptor that ignores the signal: CANCELLED, nothing commits", async () => {
+        const { base, lines } = loggedBase();
+        const request = openRequest();
+        const scope = createRequestScope(request, base);
+        const commits = commitsOf(scope);
+        const reached = deferred();
+        const gate = deferred();
+
+        getPluginApi(scope.router).addInterceptor(
+          "start",
+          async (next, path) => {
+            reached.resolve();
+            await gate.promise;
+
+            return next(path);
+          },
+        );
+
+        const started = outcomeOf(scope.router.start("/home"));
+
+        await reached.promise;
+        request.controller.abort();
+        gate.resolve();
+
+        await expect(started).resolves.toBe(CANCELLED);
+        expect(commits).toStrictEqual([]);
+        expect(lines).toStrictEqual([]);
+
+        await scope.dispose();
+      });
+
+      it("an interceptor that waits with the request's signal: CANCELLED, not its AbortError, and nothing is logged", async () => {
+        const { base, lines } = loggedBase();
+        const request = openRequest();
+        const scope = createRequestScope(request, base);
+        const reached = deferred();
+        const never = deferred();
+
+        getPluginApi(scope.router).addInterceptor(
+          "start",
+          async (next, path) => {
+            reached.resolve();
+            await waitWith(request.signal, never.promise);
+
+            return next(path);
+          },
+        );
+
+        const started = outcomeOf(scope.router.start("/home"));
+
+        await reached.promise;
+        request.controller.abort();
+
+        await expect(started).resolves.toBe(CANCELLED);
+        expect(lines).toStrictEqual([]);
+
+        await scope.dispose();
+      });
+    });
+
+    describe("the signal aborted during start(), after the commit, while a start interceptor waits", () => {
+      it("an interceptor that ignores the signal: CANCELLED, nothing is logged, and the router is stopped", async () => {
+        const { base, lines } = loggedBase();
+        const request = openRequest();
+        const scope = createRequestScope(request, base);
+        const commits = commitsOf(scope);
+        const reached = deferred();
+        const gate = deferred();
+
+        getPluginApi(scope.router).addInterceptor(
+          "start",
+          async (next, path) => {
+            const state = await next(path);
+
+            reached.resolve();
+            await gate.promise;
+
+            return state;
+          },
+        );
+
+        const started = outcomeOf(scope.router.start("/home"));
+
+        await reached.promise;
+        request.controller.abort();
+        gate.resolve();
+
+        await expect(started).resolves.toBe(CANCELLED);
+        expect(commits).toStrictEqual(["home"]);
+        expect(lines).toStrictEqual([]);
+        expect(scope.router.isActive()).toBe(false);
+
+        await scope.dispose();
+      });
+
+      it("a loader that reads the request's signal: CANCELLED, not its AbortError, and nothing is logged", async () => {
+        const { base, lines } = loggedBase();
+        const request = openRequest();
+        const scope = createRequestScope(request, base);
+        const reached = deferred();
+        const never = deferred();
+
+        getPluginApi(scope.router).addInterceptor(
+          "start",
+          async (next, path) => {
+            const state = await next(path);
+            const { abortSignal } = getDependenciesApi(
+              scope.router,
+            ).getAll() as { abortSignal: AbortSignal };
+
+            reached.resolve();
+            await waitWith(abortSignal, never.promise);
+
+            return state;
+          },
+        );
+
+        const started = outcomeOf(scope.router.start("/home"));
+
+        await reached.promise;
+        request.controller.abort();
+
+        await expect(started).resolves.toBe(CANCELLED);
+        expect(lines).toStrictEqual([]);
+
+        await scope.dispose();
+      });
+    });
+
+    it("the signal aborted after the router started: the router stops", async () => {
+      const request = openRequest();
+      const scope = createRequestScope(request, createTestRouter());
+
+      await scope.router.start("/home");
+      request.controller.abort();
+
+      expect(scope.router.isActive()).toBe(false);
+      expect(scope.router.getState()).toBeUndefined();
+
+      await scope.dispose();
+    });
+
+    it("the signal aborted after dispose(): the listener is gone, and nothing happens", async () => {
+      const request = openRequest();
+      const addListener = vi.spyOn(request.signal, "addEventListener");
+      const removeListener = vi.spyOn(request.signal, "removeEventListener");
+      const scope = createRequestScope(request, createTestRouter());
+
+      await scope.router.start("/home");
+      await scope.dispose();
+
+      expect(removeListener).toHaveBeenCalledWith(
+        "abort",
+        abortListenerOf(addListener),
+      );
+
+      request.controller.abort();
+
+      expect(isRouterDisposed(scope.router)).toBe(true);
+    });
+
+    it("scope.router.dispose() in place of scope.dispose(): the listener throws nothing, and scope.dispose() still removes it", async () => {
+      const request = openRequest();
+      const addListener = vi.spyOn(request.signal, "addEventListener");
+      const removeListener = vi.spyOn(request.signal, "removeEventListener");
+      const scope = createRequestScope(request, createTestRouter());
+      const listener = abortListenerOf(addListener) as () => void;
+
+      await scope.router.start("/home");
+      scope.router.dispose();
+
+      // The abort dispatch runs this listener, and a throw there escapes to the
+      // host: stop() on a disposed router throws ROUTER_DISPOSED.
+      expect(listener).not.toThrow();
+      expect(removeListener).not.toHaveBeenCalled();
 
       await scope.dispose();
 
-      expect(request.listenerCount()).toBe(0);
-      expect(isRouterDisposed(scope.router)).toBe(true);
+      expect(removeListener).toHaveBeenCalledWith("abort", listener);
+    });
 
-      baseRouter.stop();
+    it.each([
+      ["an Error", new Error("stop failed")],
+      [
+        "a RouterError of another code",
+        new RouterError(errorCodes.TRANSITION_CANCELLED),
+      ],
+      [
+        "an Error that carries ROUTER_DISPOSED's code and is no RouterError",
+        Object.assign(new Error("not a RouterError"), {
+          code: errorCodes.ROUTER_DISPOSED,
+        }),
+      ],
+    ])("the listener lets %s from stop() through", async (_label, failure) => {
+      const request = openRequest();
+      const addListener = vi.spyOn(request.signal, "addEventListener");
+      const scope = createRequestScope(request, createTestRouter());
+      const listener = abortListenerOf(addListener) as () => void;
+      let thrown: unknown;
+
+      vi.spyOn(scope.router, "stop").mockImplementation(() => {
+        throw failure;
+      });
+
+      try {
+        listener();
+      } catch (error) {
+        thrown = error;
+      }
+
+      expect(thrown).toBe(failure);
+
+      await scope.dispose();
+    });
+
+    it("a clone of scope.router, disposed, leaves the scope's listener in place", async () => {
+      const request = openRequest();
+      const scope = createRequestScope(request, createTestRouter());
+
+      cloneRouter(scope.router).dispose();
+      await scope.router.start("/home");
+      request.controller.abort();
+
+      expect(scope.router.isActive()).toBe(false);
+
+      await scope.dispose();
+    });
+
+    it("cloneRouter throws on a disposed base, and the signal is left without a listener", () => {
+      const base = createTestRouter();
+      const request = openRequest();
+      const addListener = vi.spyOn(request.signal, "addEventListener");
+
+      base.dispose();
+
+      let threw: unknown;
+
+      try {
+        createRequestScope(request, base);
+      } catch (error) {
+        threw = error;
+      }
+
+      // A listener left behind would run here, on a router that never existed.
+      request.controller.abort();
+
+      expect(threw).toBeInstanceOf(RouterError);
+      expect((threw as RouterError).code).toBe(errorCodes.ROUTER_DISPOSED);
+      expect(addListener).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("dispose lifecycle", () => {
+    it("dispose() disposes the cloned router and leaves the caller's signal open", async () => {
+      const request = openRequest();
+      const scope = createRequestScope(request, createTestRouter());
+
+      await scope.dispose();
+
+      expect(isRouterDisposed(scope.router)).toBe(true);
+      expect(request.signal.aborted).toBe(false);
+    });
+
+    it("dispose() after the close stopped the router disposes it", async () => {
+      const request = openRequest();
+      const scope = createRequestScope(request, createTestRouter());
+
+      await scope.router.start("/home");
+      request.controller.abort();
+
+      await expect(scope.dispose()).resolves.toBeUndefined();
+      expect(isRouterDisposed(scope.router)).toBe(true);
     });
 
     it("dispose is idempotent — second call is a no-op", async () => {
-      const baseRouter = createTestRouter();
-      const request = createFakeIncomingMessage();
-
-      const scope = createRequestScope(request, baseRouter);
+      const scope = createRequestScope(openRequest(), createTestRouter());
       const disposeSpy = vi.spyOn(scope.router, "dispose");
 
       await scope.dispose();
       await scope.dispose();
 
       // the `disposed` flag must gate the body: router.dispose runs exactly once
-      // (kills the flag cond / block / assignment mutants that would re-run it)
       expect(disposeSpy).toHaveBeenCalledTimes(1);
-      expect(request.listenerCount()).toBe(0);
       expect(isRouterDisposed(scope.router)).toBe(true);
-
-      baseRouter.stop();
     });
 
-    it("classifies a request with a malformed signal as Node, not Web (isRequestLike .aborted check)", () => {
-      const baseRouter = createTestRouter();
-      const fake = createFakeIncomingMessage();
-      // signal present but has no boolean `aborted` → must NOT be treated as a
-      // Web Request; isRequestLike's `typeof signal.aborted === "boolean"` rejects it
-      const request = Object.assign(fake, { signal: {} as AbortSignal });
+    it("a reentrant scope.dispose() from a plugin teardown is a no-op (no infinite loop)", async () => {
+      const scope = createRequestScope(openRequest(), createTestRouter());
 
-      const scope = createRequestScope(request, baseRouter);
+      let teardownCalls = 0;
 
-      // Node path: close listener attached + scope.signal is a real controller signal
-      expect(request.listenerCount()).toBe(1);
-      expect(typeof scope.signal.aborted).toBe("boolean");
-      expect(scope.signal).not.toBe(request.signal);
-
-      void scope.dispose();
-      baseRouter.stop();
-    });
-
-    it("does not fail when removeListener is missing on the IncomingMessage", async () => {
-      const baseRouter = createTestRouter();
-      const listeners = new Set<() => void>();
-      const request: IncomingMessageLike = {
-        on(_event, listener) {
-          listeners.add(listener);
-
-          return request;
+      // `disposed` is set BEFORE router.dispose() runs plugin teardown, so the
+      // re-entrant dispose() call short-circuits — teardown fires exactly once.
+      scope.router.usePlugin(() => ({
+        teardown() {
+          teardownCalls += 1;
+          void scope.dispose();
         },
-      };
-
-      const scope = createRequestScope(request, baseRouter);
-
-      await expect(scope.dispose()).resolves.toBeUndefined();
-      expect(isRouterDisposed(scope.router)).toBe(true);
-
-      baseRouter.stop();
-    });
-
-    it("does not leak the close listener when cloneRouter throws (#969)", () => {
-      const baseRouter = createTestRouter();
-
-      // A disposed base makes the internal cloneRouter throw ROUTER_DISPOSED —
-      // the only realistic throw on this path (shutdown scenario).
-      baseRouter.dispose();
-      const request = createFakeIncomingMessage();
-
-      let threw: unknown;
-
-      try {
-        createRequestScope(request, baseRouter);
-      } catch (error) {
-        threw = error;
-      }
-
-      // Clone-before-attach: the "close" listener is attached only AFTER
-      // cloneRouter succeeds, so when it throws the helper exits without a
-      // scope handle AND without a listener stranded on the request (there
-      // would be no way to detach it otherwise).
-      expect(threw).toBeInstanceOf(RouterError);
-      expect((threw as RouterError).code).toBe(errorCodes.ROUTER_DISPOSED);
-      expect(request.listenerCount()).toBe(0);
-    });
-  });
-
-  describe("Web Request shape", () => {
-    it("uses request.signal directly without attaching a close listener", () => {
-      const baseRouter = createTestRouter();
-      const controller = new AbortController();
-      const request = { signal: controller.signal };
-
-      const scope = createRequestScope(request, baseRouter);
-
-      expect(scope.signal).toBe(controller.signal);
-      expect(scope.signal.aborted).toBe(false);
-
-      controller.abort();
-
-      expect(scope.signal.aborted).toBe(true);
-
-      baseRouter.stop();
-    });
-
-    it("dispose only tears down the router for Web Request inputs (signal stays controlled by the caller)", async () => {
-      const baseRouter = createTestRouter();
-      const controller = new AbortController();
-      const request = { signal: controller.signal };
-
-      const scope = createRequestScope(request, baseRouter);
+      }));
 
       await scope.dispose();
 
+      expect(teardownCalls).toBe(1);
       expect(isRouterDisposed(scope.router)).toBe(true);
-      expect(controller.signal.aborted).toBe(false);
-
-      baseRouter.stop();
     });
   });
 
   describe("Symbol.asyncDispose / `await using`", () => {
     it("disposes the router when the scope leaves an `await using` block", async () => {
-      const baseRouter = createTestRouter();
-      const request = createFakeIncomingMessage();
-
       let scopedRouter: Router | undefined;
 
       {
-        await using scope = createRequestScope(request, baseRouter);
+        await using scope = createRequestScope(
+          openRequest(),
+          createTestRouter(),
+        );
 
         scopedRouter = scope.router;
 
@@ -313,38 +683,29 @@ describe("createRequestScope", () => {
       }
 
       expect(isRouterDisposed(scopedRouter)).toBe(true);
-      expect(request.listenerCount()).toBe(0);
-
-      baseRouter.stop();
     });
 
     it("the disposal member is the same function as dispose()", () => {
-      const baseRouter = createTestRouter();
-      const request = createFakeIncomingMessage();
-      const scope = createRequestScope(request, baseRouter);
+      const scope = createRequestScope(openRequest(), createTestRouter());
 
       expect(scope[ASYNC_DISPOSE]).toBe(scope.dispose);
 
-      baseRouter.stop();
+      void scope.dispose();
     });
 
     it("`await using` disposes the scope on a host without the symbol (#2117)", async () => {
-      const baseRouter = createTestRouter();
-      const request = createFakeIncomingMessage();
+      const base = createTestRouter();
 
       // The disposal key is resolved synchronously, at the `await using`
       // statement, so the stand-in only has to stand for the async function's
       // synchronous prefix — the disposer itself runs after it is restored.
       const scopedRouter = await withoutAsyncDispose(async () => {
-        await using scope = createRequestScope(request, baseRouter);
+        await using scope = createRequestScope(openRequest(), base);
 
         return scope.router;
       });
 
       expect(isRouterDisposed(scopedRouter)).toBe(true);
-      expect(request.listenerCount()).toBe(0);
-
-      baseRouter.stop();
     });
 
     it("on such a host the disposal key IS the registry key (#2117)", async () => {
@@ -381,12 +742,11 @@ describe("createRequestScope", () => {
     });
 
     it("falls back to the registry key on a host without the symbol (#2117)", () => {
-      const baseRouter = createTestRouter();
-      const request = createFakeIncomingMessage();
+      const base = createTestRouter();
       const registry = Symbol.for("Symbol.asyncDispose");
 
       const scope = withoutAsyncDispose(() =>
-        createRequestScope(request, baseRouter),
+        createRequestScope(openRequest(), base),
       );
       const names = Object.getOwnPropertyNames(scope);
 
@@ -405,7 +765,7 @@ describe("createRequestScope", () => {
         scope.dispose,
       );
 
-      baseRouter.stop();
+      void scope.dispose();
     });
 
     it("a non-symbol host value never becomes a property name (#2117)", () => {
@@ -418,7 +778,7 @@ describe("createRequestScope", () => {
         ["a number", 42],
         ["an object", {}],
       ];
-      const baseRouter = createTestRouter();
+      const base = createTestRouter();
       const CLEAN = ["dispose", "router", "signal"];
 
       /**
@@ -440,7 +800,7 @@ describe("createRequestScope", () => {
 
       for (const [label, value] of nonSymbols) {
         const scope = withAsyncDisposeValue(value, () =>
-          createRequestScope(createFakeIncomingMessage(), baseRouter),
+          createRequestScope(openRequest(), base),
         );
 
         if (offendingNames(scope) !== null) {
@@ -452,6 +812,8 @@ describe("createRequestScope", () => {
         expect(Object.getOwnPropertySymbols(scope)).toStrictEqual([
           Symbol.for("Symbol.asyncDispose"),
         ]);
+
+        void scope.dispose();
       }
 
       // Controls. The table is non-empty; the stand-in really carries the
@@ -473,13 +835,10 @@ describe("createRequestScope", () => {
       ).toStrictEqual(["dispose", "router", "signal", "undefined"]);
 
       expect(offenders).toStrictEqual([]);
-
-      baseRouter.stop();
     });
 
     it("gives the symbol member the descriptor the object literal produced", () => {
-      const baseRouter = createTestRouter();
-      const scope = createRequestScope(createFakeIncomingMessage(), baseRouter);
+      const scope = createRequestScope(openRequest(), createTestRouter());
 
       // Enumerable like its siblings, so a spread of the scope carries the
       // member — which is what an object literal gives it, and what any
@@ -493,153 +852,21 @@ describe("createRequestScope", () => {
         configurable: true,
       });
 
-      baseRouter.stop();
+      void scope.dispose();
     });
   });
 
   describe("router operability", () => {
     it("the cloned router can navigate independently of the base router", async () => {
-      const baseRouter = createTestRouter();
-      const request = createFakeIncomingMessage();
-      const scope = createRequestScope(request, baseRouter);
+      const base = createTestRouter();
+      const scope = createRequestScope(openRequest(), base);
 
       const state = await scope.router.start("/home");
 
       expect(state.name).toBe("home");
-      expect(baseRouter.isActive()).toBe(false);
+      expect(base.isActive()).toBe(false);
 
       await scope.dispose();
-      baseRouter.stop();
-    });
-  });
-
-  // Discriminator + signal precedence (deep-audit create-request-scope 2026-06-25)
-  describe("source discrimination & signal precedence", () => {
-    it("classifies an object with BOTH `on` and a valid signal as Web (RequestLike precedence)", () => {
-      const baseRouter = createTestRouter();
-      const fake = createFakeIncomingMessage();
-      const controller = new AbortController();
-      // Hybrid: has Node `on` AND a valid Web `signal`. `isRequestLike` is checked
-      // first (createRequestScope.ts), so the Web path wins — NO close listener.
-      const request = Object.assign(fake, { signal: controller.signal });
-
-      const scope = createRequestScope(request, baseRouter);
-
-      expect(fake.listenerCount()).toBe(0);
-      expect(scope.signal).toBe(controller.signal);
-
-      void scope.dispose();
-      baseRouter.stop();
-    });
-
-    it("injected request signal overrides a caller-supplied deps.abortSignal (spread order)", () => {
-      interface Deps extends Record<string, unknown> {
-        abortSignal?: AbortSignal;
-      }
-
-      const baseRouter = createTestRouter() as unknown as Parameters<
-        typeof createRequestScope<Deps>
-      >[1];
-      const request = createFakeIncomingMessage();
-      const userSignal = new AbortController().signal;
-
-      // `{ ...deps, abortSignal: signal }` spreads the injected signal LAST, so a
-      // caller's abortSignal is intentionally overridden by the request-tied one.
-      const scope = createRequestScope<Deps>(request, baseRouter, {
-        abortSignal: userSignal,
-      });
-
-      const deps = getDependenciesApi(scope.router).getAll() as Deps;
-
-      expect(deps.abortSignal).toBe(scope.signal);
-      expect(deps.abortSignal).not.toBe(userSignal);
-
-      void scope.dispose();
-      baseRouter.stop();
-    });
-
-    it("tolerates a pre-aborted Web request signal — builds the scope, signal stays aborted, dispose works", async () => {
-      const baseRouter = createTestRouter();
-      const controller = new AbortController();
-
-      controller.abort();
-      const request = { signal: controller.signal };
-
-      const scope = createRequestScope(request, baseRouter);
-
-      expect(scope.signal.aborted).toBe(true);
-      await expect(scope.dispose()).resolves.toBeUndefined();
-      expect(isRouterDisposed(scope.router)).toBe(true);
-
-      baseRouter.stop();
-    });
-
-    it("throws a raw TypeError (not a RouterError) for a malformed source with neither `on` nor a valid signal", () => {
-      const baseRouter = createTestRouter();
-
-      // `{}` fails `isRequestLike` (no `signal`), so it takes the Node path and
-      // immediately hits `request.on(...)` → raw `TypeError: request.on is not a
-      // function`. This is a TYPES-ONLY guard (`RequestScopeSource` rejects it at
-      // compile time); core adds NO invariant-guard because the crash is immediate
-      // and local — not silent corruption, not a deferred crash with an unrelated
-      // stack (deep-audit Q4). Pin the error SHAPE: a raw engine `TypeError`, NOT
-      // the router's structured `RouterError`.
-      let threw: unknown;
-
-      try {
-        createRequestScope({} as never, baseRouter);
-      } catch (error) {
-        threw = error;
-      }
-
-      expect(threw).toBeInstanceOf(TypeError);
-      expect(threw).not.toBeInstanceOf(RouterError);
-
-      baseRouter.stop();
-    });
-  });
-
-  // Dispose lifecycle edge cases (deep-audit create-request-scope 2026-06-25)
-  describe("dispose lifecycle", () => {
-    it("dispose() detaches the Node listener but does NOT abort the dedicated signal", async () => {
-      const baseRouter = createTestRouter();
-      const request = createFakeIncomingMessage();
-      const scope = createRequestScope(request, baseRouter);
-
-      expect(scope.signal.aborted).toBe(false);
-
-      await scope.dispose();
-
-      // listener gone + router disposed, but the own-controller signal is NOT
-      // aborted by dispose — it aborts only on the client "close" event.
-      expect(request.listenerCount()).toBe(0);
-      expect(scope.signal.aborted).toBe(false);
-
-      baseRouter.stop();
-    });
-
-    it("a reentrant scope.dispose() from a plugin teardown is a no-op (no infinite loop)", async () => {
-      const baseRouter = createTestRouter();
-      const request = createFakeIncomingMessage();
-      const scope = createRequestScope(request, baseRouter);
-
-      let teardownCalls = 0;
-
-      // `disposed` is set BEFORE router.dispose() runs plugin teardown, so the
-      // re-entrant dispose() call short-circuits — teardown fires exactly once.
-      scope.router.usePlugin(() => ({
-        teardown() {
-          teardownCalls += 1;
-          void scope.dispose();
-        },
-      }));
-
-      await scope.dispose();
-
-      expect(teardownCalls).toBe(1);
-      expect(isRouterDisposed(scope.router)).toBe(true);
-
-      baseRouter.stop();
     });
   });
 });

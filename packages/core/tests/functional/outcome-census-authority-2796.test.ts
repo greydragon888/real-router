@@ -792,6 +792,7 @@ const LEDGER = new Map<string, string>([
   ["routerFSM.ts › mayCommit › read:aborted", "identity:own-controller"], // row 2
 
   // Router.
+  ["Router.ts › #refuseStoppedStart › phase:isIdle", N1],
   ["Router.ts › #runStart › send:sendStart", NOT],
   ["Router.ts › #unwindFailedStart › phase:isStarting", R2798], // row 19
   ["Router.ts › #unwindFailedStart › send:sendFail", R2798], // row 19

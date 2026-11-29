@@ -861,6 +861,8 @@
       "caf0e5a01254",
       "e678adc0e42e",
       "b7d38fb89d29",
+      "d9e1ac85b034",
+      "c1e9c76a481a",
       "00cf20bf6aaa",
       "ebe67c50ad0a",
       "a89e2e9eb92d",
@@ -1179,7 +1181,9 @@
       "d7294177f708"
     ],
     "packages/ssr-utils/src/createRequestScope.ts": [
+      "6ec357cc6fe2",
       "54e61de6759b",
+      "20d37596d3a8",
       "feb11ec12a7a",
       "c5003c7cf069"
     ],
@@ -1653,9 +1657,11 @@
       "3c4ac56d4ab8",
       "67c11f3781c1",
       "91d07c8046be",
+      "b42b7e52f8f5",
       "6a1f1efba89e",
       "f78f6edff94e",
       "b219bc2c7a07",
+      "4a5319d90d97",
       "e4d2c94364a6",
       "92ff1fa974f6",
       "eef1b6d3ceb7",
@@ -2229,12 +2235,13 @@
       "f6db3865fe41",
       "be9c5b15b4c6",
       "a5656f564e2f",
-      "897bf7ff7d62",
+      "a2a40e7a50ea",
       "fd510d6f5692",
       "91dc61f70b55"
     ],
     "packages/ssr-utils/README.md": [
-      "b3f5b6fd8235"
+      "b3f5b6fd8235",
+      "355d73a6ac17"
     ],
     "packages/svelte/CLAUDE.md": [
       "c1d11616294f",

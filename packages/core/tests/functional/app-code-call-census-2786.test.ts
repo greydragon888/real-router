@@ -1722,7 +1722,7 @@ const PLACES = new Map([
     `${RS} › registerSingleRouteHandlers › call:Route.encodeParams`,
     BOOT_RESTART,
   ],
-  ["Router.ts › #runStart › then:catch", BOOT_RESTART],
+  ["Router.ts › #runStart › then:then", BOOT_RESTART],
   ["Router.ts › start › then:catch", BOOT_RESTART],
   ["types/router.ts › RouterLogger › family", LOGGER_MEMBER],
   [`${LOGGER} › #invokeCallback › call:LogCallback`, "counted:logger"],

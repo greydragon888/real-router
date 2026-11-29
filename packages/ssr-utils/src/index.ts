@@ -1,11 +1,6 @@
 export { createRequestScope } from "./createRequestScope";
 
-export type {
-  IncomingMessageLike,
-  RequestLike,
-  RequestScope,
-  RequestScopeSource,
-} from "./createRequestScope";
+export type { RequestLike, RequestScope } from "./createRequestScope";
 
 export {
   LoaderNotFound,
