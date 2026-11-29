@@ -1,5 +1,13 @@
 # ssr-data-plugin
 
+## 0.7.4
+
+### Patch Changes
+
+- Updated dependencies [[`5a41522`](https://github.com/greydragon888/real-router/commit/5a41522698f7e08132efe5f932f1dcd9591e39ae), [`5a41522`](https://github.com/greydragon888/real-router/commit/5a41522698f7e08132efe5f932f1dcd9591e39ae)]:
+  - @real-router/core@0.171.0
+  - @real-router/ssr-utils@0.5.0
+
 ## 0.7.3
 
 ### Patch Changes

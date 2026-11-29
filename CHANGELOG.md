@@ -5,6 +5,113 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2026-11-29]
+
+### @real-router/core@0.171.0
+
+### Minor Changes
+
+- [#3013](https://github.com/greydragon888/real-router/pull/3013) [`5a41522`](https://github.com/greydragon888/real-router/commit/5a41522698f7e08132efe5f932f1dcd9591e39ae) Thanks [@greydragon888](https://github.com/greydragon888)! - Reject with `CANCELLED` a `start()` whose router is stopped before that start settles ([#2976](https://github.com/greydragon888/real-router/issues/2976))
+
+  When `stop()` runs before the `start()` promise settles — while a start
+  interceptor waits, before `next()` or after the commit, from a plugin's
+  `onStart` or a `subscribe` listener of the start's own commit, or right after a
+  `start()` whose chain committed synchronously — `start()` rejects with
+  `CANCELLED`, whatever the interceptor chain settled with, and the router's
+  logger writes nothing for it. Core asks the router's state once the start
+  interceptor chain has settled, which is after `start()` returns even for a
+  chain that commits synchronously: back at `IDLE` means it was stopped during
+  this start. A start that fails by itself keeps its own error, and `dispose()`
+  is not a stop: after the commit, `start()` settles as the chain does. A
+  `stop()` and a new `start()` before the first `start()` settles are
+  unsupported: each start's outcome then depends on the other.
+
+  **Breaking Change:** such a `start()` settled in one of three ways. It resolved
+  with the state of the stopped router, `start(path)` followed by `stop()`
+  included. Or it rejected with the interceptor's own error — an `AbortError`,
+  for an interceptor that waited on a signal aborted together with the stop —
+  and the logger wrote `[router.start] Unexpected start error` for it. Or, after
+  a `stop()` from `onStart`, it rejected with `NOT_STARTED`.
+
+  **Migration:** an awaited `start()` that a `stop()` can interrupt catches
+  `CANCELLED`. A fire-and-forget `void router.start(path)` needs nothing:
+  `CANCELLED` is a suppressed code. A server entry recognises a closed request by
+  the request's aborted `signal`, not by this code — see `@real-router/ssr-utils`.
+
+### @real-router/ssr-utils@0.5.0
+
+### Minor Changes
+
+- [#3013](https://github.com/greydragon888/real-router/pull/3013) [`5a41522`](https://github.com/greydragon888/real-router/commit/5a41522698f7e08132efe5f932f1dcd9591e39ae) Thanks [@greydragon888](https://github.com/greydragon888)! - `createRequestScope` stops its router when the request's `signal` aborts ([#2976](https://github.com/greydragon888/real-router/issues/2976))
+
+  A request is closed when its `signal` aborts, and only then. The scope then
+  stops `scope.router`: the signal of a guard still running and the signals
+  `lifecycle-plugin` hands its hooks abort, and a `start()` still running rejects
+  with `CANCELLED` — before the commit, and after it while a start interceptor
+  such as an SSR loader still works. A `start()` of a request closed before it —
+  before the scope was built or after — rejects the same way once its interceptor
+  chain reaches the scope's own start interceptor: one added after the scope runs
+  first, and if it settles before it calls `next()`, its outcome stands. The
+  router's logger writes nothing for a `CANCELLED` start. A closed request no
+  longer leaves its router running until `dispose()`, and `scope.dispose()`
+  removes the scope's `abort` listener from the request's signal.
+
+  **Breaking Change:** `createRequestScope(request, base, deps?)` takes a
+  `RequestLike` — a Web `Request`, or a Node request through its `req.signal` —
+  and reads nothing else of it. `IncomingMessageLike` and `RequestScopeSource` are
+  removed, and so is the Node branch that aborted a signal of its own on the
+  request's `"close"` event: that event says the request message ended — for a
+  POST, once its body has been read, while the client still waits for its
+  response. A request whose `signal` is not an `AbortSignal` — one without a
+  boolean `aborted`, or without `addEventListener` or `removeEventListener` —
+  throws a `TypeError` that names what to pass, before any clone of `base` is
+  built.
+
+  **Migration:**
+
+  - Pass the request itself — a Node request with its `req.signal`, or a Web
+    `Request` — not an object whose signal comes from `req.on("close")`.
+  - A server entry answers a closed request with neither a page nor an error, and
+    recognises it by the aborted `signal`, not by the code of a rejection: a React
+    render started after the close throws on `useRoute`, since the stopped router
+    has no active route.
+  - A Node request's `req.signal` aborts only when the client goes away from Node
+    24.20.0 on the 24 line and 26.7.0 on the 26 line. On 24.16–24.19 and
+    26.1–26.6 it also aborts once the request message completes normally, so the
+    scope stops the router while the client may still wait for its response. On
+    26.0, before 24.16 and on Node 22 a request has no `signal`, and
+    `createRequestScope(req)` throws. On all of these, pass an object whose
+    `signal` aborts only when the client goes away.
+
+### Patch Changes
+
+- Updated dependencies [[`5a41522`](https://github.com/greydragon888/real-router/commit/5a41522698f7e08132efe5f932f1dcd9591e39ae)]:
+  - @real-router/core@0.171.0
+
+### @real-router/angular@0.24.12
+
+### Patch Changes
+
+- Updated dependencies [[`5a41522`](https://github.com/greydragon888/real-router/commit/5a41522698f7e08132efe5f932f1dcd9591e39ae), [`5a41522`](https://github.com/greydragon888/real-router/commit/5a41522698f7e08132efe5f932f1dcd9591e39ae)]:
+  - @real-router/core@0.171.0
+  - @real-router/ssr-utils@0.5.0
+
+### @real-router/rsc-server-plugin@0.6.1
+
+### Patch Changes
+
+- Updated dependencies [[`5a41522`](https://github.com/greydragon888/real-router/commit/5a41522698f7e08132efe5f932f1dcd9591e39ae), [`5a41522`](https://github.com/greydragon888/real-router/commit/5a41522698f7e08132efe5f932f1dcd9591e39ae)]:
+  - @real-router/core@0.171.0
+  - @real-router/ssr-utils@0.5.0
+
+### @real-router/ssr-data-plugin@0.7.4
+
+### Patch Changes
+
+- Updated dependencies [[`5a41522`](https://github.com/greydragon888/real-router/commit/5a41522698f7e08132efe5f932f1dcd9591e39ae), [`5a41522`](https://github.com/greydragon888/real-router/commit/5a41522698f7e08132efe5f932f1dcd9591e39ae)]:
+  - @real-router/core@0.171.0
+  - @real-router/ssr-utils@0.5.0
+
 ## [2026-11-26]
 
 ### @real-router/lifecycle-plugin@0.11.0
