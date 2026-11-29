@@ -4,7 +4,7 @@ Server-side rendering with Real-Router, React 19, Express, and Vite.
 
 ## What This Demonstrates
 
-- **Per-request router cloning** via `cloneRouter()` — each request gets an isolated router instance
+- **Per-request router cloning** via `createRequestScope()` of `@real-router/ssr-utils` — each request gets an isolated router instance
 - **Server-side data loading** via `@real-router/ssr-data-plugin` — route-specific loaders run during `start(url)` and write to `state.context.data`
 - **State serialization** via `serializeRouterState()` (XSS-safe) — full router state embedded in HTML `<script>` tag
 - **Client hydration** — `hydrateRouter(router, __SSR_STATE__)` re-resolves router state by `state.path`; `hydrateRoot()` reuses server-rendered DOM without mismatch
@@ -41,17 +41,17 @@ src/
 
 ```
 Server (per request):
-  cloneRouter(base, { isAuthenticated })
+  createRequestScope(req, baseRouter, { currentUser })
     → usePlugin(ssrDataPluginFactory(loaders))
     → start(url)
       → route matched → guards run → loader runs → state.context.data populated
     → renderToString(<RouterProvider><App /></RouterProvider>)
       → pages read state.context.data via useRoute()
     → serializeRouterState(state) → embed in HTML as window.__SSR_STATE__
-    → dispose()
+    → scope.dispose() in finally
 
 Client (once):
-  createAppRouter({ isAuthenticated })
+  createAppRouter({ currentUser: getCurrentUserFromDocument() })
     → usePlugin(browserPluginFactory(), ssrDataPluginFactory(loaders))
     → hydrateRouter(router, window.__SSR_STATE__)
       → deposits parsed state in scratchpad, calls router.start(path)
@@ -143,8 +143,8 @@ Demonstrated by 4 dedicated tests in `e2e/ssr.spec.ts`.
 
 ## Key Packages
 
-- `@real-router/core` — router + `cloneRouter()`
-- `@real-router/ssr-utils` — `serializeRouterState()`, `hydrateRouter()`
+- `@real-router/core` — `createRouter()`
+- `@real-router/ssr-utils` — `createRequestScope()`, `serializeRouterState()`, `hydrateRouter()`
 - `@real-router/ssr-data-plugin` — per-route data loading
 - `@real-router/react` — `RouterProvider`, `RouteView`, `Link`, `useRoute`
 - `@real-router/browser-plugin` — client-side URL sync

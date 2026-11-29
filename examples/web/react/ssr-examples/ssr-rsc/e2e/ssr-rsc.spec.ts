@@ -453,8 +453,8 @@ test.describe("RSC SSR Example", () => {
   }) => {
     // users.profile loader throws LoaderNotFound for unknown ids.
     // entry.rsc.tsx catches the typed error BEFORE constructing the
-    // Flight stream and returns a plain-text 404. cleanup() in
-    // finally still runs — no router leak.
+    // Flight stream and returns a plain-text 404. `scope.dispose()`
+    // in `finally` still runs — no router leak.
     const response = await request.get("/users/9999");
 
     expect(response.status()).toBe(404);

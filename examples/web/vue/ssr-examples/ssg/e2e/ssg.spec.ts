@@ -613,23 +613,22 @@ test.describe("SSG (Vue)", () => {
     expect(profile.headers()["cache-control"]).toContain("max-age=120");
   });
 
-  test("ETag: static-file layer emits weak ETag (auto from mtime), conditional GET returns 304", async ({
+  test("ETag: Vite preview emits a weak ETag from the page's content, conditional GET returns 304", async ({
     request,
   }) => {
-    // Vite preview's static handler attaches a weak ETag derived from
-    // file mtime. Pre-rendered SSG files are written once at build
-    // time, so two consecutive GETs hit the same mtime → same ETag →
-    // 304 on If-None-Match. We do NOT compute a content-derived
-    // strong ETag here (that's the job of the runtime SSR server) —
-    // the SSG layer only verifies the static handler's freshness
-    // contract.
+    // Vite preview attaches a weak ETag computed from the page's
+    // content. Pre-rendered SSG files do not change after the build,
+    // so two consecutive GETs get the same ETag → 304 on
+    // If-None-Match. The example computes no ETag of its own (a strong
+    // ETag is the job of the runtime SSR server) — the SSG layer only
+    // verifies Vite preview's freshness contract.
     const first = await request.get("/users/");
 
     expect(first.status()).toBe(200);
 
     const etag = first.headers().etag;
 
-    // Vite's static handler emits a weak ETag like W/"<size>-<mtime>".
+    // Vite preview emits a weak ETag like W/"<size>-<hash>".
     expect(etag).toMatch(/^W?\/?".+"$/);
 
     const conditional = await request.get("/users/", {

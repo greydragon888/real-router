@@ -96,7 +96,7 @@ dist/
 - **Top-level `<Show>` for UNKNOWN_ROUTE.** Same hk-counter divergence pattern as `examples/web/solid/ssr-examples/ssr/` — `<RouteView.NotFound>` as a sibling to multiple `<RouteView.Match>` blocks triggers a hydration mismatch in vite-plugin-solid 2.11.x. The SSG example uses an app-level `<Show>` for the 404 branch and ships a separate `dist/404.html` template
 - **No adapter-specific Vite resolution.** `@real-router/solid` publishes its JSX source under the `solid` export condition. `vite-plugin-solid` resolves it, bundles the adapter into the SSR build, and compiles it with this app's `ssr: true` settings — `generate: 'ssr'` on the server, hydratable DOM on the client. `vite.config.ts` resolves the adapter the way an npm consumer's config does
 - **`appType: "mpa"` is load-bearing.** With Vite's default `appType: "spa"`, `vite preview` SPA-fallbacks every unknown URL to `dist/index.html` — the SSG output for `/users/1/`, `/users/2/posts/`, etc. would never be served. `mpa` mode disables that fallback so each pre-rendered file ships at its own URL
-- **Loaders are tolerant, not strict.** Unlike Vue/React/Svelte/Angular siblings, the Solid SSG loaders return `user: undefined` for unknown ids instead of throwing `LoaderNotFound` from `@real-router/ssr-data-plugin/errors`. The `<Show>` fallback in `UserProfile.tsx` renders a "User not found" UI, and the build does **not** abort on stale `entries.ts`. The fail-fast guard in `ssg-build.ts` (collects `failed[]`, exits 1 on non-empty) is therefore dormant in this example — but available for production setups that adopt the typed-error path
+- **Loaders are tolerant, not strict.** Like the Svelte and Angular SSG siblings (and unlike the Preact/React/Vue ones), the Solid SSG loaders return `user: undefined` for unknown ids instead of throwing `LoaderNotFound`, which `@real-router/ssr-data-plugin/errors` re-exports from `@real-router/ssr-utils`. The `<Show>` fallback in `UserProfile.tsx` renders a "User not found" UI, and the build does **not** abort on stale `entries.ts`. The fail-fast guard in `ssg-build.ts` (collects `failed[]`, exits 1 on non-empty) is therefore dormant in this example — but available for production setups that adopt the typed-error path
 
 ## Run
 
@@ -109,8 +109,8 @@ SITE_ORIGIN=https://your.site \
                                     # SITE_ORIGIN env var sets canonical URLs +
                                     # sitemap origins (default: https://example.com).
 pnpm preview                        # vite preview — ssgServe() adds 301 trailing-slash
-                                    # redirects only; no Cache-Control / ETag overrides
-                                    # (unlike Vue/React siblings — see "E2e Coverage" below).
+                                    # redirects only; no Cache-Control override
+                                    # (unlike the Preact/React/Vue siblings — see "E2e Coverage" below).
 pnpm test:e2e                       # Playwright
 ```
 

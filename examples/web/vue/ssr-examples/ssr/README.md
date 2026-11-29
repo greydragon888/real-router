@@ -4,7 +4,7 @@ Server-side rendering with Real-Router, Vue 3, Express, and Vite — the Vue por
 
 ## What This Demonstrates
 
-- **Per-request router cloning** via `cloneRouter()` — each request gets an isolated router instance
+- **Per-request router cloning** via `createRequestScope()` of `@real-router/ssr-utils` — each request gets an isolated router instance
 - **Server-side data loading** via `@real-router/ssr-data-plugin` — route-specific loaders run during `start(url)` and write to `state.context.data`
 - **State serialization** via `serializeRouterState()` (XSS-safe) — full router state embedded in HTML `<script>` tag
 - **Client hydration** — `hydrateRouter(router, __SSR_STATE__)` re-resolves router state by `state.path`; Vue `createSSRApp(...).mount()` reuses server-rendered DOM without mismatch
@@ -51,14 +51,14 @@ src/
 
 ```
 Server (per request):
-  cloneRouter(base, { currentUser })
+  createRequestScope(req, baseRouter, { currentUser })
     → usePlugin(ssrDataPluginFactory(loaders))
     → start(url)
       → route matched → guards run → loader runs → state.context.data populated
     → renderToString(createSSRApp(<RouterProvider><App /></RouterProvider>))
       → pages read state.context.data via useRoute()
     → serializeRouterState(state) → embed in HTML as window.__SSR_STATE__
-    → dispose()
+    → scope.dispose() in finally
 
 Client (once):
   createAppRouter({ currentUser: lookupUserFromCookies(parseCookieHeader(document.cookie)) })
@@ -154,8 +154,7 @@ pnpm test:e2e     # Playwright tests
 ## Key Packages
 
 - `@real-router/core` — `createRouter()` + base router types
-- `@real-router/core/api` — `cloneRouter()` (subpath, NOT root export)
-- `@real-router/ssr-utils` — `serializeRouterState()`, `hydrateRouter()`
+- `@real-router/ssr-utils` — `createRequestScope()`, `serializeRouterState()`, `hydrateRouter()`
 - `@real-router/ssr-data-plugin` — per-route data loading
 - `@real-router/ssr-data-plugin/errors` — re-exports the typed loader errors of `@real-router/ssr-utils` (`LoaderNotFound`, etc.)
 - `@real-router/vue` — `RouterProvider`, `RouteView`, `Link`, `useRoute`

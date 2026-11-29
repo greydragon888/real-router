@@ -112,7 +112,7 @@ The contract is verified by an e2e test that imports the compiled `dist/server/e
 
 ## Per-route Cache-Control at preview time
 
-The `ssgServe()` Vite plugin in `vite.config.ts` runs `getCachePolicy(url)` for every static request and intercepts `res.writeHead` so the policy survives Vite's own `Cache-Control: no-cache` default. Vite preview's static handler attaches a weak ETag from file mtime — conditional GETs return `304 Not Modified` for free.
+The `ssgServe()` Vite plugin in `vite.config.ts` runs `getCachePolicy(url)` for every static request and intercepts `res.writeHead` so the policy survives Vite's own `Cache-Control: no-cache` default. Vite preview attaches a weak ETag computed from the page's content — conditional GETs return `304 Not Modified` for free.
 
 ## Differences from `react/ssr-examples/ssg/`
 
@@ -122,7 +122,7 @@ The `ssgServe()` Vite plugin in `vite.config.ts` runs `getCachePolicy(url)` for 
 
 ## Required: `resolve.dedupe` for Preact
 
-`vite.config.ts` pins `resolve.dedupe: ["preact", "preact/hooks", "preact/jsx-runtime"]` — required to avoid two-copies-of-preact in the bundle. See [`../ssr/README.md`](../ssr/README.md#required-resolvededupe-for-preact-in-monorepo-vite-configs) for the full explanation; same fix lands in all three SSR examples.
+`vite.config.ts` pins `resolve.dedupe: ["preact", "preact/hooks", "preact/jsx-runtime"]` — required to avoid two-copies-of-preact in the bundle. See [`../ssr/README.md`](../ssr/README.md#required-resolvededupe-for-preact-in-monorepo-vite-configs) for the full explanation; same fix lands in all four SSR examples.
 
 ## Key Packages
 

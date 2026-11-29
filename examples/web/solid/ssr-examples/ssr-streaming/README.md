@@ -20,7 +20,7 @@
 - **`onMount` + `isServer` for SSR-safe side effects** — `ProductActions` populates `window.__MOUNT_LOG__` only on the client. Solid's runtime guarantees `onMount` skips on the server, and `isServer` (from `solid-js/web`) is a compile-time constant — DCE removes the body from the SSR bundle. Verified by Scenario 20 (wire response contains zero references to `__MOUNT_LOG__`).
 - **Custom `use:` directive (`use:trackView`)** — `src/actions/track-view.ts` registers an `IntersectionObserver` on the product article. Same pattern as Svelte's `use:trackView`. Solid SSR runtime skips action invocations entirely, so the action body can reference DOM-only APIs without crashing render. Note the babel-preset quirk: `trackView` must be **imported** in the consuming module even though TypeScript marks it unused — the babel transform consumes the binding before TS does (workaround in `ProductDetail.tsx`). Verified by Scenarios 23 + 24.
 
-The router does **nothing streaming-specific**. All streaming behaviour comes from Solid's native `<Suspense>` + `renderToStream` + `createResource`. Real-Router's role is identical to non-streaming SSR: per-request `cloneRouter()`, `start(url)`, plugin-driven critical data via `state.context.data`.
+The router does **nothing streaming-specific**. All streaming behaviour comes from Solid's native `<Suspense>` + `renderToStream` + `createResource`. Real-Router's role is identical to non-streaming SSR: per-request `createRequestScope()`, `start(url)`, plugin-driven critical data via `state.context.data`.
 
 ## How This Differs From Other Adapters
 
@@ -38,17 +38,17 @@ Solid's streaming model is the closest non-React analogue: the server emits a fa
 
 ```
 Server (per request):
-  cloneRouter(base)
+  createRequestScope(req, baseRouter)
     → usePlugin(ssrDataPluginFactory(loaders))
     → start(url)                                   # critical data resolved (sync product)
     → generateHydrationScript()                    # injected into <head> BEFORE stream chunks
     → renderToStream(<RouterProvider><App /></RouterProvider>, {
-        onCompleteAll: () => writer.close() + cleanup(),
+        onCompleteAll: () => writer.close() + scope.dispose(),
       })
     → pipe(NodeWritable) writes UTF-8 bytes through TextEncoder/TransformStream
                                                    # chunks emitted as <Suspense> children resolve
-    → router.dispose() — idempotent via `disposed: boolean` guard
-                          (onCompleteAll AND server-layer `finally { cleanup() }` both call it;
+    → scope.dispose() — idempotent via `disposed: boolean` guard
+                          (onCompleteAll AND the server's `cleanup()` after response.end() both call it;
                           only the first call disposes, subsequent calls no-op)
 
 Client (initial hydration only):
@@ -70,7 +70,7 @@ Client (initial hydration only):
 - **`<ErrorBoundary>` over `<Show fallback>`.** Async errors (e.g. rejected `createResource`) propagate up through `<Suspense>`. `<Show fallback={<…>}>` is conditional rendering, **not Suspense-aware** — using it for an async fallback would never catch the error
 - **`createResource(() => props.id, fetcher)`** — the accessor is the source key; Solid re-runs the fetcher when it changes. Inside `<Suspense>`, the boundary pauses until the resource resolves
 - **External `<Suspense>` only.** [`packages/solid/src/components/RouteView/helpers.tsx`](../../../../../packages/solid/src/components/RouteView/helpers.tsx) wraps `Match`/`Self` in `<Suspense>` only when a `fallback` prop is passed. The streaming demo passes `fallback` to `<Suspense>` directly inside components (not on `RouteView.Match`), which avoids accidental double-wrapping
-- **Top-level `<Show>` for UNKNOWN_ROUTE.** Same hk-counter divergence pattern as `examples/web/solid/ssr-examples/ssr/` — `<RouteView.NotFound>` as a sibling to multiple `<RouteView.Match>` blocks triggers a hydration mismatch in vite-plugin-solid 2.11.x. The streaming example uses an app-level `<Show when={!isUnknown} fallback={<NotFound />}>` for the same reason
+- **Top-level `<Show>` for UNKNOWN_ROUTE.** Same hk-counter divergence pattern as `examples/web/solid/ssr-examples/ssr/` — `<RouteView.NotFound>` as a sibling to multiple `<RouteView.Match>` blocks triggers a hydration mismatch in vite-plugin-solid 2.11.x. The streaming example uses an app-level `<Show when={isKnownRoute()} fallback={<NotFound />}>` for the same reason
 - **No adapter-specific Vite resolution.** `@real-router/solid` publishes its JSX source under the `solid` export condition. `vite-plugin-solid` resolves it, bundles the adapter into the SSR build, and compiles it with this app's `ssr: true` settings — `generate: 'ssr'` on the server, hydratable DOM on the client. `vite.config.ts` resolves the adapter the way an npm consumer's config does.
 - **Defensive `<Show fallback>` in `ProductDetail`.** The component wraps its body in `<Show when={data()} fallback={<p data-testid="product-not-found">…</p>}>` even though `LoaderNotFound` short-circuits the pipeline before render — the fallback is a belt-and-braces guard against a misconfigured loader, not a runtime path that fires under normal SSG/SSR flow
 

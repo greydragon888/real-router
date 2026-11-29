@@ -5,7 +5,7 @@ import { defineConfig, type Plugin } from "vite";
 
 // Per-route HTTP cache policies for the **static-file** preview layer.
 // SSG-context: ETag is auto from the static handler (Vite preview
-// uses file mtime → weak ETag → conditional GET 304 for free).
+// hashes the page's content → weak ETag → conditional GET 304 for free).
 // AbortController is N/A — there's no per-request render to cancel,
 // just a file read. So this layer only adds Cache-Control freshness
 // directives on top of the static handler.
@@ -66,7 +66,7 @@ function ssgServe(): Plugin {
         // the header before next() therefore gets overwritten. We
         // intercept writeHead to re-apply our policy at the moment
         // headers are about to be flushed. The static handler still
-        // emits its own weak ETag (file mtime) which gives us the
+        // emits its own weak ETag (from the page's content), which gives us the
         // conditional-GET 304 fast path for free.
         const cacheControl = getCachePolicy(url);
 

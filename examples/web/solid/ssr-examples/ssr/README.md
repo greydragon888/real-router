@@ -8,7 +8,7 @@
 - **`solid-js/web.renderToStringAsync`** — awaits `<Suspense>` boundaries (`createResource`) before flushing, returns a single buffered string. Pages without Suspense behave like sync `renderToString`; pages with Suspense (e.g. `/async-page`) block the response until resolved. Solid also exports `renderToString` (sync, no Suspense) and `renderToStream` (true OOO streaming) — see `../ssr-streaming/` for the streaming variant.
 - **`solid-js/web.generateHydrationScript`** — Solid-only artifact that must be injected into `<head>` so the client hydration runtime (`_$HY`) finds the SSR snapshot
 - **`solid-js/web.hydrate`** — separate from `render()`. Use `hydrate(() => <App />, root)` after `await hydrateRouter(router, ssrState)` so the router state is rebuilt before Solid claims the DOM
-- **Per-request `cloneRouter()`** — guard plugins (`canActivate`) read deps via `cloneRouter(base, { currentUser, abortSignal })` so concurrent requests do not bleed state. `server/_auth.ts` and `entry-client.tsx` parse the same `userId` / `auth` cookies via shared `_known-users.ts` so the post-hydration `canActivate` outcome matches the SSR pass.
+- **Per-request `createRequestScope()`** — guard plugins (`canActivate`) read the deps of `createRequestScope(req, baseRouter, { currentUser })`, which adds `abortSignal`, so concurrent requests do not bleed state. `server/_auth.ts` and `entry-client.tsx` parse the same `userId` / `auth` cookies via shared `_known-users.ts` so the post-hydration `canActivate` outcome matches the SSR pass.
 - **`@real-router/browser-plugin` only on the client** — `entry-server.tsx` does not register it (it touches `globalThis.history`/`window.location`)
 - **`vite-plugin-solid({ ssr: true })`** — required. Sets `hydratable: true` for both client and server builds, plus `generate: 'ssr'` for the server bundle. Without it, the client bundle has no hydration markers and the first render mismatches
 - **Loader-driven HTTP semantics** — typed loader errors (`LoaderRedirect`, `LoaderNotFound`, `LoaderTimeout` from `@real-router/ssr-data-plugin/errors`, which re-exports them from `@real-router/ssr-utils`) are caught by `entry-server.tsx` and mapped to `301/302`, `404`, and `504` responses. `users.profile` throws `LoaderNotFound` for unknown ids → 404; `legacyUser` (`/legacy-user/:id`) throws `LoaderRedirect("/users/:id", 301)` — canonical-URL pattern; `slow` (`/slow`) demonstrates `withTimeout()` — sleeps 5 s but is wrapped in 250 ms budget, server responds 504 instead of hanging.
@@ -23,14 +23,14 @@
 
 ```
 Server (per request):
-  cloneRouter(base, { currentUser, abortSignal })
+  createRequestScope(req, baseRouter, { currentUser })
     → usePlugin(ssrDataPluginFactory(loaders))
     → start(url)                                   # critical data resolved
     → renderToStringAsync(<RouterProvider><App /></RouterProvider>)
                                                    # awaits <Suspense> boundaries; sync for the rest
     → generateHydrationScript()                    # injected into <head>, before client bundle
     → serializeRouterState(state) → __SSR_STATE__  # path + params + context.data
-    → cleanup() (router.dispose() in finally)
+    → scope.dispose() in finally
 
 Client (initial hydration):
   createAppRouter({ currentUser })

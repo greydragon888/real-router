@@ -136,7 +136,7 @@ The contract is verified by an e2e test that imports the compiled `entry-server.
 The SSG preview layer adds one production-grade piece, and inherits another for free:
 
 - **Per-route `Cache-Control`** — the `ssgServe()` Vite preview plugin in `vite.config.ts` runs `getCachePolicy(url)` for every static request and intercepts `res.writeHead` so the policy survives Vite's own `Cache-Control: no-cache` default. Routes get: `/` → `public, max-age=300, s-maxage=3600, must-revalidate`, `/users/` → `public, max-age=60, must-revalidate`, `/users/:id/` → `public, max-age=120, must-revalidate`.
-- **Weak `ETag`** — Vite preview's static handler attaches a weak ETag derived from file mtime (`W/"<size>-<mtime>"`). Conditional GETs against pre-rendered HTML return `304 Not Modified` for free, no bespoke hashing required.
+- **Weak `ETag`** — Vite preview attaches a weak ETag computed from the page's content (`W/"<size>-<hash>"`). Conditional GETs against pre-rendered HTML return `304 Not Modified` for free, no bespoke hashing required.
 
 **`AbortController` is not applicable** — SSG serves pre-rendered files; there is no per-request render to cancel. The runtime SSR example (`../ssr/`) demonstrates `AbortController` for that case.
 

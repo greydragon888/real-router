@@ -8,7 +8,7 @@
 - **`@real-router/preact/ssr` consumer surface** — `<Await name="reviews">{(reviews) => …}</Await>` + `<Streamed>` (Suspense alias) backed by `useDeferred(key)`. Preact has no `use(promise)` analogue; `<Await>` implements the React 19 `use()` semantics via thenable-throwing + status tracking on the promise object
 - **Preact 10 streaming primitive** — `renderToReadableStream` from `preact-render-to-string/stream` (since 6.5.x, Jan 2025)
 - **HTTP-level streaming** — Express server pipes the readable-stream chunks; `Transfer-Encoding: chunked` confirmed in response headers; settle scripts ride the same chunked transfer
-- **Per-request `cloneRouter`** — each request gets an isolated router, disposed in `finally`
+- **Per-request `createRequestScope`** — each request gets an isolated router, disposed through `cleanup()` in the server's `finally`
 - **Typed `LoaderNotFound`** — short-circuits to plain-text 404 BEFORE constructing the stream (no leak)
 - **Per-route `Cache-Control`** — applies to streaming responses too
 
@@ -78,7 +78,7 @@ src/
 
 ```
 Server (per request):
-  cloneRouter(base)
+  createRequestScope(req, baseRouter)
     → usePlugin(ssrDataPluginFactory(loaders))
     → start(url)                                  # critical data resolved
     → renderToReadableStream(<RouterProvider><App /></RouterProvider>)
@@ -88,7 +88,7 @@ Server (per request):
     → for each chunk: response.write(chunk)       # streaming
     → write(template-tail + __SSR_STATE__ script) # final
     → response.end()
-    → cleanup() — router.dispose() runs in finally
+    → cleanup() — scope.dispose() runs in finally
 
 Client:
   createAppRouter()
@@ -122,11 +122,11 @@ pnpm test:e2e     # Playwright — 6 acceptance scenarios
 
 ## Loader-driven HTTP
 
-`@real-router/ssr-data-plugin/errors` re-exports `LoaderNotFound` from `@real-router/ssr-utils`. The `products.detail` loader throws it for unknown ids; `entry-server.tsx` catches BEFORE the stream is constructed and returns a plain-text 404 result. Without this typed-error path, a generic throw would bubble past the streaming pipeline's catch site and skip `cleanup()` — leaking the per-request router until GC.
+`@real-router/ssr-data-plugin/errors` re-exports `LoaderNotFound` from `@real-router/ssr-utils`. The `products.detail` loader throws it for unknown ids; `entry-server.tsx` catches BEFORE the stream is constructed and returns a plain-text 404 result. On any other error the same `catch` disposes the scope and rethrows, unless the request has closed: then `render()` resolves `undefined`.
 
 ## Required: `resolve.dedupe` for Preact
 
-`vite.config.ts` pins `resolve.dedupe: ["preact", "preact/hooks", "preact/jsx-runtime"]` — required to avoid two-copies-of-preact in the bundle. See [`../ssr/README.md`](../ssr/README.md#required-resolvededupe-for-preact-in-monorepo-vite-configs) for the full explanation; same fix lands in all three SSR examples.
+`vite.config.ts` pins `resolve.dedupe: ["preact", "preact/hooks", "preact/jsx-runtime"]` — required to avoid two-copies-of-preact in the bundle. See [`../ssr/README.md`](../ssr/README.md#required-resolvededupe-for-preact-in-monorepo-vite-configs) for the full explanation; same fix lands in all four SSR examples.
 
 ## See Also
 

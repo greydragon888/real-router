@@ -25,18 +25,18 @@ See [Wiki › Scroll Restoration](https://github.com/greydragon888/real-router/w
 
 ## Behavior matrix
 
-| Event                                                       | mode: "restore"                          | mode: "top"               | mode: "native"     |
-| ----------------------------------------------------------- | ---------------------------------------- | ------------------------- | ------------------ |
-| forward push на новый path (`<Link>` без `hash`)            | top                                      | top                       | браузерный дефолт  |
-| forward push с `<Link hash>` cross-path¹                    | scroll к anchor (hash сохранён в URL)    | scroll к anchor           | браузерный дефолт  |
-| same-path `<Link hash>` (anchor click)¹                     | scroll к anchor (auto-force, transition) | scroll к anchor           | браузерный дефолт  |
-| back / forward (traverse)                                   | restore                                  | top                       | браузерный дефолт  |
-| programmatic replace (`navigate(..., { replace: true })`)   | no-op                                    | top                       | браузерный дефолт  |
-| programmatic reload (`navigate(..., { reload: true })`)     | restore                                  | top или anchor            | браузерный дефолт  |
-| **F5 / `page.reload()` (cross-document) после #531**        | **save + restore работают²**             | top или anchor на initial | браузерный дефолт  |
-| initial goto с hash (`goto('/p#a')`)                        | scroll к anchor (после #531 priming)     | scroll к anchor           | браузерный дефолт  |
+| Event                                                     | mode: "restore"                           | mode: "top"                   | mode: "native"  |
+| --------------------------------------------------------- | ----------------------------------------- | ----------------------------- | --------------- |
+| forward push to a new path (`<Link>` without `hash`)      | top                                       | top                           | browser default |
+| forward push with `<Link hash>` cross-path¹               | scroll to anchor (hash kept in URL)       | scroll to anchor              | browser default |
+| same-path `<Link hash>` (anchor click)¹                   | scroll to anchor (auto-force, transition) | scroll to anchor              | browser default |
+| back / forward (traverse)                                 | restore                                   | top                           | browser default |
+| programmatic replace (`navigate(..., { replace: true })`) | no-op                                     | top                           | browser default |
+| programmatic reload (`navigate(..., { reload: true })`)   | restore                                   | top or anchor                 | browser default |
+| **F5 / `page.reload()` (cross-document) after #531**      | **save + restore work²**                  | top or anchor on initial load | browser default |
+| initial goto with hash (`goto('/p#a')`)                   | scroll to anchor (after #531 priming)     | scroll to anchor              | browser default |
 
-> Note: `native` mode означает «утилита **отключена**, browser handles restore natively». Это противоположность DOM-значению `history.scrollRestoration === "manual"` — там browser НЕ восстанавливает, и app должно делать сам. Утилита в `native` mode не трогает `history.scrollRestoration`, оно остаётся `"auto"`, и браузер делает restore через свой built-in mechanism.
+> Note: `native` mode means "the utility is **disabled**, browser handles restore natively". It is the opposite of the DOM value `history.scrollRestoration === "manual"` — there the browser does NOT restore, and the app has to do it itself. In `native` mode the utility does not touch `history.scrollRestoration`, which stays `"auto"`, and the browser restores through its built-in mechanism.
 
 ¹ After #532 hash is stored decoded in `state.context.url.hash`; tri-state `opts.hash`: `undefined` preserves, `""` clears, value sets. Same-path `<Link hash>` auto-bypasses `SAME_STATES` via `navigateWithHash` (adds `force: true, hashChange: true`).
 

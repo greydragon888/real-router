@@ -4,7 +4,7 @@ Server-side rendering with Real-Router, Preact 10, Express, and Vite.
 
 ## What This Demonstrates
 
-- **Per-request router cloning** via `cloneRouter()` — each request gets an isolated router instance
+- **Per-request router cloning** via `createRequestScope()` of `@real-router/ssr-utils` — each request gets an isolated router instance
 - **Server-side data loading** via `@real-router/ssr-data-plugin` — route loaders run during `start(url)` and write to `state.context.data`
 - **State serialization** via `serializeRouterState()` (XSS-safe) — full router state embedded in HTML `<script>` tag
 - **Client hydration** — `hydrateRouter(router, __SSR_STATE__)` re-resolves router state by `state.path`; Preact `hydrate()` reuses server-rendered DOM without mismatch
@@ -44,14 +44,14 @@ src/
 
 ```
 Server (per request):
-  cloneRouter(base, { currentUser, abortSignal })
+  createRequestScope(req, baseRouter, { currentUser })
     → usePlugin(ssrDataPluginFactory(loaders))
     → start(url)
       → route matched → guards run → loader runs → state.context.data populated
-    → renderToString(<RouterProvider><App /></RouterProvider>)   ─ preact-render-to-string sync
+    → renderToStringAsync(<RouterProvider><App /></RouterProvider>)   ─ awaits lazy() boundaries
       → pages read state.context.data via useRoute()
     → serializeRouterState(state) → embed in HTML as window.__SSR_STATE__
-    → dispose()
+    → scope.dispose() in finally
 
 Client (once):
   createAppRouter({ currentUser })
@@ -128,7 +128,7 @@ pnpm test:e2e     # Playwright tests
 
 ## Differences from `react/ssr-examples/ssr/`
 
-- **Renderer**: `preact-render-to-string@6.6.7` `renderToString` (sync) instead of `react-dom/server` `renderToString`.
+- **Renderer**: `preact-render-to-string@6.6.7` `renderToStringAsync` instead of `react-dom/server` `renderToString`.
 - **Hydration**: Preact `hydrate(vnode, parent)` (parameter order reversed vs React's `hydrateRoot(container, vnode)`; no separate root object).
 - **Hooks**: `useId`, `useState` from `preact/hooks`. Preact's `useId` works since `preact-render-to-string@6.6.5` (Dec 2025).
 - **Vite plugin**: `@preact/preset-vite` instead of `@vitejs/plugin-react`. JSX import source set to `preact` via `tsconfig.json`'s `jsxImportSource`.
@@ -139,12 +139,12 @@ pnpm test:e2e     # Playwright tests
 
 `vite.config.ts` pins `resolve.dedupe: ["preact", "preact/hooks", "preact/jsx-runtime"]`. Without this, `@real-router/preact`'s `preact` peer can resolve to a different copy than the example's pinned `preact`, producing **two hook runtimes in the same bundle**. Symptoms: `Cannot read properties of undefined (reading '__H')` thrown during hydration, and Preact wipes the server-rendered DOM on mount.
 
-This is the canonical Vite-monorepo-Preact pitfall — repeats whenever a new Preact example is added. All three SSR examples (`ssr/`, `ssr-streaming/`, `ssg/`) ship the same dedupe block.
+This is the canonical Vite-monorepo-Preact pitfall — repeats whenever a new Preact example is added. All four SSR examples (`ssr/`, `ssr-streaming/`, `ssr-mixed/`, `ssg/`) ship the same dedupe block.
 
 ## Key Packages
 
-- `@real-router/core` — router + `cloneRouter()`
-- `@real-router/ssr-utils` — `serializeRouterState()`, `hydrateRouter()`
+- `@real-router/core` — `createRouter()`
+- `@real-router/ssr-utils` — `createRequestScope()`, `serializeRouterState()`, `hydrateRouter()`
 - `@real-router/ssr-data-plugin` — per-route data loading
 - `@real-router/ssr-data-plugin/errors` — re-exports the typed loader errors of `@real-router/ssr-utils`
 - `@real-router/preact` — `RouterProvider`, `RouteView`, `Link`, hooks

@@ -1,13 +1,13 @@
 # SSR-RSC React Example
 
-> Real-router with React Server Components, SSR, Flight streaming, and per-request `cloneRouter` —
+> Real-router with React Server Components, SSR, Flight streaming, and per-request `createRequestScope` —
 > via `@vitejs/plugin-rsc` + `@real-router/rsc-server-plugin`.
 
 ## What This Demonstrates
 
 End-to-end RSC application using real-router as the routing layer:
 
-- **Per-request `cloneRouter`** with `@real-router/rsc-server-plugin` — every HTTP request gets an isolated router with its own state
+- **Per-request `createRequestScope`** with `@real-router/rsc-server-plugin` — every HTTP request gets an isolated router with its own state
 - **Two-endpoint architecture** — initial HTML load (`GET /:path`) and subsequent client navigations (`GET /__rsc?route=...`) flow through the same `entry.rsc.tsx` fetch handler
 - **Flight injection** — RSC payload streams into the initial HTML via `rsc-html-stream/server`'s `injectRSCPayload`, with the client picking it up via `rsc-html-stream/client`'s `rscStream`
 - **Single source of truth for client navigation** — `App.tsx`'s `router.subscribe` listener owns all `/__rsc` re-fetches; both `<Link>` clicks and `RevalidateButton`'s `router.navigate({ reload: true })` route through it. Each fetch carries its own `AbortController`; a new navigation aborts the previous in-flight `/__rsc` request, so rapid A→B clicks can't race the older response back into the DOM (Scenario 11).
@@ -31,8 +31,8 @@ Express  (server/index.ts | server/dev.ts) — thin Web↔Node bridge
    ▼
 src/entry.rsc.tsx     — default { fetch } — owns request routing (rsc env, react-server condition)
    │  ─ GET /__test/users/:id → mutate db (Stage 4 e2e infrastructure)
-   │  ─ cloneRouter(baseRouter, { db }) + usePlugin(rscServerPluginFactory(loaders))
-   │  ─ await router.start(pathname) → state.context.rsc populated
+   │  ─ createRequestScope(request, baseRouter, { db: database }) + usePlugin(rscServerPluginFactory(loaders))
+   │  ─ await scope.router.start(pathname) → state.context.rsc populated
    │  ─ renderToReadableStream(state.context.rsc) → Flight stream
    │  ─ if /__rsc?route=… → return Flight stream (Content-Type: text/x-component)
    │  ─ else → loadModule('ssr', 'index').renderHTML(flightStream, { ssrState, statusCode })
@@ -164,7 +164,7 @@ Wiring on the client: when the action POST returns the new Flight payload, `setS
 
 ## Loader-driven HTTP: typed LoaderNotFound for unknown ids (HTML and Flight)
 
-Typed loader errors live in `@real-router/ssr-utils`, and `@real-router/rsc-server-plugin/errors` re-exports them, as `@real-router/ssr-data-plugin/errors` does. `src/router/loaders.tsx` imports `LoaderNotFound` from `@real-router/rsc-server-plugin/errors`; the `users.profile` loader throws it for the ids `src/database.ts` lists in `EXPLICIT_MISSING_IDS`, such as `/users/9999` — any other unknown id gets a fabricated user (next paragraph). `entry.rsc.tsx` catches the typed error BEFORE constructing the Flight stream and returns a `Response` with `404 Not Found` + `text/plain` — the SAME shape regardless of whether the request came in as `GET /users/9999` (HTML) or `GET /__rsc?route=/users/9999` (Flight). `router.dispose()` always runs in `finally`, no leak.
+Typed loader errors live in `@real-router/ssr-utils`, and `@real-router/rsc-server-plugin/errors` re-exports them, as `@real-router/ssr-data-plugin/errors` does. `src/router/loaders.tsx` imports `LoaderNotFound` from `@real-router/rsc-server-plugin/errors`; the `users.profile` loader throws it for the ids `src/database.ts` lists in `EXPLICIT_MISSING_IDS`, such as `/users/9999` — any other unknown id gets a fabricated user (next paragraph). `entry.rsc.tsx` catches the typed error BEFORE constructing the Flight stream and returns a `Response` with `404 Not Found` + `text/plain` — the SAME shape regardless of whether the request came in as `GET /users/9999` (HTML) or `GET /__rsc?route=/users/9999` (Flight). `await scope.dispose()` always runs in `finally`: it removes the scope's abort listener and disposes the request router.
 
 The RSC database (`src/database.ts`) fabricates fake users on-demand for unknown ids by default — so per-request isolation tests can hit `/users/0…9` in parallel without seeding the store. `EXPLICIT_MISSING_IDS` is the small set of ids that are guaranteed to return undefined; used by the tests and documented in the database file.
 

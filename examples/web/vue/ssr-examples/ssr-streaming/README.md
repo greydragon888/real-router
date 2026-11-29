@@ -11,7 +11,7 @@
 - **Per-route artificial delays** (600 ms reviews, 1200 ms related items) on **server only** — client hydration is instant via `Promise.resolve()`
 - **No `browser-plugin`** — each direct page load (typed URL, browser refresh, deep link, `page.goto()`) triggers a fresh SSR render with full streaming. `<Link>` components emit correct `<a href>` HTML for crawlers and modifier-key clicks (Cmd/Ctrl/middle-click → new tab). Normal left-clicks are intercepted by the adapter (`evt.preventDefault()` + `router.navigate()`) but without `browser-plugin` the URL never changes — the demo intentionally focuses on the SSR streaming pipeline rather than post-hydration CSR. For full SPA navigation on top of streaming SSR, layer `browser-plugin` on top (see [`ssr/`](../ssr) for the pattern).
 
-The router does **nothing streaming-specific**. All streaming behavior comes from Vue 3's native `<Suspense>` + `renderToWebStream` + `async setup()`. Real-Router's role is identical to non-streaming SSR: per-request `cloneRouter()`, `start(url)`, plugin-driven critical data via `state.context.data`.
+The router does **nothing streaming-specific**. All streaming behavior comes from Vue 3's native `<Suspense>` + `renderToWebStream` + `async setup()`. Real-Router's role is identical to non-streaming SSR: per-request `createRequestScope()`, `start(url)`, plugin-driven critical data via `state.context.data`.
 
 ## How This Differs From React / Solid / Angular streaming
 
@@ -36,13 +36,13 @@ It does **not** demonstrate React's "fallback now, real content later" pattern, 
 
 ```
 Server (per request):
-  cloneRouter(base)
+  createRequestScope(req, baseRouter)
     → usePlugin(ssrDataPluginFactory(loaders))
     → start(url)                                  # critical data resolved (sync product)
     → renderToWebStream(<RouterProvider><App /></RouterProvider>)
                                                   # render starts as critical data is ready
     → pipe stream chunks to res                   # chunks emitted as <Suspense> children resolve
-    → cleanup()                                   # router.dispose() after stream completes
+    → cleanup()                                   # scope.dispose() after stream completes
 
 Client (initial hydration only):
   createAppRouter()
@@ -119,7 +119,7 @@ Two of the products in `database.ts` exist specifically for streaming-edge-case 
 
 ## Loader-driven HTTP: typed LoaderNotFound for unknown ids
 
-Typed loader errors live in `@real-router/ssr-utils`, and `@real-router/ssr-data-plugin/errors` re-exports them. `src/router/loaders.ts` imports `LoaderNotFound` from that subpath; the `products.detail` loader throws it for ids not in the in-memory store. `entry-server.ts` catches the typed error BEFORE constructing the stream and returns a plain-text 404 result. This avoids a leak in the previous design — a generic `throw new Error()` could bubble past the streaming pipeline's catch path, `cleanup()` was never called, and the per-request router was held until GC. Now the catch path always disposes.
+Typed loader errors live in `@real-router/ssr-utils`, and `@real-router/ssr-data-plugin/errors` re-exports them. `src/router/loaders.ts` imports `LoaderNotFound` from that subpath; the `products.detail` loader throws it for ids not in the in-memory store. `entry-server.ts` catches the typed error BEFORE constructing the stream and returns a plain-text 404 result. On any other error the same `catch` disposes the scope and rethrows, unless the request has closed: then `render()` resolves `undefined`.
 
 | Error `code`       | HTTP response                                |
 | ------------------ | -------------------------------------------- |
@@ -133,7 +133,7 @@ The error path bypasses the streaming pipeline entirely — `Transfer-Encoding: 
 `server/index.ts` adds two production-grade pieces tailored to streaming:
 
 - **Per-route `Cache-Control`** — `src/router/cache-policies.ts` maps URL paths to directives: `/` → `public, max-age=300, s-maxage=3600`, `/products` → `public, max-age=60`, `/products/:id` → `public, max-age=120`. (Note: unlike sibling `vue/ssr/`, the streaming variant does NOT add `must-revalidate` — chunked Flight bodies delegate freshness checks to the CDN edge layer.) `server/dev.ts` mirrors the same Cache-Control wiring.
-- **The request's `signal`** — it aborts when the client goes away; the stream-pump loop checks `signal.aborted` between `reader.read()` calls and bails out via `reader.cancel()`. Cleanup (`router.dispose()`) runs in the `finally` block; the pump's `finally` also calls `reader.cancel().catch(...)` and `reader.releaseLock()` regardless of how the loop exits — required so `ReadableStream` locks don't block GC. Without this, a client disconnect would let the server keep pulling chunks from the stream until completion (~1200 ms for `/products/:id` due to RelatedItems' Suspense delay).
+- **The request's `signal`** — it aborts when the client goes away; the stream-pump loop checks `signal.aborted` between `reader.read()` calls and bails out via `reader.cancel()`. Cleanup (`scope.dispose()`) runs in the `finally` block; the pump's `finally` also calls `reader.cancel().catch(...)` and `reader.releaseLock()` regardless of how the loop exits — required so `ReadableStream` locks don't block GC. Without this, a client disconnect would let the server keep pulling chunks from the stream until completion (~1200 ms for `/products/:id` due to RelatedItems' Suspense delay).
 
 **ETag is intentionally absent.** Strong ETag requires hashing the full body; a streaming pipeline never holds the body in memory as a single buffer, so adding ETag would mean buffering the whole stream first — which defeats streaming. Production setups typically rely on CDN-level shared caching (`s-maxage`) plus the CDN's own buffered ETag layer applied at the edge. See `src/router/cache-policies.ts` for the full rationale.
 
@@ -158,7 +158,7 @@ pnpm test:e2e     # Playwright — 20 acceptance scenarios
 4. **No hydration errors** — console clean of `hydrat`/`mismatch` warnings after stream completes
 5. **Every page is server-rendered with streaming** — full-reload navigation via `page.goto()`, fresh SSR per visit
 6. **Critical loader data lands in `__SSR_STATE__` inline script** — round-trip via `serializeRouterState`
-7. **Per-request isolation under 9 concurrent loads** — `cloneRouter()` integrity
+7. **Per-request isolation under 9 concurrent loads** — `createRequestScope()` integrity
 8. **Deferred section data arrives in stream chunks** — verifies Suspense child markup is present in the response body
 9. **Suspense error containment** — `onErrorCaptured` catches a rejected Reviews fetch on hydration without affecting siblings
 10. **404 fallback** — unknown routes return 404 status with the NotFound page rendered through the streaming pipeline

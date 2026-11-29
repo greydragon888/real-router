@@ -309,9 +309,8 @@ test.describe("Streaming SSR Example", () => {
     // products.detail loader throws LoaderNotFound for unknown ids;
     // entry-server.tsx catches the typed error BEFORE constructing
     // the stream and returns { rawBody: "Not Found", statusCode: 404 }.
-    // server emits text/plain instead of streamed HTML, and crucially
-    // still calls cleanup() (the previous design leaked the router
-    // because the catch path skipped dispose()).
+    // server emits text/plain instead of streamed HTML, and its
+    // `finally` still calls cleanup().
     const response = await request.get("/products/999");
 
     expect(response.status()).toBe(404);

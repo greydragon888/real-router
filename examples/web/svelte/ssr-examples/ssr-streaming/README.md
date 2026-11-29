@@ -15,7 +15,7 @@
 - **Loader-driven HTTP** — `products.detail` throws `LoaderNotFound` for unknown ids → `entry-server.ts` maps it to `404 + text/plain`. Same pattern as `ssr/` example.
 - **Per-route artificial delays** (600 ms reviews, 1200 ms related items) on **server only** — but the server doesn't actually block on them (see "How this differs"); client returns `Promise.resolve()` so resolved sections appear shortly after hydration
 
-The router does **nothing streaming-specific**. All deferred-data behaviour comes from Svelte 5's native `{#await}` block. Real-Router's role is identical to non-streaming SSR: per-request `cloneRouter()`, `start(url)`, plugin-driven critical data via `state.context.data`.
+The router does **nothing streaming-specific**. All deferred-data behaviour comes from Svelte 5's native `{#await}` block. Real-Router's role is identical to non-streaming SSR: per-request `createRequestScope()`, `start(url)`, plugin-driven critical data via `state.context.data`.
 
 ## How This Differs From React 19, Vue 3, and Solid
 
@@ -37,13 +37,13 @@ The plan-level decision behind this example: Outcome A (async SSR + `<svelte:bou
 
 ```
 Server (per request):
-  cloneRouter(base)
+  createRequestScope(req, baseRouter)
     → usePlugin(ssrDataPluginFactory(loaders))
     → start(url)                                   # critical product data resolved
     → await render(App, { props: { router } })     # pending snippets in {#await} blocks
                                                     # serialized, async-resolution NOT awaited
     → { head, body }                                # single buffered response
-    → cleanup() (router.dispose() in finally)
+    → scope.dispose() in finally
 
 Client (initial hydration):
   createAppRouter()

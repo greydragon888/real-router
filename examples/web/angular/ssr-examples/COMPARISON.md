@@ -55,7 +55,7 @@ Symbols: ✓ built-in, ⚠ partial / via composition, ✗ not provided, n/a not 
 | **Bundle (SSR-relevant surface, gzip)** | Real-Router adds `@real-router/core` + `@real-router/angular` + `ssr-data-plugin` (+ `browser-plugin`) on top of `@angular/ssr`'s render pipeline; per-package `size-limit` budgets in `.size-limit.js` are the canonical figure | `@angular/router` ships with the Angular framework — incremental bundle cost is whatever Angular's tree-shaker keeps from the routing surface; bundlephobia and `@angular/build` analytics are the canonical sources |
 | **Tree-shake unused render modes** | ✓ each delivery mode is a separate plugin/example; CSR-only apps pull none of the SSR-side plugins | ✓ `@angular/build` tree-shakes unused `RenderMode` cases at the application builder level |
 | **CSR app → add SSR without rewriting routing** | ✓ `provideRealRouterFactory` is the same factory CSR-only apps use; SSR-only code is `provideServerRendering(...)` + `app.routes.server.ts` + the conditional plugin registration | ✓ `provideRouter(routes)` is the same surface; `ng add @angular/ssr` is the documented one-step migration |
-| **Same router code in CSR / SSR / SSG without forks** | ✓ three shipped examples reuse the same route-tree, the same loader shape, and the same conditional plugin registration | ✓ same `Routes` array drives CSR, SSR, and SSG |
+| **Same router code in CSR / SSR / SSG without forks** | ✓ four shipped examples reuse the same route-tree, the same loader shape, and the same conditional plugin registration | ✓ same `Routes` array drives CSR, SSR, and SSG |
 
 ## Where Real-Router wins
 

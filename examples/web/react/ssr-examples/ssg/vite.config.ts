@@ -57,8 +57,8 @@ function ssgServe(): Plugin {
         // setting the header before next() therefore gets
         // overwritten. We intercept writeHead to re-apply our policy
         // at the moment headers are about to be flushed. The static
-        // handler still emits its own weak ETag (file mtime) which
-        // gives us the conditional-GET 304 fast path for free.
+        // handler still emits its own weak ETag (from the page's content),
+        // which gives us the conditional-GET 304 fast path for free.
         const cacheControl = getCachePolicy(url);
 
         if (cacheControl) {

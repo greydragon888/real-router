@@ -91,7 +91,7 @@ dist/
 - **`hydrate` ≠ `mount` in Svelte 5.** Both live in `svelte`; they are different functions. `hydrate(App, { target, props })` claims existing DOM, `mount(App, { target, props })` mounts fresh. There is **no** `mount({ hydrate: true })` option in Svelte 5 — that's the deprecated Svelte 4 compat surface via `asClassComponent`. The dual-mode mount branches explicitly: `rootElement.firstElementChild ? hydrate(...) : mount(...)`
 - **Per-pre-rendered file `head` injection.** The build script splices the `head` field returned by `render()` into the `<!--ssr-head-->` placeholder of every page so per-page meta from `<svelte:head>` survives.
 - **`<Lazy>` ≠ SSR data.** `<Lazy>` uses `$effect` to start its loader, and `$effect` does not fire on the server — the SSR/SSG output renders **only** the fallback. For pre-rendered data, use `state.context.data` (via `ssr-data-plugin`)
-- **Loaders are tolerant, not strict.** Like Solid SSG (and unlike Vue/React/Angular siblings), the Svelte loaders return `user: undefined` for unknown ids instead of throwing `LoaderNotFound` from `@real-router/ssr-data-plugin/errors`. Pages handle the undefined branch in their snippet templates. The fail-fast guard in `ssg-build.ts` (collects `failed[]`, `process.exit(1)` on non-empty) is therefore dormant in this example — but available for production setups that adopt the typed-error path
+- **Loaders are tolerant, not strict.** Like Solid and Angular SSG (and unlike the Preact/React/Vue siblings), the Svelte loaders return `user: undefined` for unknown ids instead of throwing `LoaderNotFound` from `@real-router/ssr-data-plugin/errors`. Pages handle the undefined branch in their snippet templates. The fail-fast guard in `ssg-build.ts` (collects `failed[]`, `process.exit(1)` on non-empty) is therefore dormant in this example — but available for production setups that adopt the typed-error path
 - **Snippet-driven `<RouteView>`.** Svelte 5's `<RouteView>` renders matched routes via `{#snippet name()}{/snippet}` blocks rather than component instances. `App.svelte` ships top-level snippets for `home`, `users`, `notFound`; `UserProfile.svelte` embeds a nested `<RouteView nodeName="users.profile">` with a `posts` snippet that renders `<UserPosts />`. There is no top-level `users.profile.posts` snippet in `App.svelte` — nesting is local to the parent component
 
 ## Run
@@ -105,8 +105,8 @@ SITE_ORIGIN=https://your.site \
                                     # SITE_ORIGIN env var sets canonical URLs +
                                     # sitemap origins (default: https://example.com).
 pnpm preview                        # vite preview — ssgServe() adds 301 trailing-slash
-                                    # redirects only; no Cache-Control / ETag overrides
-                                    # (unlike Vue/React siblings — see "E2e Coverage" below).
+                                    # redirects only; no Cache-Control override
+                                    # (unlike the Preact/React/Vue siblings — see "E2e Coverage" below).
 pnpm test:e2e                       # Playwright
 ```
 

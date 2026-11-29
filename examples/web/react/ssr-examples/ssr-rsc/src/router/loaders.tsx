@@ -29,9 +29,8 @@ export const loaders: RscLoaderFactoryMap<AppDependencies> = {
       if (!user) {
         // Typed error so entry.rsc.tsx can map it to 404 text/plain
         // BEFORE constructing the Flight stream. Without this, an
-        // unknown id surfaces as a Server Component rendering
-        // `user.name` on undefined → 500 + leaked router (cleanup
-        // skipped on the catch path).
+        // unknown id reaches `UserProfile`, which reads `user.id` on
+        // undefined.
         throw new LoaderNotFound(`user:${id}`);
       }
 

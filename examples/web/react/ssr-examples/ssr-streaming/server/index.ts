@@ -132,9 +132,8 @@ async function startServer(): Promise<void> {
       console.error(error);
       next(error);
     } finally {
-      // ALWAYS dispose the router. The previous design only called
-      // cleanup on the success path — a thrown error in render() or
-      // mid-stream would leak the per-request router until GC.
+      // Dispose the router once `render()` has resolved: on success, on a
+      // typed loader error, and on an error or a disconnect mid-stream.
       await cleanup?.();
     }
   });

@@ -15,7 +15,7 @@
 
 ```
 Server (per request):
-  cloneRouter(base)
+  createRequestScope(req, baseRouter)
     → usePlugin(ssrDataPluginFactory(loaders))
     → start(url)                                    # critical { product } resolved;
                                                     # state.context.ssrDataDeferred = {
@@ -27,7 +27,7 @@ Server (per request):
                                                     # interleaves <script>__rrDefer__("reviews", "...json...")</script>
                                                     # tags as each deferred promise lands
     → server.ts sets Transfer-Encoding: chunked, pipes stream chunks to res
-    → cleanup()                                     # router.dispose() in finally — fires on success,
+    → cleanup()                                     # scope.dispose() in finally — fires on success,
                                                     # typed loader errors, and client-disconnect
 
 Client (initial hydration only):
@@ -50,7 +50,7 @@ Client (initial hydration only):
 ## `defer()` Loader
 
 ```ts
-"products.detail": () => (params) => {
+"products.detail": () => ({ params }) => {
   const id = params.id as string;
   const product = getProduct(id);
   if (!product) throw new LoaderNotFound(`product:${id}`);
@@ -127,7 +127,7 @@ pnpm test:e2e     # Playwright — 18 acceptance scenarios
 6. `__SSR_STATE__` carries critical product data + `ssrDataDeferredKeys`, no live promises
 7. Critical content rendered BEFORE `<Suspense>` boundaries in HTML byte order
 8. Reviews rendered with correct review ids per product
-9. Per-request isolation under 9 concurrent loads — proves `cloneRouter()` integrity
+9. Per-request isolation under 9 concurrent loads — proves `createRequestScope()` integrity
 
 **Suspense error containment (10) and loader-driven HTTP (11)**
 10. Product id "4" — server resolves empty reviews list, client `use(rejectedPromise)` throws → `ReviewsErrorBoundary` catches → sibling `<RelatedItems>` unaffected
@@ -174,7 +174,7 @@ This proves React 19's Suspense + Error Boundary pair contains errors at the bou
 
 ## Loader-driven HTTP: typed LoaderNotFound for unknown ids
 
-Typed loader errors live in `@real-router/ssr-utils`, and `@real-router/ssr-data-plugin/errors` re-exports them. The `products.detail` loader imports `LoaderNotFound` and throws it for ids not in the in-memory store; `entry-server.tsx` catches the typed error BEFORE constructing the stream and returns a plain-text 404 result. This fixes a leak in the previous design — a generic `throw new Error()` bubbled past the streaming pipeline's catch path, `cleanup()` was never called, and the per-request router was held until GC. Now the catch path always disposes (`finally` block in server).
+Typed loader errors live in `@real-router/ssr-utils`, and `@real-router/ssr-data-plugin/errors` re-exports them. The `products.detail` loader imports `LoaderNotFound` and throws it for ids not in the in-memory store; `entry-server.tsx` catches the typed error BEFORE constructing the stream and returns a plain-text 404 result. On any other error the same `catch` disposes the scope and rethrows, unless the request has closed: then `render()` resolves `undefined`.
 
 The error path bypasses the streaming pipeline entirely — `Transfer-Encoding: chunked` is absent, no `<Suspense>` fallback flicker, just a fast plain-text response. Verified by Scenario 11.
 

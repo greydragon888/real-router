@@ -122,9 +122,9 @@ export async function render(
     ),
     {
       // Fires when ALL Suspense boundaries resolve — close writer here so
-      // server's getReader() loop terminates naturally. The caller's
-      // `finally { await cleanup() }` is then idempotent via scope's
-      // internal `disposed` guard.
+      // server's getReader() loop terminates naturally. The server's
+      // `await cleanup()` after `response.end()` is then a no-op via
+      // scope's internal `disposed` guard.
       onCompleteAll: () => {
         writer.close().catch(() => {});
         void scope.dispose();

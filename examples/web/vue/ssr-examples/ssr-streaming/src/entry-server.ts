@@ -58,13 +58,10 @@ export async function render(
 
   scope.router.usePlugin(ssrDataPluginFactory(loaders));
 
-  // Critical-data resolution can throw typed loader errors. Mapping
-  // them at this layer avoids the leak that the previous design had:
-  // a generic throw bubbled past the streaming server's render()
-  // call site, the catch block never knew about `cleanup`, and
-  // router.dispose() was skipped — leaking the per-request router
-  // until GC. By returning a RenderResult with rawBody + cleanup, the
-  // server can react properly without the leak.
+  // Critical-data resolution can throw typed loader errors.
+  // LOADER_NOT_FOUND comes back as a RenderResult with rawBody +
+  // cleanup: the server answers a plain-text 404 and disposes the
+  // scope in its `finally`.
   let state;
 
   try {

@@ -148,8 +148,8 @@ test.describe("Preact streaming SSR — smoke", () => {
     request,
   }) => {
     // 404 from typed LoaderNotFound short-circuits BEFORE renderToReadableStream.
-    // Response is plain text with Content-Length, not chunked transfer —
-    // confirms cleanup() runs in the catch branch of entry-server.tsx.
+    // Response is plain text with Content-Length, not chunked transfer.
+    // The server's `finally` disposes the scope through `cleanup()`.
     const response = await request.get("/products/9999");
     const transferEncoding = response.headers()["transfer-encoding"];
     expect(transferEncoding ?? "").not.toBe("chunked");

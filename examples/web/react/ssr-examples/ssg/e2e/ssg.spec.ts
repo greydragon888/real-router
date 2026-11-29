@@ -490,7 +490,7 @@ test.describe("SSG", () => {
     expect(profile.headers()["cache-control"]).toContain("max-age=120");
   });
 
-  test("ETag: static-file layer emits weak ETag (auto from mtime), conditional GET returns 304", async ({
+  test("ETag: Vite preview emits a weak ETag from the page's content, conditional GET returns 304", async ({
     request,
   }) => {
     const first = await request.get("/users/");

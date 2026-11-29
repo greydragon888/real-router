@@ -410,9 +410,8 @@ test.describe("Streaming SSR Example (Vue)", () => {
     // in the in-memory store, it throws LoaderNotFound. entry-server
     // catches the typed error BEFORE constructing the stream and
     // returns { rawBody: "Not Found", statusCode: 404 } — server
-    // emits text/plain instead of streamed HTML, and crucially still
-    // calls cleanup() (the previous design leaked the router because
-    // the catch path skipped dispose()).
+    // emits text/plain instead of streamed HTML, and its `finally`
+    // still calls cleanup().
     const response = await request.get("/products/999");
 
     expect(response.status()).toBe(404);
@@ -477,7 +476,7 @@ test.describe("Streaming SSR Example (Vue)", () => {
     // `signal` aborts when the client goes away, and the stream-pump
     // loop checks `signal.aborted` between `reader.read()`
     // calls; on abort, `reader.cancel()` releases stream resources
-    // and `cleanup()` calls `router.dispose()`.
+    // and `cleanup()` calls `scope.dispose()`.
     //
     // Test: cancel the request via Playwright's `timeout` option
     // (150 ms — much shorter than the 1200 ms stream span). The HTTP

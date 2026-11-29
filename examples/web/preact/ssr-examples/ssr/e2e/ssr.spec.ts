@@ -377,7 +377,8 @@ test.describe("Preact SSR — smoke", () => {
 
     // /users/9999 — route matches but loader throws LoaderNotFound →
     // entry-server short-circuits to plain-text response BEFORE
-    // hitting the renderer (no router leak; cleanup runs in finally).
+    // hitting the renderer (no router leak; `scope.dispose()` runs in
+    // `finally`).
     const loaderMiss = await request.get("/users/9999");
     expect(loaderMiss.status()).toBe(404);
     expect(loaderMiss.headers()["content-type"]).toContain("text/plain");
@@ -389,8 +390,8 @@ test.describe("Preact SSR — smoke", () => {
   }) => {
     // Generic loader throw (not typed LoaderNotFound/Redirect/Timeout)
     // bubbles past the typed-error branches into the catch-all 500
-    // handler. Verifies (a) no leak (cleanup() in finally) and (b)
-    // proper error UI rather than a stack trace.
+    // handler; `scope.dispose()` runs in `finally` either way.
+    // Verifies proper error UI rather than a stack trace.
     const response = await request.get("/boom");
     expect(response.status()).toBe(500);
     const html = await response.text();

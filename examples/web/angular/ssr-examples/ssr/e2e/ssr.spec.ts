@@ -552,8 +552,9 @@ test.describe("SSR (Angular)", () => {
     // The users.profile loader throws LoaderNotFound for ids that don't exist
     // in the database. server.ts middleware maps the typed error to res
     // status 404. Distinguishes between "route not registered" (UNKNOWN_ROUTE
-    // → 200 + NotFound page via allowNotFound:true) and "route matched but
-    // resource not found" (LOADER_NOT_FOUND → 404).
+    // → 404 + the rendered NotFound page, via allowNotFound:true and
+    // <http-status-code>) and "route matched but resource not found"
+    // (LOADER_NOT_FOUND → 404 text/plain).
     const response = await request.get("/users/9999");
 
     expect(response.status()).toBe(404);
