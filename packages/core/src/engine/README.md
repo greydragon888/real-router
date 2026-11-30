@@ -18,9 +18,10 @@ import path.
 - **Do not import from `@real-router/core/engine` or a deep `src/engine/*` path.** There is no such
   public entry point. Application code uses the router through `@real-router/core` (and its
   `/api`, `/types`, `/validation` subpaths).
-- The **only** in-repo consumer is core itself. `@real-router/validation-plugin` reaches the two
-  engine functions it needs (`validateRoute`, `buildParamMeta`) through core's
-  `@real-router/core/validation` subpath — never by importing this directory
+- The **only** in-repo consumer is core itself. `@real-router/validation-plugin` reaches the
+  engine functions it needs (`validateRoute`, `buildParamMeta`, `printsNoQueryKey`) through core's
+  `@real-router/core/validation` subpath, and `@real-router/ssr-utils` reaches `printsNoQueryKey`
+  the same way — never by importing this directory
   ([#1301](https://github.com/greydragon888/real-router/issues/1301)); a plugin-level test refuses an
   import that reaches core other than through its `exports`.
 

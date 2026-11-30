@@ -422,6 +422,38 @@ export const build = (
   opts?: Options,
 ): string => buildWith(params, makeOptions(opts));
 
+/**
+ * Whether the query build prints NO key for `key` holding `value` under the
+ * format `opts` — such as an empty array in every `arrayFormat`, or `null`
+ * under `nullFormat: "hidden"` (#3037). Asked of `build` itself, so the answer
+ * is the decision `buildWith` takes for that one key and the rule keeps one
+ * home. The key is part of the question: under the default `nullFormat`, `null`
+ * prints as the bare key, which for the empty key is no key at all.
+ * `undefined`, which the build skips, answers `true` as well. `opts` may be a
+ * partial bag, as `PluginApi.getOptions().queryParams` hands it out: `build`
+ * resolves the defaults the matcher resolves.
+ *
+ * A value the build refuses answers `false`: it is refused, not erased. The
+ * callers are diagnostics, and a diagnostic must never become the thing that
+ * throws (`channels/CLAUDE.md`): `getStaticPaths` asks about an entry's value
+ * before the route's `encodeParams` prints it, so a refusal here would replace
+ * its report with one about a value the URL never held. The format is resolved
+ * outside that catch, so an unknown one still fails fast (#1318).
+ */
+export const printsNoQueryKey = (
+  key: string,
+  value: unknown,
+  opts?: Options,
+): boolean => {
+  const options = makeOptions(opts);
+
+  try {
+    return buildWith({ [key]: value }, options) === "";
+  } catch {
+    return false;
+  }
+};
+
 /** `build` over ALREADY-RESOLVED options — see {@link parseQueryWith}. */
 export const buildWith = (
   params: Record<string, unknown>,

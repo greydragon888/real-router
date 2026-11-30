@@ -1,9 +1,11 @@
 import { getPluginApi } from "@real-router/core/api";
+import { printsNoQueryKey } from "@real-router/core/validation";
 
 import type { RouteTree } from "@real-router/core";
 import type {
   DefaultDependencies,
   Params,
+  QueryParamsOptions,
   Router,
   SearchParams,
   State,
@@ -25,7 +27,6 @@ import type {
 const objectEntries = Object.entries;
 const hasOwn = Object.hasOwn;
 const objectKeys = Object.keys;
-const isArray = Array.isArray;
 
 /**
  * One page to generate: the two channels a URL is built from (RFC-4 M2 /
@@ -78,13 +79,11 @@ function getLeafRouteNames(node: RouteTree): string[] {
  *
  * Asked of the URL, not of the route's declarations, and that is the whole
  * point: the registry that decides a key's channel is the one that PRINTS
- * (#1556), so re-deriving it here would drift from it. Reading
- * `paramMeta.queryParams` off the leaf node is wrong three ways — it reports
- * the `/items/:id?id` collision as a query name
- * (core excludes it, #843/#1549) and it sees neither an ancestor's `?q` nor a
- * `setRootPath("?lang")` declaration. Matching the URL back sees all three, and
- * adapts to `queryParamsMode` for free: a key the active mode refuses to print
- * is a key that cannot survive.
+ * (#1556), so re-deriving it here would drift from it; how reading
+ * `paramMeta.queryParams` off the leaf node goes wrong is measured in
+ * `CLAUDE.md` («`getStaticPaths` entries are two-channel»). Matching the URL
+ * back adapts to `queryParamsMode` for free: a key the active mode refuses to
+ * print is a key that cannot survive.
  *
  * Presence, not equality, is the test — and that is deliberate rather than
  * lazy. The question is whether the key reached the URL, which presence answers
@@ -95,17 +94,19 @@ function getLeafRouteNames(node: RouteTree): string[] {
  * the number `1` while the entry still holds the string. `undefined` is absence
  * on the layered terms `undefined-strip.properties.ts` states (#1550 / #1551).
  *
- * An empty array in `search` is absence too (#3035): core's query build prints
- * no key for it in any array format (`packages/core/src/engine/INVARIANTS.md`,
- * Search-Params Parse / Build #9). In `params` it stays a value like any other.
- * Any other value whose key does not come back from matching the URL stays
- * refused, because one entry cannot tell such a value from a key that never
- * prints.
+ * A value in `search` that core's query build prints as no key is absence too
+ * (#3035, #3037): an empty array in every array format, `null` under
+ * `nullFormat: "hidden"`. `printsNoQueryKey` answers it from the build itself,
+ * under the router's own format, so no copy of the rule lives here. It is asked
+ * about the entry's value, before the route's `encodeParams`: a value the
+ * encoder turns into one the format erases is still refused. In `params` an
+ * empty array stays a value like any other.
  */
 function findLostKeys(
   supplied: Readonly<Record<string, unknown>>,
   search: Readonly<Record<string, unknown>>,
   matched: State | undefined,
+  queryFormat: QueryParamsOptions | undefined,
 ): string[] {
   // One narrowing instead of a `?.` per read. A URL this router just built can
   // match nothing: under `queryParamsMode: "strict"`, `/about?ref=x` built for
@@ -122,7 +123,7 @@ function findLostKeys(
       continue;
     }
 
-    if (hasOwn(search, key) && isArray(value) && value.length === 0) {
+    if (hasOwn(search, key) && printsNoQueryKey(key, value, queryFormat)) {
       continue;
     }
 
@@ -148,10 +149,9 @@ function lostKeysMessage(
     `slot in \`params\`), or the route declares it nowhere and the active ` +
     `\`queryParamsMode\` will not print it. Or matching the URL loses it: the route's ` +
     `\`decodeParams\` drops it, or another route owns the path — a static \`/about\` ` +
-    `takes the URL \`/:slug\` builds for \`about\`. Or only the value prints as no key — \`null\` ` +
-    `under \`nullFormat: "hidden"\`, say, or a value the route's \`encodeParams\` leaves ` +
-    `out that neither its \`decodeParams\` nor its \`defaultSearch\` gives back — and the ` +
-    `entry for that page leaves the key out.`
+    `takes the URL \`/:slug\` builds for \`about\`. Or the route's \`encodeParams\` leaves the ` +
+    `value out of the URL, and neither its \`decodeParams\` nor its \`defaultSearch\` gives it ` +
+    `back — and the entry for that page leaves the key out.`
   );
 }
 
@@ -167,6 +167,7 @@ function pathForEntry<Dependencies extends DefaultDependencies>(
   matchPath: (path: string) => State | undefined,
   routeName: string,
   entry: StaticPathEntry,
+  queryFormat: QueryParamsOptions | undefined,
 ): string {
   const path = router.buildPath(routeName, entry.params ?? {}, entry.search);
   // The merge and the check share one copy of `search`, so the check reads a
@@ -180,7 +181,7 @@ function pathForEntry<Dependencies extends DefaultDependencies>(
     return path;
   }
 
-  const lost = findLostKeys(supplied, search, matchPath(path));
+  const lost = findLostKeys(supplied, search, matchPath(path), queryFormat);
 
   // Silence here is a manifest quietly missing pages: a key that never reaches
   // the URL collapses every entry differing only in it onto one file, and a
@@ -288,6 +289,7 @@ export async function getStaticPaths<
 ): Promise<string[]> {
   const api = getPluginApi(router);
   const matchPath = (path: string): State | undefined => api.matchPath(path);
+  const queryFormat = api.getOptions().queryParams;
   const leafRoutes = getLeafRouteNames(api.getTree());
   const paths: string[] = [];
   const enumerated: { routeName: string; entry: StaticPathEntry }[] = [];
@@ -299,7 +301,9 @@ export async function getStaticPaths<
       const entrySets = await entryFn();
 
       for (const entry of entrySets) {
-        paths.push(pathForEntry(router, matchPath, routeName, entry));
+        paths.push(
+          pathForEntry(router, matchPath, routeName, entry, queryFormat),
+        );
         enumerated.push({ routeName, entry });
       }
     } else {

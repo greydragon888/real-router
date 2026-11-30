@@ -3,7 +3,7 @@
 // `engine/validation/routes.ts` with its rich route-contextual reject recipes
 // (computed sibling paths, reserved-`<>` explanations). Those belong only to
 // the `@real-router/core/validation` subpath chunk (`src/validation.ts`),
-// pulled in exclusively by `@real-router/validation-plugin`.
+// which only a package importing that subpath pulls in.
 //
 // Why not a static module-graph walk (the #800 methodology): `validateRoute`
 // is load-bearing on the engine barrel (`engine/index.ts`) — `src/validation.ts`

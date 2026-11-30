@@ -6,7 +6,13 @@
  * @module search-params
  */
 
-export { build, buildWith, parseQuery, parseQueryWith } from "./searchParams";
+export {
+  build,
+  buildWith,
+  parseQuery,
+  parseQueryWith,
+  printsNoQueryKey,
+} from "./searchParams";
 
 export { DEFAULT_QUERY_PARAMS, makeOptions } from "./encode";
 

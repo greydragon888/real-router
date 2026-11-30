@@ -1,7 +1,9 @@
 /**
  * Plugin-facing subpath: router internals, the routing engine's surface and
  * the rules core applies, re-exported so a plugin depends on
- * `@real-router/core` alone and needs no second copy of a rule.
+ * `@real-router/core` alone and needs no second copy of a rule. A package that
+ * is no plugin reads a rule here for the same reason: `@real-router/ssr-utils`
+ * asks `printsNoQueryKey`.
  *
  * `@real-router/validation-plugin` reaches `getInternals` for what `PluginApi`
  * does not hand out; which members it reads is the `getInternals` row of the
@@ -42,5 +44,11 @@ export { validateRoute } from "./engine";
 // those; the plugin reads a route of its batch with it, so a forward's two ends
 // are read alike wherever each end is (#2569).
 export { buildParamMeta } from "./engine";
+
+// Which values the query build prints as no key, asked of the build itself
+// (#3037). The plugin's codec diagnostic tells the format's loss from the
+// codec's by it, and `getStaticPaths` in `@real-router/ssr-utils` reads such a
+// value in `search` as absence; a copy in each would drift from the build.
+export { printsNoQueryKey } from "./engine";
 
 export type { Matcher, RouteTree } from "./engine";

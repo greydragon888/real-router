@@ -340,6 +340,7 @@ graph TD
         CM[createMatcher]
         VR[validateRoute]
         BPM2[buildParamMeta]
+        PNQ[printsNoQueryKey]
         RTD[routeTreeToDefinitions]
         NTD[nodeToDefinition]
     end
@@ -349,6 +350,7 @@ graph TD
     RS -->|converts| RTD
     VAL -->|re-exports| VR
     VAL -->|re-exports| BPM2
+    VAL -->|re-exports| PNQ
     RN -->|delegates to| CM
     CR -->|converts| RTD
     GR -->|converts| NTD
@@ -398,7 +400,7 @@ Tree is read synchronously — no concurrency concerns in single-threaded JS.
 | -------------------- | --------------------------------------------------------------------------------- |
 | `routesStore.ts`     | `createMatcher`, `createRouteTree`, `routeTreeToDefinitions`, types               |
 | `RoutesNamespace.ts` | Types only (`CreateMatcherOptions`, `RouteParams`, `RouteTree`, `RouteTreeState`) |
-| `validation.ts`      | `validateRoute`, `buildParamMeta`, `Matcher`, `RouteTree` types (re-exported for the plugin) |
+| `validation.ts`      | `validateRoute`, `buildParamMeta`, `printsNoQueryKey`, `Matcher`, `RouteTree` types (re-exported for the plugin; `ssr-utils` reads `printsNoQueryKey`) |
 | `cloneRouter.ts`     | `routeTreeToDefinitions`                                                          |
 | `getRoutesApi.ts`    | `nodeToDefinition`, `RouteDefinition`, `RouteTree` types                          |
 | `Router.ts`          | `CreateMatcherOptions` type                                                       |

@@ -8,7 +8,11 @@
 
 import { describe, it, expect } from "vitest";
 
-import { build, parseQuery } from "../../../../src/engine/search-params";
+import {
+  build,
+  parseQuery,
+  printsNoQueryKey,
+} from "../../../../src/engine/search-params";
 
 import type { Options } from "../../../../src/engine/search-params";
 
@@ -853,5 +857,105 @@ describe("unknown format fails fast (#1318)", () => {
     expect(() =>
       parseQuery("a=1", { numberFormat: "y" } as unknown as Options),
     ).toThrow(/\[router\] Invalid "queryParams\.numberFormat": "y"/u);
+  });
+});
+
+describe("printsNoQueryKey (#3037)", () => {
+  // The rule the codec round-trip diagnostic and `getStaticPaths` ask instead
+  // of restating which values the query build erases.
+  const ARRAY_FORMATS = ["none", "brackets", "index", "comma"] as const;
+
+  const ERASED: [string, unknown, Options | undefined][] = [
+    ["null under nullFormat hidden", null, { nullFormat: "hidden" }],
+    [
+      "an array of nulls under nullFormat hidden",
+      [null, null],
+      { nullFormat: "hidden" },
+    ],
+    [
+      "an array of null under arrayFormat comma",
+      [null],
+      { arrayFormat: "comma" },
+    ],
+    ["undefined, which the build skips", undefined, undefined],
+  ];
+
+  const PRINTED: [string, unknown, Options | undefined][] = [
+    ["null under the default nullFormat, a bare key", null, undefined],
+    ["an array of null under the default formats", [null], undefined],
+    ["a non-empty array", ["a"], undefined],
+    [
+      "a null beside a value under nullFormat hidden",
+      [null, "a"],
+      { nullFormat: "hidden" },
+    ],
+    ["an empty string", "", undefined],
+    ["false", false, undefined],
+    ["0", 0, undefined],
+  ];
+
+  const REFUSED: [string, unknown][] = [
+    ["an object element", [{}]],
+    ["an undefined element", [undefined]],
+    ["a Date element", [new Date(0)]],
+    ["an object without a prototype", Object.create(null)],
+    ["a symbol", Symbol("tag")],
+  ];
+
+  it("asks each table about every row it names", () => {
+    expect(ARRAY_FORMATS).toHaveLength(4);
+    expect(ERASED).toHaveLength(4);
+    expect(PRINTED).toHaveLength(7);
+    expect(REFUSED).toHaveLength(5);
+  });
+
+  it.each(ARRAY_FORMATS)(
+    "answers true for an empty array under arrayFormat %s",
+    (arrayFormat) => {
+      expect(printsNoQueryKey("tags", [], { arrayFormat })).toBe(true);
+    },
+  );
+
+  it.each(ERASED)("answers true for %s", (_label, value, opts) => {
+    expect(printsNoQueryKey("tags", value, opts)).toBe(true);
+  });
+
+  it.each(PRINTED)("answers false for %s", (_label, value, opts) => {
+    expect(printsNoQueryKey("tags", value, opts)).toBe(false);
+  });
+
+  it("resolves a partial bag the way the matcher does", () => {
+    // `getOptions().queryParams` hands out the caller's own bag: with only
+    // `nullFormat` set, the array format is the default one.
+    const hidden: Options = { nullFormat: "hidden" };
+
+    expect(printsNoQueryKey("tags", [], hidden)).toBe(true);
+    expect(printsNoQueryKey("tags", null, hidden)).toBe(true);
+    expect(printsNoQueryKey("tags", ["a"], hidden)).toBe(false);
+  });
+
+  it("asks about the key it is given: the empty key printed bare is no key", () => {
+    // Under the default nullFormat `null` prints as the bare key, so the
+    // answer for `null` turns on the key.
+    expect(printsNoQueryKey("tags", null)).toBe(false);
+    expect(printsNoQueryKey("", null)).toBe(true);
+    expect(printsNoQueryKey("", "x")).toBe(false);
+  });
+
+  it.each(REFUSED)(
+    "answers false for a value the build refuses: %s",
+    (_label, value) => {
+      // Refused, not erased: the build throws on it, and the rule does not.
+      expect(() => build({ tags: value })).toThrow(TypeError);
+      expect(printsNoQueryKey("tags", value)).toBe(false);
+    },
+  );
+
+  it("still fails fast on an unknown format (#1318)", () => {
+    expect(() =>
+      printsNoQueryKey("tags", [], {
+        arrayFormat: "bogus",
+      } as unknown as Options),
+    ).toThrow(/\[router\] Invalid "queryParams\.arrayFormat": "bogus"/u);
   });
 });
