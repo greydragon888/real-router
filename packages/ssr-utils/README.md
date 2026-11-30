@@ -125,7 +125,14 @@ const paths = await getStaticPaths(router, {
 A key that cannot reach the URL throws rather than silently collapsing pages: a
 name the route declares with `?` handed in `params`, or one it declares nowhere
 that the active `queryParamsMode` will not print, would make every entry
-differing only in it generate the same file (#1580).
+differing only in it generate the same file (#1580). So does a key whose value
+prints as nothing — `null` under `nullFormat: "hidden"`, say — unless the
+route's `defaultSearch` or `decodeParams` gives it back: the check cannot tell
+it from a key that never prints, so leave the key out of that entry. A key the
+route's `decodeParams` drops throws as well, and so does one the URL loses to
+another route: `/:slug` given `about` builds `/about`, which a static `/about`
+takes. An empty array in `search` counts as absence, as `undefined` does, so
+`{ search: { tags: [] } }` builds the URL without `tags` (#3035).
 
 A leaf that declares `forwardTo` throws too, unless the manifest also carries its
 target. A `<Link>` renders where the click lands, so the href names the target's
