@@ -1,5 +1,12 @@
 # @real-router/angular
 
+## 0.24.13
+
+### Patch Changes
+
+- Updated dependencies [[`af793d0`](https://github.com/greydragon888/real-router/commit/af793d00c2186938f44963662677519c7b68c1c5)]:
+  - @real-router/ssr-utils@0.6.0
+
 ## 0.24.12
 
 ### Patch Changes
