@@ -1,7 +1,12 @@
 import { fc, test } from "@fast-check/vitest";
 import { describe, expect, it, vi } from "vitest";
 
-import { errorCodes, events, RouterError } from "@real-router/core";
+import {
+  createRouter,
+  errorCodes,
+  events,
+  RouterError,
+} from "@real-router/core";
 import { getPluginApi } from "@real-router/core/api";
 
 import {
@@ -13,7 +18,13 @@ import {
   navArgsForRoute,
 } from "./helpers";
 
-import type { Params, SearchParams, SimpleState } from "@real-router/core";
+import type {
+  Params,
+  ParamsSearch,
+  Route,
+  SearchParams,
+  SimpleState,
+} from "@real-router/core";
 
 describe("pluginApi.buildNavigationState Properties", () => {
   test.prop([arbIdParam], { numRuns: NUM_RUNS.standard })(
@@ -353,4 +364,111 @@ describe("pluginApi.matchPath Properties", () => {
 
     expect(matched).toBeUndefined();
   });
+
+  /**
+   * How the rewrite meets the values the decoder below makes of a URL:
+   * `identity` prints them, `inPlace` edits the channels it is handed, and
+   * each other encoder fails the rewrite on some of them, in its own way.
+   *
+   * ⚠ An encoder that edits a NESTED value in place is outside the domain: the
+   * copy is shallow, as `buildPath`'s is, so `search.tags.sort()` reaches the
+   * state with the option on.
+   */
+  const ENCODERS: Record<string, (channels: ParamsSearch) => ParamsSearch> = {
+    identity: (channels) => channels,
+    // edits its argument in place and returns it, as `buildPath` lets it
+    // (#3016)
+    inPlace: (channels) => {
+      channels.params.v = "edited";
+      channels.search.q = "edited";
+
+      return channels;
+    },
+    // throws on an Invalid Date (#3016)
+    day: ({ params, search }) => ({
+      params: {
+        ...params,
+        v:
+          params.v instanceof Date
+            ? params.v.toISOString().slice(0, 10)
+            : params.v,
+      },
+      search,
+    }),
+    // reads a field of a value the decoder leaves out when `?q` is absent or
+    // not a string (#3016)
+    field: ({ params, search }) => ({
+      params,
+      search: { ...search, q: (search.q as { n: string }).n },
+    }),
+    // hands the printer a query value it cannot serialise (#1157)
+    unprintable: ({ params, search }) => ({
+      params,
+      search: { ...search, q: [undefined] as unknown as string[] },
+    }),
+  };
+
+  /** What `matchPath` answers for `url`, the path left out. */
+  function verdictOf(
+    route: Route,
+    url: string,
+    rewritePathOnMatch: boolean,
+  ): string {
+    const router = createRouter([route], { rewritePathOnMatch });
+
+    try {
+      const state = getPluginApi(router).matchPath(url);
+
+      return state === undefined
+        ? "no match"
+        : JSON.stringify([state.name, state.params, state.search]);
+    } catch (error) {
+      return `throws ${String(error)}`;
+    }
+  }
+
+  test.prop(
+    [
+      fc.oneof(
+        fc.constantFrom("2024-03-15", "garbage"),
+        fc.stringMatching(/^\w[\w.~-]{0,11}$/),
+      ),
+      fc.option(fc.stringMatching(/^\w{1,8}$/), { nil: undefined }),
+      fc.constantFrom(...Object.keys(ENCODERS)),
+    ],
+    { numRuns: NUM_RUNS.standard },
+  )(
+    "rewritePathOnMatch decides only the path: the match and its values are the same without it",
+    (segment, query, encoder) => {
+      let calls = 0;
+      const route: Route = {
+        name: "c",
+        path: "/c/:v?q",
+        decodeParams: ({ params, search }) => ({
+          params: { ...params, v: new Date(params.v) },
+          search: {
+            ...search,
+            q: typeof search.q === "string" ? { n: search.q } : undefined,
+          },
+        }),
+        encodeParams: (channels) => {
+          calls += 1;
+
+          return ENCODERS[encoder](channels);
+        },
+      };
+      const url = `/c/${encodeURIComponent(segment)}${
+        query === undefined ? "" : `?q=${query}`
+      }`;
+
+      const off = verdictOf(route, url, false);
+
+      // The control arm matches without running the encoder, so equal verdicts
+      // are not two throws alike, and the other arm is the one that rewrites.
+      expect(off).toMatch(/^\["c",/);
+      expect(calls).toBe(0);
+      expect(verdictOf(route, url, true)).toBe(off);
+      expect(calls).toBe(1);
+    },
+  );
 });

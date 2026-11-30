@@ -1,7 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { createRouter } from "@real-router/core";
-import { getLifecycleApi, getRoutesApi } from "@real-router/core/api";
+import {
+  getLifecycleApi,
+  getPluginApi,
+  getRoutesApi,
+} from "@real-router/core/api";
 
 /**
  * The error `run` throws SYNCHRONOUSLY, or `undefined`.
@@ -191,6 +195,48 @@ describe("#1758 / #1759 — the revalidation window refuses tree mutation and na
         },
       ]);
     }).toThrow(/REENTRANT_TREE_MUTATION|revalidat/u);
+  });
+
+  it("an encoder's unswallowed refusal stays inside the path rebuild (#3016)", async () => {
+    // The revalidating match runs the route's `encodeParams` too, to rebuild
+    // `state.path` under the default `rewritePathOnMatch`. A throw there keeps
+    // the source path, so the refusal does not reach `replace()`.
+    const router = createRouter([{ name: "x", path: "/x/:id" }], {
+      allowNotFound: true,
+    });
+
+    await router.start("/x/1");
+
+    let armed = true;
+    let caught: unknown;
+
+    expect(() => {
+      getRoutesApi(router).replace([
+        {
+          name: "x",
+          path: "/x/:id",
+          encodeParams: (bag) => {
+            if (armed) {
+              caught = syncThrow(() => {
+                getRoutesApi(router).replace([{ name: "x", path: "/x/:slug" }]);
+              });
+
+              throw caught;
+            }
+
+            return bag;
+          },
+        },
+      ]);
+    }).not.toThrow();
+
+    armed = false;
+
+    expect((caught as { code?: string })?.code).toBe("REENTRANT_TREE_MUTATION");
+    // Refused rather than applied: the tree still has the slot the batch named.
+    expect(getPluginApi(router).matchPath("/x/2")?.params).toStrictEqual({
+      id: "2",
+    });
   });
 
   it("CONTROL — the remedy the message names actually works", async () => {

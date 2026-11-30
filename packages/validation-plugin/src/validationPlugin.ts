@@ -1003,9 +1003,9 @@ export function validationPlugin<
     const reportUndeclaredParamKey = createUndeclaredParamKeyReporter(
       api.logger,
     );
-    // The codec diagnostic's reload does not rebuild the path: the rebuild
-    // runs `encodeParams` over what the reload decoded, and an encoder that
-    // cannot print it would throw away the reload the diagnostic judges.
+    // The codec diagnostic's reload does not rebuild the path: the judgement
+    // reads what the reload decoded and never the path it prints, so the
+    // reload skips the rebuild and the route's `encodeParams` with it.
     // `PluginApi.matchPath` takes the router's options, so the reload is asked
     // of the internals.
     const reloadPath: ReloadPath = (path) =>

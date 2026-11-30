@@ -1,7 +1,11 @@
 import { describe, beforeEach, afterEach, it, expect, vi } from "vitest";
 
 import { constants, errorCodes, events } from "@real-router/core";
-import { getLifecycleApi, getPluginApi } from "@real-router/core/api";
+import {
+  getLifecycleApi,
+  getPluginApi,
+  getRoutesApi,
+} from "@real-router/core/api";
 
 import { createTestRouter, pickRouteIdentity } from "../../../helpers";
 
@@ -76,6 +80,34 @@ describe("router.start() - path string scenarios", () => {
       const currentState = router.getState();
 
       expect(currentState?.params).toStrictEqual({ id: "456" });
+    });
+
+    it("boots on a URL whose path rewrite the route's encoder cannot print (#3016)", async () => {
+      // `garbage` decodes to an Invalid Date, and `toISOString` throws on it
+      // when the default `rewritePathOnMatch` re-encodes what was decoded.
+      getRoutesApi(router).add({
+        name: "day",
+        path: "/day/:day",
+        decodeParams: ({ params, search }) => ({
+          params: { ...params, day: new Date(params.day) },
+          search,
+        }),
+        encodeParams: ({ params, search }) => ({
+          params: {
+            ...params,
+            day:
+              params.day instanceof Date
+                ? params.day.toISOString().slice(0, 10)
+                : params.day,
+          },
+          search,
+        }),
+      });
+
+      const state = await router.start("/day/garbage");
+
+      expect(state.name).toBe("day");
+      expect(state.path).toBe("/day/garbage");
     });
   });
 

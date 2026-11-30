@@ -1802,6 +1802,54 @@ describe("the revalidation window refuses what the commit door used to catch (#1
       r.dispose();
     });
 
+    it("the same fallback when the route's encoder throws on the app's own URL (#3016)", async () => {
+      // The application prints an empty tag list as no `filter` at all, and its
+      // encoder does not handle the absent value the decoder makes of that URL.
+      // Re-matching the committed path re-encodes it after the swap.
+      const routes: Route[] = [
+        { name: "home", path: "/" },
+        {
+          name: "tagged",
+          path: "/tagged?filter",
+          decodeParams: ({ params, search }) => ({
+            params,
+            search: {
+              ...search,
+              filter:
+                typeof search.filter === "string"
+                  ? { tags: search.filter.split(",") }
+                  : undefined,
+            },
+          }),
+          encodeParams: ({ params, search }) => ({
+            params,
+            search: {
+              ...search,
+              filter:
+                (search.filter as { tags: string[] }).tags.join(",") ||
+                undefined,
+            },
+          }),
+        },
+      ];
+      const r = createRouter(routes);
+
+      await r.start("/");
+      await r.navigate("tagged", {}, { filter: { tags: [] } });
+
+      expect(r.getState()?.path).toBe("/tagged");
+
+      getRoutesApi(r).replace(routes);
+
+      expect(r.getState()?.name).toBe("tagged");
+      expect(r.getState()?.path).toBe("/tagged");
+      // Committed from the re-match rather than kept: the decoder makes no
+      // `filter` of that URL.
+      expect(r.getState()?.search).toStrictEqual({});
+
+      r.dispose();
+    });
+
     it("a forwardTo INSTALLED by the replace — the state crosses at the SOURCE url", async () => {
       // The two forwardTo controls above never exercise the rewrite across the
       // replace boundary: `start("/s")` already resolves the chain, so the

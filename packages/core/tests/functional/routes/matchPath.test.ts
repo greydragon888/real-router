@@ -1,6 +1,8 @@
 import { describe, beforeEach, afterEach, it, expect } from "vitest";
 
+import { createRouter } from "@real-router/core";
 import { getPluginApi, getRoutesApi } from "@real-router/core/api";
+import { getInternals } from "@real-router/core/validation";
 
 import { createTestRouter } from "../../helpers";
 
@@ -907,6 +909,153 @@ describe("core/routes/routePath/matchPath", () => {
       expect(state?.path).toBe("/enc?q=1");
     });
 
+    // A codec pair that cannot print every value it decodes: `garbage` decodes
+    // to an Invalid Date, and `toISOString` throws on one.
+    const day: Route = {
+      name: "day",
+      path: "/day/:day",
+      decodeParams: ({ params, search }) => ({
+        params: { ...params, day: new Date(params.day) },
+        search,
+      }),
+      encodeParams: ({ params, search }) => ({
+        params: {
+          ...params,
+          day:
+            params.day instanceof Date
+              ? params.day.toISOString().slice(0, 10)
+              : params.day,
+        },
+        search,
+      }),
+    };
+
+    it("keeps the match and the source path when the route's encoder throws (#3016)", () => {
+      const customRouter = createTestRouter();
+
+      getRoutesApi(customRouter).add(day);
+
+      const state = getPluginApi(customRouter).matchPath("/day/garbage");
+
+      expect(state?.name).toBe("day");
+      expect(state?.path).toBe("/day/garbage");
+    });
+
+    it("still throws from buildPath, where the value is the caller's own (#3016)", () => {
+      const customRouter = createTestRouter();
+
+      getRoutesApi(customRouter).add(day);
+
+      expect(() =>
+        customRouter.buildPath("day", { day: new Date("garbage") }),
+      ).toThrow(RangeError);
+    });
+
+    it("rebuilds the path through the route's encoder on a value it can print (#3016)", () => {
+      // The control for the two cells above: the same codec pair, so a rewrite
+      // that skips the encoder or starves it of a channel shows here.
+      const customRouter = createTestRouter();
+
+      getRoutesApi(customRouter).add(day);
+
+      expect(
+        getPluginApi(customRouter).matchPath("/day/2024-03-15T12:00:00.000Z")
+          ?.path,
+      ).toBe("/day/2024-03-15");
+    });
+
+    it("keeps the match when the caller's options bag throws from an option the rewrite reads (#3016)", () => {
+      // `getInternals().matchPath` reads the options bag its caller passes.
+      const customRouter = createTestRouter();
+
+      getRoutesApi(customRouter).add({ name: "e", path: "/e/:id" });
+
+      const asked: string[] = [];
+      const options = getPluginApi(customRouter).getOptions();
+      const throwingOn = (key: "trailingSlash" | "queryParamsMode") =>
+        Object.defineProperty({ ...options }, key, {
+          get() {
+            asked.push(key);
+
+            throw new Error(`no ${key}`);
+          },
+        });
+      const internals = getInternals(customRouter);
+
+      expect(
+        internals.matchPath("/e/1", throwingOn("trailingSlash")),
+      ).toMatchObject({ name: "e", path: "/e/1" });
+      expect(
+        internals.matchPath("/e/1", throwingOn("queryParamsMode")),
+      ).toMatchObject({ name: "e", path: "/e/1" });
+      // Both getters ran, so the bag the caller passed is the one read.
+      expect(asked).toStrictEqual(["trailingSlash", "queryParamsMode"]);
+    });
+
+    it("adds no read of the route name that throws past it (#3016)", () => {
+      // A `forwardState` interceptor may hand back a non-string name, and each
+      // read of it runs its `toString`. A name that refuses one read, swept
+      // over every read position, throws out of matchPath as often with the
+      // rewrite as without it.
+      const sweep = (
+        rewritePathOnMatch: boolean,
+      ): { reads: number; thrown: number } => {
+        let thrown = 0;
+
+        for (let refused = 1; ; refused += 1) {
+          let reads = 0;
+          const customRouter = createRouter(
+            [
+              {
+                name: "e",
+                path: "/e/:id",
+                encodeParams: (channels) => channels,
+              },
+            ],
+            { rewritePathOnMatch },
+          );
+
+          getPluginApi(customRouter).addInterceptor(
+            "forwardState",
+            (next, name, params, search) => ({
+              ...next(name, params, search),
+              name: {
+                toString() {
+                  reads += 1;
+
+                  if (reads === refused) {
+                    throw new Error("refused");
+                  }
+
+                  return "e";
+                },
+              } as unknown as string,
+            }),
+          );
+
+          try {
+            getPluginApi(customRouter).matchPath("/e/1");
+          } catch {
+            thrown += 1;
+          }
+
+          customRouter.dispose();
+
+          // The name was read fewer times than `refused`: no later run refuses.
+          if (reads < refused) {
+            return { reads, thrown };
+          }
+        }
+      };
+
+      const without = sweep(false);
+      const withRewrite = sweep(true);
+
+      // The control: the rewrite reads the name, so the sweep reaches its reads.
+      expect(withRewrite.reads).toBeGreaterThan(without.reads);
+      expect(withRewrite.thrown).toBe(without.thrown);
+    });
+
     it("does not catch a decodeParams throw (that still propagates, #631)", () => {
       // The guard wraps only the post-match REWRITE — a decoder throw happens
       // while producing the state (before the match is finalized) and must still
@@ -925,6 +1074,49 @@ describe("core/routes/routePath/matchPath", () => {
         "decoder boom",
       );
     });
+  });
+
+  describe("an ambient Object.prototype slot is not a channel of the path rebuild (#3016)", () => {
+    // The rebuild reads the channels of a route with no encoder off core's own
+    // object, so a library extending `Object.prototype` must not answer for
+    // them, as #2132 keeps such a slot out of the navigation options.
+    const proto = Object.prototype as unknown as Record<string, unknown>;
+    const AMBIENT_SLOTS: [slot: string, shape: string, value: unknown][] = [
+      ["params", "an object", { id: "ambient" }],
+      ["search", "an object", { a: "ambient" }],
+      ["search", "a method", (): undefined => undefined],
+    ];
+
+    it("CONTROL — the table is populated", () => {
+      // Outside `it.each`, which registers no cell for an empty table.
+      expect(AMBIENT_SLOTS).toHaveLength(3);
+    });
+
+    it.each(AMBIENT_SLOTS)(
+      "a route with no encoder ignores Object.prototype.%s holding %s",
+      (slot, _shape, value) => {
+        const customRouter = createRouter([{ name: "n", path: "/n/:id?a&b" }]);
+        const api = getPluginApi(customRouter);
+        const clean = api.matchPath("/n/1?b=2&a=1");
+
+        // The control: the rebuild ran, since it put the query in declaration
+        // order.
+        expect(clean?.path).toBe("/n/1?a=1&b=2");
+
+        let polluted: State | undefined;
+
+        proto[slot] = value;
+
+        try {
+          polluted = api.matchPath("/n/1?b=2&a=1");
+        } finally {
+          delete proto[slot];
+          customRouter.dispose();
+        }
+
+        expect(polluted).toStrictEqual(clean);
+      },
+    );
   });
 
   describe("forwardTo", () => {

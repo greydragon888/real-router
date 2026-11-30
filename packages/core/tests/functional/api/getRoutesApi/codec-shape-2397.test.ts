@@ -12,9 +12,9 @@ import type { ParamsSearch, Route } from "@real-router/core";
  * ⚑ The refusal belongs at registration because the failure otherwise waits for
  * the first read of the route. Registration wraps the codec in a closure, and a
  * closure over a non-function makes `matchPath` throw and `start` reject with
- * `decode is not a function` (`encode …` for an encoder, which breaks
- * `buildPath` as well), naming neither the route nor the field. #2394 closed the
- * same hole for `forwardTo`.
+ * `decode is not a function`, and `buildPath` throw `encode is not a function`
+ * for an encoder, naming neither the route nor the field. #2394 closed the same
+ * hole for `forwardTo`.
  *
  * ⚠ Two values are NOT refused, and the controls pin both so the refusal cannot
  * widen into them unnoticed: a FALSY codec, which every door drops (#1797) —
