@@ -8673,6 +8673,9 @@ The deck already renders every scenario the REPORTs did, from the same `results/
 
 ## `isolate(produce())` Lint Guard — the throw-isolation class preventer (#1477)
 
+> ⚠ Superseded on 2026-11-30: the rule is gone from the three configs. "The
+> `isolate(produce())` lint guard is retired" says why.
+
 **Problem.** The "throw-isolation" class recurred five+ times: a callback-invoking site isolates the _invoke_ (`try/catch`, re-throw-async, `.catch`) but a value-**producing** call that can also throw — a factory `(...) => cb`, a lazy compile, a loader — is evaluated **outside** the isolation, usually as an argument (JS evaluates arguments before entering the callee), so the produce-throw leaks. Members: #767 (sources) → #798 (lifecycle hook-body) → #799 (react/ink) → #806 (preload sync-throw) → #944 (async subscribe) → #1222 (lifecycle **compile**-throw) → #1476 (svelte `Lazy` loader sync-throw). #1039 (research, WEAK → point-bugs) decreed the structural preventer is a **lint rule** — deliberately _not_ a shared `invokeSafely` primitive (a primitive nets core up and cannot enforce its own adoption; proven by `throwIfReentrantTreeMutation`, hand-wired into all 5 CRUD ops) — **but that lint rule was never built**, which is why the class kept recurring one seam at a time.
 
 **Solution.** A `no-restricted-syntax` rule in `eslint.config.mjs` (the repo's **first** custom lint restriction — no custom-rule plugin infra needed) guards **shape 1**: `isolate(produce())`, a produce CALL passed as an isolator's argument. Seeded with the one named isolation wrapper that carried the bug, `runHook` (`packages/lifecycle-plugin/src/factory.ts`), the selector `CallExpression[callee.name='runHook'][arguments.0.type='CallExpression']` flags a reintroduction of `runHook(compileHook(...))` (the #1222 regression), while the recipe form `runHook(hookName, routeName, …)` — first arg a string literal — passes cleanly. Extend the selector list as new isolation wrappers appear. **Shape 2** — a lazy `producer().then(...).catch(...)` whose _synchronous_ throw escapes the async-only `.catch` (#806, #1476) — is **not** covered here: it is syntactically indistinguishable from any promise chain (the distinguishing facts — "the head is a throwing producer" and "not inside a `try`" — are semantic, needing ancestor-`try` analysis a `no-restricted-syntax` selector cannot express). It is guarded instead by a **per-producer sync-throw test** at each site (`Lazy.test.ts` "loader throws synchronously", the lifecycle factory-throw tests).
@@ -16261,6 +16264,10 @@ So a pull request that edits the dir gets no shard for a consumer without the in
 
 ## A test listens for unhandled rejections on `process`, and a lint restriction holds it (2026-11-26)
 
+> ⚠ Superseded in part on 2026-11-30: the base list the test-file block
+> spread is gone, and the block spreads the listener's entries alone. "The
+> `isolate(produce())` lint guard is retired" says why.
+
 **Problem.** Under vitest's jsdom environment an `unhandledrejection` listener on `window` never runs: jsdom does not deliver Node's unhandled rejections to it. A cell that checked "no unhandled rejection" through such a listener stayed green with a rejection planted right after the listener, while vitest reported the rejection itself and failed the run. Fourteen such listeners in eleven test files of the adapters and `hash-plugin`, measured in one file of each package, guarded nothing and were removed.
 
 **Solution.** `eslint.config.mjs` restricts the listener in files under `tests/`: `no-restricted-syntax` flags `addEventListener("unhandledrejection", …)` called on any object, bare or through a computed key, with a string or a template literal, and an assignment to `onunhandledrejection`. vitest's own handler fails the run on an unhandled rejection; a cell that needs the check inside it listens with `process.on("unhandledRejection")`.
@@ -16272,6 +16279,10 @@ So a pull request that edits the dir gets no shard for a consumer without the in
 - The fire-test flags the eight forms in a `.ts` test and the method form in a `.svelte` component under `tests/`. It leaves `process.on("unhandledRejection")`, a `popstate` listener and `removeEventListener` alone, and an event name held in a variable as well, which the selector cannot see.
 
 ## The examples' lint refuses the same listener, and the `isolate(produce())` guard reads the same in the three configs (2026-11-28)
+
+> ⚠ Superseded in part on 2026-11-30: the `isolate(produce())` guard is gone
+> from all three configs, and the listener's copy in `examples/` stays. "The
+> `isolate(produce())` lint guard is retired" says why.
 
 **Problem.** The restriction of "A test listens for unhandled rejections on `process`, and a lint restriction holds it" lived in the root's `eslint.config.mjs` alone. `examples/` lints with a config of its own, and each of its 33 vitest configs sets `environment: "jsdom"`, where the listener is just as dead. `b95ce41f0` also moved the root's `runHook` entry into `ISOLATE_PRODUCE_RESTRICTIONS` and left the guard's copies in `examples/` and `cross-router-bench/` apart from the root's text, which they had matched byte for byte since `11250160b`. And the assignment selector took no computed key, the form the call selector takes for `addEventListener`: `globalThis["onunhandledrejection"] = h` went unflagged.
 
@@ -16285,6 +16296,11 @@ So a pull request that edits the dir gets no shard for a consumer without the in
 - With the new configs, ESLint over the examples' 99 test files reports nothing, both workspaces' `test:lint-config` pass, and so does the bench's `lint`.
 
 ## The `no-restricted-syntax` copies in `examples/` and `cross-router-bench/` are held to the root's text (2026-11-28)
+
+> ⚠ Superseded in part on 2026-11-30: `COPIES` names the listener for
+> `examples/` alone, `cross-router-bench/` carries no family, and the fixture
+> cells read two families of their own. "The `isolate(produce())` lint guard
+> is retired" says why.
 
 **Problem.** `examples/eslint.config.mjs` and `cross-router-bench/eslint.config.mjs` copy restrictions from the root's `eslint.config.mjs`, comments included, and nothing compared a copy with its source: a copy that drifts lints its own workspace by its own text and stays green. It happened once: `b95ce41f0` moved the root's `runHook` entry into a constant and left both copies apart from the root's text until `3d8ea8485`.
 
@@ -16337,3 +16353,28 @@ And an aborted signal changed nothing the router does: the probe I2 on `cb644fac
 | `/`, `/nope` | `home` / `ROUTE_NOT_FOUND` | `CANCELLED` / `ROUTE_NOT_FOUND` |
 
 The router ends in the same state on both columns of every row. No adapter or example starts the router in an effect, so the order is contrived; no issue is filed. A start generation, a counter each start takes, would tell the two starts apart.
+
+## The `isolate(produce())` lint guard is retired (2026-11-30)
+
+**Problem.** The `no-restricted-syntax` guard of #1477 named one isolator, `runHook` in `packages/lifecycle-plugin/src/factory.ts`, and refused a call as its first argument. Measured with TypeScript 6.0.3, ESLint 10.11.0 and Vitest 5.1.0 on the package's `src` as `02d7e7203` has it — the last two rows on a later tree with the same `src` and lockfile, the guard's selector passed as `--rule` — it gave no signal that the tests did not, and the type refused the first form alone:
+
+| mutant of `factory.ts` | `tsc` | the guard | the package's tests |
+| --- | --- | --- | --- |
+| a call as the first argument, `runHook(compileHook("onEnter", …), …)` | TS2345 | fires | 36 of 105 fail |
+| `compileHook` moved above the `try` inside `runHook` | clean | silent | the three "… FACTORY throws" cells fail |
+| the form #1222 fixed: `runHook` takes the compiled hook, and each call compiles it in the argument | clean | fires | the three "… FACTORY throws" cells fail |
+| the first form behind a cast, `runHook(compileHook("onEnter", …) as never, …)` | clean | silent | 36 of 105 fail |
+
+- The type has refused the first form since the guard's own commit, `0c4cca176`: `runHook` took a hook's name, a union of the four names, then as now.
+- Pre-commit runs `turbo run test lint`, and `test` depends on `type-check` in `turbo.json`: `tsc` and the 36 tests refuse the first form at pre-commit, at pre-push and in CI.
+- In `examples/` and `cross-router-bench/` only the copies themselves named `runHook`, so two of the three copies matched nothing.
+- The selector never named a second isolator: its line changed in its own commit and in `b95ce41f0`, which moved the entry into a constant. The class's member found after it, #3016, called `matchPath`'s encoder on the line above a `try`.
+- Every block that set `no-restricted-syntax` again had to spread the guard's constant, a trap `restricted-syntax-parity.test.mjs` held.
+
+**Solution.** `ISOLATE_PRODUCE_RESTRICTIONS`, the base-block rule that held it alone, and its spread in block 12.2 are removed from `eslint.config.mjs`, `examples/eslint.config.mjs` and `cross-router-bench/eslint.config.mjs`. Block 12.2 spreads `WINDOW_REJECTION_LISTENER_RESTRICTIONS` alone, and `cross-router-bench/` sets no `no-restricted-syntax`. In `restricted-syntax-parity.test.mjs`, `FAMILIES` holds the listener and `COPIES` names it for `examples/`; the fixture cells read `FIXTURE_FAMILIES`, two families of their own, so the cells that need a second family keep one. `packages/lifecycle-plugin/ARCHITECTURE.md` names the signature as what refuses the shape.
+
+**Why.**
+
+- The owner's decision of 2026-11-30, from the research of the throw-isolation class: the guard held one form at one name, and every form it refused fails the package's tests.
+- Two things hold the shape at `runHook`. Its signature takes a hook's name, so a compiled hook does not type-check as its first argument while the signature stays. The three tests of a throwing factory hold the compile inside the `try` in every form measured, the form #1222 fixed among them, where the signature takes the hook and the type admits it.
+- Measured after the change: `eslint --print-config` gives `src/factory.ts` no `no-restricted-syntax` and a test file of the package the listener's two entries. The parity test passes its thirteen cells, and six mutants of the copied configs each fail the tree cell: a byte of the listener's message in `examples/`, a comment line of its block 12.2, that block spreading a second list, the bench and a package config gaining the listener's names, and the root renaming its entries.

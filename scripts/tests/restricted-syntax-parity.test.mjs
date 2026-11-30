@@ -2,7 +2,7 @@
 // own carry the root's `no-restricted-syntax` restrictions as the root's text.
 //
 // `examples/` and `cross-router-bench/` lint with ESLint configs of their own,
-// and each holds a copy of the restrictions `COPIES` names for it, comments
+// and each config `COPIES` names holds a copy of the families it lists, comments
 // included. No lint run compares a copy with the root's `eslint.config.mjs`: a
 // copy that drifts lints its workspace by its own text and stays green. This
 // test compares them. A family is what one restriction takes in a config: each
@@ -30,14 +30,10 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 /** The config the copies are taken from. */
 const SOURCE = "eslint.config.mjs";
 
-const GUARD = "isolate(produce())";
 const LISTENER = "window rejection listener";
 
 /** The families each config beside the root carries. */
-const COPIES = new Map([
-  ["examples/eslint.config.mjs", [GUARD, LISTENER]],
-  ["cross-router-bench/eslint.config.mjs", [GUARD]],
-]);
+const COPIES = new Map([["examples/eslint.config.mjs", [LISTENER]]]);
 
 /**
  * A family's marks say whether a config carries it at all; a mark is text that
@@ -47,16 +43,6 @@ const COPIES = new Map([
  */
 const FAMILIES = new Map([
   [
-    GUARD,
-    {
-      marks: ["callee.name='runHook'", "ISOLATE_PRODUCE_RESTRICTIONS"],
-      segments: new Map([
-        ["the entries", declaring("ISOLATE_PRODUCE_RESTRICTIONS")],
-        ["the base rule", ruleSpreading(["ISOLATE_PRODUCE_RESTRICTIONS"])],
-      ]),
-    },
-  ],
-  [
     LISTENER,
     {
       marks: ["unhandledrejection'", "WINDOW_REJECTION_LISTENER_"],
@@ -65,12 +51,7 @@ const FAMILIES = new Map([
         ["the entries", declaring("WINDOW_REJECTION_LISTENER_RESTRICTIONS")],
         [
           "the test-file block",
-          blockOf(
-            ruleSpreading([
-              "ISOLATE_PRODUCE_RESTRICTIONS",
-              "WINDOW_REJECTION_LISTENER_RESTRICTIONS",
-            ]),
-          ),
+          blockOf(ruleSpreading(["WINDOW_REJECTION_LISTENER_RESTRICTIONS"])),
         ],
       ]),
     },
@@ -175,25 +156,27 @@ function theOne(find, file) {
  *   among them
  * @param {Map<string, string[]>} copies the families of each config beside
  *   the root
+ * @param {typeof FAMILIES} [families] the families read — `FAMILIES`, unless a
+ *   fixture cell names its own
  * @returns {string[]}
  */
-function findings(texts, copies) {
+function findings(texts, copies, families = FAMILIES) {
   const source = texts.get(SOURCE);
   if (source === undefined) return [`${SOURCE}: not among the tracked configs`];
 
   const out = [];
-  for (const [path, families] of copies) {
+  for (const [path, named] of copies) {
     if (!texts.has(path)) {
       out.push(`${path}: COPIES names it, and git does not track it`);
     }
-    for (const family of families.filter((name) => !FAMILIES.has(name))) {
+    for (const family of named.filter((name) => !families.has(name))) {
       out.push(`${path}: COPIES names ${family}, which is not a family`);
     }
   }
 
   const rootFile = parse(SOURCE, source);
   const rootSegments = new Map();
-  for (const [family, { segments }] of FAMILIES) {
+  for (const [family, { segments }] of families) {
     for (const [name, find] of segments) {
       const { node, why } = theOne(find, rootFile);
       if (node === undefined) out.push(`${SOURCE}: ${family}, ${name}: ${why}`);
@@ -205,7 +188,7 @@ function findings(texts, copies) {
     if (path === SOURCE) continue;
     const named = copies.get(path) ?? [];
     let file;
-    for (const [family, { marks, segments }] of FAMILIES) {
+    for (const [family, { marks, segments }] of families) {
       const carries = marks.some((mark) => text.includes(mark));
       if (!named.includes(family)) {
         if (carries) {
@@ -248,9 +231,48 @@ function findings(texts, copies) {
 
 // ─── The reader on fixtures: one cell for each finding it gives ──────────────
 
-const FIXTURE_ROOT = `// The guard's entries.
-const ISOLATE_PRODUCE_RESTRICTIONS = [
-  { selector: "CallExpression[callee.name='runHook']", message: "recipe" },
+const FIRST = "first fixture family";
+
+/**
+ * The fixture cells' own families. The reader is the one the tree cells run;
+ * a second family lets a cell hold a config that carries one family and not
+ * the other, and a test-file block that spreads the entries of both.
+ */
+const FIXTURE_FAMILIES = new Map([
+  [
+    FIRST,
+    {
+      marks: ["callee.name='first'", "FIRST_RESTRICTIONS"],
+      segments: new Map([
+        ["the entries", declaring("FIRST_RESTRICTIONS")],
+        ["the base rule", ruleSpreading(["FIRST_RESTRICTIONS"])],
+      ]),
+    },
+  ],
+  [
+    LISTENER,
+    {
+      marks: ["unhandledrejection'", "WINDOW_REJECTION_LISTENER_"],
+      segments: new Map([
+        ["the message", declaring("WINDOW_REJECTION_LISTENER_MESSAGE")],
+        ["the entries", declaring("WINDOW_REJECTION_LISTENER_RESTRICTIONS")],
+        [
+          "the test-file block",
+          blockOf(
+            ruleSpreading([
+              "FIRST_RESTRICTIONS",
+              "WINDOW_REJECTION_LISTENER_RESTRICTIONS",
+            ]),
+          ),
+        ],
+      ]),
+    },
+  ],
+]);
+
+const FIXTURE_ROOT = `// The first family's entries.
+const FIRST_RESTRICTIONS = [
+  { selector: "CallExpression[callee.name='first']", message: "recipe" },
 ];
 
 // The listener's message.
@@ -266,7 +288,7 @@ export default [
   {
     rules: {
       // The base rule.
-      "no-restricted-syntax": ["error", ...ISOLATE_PRODUCE_RESTRICTIONS],
+      "no-restricted-syntax": ["error", ...FIRST_RESTRICTIONS],
     },
   },
 
@@ -276,7 +298,7 @@ export default [
     rules: {
       "no-restricted-syntax": [
         "error",
-        ...ISOLATE_PRODUCE_RESTRICTIONS,
+        ...FIRST_RESTRICTIONS,
         ...WINDOW_REJECTION_LISTENER_RESTRICTIONS,
       ],
     },
@@ -284,17 +306,17 @@ export default [
 ];
 `;
 
-/** A copy of the guard alone, as the bench holds it. */
-const FIXTURE_GUARD = `// The guard's entries.
-const ISOLATE_PRODUCE_RESTRICTIONS = [
-  { selector: "CallExpression[callee.name='runHook']", message: "recipe" },
+/** A copy of the first family alone. */
+const FIXTURE_FIRST = `// The first family's entries.
+const FIRST_RESTRICTIONS = [
+  { selector: "CallExpression[callee.name='first']", message: "recipe" },
 ];
 
 export default [
   {
     rules: {
       // The base rule.
-      "no-restricted-syntax": ["error", ...ISOLATE_PRODUCE_RESTRICTIONS],
+      "no-restricted-syntax": ["error", ...FIRST_RESTRICTIONS],
     },
   },
 ];
@@ -310,8 +332,8 @@ const BOTH = "a/eslint.config.mjs";
 const ONE = "b/eslint.config.mjs";
 const NONE = "c/eslint.config.mjs";
 const FIXTURE_COPIES = new Map([
-  [BOTH, [GUARD, LISTENER]],
-  [ONE, [GUARD]],
+  [BOTH, [FIRST, LISTENER]],
+  [ONE, [FIRST]],
 ]);
 
 /** The fixture tree, with `edits` applied to the texts they name. */
@@ -320,11 +342,16 @@ function fixture(edits = {}) {
     Object.entries({
       [SOURCE]: FIXTURE_ROOT,
       [BOTH]: FIXTURE_ROOT,
-      [ONE]: FIXTURE_GUARD,
+      [ONE]: FIXTURE_FIRST,
       [NONE]: FIXTURE_IMPORTER,
       ...edits,
     }).filter(([, text]) => text !== null),
   );
+}
+
+/** What the reader finds in fixture `texts`, with the fixtures' families. */
+function fixtureFindings(texts, copies = FIXTURE_COPIES) {
+  return findings(texts, copies, FIXTURE_FAMILIES);
 }
 
 /** `text` with `from`, which it holds once, replaced by `to`. */
@@ -334,7 +361,7 @@ function swap(text, from, to) {
 }
 
 test("fixture: copies equal to the root's text, and a config that copies nothing, give no finding", () => {
-  assert.deepEqual(findings(fixture(), FIXTURE_COPIES), []);
+  assert.deepEqual(fixtureFindings(fixture()), []);
 });
 
 test("fixture: a byte of an entry that differs is reported at its line in both configs", () => {
@@ -342,22 +369,22 @@ test("fixture: a byte of an entry that differs is reported at its line in both c
     [BOTH]: swap(FIXTURE_ROOT, '"recipe"', '"recipe."'),
   });
 
-  assert.deepEqual(findings(texts, FIXTURE_COPIES), [
-    `${BOTH}:3: ${GUARD}, the entries: differs from ${SOURCE}:3`,
+  assert.deepEqual(fixtureFindings(texts), [
+    `${BOTH}:3: ${FIRST}, the entries: differs from ${SOURCE}:3`,
   ]);
 });
 
 test("fixture: a comment line counts — the run of comments above a segment is compared", () => {
   const texts = fixture({
     [ONE]: swap(
-      FIXTURE_GUARD,
+      FIXTURE_FIRST,
       "// The base rule.",
       "// The base rule, copied.",
     ),
   });
 
-  assert.deepEqual(findings(texts, FIXTURE_COPIES), [
-    `${ONE}:9: ${GUARD}, the base rule: differs from ${SOURCE}:18`,
+  assert.deepEqual(fixtureFindings(texts), [
+    `${ONE}:9: ${FIRST}, the base rule: differs from ${SOURCE}:18`,
   ]);
 });
 
@@ -367,29 +394,29 @@ test("fixture: a copy in the inline form lacks both segments of the family", () 
     rules: {
       "no-restricted-syntax": [
         "error",
-        { selector: "CallExpression[callee.name='runHook']", message: "recipe" },
+        { selector: "CallExpression[callee.name='first']", message: "recipe" },
       ],
     },
   },
 ];
 `;
 
-  assert.deepEqual(findings(fixture({ [ONE]: inline }), FIXTURE_COPIES), [
-    `${ONE}: ${GUARD}, the entries: not found`,
-    `${ONE}: ${GUARD}, the base rule: not found`,
+  assert.deepEqual(fixtureFindings(fixture({ [ONE]: inline })), [
+    `${ONE}: ${FIRST}, the entries: not found`,
+    `${ONE}: ${FIRST}, the base rule: not found`,
   ]);
 });
 
-test("fixture: a test-file block that does not spread the guard's entries is not the family's block", () => {
+test("fixture: a test-file block that does not spread the first family's entries is not the listener's block", () => {
   const texts = fixture({
     [BOTH]: swap(
       FIXTURE_ROOT,
-      `        "error",\n        ...ISOLATE_PRODUCE_RESTRICTIONS,\n`,
+      `        "error",\n        ...FIRST_RESTRICTIONS,\n`,
       `        "error",\n`,
     ),
   });
 
-  assert.deepEqual(findings(texts, FIXTURE_COPIES), [
+  assert.deepEqual(fixtureFindings(texts), [
     `${BOTH}: ${LISTENER}, the test-file block: not found`,
   ]);
 });
@@ -397,38 +424,38 @@ test("fixture: a test-file block that does not spread the guard's entries is not
 test("fixture: a segment found twice is reported", () => {
   const texts = fixture({
     [ONE]: swap(
-      FIXTURE_GUARD,
+      FIXTURE_FIRST,
       "\n  },\n];\n",
-      `\n  },\n  {\n    rules: {\n      "no-restricted-syntax": ["error", ...ISOLATE_PRODUCE_RESTRICTIONS],\n    },\n  },\n];\n`,
+      `\n  },\n  {\n    rules: {\n      "no-restricted-syntax": ["error", ...FIRST_RESTRICTIONS],\n    },\n  },\n];\n`,
     ),
   });
 
-  assert.deepEqual(findings(texts, FIXTURE_COPIES), [
-    `${ONE}: ${GUARD}, the base rule: found 2 times`,
+  assert.deepEqual(fixtureFindings(texts), [
+    `${ONE}: ${FIRST}, the base rule: found 2 times`,
   ]);
 });
 
 test("fixture: a config that carries a family COPIES does not name for it is reported", () => {
-  const texts = fixture({ [ONE]: FIXTURE_ROOT, [NONE]: FIXTURE_GUARD });
+  const texts = fixture({ [ONE]: FIXTURE_ROOT, [NONE]: FIXTURE_FIRST });
 
-  assert.deepEqual(findings(texts, FIXTURE_COPIES), [
+  assert.deepEqual(fixtureFindings(texts), [
     `${ONE}: carries ${LISTENER}, which COPIES does not name for it`,
-    `${NONE}: carries ${GUARD}, which COPIES does not name for it`,
+    `${NONE}: carries ${FIRST}, which COPIES does not name for it`,
   ]);
 });
 
 test("fixture: a config that no longer carries a family COPIES names for it is reported", () => {
-  const texts = fixture({ [BOTH]: FIXTURE_GUARD });
+  const texts = fixture({ [BOTH]: FIXTURE_FIRST });
 
-  assert.deepEqual(findings(texts, FIXTURE_COPIES), [
+  assert.deepEqual(fixtureFindings(texts), [
     `${BOTH}: COPIES names ${LISTENER} for it, and it does not carry it`,
   ]);
 });
 
 test("fixture: COPIES naming a config git does not track, or a family that does not exist, is reported", () => {
-  const copies = new Map([...FIXTURE_COPIES, [ONE, [GUARD, "no such family"]]]);
+  const copies = new Map([...FIXTURE_COPIES, [ONE, [FIRST, "no such family"]]]);
 
-  assert.deepEqual(findings(fixture({ [BOTH]: null }), copies), [
+  assert.deepEqual(fixtureFindings(fixture({ [BOTH]: null }), copies), [
     `${BOTH}: COPIES names it, and git does not track it`,
     `${ONE}: COPIES names no such family, which is not a family`,
   ]);
@@ -444,13 +471,13 @@ test("fixture: a root without a segment is reported, and no copy of that segment
     [BOTH]: swap(FIXTURE_ROOT, '"dead"', '"live"'),
   });
 
-  assert.deepEqual(findings(texts, FIXTURE_COPIES), [
+  assert.deepEqual(fixtureFindings(texts), [
     `${SOURCE}: ${LISTENER}, the message: not found`,
   ]);
 });
 
 test("fixture: without the root's config among the texts, nothing else is read", () => {
-  assert.deepEqual(findings(fixture({ [SOURCE]: null }), FIXTURE_COPIES), [
+  assert.deepEqual(fixtureFindings(fixture({ [SOURCE]: null })), [
     `${SOURCE}: not among the tracked configs`,
   ]);
 });

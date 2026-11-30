@@ -157,7 +157,7 @@ Each hook's compile (factory) **and** invocation is wrapped in a per-hook `try/c
 
 The plugin reports the error to the logger instead of throwing it. A throw straight out of the handler would reach core's sink for listener errors, which logs it under the context `router`, but skip the hooks after it; a throw deferred out of the handler, to a microtask say, reaches nothing that catches it and ends a Node process. The router's `logger` option already decides where an error lands in each environment, so the plugin does not read its environment. On a clone `cloneRouter` builds, that is a logger with the base router's settings and the `logger` option of `cloneRouter` merged over them.
 
-The isolation is one local `runHook` helper applied to all four hooks, not a shared cross-package `invokeSafely` primitive: a shared helper cannot enforce its own adoption, and the error policy differs per context. A `no-restricted-syntax` rule in the root `eslint.config.mjs` refuses a call as `runHook`'s first argument — the `isolate(produce())` shape; it does not see a hook invoked outside `runHook`.
+The isolation is one local `runHook` helper applied to all four hooks, not a shared cross-package `invokeSafely` primitive: a shared helper cannot enforce its own adoption, and the error policy differs per context. `runHook` takes the hook's name rather than the hook, so a compiled hook as its first argument — the `isolate(produce())` shape — does not type-check. The cells of `tests/functional/lifecycle.test.ts` whose hook factory throws hold the compile inside the `try` whatever the signature, one that takes the hook included; neither they nor the type see a hook invoked outside `runHook`.
 
 ### Why the plugin reads what a hook returns
 
