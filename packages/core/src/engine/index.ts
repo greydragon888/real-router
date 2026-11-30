@@ -30,7 +30,7 @@ export {
 
 export { createMatcher } from "./createMatcher";
 
-export { DEFAULT_QUERY_PARAMS } from "./search-params";
+export { DEFAULT_QUERY_PARAMS, printsNoQueryKey } from "./search-params";
 
 // =============================================================================
 // Path grammar

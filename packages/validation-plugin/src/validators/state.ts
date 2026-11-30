@@ -1,7 +1,10 @@
 // packages/validation-plugin/src/validators/state.ts
 
 import { raiser } from "@real-router/core/utils";
-import { areParamValuesEqual } from "@real-router/core/validation";
+import {
+  areParamValuesEqual,
+  printsNoQueryKey,
+} from "@real-router/core/validation";
 
 import {
   isBoolean,
@@ -15,6 +18,7 @@ import type {
   DiagnosticEventMap,
   Params,
   ParamsSearch,
+  QueryParamsOptions,
   RouterLogger,
   SearchParams,
   SimpleState,
@@ -214,9 +218,11 @@ type Bags = Record<Channel, Readonly<Record<string, unknown>>>;
  * What the round trip through a route's codec did to one key. A changed value
  * the encoder prints as one piece with its reload is `undecoded`, not the value
  * the decoder returns for that piece, or `keyless`, when two reads of one URL
- * decode values that never compare equal.
+ * decode values that never compare equal. A dropped or changed value the query
+ * format prints as no key is `erased`: the format's loss, not the codec's.
  */
-type Loss = "added" | "changed" | "dropped" | "undecoded" | "keyless";
+type Loss =
+  "added" | "changed" | "dropped" | "erased" | "undecoded" | "keyless";
 
 function isBag(value: unknown): value is Readonly<Record<string, unknown>> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -375,6 +381,8 @@ interface RoundTrip {
   readonly readAgain: () => Bags | undefined;
   /** The keys a reload adds that are the interceptors' (`creditedKeys`). */
   readonly credited: KeysByChannel;
+  /** The router's query format, as `getOptions()` hands it out (#3037). */
+  readonly queryFormat: QueryParamsOptions | undefined;
 }
 
 /**
@@ -442,6 +450,40 @@ function lossOf(
     : "keyless";
 }
 
+/**
+ * Whether the query format prints no key for the value the encoder leaves
+ * under a `search` key, by core's own rule (#3037). The URL then carries
+ * nothing for it, whichever codec the route has. A path slot is printed by the
+ * path, not by the query format.
+ */
+function formatErases(trip: RoundTrip, channel: Channel, key: string): boolean {
+  const printed = trip.encoded[channel][key];
+
+  return (
+    channel === "search" &&
+    printed !== undefined &&
+    printsNoQueryKey(key, printed, trip.queryFormat)
+  );
+}
+
+/**
+ * A key the reload drops or changes is the format's loss when the format
+ * erased its value. A key the reload adds is no value the URL held, and an
+ * `undecoded` or `keyless` value prints as the given one did, so the URL could
+ * not carry the difference whatever the format does.
+ */
+function attributed(
+  trip: RoundTrip,
+  channel: Channel,
+  key: string,
+  loss: Loss,
+): Loss {
+  return (loss === "dropped" || loss === "changed") &&
+    formatErases(trip, channel, key)
+    ? "erased"
+    : loss;
+}
+
 /** What the round trip did to the keys of one channel. */
 function channelLosses(
   trip: RoundTrip,
@@ -457,7 +499,7 @@ function channelLosses(
       : addedKey(trip, channel, key);
 
     if (loss !== undefined) {
-      losses.push([channel, key, loss]);
+      losses.push([channel, key, attributed(trip, channel, key, loss)]);
     }
   }
 
@@ -466,7 +508,7 @@ function channelLosses(
       !back.has(key) &&
       (channel === "search" || trip.pathSlots.includes(key))
     ) {
-      losses.push([channel, key, "dropped"]);
+      losses.push([channel, key, attributed(trip, channel, key, "dropped")]);
     }
   }
 
@@ -489,9 +531,14 @@ function channelLosses(
  * reports it. Every key of `state.search` is in the URL: the mode gate keeps
  * no other (#1575).
  *
- * ⚠ **A loss the URL's own format makes is reported as the codec's.** A value
- * the query format does not print, such as an empty array, is dropped by the
- * reload whichever codec the route has.
+ * ⚑ **A loss the query format makes is the format's** (#3037). A key the
+ * reload drops or changes, whose value the codec leaves as one the format
+ * prints as no key — an empty array, or `null` under `nullFormat: "hidden"` —
+ * is `erased`, judged by core's rule rather than a copy of it.
+ *
+ * ⚠ **A value the format prints changed is still reported as the codec's**: a
+ * list holding `null` beside a value comes back without the `null` under
+ * `nullFormat: "hidden"` or `arrayFormat: "comma"`.
  *
  * ⚠ **What an interceptor does differently on a reload is reported as the
  * codec's**, except a key the reload adds that the chain gives back from the
@@ -512,6 +559,7 @@ function roundTripLosses(
   pathSlots: readonly string[],
   reload: ReloadPath,
   forward: ForwardState,
+  queryFormat: QueryParamsOptions | undefined,
 ): [Channel, string, Loss][] {
   const back = reload(state.path);
 
@@ -539,6 +587,7 @@ function roundTripLosses(
     back,
     readAgain,
     credited: creditedKeys(back, forward, addedKeys(state, back)),
+    queryFormat,
   };
 
   return [...channelLosses(trip, "params"), ...channelLosses(trip, "search")];
@@ -590,6 +639,14 @@ function describeLoss(
         `the value a key — a Date, or a plain object JSON.stringify prints in full.`
       );
     }
+    case "erased": {
+      return (
+        `Route "${routeName}": the query format prints no key for the value of "${key}", so a ` +
+        `reload of the URL a link builds does not give back its value in state.${channel}. Have ` +
+        `decodeParams or defaultSearch give that value back when the URL has no "${key}" key, ` +
+        `or have encodeParams print it as text that decodeParams turns back.`
+      );
+    }
     case "dropped": {
       return (
         `${head} drops "${key}" from state.${channel}, so a reload of the URL a link builds ` +
@@ -629,6 +686,7 @@ export function createCodecRoundTripReporter(
   logger: RouterLogger,
   reload: ReloadPath,
   forward: ForwardState,
+  queryFormat: QueryParamsOptions | undefined,
 ): ReportCodecRoundTrip {
   const reported = new Set<string>();
 
@@ -636,7 +694,14 @@ export function createCodecRoundTripReporter(
     let losses: [Channel, string, Loss][];
 
     try {
-      losses = roundTripLosses(state, codec, pathSlots, reload, forward);
+      losses = roundTripLosses(
+        state,
+        codec,
+        pathSlots,
+        reload,
+        forward,
+        queryFormat,
+      );
     } catch {
       return;
     }

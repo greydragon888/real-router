@@ -226,6 +226,7 @@ describe("reachability census (#2303)", () => {
         "buildParamMeta",
         "findMisChanneledKey",
         "getInternals",
+        "printsNoQueryKey",
         "validateRoute",
       ],
       types: ["Matcher", "RouterInternals", "RouteTree"],

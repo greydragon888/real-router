@@ -71,7 +71,9 @@ const encodeValue = (value: unknown): string => {
     // `navigateToDefault` and `makeState` as well as from `buildPath` — FOUR
     // core doors, instrumented at the throw site. ⚠ Not six: `navigateToState`
     // never reaches it, and `getStaticPaths` lives in `@real-router/ssr-utils`
-    // rather than core, so neither is a call here.
+    // rather than core, so neither is a call here. `printsNoQueryKey` on
+    // `@real-router/core/validation` reaches it too and answers `false`
+    // instead of letting it out (#3037).
     // Core's own log then printed
     // `[router.navigate] Unexpected navigation error TypeError:
     // [router.buildPath] …`, two contradictory attributions on one line. The

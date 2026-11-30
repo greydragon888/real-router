@@ -10,7 +10,7 @@ src/
 ├── serializeRouterState.ts  — State → JSON, imports `State` from @real-router/core/types
 ├── hydrateRouter.ts         — JSON/object → router.start(), imports getPluginApi from @real-router/core/api
 ├── hydrationScratchpad.ts   — Module-private WeakMap; getHydrationState (exported) and the deposit hydrateRouter uses
-├── getStaticPaths.ts        — Leaf-route enumeration, imports getPluginApi from @real-router/core/api
+├── getStaticPaths.ts        — Leaf-route enumeration, imports getPluginApi from @real-router/core/api, printsNoQueryKey from @real-router/core/validation
 ├── createRequestScope.ts    — Per-request router clone, stopped by the request's signal; imports cloneRouter and getPluginApi from @real-router/core/api, RouterError and errorCodes from @real-router/core
 ├── errors.ts                — Loader errors and withTimeout, no core dependency
 └── index.ts                 — Public exports (incl. SerializedRouterState re-export from core)
@@ -28,7 +28,8 @@ A package of their own keeps the SSR helpers out of core, so core stays a pure
 router: no SSR-specific code ships in the core bundle. Nothing ties them to
 core's internals — their runtime dependencies come from core's public entry
 points: `cloneRouter` and `getPluginApi` from `@real-router/core/api`,
-`RouterError` and `errorCodes` from `@real-router/core`.
+`printsNoQueryKey` from `@real-router/core/validation`, `RouterError` and
+`errorCodes` from `@real-router/core`.
 
 - The whole SSR surface sits outside core under two speaking names:
   `ssr-utils` (router-level, published) + `shared/ssr` (plugin-level,
@@ -44,6 +45,7 @@ points: `cloneRouter` and `getPluginApi` from `@real-router/core/api`,
     │
     ├── @real-router/core              (RouterError, errorCodes; types Router, RouteTree)
     ├── @real-router/core/api          (cloneRouter, getPluginApi)
+    ├── @real-router/core/validation   (printsNoQueryKey)
     └── @real-router/core/types        (State, Router, SerializedRouterState, ...)
 ```
 

@@ -186,9 +186,11 @@ on, and a second registration on one throws
 `VALIDATION_PLUGIN_ALREADY_INSTALLED`.
 
 **`@real-router/core/validation` is the plugin's ONLY door to the engine.** It
-re-exports `validateRoute`, the path reader `buildParamMeta` and the
-`Matcher` / `RouteTree` types, so the plugin never imports `src/engine`
-directly. A guard test in the plugin blocks a `route-tree` import.
+re-exports `validateRoute`, the path reader `buildParamMeta`, the query rule
+`printsNoQueryKey` and the `Matcher` / `RouteTree` types, so the plugin never
+imports `src/engine` directly. A guard test in the plugin blocks a `route-tree`
+import. `@real-router/ssr-utils` reads `printsNoQueryKey` through the same
+subpath.
 
 **Validation runs on the RAW argument, before interceptors** — which is why
 the plugin's check at `start:entry` deliberately permits `undefined`: a

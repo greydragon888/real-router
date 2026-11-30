@@ -6,7 +6,11 @@ import { getStaticPaths } from "@real-router/ssr-utils";
 
 import { NUM_RUNS } from "./helpers";
 
-import type { Route } from "@real-router/core";
+import type {
+  QueryParamsOptions,
+  Route,
+  SearchParams,
+} from "@real-router/core";
 
 /**
  * Model-based invariant for `getStaticPaths` (SSG leaf enumerator).
@@ -90,6 +94,57 @@ describe("getStaticPaths Properties", () => {
       expect(new Set(paths)).toStrictEqual(new Set(leafPaths));
       // Exactly one path per leaf (no duplicates).
       expect(paths).toHaveLength(leafPaths.length);
+
+      router.dispose();
+    },
+  );
+});
+
+/**
+ * Class guard for #3037 on this package's side: an entry whose `search` values
+ * the query format either prints or erases is never refused. Short strings,
+ * `null` and lists of them print a key the URL gives back; the empty list,
+ * `null` under `nullFormat: "hidden"` and a list of nulls the format drops print
+ * as no key, which is absence. So every such entry builds exactly the URL
+ * `buildPath` builds for it, under every array and null format. A list that
+ * comes back without its `null`, under `nullFormat: "hidden"` or
+ * `arrayFormat: "comma"`, still gives the key back: the check asks presence, not
+ * equality.
+ */
+const arbFormat: fc.Arbitrary<QueryParamsOptions> = fc.record(
+  {
+    arrayFormat: fc.constantFrom("none", "brackets", "index", "comma"),
+    nullFormat: fc.constantFrom("default", "hidden"),
+  },
+  { requiredKeys: [] },
+);
+
+const arbWord = fc.stringMatching(/^[a-z]{1,3}$/);
+
+const arbValue = fc.oneof(
+  arbWord,
+  fc.array(fc.oneof(arbWord, fc.constant(null)), { maxLength: 3 }),
+  fc.constant(null),
+);
+
+const arbSearch: fc.Arbitrary<SearchParams> = fc.record(
+  { a: arbValue, b: arbValue, c: arbValue },
+  { requiredKeys: [] },
+);
+
+describe("getStaticPaths, a value the format prints or erases (#3037)", () => {
+  test.prop([arbFormat, arbSearch], { numRuns: NUM_RUNS.fast })(
+    "accepts the entry and builds its URL",
+    async (queryParams, search) => {
+      const router = createRouter([{ name: "list", path: "/list?a&b&c" }], {
+        queryParams,
+      });
+
+      const paths = await getStaticPaths(router, {
+        list: async () => [{ search }],
+      });
+
+      expect(paths).toStrictEqual([router.buildPath("list", {}, search)]);
 
       router.dispose();
     },

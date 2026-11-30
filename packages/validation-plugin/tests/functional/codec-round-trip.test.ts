@@ -889,6 +889,84 @@ const UNDECODED_FROM =
   `URL, so a link must pass the value decodeParams returns for that piece.`;
 
 /** What a reload of the URL a state prints commits. */
+/** A codec that undoes itself for every value, an empty list included. */
+const passThrough: Codec = (channels) => channels;
+
+/** A multi-select under a codec that passes it through. */
+const PICKED: Route = {
+  name: "picked",
+  path: "/picked?tags",
+  encodeParams: passThrough,
+  decodeParams: passThrough,
+};
+
+/** A multi-select whose decoder fills the key when the URL has none. */
+const PICKED_OR_ALL: Route = {
+  name: "pickedOrAll",
+  path: "/picked-or-all?tags",
+  encodeParams: passThrough,
+  decodeParams: ({ params, search }) => ({
+    params,
+    search: { ...search, tags: search.tags ?? ["all"] },
+  }),
+};
+
+/** A multi-select whose decoder gives an empty list back for a missing key. */
+const PICKED_OR_NONE: Route = {
+  name: "pickedOrNone",
+  path: "/picked-or-none?tags",
+  encodeParams: passThrough,
+  decodeParams: ({ params, search }) => ({
+    params,
+    search: { ...search, tags: search.tags ?? [] },
+  }),
+};
+
+/** A set of tags the encoder prints as a list and the decoder rebuilds. */
+const TAG_SET: Route = {
+  name: "tagSet",
+  path: "/tag-set?tags",
+  encodeParams: ({ params, search }) => {
+    const tags: unknown = search.tags;
+
+    return {
+      params,
+      search: searchOf({
+        ...search,
+        tags: tags instanceof Set ? [...tags] : tags,
+      }),
+    };
+  },
+  decodeParams: ({ params, search }) => ({
+    params,
+    search: searchOf({
+      ...search,
+      tags: new Set(search.tags as string[] | undefined),
+    }),
+  }),
+};
+
+/** A path slot the decoder forgets. */
+const FORGOTTEN_SLOT: Route = {
+  name: "forgottenSlot",
+  path: "/forgotten/:id",
+  encodeParams: passThrough,
+  decodeParams: ({ search }) => ({ params: {}, search }),
+};
+
+/**
+ * The warning for a key whose value the query format prints as no key
+ * (#3037): the format's loss, with no blame on the codec.
+ */
+function formatLoss(routeName: string, key: string): string {
+  return (
+    `Route "${routeName}": the query format prints no key for the value of "${key}", so a ` +
+    `reload of the URL a link builds does not give back its value in state.search. Have ` +
+    `decodeParams or defaultSearch give that value back when the URL has no "${key}" key, ` +
+    `or have encodeParams print it as text that decodeParams turns back.`
+  );
+}
+
 function reloadOf(router: Router, state: State): State {
   const reload = getPluginApi(router).matchPath(state.path);
 
@@ -2172,9 +2250,115 @@ describe("validation-plugin — codec round-trip diagnostic (#2905)", () => {
 
       router.stop();
     });
+
+    it("a value the query format prints as no key, under a codec that undoes itself (#3037)", async () => {
+      const { router, warnings } = await started([HOME, PICKED]);
+
+      const state = await router.navigate("picked", {}, { tags: [] });
+
+      // The format erases the list, so a reload has no key to decode.
+      expect(reloadOf(router, state).search).toStrictEqual({});
+      expect(warnings).toStrictEqual([
+        ["router", formatLoss("picked", "tags")],
+      ]);
+
+      router.stop();
+    });
+
+    it("null under the router's own nullFormat hidden", async () => {
+      // The rule is asked under the router's format: under the default one,
+      // null prints a bare key and round-trips.
+      const { router, warnings } = await started([HOME, PICKED], {
+        queryParams: { nullFormat: "hidden" },
+      });
+
+      const state = await router.navigate("picked", {}, { tags: null });
+
+      expect(reloadOf(router, state).search).toStrictEqual({});
+      expect(warnings).toStrictEqual([
+        ["router", formatLoss("picked", "tags")],
+      ]);
+
+      router.stop();
+    });
+
+    it("an erased value the decoder fills with another one: the format's loss as well", async () => {
+      const { router, warnings } = await started([HOME, PICKED_OR_ALL]);
+
+      const state = await router.navigate("pickedOrAll", {}, { tags: [] });
+
+      expect(reloadOf(router, state).search).toStrictEqual({ tags: ["all"] });
+      expect(warnings).toStrictEqual([
+        ["router", formatLoss("pickedOrAll", "tags")],
+      ]);
+
+      router.stop();
+    });
+
+    it("an empty set the encoder prints as an empty list: keyless, as a full one is", async () => {
+      // The reload gives back a set that prints as the given one did, so the
+      // URL could not carry the difference whatever the format does.
+      const { router, warnings } = await started([HOME, TAG_SET]);
+
+      await router.navigate("tagSet", {}, searchOf({ tags: new Set() }));
+
+      expect(warnings).toStrictEqual([
+        [
+          "router",
+          `Route "tagSet": its codec changes "tags" in state.search, so a link and a reload of ` +
+            `the same URL commit different values. Two reloads of one URL decode values that ` +
+            `never compare equal: give the value a key — a Date, or a plain object ` +
+            `JSON.stringify prints in full.`,
+        ],
+      ]);
+
+      router.stop();
+    });
+
+    it("a path slot holding a value the query format would erase stays the codec's", async () => {
+      // The path prints `[]` as text; only a query key is the format's to lose.
+      const { router, warnings } = await started([HOME, FORGOTTEN_SLOT]);
+
+      await router.navigate("forgottenSlot", { id: [] });
+
+      expect(warnings).toStrictEqual([
+        [
+          "router",
+          `Route "forgottenSlot": its codec drops "id" from state.params, so a reload of the ` +
+            `URL a link builds loses it. decodeParams must undo encodeParams.`,
+        ],
+      ]);
+
+      router.stop();
+    });
   });
 
   describe("what it does not report", () => {
+    it("an empty list the decoder gives back when the URL has no key (#3037)", async () => {
+      // The first remedy the format's warning names: the reload commits the
+      // link's state, so there is no loss to report.
+      const { router, warnings } = await started([
+        HOME,
+        PICKED,
+        PICKED_OR_NONE,
+      ]);
+
+      const state = await router.navigate("pickedOrNone", {}, { tags: [] });
+
+      expect(reloadOf(router, state).search).toStrictEqual({ tags: [] });
+      expect(warnings).toStrictEqual([]);
+
+      // The control: the same list on a route whose decoder does not give it
+      // back is reported, so the silence above is not a dead diagnostic.
+      await router.navigate("picked", {}, { tags: [] });
+
+      expect(warnings).toStrictEqual([
+        ["router", formatLoss("picked", "tags")],
+      ]);
+
+      router.stop();
+    });
+
     it("an inverse pair — the README's product route", async () => {
       const { router, warnings } = await started(ROUTES);
 

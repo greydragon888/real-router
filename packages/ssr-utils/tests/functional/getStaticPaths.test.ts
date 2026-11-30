@@ -302,14 +302,12 @@ describe("getStaticPaths — the query channel (#1580)", () => {
   });
 
   /**
-   * The check skips an empty array in `search`, as it skips `undefined` (#3035).
-   *
-   * Core's query build erases `[]` in every array format. Any other value whose
-   * key does not come back from matching the URL is still refused, and the
-   * lost-key message names the value among the causes. In `params` an empty
-   * array is a value like any other.
+   * The check skips a value in `search` that core's query build prints as no
+   * key, as it skips `undefined` (#3035, #3037): `[]` in every array format,
+   * `null` under `nullFormat: "hidden"`. It asks core's rule rather than
+   * restating it. In `params` an empty array is a value like any other.
    */
-  describe("a value that prints as no key (#3035)", () => {
+  describe("a value that prints as no key (#3035, #3037)", () => {
     // What each array format prints for `["a", "b"]`: `satisfies` fails
     // `type-check:tests` on a format core adds and on one missing here.
     const listedUnder = {
@@ -692,6 +690,10 @@ describe("getStaticPaths — the query channel (#1580)", () => {
       ["a non-empty array", ["a"]],
       // Absence is an empty array, not any value whose `length` is 0.
       ["an object whose length is 0", { length: 0 }],
+      // The build refuses these unprinted, and the key never reaches it: the
+      // refusal is not the cause, so the message names the declaration.
+      ["an array holding an object", [{}]],
+      ["an array of dates", [new Date(0)]],
     ])("still refuses %s the URL cannot carry", async (_label, nope) => {
       const router = createRouter([{ name: "list", path: "/list?tags" }], {
         allowNotFound: true,
@@ -719,27 +721,45 @@ describe("getStaticPaths — the query channel (#1580)", () => {
         { arrayFormat: "comma" },
         [null],
       ],
-    ])(
-      "names the value among the causes for %s",
-      async (_label, queryParams, tags) => {
-        // `tags` is declared and supplied in `search`: neither the channel nor
-        // the declaration is the cause.
-        const router = createRouter([{ name: "list", path: "/list?tags" }], {
-          allowNotFound: true,
-          queryParams,
-        });
+    ])("treats %s as absence", async (_label, queryParams, tags) => {
+      // The rule is asked under the router's own format, a partial bag
+      // included: under the default formats each of these prints a key.
+      const router = createRouter([{ name: "list", path: "/list?tags" }], {
+        allowNotFound: true,
+        queryParams,
+      });
 
-        await expect(
-          getStaticPaths(router, {
-            list: async () => [{ search: { tags } }],
+      const paths = await getStaticPaths(router, {
+        list: async () => [{ search: { tags } }, { search: { tags: ["a"] } }],
+      });
+
+      expect(paths).toStrictEqual(["/list", "/list?tags=a"]);
+
+      router.dispose();
+    });
+
+    it("still refuses a value the encoder turns into one the format erases", async () => {
+      // The rule is asked about the entry's value, before `encodeParams`:
+      // `"all"` prints, so the lost key is the codec's to explain (#3037).
+      const router = makeRouter([
+        {
+          name: "list",
+          path: "/list?tags",
+          encodeParams: ({ params, search }) => ({
+            params,
+            search: search.tags === "all" ? { ...search, tags: [] } : search,
           }),
-        ).rejects.toThrow(
-          /does not carry `tags`[\s\S]*Or only the value prints as no key — `null` under `nullFormat: "hidden"`, say,/,
-        );
+        },
+      ]);
 
-        router.dispose();
-      },
-    );
+      await expect(
+        getStaticPaths(router, {
+          list: async () => [{ search: { tags: "all" } }],
+        }),
+      ).rejects.toThrow(/built "\/list", which does not carry `tags`/);
+
+      router.dispose();
+    });
 
     it("names the codec among the causes when the encoder leaves a value out and nothing gives it back", async () => {
       const router = makeRouter([
@@ -759,7 +779,7 @@ describe("getStaticPaths — the query channel (#1580)", () => {
           list: async () => [{ search: { page: 1 } }],
         }),
       ).rejects.toThrow(
-        /does not carry `page`[\s\S]*or a value the route's `encodeParams` leaves out that neither its `decodeParams` nor its `defaultSearch` gives back — and the entry for that page leaves the key out\.$/,
+        /does not carry `page`[\s\S]*Or the route's `encodeParams` leaves the value out of the URL, and neither its `decodeParams` nor its `defaultSearch` gives it back — and the entry for that page leaves the key out\.$/,
       );
 
       router.dispose();
@@ -791,6 +811,35 @@ describe("getStaticPaths — the query channel (#1580)", () => {
         }),
       ).rejects.toThrow(
         /built "\/list\?tags=a&page=1", which does not carry `tags`\.[\s\S]* Or matching the URL loses it: the route's `decodeParams` drops it,/,
+      );
+
+      router.dispose();
+    });
+
+    it("names the decoder when it drops a structured value the encoder prints as text", async () => {
+      // Core's rule is asked about the entry's value, which the build refuses
+      // unprinted. The encoder prints it, so the refusal is not the cause, and
+      // the message still names the decoder (#3037).
+      const router = makeRouter([
+        {
+          name: "list",
+          path: "/list?sort",
+          encodeParams: ({ params, search }) => ({
+            params,
+            search: { ...search, sort: JSON.stringify(search.sort) },
+          }),
+          decodeParams: ({ params }) => ({ params, search: {} }),
+        },
+      ]);
+
+      await expect(
+        getStaticPaths(router, {
+          list: async () => [
+            { search: { sort: [{ id: "name", desc: false }] } },
+          ],
+        }),
+      ).rejects.toThrow(
+        /which does not carry `sort`\.[\s\S]* Or matching the URL loses it: the route's `decodeParams` drops it,/,
       );
 
       router.dispose();

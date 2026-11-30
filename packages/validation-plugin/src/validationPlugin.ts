@@ -1014,6 +1014,7 @@ export function validationPlugin<
       api.logger,
       reloadPath,
       api.forwardState,
+      api.getOptions().queryParams,
     );
 
     const removeDroppedQueryKeyDiagnostic = api.subscribeDiagnostic(
