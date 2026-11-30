@@ -116,7 +116,7 @@ gh issue list --repo greydragon888/real-router --state all --limit 3000 \
 | Плагины, `sources`, `route-utils` | `area: plugins` |
 | `react` / `solid` / `vue`, `svelte`, `angular`, `preact` и пример одного фреймворка (`examples/web/<fw>/`) | `area: react` / `area:solid` (без пробела) / имя без префикса |
 | `logger`, `ssr-utils`, `rx` | без area-метки — две метки |
-| 3+ адаптера или примеры нескольких фреймворков | без area-меток фреймворков: area живёт в токенах; гейт CI — `area: ci/cd` |
+| 3+ адаптера или примеры нескольких фреймворков | без area-меток фреймворков; у кода адаптеров — `area:adapters`; гейт CI — `area: ci/cd` |
 | Test-gap пакета | `area: <pkg>`, не `area: tests`; тест-авторитет (`*-authority-*`, ратчет, перепись) — плюс `area: tests` |
 | Дефект сборки или тулинга внутри пакета | плюс `area: build` |
 | Создание или вынос публикуемого пакета | `area: <источник>` + `area: build` + `area: npm` |
