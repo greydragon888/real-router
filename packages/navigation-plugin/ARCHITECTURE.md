@@ -495,6 +495,11 @@ User clicks back/forward/link, submits a form, or navigation.navigate() fires
         │             rewrites, while the router has a state: redirect() to buildEntryUrl(matchedState.path,
         │             normalizeHashInput(hash), base), a throw caught; ignored by
         │             a browser without precommit handlers
+        │           scroll: "manual" — unless getsBrowserScroll(): pageRestoresScroll(),
+        │             a traversal in a document whose history.scrollRestoration is
+        │             "manual", read at the event; writesHistoryOnly(), a push or a
+        │             replace in the document with no hashChange and no sourceElement,
+        │             at the path and the query of the entry it leaves
         │           handler: () => withRecovery(() =>
         │             api.navigateToState(matchedState, { ...transitionOptions, hash, signal: event.signal }))
         │         })
@@ -504,7 +509,8 @@ User clicks back/forward/link, submits a form, or navigation.navigate() fires
         │                                     destination: its own record is dropped,
         │                                     a newer one taken since stays; a write
         │                                     after the transition aborted the navigation
-        │                                     → event.scroll() (scrollIfAborted)
+        │                                     → event.scroll() (scrollIfAborted), if
+        │                                     getsBrowserScroll()
         │                       SAME_STATES → also syncUrlToRouterState() for an entry
         │                                     at another path or query
         │                       TRANSITION_CANCELLED → a task after a look — a
@@ -526,9 +532,11 @@ User clicks back/forward/link, submits a form, or navigation.navigate() fires
         │
         ├── allowNotFound?
         │     YES: event.intercept({ handler: () => router.navigateToNotFound(path) })
+        │          (+ scroll: "manual" unless getsBrowserScroll(), as above)
         │          refused (CANNOT_DEACTIVATE) → returnToOrigin(), then rethrow;
         │          otherwise a write that aborted the navigation as the router landed
-        │          → event.scroll(); one a newer navigation aborted before → none
+        │          → event.scroll(), if getsBrowserScroll(); one a newer
+        │          navigation aborted before → none
         │
         └── otherwise (strict):
               event.intercept({ handler: async () => {

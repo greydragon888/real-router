@@ -3,9 +3,9 @@ import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
 /**
- * 13 tests across 7 describe blocks. See ../README.md for the behavior
- * matrix and ../../../../.claude/plan-scroll-restoration-examples-ru.md
- * for design rationale.
+ * See ../README.md for the behavior matrix and
+ * ../../../../.claude/plan-scroll-restoration-examples-ru.md for design
+ * rationale.
  *
  * Tolerance: scroll values can drift ±5-15px due to rAF timing and hi-DPI
  * rounding. We use `expect.poll(() => Math.abs(y - target)).toBeLessThan(20)`
@@ -170,27 +170,69 @@ test.describe("Scenario 4: replace is no-op for scroll", () => {
 });
 
 // ----------------------------------------------------------------------------
-// Scenario 5 — Mode toggle (2 sub-tests)
+// Scenario 5 — Mode toggle
 // ----------------------------------------------------------------------------
+
+/**
+ * `window.scrollY` once a traversal is over. The browser can scroll a
+ * traversal after `navigatesuccess`, later than the utility does (#3036), so
+ * a poll can pass on a value the browser then overwrites.
+ */
+const settledScrollY = async (page: Page): Promise<number> =>
+  page.evaluate(async () => {
+    await navigation.transition?.finished;
+    await new Promise((resolve) => {
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => setTimeout(resolve, 250));
+      });
+    });
+
+    return window.scrollY;
+  });
+
+/** Top mode: the list is left at 3000, an article opened, then Back. */
+const backOntoScrolledList = async (
+  page: Page,
+  cpuSlowdown: number,
+): Promise<void> => {
+  await page.goto("/settings");
+  await page.click('[data-testid="mode-top"]');
+  await page.waitForLoadState("networkidle");
+
+  await page.goto("/articles");
+  await page.waitForLoadState("networkidle");
+
+  if (cpuSlowdown > 1) {
+    const cdp = await page.context().newCDPSession(page);
+
+    await cdp.send("Emulation.setCPUThrottlingRate", { rate: cpuSlowdown });
+  }
+
+  await page.evaluate(() => window.scrollTo(0, 3000));
+  await expectScrollNear(page, 3000);
+
+  await page.locator('[data-testid="article-card-1"]').dispatchEvent("click");
+  await expect(page).toHaveURL(/\/articles\/1$/);
+
+  await page.goBack();
+  await expect(page).toHaveURL(/\/articles$/);
+};
 
 test.describe("Scenario 5: mode toggle", () => {
   test("5a — top mode scrolls to top on Back", async ({ page }) => {
-    await page.goto("/settings");
-    await page.click('[data-testid="mode-top"]');
-    await page.waitForLoadState("networkidle");
-
-    await page.goto("/articles");
-    await page.waitForLoadState("networkidle");
-    await page.evaluate(() => window.scrollTo(0, 3000));
-    await expectScrollNear(page, 3000);
-
-    await page.locator('[data-testid="article-card-1"]').dispatchEvent("click");
-    await expect(page).toHaveURL(/\/articles\/1$/);
-
-    await page.goBack();
-    await expect(page).toHaveURL(/\/articles$/);
+    await backOntoScrolledList(page, 1);
     // top mode → back goes to top, NOT restored
-    await expectScrollNear(page, 0);
+    expect(await settledScrollY(page)).toBeLessThan(TOL);
+  });
+
+  test("5m — top mode scrolls to top on Back on a 4x slower CPU", async ({
+    page,
+    browserName,
+  }) => {
+    test.skip(browserName !== "chromium", "CPU throttling is a CDP command");
+
+    await backOntoScrolledList(page, 4);
+    expect(await settledScrollY(page)).toBeLessThan(TOL);
   });
 
   test("5b — native mode persists to localStorage and updates UI", async ({

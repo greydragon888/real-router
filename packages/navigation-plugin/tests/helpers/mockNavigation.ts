@@ -299,6 +299,7 @@ interface NavigationParams {
   sameDocument: boolean;
   downloadRequest?: string;
   formData?: FormData;
+  sourceElement?: Element | null;
 }
 
 export class MockNavigation implements Navigation {
@@ -345,6 +346,22 @@ export class MockNavigation implements Navigation {
   }
 
   navigate(url: string, options?: NavigationNavigateOptions): NavigationResult {
+    return this._documentNavigation(url, options);
+  }
+
+  /**
+   * A click on a link to `url`: the navigation `navigate()` makes, started by
+   * the user from `link`, which the event reports as its `sourceElement`.
+   */
+  clickLink(url: string, link: Element): NavigationResult {
+    return this._documentNavigation(url, undefined, link);
+  }
+
+  private _documentNavigation(
+    url: string,
+    options?: NavigationNavigateOptions,
+    link?: Element,
+  ): NavigationResult {
     const resolvedUrl = new URL(
       url,
       this.currentEntry?.url ?? "http://localhost/",
@@ -366,10 +383,11 @@ export class MockNavigation implements Navigation {
       destinationUrl: resolvedUrl,
       destinationState: state,
       canIntercept: sameOrigin,
-      userInitiated: false,
+      userInitiated: link !== undefined,
       info,
       hashChange: isHashChange(currentUrl, resolvedUrl),
       sameDocument: isFragmentNavigation(currentUrl, resolvedUrl),
+      sourceElement: link ?? null,
     });
   }
 
@@ -399,7 +417,9 @@ export class MockNavigation implements Navigation {
       canIntercept: true,
       userInitiated: false,
       info: undefined,
-      hashChange: isHashChange(this.currentUrl, resolvedUrl),
+      // The History API makes no fragment navigation: a write that changes the
+      // fragment alone reports `hashChange` as `false`.
+      hashChange: false,
       sameDocument: true,
     });
   }
@@ -660,6 +680,7 @@ export class MockNavigation implements Navigation {
       abortController,
       downloadRequest: params.downloadRequest ?? null,
       formData: params.formData ?? null,
+      sourceElement: params.sourceElement ?? null,
       // A traversal without a user activation cannot be cancelled.
       cancelable: !isTraverse,
       precommitSupported: this._precommitSupported,

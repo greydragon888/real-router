@@ -16378,3 +16378,89 @@ The router ends in the same state on both columns of every row. No adapter or ex
 - The owner's decision of 2026-11-30, from the research of the throw-isolation class: the guard held one form at one name, and every form it refused fails the package's tests.
 - Two things hold the shape at `runHook`. Its signature takes a hook's name, so a compiled hook does not type-check as its first argument while the signature stays. The three tests of a throwing factory hold the compile inside the `try` in every form measured, the form #1222 fixed among them, where the signature takes the hook and the type admits it.
 - Measured after the change: `eslint --print-config` gives `src/factory.ts` no `no-restricted-syntax` and a test file of the package the listener's two entries. The parity test passes its thirteen cells, and six mutants of the copied configs each fail the tree cell: a byte of the listener's message in `examples/`, a comment line of its block 12.2, that block spreading a second list, the bench and a package config gaining the listener's names, and the root renaming its entries.
+
+## navigation-plugin leaves a traversal's scroll to a page that restores it (#3036, 2026-11-30)
+
+**Problem.** `createScrollRestoration` sets `history.scrollRestoration` to `"manual"` in modes `"restore"` and `"top"` and writes a traversal's scroll in the frame after the commit. navigation-plugin intercepted every traversal but its own with the default `scroll: "after-transition"`, and the browser applied that scroll whatever the mode. Chromium 153 restored the entry's position after `navigatesuccess`, 5–13 ms after the utility's write (35 runs), so Back in mode `"top"` ended where the page was left. On the browser stand, with a list left at 3000, 0 of 5 runs ended at the top, at 1x and at 4x CPU, for the document's first entry and for an entry the router pushed. Firefox 157 restores under `"manual"` too, but before the utility, and WebKit 27.2 honours the mode: both ended at 0. The example `scroll-restoration`'s test 5a failed in the weekly Examples run (#2687, #2982).
+
+**Solution.**
+
+- `pageRestoresScroll(event)` in `navigate-handler.ts` is true for a traversal (`navigationType === "traverse"`) in a document whose `history.scrollRestoration` is `"manual"`. It is read once, when the navigate event fires. Where there is no `history` — a custom `NavigationBrowser` outside a document — it is `false`.
+- For such a traversal the matched and the not-found intercepts spread `{ scroll: "manual" }`, and both skip `scrollIfAborted`, so a write that aborts it as the router lands asks for no scroll either.
+- Pushes and replaces are unchanged (A6), and a reload is not intercepted. INVARIANTS A7 holds the rule.
+
+**Why.**
+
+- **The platform's declaration, not a new option.** Under the History API, `"manual"` is how a page says it restores traversals itself, and browser-plugin and hash-plugin already get one writer from it. The utility sets it, and an application that sets it declares the same thing.
+- **Read once, at the event.** The browser takes `scroll` from `intercept()` when the event fires. The plugin's later `event.scroll()` follows the same reading, so the two halves stay one decision.
+- **Rejected: the utility waits for `navigation.transition.finished`.** The old position would stay on screen until the handler settles, and in Chromium the utility's write would still race the browser's.
+
+**Measured.**
+
+- On the stand with the fix, three runs per arm in Chromium 153, Firefox 157 and WebKit 27.2, mode `"top"` Back lands at 0 in each of four cases: the first entry, a pushed entry, an entry no route matches, and a Back while the app writes the URL as the router lands.
+- The controls land where they did: `"native"` 3000, `"restore"` 2200, browser-plugin `"top"` 0.
+- An application that sets `"manual"` with no utility gets no browser restore in all three engines. The release restored in Chromium and Firefox.
+- With the fix, the example's 5a and a new 5m on a 4x slower CPU are green in Chromium. On the release, 5m lands at 3000, and 5a at 1x passes.
+- On `177439344`, the table `manual-scroll-traversal-3036.test.ts` is red, and so is the property `history-model.properties.ts`, with counterexample `[browserPush(/home),scrollRestoration(manual),back()]`. Each of the 21 mutants of the rule fails the table.
+
+**Consequences of the declaration, left as they are.**
+
+- An application that sets `"manual"` and restores nothing gets no scroll on Back and Forward, as under the History API.
+- A traversal the router answers with `SAME_STATES` commits nothing, and the utility restores on a commit. Take Back from a history-backed modal — `history.pushState(state, "")` of the URL the router shows, opened from a list at 3000:
+  - In modes `"restore"` and `"top"` it lands at 0 in all three engines with this rule alone, because the push scrolls to the top. The release gave 3000 in Chromium and Firefox and 0 in WebKit.
+  - `"native"` gives 3000, and so does browser-plugin, whose push does not scroll.
+  - The push's own scroll is the next record's: without it, Back from the modal lands at 3000 in every mode.
+- The mode is read off the entry the traversal leaves, the only one whose mode a page can read (`history.scrollRestoration`); the History API applies the destination's. The two differ once a page changes the mode within the document: `createScrollRestoration`'s `destroy()` resets the active entry only, and the entries pushed while it ran keep `"manual"`. In the example `scroll-restoration`, switched from `"restore"` to `"native"` on `/settings`, the second Back — from `/articles/15` onto the list left at 3000 — lands at 0, where the release gave 3000 (Chromium 153; `/settings` reads `"auto"`, `/articles/15` reads `"manual"`). The opposite switch, from `"native"` to `"restore"` or `"top"`, leaves the entries made before it at `"auto"`, and a traversal from one of them keeps the browser's scroll, as on the release. On the stand, mode `"top"` Back from an entry set to `"auto"` lands at 3000 in Chromium 153, where the browser's restore comes 10 ms after the utility's write, and at 0 in Firefox 157 and WebKit 27.2 (five runs each). browser-plugin ends both directions the same way, on the release and with the fix. With no utility, the second Back onto a list left at 3000 under `"manual"` returns there in no engine (three runs each). Mode `"top"` Back between two entries at `"auto"` lands at 3000 in Chromium 153 and at 0 in Firefox 157 and WebKit 27.2 (five runs each). Neither direction is this plugin's: one is the History API's per-entry mode, the other the utility's single write against Chromium's later restore.
+- One position per location (#1923) is now final in Chromium, as it already was in Firefox and WebKit. Back from an in-page anchor in mode `"restore"` lands on the anchor (34496–34497, not the entry's own 1200) both on the release and with the fix, in all three engines and under browser-plugin too. `"native"` gives 1200.
+
+**Unchanged.**
+
+- Pushes and replaces scroll as A6 says. The next record exempts a History API write on the same path and query.
+- A reload is the browser's.
+- In a document where the utility never ran, mode `"native"` keeps `"auto"`, and with it the browser's restore.
+- The plugin's own writes keep `NOOP_INTERCEPT`.
+
+## navigation-plugin gives no scroll to a History API write on the same path and query (#3036, 2026-11-30)
+
+**Problem.** `history.pushState()` and `replaceState()` fire a navigate event, and navigation-plugin intercepted it with the default `scroll: "after-transition"`, so the browser scrolled the write when the handler settled: to the top, or to the fragment. The History API scrolls no write, and browser-plugin, which listens to `popstate`, never sees one. On the stand, with a list left at 3000, the release in Chromium 153, Firefox 157 and WebKit 27.2 (three runs per arm):
+
+- the state of a history-backed modal moved the page to 0: `replaceState(state, "")` of the URL the router shows in modes `"restore"` and `"native"`, `pushState(state, "")` in mode `"restore"`;
+- a scroll-spy's fragment moved it to the anchor: `replaceState(null, "", "#part")` in modes `"restore"` and `"native"`, `pushState(null, "", "#part")` in mode `"restore"`;
+- browser-plugin stayed at 3000.
+
+With the previous record's rule, Back from the modal in modes `"restore"` and `"top"` stayed at the top in all three engines.
+
+**Solution.**
+
+- `writesHistoryOnly(event, origin)` in `navigate-handler.ts` is true for a push or a replace (`navigationType` other than `"traverse"`) that stays in the document (`destination.sameDocument`), is no fragment navigation (`!hashChange`) and comes from no link (`sourceElement == null`), whose URL without the fragment `isSameHref` finds equal to that of the origin entry, `browser.currentEntry` read before the commit. A custom `NavigationBrowser` with no current entry gives `false`.
+- `getsBrowserScroll(event, origin)` is `!pageRestoresScroll(event) && !writesHistoryOnly(event, origin)`. The matched and the not-found intercepts spread `{ scroll: "manual" }` unless it holds, and call `scrollIfAborted` only when it holds.
+- INVARIANTS A8 holds the rule; A6 gains it as a precondition, and A7 as the exception to its pushes.
+- `MockNavigation` reported `hashChange: true` for a History API write that changed the fragment alone. It reports `false`, as the three engines do, and `clickLink(url, link)` reports `link` as the event's `sourceElement`. With the mock change alone the package's 672 tests and 96 properties stayed green.
+
+**Why.**
+
+- **The event shows a write by what it lacks.** A History API write reports `hashChange: false` also when it changes the fragment alone, and has no `sourceElement` (measured on Chromium 153, Firefox 157 and WebKit 27.2). A fragment navigation — `location.hash`, a link to another fragment — reports `hashChange: true`.
+- **`sourceElement`, because a link to the fragment the URL has looks like a write otherwise.** It reports a replace in the document with `hashChange: false`, and only its `sourceElement`, the `<a>`, tells it apart. Without that clause (prototype R2), Chromium 153 and WebKit 27.2 stopped scrolling it to the anchor. Firefox 157 scrolls it in neither case, where browser-plugin scrolls it to the anchor.
+- **Rejected: `userInitiated`.** WebKit 27.2 reports `true` for every navigation, `history.pushState()` from a script included.
+- **Rejected: the same URL, fragment included (prototype R1).** A scroll-spy's fragment write kept scrolling to the anchor in all three engines.
+- **Rejected: `event.scroll()` for a traversal the router answers with `SAME_STATES` (B1).** Back from the modal came back to 3000 in Chromium and Firefox only — WebKit applies no scroll under `"manual"` — the push itself still scrolled to 0, and the rule would contradict the previous record: under `"manual"` only the page scrolls a traversal.
+- **The path and the query are the router's channels.** A write that changes either is a navigation the router takes, and A6 keeps its scroll. A fragment the router has not published, on its own path and query, starts no transition (#2744), so a write there is the page's.
+
+**Measured.**
+
+- `history-write-scroll-3036.test.ts`: with the previous record's handler, 14 of its 24 cells fail — the seven writes under both modes — and the ten controls pass. Each of twelve mutants of the rule fails the tables; the guard on a missing entry fails only the custom-browser cell, which was added for it.
+- With prototype R2 the property `HistoryPushCommand` failed with `[navigate(home),historyPush(/home)]`; it expects no scroll for a push on the same path and query.
+- On the stand with the rule, three runs per arm in Chromium 153, Firefox 157 and WebKit 27.2:
+  - the writes above leave the page at 3000, and Back from the modal lands at 3000 in modes `"restore"`, `"top"` and `"native"`;
+  - the controls hold: `pushState` to another route lands at 0, and `location.hash = "part"` on the anchor, as under browser-plugin;
+  - the previous record's traversal arms land where they did.
+
+**Boundary.**
+
+- `location.href = location.href` and `navigation.navigate(location.href)` at a URL with a fragment report what a write reports, and get no scroll. Chromium 153 and WebKit 27.2 scrolled them to the anchor, Firefox 157 already scrolled none, and browser-plugin scrolls them to the anchor in all three. An application that wants the fragment in view calls `element.scrollIntoView()`.
+- A write that changes the path or the query and ends in `SAME_STATES` — a trailing slash `trailingSlash: "never"` strips — keeps A6's scroll.
+
+**Unchanged.**
+
+- A link, `location.hash`, and a navigation or a write that changes the path or the query keep the browser's scroll (A6).
+- The plugin's own writes keep `NOOP_INTERCEPT`.
