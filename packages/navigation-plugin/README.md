@@ -305,6 +305,8 @@ To keep URLs no route matches inside the application, declare a catch-all route 
 
 The browser applies a navigation's scroll once the router lands: to the top or to the fragment, and on Back and Forward its own restore. A Back or Forward in a document whose `history.scrollRestoration` is `"manual"` gets none: the page restores it, as an adapter's `scrollRestoration` does in modes `"restore"` and `"top"`. An application that sets `"manual"` itself restores that position itself, as under the History API.
 
+`history.pushState()` and `replaceState()` that keep the path and the query get none either, as under the History API: the state of a history-backed modal and the fragment a scroll-spy writes leave the page where it is. So do `location.href` and `navigation.navigate()` to the URL with the fragment it already has; a link to that URL keeps the browser's scroll.
+
 ## Limitations
 
 The first two concern a navigation to a URL the router rewrites — a `forwardTo` source, a trailing slash `trailingSlash: "never"` strips, a query `defaultSearch` adds, among others:

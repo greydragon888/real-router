@@ -167,7 +167,9 @@ class BrowserPushCommand implements fc.AsyncCommand<HistoryModel, HistoryReal> {
  * `history.pushState()` from outside the router: it stays in the document, so
  * no redirect reaches it, and the plugin's write after the transition — when
  * the router lands on another URL — aborts it (#2751). It always adds an
- * entry, and the browser applies its scroll there once.
+ * entry, and the browser applies its scroll there once — unless the push keeps
+ * the path and the query of the entry it leaves: such a push only writes the
+ * history, and nothing scrolls it (#3036).
  */
 class HistoryPushCommand implements fc.AsyncCommand<HistoryModel, HistoryReal> {
   constructor(
@@ -181,8 +183,12 @@ class HistoryPushCommand implements fc.AsyncCommand<HistoryModel, HistoryReal> {
 
   async run(m: HistoryModel, r: HistoryReal) {
     const scrolls = r.mockNav.scrolls.length;
+    const from = new URL(r.mockNav.currentUrl);
+    const to = new URL(`http://localhost${this.url}`);
+    const writesOnly =
+      from.pathname === to.pathname && from.search === to.search;
 
-    r.mockNav.historyPushState(`http://localhost${this.url}`);
+    r.mockNav.historyPushState(to.href);
     await new Promise((resolve) => setTimeout(resolve, 10));
 
     m.stack = m.stack.slice(0, m.cursor + 1);
@@ -194,9 +200,9 @@ class HistoryPushCommand implements fc.AsyncCommand<HistoryModel, HistoryReal> {
     expect(r.router.getState()?.name).toBe(this.landsOn);
     expect(r.mockNav.entries()).toHaveLength(m.stack.length);
     expect(current.pathname + current.search).toBe(r.router.getState()?.path);
-    expect(r.mockNav.scrolls.slice(scrolls)).toStrictEqual([
-      r.mockNav.currentUrl,
-    ]);
+    expect(r.mockNav.scrolls.slice(scrolls)).toStrictEqual(
+      writesOnly ? [] : [r.mockNav.currentUrl],
+    );
   }
 
   toString() {
