@@ -120,6 +120,33 @@ describe("nav-pipeline Phase 2 — producer agreement", () => {
   });
 
   /**
+   * The `matchPath` rebuild under `rewritePathOnMatch` hands the same codec the
+   * channels the match publishes: `canonical.path` becomes `state.params`, so
+   * an edit in place there would publish the ENCODED value (#3016).
+   */
+  it("gives the route codec a MUTABLE copy of both channels on the matchPath rebuild", () => {
+    const r = createRouter([
+      {
+        name: "e",
+        path: "/e/:id?q",
+        encodeParams: (channels) => {
+          (channels.params as Record<string, unknown>).id = "P";
+          (channels.search as Record<string, unknown>).q = "S";
+
+          return channels;
+        },
+      },
+    ]);
+
+    const state = getPluginApi(r).matchPath("/e/1?q=z");
+
+    expect(state?.path).toBe("/e/P?q=S");
+    // The edit reaches the rebuilt path and nothing else.
+    expect(state?.params).toStrictEqual({ id: "1" });
+    expect(state?.search).toStrictEqual({ q: "z" });
+  });
+
+  /**
    * The mode gate's drop branch is the ONE place a channel is rebuilt after
    * the merge froze it. `makeState` used to re-merge (and re-freeze)
    * downstream, so the gap was invisible; `materialize` deliberately does not,

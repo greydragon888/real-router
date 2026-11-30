@@ -1436,8 +1436,12 @@ describe("validation-plugin — codec round-trip diagnostic (#2905)", () => {
         searchOf({ filter: { tags: [] } }),
       );
 
-      // The router's own reload rebuilds the path from what it decoded, and fails.
-      expect(() => reloadOf(router, state)).toThrow(TypeError);
+      // The reload commits what the decoder makes of the URL; the encoder cannot
+      // print it, so the router keeps the URL as it came (#3016).
+      const reload = reloadOf(router, state);
+
+      expect(reload.search.filter).toStrictEqual({ list: [] });
+      expect(reload.path).toBe(state.path);
       expect(warnings).toStrictEqual([
         [
           "router",

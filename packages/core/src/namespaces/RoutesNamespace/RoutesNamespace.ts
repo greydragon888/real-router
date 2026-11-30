@@ -682,20 +682,23 @@ export class RoutesNamespace<
       // That residue is the terminal question #1883 owns, at a second door: this
       // one publishes a State whose `name` IS the interceptor's object. Recorded
       // here so the next reader does not take the bind for a closure it is not.
-      const encoder = this.#store.config.encoders[routeName];
-      // A channel the encoder does not return keeps the canonical one, by
-      // `buildPath`'s rule.
-      const encoded: Partial<ParamsSearch> =
-        typeof encoder === "function"
-          ? encoder({
-              params: routeParams,
-              search: forwardedSearch,
-            })
-          : { params: routeParams, search: forwardedSearch };
-
-      const ts = opts.trailingSlash;
-
       try {
+        const encoder = this.#store.config.encoders[routeName];
+        // `buildPath`'s rule on both counts: the encoder gets a shallow copy of
+        // each channel, so writing a channel's keys cannot reach
+        // `state.params`, and a channel it does not return keeps the
+        // canonical one. A route with no encoder names both channels as own
+        // keys, because on `{}` the `??` below would read an ambient
+        // `Object.prototype.params` / `.search`.
+        const encoded: Partial<ParamsSearch> =
+          typeof encoder === "function"
+            ? encoder({
+                params: { ...routeParams },
+                search: { ...forwardedSearch },
+              })
+            : { params: routeParams, search: forwardedSearch };
+        const ts = opts.trailingSlash;
+
         // Explicit two-channel build (RFC-4 M2 / #1548): path slots from
         // `encoded.params`, the query string from `encoded.search`. The channels
         // stay separate, so a `/coll/:id?id` collision keeps its path slot and
@@ -726,11 +729,11 @@ export class RoutesNamespace<
         }
       } catch {
         // The match already succeeded (route found, params decoded); only the
-        // post-match path rewrite threw — e.g. a custom encoder handed buildPath
-        // a query value its codec cannot serialise. Keep the source path
-        // un-rewritten rather than discard a valid match (#1157). Opposite of the
-        // parse side (#737): there a throw means "URL not understood" → unmatched;
-        // here the URL WAS matched and only re-canonicalisation failed.
+        // post-match path rewrite threw. Keep the source path un-rewritten
+        // rather than discard a valid match (#1157, #3016). Opposite of the
+        // parse side (#737): there a throw means "URL not understood" →
+        // unmatched; here the URL WAS matched and only re-canonicalisation
+        // failed.
         builtPath = path;
       }
     }

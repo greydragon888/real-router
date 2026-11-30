@@ -29,7 +29,7 @@ import type { Route } from "@real-router/core/types";
  * The TWIN in `matchPath` is a different matter and stays live: its `routeName`
  * is `canonical.name`, and a `forwardState` interceptor returns AFTER the
  * terminal's coercion, so a non-string still reaches it. Restoring its double
- * read reds the sweep cell below.
+ * read reds the read-count cell below.
  */
 describe("buildPath binds the encoder once (#1889)", () => {
   const ran: string[] = [];
@@ -146,8 +146,10 @@ describe("buildPath binds the encoder once (#1889)", () => {
     // keyed by `canonical.name` — which a plugin's `forwardState` interceptor may
     // hand back as a non-string. The discriminating input is a name that names a
     // route WITH an encoder on one read and one WITHOUT on the next: the
-    // `typeof` then admits, the invoke then finds `undefined`, and the caller
-    // gets `this[#store].config.encoders[routeName] is not a function`.
+    // `typeof` then admits, and the invoke finds `undefined` and throws
+    // `this[#store].config.encoders[routeName] is not a function`. That throw
+    // lands inside the rewrite's `try`, which keeps the source path (#3016), so
+    // the read-count cell below is what tells the bind from the double read.
     //
     // ⚠ Swept across every read position rather than pinned to the one that
     // happened to split (read 3, measured). The position is an implementation
@@ -198,6 +200,40 @@ describe("buildPath binds the encoder once (#1889)", () => {
       outcomes.filter((o) => o.includes("#store")),
       "no read position may leak the private field",
     ).toStrictEqual([]);
+  });
+
+  it("the TWIN in matchPath costs no more reads of the name with an encoder than without", () => {
+    // The relation, as in the buildPath cell above: a double read adds one
+    // for a route with an encoder only.
+    const readsOf = (target: string, path: string): number => {
+      let count = 0;
+      const router = createRouter(ROUTES());
+
+      getPluginApi(router).addInterceptor(
+        "forwardState",
+        (next, name, params, search) => ({
+          ...next(name, params, search),
+          name: {
+            toString() {
+              count += 1;
+
+              return target;
+            },
+          } as unknown as string,
+        }),
+      );
+      getPluginApi(router).matchPath(path);
+      router.dispose();
+
+      return count;
+    };
+
+    ran.length = 0;
+
+    expect(readsOf("A", "/a/7")).toBe(readsOf("noenc", "/n/7"));
+    // The control: the rewrite reached A's encoder, so the relation was taken
+    // on the read the bind guards.
+    expect(ran).toStrictEqual(["A"]);
   });
 
   it("CONTROL — the residue this file pinned as #1883's is CLOSED", () => {
