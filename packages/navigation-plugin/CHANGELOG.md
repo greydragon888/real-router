@@ -1,5 +1,33 @@
 # @real-router/navigation-plugin
 
+## 0.18.0
+
+### Minor Changes
+
+- [#3041](https://github.com/greydragon888/real-router/pull/3041) [`25f0905`](https://github.com/greydragon888/real-router/commit/25f090544260bc80b5939139d9eda1fa0c39a0eb) Thanks [@greydragon888](https://github.com/greydragon888)! - Leave the page where it is on a History API write that keeps the path and the query ([#3036](https://github.com/greydragon888/real-router/issues/3036))
+
+  `history.pushState()` and `replaceState()` whose URL keeps the path and the query of the current entry — the state of a history-backed modal, the fragment a scroll-spy writes — are intercepted with `scroll: "manual"`, and the plugin calls no `event.scroll()` for them, as under the History API and `@real-router/browser-plugin`. The browser scrolled such a write to the top or to the fragment.
+
+  - A link, `location.hash`, and a write to another path or query keep the browser's scroll.
+  - `location.href = location.href` and `navigation.navigate(location.href)` at a URL with a fragment report what a write reports, and get no scroll either.
+
+  **Breaking Change:** `history.pushState()` or `replaceState()` on the path and the query the page shows no longer moves the page to the top or to the fragment.
+
+  **Migration:** scroll in the application after such a write: `window.scrollTo(0, 0)`, or `element.scrollIntoView()` for a fragment.
+
+- [#3041](https://github.com/greydragon888/real-router/pull/3041) [`25f0905`](https://github.com/greydragon888/real-router/commit/25f090544260bc80b5939139d9eda1fa0c39a0eb) Thanks [@greydragon888](https://github.com/greydragon888)! - Leave the scroll of a Back or Forward to a page that restores it ([#3036](https://github.com/greydragon888/real-router/issues/3036))
+
+  A Back or Forward in a document whose `history.scrollRestoration` is `"manual"` is intercepted with `scroll: "manual"`, and the plugin calls no `event.scroll()` for it. An adapter's `scrollRestoration` sets `"manual"` in modes `"restore"` and `"top"`. Chromium and Firefox scrolled such a traversal whatever the mode, and in Chromium that scroll landed after the adapter's: Back in mode `"top"` could end where the page was left.
+
+  - A link, `location.hash`, and a navigation to another path or query keep the browser's scroll, to the top or to the fragment.
+  - The mode is read when the `navigate` event fires, from the entry the traversal leaves.
+
+  **Breaking Change:** an application that sets `history.scrollRestoration = "manual"` itself gets no scroll from the browser on Back and Forward under this plugin, as under the History API.
+
+  **Migration:** restore the position in the application, or leave `history.scrollRestoration` at `"auto"` to keep the browser's restore.
+
+  With an adapter's `scrollRestoration`, the browser keeps the mode per entry. Switching the mode from `"restore"` or `"top"` to `"native"` within a document resets the active entry alone, so a Back or Forward between two entries made while the earlier mode ran gets no scroll from the browser, as under `@real-router/browser-plugin`.
+
 ## 0.17.1
 
 ### Patch Changes
