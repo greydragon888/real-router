@@ -15,7 +15,7 @@
 - **Per-route artificial delays** (600 ms reviews, 1200 ms related items) on **server only** — client hydration is instant via `Promise.resolve()`. Exception: id `4` (`Broken Reviews Demo`) intentionally rejects on **both** server and client (`Reviews.tsx`) — Solid serializes the resolved resource to the client, so an error must originate server-side to ship the `<ErrorBoundary>` fallback in streamed HTML
 - **`<ErrorBoundary>` first-class** — `Reviews` is wrapped in `ErrorBoundary + Suspense`; a rejected promise renders the fallback without affecting siblings. `ProductActions` demonstrates the **`reset` callback** path (`fallback={(err, reset) => ...}`) — clicking "Try again" re-attempts the failed branch without remounting the whole tree.
 - **No `browser-plugin`** — each direct page load (typed URL, browser refresh, deep link, `page.goto()`) triggers a fresh streamed render. `<Link>` components emit correct `<a href>` HTML for crawlers and modifier-key clicks
-- **Loader-driven 404** — `products.detail` loader throws `LoaderNotFound` for unknown ids; `entry-server.tsx` short-circuits the streaming pipeline and sends `404 + text/plain`. Same pattern as `svelte/ssr-streaming` and `angular/ssr` — gives streaming examples a clean way to bail out before the first chunk for missing data.
+- **Loader-driven 404** — `products.detail` loader throws `LoaderNotFound` for unknown ids; `entry-server.tsx` short-circuits the streaming pipeline and sends `404 + text/plain`. A `LOADER_NOT_FOUND` thrown while the shell renders gets the same 404. Same pattern as `svelte/ssr-streaming` and `angular/ssr` — gives streaming examples a clean way to bail out before the first chunk for missing data.
 - **Test fixtures cover all branches** — `database.ts` ships 5 products: ids `1`/`2`/`3` (happy paths with reviews + related items, varying counts), id `4` (`Broken Reviews Demo` — `fetchReviews` rejects, exercises `<ErrorBoundary>` containment server-side and client-side), id `5` (`Niche Cable Tester` — empty review/related lookups, exercises empty-state UI in `Reviews.tsx`/`RelatedItems.tsx`).
 - **`onMount` + `isServer` for SSR-safe side effects** — `ProductActions` populates `window.__MOUNT_LOG__` only on the client. Solid's runtime guarantees `onMount` skips on the server, and `isServer` (from `solid-js/web`) is a compile-time constant — DCE removes the body from the SSR bundle. Verified by Scenario 20 (wire response contains zero references to `__MOUNT_LOG__`).
 - **Custom `use:` directive (`use:trackView`)** — `src/actions/track-view.ts` registers an `IntersectionObserver` on the product article. Same pattern as Svelte's `use:trackView`. Solid SSR runtime skips action invocations entirely, so the action body can reference DOM-only APIs without crashing render. Note the babel-preset quirk: `trackView` must be **imported** in the consuming module even though TypeScript marks it unused — the babel transform consumes the binding before TS does (workaround in `ProductDetail.tsx`). Verified by Scenarios 23 + 24.
@@ -48,8 +48,8 @@ Server (per request):
     → pipe(NodeWritable) writes UTF-8 bytes through TextEncoder/TransformStream
                                                    # chunks emitted as <Suspense> children resolve
     → scope.dispose() — idempotent via `disposed: boolean` guard
-                          (onCompleteAll AND the server's `cleanup()` after response.end() both call it;
-                          only the first call disposes, subsequent calls no-op)
+                          (onCompleteAll and the server's `cleanup()` in its `finally` call it;
+                          only the first call disposes, a later one is a no-op)
 
 Client (initial hydration only):
   createAppRouter()

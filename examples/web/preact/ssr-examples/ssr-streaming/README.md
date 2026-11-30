@@ -122,7 +122,7 @@ pnpm test:e2e     # Playwright — 6 acceptance scenarios
 
 ## Loader-driven HTTP
 
-`@real-router/ssr-data-plugin/errors` re-exports `LoaderNotFound` from `@real-router/ssr-utils`. The `products.detail` loader throws it for unknown ids; `entry-server.tsx` catches BEFORE the stream is constructed and returns a plain-text 404 result. On any other error the same `catch` disposes the scope and rethrows, unless the request has closed: then `render()` resolves `undefined`.
+`@real-router/ssr-data-plugin/errors` re-exports `LoaderNotFound` from `@real-router/ssr-utils`. The `products.detail` loader throws it for unknown ids; `entry-server.tsx` catches BEFORE the stream is constructed and returns a plain-text 404 result. On any other error from `start()` onwards, the same `catch` disposes the scope and rethrows, unless the request has closed: then `render()` resolves `undefined`.
 
 ## Required: `resolve.dedupe` for Preact
 

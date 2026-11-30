@@ -25,6 +25,7 @@ async function startDevServer(): Promise<void> {
 
   app.get("/{*path}", async (request, response, next) => {
     const url = request.originalUrl;
+    let cleanup: (() => Promise<void>) | undefined;
 
     try {
       let template = readFileSync(path.resolve(root, "index.html"), "utf8");
@@ -45,6 +46,8 @@ async function startDevServer(): Promise<void> {
         return;
       }
 
+      cleanup = result.cleanup;
+
       if (result.rawBody !== undefined) {
         response
           .status(result.statusCode)
@@ -53,13 +56,11 @@ async function startDevServer(): Promise<void> {
             result.contentType ?? "text/plain; charset=utf-8",
           )
           .send(result.rawBody);
-        await result.cleanup();
 
         return;
       }
 
-      const { stream, ssrJson, hydrationScript, statusCode, cleanup, signal } =
-        result;
+      const { stream, ssrJson, hydrationScript, statusCode, signal } = result;
 
       const ssrScript = `<script>window.__SSR_STATE__=${ssrJson}</script>`;
       const templateWithStateAndHydration = template
@@ -97,7 +98,6 @@ async function startDevServer(): Promise<void> {
 
       response.write(footerPart);
       response.end();
-      await cleanup();
     } catch (error) {
       // A closed request logs no error: the client went away.
       if (request.signal.aborted) {
@@ -107,6 +107,10 @@ async function startDevServer(): Promise<void> {
       vite.ssrFixStacktrace(error as Error);
       console.error(error);
       next(error);
+    } finally {
+      // Call `cleanup` once `render()` has resolved: on success, on a typed
+      // loader error, and on an error or a disconnect mid-stream.
+      await cleanup?.();
     }
   });
 

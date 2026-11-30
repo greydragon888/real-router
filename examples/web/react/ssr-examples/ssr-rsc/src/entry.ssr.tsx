@@ -33,33 +33,36 @@ export async function renderHTML(
 
   const router = createAppRouter();
 
-  await hydrateRouter(router, ssrState);
+  // Disposed in `finally`, so a shell render that rejects disposes of it too.
+  try {
+    await hydrateRouter(router, ssrState);
 
-  const htmlStream = await renderToReadableStream(
-    <App router={router} payload={payload} />,
-    {
-      bootstrapScriptContent: `window.__SSR_STATE__=${ssrState};`,
-      bootstrapModules: [getClientEntryUrl()],
-      onError(error: unknown) {
-        // A client that disconnected cancels the stream, and React reports
-        // the abort once per pending boundary — not an error of the render.
-        if (signal.aborted) {
-          return;
-        }
+    const htmlStream = await renderToReadableStream(
+      <App router={router} payload={payload} />,
+      {
+        bootstrapScriptContent: `window.__SSR_STATE__=${ssrState};`,
+        bootstrapModules: [getClientEntryUrl()],
+        onError(error: unknown) {
+          // A client that disconnected cancels the stream, and React reports
+          // the abort once per pending boundary — not an error of the render.
+          if (signal.aborted) {
+            return;
+          }
 
-        console.error(error);
+          console.error(error);
+        },
       },
-    },
-  );
+    );
 
-  const finalStream = htmlStream.pipeThrough(
-    injectRSCPayload(flightForBrowser),
-  );
+    const finalStream = htmlStream.pipeThrough(
+      injectRSCPayload(flightForBrowser),
+    );
 
-  router.dispose();
-
-  return new Response(finalStream, {
-    status: statusCode,
-    headers: { "Content-Type": "text/html; charset=utf-8" },
-  });
+    return new Response(finalStream, {
+      status: statusCode,
+      headers: { "Content-Type": "text/html; charset=utf-8" },
+    });
+  } finally {
+    router.dispose();
+  }
 }

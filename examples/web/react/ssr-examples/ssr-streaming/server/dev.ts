@@ -27,6 +27,7 @@ async function startDevServer(): Promise<void> {
 
   app.get("/{*path}", async (request, response, next) => {
     const url = request.originalUrl;
+    let cleanup: (() => Promise<void>) | undefined;
 
     try {
       let template = readFileSync(path.resolve(root, "index.html"), "utf8");
@@ -47,10 +48,11 @@ async function startDevServer(): Promise<void> {
         return;
       }
 
+      cleanup = result.cleanup;
+
       const {
         ssrJson,
         statusCode,
-        cleanup,
         stream,
         rawBody,
         contentType,
@@ -65,7 +67,6 @@ async function startDevServer(): Promise<void> {
           .status(statusCode)
           .set("Content-Type", contentType ?? "text/plain; charset=utf-8")
           .send(rawBody);
-        await cleanup();
 
         return;
       }
@@ -123,8 +124,6 @@ async function startDevServer(): Promise<void> {
         response.write(footerPart);
         response.end();
       }
-
-      await cleanup();
     } catch (error) {
       // A closed request logs no error: the client went away.
       if (request.signal.aborted) {
@@ -134,6 +133,10 @@ async function startDevServer(): Promise<void> {
       vite.ssrFixStacktrace(error as Error);
       console.error(error);
       next(error);
+    } finally {
+      // Dispose the router once `render()` has resolved: on success, on a
+      // typed loader error, and on an error or a disconnect mid-stream.
+      await cleanup?.();
     }
   });
 

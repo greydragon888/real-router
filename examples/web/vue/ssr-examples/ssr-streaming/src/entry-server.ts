@@ -61,15 +61,32 @@ export async function render(
   // Critical-data resolution can throw typed loader errors.
   // LOADER_NOT_FOUND comes back as a RenderResult with rawBody +
   // cleanup: the server answers a plain-text 404 and disposes the
-  // scope in its `finally`.
-  let state;
-
+  // scope in its `finally`. The server gets `cleanup` only from a resolved
+  // render(), so a throw from anything below is answered in the `catch`: it
+  // resolves with `cleanup` or disposes of the scope itself.
   try {
-    state = await scope.router.start(url);
+    const state = await scope.router.start(url);
+    const statusCode = state.name === UNKNOWN_ROUTE ? 404 : 200;
+    const ssrJson = serializeRouterState(state);
+
+    const app = createSSRApp({
+      render: () =>
+        h(RouterProvider, { router: scope.router }, { default: () => h(App) }),
+    });
+
+    const stream = renderToWebStream(app);
+
+    return {
+      stream,
+      ssrJson,
+      statusCode,
+      signal: scope.signal,
+      cleanup: () => scope.dispose(),
+    };
   } catch (error) {
     // The client went away: a closed request gets neither a page nor an
     // error. The sign is the request's aborted `signal`, not the code of
-    // what `start()` rejected with.
+    // what `start()` or the render rejected with.
     if (context.req.signal.aborted) {
       await scope.dispose();
 
@@ -95,22 +112,4 @@ export async function render(
 
     throw error;
   }
-
-  const statusCode = state.name === UNKNOWN_ROUTE ? 404 : 200;
-  const ssrJson = serializeRouterState(state);
-
-  const app = createSSRApp({
-    render: () =>
-      h(RouterProvider, { router: scope.router }, { default: () => h(App) }),
-  });
-
-  const stream = renderToWebStream(app);
-
-  return {
-    stream,
-    ssrJson,
-    statusCode,
-    signal: scope.signal,
-    cleanup: () => scope.dispose(),
-  };
 }

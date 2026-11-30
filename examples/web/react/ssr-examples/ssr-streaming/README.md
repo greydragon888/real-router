@@ -174,7 +174,7 @@ This proves React 19's Suspense + Error Boundary pair contains errors at the bou
 
 ## Loader-driven HTTP: typed LoaderNotFound for unknown ids
 
-Typed loader errors live in `@real-router/ssr-utils`, and `@real-router/ssr-data-plugin/errors` re-exports them. The `products.detail` loader imports `LoaderNotFound` and throws it for ids not in the in-memory store; `entry-server.tsx` catches the typed error BEFORE constructing the stream and returns a plain-text 404 result. On any other error the same `catch` disposes the scope and rethrows, unless the request has closed: then `render()` resolves `undefined`.
+Typed loader errors live in `@real-router/ssr-utils`, and `@real-router/ssr-data-plugin/errors` re-exports them. The `products.detail` loader imports `LoaderNotFound` and throws it for ids not in the in-memory store; `entry-server.tsx` catches the typed error BEFORE constructing the stream and returns a plain-text 404 result. The same `catch` covers the shell render, so a `LOADER_NOT_FOUND` thrown while the shell renders gets the same 404. On any other error it disposes the scope and rethrows, unless the request has closed: then `render()` resolves `undefined`.
 
 The error path bypasses the streaming pipeline entirely — `Transfer-Encoding: chunked` is absent, no `<Suspense>` fallback flicker, just a fast plain-text response. Verified by Scenario 11.
 

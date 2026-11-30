@@ -42,7 +42,7 @@ Server (per request):
     → renderToWebStream(<RouterProvider><App /></RouterProvider>)
                                                   # render starts as critical data is ready
     → pipe stream chunks to res                   # chunks emitted as <Suspense> children resolve
-    → cleanup()                                   # scope.dispose() after stream completes
+    → cleanup()                                   # scope.dispose() in the server's finally
 
 Client (initial hydration only):
   createAppRouter()
@@ -119,7 +119,7 @@ Two of the products in `database.ts` exist specifically for streaming-edge-case 
 
 ## Loader-driven HTTP: typed LoaderNotFound for unknown ids
 
-Typed loader errors live in `@real-router/ssr-utils`, and `@real-router/ssr-data-plugin/errors` re-exports them. `src/router/loaders.ts` imports `LoaderNotFound` from that subpath; the `products.detail` loader throws it for ids not in the in-memory store. `entry-server.ts` catches the typed error BEFORE constructing the stream and returns a plain-text 404 result. On any other error the same `catch` disposes the scope and rethrows, unless the request has closed: then `render()` resolves `undefined`.
+Typed loader errors live in `@real-router/ssr-utils`, and `@real-router/ssr-data-plugin/errors` re-exports them. `src/router/loaders.ts` imports `LoaderNotFound` from that subpath; the `products.detail` loader throws it for ids not in the in-memory store. `entry-server.ts` catches the typed error BEFORE constructing the stream and returns a plain-text 404 result. On any other error from `start()` onwards, the same `catch` disposes the scope and rethrows, unless the request has closed: then `render()` resolves `undefined`.
 
 | Error `code`       | HTTP response                                |
 | ------------------ | -------------------------------------------- |

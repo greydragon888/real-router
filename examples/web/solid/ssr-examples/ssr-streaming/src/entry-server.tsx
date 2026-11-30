@@ -64,14 +64,74 @@ export async function render(
 
   scope.router.usePlugin(ssrDataPluginFactory(loaders));
 
-  let state;
-
+  // The server gets `cleanup` only from a resolved render(), so a throw from
+  // anything below is answered in the `catch`: it resolves with `cleanup` or
+  // disposes of the scope itself.
   try {
-    state = await scope.router.start(url);
+    const state = await scope.router.start(url);
+
+    const ssrJson = serializeRouterState(state);
+    const statusCode = state.name === UNKNOWN_ROUTE ? 404 : 200;
+    const hydrationScript = generateHydrationScript();
+
+    // Adapt Solid `pipe(NodeWritable)` (Node-shape sink: { write(chunk: string) })
+    // into a Web ReadableStream<Uint8Array> so the Express server can consume it
+    // via getReader() — same shape as Vue's renderToWebStream output. Direct
+    // `pipeTo(WritableStream)` would force a Readable.fromWeb bridge round-trip.
+    const encoder = new TextEncoder();
+    const { readable, writable } = new TransformStream<
+      Uint8Array,
+      Uint8Array
+    >();
+    const writer = writable.getWriter();
+
+    const cleanup = (): Promise<void> => scope.dispose();
+
+    const { pipe } = renderToStream(
+      () => (
+        <RouterProvider router={scope.router}>
+          <App />
+        </RouterProvider>
+      ),
+      {
+        // Fires when ALL Suspense boundaries resolve — close writer here so
+        // server's getReader() loop terminates naturally. The server's
+        // `finally` calls `cleanup()` too; the scope's `disposed` flag makes
+        // whichever of the two runs second a no-op.
+        onCompleteAll: () => {
+          writer.close().catch(() => {});
+          void scope.dispose();
+        },
+      },
+    );
+
+    // Solid's `pipe()` calls `writable.write(chunk)` for every emitted string
+    // and `writable.end()` once internal `onDone` fires (after the final
+    // resource resolves). Both hooks must be present — without `end()` the
+    // server crashes with "writable.end is not a function" after the last
+    // chunk. Cast required because Solid's exposed TS surface narrows the
+    // writable to `{ write }`.
+    pipe({
+      write: (chunk: string) => {
+        writer.write(encoder.encode(chunk)).catch(() => {});
+      },
+      end: () => {
+        writer.close().catch(() => {});
+      },
+    } as { write: (v: string) => void });
+
+    return {
+      stream: readable,
+      ssrJson,
+      hydrationScript,
+      statusCode,
+      signal: scope.signal,
+      cleanup,
+    };
   } catch (error) {
     // The client went away: a closed request gets neither a page nor an
     // error. The sign is the request's aborted `signal`, not the code of
-    // what `start()` rejected with.
+    // what `start()` or the render rejected with.
     if (context.req.signal.aborted) {
       await scope.dispose();
 
@@ -99,60 +159,4 @@ export async function render(
 
     throw error;
   }
-
-  const ssrJson = serializeRouterState(state);
-  const statusCode = state.name === UNKNOWN_ROUTE ? 404 : 200;
-  const hydrationScript = generateHydrationScript();
-
-  // Adapt Solid `pipe(NodeWritable)` (Node-shape sink: { write(chunk: string) })
-  // into a Web ReadableStream<Uint8Array> so the Express server can consume it
-  // via getReader() — same shape as Vue's renderToWebStream output. Direct
-  // `pipeTo(WritableStream)` would force a Readable.fromWeb bridge round-trip.
-  const encoder = new TextEncoder();
-  const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
-  const writer = writable.getWriter();
-
-  const cleanup = (): Promise<void> => scope.dispose();
-
-  const { pipe } = renderToStream(
-    () => (
-      <RouterProvider router={scope.router}>
-        <App />
-      </RouterProvider>
-    ),
-    {
-      // Fires when ALL Suspense boundaries resolve — close writer here so
-      // server's getReader() loop terminates naturally. The server's
-      // `await cleanup()` after `response.end()` is then a no-op via
-      // scope's internal `disposed` guard.
-      onCompleteAll: () => {
-        writer.close().catch(() => {});
-        void scope.dispose();
-      },
-    },
-  );
-
-  // Solid's `pipe()` calls `writable.write(chunk)` for every emitted string
-  // and `writable.end()` once internal `onDone` fires (after the final
-  // resource resolves). Both hooks must be present — without `end()` the
-  // server crashes with "writable.end is not a function" after the last
-  // chunk. Cast required because Solid's exposed TS surface narrows the
-  // writable to `{ write }`.
-  pipe({
-    write: (chunk: string) => {
-      writer.write(encoder.encode(chunk)).catch(() => {});
-    },
-    end: () => {
-      writer.close().catch(() => {});
-    },
-  } as { write: (v: string) => void });
-
-  return {
-    stream: readable,
-    ssrJson,
-    hydrationScript,
-    statusCode,
-    signal: scope.signal,
-    cleanup,
-  };
 }

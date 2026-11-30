@@ -66,14 +66,69 @@ export async function render(
 
   scope.router.usePlugin(ssrDataPluginFactory(loaders));
 
-  let state;
-
+  // The server gets `cleanup` only from a resolved render(), so a throw from
+  // anything below is answered in the `catch`: it resolves with `cleanup` or
+  // disposes of the scope itself.
   try {
-    state = await scope.router.start(url);
+    const state = await scope.router.start(url);
+    const statusCode = state.name === UNKNOWN_ROUTE ? 404 : 200;
+
+    // Strip live promises from the JSON state — they don't survive
+    // serialization. The deferred KEYS list (`ssrDataDeferredKeys`) IS shipped
+    // so the client-side plugin can reconstruct registry-backed promises after
+    // hydration. The ssrDataDeferred Map values are recovered from the inline
+    // <script>__rrDefer__("key", json)</script> tags injected by
+    // `injectDeferredScripts` below.
+    const ssrJson = serializeRouterState(state, {
+      excludeContext: ["ssrDataDeferred"],
+    });
+
+    const reactStream = await renderToReadableStream(
+      <RouterProvider router={scope.router}>
+        <App />
+      </RouterProvider>,
+      {
+        onError(error: unknown) {
+          // A client that disconnected cancels the stream, and React reports
+          // the abort once per pending boundary — not an error of the render.
+          if (scope.signal.aborted) {
+            return;
+          }
+
+          console.error("[ssr] render error:", error);
+        },
+      },
+    );
+
+    const deferredMap =
+      (state.context as { ssrDataDeferred?: Record<string, Promise<unknown>> })
+        .ssrDataDeferred ?? {};
+    const hasDeferred = Object.keys(deferredMap).length > 0;
+
+    // Bootstrap goes in <head> (template substitution) so React's hydration
+    // sees the pristine #root subtree it expects. The settle scripts emitted
+    // by injectDeferredScripts during the body stream are tolerated by React
+    // the same way as its own runtime instrumentation (`$RC`, `$RV`, etc.).
+    const stream = injectDeferredScripts(reactStream, deferredMap, {
+      bootstrap: false,
+    });
+
+    const deferBootstrap = hasDeferred
+      ? `<script>${getDeferBootstrapScript()}</script>`
+      : "";
+
+    return {
+      stream,
+      ssrJson,
+      statusCode,
+      signal: scope.signal,
+      cleanup: () => scope.dispose(),
+      deferBootstrap,
+    };
   } catch (error) {
     // The client went away: a closed request gets neither a page nor an
     // error. The sign is the request's aborted `signal`, not the code of
-    // what `start()` rejected with.
+    // what `start()` or the render rejected with.
     if (context.req.signal.aborted) {
       await scope.dispose();
 
@@ -98,59 +153,4 @@ export async function render(
 
     throw error;
   }
-
-  const statusCode = state.name === UNKNOWN_ROUTE ? 404 : 200;
-
-  // Strip live promises from the JSON state — they don't survive
-  // serialization. The deferred KEYS list (`ssrDataDeferredKeys`) IS shipped
-  // so the client-side plugin can reconstruct registry-backed promises after
-  // hydration. The ssrDataDeferred Map values are recovered from the inline
-  // <script>__rrDefer__("key", json)</script> tags injected by
-  // `injectDeferredScripts` below.
-  const ssrJson = serializeRouterState(state, {
-    excludeContext: ["ssrDataDeferred"],
-  });
-
-  const reactStream = await renderToReadableStream(
-    <RouterProvider router={scope.router}>
-      <App />
-    </RouterProvider>,
-    {
-      onError(error: unknown) {
-        // A client that disconnected cancels the stream, and React reports
-        // the abort once per pending boundary — not an error of the render.
-        if (scope.signal.aborted) {
-          return;
-        }
-
-        console.error("[ssr] render error:", error);
-      },
-    },
-  );
-
-  const deferredMap =
-    (state.context as { ssrDataDeferred?: Record<string, Promise<unknown>> })
-      .ssrDataDeferred ?? {};
-  const hasDeferred = Object.keys(deferredMap).length > 0;
-
-  // Bootstrap goes in <head> (template substitution) so React's hydration
-  // sees the pristine #root subtree it expects. The settle scripts emitted
-  // by injectDeferredScripts during the body stream are tolerated by React
-  // the same way as its own runtime instrumentation (`$RC`, `$RV`, etc.).
-  const stream = injectDeferredScripts(reactStream, deferredMap, {
-    bootstrap: false,
-  });
-
-  const deferBootstrap = hasDeferred
-    ? `<script>${getDeferBootstrapScript()}</script>`
-    : "";
-
-  return {
-    stream,
-    ssrJson,
-    statusCode,
-    signal: scope.signal,
-    cleanup: () => scope.dispose(),
-    deferBootstrap,
-  };
 }

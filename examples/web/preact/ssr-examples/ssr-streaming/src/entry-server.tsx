@@ -52,14 +52,48 @@ export async function render(
 
   scope.router.usePlugin(ssrDataPluginFactory(loaders));
 
-  let state;
-
+  // The server gets `cleanup` only from a resolved render(), so a throw from
+  // anything below is answered in the `catch`: it resolves with `cleanup` or
+  // disposes of the scope itself.
   try {
-    state = await scope.router.start(url);
+    const state = await scope.router.start(url);
+    const statusCode = state.name === UNKNOWN_ROUTE ? 404 : 200;
+
+    // Strip live promises from the JSON state.
+    const ssrJson = serializeRouterState(state, {
+      excludeContext: ["ssrDataDeferred"],
+    });
+
+    const reactStream = renderToReadableStream(
+      <RouterProvider router={scope.router}>
+        <App />
+      </RouterProvider>,
+    );
+
+    const deferredMap =
+      (state.context as { ssrDataDeferred?: Record<string, Promise<unknown>> })
+        .ssrDataDeferred ?? {};
+    const hasDeferred = Object.keys(deferredMap).length > 0;
+
+    const stream = injectDeferredScripts(reactStream, deferredMap, {
+      bootstrap: false,
+    });
+    const deferBootstrap = hasDeferred
+      ? `<script>${getDeferBootstrapScript()}</script>`
+      : "";
+
+    return {
+      stream,
+      ssrJson,
+      statusCode,
+      signal: scope.signal,
+      cleanup: () => scope.dispose(),
+      deferBootstrap,
+    };
   } catch (error) {
     // The client went away: a closed request gets neither a page nor an
     // error. The sign is the request's aborted `signal`, not the code of
-    // what `start()` rejected with.
+    // what `start()` or the render rejected with.
     if (context.req.signal.aborted) {
       await scope.dispose();
 
@@ -84,38 +118,4 @@ export async function render(
 
     throw error;
   }
-
-  const statusCode = state.name === UNKNOWN_ROUTE ? 404 : 200;
-
-  // Strip live promises from the JSON state.
-  const ssrJson = serializeRouterState(state, {
-    excludeContext: ["ssrDataDeferred"],
-  });
-
-  const reactStream = renderToReadableStream(
-    <RouterProvider router={scope.router}>
-      <App />
-    </RouterProvider>,
-  );
-
-  const deferredMap =
-    (state.context as { ssrDataDeferred?: Record<string, Promise<unknown>> })
-      .ssrDataDeferred ?? {};
-  const hasDeferred = Object.keys(deferredMap).length > 0;
-
-  const stream = injectDeferredScripts(reactStream, deferredMap, {
-    bootstrap: false,
-  });
-  const deferBootstrap = hasDeferred
-    ? `<script>${getDeferBootstrapScript()}</script>`
-    : "";
-
-  return {
-    stream,
-    ssrJson,
-    statusCode,
-    signal: scope.signal,
-    cleanup: () => scope.dispose(),
-    deferBootstrap,
-  };
 }

@@ -43,6 +43,7 @@ async function startServer(): Promise<void> {
 
   app.get("/{*path}", async (request, response, next) => {
     const url = request.originalUrl;
+    let cleanup: (() => Promise<void>) | undefined;
 
     try {
       const result = await module_.render(url, { req: request });
@@ -51,6 +52,8 @@ async function startServer(): Promise<void> {
       if (result === undefined) {
         return;
       }
+
+      cleanup = result.cleanup;
 
       // Typed loader-error short-circuit (e.g. LoaderNotFound for an
       // unknown product id). Skip the streaming pipeline entirely and
@@ -63,13 +66,11 @@ async function startServer(): Promise<void> {
             result.contentType ?? "text/plain; charset=utf-8",
           )
           .send(result.rawBody);
-        await result.cleanup();
 
         return;
       }
 
-      const { stream, ssrJson, hydrationScript, statusCode, cleanup, signal } =
-        result;
+      const { stream, ssrJson, hydrationScript, statusCode, signal } = result;
 
       const ssrScript = `<script>window.__SSR_STATE__=${ssrJson}</script>`;
       const templateWithStateAndHydration = template
@@ -107,7 +108,6 @@ async function startServer(): Promise<void> {
 
       response.write(footerPart);
       response.end();
-      await cleanup();
     } catch (error) {
       // A closed request logs no error: the client went away.
       if (request.signal.aborted) {
@@ -116,6 +116,10 @@ async function startServer(): Promise<void> {
 
       console.error(error);
       next(error);
+    } finally {
+      // Call `cleanup` once `render()` has resolved: on success, on a typed
+      // loader error, and on an error or a disconnect mid-stream.
+      await cleanup?.();
     }
   });
 
