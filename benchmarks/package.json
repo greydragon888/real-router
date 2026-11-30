@@ -1,6 +1,6 @@
 {
   "name": "router-benchmarks",
-  "version": "0.3.203",
+  "version": "0.3.204",
   "private": true,
   "description": "Benchmark tests for @real-router/core",
   "scripts": {
