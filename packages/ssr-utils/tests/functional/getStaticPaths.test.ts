@@ -1,7 +1,13 @@
+import { runInNewContext } from "node:vm";
+
 import { createRouter } from "@real-router/core";
+import { getPluginApi } from "@real-router/core/api";
 import { describe, it, expect } from "vitest";
 
 import { getStaticPaths } from "@real-router/ssr-utils";
+
+import type { QueryParamsOptions, SearchParams } from "@real-router/core/types";
+import type { StaticPathEntry } from "@real-router/ssr-utils";
 
 function makeRouter(routes: Parameters<typeof createRouter>[0]) {
   return createRouter(routes, { allowNotFound: true });
@@ -193,7 +199,9 @@ describe("getStaticPaths — the query channel (#1580)", () => {
       getStaticPaths(router, {
         list: async () => [{ params: { sort: "asc" } }],
       }),
-    ).rejects.toThrow(/sort/);
+    ).rejects.toThrow(
+      /does not carry `sort`\. Either that key cannot reach the URL, and every entry differing only in that key generates the same page, so the manifest silently loses the rest — the key belongs to the other channel \(a name the route declares with `\?` goes in `search`, a path slot in `params`\)/,
+    );
 
     router.dispose();
   });
@@ -213,7 +221,7 @@ describe("getStaticPaths — the query channel (#1580)", () => {
       getStaticPaths(router, {
         "users.list": async () => [{ params: { q: "a" } }],
       }),
-    ).rejects.toThrow(/q/);
+    ).rejects.toThrow(/does not carry `q`/);
 
     router.dispose();
   });
@@ -253,7 +261,9 @@ describe("getStaticPaths — the query channel (#1580)", () => {
       getStaticPaths(router, {
         list: async () => [{ params: { sort: "asc", page: "1" } }],
       }),
-    ).rejects.toThrow(/`sort`, `page`[\s\S]*those keys/);
+    ).rejects.toThrow(
+      /`sort`, `page`\. Either those keys cannot reach the URL, and every entry differing only in those keys /,
+    );
 
     router.dispose();
   });
@@ -284,9 +294,557 @@ describe("getStaticPaths — the query channel (#1580)", () => {
       getStaticPaths(router, {
         list: async () => [{ search: { nope: "x" } }],
       }),
-    ).rejects.toThrow(/nope/);
+    ).rejects.toThrow(
+      /does not carry `nope`[\s\S]*, or the route declares it nowhere and the active `queryParamsMode` will not print it\./,
+    );
 
     router.dispose();
+  });
+
+  /**
+   * The check skips an empty array in `search`, as it skips `undefined` (#3035).
+   *
+   * Core's query build erases `[]` in every array format. Any other value whose
+   * key does not come back from matching the URL is still refused, and the
+   * lost-key message names the value among the causes. In `params` an empty
+   * array is a value like any other.
+   */
+  describe("a value that prints as no key (#3035)", () => {
+    // What each array format prints for `["a", "b"]`: `satisfies` fails
+    // `type-check:tests` on a format core adds and on one missing here.
+    const listedUnder = {
+      none: "/list?tags=a&tags=b",
+      brackets: "/list?tags[]=a&tags[]=b",
+      index: "/list?tags[0]=a&tags[1]=b",
+      comma: "/list?tags=a,b",
+    } satisfies Record<NonNullable<QueryParamsOptions["arrayFormat"]>, string>;
+
+    it.each(
+      Object.entries(listedUnder) as [keyof typeof listedUnder, string][],
+    )(
+      "treats an empty array as absence under arrayFormat %s",
+      async (arrayFormat, listed) => {
+        const router = createRouter([{ name: "list", path: "/list?tags" }], {
+          allowNotFound: true,
+          queryParams: { arrayFormat },
+        });
+
+        const paths = await getStaticPaths(router, {
+          list: async () => [
+            { search: { tags: [] } },
+            { search: { tags: ["a", "b"] } },
+          ],
+        });
+
+        expect(paths).toStrictEqual(["/list", listed]);
+
+        router.dispose();
+      },
+    );
+
+    // A reactive store hands its arrays out as proxies, a shared constant may
+    // be frozen, and an array from another realm fails `instanceof Array`.
+    it.each([
+      ["a proxy over an empty array", (): string[] => new Proxy([], {})],
+      // `ParamValue` admits no readonly array, so the frozen one is cast back.
+      [
+        "a frozen empty array",
+        (): string[] => Object.freeze([] as string[]) as string[],
+      ],
+      [
+        "an empty array from another realm",
+        (): string[] => runInNewContext("[]") as string[],
+      ],
+    ])("treats %s as absence", async (_label, makeTags) => {
+      const router = makeRouter([{ name: "list", path: "/list?tags" }]);
+
+      const paths = await getStaticPaths(router, {
+        list: async () => [{ search: { tags: makeTags() } }],
+      });
+
+      expect(paths).toStrictEqual(["/list"]);
+
+      router.dispose();
+    });
+
+    it("accepts an empty array the route's encoder leaves out", async () => {
+      const router = makeRouter([
+        {
+          name: "tagged",
+          path: "/tagged?tags",
+          // The encoder #3035 reports: a non-empty list prints as one
+          // comma-joined value, and an empty one prints no key.
+          encodeParams: ({ params, search }) => {
+            const { tags, ...rest } = search;
+
+            return {
+              params,
+              search:
+                Array.isArray(tags) && tags.length > 0
+                  ? { ...rest, tags: (tags as string[]).join(",") }
+                  : rest,
+            };
+          },
+        },
+      ]);
+
+      const paths = await getStaticPaths(router, {
+        tagged: async () => [
+          { search: { tags: [] } },
+          { search: { tags: ["a", "b"] } },
+        ],
+      });
+
+      expect(paths).toStrictEqual(["/tagged", "/tagged?tags=a%2Cb"]);
+
+      router.dispose();
+    });
+
+    it.each(["tags", "nope"])(
+      "still refuses an empty array under `%s` in the path bag",
+      async (key) => {
+        // In `params` an empty array is a value like any other, and the bag
+        // prints only path slots: `tags` is a declared query param, `nope` a
+        // name the route declares nowhere.
+        const router = makeRouter([{ name: "list", path: "/list?tags" }]);
+
+        await expect(
+          getStaticPaths(router, {
+            list: async () => [{ params: { [key]: [] } }],
+          }),
+        ).rejects.toThrow(`which does not carry \`${key}\`.`);
+
+        router.dispose();
+      },
+    );
+
+    it("refuses a lost path-bag key without inspecting its value", async () => {
+      // `Array.isArray` throws on a revoked proxy. The check asks the channel
+      // before the value, and this value came from `params`.
+      const { proxy, revoke } = Proxy.revocable<string[]>([], {});
+
+      revoke();
+
+      const router = makeRouter([{ name: "list", path: "/list?tags" }]);
+
+      await expect(
+        getStaticPaths(router, {
+          list: async () => [{ params: { nope: proxy } }],
+        }),
+      ).rejects.toThrow("which does not carry `nope`.");
+
+      router.dispose();
+    });
+
+    // The container shapes of `packages/core/tests/helpers/hostileBags.ts`,
+    // local because no package outside core imports core's test helpers. Per
+    // shape: the outcome of an empty array in `search`, then of one in `params`
+    // beside a `search` bag holding the same key. A key the bag inherits or
+    // holds non-enumerable is not supplied, so the path-bag value is judged.
+    const bags: readonly (readonly [
+      label: string,
+      wrap: (source: SearchParams) => SearchParams,
+      inSearch: string,
+      inParams: string,
+    ])[] = [
+      [
+        "an own enumerable bag",
+        (source) => ({ ...source }),
+        "/list",
+        "/list?nope=x",
+      ],
+      [
+        "a bag that inherits the key",
+        (source) => Object.create(source) as SearchParams,
+        "/list",
+        "lost `nope`",
+      ],
+      [
+        "a bag whose key is not enumerable",
+        (source) => {
+          const bag: SearchParams = {};
+
+          for (const [key, value] of Object.entries(source)) {
+            Object.defineProperty(bag, key, { value, enumerable: false });
+          }
+
+          return bag;
+        },
+        "/list",
+        "lost `nope`",
+      ],
+      [
+        "a pass-through proxy",
+        (source) => new Proxy({ ...source }, {}),
+        "/list",
+        "/list?nope=x",
+      ],
+      [
+        "a null-prototype bag",
+        (source) => Object.assign(Object.create(null) as SearchParams, source),
+        "/list",
+        "/list?nope=x",
+      ],
+      // An own `__proto__` key does not come back from matching the URL, so
+      // the check names it in both rows.
+      [
+        "a bag with an own `__proto__` key from JSON.parse",
+        (source) =>
+          Object.assign(
+            JSON.parse('{"__proto__":"from-the-wire"}') as SearchParams,
+            source,
+          ),
+        "lost `__proto__`",
+        "lost `__proto__`",
+      ],
+    ];
+
+    async function outcome(run: Promise<string[]>): Promise<string> {
+      try {
+        const paths = await run;
+
+        return paths.join(" ");
+      } catch (error) {
+        // The key list alone, so a row reads the same under any wording of
+        // the causes.
+        const lost = /does not carry ((?:`[^`]*`(?:, )?)+)\./.exec(
+          (error as Error).message,
+        );
+
+        return `lost ${lost?.[1]}`;
+      }
+    }
+
+    it.each(bags)(
+      "treats an empty array in search as absence in %s",
+      async (_label, wrap, inSearch) => {
+        const router = makeRouter([{ name: "list", path: "/list?tags" }]);
+
+        await expect(
+          outcome(
+            getStaticPaths(router, {
+              list: async () => [{ search: wrap({ tags: [] }) }],
+            }),
+          ),
+        ).resolves.toBe(inSearch);
+
+        router.dispose();
+      },
+    );
+
+    it.each(bags)(
+      "judges an empty array in params beside %s in search",
+      async (_label, wrap, _inSearch, inParams) => {
+        const router = makeRouter([{ name: "list", path: "/list?tags" }]);
+
+        await expect(
+          outcome(
+            getStaticPaths(router, {
+              list: async () => [
+                { params: { nope: [] }, search: wrap({ nope: "x" }) },
+              ],
+            }),
+          ),
+        ).resolves.toBe(inParams);
+
+        router.dispose();
+      },
+    );
+
+    // `buildPath` reads `search` first and the copy second. Asking the caller's
+    // object again must change neither the merge nor the check: in the first
+    // two rows it would let the path-bag `[]` pass as a `search` one, in the
+    // third it would judge that `[]` in place of the copy's `"x"`.
+    it.each<[string, () => StaticPathEntry]>([
+      [
+        "a proxy that vouches for a key it does not list",
+        () => ({
+          params: { nope: [] },
+          search: new Proxy(
+            {},
+            {
+              getOwnPropertyDescriptor: (target, key) =>
+                key === "nope"
+                  ? {
+                      value: "x",
+                      writable: true,
+                      enumerable: true,
+                      configurable: true,
+                    }
+                  : Reflect.getOwnPropertyDescriptor(target, key),
+            },
+          ),
+        }),
+      ],
+      [
+        "a search getter that holds the key from its third read on",
+        () => {
+          let reads = 0;
+
+          return {
+            params: { nope: [] },
+            get search(): SearchParams {
+              reads += 1;
+
+              return reads <= 2 ? {} : { nope: [] };
+            },
+          };
+        },
+      ],
+      [
+        "a search getter that holds the key on its second read only",
+        () => {
+          let reads = 0;
+
+          return {
+            params: { nope: [] },
+            get search(): SearchParams {
+              reads += 1;
+
+              return reads === 2 ? { nope: "x" } : {};
+            },
+          };
+        },
+      ],
+    ])(
+      "judges the key by one copy of search beside %s",
+      async (_label, makeEntry) => {
+        const router = makeRouter([{ name: "list", path: "/list?tags" }]);
+
+        await expect(
+          getStaticPaths(router, { list: async () => [makeEntry()] }),
+        ).rejects.toThrow("which does not carry `nope`.");
+
+        router.dispose();
+      },
+    );
+
+    it("inspects no value of a key the URL carries", async () => {
+      // `Array.isArray` throws on a revoked proxy. The URL carries `id`
+      // through its path slot, so the check never asks what the `search`
+      // twin is.
+      const { proxy, revoke } = Proxy.revocable<string[]>([], {});
+
+      revoke();
+
+      const router = makeRouter([{ name: "user", path: "/u/:id" }]);
+
+      const paths = await getStaticPaths(router, {
+        user: async () => [{ params: { id: "x" }, search: { id: proxy } }],
+      });
+
+      expect(paths).toStrictEqual(["/u/x"]);
+
+      router.dispose();
+    });
+
+    it("names a lost key that follows a key the URL carries", async () => {
+      const router = createRouter([{ name: "list", path: "/list?tags" }], {
+        allowNotFound: true,
+        queryParamsMode: "default",
+      });
+
+      await expect(
+        getStaticPaths(router, {
+          list: async () => [{ search: { tags: ["a"], nope: "x" } }],
+        }),
+      ).rejects.toThrow(/does not carry `nope`\./);
+
+      router.dispose();
+    });
+
+    it("names the lost key beside an empty array, and not the array's key", async () => {
+      const router = createRouter([{ name: "list", path: "/list?tags" }], {
+        allowNotFound: true,
+        queryParamsMode: "default",
+      });
+
+      await expect(
+        getStaticPaths(router, {
+          list: async () => [{ search: { tags: [], nope: "x" } }],
+        }),
+      ).rejects.toThrow(/does not carry `nope`\./);
+
+      router.dispose();
+    });
+
+    it("treats an empty array as absence under a key the route declares nowhere", async () => {
+      // Under `default` the mode gate drops the key whatever its value, and
+      // an empty array builds the URL an absent key builds.
+      const router = createRouter([{ name: "list", path: "/list?tags" }], {
+        allowNotFound: true,
+        queryParamsMode: "default",
+      });
+
+      const paths = await getStaticPaths(router, {
+        list: async () => [{ search: { nope: [] } }],
+      });
+
+      expect(paths).toStrictEqual(["/list"]);
+
+      router.dispose();
+    });
+
+    it.each([
+      // An empty string is a value: a key that reaches the URL prints it as
+      // `nope=`.
+      ["an empty string", ""],
+      ["a non-empty array", ["a"]],
+      // Absence is an empty array, not any value whose `length` is 0.
+      ["an object whose length is 0", { length: 0 }],
+    ])("still refuses %s the URL cannot carry", async (_label, nope) => {
+      const router = createRouter([{ name: "list", path: "/list?tags" }], {
+        allowNotFound: true,
+        queryParamsMode: "default",
+      });
+
+      await expect(
+        getStaticPaths(router, {
+          list: async () => [{ search: { nope } }],
+        }),
+      ).rejects.toThrow(/does not carry `nope`/);
+
+      router.dispose();
+    });
+
+    it.each<[string, QueryParamsOptions, null | null[]]>([
+      ["null under nullFormat hidden", { nullFormat: "hidden" }, null],
+      [
+        "an array of nulls under nullFormat hidden",
+        { nullFormat: "hidden" },
+        [null],
+      ],
+      [
+        "an array of nulls under arrayFormat comma",
+        { arrayFormat: "comma" },
+        [null],
+      ],
+    ])(
+      "names the value among the causes for %s",
+      async (_label, queryParams, tags) => {
+        // `tags` is declared and supplied in `search`: neither the channel nor
+        // the declaration is the cause.
+        const router = createRouter([{ name: "list", path: "/list?tags" }], {
+          allowNotFound: true,
+          queryParams,
+        });
+
+        await expect(
+          getStaticPaths(router, {
+            list: async () => [{ search: { tags } }],
+          }),
+        ).rejects.toThrow(
+          /does not carry `tags`[\s\S]*Or only the value prints as no key — `null` under `nullFormat: "hidden"`, say,/,
+        );
+
+        router.dispose();
+      },
+    );
+
+    it("names the codec among the causes when the encoder leaves a value out and nothing gives it back", async () => {
+      const router = makeRouter([
+        {
+          name: "list",
+          path: "/list?page",
+          encodeParams: ({ params, search }) => {
+            const { page, ...rest } = search;
+
+            return { params, search: page === 1 ? rest : search };
+          },
+        },
+      ]);
+
+      await expect(
+        getStaticPaths(router, {
+          list: async () => [{ search: { page: 1 } }],
+        }),
+      ).rejects.toThrow(
+        /does not carry `page`[\s\S]*or a value the route's `encodeParams` leaves out that neither its `decodeParams` nor its `defaultSearch` gives back — and the entry for that page leaves the key out\.$/,
+      );
+
+      router.dispose();
+    });
+  });
+
+  /**
+   * Matching the URL can lose a key the URL prints: the route's `decodeParams`
+   * drops it, or another route owns the path. The lost-key message names that
+   * cause beside the channel, the declaration and the value.
+   */
+  describe("a key that matching the URL loses", () => {
+    it("names the decoder among the causes when it drops a key the URL prints", async () => {
+      // A decoder that rebuilds `search` from the keys it knows.
+      const router = makeRouter([
+        {
+          name: "list",
+          path: "/list?tags&page",
+          decodeParams: ({ params, search }) => ({
+            params,
+            search: { page: Number(search.page) },
+          }),
+        },
+      ]);
+
+      await expect(
+        getStaticPaths(router, {
+          list: async () => [{ search: { tags: ["a"], page: "1" } }],
+        }),
+      ).rejects.toThrow(
+        /built "\/list\?tags=a&page=1", which does not carry `tags`\.[\s\S]* Or matching the URL loses it: the route's `decodeParams` drops it,/,
+      );
+
+      router.dispose();
+    });
+
+    it.each(["static first", "slot first"])(
+      "names another route among the causes when it owns the path, %s",
+      async (order) => {
+        const about = { name: "about", path: "/about" };
+        const post = { name: "post", path: "/:slug" };
+        const router = makeRouter(
+          order === "static first" ? [about, post] : [post, about],
+        );
+
+        await expect(
+          getStaticPaths(router, {
+            post: async () => [{ params: { slug: "about" } }],
+          }),
+        ).rejects.toThrow(
+          /built "\/about", which does not carry `slug`\.[\s\S]*, or another route owns the path — a static `\/about` takes the URL `\/:slug` builds for `about`\./,
+        );
+
+        router.dispose();
+      },
+    );
+
+    it("refuses an entry whose URL matches no route", async () => {
+      // `/about` owns the path and, under `strict`, refuses `ref`, so nothing
+      // matches and every supplied key counts as lost.
+      const router = createRouter(
+        [
+          { name: "about", path: "/about" },
+          { name: "post", path: "/:slug?ref" },
+        ],
+        { allowNotFound: true, queryParamsMode: "strict" },
+      );
+      const api = getPluginApi(router);
+
+      expect(api.matchPath("/about")?.name).toBe("about");
+      expect(api.matchPath("/hello?ref=x")?.name).toBe("post");
+      expect(api.matchPath("/about?ref=x")).toBeUndefined();
+
+      await expect(
+        getStaticPaths(router, {
+          post: async () => [
+            { params: { slug: "about" }, search: { ref: "x" } },
+          ],
+        }),
+      ).rejects.toThrow(
+        /built "\/about\?ref=x", which does not carry `slug`, `ref`\.[\s\S]*, or another route owns the path/,
+      );
+
+      router.dispose();
+    });
   });
 
   /**

@@ -25,6 +25,7 @@ import type {
 const objectEntries = Object.entries;
 const hasOwn = Object.hasOwn;
 const objectKeys = Object.keys;
+const isArray = Array.isArray;
 
 /**
  * One page to generate: the two channels a URL is built from (RFC-4 M2 /
@@ -93,32 +94,39 @@ function getLeafRouteNames(node: RouteTree): string[] {
  * mixed domain #1554 documents, where the URL direction parses `?page=1` back as
  * the number `1` while the entry still holds the string. `undefined` is absence
  * on the layered terms `undefined-strip.properties.ts` states (#1550 / #1551).
+ *
+ * An empty array in `search` is absence too (#3035): core's query build prints
+ * no key for it in any array format (`packages/core/src/engine/INVARIANTS.md`,
+ * Search-Params Parse / Build #9). In `params` it stays a value like any other.
+ * Any other value whose key does not come back from matching the URL stays
+ * refused, because one entry cannot tell such a value from a key that never
+ * prints.
  */
 function findLostKeys(
   supplied: Readonly<Record<string, unknown>>,
+  search: Readonly<Record<string, unknown>>,
   matched: State | undefined,
 ): string[] {
-  // One narrowing instead of a `?.` per read. `matchPath` is typed
-  // `State | undefined`, but a URL this router's own `buildPath` just produced
-  // always matches back — probed across splats, encoders that inject `/`, `?`
-  // and `#` (all percent-encoded), every `trailingSlash` mode,
-  // `rewritePathOnMatch: false`, `setRootPath` and all three `queryParamsMode`
-  // values. The arm is therefore unreachable rather than merely untested; it is
-  // kept because the TYPE admits it, and treating "did not match" as "carried
-  // nothing" is the answer that fails loudly rather than silently.
-  /* v8 ignore next -- @preserve: unreachable — buildPath and matchPath are inverse for a URL this router just built (probed); kept because the type admits undefined */
+  // One narrowing instead of a `?.` per read. A URL this router just built can
+  // match nothing: under `queryParamsMode: "strict"`, `/about?ref=x` built for
+  // `/:slug?ref` reaches the static `/about`, which refuses `ref`. Reading
+  // "matched nothing" as "carried nothing" refuses the entry.
   const carried =
     matched === undefined ? {} : { ...matched.params, ...matched.search };
   const lost: string[] = [];
 
+  // The URL is asked first, then the channel, so a value is inspected only for
+  // a key the URL lost and only when the value came from `search`.
   for (const [key, value] of objectEntries(supplied)) {
-    if (value === undefined) {
+    if (hasOwn(carried, key) || value === undefined) {
       continue;
     }
 
-    if (!hasOwn(carried, key)) {
-      lost.push(key);
+    if (hasOwn(search, key) && isArray(value) && value.length === 0) {
+      continue;
     }
+
+    lost.push(key);
   }
 
   return lost;
@@ -134,10 +142,16 @@ function lostKeysMessage(
 
   return (
     `[getStaticPaths] Route "${routeName}" built "${path}", which does not carry ${keys}. ` +
-    `Every entry differing only in ${them} generates the same page, so the manifest ` +
-    `silently loses the rest. Either the key belongs to the other channel — a name the ` +
-    `route declares with \`?\` goes in \`search\`, a path slot in \`params\` — or the route ` +
-    `declares it nowhere and the active \`queryParamsMode\` will not print it.`
+    `Either ${them} cannot reach the URL, and every entry differing only in ${them} ` +
+    `generates the same page, so the manifest silently loses the rest — the key belongs ` +
+    `to the other channel (a name the route declares with \`?\` goes in \`search\`, a path ` +
+    `slot in \`params\`), or the route declares it nowhere and the active ` +
+    `\`queryParamsMode\` will not print it. Or matching the URL loses it: the route's ` +
+    `\`decodeParams\` drops it, or another route owns the path — a static \`/about\` ` +
+    `takes the URL \`/:slug\` builds for \`about\`. Or only the value prints as no key — \`null\` ` +
+    `under \`nullFormat: "hidden"\`, say, or a value the route's \`encodeParams\` leaves ` +
+    `out that neither its \`decodeParams\` nor its \`defaultSearch\` gives back — and the ` +
+    `entry for that page leaves the key out.`
   );
 }
 
@@ -155,7 +169,10 @@ function pathForEntry<Dependencies extends DefaultDependencies>(
   entry: StaticPathEntry,
 ): string {
   const path = router.buildPath(routeName, entry.params ?? {}, entry.search);
-  const supplied = { ...entry.params, ...entry.search };
+  // The merge and the check share one copy of `search`, so the check reads a
+  // key's channel off the bag the merge took its value from.
+  const search = { ...entry.search };
+  const supplied = { ...entry.params, ...search };
 
   // An entry that supplied nothing has nothing to lose, and skipping the round
   // trip keeps the common leaf walk allocation-cheap at scale.
@@ -163,7 +180,7 @@ function pathForEntry<Dependencies extends DefaultDependencies>(
     return path;
   }
 
-  const lost = findLostKeys(supplied, matchPath(path));
+  const lost = findLostKeys(supplied, search, matchPath(path));
 
   // Silence here is a manifest quietly missing pages: a key that never reaches
   // the URL collapses every entry differing only in it onto one file, and a
