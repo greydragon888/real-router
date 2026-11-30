@@ -36,6 +36,8 @@ interface HistoryModel {
   started: boolean;
   /** Set of route names that were observed at any point (for NEW-7). */
   visitedEver?: Set<string>;
+  /** `history.scrollRestoration`: `"manual"` leaves a traversal's scroll to the page (#3036). */
+  scrollRestoration: ScrollRestoration;
 }
 
 interface HistoryReal {
@@ -214,10 +216,11 @@ class BackCommand implements fc.AsyncCommand<HistoryModel, HistoryReal> {
     await new Promise((resolve) => setTimeout(resolve, 10));
     m.cursor--;
 
-    // A traversal the router takes gets the browser's scroll once (#2751).
-    expect(r.mockNav.scrolls.slice(scrolls)).toStrictEqual([
-      r.mockNav.currentUrl,
-    ]);
+    // A traversal the router takes gets the browser's scroll once (#2751),
+    // unless the page restores it itself (#3036).
+    expect(r.mockNav.scrolls.slice(scrolls)).toStrictEqual(
+      traversalScrolls(m, r),
+    );
   }
 
   toString() {
@@ -237,13 +240,45 @@ class ForwardCommand implements fc.AsyncCommand<HistoryModel, HistoryReal> {
     await new Promise((resolve) => setTimeout(resolve, 10));
     m.cursor++;
 
-    expect(r.mockNav.scrolls.slice(scrolls)).toStrictEqual([
-      r.mockNav.currentUrl,
-    ]);
+    expect(r.mockNav.scrolls.slice(scrolls)).toStrictEqual(
+      traversalScrolls(m, r),
+    );
   }
 
   toString() {
     return "forward()";
+  }
+}
+
+/** The scrolls the browser applies for a traversal the router takes. */
+function traversalScrolls(m: Readonly<HistoryModel>, r: HistoryReal): string[] {
+  return m.scrollRestoration === "manual" ? [] : [r.mockNav.currentUrl];
+}
+
+/**
+ * The page declares who restores a traversal's scroll, as
+ * `createScrollRestoration` does when it is created. A push keeps the
+ * browser's scroll under either mode: the other commands assert it.
+ */
+class ScrollRestorationCommand implements fc.AsyncCommand<
+  HistoryModel,
+  HistoryReal
+> {
+  constructor(readonly mode: ScrollRestoration) {}
+
+  check(m: Readonly<HistoryModel>) {
+    return m.scrollRestoration !== this.mode;
+  }
+
+  run(m: HistoryModel) {
+    history.scrollRestoration = this.mode;
+    m.scrollRestoration = this.mode;
+
+    return Promise.resolve();
+  }
+
+  toString() {
+    return `scrollRestoration(${this.mode})`;
   }
 }
 
@@ -802,6 +837,10 @@ const allCommands = [
 
   fc.constant(new BackCommand()),
   fc.constant(new ForwardCommand()),
+  fc.constantFrom(
+    new ScrollRestorationCommand("manual"),
+    new ScrollRestorationCommand("auto"),
+  ),
 
   fc.constant(new AssertCanGoBackCommand()),
   fc.constant(new AssertCanGoForwardCommand()),
@@ -845,13 +884,19 @@ describe("Navigation Plugin History Model", () => {
           stack: [{ name: initialRoute, params: {} }],
           cursor: 0,
           started: true,
+          scrollRestoration: "auto",
         },
         real: { router, mockNav, browser, api },
       });
 
-      await fc.asyncModelRun(setup, cmds);
+      history.scrollRestoration = "auto";
 
-      router.stop();
+      try {
+        await fc.asyncModelRun(setup, cmds);
+      } finally {
+        history.scrollRestoration = "auto";
+        router.stop();
+      }
     },
   );
 });

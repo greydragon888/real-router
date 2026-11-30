@@ -109,14 +109,35 @@ This document lists all invariants that must hold in `@real-router/navigation-pl
 - A push, a replace or a traversal the browser starts, to the router's own URL or to one it rewrites — a `forwardTo` source, a trailing slash `trailingSlash: "never"` strips, a query `defaultSearch` adds, among others
 - The router arrives — the transition commits, the router answers `SAME_STATES`, or `navigateToNotFound()` lands — and no newer navigation cancels this one before it does
 - No other listener intercepted the navigation with `scroll: "manual"`
+- For a traversal, `history.scrollRestoration` is not `"manual"` when its navigate event fires (A7)
 
 **Postcondition:**
 - The browser applies the navigation's scroll once, at the URL the document then shows: the router's, or the one an app wrote as the router landed
 - In a browser with precommit handlers, a navigation that leaves the document commits the router's URL, and the plugin's write does not abort it
 
-**Test:** the arcs, rewrites and controls in `tests/functional/rewritten-url-scroll-2751.test.ts`, on a `MockNavigation` whose `scrolls` records each scroll the browser applies; `tests/property/history-model.properties.ts` asserts it for every `browserPush`, `historyPush`, `back()` and `forward()` under random sequences.
+**Test:** the arcs, rewrites and controls in `tests/functional/rewritten-url-scroll-2751.test.ts`, on a `MockNavigation` whose `scrolls` records each scroll the browser applies; `tests/property/history-model.properties.ts` asserts it under random sequences for every `browserPush` and `historyPush`, and for every `back()` and `forward()` while the sequence's mode is `"auto"`.
 
 **Why it matters:** The plugin's write of the router's URL after the transition is a navigation of its own. It aborts the browser's, and the browser skips the scroll — to the top, to the fragment, to the position a traversal restores — so the new route shows where the old page was scrolled. On a traversal, the position itself comes back in Chromium only; Firefox and WebKit end at the top (measured on Firefox 155 and WebKit 26.6).
+
+---
+
+### A7. A Traversal in a Page That Restores Its Own Scroll Gets None from the Browser (#3036)
+**Category:** Bidirectional Sync  
+**Testable:** Example-based + PBT  
+**Description:** A traversal the plugin intercepts in a document whose `history.scrollRestoration` is `"manual"` gets no scroll from the browser, and the plugin asks for none: the page declared that it restores the position itself.
+
+**Precondition:**
+- A traversal the browser starts and the plugin intercepts — onto a route, onto an entry no route matches with `allowNotFound`, onto a URL the router rewrites, or onto an alias of the route it shows
+- `history.scrollRestoration` is `"manual"` when its navigate event fires
+
+**Postcondition:**
+- The intercept carries `scroll: "manual"`, and the plugin calls no `event.scroll()` for it, also when a write aborts it as the router lands
+- A mode the page sets after the navigate event changes neither
+- A push and a replace keep the browser's scroll under either mode (A6)
+
+**Test:** `tests/functional/manual-scroll-traversal-3036.test.ts` owns the arcs, the pushes, a mode the page changes after the event fires, and a document without `history`; `tests/property/history-model.properties.ts` switches the mode between random pushes, Backs and Forwards.
+
+**Why it matters:** Chromium and Firefox scroll an intercepted traversal whatever the mode, and Chromium does so after the page's own scroll: Back in mode `"top"` of an adapter's `scrollRestoration` ended where the page was left (measured on Chromium 153 and Firefox 157). Under the History API, `"manual"` already turns the browser's traversal scroll off.
 
 ---
 
@@ -1229,6 +1250,7 @@ agnostic parsing; validation is the matcher's job, not the parser's. See
 | A4. Hash Preservation | Bidirectional | Example | High |
 | A5. One Entry at the Router's URL | Bidirectional | Example + PBT | High |
 | A6. The Browser's Scroll at the Router's URL (#2751) | Bidirectional | Example + PBT | High |
+| A7. No Browser Scroll for a Traversal the Page Restores (#3036) | Bidirectional | Example + PBT | High |
 | B1. Entry-to-State Matching | History | PBT | Critical |
 | B2. peekBack Index | History | PBT | High |
 | B3. peekForward Index | History | PBT | High |

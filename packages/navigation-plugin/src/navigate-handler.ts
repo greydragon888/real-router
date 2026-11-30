@@ -39,6 +39,8 @@ const NOOP_INTERCEPT: NavigationInterceptOptions = {
   handler: NOOP_ASYNC,
   scroll: "manual",
 };
+/** The option of a traversal whose scroll the page restores (#3036). */
+const MANUAL_SCROLL: NavigationInterceptOptions = { scroll: "manual" };
 
 /** A navigation the handler took. */
 interface Taken {
@@ -210,6 +212,7 @@ export function createNavigateHandler(deps: NavigateHandlerDeps) {
       ),
       sourceElement: event.sourceElement ?? null,
     };
+    const pageScrolls = pageRestoresScroll(event);
 
     if (matchedState) {
       // A fragment the router has not published needs a transition on the
@@ -232,6 +235,7 @@ export function createNavigateHandler(deps: NavigateHandlerDeps) {
         // commit, and the navigation would no longer supersede it.
         ...(state &&
           redirectBeforeCommit(event, matchedState.path, hash, base)),
+        ...(pageScrolls && MANUAL_SCROLL),
         handler: async () => {
           const newer = watchNewerNavigations(api);
 
@@ -271,12 +275,15 @@ export function createNavigateHandler(deps: NavigateHandlerDeps) {
               taken = undefined;
             }
 
-            scrollIfAborted(event);
+            if (!pageScrolls) {
+              scrollIfAborted(event);
+            }
           }
         },
       });
     } else if (allowNotFound) {
       event.intercept({
+        ...(pageScrolls && MANUAL_SCROLL),
         handler: () => {
           // A navigation a newer one aborted before this handler ran gets no
           // scroll from the plugin: that one owns it.
@@ -292,7 +299,7 @@ export function createNavigateHandler(deps: NavigateHandlerDeps) {
             throw error;
           }
 
-          if (!superseded) {
+          if (!superseded && !pageScrolls) {
             scrollIfAborted(event);
           }
         },
@@ -385,6 +392,26 @@ function redirectBeforeCommit(
 }
 
 /**
+ * Whether the page declares that it restores this navigation's scroll itself:
+ * a traversal in a document whose `history.scrollRestoration` is `"manual"`,
+ * as `createScrollRestoration` sets it in modes `"restore"` and `"top"`.
+ * Chromium and Firefox scroll an intercepted traversal whatever the mode,
+ * Chromium after the page's own scroll (measured on Chromium 153 and Firefox
+ * 157); only `scroll: "manual"` turns that off (#3036). The mode governs
+ * restoring a position: a push and a replace keep the browser's scroll to the
+ * top or to the fragment, and the plugin intercepts no reload. A custom
+ * `NavigationBrowser` can run where there is no `history`; nothing declares
+ * the mode there.
+ */
+function pageRestoresScroll(event: NavigateEvent): boolean {
+  return (
+    event.navigationType === "traverse" &&
+    (globalThis as { history?: History }).history?.scrollRestoration ===
+      "manual"
+  );
+}
+
+/**
  * A write after the transition aborted this navigation: the plugin's, on one
  * {@link redirectBeforeCommit} left alone, or the app's, as the router lands.
  * The browser applies no scroll to an aborted navigation, so the plugin asks
@@ -396,7 +423,8 @@ function redirectBeforeCommit(
  * The scroll comes even when another listener intercepted the navigation
  * with `scroll: "manual"`, which the event does not report (measured on
  * Chromium 153, Firefox 155 and WebKit 26.6). A navigation scrolls once: that
- * listener's own `event.scroll()` afterwards throws.
+ * listener's own `event.scroll()` afterwards throws. Its callers skip a
+ * traversal whose scroll the page restores ({@link pageRestoresScroll}).
  */
 function scrollIfAborted(event: NavigateEvent): void {
   if (event.signal.aborted) {

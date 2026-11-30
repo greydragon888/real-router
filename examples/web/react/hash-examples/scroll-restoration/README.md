@@ -50,7 +50,7 @@ See [Wiki › Scroll Restoration](https://github.com/greydragon888/real-router/w
 | 2   | Top on forward push    | —         | `default` branch → `scrollToHashOrTop` → `writePos(0)`                     |
 | 3   | Anchor scrolling       | 4 (a/b/c/d) | initial goto / cross-path `<Link hash>` / same-path auto-force / cyrillic |
 | 4   | Replace no-op          | —         | `navigationType === "replace"` early return; store key under previousRoute |
-| 5   | Mode + behavior toggle | 12 (a-l)  | top scroll-to-top on Back / native UI persistence / top replace→top / top F5→top / native scrollRestoration=auto / native no store writes / behavior=smooth → scrollTo / native: Chromium native restore on Back / **5i** cross-path hash with no matching id → scroll=0 / **5j** same-path hash with no matching id → scroll=0 / **5k** behavior=smooth → scrollIntoView / **5l** active link no-op (SAME_STATES) |
+| 5   | Mode + behavior toggle | 13 (a-m)  | top scroll-to-top on Back / native UI persistence / top replace→top / top F5→top / native scrollRestoration=auto / native no store writes / behavior=smooth → scrollTo / native: Chromium native restore on Back / **5i** cross-path hash with no matching id → scroll=0 / **5j** same-path hash with no matching id → scroll=0 / **5k** behavior=smooth → scrollIntoView / **5l** active link no-op (SAME_STATES) / **5m** top scroll-to-top on Back on a 4x slower CPU |
 | 6   | Custom `scrollContainer` | 2       | virtual-scroller save+restore / **6b** null fallback to window across routes (multi-route flow) |
 | 7   | F5 persistence         | 3 (a/b/c) | save via `pagehide`, F5 restore via #531 priming, programmatic reload      |
 
