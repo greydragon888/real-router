@@ -7,6 +7,86 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [2026-11-30]
 
+### @real-router/ssr-utils@0.7.0
+
+### Minor Changes
+
+- [#3043](https://github.com/greydragon888/real-router/pull/3043) [`c42b364`](https://github.com/greydragon888/real-router/commit/c42b364b25e08edcfb12ee9b8b667e3978686425) Thanks [@greydragon888](https://github.com/greydragon888)! - `getStaticPaths` treats every `search` value the query format prints as no key as absence, not only an empty array ([#3037](https://github.com/greydragon888/real-router/issues/3037))
+
+  - An entry such as `{ search: { tags: null } }` under `nullFormat: "hidden"` builds the page without `tags`, as `{ search: { tags: [] } }` does since [#3035](https://github.com/greydragon888/real-router/issues/3035). So do an array of only nulls under `nullFormat: "hidden"` and `[null]` under `arrayFormat: "comma"`. The check asks core's `printsNoQueryKey` under the router's own `queryParams`, the rule the URL is printed by. The 0.6.0 notes list `null` under `nullFormat: "hidden"` as still refused; it is accepted now.
+  - The value asked about is the entry's own, before the route's `encodeParams`: a value that prints, but that the encoder leaves out of the URL and that neither `decodeParams` nor `defaultSearch` gives back, is still refused. The refusal names that cause and no longer lists a value that prints as no key among its causes.
+  - In `params` nothing changes: `{ params: { tags: [] } }` is still refused.
+
+  **Breaking Change:** an entry holding such a value in `search` builds the page instead of throwing, under a key the route declares nowhere with `queryParamsMode: "default"` or `"strict"` too. The README and the wiki said `null` under `nullFormat: "hidden"` throws.
+
+  **Migration:** none, unless a build relied on that throw. A value that prints still throws under a key the URL does not carry.
+
+### Patch Changes
+
+- Updated dependencies [[`c42b364`](https://github.com/greydragon888/real-router/commit/c42b364b25e08edcfb12ee9b8b667e3978686425)]:
+  - @real-router/core@0.172.0
+
+### @real-router/validation-plugin@0.43.0
+
+### Minor Changes
+
+- [#3043](https://github.com/greydragon888/real-router/pull/3043) [`c42b364`](https://github.com/greydragon888/real-router/commit/c42b364b25e08edcfb12ee9b8b667e3978686425) Thanks [@greydragon888](https://github.com/greydragon888)! - The codec round-trip warning blames the query format, not the codec, for a value the format prints as no key ([#3037](https://github.com/greydragon888/real-router/issues/3037))
+
+  A `search` value the query format prints as no key — an empty array in every `arrayFormat`, `null` under `nullFormat: "hidden"` — leaves no key in the URL a link builds, whichever codec the route has, so a reload gives it back only when the route's `decodeParams` or `defaultSearch` does. The warning blamed the codec for it (`its codec drops "tags" from state.search`, or `changes` when the decoder fills the missing key with another value) with a remedy for the codec. It now names the format and the remedies, each of which silences it:
+
+  > Route "list": the query format prints no key for the value of "tags", so a reload of the URL a link builds does not give back its value in state.search. Have decodeParams or defaultSearch give that value back when the URL has no "tags" key, or have encodeParams print it as text that decodeParams turns back.
+
+  The plugin asks core's `printsNoQueryKey` under the router's own `queryParams`, the rule the URL is printed by.
+
+  - A path slot is printed by the path, not by the query format: an empty array in `state.params` is still reported as its codec's.
+  - A value with no comparison key, such as a `Set`, keeps its own warning.
+  - A list holding `null` beside a value comes back without the `null` under `nullFormat: "hidden"` or `arrayFormat: "comma"`, and that is still reported as the codec's.
+
+  **Breaking Change:** such a key gets the format's warning instead of `its codec drops` or `its codec changes`. The wiki said it is reported as dropped whichever codec the route has.
+
+  **Migration:** a log filter or a test that matches the old warning for such a key matches the new text instead.
+
+### Patch Changes
+
+- Updated dependencies [[`c42b364`](https://github.com/greydragon888/real-router/commit/c42b364b25e08edcfb12ee9b8b667e3978686425)]:
+  - @real-router/core@0.172.0
+
+### @real-router/core@0.172.0
+
+### Minor Changes
+
+- [#3043](https://github.com/greydragon888/real-router/pull/3043) [`c42b364`](https://github.com/greydragon888/real-router/commit/c42b364b25e08edcfb12ee9b8b667e3978686425) Thanks [@greydragon888](https://github.com/greydragon888)! - Add `printsNoQueryKey` to `@real-router/core/validation`: whether the query string prints no key for a value ([#3037](https://github.com/greydragon888/real-router/issues/3037))
+
+  `printsNoQueryKey(key, value, queryParams?)` answers `true` when core's query-string build prints no key for `key` holding `value` under the `queryParams` format: an empty array in every `arrayFormat`, `null` under `nullFormat: "hidden"`, an array of only nulls under `nullFormat: "hidden"`, or `undefined`. It asks the build itself, so a package that compares a built URL with the values it was built from reads the rule the URL is printed by rather than a copy of it. `@real-router/validation-plugin` and `@real-router/ssr-utils` read it there.
+
+  - `queryParams` may be partial, as `getPluginApi(router).getOptions().queryParams` returns it for a router created with a partial bag: the defaults fill the rest.
+  - A value the build refuses, such as an object or a `Date` inside an array, answers `false`: it is refused, not erased. An unknown `arrayFormat` or `nullFormat` still throws.
+
+### @real-router/angular@0.24.14
+
+### Patch Changes
+
+- Updated dependencies [[`c42b364`](https://github.com/greydragon888/real-router/commit/c42b364b25e08edcfb12ee9b8b667e3978686425), [`c42b364`](https://github.com/greydragon888/real-router/commit/c42b364b25e08edcfb12ee9b8b667e3978686425)]:
+  - @real-router/core@0.172.0
+  - @real-router/ssr-utils@0.7.0
+
+### @real-router/rsc-server-plugin@0.6.3
+
+### Patch Changes
+
+- Updated dependencies [[`c42b364`](https://github.com/greydragon888/real-router/commit/c42b364b25e08edcfb12ee9b8b667e3978686425), [`c42b364`](https://github.com/greydragon888/real-router/commit/c42b364b25e08edcfb12ee9b8b667e3978686425)]:
+  - @real-router/core@0.172.0
+  - @real-router/ssr-utils@0.7.0
+
+### @real-router/ssr-data-plugin@0.7.6
+
+### Patch Changes
+
+- Updated dependencies [[`c42b364`](https://github.com/greydragon888/real-router/commit/c42b364b25e08edcfb12ee9b8b667e3978686425), [`c42b364`](https://github.com/greydragon888/real-router/commit/c42b364b25e08edcfb12ee9b8b667e3978686425)]:
+  - @real-router/core@0.172.0
+  - @real-router/ssr-utils@0.7.0
+
+
 ### @real-router/navigation-plugin@0.18.0
 
 ### Minor Changes
