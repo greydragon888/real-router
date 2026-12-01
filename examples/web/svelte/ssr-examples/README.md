@@ -64,7 +64,7 @@ What Real-Router actually delivers on Svelte 5 across these four shapes, grouped
 | `ssr/` (renderToString*) | per-route, `must-revalidate` | strong sha256 (16 base64url chars) | `createRequestScope(req, baseRouter, { currentUser })` auto-injects `abortSignal` into deps; loader pulls via `getDep("abortSignal")` (manual `as unknown as` cast — the plain `DataLoaderFactoryMap` of `loaders.ts` declares no dependency keys) |
 | `ssr-streaming/` (deferred-data) | **none — out of scope by design** | **none** | `createRequestScope` auto-injects `abortSignal`, but example doesn't wire it through (out of scope) |
 | `ssg/` (build-time) | `no-cache` from `vite preview` — `ssgServe()` is redirect-only | weak, from `vite preview` | not applicable |
-| `ssr-mixed/` (per-route mode) | not wired (mode-shape demo) | not wired | `createRequestScope(req, baseRouter)` auto-injects `abortSignal`; `home` loader reads it via `SsrLoaderContext.signal` for #605 cancel-safety |
+| `ssr-mixed/` (per-route mode) | not wired (mode-shape demo) | weak, derived from the page's content by Express's `res.send` | `createRequestScope(req, baseRouter)` auto-injects `abortSignal`; `home` loader reads it via `SsrLoaderContext.signal` for #605 cancel-safety |
 
 The `ssr-streaming/` envelope is documented as "out of scope" — the example focuses on the deferred-data + boundary contract. The SSG envelope mirrors the same divergence as Solid SSG (a per-route `Cache-Control` is a documented follow-up; the pattern lives in the Preact/React/Vue `ssg/` configs).
 
@@ -148,7 +148,7 @@ Closure of `.claude/SSR_FEATURE_GAPS_RU.md` items against the Svelte adapter:
 - [`@real-router/ssr-data-plugin/errors`](../../../../packages/ssr-data-plugin/src/errors.ts) — re-exports `LoaderRedirect`, `LoaderNotFound`, `LoaderTimeout` and `withTimeout` from `@real-router/ssr-utils`
 - [`@real-router/browser-plugin`](../../../../packages/browser-plugin) — client-side URL sync after hydration (`ssr/`, `ssg/`, `ssr-mixed/`; `ssr-streaming/` deliberately omits)
 - `.claude/SSR_FEATURE_GAPS_RU.md` — gap-implementation roadmap tracking issues #603–#611, a local file git does not track
-- [React SSR examples](../../react/ssr-examples) — full feature parity reference, plus `ssr-rsc/` for React Server Components
+- [React SSR examples](../../react/ssr-examples) — full feature parity reference, plus `ssr-rsc/` for React Server Components and `ssr-store/` for a store-backed app
 - [Solid SSR examples](../../solid/ssr-examples) — counterpart with true OOO HTTP streaming + selective hydration (the streaming-divergence comparison)
 - [Vue SSR examples](../../vue/ssr-examples) — counterpart with chunked HTTP streaming + blocking SSR Suspense (contrast)
 - Svelte docs: [`render`](https://svelte.dev/docs/svelte/svelte-server), [`hydrate`](https://svelte.dev/docs/svelte/imperative-component-api), [`mount`](https://svelte.dev/docs/svelte/imperative-component-api), [`<svelte:head>`](https://svelte.dev/docs/svelte/svelte-head), [`<svelte:boundary>`](https://svelte.dev/docs/svelte/svelte-boundary), [`{#await}`](https://svelte.dev/docs/svelte/await)

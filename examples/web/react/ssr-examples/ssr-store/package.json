@@ -1,0 +1,35 @@
+{
+  "name": "ssr-store-react-example",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "predev": "pnpm -w run use-checkout",
+    "dev": "tsx server/dev.ts",
+    "build:app": "vite build --outDir dist/client && vite build --ssr src/entry-server.tsx --outDir dist/server",
+    "preview": "NODE_ENV=production tsx server/index.ts",
+    "test:e2e": "playwright test",
+    "lint:example": "eslint --cache . --max-warnings 0"
+  },
+  "dependencies": {
+    "@real-router/browser-plugin": "*",
+    "@real-router/core": "*",
+    "@real-router/lifecycle-plugin": "*",
+    "@real-router/react": "*",
+    "@real-router/ssr-utils": "*",
+    "express": "5.3.0",
+    "react": "~19.3.0",
+    "react-dom": "~19.3.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0",
+    "@types/express": "5.0.6",
+    "@types/node": "26.6.6",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.1.1",
+    "tsx": "4.23.15",
+    "typescript": "6.0.3",
+    "vite": "8.3.3"
+  }
+}

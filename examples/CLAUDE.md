@@ -27,6 +27,7 @@ examples/
         ssr-streaming/      ← React 19 renderToReadableStream + <Suspense> + use(promise)
         ssr-mixed/          ← per-route `ssr` config of ssr-data-plugin: full / client-only / data-only / function form (same in all six)
         ssr-rsc/            ← (react only) React Server Components + Flight protocol via @vitejs/plugin-rsc
+        ssr-store/          ← (react only) store-backed SSR: lifecycle-plugin hooks load into a per-request store, the server waits for it
         ssg/                ← static site generation (build-time renderToString per route)
       ...
     preact/
@@ -94,7 +95,7 @@ Imports from per-framework `shared/Layout` use `../../shared/Layout`; imports fr
 
 ### Thematic subgroups
 
-When **three or more examples** explore the same problem space with different trade-offs, they go into a thematic subgroup directory (e.g. `animation-examples/`, `ssr-examples/`) rather than living flat alongside unrelated examples. Existing subgroups: `animation-examples/` (four route-animation approaches) and `ssr-examples/` (classical SSR, streaming SSR, per-route mixed SSR and SSG, plus RSC in React) in every framework, and `hash-examples/` in React (hash-fragment + scroll coordination: `<Link hash>` tab UI, scroll-restoration anchor scrolling, scroll-spy URL hash tracking).
+When **three or more examples** explore the same problem space with different trade-offs, they go into a thematic subgroup directory (e.g. `animation-examples/`, `ssr-examples/`) rather than living flat alongside unrelated examples. Existing subgroups: `animation-examples/` (four route-animation approaches) and `ssr-examples/` (classical SSR, streaming SSR, per-route mixed SSR and SSG, plus RSC and a store-backed app in React) in every framework, and `hash-examples/` in React (hash-fragment + scroll coordination: `<Link hash>` tab UI, scroll-restoration anchor scrolling, scroll-spy URL hash tracking).
 
 Subgrouped examples sit one extra level deeper, so their imports adjust:
 

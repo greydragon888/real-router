@@ -63,7 +63,7 @@ Vue's streaming model is **chunked transfer of the rendered output as the render
 | `ssr/` (renderToString) | per-route, `must-revalidate` | strong sha256 (16 base64url chars) | `createRequestScope(req, baseRouter, { currentUser })` auto-injects `abortSignal` into deps; `slow` loader reads it via `getDep("abortSignal")` and composes with `withTimeout(..., { upstreamSignal })` (#598) — composed signal cancels upstream `fetch` on deadline or client disconnect |
 | `ssr-streaming/` (renderToWebStream) | per-route, **no `must-revalidate`** (CDN edge handles freshness) | **none, intentional** (buffering defeats streaming) | `createRequestScope` exposes `scope.signal`; pump checks `signal.aborted` between `reader.read()` calls, `reader.cancel()` + `reader.releaseLock()` in `finally` |
 | `ssg/` (build-time) | per-route via `ssgServe()` Vite plugin (intercepts `writeHead`) | weak, from the page's content (Vite preview default) | not applicable |
-| `ssr-mixed/` (per-route mode) | not wired (mode-shape demo) | not wired | `createRequestScope(req, baseRouter)` auto-injects `abortSignal`; `home` loader reads it via `SsrLoaderContext.signal` for #605 cancel-safety |
+| `ssr-mixed/` (per-route mode) | not wired (mode-shape demo) | weak, derived from the page's content by Express's `res.send` | `createRequestScope(req, baseRouter)` auto-injects `abortSignal`; `home` loader reads it via `SsrLoaderContext.signal` for #605 cancel-safety |
 
 ## Limitations
 

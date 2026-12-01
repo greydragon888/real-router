@@ -15,6 +15,10 @@ serving four routes from a single `entry-server.ts`:
 - `"full"` — `renderToString(createSSRApp(...))` via `vue/server-renderer`.
 - `"data-only"` / `"client-only"` — emits `<div data-ssr-shell data-ssr-mode="…">`.
 
+The server wires no HTTP caching: a page goes out without `Cache-Control`,
+with the weak `ETag` that Express's `res.send` derives from its content by
+default.
+
 ## Running
 
 ```sh

@@ -3277,6 +3277,61 @@ importers:
         specifier: 8.3.3
         version: 8.3.3(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(less@4.6.4)(sass-embedded@1.104.1)(sass@1.104.1)(tsx@4.23.15)(yaml@2.9.0)
 
+  web/react/ssr-examples/ssr-store:
+    dependencies:
+      '@real-router/browser-plugin':
+        specifier: '*'
+        version: 0.28.1(@real-router/core@0.171.0)
+      '@real-router/core':
+        specifier: '*'
+        version: 0.171.0
+      '@real-router/lifecycle-plugin':
+        specifier: '*'
+        version: 0.11.0(@real-router/core@0.171.0)
+      '@real-router/react':
+        specifier: '*'
+        version: 0.37.8(@real-router/core@0.171.0)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(ink@7.1.1(@types/react@19.3.0)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@real-router/ssr-utils':
+        specifier: '*'
+        version: 0.5.0(@real-router/core@0.171.0)
+      express:
+        specifier: 5.3.0
+        version: 5.3.0(supports-color@10.2.2)
+      react:
+        specifier: ~19.3.0
+        version: 19.3.1
+      react-dom:
+        specifier: ~19.3.0
+        version: 19.3.1(react@19.3.1)
+    devDependencies:
+      '@playwright/test':
+        specifier: 1.63.0
+        version: 1.63.0
+      '@types/express':
+        specifier: 5.0.6
+        version: 5.0.6
+      '@types/node':
+        specifier: 26.6.6
+        version: 26.6.6
+      '@types/react':
+        specifier: 19.3.0
+        version: 19.3.0
+      '@types/react-dom':
+        specifier: 19.3.0
+        version: 19.3.0(@types/react@19.3.0)
+      '@vitejs/plugin-react':
+        specifier: 6.1.1
+        version: 6.1.1(vite@8.3.3(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(less@4.6.4)(sass-embedded@1.104.1)(sass@1.104.1)(tsx@4.23.15)(yaml@2.9.0))
+      tsx:
+        specifier: 4.23.15
+        version: 4.23.15
+      typescript:
+        specifier: 6.0.3
+        version: 6.0.3
+      vite:
+        specifier: 8.3.3
+        version: 8.3.3(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(less@4.6.4)(sass-embedded@1.104.1)(sass@1.104.1)(tsx@4.23.15)(yaml@2.9.0)
+
   web/react/ssr-examples/ssr-streaming:
     dependencies:
       '@real-router/core':

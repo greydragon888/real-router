@@ -476,10 +476,10 @@ Many runnable examples across the most popular frameworks — each is a standalo
 
 ### Server rendering — cross-framework symmetry
 
-Every pipeline below ships as a standalone app per adapter — `pnpm dev` from any folder. All 6 web adapters cover the same 4 SSR pipelines through one `ssr-data-plugin` contract; React additionally has RSC + Flight via `@real-router/rsc-server-plugin`.
+Every pipeline below ships as a standalone app per adapter — `pnpm dev` from any folder. All 6 web adapters cover the same 4 SSR pipelines through one `ssr-data-plugin` contract; React additionally has RSC + Flight via `@real-router/rsc-server-plugin`, and a store-backed server whose data `@real-router/lifecycle-plugin` hooks load.
 
 <details>
-<summary><b>SSR pipeline matrix — 6 adapters × 4 pipelines (+ RSC for React)</b></summary>
+<summary><b>SSR pipeline matrix — 6 adapters × 4 pipelines (+ RSC and store-backed for React)</b></summary>
 
 | Pipeline        | [React](examples/web/react/ssr-examples)                       | [Preact](examples/web/preact/ssr-examples)                      | [Vue](examples/web/vue/ssr-examples)                         | [Solid](examples/web/solid/ssr-examples)                       | [Svelte](examples/web/svelte/ssr-examples)                      | [Angular](examples/web/angular/ssr-examples)                     |
 | --------------- | -------------------------------------------------------------- | --------------------------------------------------------------- | ------------------------------------------------------------ | -------------------------------------------------------------- | --------------------------------------------------------------- | ---------------------------------------------------------------- |
@@ -488,6 +488,7 @@ Every pipeline below ships as a standalone app per adapter — `pnpm dev` from a
 | Mixed SSR modes | [ssr-mixed](examples/web/react/ssr-examples/ssr-mixed)         | [ssr-mixed](examples/web/preact/ssr-examples/ssr-mixed)         | [ssr-mixed](examples/web/vue/ssr-examples/ssr-mixed)         | [ssr-mixed](examples/web/solid/ssr-examples/ssr-mixed)         | [ssr-mixed](examples/web/svelte/ssr-examples/ssr-mixed)         | [ssr-mixed](examples/web/angular/ssr-examples/ssr-mixed)         |
 | SSG             | [ssg](examples/web/react/ssr-examples/ssg)                     | [ssg](examples/web/preact/ssr-examples/ssg)                     | [ssg](examples/web/vue/ssr-examples/ssg)                     | [ssg](examples/web/solid/ssr-examples/ssg)                     | [ssg](examples/web/svelte/ssr-examples/ssg)                     | [ssg](examples/web/angular/ssr-examples/ssg)                     |
 | RSC + Flight    | [ssr-rsc](examples/web/react/ssr-examples/ssr-rsc)             | —                                                               | —                                                            | —                                                              | —                                                               | —                                                                |
+| Store-backed    | [ssr-store](examples/web/react/ssr-examples/ssr-store)         | —                                                               | —                                                            | —                                                              | —                                                               | —                                                                |
 
 </details>
 

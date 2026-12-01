@@ -96,7 +96,7 @@ Findings that the child READMEs flag as non-obvious, empirically-verified, or fo
 - [`@real-router/ssr-data-plugin`](../../../../packages/ssr-data-plugin) — JSON-shaped per-route data loading (used by all four pipelines)
 - [`@real-router/ssr-data-plugin/errors`](../../../../packages/ssr-data-plugin/src/errors.ts) — re-exports `LoaderRedirect`, `LoaderNotFound`, `LoaderTimeout` and `withTimeout` from `@real-router/ssr-utils`
 - [`@real-router/browser-plugin`](../../../../packages/browser-plugin) — client-side URL sync after hydration
-- [React SSR examples](../../react/ssr-examples) — full feature parity reference, plus `ssr-rsc/` for React Server Components
+- [React SSR examples](../../react/ssr-examples) — full feature parity reference, plus `ssr-rsc/` for React Server Components and `ssr-store/` for a store-backed app
 - [Preact SSR Guide v10](https://preactjs.com/guide/v10/server-side-rendering/) — official docs noting v10 hydration limits
 - [`preact-render-to-string` releases](https://github.com/preactjs/preact-render-to-string/releases) — streaming added in 6.5.x, `useId` in 6.6.5, `<preact-island>` in 6.6.x
 - [Preact Server Components discussion](https://github.com/preactjs/preact/discussions/2879) — context for "no RSC" position

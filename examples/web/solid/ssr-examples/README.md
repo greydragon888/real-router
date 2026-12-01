@@ -46,7 +46,7 @@ What Real-Router actually delivers on Solid across these four shapes, grouped by
 | `ssr/` (renderToStringAsync) | per-route, `must-revalidate` | strong sha256 (16 base64url chars) | `createRequestScope(req, baseRouter, { currentUser })` auto-injects `abortSignal` into deps; `slow` loader reads it via `getDep("abortSignal")` and composes with `withTimeout(..., { upstreamSignal })` (#598) — composed signal cancels upstream `fetch` on deadline or client disconnect |
 | `ssr-streaming/` (renderToStream) | not asserted in README | not asserted | `createRequestScope` exposes `scope.signal`; `scope.dispose()` runs in `onCompleteAll` and through `cleanup()` in the server's `finally`; its `disposed` flag makes the second call a no-op |
 | `ssg/` (build-time) | `no-cache` from `vite preview` — `ssgServe()` is redirect-only | weak, from `vite preview` | not applicable |
-| `ssr-mixed/` (per-route mode) | not wired (mode-shape demo) | not wired | `createRequestScope(req, baseRouter)` auto-injects `abortSignal`; `home` loader reads it via `SsrLoaderContext.signal` for #605 cancel-safety |
+| `ssr-mixed/` (per-route mode) | not wired (mode-shape demo) | weak, derived from the page's content by Express's `res.send` | `createRequestScope(req, baseRouter)` auto-injects `abortSignal`; `home` loader reads it via `SsrLoaderContext.signal` for #605 cancel-safety |
 
 The SSG envelope is the deliberate divergence point: the Preact/React/Vue siblings' `ssgServe()` sets a per-route `Cache-Control`; Solid's `ssgServe()` only handles trailing-slash 301 redirects. The weak ETag comes from `vite preview` itself, in Solid's preview too. Adding cache policies is documented as a follow-up.
 

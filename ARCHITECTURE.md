@@ -50,7 +50,7 @@ real-router/
 ├── examples/                       # A pnpm workspace of its own; @real-router/* declared as *
 │   ├── shared/                            # Shared store, API, abilities, styles
 │   ├── web/
-│   │   ├── react/      (28 vite apps)     # React 19.2+ (incl. animation-examples × 4 + ssr-examples × 5 [ssr, ssr-streaming, ssr-mixed, ssg, ssr-rsc])
+│   │   ├── react/      (29 vite apps)     # React 19.2+ (incl. animation-examples × 4 + hash-examples × 3 + ssr-examples × 6 [ssr, ssr-streaming, ssr-mixed, ssg, ssr-rsc, ssr-store])
 │   │   ├── preact/     (20 vite apps)     # Preact 10 (incl. animation-examples × 4 + ssr-examples × 4)
 │   │   ├── solid/      (22 vite apps)     # Solid.js (incl. animation-examples × 4 + ssr-examples × 4)
 │   │   ├── vue/        (23 vite apps)     # Vue 3 SFC (incl. animation-examples × 4 + ssr-examples × 4)
