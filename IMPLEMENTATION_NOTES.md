@@ -7313,6 +7313,15 @@ Fix: split each navigation into two `act` blocks using manually-resolved `addAct
 
 ## Replace Flag Propagation in `TransitionMeta` (#XXX)
 
+> ⚠ Refuted on 2026-12-01: `state.transition.replace` does not tell a replace
+> from a step through history. browser-plugin's popstate, memory-plugin's
+> `back()`, `forward()` and `go()`, and every navigation navigation-plugin's
+> handler takes from the browser — a push from a link among them — commit
+> with `replace: true`, so the flag says what the caller or the plugin
+> passed. Nor did navigation-plugin keep its behaviour: the replace check
+> ahead of the traverse branch took its Back and Forward (#694). The record
+> is #657. See "Scroll restoration reads the step each URL plugin publishes".
+
 ### Problem
 
 Three of the four "primary" `NavigationOptions` fields — `reload`, `redirected`, and (until now) `replace` — were treated asymmetrically by the transition pipeline. `reload` and `redirected` were lifted into `state.transition.{reload, redirected}` in `completeTransition.ts`, so subscribers could portably discriminate them across any URL plugin (browser, hash, navigation, memory, none). `replace` was not: a subscriber that wanted to know "was this transition a replace?" had to read `state.context.navigation.navigationType === "replace"`, which is set **only** by `@real-router/navigation-plugin`. Under `@real-router/browser-plugin`, `@real-router/hash-plugin`, or no URL plugin at all, the signal was simply unavailable.
