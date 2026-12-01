@@ -428,7 +428,7 @@ Signal-first approach. No `rxjs` or `@angular/core/rxjs-interop` dependencies.
 
 - `undefined` (default) — preserves the current `state.context.url.hash` on click.
 - `""` — clears the hash.
-- `"value"` — sets the hash; click routes through `navigateWithHash`, which auto-adds `force: true, hashChange: true` when the requested hash differs from `state.context.url.hash` on the same route+params (bypasses core's `SAME_STATES`).
+- `"value"` — sets the hash; click routes through `navigateWithHash`, which adds `force: true, hashChange: true` when the requested hash differs from `state.context.url.hash` and the link points at the page the router shows, so core's `SAME_STATES` does not swallow the click (the rule and its exceptions: `navigateWithHash` in `shared/dom-utils/CLAUDE.md`).
 
 ```html
 <a realLink [routeName]="'settings'" [hash]="'profile'">Profile</a>

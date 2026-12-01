@@ -51,8 +51,9 @@ export interface LinkProps<P extends Params = Params> {
    * - `undefined` (default) — preserves current `state.context.url.hash` on click.
    * - `""` — clears the hash.
    * - `"value"` — sets the hash; click routes through `navigateWithHash`,
-   *   which auto-adds `force: true, hashChange: true` for same-route hash
-   *   transitions (bypasses core's SAME_STATES check).
+   *   which adds `force: true, hashChange: true` when the link points at the
+   *   page the router shows and asks for another fragment (bypasses core's
+   *   SAME_STATES check — the Hash wiki page has the details).
    * Active state is hash-aware when `hash` is set.
    */
   hash?: string;

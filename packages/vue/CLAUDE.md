@@ -627,7 +627,7 @@ const params = computed(() => ({ filters: [1, 2] }));
 
 - `undefined` (default) — preserves the current `state.context.url.hash` on click.
 - `""` — clears the hash.
-- `"value"` — sets the hash; click routes through `navigateWithHash`, which auto-adds `force: true, hashChange: true` when the requested hash differs from `state.context.url.hash` on the same route with unchanged `params`/`search` (bypasses core's `SAME_STATES`; a `routeSearch` change is a real state change and does not auto-bypass — mirrors the `params` case).
+- `"value"` — sets the hash; click routes through `navigateWithHash`, which adds `force: true, hashChange: true` when the requested hash differs from `state.context.url.hash` and the link points at the page the router shows, so core's `SAME_STATES` does not swallow the click (the rule and its exceptions: `navigateWithHash` in `shared/dom-utils/CLAUDE.md`). A `routeSearch` or `params` change that changes the URL is a real state change and is navigated as written.
 
 ```vue
 <Link routeName="settings" hash="profile">Profile</Link>

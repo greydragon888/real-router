@@ -54,9 +54,10 @@ export interface LinkProps<P extends Params = Params> {
    * URL fragment (decoded, no leading "#") — #532.
    * - `undefined` → preserve current `state.context.url.hash` on click.
    * - `""` → clear the hash.
-   * - `"value"` → set the hash; same-route different-hash clicks route through
-   *   `navigateWithHash`, which adds `force: true, hashChange: true` to
-   *   bypass core's SAME_STATES check.
+   * - `"value"` → set the hash; clicks route through `navigateWithHash`, which
+   *   adds `force: true, hashChange: true` when the link points at the page the
+   *   router shows and asks for another fragment (bypasses core's SAME_STATES
+   *   check — the Hash wiki page has the details).
    */
   readonly hash?: string;
   readonly target?: string;

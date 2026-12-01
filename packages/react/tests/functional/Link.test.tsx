@@ -955,6 +955,46 @@ describe("Link component", () => {
         },
       );
     });
+
+    // An empty array prints no query key, so this link's URL is the one the
+    // router shows, and core would refuse the click as SAME_STATES. The helper
+    // re-commits the page with the new fragment instead (#3040).
+    it('hash="reviews" with routeSearch={{ tags: [] }} on the page it prints re-commits the page', async () => {
+      const own = createRouter([
+        { name: "home", path: "/" },
+        { name: "products", path: "/products?tags" },
+      ]);
+
+      await own.start("/products");
+
+      const spy = vi.spyOn(own, "navigate");
+
+      render(
+        <RouterProvider router={own}>
+          <Link
+            routeName="products"
+            routeSearch={{ tags: [] }}
+            hash="reviews"
+            data-testid="link"
+          >
+            Reviews
+          </Link>
+        </RouterProvider>,
+      );
+
+      await user.click(screen.getByTestId("link"));
+
+      expect(spy.mock.calls).toStrictEqual([
+        [
+          "products",
+          {},
+          {},
+          { hash: "reviews", force: true, hashChange: true },
+        ],
+      ]);
+
+      own.dispose();
+    });
   });
 
   describe("no-params active-route source dedup (#776)", () => {
