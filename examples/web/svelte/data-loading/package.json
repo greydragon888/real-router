@@ -17,7 +17,7 @@
     "@real-router/lifecycle-plugin": "*",
     "@real-router/preload-plugin": "*",
     "@real-router/svelte": "*",
-    "svelte": "~5.57.0"
+    "svelte": "~5.59.1"
   },
   "devDependencies": {
     "@playwright/test": "1.63.0",
