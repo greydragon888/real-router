@@ -1409,7 +1409,7 @@ const LEDGER: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "onTransitionSuccess › slot:meta": NO,
     "onTransitionSuccess › writer:traverseTo": CONTEXT,
     "onTransitionSuccess › writer:updateCurrentEntry": EQ_ABORTED,
-    "traverseToLast › sign:navigate": EXTENT,
+    "traverseToLast › sign:navigateToState": EXTENT,
   },
   "packages/persistent-params-plugin/src/plugin.ts": {
     "#onTransitionSuccess › slot:newParams": NO,
@@ -1922,7 +1922,7 @@ const CELLS = new Map<string, string>([
     `${NAVIGATION} › onTransitionSuccess › writer:traverseTo`,
     CELL.recordTraverse,
   ],
-  [`${NAVIGATION} › traverseToLast › sign:navigate`, CELL.recordGuard],
+  [`${NAVIGATION} › traverseToLast › sign:navigateToState`, CELL.recordGuard],
   [
     "packages/sources/src/createRouteEnterGate.ts › createRouteEnterGate › read:transition",
     CELL.gateInitial,

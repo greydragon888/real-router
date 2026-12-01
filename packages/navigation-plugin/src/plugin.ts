@@ -277,17 +277,13 @@ export class NavigationPlugin {
       traverse: { key: entry.key, hash: extractHashFromEntryUrl(entryUrl) },
     };
 
-    // Both channels, not just the path (#1586). `matchedState` came from
-    // matching the entry's URL, so its `search` is populated whenever that URL
-    // carried a query — and the browser is about to traverse to that very
-    // entry. Committing the path alone leaves the address bar and the router
-    // describing different pages.
+    // The state the entry's URL matches, committed as is — the state a browser
+    // traversal onto that entry commits (#3051). The browser is about to
+    // traverse to that very entry, and the matched path keeps its query (#1586)
+    // and a trailing slash `trailingSlash: "preserve"` keeps, which a
+    // navigation rebuilding the path from the route drops.
     return await this.#stage(record, () =>
-      this.#router.navigate(
-        matchedState.name,
-        matchedState.params,
-        matchedState.search,
-      ),
+      this.#api.navigateToState(matchedState),
     );
   }
 

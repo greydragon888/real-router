@@ -276,7 +276,7 @@ This document lists all invariants that must hold in `@real-router/navigation-pl
 ### B7. findLastEntryForRoute Correctness
 **Category:** History Extensions  
 **Testable:** PBT-testable  
-**Description:** `findLastEntryForRoute()` must return the last entry matching the route that is not the page the router shows: neither the current entry nor an entry whose navigation builds that page's path (`forwardState`, then `buildPathResolved`).
+**Description:** `findLastEntryForRoute()` must return the last entry matching the route that is not the page the router shows: neither the current entry nor an entry of that page. The page's path is read as an entry's URL is — matched, then printed (`forwardState`, then `buildPathResolved`) — and an entry is of the page when its state prints the same path. A page that cannot be read so — no route matches its path, or reading it throws — keeps its own path.
 
 **Precondition:**
 - History: `[/home, /users/view/1, /users/view/2, /users/view/2#reviews]`
@@ -287,9 +287,10 @@ This document lists all invariants that must hold in `@real-router/navigation-pl
 - Returns the entry at index 1 (`/users/view/1`)
 - Does NOT return the current entry (index 3), nor the entry at index 2, whose navigation builds `/users/view/2`
 - If no other entry matches, returns `undefined`
-- If the navigation to every other matching entry builds the page's path, returns `undefined`: in `[/home, /users/list, /users/view/1, /users/list]` with the current entry at index 3, the entry at index 1 is skipped
+- If every other matching entry is of the page, returns `undefined`: in `[/home, /users/list, /users/view/1, /users/list]` with the current entry at index 3, the entry at index 1 is skipped
+- Under `trailingSlash: "preserve"`, a trailing slash does not make another page: with the router at `/users/view/2/`, an entry at `/users/view/2` or `/users/view/2/` is skipped (#3051)
 
-**Why it matters:** Enables `traverseToLast()` to jump to the previous occurrence of a route. Core refuses a navigation that builds the page's path as `SAME_STATES`, and the browser would stay.
+**Why it matters:** Enables `traverseToLast()` to jump to the previous occurrence of a route. An entry of the page the router shows is no previous occurrence: a traversal onto it leaves the user on that page.
 
 ---
 
@@ -348,7 +349,7 @@ This document lists all invariants that must hold in `@real-router/navigation-pl
 
 ### B11. traverseToLast State Consistency
 **Category:** History Extensions  
-**Testable:** Example-based  
+**Testable:** Example-based + PBT  
 **Description:** After `traverseToLast(routeName)`, the router must be at the entry B7 returns: the last entry matching the route that is not the page the router shows.
 
 **Precondition:**
@@ -359,10 +360,12 @@ This document lists all invariants that must hold in `@real-router/navigation-pl
 **Postcondition:**
 - Router transitions to the last `users.list` entry (index 3)
 - `router.getState().name === "users.list"`
-- **Both channels of that entry are committed (#1586)** — if its URL was `/users/list?tab=a`, then `getState().search` is `{ tab: "a" }` and `getState().path` carries the query. The browser traverses to the entry's full URL either way, so committing only `params` leaves the address bar and the router describing different pages.
+- **The state that entry's URL matches is committed** — the state a Back onto that entry commits. Both channels (#1586): if its URL was `/users/list?tab=a`, then `getState().search` is `{ tab: "a" }` and `getState().path` carries the query. Under `trailingSlash: "preserve"`, the entry's trailing slash too (#3051): onto `/users/view/1/`, `getState().path` is `/users/view/1/`. The browser traverses to the entry's full URL either way, so committing only `params`, or a path rebuilt from the route, leaves the address bar and the router describing different paths.
 - `router.peekBack()` returns `users.view`
 - `router.peekForward()` returns `undefined`
 - `state.context.navigation` has `navigationType: "traverse"` and `direction: "forward"`
+
+**Test:** `tests/functional/traverse-to-last-entry-path-3051.test.ts` owns the entry paths; `tests/property/history-model.properties.ts` (`TraverseToLastCommand`) asserts the entry the browser reaches and `getState().path` under random sequences, trailing slashes included.
 
 **Why it matters:** Enables jumping directly to a previous occurrence without stepping through intermediate entries.
 
@@ -370,7 +373,7 @@ This document lists all invariants that must hold in `@real-router/navigation-pl
 
 ### B12. traverseToLast Error Handling
 **Category:** History Extensions  
-**Testable:** Example-based  
+**Testable:** Example-based + PBT  
 **Description:** `traverseToLast()` must throw if no matching entry exists.
 
 **Precondition:**
@@ -381,6 +384,8 @@ This document lists all invariants that must hold in `@real-router/navigation-pl
 - Throws `Error` with message containing "No history entry for route"
 - Router state is unchanged
 - No record is staged: the throw comes before `traverseToLast()` stages one
+
+**Test:** `tests/property/history-model.properties.ts` (`TraverseToLastCommand`) asserts the rejection and that neither the browser's entry nor `getState().path` moves, under random sequences.
 
 **Why it matters:** Prevents silent failures when trying to traverse to non-existent routes.
 
@@ -1284,8 +1289,8 @@ agnostic parsing; validation is the matcher's job, not the parser's. See
 | B8. canGoBack Boundary | History | PBT | High |
 | B9. canGoForward Boundary | History | PBT | High |
 | B10. canGoBackTo | History | PBT | High |
-| B11. traverseToLast State | History | Example | High |
-| B12. traverseToLast Error | History | Example | High |
+| B11. traverseToLast State | History | Example + PBT | High |
+| B12. traverseToLast Error | History | Example + PBT | High |
 | B13. canGoBackTo Implies hasVisited | History | PBT | Medium |
 | B14. getRouteVisitCount Monotonicity After Push | History | PBT | High |
 | B15. Visit Count Sum Consistency | History | PBT | High |
