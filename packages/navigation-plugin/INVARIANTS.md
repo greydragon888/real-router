@@ -276,20 +276,20 @@ This document lists all invariants that must hold in `@real-router/navigation-pl
 ### B7. findLastEntryForRoute Correctness
 **Category:** History Extensions  
 **Testable:** PBT-testable  
-**Description:** `findLastEntryForRoute()` must return the last entry matching the route, excluding the current entry.
+**Description:** `findLastEntryForRoute()` must return the last entry matching the route that is not the page the router shows: neither the current entry nor an entry whose navigation builds that page's path (`forwardState`, then `buildPathResolved`).
 
 **Precondition:**
-- History: `[home, users.list, users.view, users.list]`
-- Current entry is the last `users.list` (index 3)
-- Call `findLastEntryForRoute(entries, "users.list", ...)`
+- History: `[/home, /users/view/1, /users/view/2, /users/view/2#reviews]`
+- Current entry is the last one (index 3); the router shows `/users/view/2`
+- Call `findLastEntryForRoute(entries, "users.view", ...)`
 
 **Postcondition:**
-- Returns the entry at index 1 (the previous `users.list`)
-- Does NOT return the current entry (index 3)
+- Returns the entry at index 1 (`/users/view/1`)
+- Does NOT return the current entry (index 3), nor the entry at index 2, whose navigation builds `/users/view/2`
 - If no other entry matches, returns `undefined`
-- If only the current entry matches, returns `undefined`
+- If the navigation to every other matching entry builds the page's path, returns `undefined`: in `[/home, /users/list, /users/view/1, /users/list]` with the current entry at index 3, the entry at index 1 is skipped
 
-**Why it matters:** Enables `traverseToLast()` to jump to the previous occurrence of a route.
+**Why it matters:** Enables `traverseToLast()` to jump to the previous occurrence of a route. Core refuses a navigation that builds the page's path as `SAME_STATES`, and the browser would stay.
 
 ---
 
@@ -349,7 +349,7 @@ This document lists all invariants that must hold in `@real-router/navigation-pl
 ### B11. traverseToLast State Consistency
 **Category:** History Extensions  
 **Testable:** Example-based  
-**Description:** After `traverseToLast(routeName)`, the router must be at the last entry matching the route.
+**Description:** After `traverseToLast(routeName)`, the router must be at the entry B7 returns: the last entry matching the route that is not the page the router shows.
 
 **Precondition:**
 - History: `[home, users.list, users.view, users.list]`
@@ -362,7 +362,7 @@ This document lists all invariants that must hold in `@real-router/navigation-pl
 - **Both channels of that entry are committed (#1586)** — if its URL was `/users/list?tab=a`, then `getState().search` is `{ tab: "a" }` and `getState().path` carries the query. The browser traverses to the entry's full URL either way, so committing only `params` leaves the address bar and the router describing different pages.
 - `router.peekBack()` returns `users.view`
 - `router.peekForward()` returns `undefined`
-- `state.context.navigation` has `navigationType: "traverse"` and `direction: "back"`
+- `state.context.navigation` has `navigationType: "traverse"` and `direction: "forward"`
 
 **Why it matters:** Enables jumping directly to a previous occurrence without stepping through intermediate entries.
 

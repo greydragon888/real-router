@@ -283,9 +283,9 @@ route writes the source name in the URL and the target in the record. The shared
 factory does not re-make the state through `api.makeState` — the resolved state
 already carries the path, so a rebuild would be redundant work per history record.
 
-### traverseToLast Excludes Current Entry
+### traverseToLast skips the page the router shows (#3048)
 
-`traverseToLast(routeName)` finds the last entry matching `routeName`, but excludes the current entry to avoid `SAME_STATES`. Throws if the only matching entry is the current one.
+`traverseToLast(routeName)` goes to the last entry matching `routeName` that is not the page the router shows. `findLastEntryForRoute` skips the current entry by its key, and every entry whose navigation builds that page's path: `printsPath` runs `forwardState`, then `buildPathResolved`, and compares the result with `router.getState()?.path` — the comparison core makes before it refuses a navigation as `SAME_STATES`. So the page with another fragment and the same URL visited earlier are skipped. Under the default `trailingSlash: "preserve"`, an entry at `/users/view/1/` is skipped under a page at `/users/view/1`, and is a destination under a page at `/users/view/1/`: its navigation builds `/users/view/1`. With no other entry of the route the call rejects with `No history entry for route "<name>"`. `tests/functional/traverse-to-last-page-path-3048.test.ts` owns the tables.
 
 It commits **both** channels of the entry it traverses to — `navigate(matchedState.name, matchedState.params, matchedState.search)`. With the query slot empty a traverse onto `/list?tab=a` commits `/list` while the browser sits on the full URL, and a second back/forward round trip disagrees with what is displayed (#1586). This is the output half of a pair whose input half is `entryToState` keeping `url.search` before matching (#449): `matchedState` is already correct there, which is why an assertion stopping at it proves nothing.
 

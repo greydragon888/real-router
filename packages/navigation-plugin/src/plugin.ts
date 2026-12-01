@@ -237,6 +237,7 @@ export class NavigationPlugin {
       this.#api,
       this.#options.base,
       currentKey,
+      this.#router.getState()?.path,
     );
 
     // resolveEntryToMatchedState throws for missing entry, null url, or

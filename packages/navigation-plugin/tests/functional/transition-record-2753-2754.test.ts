@@ -976,11 +976,12 @@ describe("a navigation takes no record staged for another", () => {
     await env.router.navigate("about");
     await env.router.navigate("home");
     restart = true;
+    env.deny("about");
 
-    // The last `home` entry before the current one: SAME_STATES, an error
-    // within traverseToLast()'s call.
-    await expect(codeOf(env.router.traverseToLast("home"))).resolves.toBe(
-      errorCodes.SAME_STATES,
+    // The `about` entry's guard refuses it synchronously: an error within
+    // traverseToLast()'s call, after its transition took the record.
+    await expect(codeOf(env.router.traverseToLast("about"))).resolves.toBe(
+      errorCodes.CANNOT_ACTIVATE,
     );
 
     await settle();

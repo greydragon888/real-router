@@ -195,6 +195,15 @@ const WINDOWS: readonly (readonly [string, Window])[] = [
     },
   ],
   [
+    "a TRANSITION_ERROR listener of a navigation refused as SAME_STATES",
+    async ({ router, hooks }, inside) => {
+      await router.start("/");
+      hooks.onTransitionError = inside;
+      // Refused before a transition starts: the machine does not move.
+      await router.navigate("home").catch(noop);
+    },
+  ],
+  [
     "a TRANSITION_ERROR listener of a start() that failed before its boot began",
     async ({ router, hooks }, inside) => {
       hooks.onTransitionError = inside;
@@ -315,7 +324,7 @@ const WINDOWS: readonly (readonly [string, Window])[] = [
 
 describe("#2778 — start() is under the reentrancy ban", () => {
   it("has a cell per window — the table is not vacuously green", () => {
-    expect(WINDOWS).toHaveLength(13);
+    expect(WINDOWS).toHaveLength(14);
   });
 
   it.each(WINDOWS)("refuses a restart from %s", async (_window, open) => {

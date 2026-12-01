@@ -227,9 +227,11 @@ describe("which door a URL producer outside core asks (#2250)", () => {
     // manifest against a URL no link renders, which is the defect it exists to
     // catch. `printsPath` is the same kind: `navigateWithHash` asks it which
     // path a link's navigation would build, to compare it with the committed
-    // one (#3040).
+    // one (#3040). So is navigation-plugin's `printsPath`: `traverseToLast`
+    // asks it which path the navigation to a history entry would build (#3048).
     expect(doors.fallback).toStrictEqual([
       "packages/hash-plugin/src/plugin.ts::pluginBuildUrl",
+      "packages/navigation-plugin/src/history-extensions.ts::printsPath",
       "packages/ssr-utils/src/getStaticPaths.ts::forwardedHref",
       "shared/browser-env/plugin-utils.ts::(anonymous)",
       "shared/dom-utils/link-utils.ts::buildHref",

@@ -20,7 +20,10 @@ import type { Route, Router } from "@real-router/core";
  * lifecycle hook at all, so no hook can retire the record — the call that
  * staged it drops it when it returns. `ROUTE_NOT_FOUND` is absent from the table on purpose —
  * `resolveEntryToMatchedState` throws above the record's assignment, so an
- * unmatched entry never reaches `navigate()`.
+ * unmatched entry never reaches `navigate()`. So is `SAME_STATES`:
+ * `findLastEntryForRoute` skips an entry whose navigation builds the path of
+ * the page the router shows (#3048), and with no other entry the same throw
+ * rejects the call.
  */
 
 interface Env {
@@ -98,31 +101,6 @@ const REFUSALS: {
 
       await env.router.navigate("home");
       off();
-      env.log.length = 0;
-      await env.router.navigate("users.view", { id: "9" });
-
-      const result = { refusal, nextNavigate: [...env.log] };
-
-      env.dispose();
-
-      return result;
-    },
-  },
-  {
-    name: "SAME_STATES",
-    drive: async () => {
-      const env = createEnv();
-
-      await seedHistory(env);
-      await env.router.navigate("users.list");
-
-      let refusal = "none";
-
-      await (env.router as TraverseRouter)
-        .traverseToLast("users.list")
-        .catch((error: unknown) => {
-          refusal = (error as Error).message;
-        });
       env.log.length = 0;
       await env.router.navigate("users.view", { id: "9" });
 

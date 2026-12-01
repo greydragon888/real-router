@@ -716,7 +716,7 @@ URL matching is always authoritative — it reflects the current route config.
 
 ### traverseToLast
 
-`traverseToLast(routeName)` finds the last history entry matching the route (excluding the current entry to avoid `SAME_STATES`) and stages a record — `navigationType: "traverse"` metadata, the entry's key and its fragment — for the `router.navigate()` call it makes. On `onTransitionSuccess` of the transition that call starts, the plugin calls `browser.traverseTo(key)` instead of `browser.navigate()`.
+`traverseToLast(routeName)` finds the last history entry matching the route that is not the page the router shows: it skips the current entry, and every entry whose navigation builds that page's path — the navigation core refuses as `SAME_STATES`. It stages a record — `navigationType: "traverse"` metadata, the entry's key and its fragment — for the `router.navigate()` call it makes. On `onTransitionSuccess` of the transition that call starts, the plugin calls `browser.traverseTo(key)` instead of `browser.navigate()`.
 
 ## NavigationSharedState
 
