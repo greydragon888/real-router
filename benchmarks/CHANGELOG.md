@@ -1,5 +1,17 @@
 # router-benchmarks
 
+## 0.3.205
+
+### Patch Changes
+
+- Updated dependencies [[`b4fb7c5`](https://github.com/greydragon888/real-router/commit/b4fb7c570fe4c32ff64a460d57ce05a8066c8c59), [`b4fb7c5`](https://github.com/greydragon888/real-router/commit/b4fb7c570fe4c32ff64a460d57ce05a8066c8c59), [`b4fb7c5`](https://github.com/greydragon888/real-router/commit/b4fb7c570fe4c32ff64a460d57ce05a8066c8c59), [`b4fb7c5`](https://github.com/greydragon888/real-router/commit/b4fb7c570fe4c32ff64a460d57ce05a8066c8c59), [`b4fb7c5`](https://github.com/greydragon888/real-router/commit/b4fb7c570fe4c32ff64a460d57ce05a8066c8c59), [`b4fb7c5`](https://github.com/greydragon888/real-router/commit/b4fb7c570fe4c32ff64a460d57ce05a8066c8c59)]:
+  - @real-router/angular@0.25.0
+  - @real-router/preact@0.25.0
+  - @real-router/react@0.38.0
+  - @real-router/solid@0.27.0
+  - @real-router/svelte@0.25.0
+  - @real-router/vue@0.26.0
+
 ## 0.3.204
 
 ### Patch Changes

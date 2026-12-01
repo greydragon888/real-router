@@ -1,6 +1,6 @@
 {
   "name": "@real-router/angular",
-  "version": "0.24.14",
+  "version": "0.25.0",
   "type": "commonjs",
   "description": "Angular 22 integration for Real-Router",
   "exports": {
