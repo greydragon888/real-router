@@ -31,7 +31,7 @@ describe("N20 — traverseTo to an evicted or invalid key", () => {
   });
 
   it("N20.1: browser.traverseTo throws for evicted key — the next navigate uses browser.navigate, not the traverse record", async () => {
-    // Scenario: traverseToLast captures a key and begins router.navigate.
+    // Scenario: traverseToLast captures a key and begins its commit.
     // Before onTransitionSuccess fires, the browser evicts that entry
     // (simulated here by mocking browser.traverseTo to throw, since
     // MockNavigation doesn't expose eviction). Real Navigation API will
@@ -66,8 +66,8 @@ describe("N20 — traverseTo to an evicted or invalid key", () => {
         );
       });
 
-    // traverseToLast resolves the router.navigate — onTransitionSuccess
-    // errors are swallowed by the core. We don't care whether it throws
+    // traverseToLast resolves with its commit — onTransitionSuccess errors
+    // are swallowed by the core. We don't care whether it throws
     // or resolves; we care that the next navigation does not traverse.
     await router.traverseToLast("users.list").catch(noop);
 

@@ -132,7 +132,7 @@ const count = router.getRouteVisitCount("products.view");
 await router.traverseToLast("users.list");
 ```
 
-The page the router shows is not a destination: besides the current entry, `traverseToLast` skips every entry that would navigate to that page's path — the page with another fragment, or the same URL visited earlier. With no other entry of the route, it rejects with `No history entry for route "<name>"`. A URL that keeps a trailing slash under `trailingSlash: "preserve"` is not the path a navigation builds, so an earlier entry at it stays a destination.
+The page the router shows is not a destination: besides the current entry, `traverseToLast` skips every entry of that page — the page with another fragment, the same URL visited earlier, or the same page with or without a trailing slash under `trailingSlash: "preserve"`. With no other entry of the route, it rejects with `No history entry for route "<name>"`. The router commits the state the entry's URL matches, as a Back onto that entry does, so `state.path` keeps the entry's query and trailing slash.
 
 #### `canGoBack` / `canGoForward` / `canGoBackTo`
 

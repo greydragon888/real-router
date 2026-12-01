@@ -15,13 +15,10 @@ import type { Route, Router } from "@real-router/core";
 /**
  * `router.traverseToLast(name)` goes to the last history entry of `name` that
  * is not the page the router shows (#3048). Besides the current entry, it skips
- * an entry whose navigation builds that page's path, a navigation core refuses
- * as `SAME_STATES`. When every other entry of the route is such an entry, the
- * call rejects as it does when the current entry is the only one.
- *
- * A trailing slash separates two paths: under the default
- * `trailingSlash: "preserve"` an entry at `/users/view/1/` is matched with the
- * slash, and the navigation to it builds `/users/view/1`.
+ * every entry of that page, whatever its trailing slash (#3051): under the
+ * default `trailingSlash: "preserve"`, `/users/view/1/` and `/users/view/1` are
+ * two paths of one page. When every other entry of the route is such an entry,
+ * the call rejects as it does when the current entry is the only one.
  */
 
 const ORIGIN = "http://localhost";
@@ -37,6 +34,7 @@ interface Cell {
   readonly name: string;
   readonly landing?: string;
   readonly routes?: Route[];
+  readonly options?: { readonly rewritePathOnMatch?: boolean };
   readonly setup?: (router: Router) => void;
   readonly steps: readonly Step[];
   readonly target: string;
@@ -109,6 +107,41 @@ const PERSISTED_LANG = (() => {
   };
 })();
 
+/**
+ * Two routes whose codec throws on a URL the route matches: `day` prints an
+ * invalid date by throwing, and `filter` reads a value that is not JSON by
+ * throwing.
+ */
+const codecRouterConfig: Route[] = [
+  ...routerConfig,
+  {
+    name: "day",
+    path: "/day/:day",
+    decodeParams: ({ params, search }) => ({
+      params: { ...params, day: new Date(params.day) },
+      search,
+    }),
+    encodeParams: ({ params, search }) => ({
+      params: {
+        ...params,
+        day:
+          params.day instanceof Date
+            ? params.day.toISOString().slice(0, 10)
+            : params.day,
+      },
+      search,
+    }),
+  },
+  {
+    name: "filter",
+    path: "/filter/:filter",
+    decodeParams: ({ params, search }) => ({
+      params: { ...params, filter: JSON.parse(params.filter) },
+      search,
+    }),
+  },
+];
+
 const at = (url: string): string => {
   const parsed = new URL(url);
 
@@ -119,6 +152,7 @@ async function traverse(cell: Cell): Promise<Cell["expected"]> {
   const mock = new MockNavigation(`${ORIGIN}${cell.landing ?? "/"}`);
   const router = createRouter(cell.routes ?? routerConfig, {
     defaultRoute: "home",
+    ...cell.options,
   });
 
   cell.setup?.(router);
@@ -184,8 +218,8 @@ const SKIPPED: readonly Cell[] = [
     expected: { outcome: noEntry("users.list"), browser: "/users/list?tab=a" },
   },
   {
-    // The earlier entry's URL lacks the key; matching it adds the key, as the
-    // navigation to it does.
+    // The earlier entry's URL lacks the key, and matching that URL adds it: the
+    // entry's state prints the path the page's state prints.
     name: "a key a forwardState interceptor adds, absent from the earlier entry's URL",
     routes: langRouterConfig,
     setup: PERSISTED_LANG.setup,
@@ -222,10 +256,58 @@ const SKIPPED: readonly Cell[] = [
     expected: { outcome: "resolved /users/view/1", browser: "/users/view/1" },
   },
   {
-    name: "a link with a trailing slash earlier, the page at the path its navigation builds",
+    name: "a link with a trailing slash earlier, the page at the path without it",
     steps: [link("/users/view/1/"), go("home"), go("users.view", { id: "1" })],
     target: "users.view",
     expected: { outcome: noEntry("users.view"), browser: "/users/view/1" },
+  },
+  {
+    name: "the same params earlier, without the trailing slash the page keeps",
+    steps: [go("users.view", { id: "1" }), go("home"), link("/users/view/1/")],
+    target: "users.view",
+    expected: { outcome: noEntry("users.view"), browser: "/users/view/1/" },
+  },
+  {
+    name: "the same link with a trailing slash earlier in the history",
+    steps: [link("/users/view/1/"), go("home"), link("/users/view/1/")],
+    target: "users.view",
+    expected: { outcome: noEntry("users.view"), browser: "/users/view/1/" },
+  },
+  {
+    // A fragment link the browser follows keeps the page's trailing slash.
+    name: "a page with a trailing slash, a fragment link on it, then the previous user",
+    steps: [
+      link("/users/view/1/"),
+      link("/users/view/2/"),
+      link("/users/view/2/#reviews"),
+    ],
+    target: "users.view",
+    expected: { outcome: "resolved /users/view/1/", browser: "/users/view/1/" },
+  },
+  {
+    name: "the same query earlier, without the trailing slash the page keeps",
+    routes: queryRouterConfig,
+    steps: [
+      link("/users/list?tab=a"),
+      link("/home"),
+      link("/users/list/?tab=a"),
+    ],
+    target: "users.list",
+    expected: { outcome: noEntry("users.list"), browser: "/users/list/?tab=a" },
+  },
+  {
+    // The route's codec cannot read the path the router printed for the page,
+    // so the page keeps that path, and the entry that prints it is skipped.
+    name: "the same filter earlier, the page at a path its route's codec cannot read",
+    routes: codecRouterConfig,
+    options: { rewritePathOnMatch: false },
+    steps: [
+      link("/filter/%22x%22"),
+      link("/home"),
+      go("filter", { filter: "x" }),
+    ],
+    target: "filter",
+    expected: { outcome: noEntry("filter"), browser: "/filter/x" },
   },
 ];
 
@@ -266,20 +348,10 @@ const KEPT: readonly Cell[] = [
     },
   },
   {
-    // The path rule: `/users/view/1/` and `/users/view/1` are two paths, and
-    // core does not refuse a navigation from one to the other.
-    name: "the same params at the path without the trailing slash the page keeps",
-    steps: [go("users.view", { id: "1" }), go("home"), link("/users/view/1/")],
+    name: "another user, both with a trailing slash",
+    steps: [link("/users/view/1/"), link("/users/view/2/")],
     target: "users.view",
-    expected: { outcome: "resolved /users/view/1", browser: "/users/view/1" },
-  },
-  {
-    // The entry's URL is the page's, and the navigation to it builds
-    // `/users/view/1`: core does not refuse that navigation.
-    name: "the same link with a trailing slash earlier in the history",
-    steps: [link("/users/view/1/"), go("home"), link("/users/view/1/")],
-    target: "users.view",
-    expected: { outcome: "resolved /users/view/1", browser: "/users/view/1/" },
+    expected: { outcome: "resolved /users/view/1/", browser: "/users/view/1/" },
   },
   {
     // The page is the router's: a 404 page shown at another path keeps the
@@ -307,25 +379,44 @@ const KEPT: readonly Cell[] = [
     target: "users.view",
     expected: { outcome: "resolved /users/view/2", browser: "/users/view/2" },
   },
+  {
+    // The router shows the page, and printing it throws: its route's codec
+    // cannot print the invalid date it read from the URL.
+    name: "an earlier user, the page at a day its route's codec cannot print",
+    routes: codecRouterConfig,
+    steps: [link("/users/view/1/"), link("/home"), link("/day/garbage")],
+    target: "users.view",
+    expected: { outcome: "resolved /users/view/1/", browser: "/users/view/1/" },
+  },
+  {
+    // Reading the page throws: a 404 page shown at a URL whose route's codec
+    // cannot read it.
+    name: "an earlier user, a 404 page at a URL its route's codec cannot read",
+    routes: codecRouterConfig,
+    steps: [
+      link("/users/view/1/"),
+      link("/home"),
+      async ({ router }) => router.navigateToNotFound("/filter/x"),
+    ],
+    target: "users.view",
+    expected: { outcome: "resolved /users/view/1/", browser: "/users/view/1/" },
+  },
 ];
 
-describe("navigation-plugin — traverseToLast skips the page the router shows (#3048)", () => {
+describe("navigation-plugin — traverseToLast skips the page the router shows (#3048, #3051)", () => {
   it("has a cell per shape — the tables are not vacuously green", () => {
-    expect(SKIPPED).toHaveLength(8);
-    expect(KEPT).toHaveLength(8);
+    expect(SKIPPED).toHaveLength(13);
+    expect(KEPT).toHaveLength(9);
   });
 
   it.each(SKIPPED)(
-    "skips an entry whose navigation builds the page's path: $name",
+    "skips an entry of the page the router shows: $name",
     async (cell) => {
       await expect(traverse(cell)).resolves.toStrictEqual(cell.expected);
     },
   );
 
-  it.each(KEPT)(
-    "keeps an entry whose navigation builds another path: $name",
-    async (cell) => {
-      await expect(traverse(cell)).resolves.toStrictEqual(cell.expected);
-    },
-  );
+  it.each(KEPT)("keeps an entry of another page: $name", async (cell) => {
+    await expect(traverse(cell)).resolves.toStrictEqual(cell.expected);
+  });
 });

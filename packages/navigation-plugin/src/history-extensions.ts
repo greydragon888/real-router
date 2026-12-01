@@ -146,8 +146,10 @@ export function getRouteVisitCount(
 
 /**
  * Finds the last NavigationHistoryEntry matching the given route name that is
- * not the page the router shows: neither the current entry nor an entry whose
- * matched state prints `shownPath`, the path of that page (#3048).
+ * not the page the router shows at `shownPath`: neither the current entry nor
+ * an entry of that page (#3048). The page is read as every entry is, through
+ * `matchPath`, and an entry is of that page when its state prints the path the
+ * page's state prints — whatever trailing slash either path keeps (#3051).
  */
 export function findLastEntryForRoute(
   entries: NavigationHistoryEntry[],
@@ -157,6 +159,9 @@ export function findLastEntryForRoute(
   currentKey: string | undefined,
   shownPath: string | undefined,
 ): NavigationHistoryEntry | undefined {
+  const page =
+    shownPath === undefined ? undefined : printedPagePath(shownPath, api);
+
   for (let i = entries.length - 1; i >= 0; i--) {
     const entry = entries[i];
 
@@ -166,7 +171,7 @@ export function findLastEntryForRoute(
 
     const state = entryToState(entry, api, base);
 
-    if (state?.name === routeName && !printsPath(state, api, shownPath)) {
+    if (state?.name === routeName && printedPath(state, api) !== page) {
       return entry;
     }
   }
@@ -175,24 +180,34 @@ export function findLastEntryForRoute(
 }
 
 /**
- * Does `state`, matched from a history entry, print `path`? It prints the path
- * the navigation to it builds — `forwardState`, then `buildPathResolved` —
- * which core compares with the committed one and refuses as `SAME_STATES` when
- * they are equal.
+ * The path the page at `shownPath` prints, read as an entry is: matched, then
+ * printed. A page that cannot be read so keeps its own path — one no route
+ * matches, or one whose reading throws, as a route codec that cannot print
+ * what it read does: the router shows that page already, so the call compares
+ * the entries with the path it shows rather than failing on it.
  */
-function printsPath(
-  state: State,
-  api: PluginApi,
-  path: string | undefined,
-): boolean {
+function printedPagePath(shownPath: string, api: PluginApi): string {
+  try {
+    const shown = api.matchPath(shownPath);
+
+    return shown ? printedPath(shown, api) : shownPath;
+  } catch {
+    return shownPath;
+  }
+}
+
+/**
+ * The path a navigation to `state` builds: `forwardState`, then
+ * `buildPathResolved`. It carries no trailing slash `trailingSlash: "preserve"`
+ * keeps from a URL.
+ */
+function printedPath(state: State, api: PluginApi): string {
   const forwarded = api.forwardState(state.name, state.params, state.search);
 
-  return (
-    api.buildPathResolved(
-      forwarded.name,
-      forwarded.params,
-      forwarded.search,
-    ) === path
+  return api.buildPathResolved(
+    forwarded.name,
+    forwarded.params,
+    forwarded.search,
   );
 }
 

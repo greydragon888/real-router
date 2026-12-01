@@ -34,6 +34,29 @@ function pathOf(r: HistoryReal, entry: StackEntry): string {
   return entry.path ?? r.router.buildPath(entry.name, entry.params);
 }
 
+/**
+ * The index of the last entry of `routeName` that is not of the page the
+ * router shows, or -1. An entry is of that page when it prints the page's
+ * path, whatever trailing slash either URL keeps (#3048, #3051).
+ */
+function lastEntryOfAnotherPage(
+  m: Readonly<HistoryModel>,
+  r: HistoryReal,
+  routeName: string,
+): number {
+  const printed = (entry: StackEntry): string =>
+    r.router.buildPath(entry.name, entry.params);
+  const page = printed(m.stack[m.cursor]);
+
+  for (let i = m.stack.length - 1; i >= 0; i--) {
+    if (m.stack[i].name === routeName && printed(m.stack[i]) !== page) {
+      return i;
+    }
+  }
+
+  return -1;
+}
+
 interface HistoryModel {
   /** Route names and params in the history stack (ordered) */
   stack: StackEntry[];
@@ -507,29 +530,9 @@ class AssertFindLastEntryForRouteCommand implements fc.AsyncCommand<
   async run(m: HistoryModel, r: HistoryReal) {
     const entries = r.browser.entries();
     const currentKey = r.browser.currentEntry?.key;
-    const shownPath = pathOf(r, m.stack[m.cursor]);
-    // The path the navigation to an entry builds: without the trailing slash
-    // its URL may keep (#3048).
-    const buildsShownPath = (entry: StackEntry): boolean =>
-      r.router.buildPath(entry.name, entry.params) === shownPath;
 
     for (const routeName of [...LEAF_ROUTE_NAMES, PARAM_ROUTE_NAME]) {
-      // Model: the last index != cursor where stack[i] is routeName and its
-      // navigation builds another path than the page the router shows.
-      let expectedIndex = -1;
-
-      for (let i = m.stack.length - 1; i >= 0; i--) {
-        if (
-          i !== m.cursor &&
-          m.stack[i].name === routeName &&
-          !buildsShownPath(m.stack[i])
-        ) {
-          expectedIndex = i;
-
-          break;
-        }
-      }
-
+      const expectedIndex = lastEntryOfAnotherPage(m, r, routeName);
       const result = findLastEntryForRoute(
         entries,
         routeName,
@@ -556,6 +559,46 @@ class AssertFindLastEntryForRouteCommand implements fc.AsyncCommand<
 
   toString() {
     return "assertFindLastEntryForRoute()";
+  }
+}
+
+/**
+ * `router.traverseToLast(name)`: the browser traverses to the entry
+ * `lastEntryOfAnotherPage` names, and the router commits the state that entry's
+ * URL matches, its trailing slash included (#3051). With no such entry the call
+ * rejects, and nothing moves.
+ */
+class TraverseToLastCommand implements fc.AsyncCommand<
+  HistoryModel,
+  HistoryReal
+> {
+  constructor(readonly routeName: string) {}
+
+  check(m: Readonly<HistoryModel>) {
+    return m.started;
+  }
+
+  async run(m: HistoryModel, r: HistoryReal) {
+    const target = lastEntryOfAnotherPage(m, r, this.routeName);
+    const outcome = await r.router.traverseToLast(this.routeName).then(
+      () => "resolved",
+      (error: unknown) => (error as Error).message,
+    );
+
+    if (target === -1) {
+      expect(outcome).toBe(`No history entry for route "${this.routeName}"`);
+    } else {
+      expect(outcome).toBe("resolved");
+
+      m.cursor = target;
+    }
+
+    expect(r.mockNav.currentEntry?.index).toBe(m.cursor);
+    expect(r.router.getState()?.path).toBe(pathOf(r, m.stack[m.cursor]));
+  }
+
+  toString() {
+    return `traverseToLast(${this.routeName})`;
   }
 }
 
@@ -873,6 +916,9 @@ const allCommands = [
 
   fc.constant(new BackCommand()),
   fc.constant(new ForwardCommand()),
+  fc
+    .constantFrom(...LEAF_ROUTE_NAMES, PARAM_ROUTE_NAME)
+    .map((name) => new TraverseToLastCommand(name)),
   fc.constantFrom(
     new ScrollRestorationCommand("manual"),
     new ScrollRestorationCommand("auto"),
