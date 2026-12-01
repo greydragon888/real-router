@@ -474,7 +474,7 @@ etc.) are NOT compared — they don't affect Link's hooks.
 
 - `undefined` (default) — preserves the current `state.context.url.hash` on click.
 - `""` — clears the hash.
-- `"value"` — sets the hash; click routes through `navigateWithHash`, which auto-adds `force: true, hashChange: true` when the requested hash differs from `state.context.url.hash` on the same route+params (bypasses core's `SAME_STATES`).
+- `"value"` — sets the hash; click routes through `navigateWithHash`, which adds `force: true, hashChange: true` when the requested hash differs from `state.context.url.hash` and the link points at the page the router shows, so core's `SAME_STATES` does not swallow the click (the rule and its exceptions: `navigateWithHash` in `shared/dom-utils/CLAUDE.md`).
 
 **Strictly-decoded (#1211).** The value is a DECODED fragment, encoded verbatim (`encodeURI(s).replace(/#/g, "%23")`) at the URL boundary. Do NOT pass raw `location.hash` (which is percent-encoded) — `hash="a%20b"` is the literal fragment `a%20b` and renders `#a%2520b`, not `#a%20b`. Pass `hash="a b"` for the fragment `a b`. The plugin and the adapter obey the one strict contract, so neither layer tolerates the encoded form.
 

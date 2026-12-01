@@ -1,3 +1,4 @@
+import { UNKNOWN_ROUTE } from "@real-router/core";
 import { getPluginApi } from "@real-router/core/api";
 import { putField } from "@real-router/core/utils";
 
@@ -24,6 +25,7 @@ import type {
  * (#1798), which is the doctrine's own caveat and travels with it.
  */
 const objectKeys = Object.keys;
+const hasOwn = Object.hasOwn;
 
 /**
  * The brand `packages/core/src/internals.ts` puts on every router it registers,
@@ -395,6 +397,43 @@ export function buildHref(
 }
 
 /**
+ * Does `(routeName, routeParams, routeSearch)` print `path` through the
+ * resolving door `buildHref` renders (#2250)? `forwardState` resolves the
+ * chain — `forwardTo` and the interceptors plugins register on it — and
+ * `buildPathResolved` prints the target: for a link `navigate` accepts, the
+ * path core compares with the committed one.
+ *
+ * ⚠ No literal fallback: `router.buildPath` does not follow `forwardTo`, so it
+ * is not the path `navigate` builds.
+ *
+ * A router `getPluginApi` refuses — a test double, a `Proxy` wrapper — answers
+ * "no", as does a print that throws; the caller then navigates as the link
+ * wrote it.
+ */
+function printsPath(
+  router: Router,
+  routeName: string,
+  routeParams: Params,
+  routeSearch: SearchParams | undefined,
+  path: string,
+): boolean {
+  try {
+    const api = getPluginApi(router);
+    const forwarded = api.forwardState(routeName, routeParams, routeSearch);
+
+    return (
+      api.buildPathResolved(
+        forwarded.name,
+        forwarded.params,
+        forwarded.search,
+      ) === path
+    );
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Local extended-options type. Adapters that depend only on `@real-router/core`
  * (without a URL plugin) do not see the `NavigationOptions` augmentation that
  * declares `hash` / `hashChange`. Casting to this widened type inside the
@@ -407,15 +446,42 @@ type HashAwareNavigationOptions = NavigationOptions & {
 };
 
 /**
+ * The bypass both arms of `navigateWithHash` add. `putField`, as for the
+ * fragment slot there (#2141): the spread `opts` has no own key for either flag
+ * unless the caller's extra options carried one, so a plain assignment would
+ * reach an ambient accessor on `Object.prototype`.
+ */
+function addBypass(opts: HashAwareNavigationOptions): void {
+  const slots = opts as unknown as Record<string, unknown>;
+
+  putField(slots, "force", true);
+  putField(slots, "hashChange", true);
+}
+
+/**
+ * Whether the caller's own options already take the navigation past
+ * `SAME_STATES`: core reads `reload` and `force` as own keys of its copy of
+ * the options, by truth (`isSameNavigation`). The spread `opts` holds the
+ * caller's own enumerable keys as data, so reading it runs no caller code.
+ */
+function callerBypasses(opts: HashAwareNavigationOptions): boolean {
+  return (
+    (hasOwn(opts, "reload") && Boolean(opts.reload)) ||
+    (hasOwn(opts, "force") && Boolean(opts.force))
+  );
+}
+
+/**
  * `<Link>` click-handler navigation helper (#532).
  *
  * Wraps `router.navigate(name, params, search, opts)` — the query channel took
- * slot 3 in RFC-4 M2 (#1548) — with same-route different-hash
- * detection: when the consumer clicks a hash-bearing Link that targets the
- * current route with the same params but a different fragment, core's
- * SAME_STATES check would otherwise reject the navigation. The helper adds
- * `force: true` and `hashChange: true` automatically — subscribers can then
- * disambiguate via `state.context.url.hashChanged`.
+ * slot 3 in RFC-4 M2 (#1548) — with same-page different-hash detection. A
+ * hash-bearing Link that asks for a different fragment gets `force: true` and
+ * `hashChange: true` in two cases: its values match the page, or core would
+ * refuse it as `SAME_STATES` because it builds the committed path with other
+ * values — then the page itself is re-committed. `printsPath` and the path arm
+ * name the exceptions to the second case. Subscribers can then disambiguate
+ * via `state.context.url.hashChanged`.
  *
  * For pure programmatic same-route hash-only navigation, callers are
  * documented to pass `{ force: true }` themselves; the auto-bypass here is
@@ -474,28 +540,26 @@ export function navigateWithHash(
     // (#1548) — the predicate applies the channel rule instead of re-deriving
     // it.
     //
-    // `strictEquality: true` — a link to a PARENT route is a different
-    // location, so the hierarchical arm must not match. `ignoreQueryParams:
-    // false` — the query is part of the location here; ignoring it would fire
-    // the bypass across a real query change and let `force: true` smuggle it
-    // through as a hash change.
-    if (
-      router.isActiveRoute(
-        routeName,
-        routeParams,
-        sameLocationSearch,
-        true,
-        false,
-      )
-    ) {
-      const currentHash =
-        (current.context as { url?: { hash?: string } } | undefined)?.url
-          ?.hash ?? "";
-      const newHash = hash ?? currentHash;
+    // `strictEquality: true` — the hierarchical arm would match a parent route
+    // on a child page at another URL, and the bypass would announce that move
+    // as a fragment change. `ignoreQueryParams: false` — the query is part of
+    // the location here; ignoring it would fire the bypass across a real query
+    // change and let `force: true` smuggle it through as a hash change.
+    const sameValues = router.isActiveRoute(
+      routeName,
+      routeParams,
+      sameLocationSearch,
+      true,
+      false,
+    );
+    const currentHash =
+      (current.context as { url?: { hash?: string } } | undefined)?.url?.hash ??
+      "";
+    const newHash = hash ?? currentHash;
 
-      if (currentHash !== newHash) {
-        opts.force = true;
-        opts.hashChange = true;
+    if (currentHash !== newHash) {
+      if (sameValues) {
+        addBypass(opts);
 
         // Reaching here means the predicate answered "this is where we already
         // are, only the fragment differs", and `force` + `hashChange` announce
@@ -511,6 +575,35 @@ export function navigateWithHash(
         // still clears the query, because `{}` is not nullish. Both pinned by
         // the #1925 suite.
         navigatedSearch = sameLocationSearch;
+      } else if (
+        !callerBypasses(opts) &&
+        current.name !== UNKNOWN_ROUTE &&
+        printsPath(router, routeName, routeParams, routeSearch, current.path)
+      ) {
+        // `sameValues` misses part of what core refuses: core refuses a
+        // navigation with neither `reload` nor `force` truthy in its options
+        // that builds the path the router shows (`isSameNavigation`), and a
+        // link can build that path with other values — for example one that
+        // prints no key (`[]`, `null` under `nullFormat: "hidden"`), a key an
+        // interceptor adds, the parent of an index route at the same URL
+        // (#3040). Such a link points at this page, so the page is
+        // re-committed with the new fragment: the route, params and query the
+        // router shows. The link's own values could commit a state the URL
+        // does not show — `{ tags: [] }` behind `/products` — and run guards
+        // on a fragment click: an empty value re-enters the route, the parent
+        // of an index route leaves its child.
+        //
+        // ⚠ A 404 page is not re-committed: `navigate` cannot target
+        // `UNKNOWN_ROUTE`, so a link that prints its URL stays refused as
+        // `SAME_STATES`.
+        addBypass(opts);
+
+        return router.navigate(
+          current.name,
+          current.params,
+          current.search,
+          opts,
+        );
       }
     }
   }

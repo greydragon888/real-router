@@ -52,6 +52,12 @@ interface NavigateCall {
   opts: NavigationOptions & { hash?: string; hashChange?: boolean };
 }
 
+// A structural double, which `getPluginApi` refuses, so the helper's second arm
+// never runs here — the arm that re-commits the page, with its own query, for a
+// link core refuses because it prints the committed path with other values
+// (#3040).
+// `dom-utils/navigateWithHash-same-page.properties.ts` holds that arm against a
+// real router.
 function makeRouter(
   current:
     | { name: string; params: Params; hash: string; search?: unknown }

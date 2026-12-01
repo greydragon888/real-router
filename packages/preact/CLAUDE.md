@@ -172,9 +172,9 @@ navigateWithHash(router, name, paramsForNav, search, hash, routeOptions).catch(
 The `.catch(() => {})` swallows rejected transitions (guards returning false, redirects,
 not-found) so they do not surface as unhandled promise rejections in the browser console
 — consumers handle navigation errors via `<RouterErrorBoundary>` or `useRouterTransition`
-instead. When `hash` is set and differs from the current `state.context.url.hash` on the
-same route+params, `navigateWithHash` auto-adds `{ force: true, hashChange: true }` so the
-navigation bypasses core's `SAME_STATES` short-circuit (see "`<Link hash>` Prop" gotcha).
+instead. When `hash` is set and differs from the current `state.context.url.hash`, and the
+link points at the page the router shows, `navigateWithHash` adds `{ force: true, hashChange: true }`
+so the navigation bypasses core's `SAME_STATES` short-circuit (see "`<Link hash>` Prop" gotcha).
 
 ## SSR-feature surface — `@real-router/preact/ssr`
 
@@ -299,7 +299,7 @@ etc.) are NOT compared — they don't affect Link's hooks.
 
 - `undefined` (default) — preserves the current `state.context.url.hash` on click.
 - `""` — clears the hash.
-- `"value"` — sets the hash; click routes through `navigateWithHash`, which auto-adds `force: true, hashChange: true` when the requested hash differs from `state.context.url.hash` on the same route+params (bypasses core's `SAME_STATES`).
+- `"value"` — sets the hash; click routes through `navigateWithHash`, which adds `force: true, hashChange: true` when the requested hash differs from `state.context.url.hash` and the link points at the page the router shows, so core's `SAME_STATES` does not swallow the click (the rule and its exceptions: `navigateWithHash` in `shared/dom-utils/CLAUDE.md`).
 
 `hash` is a regular Link prop included in `areLinkPropsEqual`. Active state is hash-aware: when `hash` is set, the Link is active iff route matches AND `state.context.url.hash` equals expected. Under hash-plugin (no `url` context namespace — the documented hash-plugin limitation) a non-empty `hash` never matches, while `hash=""` matches whenever the route does.
 

@@ -6602,7 +6602,7 @@ Two follow-ups in `@real-router/sources`:
 6 adapters get a `hash?: string` prop on `<Link>` / `[realLink]` directive.
 
 - Default `activeClassName="active"` is hash-aware: only the matching variant lights up — tab-style UIs work without manual workaround.
-- Click handler routes through `navigateWithHash` (`shared/dom-utils/link-utils.ts`). When `hash` differs from `state.context.url.hash` on the same route+params, helper auto-adds `force: true, hashChange: true` → bypasses SAME_STATES.
+- Click handler routes through `navigateWithHash` (`shared/dom-utils/link-utils.ts`). When `hash` differs from `state.context.url.hash` on the same route+params, helper auto-adds `force: true, hashChange: true` → bypasses SAME_STATES. #3040 widened this to a link core refuses because it prints the committed path with other values (`[]`, `null` under `nullFormat: "hidden"`): the helper re-commits the page. The current rule is the `navigateWithHash` section of `shared/dom-utils/CLAUDE.md`.
 - Solid's fast-path `routeSelector` is bypassed when `hash` is set (selector is hash-agnostic, slow path through `createActiveRouteSource` is required).
 
 ### Encoding contract
