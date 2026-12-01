@@ -35,14 +35,15 @@ overrides:
   # pins 1.4.3: drop this when the root moves to it.
   '@sonar/scan>node-forge': ~1.4.3
   # GHSA-g3hv-75wg-m249 and GHSA-3g3m-2fjr-6pw4 are fixed in minimatch 11.0.1 and
-  # glob 14.0.2 alone, a major above what the parents declare. minimatch 11 removes
+  # glob 14.0.2 alone, a major above what the parents declare, and
+  # GHSA-qxr8-q827-836c in glob 14.0.6 alone. minimatch 11 removes
   # `makeRe`: of every parent in the three workspaces only eslint-plugin-import-x
   # reads it, which is why eslint.config.mjs loads that plugin's CJS entry. Bounded
   # by `~`: an open floor would let dedupe take the next major. Drop an entry when
   # its parents declare the fix.
   minimatch@9: ~11.0.3
   minimatch@10: ~11.0.3
-  glob@13: ~14.0.3
+  glob@13: ~14.0.6
   ajv@6: ~6.14.0
   # At the version @angular-devkit/core pins exactly (8.20.0); every other
   # parent's range admits it.

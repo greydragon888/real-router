@@ -25,11 +25,12 @@ overrides:
   # the root pnpm-workspace.yaml says, under its `vite` entry, what an override
   # does to a direct dependency.
   rollup: '>=4.59.0'
-  # Fixed in minimatch 11.0.1 and glob 14.0.2 alone; the root pnpm-workspace.yaml
-  # says why these two reach above what their parents declare.
+  # Fixed in minimatch 11.0.1 and in glob 14.0.2 and 14.0.6 alone; the root
+  # pnpm-workspace.yaml names the advisories and says why these two reach above
+  # what their parents declare.
   minimatch@9: ~11.0.3
   minimatch@10: ~11.0.3
-  glob@13: ~14.0.3
+  glob@13: ~14.0.6
   # The older minimatch lines cannot follow: 3 and 5 export the function itself and
   # 11 a named one, as brace-expansion's lines below. These four entries take them
   # out of electron-builder's tree instead, one level above each edge. 4.x and 3.x

@@ -15618,6 +15618,8 @@ The strict date parse is a commit of its own after this one, and a revert of thi
 
 ## minimatch and glob take the majors that fix them (2026-10-31)
 
+> **Updated (2026-12-01).** The `glob@13` override's floor rises to `~14.0.6`, for GHSA-qxr8-q827-836c on 14.0.3, and minimatch resolves to 11.0.9 behind it in the root and the examples: "`lint:audit` goes red on cross-spawn 7.0.6 and glob 14.0.3", at the end of this file.
+
 **Problem.** GHSA-g3hv-75wg-m249 and GHSA-3g3m-2fjr-6pw4 stood in the allowlist because each fix sits in a major no parent declares, and the owner asked for them fixed. Such an override can break a parent without any gate saying so: `lint:audit` and `lint:overrides` read versions and ranges, not imports. Both were green on a tree where `eslint-plugin-import-x` could not load.
 
 **Solution.**
@@ -16473,3 +16475,36 @@ With the previous record's rule, Back from the modal in modes `"restore"` and `"
 
 - A link, `location.hash`, and a navigation or a write that changes the path or the query keep the browser's scroll (A6).
 - The plugin's own writes keep `NOOP_INTERCEPT`.
+
+## `lint:audit` goes red on cross-spawn 7.0.6 and glob 14.0.3 (2026-12-01)
+
+**Problem.** Pre-push `lint:audit` failed on two advisories GitHub published on 2026-12-01: GHSA-ghv9-86vm-4v8m (critical, CVSS 9.2) on `cross-spawn` 7.0.6 in the three lockfiles, and GHSA-qxr8-q827-836c (medium, 6.3) on `glob` 14.0.3 in the root and the examples.
+
+**Solution.**
+
+- `cross-spawn` 7.1.2 in the three lockfiles, through `pnpm update cross-spawn`. No override: every parent declares `^7.0.1` or `^7.0.6`.
+- The `glob@13` override's floor rises to the fixed release in the root and the examples, and both lockfiles resolve `glob` 14.0.6.
+- glob 14.0.4 and later declare `minimatch` `^11.0.5`, so `minimatch` moves from 11.0.3 to 11.0.9 in the root and the examples, and `@isaacs/nonrecursive-glob-match` from 1.0.3 to 1.1.0 with it. The bench keeps 11.0.3: no glob is in its tree.
+- No other entry of the three lockfiles moves.
+
+```yaml
+# Before
+glob@13: ~14.0.3
+# After
+glob@13: ~14.0.6
+```
+
+**Why 7.1.2.** The advisory names 7.1.0 as fixed. 7.1.1 fixes a second command injection on Windows, GHSA-w3gc-668g-rf8f, that 7.1.0 leaves open, and 7.1.2 a regression of 7.1.0 for batch files found in `PATH`. The files 7.1.x changes are reached only past `if (!isWin) return parsed;` in `lib/parse.js`, and `index.js` and `lib/enoent.js` do not change.
+
+**Why glob 14.0.6 and minimatch 11.0.9.** Each is the newest release of its line older than the seven-day `cooldown` of `.github/dependabot.yml`; glob 14.0.7 and minimatch 11.0.10 were younger. `pnpm install --lockfile-only --config.minimum-release-age=10080` resolved them. pnpm 12 checks every entry of the lockfile against that setting, with `minimumReleaseAgeStrict` on or off, and refuses the install over a locked entry that is younger: 14 `@changesets/*` in the root and 14 `@real-router/*` in the examples. They went into `minimumReleaseAgeExclude` for the run and out of `pnpm-workspace.yaml` after it. Neither setting reaches the lockfile, and an install without them moves no entry. No release of cross-spawn past the cooldown fixes the advisory: 7.1.2 was two days old.
+
+⚠ A failed run in the root wrote the entries it refused into `pnpm-workspace.yaml` on its own; the run in the examples did not.
+
+**Measured.**
+
+- `lint:audit` finds no issue; the unused ignore it prints, GHSA-fc5q-39xc-vjpf, predates this change. `lint:dedupe`, `lint:deps`, `lint:config-sync` and `lint:overrides` pass.
+- 184 glob patterns from the three ESLint configs, the three Stryker configs and the two `.editorconfig` files, over 10114 paths — the tracked ones, and those of the examples and the bench also relative to their workspace — with ESLint's `dot: true`, with no options, and with `flipNegate` for a negated pattern: minimatch 11.0.3 and 11.0.9 agree on every comparison, and 77 of the patterns match something. The control the run carries, fifteen `**/../a/b` with `optimizationLevel: 2`, is its one mismatch: 11.0.3 matches it, 11.0.9 throws a `RangeError`.
+- `rimraf` 6.1.3 removes a path and a `--glob` on glob 14.0.6; the `js-beautify` CLI formats through a recursive pattern and an `.editorconfig`; ESLint lints the 23 files of `logger-plugin` with no finding.
+- `scripts/codspeed-gate.mjs` answers `skip` for this change, `RUN` for `53814ece6` (`@codspeed/tinybench-plugin` 6.1.1) and `skip` for `6c61b5335` (node-forge's floor).
+
+**Not covered.** Nothing ran on Windows, the one platform where cross-spawn 7.1.x changes behaviour. The Electron examples, which reach glob through `@electron/asar`, were not packaged.
