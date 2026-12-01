@@ -272,6 +272,76 @@ Work opened on entry closes itself through `onEnter`'s `signal` — when the rou
 }
 ```
 
+## Server-Side Rendering
+
+The hooks run on the server as they do in the browser. A hook that loads into a store loads on the server too, and the server waits for that store before it renders; no loader plugin is involved. [Data Loading § Server-Rendered Data](https://github.com/greydragon888/real-router/wiki/Data-Loading#server-rendered-data) shows the whole path — the store, both entries — and the React example [`ssr-store`](https://github.com/greydragon888/real-router/tree/master/examples/web/react/ssr-examples/ssr-store) runs it.
+
+**Register the plugin once, in the router factory both entries import.** The server runs each request on a clone of a base router, which `createRequestScope` of `@real-router/ssr-utils` makes, and a clone carries the plugins of its base: the request router runs the hooks already.
+
+```typescript
+import { createRouter } from "@real-router/core";
+import { lifecyclePluginFactory } from "@real-router/lifecycle-plugin";
+
+import { routes } from "./routes";
+
+import type { AppDependencies } from "../types";
+import type { Router } from "@real-router/core";
+
+/**
+ * The router factory both entries import. `lifecycle-plugin` is registered
+ * here and nowhere else: the server's request router is a clone of the base
+ * router built by this factory, and a clone carries the plugins of its base.
+ *
+ * The server's base router gets `api` alone; each request's scope adds that
+ * request's `store`. The client's router gets both.
+ */
+export function createAppRouter(
+  dependencies: Partial<AppDependencies>,
+): Router<AppDependencies> {
+  const router = createRouter<AppDependencies>(
+    routes,
+    { defaultRoute: "home", allowNotFound: true },
+    dependencies as AppDependencies,
+  );
+
+  router.usePlugin(lifecyclePluginFactory());
+
+  return router;
+}
+```
+
+**The server waits for the work the hooks started.** A hook loads into the store it gets as a dependency and returns the load, and the store tracks it. After `start()`, the server entry waits for the store under a deadline; past it, the page goes out with what the store holds, and the browser loads the rest when the hooks run on hydration:
+
+```typescript
+import {
+  LoaderTimeout,
+  withTimeout,
+} from "@real-router/ssr-utils";
+
+import type { Store } from "./store";
+
+/** How long a request waits for its store before the page goes out without what is missing. */
+export const STORE_BUDGET_MS = 1000;
+
+async function waitForStore(store: Store, routeName: string): Promise<void> {
+  try {
+    await withTimeout(routeName, STORE_BUDGET_MS, () => store.settled());
+  } catch (error) {
+    // Past the budget the page goes out with what the store holds; the
+    // browser loads the rest when the hooks run on hydration.
+    if (!(error instanceof LoaderTimeout)) {
+      throw error;
+    }
+  }
+}
+```
+
+On the server:
+
+- A hook that throws, and a load it returned that rejects other than with the hook's own abort, go to the router's logger, as in the browser ([Errors](#errors)): the navigation commits, and the server goes on answering requests.
+- A request is closed when its `signal` aborts. `createRequestScope` then stops the request's router, and `stop()` aborts the hooks' signals: a load that observes its signal stops, and the wait for the store ends; a load that ignores it keeps the wait going until it settles or the deadline passes. The server entry answers a closed request with neither a page nor an error: it asks `request.signal.aborted` in the `catch` around `start()` and again before the render.
+- Only the plugins of the request are registered on `scope.router`: the request router already carries the base router's plugins. `scope.router.usePlugin(lifecyclePluginFactory())` throws `[@real-router/lifecycle-plugin] is already registered on this router — a clone already carries the plugins of its base router`, as every `@real-router/*` plugin refuses its own second registration. Core does not recognize the repeat of a third-party plugin as a repeat: a plugin has no name, so to core the second instance is a different plugin. The repeat is refused only by the plugin itself — with a mark of the routers it runs on, as [Writing a Custom Plugin](https://github.com/greydragon888/real-router/wiki/plugin-architecture#writing-a-custom-plugin) shows — or by core, when the first instance already holds what core gives one owner only: a `state.context` namespace, a router property, the same hook function (`[router] Duplicate listener`), a route name. Otherwise the repeat is accepted: hooks, subscriptions and interceptors run twice, and the second instance's guards and dependencies replace the first one's ([Repeat Registration](https://github.com/greydragon888/real-router/wiki/usePlugin#repeat-registration)).
+
 ## Documentation
 
 - [ARCHITECTURE.md](ARCHITECTURE.md) — Design decisions and data flow
