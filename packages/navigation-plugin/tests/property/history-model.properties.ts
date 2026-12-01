@@ -25,6 +25,13 @@ import type { PluginApi } from "@real-router/core/api";
 interface StackEntry {
   name: string;
   params: Record<string, string>;
+  /** The entry's path when the router does not build it: a trailing slash a link keeps. */
+  path?: string;
+}
+
+/** The path of the page at `entry` — the URL it holds, without the fragment. */
+function pathOf(r: HistoryReal, entry: StackEntry): string {
+  return entry.path ?? r.router.buildPath(entry.name, entry.params);
 }
 
 interface HistoryModel {
@@ -136,7 +143,7 @@ class BrowserPushCommand implements fc.AsyncCommand<HistoryModel, HistoryReal> {
   async run(m: HistoryModel, r: HistoryReal) {
     const shown = m.stack[m.cursor];
     // The browser turns a push to the URL it shows into a replace.
-    const sameUrl = r.router.buildPath(shown.name, shown.params) === this.url;
+    const sameUrl = pathOf(r, shown) === this.url;
     const scrolls = r.mockNav.scrolls.length;
 
     r.mockNav.navigate(`http://localhost${this.url}`);
@@ -144,7 +151,13 @@ class BrowserPushCommand implements fc.AsyncCommand<HistoryModel, HistoryReal> {
 
     if (!sameUrl) {
       m.stack = m.stack.slice(0, m.cursor + 1);
-      m.stack.push({ name: this.landsOn, params: {} });
+      m.stack.push({
+        name: this.landsOn,
+        params: {},
+        // A trailing slash the router keeps; a forwardTo source lands on the
+        // path the router builds.
+        ...(this.url.endsWith("/") && { path: this.url }),
+      });
       m.cursor = m.stack.length - 1;
     }
 
@@ -192,7 +205,11 @@ class HistoryPushCommand implements fc.AsyncCommand<HistoryModel, HistoryReal> {
     await new Promise((resolve) => setTimeout(resolve, 10));
 
     m.stack = m.stack.slice(0, m.cursor + 1);
-    m.stack.push({ name: this.landsOn, params: {} });
+    m.stack.push({
+      name: this.landsOn,
+      params: {},
+      ...(this.url.endsWith("/") && { path: this.url }),
+    });
     m.cursor = m.stack.length - 1;
 
     const current = new URL(r.mockNav.currentUrl);
@@ -490,13 +507,23 @@ class AssertFindLastEntryForRouteCommand implements fc.AsyncCommand<
   async run(m: HistoryModel, r: HistoryReal) {
     const entries = r.browser.entries();
     const currentKey = r.browser.currentEntry?.key;
+    const shownPath = pathOf(r, m.stack[m.cursor]);
+    // The path the navigation to an entry builds: without the trailing slash
+    // its URL may keep (#3048).
+    const buildsShownPath = (entry: StackEntry): boolean =>
+      r.router.buildPath(entry.name, entry.params) === shownPath;
 
-    for (const routeName of LEAF_ROUTE_NAMES) {
-      // Model: find last index != cursor where stack[i] === routeName
+    for (const routeName of [...LEAF_ROUTE_NAMES, PARAM_ROUTE_NAME]) {
+      // Model: the last index != cursor where stack[i] is routeName and its
+      // navigation builds another path than the page the router shows.
       let expectedIndex = -1;
 
       for (let i = m.stack.length - 1; i >= 0; i--) {
-        if (i !== m.cursor && m.stack[i].name === routeName) {
+        if (
+          i !== m.cursor &&
+          m.stack[i].name === routeName &&
+          !buildsShownPath(m.stack[i])
+        ) {
           expectedIndex = i;
 
           break;
@@ -509,6 +536,7 @@ class AssertFindLastEntryForRouteCommand implements fc.AsyncCommand<
         r.api,
         "",
         currentKey,
+        r.router.getState()?.path,
       );
 
       if (expectedIndex === -1) {
@@ -834,10 +862,12 @@ const allCommands = [
   fc.constantFrom(
     new BrowserPushCommand("/home", "home"),
     new BrowserPushCommand("/users/list", "users.list"),
+    new BrowserPushCommand("/users/list/", "users.list"),
     new BrowserPushCommand("/old", "users.list"),
   ),
   fc.constantFrom(
     new HistoryPushCommand("/home", "home"),
+    new HistoryPushCommand("/users/list/", "users.list"),
     new HistoryPushCommand("/old", "users.list"),
   ),
 

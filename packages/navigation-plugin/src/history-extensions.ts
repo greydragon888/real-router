@@ -145,8 +145,9 @@ export function getRouteVisitCount(
 }
 
 /**
- * Finds the last NavigationHistoryEntry matching the given route name,
- * excluding the current entry (to avoid SAME_STATES on traverseToLast("current-route")).
+ * Finds the last NavigationHistoryEntry matching the given route name that is
+ * not the page the router shows: neither the current entry nor an entry whose
+ * matched state prints `shownPath`, the path of that page (#3048).
  */
 export function findLastEntryForRoute(
   entries: NavigationHistoryEntry[],
@@ -154,6 +155,7 @@ export function findLastEntryForRoute(
   api: PluginApi,
   base: string,
   currentKey: string | undefined,
+  shownPath: string | undefined,
 ): NavigationHistoryEntry | undefined {
   for (let i = entries.length - 1; i >= 0; i--) {
     const entry = entries[i];
@@ -164,12 +166,34 @@ export function findLastEntryForRoute(
 
     const state = entryToState(entry, api, base);
 
-    if (state?.name === routeName) {
+    if (state?.name === routeName && !printsPath(state, api, shownPath)) {
       return entry;
     }
   }
 
   return undefined;
+}
+
+/**
+ * Does `state`, matched from a history entry, print `path`? It prints the path
+ * the navigation to it builds — `forwardState`, then `buildPathResolved` —
+ * which core compares with the committed one and refuses as `SAME_STATES` when
+ * they are equal.
+ */
+function printsPath(
+  state: State,
+  api: PluginApi,
+  path: string | undefined,
+): boolean {
+  const forwarded = api.forwardState(state.name, state.params, state.search);
+
+  return (
+    api.buildPathResolved(
+      forwarded.name,
+      forwarded.params,
+      forwarded.search,
+    ) === path
+  );
 }
 
 export function canGoBack(browser: NavigationBrowser): boolean {
