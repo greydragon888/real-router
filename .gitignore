@@ -82,6 +82,7 @@ packages/**/.eslintcache
 !/.claude/prompts/gen_diff.py
 !/.claude/prompts/perf-optimization-deep-analysis.md
 !/.claude/prompts/rfc-plan-contract.md
+!/.claude/prompts/worktree.md
 .sisyphus
 .omo
 

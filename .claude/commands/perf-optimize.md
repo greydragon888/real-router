@@ -37,7 +37,7 @@ Design-call (ROI-развилка, structural-vs-point, «портируем л�
 ## Фаза 0 — Контекст + не-переоткрывай
 
 1. Извлеки номер (или прими свободное описание находки). `gh issue view <number>` (тело) и `gh issue view <number> --comments` — комментарии ВСЕГДА (уточнения скоупа, контр-примеры, готовый механизм); вне TTY второй вызов печатает только их, без тела. Issue закрыт как duplicate/invalid → ПРЕКРАТИ.
-2. **Ветка ≠ `master`** (гейт `/bugfix` 0.3): на `master` не работай — заведи ветку `<number>-<slug>` в своём worktree сам (рецепт — `/bugfix-batch` Шаг 1) и продолжай там. `#<number>` дублируй в коммит/changeset.
+2. **Ветка ≠ `master`** (гейт `/bugfix` 0.3): на `master` не работай — заведи ветку `<number>-<slug>` в своём worktree сам (рецепт — `.claude/prompts/worktree.md`) и продолжай там. `#<number>` дублируй в коммит/changeset.
 3. **Свериться с уже-известным — не переоткрывай отгруженное/опровергнутое.** До измерений прочитай:
    - `SCENARIO-LAG-ANALYSIS.md` — есть ли уже запись по этой ячейке? Вердикт `STRUCTURAL`/`FEATURE-COST`/`ARTIFACT`/`DEBUNKED` = премиса, вероятно, закрыта; воскрешай ТОЛЬКО с новым доказательством. `WINNABLE (open)` = зелёный свет.
    - `perf-optimization-deep-analysis.md` §5 (SHIPPED/DEBUNKED/INHERENT) — 34-агентный hunt уже прочесал оси; не трать бюджет на переоткрытие.
