@@ -5438,6 +5438,11 @@ src/
 
 ### Validation Pattern
 
+> ⚠ Superseded on 2026-11-20: core holds no validator slot. `ctx.validator`
+> and `RouterValidator` are gone; the plugin refuses through checks it adds
+> with `PluginApi.addCheck`. See "Core holds no validator slot, and
+> `RouterValidator` is gone (#2388 step 8, 2026-11-20)".
+
 **Two entry points, same validators:**
 
 1. **Facade methods** (Router.ts) — call through `ctx.validator?.ns.fn()` (optional chaining)
@@ -5460,6 +5465,12 @@ add(routes) {
 Validators live in the namespace folder (`namespaces/XxxNamespace/validators.ts`) and are imported by `@real-router/validation-plugin`, not by core itself. Core only defines the `RouterValidator` interface in `src/types/RouterValidator.ts`.
 
 ### Validation Plugin Extraction
+
+> ⚠ Superseded on 2026-11-20: the plugin installs nothing into
+> `RouterInternals.validator` — the slot is gone. It refuses through checks
+> it adds with `PluginApi.addCheck` and marks the routers it is installed on
+> in a module-level `WeakSet`. See "Core holds no validator slot, and
+> `RouterValidator` is gone (#2388 step 8, 2026-11-20)".
 
 **Problem:** Validation code accounted for roughly 25% of the core bundle. It was always included — even in production builds where argument errors are impossible (TypeScript enforces call sites). Users had no way to opt out.
 
@@ -16168,6 +16179,12 @@ After step 6, `RouterValidator` declared no member and core read `ctx.validator`
 ### Solution
 
 `src/types/RouterValidator.ts`, its three exports and `RouterInternals.validator`, with the `validator: null` that `Router.ts` built the bag with, are deleted. The plugin marks the routers it is installed on in a module-level `WeakSet`: it asks the set after the `isActive()` check, adds the router before the retrospective pass, and takes it out in that pass's `catch` and in `teardown`. `RouterInternals` stays unfrozen: the bag is temporary — #2386 removes its export and #2387 dissolves it — and the `LIVE_BY_CONTRACT` row of `factory-surface-freeze-authority-1805` now gives that reason.
+
+> ⚠ Refuted on 2026-12-02: no row of `factory-surface-freeze-authority-1805`
+> gives that reason. Its `LIVE_BY_CONTRACT` is empty since `69652ea2b`: no
+> export of the package hands the bag out. The bag stays unfrozen by the
+> owner's decision of 2026-11-13 alone. See "`getInternals` leaves the
+> `/validation` subpath (#2386, 2026-12-02)".
 
 ### Why — what was measured
 
