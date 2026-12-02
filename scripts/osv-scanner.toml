@@ -23,19 +23,73 @@ reason = "glib 0.18.5 VariantStrIter unsoundness (RUSTSEC-2024-0429). Transitive
 id = "GHSA-pqg4-j6r4-53mv"  # shell-quote quote() command injection through a line terminator after a comment token
 reason = "Fixed in shell-quote 1.11.0, outside the exact 1.9.0 concurrently 10.0.5 pins; concurrently has no newer release. Only path: concurrently 10.0.5 (devDependency of examples/desktop/electron/*), which calls quote() only under --passthrough-arguments, and the examples' dev scripts do not pass it. examples/ is never published."
 
-# picomatch's ReDoS affects every release through 4.0.7, its latest, so no
-# bump fixes it. It needs a glob pattern the attacker writes, such as `+(*)`,
-# and only development tooling loads picomatch here: each path to it in the
-# three npm lockfiles starts at a devDependency, except vue-router 5 in
-# cross-router-bench, which imports it only in its build plugin
-# (`vue-router/vite`, `vue-router/unplugin`), and no code of the repository
-# imports picomatch itself. The published packages' `dependencies` reach only
-# @real-router/* packages. Drop it when api.osv.dev reports a picomatch
-# release past 4.0.7 clean and the lockfiles take it.
+# tar 7.5.21 reaches only the examples lockfile, through electron-builder, a
+# devDependency of the three Electron examples: app-builder-lib 26.15.3 asks
+# for tar ^7.5.7, and its @electron/rebuild 4.2.0 -> node-gyp 12.4.0 for
+# ^7.5.4. Their latest releases stay on tar 7: app-builder-lib 26.18.0 asks
+# for ^7.5.7, @electron/rebuild 4.2.1 for node-gyp ^12.2.0, and node-gyp
+# 13.1.0 for tar ^7.5.7. Every advisory below is fixed only in tar 8 (8.0.5
+# is clean on api.osv.dev), except GHSA-ph3c-p786-j4rp, fixed in 7.5.24. Do
+# not move tar inside 7.x: 7.5.22 introduces four more advisories, absent
+# from tar 8, so 7.5.24 trades one fix for four. The examples are never
+# published. Drop these when the parents take tar 8 — ask api.osv.dev per
+# version.
 
 [[IgnoredVulns]]
-id = "GHSA-fc5q-39xc-vjpf"  # picomatch ReDoS through single-branch repeated extglobs
-reason = "No picomatch release fixes it: every one through 4.0.7, the latest, is affected. The ReDoS needs a glob pattern the attacker writes, and only development tooling loads picomatch here; no published @real-router/* package depends on it."
+id = "GHSA-3wwj-8j6r-q339"  # tar symlink containment bypass via chained symlinks
+reason = "Fixed only in tar 8; tar 7.5.21 arrives in the examples lockfile alone, through electron-builder (see the block above)."
+
+[[IgnoredVulns]]
+id = "GHSA-4pf9-5fpx-xmr6"  # tar symlink target escapes the extraction directory through a symlink chain
+reason = "Fixed only in tar 8; tar 7.5.21 arrives in the examples lockfile alone, through electron-builder (see the block above)."
+
+[[IgnoredVulns]]
+id = "GHSA-7c32-79xj-j3jp"  # tar small archive exhausts memory or CPU through path-reservation bookkeeping
+reason = "Fixed only in tar 8; tar 7.5.21 arrives in the examples lockfile alone, through electron-builder (see the block above)."
+
+[[IgnoredVulns]]
+id = "GHSA-ffhw-4r4q-5cwv"  # tar global PAX header injects an attacker-controlled linkpath
+reason = "Fixed only in tar 8; tar 7.5.21 arrives in the examples lockfile alone, through electron-builder (see the block above)."
+
+[[IgnoredVulns]]
+id = "GHSA-gvrf-jx37-rjv5"  # tar lexical linkpath check: '..' after an in-archive symlink
+reason = "Fixed only in tar 8; tar 7.5.21 arrives in the examples lockfile alone, through electron-builder (see the block above)."
+
+[[IgnoredVulns]]
+id = "GHSA-hqgx-p3r3-2cfg"  # tar symlink extraction escapes the root on non-Windows hosts via a backslash
+reason = "Fixed only in tar 8; tar 7.5.21 arrives in the examples lockfile alone, through electron-builder (see the block above)."
+
+[[IgnoredVulns]]
+id = "GHSA-jmj2-9c5q-vw73"  # tar symlink containment bypass via entry paths ending in '/.'
+reason = "Fixed only in tar 8; tar 7.5.21 arrives in the examples lockfile alone, through electron-builder (see the block above)."
+
+[[IgnoredVulns]]
+id = "GHSA-mhqm-9wj8-w7r4"  # tar symlink containment bypass via a nested symlink and '..'
+reason = "Fixed only in tar 8; tar 7.5.21 arrives in the examples lockfile alone, through electron-builder (see the block above)."
+
+[[IgnoredVulns]]
+id = "GHSA-mpg7-vg3p-wc3m"  # tar newline injection in PAX records forges entry attributes
+reason = "Fixed only in tar 8; tar 7.5.21 arrives in the examples lockfile alone, through electron-builder (see the block above)."
+
+[[IgnoredVulns]]
+id = "GHSA-p96f-8xj2-g85p"  # tar pending PAX size reapplication permits file smuggling
+reason = "Fixed only in tar 8; tar 7.5.21 arrives in the examples lockfile alone, through electron-builder (see the block above)."
+
+[[IgnoredVulns]]
+id = "GHSA-ph3c-p786-j4rp"  # tar non-finite PAX size bypasses validation
+reason = "Fixed in tar 7.5.24, which brings four advisories introduced in 7.5.22; tar 7.5.21 arrives in the examples lockfile alone, through electron-builder (see the block above)."
+
+[[IgnoredVulns]]
+id = "GHSA-qv2w-fc3h-pm27"  # tar framing differential from a PAX size applied to GNU/PAX meta entries
+reason = "Fixed only in tar 8; tar 7.5.21 arrives in the examples lockfile alone, through electron-builder (see the block above)."
+
+[[IgnoredVulns]]
+id = "GHSA-rgjp-p5j7-w36x"  # tar PAX headers parsed by newline-splitting instead of length
+reason = "Fixed only in tar 8; tar 7.5.21 arrives in the examples lockfile alone, through electron-builder (see the block above)."
+
+[[IgnoredVulns]]
+id = "GHSA-wpwg-r92p-fjjh"  # tar incomplete NUL-byte truncation in ustar, GNU and PAX names
+reason = "Fixed only in tar 8; tar 7.5.21 arrives in the examples lockfile alone, through electron-builder (see the block above)."
 
 # NOTE (2026-09-10): ten entries stood here — RUSTSEC-2024-0411 through -0420,
 # the gtk-rs unmaintained-crate advisories (gdk, gtk, atk, their -sys crates and
