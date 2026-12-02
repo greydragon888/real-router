@@ -55,7 +55,7 @@
     "@real-router/route-utils": "workspace:^"
   },
   "peerDependencies": {
-    "@real-router/core": "workspace:>=0.172.0"
+    "@real-router/core": "workspace:>=0.173.0"
   },
   "devDependencies": {
     "@real-router/core": "workspace:^"
