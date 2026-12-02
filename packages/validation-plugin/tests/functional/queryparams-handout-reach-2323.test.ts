@@ -9,7 +9,7 @@ import type { Router } from "@real-router/core";
 /**
  * The unknown-`queryParams`-key report, end to end (#2323).
  *
- * The retrospective pass reads `ctx.getOptions()`, and for this one slot that
+ * The retrospective pass reads `api.getOptions()`, and for this one slot that
  * is still the CALLER's own object rather than a core-owned copy. A key core
  * never declared therefore survives into what the plugin reads, and a
  * mis-spelled option name is reported instead of silently doing nothing.

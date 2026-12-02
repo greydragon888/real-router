@@ -24,7 +24,6 @@ const atValidationPlugin = raiser("validation-plugin");
  * (#1798), which is the doctrine's own caveat and travels with it.
  */
 const objectEntries = Object.entries;
-const getOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
 const objectKeys = Object.keys;
 
 /**
@@ -319,30 +318,17 @@ export function validateForwardToTargetsStore(
 // =============================================================================
 
 /**
- * Validates the dependency record and the resolved limits.
+ * Validates the resolved limits.
  *
- * ⚠ The getter walk reads core's LIVE dependency record, the one read of a
- * core store this pass makes. Core refuses a getter at every dependency
- * door, so the only way one lands there is `Object.defineProperty` through the
- * record `getInternals(router).dependenciesGetStore()` hands out, and the walk
- * exists for as long as that door does (#2386).
+ * ⚠ No walk of the dependency record: core refuses a getter at every
+ * dependency door, and no published door hands the record out.
  *
- * @param dependencies - Core's dependency record
  * @param limits - The resolved limits, from `PluginApi.getResolvedLimits()`
- * @throws {TypeError} If a dependency is a getter
  * @throws {TypeError} If a limit is not an integer
  */
 export function validateDependenciesStructure(
-  dependencies: object,
   limits: Readonly<LimitsConfig>,
 ): void {
-  // Getters can throw, return different values, or have side effects — reject them
-  for (const key of objectKeys(dependencies)) {
-    if (getOwnPropertyDescriptor(dependencies, key)?.get) {
-      throw atValidationPlugin.type`validateDependenciesStructure: dependency "${key}" must not use a getter`;
-    }
-  }
-
   for (const [key, value] of objectEntries(limits)) {
     // ⚑ `Number.isInteger`, not `typeof === "number"`. Core coerces the caller's
     // limits ONCE at construction (#1875), so every resolved limit is already

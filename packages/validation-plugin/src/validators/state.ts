@@ -517,14 +517,13 @@ function channelLosses(
 
 /**
  * The keys a reload of a state's path does not give back as the state carries
- * them. The reload is the router's `matchPath` without its path rebuild, so
- * the router's query formats parse the URL, `decodeParams` and the
- * `forwardState` interceptors run, and the route's defaults merge, as on a
- * real reload. A value comes back when `areParamValuesEqual` says so — the
- * rule `areStatesEqual(…, false)` compares values by (#1554, #2905) — and an
- * object only when the encoder also prints it as it printed the given value,
- * because a real reload prints its URL from what it decodes
- * (`rewritePathOnMatch`, on by default).
+ * them. The reload is the router's own `matchPath`, so the router's query
+ * formats parse the URL, `decodeParams` and the `forwardState` interceptors
+ * run, and the route's defaults merge, as on a real reload. A value comes back
+ * when `areParamValuesEqual` says so — the rule `areStatesEqual(…, false)`
+ * compares values by (#1554, #2905) — and an object only when the encoder
+ * also prints it as it printed the given value, because a real reload prints
+ * its URL from what it decodes (`rewritePathOnMatch`, on by default).
  *
  * ⚑ **A params key outside `pathSlots` is never reported as dropped.** It is
  * app-level data no URL carries (#1553), and the undeclared-key diagnostic
@@ -551,18 +550,20 @@ function channelLosses(
  * ⚠ **The interceptors run again on the reload**, once more when it adds keys,
  * and once more when an object prints alike without comparing equal.
  *
+ * ⚠ **Each reload runs `encodeParams` too**, over what it decoded, when the
+ * router rebuilds the path it matched (`rewritePathOnMatch`, on by default).
+ *
  * ⚠ A path that matches no route, or another route, is not judged.
  */
 function roundTripLosses(
   state: State,
   codec: RouteCodec,
   pathSlots: readonly string[],
+  back: State | undefined,
   reload: ReloadPath,
   forward: ForwardState,
   queryFormat: QueryParamsOptions | undefined,
 ): [Channel, string, Loss][] {
-  const back = reload(state.path);
-
   if (back?.name !== state.name) {
     return [];
   }
@@ -657,6 +658,17 @@ function describeLoss(
 }
 
 /**
+ * The warning for a reload that throws. It names the decoder and the
+ * interceptors rather than the codec: either can throw there.
+ */
+function describeReloadThrow(routeName: string): string {
+  return (
+    `Route "${routeName}": a reload of the URL a link builds throws. The reload runs ` +
+    `decodeParams and the forwardState interceptors over that URL; the error follows.`
+  );
+}
+
+/**
  * The codec round-trip diagnostic (#2905).
  *
  * `navigate` takes params in the form the route's `decodeParams` returns and
@@ -667,20 +679,35 @@ function describeLoss(
  * this reloads the state's path and warns about each key the reload does not
  * give back.
  *
+ * ⚑ **A reload that throws is reported (#2386)**, with what it threw as the
+ * warning's argument, and nothing else of that state is judged. The decoder
+ * can throw there, an interceptor can, and so can a check that refuses what
+ * they return, this plugin's included.
+ *
  * ⚠ **A state is judged before its navigation commits.** On the navigation
  * that removes a param an interceptor carries over from the state the router
  * is on — persistent-params-plugin's included — the interceptors still carry
  * its previous value: a key the codec adds with that value goes unreported,
- * and where the URL leaves a default out, a key can be reported though a
- * reload after the commit matches the state.
+ * where the URL leaves a default out, a key can be reported though a reload
+ * after the commit matches the state, and the reload can throw on the value
+ * the navigation removes.
+ *
+ * ⚠ **A URL that reloads onto another route is reported only when the reload
+ * throws**, and under the route of the link: a reload that throws hands back
+ * no route.
+ *
+ * ⚠ **A reload that fails past `matchPath` is not reported** — a guard that
+ * refuses it, or a check at `start:entry`.
  *
  * ⚠ **The diagnostic must never be worse than its own absence.** The codecs
- * are application code, and a throw here would fail the navigation it only
- * describes; the throw is left to the codec's real calls, `buildPath` and
- * `matchPath`.
+ * and the interceptors are application code, and what they throw past the
+ * first reload is left to the real calls, `buildPath` and `matchPath`. Let
+ * through, it reaches core's emitter, which logs it as this listener's error
+ * while the navigation commits.
  *
- * De-duplicated per `route + channel + key` and per ROUTER, by the factory
- * shape of its siblings above (#1583).
+ * De-duplicated per `route + channel + key`, and per route for a reload that
+ * throws, once per registration, i.e. per ROUTER, by the factory shape of its
+ * siblings above (#1583).
  */
 export function createCodecRoundTripReporter(
   logger: RouterLogger,
@@ -689,8 +716,23 @@ export function createCodecRoundTripReporter(
   queryFormat: QueryParamsOptions | undefined,
 ): ReportCodecRoundTrip {
   const reported = new Set<string>();
+  const reloadThrew = new Set<string>();
 
   return function reportCodecRoundTrip(state, codec, pathSlots): void {
+    let back: State | undefined;
+
+    try {
+      back = reload(state.path);
+    } catch (error) {
+      if (!reloadThrew.has(state.name)) {
+        reloadThrew.add(state.name);
+        logger.warn("router", describeReloadThrow(state.name), error);
+      }
+
+      // What the gate of `roundTripLosses` answers too: no route came back.
+      return;
+    }
+
     let losses: [Channel, string, Loss][];
 
     try {
@@ -698,6 +740,7 @@ export function createCodecRoundTripReporter(
         state,
         codec,
         pathSlots,
+        back,
         reload,
         forward,
         queryFormat,

@@ -519,9 +519,9 @@ export function slotsShallowEqual(
  *   (`channels/modeGate.ts`) on its DROP branch, the one branch that builds a bag
  *   the caller did not already freeze
  * - `transition` + nested — `buildTransitionMeta()` (or inline in
- *   `navigateToNotFound()`), and {@link adoptForeignTransition} for the one
- *   producer whose meta core did not build: the state `systemCommit` is handed
- *   from outside, where there IS no origin to have frozen it
+ *   `navigateToNotFound()`), and {@link adoptForeignTransition} for the state
+ *   `systemCommit` is handed: a meta that door did not build, so it freezes a
+ *   copy rather than trusting its caller to have frozen one
  * - the shell — here
  *
  * `state.context` is **intentionally not frozen** — plugins write to it via
@@ -663,7 +663,7 @@ export function mergeQueryChannel(
  * `UNSAFE_KEY`, copies, and freezes the copy.
  *
  * The five call sites are `navigateToState` and `systemCommit`, which copy a
- * `State` handed in through a published API (#1792). None of them merges a
+ * `State` the door did not build (#1792). None of them merges a
  * default — that is the other half of the split described on
  * {@link mergeOwnChannel} — so there is no `defaultValue` parameter to pass
  * `undefined` to five times over.
@@ -768,8 +768,8 @@ function adoptForeignSegments(
  * rule applied to BOTH levels the shape declares, because `Object.freeze` is
  * shallow and the level below the meta is a container too (#2140).
  *
- * Its one call site is `EventBusNamespace.systemCommit`, the single door a
- * `State` enters core through from outside.
+ * Its one call site is `EventBusNamespace.systemCommit`, the one door that
+ * commits a `State` it did not build.
  *
  * ⚠ It walks the caller's bag ONCE, like its sibling, and the nested slot is
  * adopted from the value that walk already read. Reading `value.segments` again

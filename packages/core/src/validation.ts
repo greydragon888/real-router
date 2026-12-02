@@ -1,19 +1,14 @@
 /**
- * Plugin-facing subpath: router internals, the routing engine's surface and
- * the rules core applies, re-exported so a plugin depends on
- * `@real-router/core` alone and needs no second copy of a rule. A package that
- * is no plugin reads a rule here for the same reason: `@real-router/ssr-utils`
- * asks `printsNoQueryKey`.
+ * Plugin-facing subpath: the routing engine's surface and the rules core
+ * applies, re-exported so a plugin depends on `@real-router/core` alone and
+ * needs no second copy of a rule. A package that is no plugin reads a rule
+ * here for the same reason: `@real-router/ssr-utils` asks `printsNoQueryKey`.
  *
- * `@real-router/validation-plugin` reaches `getInternals` for what `PluginApi`
- * does not hand out; which members it reads is the `getInternals` row of the
- * "what SHIPPED code outside core reaches for" cell in
- * `tests/functional/door-census/consumers.test.ts`.
+ * ⚑ No door to the router lives here. A plugin reaches the router through
+ * `PluginApi` and the other factories of `@real-router/core/api`;
+ * `tests/functional/door-census/reachability.test.ts` holds that no subpath
+ * publishes `getInternals` (#2386).
  */
-
-export { getInternals } from "./internals";
-
-export type { RouterInternals } from "./internals";
 
 // Route-tree surface the validation plugin needs, re-exported so the plugin
 // depends only on @real-router/core — core stays the sole consumer of the

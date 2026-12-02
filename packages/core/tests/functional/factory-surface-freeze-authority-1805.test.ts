@@ -1,6 +1,6 @@
 // A factory surface that is SHARED between consumers is frozen.
 //
-// The six factories split on two axes, and the defect lived in exactly
+// The five factories split on two axes, and the defect lived in exactly
 // one quadrant (#1805): a surface that is both CACHED per router and carries
 // MUTATING members is where a hijack is worth the most, because replacing a
 // member there rewires every later consumer of that router. The consumer count
@@ -35,7 +35,8 @@ import {
   getPluginApi,
   getRoutesApi,
 } from "@real-router/core/api";
-import { getInternals } from "@real-router/core/validation";
+
+import { getInternals } from "../../src/internals";
 
 import type { Router } from "@real-router/core";
 
@@ -48,7 +49,6 @@ const FACTORIES = [
   { get: getPluginApi, member: "addInterceptor", name: "getPluginApi" },
   { get: getLifecycleApi, member: "addActivateGuard", name: "getLifecycleApi" },
   { get: getDependenciesApi, member: "set", name: "getDependenciesApi" },
-  { get: getInternals, member: "port", name: "getInternals" },
 ] as const;
 
 /**
@@ -66,12 +66,9 @@ const OPEN = new Set<string>();
  * Cached and unfrozen by decision — a different thing from `OPEN`, which is a
  * backlog of defects: a row here carries the reason it stays.
  *
- * `getInternals` hands back the live internals bag on the published
- * `/validation` subpath, and the bag is temporary: #2386 removes that export,
- * and its row leaves with it, and #2387 dissolves the bag. Freezing it would
- * change the published surface to harden an object that is going away.
+ * ⚑ EMPTY: every cached factory the package exports is frozen.
  */
-const LIVE_BY_CONTRACT = new Set(["getInternals"]);
+const LIVE_BY_CONTRACT = new Set<string>();
 
 type Surface = Record<string, unknown>;
 
@@ -83,11 +80,11 @@ type Surface = Record<string, unknown>;
  * so the cast is where that uniformity is paid for, once.
  */
 const surfaceOf = (
-  factory: (typeof FACTORIES)[number],
+  factory: { readonly get: unknown },
   router: Router,
-): Surface => (factory.get as unknown as (r: Router) => Surface)(router);
+): Surface => (factory.get as (r: Router) => Surface)(router);
 
-function measure(factory: (typeof FACTORIES)[number]): {
+function measure(factory: { readonly get: unknown }): {
   cached: boolean;
   frozen: boolean;
 } {
@@ -104,7 +101,7 @@ describe("factory surface freeze authority (#1805)", () => {
   it("covers every router-keyed factory the package exports", () => {
     // Counted outside the `each` blocks below: an empty table registers no
     // cells and still exits green (`table-vacuity-authority`).
-    expect(FACTORIES).toHaveLength(6);
+    expect(FACTORIES).toHaveLength(5);
   });
 
   it.each(FACTORIES)(
@@ -118,6 +115,16 @@ describe("factory surface freeze authority (#1805)", () => {
       expect(frozen).toBe(cached && !exempt);
     },
   );
+
+  it("CONTROL — the probe tells the two columns apart", () => {
+    // ⚑ Every exported factory answers both questions alike — cached and
+    // frozen, or neither — so no row above can catch a probe that reads one
+    // column for the other. The internal bag answers them apart.
+    expect(measure({ get: getInternals })).toStrictEqual({
+      cached: true,
+      frozen: false,
+    });
+  });
 
   it("the shared-but-unfrozen surfaces are exactly the two recorded sets", () => {
     const unfrozen = FACTORIES.filter((factory) => {

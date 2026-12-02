@@ -69,12 +69,9 @@ export interface State<
    * Navigation metadata, attached at construction by every producer that BUILDS
    * a state from an intent (#1976).
    *
-   * ⚠ It is still `?.`-worthy at a boundary, and not as a hedge. `getInternals`
-   * is published; the commit door preserves a foreign State's ABSENCE rather
-   * than fabricating meta (#1792), and `replace()`'s revalidation pair COPIES
-   * whatever the committed state had — so `getState()` can legally return a
-   * State with no `transition`, and `@real-router/sources` and
-   * `shared/dom-utils` both threw on one before #1976.
+   * ⚠ It is still `?.`-worthy at a boundary that takes a State from its
+   * caller: every State the router commits carries it, and a State built by
+   * hand need not.
    *
    * ⚠ Present is not the same as INFORMATIVE, and pre-commit it is not always
    * the same value either. The pipeline's pending target carries

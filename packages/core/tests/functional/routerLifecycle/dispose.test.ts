@@ -8,8 +8,8 @@ import {
   getPluginApi,
   getRoutesApi,
 } from "@real-router/core/api";
-import { getInternals } from "@real-router/core/validation";
 
+import { getInternals } from "../../../src/internals";
 import { createTestRouter } from "../../helpers";
 
 import type { Router, PluginFactory } from "@real-router/core";

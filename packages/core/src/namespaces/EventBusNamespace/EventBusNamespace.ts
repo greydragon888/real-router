@@ -582,12 +582,11 @@ export class EventBusNamespace {
    */
   systemCommit(payload: RouterPayloads["SYSTEM_COMMIT"], name: string): State {
     // ⚑ The commit door that COPIES, because nothing below it does (#1792).
-    // `getInternals` is a published export, and four first-party packages reach
-    // it: `ssr-utils` and `validation-plugin` directly, `ssr-data-plugin` and
-    // `rsc-server-plugin` through `shared/ssr`, which is symlinked into both. So
-    // `toState` can be a State someone else BUILT, while the FSM commits by
-    // freezing the SHELL only, which leaves both channels as the
-    // caller's own writable objects, reachable through the handle it kept.
+    // `toState` is a State this door did not build — `getRoutesApi`'s
+    // revalidation hands it channels it never froze, and says so there — while
+    // the FSM commits by freezing the SHELL only, which would leave both
+    // channels as the caller's own writable objects, reachable through the
+    // handle it kept.
     //
     // Copied HERE rather than in the wiring that calls this, because a state
     // literal built in the wiring layer is a door in disguise and would inherit
@@ -680,18 +679,17 @@ export class EventBusNamespace {
       // pipeline attaches `transition` at construction on both its terminals.
       // This door is the ONE core State
       // constructor that still spreads the field conditionally, and it is the
-      // only one that should — `getInternals` is published, so `toState` here
-      // is a State someone ELSE built, and the runtime is the only witness of
-      // what it actually contains. Three of the other five ATTACH a value core
+      // only one that should — `toState` here is a State its CALLER built, and
+      // the runtime is the only witness of what it actually contains. Three of the other five ATTACH a value core
       // owns — `pipeline/materialize`'s shared builder, `#copyChannels`,
       // `navigateToNotFound`; the last two (`getRoutesApi`'s revalidation pair)
       // COPY whatever the committed state had, absence included, so they carry
       // this door's answer forward rather than making one.
       // `state-freeze-authority` exempts this SITE, and reds on a second.
       // ⚠ The cast is the point, not noise: `State.transition` is declared
-      // REQUIRED, so by the TYPE this test is dead — and `getInternals` is
-      // published, so `toState` may be an object some caller hand-built to that
-      // type and did not fill. The door trusts the runtime, not the declaration.
+      // REQUIRED, so by the TYPE this test is dead — and `toState` may be an
+      // object its caller hand-built to that type and did not fill. The door
+      // trusts the runtime, not the declaration.
       ...(foreignTransition != null && {
         transition: adoptForeignTransition(
           foreignTransition as unknown as Record<string, unknown>,

@@ -26,7 +26,8 @@ import {
   getPluginApi,
   getRoutesApi,
 } from "@real-router/core/api";
-import { getInternals } from "@real-router/core/validation";
+
+import { getInternals } from "../../../src/internals";
 
 import type { Router, State } from "@real-router/core";
 
@@ -373,18 +374,16 @@ describe("#1644 — the system commit reports the reason it refused", () => {
   });
 
   /**
-   * ⚑ The mid-transition refusal kept its only remaining caller, and it is not
-   * application code (#1758 / #1759). The window now refuses a navigation
-   * started from `replace()`'s revalidation, which was how this branch used to
-   * be reached; what still reaches it is a PLUGIN calling `systemCommit`
-   * through `getInternals` while a transition is in flight — a published door
-   * four first-party packages already use.
+   * ⚑ The cell reaches the mid-transition refusal through the bag's
+   * `systemCommit`, called from a guard while its navigation is in flight. The
+   * member's one caller in `src` is `replace()`'s revalidation, and the window
+   * refuses a navigation started from inside it (#1758 / #1759).
    *
    * ⚠ Measured before writing it: `navigateToNotFound` from a guard does NOT
    * reach it, because `commitNotFound` supersedes the in-flight navigation
    * first, so `isTransitioning()` is false by the time the ask happens.
    */
-  it("refuses a plugin's systemCommit while a transition is in flight", async () => {
+  it("refuses systemCommit while a transition is in flight", async () => {
     const router = createRouter(ROUTES);
 
     await router.start("/a");

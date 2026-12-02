@@ -9,7 +9,8 @@ import {
   getRoutesApi,
   cloneRouter,
 } from "@real-router/core/api";
-import { getInternals } from "@real-router/core/validation";
+
+import { getInternals } from "../../src/internals";
 
 /**
  * Core borrows the caller's options one level down, so it does not freeze them

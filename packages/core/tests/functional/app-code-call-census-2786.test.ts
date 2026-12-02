@@ -1319,7 +1319,6 @@ const SURFACES = new Map([
   ["RoutesApi", "types/index.ts"],
   ["LifecycleApi", "types/index.ts"],
   ["DependenciesApi", "types/index.ts"],
-  ["RouterInternals", "validation.ts"],
 ]);
 
 /** Kinds whose members fold into one: core calls them at too many places to list. */
@@ -1357,13 +1356,7 @@ const UNCALLED = "uncalled";
  * leaf of the kind's own type, through a transport, or not at all.
  */
 const KINDS = new Map([
-  ["internals.ts › RouterInternals.checks", T_CHECKS],
-  ["internals.ts › RouterInternals.interceptors", T_INTERCEPTORS],
-  ["internals.ts › RouterInternals.subscribeDiagnostic.handler", T_DIAGNOSTIC],
   ["types/api.ts › CheckFn", T_CHECKS],
-  // `claimContextNamespace` hands the claim OUT; core calls its own methods.
-  ["types/api.ts › ContextNamespaceClaim.release", UNCALLED],
-  ["types/api.ts › ContextNamespaceClaim.write", UNCALLED],
   ["types/api.ts › InterceptorFn", T_INTERCEPTORS],
   ["types/api.ts › PluginApi.subscribeDiagnostic.handler", T_DIAGNOSTIC],
   ["types/api.ts › RoutesApi.subscribeChanges.handler", T_TREE],
@@ -1742,7 +1735,7 @@ const UNSUPPORTED = new Map([
   ],
   [
     LOGGER_MEMBER,
-    "a member replaced on `getInternals(router).logger` runs at every logging call: the slot is deliberately bare (#2303)",
+    "a member replaced on core's own `RouterLogger` runs at every logging call; no published door hands that instance out — `PluginApi.logger` is a frozen view of it (#2386)",
   ],
   [
     VALUE_KEY,

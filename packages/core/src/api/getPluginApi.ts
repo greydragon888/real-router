@@ -118,8 +118,8 @@ export function getPluginApi<
       // `validateStateBuilderArgs` on an internal intermediate, which
       // `matchPath.test.ts` pins as deliberately NOT validated ("the internal-
       // intermediate check the pipeline migration was right to drop"). The
-      // divergence this leaves is recorded in the parity ledger rather than
-      // closed.
+      // bag's own `forwardState` stays unguarded, and nothing outside core
+      // reaches the bag (#2386).
       runChecks(
         ctx.checks,
         POSITION["forwardState:entry"],
@@ -353,8 +353,8 @@ export function getPluginApi<
         list.splice(list.indexOf(fn), 1);
       };
     },
-    // ⚑ The REFERENCE, not a wrapper: identity is what makes this a plain alias
-    // rather than a pair the #2259 ratchet must probe for divergence.
+    // An alias of the internals member; `plugin-api-stub-seam-authority-1805`
+    // holds the set of them.
     subscribeDiagnostic: ctx.subscribeDiagnostic,
 
     addCheck: (position, check) => {

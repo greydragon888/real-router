@@ -89,11 +89,11 @@ describe("the plain-object guard judges the prototype (#1858)", () => {
 
   it("`__proto__` is held by the base and does NOT reach a clone (#1957)", () => {
     // The clone transport is `getCloneState().dependencies` — a container core
-    // spreads out of the null-prototype store, on the published
-    // `@real-router/core/validation` surface. A spread `[[Define]]`s, so the key
-    // landed there as an own key and made that container a prototype-swap
-    // primitive for anyone merging it; it is deleted now, exactly as `getAll()`
-    // deletes it one door over (#1823).
+    // spreads out of the null-prototype store, and `cloneRouter` merges it
+    // under the caller's overrides. A spread `[[Define]]`s, so the key lands
+    // there as an own key, which would make that container a prototype-swap
+    // primitive for whoever merges it. `snapshotDependencies` deletes it from
+    // this container and from `getAll()`'s, one door over (#1823).
     //
     // ⚠ The consequence is this cell, and it is the trade #1823 already took:
     // `getAll()` withholds the key from the container while `get()` still

@@ -221,7 +221,7 @@ wiring/ (construction-time)
 types/         — public types: the @real-router/core/types subpath and the module-augmentation site
 routerFSM.ts   — the router's transition table, configured over utils/fsm
 internals.ts   — the WeakMap<Router, RouterInternals> registry + createInterceptable()
-validation.ts  — the @real-router/core/validation subpath: validation-plugin's only door inward
+validation.ts  — the @real-router/core/validation subpath: core's rules the plugins reuse; no door to the router
 ```
 
 Router.ts is a thin facade — it validates inputs and delegates to namespaces, and all business logic lives in namespaces. It also constructs the FSM and the EventEmitter and hands both to `EventBusNamespace`, the only namespace that holds them. Standalone API functions in `api/` reach router internals through a `WeakMap<Router, RouterInternals>` registry — that indirection is what keeps them tree-shakeable.

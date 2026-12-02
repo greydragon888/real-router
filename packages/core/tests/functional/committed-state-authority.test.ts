@@ -25,7 +25,8 @@ import * as ts from "typescript";
 import { describe, expect, it } from "vitest";
 
 import { createRouter } from "@real-router/core";
-import { getInternals } from "@real-router/core/validation";
+
+import { getInternals } from "../../src/internals";
 
 const SRC_DIR = path.resolve(__dirname, "../../src");
 const FSM_FILE = path.join(SRC_DIR, "routerFSM.ts");
@@ -36,11 +37,7 @@ const FSM_FILE = path.join(SRC_DIR, "routerFSM.ts");
  * - `routerFSM.ts` — the table itself. Every navigation commit, the system
  *   commit, `stop()` and `dispose()` land here as edge `update`s.
  *
- * ⚑ `StateNamespace.ts` was the second entry until #1749. It held the shift
- * primitive `clear()` used, and that primitive was reachable from the PUBLISHED
- * `./validation` subpath through `getInternals(router).clearState()` with no
- * precondition in front of it — the guard #1612 wrote lives in `clear()`, not
- * in the cells. The table is the sole writer now.
+ * ⚑ `StateNamespace.ts` reads the cells and writes neither (#1749).
  */
 const ALLOWED_WRITERS = new Set([path.join(SRC_DIR, "routerFSM.ts")]);
 
@@ -211,8 +208,8 @@ describe("Committed-state authority — no commit outside the machine", () => {
     // `type-check` on BOTH the dot and the element form).
     //
     // Asserted on the AST rather than by importing the type: a functional test
-    // may not reach into `src/*`, and `RouterFSMContext` has no public surface
-    // to reach it through.
+    // imports from `src/` only `getInternals` and `RouterInternals`, and
+    // `RouterFSMContext` has no public surface to reach it through.
     const source = ts.createSourceFile(
       FSM_FILE,
       readFileSync(FSM_FILE, "utf8"),
@@ -262,18 +259,14 @@ describe("Committed-state authority — no commit outside the machine", () => {
     }
   });
 
-  it("the PUBLISHED internals surface carries no way to drop the pair", async () => {
-    // ⚑ The layers above scan `src`, so an EXTERNAL caller is outside their
-    // reach by construction — which is exactly how #1749 stood: `getInternals`
-    // is re-exported from the published `./validation` subpath, and its
-    // `clearState` member reached the write primitive with no precondition.
-    // Calling it on a live router dropped the committed state with no event of
-    // any kind: `router.subscribe` consumers kept rendering a discarded route,
-    // `isActive()` stayed `true` with `getState()` `undefined`, and the #1172
-    // guard then answered `ROUTER_NOT_STARTED` on a started router.
+  it("the internals surface carries no way to drop the pair", async () => {
+    // ⚑ The layers above find who WRITES the cells; this one pins that the bag
+    // carries no `clearState` (#1749). A drop of the committed state with no
+    // event leaves `router.subscribe` consumers rendering a discarded route,
+    // and `isActive()` `true` with `getState()` `undefined`.
     //
-    // Asserted at RUNTIME rather than on the type, because the type is what an
-    // external caller can cast away — the member simply must not be there.
+    // Asserted at RUNTIME rather than on the type, because a caller can cast
+    // the type away — the member simply must not be there.
     const router = createRouter([
       { name: "a", path: "/a" },
       { name: "b", path: "/b" },

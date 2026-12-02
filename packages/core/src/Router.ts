@@ -165,8 +165,8 @@ export class Router<
 
   /**
    * The logger core built and calls the callback through, held for the
-   * reentrancy ban — not the `getInternals(this).logger` slot, which a plugin
-   * may replace (#2303).
+   * reentrancy ban — not the `getInternals(this).logger` slot, which the bag
+   * hands out writable (#2303).
    */
   readonly #logger: RouterLogger;
 
@@ -188,8 +188,8 @@ export class Router<
 
   /**
    * The `start` seam's interceptor chain, which `#runStart` runs after the
-   * facade's checks. `getInternals(this).start` is the facade itself, so the
-   * published member takes those checks too (#2786). `unknown`, because an
+   * facade's checks. `getInternals(this).start` is the facade itself, so that
+   * member takes those checks too (#2786). `unknown`, because an
    * interceptor that skips `next()` returns whatever it returns, and
    * `#runStart` asks for a thenable.
    */
@@ -617,9 +617,10 @@ export class Router<
 
     // ⚑ Named rather than passed as a literal, so an adapter below can reach
     // `internals.checks` at CALL time without a WeakMap hop per call. The
-    // guards live here rather than on the facade (#2259): `getInternals` ships
-    // from `@real-router/core/validation` and a door reachable both ways must
-    // refuse the same values from either side.
+    // guards live on this adapter because `PluginApi` delegates to it (#2259):
+    // a guard here is the one a plugin author meets, and the navigation
+    // pipeline, which reaches the namespace primitives through an adapter of
+    // its own, runs none of them.
     const internals: RouterInternals<Dependencies> = {
       logger,
       makeState: (name, params, search, path) => {
@@ -740,7 +741,7 @@ export class Router<
         // required, so a stricter test reads as defensible and is not: it would
         // refuse the omitted argument the facade accepts, which is a divergence
         // in the other direction rather than parity.
-        // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- the rule reads the declared type, which is exactly what this line distrusts: `getInternals` is published and a JS caller is not bound by it
+        // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- the facade's check, copied: the rule reads the declared type, which a JS caller of the facade is not bound by
         if (path !== undefined && typeof path !== "string") {
           throw atNavigateToNotFound.type`path must be a string, got ${typeof path}`;
         }
@@ -783,9 +784,9 @@ export class Router<
       // Clone support (issue #173)
       getCloneState: () => ({
         options: { ...this.#options.get() },
-        // ⚑ The same container `getAll()` hands out: this door is published
-        // too, through `@real-router/core/validation`, so whoever merges it
-        // needs the same withholding. `snapshotDependencies` owns it.
+        // ⚑ The same container `getAll()` hands out, and `cloneRouter` merges
+        // it under the caller's overrides, so it needs the same withholding.
+        // `snapshotDependencies` owns it.
         dependencies: snapshotDependencies(this.#dependenciesStore),
         pluginFactories: this.#plugins.getAll(),
         // `logger` is a const in this constructor's scope (a RouterLogger class
@@ -809,19 +810,17 @@ export class Router<
         this.#assertNotReentrantOutsideRevalidation();
 
         // ⚑ ONE read of the caller's name (#2085), taken above every consumer:
-        // the check below and the commit, which takes this answer (#2786). The
-        // State may be a plugin's, so each read is a call into application
-        // code, and asking twice lets the door commit a name it never checked.
+        // the check below and the commit, which takes this answer (#2786). A
+        // State this door did not build can carry an accessor for `name`, and
+        // asking twice lets the door commit a name it never checked.
         const name = toState.name;
 
         // ⚠ The SAME existence check `navigateToState` makes (#2252). Both
-        // members take a caller-supplied `State` and the door register groups
-        // them as one mechanism, but only one asked: a `history.state` entry
-        // deserialised from an older build, or written by another app on the
-        // same origin, arrives here and became `getState()` with a `name` the
-        // table never held — every consumer downstream is typed against
-        // `string`. `UNKNOWN_ROUTE` stays legal: it is `navigateToNotFound`'s
-        // own output shape.
+        // members take a caller-supplied `State`, and the door register groups
+        // them as one mechanism: without it a `name` the table never held
+        // becomes `getState().name`, and every consumer downstream is typed
+        // against `string`. `UNKNOWN_ROUTE` stays legal: it is
+        // `navigateToNotFound`'s own output shape.
         //
         // ⚠ It THROWS where the sibling rejects, and that is not the asymmetry
         // `internals.ts` records for `navigateToState`: this member returns a

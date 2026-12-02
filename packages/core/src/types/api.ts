@@ -677,12 +677,9 @@ export interface PluginApi {
   /**
    * Where each adopted default bag came from, weakly (#2148).
    *
-   * ⚠ An ALIAS of the internals member rather than a call, and the reason is
-   * measured: a call makes it a DISTINCT pair for the parity ledger, which
-   * requires a hostile-input vector per pair — and this member takes no
-   * arguments, so that vector could only be vacuous. Nothing stubs it either,
-   * which is the condition `plugin-api-stub-seam-authority-1805` attaches to
-   * the call form.
+   * ⚠ An ALIAS of the internals member rather than a call: nothing stubs it,
+   * and a stub is the condition `plugin-api-stub-seam-authority-1805` attaches
+   * to the call form.
    */
   getAdoptedOrigins: () => AdoptedOrigins;
 

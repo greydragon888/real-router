@@ -8,7 +8,7 @@ import { validateLimits, validateOptions } from "../../src/validators/options";
  *
  * ⚠ **The door cannot state this, which is why the cells are on the functions.**
  * `validateOptions` has one non-test caller — the plugin's retrospective pass
- * over `ctx.getOptions()`, core's own copy — so a caller's prototype never
+ * over `api.getOptions()`, core's own copy — so a caller's prototype never
  * reaches here today. Measured: a router built with a null-prototype
  * `defaultParams` installs the plugin without a throw both before and after this
  * change. The cells below therefore pin the PREDICATE, which is the thing that

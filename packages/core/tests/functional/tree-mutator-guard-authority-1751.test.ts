@@ -43,20 +43,14 @@ const EXEMPT: Record<string, string> = {
   "Router.ts:dispose":
     "runs after `clearAll()` released every subscribeChanges listener",
   "Router.ts:setRootPath":
-    // ⚠ CORRECTED. This used to read "not a public door", and #1751's own body
-    // refutes that: the internals bag is reachable from the PUBLISHED
-    // `@real-router/core/validation` subpath, which re-exports `getInternals`
-    // (`packages/core/src/validation.ts`, `package.json` exports `./validation`).
-    // So `getInternals(router).setRootPath(...)` is callable by any consumer and
-    // bypasses BOTH guards this door carries — the reentrancy ban (#1751) and
-    // the navigation-in-flight gate (#1755).
+    // ⚠ The bag member runs neither guard the public door runs: the reentrancy
+    // ban (#1751) and the navigation-in-flight gate (#1755).
     //
     // It stays exempt because it is the DI closure every namespace method is
     // reached through, and guarding it would double-guard the public door for
-    // every internal caller (`cloneRouter` among them). The bypass is a
-    // property of the internals bag, not of this member — same class as #1749,
-    // and tracked there rather than pretended away here.
-    "the internals-bag DI closure; the public door is `getPluginApi.setRootPath`. Reachable via the published validation subpath — bypass tracked on #1749",
+    // every internal caller (`cloneRouter` among them). The bag is internal
+    // (#2386): in `src/` its callers are that door and `cloneRouter`.
+    "the internals-bag DI closure; the public door is `getPluginApi.setRootPath`, which guards before calling it. The bag is internal (#2386)",
 };
 
 function tsFiles(directory: string): string[] {

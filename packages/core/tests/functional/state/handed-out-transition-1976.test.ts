@@ -6,7 +6,6 @@ import { describe, expect, it } from "vitest";
 
 import { createRouter } from "@real-router/core";
 import { getPluginApi, getRoutesApi } from "@real-router/core/api";
-import { getInternals } from "@real-router/core/validation";
 
 import type { State } from "@real-router/core/types";
 
@@ -32,9 +31,7 @@ const DOORS = [
   "navigateToDefault",
   "navigateToNotFound",
   "navigateToState",
-  "revalidateToNotFound",
   "start",
-  "systemCommit",
 ] as const;
 
 /**
@@ -76,14 +73,14 @@ const NOT_DOORS = new Set([
  * in silence, and whether that costs a door depends on what the interface
  * happens to return — luck a census must not run on.
  *
- * ⚑ The scan stays scoped to these declarations rather than to all of `src`,
- * and that is measured: `src` holds 28 other `State`-returning members, and
- * every one is a namespace implementation, an FSM payload or a DI type —
- * reachable from no published entry.
+ * ⚑ The scan stays scoped to these declarations rather than to all of `src`:
+ * every other `State`-returning member there is declared on a type no
+ * published entry carries — a namespace, an FSM payload, a DI or other
+ * core-internal type, or `RouterInternals` (#2386).
  */
 const SURFACE_DECLARATIONS = new Set([
   "Router", // the facade class and its interface
-  "RouterInternals", // published through `getInternals`
+  "Navigator",
   "PluginApi",
   "RoutesApi",
   "LifecycleApi",
@@ -94,7 +91,6 @@ const SURFACE_DECLARATIONS = new Set([
 /** The declaration files that make up the public surface both scans below read. */
 const SURFACE_FILES = [
   "Router.ts",
-  "internals.ts",
   "api/types.ts",
   "types/api.ts",
   "types/router.ts",
@@ -286,8 +282,7 @@ function stateReturningMembers(): string[] {
  * is passed INTO (guards, plugin hooks, event listeners, `subscribeLeave`).
  * This file closes the other half of the circle, because the entry points that
  * RETURN a state are a different set: `matchPath`, `makeState`,
- * `buildNavigationState`, `navigateToState`, `revalidateToNotFound` and
- * `systemCommit` reach no listener at all.
+ * `buildNavigationState` and `navigateToState` reach no listener at all.
  *
  * ⚠ "Every door" is a claim, and the hand-written version of it was FALSE —
  * three doors were missing. The list is checked against the compiler now: see
@@ -312,18 +307,6 @@ function stateReturningMembers(): string[] {
  * is pending, which is where the matrix looks. Re-measured after this table grew
  * a direct `navigateToState` call, `#copyChannels`'s own door and the obvious
  * way for the answer to flip; it does not.
- *
- * ⚠ **`systemCommit` is the one door whose row is `ABSENT`, and that is pinned,
- * not fixed.** It is the only place a state built OUTSIDE is committed as-is
- * (`getInternals` is published; `navigateToState` takes a foreign state too,
- * but the pipeline constructs the state it commits), and it preserves a
- * caller's missing `transition` rather than substituting one — so
- * `getState().transition` can be `undefined` there, which `State.transition`
- * declares impossible. Since #2140 a `null` reaches the same outcome.
- * `RoutesNamespace.shouldUpdateNode` reads that slot through `?.` for exactly
- * this reason. Whether the door should fill the default instead is a decision
- * about a published surface, and this cell exists so the current answer is
- * visible rather than assumed.
  */
 describe("every door hands back a State carrying transition (#1976)", () => {
   function mk() {
@@ -371,35 +354,17 @@ describe("every door hands back a State carrying transition (#1976)", () => {
       getPluginApi(router).buildNavigationState("q", {}, { filter: "a" }),
     );
 
-    // The published commit door, handed a state a caller built by hand with no
-    // `transition` at all — the one shape core cannot prevent from ARRIVING.
-    const foreign = {
-      name: "next",
-      params: {},
-      search: {},
-      path: "/next",
-      context: {},
-    } as unknown as State;
-
-    table["systemCommit(foreign) returns"] = shape(
-      getInternals(router).systemCommit(foreign, router.getState(), {}),
-    );
-    table["getState() after that commit"] = shape(router.getState());
-
-    // ⚑ The three the hand-written list had never heard of. `navigateToState`
-    // is the sharpest of them: it is the door whose producer THIS fix changed,
-    // and the table that exists to guard the fix did not call it.
+    // ⚑ `navigateToState` is the door whose producer THIS fix changed, handed a
+    // state a caller built by hand with no `transition` at all — the one shape
+    // core cannot prevent from ARRIVING.
     table["navigateToState(foreign) resolves"] = shape(
-      await getInternals(router).navigateToState({
+      await getPluginApi(router).navigateToState({
         name: "home",
         params: {},
         search: {},
         path: "/home",
         context: {},
       } as unknown as State),
-    );
-    table["revalidateToNotFound() returns"] = shape(
-      getInternals(router).revalidateToNotFound("/nope"),
     );
 
     expect(table).toStrictEqual({
@@ -411,12 +376,7 @@ describe("every door hands back a State carrying transition (#1976)", () => {
       "matchPath()": "TransitionMeta",
       "makeState()": "TransitionMeta",
       "buildNavigationState()": "TransitionMeta",
-      // ⚠ The ONE door where the answer is not `TransitionMeta`, and it is
-      // pinned rather than fixed here — see the ⚠ in this file's banner.
-      "systemCommit(foreign) returns": "ABSENT",
-      "getState() after that commit": "ABSENT",
       "navigateToState(foreign) resolves": "TransitionMeta",
-      "revalidateToNotFound() returns": "TransitionMeta",
     });
 
     router.dispose();

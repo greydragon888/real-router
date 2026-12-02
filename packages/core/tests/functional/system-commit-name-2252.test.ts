@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import { createRouter } from "@real-router/core";
 import { getRoutesApi } from "@real-router/core/api";
-import { getInternals } from "@real-router/core/validation";
+
+import { getInternals } from "../../src/internals";
 
 import type { Router, State } from "@real-router/core/types";
 
@@ -10,12 +11,9 @@ import type { Router, State } from "@real-router/core/types";
  * `systemCommit` refuses a name the table does not hold, as its sibling does
  * (#2252).
  *
- * Both members take a caller-supplied `State` and the door register groups them
- * as one mechanism, but only `navigateToState` asked. `getInternals` ships from
- * `@real-router/core/validation`, and `systemCommit` is how a URL plugin
- * publishes a state built from the address bar — so a `history.state` entry
- * deserialised from an older build, or written by another app on the same
- * origin, is exactly the shape that arrives.
+ * Both members take a caller-supplied `State`, and the door register groups
+ * them as one mechanism. The name of the State `systemCommit` is handed
+ * becomes `getState().name`.
  *
  * ⚠ **The predicate is EXISTENCE, not "the name is a string".** The issue
  * reported an object; a number, an absent slot and an unknown string were all

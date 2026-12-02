@@ -2,17 +2,18 @@ import { describe, expect, it } from "vitest";
 
 import { createRouter } from "@real-router/core";
 import { getPluginApi } from "@real-router/core/api";
-import { getInternals } from "@real-router/core/validation";
+
+import { getInternals } from "../../../src/internals";
 
 import type { Router, State } from "@real-router/core/types";
 
 /**
  * `systemCommit` reads the caller's `toState.transition` ONCE (#2008).
  *
- * The door copies the State it is handed because `getInternals` is published, so
- * `toState` may be an application's own object. The field is spread in
- * conditionally so that an absent one stays absent — and that conditional was
- * two reads: the `!== undefined` test, then the value inside the spread.
+ * The door copies the State it is handed, because its caller built it and the
+ * FSM freezes only the shell. The field is spread in conditionally so that an
+ * absent one stays absent — and a conditional that tests the field and then
+ * spreads it reads it twice.
  *
  * ⚑ The second answer is the one that commits, so a drifting accessor put the
  * shared `EMPTY_PARAMS` singleton into `transition` — a type that declares

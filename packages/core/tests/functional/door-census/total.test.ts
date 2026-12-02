@@ -11,7 +11,6 @@ import {
   getPluginApi,
   getRoutesApi,
 } from "@real-router/core/api";
-import { getInternals } from "@real-router/core/validation";
 
 /**
  * How many doors there are — the one question the six sibling censuses cannot
@@ -20,7 +19,7 @@ import { getInternals } from "@real-router/core/validation";
  *
  * ⚠ **A sum is only meaningful if nothing is counted twice, so that is pinned
  * first.** Every name here is qualified by its owner — `Route.decodeParams` is
- * not `Plugin.onStart` and neither is `getInternals.port` — and the cell below
+ * not `Plugin.onStart` and neither is `getPluginApi.matchPath` — and the cell below
  * asserts the union is exactly as large as the buckets added up. A door that
  * starts appearing in two buckets reds that assertion before it reaches the
  * total.
@@ -274,8 +273,9 @@ describe("door total (#2303)", () => {
     const router = createRouter([{ name: "u", path: "/u/:id?tab" }]);
     const buckets: Record<string, string[]> = {};
 
+    // ⚑ No `getInternals`: no subpath publishes it (#2386), so its members are
+    // doors to nothing outside core.
     const surfaces: Record<string, object> = {
-      getInternals: getInternals(router),
       getPluginApi: getPluginApi(router),
       getRoutesApi: getRoutesApi(router),
       getNavigator: getNavigator(router),
@@ -431,7 +431,6 @@ describe("door total (#2303)", () => {
     RouteState: "output",
     SsrLoaderContext: "output — handed TO the loader an application writes",
     // Handed out by core or by `@real-router/sources`, counted as live members.
-    RouterInternals: "surface",
     RouterSource: "surface",
     RouteTree: "surface",
     // Already counted, under the name the census uses for it.
@@ -456,10 +455,8 @@ describe("door total (#2303)", () => {
     DataLoaderTarget: "callback contract",
     RscLoaderTarget: "callback contract",
     // Derived views and outputs.
-    // ⚠ NOT output: `RouterInternals.matchPath(path, options?: AnyOptions)`
-    // takes one from a plugin author. It is `Options<never>` — the SAME door
-    // under a second name, so its fields are counted once, as `Options`.
-    AnyOptions: "counted as `Options` — the erased view of the same bag",
+    AnyOptions:
+      "output — the erased view of `Options` that `getOptions` hands out",
     ReadonlyRoute: "output — the frozen view of `Route`",
     RouterEvent: "output",
     SerializedRouterState: "output",
@@ -748,8 +745,7 @@ describe("door total (#2303)", () => {
    * ⚑ This is the verdict check, and it exists because the ratchet above only
    * forces a classification — it cannot say the classification is RIGHT. A name
    * called `output` that some published signature accepts from the application
-   * is the shape of a wrong verdict, and it found one: `AnyOptions` is taken by
-   * `RouterInternals.matchPath`.
+   * is the shape of a wrong verdict.
    */
   /** A published callable, or every callable member of a published surface. */
   function callablesOf(
@@ -1004,7 +1000,6 @@ describe("door total (#2303)", () => {
       "handed-in contract — the slot `navigationPluginFactory.browser` is counted",
     RealRouterFactoryOptions:
       "excluded by decision — Angular builds a router rather than being handed one",
-    AnyOptions: "same bag as `Options`, whose fields are counted once",
   };
 
   it("no verdict of NOT-a-door is refuted by a signature that accepts one", () => {
@@ -1151,13 +1146,13 @@ describe("door total (#2303)", () => {
       "plugin augmentations": 15,
       "plugin factory params": 14,
       "provider props": 6,
-      "surface members": 84,
+      "surface members": 52,
     });
   });
 
   it("the total", () => {
     // ⚠ The bucket table above is what a reader diffs; this line exists so the
     // headline is a test rather than a sentence somebody wrote down once.
-    expect(union.size).toBe(296);
+    expect(union.size).toBe(264);
   });
 });

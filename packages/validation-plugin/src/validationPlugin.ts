@@ -2,7 +2,6 @@
 
 import { getPluginApi, getRoutesApi } from "@real-router/core/api";
 import { raiser } from "@real-router/core/utils";
-import { getInternals } from "@real-router/core/validation";
 
 import { CORE_LIMIT_DEFAULTS } from "./helpers";
 import { validateRouteName } from "./type-guards";
@@ -228,7 +227,6 @@ export function validationPlugin<
 >(): PluginFactory<Dependencies> {
   // eslint-disable-next-line unicorn/consistent-function-scoping
   return (router) => {
-    const ctx = getInternals(router);
     const api = getPluginApi(router);
 
     if (router.isActive()) {
@@ -269,10 +267,7 @@ export function validationPlugin<
       validateForwardToConsistency(forwardMap, lookup);
       validateRoutePropertiesStore(routes);
       validateForwardToTargetsStore(forwardMap, lookup);
-      validateDependenciesStructure(
-        ctx.dependenciesGetStore().dependencies,
-        limits,
-      );
+      validateDependenciesStructure(limits);
       validateLimitsConsistency(
         options,
         api.getDependencyKeys().length,
@@ -1003,13 +998,9 @@ export function validationPlugin<
     const reportUndeclaredParamKey = createUndeclaredParamKeyReporter(
       api.logger,
     );
-    // The codec diagnostic's reload does not rebuild the path: the judgement
-    // reads what the reload decoded and never the path it prints, so the
-    // reload skips the rebuild and the route's `encodeParams` with it.
-    // `PluginApi.matchPath` takes the router's options, so the reload is asked
-    // of the internals.
-    const reloadPath: ReloadPath = (path) =>
-      ctx.matchPath(path, { ...api.getOptions(), rewritePathOnMatch: false });
+    // The codec diagnostic reloads a link's URL the way the router reloads one:
+    // `PluginApi.matchPath`, under the router's own options.
+    const reloadPath: ReloadPath = (path) => api.matchPath(path);
     const reportCodecRoundTrip = createCodecRoundTripReporter(
       api.logger,
       reloadPath,

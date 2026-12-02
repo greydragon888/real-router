@@ -77,11 +77,10 @@ const SRC_DIR = path.resolve(__dirname, "../../src");
  * - `api/getRoutesApi.ts` ×2 — the two spread-derived states of `replace()`'s
  *   revalidation (survivor and route-identity change).
  * - `EventBusNamespace.ts` — the fourth commit door's own copy of the state it
- *   is handed (#1792). `getInternals` is published, so `toState` can be a State
- *   someone else built, and the door commits its own copy of both channels
- *   rather than the caller's objects. It does NOT freeze: the FSM freezes the
- *   shell at the commit one step later, the same way the writable shell above
- *   is frozen later rather than at its origin.
+ *   is handed (#1792). `toState` is a State the door did not build, so it
+ *   commits its own copies rather than the caller's objects. It does NOT
+ *   freeze: the FSM freezes the shell at the commit one step later, the same
+ *   way the writable shell above is frozen later rather than at its origin.
  *
  * ⚠ That last one is not new work — the literal has been there since the door
  * started copying. It was INVISIBLE to this census until it was given a name
@@ -406,11 +405,10 @@ function constructorsMissingTransition(file: string): number[] {
 
 /**
  * The ONE core State constructor allowed to provide `transition` conditionally,
- * and why: `EventBusNamespace`'s commit door is handed a State an APPLICATION
- * built (`getInternals` is published), and filling an absent field there would
- * publish the adoption's empty answer as if it were transition meta — the
- * #1792 aliasing bug. Absence has to survive that door, so the spread is
- * correct there and nowhere else.
+ * and why: `EventBusNamespace`'s commit door is handed a State its CALLER
+ * built, and filling an absent field there would publish the adoption's empty
+ * answer as if it were transition meta — the #1792 aliasing bug. Absence has to
+ * survive that door, so the spread is correct there and nowhere else.
  */
 const CONDITIONAL_CONSTRUCTORS: Record<string, number> = {
   "namespaces/EventBusNamespace/EventBusNamespace.ts": 1,

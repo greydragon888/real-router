@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import { createRouter } from "@real-router/core";
 import { cloneRouter, getPluginApi, getRoutesApi } from "@real-router/core/api";
-import { getInternals } from "@real-router/core/validation";
 
 import { searchParamsStrategyLists } from "./strategy-lists.js";
+import { getInternals } from "../../../src/internals";
 import { countingBag } from "../../helpers/hostileBags";
 
 import type { SearchParams } from "@real-router/core/types";
@@ -1407,9 +1407,6 @@ describe("an invalid queryParams format fails with its named error (#1796)", () 
         queryParams,
       } as never);
 
-      // `@real-router/core/validation` is a PUBLISHED subpath, which is what
-      // makes these objects reachable at all — the freezes are not internal
-      // hygiene.
       return {
         router,
         options: (
@@ -1474,7 +1471,7 @@ describe("an invalid queryParams format fails with its named error (#1796)", () 
       // ⚑ And the SLOT that holds the container, one level further out. Freezing
       // the snapshot left the container writable; freezing the container left
       // this writable — and each time the same `dispose()` throw came back
-      // through the same published surface. Measured before this assertion:
+      // through the same surface. Measured before this assertion:
       // replacing `store.matcherOptions` wholesale was ACCEPTED and `dispose()`
       // threw the named config error, while two shipped comments said the hole
       // was closed.
@@ -1500,15 +1497,14 @@ describe("an invalid queryParams format fails with its named error (#1796)", () 
     }
   });
 
-  it("the published store seals its option snapshot and its three references, and six route-state slots are destructive", () => {
+  it("the store seals its option snapshot and its three references, and six route-state slots are destructive", () => {
     // ⚑ The cell above closes `store.matcherOptions` — "the freeze closed one
     // level and the hole was one level out". This asks where the sequence
-    // actually stops. `routeGetStore()` is on the `RouterInternals` contract
-    // published at `@real-router/core/validation`, and it hands out the store
-    // OBJECT, so the level beyond the slot is every sibling slot. A slot counts
-    // as sealed when it refuses a write of its own value, and as destructive
-    // when, replaced with `undefined`, it breaks the router through its
-    // ordinary public API.
+    // actually stops. `routeGetStore()` hands out the store OBJECT, so the
+    // level beyond the slot is every sibling slot. A slot counts as sealed
+    // when it refuses a write of its own value, and as destructive when,
+    // replaced with `undefined`, it breaks the router through its ordinary
+    // public API.
     //
     // ⚠ Pinned as the CURRENT boundary, not as desirable — the `emptyIsShared`
     // contract. Sealing another slot reds `sealed` and is a deliberate change;
@@ -1696,9 +1692,9 @@ describe("an invalid queryParams format fails with its named error (#1796)", () 
     // "never reaches the singleton at all, because `OptionsNamespace` fills
     // `queryParams` with the four defaults first and the snapshot then builds a
     // fresh frozen copy". Measured, that is true and it is the STRONGER of the
-    // two properties: the object two ordinary routers hand to
-    // `@real-router/core/validation` is not one shared object, so there is
-    // nothing to poison across routers even before the freeze is considered.
+    // two properties: the `queryParams` snapshots of two ordinary routers are
+    // two objects, so there is nothing to poison across routers even before
+    // the freeze is considered.
     //
     // ⚠ Distinct AND populated, both, because either alone is satisfied by a
     // mistake. Sharing one object would red the first; returning the empty

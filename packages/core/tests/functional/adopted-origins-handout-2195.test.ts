@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import { createRouter } from "@real-router/core";
-import { getInternals } from "@real-router/core/validation";
+
+import { getInternals } from "../../src/internals";
 
 /**
  * `getAdoptedOrigins` hands back a CACHED record, so it must hand back a frozen

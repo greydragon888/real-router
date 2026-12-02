@@ -58,10 +58,6 @@ const EXEMPT = new Map([
     "its `**/src/**` blocks reach shared/ through the owners' `src/<alias>/` lint paths, which check 2c holds",
   ],
   [
-    "packages/core/eslint.config.mjs",
-    "layering rules inside core's own src/, which links no shared dir",
-  ],
-  [
     "packages/core/tests/functional/computed-key-write-authority-1852.test.ts",
     "leaves shared/ to the per-owner authority-1838 suites by design",
   ],

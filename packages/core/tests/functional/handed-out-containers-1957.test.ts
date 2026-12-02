@@ -52,8 +52,8 @@ import {
   getPluginApi,
   getRoutesApi,
 } from "@real-router/core/api";
-import { getInternals } from "@real-router/core/validation";
 
+import { getInternals } from "../../src/internals";
 import { CONTAINER_SHAPES } from "../helpers/hostileBags";
 
 import type { Params, Router } from "@real-router/core/types";

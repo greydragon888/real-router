@@ -33,7 +33,7 @@ src/
     ├── eventBus.ts           — the listener count vs maxListeners
     └── retrospective.ts      — Retrospective validators: run once at usePlugin() time
                                 (existing routes, forwardTo consistency, route properties,
-                                 dependency store structure, limits consistency)
+                                 resolved limit values, limits consistency)
 ```
 
 ## Validator Data Flow
@@ -57,7 +57,7 @@ router.usePlugin(validationPlugin())
     │       ├── retroV.validateForwardToConsistency(forwardMap, lookup)
     │       ├── retroV.validateRoutePropertiesStore(routes)
     │       ├── retroV.validateForwardToTargetsStore(forwardMap, lookup)
-    │       ├── retroV.validateDependenciesStructure(dependencies, limits)
+    │       ├── retroV.validateDependenciesStructure(limits)
     │       ├── retroV.validateLimitsConsistency(options, dependencyCount, maxDependencies)
     │       ├── validateOptions(options, "constructor (retrospective)")
     │       │       └── cross-field: warnListeners ≤ maxListeners, callbackIgnoresLevel requires callback
@@ -86,7 +86,7 @@ This is intentional: users often call `addRoute()` or `setDependency()` before `
 
 The pass runs inside a `try/catch`. If any check fails, the router leaves the mark before the error propagates. The router is left in a clean state — no partial validation active.
 
-Retrospective validators receive facts read from the published surface — routes as `RoutesApi.get` reports them, `PluginApi.getForwardMap()`, `getResolvedLimits()`, `getDependencyKeys()`, `getExternalGuardNames()` — never a core store. The one exception is the dependency getter walk, which reads core's live record: `getInternals` still hands that record out, so a getter can still be planted in it.
+Retrospective validators receive facts read from the published surface — routes as `RoutesApi.get` reports them, `PluginApi.getForwardMap()`, `getResolvedLimits()`, `getDependencyKeys()`, `getExternalGuardNames()` — never a core store.
 
 ## Plugin Lifecycle
 

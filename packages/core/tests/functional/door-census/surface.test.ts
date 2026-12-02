@@ -7,7 +7,8 @@ import {
   getPluginApi,
   getRoutesApi,
 } from "@real-router/core/api";
-import { getInternals } from "@real-router/core/validation";
+
+import { getInternals } from "../../../src/internals";
 
 import type { Router } from "@real-router/core/types";
 
@@ -226,9 +227,9 @@ describe("surface census (#2303)", () => {
       sealed: Object.isSealed(row.o as unknown as object),
     }));
 
-    // ⚠ `getInternals` is the one cached-but-unfrozen surface: the
-    // `LIVE_BY_CONTRACT` carve-out of `factory-surface-freeze-authority-1805`,
-    // whose docblock gives the reason.
+    // ⚠ `getInternals` is the one cached-but-unfrozen surface, and no subpath
+    // publishes it (#2386); `factory-surface-freeze-authority-1805` uses it as
+    // the control whose two columns disagree.
     expect(table).toStrictEqual([
       { name: "getInternals", cached: true, frozen: false, sealed: false },
       { name: "getPluginApi", cached: true, frozen: true, sealed: true },

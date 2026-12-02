@@ -2,8 +2,8 @@ import { describe, beforeEach, afterEach, it, expect, vi } from "vitest";
 
 import { createRouter } from "@real-router/core";
 import { cloneRouter, getPluginApi, getRoutesApi } from "@real-router/core/api";
-import { getInternals } from "@real-router/core/validation";
 
+import { getInternals } from "../../../src/internals";
 import { createTestRouter } from "../../helpers";
 
 import type { Params, Router } from "@real-router/core";

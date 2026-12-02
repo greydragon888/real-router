@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import { createRouter } from "@real-router/core";
 import { cloneRouter, getPluginApi } from "@real-router/core/api";
-import { getInternals } from "@real-router/core/validation";
+
+import { getInternals } from "../../src/internals";
 
 /**
  * `limits` reaches `EventEmitter` as data, not as the caller's object (#1875),
@@ -461,8 +462,7 @@ describe("limits are read once, at construction (#1875 / #1880)", () => {
     // reintroduced #1961: `getCloneState().limitKeys` is handed out BY
     // REFERENCE, so on the unfrozen form a holder could move what every later
     // clone inherits while the base kept its own cap. `readonly string[]` is a
-    // compile-time claim and this surface is reached at runtime through
-    // `@real-router/core/validation`.
+    // compile-time claim; `snapshotLimitKeys` freezes the array at its source.
     //
     // ⚠ Both directions, because they fail differently: emptying it UNCAPS the
     // clone (measured: base 50, clone none), while pushing a name onto it makes

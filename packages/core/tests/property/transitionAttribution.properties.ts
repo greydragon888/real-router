@@ -21,9 +21,9 @@ import {
   getPluginApi,
   getRoutesApi,
 } from "@real-router/core/api";
-import { getInternals } from "@real-router/core/validation";
 
 import { NUM_RUNS } from "./helpers";
+import { getInternals } from "../../src/internals";
 
 import type { Router, State } from "@real-router/core";
 

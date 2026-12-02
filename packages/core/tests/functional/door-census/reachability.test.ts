@@ -14,10 +14,10 @@ import { describe, expect, it } from "vitest";
  * surface CONTAINS. None reads the manifest, so "is this symbol reachable from an
  * application" has been answered by hand every time it was asked.
  *
- * ⚠ **Reachability is not the same as visibility in the type.** `RouteResolver`
- * is exported from no subpath, yet `internals.port()` types structurally through
- * `RouterInternals`, so its members are reachable in code. The cells below pin
- * the manifest surface; they do not claim it is the boundary.
+ * ⚠ **Reachability is not the same as visibility in the type.** A value a
+ * published member hands back can carry a type no subpath names, and its
+ * members are reachable in code all the same. The cells below pin the manifest
+ * surface — what an application can NAME; they do not claim it is the boundary.
  *
  * ⚠ **A subpath is added by editing `package.json`, which no test compiles.**
  * That is the drift this file exists for: an export added to a barrel shows up
@@ -77,7 +77,10 @@ describe("reachability census (#2303)", () => {
       return;
     }
 
-    if (!ts.isNamedExports(st.exportClause)) {
+    // `export * as ns from` publishes one name, the namespace's.
+    if (ts.isNamespaceExport(st.exportClause)) {
+      into[st.isTypeOnly ? "types" : "values"].push(st.exportClause.name.text);
+
       return;
     }
 
@@ -104,7 +107,10 @@ describe("reachability census (#2303)", () => {
     }
 
     if (ts.isClassDeclaration(st) || ts.isFunctionDeclaration(st)) {
-      if (st.name) {
+      // `export default function f` publishes `default`, not `f`.
+      if (modifiers.some((m) => m.kind === ts.SyntaxKind.DefaultKeyword)) {
+        into.values.push("default");
+      } else if (st.name) {
         into.values.push(st.name.text);
       }
 
@@ -120,12 +126,17 @@ describe("reachability census (#2303)", () => {
     }
   }
 
-  function exportsOf(file: string): Exported {
+  function exportsOfSource(source: ts.SourceFile): Exported {
     const acc: Exported = { values: [], types: [], stars: [] };
 
-    for (const st of parse(file).statements) {
+    for (const st of source.statements) {
       if (ts.isExportDeclaration(st)) {
         readExportDeclaration(st, acc);
+      } else if (ts.isExportAssignment(st)) {
+        // `export default x;` — `export = x` names nothing an ESM import reads.
+        if (!st.isExportEquals) {
+          acc.values.push("default");
+        }
       } else {
         readDeclaration(st, acc);
       }
@@ -138,6 +149,10 @@ describe("reachability census (#2303)", () => {
       types: types.toSorted(byName),
       stars: stars.toSorted(byName),
     };
+  }
+
+  function exportsOf(file: string): Exported {
+    return exportsOfSource(parse(file));
   }
 
   const manifest = JSON.parse(
@@ -219,17 +234,16 @@ describe("reachability census (#2303)", () => {
     });
   });
 
-  it("/validation — the plugin-facing surface", () => {
+  it("/validation — the plugin-facing rules, and no door (#2386)", () => {
     expect(exportsOf(SUBPATHS[4].file)).toStrictEqual({
       values: [
         "areParamValuesEqual",
         "buildParamMeta",
         "findMisChanneledKey",
-        "getInternals",
         "printsNoQueryKey",
         "validateRoute",
       ],
-      types: ["Matcher", "RouterInternals", "RouteTree"],
+      types: ["Matcher", "RouteTree"],
       stars: [],
     });
   });
@@ -327,33 +341,71 @@ describe("reachability census (#2303)", () => {
     ]);
   });
 
-  it("the internal types stay internal — none of them is published", () => {
-    const published = new Set(
-      SUBPATHS.flatMap(({ file }) => {
-        const { values, types } = exportsOf(file);
+  /** Every name a subpath publishes, its `export * from` followed. */
+  const PUBLISHED_BY_CORE = new Set(
+    SUBPATHS.flatMap(({ file }) => namesOf(file)),
+  );
 
-        return [...values, ...types];
-      }),
-    );
+  /** Every name a file under `src` exports. */
+  const DECLARED_IN_SRC = new Set(
+    globSync("src/**/*.ts", { cwd: PKG_DIR }).flatMap((relative) => {
+      const { values, types } = exportsOf(path.join(PKG_DIR, relative));
 
-    // The positive control: the derivation finds things at all, so an empty
-    // `published` cannot pass this cell by accident.
-    expect(published.has("getInternals")).toBe(true);
+      return [...values, ...types];
+    }),
+  );
 
-    // ⚑ `RouteResolver` is the one that matters: the pipeline's read-model is
-    // reachable in CODE through `internals.port()`, and pinning it here records
-    // that the manifest never made it a published name.
+  it("the internals stay internal — none of them is published", () => {
+    // The positive control: the derivation finds things at all, and on a
+    // subpath, so neither an empty set nor a root-only read can pass this
+    // cell by accident.
+    expect(PUBLISHED_BY_CORE.has("validateRoute")).toBe(true);
+
+    // ⚑ The door is internal (#2386): no subpath names `getInternals`, the bag
+    // it hands back, or the types of what its members hand out —
+    // `RouteResolver` through `port()`, the stores through their getters.
     for (const internal of [
+      "getInternals",
+      "RouterInternals",
       "RouteResolver",
       "Canonical",
       "RoutesStore",
       "DependenciesStore",
-      "RouterInternalsContext",
     ]) {
-      expect(published.has(internal), `${internal} is not published`).toBe(
-        false,
+      // A name `src` does not declare would pass the next line by construction.
+      expect(DECLARED_IN_SRC.has(internal), `${internal} is declared`).toBe(
+        true,
       );
+      expect(
+        PUBLISHED_BY_CORE.has(internal),
+        `${internal} is not published`,
+      ).toBe(false);
     }
+  });
+
+  it("CONTROL — the export reader records every form, none skipped", () => {
+    const read = (text: string): Exported =>
+      exportsOfSource(
+        ts.createSourceFile("forms.ts", text, ts.ScriptTarget.Latest, false),
+      );
+
+    expect(
+      read(
+        [
+          'export * from "./a";',
+          'export * as ns from "./b";',
+          'export type * as T from "./c";',
+          "export default function named() {}",
+        ].join("\n"),
+      ),
+    ).toStrictEqual({
+      values: ["default", "ns"],
+      types: ["T"],
+      stars: ["./a"],
+    });
+    expect(read("const x = 1;\nexport default x;").values).toStrictEqual([
+      "default",
+    ]);
   });
 
   const REPO_ROOT = path.resolve(PKG_DIR, "../..");
@@ -503,16 +555,18 @@ describe("reachability census (#2303)", () => {
     // Positive controls: three surfaces in three packages, one of them a
     // subpath, so neither an empty walk nor a root-only walk passes this cell.
     expect(PUBLISHED.get("createRouter")).toStrictEqual(["@real-router/core"]);
-    expect(PUBLISHED.get("getInternals")).toStrictEqual([
+    expect(PUBLISHED.get("validateRoute")).toStrictEqual([
       "@real-router/core/validation",
     ]);
     expect(PUBLISHED.get("defer")).toStrictEqual([
       "@real-router/ssr-data-plugin",
     ]);
 
-    // ⚑ The negative control is the one the cell above states in prose:
-    // `RouteResolver` is reachable in CODE through `internals.port()` and
-    // nameable from no manifest. The column reports the manifest.
+    // ⚑ The negative controls, repository-wide: no package publishes the door,
+    // the bag it hands back (#2386), or `RouteResolver`, the read-model the
+    // bag's `port()` hands out.
+    expect(PUBLISHED.has("getInternals")).toBe(false);
+    expect(PUBLISHED.has("RouterInternals")).toBe(false);
     expect(PUBLISHED.has("RouteResolver")).toBe(false);
 
     // ⚑ Every published subpath declares the condition (#2303), so the walk

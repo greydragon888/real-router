@@ -160,15 +160,11 @@ that cannot round-trip through a URL path (a `Symbol` path param, a lossy
 `BigInt`, a percent-encoded control char). These are exotic programmer errors, so
 the plugin rejects them rather than core paying a per-navigate value scan.
 
-### Two doors deliberately left unguarded (#2303)
+### A door deliberately left unguarded (#2303)
 
-Two members of the handed-out surfaces carry no guard, and neither meets the
-criterion above:
+One member of the handed-out surfaces carries no guard, and it does not meet
+the criterion above:
 
-- **`getInternals(router).logger` is handed out bare.** It is the one member of
-  that surface with neither a guard nor a recorded carve-out, and overwriting it
-  is accepted. Its radius is diagnostics: nothing routing reads it, so a hijack
-  silences messages instead of steering a navigation. Neither (a) nor (b).
 - **`PluginApi.emitTransitionError`'s argument is checked by no tier.** Core
   asserts nothing and asks no check position about it, so the plugin cannot
   cover it either; every shape reaches `$$error` subscribers verbatim.
@@ -316,51 +312,23 @@ anything upstream changes. "Every bag this site is handed is one core BUILT"
 survives a hole upstream and is checkable from the call graph. Write the
 second reason or write the guard.
 
-### `RouterInternals` promises what its guarded sibling promises (#2259)
+### The guards live in the `RouterInternals` adapter (#2259)
 
-`@real-router/core/validation` ships `getInternals` and the `RouterInternals`
-type. That is a **published surface** — a plugin author reaches for it — and the
-decision recorded here is what it promises relative to `PluginApi`.
-
-**It promises the same refusals.** A door reachable both ways refuses the same
-values from either side. `RouterInternals` is not a trusted fast path and must
-not be documented as one.
-
-⚠ **The guards belong in the `RouterInternals` ADAPTER, not in the namespace
-primitive.** The chain is three layers — `PluginApi` is a thin arrow onto the
-adapter in `Router.ts`, the adapter holds the guards, and the namespace method it
-calls is the primitive. Guarding the adapter costs its callers (the facade,
-`getRoutesApi`'s revalidation, and plugin authors); guarding the primitive would
-also charge the navigation pipeline, which reaches `matchPath` through a
-DIFFERENT adapter in `wiring/wireNamespaces.ts` and must not pay for a
-caller-facing check.
+⚠ **A door's guards belong in the `RouterInternals` ADAPTER, not in the
+namespace primitive, because `PluginApi` delegates to the adapter.** The chain
+is three layers — `PluginApi` is a thin arrow onto the adapter in `Router.ts`,
+the adapter holds the guards, and the namespace method it calls is the
+primitive. Guarding the adapter costs its callers (the facade, `PluginApi` and
+`getRoutesApi`'s revalidation); guarding the primitive would also charge the
+navigation pipeline, which reaches `matchPath` through a DIFFERENT adapter in
+`wiring/wireNamespaces.ts` and must not pay for a caller-facing check.
 
 ⚠ **`forwardState` is the exception, and it is one because core reaches that
 seam itself.** `matchPath` resolves a forward through it, so a guard on the
 adapter fires `validateStateBuilderArgs` on an internal intermediate — which
 `tests/functional/routes/matchPath.test.ts` pins as deliberately NOT validated.
-Its guards stay on the facade and the divergence is RECORDED in the parity
-ledger rather than closed. Where a door is reached internally, the adapter is
-not a boundary.
-
-⚠ **A "deliberately unguarded tier" is refused on evidence, not taste.** Most
-facade guards are checks at named positions, which
-`@real-router/validation-plugin` registers, so the gap WIDENS when an
-application installs it — a tier whose contract changes with a plugin is not a
-contract.
-
-⚑ **Three outcomes, and only the first is a defect.** A door may BYPASS (the
-guarded side refuses, the internal side accepts), be a PLAIN ALIAS (`X: ctx.X`,
-one function, nothing to diverge), or differ only in failure SHAPE (a synchronous
-throw against an asynchronous rejection — the asymmetry `internals.ts` already
-records for `navigateToState`). A census that does not separate the three reports
-the last two as work.
-
-⚠ **The set is derived, never listed** — a door that refuses one bad input can
-still accept another. `internals-parity-authority-2258.test.ts`
-(`packages/validation-plugin/tests/functional/`) derives the pairs from the live
-objects, and its `BASELINE_BARE` / `BASELINE_WITH_PLUGIN` ledgers hold the
-current verdict per door; treat any hand-written set as a sample.
+Its guards stay on `PluginApi`. Where a door is reached internally, the adapter
+is not a boundary.
 
 ### What earns a member a place on `PluginApi` (#2339)
 
@@ -518,7 +486,7 @@ router, which is the only shape that reaches this at all.
 one layer down onto `getInternals(router)` either (#2486).** It drives the public
 surface and asserts what the router did. The door is a test's subject only where
 the door itself is the question: `plugin-api-stub-seam-authority-1805.test.ts`,
-for one, derives what a spy there would intercept, and moves with the door (#2386).
+for one, derives what a spy there would intercept.
 
 ### areStatesEqual ignores query params by default
 

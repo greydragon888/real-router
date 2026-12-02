@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import { createRouter } from "@real-router/core";
 import { getRoutesApi } from "@real-router/core/api";
-import { getInternals } from "@real-router/core/validation";
+
+import { getInternals } from "../../src/internals";
 
 /**
  * The routes store seals every reference it carries for its doors (#2952).
@@ -13,8 +14,8 @@ import { getInternals } from "@real-router/core/validation";
  * answers to: `writable: false` refuses the assignment, `configurable: false`
  * the redefinition and the delete.
  *
- * ⚑ The census of every slot, route state included, is the "published store"
- * cell of `state/query-strategy-formats-1796.test.ts`.
+ * ⚑ The census of every slot, route state included, is the "store seals its
+ * option snapshot" cell of `state/query-strategy-formats-1796.test.ts`.
  *
  * ⚠ The level closed is the slot; the comment in `createRoutesStore` says which
  * of the objects behind the three is frozen.

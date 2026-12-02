@@ -48,10 +48,18 @@ describe("the membership rule, clause (b) (#2350)", () => {
     "LifecycleApi",
     "Navigator",
     "Router",
-    "RouterInternals",
   ] as const;
 
-  type Surface = (typeof SURFACES)[number];
+  /**
+   * The bag core keeps to itself, read from its own module because no subpath
+   * publishes it (#2386). It is no surface an application holds: it is the
+   * counter-example below, and the one seed whose references the classifier
+   * must call `unnamed`.
+   */
+  const BAG = "RouterInternals";
+  const BAG_MODULE = "src/internals.ts";
+
+  type Surface = (typeof SURFACES)[number] | typeof BAG;
 
   /** Which of the three answers a referenced name earns; `unnamed` is a refusal. */
   type Verdict =
@@ -271,18 +279,32 @@ describe("the membership rule, clause (b) (#2350)", () => {
      * ⚠ A `#private` field is dropped: it is unnameable by construction, so
      * clause (b) has nothing to ask about it.
      */
-    const membersOf = (name: Surface): ts.Symbol[] =>
-      [...published]
+    const membersOf = (
+      name: Surface,
+      carriers: Iterable<ts.Symbol> = published,
+    ): ts.Symbol[] =>
+      [...carriers]
         .filter((symbol) => symbol.getName() === name)
         .flatMap((carrier) =>
           checker.getPropertiesOfType(checker.getDeclaredTypeOfSymbol(carrier)),
         )
         .filter((member) => !member.getName().startsWith("#"));
 
-    const found = SURFACES.map((name) => ({
-      name,
-      members: membersOf(name),
-    }));
+    const bagSource = program.getSourceFile(path.join(CORE, BAG_MODULE));
+    const bagModule = bagSource && checker.getSymbolAtLocation(bagSource);
+
+    const found: { name: Surface; members: ts.Symbol[] }[] = [
+      ...SURFACES.map((name) => ({ name, members: membersOf(name) })),
+      {
+        name: BAG,
+        members: membersOf(
+          BAG,
+          (bagModule ? checker.getExportsOfModule(bagModule) : []).map(
+            (symbol) => resolve(symbol),
+          ),
+        ),
+      },
+    ];
 
     const references = found.flatMap(({ name, members }) =>
       members.flatMap((member) =>
@@ -335,7 +357,7 @@ describe("the membership rule, clause (b) (#2350)", () => {
     // one — the failure direction that looks like good news.
     expect(analysis.missing).toStrictEqual([]);
     expect(analysis.surfaces.toSorted(byName)).toStrictEqual(
-      [...SURFACES].toSorted(byName),
+      [...SURFACES, BAG].toSorted(byName),
     );
   });
 
@@ -366,12 +388,13 @@ describe("the membership rule, clause (b) (#2350)", () => {
     });
   });
 
-  it("clause (b): `RouterInternals` is the surface the clause excludes", () => {
+  it("clause (b): the members of `RouterInternals` are the counter-example", () => {
     // ⚑ The counter-example, and the reason the rule is a rule rather than a
-    // description of the current set: these members can be reached and cannot
-    // be declared. Moving one onto `PluginApi` is therefore the same work as
-    // choosing a published type for it — measured when #2339 slice 1 had to
-    // publish `AdoptedOrigins` before `getAdoptedOrigins` could move.
+    // description of the current set: the signature of each of these members
+    // carries a type no subpath publishes. Moving one onto `PluginApi` is
+    // therefore the same work as choosing a published type for it — measured
+    // when #2339 slice 1 had to publish `AdoptedOrigins` before
+    // `getAdoptedOrigins` could move.
     expect(unnamedOn("RouterInternals")).toStrictEqual([
       "dependenciesGetStore → DependenciesStore",
       "getCloneState → Limits",
