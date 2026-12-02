@@ -2,7 +2,8 @@ import { describe, afterEach, it, expect } from "vitest";
 
 import { createRouter } from "@real-router/core";
 import { getPluginApi, getRoutesApi } from "@real-router/core/api";
-import { getInternals } from "@real-router/core/validation";
+
+import { getInternals } from "../../../src/internals";
 
 import type { Params, Router, SearchParams, State } from "@real-router/core";
 
@@ -403,10 +404,9 @@ describe("the __proto__ guarantee is held by the copy sites (#1792)", () => {
       assertClean(router.getState()!.search, "state.search");
     });
 
-    it("systemCommit: the fourth door, reached through the published internals", async () => {
-      // `getInternals` is exported from `@real-router/core/validation` and four
-      // first-party packages use it, so this door takes a State someone else
-      // built — and the FSM commits by freezing the SHELL only.
+    it("systemCommit: the fourth door, reached through the internals", async () => {
+      // This door takes a State its caller built, and the FSM commits by
+      // freezing the SHELL only.
       router = mk();
 
       await router.start("/h");

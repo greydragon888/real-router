@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import { createRouter } from "@real-router/core";
 import { cloneRouter, getPluginApi, getRoutesApi } from "@real-router/core/api";
-import { getInternals } from "@real-router/core/validation";
+
+import { getInternals } from "../../../src/internals";
 
 /**
  * #1839 — `deriveMatcherOptions` handed `urlParamsEncoding` downstream BY
@@ -373,9 +374,9 @@ describe("urlParamsEncoding is read once, at construction (#1839)", () => {
     // coercion runs and the slot reads `"null"` — a string that names no entry
     // in the matcher's table, so every URL is still built the same way and NO
     // behavioural cell can see the difference. The stored key is the only
-    // witness, and it is published: `@real-router/core/validation` hands this
-    // store to the validation plugin. An arm no mutation reds is an arm that
-    // will be deleted by the next person who measures it.
+    // witness, and `cloneRouter` builds the clone's `urlParamsEncoding` from
+    // it. An arm no mutation reds is an arm that will be deleted by the next
+    // person who measures it.
     const explicitNull = createRouter(ROUTES, {
       urlParamsEncoding: null,
     } as never);

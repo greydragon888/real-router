@@ -2,17 +2,14 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import { createRouter, errorCodes, events } from "@real-router/core";
 import { getPluginApi } from "@real-router/core/api";
-import { getInternals } from "@real-router/core/validation";
+
+import { getInternals } from "../../src/internals";
 
 import type { Router } from "@real-router/core/types";
 
 /**
- * The guards moved onto the `RouterInternals` adapters (#2259).
- *
- * `getInternals` ships from `@real-router/core/validation`, so a door reachable
- * both ways refuses the same values from either side. These cells assert the
- * INTERNAL side; `@real-router/validation-plugin`'s parity ledger asserts that
- * the two sides agree.
+ * The guards live on the `RouterInternals` adapters (#2259). `PluginApi`
+ * delegates to the adapters, so a guard there is the one a plugin author meets.
  *
  * ⚠ **`forwardState` is absent on purpose.** Its guards stay on the facade
  * because core reaches that seam itself — `matchPath` resolves a forward through
@@ -54,8 +51,8 @@ describe("the internals adapters run the guards (#2259)", () => {
 
     it("navigateToNotFound refuses a path that is not a string", () => {
       // ⚠ The MESSAGE, not just the throw: emptying it survived mutation while
-      // a bare `toThrow(TypeError)` stayed green, and the message is what names
-      // the door for a plugin author reading a stack.
+      // a bare `toThrow(TypeError)` stayed green, and the text is the facade's,
+      // which the member copies with its check.
       expect(() =>
         getInternals(router).navigateToNotFound(42 as never),
       ).toThrow(/\[router\.navigateToNotFound\] path must be a string/);

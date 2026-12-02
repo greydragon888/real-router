@@ -3,8 +3,8 @@
 > [!NOTE]
 > **One `RouterLogger` per router (#724)**, built from `options.logger` in the
 > `Router` constructor and stored on `RouterInternals.logger` (the `ctx`). Reached via
-> `getInternals(router).logger`; namespaces get it through their deps,
-> plugins/validators via `ctx.logger`.
+> `getInternals(router).logger` inside core; namespaces get it through their
+> deps, and a plugin reaches it through `PluginApi.logger`, a frozen view.
 
 `RouterLogger` provides configurable-level, callback-capable logging for a single router
 instance.

@@ -2,8 +2,8 @@ import { describe, beforeEach, afterEach, it, expect } from "vitest";
 
 import { createRouter } from "@real-router/core";
 import { getPluginApi, getRoutesApi } from "@real-router/core/api";
-import { getInternals } from "@real-router/core/validation";
 
+import { getInternals } from "../../../src/internals";
 import { createTestRouter } from "../../helpers";
 
 import type { Params, Route, Router, SearchParams } from "@real-router/core";
@@ -211,8 +211,7 @@ describe("core/routes/routePath/buildPath", () => {
       // The narrowing of `trailingSlash` is shared between `matchPath` and
       // `#getBuildPathOptions`; the CACHE is not, and this is the cell that says
       // why. `#getBuildPathOptions` keeps its first input for the life of the
-      // router, and `getInternals().matchPath` — published on the
-      // `@real-router/core/validation` subpath — takes its options from the
+      // router, and `getInternals().matchPath` takes its options from the
       // caller. Feed one to the other and a single call rewrites what
       // `buildPath` prints forever, while `getOptions()` keeps reporting the
       // real value.

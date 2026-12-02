@@ -11,7 +11,8 @@ import {
   getPluginApi,
   getRoutesApi,
 } from "@real-router/core/api";
-import { getInternals } from "@real-router/core/validation";
+
+import { getInternals } from "../../../src/internals";
 
 /**
  * Which members of core's handed-out surfaces are actually CALLED from outside
@@ -660,11 +661,9 @@ describe("consumer census (#2303)", () => {
       getDependenciesApi: sorted(hits.getDependenciesApi.src),
       getLifecycleApi: sorted(hits.getLifecycleApi.src),
     }).toStrictEqual({
-      // ⚠ What is LEFT here: the dependency record the getter walk reads until
-      // its door goes (#2386), and the codec diagnostic's reload (#2905), which
-      // must skip the path rebuild that `PluginApi.matchPath` runs under the
-      // router's options.
-      getInternals: ["dependenciesGetStore", "matchPath"],
+      // ⚑ Empty: no subpath publishes the door (#2386), so code outside core
+      // has no name to import it by.
+      getInternals: [],
       getPluginApi: [
         "addCheck",
         "addEventListener",
@@ -716,21 +715,22 @@ describe("consumer census (#2303)", () => {
     // ⚠ Membership, not volume: a call COUNT moves when an adapter is
     // refactored, which is not an event about the door.
     expect(invoked).toStrictEqual([
-      "getInternals",
       "getNavigator",
       "getPluginApi",
       "getRoutesApi",
     ]);
 
-    // ⚑ The two absent here are not unreached either — they are reached from
-    // the example APPS, which are the closest thing in this tree to a real
-    // application and which this scan deliberately does not walk. Naming them
-    // is what keeps their absence from reading as disuse.
+    // ⚑ Two of the three absent here are not unreached either — they are
+    // reached from the example APPS, which are the closest thing in this tree
+    // to a real application and which this scan deliberately does not walk.
+    // Naming them is what keeps their absence from reading as disuse. The
+    // third, `getInternals`, is reached from nowhere outside core: no subpath
+    // publishes it (#2386).
     expect(
       Object.keys(calls)
         .filter((f) => !invoked.includes(f))
         .toSorted((a, b) => a.localeCompare(b)),
-    ).toStrictEqual(["getDependenciesApi", "getLifecycleApi"]);
+    ).toStrictEqual(["getDependenciesApi", "getInternals", "getLifecycleApi"]);
   });
 
   it("one level DOWN — what the members hand back, and who reaches into it", () => {
@@ -760,10 +760,6 @@ describe("consumer census (#2303)", () => {
     // `SearchSchemaPlugin` constructor, which keeps it in a class field and
     // calls `this.#pluginApi.logger` through it — both past the walk.
     expect(rows).toStrictEqual({
-      "getInternals.dependenciesGetStore()": {
-        src: ["dependencies"],
-        tests: [],
-      },
       "getNavigator.getState()": { src: [], tests: ["name"] },
       "getPluginApi.buildNavigationState()": {
         src: ["name", "params", "path", "search"],
@@ -802,20 +798,19 @@ describe("consumer census (#2303)", () => {
   });
 
   it("CONTROL — a reach chained through a PROPERTY gets a row of its own", () => {
-    // ⚑ No file on the tree reaches through a property-valued member, so the
-    // cell above holds no row of that shape, and a walk that stopped keying
-    // `<factory>.<member>` would leave it green. A purpose-built file is where
-    // the shape exists.
+    // ⚑ The tree's one row of that shape, `getPluginApi.logger`, arrives
+    // through an alias (`api.logger.error`). A purpose-built file holds the
+    // other arrival: the factory call chained straight into the property.
     const synthetic = scan(["packages/synthetic/src/reach.ts"], () =>
       [
-        'import { getInternals } from "@real-router/core/validation";',
+        'import { getPluginApi } from "@real-router/core/api";',
         "",
-        'getInternals(router).logger.warn("x");',
+        'getPluginApi(router).logger.warn("x");',
       ].join("\n"),
     );
 
     expect(synthetic.second).toStrictEqual({
-      "getInternals.logger": { src: new Set(["warn"]), tests: new Set() },
+      "getPluginApi.logger": { src: new Set(["warn"]), tests: new Set() },
     });
   });
 
@@ -894,47 +889,13 @@ describe("consumer census (#2303)", () => {
       // and `handed-out-containers-1957` records why the stores are handed out
       // at all. What this column buys is the denominator for any future "nobody
       // reaches for it" argument.
-      getInternals: [
-        "addEventListener",
-        "buildPathResolved",
-        "buildStateResolved",
-        "checks",
-        "contextClaimRecords",
-        "emitTransitionError",
-        "forwardState",
-        // ⚑ Untouched: their only consumer outside core moved to the `PluginApi`
-        // twin — `getAdoptedOrigins` in #2339 slice 1, `getDeclaredQueryNames` and
-        // `logger` in slice 2, `getCloneState` and `getOptions` in #2486. The
-        // internals members are now dead weight, which is the state the door's
-        // removal clears.
-        //
-        // ⚑ `addEventListener`, `logger` and `routeGetStore` lost their last
-        // reach from a test outside core in #2486: those tests read a public
-        // door or what the router reports instead.
-        "getAdoptedOrigins",
-        "getCloneState",
-        "getDeclaredQueryNames",
-        "getMetaForState",
-        "getOptions",
-        "getRootPath",
-        "getStateName",
-        "getTree",
-        "interceptors",
-        "isDisposed",
-        "isTransitioning",
-        "logger",
-        "makeState",
-        "navigateToNotFound",
-        "navigateToState",
-        "port",
-        "revalidateToNotFound",
-        "routeGetStore",
-        "routerExtensions",
-        "setRootPath",
-        "start",
-        "subscribeDiagnostic",
-        "systemCommit",
-      ],
+      //
+      // ⚑ Every member: no subpath publishes the door (#2386). This walk reads
+      // `@real-router/core*` imports only, so a path into core's `src` is the
+      // typed cell's to see.
+      getInternals: Object.getOwnPropertyNames(getInternals(router)).toSorted(
+        (a, b) => a.localeCompare(b),
+      ),
       // ⚑ Both plugin-facing surfaces come back EMPTY: no member of
       // `getPluginApi` or of `getRoutesApi` is untouched by shipped code and
       // tests TOGETHER. That is the sharpest single answer this census gives to
@@ -955,6 +916,19 @@ describe("consumer census (#2303)", () => {
     // report zero surfaces and leave the two cells below green on an empty set.
     expect(typed.accesses).toBeGreaterThan(100);
     expect(sorted(typed.reach.getPluginApi.src).length).toBeGreaterThan(5);
+  });
+
+  it("nothing outside core reaches the bag, shipped or tested — by its TYPE (#2386)", () => {
+    // ⚑ With no subpath to import it from, a file outside core reaches the bag
+    // only by a path into core's `src`, which the idiom walk does not follow.
+    // The typed walk credits a receiver by what it IS, whatever the import.
+    expect({
+      src: sorted(typed.reach.getInternals.src),
+      tests: sorted(typed.reach.getInternals.tests),
+    }).toStrictEqual({ src: [], tests: [] });
+
+    // CONTROL — the typed walk fills the tests bucket at all.
+    expect(sorted(typed.reach.getPluginApi.tests).length).toBeGreaterThan(5);
   });
 
   it("no file reaches a surface through a spelling no walk can attribute", () => {

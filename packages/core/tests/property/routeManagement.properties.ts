@@ -172,14 +172,11 @@ describe("Route Management (getRoutesApi) Properties", () => {
    * **together**. Stronger than "clear → has" above, which only looks at the
    * tree.
    *
-   * ⚑ It was THREE steps until #1749, the third being a shift of the committed
-   * pair. That primitive was reachable from the published `./validation`
-   * subpath and dropped a live router's state with no event, so it is gone —
-   * and with it the only thing `clear()` did to the state. `current` is
-   * `undefined` there by PRECONDITION (#1612 refuses a committed state), so the
-   * shift only ever moved `previous`, which #1663 adjudicated a residue rather
-   * than a contract. The state clause therefore inverts: `previous` must
-   * SURVIVE, and that arm is what kills a re-introduction of the shift.
+   * ⚑ Neither step touches the committed pair (#1749). `current` is
+   * `undefined` there by PRECONDITION (#1612 refuses a committed state), so a
+   * shift could only move `previous`, which #1663 adjudicated a residue rather
+   * than a contract. The state clause therefore asserts that `previous`
+   * SURVIVES, and that arm is what reds a shift added to `clear()`.
    *
    * If a callback ever lands in one of those two steps, partial application
    * becomes possible and this is what notices — see INVARIANTS

@@ -245,12 +245,6 @@ export interface NavigationOptions {
    * `DEFAULT_TRANSITION` and this flag reads `undefined` there whatever the
    * caller passed — the real value is written at the commit.
    *
-   * ⚠ The `?.` in the example below is not decoration. `state.transition` is
-   * declared required and every State core BUILDS has it, but `getInternals`
-   * is published and the commit door preserves the absence of the field on a
-   * State an application hands it (#1792) — so a listener can be called with a
-   * committed state that has none.
-   *
    * @default undefined
    *
    * @example
@@ -260,7 +254,7 @@ export interface NavigationOptions {
    * // …and only then does a listener read it. `addEventListener` lives on
    * // PluginApi, not on the router:
    * getPluginApi(router).addEventListener(events.TRANSITION_SUCCESS, (state) => {
-   *   if (state.transition?.redirected) {
+   *   if (state.transition.redirected) {
    *     console.log('a caller marked this navigation a redirect');
    *   }
    * });

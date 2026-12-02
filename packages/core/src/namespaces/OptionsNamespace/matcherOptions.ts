@@ -168,8 +168,8 @@ function snapshotEncodingKey(
   // `== null` is the intent: both nullish spellings mean "the caller said
   // nothing", and `exactOptionalPropertyTypes` forbids answering `undefined`.
   // This arm is not cosmetic and it is pinned: without it the stored key would
-  // read `"null"`, and that slot is published through
-  // `@real-router/core/validation`.
+  // read `"null"`, and `cloneRouter` builds the clone's `urlParamsEncoding`
+  // from that slot.
   if (value == null) {
     return "default";
   }
@@ -231,15 +231,14 @@ function snapshotQueryParams(
   // `makeOptions` and into here. Measured with a getter that answers differently
   // on its second call: the router ran on the SECOND value while the test that
   // admitted it saw the first.
-  // ⚑ FROZEN, and for the reason `encode.ts` freezes its three defaults: this
-  // object is reachable from outside core through `getInternals`
-  // (`@real-router/core/validation`), and every matcher rebuild re-reads it. The
-  // slot it replaced is sealed by nobody else — `OptionsNamespace` freezes only
-  // the level it owns (#1832) — so a plain literal would be writable: a write took
-  // effect on the next rebuild, and `Object.defineProperty` could re-install an
-  // accessor in the very slot this snapshot exists to empty, restoring the defect
-  // it fixes. Nothing in the repo writes it, so the freeze costs nothing and makes
-  // read-only structural rather than conventional.
+  // ⚑ FROZEN, and for the reason `encode.ts` freezes its three defaults: every
+  // matcher rebuild re-reads this object, and nothing else seals it —
+  // `OptionsNamespace` freezes only the level it owns (#1832) — so a plain
+  // literal would be writable: a write took effect on the next rebuild, and
+  // `Object.defineProperty` could re-install an accessor in the very slot this
+  // snapshot exists to empty, restoring the defect it fixes. Nothing in the repo
+  // writes it, so the freeze costs nothing and makes read-only structural rather
+  // than conventional.
   const arrayFormat = asKey("arrayFormat", queryParams);
   const booleanFormat = asKey("booleanFormat", queryParams);
   const nullFormat = asKey("nullFormat", queryParams);
@@ -260,13 +259,11 @@ function snapshotQueryParams(
 export function deriveMatcherOptions<Dependencies extends DefaultDependencies>(
   options: Readonly<Options<Dependencies>>,
 ): CreateMatcherOptions {
-  // ⚑ The CONTAINER is frozen too, not only the snapshot inside it, and that is
-  // the half a first pass missed. Freezing the snapshot stops a WRITE INTO it;
-  // it does nothing about REPLACING the slot that holds it — and the slot is
-  // reachable, through the very surface cited as the reason to freeze at all:
-  // `getInternals(router).routeGetStore().matcherOptions` on the published
-  // `@real-router/core/validation` subpath. Measured: swapping `queryParams`
-  // there for `{ arrayFormat: "bogusTypo" }` made `add`, `setRootPath` and
+  // ⚑ The CONTAINER is frozen too, not only the snapshot inside it. Freezing
+  // the snapshot stops a WRITE INTO it; it does nothing about REPLACING the
+  // slot that holds it, and the store hands the container out by reference:
+  // `routeGetStore().matcherOptions`. Measured: swapping `queryParams` there
+  // for `{ arrayFormat: "bogusTypo" }` made `add`, `setRootPath` and
   // `dispose()` throw, i.e. it restored the defect verbatim. Frozen, the write
   // fails at the write site instead.
   return freeze({

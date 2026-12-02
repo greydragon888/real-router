@@ -137,9 +137,9 @@ interface CachedBuildPathOpts {
  *
  * ⚠ One home for the rule, two call sites for the BAG, and that split is
  * deliberate (#1980): `#getBuildPathOptions` caches its first input for the life
- * of the router, while `matchPath`'s options come from the caller of the
- * published `getInternals().matchPath`. Sharing the cache between them lets one
- * doctored bag rewrite every later `buildPath`.
+ * of the router, while `matchPath`'s options come from whoever calls
+ * `RouterInternals.matchPath`. Sharing the cache between them lets one doctored
+ * bag rewrite every later `buildPath`.
  */
 function narrowTrailingSlash(
   ts: AnyOptions["trailingSlash"] | undefined,
@@ -213,15 +213,14 @@ export class RoutesNamespace<
       }
 
       // ⚑ `?.` on a field the type declares REQUIRED, and the honest form here
-      // (#1976): `getInternals` is published and the commit door preserves a
-      // foreign State's ABSENCE rather than fabricating meta (#1792), so
-      // `getState()` can legally return one without it — measured, this
+      // (#1976): the predicate judges the State its caller hands it, and a
+      // State built by hand can arrive without the field — measured, this
       // predicate threw on exactly that state.
       //
       // Tolerate rather than throw, because absent and `DEFAULT_TRANSITION`
       // give the SAME answer: `reload` is `undefined` in both, so the node
       // falls through to the ordinary comparison below.
-      // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- see above: the required field is genuinely absent on a foreign committed State
+      // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- see above: a State built by hand can lack the required field
       if (toState.transition?.reload) {
         return true;
       }
@@ -708,8 +707,8 @@ export class RoutesNamespace<
         // `#getBuildPathOptions` — the rule has ONE home. The BAG is built here
         // rather than taken from that cache, and the difference is not stylistic:
         // `#getBuildPathOptions` caches its first input forever, and `opts` here
-        // is whatever the caller of the published `getInternals().matchPath`
-        // passed. Feeding it to the cache lets one doctored bag rewrite what
+        // is whatever the caller of `RouterInternals.matchPath` passed. Feeding
+        // it to the cache lets one doctored bag rewrite what
         // `router.buildPath()` prints for the rest of the router's life, while
         // `getOptions()` keeps reporting the real value.
         builtPath = this.#store.matcher.buildPath(

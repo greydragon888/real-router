@@ -1,5 +1,7 @@
+import { createRouter } from "@real-router/core";
 import { describe, it, expect } from "vitest";
 
+import { validationPlugin } from "../../../src";
 import {
   validateConfiguredDefaultRoute,
   validateDependenciesStructure,
@@ -381,37 +383,18 @@ describe("validateForwardToTargetsStore", () => {
 });
 
 describe("validateDependenciesStructure", () => {
-  it("passes with empty dependencies", () => {
+  it("passes with integer limits", () => {
     expect(() => {
-      validateDependenciesStructure({}, LIMITS);
+      validateDependenciesStructure(LIMITS);
     }).not.toThrow();
-  });
-
-  it("throws when dependency has a getter", () => {
-    const dependencies: Record<string, unknown> = {};
-
-    Object.defineProperty(dependencies, "secret", {
-      get() {
-        return "value";
-      },
-      enumerable: true,
-      configurable: true,
-    });
-
-    expect(() => {
-      validateDependenciesStructure(dependencies, LIMITS);
-    }).toThrow(TypeError);
-    expect(() => {
-      validateDependenciesStructure(dependencies, LIMITS);
-    }).toThrow(/must not use a getter/);
   });
 
   it("throws TypeError when a limit value is not an integer", () => {
     expect(() => {
-      validateDependenciesStructure(
-        {},
-        { ...LIMITS, maxDependencies: "100" as unknown as number },
-      );
+      validateDependenciesStructure({
+        ...LIMITS,
+        maxDependencies: "100" as unknown as number,
+      });
     }).toThrow(/maxDependencies must be an integer/);
 
     // ⚑ NaN is the shape that matters. Core coerces limits once at
@@ -420,10 +403,7 @@ describe("validateDependenciesStructure", () => {
     // `typeof "number"`. This cell reds if the predicate is weakened to a
     // `typeof` test.
     expect(() => {
-      validateDependenciesStructure(
-        {},
-        { ...LIMITS, maxDependencies: Number.NaN },
-      );
+      validateDependenciesStructure({ ...LIMITS, maxDependencies: Number.NaN });
     }).toThrow(/maxDependencies must be an integer, got NaN/);
 
     // ⚑ The other half of that type, and it is what separates `isInteger` from
@@ -432,19 +412,36 @@ describe("validateDependenciesStructure", () => {
     // `isFinite` in place of `isInteger` passes the whole suite without these
     // two.
     expect(() => {
-      validateDependenciesStructure({}, { ...LIMITS, maxDependencies: 1.5 });
+      validateDependenciesStructure({ ...LIMITS, maxDependencies: 1.5 });
     }).toThrow(/maxDependencies must be an integer, got 1.5/);
     expect(() => {
-      validateDependenciesStructure(
-        {},
-        { ...LIMITS, maxPlugins: Number.POSITIVE_INFINITY },
-      );
+      validateDependenciesStructure({
+        ...LIMITS,
+        maxPlugins: Number.POSITIVE_INFINITY,
+      });
     }).toThrow(/maxPlugins must be an integer, got Infinity/);
   });
 
-  it("passes with valid dependencies and limits", () => {
+  it("is the pass's first refusal of a limit the router resolved", () => {
+    // `validateOptions` judges the caller's bag later in the same pass; this
+    // judges what core resolved from it, so it is the one that answers.
+    const router = createRouter([{ name: "home", path: "/home" }], {
+      limits: { maxDependencies: 1.5 },
+    });
+
     expect(() => {
-      validateDependenciesStructure({ api: "https://example.com" }, LIMITS);
+      router.usePlugin(validationPlugin());
+    }).toThrow(
+      /validateDependenciesStructure: deps\.limits\.maxDependencies must be an integer, got 1\.5/,
+    );
+
+    // The control: the same router with an integer limit installs.
+    const control = createRouter([{ name: "home", path: "/home" }], {
+      limits: { maxDependencies: 2 },
+    });
+
+    expect(() => {
+      control.usePlugin(validationPlugin());
     }).not.toThrow();
   });
 });

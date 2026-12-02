@@ -114,12 +114,11 @@ already pin would be a second copy of a fact that has one owner.
 
 **What GUARDS a door.** `seam-door-authority-2123`,
 `seam-coverage-authority-1938`, `commit-door-authority-1753`,
-`tree-mutator-guard-authority-1751`, `plugin-api-stub-seam-authority-1805`,
-`route-name-rule-authority-2035` and `internals-parity-authority-2258` in
-`@real-router/validation-plugin` — with `factory-surface-freeze-authority-1805`
+`tree-mutator-guard-authority-1751`, `plugin-api-stub-seam-authority-1805` and
+`route-name-rule-authority-2035` — with `factory-surface-freeze-authority-1805`
 answering on both axes.
 
-⚑ Eight files rather than one is the measured shape, not an accident: no pair
+⚑ Seven files rather than one is the measured shape, not an accident: no pair
 of them is equal or nested, they do not share a predicate, and most do not even
 share an oracle. Merging them was built and priced rather than argued — the
 verdicts merge, the controls do not, and one module-scope failure takes every

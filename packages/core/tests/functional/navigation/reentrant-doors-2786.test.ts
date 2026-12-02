@@ -2,8 +2,8 @@ import { describe, it, expect } from "vitest";
 
 import { constants, createRouter, errorCodes, events } from "@real-router/core";
 import { getPluginApi, getRoutesApi } from "@real-router/core/api";
-import { getInternals } from "@real-router/core/validation";
 
+import { getInternals } from "../../../src/internals";
 import { captureSyncThrow } from "../../helpers";
 
 import type {
@@ -767,13 +767,11 @@ describe("#2786 — the entry reads the caller's `opts` before `fromState`", () 
   });
 });
 
-describe("#2786 — the getInternals doors that start or commit refuse as the facade does", () => {
-  // `getInternals` is published, and its members that start a navigation or
-  // commit a state reached the machine past the facade's checks. From a
-  // `TRANSITION_SUCCESS` listener each committed over the transition being
-  // announced, and `start` ran a second boot on a started router.
-  // `revalidateToNotFound` and `systemCommit` are the commit doors `replace()`'s
-  // own revalidation calls, so inside that window they ask nothing.
+describe("#2786 — the getInternals members that start or commit refuse as the facade does", () => {
+  // `start` is `router.start()` itself, and the other members carry the
+  // facade's reentrancy ban. `revalidateToNotFound` and `systemCommit` are the
+  // commit doors `replace()`'s own revalidation calls, so inside that window
+  // they ask nothing.
 
   /** Runs `call` now; the returned function says what it did once settled. */
   function capture(call: () => unknown): () => Promise<string> {

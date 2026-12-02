@@ -8,7 +8,8 @@ import { describe, expect, it, vi } from "vitest";
 
 import { createRouter } from "@real-router/core";
 import { getPluginApi } from "@real-router/core/api";
-import { getInternals } from "@real-router/core/validation";
+
+import { getInternals } from "../../src/internals";
 
 /**
  * Which `PluginApi` members can be stubbed one layer down (#1805).

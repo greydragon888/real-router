@@ -2,16 +2,17 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import { createRouter } from "@real-router/core";
 import { getPluginApi } from "@real-router/core/api";
-import { getInternals } from "@real-router/core/validation";
+
+import { getInternals } from "../../../src/internals";
 
 import type { Router, State } from "@real-router/core/types";
 
 /**
- * `systemCommit` is the one door that COMMITS a State built outside core —
- * `getInternals` is published, and `navigateToState` takes a foreign State too,
- * but runs it through the pipeline, which constructs and freezes its own. So
- * this door adopts the shell field by field, and nothing the caller still holds
- * is committed as core's own (#1792). This file owns the DEPTH of that adoption.
+ * `systemCommit` is the one door that COMMITS a State it did not build —
+ * `navigateToState` takes a foreign State too, but runs it through the
+ * pipeline, which constructs and freezes its own. So this door adopts the shell
+ * field by field, and nothing the caller still holds is committed as core's own
+ * (#1792). This file owns the DEPTH of that adoption.
  *
  * ⚠ The door matters, and the issue's own class-guard named the wrong one.
  * Measured on `master` `56dcecc52`, one hand-built state through each:

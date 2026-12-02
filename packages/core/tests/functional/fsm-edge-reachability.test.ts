@@ -30,7 +30,8 @@ import { describe, expect, it, vi } from "vitest";
 
 import { constants, createRouter, errorCodes, events } from "@real-router/core";
 import { getLifecycleApi, getPluginApi } from "@real-router/core/api";
-import { getInternals } from "@real-router/core/validation";
+
+import { getInternals } from "../../src/internals";
 
 import type { Router } from "@real-router/core";
 

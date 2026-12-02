@@ -12,8 +12,8 @@ import {
   getPluginApi,
   getRoutesApi,
 } from "@real-router/core/api";
-import { getInternals } from "@real-router/core/validation";
 
+import { getInternals } from "../../../../src/internals";
 import { createTestRouter } from "../../../helpers";
 
 import type { Router } from "@real-router/core";
@@ -470,8 +470,7 @@ describe("setRootPath refuses while a navigation is in flight (#1755)", () => {
     });
 
     it("getDeclaredQueryNames answers for a route the tree does not hold", () => {
-      // The door is total, like its internals twin — a name is not a claim that
-      // the route exists, and `internals-parity-authority-2258` pins the pair.
+      // The door is total — a name is not a claim that the route exists.
       expect(api.getDeclaredQueryNames("nope")).toStrictEqual([]);
     });
 

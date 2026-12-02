@@ -13,7 +13,8 @@ import {
   getPluginApi,
   getRoutesApi,
 } from "@real-router/core/api";
-import { getInternals } from "@real-router/core/validation";
+
+import { getInternals } from "../../src/internals";
 
 /**
  * Every refusal a caller can reach names something they can look up (#1845).
@@ -305,10 +306,12 @@ describe("every refusal a caller can reach names a door (#2459)", () => {
     // that owns MESSAGE construction never touches it, which is why the wrapper at
     // the throw is the only thing freezing it (#2506).
     //
-    // Reached through published API: `systemCommit` COPIES `toState` before the FSM
-    // check (#1792), so a getter that disposes the router runs first and the helper
-    // takes its `isDisposed()` branch. ⚠ `getInternals` is retired by #2339 — when
-    // that lands this cell moves to whichever door carries `systemCommit` after it.
+    // Reached through the bag's `systemCommit`, which COPIES `toState` before
+    // the FSM check (#1792), so a getter that disposes the router runs first
+    // and the helper takes its `isDisposed()` branch.
+    //
+    // ⚠ #2387 dissolves the bag; once it lands this cell moves to whichever
+    // function carries `systemCommit` then.
     const router = createRouter(ROUTES);
     const disposingState = {
       name: "home",

@@ -41,7 +41,6 @@ Without this plugin, core has structural guards (constructor, plugin registratio
 - Decoder/encoder async detection (sync required for `matchPath`/`buildPath`)
 - Codec round trips: a key a link and a reload of the same URL commit differently — a route's `decodeParams` that does not undo its `encodeParams` or adds a key — is reported once per route, channel and key, from a real reload of the state's URL; a value the query format prints as no key — an empty array, or `null` under `nullFormat: "hidden"` — is named as the format's loss, not the codec's
 - Guard answers: one that is neither `true` nor `false` is named with its type (core refuses it either way), and an async guard met by a synchronous check is reported as such
-- Dependency store structure validation
 - Limits consistency checks
 - Cross-field `Options` diagnostics: `warnListeners > maxListeners`, `callbackIgnoresLevel` without `callback`, `defaultRoute` pointing to a missing route (static at registration, callbacks at first use)
 
@@ -145,7 +144,7 @@ If the retrospective pass fails, the plugin rolls back cleanly. The router is le
 | Navigation    | `navigate` args, `navigateToDefault` args, `NavigationOptions` shape, `params` validation (navigate, buildPath, canNavigateTo), `start` path validation, a `defaultParams` / `defaultSearch` bag mutated after `createRouter()` |
 | State         | `makeState` args, `areStatesEqual` args                                                                                                                                                      |
 | Event bus     | Listener count vs `maxListeners` — a `warn` at 20 % and an `error` at 50 % on `subscribe`, `addEventListener` and a plugin's hooks                                                          |
-| Retrospective | Existing route tree integrity, `forwardTo` consistency, decoder/encoder types, dependency store structure, limits consistency, static `defaultRoute` resolves to a registered route         |
+| Retrospective | Existing route tree integrity, `forwardTo` consistency, decoder/encoder types, resolved limit values, limits consistency, static `defaultRoute` resolves to a registered route         |
 
 ## Error Messages
 

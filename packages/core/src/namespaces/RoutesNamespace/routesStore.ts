@@ -1663,14 +1663,12 @@ export function createRoutesStore<
   // whose own state the router would then reject on `start()`.
   assertRouteDefaultChannelsFor(store.matcher, store.config, "addRoute");
 
-  // ⚑ The SLOT, not only what it holds. `matcherOptions` is a frozen snapshot
-  // precisely because it is reachable from outside core — `routeGetStore()` is
-  // on the `RouterInternals` contract, published at
-  // `@real-router/core/validation` — but freezing the object left the property
-  // that HOLDS it plain writable. Measured: replacing it wholesale was accepted
-  // and `dispose()` then threw the named config error, i.e. the #1796 defect
-  // reproduced verbatim through the very surface the freeze cites as its reason.
-  // Nothing assigns this slot at runtime; the matcher is rebuilt around it.
+  // ⚑ The SLOT, not only what it holds. `matcherOptions` is a frozen snapshot,
+  // and `routeGetStore()` hands the whole store out by reference, so a freeze
+  // of the object alone leaves the property that HOLDS it plain writable.
+  // Measured: replacing it wholesale was accepted and `dispose()` then threw
+  // the named config error, i.e. the #1796 defect reproduced verbatim. Nothing
+  // assigns this slot at runtime; the matcher is rebuilt around it.
   //
   // ⚠ State the level you closed, and only that one. `routeGetStore()` hands
   // out the whole store. Sealed are this slot and the slots of the three

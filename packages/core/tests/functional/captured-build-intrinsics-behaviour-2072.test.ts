@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { createRouter } from "@real-router/core";
 import { getDependenciesApi, getPluginApi } from "@real-router/core/api";
-import { getInternals } from "@real-router/core/validation";
+
+import { getInternals } from "../../src/internals";
 
 /**
  * `Object.create` is captured, so a record core builds with NO prototype keeps

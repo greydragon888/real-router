@@ -255,8 +255,8 @@ export interface RouterInternals<
     // `{}`) and which the clone must not flatten.
     //
     // ⚠ Handed out BY REFERENCE and therefore FROZEN at the source, exactly as
-    // `limits` above is: `readonly string[]` is a compile-time claim and this
-    // surface is reached by plugins through `@real-router/core/validation`.
+    // `limits` above is: `readonly string[]` is a compile-time claim.
+    // `snapshotLimitKeys` owns the divergence a write would cause.
     limitKeys: readonly string[] | undefined;
   };
 

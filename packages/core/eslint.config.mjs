@@ -37,21 +37,24 @@ export default [
   // killed by calling an internal function directly instead of strengthening the
   // public contract (which hides dead/unreachable code from the coverage gate).
   //
+  // ⚑ One exemption, by NAME rather than by file: `getInternals` and
+  // `RouterInternals` come from `src/internals`, which no subpath publishes
+  // (#2386). A test that asks about the door itself, or reaches a member no
+  // public surface carries, imports exactly those two names; every other export
+  // of that module stays refused. That is why the rule below is a PAIR of regex
+  // patterns — a gitignore-style negation cannot re-include a file whose parent
+  // directory the first pattern excludes.
+  //
   // Scope is deliberately `tests/functional/**/*.test.ts` ONLY. Other suites have
   // a legitimately different relationship with internals and are NOT constrained:
   //   - `tests/property/**` — generative tests of internal PURE functions
   //     (`nameToIDs`, etc.) are their whole purpose; this is the Stryker-invisible
   //     coverage the functional Stryker-mirrors lean on. They import from src by
   //     design.
-  //   - `tests/stress/**` — use documented performance/leak seams (e.g.
-  //     `getInternals().getLifecycleFactories()`, the RouterInternals accessor
-  //     guarded by Router.ts's v8-ignore).
+  //   - `tests/stress/**` — reach the internals they measure directly.
   //   - `tests/helpers/**` — fixture infrastructure (`setStateMetaParams` builds
   //     meta-carrying State fixtures; there is no public "set meta" API).
   //   - `tests/benchmarks/**` — measure pure functions directly.
-  // Sanctioned-seam note: `getInternals` must come from `@real-router/core/validation`
-  // (the public seam), never `../../src/internals` — applies everywhere, enforced
-  // by code review (property/stress already migrated).
   //
   // The allowlist is EMPTY — every functional test exercises the public API.
   // The 7 once-suspected "unreachable" branches were all resolved: 5 were in fact
@@ -83,9 +86,15 @@ export default [
         {
           patterns: [
             {
-              group: ["**/src", "**/src/**"],
+              regex: "(^|/)src(/(?!internals$).*)?$",
               message:
                 "White-box: functional tests must exercise the public API (@real-router/core, /api, /utils, /validation), not internal src/* paths. If a branch is genuinely unreachable via the public surface, add a documented KEEP-narrow exception to the eslint allowlist in packages/core/eslint.config.mjs.",
+            },
+            {
+              regex: "(^|/)src/internals$",
+              allowImportNames: ["getInternals", "RouterInternals"],
+              message:
+                "White-box: from src/internals a functional test imports the door alone — getInternals and RouterInternals — and nothing else of that module (#2386).",
             },
           ],
         },

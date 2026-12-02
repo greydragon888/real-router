@@ -16508,3 +16508,41 @@ glob@13: ~14.0.6
 - `scripts/codspeed-gate.mjs` answers `skip` for this change, `RUN` for `53814ece6` (`@codspeed/tinybench-plugin` 6.1.1) and `skip` for `6c61b5335` (node-forge's floor).
 
 **Not covered.** Nothing ran on Windows, the one platform where cross-spawn 7.1.x changes behaviour. The Electron examples, which reach glob through `@electron/asar`, were not packaged.
+
+## `getInternals` leaves the `/validation` subpath (#2386, 2026-12-02)
+
+**Problem.** `@real-router/core/validation` exported `getInternals` and the `RouterInternals` type; retiring that export is the last slice of #2339. Outside core, shipped code reached two members of the bag, both in `validation-plugin`: `dependenciesGetStore()`, for a walk that refused a getter planted in core's live dependency record, and `matchPath(path, options)`, for the codec round-trip diagnostic's reload with `rewritePathOnMatch: false`. A test of that plugin, `internals-parity-authority-2258`, held the #2259 rule: a door reachable through `PluginApi` and through the bag refuses the same values from either side, because a plugin author could reach the bag.
+
+**Solution.**
+
+- `validation.ts` exports neither name. Core's code imports `getInternals` from `./internals` already. Core's tests import it from `src/internals`, and the white-box rule of core's `eslint.config.mjs` admits that module and those two names only, as a pair of `regex` patterns: a gitignore-style negation cannot re-include a path under a parent the same pattern excludes.
+- The getter walk is gone. Core refuses a getter at every dependency door, and no published door hands the record out.
+- The reload is `PluginApi.matchPath(path)`, under the router's own options. It rebuilds the path it matched, so the route's `encodeParams` runs once more per reload, as on a real page load.
+- A reload that throws is reported once per route, with what it threw as the warning's argument. The decoder throws there, a `forwardState` interceptor, or a check that refuses what they return. The judgement past the first reload still swallows a throw and leaves it to the real calls.
+- `internals-parity-authority-2258` is deleted with the door, and core's `CLAUDE.md` keeps of #2259 only where the guards live.
+- The door census moves with the export. `reachability` holds that no subpath publishes `getInternals`, and its export reader records the namespace and `default` forms too; `consumers` finds no reader of the bag outside core, by the idiom walk and by the typed one; `membership` reads the bag from `src/internals.ts`; and `total` stops counting its members.
+- The comments whose reason was "reachable through the published subpath" keep the defence they explain and state a reason that holds without the door (owner rule of 2026-11-13).
+- Left to #2387 by owner decision of 2026-12-02: the `options` parameter of `RouterInternals.matchPath`, and the members `start` and `navigateToNotFound`. After this slice no shipped code outside core reaches them; the list is the comment in #2387.
+
+**Why `PluginApi.matchPath` and not a reload of its own.** With the door gone it is the one reload a plugin has, and it is the reload a page load runs. Measured over the option matrix with codecs that do not change their input, the two reloads give the same name, params, search and throw. The difference is the extra encoder call.
+
+**Why a reload that throws is reported.** The throw means a link the application builds does not survive a reload: `matchPath` throws on the URL that link prints. The diagnostic swallowed it with the rest of its judgement, so the worst round-trip failure went unreported while a lost key was. The warning names the decoder and the interceptors rather than the codec, because either can throw there.
+
+**Breaking.** An outside consumer of the door fails loudly: ESM at link time with `does not provide an export named`, CJS with a `TypeError` on the first call, and type-check with a missing export. Four released packages import the door, and the peer range of each admits the new core: `validation-plugin` 0.43.0 and earlier, `ssr-utils` 0.2.5 and earlier, `ssr-data-plugin` 0.5.11 and earlier, and `rsc-server-plugin` 0.3.11 and earlier. Core's changeset names them, so an application upgrades them with core.
+
+**Measured.**
+
+- Each term of the reload report is killed by the plugin's codec suite: no warning, no de-dup record, no error argument, a de-dup shared across routers or keyed by path or by the thrown message, a warning for an `Error` only, no same-route gate on the reload, the throw swallowed, and the judgement's catch removed. The cell for a throw past the first reload counts the encoder's two refusals, so it fails when the plugin's listener runs first and the encoder never throws. Four mutants survive, each equivalent or exotic: no `return` after a reported throw (the same-route gate answers the same), the de-dup record written after the warning (it differs only when `console.warn` throws), the de-dup set shared with the loss records (they collide only for a route named like `"<route> <channel> <key>"`), and a de-dup keyed by the error's class (it needs two classes of throw on one route).
+- No public door commits a State without `transition`: `start`, `navigate`, `PluginApi.navigateToState` with a hand-built State carrying no `transition` and with `transition: null`, `navigateToNotFound`, `navigateToDefault`, the three arms of `replace()`'s revalidation, and a clone's `start`. The internal `systemCommit` still commits the absence (the control).
+- No public door hands out the live dependency record: `getDependenciesApi().getAll()` returns a copy, a getter defined on that copy does not reach the record, no zero-argument member of `PluginApi` returns it, and a clone holds a record of its own.
+
+**What it closes in older records.**
+
+- The 2026-09-18 record's "What stays open", the spy seam that gated slice 7: closed before this slice. On `master` @ `7e6192a0e` two files outside core imported the door, `validationPlugin.ts` and `internals-parity-authority-2258.test.ts`.
+- Slice 1's rule "a call is chosen when the member is spy-replaceable OR takes input": its second half rested on the parity test this slice deletes. `plugin-api-stub-seam-authority-1805` holds the first.
+- The #2786 sweep's "Left open" `getInternals(router).start`, and its "Left unsupported" member replaced on `getInternals(router).logger` and `systemCommit` called through `getInternals`: no caller outside core reaches them.
+
+**Not covered.**
+
+- A value whose `util.inspect.custom` throws, handed to the warning as the error argument, throws from `console.warn` on Node. Core's emitter logs that as the listener's error and the navigation commits; when the inspector of what it throws throws too, `console.error` throws out of the emitter and the navigation rejects, as for any listener of a diagnostic kind. Exotic, recorded as unsupported.
+- An encoder that changes its input in place. The diagnostic runs the route's encoder over the state's own objects, so with the plugin installed a link commits what that second call made of them, and the reload, which now rebuilds, agrees with it: no warning. Without the plugin the same link and a reload disagree. The encoder call over the state's own objects predates this slice; the warning the old reload printed there compared against a reload no page load runs.

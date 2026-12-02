@@ -96,6 +96,30 @@ async function started(
   return fixture;
 }
 
+/** One log entry with the arguments core passes after the message. */
+type LoggedWithArgs = readonly [string, string, readonly unknown[]];
+
+/** {@link started}, with a log that keeps each entry's arguments too. */
+async function startedWithArgs(
+  routes: Route[],
+): Promise<{ router: Router; logged: LoggedWithArgs[] }> {
+  const logged: LoggedWithArgs[] = [];
+  const router = createRouter(routes, {
+    logger: {
+      level: "none",
+      callbackIgnoresLevel: true,
+      callback: (level, channel, message, ...args) => {
+        logged.push([`${level}: ${channel}`, message, args]);
+      },
+    },
+  });
+
+  router.usePlugin(validationPlugin());
+  await router.start("/home");
+
+  return { router, logged };
+}
+
 const HOME: Route = { name: "home", path: "/home" };
 
 /** The README's product route: a number in the state, its string in the URL. */
@@ -260,7 +284,7 @@ const SORTED: Route = {
   path: "/sorted?sort",
   decodeParams: (channels) => {
     if (!SORTS.has(String(channels.search.sort))) {
-      throw new RangeError("unknown sort");
+      throw new RangeError(`unknown sort "${String(channels.search.sort)}"`);
     }
 
     return channels;
@@ -864,6 +888,27 @@ async function forwardStateRuns(
   return runs;
 }
 
+/**
+ * A `forwardState` interceptor that refuses a `from` that is not a `Date`, as a
+ * search schema with no coercion does: a link passes the `Date`, and its URL
+ * hands back the text.
+ */
+function requireDate(router: Router): void {
+  getPluginApi(router).addInterceptor(
+    "forwardState",
+    (next, routeName, routeParams, routeSearch) => {
+      const forwarded = next(routeName, routeParams, routeSearch);
+      const from: unknown = forwarded.search.from;
+
+      if (from !== undefined && !(from instanceof Date)) {
+        throw new TypeError(`"from" must be a Date, not a ${typeof from}`);
+      }
+
+      return forwarded;
+    },
+  );
+}
+
 /** A `forwardState` interceptor that reads `from` back as its day's midnight, as a search schema's date does. */
 function readDayBack(router: Router): void {
   getPluginApi(router).addInterceptor(
@@ -955,6 +1000,47 @@ const FORGOTTEN_SLOT: Route = {
 };
 
 /**
+ * A JSON filter whose encoder leaves an absent filter out of the URL, and whose
+ * decoder parses the key without asking whether the URL has it.
+ */
+const JSON_FILTER: Route = {
+  name: "jsonFilter",
+  path: "/json-filter?filter",
+  encodeParams: ({ params, search }) => ({
+    params,
+    search: searchOf({
+      ...search,
+      filter:
+        search.filter === undefined ? undefined : JSON.stringify(search.filter),
+    }),
+  }),
+  decodeParams: ({ params, search }) => ({
+    params,
+    search: searchOf({
+      ...search,
+      filter: JSON.parse(search.filter as string) as unknown,
+    }),
+  }),
+};
+
+/** A `Date` the encoder prints as its ISO text, which nothing decodes. */
+const SINCE: Route = {
+  name: "since",
+  path: "/since?from",
+  encodeParams: ({ params, search }) => {
+    const from: unknown = search.from;
+
+    return {
+      params,
+      search: searchOf({
+        ...search,
+        from: from instanceof Date ? from.toISOString() : from,
+      }),
+    };
+  },
+};
+
+/**
  * The warning for a key whose value the query format prints as no key
  * (#3037): the format's loss, with no blame on the codec.
  */
@@ -964,6 +1050,18 @@ function formatLoss(routeName: string, key: string): string {
     `reload of the URL a link builds does not give back its value in state.search. Have ` +
     `decodeParams or defaultSearch give that value back when the URL has no "${key}" key, ` +
     `or have encodeParams print it as text that decodeParams turns back.`
+  );
+}
+
+/**
+ * The warning for a reload of a link's URL that throws (#2386). It names the
+ * decoder and the interceptors, not the codec alone: either can throw there,
+ * and so can a check that refuses the decoder's answer.
+ */
+function reloadThrows(routeName: string): string {
+  return (
+    `Route "${routeName}": a reload of the URL a link builds throws. The reload runs ` +
+    `decodeParams and the forwardState interceptors over that URL; the error follows.`
   );
 }
 
@@ -2331,6 +2429,113 @@ describe("validation-plugin — codec round-trip diagnostic (#2905)", () => {
 
       router.stop();
     });
+
+    it("a reload that throws in the decoder: an absent key its decoder parses unasked (#2386)", async () => {
+      const { router, logged } = await startedWithArgs([HOME, JSON_FILTER]);
+
+      const state = await router.navigate("jsonFilter");
+
+      expect(state.path).toBe("/json-filter");
+      expect(() => reloadOf(router, state)).toThrow(SyntaxError);
+      expect(logged).toStrictEqual([
+        ["warn: router", reloadThrows("jsonFilter"), [expect.any(SyntaxError)]],
+      ]);
+
+      router.stop();
+    });
+
+    it("a reload that throws in a forwardState interceptor: no blame on the codec alone (#2386)", async () => {
+      const { router, logged } = await startedWithArgs([HOME, SINCE]);
+
+      requireDate(router);
+
+      const state = await router.navigate(
+        "since",
+        {},
+        searchOf({ from: new Date(Date.UTC(2024, 2, 15)) }),
+      );
+
+      expect(state.path).toBe("/since?from=2024-03-15T00%3A00%3A00.000Z");
+      expect(() => reloadOf(router, state)).toThrow(
+        '"from" must be a Date, not a string',
+      );
+      expect(logged).toStrictEqual([
+        ["warn: router", reloadThrows("since"), [expect.any(TypeError)]],
+      ]);
+
+      router.stop();
+    });
+
+    it("a decoder the plugin refuses on a reload: the refusal is reported for the link (#2896, #2386)", async () => {
+      const { router, warnings } = await started(ROUTES);
+
+      const state = await router.navigate("trimmed", {}, { q: " router " });
+
+      expect(() => reloadOf(router, state)).toThrow(
+        "Invalid routeParams: undefined",
+      );
+      expect(warnings).toStrictEqual([["router", reloadThrows("trimmed")]]);
+
+      router.stop();
+    });
+
+    it("a decoder answer that is not a pair of bags: the plugin refuses it on the reload (#2386)", async () => {
+      const { router, logged } = await startedWithArgs([
+        HOME,
+        {
+          name: "stringy",
+          path: "/stringy/:id",
+          decodeParams: ({ search }) =>
+            ({ params: "id", search }) as unknown as ParamsSearch,
+        },
+      ]);
+
+      const state = await router.navigate("stringy", { id: "1" });
+
+      expect(() => reloadOf(router, state)).toThrow(
+        "Invalid routeParams: string",
+      );
+      expect(logged).toStrictEqual([
+        ["warn: router", reloadThrows("stringy"), [expect.any(TypeError)]],
+      ]);
+
+      router.stop();
+    });
+
+    it("a decoder that throws on the link's URL, and the navigation is unaffected (#2386)", async () => {
+      const { router, warnings } = await started(ROUTES);
+
+      const state = await router.navigate("sorted", {}, { sort: "size" });
+
+      expect(state.search).toStrictEqual({ sort: "size" });
+      expect(() => reloadOf(router, state)).toThrow("unknown sort");
+      expect(warnings).toStrictEqual([["router", reloadThrows("sorted")]]);
+
+      router.stop();
+    });
+
+    it("a reload that throws a value that is not an Error: the value is the warning's argument (#2386)", async () => {
+      const refusal = "the decoder refuses";
+      const { router, logged } = await startedWithArgs([
+        HOME,
+        {
+          name: "strung",
+          path: "/strung?q",
+          decodeParams: () => {
+            // eslint-disable-next-line @typescript-eslint/only-throw-error -- the thrown value is the input under test
+            throw refusal;
+          },
+        },
+      ]);
+
+      await router.navigate("strung", {}, { q: "x" });
+
+      expect(logged).toStrictEqual([
+        ["warn: router", reloadThrows("strung"), [refusal]],
+      ]);
+
+      router.stop();
+    });
   });
 
   describe("what it does not report", () => {
@@ -2499,19 +2704,6 @@ describe("validation-plugin — codec round-trip diagnostic (#2905)", () => {
       router.stop();
     });
 
-    it("a decoder the plugin refuses on a reload: the refusal is the report (#2896)", async () => {
-      const { router, warnings } = await started(ROUTES);
-
-      const state = await router.navigate("trimmed", {}, { q: " router " });
-
-      expect(() => reloadOf(router, state)).toThrow(
-        "Invalid routeParams: undefined",
-      );
-      expect(warnings).toStrictEqual([]);
-
-      router.stop();
-    });
-
     it("a key a forwardState interceptor carries over from the state the navigation leaves", async () => {
       const { router, warnings } = validated(ROUTES);
 
@@ -2616,18 +2808,7 @@ describe("validation-plugin — codec round-trip diagnostic (#2905)", () => {
       router.stop();
     });
 
-    it("a codec that throws on the round trip, and the navigation is unaffected", async () => {
-      const { router, warnings } = await started(ROUTES);
-
-      const state = await router.navigate("sorted", {}, { sort: "size" });
-
-      expect(state.search).toStrictEqual({ sort: "size" });
-      expect(warnings).toStrictEqual([]);
-
-      router.stop();
-    });
-
-    it("a codec answer that is not a pair of bags", async () => {
+    it("an encoder answer that is not a pair of bags", async () => {
       const { router, warnings } = await started([
         HOME,
         {
@@ -2636,19 +2817,58 @@ describe("validation-plugin — codec round-trip diagnostic (#2905)", () => {
           encodeParams: ({ params }) =>
             ({ params, search: [] }) as unknown as ParamsSearch,
         },
-        {
-          name: "stringy",
-          path: "/stringy/:id",
-          decodeParams: ({ search }) =>
-            ({ params: "id", search }) as unknown as ParamsSearch,
-        },
       ]);
 
       await router.navigate("arrayed");
-      await router.navigate("stringy", { id: "1" });
 
       expect(warnings).toStrictEqual([]);
 
+      router.stop();
+    });
+
+    it("a throw past the first reload: the encoder's, on the diagnostic's own call (#2386)", async () => {
+      // The encoder throws once a listener of the same kind, registered before
+      // the plugin's, arms it: the router's own calls print the link, the
+      // reload keeps its source path when its rebuild throws, and the
+      // judgement's own call is the one left to throw.
+      let armed = false;
+      let refusals = 0;
+      const { router, warnings } = logged([
+        HOME,
+        {
+          name: "armed",
+          path: "/armed?q",
+          encodeParams: (channels) => {
+            if (armed) {
+              refusals += 1;
+
+              throw new TypeError("the encoder refuses");
+            }
+
+            return channels;
+          },
+        },
+      ]);
+      const unsubscribe = getPluginApi(router).subscribeDiagnostic(
+        "CODEC_ROUND_TRIP",
+        () => {
+          armed = true;
+        },
+      );
+
+      router.usePlugin(validationPlugin());
+      await router.start("/home");
+
+      const state = await router.navigate("armed", {}, { q: "x" });
+
+      // Two refusals: the reload's rebuild, which core catches, and the
+      // judgement's own call, which the plugin swallows.
+      expect(refusals).toBe(2);
+      expect(state.path).toBe("/armed?q=x");
+      expect(router.getState()).toBe(state);
+      expect(warnings).toStrictEqual([]);
+
+      unsubscribe();
       router.stop();
     });
   });
@@ -2664,6 +2884,21 @@ describe("validation-plugin — codec round-trip diagnostic (#2905)", () => {
       expect(warnings).toStrictEqual([
         ["router", expect.stringContaining(`Route "cars": its codec adds`)],
         ["router", expect.stringContaining(`Route "tags": its codec changes`)],
+      ]);
+
+      router.stop();
+    });
+
+    it("once per route for a reload that throws, whichever value threw (#2386)", async () => {
+      const { router, warnings } = await started(ROUTES);
+
+      await router.navigate("sorted", {}, { sort: "size" });
+      await router.navigate("sorted", {}, { sort: "weight" });
+      await router.navigate("trimmed", {}, { q: " router " });
+
+      expect(warnings).toStrictEqual([
+        ["router", reloadThrows("sorted")],
+        ["router", reloadThrows("trimmed")],
       ]);
 
       router.stop();

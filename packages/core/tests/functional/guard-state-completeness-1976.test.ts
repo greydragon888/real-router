@@ -24,7 +24,8 @@ import { describe, expect, it } from "vitest";
 
 import { createRouter } from "@real-router/core";
 import { getPluginApi } from "@real-router/core/api";
-import { getInternals } from "@real-router/core/validation";
+
+import { getInternals } from "../../src/internals";
 
 import type { State } from "@real-router/core/types";
 
@@ -123,11 +124,10 @@ describe("a guard receives a state that satisfies its own type (#1976)", () => {
 
 describe("who may LACK `transition`, and who must tolerate it (#1976)", () => {
   // The producer half above says every State core builds carries the field.
-  // This is the consumer half, and it is not the same claim: `getInternals` is
-  // published, and the commit door deliberately preserves the ABSENCE of
-  // `transition` on a State an application hands it rather than fabricating one
-  // (#1792). So a committed state CAN lack it, and core's own public predicate
-  // is the thing an adapter calls with that state.
+  // This is the consumer half, and it is not the same claim: a State built by
+  // hand need not carry it, and the commit door preserves that absence rather
+  // than fabricating one (#1792). Core's public predicate takes a State from
+  // its caller, so it tolerates one without the field.
   const foreign = {
     name: "u",
     params: {},
@@ -163,7 +163,7 @@ describe("who may LACK `transition`, and who must tolerate it (#1976)", () => {
     const live = router.getState()!;
 
     // Threw `Cannot read properties of undefined (reading 'reload')` before
-    // #1976 — on a state core itself committed, through a published door.
+    // #1976 — on a state core itself committed.
     expect(() => router.shouldUpdateNode("u")(live)).not.toThrow();
 
     // ⚠ Asked of an UNRELATED node, which is the only shape that discriminates.

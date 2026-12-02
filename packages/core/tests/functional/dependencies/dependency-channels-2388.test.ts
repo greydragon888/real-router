@@ -6,7 +6,8 @@ import {
   getDependenciesApi,
   getPluginApi,
 } from "@real-router/core/api";
-import { getInternals } from "@real-router/core/validation";
+
+import { getInternals } from "../../../src/internals";
 
 import type { Router } from "@real-router/core";
 import type { DiagnosticEventMap } from "@real-router/core/types";
