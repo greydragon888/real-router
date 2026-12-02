@@ -14,7 +14,7 @@
     "@real-router/browser-plugin": "*",
     "@real-router/core": "*",
     "@real-router/svelte": "*",
-    "svelte": "~5.57.0"
+    "svelte": "~5.59.1"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "7.3.1",
