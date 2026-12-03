@@ -419,33 +419,110 @@ test("a composite action outside .github/actions/ is read too", () => {
   }
 });
 
+/** The workflows and composite actions of the repository. */
+const tree = workflowsAndActions(repoRoot);
+
 test("every Dependency Review step reads the region's file and nothing replaces its list", () => {
-  const files = workflowsAndActions(repoRoot);
-  const { steps, departures } = wiring(files);
+  const { steps, departures } = wiring(tree);
 
   assert.ok(steps > 0, "no Dependency Review step found");
   assert.ok(
-    Object.keys(files).includes(".github/actions/setup/action.yml"),
+    Object.keys(tree).includes(".github/actions/setup/action.yml"),
     "the composite actions were not read",
   );
   assert.deepEqual(departures, []);
-
-  // Forms the tree does not hold, each beside the step it holds: a step in
-  // another letter case, and one in a composite action.
-  for (const [path, text] of [
-    [
-      ".github/workflows/review.yml",
-      "on: pull_request\njobs:\n  review:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: Actions/Dependency-Review-Action@v5\n",
-    ],
-    [
-      ".github/actions/review/action.yml",
-      "runs:\n  using: composite\n  steps:\n    - uses: actions/dependency-review-action@v5\n      with:\n        config-file: ./.github/dependency-review-config.yml\n",
-    ],
-  ]) {
-    assert.equal(
-      wiring({ ...files, [path]: text }).departures.length > 0,
-      true,
-      path,
-    );
-  }
 });
+
+const V5 = "actions/dependency-review-action@v5";
+const CONFIG = "config-file: ./.github/dependency-review-config.yml";
+const INPUT = ["env:", `  INPUT_ALLOW-GHSAS: ${A}`];
+const REVIEW = ".github/workflows/review.yml";
+
+/**
+ * A workflow whose one job runs one step: `uses`, then the step's lines, with
+ * the lines of an `env:` of the workflow or of the job.
+ */
+const review = (
+  uses,
+  step = ["with:", `  ${CONFIG}`],
+  { workflow = [], job = [] } = {},
+) =>
+  [
+    ...workflow,
+    "on: pull_request",
+    "jobs:",
+    "  review:",
+    "    runs-on: ubuntu-latest",
+    ...job.map((line) => `    ${line}`),
+    "    steps:",
+    `      - uses: ${uses}`,
+    ...step.map((line) => `        ${line}`),
+    "",
+  ].join("\n");
+
+// Forms the tree does not hold, one per departure `wiring` names, each beside
+// the steps the tree holds and each to give its departure alone: a departure
+// taken out of `wiring` fails its form.
+for (const [form, path, text, departure] of [
+  [
+    "a step in another letter case",
+    REVIEW,
+    review("Actions/Dependency-Review-Action@v5"),
+    "uses Actions/Dependency-Review-Action@v5",
+  ],
+  [
+    "a step in a composite action",
+    ".github/actions/review/action.yml",
+    `runs:\n  using: composite\n  steps:\n    - uses: ${V5}\n      with:\n        ${CONFIG}\n`,
+    "a Dependency Review step in a composite action",
+  ],
+  [
+    "another version of the action",
+    REVIEW,
+    review("actions/dependency-review-action@v4"),
+    "uses actions/dependency-review-action@v4",
+  ],
+  ["no config-file", REVIEW, review(V5, []), "config-file"],
+  [
+    "a config-file naming another file",
+    REVIEW,
+    review(V5, ["with:", "  config-file: ./.github/dependency-review.yml"]),
+    "config-file",
+  ],
+  [
+    "allow-ghsas in with:",
+    REVIEW,
+    review(V5, ["with:", `  ${CONFIG}`, `  allow-ghsas: ${A}`]),
+    "allow-ghsas in with:",
+  ],
+  [
+    "ALLOW-GHSAS in with:",
+    REVIEW,
+    review(V5, ["with:", `  ${CONFIG}`, `  ALLOW-GHSAS: ${A}`]),
+    "allow-ghsas in with:",
+  ],
+  [
+    "INPUT_ALLOW-GHSAS in the workflow's env:",
+    REVIEW,
+    review(V5, undefined, { workflow: INPUT }),
+    "INPUT_ALLOW-GHSAS in an env:",
+  ],
+  [
+    "INPUT_ALLOW-GHSAS in the job's env:",
+    REVIEW,
+    review(V5, undefined, { job: INPUT }),
+    "INPUT_ALLOW-GHSAS in an env:",
+  ],
+  [
+    "INPUT_ALLOW-GHSAS in the step's env:",
+    REVIEW,
+    review(V5, ["with:", `  ${CONFIG}`, ...INPUT]),
+    "INPUT_ALLOW-GHSAS in an env:",
+  ],
+]) {
+  test(`a Dependency Review step departs from the wiring: ${form}`, () => {
+    assert.deepEqual(wiring({ ...tree, [path]: text }).departures, [
+      `${path}: ${departure}`,
+    ]);
+  });
+}
