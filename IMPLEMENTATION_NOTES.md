@@ -14971,6 +14971,12 @@ Three rounds of review of the fix found the same order of the text in two more p
 > **Updated (2026-10-23).** The supported-versions table of `SECURITY.md` this entry
 > left to #2723 is corrected. See "`SECURITY.md` supports the latest minor of each package".
 
+> **Updated (2026-12-03).** The class was not fixed whole outside `packages/core/`: the
+> comment on `RouteTreeNode` in `packages/route-utils/src/types.ts` still named the
+> `route-tree` package, and `d51bc3dff`, which closed #2721, did not reach it either. It
+> now names `RouteTree` from `@real-router/core` and core's routing engine, as the
+> package's `CLAUDE.md` and `ARCHITECTURE.md` do.
+
 **Problem.** A comment or a doc that restates the configuration drifts on its own schedule, and nothing re-derives it. A sweep of the infrastructure prose — the workflows and the setup action, `scripts/` and its tests, the root configs and docs, the skills and prompts under `.claude/`, and what package docs say about the machinery — found more than a hundred such places. Among them:
 
 - `ci.yml` named a `duplication` job that no longer exists and called "CI Result" the single required check, while `protect-master` requires five contexts;

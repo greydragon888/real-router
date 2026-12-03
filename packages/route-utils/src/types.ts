@@ -4,8 +4,8 @@ import type { State } from "@real-router/core";
 
 /**
  * Minimal interface for route tree nodes used by RouteUtils.
- * Structurally compatible with `RouteTree` from `route-tree` package.
- * Defined locally to avoid a runtime dependency on the internal `route-tree` package.
+ * Structurally compatible with `RouteTree` from `@real-router/core`.
+ * Defined locally to avoid a runtime dependency on core's routing engine.
  */
 export interface RouteTreeNode {
   /** Pre-computed full name (e.g. `"users.profile"`, `""` for root) */

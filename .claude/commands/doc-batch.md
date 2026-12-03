@@ -44,7 +44,7 @@ $ARGUMENTS
 Pure-doc → master — инфра-поток CLAUDE.md (без PR, без changeset). Но **push — только по явной просьбе** пользователя (стандартный гейт; «сделай doc-batch» ≠ «запушь»).
 
 - **Сперва rebase, если локальный master разошёлся:** мид-сессионный коммит в master мог лечь на устаревшую базу (за сессию origin/master ушёл вперёд) — `git fetch origin && git rebase origin/master` ПЕРЕД push. (Прогон: локальный doc-коммит сел на до-мёрж базу; харнесс ребейзнул его при клинапе worktree — проверяй `git log origin/master..master` перед push.)
-- `git push origin master`, без `--no-verify`: pre-push проверяет и доки — `lint:prose`, `lint:doc-code`, `lint:doc-dup` (записи стадии `pre-push` в `scripts/checks.mjs`), — а push в master мимо PR других проверок не получает. Push default-branch'а закрывает `Closes #N`-issue — сверь `gh issue view <N> --json state` после.
+- `git push origin master`, без `--no-verify`: pre-push проверяет и доки — `lint:prose`, `lint:doc-code`, `lint:doc-dup` (записи стадии `pre-push` в `scripts/checks.mjs`), — а до попадания в master push мимо PR других проверок не получает. Push default-branch'а закрывает `Closes #N`-issue — сверь `gh issue view <N> --json state` после.
 
 ## Шаг 3 — Код-хвост → ветка/PR
 

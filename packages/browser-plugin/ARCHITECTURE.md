@@ -132,7 +132,7 @@ export function browserPluginFactory(opts?, browser?): PluginFactory {
 
 ## Browser API Abstraction
 
-The `Browser` interface, `createSafeBrowser()`, `createHistoryFallbackBrowser()`, `safelyEncodePath()`, and all SSR fallback logic live in `shared/browser-env/` — symlinked into both `browser-plugin` and `hash-plugin` as `src/browser-env/`. Sources:
+The `Browser` interface, `createSafeBrowser()`, `createHistoryFallbackBrowser()`, `safelyEncodePath()`, and all SSR fallback logic live in `shared/browser-env/`, symlinked into this package as `src/browser-env/`; the "Symlink Consumers" table of the root `CLAUDE.md` lists every package that shares it. Sources:
 
 - `shared/browser-env/types.ts` — `Browser`, `HistoryBrowser`, `SharedFactoryState`
 - `shared/browser-env/safe-browser.ts` — `createSafeBrowser` (real History API binding)

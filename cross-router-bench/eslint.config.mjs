@@ -1263,51 +1263,6 @@ const blocks = tsEslint.config(
   },
 
   // ============================================
-  // 13. BENCHMARK FILES (tinybench, tests/benchmarks)
-  // ============================================
-  {
-    files: ["**/*.bench.ts", "**/*.mitata.ts", "**/tests/benchmarks/**/*.ts"],
-    rules: {
-      // Disable ALL vitest rules for the tinybench benchmarks (not vitest!)
-      "vitest/require-hook": "off",
-      "vitest/expect-expect": "off",
-      "vitest/valid-title": "off",
-      "vitest/valid-expect": "off",
-      "vitest/no-disabled-tests": "off",
-      "vitest/no-focused-tests": "off",
-      // Allow any types and unsafe operations in benchmarks
-      "@typescript-eslint/no-explicit-any": "off",
-      "@typescript-eslint/no-unsafe-assignment": "off",
-      "@typescript-eslint/no-unsafe-call": "off",
-      "@typescript-eslint/no-unsafe-member-access": "off",
-      "@typescript-eslint/no-unsafe-argument": "off",
-      "@typescript-eslint/no-unsafe-return": "off",
-      "@typescript-eslint/no-unsafe-function-type": "off",
-      "@typescript-eslint/no-unused-expressions": "off",
-      "@typescript-eslint/use-unknown-in-catch-callback-variable": "off",
-      "@typescript-eslint/no-non-null-assertion": "off",
-      // Sonarjs rules relaxed for benchmarks
-      "sonarjs/constructor-for-side-effects": "off",
-      "sonarjs/pseudo-random": "off",
-      "sonarjs/no-duplicate-string": "off",
-      "sonarjs/different-types-comparison": "off",
-      "sonarjs/no-commented-code": "off",
-      "sonarjs/function-return-type": "off",
-      // Note: sonarjs/void-use allows void for promises (void Promise.resolve())
-      // Unicorn rules relaxed for benchmarks
-      "unicorn/consistent-function-scoping": "off",
-      // Other benchmark-friendly rules
-      "@typescript-eslint/explicit-function-return-type": "off",
-      "import-x/no-default-export": "off",
-      "import-x/no-unresolved": "off",
-      "import-x/no-extraneous-dependencies": "off",
-      // JSDoc rules relaxed for benchmarks
-      "jsdoc/informative-docs": "off",
-      "id-length": "off",
-    },
-  },
-
-  // ============================================
   // 13.3 NON-SHIPPED CODE — v66/v67 unicorn carve-out
   // ============================================
   // Tests, benchmarks, and test helpers (ANY file name) — see the
@@ -1319,7 +1274,6 @@ const blocks = tsEslint.config(
       "**/tests/**/*.ts",
       "**/tests/**/*.tsx",
       "**/*.bench.ts",
-      "**/*.mitata.ts",
       "**/benchmarks/**/*.ts",
       "**/benchmarks/**/*.tsx",
     ],

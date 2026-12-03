@@ -212,7 +212,7 @@ src/
 
 ### Key dependency: `browser-env`
 
-Most browser abstractions (Browser interface, popstate handling, SSR fallback, state validation, history updates) live in `shared/browser-env/`, symlinked into this package as `src/browser-env` — shared with `browser-plugin`.
+Most browser abstractions (Browser interface, popstate handling, SSR fallback, state validation, history updates) live in `shared/browser-env/`, symlinked into this package as `src/browser-env`; the "Symlink Consumers" table of the root `CLAUDE.md` lists every package that shares it.
 
 hash-plugin imports from `browser-env`:
 
