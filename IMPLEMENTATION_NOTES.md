@@ -13114,6 +13114,8 @@ Two edges outside their range are the entry's purpose, and their comments say so
 
 ## Dependabot and the lockfile tooling cover the cross-router workspace (2026-09-27)
 
+> **Updated (2026-12-03).** The entry ignores the majors of `solid-js` and `@solidjs/router` too. The `bench` group takes the update to a dependency's latest version, and since 2026-11-17 the latest of both is Solid 2's major. The monthly run of 2026-12-01 (46574177129) tried `solid-js` 2.0.3, which failed the re-resolve on the 1.x peers of the Solid stack, and `@solidjs/router` 2.0.1, which failed on its own peer, `solid-js ^2.0.0`; the lockfile stayed on 1.9.18 and 1.0.1 with 1.9.20 and 1.0.3 out. The root and `/examples` entries had the same gap, and "The patches group takes production dependencies only" has their measurement. The first run after the push is the check: "Creating dependency change for solid-js (1.9.20) in group bench" and "Creating dependency change for @solidjs/router (1.0.3) in group bench", and no update of either to 2.x.
+
 **Problem.** `benchmarks/cross-router` has a lockfile of its own, and every tool that keeps a lockfile healthy knew two: `lint:dedupe`, the pre-commit auto-dedupe, `dependabot-dedupe.yml` and `resolve:dependabot` read the root's and the examples', and `.github/dependabot.yml` had no entry for the directory.
 
 **Solution.**
