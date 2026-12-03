@@ -48,6 +48,10 @@ id = "GHSA-7c32-79xj-j3jp"  # tar small archive exhausts memory or CPU through p
 reason = "Fixed only in tar 8; tar 7.5.21 arrives in the examples lockfile alone, through electron-builder (see the block above)."
 
 [[IgnoredVulns]]
+id = "GHSA-9hmx-4f52-v64x"  # tar decompression inside the ratio limit is buffered without backpressure; zero-size entries queue without bound
+reason = "Fixed only in tar 8; tar 7.5.21 arrives in the examples lockfile alone, through electron-builder (see the block above)."
+
+[[IgnoredVulns]]
 id = "GHSA-ffhw-4r4q-5cwv"  # tar global PAX header injects an attacker-controlled linkpath
 reason = "Fixed only in tar 8; tar 7.5.21 arrives in the examples lockfile alone, through electron-builder (see the block above)."
 
@@ -89,6 +93,10 @@ reason = "Fixed only in tar 8; tar 7.5.21 arrives in the examples lockfile alone
 
 [[IgnoredVulns]]
 id = "GHSA-wpwg-r92p-fjjh"  # tar incomplete NUL-byte truncation in ustar, GNU and PAX names
+reason = "Fixed only in tar 8; tar 7.5.21 arrives in the examples lockfile alone, through electron-builder (see the block above)."
+
+[[IgnoredVulns]]
+id = "GHSA-xm6h-2993-3ch9"  # tar PathReservations.getDirs() takes quadratic memory on a deep symlink linkpath and kills the process
 reason = "Fixed only in tar 8; tar 7.5.21 arrives in the examples lockfile alone, through electron-builder (see the block above)."
 
 # NOTE (2026-09-10): ten entries stood here — RUSTSEC-2024-0411 through -0420,
