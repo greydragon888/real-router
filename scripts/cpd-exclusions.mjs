@@ -67,7 +67,7 @@ export const DUPLICATES = "jscpd packages/*/src/ shared/ --no-tips";
  * Sonar reads: `sonar.inclusions`, a key of SonarJS or of `sonar.scm` among
  * them.
  */
-export const SONAR_KEYS = [
+const SONAR_KEYS = [
   "sonar.coverage.exclusions",
   "sonar.cpd.exclusions",
   "sonar.exclusions",
