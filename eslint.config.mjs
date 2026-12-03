@@ -1295,11 +1295,7 @@ const blocks = tsEslint.config(
   // 13. BENCHMARK FILES (tinybench, tests/benchmarks)
   // ============================================
   {
-    files: [
-      "**/*.bench.ts",
-      "**/*.mitata.ts",
-      "**/tests/benchmarks/**/*.ts",
-    ],
+    files: ["**/*.bench.ts", "**/tests/benchmarks/**/*.ts"],
     rules: {
       // Disable ALL vitest rules for the tinybench benchmarks (not vitest!)
       "vitest/require-hook": "off",
@@ -1352,7 +1348,6 @@ const blocks = tsEslint.config(
       "**/tests/**/*.ts",
       "**/tests/**/*.tsx",
       "**/*.bench.ts",
-      "**/*.mitata.ts",
       "**/benchmarks/**/*.ts",
       "**/benchmarks/**/*.tsx",
     ],
