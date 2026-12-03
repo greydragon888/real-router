@@ -176,8 +176,9 @@ updates:
         update-types: ["version-update:semver-major"]
       # babel-preset-solid peers `solid-js` at its own version, so its patch
       # installs only once solid-js's has landed: tried in the same run, it
-      # fails and fails the run (2026-10-01). So its patch is not proposed, and
-      # it may trail solid-js by a patch until a minor/major PR or a hand bump.
+      # fails and fails the run (2026-10-01). So its patch is not proposed, each
+      # release of it adds to its lag, and nothing bounds the lag until it is
+      # bumped by hand.
       - dependency-name: "babel-preset-solid"
         update-types: ["version-update:semver-patch"]
       # @angular/* — EXACT cross-peer coupling (router@x requires core@x exactly),
