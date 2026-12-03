@@ -182,7 +182,7 @@ function selectorOf(text, key) {
  * @param {string} key
  * @returns {{ parent?: Selector, target: Selector }}
  */
-export function parseKey(key) {
+function parseKey(key) {
   if (/\s/.test(key)) refuse(`${key}: a key with whitespace`);
   const split = /[^ |@]>/.exec(key);
   if (split === null) return { target: selectorOf(key, key) };
@@ -202,7 +202,7 @@ export function parseKey(key) {
  * @param {Record<string, unknown>} rootManifest the workspace root's `package.json`
  * @returns {Override[]}
  */
-export function readOverrides(workspaceText, rootManifest) {
+function readOverrides(workspaceText, rootManifest) {
   const overrides = readYaml(workspaceText, "pnpm-workspace.yaml").get(
     "overrides",
   );
@@ -280,7 +280,7 @@ function declaredBy(manifest, name) {
  * @param {Map<string, Record<string, unknown>>} projects importer directory → manifest
  * @returns {Edge[]}
  */
-export function edgesOf(lockfile, manifests, projects) {
+function edgesOf(lockfile, manifests, projects) {
   /** @type {Map<string, Edge>} */
   const edges = new Map();
   for (const [key, snapshot] of Object.entries(lockfile.snapshots ?? {})) {
@@ -438,7 +438,7 @@ function recordedOtherwise(edge, effective) {
  * @param {string} declared
  * @returns {Override | undefined}
  */
-export function chooseOverride(overrides, edge, declared) {
+function chooseOverride(overrides, edge, declared) {
   const scoped = overrides.filter(
     (override) =>
       override.parent !== undefined && appliesTo(override.parent, edge),
@@ -458,7 +458,7 @@ export function chooseOverride(overrides, edge, declared) {
  * @param {Edge[]} edges
  * @returns {{ findings: Map<Override, Finding[]>, unjudged: Override[] }}
  */
-export function judge(overrides, edges) {
+function judge(overrides, edges) {
   for (const edge of edges) {
     if (edge.declared !== undefined) continue;
     const reached = overrides.some(
@@ -592,7 +592,7 @@ function declarations(manifest) {
  * @param {string} dir the workspace's directory
  * @returns {Map<string, Record<string, unknown>>}
  */
-export function installedManifests(dir) {
+function installedManifests(dir) {
   const store = path.join(dir, "node_modules", ".pnpm");
   if (!existsSync(store)) {
     refuse(

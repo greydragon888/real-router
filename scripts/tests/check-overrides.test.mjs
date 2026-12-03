@@ -615,6 +615,36 @@ test("of two keys whose ranges intersect, the first in the file wins", () => {
   }
 });
 
+test("of two keys whose ranges do not intersect, each intersecting the declared range, the first in the file wins", () => {
+  for (const [first, second] of [
+    [
+      ["c@1", "1.2.5"],
+      ["c@2", "2.0.0"],
+    ],
+    [
+      ["c@2", "2.0.0"],
+      ["c@1", "1.2.5"],
+    ],
+    // Equal values: the lockfile is the same whichever key applies, so the
+    // comparison the check repeats cannot tell; only the verdict does.
+    [
+      ["c@1", "1.2.5"],
+      ["c@2", "1.2.5"],
+    ],
+    [
+      ["c@2", "1.2.5"],
+      ["c@1", "1.2.5"],
+    ],
+  ]) {
+    const findings = findingsOf({
+      overrides: /** @type {[string, string][]} */ ([first, second]),
+      packages: parentsOfC({ a: "^1.0.0 || ^2.0.0" }, first[1]),
+    });
+    assert.deepEqual(findings.get(second[0]), ["dead: it rewrites no edge"]);
+    assert.equal(findings.has(first[0]), false);
+  }
+});
+
 test("a key's parent range holds the parent's version", () => {
   const tree = (key) => ({
     overrides: [[key, "1.2.5"]],
@@ -624,6 +654,23 @@ test("a key's parent range holds the parent's version", () => {
   assert.deepEqual(findingsOf(tree("a@2>c")).get("a@2>c"), [
     "dead: it rewrites no edge",
     "edge: no a@2 in the tree depends on c",
+  ]);
+});
+
+test("a range may begin with `>`: a key splits at a `>` that no `@` precedes", () => {
+  const tree = (key) => ({
+    overrides: [[key, ">=1.2.0"]],
+    packages: parentsOfC({ a: "^1.2.0" }, "1.2.5"),
+  });
+  for (const key of ["c@>=1.0.0", "a@>=1.0.0>c"]) {
+    assert.deepEqual(findingsOf(tree(key)).get(key), [
+      "dead: it narrows none of the 1 edge(s) it rewrites: a@1.0.0 declares ^1.2.0",
+    ]);
+  }
+  // The control: a parent's range that the parent's version is outside of.
+  assert.deepEqual(findingsOf(tree("a@>=2.0.0>c")).get("a@>=2.0.0>c"), [
+    "dead: it rewrites no edge",
+    "edge: no a@>=2.0.0 in the tree depends on c",
   ]);
 });
 
@@ -729,6 +776,8 @@ test("refused: each key and value form the rules do not read", () => {
     ["c@", "1.2.5"],
     ["c@latest", "1.2.5"],
     ["C D", "1.2.5"],
+    // A range with a space, which a package name would not refuse.
+    ["c@>=1.0.0 <2.0.0", "1.2.5"],
     ["c", "-"],
     ["c", "npm:d@1.2.5"],
     ["c", ""],
