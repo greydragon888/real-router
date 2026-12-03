@@ -7,7 +7,7 @@
 // A fixture is written, not installed: a lockfile and the manifests of a
 // virtual store. What its lockfile records under a key — a project's
 // specifier, a package's peer range, a resolved version — is what pnpm
-// 12.11.2 records, and the cells under "pnpm's matching" repeat probes of pnpm
+// 12.16.1 records, and the cells under "pnpm's matching" repeat probes of pnpm
 // itself (IMPLEMENTATION_NOTES "Overrides are judged against the ranges their
 // parents declare").
 
