@@ -14015,6 +14015,8 @@ Code in either step reaches the later steps through `$GITHUB_ENV` and `$GITHUB_P
 
 > **Updated (2026-10-31).** node-forge 1.4.1 fixes GHSA-86w9-cpqp-85rv, and `@sonar/scan` still pins 1.4.0: an override on that edge replaces the allowlist entry ("`lint:audit` goes red on advisories of one evening: three packages move, two enter the allowlist").
 
+> **Superseded in part (2026-12-03).** The `devalue` override leaves both `pnpm-workspace.yaml`. `svelte` 5.59.2 declares `devalue: ^6.0.4`; the override outranked it and held 5.9.4, and `lint:overrides` refused Dependabot's `patches` PRs #3071 and #3076: the lowest version the override admits, 5.9.3, is under `^6.0.4`. `svelte` is still devalue's only parent in both lockfiles, its `^6.0.4` lies above the 5.9.3 floor, and api.osv.dev answers clean for 6.0.4 and 5.9.4; until the `svelte` patch lands, both lockfiles keep 5.9.4, which `lint:audit` reads as any other version. A PR built on the old base still holds 5.9.4 under `svelte` 5.59.2, and with no override left nothing refuses it: it is regenerated on the new base, not merged as it stands.
+
 **Problem.** Pre-push `lint:audit` went red on two packages. `devalue` 5.9.2, in the root and the examples lockfiles, is affected by seven advisories, three of them High and published on 2026-10-01; 5.9.3 fixes all of them. `node-forge` 1.4.0, in the root lockfile only, is affected by GHSA-86w9-cpqp-85rv (High): published on 2026-09-03, it turned the gate red only after OSV modified it on 2026-10-01 at 21:40Z. Dependabot's security PRs #2647 and #2648 proposed `devalue` 6.0.2.
 
 **Solution.**

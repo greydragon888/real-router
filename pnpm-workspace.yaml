@@ -94,13 +94,6 @@ overrides:
   # exactly; any lower value holds those parents below their range.
   picomatch@4: 4.0.7
   yaml@1: 1.10.3
-  # Floor at 5.9.3, where every devalue advisory known on 2026-10-02 is fixed
-  # (api.osv.dev answers clean for it). Capped below 6: `svelte`, the only
-  # parent, declares `^5.9.2`, and an override outranks a parent's range — the
-  # open floor let Dependabot's security PRs propose 6.0.2. `svelte` is a peer of
-  # `@real-router/svelte` and is never bundled into it, which leaves the adapter's
-  # own tests, the benchmark apps and this audit gate as the exposure.
-  devalue: '>=5.9.3 <6.0.0'
   esbuild: '>=0.28.2'
   # @angular/build depends on an exact vite of its own; this collapses that
   # edge onto the exact vite `benchmarks/package.json` pins, so the tree holds
