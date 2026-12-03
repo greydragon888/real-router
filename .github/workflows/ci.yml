@@ -66,12 +66,11 @@ jobs:
       # line: a crash before that line, a run that never answers and an empty
       # diff all run the pipeline, and a missing answer is a warning.
       # `--no-renames` lists a renamed file's old path as well, so code moved
-      # into Markdown is still
-      # code. A release PR is not skipped here, deliberately: its tree is the one
-      # that lands on master; CodeQL and danger keep their own head-ref skips,
-      # and Repo Lints skips `lint:audit` on it (`release-pr`). `git diff` runs
-      # on its own line, so its failure fails the step, and with it `check` and
-      # the gate.
+      # into Markdown is still code. A release PR is not skipped here,
+      # deliberately: its tree is the one that lands on master; CodeQL and
+      # danger keep their own head-ref skips, and Repo Lints skips `lint:audit`
+      # on it (`release-pr`). `git diff` runs on its own line, so its failure
+      # fails the step, and with it `check` and the gate.
       # diff-carries-no-code.test.mjs pins this step and runs it.
       - name: Check for code changes
         id: changes
