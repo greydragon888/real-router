@@ -165,6 +165,15 @@ updates:
       # once the Solid chain takes babel 8.
       - dependency-name: "@babel/*"
         update-types: ["version-update:semver-major"]
+      # solid-js stays on 1.x: Solid 2 is to get an adapter package of its own.
+      # The `patches` group judges a dependency by the update to its latest
+      # version, not by its latest patch: while that latest is a major, the
+      # group proposes no patch at all, and the update to the major alone fails
+      # the re-resolve on the 1.x peers of the Solid build (observed 2026-11-30,
+      # here and in /examples). Block the major only; patches and minors keep
+      # flowing.
+      - dependency-name: "solid-js"
+        update-types: ["version-update:semver-major"]
       # babel-preset-solid peers `solid-js` at its own version, so its patch
       # installs only once solid-js's has landed: tried in the same run, it
       # fails and fails the run (2026-10-01). So its patch is not proposed, and
@@ -253,6 +262,14 @@ updates:
       # vitest peers @vitest/* at its own exact version, so a major fails the
       # re-resolve beside the previous one — the root block has the measurement.
       - dependency-name: "vitest"
+        update-types: ["version-update:semver-major"]
+      # solid-js and @solidjs/meta stay on Solid 1, and the major of each is
+      # Solid 2's (@solidjs/meta 2 peers solid-js 2). While such a major is the
+      # latest version, the `patches` group proposes no patch for the package —
+      # the root block has the reason.
+      - dependency-name: "solid-js"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@solidjs/meta"
         update-types: ["version-update:semver-major"]
       # @angular/* peers each other EXACTLY, so any single-package bump breaks
       # strictPeerDependencies; it moves only by a coordinated `pnpm update`
