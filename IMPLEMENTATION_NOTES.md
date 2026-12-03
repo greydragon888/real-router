@@ -176,6 +176,40 @@ alongside the gate, and a gate of this kind cannot see the next one.
 written. A later drift inside a marked fence passes until someone removes the
 marker.
 
+**What the engine misreads, kept as limits (#2717, 2026-12-03).** A check's own
+defect that changes no verdict on today's input is recorded here, not filed
+(owner decision, 2026-12-03; `/create-issue` Step 2.5). Each shape below was
+measured on a minimal page beside its control, and none changes a verdict on the
+wiki at `8b1a455` or the READMEs at `7c7f52f00`:
+
+- The page's own adapter resolves a name in a fence written in another
+  framework: the own-package step of `resolve()` does not check the fence's
+  framework. The two wiki fences it reaches show several frameworks at once and
+  carry a skip marker, and without it each fails on errors of its own.
+- A framework named in a comment's prose. The match ignores case
+  (`// A solid default` reads as Solid); `/* Solid */`, a `// Solid` below the
+  first line and one after code on it are not read; `\breact\b` misses
+  `ReactDOM`; of a heading that names several frameworks, only the first is
+  held against a comment.
+- A named framework's export shadows a name the reader owns: React's `cache`,
+  `svelte/store`'s `get`, Vue's `ref`.
+- A type read as a value: core's type-only exports (`<Route />`,
+  `new Subscription()`), and a value read inside a type (`typeof App`,
+  `extends App` on a Vue page).
+- The reader's globals: a computed member (`["__SSR_STATE__"]`) collides with
+  the reader's by name, and a member that arrives through
+  `interface Window extends …` keeps the reader's `any`.
+- A `{/* @ts-expect-error */}` in markup suppresses nothing: `fillPlaceholders`
+  replaces it with the reader's content, so the line below reports its error.
+  TypeScript honours the directive, and the engine honours a
+  `// @ts-expect-error` outside markup.
+- Under `preserve`, a classic `/** @jsx h */` fragment without `@jsxFrag` is not
+  checked; before #2715 it reported TS17017.
+
+#2717 holds a minimal page for each of the first five. #2715's other chosen
+limits are its paragraphs above: a comment that contrasts frameworks, and the
+recall a guessed React gives up.
+
 ## V8's `JSON.parse` renames escaped keys — property tests that parse generated keys (#1709, 2026-09-24)
 
 > **Updated (2026-10-30).** The backport of `93cd21e8254b` ships in Node 24.22.1 and 26.12.1, both released 2026-10-21 (Node's changelogs). The probe in the last paragraph prints `[ '', '"' ]` on 24.22.2 and 26.13.0 and `[ '', '\\' ]` on 24.18.1. With `.nvmrc` on 26 the generator filters, their pins and the core regression cell with its helpers are removed, and the text comparison stays. That makes 26.12.1 a floor on the 26 line: below it the `sources` and `ssr-utils` properties can again fail without replaying, and `.husky/pre-commit` compares the major only — see "Node 26 is the runtime".
@@ -351,6 +385,28 @@ and nothing holds that list to the wiki's, so a third one added there would run
 nowhere. No gate can close it from the monorepo side: the repo's own tests never
 see the wiki, and the only thing that could compare the lists is a job that has
 already cloned it.
+
+**What `check-messages.mjs` does not judge, kept as limits (#2854,
+2026-12-03).** Measured on the wiki at `8b1a455` and the monorepo at
+`7c7f52f00`, none of these changes a verdict today:
+
+- `PREFIX` does not know `[search-schema-plugin]`, `[real-router]`,
+  `[memory-plugin]` or `[navigation-plugin]`. Admitting `[<name>-plugin]` and
+  `[real-router]` brings no true finding, and it turns twelve
+  `<HttpStatusCode code={N} />` spans, seven on the wiki and five in the package
+  READMEs, into false `missing-prefix` findings against the adapters'
+  `[real-router] <HttpStatusCode …>` message. Every quote of a
+  `[search-schema-plugin]` or `[real-router]` message matches the code: the
+  three search-schema copies equal the plugin's output, and the three
+  `[real-router]` quotes match the source.
+- A fence is blanked. Read line by line under a known head, the wiki's 68 fence
+  quotes give no finding.
+- The package READMEs are not read. Read as wiki pages, their 88 prose quotes
+  give no finding, and neither do their fence lines under a known head.
+
+`check-links.mjs` reads the wiki's own pages, so no gate reads a package
+README's in-page link; the 15 there resolve. The bare-body exemption is not a
+limit of this kind: it hides findings on today's pages, and #2854 holds it.
 
 ## A step inserted above a trailing `env:` block re-parents it, and nothing saw that (#2472, 2026-09-21)
 
