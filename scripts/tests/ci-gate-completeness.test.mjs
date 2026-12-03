@@ -1524,10 +1524,26 @@ const READER = fileURLToPath(new URL("../gate-script.mjs", import.meta.url));
 const REFUSING = new Set(["refuse", "expect", "readOf", "quoted", "operand"]);
 
 /**
+ * The functions of the reader that refuse in their own right: a place in one
+ * is its own line, however many callers reach it. A function that refers to
+ * one of `REFUSING` is in one list or the other.
+ */
+const GRAMMAR = new Set([
+  "assignment",
+  "command",
+  "jqCall",
+  "lex",
+  "list",
+  "readGateScript",
+  "test",
+]);
+
+/**
  * The places of `scripts/gate-script.mjs` that refuse, by line, as the
  * TypeScript checker binds the file's names; with the functions of
- * `REFUSING` it found, the calls of `refuse` it counts, the lines of any
- * `throw` outside `refuse`, and of any other use of `REFUSING`.
+ * `REFUSING` it found, the functions that refer to one of them, the calls of
+ * `refuse` it counts, the lines of any `throw` outside `refuse`, and of any
+ * other use of `REFUSING`.
  */
 function refusals() {
   const program = ts.createProgram([READER], {
@@ -1540,35 +1556,61 @@ function refusals() {
   const source = program.getSourceFile(READER);
   const lineOf = (node) =>
     source.getLineAndCharacterOfPosition(node.getStart()).line + 1;
+  /** The name a function is declared under, itself or as a variable's value. */
+  const declaredName = (node) =>
+    ts.isFunctionDeclaration(node) ||
+    (ts.isVariableDeclaration(node) &&
+      node.initializer &&
+      (ts.isArrowFunction(node.initializer) ||
+        ts.isFunctionExpression(node.initializer)))
+      ? node.name?.text
+      : undefined;
+  /**
+   * The function whose body a node opens, by the name it is declared under.
+   * A function handed to a call is part of the one around it; one declared
+   * under no name goes by its line.
+   */
+  const opens = (node) =>
+    !ts.isFunctionLike(node) ||
+    (ts.isCallExpression(node.parent) && node.parent.arguments.includes(node))
+      ? undefined
+      : (declaredName(node) ??
+        declaredName(node.parent) ??
+        `the function at line ${lineOf(node)}`);
   const declared = new Map();
   const declare = (node) => {
-    const name =
-      ts.isFunctionDeclaration(node) ||
-      (ts.isVariableDeclaration(node) &&
-        node.initializer &&
-        (ts.isArrowFunction(node.initializer) ||
-          ts.isFunctionExpression(node.initializer)))
-        ? node.name?.text
-        : undefined;
+    const name = declaredName(node);
 
     if (REFUSING.has(name)) declared.set(node, name);
     ts.forEachChild(node, declare);
   };
-  const found = { declared, sites: [], loose: [], throws: [], calls: 0 };
-  const walk = (node, inside) => {
+  const found = {
+    declared,
+    referring: new Set(),
+    sites: [],
+    loose: [],
+    throws: [],
+    calls: 0,
+  };
+  const walk = (node, owner) => {
+    const inside = opens(node) ?? owner;
+
     if (ts.isThrowStatement(node) && inside !== "refuse") {
       found.throws.push(lineOf(node));
     }
-    if (ts.isIdentifier(node) && inside === undefined) {
+    if (ts.isIdentifier(node)) {
       const declaration = checker.getSymbolAtLocation(node)?.valueDeclaration;
 
       if (declared.has(declaration) && declaration.name !== node) {
-        const call = node.parent;
-        const handedOn =
-          ts.isCallExpression(call) &&
-          (call.expression === node || call.arguments.includes(node));
+        found.referring.add(inside ?? "the top level");
+        if (!REFUSING.has(inside)) {
+          const call = node.parent;
+          const handedOn =
+            ts.isCallExpression(call) &&
+            (call.expression === node || call.arguments.includes(node));
 
-        (handedOn ? found.sites : found.loose).push(lineOf(node));
+          (handedOn ? found.sites : found.loose).push(lineOf(node));
+        }
       }
     }
     if (
@@ -1579,7 +1621,7 @@ function refusals() {
     ) {
       found.calls++;
     }
-    ts.forEachChild(node, (child) => walk(child, declared.get(node) ?? inside));
+    ts.forEachChild(node, (child) => walk(child, inside));
   };
 
   declare(source);
@@ -1605,7 +1647,7 @@ function refusedAt(script, stepEnv) {
 }
 
 test("every place the reader refuses is one a cell above reaches", () => {
-  const { declared, sites, loose, throws, calls } = refusals();
+  const { declared, referring, sites, loose, throws, calls } = refusals();
   const reached = new Set(
     Object.values(OUTSIDE_THE_LIST).map(([script, , stepEnv = STEP_ENV]) =>
       refusedAt(script, stepEnv),
@@ -1621,6 +1663,20 @@ test("every place the reader refuses is one a cell above reaches", () => {
   assert.deepEqual(throws, [], "lines that throw other than through refuse");
   assert.deepEqual(loose, [], "lines that use a refusing function otherwise");
   assert.equal(calls, written - 1, "calls of refuse the parser did not find");
+  assert.deepEqual(
+    [...referring]
+      .filter((name) => !REFUSING.has(name) && !GRAMMAR.has(name))
+      .sort(),
+    [],
+    "functions that refer to a refusing function, in neither REFUSING nor GRAMMAR",
+  );
+  assert.deepEqual(
+    [...GRAMMAR]
+      .filter((name) => REFUSING.has(name) || !referring.has(name))
+      .sort(),
+    [],
+    "entries of GRAMMAR that REFUSING holds or that refer to no refusing function",
+  );
   assert.equal(new Set(sites).size, sites.length, "two places on one line");
   assert.deepEqual(
     sites.filter((line) => !reached.has(line)).sort((a, b) => a - b),
