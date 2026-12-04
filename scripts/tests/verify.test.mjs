@@ -1131,6 +1131,110 @@ test("a job of a workflow that does not set the endpoint is not judged", () => {
   });
 });
 
+/**
+ * The jobs whose steps run the stamp file, and `early`, those where no step
+ * before the first such step is `actions/setup-node` or the setup action: the
+ * stamp writes `node -v` as `process.runtime.version`, and before setup-node
+ * that is the image's Node.
+ */
+function stampingJobs(workflows) {
+  const judged = [];
+  const early = [];
+  for (const [file, text] of Object.entries(workflows)) {
+    const workflow = readClosedYaml(text).toJS();
+    for (const [id, job] of Object.entries(workflow.jobs ?? {})) {
+      const steps = job.steps ?? [];
+      const stamps = steps.findIndex((step) =>
+        /\.github\/actions\/setup\/stamp\.sh\b/.test(step.run ?? ""),
+      );
+      if (stamps === -1) continue;
+      judged.push(`${file}#${id}`);
+      const node = steps.findIndex(
+        (step) =>
+          step.uses === SETUP_ACTION ||
+          /^actions\/setup-node@/.test(step.uses ?? ""),
+      );
+      if (node === -1 || node > stamps) early.push(`${file}#${id}`);
+    }
+  }
+  return { judged, early };
+}
+
+test("a job that runs the stamp file sets up Node before it, or the stamp writes the image's Node as the runtime's version", () => {
+  const { judged, early } = stampingJobs(WORKFLOWS);
+
+  assert.deepEqual(early, []);
+  assert.ok(
+    judged.includes("post-merge.yml#build"),
+    "control: post-merge.yml#build is judged",
+  );
+});
+
+const PM_NODE =
+  "      - name: Setup Node.js\n        uses: actions/setup-node@";
+/** A workflow whose one job runs `steps`, one `run:` or `uses:` line each. */
+const stamping = (...steps) =>
+  `on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n${steps.map((step) => `      - ${step}\n`).join("")}`;
+const STAMP_RUN = "run: bash .github/actions/setup/stamp.sh";
+
+for (const [name, workflows, job, early] of [
+  [
+    "post-merge.yml stamping above its Setup Node.js",
+    () => ({
+      ...WORKFLOWS,
+      "post-merge.yml": once(
+        once(WORKFLOWS["post-merge.yml"], PM_STAMP, ""),
+        PM_NODE,
+        `${PM_STAMP}${PM_NODE}`,
+      ),
+    }),
+    "post-merge.yml#build",
+    ["post-merge.yml#build"],
+  ],
+  [
+    "post-merge.yml without its Setup Node.js",
+    () => ({
+      ...WORKFLOWS,
+      "post-merge.yml": once(
+        WORKFLOWS["post-merge.yml"],
+        `${PM_NODE}v7\n        with:\n          node-version-file: .nvmrc\n          cache: pnpm\n\n`,
+        "",
+      ),
+    }),
+    "post-merge.yml#build",
+    ["post-merge.yml#build"],
+  ],
+  [
+    "a job stamping above the setup action",
+    () => ({ "extra.yml": stamping(STAMP_RUN, `uses: ${SETUP_ACTION}`) }),
+    "extra.yml#build",
+    ["extra.yml#build"],
+  ],
+  [
+    "a job stamping after the setup action",
+    () => ({ "extra.yml": stamping(`uses: ${SETUP_ACTION}`, STAMP_RUN) }),
+    "extra.yml#build",
+    [],
+  ],
+  [
+    "a job stamping after setup-node pinned by its commit",
+    () => ({
+      "extra.yml": stamping(
+        "uses: actions/setup-node@0123456789abcdef0123456789abcdef01234567",
+        STAMP_RUN,
+      ),
+    }),
+    "extra.yml#build",
+    [],
+  ],
+]) {
+  test(`a job that runs the stamp file sets up Node before it: ${name}`, () => {
+    const result = stampingJobs(workflows());
+    assert.ok(result.judged.includes(job), `control: ${job} is judged`);
+    assert.deepEqual(result.early, early);
+  });
+}
+
 test("contextsOf reads exactly the facts the step binds, and can name every context verify knows", () => {
   // Read with every fact set and with none: a read behind `&&` shows in the
   // first, one behind `||` in the second.
