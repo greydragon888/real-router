@@ -164,11 +164,19 @@ export function findRegions(file, lines, names) {
 /** A properties line read as a setting: a plain key, then `=`. */
 const PROPERTIES_KEY = /^([A-Za-z0-9_.-]+)=/;
 
-/** Whether a properties line ends in an odd run of backslashes, and so continues. */
-const continues = (line) => /(?:^|[^\\])(?:\\\\)*\\$/.test(line);
-
 /** Whether a properties line sets nothing. */
 const quiet = (line) => line.trim() === "" || /^\s*[#!]/.test(line);
+
+/**
+ * Whether the line after `line` continues its logical line: an odd run of
+ * backslashes at its end continues it, except on a comment line, which
+ * `java.util.Properties` never extends.
+ *
+ * @param {string} line
+ * @param {boolean} carried whether `line` itself continues a logical line
+ */
+const continues = (line, carried) =>
+  (carried || !quiet(line)) && /(?:^|[^\\])(?:\\\\)*\\$/.test(line);
 
 /**
  * What would let a `.properties` file read other than its regions say: a key a
@@ -198,7 +206,7 @@ function propertiesProblems(file, lines, spans, rendered) {
           keys.set(key, name);
         }
       }
-      carried = continues(line);
+      carried = continues(line, carried);
     }
     if (carried) {
       problems.push(
@@ -228,7 +236,7 @@ function propertiesProblems(file, lines, spans, rendered) {
         );
       }
     }
-    carried = continues(line);
+    carried = continues(line, carried);
     if (carried && opens.has(at + 1)) {
       problems.push(
         `${file}:${at + 1}: the line continues into the opening marker below it`,

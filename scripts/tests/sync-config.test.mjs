@@ -465,6 +465,10 @@ const PROPERTIES_CASES = {
     (lines) => ["sonar.key value", ...lines],
     /a properties line this does not read: sonar\.key value/,
   ],
+  "the region's key set below a comment that ends in a backslash": [
+    (lines) => [...lines.slice(0, -1), "# a note \\", "sonar.modules=x", ""],
+    /sonar\.modules is set outside region "modules" too/,
+  ],
 };
 
 for (const [name, [plant, message]] of Object.entries(PROPERTIES_CASES)) {
@@ -501,6 +505,38 @@ test("properties: a continued setting inside a region is read as one", () => {
     ];
     assert.equal(run(["--write"], root, regions).code, 0);
     assert.equal(run(["--check"], root, regions).code, 0);
+  });
+});
+
+test("properties: a key a region renders below a comment that ends in a backslash is its key", () => {
+  refused(
+    tree({
+      props: [...PROPS_LINES.slice(0, -1), "sonar.modules=x", ""],
+      yaml: yamlOutOfStep,
+    }),
+    /sonar\.modules is set outside region "modules" too/,
+    [{ ...MODULES, render: () => ["# a note \\", "sonar.modules=a,b"] }, STEPS],
+  );
+});
+
+test("properties: a comment line does not continue, whatever it ends in", () => {
+  const props = [
+    ...PROPS_LINES.slice(0, 2),
+    "# a note \\",
+    ...PROPS_LINES.slice(2),
+  ];
+  withTree(tree({ props }), (root) => {
+    const regions = [
+      {
+        ...MODULES,
+        render: () => ["sonar.modules=a,\\", "#b,\\", "  c", "# a note \\"],
+      },
+      STEPS,
+    ];
+    const written = run(["--write"], root, regions);
+    assert.equal(written.code, 0, written.error);
+    const checked = run(["--check"], root, regions);
+    assert.equal(checked.code, 0, checked.error);
   });
 });
 
