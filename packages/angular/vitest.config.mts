@@ -1,4 +1,6 @@
-import angular from "@analogjs/vite-plugin-angular";
+import angular, {
+  type AnalogIntegrationPlugin,
+} from "@analogjs/vite-plugin-angular";
 import { mergeConfig, defineConfig } from "vitest/config";
 import { commonConfig } from "../../vitest.config.common.mjs";
 import unitConfig from "../../vitest.config.unit.mjs";
@@ -19,6 +21,25 @@ import unitConfig from "../../vitest.config.unit.mjs";
 // projects, so AOT-only hits count toward the thresholds below. That merge is
 // the load-bearing property — a separate `test:aot` config would produce a
 // separate report and the `v8 ignore` in RouteView.ts could never be removed.
+
+// The AOT-transform scope of the "aot" project (the comment at its angular()
+// call says why it is this narrow). The plugin composes every filter a
+// plugin's `analog.setup()` hook registers, and compiles a module only when
+// all of them accept it.
+const aotScope: AnalogIntegrationPlugin = {
+  name: "real-router:angular-aot-scope",
+  analog: {
+    setup(ctx) {
+      ctx.registerTransformFilter(
+        (_code, id) =>
+          id.includes("/packages/angular/tests/aot/") ||
+          id.includes("/packages/angular/src/components/RouteView.ts") ||
+          id.includes("/packages/angular/src/directives/"),
+      );
+    },
+  },
+};
+
 export default mergeConfig(
   unitConfig,
   defineConfig({
@@ -82,14 +103,14 @@ export default mergeConfig(
               // metric 98.18% → 87.19% while statements stayed green). Keeping
               // the AOT emit down to the files the fixtures actually assert on
               // confines that duplication to code the fixtures fully execute.
-              transformFilter: (_code, id) =>
-                id.includes("/packages/angular/tests/aot/") ||
-                id.includes("/packages/angular/src/components/RouteView.ts") ||
-                id.includes("/packages/angular/src/directives/"),
+              // The plugin takes that scope from a Vite plugin's
+              // `analog.setup()` hook, registered below.
+              //
               // Type-checking is the package's own tsc gate; skipping it here
               // keeps the AOT program fast.
               disableTypeChecking: true,
             }),
+            aotScope,
           ],
           // Same workspace src aliases as every other suite (coverage runs
           // against src). Read off the exported common config rather than
@@ -97,7 +118,7 @@ export default mergeConfig(
           resolve: { alias: commonConfig.resolve?.alias ?? {} },
           // The analog plugin disables vite's built-in esbuild transform
           // unless the user config sets one (`config.esbuild ?? false` in its
-          // config hook). With the narrow transformFilter above, every .ts
+          // config hook). With the narrow `aotScope` above, every .ts
           // OUTSIDE the AOT scope (providers, dom-utils, dependency src)
           // still needs that esbuild pass — without this line they reach the
           // module runner as raw TS and rollup fails on `import type`.

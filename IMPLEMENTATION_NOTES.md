@@ -14551,6 +14551,14 @@ In the main checkout a push that leaves the tooling alone now spends about 8 s o
 
 **Decision.** Not done: the 100 % came from dropping two thirds of the code from the measurement. The floors stay; the package's `vitest.config.mts` comment, `CLAUDE.md` and `ARCHITECTURE.md` now say the aot copy cannot record those lines, rather than that it covers them. The aot tests still run those paths and assert what they produce: the fallback resolution of `RouteView` (S1, S2, M1, M2), its `matchEntries` (M3), and the directives' pure-href refresh, class change and same-snapshot early return.
 
+## analog 3 takes the Angular AOT scope from an `analog.setup()` hook (#3081, 2026-12-04)
+
+**Problem.** `@analogjs/vite-plugin-angular` 3.0.0 removed the `transformFilter` option of `angular()`: a Vite plugin's `analog.setup()` hook registers the filter instead, through `ctx.registerTransformFilter()`. The option the aot project of `packages/angular/vitest.config.mts` passed was dropped without an error, the Angular compiler emitted more of the package, and the merged coverage fell under the floors: statements 95.89 %, functions 97 %, lines 96.91 % (`Pipeline (shard angular)` of #3081).
+
+**Solution.** `aotScope`, a plugin of the aot project, registers the same filter through the hook. The change travels with the bump: analog 2.7.5 runs no `analog.setup()` hook, so on its tree the plugin would register nothing.
+
+**Why it holds.** Measured on the tree of #3081: with the hook, the coverage table on analog 3.0.0 equals that of `master` on 2.7.5 line for line (statements 97.24 %, functions 98.9 %, lines 97.63 %).
+
 ## Solid: its phantom branches were the test transform's hot-reload code (2026-10-05)
 
 > **Updated (2026-10-07).** Check 2 is gone; `scripts/sync-config.mjs` writes `sonar.coverage.exclusions` from the package walk: "Coverage leaves files out by role, and Sonar's coverage exclusions are generated".
