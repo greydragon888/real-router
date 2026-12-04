@@ -16710,3 +16710,15 @@ glob@13: ~14.0.6
 - A `package.json` without the field is not judged: a new workspace's field is an item of the New Workspace Checklist in `CLAUDE.md`. The rest of T22 — the shared scalar settings of `pnpm-workspace.yaml` and the one-document lockfile — stays out of the wave (RFC-3, §10 item 35).
 
 **Validated mutationally**, each mutant restored from a copy. The field of `examples/package.json`, or the root's, set to `pnpm@12.16.1` turns the cell of the repository red. Each of six mutants of the rule turns a cell of the file red: no comparison, no check that the root sets one, the root's file alone, the name matched as a substring, files without the field counted, untracked files listed.
+
+## The VPS Chromium seed is held by a `.links` entry of its own (2026-12-04)
+
+**Problem.** playwright 1.65.1, which the bench group bump (#3083) brings, pins Chromium revision 1255, and the self-hosted runner cannot download it: the VPS DPI-throttles the Playwright CDN. The seed has to be in `gh-runner`'s store before the first snapshot after the merge. `cross-router-bench/CLAUDE.md` said only "re-seed", and named the revision of two bumps before.
+
+- Every `playwright install` sweeps the store: it deletes each browser directory that no live entry of `.links` names (`_validateInstallationCache` in playwright-core). A seed copied into the store alone is deleted by the next CI install of the old version, before the bump lands.
+- An install on another machine writes `DEPENDENCIES_VALIDATED` after checking that machine's libraries. Copied to the VPS, the marker skips the VPS's own check for 30 days.
+- The seed of 2026-09-12 left an `npx` entry for playwright 1.63.0 in `.links`. It kept revision 1243 and ffmpeg 1011 in the store, about 660 MB, after CI had moved to 1248.
+
+**Solution.** `cross-router-bench/CLAUDE.md` carries the procedure, and `pnpm exec playwright install --dry-run chromium` names the directories, so the file writes no revision down. The payload is downloaded off the VPS with `PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64` and packed without the marker and without macOS metadata. On the VPS, as `gh-runner`, it is unpacked into the store, the previous seed's `.links` entry is deleted, and `npx -y playwright@<v> install chromium` runs: it downloads nothing, checks the host's libraries, and leaves an entry that keeps the seed through the CI's sweeps until the bump lands. The same sweep deletes the previous seed.
+
+**Why it holds.** Done for 1255 on 2026-12-04. The binaries in the store hash as the payload does; `chromium.launch()` as `gh-runner` starts 159.0.8154.6 both headless and as `channel: "chromium"`; `.links` holds two live entries, CI's playwright 1.64.1 for 1248 and the seed's 1.65.1 for 1255; the sweep removed 1243 and ffmpeg 1011.

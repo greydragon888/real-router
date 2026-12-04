@@ -77,7 +77,7 @@ jobs:
       # one-time VPS pre-install. The browser revision is seeded out-of-band ONCE, because this VPS's network
       # DPI-throttles the Playwright CDN. So are its system libs: NO --with-deps, which runs `apt-get update` +
       # `apt-get install` as root on every call, on a co-tenant production host. Re-seed on a playwright bump —
-      # cross-router-bench/CLAUDE.md carries the revision to seed, so it is not restated here.
+      # cross-router-bench/CLAUDE.md carries the procedure, so it is not restated here.
       - name: Install Chromium (expects the one-time VPS pre-install)
         run: pnpm exec playwright install chromium
         working-directory: cross-router-bench
