@@ -7,7 +7,7 @@
     "react": "~19.3.0"
   },
   "devDependencies": {
-    "@types/react": "19.3.0"
+    "@types/react": "19.3.3"
   },
   "scripts": {
     "lint:example": "eslint --cache shared/ --max-warnings 0"
