@@ -235,8 +235,7 @@ describe("S10: AbortController / Signal stress", () => {
     lifecycle.addActivateGuard("route2", delayedResolveGuardFactory);
     lifecycle.addActivateGuard("route3", delayedResolveGuardFactory);
 
-    const controller = new AbortController();
-    const { signal } = controller;
+    const { signal } = new AbortController();
     const addSpy = vi.spyOn(signal, "addEventListener");
     const removeSpy = vi.spyOn(signal, "removeEventListener");
 

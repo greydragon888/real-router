@@ -31,9 +31,9 @@ describe("Hash Prefix Switching Under Load", () => {
   });
 
   it("50 cycles with hashPrefix '!': all URLs use #!/ format", async () => {
-    const result = createStressRouter({ hashPrefix: "!" });
-
-    const { router, browser, unsubscribe } = result;
+    const { router, browser, unsubscribe } = createStressRouter({
+      hashPrefix: "!",
+    });
 
     await router.start();
 
@@ -103,9 +103,10 @@ describe("Hash Prefix Switching Under Load", () => {
   });
 
   it("100 navigate with base + hashPrefix combo: URLs always formatted correctly", async () => {
-    const result = createStressRouter({ base: "/app", hashPrefix: "!" });
-
-    const { router, browser, unsubscribe } = result;
+    const { router, browser, unsubscribe } = createStressRouter({
+      base: "/app",
+      hashPrefix: "!",
+    });
 
     await router.start();
 

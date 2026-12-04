@@ -169,6 +169,7 @@ export function createScrollRestoration(
     return element ? element.scrollTop : globalThis.scrollY;
   };
 
+  // eslint-disable-next-line unicorn/no-unnecessary-parameters -- a position writer; every caller resets to the top
   const writePos = (top: number): void => {
     const element = getContainer?.();
 

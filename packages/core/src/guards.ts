@@ -603,11 +603,7 @@ function formatValue(value: unknown): string {
 /** Own-only, and the ONE membership predicate the whole guard uses (#1814). */
 function assertNoUnknownKeys(obj: Record<string, unknown>): void {
   for (const key of objectKeys(obj)) {
-    if (
-      key !== "level" &&
-      key !== "callback" &&
-      key !== "callbackIgnoresLevel"
-    ) {
+    if (!["level", "callback", "callbackIgnoresLevel"].includes(key)) {
       throw atRouter.type`Unknown logger config property: "${key}"`;
     }
   }

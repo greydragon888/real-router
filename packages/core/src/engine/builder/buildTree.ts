@@ -60,9 +60,9 @@ function createNode(
   // the query), so it is skipped too. The path-matcher's "I only see leading-'/'
   // paths" invariant becomes correct-by-construction.
   const normalizedPath =
-    stripped !== "" && !stripped.startsWith("/") && !stripped.startsWith("?")
-      ? `/${stripped}`
-      : stripped;
+    stripped === "" || stripped.startsWith("/") || stripped.startsWith("?")
+      ? stripped
+      : `/${stripped}`;
 
   const node: MutableRouteNode = {
     name: definition.name,

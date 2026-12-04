@@ -92,8 +92,7 @@ describe("#1724 — a registration that throws records no closer", () => {
 
   it("nothing is removed from a signal nothing was added to", async () => {
     const { router } = await announcingRouter();
-    const controller = new AbortController();
-    const { signal } = controller;
+    const { signal } = new AbortController();
     let removed = 0;
 
     signal.addEventListener = (): never => {

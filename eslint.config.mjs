@@ -123,6 +123,10 @@ const UNICORN_NON_SHIPPED_OFF = {
   "unicorn/prefer-math-constants": "off", // tests use literal floats (3.14159 ≠ Math.PI) intentionally
   "unicorn/no-duplicate-if-branches": "off", // stress tests deliberately exercise identical branches
   "unicorn/no-nonstandard-builtin-properties": "off", // proto-pollution tests touch nonstandard Symbol props
+  // v77: a test helper keeps a parameter its callers all fill the same way, and
+  // `flatMap` keeps the `cond ? [] : [x]` filter-map form; both stay on in src.
+  "unicorn/no-unnecessary-parameters": "off",
+  "unicorn/no-unnecessary-array-flat-map": "off",
 };
 
 // jsdom does not deliver Node's unhandled rejections to `window`, so an
@@ -879,6 +883,9 @@ const blocks = tsEslint.config(
             perf: false,
             ident: false, // fast-check `arbIdent` in property tests
             idents: false,
+            // v77 added `repo`; repo scans and repo-relative paths are the
+            // vocabulary of the census tests.
+            repo: false,
           },
         },
       ], // Allow fn, err, props, params, deps, proto, perf, etc.
@@ -1033,6 +1040,32 @@ const blocks = tsEslint.config(
       // v70: `Iterator#find/map/…` helpers are ES2025 (Node 22+) — same broad-
       // runtime-target risk as prefer-iterator-to-array above. 2 test hits only.
       "unicorn/prefer-iterator-helpers": "off",
+
+      // ============================================
+      // v77–v80 — 33 new rules, 25 of them in `recommended`; the rest of the
+      // new recommended ones have zero hits and stay on as forward-guards.
+      // ============================================
+      // v77 put it in `recommended`: it strips the ` * ` prefix and the shared
+      // indentation from every multiline JSDoc block, the layout
+      // `jsdoc/check-alignment` above keeps aligned.
+      "unicorn/no-asterisk-prefix-in-documentation-comments": "off",
+      // v80: folds trailing optional positional parameters into an options
+      // object. The public signatures keep the query channel at position 3 and
+      // the options at position 4, the shape of core's `navigate()`.
+      "unicorn/prefer-options-parameter": "off",
+      // v77: `\u0000` → `\0`. The code spells a C0 control by its code point,
+      // beside controls that have no short form (`"a\u0000b\u001Fc"`).
+      "unicorn/prefer-short-escape-sequences": "off",
+      // v79 moves a type alias into the only block that uses it; aliases stay at
+      // module scope, values are still checked.
+      "unicorn/prefer-smaller-scope": ["error", { checkTypeAliases: false }],
+      // v77 reports a `?? fallback` read of a parameter or a destructured
+      // binding and moves the fallback into the signature — a style opinion,
+      // declined. A reassigned parameter is still reported.
+      "unicorn/prefer-default-parameters": [
+        "error",
+        { checkFallbackExpressions: false },
+      ],
     },
   },
 

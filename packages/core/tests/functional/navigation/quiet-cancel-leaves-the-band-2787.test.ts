@@ -388,7 +388,7 @@ describe("#2787 — a quiet cancel leaves the band through CANCEL", () => {
   );
 
   it.each(DOORS)("%s carries the same rule", async (door) => {
-    const fixture = createFixture(
+    const { router, log } = createFixture(
       [
         {
           name: "t",
@@ -399,7 +399,6 @@ describe("#2787 — a quiet cancel leaves the band through CANCEL", () => {
       ],
       "t",
     );
-    const { router, log } = fixture;
 
     await router.start("/b");
     log.length = 0;
@@ -450,7 +449,7 @@ describe("#2787 — a quiet cancel leaves the band through CANCEL", () => {
     const outcomes: unknown[] = [];
 
     for (const timing of TIMINGS) {
-      const fixture = createFixture([
+      const { router, log } = createFixture([
         {
           name: "t",
           path: "/t",
@@ -458,7 +457,6 @@ describe("#2787 — a quiet cancel leaves the band through CANCEL", () => {
             guardFailingOnce(() => quietCancel("RouterError"), timing),
         },
       ]);
-      const { router, log } = fixture;
 
       await router.start("/");
       router.subscribeLeave(({ signal }) => {
@@ -546,7 +544,7 @@ describe("#2787 — controls: a navigation the machine has moved past is not mov
       const held = heldGuard();
       let redirect: Promise<unknown> | undefined;
 
-      const fixture = createFixture([
+      const { router, log } = createFixture([
         { name: "held", path: "/held", canActivate: () => held.guard },
         {
           name: "redir",
@@ -568,7 +566,6 @@ describe("#2787 — controls: a navigation the machine has moved past is not mov
           },
         },
       ]);
-      const { router, log } = fixture;
 
       await router.start("/");
       log.length = 0;
@@ -595,7 +592,7 @@ describe("#2787 — controls: a navigation the machine has moved past is not mov
   it("a quiet-cancelling guard superseded by a navigation still in flight: only the superseded one is cancelled", async () => {
     const held = heldGuard();
     let rejectGuard!: (reason: unknown) => void;
-    const fixture = createFixture([
+    const { router, log } = createFixture([
       {
         name: "t",
         path: "/t",
@@ -605,7 +602,6 @@ describe("#2787 — controls: a navigation the machine has moved past is not mov
           }),
       },
     ]);
-    const { router, log } = fixture;
 
     getLifecycleApi(router).addActivateGuard("b", () => held.guard);
 
@@ -633,7 +629,7 @@ describe("#2787 — controls: a navigation the machine has moved past is not mov
   it("a guard that redirects to a held route and then refuses leaves the redirect running", async () => {
     const held = heldGuard();
     let redirect: Promise<unknown> | undefined;
-    const fixture = createFixture([
+    const { router, log } = createFixture([
       { name: "held", path: "/held", canActivate: () => held.guard },
       {
         name: "redir",
@@ -645,7 +641,6 @@ describe("#2787 — controls: a navigation the machine has moved past is not mov
         },
       },
     ]);
-    const { router, log } = fixture;
 
     await router.start("/");
     log.length = 0;
@@ -668,11 +663,10 @@ describe("#2787 — controls: a navigation the machine has moved past is not mov
   });
 
   it("a navigation started inside completeTransition's own FAIL keeps running: the stale FAIL is refused", async () => {
-    const fixture = createFixture([
+    const { router, log } = createFixture([
       { name: "page", path: "/page" },
       { name: "held", path: "/held" },
     ]);
-    const { router, log } = fixture;
     const page = heldGuard();
     const held = heldGuard();
     const lifecycle = getLifecycleApi(router);
@@ -705,8 +699,7 @@ describe("#2787 — controls: a navigation the machine has moved past is not mov
   });
 
   it("completeTransition's own ROUTE_NOT_FOUND is reported once, and a restart started inside its FAIL is not failed", async () => {
-    const fixture = createFixture([{ name: "page", path: "/page" }]);
-    const { router, log } = fixture;
+    const { router, log } = createFixture([{ name: "page", path: "/page" }]);
     const starts = parkStarts(router);
     const page = heldGuard();
 

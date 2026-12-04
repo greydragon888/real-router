@@ -55,7 +55,7 @@ function findQuerySeparator(path: string): number {
     // eslint-disable-next-line @typescript-eslint/no-non-null-assertion -- ternary-bounded in-range index; codePointAt is defined
     const next = i + 1 < path.length ? path.codePointAt(i + 1)! : -1;
 
-    if (next !== -1 && next !== SLASH && next !== QUESTION && next !== LT) {
+    if (![-1, SLASH, QUESTION, LT].includes(next)) {
       return i;
     }
   }

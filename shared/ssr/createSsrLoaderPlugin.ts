@@ -307,13 +307,13 @@ export function createSsrLoaderPlugin<
   // of the `config.deferredNamespace!` non-null assertion that TS can't
   // derive from the XOR check above.
   const deferredConfig =
-    config.deferredNamespace !== undefined &&
-    config.deferredKeysNamespace !== undefined
-      ? {
+    config.deferredNamespace === undefined ||
+    config.deferredKeysNamespace === undefined
+      ? null
+      : {
           valueNamespace: config.deferredNamespace,
           keysNamespace: config.deferredKeysNamespace,
-        }
-      : null;
+        };
 
   return (router, getDependency): Plugin => {
     if (config.registered.has(router)) {
