@@ -4,11 +4,9 @@
 // Run:  node --test scripts/tests/scripts-lib-reach.test.mjs
 //
 // turbo keys a task on the files its `inputs` name. Of `scripts/`, a package
-// task names only `scripts/lib/**`, and only some tasks do: `test` and `lint` of every
-// package, `type-check` of the packages whose configuration is not core's, and
-// `type-check:tests` of core's configuration (core and the five packages that
-// extend it); `bundle`, `test:properties` and `test:stress` name none of it. So
-// two things can go wrong, and this test fails on each:
+// task names only `scripts/lib/**` or files of it, and only some tasks do;
+// which ones, the test reads from turbo's keys (below). So two things can go
+// wrong, and this test fails on each:
 //
 //   - a module in `scripts/lib/` that no task loads changes none of their
 //     results, yet an edit to it re-keys every task that names the directory;

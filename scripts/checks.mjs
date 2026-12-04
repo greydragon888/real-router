@@ -9,9 +9,11 @@
 //
 // `scripts/tests/checks-registry.test.mjs` holds the rest of the repository to
 // this list: every root `lint*`/`test*` script and every check line of a
-// workflow is a check here, or is named there as none; the hooks call `verify`
-// and run nothing else, and Repo Lints runs nothing else but `node:skip-facts`,
-// the tests of what `verify` skips by, in a step of its own.
+// workflow is a check here, or is named there as none; the pre-commit and
+// pre-push hooks call `verify` and run nothing else, and Repo Lints runs nothing
+// else but `node:skip-facts`, the tests of what `verify` skips by, in a step of
+// its own. The commit-msg hook runs commitlint on the message, outside this
+// list.
 
 /** @typedef {"pre-commit" | "pre-push" | "ci"} Stage */
 

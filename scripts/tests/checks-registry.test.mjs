@@ -14,8 +14,9 @@
 //     Each `ciBy` place exists, gates, and runs the check.
 //   - A check pre-commit or CI runs also runs in pre-push, or `prePushExempt`
 //     says why not; an exemption beside a pre-push stage is stale.
-//   - The hooks and Repo Lints call `scripts/verify.mjs` with their own stage
-//     and run no check of their own.
+//   - The pre-commit and pre-push hooks and Repo Lints call
+//     `scripts/verify.mjs` with their own stage and run no check of their own;
+//     the commit-msg hook runs commitlint on the message.
 //   - Every tracked file under `.husky/` is executable, and its first two
 //     commands are the `HUSKY=0` skip and `set -e`.
 //   - Every `ciSkip` value is a context `verify` knows, and `lint:audit` alone
@@ -1242,7 +1243,7 @@ test("a line behind CLEAN_ENV is read as the command after it, and no other form
   }
 });
 
-test("the hooks and Repo Lints call verify with their stage, and run no check of their own but node:skip-facts", () => {
+test("the pre-commit and pre-push hooks and Repo Lints call verify with their stage, and run no check of their own but node:skip-facts", () => {
   for (const hook of ["pre-commit", "pre-push"]) {
     assert.deepEqual(
       findSurfaceViolations(

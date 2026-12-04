@@ -3943,6 +3943,8 @@ ko_fi: greydragon888
 
 ### jscpd Configuration
 
+> **Updated (2026-12-04).** The block and the list of ignores below are `.jscpd.json` as it stood when this was written, not as it stands: the file is the authority, and `scripts/cpd-exclusions.mjs` reads it closed and translates each of its `ignore` entries into `sonar.cpd.exclusions` ("`sonar.cpd.exclusions` is generated from `.jscpd.json`, each entry translated").
+
 `.jscpd.json`:
 
 ```json
@@ -8430,6 +8432,8 @@ Add the three transitive, override-pinned deps to the npm ecosystem's `ignore` l
 **Not removing/loosening the overrides** — they are the actual fix that makes osv-scanner clean; dropping them re-opens the vulnerabilities. **Not disabling Dependabot security updates repo-wide** — that would blind us to advisories on _direct_ deps (Dependabot's real job). **Not adding undici/piscina as direct devDeps** — pollutes manifests with transitive internals, and wouldn't help: Dependabot's resolver still can't reach 7.28.0 through the parent chain. The `ignore` list is surgical and codified. **Recurring-pattern note (in the config comment):** every future transitive-advisory-via-override adds another `ignore` entry, or Dependabot re-halts the whole npm ecosystem.
 
 ## Dependabot npm job errors when it bumps ONE member of a peer-coupled set — nanostores, vite major (2026-07-02 / 2026-07-06)
+
+> **Updated (2026-12-04).** Not every gated major gets the ignore below. `@testing-library/jest-dom` 8 and `preact` 11 are latest majors the stack does not take, and get no entry, by the owner's decision of 2026-12-03 (the 2026-12-03 banner of "The patches group takes production dependencies only"). The update of `jest-dom` to its major is among the known failures of Dependabot's runs, which no check reads yet (#3080).
 
 ### Problem
 
@@ -14032,6 +14036,8 @@ Code in either step reaches the later steps through `$GITHUB_ENV` and `$GITHUB_P
 
 ## babel-preset-solid trails solid-js by a patch (2026-10-02)
 
+> **Updated (2026-12-04).** The bump came by hand (`67a45236c`): all three lockfiles hold `babel-preset-solid` 1.9.19 and `babel-plugin-jsx-dom-expressions` 0.40.14. The patch ignore stays, so the lag opens again with the preset's next patch.
+
 > **Updated (2026-12-03).** Two premises below are refuted, and the decision stands (owner, 2026-12-03). The pair does not ship about twice a year: since 2026-08-17 the 1.9 line of the preset has shipped three times — 1.9.15, 1.9.16 on 2026-10-06 and 1.9.19 on 2026-11-10 — and that of `solid-js` six times, 1.9.15 to 1.9.20. And the lag is not a patch: both lockfiles hold 1.9.15, two releases behind, with `babel-plugin-jsx-dom-expressions` at 0.40.10 where 1.9.19 takes `^0.40.14`. Nothing bounds the lag until the preset is bumped by hand: the patch ignore stays, and the preset's minor and major lines are pre-releases so far (1.10.0-beta.0, 2.0.0-rc.2), which Dependabot does not propose. The comment over the ignore in `.github/dependabot.yml` says so instead of "by a patch". 1.9.19 peers `solid-js ^1.9.16`, which the lockfiles' 1.9.19 meets; the bump is left to a change of its own.
 
 **Problem.** The patch ignore of `babel-preset-solid` (2026-10-01) left its patch to a hand bump together with `solid-js`, and the bump never came: `solid-js` reached 1.9.15 through a Dependabot group while the satellite stayed at 1.9.12 in both lockfiles, though `babel-preset-solid` 1.9.15 had shipped on 2026-08-17, the same day as `solid-js` 1.9.15. Nothing reported the lag: 1.9.12 peers `solid-js ^1.9.12`, which 1.9.15 satisfies. In the examples the satellite is transitive, under `vite-plugin-solid` (`^1.8.4`), so Dependabot's version updates never move it there.
@@ -15061,7 +15067,7 @@ A cell of `scripts/tests/checks-registry.test.mjs` holds what a file can: every 
 
 - `git grep -n "printf 'TURBO_EXPERIMENTAL_OTEL_RESOURCE=" -- .github` gave two lines before the step and gives one after it, in the file.
 - The code moved byte for byte: the file's body after `set -eo pipefail` and the blank line below it equals the setup step's `run:` before the step.
-- Mutants, each in a worktree: a variable printed into `$GITHUB_ENV` from the file turns the held shape red and the stamp writes two variables; an export appended to the call fails the test file; `set -e` in place of `set -eo pipefail` turns the pipefail cell red. Restored, 55 of 55 pass.
+- Mutants, each in a worktree: a variable printed into `$GITHUB_ENV` from the file turns the held shape red and the stamp writes two variables; an export appended to the call fails the test file; `set -e` in place of `set -eo pipefail` turns the pipefail cell red. Restored, 56 of 56 pass (recounted on `83f502548`, 2026-12-04).
 
 ⚠ **The runs on the push check what this commit cannot.** `post-merge.yml`, which runs the file, and the `changesets.yml` it starts must end `success` — after a failed post-merge the release run is `skipped`. In `coverage-master.yml`, and in `codspeed.yml` when it runs, the Setup step, which runs the file inside the action, must be green: the jobs API shows a composite action as one step. The telemetry labels of job `build` must stay the same, with `ci.cpu` the CPU model rather than `unknown`.
 

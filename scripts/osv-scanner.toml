@@ -161,11 +161,7 @@ reason = "quick-xml < 0.41.0 uses an O(N^2) duplicate-attribute check → CPU-ex
 id = "RUSTSEC-2026-0195"  # quick-xml unbounded namespace-declaration memory DoS
 reason = "quick-xml < 0.41.0 NsReader allocates unbounded memory for namespace declarations → memory-exhaustion DoS. Same chain and rationale as RUSTSEC-2026-0194 (Tauri 2.x -> plist -> quick-xml ^0.39.2, desktop examples only, unreachable vector, bump-blocked by plist ^0.39.2)."
 
-# NOTE (2026-08-03): the GHSA-mh99-v99m-4gvg entry that used to sit here is GONE, and the way it
-# left is the point. It was allowlisted because the advisory had a fix on the @5 line only, and it
-# carried an explicit removal condition plus a warning not to read a version bump as a fix (1.1.17
-# and 2.1.3 had both shipped while still affected). Re-querying api.osv.dev per version on 08-03
-# answered CLEAN for both, so the condition was genuinely met: the pins in pnpm-workspace.yaml moved
-# to 1.1.17 / 2.1.3, the mirrored `allow-ghsas:` line in codeql.yml lost the id too, and the
-# Dependabot alert (the third channel that neither allowlist touches) closes on the lockfile.
-# Ask OSV per version before re-adding anything here.
+# Before an entry leaves this list or comes back, ask api.osv.dev for each version the lockfile
+# pins: a release that ships after an advisory can still be affected, so a newer version is not a
+# patched one. The `allow-ghsas:` of codeql.yml is generated from the GHSA ids here
+# (`lint:config-sync`), and the Dependabot alert, a third channel, closes on the lockfile.

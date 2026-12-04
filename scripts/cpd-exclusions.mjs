@@ -9,7 +9,8 @@
 // from the project root; its `*` stays within a path segment, its `**` crosses
 // `/`, and one leading `/` is dropped. So each entry is translated: every
 // leading `/` dropped, a lone `*` before `/` written `*/**` and any other lone
-// `*` written `**`, and `**/` put in front unless the entry starts with it.
+// `*` written `**`, and `**/` put in front unless the translation starts with
+// it or is `**` alone.
 // `cpd-exclusions.test.mjs` holds the translation to the jscpd binary, file by
 // file, and holds that jscpd, given this repository's `.jscpd.json`, leaves out
 // what the translated list does.
