@@ -826,6 +826,95 @@ test("a form the two tools read differently is refused by name, and the others a
   }
 });
 
+test("each member of a closed list of forms is refused by name", () => {
+  // Written out, not imported: a member dropped from the module's list must
+  // leave this cell red.
+  const defaults = [
+    "bower_components",
+    "contrib",
+    "dist",
+    "external",
+    "node_modules",
+    "vendor",
+  ];
+  const extensions = [".cjs", ".js", ".jsx", ".mjs", ".vue"];
+  const expect = (root, refusals, kept) => {
+    const refused = refusedFiles(root, [], []);
+    const named = (path) =>
+      refused.filter((reason) => reason.startsWith(`${path}:`));
+    for (const [path, reason] of refusals) {
+      assert.equal(named(path).length, 1, `${path} in ${refused.join(" | ")}`);
+      assert.match(named(path)[0], reason, path);
+    }
+    for (const path of kept) {
+      assert.deepEqual(named(path), [], path);
+    }
+  };
+
+  const cases = defaults.flatMap((name) => [
+    [`packages/p/src/lower/${name}/a.ts`, name],
+    [`packages/p/src/upper/${name.toUpperCase()}/a.ts`, name.toUpperCase()],
+  ]);
+  const forms = repository({
+    files: [
+      ...cases.map(([path]) => path),
+      ...extensions.map((extension) => `packages/p/src/a${extension}`),
+      "packages/p/src/distribution/a.ts",
+    ],
+  });
+  try {
+    expect(
+      forms,
+      [
+        ...cases.map(([path, segment]) => [
+          path,
+          new RegExp(`under ${segment}/, which SonarJS leaves out by default`),
+        ]),
+        ...extensions.map((extension) => [
+          `packages/p/src/a${extension}`,
+          /do not read alike/,
+        ]),
+      ],
+      ["packages/p/src/distribution/a.ts"],
+    );
+  } finally {
+    rmSync(forms, { recursive: true, force: true });
+  }
+
+  const above = /a symbolic link at or above a scan root/;
+  const bare = repository({
+    files: ["pkgs/p/src/a.ts", "shared/d/a.ts"],
+    extra: (dir) => symlinkSync("pkgs", join(dir, "packages")),
+  });
+  try {
+    expect(bare, [["packages", above]], ["pkgs/p/src/a.ts"]);
+  } finally {
+    rmSync(bare, { recursive: true, force: true });
+  }
+  const linked = repository({
+    files: ["packages/p/src/a.ts", "common/d/a.ts"],
+    extra: (dir) => {
+      symlinkSync("common", join(dir, "shared"));
+      symlinkSync("p", join(dir, "packages/r"));
+      mkdirSync(join(dir, "packages", "q"));
+      symlinkSync("../p/src", join(dir, "packages/q/src"));
+    },
+  });
+  try {
+    expect(
+      linked,
+      [
+        ["shared", above],
+        ["packages/r", above],
+        ["packages/q/src", above],
+      ],
+      ["packages/p/src/a.ts", "common/d/a.ts"],
+    );
+  } finally {
+    rmSync(linked, { recursive: true, force: true });
+  }
+});
+
 test("on the repository, render refuses nothing", () => {
   assert.match(render(ROOT)[0], /^sonar\.cpd\.exclusions=\*\*\//);
 });
