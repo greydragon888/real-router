@@ -1438,6 +1438,15 @@ const blocks = tsEslint.config(
     files: ["apps/svelte/sv-router/**/*.svelte"],
     rules: { "import-x/no-cycle": "off" },
   },
+
+  {
+    // mateo-router takes its route table as `RouteConfig[]`, a class it builds
+    // itself from each entry: `new RouteConfig({ ...route, ...config })` in its
+    // `RouterInstanceConfig`. An object literal there is the router's API, and
+    // `new RouteConfig(…)` in the app would change the measured bundle.
+    files: ["apps/svelte/mateo-router/**/*.svelte"],
+    rules: { "@typescript-eslint/no-unsafe-class-instance-assignment": "off" },
+  },
 );
 
 export default withComponentFiles(blocks);
