@@ -16689,3 +16689,18 @@ glob@13: ~14.0.6
 ⚠ **A worktree on a commit that pins 12.16.1 cannot commit on a machine that runs 12.26.0**, as with the previous pins; it commits again once rebased onto this one.
 
 **Not measured.** The publish itself: the release job's OIDC exchange and provenance under 12.26.0. Which pnpm Dependabot runs. A full `pnpm build`, and the builds of the examples but one.
+
+## The workspaces' `packageManager` fields are held equal (2026-12-04)
+
+**Problem.** The root, `examples/` and `cross-router-bench/`, each a pnpm workspace, pin pnpm in the `packageManager` field of their own `package.json`, and no check compared the copies. `.husky/pre-commit` compares the local pnpm with the root's field alone, and that a bump edits every copy was written only in the pnpm row of `CLAUDE.md` and in `/bump-dep`. RFC-3 had left this check, a part of its T22, out of the wave on the premise that the field changes only with a new workspace. It changes with every pnpm bump: three since the third copy appeared on 2026-09-28 — `fbd406542`, `c7f9c411a` and `06188d0fe` — each editing all three fields by hand. The final audit of RFC-3 found the premise false, and the owner chose on 2026-12-04 to return this part of T22.
+
+**Solution.** `scripts/tests/package-manager.test.mjs`: every tracked `package.json` that sets `packageManager` sets the root's value, string for string with the `+sha512` suffix, and the root sets one. It lists git's files, so it runs in place, in `node:scripts-guards`, not in `TOOLING`.
+
+**Why the copies must agree.** Dependabot runs the exact pnpm a `packageManager` field pins (the 2026-09-07 entry "pnpm 11.26 and the action pin that has to move first"); which copy it reads for a subdirectory is not measured. Two pnpm versions write a lockfile differently: `lint:dedupe` of `examples/` passes under one of 12.16.1 and 12.26.0 at a time (the 2026-12-04 entry "pnpm 12.26.0, which drops the optional peers nothing provides").
+
+**Limits.**
+
+- ⚠ In CI the group is skipped on a Dependabot PR and on a diff of manifests alone, which `diff-carries-no-source.mjs` counts as carrying no source; a bump that changes no lockfile but the root's is such a diff. A pnpm bump is infrastructure and goes straight to `master`, and pre-push runs the group.
+- A `package.json` without the field is not judged: a new workspace's field is an item of the New Workspace Checklist in `CLAUDE.md`. The rest of T22 — the shared scalar settings of `pnpm-workspace.yaml` and the one-document lockfile — stays out of the wave (RFC-3, §10 item 35).
+
+**Validated mutationally**, each mutant restored from a copy. The field of `examples/package.json`, or the root's, set to `pnpm@12.16.1` turns the cell of the repository red. Each of six mutants of the rule turns a cell of the file red: no comparison, no check that the root sets one, the root's file alone, the name matched as a substring, files without the field counted, untracked files listed.
