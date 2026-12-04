@@ -13,6 +13,12 @@ packages:
 peerDependencyRules:
   allowedVersions:
     typescript: '6'
+    # vite-plugin-solid, up to 2.11.17, its latest, declares an optional peer on
+    # @testing-library/jest-dom ^5 || ^6 || ^7, and strictPeerDependencies refuses
+    # jest-dom 8 beside it. The plugin only resolves @testing-library/jest-dom/vitest
+    # to add it to the test setup files, and 8 still exports that entry; its one
+    # breaking change drops vitest below 5. Drop this when the plugin's range takes 8.
+    'vite-plugin-solid>@testing-library/jest-dom': '8'
 overrides:
   '@types/node': $@types/node
   # Bound to <8 for the SOLID CHAIN ONLY: an open upper bound lets `pnpm dedupe`
