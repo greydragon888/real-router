@@ -1030,6 +1030,107 @@ test("the stamp fails on an unreadable /proc/cpuinfo rather than write ci.cpu=un
   );
 });
 
+/** The workflows, by file name. */
+const WORKFLOWS = readWorkflows(join(repoRoot, ".github", "workflows"));
+
+/** The setup action: it stamps before it installs, in the order BEFORE_HOLD holds. */
+const SETUP_ACTION = "./.github/actions/setup";
+
+/**
+ * The jobs that export turbo's metrics and install: a workflow's or job's
+ * `env:` sets TURBO_EXPERIMENTAL_OTEL_ENDPOINT, and a step is the setup action
+ * or runs `pnpm install`. `unstamped` are those where no step up to that one
+ * is the setup action or runs the stamp file: their metrics carry none of the
+ * labels the stamp writes.
+ */
+function exportingJobs(workflows) {
+  const judged = [];
+  const unstamped = [];
+  const first = (steps, run) =>
+    steps.findIndex(
+      (step) => step.uses === SETUP_ACTION || run.test(step.run ?? ""),
+    );
+
+  for (const [file, text] of Object.entries(workflows)) {
+    const workflow = readClosedYaml(text).toJS();
+    for (const [id, job] of Object.entries(workflow.jobs ?? {})) {
+      const env = { ...workflow.env, ...job.env };
+      const steps = job.steps ?? [];
+      const installs = first(steps, /\bpnpm\s+(?:install|i)\b/);
+      if (!("TURBO_EXPERIMENTAL_OTEL_ENDPOINT" in env) || installs === -1) {
+        continue;
+      }
+      judged.push(`${file}#${id}`);
+      const stamps = first(steps, /\.github\/actions\/setup\/stamp\.sh\b/);
+      if (stamps === -1 || stamps > installs) unstamped.push(`${file}#${id}`);
+    }
+  }
+
+  return { judged, unstamped };
+}
+
+test("a job that exports turbo's metrics stamps before it installs: the setup action does, and post-merge.yml runs the stamp file", () => {
+  const { judged, unstamped } = exportingJobs(WORKFLOWS);
+
+  assert.deepEqual(unstamped, []);
+  for (const job of ["post-merge.yml#build", "ci.yml#repo-lints"]) {
+    assert.ok(judged.includes(job), `control: ${job} is judged`);
+  }
+});
+
+const PM_STAMP =
+  "      - name: Stamp CI identity for turbo telemetry\n        shell: bash\n        run: bash .github/actions/setup/stamp.sh\n\n";
+const PM_INSTALL =
+  "      - name: Install dependencies\n        run: pnpm install --frozen-lockfile\n\n";
+const ENDPOINT = "TURBO_EXPERIMENTAL_OTEL_ENDPOINT: https://otlp.invalid\n";
+/** A workflow whose one job installs and runs turbo, with no stamp. */
+const exporting = (env, jobEnv = "") =>
+  `on: push\n${env}jobs:\n  build:\n    runs-on: ubuntu-latest\n${jobEnv}    steps:\n      - run: pnpm install --frozen-lockfile\n      - run: pnpm turbo run build\n`;
+
+for (const [name, workflows, job] of [
+  [
+    "post-merge.yml without its stamp step",
+    () => ({
+      ...WORKFLOWS,
+      "post-merge.yml": once(WORKFLOWS["post-merge.yml"], PM_STAMP, ""),
+    }),
+    "post-merge.yml#build",
+  ],
+  [
+    "post-merge.yml stamping after it installs",
+    () => ({
+      ...WORKFLOWS,
+      "post-merge.yml": once(
+        WORKFLOWS["post-merge.yml"],
+        `${PM_STAMP}${PM_INSTALL}`,
+        `${PM_INSTALL}${PM_STAMP}`,
+      ),
+    }),
+    "post-merge.yml#build",
+  ],
+  [
+    "a job of a workflow whose env sets the endpoint, installing on its own",
+    () => ({ "extra.yml": exporting(`env:\n  ${ENDPOINT}`) }),
+    "extra.yml#build",
+  ],
+  [
+    "a job whose own env sets it",
+    () => ({ "extra.yml": exporting("", `    env:\n      ${ENDPOINT}`) }),
+    "extra.yml#build",
+  ],
+]) {
+  test(`a job that exports turbo's metrics stamps before it installs: ${name} is refused`, () => {
+    assert.deepEqual(exportingJobs(workflows()).unstamped, [job]);
+  });
+}
+
+test("a job of a workflow that does not set the endpoint is not judged", () => {
+  assert.deepEqual(exportingJobs({ "extra.yml": exporting("") }), {
+    judged: [],
+    unstamped: [],
+  });
+});
+
 test("contextsOf reads exactly the facts the step binds, and can name every context verify knows", () => {
   // Read with every fact set and with none: a read behind `&&` shows in the
   // first, one behind `||` in the second.
