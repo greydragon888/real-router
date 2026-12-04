@@ -1539,21 +1539,30 @@ const GRAMMAR = new Set([
 ]);
 
 /**
- * The places of `scripts/gate-script.mjs` that refuse, by line, as the
- * TypeScript checker binds the file's names; with the functions of
- * `REFUSING` it found, the functions that refer to one of them, the calls of
- * `refuse` it counts, the lines of any `throw` outside `refuse`, and of any
- * other use of `REFUSING`.
+ * The calls of the reader whose callback runs as part of the function that
+ * makes the call. A callback handed to any other call is a function of its
+ * own, so one that refers to a function of `REFUSING` is in neither list
+ * above: a wrapper built by a call would otherwise hide its callers' places in
+ * its own line.
  */
-function refusals() {
-  const program = ts.createProgram([READER], {
+const INLINE = new Set(["inside"]);
+
+/**
+ * The places of a reader that refuse, by line, as the TypeScript checker binds
+ * the file's names; with the functions of `REFUSING` it found, the functions
+ * that refer to one of them, the calls of `INLINE` handed a function that
+ * does, the calls of `refuse` it counts, the lines of any `throw` outside
+ * `refuse`, and of any other use of `REFUSING`.
+ */
+function refusals(file = READER) {
+  const program = ts.createProgram([file], {
     allowJs: true,
     noEmit: true,
     noLib: true,
     noResolve: true,
   });
   const checker = program.getTypeChecker();
-  const source = program.getSourceFile(READER);
+  const source = program.getSourceFile(file);
   const lineOf = (node) =>
     source.getLineAndCharacterOfPosition(node.getStart()).line + 1;
   /** The name a function is declared under, itself or as a variable's value. */
@@ -1565,14 +1574,24 @@ function refusals() {
         ts.isFunctionExpression(node.initializer)))
       ? node.name?.text
       : undefined;
+  /** The call of `INLINE` a function is handed to, by name. */
+  const inlineCall = (node) => {
+    if (!ts.isFunctionLike(node) || !ts.isCallExpression(node.parent)) return;
+    const call = node.parent;
+    const name = ts.isIdentifier(call.expression)
+      ? call.expression.text
+      : ts.isPropertyAccessExpression(call.expression)
+        ? call.expression.name.text
+        : undefined;
+    return call.arguments.includes(node) && INLINE.has(name) ? name : undefined;
+  };
   /**
    * The function whose body a node opens, by the name it is declared under.
-   * A function handed to a call is part of the one around it; one declared
-   * under no name goes by its line.
+   * A function handed to a call of `INLINE` is part of the one around it; one
+   * declared under no name goes by its line.
    */
   const opens = (node) =>
-    !ts.isFunctionLike(node) ||
-    (ts.isCallExpression(node.parent) && node.parent.arguments.includes(node))
+    !ts.isFunctionLike(node) || inlineCall(node) !== undefined
       ? undefined
       : (declaredName(node) ??
         declaredName(node.parent) ??
@@ -1587,13 +1606,17 @@ function refusals() {
   const found = {
     declared,
     referring: new Set(),
+    inlined: new Set(),
     sites: [],
     loose: [],
     throws: [],
     calls: 0,
   };
-  const walk = (node, owner) => {
-    const inside = opens(node) ?? owner;
+  const walk = (node, owner, via) => {
+    const opened = opens(node);
+    const inside = opened ?? owner;
+    const through =
+      inlineCall(node) ?? (opened === undefined ? via : undefined);
 
     if (ts.isThrowStatement(node) && inside !== "refuse") {
       found.throws.push(lineOf(node));
@@ -1603,6 +1626,7 @@ function refusals() {
 
       if (declared.has(declaration) && declaration.name !== node) {
         found.referring.add(inside ?? "the top level");
+        if (through !== undefined) found.inlined.add(through);
         if (!REFUSING.has(inside)) {
           const call = node.parent;
           const handedOn =
@@ -1621,11 +1645,11 @@ function refusals() {
     ) {
       found.calls++;
     }
-    ts.forEachChild(node, (child) => walk(child, inside));
+    ts.forEachChild(node, (child) => walk(child, inside, through));
   };
 
   declare(source);
-  walk(source, undefined);
+  walk(source, undefined, undefined);
   return found;
 }
 
@@ -1647,7 +1671,8 @@ function refusedAt(script, stepEnv) {
 }
 
 test("every place the reader refuses is one a cell above reaches", () => {
-  const { declared, referring, sites, loose, throws, calls } = refusals();
+  const { declared, referring, inlined, sites, loose, throws, calls } =
+    refusals();
   const reached = new Set(
     Object.values(OUTSIDE_THE_LIST).map(([script, , stepEnv = STEP_ENV]) =>
       refusedAt(script, stepEnv),
@@ -1668,7 +1693,12 @@ test("every place the reader refuses is one a cell above reaches", () => {
       .filter((name) => !REFUSING.has(name) && !GRAMMAR.has(name))
       .sort(),
     [],
-    "functions that refer to a refusing function, in neither REFUSING nor GRAMMAR",
+    "functions that refer to a refusing function, in neither REFUSING nor GRAMMAR — a function handed to a call outside INLINE is one of its own",
+  );
+  assert.deepEqual(
+    [...INLINE].filter((name) => !inlined.has(name)).sort(),
+    [],
+    "entries of INLINE handed no function that refers to a refusing function",
   );
   assert.deepEqual(
     [...GRAMMAR]
@@ -1683,6 +1713,43 @@ test("every place the reader refuses is one a cell above reaches", () => {
     [],
     "lines of scripts/gate-script.mjs that refuse with no cell reaching them",
   );
+});
+
+test("a wrapper built by a call is a function of its own, and the census names it by its line; in a callback of inside the same refusal is part of the function around it", () => {
+  const elif = '        if (plain(peek()) === "elif") refuse("uses elif");\n';
+  const reader = readFileSync(READER, "utf8");
+  assert.equal(reader.split(elif).length, 2, "the elif refusal, once");
+  const line = reader.slice(0, reader.indexOf(elif)).split("\n").length;
+  const dir = mkdtempSync(join(tmpdir(), "ci-gate-census-"));
+  let count = 0;
+  const outsideTheLists = (replacement) => {
+    const file = join(dir, `reader-${String(count++)}.mjs`);
+    writeFileSync(
+      file,
+      reader.replace(elif, () => replacement),
+    );
+    return [...refusals(file).referring].filter(
+      (name) => !REFUSING.has(name) && !GRAMMAR.has(name),
+    );
+  };
+
+  try {
+    assert.deepEqual(
+      outsideTheLists(
+        '        const elif = once((word) => {\n          if (word === "elif") refuse("uses elif");\n        });\n        elif(plain(peek()));\n',
+      ),
+      [`the function at line ${String(line)}`],
+    );
+    assert.deepEqual(
+      outsideTheLists(
+        '        inside("an elif", () => {\n          if (plain(peek()) === "elif") refuse("uses elif");\n        });\n',
+      ),
+      [],
+      "control: the callback of a call of INLINE",
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("the closed reading is a rule of forms: blocks swapped, a new job in today's shapes, or a variable set again in a branch, still read", () => {
