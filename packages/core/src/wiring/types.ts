@@ -23,21 +23,15 @@ import type { Limits } from "../types/internal";
 export interface NamespaceBag<Dependencies extends DefaultDependencies> {
   /** Router instance — passed to namespaces for factory initialization */
   router: Router<Dependencies>;
-  /** Options namespace */
   options: OptionsNamespace<Dependencies>;
   /** Immutable limits configuration */
   limits: Limits;
-  /** Dependencies store */
   dependenciesStore: DependenciesStore<Dependencies>;
-  /** State namespace */
   state: StateNamespace;
-  /** Routes namespace */
   routes: RoutesNamespace<Dependencies>;
   /** Route lifecycle namespace (canActivate/canDeactivate guards) */
   routeLifecycle: RouteLifecycleNamespace<Dependencies>;
-  /** Plugins namespace */
   plugins: PluginsNamespace<Dependencies>;
-  /** Navigation namespace */
   navigation: NavigationNamespace;
   /** Router lifecycle namespace (start/stop) */
   lifecycle: RouterLifecycleNamespace;

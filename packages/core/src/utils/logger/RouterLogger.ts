@@ -230,7 +230,7 @@ export class RouterLogger {
    * Messages are shown when level is 'all', 'warn-error', or 'error-only'.
    *
    * @param context - The call a reader can look up — see {@link RouterLogger.log}
-   * @param message - Error message
+   * @param message - Text that follows `[context]` in the console line
    * @param args - Additional arguments to log (often error objects)
    *
    * @example
@@ -253,7 +253,7 @@ export class RouterLogger {
    *
    * @param level - Log level ('log' | 'warn' | 'error')
    * @param context - Context identifier
-   * @param message - Log message
+   * @param message - Text that follows `[context]` in the console line
    * @param args - Additional arguments
    *
    * @private

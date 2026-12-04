@@ -44,11 +44,6 @@ export default tsEslint.config(
         // Angular declares a component or module by its class, so an empty one is
         // the declaration itself.
         "@typescript-eslint/no-extraneous-class": "off",
-        // `@jsxImportSource` is a compiler pragma, not a JSDoc tag.
-        "jsdoc/check-tag-names": [
-          "error",
-          { definedTags: ["security", "fires", "remarks", "jsxImportSource"] },
-        ],
       },
     },
 

@@ -13,7 +13,7 @@ import type { RouteTree } from "../types";
  * Creates a TypeError with consistent router error message format.
  *
  * @param methodName - Name of the method that triggered the error
- * @param message - Error message
+ * @param message - Text that follows the `[router.<methodName>]` head
  * @returns TypeError with formatted message
  * @internal
  */

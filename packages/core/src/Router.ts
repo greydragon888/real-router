@@ -211,7 +211,7 @@ export class Router<
 
   /**
    * @param routes - Route definitions
-   * @param options - Router options
+   * @param options - Overrides the defaults field by field
    * @param dependencies - DI dependencies
    */
   constructor(
