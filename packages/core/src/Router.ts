@@ -728,6 +728,7 @@ export class Router<
         this.#eventBus.emitTransitionError(
           undefined,
           this.#state.get(),
+          // eslint-disable-next-line @typescript-eslint/no-unsafe-class-instance-assignment -- #3088: the door accepts any Error
           error as RouterError,
         );
       },

@@ -56,6 +56,7 @@ export function navigationPluginFactory(
     const api = getPluginApi(routerBase);
 
     const plugin = new NavigationPlugin(
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-class-instance-assignment -- core passes the Router instance; PluginFactory types it as the interface
       routerBase as Router,
       api,
       options,

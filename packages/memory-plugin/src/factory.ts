@@ -44,6 +44,7 @@ export function memoryPluginFactory(
 
     const api = getPluginApi(router);
     const plugin = new MemoryPlugin(
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-class-instance-assignment -- core passes the Router instance; PluginFactory types it as the interface
       router as Router,
       api,
       frozenOptions,

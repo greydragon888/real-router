@@ -1256,6 +1256,10 @@ const blocks = tsEslint.config(
       "@typescript-eslint/no-unsafe-return": "off",
       "@typescript-eslint/no-unsafe-argument": "off",
       "@typescript-eslint/no-unsafe-function-type": "off",
+      // v8.74.0 (strict): a test double is not an instance of the class it
+      // stands for, and Angular's `EnvironmentInjector` implements `Injector`
+      // without extending it.
+      "@typescript-eslint/no-unsafe-class-instance-assignment": "off",
       "@typescript-eslint/no-explicit-any": "off",
       "@typescript-eslint/no-non-null-assertion": "off",
       "@typescript-eslint/no-redundant-type-constituents": "off",

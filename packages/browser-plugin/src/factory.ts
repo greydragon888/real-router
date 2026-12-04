@@ -87,6 +87,7 @@ export function browserPluginFactory(
 
   return function browserPlugin(routerBase) {
     return createBrowserPlugin(
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-class-instance-assignment -- core passes the Router instance; PluginFactory types it as the interface
       routerBase as Router,
       getPluginApi(routerBase),
       options,

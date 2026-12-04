@@ -80,7 +80,7 @@ export function adapterBuild(
         formats: ["es"],
         fileName: "app",
       },
-      rollupOptions: {
+      rolldownOptions: {
         external: [],
       },
     },

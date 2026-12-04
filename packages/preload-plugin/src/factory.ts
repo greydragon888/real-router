@@ -43,6 +43,7 @@ export function preloadPluginFactory(
     }
 
     const plugin = new PreloadPlugin(
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-class-instance-assignment -- core passes the Router instance; PluginFactory types it as the interface
       routerBase as Router,
       getPluginApi(routerBase),
       options,
