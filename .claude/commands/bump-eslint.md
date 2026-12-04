@@ -73,7 +73,7 @@ $ARGUMENTS
 
 1. **Без кода в `src` и `shared/`** (конфиг, тесты, комментарии): коммит в worktree, затем `git merge --ff-only <sha>` в основном чекауте и там `pnpm install --frozen-lockfile --offline`. `master` ушёл — `git rebase` на него; если новые коммиты трогают `eslint.config.mjs`, `scripts/checks.mjs`, `turbo.json` или `lint*`-скрипты, гейт мерится заново. Changeset не нужен.
 2. **Правка кода в `packages/*/src` или `shared/`** делает бамп PR по `CLAUDE.md`: ветка в том же worktree, patch-changeset через `/changeset`, PR через `/create-pr`.
-3. Сообщение — через `/commit-msg`, тип `chore(deps)`. **Не коммить и не пушь без явной просьбы** — предложи сообщение.
+3. Сообщение — через `/commit-msg`; тип по `TYPES`: `build(deps)`, если бамп правит `src`, тесты или бенчи, иначе `chore(deps)`. **Не коммить и не пушь без явной просьбы** — предложи сообщение.
 
 ## Итоговый отчёт
 
