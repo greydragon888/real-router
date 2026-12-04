@@ -48,7 +48,7 @@
     "@real-router/ssr-data-plugin": "*",
     "@stylistic/eslint-plugin": "5.10.0",
     "@sveltejs/vite-plugin-svelte": "7.3.1",
-    "@types/react": "19.3.0",
+    "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "@typescript-eslint/parser": "8.72.1",
     "@vitejs/plugin-react": "6.1.2",
