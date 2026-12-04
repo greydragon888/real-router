@@ -637,11 +637,13 @@ const blocks = tsEslint.config(
   // ============================================
   // Changelog: https://github.com/gajus/eslint-plugin-jsdoc/releases
   {
-    files: [
-      "**/src/**/*.ts",
-      "!**/__tests__/**",
-      "!**/*.test.ts",
-      "!**/*.spec.ts",
+    files: ["**/src/**/*.{ts,tsx}"],
+    // ⚠ Exclusions go in `ignores`. A `!` pattern in `files` is one more
+    // alternative, so it adds every file it does not match.
+    ignores: [
+      "**/__tests__/**",
+      "**/*.{test,spec}.{ts,tsx}",
+      ...COMPONENT_EXTENSIONS.map((ext) => `**/*.{test,spec}.${ext}`),
     ],
     plugins: {
       jsdoc,
@@ -1258,8 +1260,6 @@ const blocks = tsEslint.config(
       "import-x/no-extraneous-dependencies": "off",
       "prefer-const": "off",
       "prefer-rest-params": "off",
-      // JSDoc rules relaxed for test files
-      "jsdoc/informative-docs": "off",
       "id-length": "off",
     },
   },
@@ -1372,19 +1372,6 @@ const blocks = tsEslint.config(
       "**/benchmarks/**/*.tsx",
     ],
     rules: UNICORN_NON_SHIPPED_OFF,
-  },
-
-  // ============================================
-  // 14. TEST HELPERS AND MOCKS (relaxed JSDoc)
-  // ============================================
-  {
-    files: [
-      "**/tests/**/*.ts",
-      "!**/tests/**/*.test.ts", // Already covered above
-    ],
-    rules: {
-      "jsdoc/informative-docs": "off",
-    },
   },
 
   // ============================================

@@ -16722,3 +16722,32 @@ glob@13: ~14.0.6
 **Solution.** `cross-router-bench/CLAUDE.md` carries the procedure, and `pnpm exec playwright install --dry-run chromium` names the directories, so the file writes no revision down. The payload is downloaded off the VPS with `PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64` and packed without the marker and without macOS metadata. On the VPS, as `gh-runner`, it is unpacked into the store, the previous seed's `.links` entry is deleted, and `npx -y playwright@<v> install chromium` runs: it downloads nothing, checks the host's libraries, and leaves an entry that keeps the seed through the CI's sweeps until the bump lands. The same sweep deletes the previous seed.
 
 **Why it holds.** Done for 1255 on 2026-12-04. The binaries in the store hash as the payload does; `chromium.launch()` as `gh-runner` starts 159.0.8154.6 both headless and as `channel: "chromium"`; `.links` holds two live entries, CI's playwright 1.64.1 for 1248 and the seed's 1.65.1 for 1255; the sweep removed 1243 and ffmpeg 1011.
+
+## A `!` pattern in a flat-config `files` widens the block, so the JSDoc blocks exclude through `ignores` (2026-12-04)
+
+**Problem.** A flat-config `files` array lists alternatives. Measured on ESLint 10.11.0 with `calculateConfigForFile`: `files: ["A", "!B"]` matches A and every file B does not match, and only a nested array, `[["A", "!B"]]`, intersects. The JSDoc block of all three configs — the root's, `examples/`' and `cross-router-bench/`' — read `["**/src/**/*.ts", "!**/__tests__/**", "!**/*.test.ts", "!**/*.spec.ts"]`, so its rules reached every file outside `__tests__`: tests, benchmarks and build configs too. The test-helpers block read `["**/tests/**/*.ts", "!**/tests/**/*.test.ts"]` and turned `jsdoc/informative-docs` off on every file but a `*.test.ts`, so the rule ran on none. The bump of `eslint-plugin-jsdoc` to 65.7.1 found it: 65.x checks the docblocks of interface members, and the gate stayed green because the rule was off in `src`. Two settings worked only through the wide block: the `check-tag-names` entry for `@jsxImportSource` in `benchmarks/eslint.config.mjs` and in `cross-router-bench/eslint.config.mjs`.
+
+**Solution.** The three JSDoc blocks read the same text:
+
+```js
+// Before
+files: ["**/src/**/*.ts", "!**/__tests__/**", "!**/*.test.ts", "!**/*.spec.ts"],
+
+// After
+files: ["**/src/**/*.{ts,tsx}"],
+ignores: [
+  "**/__tests__/**",
+  "**/*.{test,spec}.{ts,tsx}",
+  ...COMPONENT_EXTENSIONS.map((ext) => `**/*.{test,spec}.${ext}`),
+],
+```
+
+The test-helpers block and the `informative-docs` offs of the test and benchmark blocks go, and so do both `@jsxImportSource` entries. The 11 findings the live rule reports in the root's `src` are rewritten as comments in `b9953e928`.
+
+**Why.**
+
+- `.tsx` joins the pattern because the wide block reached the 73 `.tsx` sources of react, preact and solid, and their lint stays green with it. The root's first fix, `b9953e928`, named `.ts` alone and left them out.
+- `ignores` rather than a nested array: `withComponentFiles` twins string patterns only, so a nested array would get no `.svelte` or `.vue` twin.
+- No file under `src/` meets the test-helpers block or the test and benchmark blocks, so after the fix their `informative-docs` offs reach nothing. `@jsxImportSource` is written in `benchmarks/adapter-bench/apps/{preact,solid}.tsx` alone, outside any `src/`; without the wide block `lint:bench` failed on its entry with `could not find plugin "jsdoc"`.
+- `calculateConfigForFile` over every tracked code file each workspace's ESLint does not ignore, the configs of `9d244526a` against the new ones: of the root's 2247 files, the 494 under `src/` gain `informative-docs`, and the 1589 under `tests/` and 164 elsewhere leave the block; of the examples' 1821, the 1369 under `src/` gain the rule, and 353 elsewhere and the 99 under `tests/` leave; of the bench's 422, the 256 under `src/` gain the rule and lose `jsxImportSource` from `check-tag-names`, and 166 leave. No file differs in another rule. The root's 164 include `shared/` by its own path, which no lint reads: its packages lint it through their links, by a path with `src/`, and the block reaches it there.
+- With the new configs the root's `turbo run lint` and `lint:bench`, the bench's `lint`, `examples/`' `lint:example` over every package and both workspaces' `test:lint-config` pass. A probe docblock that repeats its function's name, in `examples/web/react/async-guards/src`, fails `lint:example`.

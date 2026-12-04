@@ -636,15 +636,13 @@ const blocks = tsEslint.config(
   // ============================================
   // Changelog: https://github.com/gajus/eslint-plugin-jsdoc/releases
   {
-    files: ["**/src/**/*.ts"],
+    files: ["**/src/**/*.{ts,tsx}"],
     // ⚠ Exclusions go in `ignores`. A `!` pattern in `files` is one more
     // alternative, so it adds every file it does not match.
     ignores: [
       "**/__tests__/**",
-      "**/*.test.ts",
-      "**/*.spec.ts",
-      "**/*.test.svelte",
-      "**/*.spec.svelte",
+      "**/*.{test,spec}.{ts,tsx}",
+      ...COMPONENT_EXTENSIONS.map((ext) => `**/*.{test,spec}.${ext}`),
     ],
     plugins: {
       jsdoc,
