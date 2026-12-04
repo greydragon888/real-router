@@ -5,6 +5,49 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2026-12-04]
+
+### @real-router/core@0.173.1
+
+### Patch Changes
+
+- [#3086](https://github.com/greydragon888/real-router/pull/3086) [`c065dfb`](https://github.com/greydragon888/real-router/commit/c065dfb64f22c16f61303abd4607aceb306ca9e6) Thanks [@greydragon888](https://github.com/greydragon888)! - Rewrite three internal conditions for `eslint-plugin-unicorn` 80; behavior is unchanged ([#3085](https://github.com/greydragon888/real-router/issues/3085))
+
+  The route-tree builder states its leading-slash condition without negations, and the query-separator scan and the logger-config key check compare through `.includes()`.
+
+### @real-router/rsc-server-plugin@0.6.4
+
+### Patch Changes
+
+- [#3086](https://github.com/greydragon888/real-router/pull/3086) [`c065dfb`](https://github.com/greydragon888/real-router/commit/c065dfb64f22c16f61303abd4607aceb306ca9e6) Thanks [@greydragon888](https://github.com/greydragon888)! - Rewrite an internal condition of the shared SSR loader factory for `eslint-plugin-unicorn` 80; behavior is unchanged ([#3085](https://github.com/greydragon888/real-router/issues/3085))
+
+  `createSsrLoaderPlugin` states its deferred-channel condition without negations.
+
+- Updated dependencies [[`c065dfb`](https://github.com/greydragon888/real-router/commit/c065dfb64f22c16f61303abd4607aceb306ca9e6)]:
+  - @real-router/core@0.173.1
+
+### @real-router/ssr-data-plugin@0.7.7
+
+### Patch Changes
+
+- [#3086](https://github.com/greydragon888/real-router/pull/3086) [`c065dfb`](https://github.com/greydragon888/real-router/commit/c065dfb64f22c16f61303abd4607aceb306ca9e6) Thanks [@greydragon888](https://github.com/greydragon888)! - Rewrite an internal condition of the shared SSR loader factory for `eslint-plugin-unicorn` 80; behavior is unchanged ([#3085](https://github.com/greydragon888/real-router/issues/3085))
+
+  `createSsrLoaderPlugin` states its deferred-channel condition without negations.
+
+- Updated dependencies [[`c065dfb`](https://github.com/greydragon888/real-router/commit/c065dfb64f22c16f61303abd4607aceb306ca9e6)]:
+  - @real-router/core@0.173.1
+
+### @real-router/validation-plugin@0.44.1
+
+### Patch Changes
+
+- [#3086](https://github.com/greydragon888/real-router/pull/3086) [`c065dfb`](https://github.com/greydragon888/real-router/commit/c065dfb64f22c16f61303abd4607aceb306ca9e6) Thanks [@greydragon888](https://github.com/greydragon888)! - Build the list of top-level routes with `Array.from` for `eslint-plugin-unicorn` 80; behavior is unchanged ([#3085](https://github.com/greydragon888/real-router/issues/3085))
+
+  The list the retrospective pass reads is mapped from the tree's top-level names in one `Array.from` call instead of a push loop.
+
+- Updated dependencies [[`c065dfb`](https://github.com/greydragon888/real-router/commit/c065dfb64f22c16f61303abd4607aceb306ca9e6)]:
+  - @real-router/core@0.173.1
+
 ## [2026-12-02]
 
 ### @real-router/core@0.173.0

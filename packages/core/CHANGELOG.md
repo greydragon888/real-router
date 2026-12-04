@@ -1,5 +1,13 @@
 # @real-router/core
 
+## 0.173.1
+
+### Patch Changes
+
+- [#3086](https://github.com/greydragon888/real-router/pull/3086) [`c065dfb`](https://github.com/greydragon888/real-router/commit/c065dfb64f22c16f61303abd4607aceb306ca9e6) Thanks [@greydragon888](https://github.com/greydragon888)! - Rewrite three internal conditions for `eslint-plugin-unicorn` 80; behavior is unchanged ([#3085](https://github.com/greydragon888/real-router/issues/3085))
+
+  The route-tree builder states its leading-slash condition without negations, and the query-separator scan and the logger-config key check compare through `.includes()`.
+
 ## 0.173.0
 
 ### Minor Changes
