@@ -24,9 +24,10 @@
 // on PATH:
 // a key with a parent applies to a manifest of that name whose version
 // satisfies the parent's range, and wins over a key without one; a key's range
-// matches a declared specifier it intersects; among several matching keys the
-// comparator of `sort_by_specificity` decides, and a tie keeps the order of the
-// file.
+// matches a declared specifier it intersects, and an empty specifier is `*`;
+// among several matching keys the first in the file wins that no other is
+// strictly narrower than, the parent's range and the key's own compared
+// together (`pick_most_specific_match`).
 //
 // A finding kept on purpose is listed, with its reason, in
 // `scripts/overrides-accepted.json` of the repository the check reads; an
@@ -150,7 +151,9 @@ function own(record, name) {
   return typeof value === "string" ? value : undefined;
 }
 
-const PACKAGE_NAME = /^(?:@[^\s/@>]+\/)?[^\s/@>]+$/;
+// `*` and `:` are in no npm package name: in a key, pnpm reads them as a
+// wildcard and as a `:prod`, `:optional` or `:peer` selector.
+const PACKAGE_NAME = /^(?:@[^\s/@>*:]+\/)?[^\s/@>*:]+$/;
 
 /**
  * One half of a key: a name, and the range after its `@`.
@@ -353,15 +356,14 @@ function edgesOf(lockfile, manifests, projects) {
 
 /**
  * pnpm's `is_intersecting_range`: a key without a range matches every
- * specifier. pnpm's semver does not parse an empty range, where npm's semver
- * reads `*`.
+ * specifier, and pnpm's semver reads an empty one as `*`, as npm's does.
  *
  * @param {string | undefined} range
  * @param {string} spec
  */
 function intersecting(range, spec) {
   if (range === undefined || range === "" || spec === range) return true;
-  if (spec === "" || semver.validRange(spec) === null) return false;
+  if (semver.validRange(spec) === null) return false;
   return semver.intersects(range, spec);
 }
 
@@ -380,34 +382,56 @@ function appliesTo(parent, edge) {
 }
 
 /**
- * pnpm's `sort_by_specificity`: a key whose range the other's covers sorts
- * first. `Array.prototype.sort` is stable, as Rust's `sort_by` is.
+ * pnpm's `SelectorBound::covers`: every version `narrow` admits, `broad`
+ * admits too. No range admits every version.
+ *
+ * @param {string | undefined} broad
+ * @param {string | undefined} narrow
+ */
+function covers(broad, narrow) {
+  if (broad === undefined) return true;
+  if (narrow === undefined) return false;
+  return semver.subset(narrow, broad);
+}
+
+/**
+ * pnpm's `is_strictly_narrower`: `rhs` covers `lhs` in both the parent's
+ * range and the key's own, and `lhs` does not cover `rhs`.
  *
  * @param {Override} lhs
  * @param {Override} rhs
  */
-function bySpecificity(lhs, rhs) {
-  const left = lhs.target.range ?? "";
-  const right = rhs.target.range ?? "";
-  const rightCoversLeft = intersecting(right, left);
-  const leftCoversRight = intersecting(left, right);
-  if (rightCoversLeft === leftCoversRight) return 0;
-  return rightCoversLeft ? -1 : 1;
+function narrower(lhs, rhs) {
+  const within = (
+    /** @type {Override} */ broad,
+    /** @type {Override} */ inner,
+  ) =>
+    covers(broad.parent?.range, inner.parent?.range) &&
+    covers(broad.target.range, inner.target.range);
+  return within(rhs, lhs) && !within(lhs, rhs);
 }
 
 /**
+ * pnpm's `pick_most_specific_match`, for the forms the rules read: the
+ * first matching key in the file that no other matching key is strictly
+ * narrower than.
+ *
  * @param {Override[]} candidates
  * @param {Edge} edge
  * @param {string} declared
  */
 function mostSpecific(candidates, edge, declared) {
-  return candidates
-    .filter(
-      (override) =>
-        override.target.name === edge.name &&
-        intersecting(override.target.range, declared),
-    )
-    .sort(bySpecificity)[0];
+  const matching = candidates.filter(
+    (override) =>
+      override.target.name === edge.name &&
+      intersecting(override.target.range, declared),
+  );
+  return matching.find(
+    (candidate) =>
+      !matching.some(
+        (other) => other !== candidate && narrower(other, candidate),
+      ),
+  );
 }
 
 /**

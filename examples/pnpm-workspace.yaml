@@ -20,11 +20,6 @@ overrides:
   # run it. Lift when vite-plugin-solid supports babel 8. Why the entry is scoped to
   # the consumer rather than global is recorded in the root pnpm-workspace.yaml.
   'vite-plugin-solid>@babel/core': '>=7.29.6 <8'
-  # Floor raised for GHSA-mw96-cpmx-2vgc (arbitrary file write via path traversal,
-  # High, fixed in 4.59.0). Unscoped because no example declares rollup itself;
-  # the root pnpm-workspace.yaml says, under its `vite` entry, what an override
-  # does to a direct dependency.
-  rollup: '>=4.59.0'
   # Fixed in minimatch 11.0.1 and in glob 14.0.2 and 14.0.6 alone; the root
   # pnpm-workspace.yaml names the advisories and says why these two reach above
   # what their parents declare.
@@ -54,8 +49,6 @@ overrides:
   # parent, declares ^8.12.3, above 8.12.2, the release that fixes that line.
   undici@6: '>=6.29.1 <7'
   undici@7: '>=7.30.1 <8'
-  # At the version @angular/build pins exactly; ng-packagr's `^5.0.0` admits it.
-  piscina: '>=5.3.2 <6.0.0'
   path-to-regexp: '>=8.4.0'
   # ReDoS in brace-expansion (GHSA-3jxr-9vmj-r5cp, High). One major line, @5, is in the tree via
   # minimatch 11 — pinned to its patched release. EXACT (not '>=') because the
@@ -117,8 +110,8 @@ overrides:
   # jumps `plist` onto 0.9 — an unvetted parser change for a bump whose fix is same-line.
   '@xmldom/xmldom': '>=0.8.15 <0.9'
   # postcss < 8.5.23 (GHSA-fxqj-rqcc-2cmp, Medium). Every parent is build- or lint-time:
-  # vite, @angular/build, ng-packagr, @vue/compiler-sfc, beasties, postcss-scss /
-  # -safe-parser / -load-config, eslint-plugin-svelte, svelte-eslint-parser. Not in any published
+  # vite, @angular/build, @vue/compiler-sfc, beasties, postcss-scss / -safe-parser /
+  # -load-config, eslint-plugin-svelte, svelte-eslint-parser. Not in any published
   # @real-router/* package. Single 8.x line, patch-level fix, so a floor is enough. It sits at
   # 8.5.32, the minimum @vue/compiler-sfc declares from 3.5.45 on (`^8.5.32`), the root's
   # floor: an override outranks semver, so a lower floor can keep a parent on an older

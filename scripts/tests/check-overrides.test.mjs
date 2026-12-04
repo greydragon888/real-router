@@ -599,7 +599,7 @@ test("a key with a range wins over one without, in either order", () => {
   }
 });
 
-test("of two keys whose ranges intersect, the first in the file wins", () => {
+test("of two keys with one range, written two ways, the first in the file wins", () => {
   for (const [first, second] of [
     ["c@1", "c@^1.0.0"],
     ["c@^1.0.0", "c@1"],
@@ -646,6 +646,46 @@ test("of two keys whose ranges do not intersect, each intersecting the declared 
   }
 });
 
+test("of two keys whose ranges nest, the narrower wins, in either order", () => {
+  for (const pair of [
+    [
+      ["c@>=1.0.0", "1.2.6"],
+      ["c@1", "1.2.5"],
+    ],
+    [
+      ["c@1", "1.2.5"],
+      ["c@>=1.0.0", "1.2.6"],
+    ],
+  ]) {
+    const findings = findingsOf({
+      overrides: /** @type {[string, string][]} */ (pair),
+      packages: parentsOfC({ a: "^1.0.0", b: "^1.1.0" }, "1.2.5"),
+    });
+    assert.deepEqual(findings.get("c@>=1.0.0"), ["dead: it rewrites no edge"]);
+    assert.equal(findings.has("c@1"), false);
+  }
+});
+
+test("of two keys whose parents' ranges nest, the narrower wins, in either order", () => {
+  for (const pair of [
+    [
+      ["a>c", "1.2.6"],
+      ["a@1>c", "1.2.5"],
+    ],
+    [
+      ["a@1>c", "1.2.5"],
+      ["a>c", "1.2.6"],
+    ],
+  ]) {
+    const findings = findingsOf({
+      overrides: /** @type {[string, string][]} */ (pair),
+      packages: parentsOfC({ a: "^1.2.0" }, "1.2.5"),
+    });
+    assert.deepEqual(findings.get("a>c"), ["dead: it rewrites no edge"]);
+    assert.equal(findings.has("a@1>c"), false);
+  }
+});
+
 test("a key's parent range holds the parent's version", () => {
   const tree = (key) => ({
     overrides: [[key, "1.2.5"]],
@@ -675,19 +715,26 @@ test("a range may begin with `>`: a key splits at a `>` that no `@` precedes", (
   ]);
 });
 
-test("a key with a range does not match an empty declared specifier", () => {
+test("an empty declared specifier is `*`: a key with a range rewrites it, and the rules do not read it", () => {
   const tree = (key, specifier, version) => ({
     overrides: [[key, "1.2.5"]],
     projects: { p: { name: "p", dependencies: { c: "" } } },
     importers: { p: { dependencies: { c: [specifier, version] } } },
     packages: { [`c@${version}`]: {} },
   });
-  assert.deepEqual(findingsOf(tree("c@1", "", "2.0.0")).get("c@1"), [
+  for (const key of ["c@1", "c"]) {
+    assert.throws(
+      () => judgeWorkspace(repository(tree(key, "1.2.5", "1.2.5")), "."),
+      (error) =>
+        error instanceof OverridesRefusal &&
+        error.message.includes("that is not a semver range"),
+      key,
+    );
+  }
+  // The control: a key of another name leaves the specifier alone.
+  assert.deepEqual(findingsOf(tree("d@1", "", "2.0.0")).get("d@1"), [
     "dead: it rewrites no edge",
   ]);
-  // A key without a range rewrites it, and an empty specifier is not a range
-  // the rules read.
-  refusalOf(tree("c", "1.2.5", "1.2.5"));
 });
 
 // ── what the check refuses ─────────────────────────────────────────────────
@@ -783,6 +830,11 @@ test("refused: each key and value form the rules do not read", () => {
     ["c", "npm:d@1.2.5"],
     ["c", ""],
     ["c", "$missing"],
+    // A wildcard and a dependency-group selector, which pnpm reads.
+    ["c*", "1.2.5"],
+    ["a*>c", "1.2.5"],
+    ["c:prod", "1.2.5"],
+    ["a>c:peer", "1.2.5"],
   ]) {
     assert.throws(
       () =>

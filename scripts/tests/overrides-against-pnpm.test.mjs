@@ -43,7 +43,7 @@ import { fileURLToPath } from "node:url";
 import semver from "semver";
 import { parse, stringify } from "yaml";
 
-import { judgeWorkspace } from "../overrides.mjs";
+import { judgeWorkspace, OverridesRefusal } from "../overrides.mjs";
 
 const ROOT = path.join(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -57,13 +57,19 @@ const ROOT = path.join(
  */
 
 /**
+ * @typedef {{ overrides: [string, string][], findings: Record<string, string[]> }
+ *   | { overrides: [string, string][], resolves: string[], refusal: RegExp }} Case
+ *   the keys in the order of the file, and the rules each key breaks; or, for a
+ *   workspace the check refuses, the versions of c pnpm resolves and the refusal
+ */
+
+/**
  * @typedef {object} Rule
  * @property {string} name
  * @property {Registry} registry
  * @property {Record<string, Record<string, unknown>>} projects directory →
  *   manifest; `.` is the root
- * @property {{ overrides: [string, string][], findings: Record<string, string[]> }[]} cases
- *   the keys in the order of the file, and the rules each key breaks
+ * @property {Case[]} cases
  */
 
 /** The scalar settings of the root workspace, which each rule resolves under. */
@@ -344,20 +350,54 @@ const RULES = [
     })),
   },
   {
-    name: "of two keys whose ranges intersect or nest, the first in the file wins",
+    name: "of two keys with one range, written two ways, the first in the file wins",
     registry: parentOfC("^1.0.0", "1.2.5", "1.2.6", "1.3.0"),
     projects: rootOn("a"),
     cases: [
       ["c@1", "c@^1.0.0"],
       ["c@^1.0.0", "c@1"],
-      ["c@1", "c@~1.2.0"],
-      ["c@~1.2.0", "c@1"],
     ].map(([first, second]) => ({
       overrides: [
         [first, "1.2.5"],
         [second, "1.2.6"],
       ],
       findings: { [second]: [DEAD] },
+    })),
+  },
+  {
+    name: "of two keys whose ranges nest, the narrower wins, in either order",
+    registry: parentOfC("^1.0.0", "1.2.5", "1.2.6", "1.3.0"),
+    projects: rootOn("a"),
+    cases: [
+      [
+        ["c@1", "1.2.6"],
+        ["c@~1.2.0", "1.2.5"],
+      ],
+      [
+        ["c@~1.2.0", "1.2.5"],
+        ["c@1", "1.2.6"],
+      ],
+    ].map((overrides) => ({
+      overrides: /** @type {[string, string][]} */ (overrides),
+      findings: { "c@1": [DEAD] },
+    })),
+  },
+  {
+    name: "of two keys whose parents' ranges nest, the narrower wins, in either order",
+    registry: parentOfC("^1.2.0", "1.2.5", "1.2.6", "1.3.0"),
+    projects: rootOn("a"),
+    cases: [
+      [
+        ["a>c", "1.2.6"],
+        ["a@1>c", "1.2.5"],
+      ],
+      [
+        ["a@1>c", "1.2.5"],
+        ["a>c", "1.2.6"],
+      ],
+    ].map((overrides) => ({
+      overrides: /** @type {[string, string][]} */ (overrides),
+      findings: { "a>c": [DEAD] },
     })),
   },
   {
@@ -404,13 +444,20 @@ const RULES = [
     ],
   },
   {
-    name: "a key with a range does not match an empty declared specifier",
+    name: "a key with a range matches an empty declared specifier, which the check refuses",
     registry: { c: releases("1.2.5", "2.0.0") },
     projects: {
       ".": { name: "fx-root" },
       p: { name: "p", dependencies: { c: "" } },
     },
-    cases: [{ overrides: [["c@1", "1.2.5"]], findings: { "c@1": [DEAD] } }],
+    cases: [
+      {
+        overrides: [["c@1", "1.2.5"]],
+        resolves: ["1.2.5"],
+        refusal:
+          /c@1 rewrites "", a specifier of c in .+ that is not a semver range/,
+      },
+    ],
   },
   {
     name: "a peer pnpm installs for a project is rewritten, by a key with and without the project as its parent",
@@ -439,7 +486,8 @@ for (const rule of RULES) {
     `pnpm and the model agree: ${rule.name}`,
     { timeout: 120_000 },
     async () => {
-      for (const { overrides, findings } of rule.cases) {
+      for (const entry of rule.cases) {
+        const { overrides } = entry;
         const { workspace, lockfile } = await resolved(rule, overrides);
         const shown = JSON.stringify(overrides);
 
@@ -454,6 +502,18 @@ for (const rule of RULES) {
           );
         }
 
+        if ("refusal" in entry) {
+          assert.deepEqual(versions, entry.resolves, shown);
+          assert.throws(
+            () => judgeWorkspace(workspace, "."),
+            (error) =>
+              error instanceof OverridesRefusal &&
+              entry.refusal.test(error.message),
+            shown,
+          );
+          continue;
+        }
+
         const judged = judgeWorkspace(workspace, ".");
         assert.deepEqual(
           Object.fromEntries(
@@ -462,7 +522,7 @@ for (const rule of RULES) {
               found.map(({ rule: name, detail }) => `${name}: ${detail}`),
             ]),
           ),
-          findings,
+          entry.findings,
           shown,
         );
       }
