@@ -22,7 +22,7 @@ $ARGUMENTS
 ## Фаза 1 — Релизы и diff наборов правил
 
 1. **Релизы `(current, target]`.** Репозиторий — `npm view <pkg> repository.url`. Точная дельта — `gh api repos/<o>/<r>/compare/<cur-tag>...<tgt-tag> --jq '.commits[].commit.message'`: автоматические notes `X.Y.0` повторяют уже установленный patch. Монорепо тегирует пакетно (у SonarJS GitHub-релизы и версии npm разные) — сверяй теги с `npm view <pkg> versions --json`. Для мажора — migration guide (`WebFetch`, `context7`).
-2. **Diff наборов правил — главный приём:** `Object.keys(plugin.rules)` и `Object.keys(plugin.configs.recommended.rules)` у current и target.
+2. **Diff наборов правил — главный приём:** `Object.keys(plugin.rules)`, `meta.deprecated` target по тем же ключам и `Object.keys(plugin.configs.recommended.rules)` у current и target.
    - Current — живой экземпляр, который загрузит ESLint: `realpathSync('node_modules/<pkg>')`. В `.pnpm` у одной версии бывает несколько каталогов с разными peer-ключами, и глоб с `head -1` — монетка. Версию экземпляра печатай в отчёт.
    - Target — `npm i --ignore-scripts <pkg>@<target>` в пустом каталоге скретчпада.
    - Ключи `configs.*.rules` префиксованы (`unicorn/foo`), а `plugin.rules` — нет: нормализуй, иначе метки recommended и opt-in инвертируются.
