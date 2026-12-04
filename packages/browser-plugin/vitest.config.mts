@@ -21,8 +21,7 @@ const config = mergeConfig(
 // and leaves out the core files its tests execute (via the internal-source
 // condition) but do not fully cover. The shared entry starts at the package
 // root, because Vitest globs `include` from there to report a file no test
-// loads (IMPLEMENTATION_NOTES "An owner reports the shared files no test
-// loads"). scripts/check-coverage-scope.mjs identifies the browser-env owner by
+// loads. scripts/check-coverage-scope.mjs identifies the browser-env owner by
 // the `../../shared/browser-env/` entry.
 config.test.coverage.allowExternal = true;
 config.test.coverage.include = [

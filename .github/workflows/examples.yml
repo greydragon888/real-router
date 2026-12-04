@@ -155,8 +155,8 @@ jobs:
     # `!success()`, not `failure()`: a job killed by `timeout-minutes` ends as
     # CANCELLED, which `failure()` does not match — so the timeout added above would
     # otherwise free the runner SILENTLY, and the class this job exists to surface
-    # (a wedged weekly run) is exactly the class that hangs. Verified on run
-    # 29875788664: everything ended `cancelled` and no issue was ever filed.
+    # (a wedged weekly run) is exactly the class that hangs. Verified on one
+    # run: everything ended `cancelled` and no issue was ever filed.
     # Safe here because cancellation is not routine for this workflow — it is
     # schedule/dispatch-only, and the `schedule` clause keeps a manual dispatch
     # from filing issues. (Deliberately NOT copied to post-merge.yml, where

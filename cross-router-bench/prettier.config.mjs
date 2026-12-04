@@ -14,7 +14,7 @@ const config = {
   bracketSpacing: true,
   arrowParens: "always",
   // lf to match .editorconfig `end_of_line = lf` (the repo has no CRLF files);
-  // "auto" only preserved whatever was there, leaving EOL unenforced (#735).
+  // "auto" only preserved whatever was there, leaving EOL unenforced.
   endOfLine: "lf",
 };
 

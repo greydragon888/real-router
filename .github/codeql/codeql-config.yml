@@ -38,8 +38,8 @@ paths:
   # shared/* is shipped source that reaches its consumers ONLY through symlinks
   # (packages/{browser,hash,navigation}-plugin/src/browser-env, every adapter's
   # src/dom-utils, packages/{ssr-data,rsc-server}-plugin/src/shared-ssr), and the
-  # extractor does not follow symlinked directories — measured on run
-  # 30711121982, of 586 extracted files ZERO were under shared/. So shared/ is
+  # extractor does not follow symlinked directories — in one measured run, of
+  # 586 extracted files ZERO were under shared/. So shared/ is
   # listed here by its real path, as one glob: a new shared dir is in scope the
   # day it lands. For the same reason the Sonar scope names each shared/<dir>
   # by its real path (`node scripts/check-coverage-scope.mjs --emit`).

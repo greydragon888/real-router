@@ -38,8 +38,8 @@ export default [
   // public contract (which hides dead/unreachable code from the coverage gate).
   //
   // ⚑ One exemption, by NAME rather than by file: `getInternals` and
-  // `RouterInternals` come from `src/internals`, which no subpath publishes
-  // (#2386). A test that asks about the door itself, or reaches a member no
+  // `RouterInternals` come from `src/internals`, which no subpath publishes.
+  // A test that asks about the door itself, or reaches a member no
   // public surface carries, imports exactly those two names; every other export
   // of that module stays refused. That is why the rule below is a PAIR of regex
   // patterns — a gitignore-style negation cannot re-include a file whose parent
@@ -94,7 +94,7 @@ export default [
               regex: "(^|/)src/internals$",
               allowImportNames: ["getInternals", "RouterInternals"],
               message:
-                "White-box: from src/internals a functional test imports the door alone — getInternals and RouterInternals — and nothing else of that module (#2386).",
+                "White-box: from src/internals a functional test imports the door alone — getInternals and RouterInternals — and nothing else of that module.",
             },
           ],
         },

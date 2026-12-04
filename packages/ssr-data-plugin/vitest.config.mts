@@ -19,8 +19,7 @@ const config = mergeConfig(
 // realpath, outside the package root: `allowExternal` admits it. `src/**/*.ts`
 // names this package's own sources and leaves out the workspace packages its
 // tests load (core among them). The shared entry starts at the package root,
-// because Vitest globs `include` from there to report a file no test loads
-// (IMPLEMENTATION_NOTES "An owner reports the shared files no test loads").
+// because Vitest globs `include` from there to report a file no test loads.
 // scripts/check-coverage-scope.mjs identifies the ssr owner by the
 // `../../shared/ssr/` entry.
 config.test.coverage.allowExternal = true;
