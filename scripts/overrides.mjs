@@ -17,9 +17,11 @@
 //     workspace project — compared with its manifest's, or with its
 //     `peerDependencies` for a peer pnpm installs itself.
 //
-// Which key rewrites an edge follows pnpm 12.16.1
+// Which key rewrites an edge follows pnpm
 // (`pnpm/crates/package-manager/src/overrides.rs` and `overrides/selectors.rs`;
-// keys are parsed by `pnpm/crates/config-parse-overrides`):
+// keys are parsed by `pnpm/crates/config-parse-overrides`), and
+// `scripts/tests/overrides-against-pnpm.test.mjs` holds the rules to the pnpm
+// on PATH:
 // a key with a parent applies to a manifest of that name whose version
 // satisfies the parent's range, and wins over a key without one; a key's range
 // matches a declared specifier it intersects; among several matching keys the

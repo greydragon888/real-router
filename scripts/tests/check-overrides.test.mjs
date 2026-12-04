@@ -7,9 +7,10 @@
 // A fixture is written, not installed: a lockfile and the manifests of a
 // virtual store. What its lockfile records under a key — a project's
 // specifier, a package's peer range, a resolved version — is what pnpm
-// 12.16.1 records, and the cells under "pnpm's matching" repeat probes of pnpm
-// itself (IMPLEMENTATION_NOTES "Overrides are judged against the ranges their
-// parents declare").
+// records, and the cells under "pnpm's matching" repeat probes of pnpm itself
+// (IMPLEMENTATION_NOTES "Overrides are judged against the ranges their parents
+// declare"); `overrides-against-pnpm.test.mjs` has pnpm write those
+// lockfiles.
 
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
