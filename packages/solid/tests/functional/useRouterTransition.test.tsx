@@ -191,9 +191,8 @@ describe("useRouterTransition", () => {
       wrapper: wrapper(router),
     });
 
-    let p1!: Promise<unknown>;
+    const p1 = router.navigate("dashboard");
 
-    p1 = router.navigate("dashboard");
     await Promise.resolve();
 
     expect(result().toRoute!.name).toBe("dashboard");

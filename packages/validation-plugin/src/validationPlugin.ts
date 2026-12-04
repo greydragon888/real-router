@@ -199,14 +199,11 @@ function readRoutes<Dependencies extends DefaultDependencies>(
   api: PluginApi,
   routesApi: RoutesApi<Dependencies>,
 ): Route<Dependencies>[] {
-  const routes: Route<Dependencies>[] = [];
-
-  for (const name of (api.getTree() as TreeNode).children.keys()) {
+  return Array.from(
+    (api.getTree() as TreeNode).children.keys(),
     // eslint-disable-next-line @typescript-eslint/no-non-null-assertion -- a top-level name of the tree always names a route
-    routes.push(routesApi.get(name)!);
-  }
-
-  return routes;
+    (name) => routesApi.get(name)!,
+  );
 }
 
 /**

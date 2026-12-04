@@ -340,10 +340,7 @@ describe("navigateWithHash — Property Tests (Solid)", () => {
         fc.dictionary(
           fc
             .stringMatching(/^[a-z]{1,8}$/)
-            .filter(
-              (key) =>
-                key !== "hash" && key !== "force" && key !== "hashChange",
-            ),
+            .filter((key) => !["hash", "force", "hashChange"].includes(key)),
           fc.oneof(
             fc.string({ maxLength: 8 }),
             fc.integer(),

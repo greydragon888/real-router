@@ -255,9 +255,9 @@ function functionOf(
   checker: ts.TypeChecker,
 ): ts.Node | undefined {
   const symbol =
-    found !== undefined && (found.flags & ts.SymbolFlags.Alias) !== 0
-      ? checker.getAliasedSymbol(found)
-      : found;
+    found === undefined || (found.flags & ts.SymbolFlags.Alias) === 0
+      ? found
+      : checker.getAliasedSymbol(found);
 
   return symbol?.declarations?.find(
     (declaration) => declaredFunction(declaration) !== undefined,

@@ -67,8 +67,7 @@ describe("getDependenciesApi CRUD Properties", () => {
         .array(
           fc.tuple(
             arbParamKey.filter(
-              (k) =>
-                k !== "__proto__" && k !== "constructor" && k !== "prototype",
+              (k) => !["__proto__", "constructor", "prototype"].includes(k),
             ),
             arbParamValue,
           ),

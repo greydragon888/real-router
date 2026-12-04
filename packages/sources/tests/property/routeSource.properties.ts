@@ -154,8 +154,7 @@ describe("snapshot tracking", () => {
       fc.pre(nav.name !== "home");
 
       const router = await createStartedRouter();
-      const source = createRouteSource(router);
-      const { subscribe, getSnapshot, destroy } = source;
+      const { subscribe, getSnapshot, destroy } = createRouteSource(router);
 
       const listener = vi.fn();
       const unsub = subscribe(listener);

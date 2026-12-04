@@ -996,7 +996,7 @@ describe("getSsrDataMode: pure read-side guard", () => {
     fc.constant(false),
     fc
       .string()
-      .filter((s) => s !== "full" && s !== "data-only" && s !== "client-only"),
+      .filter((s) => !["full", "data-only", "client-only"].includes(s)),
     fc.integer(),
     fc.boolean(),
     fc.object(),
@@ -1183,9 +1183,7 @@ describe("validateLoaders: structural acceptance + rejection", () => {
     [
       fc
         .string({ minLength: 1, maxLength: 16 })
-        .filter(
-          (s) => s !== "full" && s !== "data-only" && s !== "client-only",
-        ),
+        .filter((s) => !["full", "data-only", "client-only"].includes(s)),
     ],
     { numRuns: NUM_RUNS.standard },
   )("rejects string-form ssr mode outside ALL_SSR_MODES", (bogusMode) => {
