@@ -1,5 +1,16 @@
 # @real-router/rsc-server-plugin
 
+## 0.6.4
+
+### Patch Changes
+
+- [#3086](https://github.com/greydragon888/real-router/pull/3086) [`c065dfb`](https://github.com/greydragon888/real-router/commit/c065dfb64f22c16f61303abd4607aceb306ca9e6) Thanks [@greydragon888](https://github.com/greydragon888)! - Rewrite an internal condition of the shared SSR loader factory for `eslint-plugin-unicorn` 80; behavior is unchanged ([#3085](https://github.com/greydragon888/real-router/issues/3085))
+
+  `createSsrLoaderPlugin` states its deferred-channel condition without negations.
+
+- Updated dependencies [[`c065dfb`](https://github.com/greydragon888/real-router/commit/c065dfb64f22c16f61303abd4607aceb306ca9e6)]:
+  - @real-router/core@0.173.1
+
 ## 0.6.3
 
 ### Patch Changes
