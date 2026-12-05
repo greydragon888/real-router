@@ -16787,3 +16787,33 @@ The test-helpers block and the `informative-docs` offs of the test and benchmark
 - A second probe copies the hook pair of the listener-isolation `describe` in `packages/sources/tests/property/createActiveNameSelector.properties.ts`, which swaps out the `uncaughtException` listeners and restores them. After the `describe`, A and C hold the original listener again and B holds the swallowing one. The `describe` is the last block of its file, so today no test runs after it.
 - `test:properties` of the 23 packages that have it: 2419 tests pass in each arm, with the same tests and statuses. The `lcov` of `core`'s coverage run, which includes the engine property tier, is identical per file in A, C, B and a repeat of A.
 - fast-check 4.10.3 fixes regex generation (NUL code points, `\u{…}` and surrogate escapes, identity escapes, shrinking of `u` ranges) and the order of scheduler clones. No `stringMatching` pattern here uses those escapes, the one with the `u` flag holds only BMP characters, and no test uses the scheduler. 4.11.0 adds plugin options that no test sets and lets `asyncProperty` take a synchronous predicate; the `fc.asyncProperty` calls of `search-schema-plugin` pass `type-check` and `lint` under it.
+
+## `@analogjs/*` 3.0 takes the AOT scope of `packages/angular` from `analog.setup()` (2026-12-05)
+
+**Problem.** `@analogjs/vite-plugin-angular` and `@analogjs/vitest-angular` 3.0 remove the `transformFilter` option of `angular()`, and a filter passed to it is dropped without a warning. The aot project of `packages/angular` then compiles every `.ts` it loads with the Angular compiler. `providers.ts`, `sourceToSignal.ts`, `internal/install.ts` and `internal/subscribeSourceToSignal.ts` enter the merged jit+aot coverage report a second time, and the floors fail: statements 95.89 % < 96, functions 97 % < 98, lines 96.91 % < 97. This was the red `angular` shard of #3094.
+
+**Solution.** Both packages move from 2.7.5 to 3.0.0 in `packages/angular` and `benchmarks`. The filter moves to `aotScope` in `packages/angular/vitest.config.mts`, a Vite plugin listed after `angular()` whose `analog.setup()` hook calls `registerTransformFilter` with the same three paths. The plugin finds the hook in the resolved plugin list of the project.
+
+Before:
+
+```ts
+angular({ tsconfig, transformFilter: (_code, id) => …, disableTypeChecking: true })
+```
+
+After:
+
+```ts
+const aotScope: AnalogIntegrationPlugin = {
+  name: "real-router:aot-scope",
+  analog: { setup(ctx) { ctx.registerTransformFilter((_code, id) => …); } },
+};
+plugins: [angular({ tsconfig, disableTypeChecking: true }), aotScope]
+```
+
+**Why — measured in two worktrees, A on `a34c92878` with 2.7.5 and B with the bump:**
+
+- With the option left in place, B on 3.0.1 runs 447 tests as A does and misses the three floors above by the values the red shard of #3094 reports on 3.0.0. With `aotScope`, the summary and the per-file `lcov.info` of all 35 files equal A's, on 3.0.0 and on 3.0.1.
+- The `NG0303` (`errorTemplate`, `routeNode`) and `NG0912` (`ConsumerA`/`ConsumerB`) lines in the log of the red shard are console output that A prints as well; no test fails on them.
+- No task type-checks `vitest.config.mts`: `type-check` reads `src` and `tests`. `tsc -p packages/angular/tsconfig.node.json` reports the dropped option under 3.0.0 (`TS2353`) and passes with `aotScope`.
+- `benchmarks/adapter-bench/dist/angular/app.mjs`, built by `angular()` without options beyond `tsconfig`, is byte-identical under 2.7.5 and 3.0.0; the same build with `fastCompile: true` differs. `scripts/codspeed-gate.mjs` answers `RUN` for the bump, as it does for any change to the dependencies the suites load.
+- 3.0.0 drops `@angular-devkit/schematics` from the root lockfile: `@analogjs/vitest-angular` 3.0 marks the devkit peers optional, and nothing in the root workspace declares it.

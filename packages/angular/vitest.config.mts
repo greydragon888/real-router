@@ -1,7 +1,40 @@
-import angular from "@analogjs/vite-plugin-angular";
+import angular, {
+  type AnalogIntegrationPlugin,
+} from "@analogjs/vite-plugin-angular";
 import { mergeConfig, defineConfig } from "vitest/config";
 import { commonConfig } from "../../vitest.config.common.mjs";
 import unitConfig from "../../vitest.config.unit.mjs";
+
+// AOT-transform scope = the MINIMUM that needs the Angular compiler: the
+// fixtures themselves (inline @Component hosts) plus the components/directives
+// they exercise (whose contentChildren()/input() initializer APIs only register
+// under a compiler transform). Everything else — dependency src
+// (core/sources/…, which the plugin would export-mangle) AND this package's
+// plain TS (providers, functions, dom-utils) — keeps the default esbuild
+// pipeline. Plain TS matters for coverage, not just safety: the Angular emit
+// maps function positions differently than esbuild, so every file it compiles
+// DOUBLES its function entries in the merged jit+aot coverage report (measured
+// 2026-07-18: a package-wide filter collapsed the functions metric
+// 98.18% → 87.19% while statements stayed green). Keeping the AOT emit down to
+// the files the fixtures actually assert on confines that duplication to code
+// the fixtures fully execute.
+//
+// `angular()` takes no filter option: it reads one from the `analog.setup()`
+// hook of a plugin in the same chain — this one, listed after it in the aot
+// project below.
+const aotScope: AnalogIntegrationPlugin = {
+  name: "real-router:aot-scope",
+  analog: {
+    setup(ctx) {
+      ctx.registerTransformFilter(
+        (_code, id) =>
+          id.includes("/packages/angular/tests/aot/") ||
+          id.includes("/packages/angular/src/components/RouteView.ts") ||
+          id.includes("/packages/angular/src/directives/"),
+      );
+    },
+  },
+};
 
 // Two-project layout:
 //
@@ -66,30 +99,11 @@ export default mergeConfig(
             angular({
               tsconfig: new URL("./tsconfig.spec.aot.json", import.meta.url)
                 .pathname,
-              // AOT-transform scope = the MINIMUM that needs the Angular
-              // compiler: the fixtures themselves (inline @Component hosts)
-              // plus the components/directives they exercise (whose
-              // contentChildren()/input() initializer APIs only register under
-              // a compiler transform). Everything else — dependency src
-              // (core/sources/…, which the plugin would export-mangle) AND this
-              // package's plain TS (providers, functions, dom-utils) — keeps
-              // the default esbuild pipeline. Plain TS matters for coverage,
-              // not just
-              // safety: the Angular emit maps function positions differently
-              // than esbuild, so every file it compiles DOUBLES its function
-              // entries in the merged jit+aot coverage report (measured
-              // 2026-07-18: a package-wide filter collapsed the functions
-              // metric 98.18% → 87.19% while statements stayed green). Keeping
-              // the AOT emit down to the files the fixtures actually assert on
-              // confines that duplication to code the fixtures fully execute.
-              transformFilter: (_code, id) =>
-                id.includes("/packages/angular/tests/aot/") ||
-                id.includes("/packages/angular/src/components/RouteView.ts") ||
-                id.includes("/packages/angular/src/directives/"),
               // Type-checking is the package's own tsc gate; skipping it here
               // keeps the AOT program fast.
               disableTypeChecking: true,
             }),
+            aotScope,
           ],
           // Same workspace src aliases as every other suite (coverage runs
           // against src). Read off the exported common config rather than
