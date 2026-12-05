@@ -85,7 +85,7 @@ $ARGUMENTS
 Два шага, которых не назовёт ни PR, ни CI:
 
 - **playwright** — пере-сидинг пиннутого Chromium на self-hosted раннере (`cross-router-bench/CLAUDE.md`).
-- **CodSpeed.** Двигает ли бамп его числа, отвечает `scripts/codspeed-gate.mjs`. Прогони его на коммите-пробе без ветки: `GIT_INDEX_FILE=<tmp> git read-tree HEAD`, тем же индексом `git add -u`, `git commit-tree $(GIT_INDEX_FILE=<tmp> git write-tree) -p HEAD`, затем `--base HEAD --head <sha>`. Контроль — диапазон с противоположным вердиктом: проба дала `skip` — коммит кода в `packages/core/src` обязан дать `RUN`; проба дала `RUN` — коммит только в документации обязан дать `skip`.
+- **CodSpeed.** Двигает ли бамп его числа, отвечает `scripts/codspeed-gate.mjs`. Проба — коммит без ветки: `GIT_INDEX_FILE=<tmp> git read-tree HEAD`, тем же индексом `git add -u`, `git commit-tree $(GIT_INDEX_FILE=<tmp> git write-tree) -p HEAD`, затем `--base HEAD --head <sha>`. Контроль — диапазон с противоположным вердиктом: проба дала `skip` — коммит исполняемого кода в `packages/core/src` обязан дать `RUN`; проба дала `RUN` — коммит только в документации обязан дать `skip`.
 
 ## Фаза 5 — Доставка
 
