@@ -13201,6 +13201,11 @@ The `@angular/build>vite` comments of all three workspaces stop naming the vite 
 
 ## undici: danger installs its own copy (2026-09-28)
 
+> ⚠ Superseded on 2026-12-05: pnpm 12.7.0 and 12.26.0, the pin, install danger's
+> undici as its own dependency without the hook, and the hook leaves
+> `.pnpmfile.mjs`. See "danger 14.2.0, and the `readPackage` hook for danger's
+> undici goes".
+
 **Problem.** The root declared `undici` 7.29.0 as a devDependency only to provide danger's optional peer (#2605). The root imports nothing from it, and `pnpm outdated` listed it behind 8.x on every run.
 
 **Solution.** The root `.pnpmfile.mjs` drops `undici` from danger's `peerDependencies` and `peerDependenciesMeta`, so the `^7.16.0` danger also declares as a dependency is installed as its own; the devDependency goes. The lockfile records `pnpmfileChecksum`, so an edit to the hook ships with a lockfile.
@@ -16819,3 +16824,36 @@ plugins: [angular({ tsconfig, disableTypeChecking: true }), aotScope]
 - No task type-checks `vitest.config.mts`: `type-check` reads `src` and `tests`. `tsc -p packages/angular/tsconfig.node.json` reports the dropped option under 3.0.0 (`TS2353`) and passes with `aotScope`.
 - `benchmarks/adapter-bench/dist/angular/app.mjs`, built by `angular()` without options beyond `tsconfig`, is byte-identical under 2.7.5 and 3.0.0; the same build with `fastCompile: true` differs. `scripts/codspeed-gate.mjs` answers `RUN` for the bump, as it does for any change to the dependencies the suites load.
 - 3.0.0 drops `@angular-devkit/schematics` from the root lockfile: `@analogjs/vitest-angular` 3.0 marks the devkit peers optional, and nothing in the root workspace declares it.
+
+## danger 14.2.0, and the `readPackage` hook for danger's undici goes (2026-12-05)
+
+**Problem.** The pin was danger 14.1.0. 14.2.0 adds two CI providers, Woodpecker and Appcircle, and widens danger's optional `undici` peer to `^6.28.0 || ^7 || ^8`; its dependency on `undici` stays `^7.16.0`. Its `distribution/` differs from 14.1.0's in the two providers and the list that names them. The root `.pnpmfile.mjs` dropped that peer, because a fresh resolution left danger without an undici of its own (see "undici: danger installs its own copy"). pnpm 12.7.0 installs a dependency that a package also declares as an optional peer (pnpm#8912), so under the pinned pnpm the hook no longer decides which undici danger loads.
+
+**Solution.**
+
+- `danger` → 14.2.0 in the root manifest. The lockfile moves danger's own entries alone.
+- The danger block leaves `.pnpmfile.mjs`; the `@vue/test-utils` one stays. `pnpmfileChecksum` changes, and danger's package entry records its optional peer. Its snapshot keeps `undici: 7.30.1` under `dependencies`, with no peer suffix.
+- The undici comments of `pnpm-workspace.yaml` and `.github/dependabot.yml` no longer name the hook.
+
+**Why — measured.**
+
+- Fresh resolutions without the hook — an empty project with danger and jsdom, the root's peer settings, no lockfile — read from danger's directory with `require.resolve("undici")`:
+
+  | pnpm    | danger                 | jsdom  | danger's undici                                 |
+  | ------- | ---------------------- | ------ | ----------------------------------------------- |
+  | 12.4.1  | 14.0.7                 | 30.1.1 | none of its own; the hoisted 8.14.1 of jsdom    |
+  | 12.6.0  | 14.0.7                 | 30.1.1 | none of its own; the hoisted 8.14.1 of jsdom    |
+  | 12.7.0  | 14.0.7                 | 30.1.1 | its own 7.30.5                                  |
+  | 12.26.0 | 14.0.7                 | 30.1.1 | its own 7.30.5                                  |
+  | 12.26.0 | 14.0.7, 14.1.0, 14.2.0 | 31.0.1 | its own 7.30.5                                  |
+  | 12.4.1  | 14.2.0                 | 31.0.1 | 8.14.1, bound as its peer, which 14.2.0 accepts |
+
+  The first row is the failure the entry of 2026-09-28 records. With the hook, 14.2.0 under 12.26.0 gets 7.30.5 as well.
+
+- In the repository, without the hook, `require("undici")` from danger resolves 7.30.1. `lint:dedupe`, the frozen install, `lint:audit` and `scripts/check-overrides.mjs` pass, and so do the tests `dependabot-cooldown`, `config-record-refs`, `check-overrides`, `overrides-plan`, `checks-registry` and `diff-carries-no-code` of `scripts/tests`.
+- `danger pr` with `dangerfile.ts` on #3061 and #3086 prints byte-identical stdout and stderr under 14.1.0 before the change and under 14.2.0 after it. Both runs read the pull requests through danger's undici.
+- `getCISourceForEnv` picks GitHub Actions under both versions for the environment of the `danger.yml` job, with Woodpecker's and Appcircle's variables added too. 14.2.0 alone picks Woodpecker or Appcircle for their own environments.
+- `dangerfile.ts` type-checks against 14.2.0's types, and a misspelt `pr.body` fails.
+- `scripts/codspeed-gate.mjs` answers `skip` for this change and `RUN` for a commit to `packages/core/src`.
+
+**Not measured.** Which pnpm Dependabot runs. Below 12.7.0 danger's peer binds jsdom's 8.x, as the last row shows.

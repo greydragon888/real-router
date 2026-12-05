@@ -24,7 +24,7 @@ overrides:
   postcss: '>=8.5.33'
   js-yaml: '>=4.3.2 <5'
 
-pnpmfileChecksum: sha256-d8WrKzRwRTTD6HRX1/sYmYA5BTKUZqTk9S/dP5lV1EI=
+pnpmfileChecksum: sha256-XHwabsI+X7wIvIEXQoMTQ/V3oQ8knBwOGHNM9Ax/PMs=
 
 importers:
 
@@ -94,8 +94,8 @@ importers:
         specifier: 1.14.1
         version: 1.14.1
       danger:
-        specifier: 14.1.0
-        version: 14.1.0(supports-color@10.2.2)
+        specifier: 14.2.0
+        version: 14.2.0(supports-color@10.2.2)
       dotenv-cli:
         specifier: 11.1.0
         version: 11.1.0
@@ -4354,10 +4354,15 @@ packages:
     engines: {node: '>=v12.20.0'}
     hasBin: true
 
-  danger@14.1.0:
-    resolution: {integrity: sha512-t4VuJuRK52l3bReEGN2yaMYuNAw4riJMr9v1NQ24PkN6a9M7V2geqiy8JIjN/LVEIAB0nFslqw5rTSx1hNia2w==}
+  danger@14.2.0:
+    resolution: {integrity: sha512-AyaizE2lFxb0wIhjW3W+35dmTDtBdACpLU62iVB8agwLfQXa5qaX09+xBPyQDtqJJzjT95/mlJpMTe5N2dpy1A==}
     engines: {node: '>=18.17'}
     hasBin: true
+    peerDependencies:
+      undici: ^6.28.0 || ^7 || ^8
+    peerDependenciesMeta:
+      undici:
+        optional: true
 
   data-urls@8.0.0:
     resolution: {integrity: sha512-JQUCCK+/CAGbGGx618PlFZMXH81Jtj7t73CHv9dd/zVWvxgGT2zLFRjnKb+Ng46GIwcy+f7f88qd4duqllK+WQ==}
@@ -10336,7 +10341,7 @@ snapshots:
 
   czg@1.14.1: {}
 
-  danger@14.1.0(supports-color@10.2.2):
+  danger@14.2.0(supports-color@10.2.2):
     dependencies:
       '@gitbeaker/rest': 38.12.1
       '@octokit/rest': 20.1.2

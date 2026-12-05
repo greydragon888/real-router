@@ -101,9 +101,9 @@ updates:
       # fails its own way: the security job for an ignored dep can end in
       # `all_versions_ignored`.
       - dependency-name: "js-yaml" # override in pnpm-workspace.yaml
-      # undici is no dependency of the root: danger installs a 7.x of its own
-      # (`.pnpmfile.mjs`), and jsdom takes 8.x on its own range. Each
-      # parent's range moves its copy; Dependabot would offer 8.x to both.
+      # undici is no dependency of the root: danger installs a 7.x of its own,
+      # and jsdom takes 8.x on its own range. Each parent's range moves its
+      # copy; Dependabot would offer 8.x to both.
       - dependency-name: "undici"
       # yaml is a root devDependency: the parser of each test that reads a
       # workflow through scripts/closed-yaml.mjs, and one of the two readers of

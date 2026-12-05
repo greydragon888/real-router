@@ -107,7 +107,7 @@
     "@vitest/eslint-plugin": "1.6.28",
     "@vitest/ui": "5.1.2",
     "czg": "1.14.1",
-    "danger": "14.1.0",
+    "danger": "14.2.0",
     "dotenv-cli": "11.1.0",
     "eslint": "10.16.0",
     "eslint-config-prettier": "10.1.9",
