@@ -86,8 +86,8 @@ importers:
         specifier: ~1.9.20
         version: 1.9.20
       sv-router:
-        specifier: ~0.19.0
-        version: 0.19.0(svelte@5.59.2(@typescript-eslint/types@8.74.0))
+        specifier: ~0.20.0
+        version: 0.20.0(svelte@5.59.2(@typescript-eslint/types@8.74.0))(vite@8.4.0(esbuild@0.28.2)(sass-embedded@1.104.1)(sass@1.104.1)(yaml@2.9.1))
       svelte:
         specifier: ~5.59.2
         version: 5.59.2(@typescript-eslint/types@8.74.0)
@@ -3611,11 +3611,15 @@ packages:
     resolution: {integrity: sha512-MpUEN2OodtUzxvKQl72cUF7RQ5EiHsGvSsVG0ia9c5RbWGL2CI4C7EpPS8UTBIplnlzZiNuV56w+FuNxy3ty2Q==}
     engines: {node: '>=10'}
 
-  sv-router@0.19.0:
-    resolution: {integrity: sha512-aP3QwqZ/PStVFOLYTr+9zkvmqQUpOEA169kgIRBcKp4kDGCZIQ4+o1/qoFT5U1xvnm7hpUw6OC3vraQ0/pWlXQ==}
+  sv-router@0.20.0:
+    resolution: {integrity: sha512-6RXNPKGVPfhOgwUSHigZcCKHBnW7t7cOuQaaKEsCZ9C0Xm1kiBfFKNlaq3gDog/PL8/Vi23JHyy0Q3m+6kjNMw==}
     hasBin: true
     peerDependencies:
       svelte: ^5
+      vite: '>=8.3.8'
+    peerDependenciesMeta:
+      vite:
+        optional: true
 
   svelte-eslint-parser@1.13.0:
     resolution: {integrity: sha512-ddSCCAsa+47Z4zp72x8gN2t/efBS5YJo4rbXvg6hqjIwGMyXCtShqILKF6WWXHtuPk2sHj8wWIJYie1eRb/5og==}
@@ -6973,10 +6977,12 @@ snapshots:
     dependencies:
       has-flag: 4.0.0
 
-  sv-router@0.19.0(svelte@5.59.2(@typescript-eslint/types@8.74.0)):
+  sv-router@0.20.0(svelte@5.59.2(@typescript-eslint/types@8.74.0))(vite@8.4.0(esbuild@0.28.2)(sass-embedded@1.104.1)(sass@1.104.1)(yaml@2.9.1)):
     dependencies:
       esm-env: 1.2.2
       svelte: 5.59.2(@typescript-eslint/types@8.74.0)
+    optionalDependencies:
+      vite: 8.4.0(esbuild@0.28.2)(sass-embedded@1.104.1)(sass@1.104.1)(yaml@2.9.1)
 
   svelte-eslint-parser@1.13.0(svelte@5.59.2(@typescript-eslint/types@8.74.0)):
     dependencies:
