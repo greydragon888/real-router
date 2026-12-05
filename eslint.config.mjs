@@ -1108,6 +1108,10 @@ const blocks = tsEslint.config(
   //         the same lines as vitest/hoisted-apis-on-top and
   //         testing-library/prefer-presence-queries. no-mixed-completion-style
   //         left recommended upstream.
+  // v4.2.3: links-identical-texts-different-targets is new and recommended,
+  //         firing nowhere here (kept on). no-empty-test-file, which no longer
+  //         filters by file name, and no-networkidle-wait left recommended
+  //         upstream.
   {
     files: ["**/*.ts", "**/*.tsx"],
     plugins: {

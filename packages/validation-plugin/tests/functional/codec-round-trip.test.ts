@@ -801,8 +801,9 @@ const SORTED_TAGS: Route = {
   name: "sortedTags",
   path: "/sorted-tags?tags",
   decodeParams: ({ params, search }) => {
-    // eslint-disable-next-line unicorn/no-array-sort -- the shape under test sorts its input in place
-    const tags = (search.tags as string[]).sort((a, b) => a.localeCompare(b));
+    const tags = search.tags as string[];
+
+    tags.sort((a, b) => a.localeCompare(b));
 
     return { params, search: { ...search, tags, count: tags.length } };
   },

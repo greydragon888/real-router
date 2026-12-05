@@ -63,7 +63,6 @@ export interface EntryPositions {
 
 // A random prefix keeps the runs of another document, or of another copy of
 // this module, apart from this one's.
-// eslint-disable-next-line sonarjs/pseudo-random -- it names a run, it guards nothing
 const DOCUMENT_RUN_PREFIX = Math.random().toString(36).slice(2, 10);
 let runCount = 0;
 
