@@ -44,7 +44,7 @@ shared/
 | Vitest          | 5.1                                              | root `devDependencies`                                                                         |
 | tsdown          | 0.23                                             | root `devDependencies`                                                                         |
 | Turbo           | 2.11                                             | root `devDependencies`                                                                         |
-| ESLint          | 10.11                                            | root `devDependencies` (flat config)                                                           |
+| ESLint          | 10.16                                            | root `devDependencies` (flat config)                                                           |
 | @changesets/cli | 3.0                                              | root `devDependencies`                                                                         |
 | Prettier        | 3.9                                              | root `devDependencies`                                                                         |
 | fast-check      | 4.10                                             | root `devDependencies` (property tests)                                                        |
