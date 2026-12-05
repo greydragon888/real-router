@@ -151,6 +151,7 @@ jobs:
   notify-failure:
     name: Open issue on failure
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     needs: [examples]
     # `!success()`, not `failure()`: a job killed by `timeout-minutes` ends as
     # CANCELLED, which `failure()` does not match — so the timeout added above would
@@ -214,6 +215,7 @@ jobs:
   notify-lint-failure:
     name: Open issue on lint failure
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     needs: [lint]
     if: "!success() && github.event_name == 'schedule'"
     permissions:

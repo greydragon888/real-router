@@ -23,6 +23,7 @@ jobs:
   analyze:
     name: Analyze
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     # Skip the release PR (no code to analyze) and Dependabot's npm PRs, which
     # change manifests and the lockfile but no line CodeQL reads. A Dependabot
     # GitHub Actions PR still runs: when the bump is this action, this job is
@@ -59,6 +60,7 @@ jobs:
   dependency-review:
     name: Dependency Review
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     # Required status check (protect-master). Runs on every PR but the release
     # PR, so a dependency change is always scanned; the release PR is skipped →
     # "skipped" conclusion → treated as a pass (no deadlock). A fork's branch of

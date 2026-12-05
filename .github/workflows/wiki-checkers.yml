@@ -212,6 +212,7 @@ jobs:
   notify-failure:
     name: Open issue on failure
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     needs: [check]
     # `!success()`, not `failure()`: a job killed by `timeout-minutes` ends as
     # CANCELLED, which `failure()` does not match.

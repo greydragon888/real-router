@@ -86,6 +86,7 @@ jobs:
       github.event.pull_request.user.login == 'dependabot[bot]' &&
       github.actor == 'dependabot[bot]'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     env:
       # The `secrets` context is NOT available in a job-level `if:`, so the
       # presence check is materialised here and read by the two terminal steps.

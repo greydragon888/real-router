@@ -33,12 +33,17 @@ env:
   TURBO_EXPERIMENTAL_OTEL_HEADERS: authorization=Bearer ${{ secrets.TELEMETRY_OTLP_AUTH }}
   TURBO_EXPERIMENTAL_OTEL_METRICS_TASK_DETAILS: "true"
 
+# Every job declares `timeout-minutes`, sized from its measured durations with
+# a 10-minute floor: without one, a hung job holds the pull request for
+# GitHub's 360-minute default. `scripts/tests/workflow-timeouts.test.mjs`
+# refuses a job without it.
 jobs:
   # Fast check to determine if CI should run
   # Always runs to satisfy required status checks
   check:
     name: Check Changes
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     outputs:
       should_run: ${{ steps.changes.outputs.should_run }}
       turbo_base: ${{ steps.turbo.outputs.base }}
@@ -233,6 +238,7 @@ jobs:
   pipeline-leaf:
     name: Pipeline (leaf)
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     needs: [check]
     if: needs.check.outputs.mode == 'leaf'
     outputs:
@@ -417,6 +423,7 @@ jobs:
   base-bundle:
     name: Base bundle (core layer)
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     needs: [check]
     if: needs.check.outputs.mode == 'sharded'
     steps:
@@ -466,6 +473,7 @@ jobs:
   base-test:
     name: Base test (core layer, shard ${{ matrix.shard }}/4)
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     needs: [check]
     if: needs.check.outputs.mode == 'sharded'
     strategy:
@@ -598,6 +606,7 @@ jobs:
   base-coverage:
     name: Base coverage (core layer)
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     needs: [check, base-test]
     if: needs.check.outputs.mode == 'sharded'
     steps:
@@ -657,6 +666,7 @@ jobs:
   base-lint:
     name: Base lint (core layer)
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     needs: [check]
     if: needs.check.outputs.mode == 'sharded'
     steps:
@@ -720,6 +730,7 @@ jobs:
   base-properties:
     name: Base properties (core layer)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     needs: [check]
     if: needs.check.outputs.mode == 'sharded'
     steps:
@@ -766,6 +777,7 @@ jobs:
   repo-lints:
     name: Repo Lints
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     needs: [check]
     steps:
       # Full history: three cells of `diff-carries-no-source.test.mjs` read real
@@ -857,6 +869,7 @@ jobs:
   pipeline-sharded:
     name: Pipeline (shard ${{ matrix.name }})
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     needs: [check]
     # ⚠ An empty plan must be refused HERE. A matrix with no entries does not
     # skip the job: GitHub fails it without creating it, and every job that
@@ -971,6 +984,7 @@ jobs:
   examples-build:
     name: Examples (affected)
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     needs: [check]
     if: needs.check.outputs.examples_filter != ''
     steps:
@@ -1011,6 +1025,7 @@ jobs:
   benchmarks-lint:
     name: Benchmarks lint
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     needs: [check]
     if: needs.check.outputs.benchmarks_lint_filter != ''
     steps:
@@ -1041,6 +1056,7 @@ jobs:
   cross-router-lint:
     name: Cross-router lint
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     needs: [check]
     if: needs.check.outputs.cross_router == 'true'
     steps:
@@ -1070,6 +1086,7 @@ jobs:
   overrides-lint:
     name: Overrides lint
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     needs: [check]
     if: needs.check.outputs.overrides == 'true'
     steps:
@@ -1095,6 +1112,7 @@ jobs:
   smoke:
     name: Package Smoke Test
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     # smoke bundles every package (base-bundle + shards warm the cache) and
     # resolves exports — it needs BUNDLES, not test results, so it does NOT depend
     # on base-test. Dropping base-test lets smoke run in PARALLEL with the core
@@ -1166,6 +1184,7 @@ jobs:
           (needs.pipeline-sharded.result == 'success' || needs.pipeline-sharded.result == 'skipped'))
       )
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
       pull-requests: write
@@ -1282,6 +1301,7 @@ jobs:
           (needs.pipeline-sharded.result == 'success' || needs.pipeline-sharded.result == 'skipped'))
       )
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
       pull-requests: write
@@ -1502,6 +1522,7 @@ jobs:
       github.event.pull_request.user.login != 'dependabot[bot]' ||
       startsWith(github.head_ref, 'dependabot/github_actions/')
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -1526,6 +1547,7 @@ jobs:
   prose-lint:
     name: Lint Markdown prose (Vale)
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       # Depth 2: the checkout is the PR's merge commit, and `HEAD^1`, the base it
       # is built on, must be in it for the diff.
@@ -1598,6 +1620,7 @@ jobs:
       ]
     if: always() && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
       statuses: write
@@ -1777,6 +1800,7 @@ jobs:
   ci:
     name: CI Result
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     # ⚠ Sonar is not on this gate's path. The `sonar` job above (a pull
     # request from this repository) or `sonar-trusted.yml` (a fork's, once
     # this workflow completes) posts the verdict to the head SHA, where it

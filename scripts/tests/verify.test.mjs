@@ -551,8 +551,18 @@ const CI = readFileSync(
 );
 const REPOSITORY = "greydragon888/real-router";
 
-/** The keys Repo Lints may carry; any other changes how its step runs, or whether. */
-const CHECKS_JOB_KEYS = new Set(["name", "runs-on", "needs", "steps"]);
+/**
+ * The keys Repo Lints may carry. `timeout-minutes` can only end the job as
+ * cancelled, which fails the gate; any other key changes how its step runs, or
+ * whether.
+ */
+const CHECKS_JOB_KEYS = new Set([
+  "name",
+  "runs-on",
+  "timeout-minutes",
+  "needs",
+  "steps",
+]);
 
 /** The step's `env:`: each fact `contextsOf` reads, bound to its expression, and semgrep's pins. */
 const CHECKS_STEP_ENV = {

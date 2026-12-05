@@ -240,6 +240,7 @@ jobs:
     needs: bench
     if: needs.bench.result == 'success'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       pages: write # only on the publish job
       id-token: write
@@ -290,6 +291,7 @@ jobs:
   notify-failure:
     name: Open issue on failure
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     needs: [bench, publish]
     # `!success()`, not `failure()`: a job stopped by `timeout-minutes` ends as
     # CANCELLED, which `failure()` misses — and a wedged 2.8-hour bench is exactly
@@ -385,6 +387,7 @@ jobs:
   notify-lint-failure:
     name: Open issue on lint failure
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     needs: [lint-benchmarks, lint-cross-router]
     if: '!success() && github.event_name == ''schedule'''
     permissions:

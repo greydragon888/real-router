@@ -79,6 +79,7 @@ jobs:
   ci-failed:
     name: Sonar gate (CI did not succeed)
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
       statuses: write
@@ -115,6 +116,7 @@ jobs:
   gate:
     name: Sonar gate
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       actions: read
       statuses: write
@@ -231,6 +233,7 @@ jobs:
     needs: gate
     if: needs.gate.outputs.analyse == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
       actions: read

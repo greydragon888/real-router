@@ -87,6 +87,7 @@ export const TOOLING = new Set([
   "verify",
   "workflow-env-reachability",
   "workflow-run-names",
+  "workflow-timeouts",
   "zizmor-config",
 ]);
 

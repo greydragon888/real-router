@@ -16857,3 +16857,33 @@ plugins: [angular({ tsconfig, disableTypeChecking: true }), aotScope]
 - `scripts/codspeed-gate.mjs` answers `skip` for this change and `RUN` for a commit to `packages/core/src`.
 
 **Not measured.** Which pnpm Dependabot runs. Below 12.7.0 danger's peer binds jsdom's 8.x, as the last row shows.
+
+## Every job of a workflow declares `timeout-minutes` (2026-12-05)
+
+**Problem.** 37 of the 50 jobs in `.github/workflows/` had no `timeout-minutes`, all 20 of `ci.yml` among them, so a hung job ran until GitHub's 360-minute default. On #3099 the `Cross-router lint` job of run 47536294472 hung in `eslint` for eight minutes before it was cancelled by hand. On the pull request's previous commit the step took 39 s, and the rerun of the job passed in 53 s. Its setup step took 1:53 against 18 s on that commit, which points at the runner. Without the cancel, the pull request would have waited six hours for a red `CI Result`.
+
+**Solution.**
+
+- Each of the 37 jobs declares `timeout-minutes`, next to its `runs-on:`. The values are in the table below.
+- `scripts/tests/workflow-timeouts.test.mjs`, in the `TOOLING` group of `scripts/scripts-tests.mjs`, fails a job without a positive whole `timeout-minutes`. A job that calls a reusable workflow is exempt, because GitHub refuses the key there.
+- A job stopped by its timeout ends as `cancelled`. `CI Result` fails on any result other than `success` or `skipped`, so the gate goes red and names the job.
+
+**Why — measured.** Durations come from the GitHub API. For `ci.yml`, the successful jobs of its last 300 completed runs, 2026-10-27 to 2026-12-05. For the other workflows, the last 100 runs of each. A value is roughly 5-10 times the slowest successful run, rounded up to 10, 15, 20, 30, 45 or 90. The floor is 10 minutes, because a slow runner can spend two minutes in setup alone. Where a failing run took more than half of that, the value goes up, so a failure still reports its own error: one `Pipeline (shard)` failure took 11 minutes.
+
+| Job                                                           | Slowest successful run  | `timeout-minutes`       |
+| ------------------------------------------------------------- | ----------------------- | ----------------------- |
+| `ci.yml` Examples (affected)                                  | 4.4 min                 | 45                      |
+| `ci.yml` Repo Lints                                           | 4.1 min (a failure: 6)  | 30                      |
+| `ci.yml` Base test                                            | 3.2 min                 | 20                      |
+| `ci.yml` Pipeline (shard)                                     | 2.9 min (a failure: 11) | 30                      |
+| `ci.yml` Pipeline (leaf), Base lint                           | 2.3 min                 | 20                      |
+| `ci.yml` Base properties, Benchmarks lint, Bundle Size, Sonar | 1.8-1.9 min             | 15                      |
+| `ci.yml` the other ten jobs                                   | 0.2-1.7 min             | 10                      |
+| `post-merge.yml` Build                                        | 16.2 min                | 90                      |
+| `codeql.yml` Analyze, `dependabot-dedupe.yml` dedupe          | 1.5 min                 | 15                      |
+| `sonar-trusted.yml` Sonar (trusted)                           | no run in the last 100  | 15, as `ci.yml`'s Sonar |
+| the other thirteen jobs                                       | 0.1-0.8 min, or no run  | 10                      |
+
+`post-merge.yml` Build gets 90 rather than 60 because `changesets.yml` waits for it: a timeout that fired on a slow but healthy build would hold a release.
+
+**Not changed.** `post-merge.yml` still notifies on `failure()` only (see "2026-08-02 audit batch 5"), so a timeout there ends without an issue, as the six-hour default did.

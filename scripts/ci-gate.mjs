@@ -145,8 +145,19 @@ export function parseGateScript(yaml) {
   return gate?.range ? yaml.slice(gate.range[0], gate.range[2]) : "";
 }
 
-/** The keys the gate job may carry; anything else changes how it runs. */
-const GATE_JOB_KEYS = new Set(["name", "runs-on", "needs", "if", "steps"]);
+/**
+ * The keys the gate job may carry. `timeout-minutes` can only end it as
+ * cancelled, which leaves the required context unpassed; any other key changes
+ * how it runs.
+ */
+const GATE_JOB_KEYS = new Set([
+  "name",
+  "runs-on",
+  "timeout-minutes",
+  "needs",
+  "if",
+  "steps",
+]);
 
 /** The names the gate step's `env:` may set; any other would reach its shell unread. */
 const GATE_STEP_ENV = new Set(["DEPENDABOT_PR", "NEEDS"]);
@@ -269,7 +280,7 @@ export function lastStep(yaml, jobId, name, allowedEnv) {
 /**
  * The gate's `Determine result` step in the one shape the test executes, read
  * from a gate job that is closed as well: its keys are `name`, `runs-on`,
- * `needs`, `if` and `steps`, its name is the context the ruleset requires, its
+ * `timeout-minutes`, `needs`, `if` and `steps`, its name is the context the ruleset requires, its
  * `runs-on` has the form of a GitHub-hosted label ({@link HOSTED}), its `if:`
  * is the plain `always()`, and its one step is read by {@link lastStep} with
  * the names {@link GATE_STEP_ENV} admits. The workflow's top-level keys are of

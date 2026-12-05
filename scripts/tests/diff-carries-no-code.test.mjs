@@ -202,7 +202,7 @@ test("the job runs them as written: its keys closed, and only the checkout befor
   // both run while their text stays pinned.
   assert.deepEqual(
     checkJob.items.map((pair) => String(pair.key.value)),
-    ["name", "runs-on", "outputs", "steps"],
+    ["name", "runs-on", "timeout-minutes", "outputs", "steps"],
     "the keys of the check job",
   );
 
