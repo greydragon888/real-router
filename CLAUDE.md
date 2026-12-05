@@ -46,7 +46,7 @@ shared/
 | Turbo           | 2.11                                             | root `devDependencies`                                                                         |
 | ESLint          | 10.16                                            | root `devDependencies` (flat config)                                                           |
 | @changesets/cli | 3.0                                              | root `devDependencies`                                                                         |
-| Prettier        | 3.9                                              | root `devDependencies`                                                                         |
+| Prettier        | 3.10                                             | root `devDependencies`                                                                         |
 | fast-check      | 4.11                                             | root `devDependencies` (property tests)                                                        |
 | OS              | dev: macOS 26 (Darwin 25.x) · CI: Ubuntu (Linux) | local `uname` / `runs-on` in workflows                                                         |
 | bash            | dev: **3.2** (macOS) · CI: 5.x (Ubuntu)          | scripts must target the **3.2 lower bound** — no associative arrays, no `${v^^}`, no `mapfile` |
