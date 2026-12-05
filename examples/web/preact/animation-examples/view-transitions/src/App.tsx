@@ -1,10 +1,10 @@
 import { RouteView } from "@real-router/preact";
 
+import { Layout } from "../../../shared/Layout";
 import { About } from "./pages/About";
 import { Home } from "./pages/Home";
 import { Products } from "./pages/Products";
 import { QueryDemo } from "./pages/QueryDemo";
-import { Layout } from "../../../shared/Layout";
 
 const links = [
   { routeName: "home", label: "Home" },

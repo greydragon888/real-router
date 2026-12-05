@@ -1,8 +1,8 @@
 <script lang="ts">
   import { RouterProvider } from "@real-router/svelte";
 
-  import TransitionHost from "./TransitionHost.svelte";
   import Layout from "../../../shared/Layout.svelte";
+  import TransitionHost from "./TransitionHost.svelte";
 
   import type { Router } from "@real-router/core";
 

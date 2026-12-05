@@ -2,6 +2,9 @@
   import { getDependenciesApi, getRoutesApi } from "@real-router/core/api";
   import { RouterProvider, RouteView } from "@real-router/svelte";
 
+  import { defineAbilities } from "../../../../shared/abilities";
+  import { store } from "../../../../shared/store";
+  import Layout from "../../shared/Layout.svelte";
   import ProgressBar from "./components/ProgressBar.svelte";
   import Admin from "./pages/Admin.svelte";
   import Checkout from "./pages/Checkout.svelte";
@@ -13,12 +16,9 @@
   import Settings from "./pages/Settings.svelte";
   import UsersLayout from "./pages/UsersLayout.svelte";
   import { publicRoutes, privateRoutes } from "./routes";
-  import { defineAbilities } from "../../../../shared/abilities";
-  import { store } from "../../../../shared/store";
-  import Layout from "../../shared/Layout.svelte";
 
-  import type { AppDependencies } from "./types";
   import type { User } from "../../../../shared/api";
+  import type { AppDependencies } from "./types";
   import type { Router } from "@real-router/core";
 
   let { router }: { router: Router<AppDependencies> } = $props();

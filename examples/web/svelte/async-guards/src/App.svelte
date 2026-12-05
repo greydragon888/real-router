@@ -1,12 +1,12 @@
 <script lang="ts">
   import { RouterProvider, RouteView } from "@real-router/svelte";
 
+  import Layout from "../../shared/Layout.svelte";
   import ProgressBar from "./components/ProgressBar.svelte";
   import About from "./pages/About.svelte";
   import Checkout from "./pages/Checkout.svelte";
   import Editor from "./pages/Editor.svelte";
   import Home from "./pages/Home.svelte";
-  import Layout from "../../shared/Layout.svelte";
 
   import type { Router } from "@real-router/core";
 

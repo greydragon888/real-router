@@ -2,13 +2,13 @@ import { RouteView } from "@real-router/solid";
 import { Show } from "solid-js";
 import { Motion, Presence } from "solid-motionone";
 
+import { Layout } from "../../../shared/Layout";
 import { About } from "./pages/About";
 import { Home } from "./pages/Home";
 import { ProductDetail } from "./pages/ProductDetail";
 import { ProductsList } from "./pages/ProductsList";
 import { QueryDemo } from "./pages/QueryDemo";
 import { useRouteExitCoordination } from "./use-route-exit-coordination";
-import { Layout } from "../../../shared/Layout";
 
 import type { JSX } from "solid-js";
 

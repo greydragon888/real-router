@@ -14745,6 +14745,8 @@ Three rounds of review of the fix found the same order of the text in two more p
 
 ## shell-quote takes 1.12.0 in the root, and the examples' copy is allowlisted (2026-10-06)
 
+> **Updated (2026-12-05).** The entry's drop condition held: concurrently 10.0.7, which the examples' grouped Dependabot bump (#3095) brings, pins shell-quote 1.12.0, and osv-scanner listed GHSA-pqg4-j6r4-53mv among its unused ignores. The id left `scripts/osv-scanner.toml` and, through `sync-config.mjs --write`, `allow-ghsas` in the same change; `lint:audit` reports no issues without it.
+
 **Problem.** `lint:audit` failed on GHSA-pqg4-j6r4-53mv, shell-quote 1.8.4 through 1.10.x (critical, published 2026-10-06): `quote()` passes a line terminator in a token after a `{ comment }` token into the command it builds. It listed 1.10.0 in the root lockfile and 1.9.0 in the examples'.
 
 **Solution.**

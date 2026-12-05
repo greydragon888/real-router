@@ -1,9 +1,9 @@
 import { RouteView } from "@real-router/react";
 import { lazy } from "react";
 
+import { Layout } from "../../shared/Layout";
 import { Home } from "./pages/Home";
 import { Spinner } from "./Spinner";
-import { Layout } from "../../shared/Layout";
 
 import type { JSX } from "react";
 

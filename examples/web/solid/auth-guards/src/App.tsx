@@ -2,6 +2,9 @@ import { getDependenciesApi, getRoutesApi } from "@real-router/core/api";
 import { RouteView, useNavigator } from "@real-router/solid";
 import { createEffect, createSignal, onCleanup } from "solid-js";
 
+import { defineAbilities } from "../../../../shared/abilities";
+import { store } from "../../../../shared/store";
+import { Layout } from "../../shared/Layout";
 import { Admin } from "./pages/Admin";
 import { Contacts } from "./pages/Contacts";
 import { Dashboard } from "./pages/Dashboard";
@@ -11,9 +14,6 @@ import { Services } from "./pages/Services";
 import { Settings } from "./pages/Settings";
 import { router } from "./router";
 import { publicRoutes, privateRoutes } from "./routes";
-import { defineAbilities } from "../../../../shared/abilities";
-import { store } from "../../../../shared/store";
-import { Layout } from "../../shared/Layout";
 
 import type { User } from "../../../../shared/api";
 import type { JSX } from "solid-js";

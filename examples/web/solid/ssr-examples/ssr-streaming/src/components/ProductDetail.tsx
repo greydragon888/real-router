@@ -1,10 +1,10 @@
 import { useRoute } from "@real-router/solid";
 import { ErrorBoundary, Show, Suspense } from "solid-js";
 
+import { trackView } from "../actions/track-view";
 import { ProductActions } from "./ProductActions";
 import { RelatedItems } from "./RelatedItems";
 import { Reviews } from "./Reviews";
-import { trackView } from "../actions/track-view";
 
 import type { ProductDetailData } from "../router/loaders";
 import type { JSX } from "solid-js";

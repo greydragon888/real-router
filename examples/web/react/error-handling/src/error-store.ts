@@ -1,4 +1,6 @@
-import type { RouterError, State } from "@real-router/core";
+import type { State } from "@real-router/core";
+// The interface the plugin hooks pass; `@real-router/core` exports the class.
+import type { RouterError } from "@real-router/core/types";
 
 export interface ErrorEntry {
   code: string;

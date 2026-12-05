@@ -9,31 +9,16 @@
 id = "GHSA-wrw7-89jp-8q8g"
 reason = "glib 0.18.5 VariantStrIter unsoundness (RUSTSEC-2024-0429). Transitive via Tauri 2.x → GTK/WebKit on Linux only, pulled by examples/desktop/tauri/*/src-tauri/. Not in any published @real-router/* package. Tauri 2.x pins glib < 0.20, so the fix can only land via an upstream Tauri bump that re-bases its GTK stack."
 
-# shell-quote's fix, 1.11.0, is outside the 1.9.0 that concurrently 10.0.5
-# pins exactly, and concurrently has no newer release. It arrives only in the
-# examples lockfile, through concurrently, a devDependency of the three
-# Electron examples (the root's copy, under launch-editor, takes 1.12.0). The
-# advisory needs `quote()` over tokens an attacker controls; concurrently calls
-# `quote()` only to expand passthrough arguments, which it reads only under
-# `--passthrough-arguments`, and the examples' `dev` scripts do not pass it.
-# The examples are never published. Drop it when concurrently takes
-# shell-quote 1.11.0 or later — ask api.osv.dev per version.
-
-[[IgnoredVulns]]
-id = "GHSA-pqg4-j6r4-53mv"  # shell-quote quote() command injection through a line terminator after a comment token
-reason = "Fixed in shell-quote 1.11.0, outside the exact 1.9.0 concurrently 10.0.5 pins; concurrently has no newer release. Only path: concurrently 10.0.5 (devDependency of examples/desktop/electron/*), which calls quote() only under --passthrough-arguments, and the examples' dev scripts do not pass it. examples/ is never published."
-
 # tar 7.5.21 reaches only the examples lockfile, through electron-builder, a
-# devDependency of the three Electron examples: app-builder-lib 26.15.3 asks
-# for tar ^7.5.7, and its @electron/rebuild 4.2.0 -> node-gyp 12.4.0 for
-# ^7.5.4. Their latest releases stay on tar 7: app-builder-lib 26.18.0 asks
-# for ^7.5.7, @electron/rebuild 4.2.1 for node-gyp ^12.2.0, and node-gyp
-# 13.1.0 for tar ^7.5.7. Every advisory below is fixed only in tar 8 (8.0.5
-# is clean on api.osv.dev), except GHSA-ph3c-p786-j4rp, fixed in 7.5.24. Do
-# not move tar inside 7.x: 7.5.22 introduces four more advisories, absent
-# from tar 8, so 7.5.24 trades one fix for four. The examples are never
-# published. Drop these when the parents take tar 8 — ask api.osv.dev per
-# version.
+# devDependency of the three Electron examples: app-builder-lib 26.18.0 asks
+# for tar ^7.5.7, and its @electron/rebuild 4.2.1 -> node-gyp 12.4.0 for
+# ^7.5.4. app-builder-lib 26.18.0 and @electron/rebuild 4.2.1 are their
+# latest releases, and node-gyp's latest, 13.1.0, stays on tar ^7.5.7. Every
+# advisory below is fixed only in tar 8 (8.0.5 is clean on api.osv.dev),
+# except GHSA-ph3c-p786-j4rp, fixed in 7.5.24. Do not move tar inside 7.x:
+# 7.5.22 introduces four more advisories, absent from tar 8, so 7.5.24 trades
+# one fix for four. The examples are never published. Drop these when the
+# parents take tar 8 — ask api.osv.dev per version.
 
 [[IgnoredVulns]]
 id = "GHSA-3wwj-8j6r-q339"  # tar symlink containment bypass via chained symlinks

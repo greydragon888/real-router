@@ -1,5 +1,5 @@
-import { SECTIONS } from "./article-sections";
 import { TocSidebar } from "../components/TocSidebar";
+import { SECTIONS } from "./article-sections";
 
 import type { JSX } from "react";
 

@@ -5,8 +5,8 @@ import { fileURLToPath } from "node:url";
 
 import express, { static as serveStatic } from "express";
 
-import { getCurrentUserFromCookies } from "./_auth";
 import { getCachePolicy } from "../src/router/cache-policies";
+import { getCurrentUserFromCookies } from "./_auth";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(__dirname, "..");

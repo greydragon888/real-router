@@ -4,11 +4,11 @@ import { hydrateRouter } from "@real-router/ssr-utils";
 import { useEffect } from "react";
 import { hydrateRoot } from "react-dom/client";
 
+import { createStore } from "../../../../../shared/store";
 import { App } from "./App";
 import { clientApi } from "./client-api";
 import { createAppRouter } from "./router/createAppRouter";
 import { StoreProvider } from "./StoreProvider";
-import { createStore } from "../../../../../shared/store";
 
 import type { SerializedRouterState } from "@real-router/ssr-utils";
 

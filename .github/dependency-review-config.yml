@@ -80,7 +80,6 @@ allow-dependencies-licenses:
 # >>> sync-config: allow-ghsas — the GHSA ids of scripts/osv-scanner.toml
 allow-ghsas:
   - GHSA-wrw7-89jp-8q8g
-  - GHSA-pqg4-j6r4-53mv
   - GHSA-3wwj-8j6r-q339
   - GHSA-4pf9-5fpx-xmr6
   - GHSA-7c32-79xj-j3jp
