@@ -1,5 +1,13 @@
 # @real-router/core
 
+## 0.173.2
+
+### Patch Changes
+
+- [#3092](https://github.com/greydragon888/real-router/pull/3092) [`3c90943`](https://github.com/greydragon888/real-router/commit/3c909435bd0d41ec21aaeb070c4baddb8a5a7e37) Thanks [@greydragon888](https://github.com/greydragon888)! - Reorder relative imports for `eslint-plugin-import-x` 4.19; behavior is unchanged ([#3089](https://github.com/greydragon888/real-router/issues/3089))
+
+  Imports from a parent directory now come before imports from the same directory, and the root entry drops three `eslint-disable` comments for `import-x/export` that the rule no longer needs.
+
 ## 0.173.1
 
 ### Patch Changes

@@ -1,5 +1,16 @@
 # @real-router/preact
 
+## 0.25.1
+
+### Patch Changes
+
+- [#3092](https://github.com/greydragon888/real-router/pull/3092) [`3c90943`](https://github.com/greydragon888/real-router/commit/3c909435bd0d41ec21aaeb070c4baddb8a5a7e37) Thanks [@greydragon888](https://github.com/greydragon888)! - Reorder the relative imports of `RouteView` for `eslint-plugin-import-x` 4.19; behavior is unchanged ([#3089](https://github.com/greydragon888/real-router/issues/3089))
+
+  The import of `useRouteNode` from the hooks directory now comes before the sibling imports.
+
+- Updated dependencies [[`3c90943`](https://github.com/greydragon888/real-router/commit/3c909435bd0d41ec21aaeb070c4baddb8a5a7e37)]:
+  - @real-router/core@0.173.2
+
 ## 0.25.0
 
 ### Minor Changes
