@@ -35,7 +35,7 @@ $ARGUMENTS
 
 ## Фаза 2 — Разбор кандидата
 
-1. **Релизы `(current, target]`.** Репозиторий — `npm view <pkg> repository.url`, теги сверь с `npm view <pkg> versions --json`: монорепо тегирует пакетно, а версия в npm бывает без тега. Точная дельта — `gh api repos/<o>/<r>/compare/<cur-tag>...<tgt-tag> --jq '.commits[].commit.message'`; в монорепо оставь коммиты по каталогу пакета (`gh api "repos/<o>/<r>/commits?sha=<tgt-tag>&path=<dir>"`). Тега нет или changelog пуст — дифф тарболов `npm pack <pkg>@<v>` обеих версий в скретчпаде. Semver-метка глубину не задаёт: каждый релиз диапазона читай целиком.
+1. **Релизы `(current, target]`.** Репозиторий — `npm view <pkg> repository.url`, теги сверь с `npm view <pkg> versions --json`: монорепо тегирует пакетно, а версия в npm бывает без тега. Точная дельта — `gh api --paginate 'repos/<o>/<r>/compare/<cur-tag>...<tgt-tag>?per_page=100' --jq '.commits[].commit.message'` (без пагинации — не больше 250 коммитов, молча); в монорепо оставь коммиты по каталогу пакета (`gh api "repos/<o>/<r>/commits?sha=<tgt-tag>&path=<dir>"`). Тега нет или changelog пуст — дифф тарболов `npm pack <pkg>@<v>` обеих версий в скретчпаде. Semver-метка глубину не задаёт: каждый релиз диапазона читай целиком.
 2. **Движки.** `npm view <pkg>@<v> dependencies optionalDependencies --json` у обеих версий. Транзитив сдвинулся на minor или major, или его новый диапазон режет `overrides` в `pnpm-workspace.yaml` → `/bump-dep`.
 3. **Вердикт.** Пакет идёт в партию, только если каждое изменение диапазона — одно из трёх:
    - путь, который проект не исполняет: другая ОС (dev — macOS, CI — Linux), опция, API или плагин, которых нет в наших конфигах, скриптах и импортах;
