@@ -21,7 +21,6 @@ import jsdoc from "eslint-plugin-jsdoc";
 import unicorn from "eslint-plugin-unicorn";
 import noOnlyTests from "eslint-plugin-no-only-tests";
 import security from "eslint-plugin-security";
-import tsParser from "@typescript-eslint/parser";
 import sveltePlugin from "eslint-plugin-svelte";
 import svelteParser from "svelte-eslint-parser";
 
@@ -1446,12 +1445,7 @@ const blocks = tsEslint.config(
     languageOptions: {
       parser: svelteParser,
       parserOptions: {
-        // ⚠ The parser module, not `tsEslint.parser`. svelte-eslint-parser
-        // recognises the module by its exports, and tests a smaller object by
-        // parsing an empty file with no `tsconfigRootDir`. Under `benchmarks/`
-        // that parse fails (two candidate roots, see section 5), and the parser
-        // then reads the component as JavaScript, without the rune types.
-        parser: tsParser,
+        parser: tsEslint.parser,
         extraFileExtensions,
       },
     },

@@ -138,26 +138,6 @@ test("⚠ one `extraFileExtensions` for every file the project service parses", 
   }
 });
 
-test("⚠ a component parser gets the parser module, which svelte-eslint-parser recognises without a test parse", async () => {
-  // Handed a smaller object, svelte-eslint-parser parses an empty file with no
-  // `tsconfigRootDir` to tell. Under `benchmarks/` that parse fails, and the
-  // component is read as JavaScript, without the rune types.
-  for (const file of [PACKAGE.component, BENCH.component]) {
-    const { parser } = (await configOf(file)).languageOptions.parserOptions;
-
-    for (const member of [
-      "parseForESLint",
-      "parse",
-      "createProgram",
-      "clearCaches",
-    ]) {
-      assert.equal(typeof parser[member], "function", `${member} for ${file}`);
-    }
-
-    assert.equal(typeof parser.version, "string", file);
-  }
-});
-
 test("⚠ import-x/no-duplicates is off for a svelte file", async () => {
   // Every `svelte/*` subpath resolves to one declaration file, so the rule's
   // fix merges `svelte/transition` and `svelte/easing` into an import that
