@@ -30,7 +30,6 @@ import { UNKNOWN_ROUTE } from "@real-router/core";
 import { createElement, Fragment } from "react";
 import { describe, expect } from "vitest";
 
-import { arbSegmentName, NUM_RUNS } from "./helpers";
 import {
   Match,
   NotFound,
@@ -40,6 +39,7 @@ import {
   buildRenderList,
   collectElements,
 } from "../../src/components/modern/RouteView/helpers";
+import { arbSegmentName, NUM_RUNS } from "./helpers";
 
 import type { ReactElement, ReactNode } from "react";
 

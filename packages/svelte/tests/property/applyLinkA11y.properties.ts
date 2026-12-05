@@ -34,8 +34,8 @@
 import { fc, test } from "@fast-check/vitest";
 import { describe, expect, beforeEach } from "vitest";
 
-import { NUM_RUNS } from "./helpers";
 import { applyLinkA11y } from "../../src/dom-utils";
+import { NUM_RUNS } from "./helpers";
 
 // Tags where applyLinkA11y must inject role+tabindex. `<div>` and `<span>` are
 // the most common — Svelte consumers wrap arbitrary content with `<div use:link>`.

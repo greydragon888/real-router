@@ -10,8 +10,8 @@ import {
   type Mock,
 } from "vitest";
 
-import { MB, createStressRouter, takeHeapSnapshot } from "./helpers";
 import { provideRealRouter } from "../../src/providers";
+import { MB, createStressRouter, takeHeapSnapshot } from "./helpers";
 
 import type { Router } from "@real-router/core";
 

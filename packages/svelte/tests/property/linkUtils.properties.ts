@@ -34,6 +34,7 @@
 import { fc, test } from "@fast-check/vitest";
 import { describe, expect, it } from "vitest";
 
+import { buildActiveClassName, shouldNavigate } from "../../src/dom-utils";
 import {
   NUM_RUNS,
   arbActiveClassName,
@@ -45,7 +46,6 @@ import {
   arbOptionalClassName,
   arbToken,
 } from "./helpers";
-import { buildActiveClassName, shouldNavigate } from "../../src/dom-utils";
 
 // =============================================================================
 // shouldNavigate Tests

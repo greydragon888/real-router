@@ -1,5 +1,7 @@
 import { fc, test } from "@fast-check/vitest";
 
+import { normalizeBase } from "../../src/browser-env";
+import { createHashPrefixRegex, extractHashPath } from "../../src/hash-utils";
 import {
   arbHashPrefix,
   arbRegexSpecialPrefix,
@@ -12,8 +14,6 @@ import {
   createHashRouter,
   NUM_RUNS,
 } from "./helpers";
-import { normalizeBase } from "../../src/browser-env";
-import { createHashPrefixRegex, extractHashPath } from "../../src/hash-utils";
 
 // =============================================================================
 // Roundtrip: matchUrl(buildUrl(name, params)) returns original route

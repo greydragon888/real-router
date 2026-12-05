@@ -9,6 +9,7 @@ import {
   vi,
 } from "vitest";
 
+import { preloadPluginFactory } from "../../src";
 import {
   createStressRouter,
   createAnchor,
@@ -16,7 +17,6 @@ import {
   fireMouseOver,
   noop,
 } from "./helpers";
-import { preloadPluginFactory } from "../../src";
 
 describe("memory smoke tests", () => {
   beforeAll(() => {

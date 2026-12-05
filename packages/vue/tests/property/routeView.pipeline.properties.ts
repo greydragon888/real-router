@@ -38,7 +38,6 @@ import { UNKNOWN_ROUTE } from "@real-router/core";
 import { describe, expect } from "vitest";
 import { Fragment, h } from "vue";
 
-import { arbSegmentName, NUM_RUNS } from "./helpers";
 import {
   Match,
   NotFound,
@@ -48,6 +47,7 @@ import {
   buildRenderList,
   collectElements,
 } from "../../src/components/RouteView/helpers";
+import { arbSegmentName, NUM_RUNS } from "./helpers";
 
 import type { VNode } from "vue";
 

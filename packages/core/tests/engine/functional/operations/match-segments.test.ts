@@ -4,8 +4,8 @@
 
 import { describe, it, expect } from "vitest";
 
-import { matchSegments } from "./helpers";
 import { createRouteTree } from "../../../../src/engine";
+import { matchSegments } from "./helpers";
 
 describe("matchSegments with static index", () => {
   it("should return null when no routes match (empty static index)", () => {

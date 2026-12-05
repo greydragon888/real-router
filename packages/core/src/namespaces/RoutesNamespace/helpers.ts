@@ -4,8 +4,6 @@ import { assertRouteDefaultChannels } from "../../channels";
 import { areParamValuesEqual } from "../../helpers";
 import { putField } from "../../utils/ingest";
 
-import type { RoutesStore } from "./routesStore";
-import type { RouteConfig } from "./types";
 import type { Matcher, RouteDefinition, RouteTree } from "../../engine";
 import type {
   DefaultDependencies,
@@ -15,6 +13,8 @@ import type {
   SearchParams,
   Route,
 } from "../../types";
+import type { RoutesStore } from "./routesStore";
+import type { RouteConfig } from "./types";
 
 // ⚑ Captured at module load, like every deciding read in `helpers.ts` — but this
 // one BUILDS the guarantee rather than answering about it (#2073): the registries

@@ -36,8 +36,8 @@
  * its own. A per-call cost is an arm's measurement divided by its OWN count,
  * never by one number for the whole suite.
  */
-import { batched, isMain, keep, makeBench, settleHeap } from "./fixtures";
 import { copyFields, putField } from "../../src/utils/ingest";
+import { batched, isMain, keep, makeBench, settleHeap } from "./fixtures";
 
 /** The mix a route's own query/param names produce: ordinary, plus the two that inherit. */
 const ORDINARY = ["id", "page", "sort", "filter", "limit"];

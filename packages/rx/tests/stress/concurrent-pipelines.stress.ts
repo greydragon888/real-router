@@ -1,8 +1,8 @@
 import { createRouter } from "@real-router/core";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 
-import { createStressRouter } from "./helpers";
 import { distinctUntilChanged, filter, map, state$ } from "../../src";
+import { createStressRouter } from "./helpers";
 
 import type { SubscribeState, Subscription } from "../../src";
 import type { Router } from "@real-router/core";

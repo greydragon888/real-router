@@ -4,8 +4,8 @@ import { render } from "@testing-library/svelte";
 import { flushSync } from "svelte";
 import { describe, beforeEach, afterEach, it, expect, vi } from "vitest";
 
-import { forceGC, getHeapUsedBytes, MB } from "./helpers";
 import ErrorBoundaryWithOnError from "../helpers/ErrorBoundaryWithOnError.svelte";
+import { forceGC, getHeapUsedBytes, MB } from "./helpers";
 
 import type { Router } from "@real-router/core";
 

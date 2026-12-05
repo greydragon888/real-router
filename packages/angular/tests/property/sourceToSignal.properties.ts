@@ -28,8 +28,8 @@ import { TestBed } from "@angular/core/testing";
 import { fc, test } from "@fast-check/vitest";
 import { describe, expect, beforeAll } from "vitest";
 
-import { NUM_RUNS } from "./helpers";
 import { sourceToSignal } from "../../src/sourceToSignal.js";
+import { NUM_RUNS } from "./helpers";
 
 import type { RouterSource } from "@real-router/sources";
 

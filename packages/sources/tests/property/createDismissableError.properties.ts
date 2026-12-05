@@ -1,8 +1,8 @@
 import { fc, test } from "@fast-check/vitest";
 import { describe, expect, vi } from "vitest";
 
-import { createStartedRouter, NUM_RUNS } from "./helpers";
 import { createDismissableError } from "../../src";
+import { createStartedRouter, NUM_RUNS } from "./helpers";
 
 // Routes that must always fail to navigate (router throws ROUTE_NOT_FOUND) →
 // each navigation produces a distinct error event.

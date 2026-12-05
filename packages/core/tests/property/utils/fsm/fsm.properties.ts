@@ -1,6 +1,7 @@
 import { fc, test } from "@fast-check/vitest";
 import { describe, expect } from "vitest";
 
+import { FSM } from "../../../../src/utils/fsm/index.js";
 import {
   NUM_RUNS,
   arbFSMConfig,
@@ -14,7 +15,6 @@ import {
   createFSMWithPayloads,
   newCounterContext,
 } from "./helpers";
-import { FSM } from "../../../../src/utils/fsm/index.js";
 
 import type { TransitionTable } from "../../../../src/utils/fsm/index.js";
 

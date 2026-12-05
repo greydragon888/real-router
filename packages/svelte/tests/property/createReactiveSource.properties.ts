@@ -30,8 +30,8 @@
 import { fc, test } from "@fast-check/vitest";
 import { describe, expect } from "vitest";
 
-import { NUM_RUNS } from "./helpers";
 import { createReactiveSource } from "../../src/createReactiveSource.svelte";
+import { NUM_RUNS } from "./helpers";
 
 import type { RouterSource } from "@real-router/sources";
 

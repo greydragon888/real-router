@@ -1,17 +1,17 @@
 // packages/core/src/namespaces/PluginsNamespace/PluginsNamespace.ts
 
-import { EVENTS_MAP, EVENT_METHOD_NAMES, LOGGER_CONTEXT } from "./constants";
-import { validateNotDisposed, validatePlugin } from "./validators";
 import { DIAGNOSTIC, POSITION } from "../../internals";
 import { consumeThenable } from "../../utils/thenable";
+import { EVENTS_MAP, EVENT_METHOD_NAMES, LOGGER_CONTEXT } from "./constants";
+import { validateNotDisposed, validatePlugin } from "./validators";
 
-import type { PluginsDependencies } from "./types";
 import type {
   DefaultDependencies,
   Plugin,
   Unsubscribe,
   PluginFactory,
 } from "../../types";
+import type { PluginsDependencies } from "./types";
 
 /** Captured like the deciding seven, but this one BUILDS the guarantee (#2073). */
 const freeze = Object.freeze;

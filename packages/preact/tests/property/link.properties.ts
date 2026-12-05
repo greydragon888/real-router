@@ -17,6 +17,7 @@
 import { fc, test } from "@fast-check/vitest";
 import { describe, expect } from "vitest";
 
+import { shallowEqual } from "../../src/dom-utils";
 import {
   NUM_RUNS,
   arbHash,
@@ -24,7 +25,6 @@ import {
   arbRouteName,
   arbRouteNameWide,
 } from "./helpers";
-import { shallowEqual } from "../../src/dom-utils";
 
 // =============================================================================
 // Inline replica of areLinkPropsEqual (not exported from Preact adapter)

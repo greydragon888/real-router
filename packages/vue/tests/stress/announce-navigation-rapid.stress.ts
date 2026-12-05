@@ -33,8 +33,8 @@ import { flushPromises } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { h } from "vue";
 
-import { createStressRouter } from "./helpers";
 import { RouterProvider } from "../../src/RouterProvider";
+import { createStressRouter } from "./helpers";
 
 import type { Router } from "@real-router/core";
 

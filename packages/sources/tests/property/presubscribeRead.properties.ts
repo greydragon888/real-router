@@ -2,6 +2,7 @@ import { fc, test } from "@fast-check/vitest";
 import { createRouter } from "@real-router/core";
 import { describe, expect, it } from "vitest";
 
+import * as api from "../../src";
 import {
   arbActiveOptions,
   arbNavigationSeq,
@@ -10,10 +11,9 @@ import {
   createStartedRouter,
   NUM_RUNS,
 } from "./helpers";
-import * as api from "../../src";
 
-import type { NavigationAction } from "./helpers";
 import type { RouterSource } from "../../src";
+import type { NavigationAction } from "./helpers";
 import type { Router, State } from "@real-router/core";
 
 // A lazy source with no listener holds no router subscription, and React's

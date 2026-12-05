@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 
-import { createControllableSource } from "./helpers";
 import { RxObservable, takeUntil } from "../../src";
+import { createControllableSource } from "./helpers";
 
 describe("RX5: takeUntil dual-subscription lifecycle", () => {
   it("5.1: 100 × takeUntil(notifier) → notifier emit → all subscriptions cleaned up, complete called 100 times", () => {

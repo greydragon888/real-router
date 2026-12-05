@@ -23,8 +23,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { Link, RouterProvider } from "@real-router/preact";
 
-import { createStressRouter } from "./helpers";
 import { navigateWithHash } from "../../src/dom-utils";
+import { createStressRouter } from "./helpers";
 
 import type {
   NavigationOptions,

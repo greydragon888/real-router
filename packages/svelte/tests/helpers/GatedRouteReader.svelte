@@ -1,6 +1,6 @@
 <script lang="ts">
-  import RouteCapture from "./RouteCapture.svelte";
   import RouterProvider from "../../src/RouterProvider.svelte";
+  import RouteCapture from "./RouteCapture.svelte";
 
   import type { RouteContext } from "../../src/types";
   import type { Router } from "@real-router/core";

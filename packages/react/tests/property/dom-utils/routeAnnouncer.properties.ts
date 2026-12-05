@@ -3,6 +3,7 @@
 import { fc, test } from "@fast-check/vitest";
 import { describe, expect, beforeAll, afterAll, vi } from "vitest";
 
+import { createRouteAnnouncer } from "../../../src/dom-utils";
 import {
   NUM_RUNS,
   arbRouteName,
@@ -10,7 +11,6 @@ import {
   arbInstanceCount,
   createMockRouter,
 } from "./helpers";
-import { createRouteAnnouncer } from "../../../src/dom-utils";
 
 const ANNOUNCER_ATTR = "[data-real-router-announcer]";
 

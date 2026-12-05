@@ -1,8 +1,8 @@
 import { fc, test } from "@fast-check/vitest";
 import { describe, expect, it } from "vitest";
 
-import { arbDeepRouteName, NUM_RUNS } from "./helpers";
 import { nameToIDs } from "../../src/transitionPath";
+import { arbDeepRouteName, NUM_RUNS } from "./helpers";
 
 describe("nameToIDs Properties", () => {
   test.prop([arbDeepRouteName], { numRuns: NUM_RUNS.thorough })(

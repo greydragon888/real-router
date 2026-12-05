@@ -3,6 +3,10 @@ import { createRouter } from "@real-router/core";
 import { getPluginApi } from "@real-router/core/api";
 import { describe, expect } from "vitest";
 
+import { navigationPluginFactory } from "../../src";
+import { entryToState } from "../../src/history-extensions";
+import { MockNavigation } from "../helpers/mockNavigation";
+import { createMockNavigationBrowser } from "../helpers/testUtils";
 import {
   NUM_RUNS,
   PARAM_ROUTE_NAME,
@@ -12,10 +16,6 @@ import {
   arbNonMatchingPath,
   arbQueryString,
 } from "./helpers";
-import { navigationPluginFactory } from "../../src";
-import { entryToState } from "../../src/history-extensions";
-import { MockNavigation } from "../helpers/mockNavigation";
-import { createMockNavigationBrowser } from "../helpers/testUtils";
 
 import type { Router } from "@real-router/core";
 import type { PluginApi } from "@real-router/core/api";

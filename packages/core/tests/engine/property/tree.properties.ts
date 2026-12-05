@@ -2,13 +2,13 @@
 
 import { fc, test } from "@fast-check/vitest";
 
-import { arbRouteForest, NUM_RUNS } from "./helpers";
 import { createRouteTree } from "../../../src/engine/builder/createRouteTree";
 import { createMatcher } from "../../../src/engine/createMatcher";
 import {
   nodeToDefinition,
   routeTreeToDefinitions,
 } from "../../../src/engine/operations/routeTreeToDefinitions";
+import { arbRouteForest, NUM_RUNS } from "./helpers";
 
 import type { RouteDefinition, RouteTree } from "../../../src/engine/types";
 

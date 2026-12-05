@@ -27,8 +27,8 @@
 import { fc, test } from "@fast-check/vitest";
 import { describe, expect, it } from "vitest";
 
-import { NUM_RUNS } from "./helpers";
 import { applyLinkA11y } from "../../src/dom-utils";
+import { NUM_RUNS } from "./helpers";
 
 describe("applyLinkA11y — Property Tests (Solid, §S2 audit)", () => {
   describe("Invariant 1: null/undefined input → no-op (no throw)", () => {

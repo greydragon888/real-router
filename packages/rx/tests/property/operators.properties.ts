@@ -2,6 +2,14 @@ import { fc, test } from "@fast-check/vitest";
 import { describe, expect, vi } from "vitest";
 
 import {
+  debounceTime,
+  distinctUntilChanged,
+  filter,
+  map,
+  takeUntil,
+} from "../../src/operators";
+import { RxObservable } from "../../src/RxObservable";
+import {
   arbDupHeavyIntArray,
   arbIntArray,
   arbNonEmptyIntArray,
@@ -11,14 +19,6 @@ import {
   makeSource,
   NUM_RUNS,
 } from "./helpers";
-import {
-  debounceTime,
-  distinctUntilChanged,
-  filter,
-  map,
-  takeUntil,
-} from "../../src/operators";
-import { RxObservable } from "../../src/RxObservable";
 
 describe("Operator Properties", () => {
   describe("functor law: pipe(map(f), map(g)) ≡ pipe(map(x => g(f(x))))", () => {

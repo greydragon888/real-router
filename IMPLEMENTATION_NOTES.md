@@ -15728,6 +15728,8 @@ The strict date parse is a commit of its own after this one, and a revert of thi
 
 > **Updated (2026-12-01).** The `glob@13` override's floor rises to `~14.0.6`, for GHSA-qxr8-q827-836c on 14.0.3, and minimatch resolves to 11.0.9 behind it in the root and the examples: "`lint:audit` goes red on cross-spawn 7.0.6 and glob 14.0.3", at the end of this file.
 
+> **Updated (2026-12-05).** `eslint-plugin-import-x` 4.19.0 declares minimatch 11 and no longer reads `makeRe` (un-ts/eslint-plugin-import-x#570), so the root `eslint.config.mjs` imports it plainly and `scripts-lib-reach.test.mjs` drops its exemption. The configs of `examples/` and `cross-router-bench/` keep `createRequire` while their lockfiles hold 4.17.1.
+
 **Problem.** GHSA-g3hv-75wg-m249 and GHSA-3g3m-2fjr-6pw4 stood in the allowlist because each fix sits in a major no parent declares, and the owner asked for them fixed. Such an override can break a parent without any gate saying so: `lint:audit` and `lint:overrides` read versions and ranges, not imports. Both were green on a tree where `eslint-plugin-import-x` could not load.
 
 **Solution.**

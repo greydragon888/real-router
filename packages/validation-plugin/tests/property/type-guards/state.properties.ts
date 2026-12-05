@@ -1,6 +1,8 @@
 import { test } from "@fast-check/vitest";
 import { describe, expect, it } from "vitest";
 
+import { isParams, isState } from "../../../src/type-guards";
+import { isRouteName } from "../../../src/type-guards/guards/routes";
 import {
   stateMinimalArbitrary,
   stateFullArbitrary,
@@ -11,8 +13,6 @@ import {
   validRouteNameArbitrary,
   validRoutePathArbitrary,
 } from "./helpers";
-import { isParams, isState } from "../../../src/type-guards";
-import { isRouteName } from "../../../src/type-guards/guards/routes";
 
 describe("State Type Guards Properties", () => {
   describe("isState", () => {

@@ -2,6 +2,8 @@ import { test } from "@fast-check/vitest";
 import { createRouter } from "@real-router/core";
 import { vi } from "vitest";
 
+import { lifecyclePluginFactory } from "../../src";
+import { flush, recordingLogger } from "../helpers";
 import {
   arbDistinctRouteNamePair,
   arbDistinctIdPair,
@@ -18,8 +20,6 @@ import {
   NUM_RUNS,
   runSignalAttempts,
 } from "./helpers";
-import { lifecyclePluginFactory } from "../../src";
-import { flush, recordingLogger } from "../helpers";
 
 import type { LifecycleHookFactory } from "../../src";
 import type { Route } from "@real-router/core";

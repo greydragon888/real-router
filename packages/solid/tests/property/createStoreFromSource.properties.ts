@@ -25,13 +25,13 @@ import { fc, test } from "@fast-check/vitest";
 import { createRoot } from "solid-js";
 import { describe, expect } from "vitest";
 
+import { createStoreFromSource } from "../../src/createStoreFromSource";
 import {
   arbSnapshot,
   createMockSource,
   NUM_RUNS,
   type RouteSnapshotLike,
 } from "./helpers";
-import { createStoreFromSource } from "../../src/createStoreFromSource";
 
 describe("createStoreFromSource — Property Tests (Solid)", () => {
   describe("Invariant 1: initial state mirrors a spread of getSnapshot()", () => {

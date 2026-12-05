@@ -1,7 +1,7 @@
 // packages/core/src/namespaces/OptionsNamespace/adoption.ts
 
-import { defaultOptions } from "./constants";
 import { copyOwnData } from "../../helpers";
+import { defaultOptions } from "./constants";
 
 import type { AdoptedOrigins, DefaultDependencies, Options } from "../../types";
 

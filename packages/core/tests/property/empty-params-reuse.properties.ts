@@ -22,8 +22,8 @@
 import { fc, test } from "@fast-check/vitest";
 import { describe, expect } from "vitest";
 
-import { arbParamKey, createStartedRouter, NUM_RUNS } from "./helpers";
 import { EMPTY_PARAMS } from "../../src/constants";
+import { arbParamKey, createStartedRouter, NUM_RUNS } from "./helpers";
 
 // Param-less fixture routes: an all-undefined dict on these has no surviving
 // path/query param, so `normalizeParams` returns the shared singleton.

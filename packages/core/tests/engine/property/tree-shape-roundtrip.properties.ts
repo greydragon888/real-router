@@ -1,8 +1,8 @@
 import { fc, test } from "@fast-check/vitest";
 
-import { NUM_RUNS } from "./helpers";
 import { getPluginApi } from "../../../src/api";
 import { createRouter } from "../../../src/createRouter";
+import { NUM_RUNS } from "./helpers";
 
 /**
  * The URL a router BUILDS matches back to the route that built it — over

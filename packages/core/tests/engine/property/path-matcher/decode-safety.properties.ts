@@ -1,5 +1,6 @@
 import { fc, test } from "@fast-check/vitest";
 
+import { createTestMatcher } from "../../helpers/createTestMatcher";
 import {
   createParamMatcher,
   createSplatMatcher,
@@ -7,7 +8,6 @@ import {
   createInputNode,
   createRootWithChildren,
 } from "./helpers";
-import { createTestMatcher } from "../../helpers/createTestMatcher";
 
 /**
  * Property-based coverage for the `match()` never-throw contract (#737).

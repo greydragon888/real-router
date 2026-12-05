@@ -1,7 +1,7 @@
 // packages/core/src/utils/logger/RouterLogger.ts
 
-import { LOG_LEVELS, LEVEL_CONFIGS } from "./constants";
 import { assertLoggerConfig } from "../../guards";
+import { LOG_LEVELS, LEVEL_CONFIGS } from "./constants";
 
 import type {
   LogLevel,

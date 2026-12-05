@@ -24,8 +24,8 @@ import { describe, expect, it } from "vitest";
 import { createRouter, errorCodes, RouterError } from "@real-router/core";
 import { getLifecycleApi, getRoutesApi } from "@real-router/core/api";
 
-import { NUM_RUNS } from "./helpers";
 import { getInternals } from "../../src/internals";
+import { NUM_RUNS } from "./helpers";
 
 import type { Route, Router } from "@real-router/core";
 

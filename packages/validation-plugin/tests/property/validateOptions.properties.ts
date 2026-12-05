@@ -1,6 +1,7 @@
 import { fc, test } from "@fast-check/vitest";
 import { describe, expect } from "vitest";
 
+import { validateOptions } from "../../src/validators/options";
 import {
   validOptionsArbitrary,
   nonObjectArbitrary,
@@ -10,7 +11,6 @@ import {
   limitKeyArbitrary,
   outOfBoundsLimitArbitrary,
 } from "./helpers";
-import { validateOptions } from "../../src/validators/options";
 
 describe("validateOptions — property-based", () => {
   test.prop([validOptionsArbitrary], { numRuns: 10_000 })(

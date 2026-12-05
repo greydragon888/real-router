@@ -25,10 +25,10 @@ import { flushPromises, mount } from "@vue/test-utils";
 import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
 import { defineComponent, h, nextTick, ref, withDirectives } from "vue";
 
-import { createStressRouter, mountWithProvider } from "./helpers";
 import { useRouterTransition } from "../../src/composables/useRouterTransition";
 import { vLink, getDirectiveRouter } from "../../src/directives/vLink";
 import { RouterProvider } from "../../src/RouterProvider";
+import { createStressRouter, mountWithProvider } from "./helpers";
 
 import type { RouterTransitionSnapshot } from "@real-router/sources";
 

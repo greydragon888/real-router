@@ -1,6 +1,6 @@
-import { handleGuardError, resolveAsyncGuard } from "./errorHandling";
 import { errorCodes } from "../../../constants";
 import { RouterError, freezeThrownError } from "../../../RouterError";
+import { handleGuardError, resolveAsyncGuard } from "./errorHandling";
 
 import type { GuardFn, State } from "../../../types";
 

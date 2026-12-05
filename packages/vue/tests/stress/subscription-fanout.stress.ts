@@ -2,14 +2,14 @@ import { flushPromises } from "@vue/test-utils";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { defineComponent, h, ref, nextTick } from "vue";
 
+import { useRoute } from "../../src/composables/useRoute";
+import { useRouteNode } from "../../src/composables/useRouteNode";
 import {
   createStressRouter,
   mountWithProvider,
   navigateSequentially,
   roundRobinRoutes,
 } from "./helpers";
-import { useRoute } from "../../src/composables/useRoute";
-import { useRouteNode } from "../../src/composables/useRouteNode";
 
 import type { Router } from "@real-router/core";
 

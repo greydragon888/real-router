@@ -3,16 +3,16 @@ import { flushPromises } from "@vue/test-utils";
 import { describe, it, expect, afterEach } from "vitest";
 import { defineComponent, h, nextTick } from "vue";
 
-import {
-  createStressRouter,
-  mountWithProvider,
-  createRenderCounter,
-} from "./helpers";
 import { Link } from "../../src/components/Link";
 import { RouteView } from "../../src/components/RouteView";
 import { useRouteNode } from "../../src/composables/useRouteNode";
 import { useRouterTransition } from "../../src/composables/useRouterTransition";
 import { RouterProvider } from "../../src/RouterProvider";
+import {
+  createStressRouter,
+  mountWithProvider,
+  createRenderCounter,
+} from "./helpers";
 
 describe("combined SPA simulation (Vue)", () => {
   afterEach(() => {

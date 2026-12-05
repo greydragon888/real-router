@@ -2,6 +2,7 @@ import { fc, test } from "@fast-check/vitest";
 import { getLifecycleApi } from "@real-router/core/api";
 import { describe, expect, vi } from "vitest";
 
+import { createErrorSource } from "../../src";
 import {
   arbRouteName,
   arbDestroyCount,
@@ -10,7 +11,6 @@ import {
   channelsForRoute,
   paramsForRoute,
 } from "./helpers";
-import { createErrorSource } from "../../src";
 
 // Routes that can have guards added for error generation
 const arbGuardableRoute = fc.constantFrom(

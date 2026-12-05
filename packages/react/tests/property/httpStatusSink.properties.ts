@@ -16,8 +16,8 @@
 import { fc, test } from "@fast-check/vitest";
 import { describe, expect } from "vitest";
 
-import { NUM_RUNS } from "./helpers";
 import { createHttpStatusSink } from "../../src/utils/createHttpStatusSink";
+import { NUM_RUNS } from "./helpers";
 
 describe("createHttpStatusSink — Property Tests", () => {
   describe("Invariant 1: fresh sink — code === undefined", () => {

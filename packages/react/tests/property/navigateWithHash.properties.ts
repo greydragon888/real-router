@@ -32,8 +32,8 @@
 import { fc, test } from "@fast-check/vitest";
 import { describe, expect } from "vitest";
 
-import { arbHash, arbParams, arbRouteName, NUM_RUNS } from "./helpers";
 import { navigateWithHash, shallowEqual } from "../../src/dom-utils";
+import { arbHash, arbParams, arbRouteName, NUM_RUNS } from "./helpers";
 
 import type {
   NavigationOptions,

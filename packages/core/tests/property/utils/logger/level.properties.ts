@@ -1,6 +1,7 @@
 import { test } from "@fast-check/vitest";
 import { describe, beforeAll, beforeEach, afterAll, expect } from "vitest";
 
+import { RouterLogger } from "../../../../src/utils/logger/RouterLogger";
 import {
   contextArbitrary,
   formatMessage,
@@ -10,7 +11,6 @@ import {
   messageArbitrary,
   shouldFilterMessage,
 } from "./helpers";
-import { RouterLogger } from "../../../../src/utils/logger/RouterLogger";
 
 const noop = () => {};
 

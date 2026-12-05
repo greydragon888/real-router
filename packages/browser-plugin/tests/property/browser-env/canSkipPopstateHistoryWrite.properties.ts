@@ -1,8 +1,8 @@
 import { fc, test } from "@fast-check/vitest";
 import { createRouter } from "@real-router/core";
 
-import { NUM_RUNS, arbFullState } from "./helpers";
 import { canSkipPopstateHistoryWrite } from "../../../src/browser-env";
+import { NUM_RUNS, arbFullState } from "./helpers";
 
 import type { Browser } from "../../../src/browser-env";
 import type { State } from "@real-router/core";

@@ -4,8 +4,8 @@
 
 import { describe, it, expect } from "vitest";
 
-import { matchPath } from "./helpers";
 import { createRouteTree } from "../../../../src/engine";
+import { matchPath } from "./helpers";
 
 describe("Coverage improvement tests", () => {
   describe("matching by segment count", () => {

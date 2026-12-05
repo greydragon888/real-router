@@ -1,6 +1,7 @@
 import { fc, test } from "@fast-check/vitest";
 import { describe, expect, vi } from "vitest";
 
+import { createActiveRouteSource } from "../../src";
 import {
   arbActiveOptions,
   arbDestroyCount,
@@ -14,7 +15,6 @@ import {
   paramsForRoute,
   searchForRoute,
 } from "./helpers";
-import { createActiveRouteSource } from "../../src";
 
 describe("boolean tracking", () => {
   test.prop([arbRouteName, arbActiveOptions], { numRuns: NUM_RUNS.standard })(

@@ -5,10 +5,10 @@ import { describe, expect } from "vitest";
 
 import { navigationPluginFactory } from "@real-router/navigation-plugin";
 
-import { NUM_RUNS, ROUTES, createPluginRouterWithMock } from "./helpers";
 import { PLUGIN_SYNC_INFO } from "../../src/navigation-browser";
 import { MockNavigation } from "../helpers/mockNavigation";
 import { createNavigationBrowserOver } from "../helpers/testUtils";
+import { NUM_RUNS, ROUTES, createPluginRouterWithMock } from "./helpers";
 
 import type { Router } from "@real-router/core";
 

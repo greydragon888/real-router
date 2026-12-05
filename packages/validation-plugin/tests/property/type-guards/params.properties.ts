@@ -1,6 +1,7 @@
 import { fc, test } from "@fast-check/vitest";
 import { describe, expect, it } from "vitest";
 
+import { isParams } from "../../../src/type-guards";
 import {
   paramsSimpleArbitrary,
   paramsWithArraysArbitrary,
@@ -8,7 +9,6 @@ import {
   invalidParamsArbitrary,
   arbitraryInvalidTypes,
 } from "./helpers";
-import { isParams } from "../../../src/type-guards";
 
 describe("Params Type Guards Properties", () => {
   describe("isParams", () => {

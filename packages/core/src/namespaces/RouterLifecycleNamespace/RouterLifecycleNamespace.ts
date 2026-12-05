@@ -3,8 +3,8 @@
 import { errorCodes } from "../../constants";
 import { raiser, RouterError, freezeThrownError } from "../../RouterError";
 
-import type { RouterLifecycleDependencies } from "./types";
 import type { NavigationOptions, State } from "../../types";
+import type { RouterLifecycleDependencies } from "./types";
 
 /** One binding per door this module refuses behind (#2487). */
 const atStart = raiser("router", "start");

@@ -1,6 +1,5 @@
-import { nodeToDefinition } from "../engine";
-import { throwIfReentrantTreeMutation } from "./helpers";
 import { errorCodes } from "../constants";
+import { nodeToDefinition } from "../engine";
 import { assertTreeChangeListener, guardRouteStructure } from "../guards";
 import {
   getInternals,
@@ -36,8 +35,8 @@ import {
 import { raiser } from "../RouterError";
 import { getTransitionPath } from "../transitionPath";
 import { putField } from "../utils/ingest";
+import { throwIfReentrantTreeMutation } from "./helpers";
 
-import type { RoutesApi } from "./types";
 import type { RouteDefinition, RouteTree } from "../engine";
 import type { RouterInternals } from "../internals";
 import type { RouteLifecycleNamespace, RouteConfig } from "../namespaces";
@@ -59,6 +58,7 @@ import type {
   GuardFnFactory,
   Route,
 } from "../types";
+import type { RoutesApi } from "./types";
 
 const atClear = raiser("router", "clear");
 

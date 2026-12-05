@@ -1,7 +1,7 @@
 import { fc, test } from "@fast-check/vitest";
 
-import { NUM_RUNS } from "./helpers";
 import { buildParamMeta } from "../../../../src/engine/path-matcher/buildParamMeta";
+import { NUM_RUNS } from "./helpers";
 
 /**
  * Structural invariants for `buildParamMeta` — a pure path-pattern parser.

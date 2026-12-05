@@ -6,9 +6,9 @@
  * in its own file/process to keep its matcher shape from polluting the
  * default-form inline caches (§9.2).
  */
-import { batched, isMain, keep, makeBench, settleHeap } from "./fixtures";
 import { createRouter } from "../../src";
 import { getPluginApi } from "../../src/api";
+import { batched, isMain, keep, makeBench, settleHeap } from "./fixtures";
 
 import type { Route } from "../../src";
 

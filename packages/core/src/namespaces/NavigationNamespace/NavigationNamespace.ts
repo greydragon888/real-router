@@ -1,3 +1,13 @@
+import { findMisChanneledKey, misChanneledKeyMessage } from "../../channels";
+import {
+  constants,
+  DEFAULT_TRANSITION,
+  EMPTY_PARAMS,
+  EMPTY_SEARCH,
+  errorCodes,
+} from "../../constants";
+import { adoptForeignBag, freezeStateShell } from "../../helpers";
+import { RouterError, freezeThrownError, raiser } from "../../RouterError";
 import {
   CACHED_NOT_STARTED_REJECTION,
   CACHED_PRE_BOOT_COMMIT_REJECTION,
@@ -9,24 +19,14 @@ import {
   navigateToNotFound,
   revalidateToNotFound,
 } from "./transition/navigateToNotFound";
-import { findMisChanneledKey, misChanneledKeyMessage } from "../../channels";
-import {
-  constants,
-  DEFAULT_TRANSITION,
-  EMPTY_PARAMS,
-  EMPTY_SEARCH,
-  errorCodes,
-} from "../../constants";
-import { adoptForeignBag, freezeStateShell } from "../../helpers";
-import { RouterError, freezeThrownError, raiser } from "../../RouterError";
 
-import type { NavigationDependencies } from "./types";
 import type {
   NavigationOptions,
   Params,
   SearchParams,
   State,
 } from "../../types";
+import type { NavigationDependencies } from "./types";
 
 const atNavigateToState = raiser("router", "navigateToState");
 const atNavigateToDefault = raiser("router", "navigateToDefault");

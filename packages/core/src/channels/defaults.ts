@@ -1,7 +1,7 @@
 // packages/core/src/channels/defaults.ts
 
-import { assertChannelCorrect } from "./guard";
 import { putField } from "../utils/ingest";
+import { assertChannelCorrect } from "./guard";
 
 import type { Params, SearchParams } from "../types";
 

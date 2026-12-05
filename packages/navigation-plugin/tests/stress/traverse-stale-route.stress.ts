@@ -4,9 +4,9 @@ import { describe, it, expect, vi, beforeAll, afterAll } from "vitest";
 
 import { navigationPluginFactory } from "@real-router/navigation-plugin";
 
-import { noop } from "./helpers";
 import { MockNavigation } from "../helpers/mockNavigation";
 import { createMockNavigationBrowser } from "../helpers/testUtils";
+import { noop } from "./helpers";
 
 describe("N11: traverseToLast with stale/removed routes", () => {
   beforeAll(() => {

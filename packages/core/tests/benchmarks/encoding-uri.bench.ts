@@ -7,9 +7,9 @@
  * Isolated in its own file/process so the encode-strategy call-site stays
  * monomorphic under instrumentation (§9.2 / §6.6.1).
  */
-import { batched, isMain, keep, makeBench, settleHeap } from "./fixtures";
 import { createRouter } from "../../src";
 import { getPluginApi } from "../../src/api";
+import { batched, isMain, keep, makeBench, settleHeap } from "./fixtures";
 
 import type { Route } from "../../src";
 

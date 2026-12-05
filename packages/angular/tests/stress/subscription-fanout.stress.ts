@@ -2,14 +2,14 @@ import { Component, Injector, runInInjectionContext } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 
+import { injectRoute } from "../../src/functions/injectRoute";
+import { injectRouteNode } from "../../src/functions/injectRouteNode";
+import { provideRealRouter } from "../../src/providers";
 import {
   createStressRouter,
   navigateSequentially,
   roundRobinRoutes,
 } from "./helpers";
-import { injectRoute } from "../../src/functions/injectRoute";
-import { injectRouteNode } from "../../src/functions/injectRouteNode";
-import { provideRealRouter } from "../../src/providers";
 
 import type { RouteSignals } from "../../src/types";
 import type { Router } from "@real-router/core";

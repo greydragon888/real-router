@@ -9,6 +9,7 @@
 import { fc, test } from "@fast-check/vitest";
 import { describe, expect } from "vitest";
 
+import { isSameHref } from "../../src/href-utils";
 import {
   NUM_RUNS,
   arbAnyScheme,
@@ -18,7 +19,6 @@ import {
   arbUrlPath,
   arbValidHref,
 } from "./helpers";
-import { isSameHref } from "../../src/href-utils";
 
 describe("isSameHref Properties", () => {
   // ─── K1. Reflexivity ──────────────────────────────────────────────────────

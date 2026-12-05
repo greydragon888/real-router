@@ -19,6 +19,7 @@
 import { fc, test } from "@fast-check/vitest";
 import { describe, expect } from "vitest";
 
+import { isRouteActive } from "../../src/RouterProvider";
 import {
   NUM_RUNS,
   arbDottedName,
@@ -26,7 +27,6 @@ import {
   arbLongString,
   arbSegmentName,
 } from "./helpers";
-import { isRouteActive } from "../../src/RouterProvider";
 
 // =============================================================================
 // Tests

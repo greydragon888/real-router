@@ -1,6 +1,7 @@
 import { test } from "@fast-check/vitest";
 import { describe, expect } from "vitest";
 
+import { filter, map } from "../../src/operators";
 import {
   arbIntArray,
   arbNumFn,
@@ -8,7 +9,6 @@ import {
   makeSource,
   NUM_RUNS,
 } from "./helpers";
-import { filter, map } from "../../src/operators";
 
 describe("Pipe Composition Properties", () => {
   describe("associativity: pipe(a, b, c) ≡ pipe(a, b).pipe(c) ≡ pipe(a).pipe(b, c)", () => {

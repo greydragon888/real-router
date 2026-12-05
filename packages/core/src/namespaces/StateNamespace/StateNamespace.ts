@@ -5,9 +5,9 @@ import { EMPTY_PARAMS } from "../../constants";
 import { recordsShallowEqual, slotsShallowEqual } from "../../helpers";
 import { buildURL, canonicalize, materialize } from "../../pipeline";
 
-import type { StateNamespaceDependencies } from "./types";
 import type { RouterFSMContext } from "../../routerFSM";
 import type { Params, SearchParams, State } from "../../types";
+import type { StateNamespaceDependencies } from "./types";
 
 /**
  * State SERVICE — no longer the owner of the state.

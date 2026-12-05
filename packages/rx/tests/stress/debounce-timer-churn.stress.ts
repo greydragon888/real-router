@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
-import { createControllableSource } from "./helpers";
 import { debounceTime } from "../../src";
+import { createControllableSource } from "./helpers";
 
 describe("RX4: debounceTime timer churn", () => {
   beforeEach(() => {

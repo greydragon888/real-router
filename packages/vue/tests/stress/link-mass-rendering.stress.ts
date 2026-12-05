@@ -2,12 +2,12 @@ import { flushPromises } from "@vue/test-utils";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { defineComponent, h, nextTick, ref } from "vue";
 
+import { Link } from "../../src/components/Link";
 import {
   createStressRouter,
   mountWithProvider,
   navigateSequentially,
 } from "./helpers";
-import { Link } from "../../src/components/Link";
 
 import type { Router } from "@real-router/core";
 

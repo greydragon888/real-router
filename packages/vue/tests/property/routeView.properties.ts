@@ -23,6 +23,7 @@
 import { fc, test } from "@fast-check/vitest";
 import { describe, expect } from "vitest";
 
+import { isSegmentMatch } from "../../src/components/RouteView/helpers";
 import {
   NUM_RUNS,
   arbDottedName,
@@ -31,7 +32,6 @@ import {
   arbSegmentName,
   arbSegmentNameExtended,
 } from "./helpers";
-import { isSegmentMatch } from "../../src/components/RouteView/helpers";
 
 // =============================================================================
 // Tests

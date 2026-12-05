@@ -2,6 +2,7 @@ import { fc, test } from "@fast-check/vitest";
 import { createRouter } from "@real-router/core";
 import { afterEach, beforeEach, describe, expect, vi } from "vitest";
 
+import { createActiveNameSelector } from "../../src";
 import {
   arbNavigationSeq,
   arbRouteName,
@@ -9,7 +10,6 @@ import {
   executeNavigations,
   NUM_RUNS,
 } from "./helpers";
-import { createActiveNameSelector } from "../../src";
 
 import type { Router } from "@real-router/core";
 

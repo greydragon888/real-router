@@ -2,8 +2,8 @@
 
 import { test } from "@fast-check/vitest";
 
-import { arbRouteForest, getSegmentsByName, NUM_RUNS } from "./helpers";
 import { createRouteTree } from "../../../src/engine/builder/createRouteTree";
+import { arbRouteForest, getSegmentsByName, NUM_RUNS } from "./helpers";
 
 import type { RouteDefinition, RouteTree } from "../../../src/engine/types";
 

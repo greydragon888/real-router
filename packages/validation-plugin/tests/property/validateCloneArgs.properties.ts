@@ -1,12 +1,12 @@
 import { fc, test } from "@fast-check/vitest";
 import { describe, expect, it } from "vitest";
 
+import { validateCloneArgs } from "../../src/validators/dependencies";
 import {
   plainObjectArbitrary,
   nonObjectNonUndefinedArbitrary,
   nonPlainObjectArbitrary,
 } from "./helpers";
-import { validateCloneArgs } from "../../src/validators/dependencies";
 
 describe("validateCloneArgs — property-based", () => {
   it("undefined always passes", () => {

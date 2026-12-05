@@ -3,6 +3,7 @@ import { createRouter, events } from "@real-router/core";
 import { getLifecycleApi, getPluginApi } from "@real-router/core/api";
 import { describe, expect, vi } from "vitest";
 
+import { createTransitionSource } from "../../src";
 import {
   arbDestroyCount,
   arbNavigationSeq,
@@ -14,7 +15,6 @@ import {
   channelsForRoute,
   paramsForRoute,
 } from "./helpers";
-import { createTransitionSource } from "../../src";
 
 import type { Router } from "@real-router/core";
 

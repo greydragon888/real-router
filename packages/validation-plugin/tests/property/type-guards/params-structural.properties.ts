@@ -1,13 +1,13 @@
 import { fc, test } from "@fast-check/vitest";
 import { describe, expect } from "vitest";
 
+import { isParams } from "../../../src/type-guards";
 import {
   arbitraryParamsCandidate,
   isPlainSerializable,
   richInvalidParamsArbitrary,
   validContainerSubtree,
 } from "./helpers";
-import { isParams } from "../../../src/type-guards";
 
 /**
  * Structural property tests for `isParams` — the on-path cycle / done-set walk

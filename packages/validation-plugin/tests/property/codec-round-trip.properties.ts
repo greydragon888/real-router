@@ -3,8 +3,8 @@ import { createRouter } from "@real-router/core";
 import { getPluginApi } from "@real-router/core/api";
 import { describe, expect } from "vitest";
 
-import { NUM_RUNS } from "./helpers";
 import { validationPlugin } from "../../src";
+import { NUM_RUNS } from "./helpers";
 
 import type {
   ParamsSearch,

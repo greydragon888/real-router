@@ -16,8 +16,6 @@ import {
 } from "../namespaces/OptionsNamespace";
 import { buildURL, canonicalize, materialize } from "../pipeline";
 
-import type { RouterError } from "../RouterError";
-import type { NamespaceBag } from "./types";
 import type { NavigationDependencies } from "../namespaces/NavigationNamespace";
 import type { PluginsDependencies } from "../namespaces/PluginsNamespace";
 import type { RouteLifecycleDependencies } from "../namespaces/RouteLifecycleNamespace";
@@ -25,7 +23,9 @@ import type { RouterLifecycleDependencies } from "../namespaces/RouterLifecycleN
 import type { RoutesDependencies } from "../namespaces/RoutesNamespace";
 import type { RouteResolver } from "../pipeline";
 import type { Router } from "../Router";
+import type { RouterError } from "../RouterError";
 import type { DefaultDependencies, DiagnosticEventMap, State } from "../types";
+import type { NamespaceBag } from "./types";
 
 /** The `getDependency` every factory and callback receives. */
 type GetDependency<Dependencies extends DefaultDependencies> = <

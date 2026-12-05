@@ -1,7 +1,7 @@
 import { assertInInjectionContext } from "@angular/core";
 
-import { injectOrThrow } from "./injectOrThrow";
 import { NAVIGATOR } from "../providers";
+import { injectOrThrow } from "./injectOrThrow";
 
 import type { Navigator } from "@real-router/core";
 

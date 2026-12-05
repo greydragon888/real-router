@@ -1,6 +1,7 @@
 import { fc, test } from "@fast-check/vitest";
 import { describe, expect, vi } from "vitest";
 
+import { createRouteSource } from "../../src";
 import {
   avoidsSameStateNavigations,
   createStartedRouter,
@@ -11,7 +12,6 @@ import {
   executeNavigations,
   NUM_RUNS,
 } from "./helpers";
-import { createRouteSource } from "../../src";
 
 // ===
 

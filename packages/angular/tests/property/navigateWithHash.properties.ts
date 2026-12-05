@@ -27,8 +27,8 @@
 import { fc, test } from "@fast-check/vitest";
 import { describe, expect } from "vitest";
 
-import { NUM_RUNS, arbHash, arbRouteName, arbRouteNameWide } from "./helpers";
 import { navigateWithHash, shallowEqual } from "../../src/dom-utils";
+import { NUM_RUNS, arbHash, arbRouteName, arbRouteNameWide } from "./helpers";
 
 import type {
   NavigationOptions,

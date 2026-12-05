@@ -2,10 +2,10 @@
 
 import { fc, test } from "@fast-check/vitest";
 
-import { NUM_RUNS, PARAM_TREE } from "./helpers";
 import { createRouteTree } from "../../../src/engine/builder/createRouteTree";
 import { validateRoute } from "../../../src/engine/validation/route-batch";
 import { validateRoutePath } from "../../../src/engine/validation/routes";
+import { NUM_RUNS, PARAM_TREE } from "./helpers";
 
 import type { RouteDefinition } from "../../../src/engine/types";
 

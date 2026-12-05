@@ -3,6 +3,11 @@
 // insertion, plus the route-meta / query-and-constraint collection helpers.
 // Concerns split into ./context ./errors ./trieNodes ./trie ./buildParts.
 
+import {
+  concealUnsafeKey,
+  emptyRecord,
+  publishRecord,
+} from "../../../utils/ingest";
 import { EMPTY_PARAM_META, INVALID_QUERY_NAME_RGX } from "../buildParamMeta";
 import { parseSegment, splitPathSegments } from "../parseSegment";
 import { buildFullPath, normalizeTrailingSlash } from "../pathUtils";
@@ -22,11 +27,6 @@ import {
   throwSegmentGrammarError,
 } from "./errors";
 import { insertIntoTrie, insertSlashChildIntoTrie } from "./trie";
-import {
-  concealUnsafeKey,
-  emptyRecord,
-  publishRecord,
-} from "../../../utils/ingest";
 
 import type { CompiledRoute, MatcherInputNode } from "../types";
 

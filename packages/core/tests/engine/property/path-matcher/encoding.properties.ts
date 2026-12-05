@@ -1,6 +1,11 @@
 import { fc, test } from "@fast-check/vitest";
 
 import {
+  DECODING_METHODS,
+  encodeParam,
+  ENCODING_METHODS,
+} from "../../../../src/engine/path-matcher/encoding";
+import {
   arbEncodableSplatValue,
   arbEncodableValue,
   arbEncoding,
@@ -8,11 +13,6 @@ import {
   arbUnicodeString,
   NUM_RUNS,
 } from "./helpers";
-import {
-  DECODING_METHODS,
-  encodeParam,
-  ENCODING_METHODS,
-} from "../../../../src/engine/path-matcher/encoding";
 
 import type { URLParamsEncodingType } from "../../../../src/engine/path-matcher/types";
 

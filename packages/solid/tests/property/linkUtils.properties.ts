@@ -19,13 +19,13 @@
 import { fc, test } from "@fast-check/vitest";
 import { describe, expect, it, vi } from "vitest";
 
-import { arbHash, arbLongString, NUM_RUNS, namesHost } from "./helpers";
 import {
   applyLinkA11y,
   buildActiveClassName,
   buildHref,
   shouldNavigate,
 } from "../../src/dom-utils";
+import { arbHash, arbLongString, NUM_RUNS, namesHost } from "./helpers";
 
 import type { Router } from "@real-router/core";
 

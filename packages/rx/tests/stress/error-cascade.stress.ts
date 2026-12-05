@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 
-import { createControllableSource, emitBurst } from "./helpers";
 import { map, filter } from "../../src";
+import { createControllableSource, emitBurst } from "./helpers";
 
 import type { Subscription } from "../../src";
 

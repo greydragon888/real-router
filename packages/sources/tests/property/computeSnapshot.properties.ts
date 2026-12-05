@@ -2,6 +2,7 @@ import { fc, test } from "@fast-check/vitest";
 import { createRouter } from "@real-router/core";
 import { describe, expect } from "vitest";
 
+import { computeSnapshot } from "../../src/computeSnapshot.js";
 import {
   arbNavigationSeq,
   arbNodeName,
@@ -11,7 +12,6 @@ import {
   NUM_RUNS,
   channelsForRoute,
 } from "./helpers";
-import { computeSnapshot } from "../../src/computeSnapshot.js";
 
 import type { RouteNodeSnapshot } from "../../src";
 

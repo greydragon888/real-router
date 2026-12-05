@@ -2,12 +2,12 @@ import { errorCodes } from "../constants";
 import { routeTreeToDefinitions } from "../engine";
 import { ingestDependencies } from "../guards";
 import { POSITION, getInternals, runChecks } from "../internals";
-import { getLifecycleApi } from "./getLifecycleApi";
 import { assignConfigEntries } from "../namespaces/RoutesNamespace/helpers";
 import { adoptForwardState } from "../namespaces/RoutesNamespace/routesStore";
 import { Router as RouterClass } from "../Router";
 import { raiser } from "../RouterError";
 import { putField } from "../utils/ingest";
+import { getLifecycleApi } from "./getLifecycleApi";
 
 import type {
   DefaultDependencies,

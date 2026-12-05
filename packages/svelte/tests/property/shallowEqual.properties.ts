@@ -29,6 +29,7 @@
 import { fc, test } from "@fast-check/vitest";
 import { describe, expect } from "vitest";
 
+import { shallowEqual } from "../../src/dom-utils";
 import {
   NUM_RUNS,
   SYMBOL_A,
@@ -38,7 +39,6 @@ import {
   arbExtendedPrimitive,
   arbExtendedRecord,
 } from "./helpers";
-import { shallowEqual } from "../../src/dom-utils";
 
 describe("shallowEqual — Property Tests", () => {
   describe("Invariant 1: reflexivity — shallowEqual(o, o) === true", () => {

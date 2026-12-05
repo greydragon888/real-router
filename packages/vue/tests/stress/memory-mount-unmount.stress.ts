@@ -3,16 +3,16 @@ import { mount, flushPromises } from "@vue/test-utils";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { defineComponent, h, markRaw, nextTick } from "vue";
 
+import { RouterErrorBoundary } from "../../src/components/RouterErrorBoundary";
+import { useRouteNode } from "../../src/composables/useRouteNode";
+import { useRouterTransition } from "../../src/composables/useRouterTransition";
+import { RouterProvider } from "../../src/RouterProvider";
 import {
   createStressRouter,
   mountWithProvider,
   forceGC,
   getHeapUsedBytes,
 } from "./helpers";
-import { RouterErrorBoundary } from "../../src/components/RouterErrorBoundary";
-import { useRouteNode } from "../../src/composables/useRouteNode";
-import { useRouterTransition } from "../../src/composables/useRouterTransition";
-import { RouterProvider } from "../../src/RouterProvider";
 
 import type { Router, Route } from "@real-router/core";
 

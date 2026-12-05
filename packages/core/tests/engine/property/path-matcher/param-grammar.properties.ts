@@ -1,8 +1,8 @@
 import { fc, test } from "@fast-check/vitest";
 
-import { createInputNode, createRootWithChildren, NUM_RUNS } from "./helpers";
 import { buildParamMeta } from "../../../../src/engine/path-matcher/buildParamMeta";
 import { createTestMatcher } from "../../helpers/createTestMatcher";
+import { createInputNode, createRootWithChildren, NUM_RUNS } from "./helpers";
 
 import type { SegmentMatcher } from "../../../../src/engine/path-matcher/SegmentMatcher";
 

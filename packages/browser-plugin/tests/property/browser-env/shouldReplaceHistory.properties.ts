@@ -1,7 +1,7 @@
 import { fc, test } from "@fast-check/vitest";
 
-import { NUM_RUNS, arbNavigationOptions, arbState } from "./helpers";
 import { shouldReplaceHistory } from "../../../src/browser-env";
+import { NUM_RUNS, arbNavigationOptions, arbState } from "./helpers";
 
 import type { NavigationOptions, State } from "@real-router/core";
 

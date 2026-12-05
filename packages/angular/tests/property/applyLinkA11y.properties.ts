@@ -30,8 +30,8 @@
 import { fc, test } from "@fast-check/vitest";
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { NUM_RUNS } from "./helpers";
 import { applyLinkA11y } from "../../src/dom-utils";
+import { NUM_RUNS } from "./helpers";
 
 const arbInjectableTag = fc.constantFrom("div", "span", "section", "li", "p");
 

@@ -28,8 +28,8 @@ import { mount, flushPromises } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defineComponent, h, nextTick } from "vue";
 
-import { createStressRouter } from "./helpers";
 import { RouterProvider } from "../../src/RouterProvider";
+import { createStressRouter } from "./helpers";
 
 import type { Router } from "@real-router/core";
 

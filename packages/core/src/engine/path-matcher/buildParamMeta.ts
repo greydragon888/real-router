@@ -7,8 +7,8 @@
  * @module buildParamMeta
  */
 
-import { parseSegment, splitPathSegments } from "./parseSegment";
 import { emptyRecord, publishRecord } from "../../utils/ingest";
+import { parseSegment, splitPathSegments } from "./parseSegment";
 
 import type { ParamMeta } from "./types";
 

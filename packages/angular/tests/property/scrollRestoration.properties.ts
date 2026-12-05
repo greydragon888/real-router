@@ -20,8 +20,8 @@
 import { fc, test } from "@fast-check/vitest";
 import { afterEach, beforeEach, describe, expect, vi } from "vitest";
 
-import { NUM_RUNS } from "./helpers";
 import { createScrollRestoration } from "../../src/dom-utils";
+import { NUM_RUNS } from "./helpers";
 
 import type { Router, State } from "@real-router/core";
 

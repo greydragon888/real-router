@@ -3,9 +3,9 @@ import { flushPromises } from "@vue/test-utils";
 import { describe, it, expect, afterEach } from "vitest";
 import { defineComponent, h, nextTick } from "vue";
 
-import { createRenderCounter } from "./helpers";
 import { RouteView } from "../../src/components/RouteView";
 import { RouterProvider } from "../../src/RouterProvider";
+import { createRenderCounter } from "./helpers";
 
 describe("keepAlive cycling stress tests (Vue)", () => {
   afterEach(() => {

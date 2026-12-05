@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 
-import { createControllableSource } from "./helpers";
 import { map, filter, distinctUntilChanged } from "../../src";
+import { createControllableSource } from "./helpers";
 
 describe("RX2: Operator chain depth", () => {
   it("2.1: pipe(9 operators) × 1 subscription × 1000 values — all 1000 values passed through chain", () => {

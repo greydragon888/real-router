@@ -2,8 +2,8 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 
 import { createStressRouter, noop, waitForTransitions } from "./helpers";
 
-import type { StressRouterResult } from "./helpers";
 import type { MockNavigation } from "../helpers/mockNavigation";
+import type { StressRouterResult } from "./helpers";
 import type { Router } from "@real-router/core";
 
 describe("N3 — Navigate Event/Router Interleave Stress", () => {

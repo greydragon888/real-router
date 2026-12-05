@@ -34,10 +34,10 @@ import {
 
 import { navigationPluginFactory } from "@real-router/navigation-plugin";
 
-import { createStressRouter, noop, routeConfig } from "./helpers";
 import { PLUGIN_SYNC_INFO } from "../../src/navigation-browser";
 import { MockNavigation } from "../helpers/mockNavigation";
 import { createMockNavigationBrowser } from "../helpers/testUtils";
+import { createStressRouter, noop, routeConfig } from "./helpers";
 
 import type { Router, Unsubscribe } from "@real-router/core";
 

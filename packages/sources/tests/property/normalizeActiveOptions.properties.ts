@@ -1,11 +1,11 @@
 import { fc, test } from "@fast-check/vitest";
 import { describe, expect } from "vitest";
 
-import { arbActiveOptions, NUM_RUNS } from "./helpers";
 import {
   DEFAULT_ACTIVE_OPTIONS,
   normalizeActiveOptions,
 } from "../../src/normalizeActiveOptions.js";
+import { arbActiveOptions, NUM_RUNS } from "./helpers";
 
 import type { ActiveRouteSourceOptions } from "../../src/types.js";
 

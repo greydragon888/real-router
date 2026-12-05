@@ -22,8 +22,8 @@
 import { test, fc } from "@fast-check/vitest";
 import { describe, expect } from "vitest";
 
-import { NUM_RUNS } from "./helpers";
 import { shouldNavigate } from "../../src/dom-utils";
+import { NUM_RUNS } from "./helpers";
 
 // =============================================================================
 // Generators

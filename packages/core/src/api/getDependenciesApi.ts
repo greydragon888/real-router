@@ -14,10 +14,10 @@ import {
   throwIfDisposed,
 } from "../internals";
 
-import type { DependenciesApi } from "./types";
 import type { DependenciesStore } from "../dependenciesStore";
 import type { RouterInternals } from "../internals";
 import type { DefaultDependencies, Router } from "../types";
+import type { DependenciesApi } from "./types";
 
 /**
  * Intrinsics captured at module load (#1971).
