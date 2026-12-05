@@ -1040,6 +1040,24 @@ const blocks = tsEslint.config(
       // v70: `Iterator#find/map/…` helpers are ES2025 (Node 22+) — same broad-
       // runtime-target risk as prefer-iterator-to-array above. 2 test hits only.
       "unicorn/prefer-iterator-helpers": "off",
+
+      // ============================================
+      // v77–v80 — the root config's decisions on the new rules the examples
+      // reach; the others stay on.
+      // ============================================
+      // v77 put it in `recommended`: it strips the ` * ` prefix and the shared
+      // indentation from every multiline JSDoc block.
+      "unicorn/no-asterisk-prefix-in-documentation-comments": "off",
+      // v79 moves a type alias into the only block that uses it; aliases stay at
+      // module scope, values are still checked.
+      "unicorn/prefer-smaller-scope": ["error", { checkTypeAliases: false }],
+      // v77 reports a `?? fallback` read of a parameter or a destructured
+      // binding and moves the fallback into the signature — a style opinion,
+      // declined. A reassigned parameter is still reported.
+      "unicorn/prefer-default-parameters": [
+        "error",
+        { checkFallbackExpressions: false },
+      ],
     },
   },
 

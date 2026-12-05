@@ -6,12 +6,12 @@ import {
   RouteView,
 } from "@real-router/angular";
 
+import { Layout } from "../../../shared/Layout";
 import { AboutComponent } from "./pages/about.component";
 import { HomeComponent } from "./pages/home.component";
 import { ProductDetailComponent } from "./pages/product-detail.component";
 import { ProductsListComponent } from "./pages/products-list.component";
 import { QueryDemoComponent } from "./pages/query-demo.component";
-import { Layout } from "../../../shared/Layout";
 
 const LINKS = [
   { routeName: "home", label: "Home" },

@@ -1,10 +1,10 @@
 import { RouteView } from "@real-router/react";
 
+import { Layout } from "../../shared/Layout";
 import { Dashboard } from "./pages/Dashboard";
 import { Home } from "./pages/Home";
 import { Reports } from "./pages/Reports";
 import { Settings } from "./pages/Settings";
-import { Layout } from "../../shared/Layout";
 
 import type { JSX } from "react";
 

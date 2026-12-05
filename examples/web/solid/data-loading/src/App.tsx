@@ -1,9 +1,9 @@
 import { RouteView } from "@real-router/solid";
 
+import { Layout } from "../../shared/Layout";
 import { Home } from "./pages/Home";
 import { ProductDetail } from "./pages/ProductDetail";
 import { ProductList } from "./pages/ProductList";
-import { Layout } from "../../shared/Layout";
 
 import type { JSX } from "solid-js";
 

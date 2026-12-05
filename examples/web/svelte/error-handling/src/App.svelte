@@ -1,9 +1,9 @@
 <script lang="ts">
   import { RouterProvider, RouteView } from "@real-router/svelte";
 
+  import Layout from "../../shared/Layout.svelte";
   import ErrorPanel from "./pages/ErrorPanel.svelte";
   import Home from "./pages/Home.svelte";
-  import Layout from "../../shared/Layout.svelte";
 
   import type { Router } from "@real-router/core";
 

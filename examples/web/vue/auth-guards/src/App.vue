@@ -3,6 +3,9 @@ import { getDependenciesApi, getRoutesApi } from "@real-router/core/api";
 import { RouteView, useNavigator } from "@real-router/vue";
 import { computed, onMounted, onUnmounted, shallowRef } from "vue";
 
+import { defineAbilities } from "../../../../shared/abilities";
+import { store } from "../../../../shared/store";
+import Layout from "../../shared/Layout.vue";
 import Admin from "./pages/Admin.vue";
 import Contacts from "./pages/Contacts.vue";
 import Dashboard from "./pages/Dashboard.vue";
@@ -12,9 +15,6 @@ import Services from "./pages/Services.vue";
 import Settings from "./pages/Settings.vue";
 import { router } from "./router";
 import { publicRoutes, privateRoutes } from "./routes";
-import { defineAbilities } from "../../../../shared/abilities";
-import { store } from "../../../../shared/store";
-import Layout from "../../shared/Layout.vue";
 
 import type { User } from "../../../../shared/api";
 

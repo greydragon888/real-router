@@ -5,8 +5,8 @@ import { fileURLToPath } from "node:url";
 import express from "express";
 import { createServer as createViteServer } from "vite";
 
-import { getCurrentUserFromCookies } from "./_auth";
 import { getCachePolicy } from "../src/router/cache-policies";
+import { getCurrentUserFromCookies } from "./_auth";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(__dirname, "..");

@@ -9,6 +9,9 @@ import {
   shallowRef,
 } from "vue";
 
+import { defineAbilities } from "../../../../shared/abilities";
+import { store } from "../../../../shared/store";
+import Layout from "../../shared/Layout.vue";
 import ProgressBar from "./components/ProgressBar.vue";
 import Admin from "./pages/Admin.vue";
 import Checkout from "./pages/Checkout.vue";
@@ -20,9 +23,6 @@ import Settings from "./pages/Settings.vue";
 import UsersLayout from "./pages/UsersLayout.vue";
 import { router } from "./router";
 import { publicRoutes, privateRoutes } from "./routes";
-import { defineAbilities } from "../../../../shared/abilities";
-import { store } from "../../../../shared/store";
-import Layout from "../../shared/Layout.vue";
 
 import type { User } from "../../../../shared/api";
 

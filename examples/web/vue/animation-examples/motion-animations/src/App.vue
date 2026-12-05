@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { RouteView } from "@real-router/vue";
 
+import Layout from "../../../shared/Layout.vue";
 import About from "./pages/About.vue";
 import Home from "./pages/Home.vue";
 import ProductDetail from "./pages/ProductDetail.vue";
 import ProductsList from "./pages/ProductsList.vue";
 import QueryDemo from "./pages/QueryDemo.vue";
 import { useRouteExitCoordination } from "./use-route-exit-coordination";
-import Layout from "../../../shared/Layout.vue";
 
 const links = [
   { routeName: "home", label: "Home" },

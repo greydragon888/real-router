@@ -1,5 +1,6 @@
 import { RouteView } from "@real-router/solid";
 
+import { Layout } from "../../../shared/Layout";
 import { useHeroMorph } from "./animations/useHeroMorph";
 import { useListFlip } from "./animations/useListFlip";
 import { usePageAnimator } from "./animations/usePageAnimator";
@@ -8,7 +9,6 @@ import { Home } from "./pages/Home";
 import { ProductDetail } from "./pages/ProductDetail";
 import { ProductsList } from "./pages/ProductsList";
 import { QueryDemo } from "./pages/QueryDemo";
-import { Layout } from "../../../shared/Layout";
 
 import type { JSX } from "solid-js";
 

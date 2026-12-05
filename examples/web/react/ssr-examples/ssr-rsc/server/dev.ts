@@ -7,8 +7,8 @@ import {
   createServerModuleRunner,
 } from "vite";
 
-import { expressToFetchRequest, streamResponseToExpress } from "./_helpers";
 import { getCachePolicy } from "../src/router/cache-policies";
+import { expressToFetchRequest, streamResponseToExpress } from "./_helpers";
 
 function effectivePathForCache(originalUrl: string): string {
   const u = new URL(originalUrl, "http://localhost");

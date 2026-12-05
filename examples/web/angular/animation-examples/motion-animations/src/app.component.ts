@@ -1,7 +1,7 @@
 import { Component } from "@angular/core";
 
-import { TransitionHostComponent } from "./transition-host.component";
 import { Layout } from "../../../shared/Layout";
+import { TransitionHostComponent } from "./transition-host.component";
 
 const LINKS = [
   { routeName: "home", label: "Home" },

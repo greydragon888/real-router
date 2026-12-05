@@ -1,11 +1,11 @@
 import { RouteView } from "@real-router/solid";
 
+import { Layout } from "../../shared/Layout";
 import { ProgressBar } from "./components/ProgressBar";
 import { About } from "./pages/About";
 import { Checkout } from "./pages/Checkout";
 import { Editor } from "./pages/Editor";
 import { Home } from "./pages/Home";
-import { Layout } from "../../shared/Layout";
 
 import type { JSX } from "solid-js";
 

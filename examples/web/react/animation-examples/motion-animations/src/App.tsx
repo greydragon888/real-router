@@ -1,13 +1,13 @@
 import { RouteView } from "@real-router/react";
 import { AnimatePresence, motion } from "motion/react";
 
+import { Layout } from "../../../shared/Layout";
 import { About } from "./pages/About";
 import { Home } from "./pages/Home";
 import { ProductDetail } from "./pages/ProductDetail";
 import { ProductsList } from "./pages/ProductsList";
 import { QueryDemo } from "./pages/QueryDemo";
 import { useRouteExitCoordination } from "./use-route-exit-coordination";
-import { Layout } from "../../../shared/Layout";
 
 import type { JSX } from "react";
 

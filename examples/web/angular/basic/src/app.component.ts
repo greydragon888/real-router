@@ -1,10 +1,10 @@
 import { Component } from "@angular/core";
 import { RouteMatch, RouteNotFound, RouteView } from "@real-router/angular";
 
+import { Layout } from "../../shared/Layout";
 import { AboutComponent } from "./pages/about.component";
 import { ContactsComponent } from "./pages/contacts.component";
 import { HomeComponent } from "./pages/home.component";
-import { Layout } from "../../shared/Layout";
 
 const LINKS = [
   { routeName: "home", label: "Home" },

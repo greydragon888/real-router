@@ -29,7 +29,7 @@ export function Settings({ pluginKind }: SettingsProps): JSX.Element {
   // still treating empty string as "missing".
   const ctxHash = (route.context as { url?: { hash?: string } }).url?.hash;
   const activeTab =
-    ctxHash !== undefined && ctxHash !== "" ? ctxHash : DEFAULT_TAB;
+    ctxHash === undefined || ctxHash === "" ? DEFAULT_TAB : ctxHash;
 
   return (
     <div>

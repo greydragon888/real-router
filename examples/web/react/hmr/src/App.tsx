@@ -1,9 +1,9 @@
 import { RouteView, useRoute } from "@real-router/react";
 
+import { Layout } from "../../shared/Layout";
 import { About } from "./pages/About";
 import { Home } from "./pages/Home";
 import { Settings } from "./pages/Settings";
-import { Layout } from "../../shared/Layout";
 
 import type { JSX } from "react";
 

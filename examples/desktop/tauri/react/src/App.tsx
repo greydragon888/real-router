@@ -1,12 +1,12 @@
 import { RouteView } from "@real-router/react";
 
+import { Layout } from "../../../../web/react/shared/Layout";
 import { Dashboard } from "./pages/Dashboard";
 import { Home } from "./pages/Home";
 import { Settings } from "./pages/Settings";
 import { UserDetail } from "./pages/UserDetail";
 import { UserEdit } from "./pages/UserEdit";
 import { UsersList } from "./pages/UsersList";
-import { Layout } from "../../../../web/react/shared/Layout";
 
 import type { JSX } from "react";
 

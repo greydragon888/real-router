@@ -9,11 +9,11 @@ import {
 } from "@real-router/ssr-utils";
 import { renderToString } from "react-dom/server";
 
+import { createStore } from "../../../../../shared/store";
 import { App } from "./App";
 import { catalog } from "./catalog";
 import { createAppRouter } from "./router/createAppRouter";
 import { StoreProvider } from "./StoreProvider";
-import { createStore } from "../../../../../shared/store";
 
 import type { Store } from "../../../../../shared/store";
 import type { State } from "@real-router/core";

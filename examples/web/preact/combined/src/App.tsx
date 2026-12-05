@@ -2,6 +2,9 @@ import { getDependenciesApi, getRoutesApi } from "@real-router/core/api";
 import { RouteView, useNavigator } from "@real-router/preact";
 import { lazy, useSyncExternalStore } from "preact/compat";
 
+import { defineAbilities } from "../../../../shared/abilities";
+import { store } from "../../../../shared/store";
+import { Layout } from "../../shared/Layout";
 import { ProgressBar } from "./components/ProgressBar";
 import { Admin } from "./pages/Admin";
 import { Checkout } from "./pages/Checkout";
@@ -13,9 +16,6 @@ import { Settings } from "./pages/Settings";
 import { UsersLayout } from "./pages/UsersLayout";
 import { router } from "./router";
 import { publicRoutes, privateRoutes } from "./routes";
-import { defineAbilities } from "../../../../shared/abilities";
-import { store } from "../../../../shared/store";
-import { Layout } from "../../shared/Layout";
 
 import type { User } from "../../../../shared/api";
 import type { JSX } from "preact";

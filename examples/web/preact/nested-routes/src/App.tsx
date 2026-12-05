@@ -1,8 +1,8 @@
 import { RouteView } from "@real-router/preact";
 
+import { Layout } from "../../shared/Layout";
 import { Home } from "./pages/Home";
 import { UsersLayout } from "./pages/UsersLayout";
-import { Layout } from "../../shared/Layout";
 
 import type { JSX } from "preact";
 

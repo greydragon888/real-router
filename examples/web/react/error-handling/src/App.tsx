@@ -1,8 +1,8 @@
 import { RouteView } from "@real-router/react";
 
+import { Layout } from "../../shared/Layout";
 import { ErrorPanel } from "./pages/ErrorPanel";
 import { Home } from "./pages/Home";
-import { Layout } from "../../shared/Layout";
 
 import type { JSX } from "react";
 

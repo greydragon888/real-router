@@ -57,17 +57,17 @@ function escapeHtml(value: string): string {
     .replaceAll('"', "&quot;");
 }
 
-function joinUrl(origin: string, pathname: string): string {
+function joinUrl(pathname: string): string {
   if (!pathname.startsWith("/")) {
-    return `${origin}/${pathname}`;
+    return `${SITE_ORIGIN}/${pathname}`;
   }
 
-  return `${origin}${pathname}`;
+  return `${SITE_ORIGIN}${pathname}`;
 }
 
 function renderMetaBlock(meta: PageMeta): string {
-  const canonical = joinUrl(SITE_ORIGIN, meta.canonicalPath);
-  const ogImage = joinUrl(SITE_ORIGIN, meta.ogImagePath ?? "/og/default.png");
+  const canonical = joinUrl(meta.canonicalPath);
+  const ogImage = joinUrl(meta.ogImagePath ?? "/og/default.png");
 
   return [
     `<title>${escapeHtml(meta.title)}</title>`,

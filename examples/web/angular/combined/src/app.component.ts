@@ -11,6 +11,8 @@ import {
 } from "@real-router/angular";
 import { getDependenciesApi, getRoutesApi } from "@real-router/core/api";
 
+import { defineAbilities } from "../../../../shared/abilities";
+import { store } from "../../../../shared/store";
 import { ProgressBarComponent } from "./components/progress-bar.component";
 import { AdminComponent } from "./pages/admin.component";
 import { CheckoutComponent } from "./pages/checkout.component";
@@ -22,11 +24,9 @@ import { ProductsListComponent } from "./pages/products-list.component";
 import { SettingsComponent } from "./pages/settings.component";
 import { UsersLayoutComponent } from "./pages/users-layout.component";
 import { privateRoutes, publicRoutes } from "./routes";
-import { defineAbilities } from "../../../../shared/abilities";
-import { store } from "../../../../shared/store";
 
-import type { AppDependencies } from "./types";
 import type { User } from "../../../../shared/api";
+import type { AppDependencies } from "./types";
 import type { Router } from "@real-router/core";
 
 const PRIVATE_LINKS = [
