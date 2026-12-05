@@ -113,10 +113,10 @@ importers:
         version: 0.7.1(@real-router/core@0.171.0)
       '@real-router/react':
         specifier: '*'
-        version: 0.37.8(@real-router/core@0.171.0)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(ink@7.1.1(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.37.8(@real-router/core@0.171.0)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(ink@8.0.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       ink:
-        specifier: 7.1.1
-        version: 7.1.1(@types/react@19.3.3)(react@19.3.1)
+        specifier: 8.0.0
+        version: 8.0.0(@types/react@19.3.3)(react@19.3.1)
       react:
         specifier: ~19.3.0
         version: 19.3.1
@@ -141,7 +141,7 @@ importers:
         version: 0.171.0
       '@real-router/react':
         specifier: '*'
-        version: 0.37.8(@real-router/core@0.171.0)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(ink@7.1.1(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.37.8(@real-router/core@0.171.0)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(ink@8.0.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react:
         specifier: ~19.3.0
         version: 19.3.1
@@ -193,7 +193,7 @@ importers:
         version: 0.18.1(@real-router/core@0.171.0)
       '@real-router/react':
         specifier: '*'
-        version: 0.37.8(@real-router/core@0.171.0)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(ink@7.1.1(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.37.8(@real-router/core@0.171.0)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(ink@8.0.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react:
         specifier: ~19.3.0
         version: 19.3.1
@@ -245,7 +245,7 @@ importers:
         version: 0.17.1(@real-router/core@0.171.0)
       '@real-router/react':
         specifier: '*'
-        version: 0.37.8(@real-router/core@0.171.0)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(ink@7.1.1(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.37.8(@real-router/core@0.171.0)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(ink@8.0.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react:
         specifier: ~19.3.0
         version: 19.3.1
@@ -297,7 +297,7 @@ importers:
         version: 0.171.0
       '@real-router/react':
         specifier: '*'
-        version: 0.37.8(@real-router/core@0.171.0)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(ink@7.1.1(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.37.8(@real-router/core@0.171.0)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(ink@8.0.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react:
         specifier: ~19.3.0
         version: 19.3.1
@@ -337,7 +337,7 @@ importers:
         version: 0.17.1(@real-router/core@0.171.0)
       '@real-router/react':
         specifier: '*'
-        version: 0.37.8(@real-router/core@0.171.0)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(ink@7.1.1(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.37.8(@real-router/core@0.171.0)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(ink@8.0.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react:
         specifier: ~19.3.0
         version: 19.3.1
@@ -2071,7 +2071,7 @@ importers:
     dependencies:
       '@real-router/react':
         specifier: '*'
-        version: 0.37.8(@real-router/core@0.171.0)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(ink@7.1.1(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.37.8(@real-router/core@0.171.0)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(ink@8.0.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react:
         specifier: ~19.3.0
         version: 19.3.1
@@ -2090,7 +2090,7 @@ importers:
         version: 0.171.0
       '@real-router/react':
         specifier: '*'
-        version: 0.37.8(@real-router/core@0.171.0)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(ink@7.1.1(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.37.8(@real-router/core@0.171.0)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(ink@8.0.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       motion:
         specifier: 14.14.0
         version: 14.14.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -2130,7 +2130,7 @@ importers:
         version: 0.171.0
       '@real-router/react':
         specifier: '*'
-        version: 0.37.8(@real-router/core@0.171.0)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(ink@7.1.1(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.37.8(@real-router/core@0.171.0)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(ink@8.0.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react:
         specifier: ~19.3.0
         version: 19.3.1
@@ -2167,7 +2167,7 @@ importers:
         version: 0.171.0
       '@real-router/react':
         specifier: '*'
-        version: 0.37.8(@real-router/core@0.171.0)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(ink@7.1.1(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.37.8(@real-router/core@0.171.0)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(ink@8.0.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react:
         specifier: ~19.3.0
         version: 19.3.1
@@ -2204,7 +2204,7 @@ importers:
         version: 0.171.0
       '@real-router/react':
         specifier: '*'
-        version: 0.37.8(@real-router/core@0.171.0)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(ink@7.1.1(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.37.8(@real-router/core@0.171.0)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(ink@8.0.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react:
         specifier: ~19.3.0
         version: 19.3.1
@@ -2250,7 +2250,7 @@ importers:
         version: 0.171.0
       '@real-router/react':
         specifier: '*'
-        version: 0.37.8(@real-router/core@0.171.0)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(ink@7.1.1(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.37.8(@real-router/core@0.171.0)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(ink@8.0.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react:
         specifier: ~19.3.0
         version: 19.3.1
@@ -2302,7 +2302,7 @@ importers:
         version: 0.171.0
       '@real-router/react':
         specifier: '*'
-        version: 0.37.8(@real-router/core@0.171.0)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(ink@7.1.1(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.37.8(@real-router/core@0.171.0)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(ink@8.0.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react:
         specifier: ~19.3.0
         version: 19.3.1
@@ -2354,7 +2354,7 @@ importers:
         version: 0.171.0
       '@real-router/react':
         specifier: '*'
-        version: 0.37.8(@real-router/core@0.171.0)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(ink@7.1.1(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.37.8(@real-router/core@0.171.0)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(ink@8.0.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react:
         specifier: ~19.3.0
         version: 19.3.1
@@ -2400,7 +2400,7 @@ importers:
         version: 0.9.0(@real-router/core@0.171.0)
       '@real-router/react':
         specifier: '*'
-        version: 0.37.8(@real-router/core@0.171.0)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(ink@7.1.1(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.37.8(@real-router/core@0.171.0)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(ink@8.0.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@real-router/search-schema-plugin':
         specifier: '*'
         version: 0.12.0(@real-router/core@0.171.0)
@@ -2464,7 +2464,7 @@ importers:
         version: 0.9.0(@real-router/core@0.171.0)
       '@real-router/react':
         specifier: '*'
-        version: 0.37.8(@real-router/core@0.171.0)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(ink@7.1.1(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.37.8(@real-router/core@0.171.0)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(ink@8.0.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react:
         specifier: ~19.3.0
         version: 19.3.1
@@ -2501,7 +2501,7 @@ importers:
         version: 0.171.0
       '@real-router/react':
         specifier: '*'
-        version: 0.37.8(@real-router/core@0.171.0)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(ink@7.1.1(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.37.8(@real-router/core@0.171.0)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(ink@8.0.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react:
         specifier: ~19.3.0
         version: 19.3.1
@@ -2553,7 +2553,7 @@ importers:
         version: 0.171.0
       '@real-router/react':
         specifier: '*'
-        version: 0.37.8(@real-router/core@0.171.0)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(ink@7.1.1(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.37.8(@real-router/core@0.171.0)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(ink@8.0.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react:
         specifier: ~19.3.0
         version: 19.3.1
@@ -2608,7 +2608,7 @@ importers:
         version: 0.18.1(@real-router/core@0.171.0)
       '@real-router/react':
         specifier: '*'
-        version: 0.37.8(@real-router/core@0.171.0)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(ink@7.1.1(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.37.8(@real-router/core@0.171.0)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(ink@8.0.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react:
         specifier: ~19.3.0
         version: 19.3.1
@@ -2645,7 +2645,7 @@ importers:
         version: 0.17.1(@real-router/core@0.171.0)
       '@real-router/react':
         specifier: '*'
-        version: 0.37.8(@real-router/core@0.171.0)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(ink@7.1.1(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.37.8(@real-router/core@0.171.0)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(ink@8.0.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react:
         specifier: ~19.3.0
         version: 19.3.1
@@ -2685,7 +2685,7 @@ importers:
         version: 0.17.1(@real-router/core@0.171.0)
       '@real-router/react':
         specifier: '*'
-        version: 0.37.8(@real-router/core@0.171.0)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(ink@7.1.1(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.37.8(@real-router/core@0.171.0)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(ink@8.0.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react:
         specifier: ~19.3.0
         version: 19.3.1
@@ -2722,7 +2722,7 @@ importers:
         version: 0.18.1(@real-router/core@0.171.0)
       '@real-router/react':
         specifier: '*'
-        version: 0.37.8(@real-router/core@0.171.0)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(ink@7.1.1(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.37.8(@real-router/core@0.171.0)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(ink@8.0.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react:
         specifier: ~19.3.0
         version: 19.3.1
@@ -2759,7 +2759,7 @@ importers:
         version: 0.171.0
       '@real-router/react':
         specifier: '*'
-        version: 0.37.8(@real-router/core@0.171.0)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(ink@7.1.1(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.37.8(@real-router/core@0.171.0)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(ink@8.0.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react:
         specifier: ~19.3.0
         version: 19.3.1
@@ -2793,7 +2793,7 @@ importers:
         version: 0.171.0
       '@real-router/react':
         specifier: '*'
-        version: 0.37.8(@real-router/core@0.171.0)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(ink@7.1.1(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.37.8(@real-router/core@0.171.0)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(ink@8.0.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react:
         specifier: ~19.3.0
         version: 19.3.1
@@ -2830,7 +2830,7 @@ importers:
         version: 0.171.0
       '@real-router/react':
         specifier: '*'
-        version: 0.37.8(@real-router/core@0.171.0)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(ink@7.1.1(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.37.8(@real-router/core@0.171.0)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(ink@8.0.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react:
         specifier: ~19.3.0
         version: 19.3.1
@@ -2864,7 +2864,7 @@ importers:
         version: 0.171.0
       '@real-router/react':
         specifier: '*'
-        version: 0.37.8(@real-router/core@0.171.0)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(ink@7.1.1(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.37.8(@real-router/core@0.171.0)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(ink@8.0.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react:
         specifier: ~19.3.0
         version: 19.3.1
@@ -2898,7 +2898,7 @@ importers:
         version: 0.17.1(@real-router/core@0.171.0)
       '@real-router/react':
         specifier: '*'
-        version: 0.37.8(@real-router/core@0.171.0)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(ink@7.1.1(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.37.8(@real-router/core@0.171.0)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(ink@8.0.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react:
         specifier: ~19.3.0
         version: 19.3.1
@@ -2935,7 +2935,7 @@ importers:
         version: 0.171.0
       '@real-router/react':
         specifier: '*'
-        version: 0.37.8(@real-router/core@0.171.0)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(ink@7.1.1(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.37.8(@real-router/core@0.171.0)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(ink@8.0.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react:
         specifier: ~19.3.0
         version: 19.3.1
@@ -2990,7 +2990,7 @@ importers:
         version: 0.8.0(@real-router/core@0.171.0)
       '@real-router/react':
         specifier: '*'
-        version: 0.37.8(@real-router/core@0.171.0)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(ink@7.1.1(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.37.8(@real-router/core@0.171.0)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(ink@8.0.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react:
         specifier: ~19.3.0
         version: 19.3.1
@@ -3024,7 +3024,7 @@ importers:
         version: 0.171.0
       '@real-router/react':
         specifier: '*'
-        version: 0.37.8(@real-router/core@0.171.0)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(ink@7.1.1(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.37.8(@real-router/core@0.171.0)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(ink@8.0.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@real-router/search-schema-plugin':
         specifier: '*'
         version: 0.12.0(@real-router/core@0.171.0)
@@ -3067,7 +3067,7 @@ importers:
         version: 0.171.0
       '@real-router/react':
         specifier: '*'
-        version: 0.37.8(@real-router/core@0.171.0)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(ink@7.1.1(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.37.8(@real-router/core@0.171.0)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(ink@8.0.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@real-router/ssr-data-plugin':
         specifier: '*'
         version: 0.7.2(@real-router/core@0.171.0)
@@ -3116,7 +3116,7 @@ importers:
         version: 0.171.0
       '@real-router/react':
         specifier: '*'
-        version: 0.37.8(@real-router/core@0.171.0)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(ink@7.1.1(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.37.8(@real-router/core@0.171.0)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(ink@8.0.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@real-router/ssr-data-plugin':
         specifier: '*'
         version: 0.7.2(@real-router/core@0.171.0)
@@ -3171,7 +3171,7 @@ importers:
         version: 0.171.0
       '@real-router/react':
         specifier: '*'
-        version: 0.37.8(@real-router/core@0.171.0)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(ink@7.1.1(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.37.8(@real-router/core@0.171.0)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(ink@8.0.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@real-router/ssr-data-plugin':
         specifier: '*'
         version: 0.7.2(@real-router/core@0.171.0)
@@ -3226,7 +3226,7 @@ importers:
         version: 0.171.0
       '@real-router/react':
         specifier: '*'
-        version: 0.37.8(@real-router/core@0.171.0)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(ink@7.1.1(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.37.8(@real-router/core@0.171.0)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(ink@8.0.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@real-router/rsc-server-plugin':
         specifier: '*'
         version: 0.6.0(@real-router/core@0.171.0)(react@19.3.1)
@@ -3287,7 +3287,7 @@ importers:
         version: 0.11.0(@real-router/core@0.171.0)
       '@real-router/react':
         specifier: '*'
-        version: 0.37.8(@real-router/core@0.171.0)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(ink@7.1.1(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.37.8(@real-router/core@0.171.0)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(ink@8.0.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@real-router/ssr-utils':
         specifier: '*'
         version: 0.4.0(@real-router/core@0.171.0)
@@ -3336,7 +3336,7 @@ importers:
         version: 0.171.0
       '@real-router/react':
         specifier: '*'
-        version: 0.37.8(@real-router/core@0.171.0)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(ink@7.1.1(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.37.8(@real-router/core@0.171.0)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(ink@8.0.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@real-router/ssr-data-plugin':
         specifier: '*'
         version: 0.7.2(@real-router/core@0.171.0)
@@ -5914,8 +5914,8 @@ packages:
   '@adobe/css-tools@4.5.0':
     resolution: {integrity: sha512-6OzddxPio9UiWTCemp4N8cYLV2ZN1ncRnV1cVGtve7dhPOtRkleRyx32GQCYSwDYgaHU3USMm84tNsvKzRCa1Q==}
 
-  '@alcalzone/ansi-tokenize@0.3.0':
-    resolution: {integrity: sha512-p+CMKJ93HFmLkjXKlXiVGlMQEuRb6H0MokBSwUsX+S6BRX8eV5naFZpQJFfJHjRZY0Hmnqy1/r6UWl3x+19zYA==}
+  '@alcalzone/ansi-tokenize@0.3.2':
+    resolution: {integrity: sha512-GZdcaU9RV2Gn9SAg1hcsSoQ4nIWZfutPqIvxayUYsOzfBPJioJ+aQIXnMJiGDz+35Gg2pskkPxioYnSblPELEw==}
     engines: {node: '>=18'}
 
   '@ampproject/remapping@2.3.0':
@@ -8823,6 +8823,10 @@ packages:
     resolution: {integrity: sha512-4Dj6M28JB+oAH8kFkTLUo+a2jwOFkuqb3yucU0CANcRRUbxS0cP0nZYCGjcc3BNXwRIsUVmDGgzawme7zvJHvg==}
     engines: {node: '>=12'}
 
+  ansi-styles@7.0.0:
+    resolution: {integrity: sha512-kKvt3m4uwzqL0wlkPd09CmljPJGOZZ4D0fP65sqFSvPkMRKhNi+74MgIJ5QxE6SxqB4t4KyUFGg8+n5zjo6hew==}
+    engines: {node: '>=22'}
+
   app-builder-lib@26.18.0:
     resolution: {integrity: sha512-lx+KkuCSZHcbECf4R3IAcC9VOFk0+cMUwljO63s5y8yqS1Lw0sRGmjPaWsPwP3zv3ohZYbMhUvjXeiQXXZhJXA==}
     engines: {node: '>=14.0.0'}
@@ -9027,6 +9031,10 @@ packages:
   chalk@5.6.2:
     resolution: {integrity: sha512-7NzBL0rN6fMUW+f7A6Io4h40qQlG+xGmtMxfbnH/K7TAtt8JQWVQK+6g0UXKMeVJoyV5EkkNsErQ8pVD3bLHbA==}
     engines: {node: ^12.17.0 || ^14.13 || >=16.0.0}
+
+  chalk@6.0.1:
+    resolution: {integrity: sha512-/Ce6KNm3vIbWdMlNna6RVIZ/ICQxnJxCicet5LBKK9ZffBkqzDw0xh9EiKSljdRtiIQ1S1z4YgcscUUGzNCWrA==}
+    engines: {node: '>=22'}
 
   change-case@5.4.4:
     resolution: {integrity: sha512-HRQyTk2/YPEkt9TnUPbOpr64Uw3KOicFWPVBb+xiHvd6eBx/qPr9xqfBFDT8P2vWsvvz4jbEkfDe71W3VyNu2w==}
@@ -9452,8 +9460,8 @@ packages:
     resolution: {integrity: sha512-j6vWzfrGVfyXxge+O0x5sh6cvxAog0a/4Rdd2K36zCMV5eJ+/+tOAngRO8cODMNWbVRdVlmGZQL2YS3yR8bIUA==}
     engines: {node: '>= 0.4'}
 
-  es-toolkit@1.49.0:
-    resolution: {integrity: sha512-G5iZ6Pc/FNRY/soKZHC+TxGDD83rHUDXxzaWhGCX44vAv/tMs56WMusnm/KMNK+luUPsgA9U28cGr4RDlSzL2g==}
+  es-toolkit@1.53.2:
+    resolution: {integrity: sha512-iUqZ+NlwH4jUgRmXZUxFBsV/9762TQEa1O4IXLFBmDEjVHScBytKuseX23I0+v9ShZ5MYxEx6WKNzm6IPnex8g==}
 
   es6-error@4.1.1:
     resolution: {integrity: sha512-Um/+FxMr9CISWh0bi5Zv0iOD+4cFh5qLeks1qhAopKVAJw3drgKbKySikp7wGhDL0HPeaja0P5ULZrxLkniUVg==}
@@ -10008,12 +10016,12 @@ packages:
   ini@1.3.8:
     resolution: {integrity: sha512-JV/yugV2uzW5iMRSiZAyDtQd+nxtUnjeLt0acNdw98kKLrvuRVyB80tsREOE7yvGVgalhZ6RNXCmEHkUKBKxew==}
 
-  ink@7.1.1:
-    resolution: {integrity: sha512-Y43xxa1ZSPvpmfLHcN5o+OdP8Rf8ykkNJEuKYOUNZKT8wXVNLFTtEm1nSDMQkfBH+YANF4Xuu0hhZ4ejqAtN2w==}
+  ink@8.0.0:
+    resolution: {integrity: sha512-M2aFwZOqmkFxCwedy6xrP4E+DGoK57iahAFnfTqNyOyJ54O7DZzu027z/NI8EGy44Sw9O9BcbTF4QEUS2GHAtg==}
     engines: {node: '>=22'}
     peerDependencies:
-      '@types/react': '>=19.2.0'
-      react: '>=19.2.0'
+      '@types/react': '>=19.3.0'
+      react: '>=19.3.0'
       react-devtools-core: '>=6.1.2'
     peerDependenciesMeta:
       '@types/react':
@@ -10941,6 +10949,10 @@ packages:
     resolution: {integrity: sha512-WuyALRjWPDGtt/wzJiadO5AXY+8hZ80hVpe6MyivgraREW751X3SbhRvG3eLKOYN+8VEvqLcf3wdnt44Z4S4SA==}
     engines: {node: '>=10'}
 
+  quick-lru@7.3.0:
+    resolution: {integrity: sha512-k9lSsjl36EJdK7I06v7APZCbyGT2vMTsYSRX1Q2nbYmnkBqgUhRkAuzH08Ciotteu/PLJmIF2+tti7o3C/ts2g==}
+    engines: {node: '>=18'}
+
   quote-js-string@0.1.0:
     resolution: {integrity: sha512-Y3NoRtprEEZQD8RfxMCfS0ZTqc4e+i18OrXEXAvpM6TfC/3y+0L5rNbZiSnbBBEkDfFzbpd8o+cE8q3/anjMGA==}
     engines: {node: '>=22'}
@@ -10961,11 +10973,11 @@ packages:
   react-is@17.0.2:
     resolution: {integrity: sha512-w2GsyukL62IJnlaff/nRegPQR94C/XXamvMWmSHRJ4y7Ts/4ocGRmTHvOs8PSE6pB3dWOrD/nueuU5sduBsQ4w==}
 
-  react-reconciler@0.33.0:
-    resolution: {integrity: sha512-KetWRytFv1epdpJc3J4G75I4WrplZE5jOL7Yq0p34+OVOKF4Se7WrdIdVC45XsSSmUTlht2FM/fM1FZb1mfQeA==}
+  react-reconciler@0.34.0:
+    resolution: {integrity: sha512-eVibvB1fc9j5Qf1KRkiM3GzRPBdjg2P6G6QV2f3P6Eb3OGMxRBhdg2rrUwjbV5JrQaJj8nOa8uajmmJA5tJWjQ==}
     engines: {node: '>=0.10.0'}
     peerDependencies:
-      react: ^19.2.0
+      react: ^19.3.0
 
   react@19.3.1:
     resolution: {integrity: sha512-QNhWdt7nrgVWWQG58QuGsAR3jv3Hbe4mb4vz7w2csnHavciZJgda1CPNaldF6eVxv90ud3jUXpKlHL69gO38yw==}
@@ -11234,9 +11246,6 @@ packages:
     resolution: {integrity: sha512-xAg7SOnEhrm5zI3puOOKyy1OMcMlIJZYNJY7xLBwSze0UjhPLnWfj2GF2EpT0jmzaJKIWKHLsaSSajf35bcYnA==}
     engines: {node: '>=v12.22.7'}
 
-  scheduler@0.27.0:
-    resolution: {integrity: sha512-eNv+WrVbKu1f3vbYJT/xtiF5syA5HPIMtf9IgY/nKg0sWqzAUEvqY/xm7OcZc/qafLx/iO9FgOmeSAp4v5ti/Q==}
-
   scheduler@0.28.0:
     resolution: {integrity: sha512-juorfCmIkIw8tT+p5BXSm6PJjQF/ycEYmKyzURCIt/RaZIhL+PulbQ9Yu2z1HdOJDdqDTlxA1+xKBmHXJsczAw==}
 
@@ -11450,8 +11459,8 @@ packages:
     resolution: {integrity: sha512-tsaTIkKW9b4N+AEj+SVA+WhJzV7/zMhcSu78mLKWSk7cXMOSHsBKFWUs0fWwq8QyK3MgJBQRX6Gbi4kYbdvGkQ==}
     engines: {node: '>=18'}
 
-  string-width@8.2.2:
-    resolution: {integrity: sha512-GaPUh5gfdrYzqeVNZvUfT23vYYxXzKYidUcnMtJg/3rxRV63EFZy3k6xfKlmfeJD0176lnUV/Usr3XcwSvFzpg==}
+  string-width@8.3.0:
+    resolution: {integrity: sha512-ZbmZM0JCihQN91dWnxoipT2KOEyHqEyfRXUyjuRhW8b/xnqPDoq4gWEVApTVa9db2wN8mmoikgFBbjh71+cGeQ==}
     engines: {node: '>=20'}
 
   string_decoder@1.1.1:
@@ -11629,8 +11638,8 @@ packages:
     resolution: {integrity: sha512-34R7HTnG0XIJcBSn5XhDd7nNFPRcXYRZrBB2O2jdKqYODldSzBAqzsWoZYYvduky73toYS/ESqxPvkDf/F0XMg==}
     engines: {node: '>=10'}
 
-  type-fest@5.8.0:
-    resolution: {integrity: sha512-YGYEVz3Fm5iy/AybuA0oyNFq7H4CgQNfRp/qfe8nurE1kuCeNm3/vfm9X4Mtl+qLyaKJUh5xrFZwogr41SMjYA==}
+  type-fest@5.10.0:
+    resolution: {integrity: sha512-NoSdpq/WEiAg5sjmBkmV/hfxv6HJH4NqPNrqjtSO5CwRmpsDfaf4begxW34KdJykH/l1yHtwBWQkCRdoXO8mPA==}
     engines: {node: '>=20'}
 
   type-is@2.1.0:
@@ -11940,18 +11949,6 @@ packages:
   wrappy@1.0.2:
     resolution: {integrity: sha512-l4Sp/DRseor9wL6EvV2+TuQn63dMkPjZ/sp9XkghTEbV9KlPS1xUsZ3u7/IQO4wxtcFB4bgpQPRcR3QCvezPcQ==}
 
-  ws@8.23.1:
-    resolution: {integrity: sha512-1rzWDSN0NOi3tpwgHsQExjWRoKUGtjCkJ2gZRaaRtzhYLboMytOI9pj9PU7yCgY37auqdd4OyLofZDbkeuZmPA==}
-    engines: {node: '>=10.0.0'}
-    peerDependencies:
-      bufferutil: ^4.0.1
-      utf-8-validate: '>=5.0.2'
-    peerDependenciesMeta:
-      bufferutil:
-        optional: true
-      utf-8-validate:
-        optional: true
-
   xhr2@0.2.1:
     resolution: {integrity: sha512-sID0rrVCqkVNUn8t6xuv9+6FViXjUVXq8H5rWOH2rz9fDNQEd4g0EA2XlcEdJXRz5BMEn4O1pJFdT+z4YHhoWw==}
     engines: {node: '>= 6'}
@@ -12037,7 +12034,7 @@ snapshots:
 
   '@adobe/css-tools@4.5.0': {}
 
-  '@alcalzone/ansi-tokenize@0.3.0':
+  '@alcalzone/ansi-tokenize@0.3.2':
     dependencies:
       ansi-styles: 6.2.3
       is-fullwidth-code-point: 5.1.0
@@ -12049,7 +12046,7 @@ snapshots:
 
   '@analogjs/vite-plugin-angular@3.0.0(@angular/build@22.2.3(30f4433a3368df5d73d6631952856ff2))(@emnapi/core@2.0.0-beta.3)(@emnapi/runtime@2.0.0-beta.3)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.104.1)(sass@1.104.1)(tsx@4.23.15)(yaml@2.9.1))':
     dependencies:
-      es-toolkit: 1.49.0
+      es-toolkit: 1.53.2
       magic-string: 0.30.21
       obug: 2.1.4
       oxc-parser: 0.124.0(@emnapi/core@2.0.0-beta.3)(@emnapi/runtime@2.0.0-beta.3)
@@ -13612,7 +13609,7 @@ snapshots:
     dependencies:
       '@real-router/core': 0.171.0
 
-  '@real-router/react@0.37.8(@real-router/core@0.171.0)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(ink@7.1.1(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@real-router/react@0.37.8(@real-router/core@0.171.0)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(ink@8.0.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
       '@real-router/core': 0.171.0
       '@real-router/route-utils': 0.4.0(@real-router/core@0.171.0)
@@ -13622,7 +13619,7 @@ snapshots:
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
     optionalDependencies:
-      ink: 7.1.1(@types/react@19.3.3)(react@19.3.1)
+      ink: 8.0.0(@types/react@19.3.3)(react@19.3.1)
 
   '@real-router/route-utils@0.4.0(@real-router/core@0.171.0)':
     dependencies:
@@ -14530,6 +14527,8 @@ snapshots:
 
   ansi-styles@6.2.3: {}
 
+  ansi-styles@7.0.0: {}
+
   app-builder-lib@26.18.0(dmg-builder@26.18.0)(electron-builder-squirrel-windows@26.18.0)(supports-color@10.2.2):
     dependencies:
       '@electron/asar': 4.3.1
@@ -14800,6 +14799,8 @@ snapshots:
 
   chalk@5.6.2: {}
 
+  chalk@6.0.1: {}
+
   change-case@5.4.4: {}
 
   chardet@2.2.0: {}
@@ -14837,7 +14838,7 @@ snapshots:
   cli-truncate@6.1.1:
     dependencies:
       slice-ansi: 9.0.0
-      string-width: 8.2.2
+      string-width: 8.3.0
 
   cli-width@4.1.0: {}
 
@@ -15235,7 +15236,7 @@ snapshots:
       has-tostringtag: 1.0.2
       hasown: 2.0.4
 
-  es-toolkit@1.49.0: {}
+  es-toolkit@1.53.2: {}
 
   es6-error@4.1.1:
     optional: true
@@ -15908,39 +15909,34 @@ snapshots:
 
   ini@1.3.8: {}
 
-  ink@7.1.1(@types/react@19.3.3)(react@19.3.1):
+  ink@8.0.0(@types/react@19.3.3)(react@19.3.1):
     dependencies:
-      '@alcalzone/ansi-tokenize': 0.3.0
+      '@alcalzone/ansi-tokenize': 0.3.2
       ansi-escapes: 7.3.0
-      ansi-styles: 6.2.3
+      ansi-styles: 7.0.0
       auto-bind: 5.0.1
-      chalk: 5.6.2
+      chalk: 6.0.1
       cli-boxes: 4.0.1
       cli-cursor: 4.0.0
       cli-truncate: 6.1.1
       code-excerpt: 4.0.0
-      es-toolkit: 1.49.0
+      es-toolkit: 1.53.2
       indent-string: 5.0.0
       is-in-ci: 2.0.0
       patch-console: 2.0.0
+      quick-lru: 7.3.0
       react: 19.3.1
-      react-reconciler: 0.33.0(react@19.3.1)
-      scheduler: 0.27.0
+      react-reconciler: 0.34.0(react@19.3.1)
       signal-exit: 3.0.7
-      slice-ansi: 9.0.0
       stack-utils: 2.0.6
-      string-width: 8.2.2
+      string-width: 8.3.0
       terminal-size: 4.0.1
-      type-fest: 5.8.0
+      type-fest: 5.10.0
       widest-line: 6.0.0
       wrap-ansi: 10.0.2
-      ws: 8.23.1
       yoga-layout: 3.2.1
     optionalDependencies:
       '@types/react': 19.3.3
-    transitivePeerDependencies:
-      - bufferutil
-      - utf-8-validate
 
   internal-slot@1.1.0:
     dependencies:
@@ -16284,7 +16280,7 @@ snapshots:
       ansi-escapes: 7.3.0
       cli-cursor: 5.0.0
       slice-ansi: 9.0.0
-      string-width: 8.2.2
+      string-width: 8.3.0
       strip-ansi: 7.2.0
       wrap-ansi: 10.0.2
 
@@ -16547,7 +16543,7 @@ snapshots:
       is-unicode-supported: 2.1.0
       log-symbols: 7.0.1
       stdin-discarder: 0.3.2
-      string-width: 8.2.2
+      string-width: 8.3.0
 
   ordered-binary@1.6.1:
     optional: true
@@ -16857,6 +16853,8 @@ snapshots:
 
   quick-lru@5.1.1: {}
 
+  quick-lru@7.3.0: {}
+
   quote-js-string@0.1.0: {}
 
   range-parser@1.2.1: {}
@@ -16875,10 +16873,10 @@ snapshots:
 
   react-is@17.0.2: {}
 
-  react-reconciler@0.33.0(react@19.3.1):
+  react-reconciler@0.34.0(react@19.3.1):
     dependencies:
       react: 19.3.1
-      scheduler: 0.27.0
+      scheduler: 0.28.0
 
   react@19.3.1: {}
 
@@ -17182,8 +17180,6 @@ snapshots:
     dependencies:
       xmlchars: 2.2.0
 
-  scheduler@0.27.0: {}
-
   scheduler@0.28.0: {}
 
   scslre@0.3.0:
@@ -17416,7 +17412,7 @@ snapshots:
       get-east-asian-width: 1.6.0
       strip-ansi: 7.2.0
 
-  string-width@8.2.2:
+  string-width@8.3.0:
     dependencies:
       get-east-asian-width: 1.6.0
       strip-ansi: 7.2.0
@@ -17608,7 +17604,7 @@ snapshots:
   type-fest@0.13.1:
     optional: true
 
-  type-fest@5.8.0:
+  type-fest@5.10.0:
     dependencies:
       tagged-tag: 1.0.0
 
@@ -17894,14 +17890,14 @@ snapshots:
 
   widest-line@6.0.0:
     dependencies:
-      string-width: 8.2.2
+      string-width: 8.3.0
 
   word-wrap@1.2.5: {}
 
   wrap-ansi@10.0.2:
     dependencies:
       ansi-styles: 6.2.3
-      string-width: 8.2.2
+      string-width: 8.3.0
 
   wrap-ansi@7.0.0:
     dependencies:
@@ -17916,8 +17912,6 @@ snapshots:
       strip-ansi: 7.2.0
 
   wrappy@1.0.2: {}
-
-  ws@8.23.1: {}
 
   xhr2@0.2.1: {}
 
@@ -17969,7 +17963,7 @@ snapshots:
       cliui: 9.0.1
       escalade: 3.2.0
       get-caller-file: 2.0.5
-      string-width: 8.2.2
+      string-width: 8.3.0
       y18n: 5.0.8
       yargs-parser: 22.0.0
 
