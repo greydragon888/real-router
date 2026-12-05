@@ -43,6 +43,15 @@ overrides:
   '@electron/universal': ~3.0.6
   'ejs>jake': ~13.0.3
   'temp>rimraf': ~6.1.3
+  # Every tar 7 release carries advisories fixed only in tar 8, and 8.0.2 is
+  # the first release api.osv.dev answers clean. Both parents still ask for 7:
+  # app-builder-lib (^7.5.7) and node-gyp (^7.5.4), under @electron/rebuild.
+  # tar 8 is a new API. app-builder-lib calls `create` and `extract` with a
+  # `file`, which 8 keeps. node-gyp's header download pipes `tar.extract()` as
+  # a stream, which 8 refuses ("extract needs input or file"); @electron/rebuild
+  # runs node-gyp only for a native module, and no Electron example has one.
+  # Drop when the parents ask for tar 8.
+  tar@7: '>=8.0.2 <9'
   ajv@6: ~6.14.0
   # At the version @angular-devkit/core pins exactly (8.20.0); every other
   # parent's range admits it.
