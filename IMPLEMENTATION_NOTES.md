@@ -15505,6 +15505,8 @@ Five mutants, against a green baseline: the stamp back on the writer's object, a
 
 ## knip reads `.gitignore` without rule order, so the root `.claude/` is never re-included (2026-10-22)
 
+> **Superseded in part (2026-12-05).** From knip 6.50.0 the file search applies `.gitignore` in rule order, as git does, so `!/.claude/` would no longer re-include `.claude/` for knip. The `*/**/.claude/` form stays, and the warning above it in `.gitignore` is gone ("knip 6.51.1 reads `.gitignore` in rule order, and the `.claude` form stays").
+
 **Problem.** `lint:unused` failed the pre-push hook on 15 unresolved imports, all in probe files of a research folder under `.claude/`, a tree git ignores. knip takes a path as ignored when an ignore pattern matches it and no negation does, whatever their order, and it widens a negated directory to everything under it (`getGitIgnoredHandler` in its `dist/util/glob-core.js`). `!/.claude/` stood only to undo `**/.claude/` for the root dir before `/.claude/*` ignored its contents again; for knip it re-included all of `.claude/`. Measured on knip 6.42.1 in the main checkout: of the 2589 files git ignores under `.claude/`, 257 of them code, knip ignored none. A probe is a test file, so a plugin entry pattern of the root workspace took it as an entry file, and its relative imports (`../../src`, `../helpers/testUtils`) resolve only from the package test directory it was written in. CI never met it: a fresh checkout holds no ignored file.
 
 **Solution.** `*/**/.claude/` replaces `**/.claude/` and `!/.claude/`. It matches every `.claude` dir below the root and leaves the root's unmatched, so no negation re-includes it, and `/.claude/*` ignores its contents as before. Measured before and after the edit:
@@ -16751,3 +16753,22 @@ The test-helpers block and the `informative-docs` offs of the test and benchmark
 - No file under `src/` meets the test-helpers block or the test and benchmark blocks, so after the fix their `informative-docs` offs reach nothing. `@jsxImportSource` is written in `benchmarks/adapter-bench/apps/{preact,solid}.tsx` alone, outside any `src/`; without the wide block `lint:bench` failed on its entry with `could not find plugin "jsdoc"`.
 - `calculateConfigForFile` over every tracked code file each workspace's ESLint does not ignore, the configs of `9d244526a` against the new ones: of the root's 2247 files, the 494 under `src/` gain `informative-docs`, and the 1589 under `tests/` and 164 elsewhere leave the block; of the examples' 1821, the 1369 under `src/` gain the rule, and 353 elsewhere and the 99 under `tests/` leave; of the bench's 422, the 256 under `src/` gain the rule and lose `jsxImportSource` from `check-tag-names`, and 166 leave. No file differs in another rule. The root's 164 include `shared/` by its own path, which no lint reads: its packages lint it through their links, by a path with `src/`, and the block reaches it there.
 - With the new configs the root's `turbo run lint` and `lint:bench`, the bench's `lint`, `examples/`' `lint:example` over every package and both workspaces' `test:lint-config` pass. A probe docblock that repeats its function's name, in `examples/web/react/async-guards/src`, fails `lint:example`.
+
+## knip 6.51.1 reads `.gitignore` in rule order, and the `.claude` form stays (2026-12-05)
+
+**Problem.** The pin was knip 6.42.1, fourteen releases behind `latest`, 6.51.1. In 6.50.0 knip finds files with globster, a glob walker of its own that applies `.gitignore` in rule order, as git does, where 6.42.1 took a path as ignored when an ignore pattern matched it and no negation did. That made false the trap the entry "knip reads `.gitignore` without rule order, so the root `.claude/` is never re-included" records and the warning above the `.claude` block of `.gitignore` repeated. One more change reaches what `lint:unused` reports: from 6.46.0 an unused export named after a member of `Object.prototype` is reported.
+
+**Solution.**
+
+- `knip` → 6.51.1 in the root manifest. The lockfile moves knip's own subtree alone: `oxc-parser` 0.154.0 → 0.161.0, `globster` 1.0.1 in place of `tinyglobby`, `formatly` 0.11.4 → 0.12.3, `unbash` 6.0.1 → 6.0.5, and `smol-toml` 1.9.1 beside the root's pinned 1.9.0.
+- `*/**/.claude/` stays. knip now reads it as git does, and a return to `**/.claude/` with `!/.claude/` gains nothing. The warning above it in `.gitignore` gives way to a line on what the form does.
+
+**Why — measured** in two worktrees at `f2b319bd9`, one per version, and with each version's binary run on the main checkout:
+
+- The form before 2026-10-22 (`**/.claude/`, `!/.claude/`, `/.claude/*`), restored in a worktree with a probe `.claude/zz-knip-probe/zz.test.ts` that imports a missing module and that git ignores by `/.claude/*`: 6.42.1 and 6.49.0 report the unresolved import, 6.50.0 and 6.51.1 do not.
+- With today's form, 6.42.1's `--debug` on the main checkout lists 44 ignored test files under `.claude/` among the entry paths of the root's plugins. In a worktree, such a probe changes no finding of 6.42.1, whether it holds an unresolved import or imports an export nothing else uses, so these files leave before the analysis. 6.51.1 lists none, and its 2368 entry paths on the main checkout are those of a clean worktree.
+- In a clean worktree both versions read the same 552 project files and, by path, the same entry files, except the three `.husky/*` hooks, which 6.51.1 no longer takes as entry files and still reads for the binaries they call, and `.mcp.json`, which its MCP plugin reads.
+- Planted defects give the same findings under both versions: an unused file, export and devDependency, an unlisted dependency, and an unlisted binary in a `package.json` script, a hook and a workflow step. An exported function named `toString` is reported by 6.51.1 alone.
+- Without `ignoreDependencies` and `ignoreBinaries`, both versions report the same 11 findings, so each of the nine entries of `knip.json` still holds one.
+- `lint:dedupe`, `lint:audit`, `lint:deps` and `scripts/check-overrides.mjs` pass. `scripts/codspeed-gate.mjs` answers `skip` for this change and `RUN` for a commit to `packages/core/src`.
+- On the main checkout a run takes about 1.95 s under 6.51.1 and 2.6 s under 6.42.1, over three alternations.
