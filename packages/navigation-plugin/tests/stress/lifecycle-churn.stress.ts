@@ -3,14 +3,14 @@ import { describe, it, expect, vi, beforeAll, afterAll } from "vitest";
 
 import { navigationPluginFactory } from "@real-router/navigation-plugin";
 
+import { MockNavigation } from "../helpers/mockNavigation";
+import { createMockNavigationBrowser } from "../helpers/testUtils";
 import {
   createStressRouter,
   waitForTransitions,
   noop,
   routeConfig,
 } from "./helpers";
-import { MockNavigation } from "../helpers/mockNavigation";
-import { createMockNavigationBrowser } from "../helpers/testUtils";
 
 import type { Router } from "@real-router/core";
 

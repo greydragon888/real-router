@@ -4,11 +4,11 @@ import { TestBed } from "@angular/core/testing";
 import { createRouter } from "@real-router/core";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 
-import { createStressRouter, forceGC, getHeapUsedBytes } from "./helpers";
 import { RouterErrorBoundary } from "../../src/components/RouterErrorBoundary";
 import { injectRouteNode } from "../../src/functions/injectRouteNode";
 import { injectRouterTransition } from "../../src/functions/injectRouterTransition";
 import { provideRealRouter } from "../../src/providers";
+import { createStressRouter, forceGC, getHeapUsedBytes } from "./helpers";
 
 import type { Router, Route } from "@real-router/core";
 

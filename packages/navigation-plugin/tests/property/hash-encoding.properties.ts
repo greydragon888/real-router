@@ -1,12 +1,12 @@
 import { fc, test } from "@fast-check/vitest";
 import { describe, expect } from "vitest";
 
-import { NUM_RUNS } from "./helpers";
 import {
   decodeHashFragment,
   encodeHashFragment,
   normalizeHashInput,
 } from "../../src/browser-env";
+import { NUM_RUNS } from "./helpers";
 
 /**
  * Hash encoding/decoding properties — closes the PBT gap identified in the

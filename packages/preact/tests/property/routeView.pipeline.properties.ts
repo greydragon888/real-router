@@ -33,7 +33,6 @@ import { UNKNOWN_ROUTE } from "@real-router/core";
 import { Fragment, h } from "preact";
 import { describe, expect } from "vitest";
 
-import { arbSegmentName, NUM_RUNS } from "./helpers";
 import {
   Match,
   NotFound,
@@ -43,6 +42,7 @@ import {
   buildRenderList,
   collectElements,
 } from "../../src/components/RouteView/helpers";
+import { arbSegmentName, NUM_RUNS } from "./helpers";
 
 import type { ComponentChildren, VNode } from "preact";
 

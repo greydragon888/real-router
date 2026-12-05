@@ -2,8 +2,8 @@ import { Component } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { MB, createStressRouter, takeHeapSnapshot } from "./helpers";
 import { provideRealRouter } from "../../src/providers";
+import { MB, createStressRouter, takeHeapSnapshot } from "./helpers";
 
 import type { Router } from "@real-router/core";
 

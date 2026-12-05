@@ -24,12 +24,12 @@
 import { fc, test } from "@fast-check/vitest";
 import { describe, expect } from "vitest";
 
-import { NUM_RUNS } from "./helpers";
 import {
   getDirectiveRouter,
   pushDirectiveRouter,
   setDirectiveRouter,
 } from "../../src/directives/vLink";
+import { NUM_RUNS } from "./helpers";
 
 import type { Router } from "@real-router/core";
 

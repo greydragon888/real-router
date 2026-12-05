@@ -29,9 +29,9 @@ import { mount, flushPromises } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { defineComponent, h, nextTick } from "vue";
 
-import { createStressRouter } from "./helpers";
 import { RouterErrorBoundary } from "../../src/components/RouterErrorBoundary";
 import { RouterProvider } from "../../src/RouterProvider";
+import { createStressRouter } from "./helpers";
 
 import type { Router, RouterError, State } from "@real-router/core";
 import type { VNode } from "vue";

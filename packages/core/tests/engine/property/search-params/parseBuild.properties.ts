@@ -1,6 +1,7 @@
 import { fc, test } from "@fast-check/vitest";
 import { describe, expect, it } from "vitest";
 
+import { build, parseQuery } from "../../../../src/engine/search-params";
 import {
   arbSearchParams,
   arbSearchParamsStrings,
@@ -15,7 +16,6 @@ import {
   normalizeForComparison,
   NUM_RUNS,
 } from "./helpers";
-import { build, parseQuery } from "../../../../src/engine/search-params";
 
 import type {
   BooleanFormat,

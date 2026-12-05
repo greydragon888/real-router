@@ -5,9 +5,9 @@
  * its encode-strategy call-site stays monomorphic under instrumentation,
  * distinct from the default and uriComponent forms (§9.2 / §6.6.1).
  */
-import { batched, isMain, keep, makeBench, settleHeap } from "./fixtures";
 import { createRouter } from "../../src";
 import { getPluginApi } from "../../src/api";
+import { batched, isMain, keep, makeBench, settleHeap } from "./fixtures";
 
 import type { Route } from "../../src";
 

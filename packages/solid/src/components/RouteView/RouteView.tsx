@@ -1,5 +1,6 @@
 import { children as resolveChildren, createMemo } from "solid-js";
 
+import { useRouteNode } from "../../hooks/useRouteNode";
 import { Match, NotFound, Self } from "./components";
 import {
   collectElements,
@@ -7,7 +8,6 @@ import {
   pickWinner,
   winnersEqual,
 } from "./helpers";
-import { useRouteNode } from "../../hooks/useRouteNode";
 
 import type { RouteViewMarker } from "./components";
 import type { RouteViewWinner } from "./helpers";

@@ -5,6 +5,7 @@
  * Used by router.addRoute() to ensure atomicity - all routes validated before any modification.
  */
 
+import { raiser } from "../../RouterError";
 import {
   assertNoDottedRouteName,
   assertRouteNameMatchesPattern,
@@ -13,7 +14,6 @@ import {
   assertRouteNameWithinLength,
 } from "./route-name";
 import { validateRoutePath } from "./routes";
-import { raiser } from "../../RouterError";
 
 import type { RouteDefinition, RouteTree } from "../types";
 

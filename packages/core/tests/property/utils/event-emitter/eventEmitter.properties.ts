@@ -1,6 +1,7 @@
 import { fc, test } from "@fast-check/vitest";
 import { describe, expect } from "vitest";
 
+import { EventEmitter } from "../../../../src/utils/event-emitter/EventEmitter.js";
 import {
   NUM_RUNS,
   EVENT_NAMES,
@@ -16,7 +17,6 @@ import {
   type TestEventMap,
   type EventName,
 } from "./helpers";
-import { EventEmitter } from "../../../../src/utils/event-emitter/EventEmitter.js";
 
 describe("EventEmitter Property-Based Tests", () => {
   describe("delivery — all listeners receive emitted data", () => {

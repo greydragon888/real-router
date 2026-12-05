@@ -8,9 +8,9 @@ import {
   normalizeChannel,
 } from "../helpers";
 
+import type { Params, SearchParams } from "../types";
 import type { RouteResolver } from "./port";
 import type { Canonical } from "./types";
-import type { Params, SearchParams } from "../types";
 
 /**
  * Intrinsics captured at module load (#1971).

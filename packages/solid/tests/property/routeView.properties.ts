@@ -21,7 +21,6 @@ import { UNKNOWN_ROUTE } from "@real-router/core";
 import { startsWithSegment } from "@real-router/route-utils";
 import { describe, expect } from "vitest";
 
-import { NUM_RUNS, arbAlphaSegmentName, arbDottedName } from "./helpers";
 import {
   MATCH_MARKER,
   NOT_FOUND_MARKER,
@@ -33,6 +32,7 @@ import {
   pickWinner,
 } from "../../src/components/RouteView/helpers";
 import { isRouteActive } from "../../src/RouterProvider";
+import { NUM_RUNS, arbAlphaSegmentName, arbDottedName } from "./helpers";
 
 import type { RouteViewMarker } from "../../src/components/RouteView/components";
 import type { JSX } from "solid-js";

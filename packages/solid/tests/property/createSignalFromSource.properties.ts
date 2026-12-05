@@ -26,8 +26,8 @@ import { fc, test } from "@fast-check/vitest";
 import { createRenderEffect, createRoot } from "solid-js";
 import { describe, expect, vi } from "vitest";
 
-import { arbExtendedPrimitive, createMockSource, NUM_RUNS } from "./helpers";
 import { createSignalFromSource } from "../../src/createSignalFromSource";
+import { arbExtendedPrimitive, createMockSource, NUM_RUNS } from "./helpers";
 
 import type { RouterSource } from "@real-router/sources";
 

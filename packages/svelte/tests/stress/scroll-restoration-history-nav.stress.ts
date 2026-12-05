@@ -21,8 +21,8 @@ import { render } from "@testing-library/svelte";
 import { flushSync, tick } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { MB, forceGC, getHeapUsedBytes } from "./helpers";
 import RouterProviderScrollTest from "../helpers/RouterProviderScrollTest.svelte";
+import { MB, forceGC, getHeapUsedBytes } from "./helpers";
 
 import type { Router } from "@real-router/core";
 

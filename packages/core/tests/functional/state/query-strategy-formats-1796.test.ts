@@ -3,9 +3,9 @@ import { describe, expect, it } from "vitest";
 import { createRouter } from "@real-router/core";
 import { cloneRouter, getPluginApi, getRoutesApi } from "@real-router/core/api";
 
-import { searchParamsStrategyLists } from "./strategy-lists.js";
 import { getInternals } from "../../../src/internals";
 import { countingBag } from "../../helpers/hostileBags";
+import { searchParamsStrategyLists } from "./strategy-lists.js";
 
 import type { SearchParams } from "@real-router/core/types";
 

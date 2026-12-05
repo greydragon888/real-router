@@ -2,6 +2,13 @@ import { fc, test } from "@fast-check/vitest";
 import { describe, expect } from "vitest";
 
 import {
+  buildUrl,
+  extractPath,
+  normalizeBase,
+  safeParseUrl,
+  shouldReplaceHistory,
+} from "../../src/browser-env";
+import {
   NUM_RUNS,
   PARAM_ROUTE_NAME,
   arbBaseSegment,
@@ -14,13 +21,6 @@ import {
   arbNonMatchingPath,
   createPluginRouter,
 } from "./helpers";
-import {
-  buildUrl,
-  extractPath,
-  normalizeBase,
-  safeParseUrl,
-  shouldReplaceHistory,
-} from "../../src/browser-env";
 
 import type { NavigationOptions, State } from "@real-router/core";
 

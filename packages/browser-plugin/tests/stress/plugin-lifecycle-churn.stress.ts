@@ -11,6 +11,7 @@ import {
 
 import { browserPluginFactory } from "@real-router/browser-plugin";
 
+import { createSafeBrowser } from "../../src/browser-env";
 import {
   createStressRouter,
   expectedStressError,
@@ -19,7 +20,6 @@ import {
   noop,
   routeConfig,
 } from "./helpers";
-import { createSafeBrowser } from "../../src/browser-env";
 
 import type { Router } from "@real-router/core";
 

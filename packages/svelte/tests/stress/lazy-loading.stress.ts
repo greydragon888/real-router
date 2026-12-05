@@ -1,10 +1,10 @@
 import { flushSync } from "svelte";
 import { describe, beforeEach, afterEach, it, expect, vi } from "vitest";
 
-import { createStressRouter, renderWithRouter } from "./helpers";
 import LazyTest from "../helpers/LazyTest.svelte";
 import MockFallbackComponent from "../helpers/MockFallbackComponent.svelte";
 import MockLoadedComponent from "../helpers/MockLoadedComponent.svelte";
+import { createStressRouter, renderWithRouter } from "./helpers";
 
 import type { Router } from "@real-router/core";
 import type { Component } from "svelte";

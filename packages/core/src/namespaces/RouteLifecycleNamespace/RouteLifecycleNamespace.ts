@@ -3,13 +3,13 @@
 import { DIAGNOSTIC, POSITION } from "../../internals";
 import { raiser } from "../../RouterError";
 
-import type { RouteLifecycleDependencies } from "./types";
 import type {
   DefaultDependencies,
   GuardFn,
   State,
   GuardFnFactory,
 } from "../../types";
+import type { RouteLifecycleDependencies } from "./types";
 
 /** Captured like the deciding seven, but this one BUILDS the guarantee (#2072). */
 const objectCreate = Object.create;

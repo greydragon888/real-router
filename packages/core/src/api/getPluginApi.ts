@@ -1,6 +1,4 @@
 import { assertShippedChannelCorrect } from "../channels";
-import { buildURL, canonicalize, materialize } from "../pipeline";
-import { throwIfReentrantTreeMutation } from "./helpers";
 import { errorCodes } from "../constants";
 import {
   assertCheckPosition,
@@ -17,10 +15,11 @@ import {
 } from "../internals";
 import { urlParamsOf } from "../namespaces/RoutesNamespace/helpers";
 import { validateSetRootPath } from "../namespaces/RoutesNamespace/routeGuards";
+import { buildURL, canonicalize, materialize } from "../pipeline";
 import { raiser } from "../RouterError";
 import { copyFields, emptyRecord, putField } from "../utils/ingest";
+import { throwIfReentrantTreeMutation } from "./helpers";
 
-import type { PluginApi } from "./types";
 import type {
   ContextNamespaceClaim,
   DefaultDependencies,
@@ -30,6 +29,7 @@ import type {
   SearchParams,
   State,
 } from "../types";
+import type { PluginApi } from "./types";
 
 /** One binding per door this module refuses behind (#2487). */
 const atClaimContextNamespace = raiser("router", "claimContextNamespace");

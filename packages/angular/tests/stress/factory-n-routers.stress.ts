@@ -2,9 +2,9 @@ import { Component } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { describe, it, expect } from "vitest";
 
-import { createStressRouter, takeHeapSnapshot, MB } from "./helpers";
 import { injectRoute } from "../../src/functions/injectRoute";
 import { provideRealRouter } from "../../src/providers";
+import { createStressRouter, takeHeapSnapshot, MB } from "./helpers";
 
 describe("factory reuse with N distinct routers (Angular)", () => {
   it("200 different createRouter instances — each disposed+dropped independently", async () => {

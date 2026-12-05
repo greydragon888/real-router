@@ -16,9 +16,9 @@ import { render } from "@testing-library/svelte";
 import { flushSync } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { MB, createStressRouter, forceGC, getHeapUsedBytes } from "./helpers";
 import RouteEnterTest from "../helpers/RouteEnterTest.svelte";
 import RouteExitTest from "../helpers/RouteExitTest.svelte";
+import { MB, createStressRouter, forceGC, getHeapUsedBytes } from "./helpers";
 
 import type { Router } from "@real-router/core";
 

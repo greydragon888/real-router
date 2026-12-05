@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 
-import { measureHeapDelta, MB } from "./helpers.js";
 import { EventEmitter } from "../../../../src/utils/event-emitter/EventEmitter.js";
+import { measureHeapDelta, MB } from "./helpers.js";
 
 /**
  * Per-event-name record release guards for dynamic event names (#750, #1033).

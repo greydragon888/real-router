@@ -24,13 +24,13 @@
 import { fc, test } from "@fast-check/vitest";
 import { describe, expect } from "vitest";
 
+import { shallowEqual } from "../../src/dom-utils";
 import {
   arbExtendedPrimitive,
   arbExtendedRecord,
   arbHostileParams,
   NUM_RUNS,
 } from "./helpers";
-import { shallowEqual } from "../../src/dom-utils";
 
 describe("shallowEqual — Property Tests (Solid)", () => {
   describe("Invariant 1: reflexivity — shallowEqual(o, o) === true", () => {

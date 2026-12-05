@@ -1,6 +1,7 @@
 import { fc, test } from "@fast-check/vitest";
 import { describe, beforeAll, beforeEach, afterAll, expect } from "vitest";
 
+import { RouterLogger } from "../../../../src/utils/logger/RouterLogger";
 import {
   callbackArbitrary,
   contextArbitrary,
@@ -12,7 +13,6 @@ import {
   shouldInvokeCallback,
   throwingCallbackArbitrary,
 } from "./helpers";
-import { RouterLogger } from "../../../../src/utils/logger/RouterLogger";
 
 import type { LogCallback } from "@real-router/core";
 

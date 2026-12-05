@@ -11,13 +11,13 @@ import {
 
 import { browserPluginFactory } from "@real-router/browser-plugin";
 
+import { createSafeBrowser } from "../../src/browser-env";
 import {
   noop,
   routeConfig,
   expectedStressError,
   waitForTransitions,
 } from "./helpers";
-import { createSafeBrowser } from "../../src/browser-env";
 
 import type { Browser } from "../../src/browser-env";
 

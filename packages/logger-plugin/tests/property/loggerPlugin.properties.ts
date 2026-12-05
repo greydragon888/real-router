@@ -1,6 +1,7 @@
 import { test } from "@fast-check/vitest";
 import { describe, expect, vi, afterEach } from "vitest";
 
+import { loggerPluginFactory } from "../../src";
 import {
   arbNavigableTarget,
   arbLoggerConfig,
@@ -10,7 +11,6 @@ import {
   createFixtureRouter,
   NUM_RUNS,
 } from "./helpers";
-import { loggerPluginFactory } from "../../src";
 
 const noop = () => {};
 

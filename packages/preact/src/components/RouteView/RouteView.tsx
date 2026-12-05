@@ -1,8 +1,8 @@
 import { useMemo } from "preact/hooks";
 
+import { useRouteNode } from "../../hooks/useRouteNode";
 import { Match, NotFound, Self } from "./components";
 import { buildRenderList, collectElements } from "./helpers";
-import { useRouteNode } from "../../hooks/useRouteNode";
 
 import type { RouteViewProps } from "./types";
 import type { VNode } from "preact";

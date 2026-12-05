@@ -4,8 +4,8 @@
 
 import { describe, it, expect } from "vitest";
 
-import { matchPath, matchSegments } from "./helpers";
 import { createRouteTree } from "../../../../src/engine";
+import { matchPath, matchSegments } from "./helpers";
 
 describe("strictTrailingSlash behavior", () => {
   it("should NOT strip trailing slash when strictTrailingSlash=true on leaf node", () => {

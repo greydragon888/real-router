@@ -5,9 +5,9 @@
  * (RFC §6.5). Isolated in its own file/process so its matcher shape does not
  * megamorphic-pollute the default-form inline caches (§9.2 / §6.6.1).
  */
-import { batched, isMain, keep, makeBench, settleHeap } from "./fixtures";
 import { createRouter } from "../../src";
 import { getPluginApi } from "../../src/api";
+import { batched, isMain, keep, makeBench, settleHeap } from "./fixtures";
 
 import type { Route, SearchParams } from "../../src";
 

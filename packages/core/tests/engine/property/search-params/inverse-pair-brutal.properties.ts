@@ -1,13 +1,13 @@
 import { fc, test } from "@fast-check/vitest";
 import { describe, expect } from "vitest";
 
+import { build, parseQuery } from "../../../../src/engine/search-params";
 import {
   arbNonCanonicalNumericString,
   arbSafeString,
   arbStringWithComma,
   arbUnicodeString,
 } from "./helpers";
-import { build, parseQuery } from "../../../../src/engine/search-params";
 
 import type { Options } from "../../../../src/engine/search-params";
 

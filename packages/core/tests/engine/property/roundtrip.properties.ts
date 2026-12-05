@@ -2,6 +2,12 @@
 
 import { fc, test } from "@fast-check/vitest";
 
+import { createRouteTree } from "../../../src/engine/builder/createRouteTree";
+import { createMatcher } from "../../../src/engine/createMatcher";
+import {
+  ENCODING_METHODS,
+  encodeParam,
+} from "../../../src/engine/path-matcher/encoding";
 import {
   arbArrayFormat,
   arbArrayItems,
@@ -17,12 +23,6 @@ import {
   createSplatMatcher,
   NUM_RUNS,
 } from "./helpers";
-import { createRouteTree } from "../../../src/engine/builder/createRouteTree";
-import { createMatcher } from "../../../src/engine/createMatcher";
-import {
-  ENCODING_METHODS,
-  encodeParam,
-} from "../../../src/engine/path-matcher/encoding";
 
 describe("Roundtrip Properties", () => {
   describe("buildPath→match", () => {

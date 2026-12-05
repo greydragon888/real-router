@@ -1,5 +1,6 @@
 import { fc, test } from "@fast-check/vitest";
 
+import { createTestMatcher } from "../../helpers/createTestMatcher";
 import {
   arbEncoding,
   createInputNode,
@@ -7,7 +8,6 @@ import {
   createRootWithChildren,
   NUM_RUNS,
 } from "./helpers";
-import { createTestMatcher } from "../../helpers/createTestMatcher";
 
 import type { SegmentMatcher } from "../../../../src/engine/path-matcher/SegmentMatcher";
 

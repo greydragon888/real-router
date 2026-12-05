@@ -2,6 +2,7 @@ import { fc, test } from "@fast-check/vitest";
 import { getPluginApi } from "@real-router/core/api";
 import { describe, expect } from "vitest";
 
+import { findLastEntryForRoute } from "../../src/history-extensions";
 import {
   LEAF_ROUTE_NAMES,
   NUM_RUNS,
@@ -11,7 +12,6 @@ import {
   arbIdParam,
   createPluginRouterWithMock,
 } from "./helpers";
-import { findLastEntryForRoute } from "../../src/history-extensions";
 
 import type { NavigationBrowser } from "../../src";
 import type { MockNavigation } from "../helpers/mockNavigation";

@@ -1,6 +1,7 @@
 import { fc, test } from "@fast-check/vitest";
 import { describe, expect } from "vitest";
 
+import { RxObservable } from "../../src/RxObservable";
 import {
   arbIntArray,
   arbNonEmptyIntArray,
@@ -8,7 +9,6 @@ import {
   makeSource,
   NUM_RUNS,
 } from "./helpers";
-import { RxObservable } from "../../src/RxObservable";
 
 describe("Subscription Properties", () => {
   describe("delivery: every emitted value is delivered to all active subscribers", () => {

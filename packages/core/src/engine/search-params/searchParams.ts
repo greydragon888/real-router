@@ -7,9 +7,9 @@
  * @module search-params/searchParams
  */
 
+import { putField } from "../../utils/ingest";
 import { decode, decodeValue } from "./decode";
 import { encode, makeOptions } from "./encode";
-import { putField } from "../../utils/ingest";
 
 import type { OptionsWithStrategies } from "./encode";
 import type { ResolvedStrategies } from "./strategies";

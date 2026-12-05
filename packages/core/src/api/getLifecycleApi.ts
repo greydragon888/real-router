@@ -6,8 +6,8 @@ import {
   throwIfDisposed,
 } from "../internals";
 
-import type { LifecycleApi } from "./types";
 import type { DefaultDependencies, Router } from "../types";
+import type { LifecycleApi } from "./types";
 
 export function getLifecycleApi<
   Dependencies extends DefaultDependencies = DefaultDependencies,

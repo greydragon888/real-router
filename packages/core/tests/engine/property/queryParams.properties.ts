@@ -2,8 +2,8 @@
 
 import { test } from "@fast-check/vitest";
 
-import { arbQueryParamNames, NUM_RUNS } from "./helpers";
 import { createRouteTree } from "../../../src/engine/builder/createRouteTree";
+import { arbQueryParamNames, NUM_RUNS } from "./helpers";
 
 describe("Query Param Extraction Properties (getQueryParamsMeta equivalent)", () => {
   describe("extraction — query params in path are present in paramMeta.queryParams (high)", () => {

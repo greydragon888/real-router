@@ -10,6 +10,7 @@
 import { flushSync } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import Link from "../../src/components/Link.svelte";
 import {
   MB,
   createStressRouter,
@@ -17,7 +18,6 @@ import {
   getHeapUsedBytes,
   renderWithRouter,
 } from "./helpers";
-import Link from "../../src/components/Link.svelte";
 
 import type { Router } from "@real-router/core";
 

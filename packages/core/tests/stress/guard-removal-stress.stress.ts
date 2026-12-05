@@ -2,8 +2,8 @@ import { describe, afterEach, it, expect } from "vitest";
 
 import { getLifecycleApi } from "@real-router/core/api";
 
-import { createStressRouter } from "./helpers";
 import { getInternals } from "../../src/internals";
+import { createStressRouter } from "./helpers";
 
 import type { Router } from "@real-router/core";
 

@@ -27,6 +27,7 @@ import { fc, test } from "@fast-check/vitest";
 import { describe, expect } from "vitest";
 import { reactive } from "vue";
 
+import { shallowEqual } from "../../src/dom-utils";
 import {
   arbDate,
   arbDeepRecord,
@@ -39,7 +40,6 @@ import {
   SYMBOL_A,
   SYMBOL_B,
 } from "./helpers";
-import { shallowEqual } from "../../src/dom-utils";
 
 describe("shallowEqual — Property Tests", () => {
   describe("Invariant 1: reflexivity — shallowEqual(o, o) === true", () => {

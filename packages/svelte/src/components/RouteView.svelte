@@ -1,8 +1,8 @@
 <script lang="ts">
   import { UNKNOWN_ROUTE } from "@real-router/core";
 
-  import { getActiveSegment } from "./RouteView.helpers";
   import { useRouteNode } from "../composables/useRouteNode.svelte";
+  import { getActiveSegment } from "./RouteView.helpers";
 
   import type { Snippet } from "svelte";
 

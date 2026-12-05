@@ -2,6 +2,8 @@
 
 import { fc, test } from "@fast-check/vitest";
 
+import { defaultOptions, GHOST_EVENT_THRESHOLD } from "../../src/constants";
+import { isSlowConnection } from "../../src/network";
 import {
   NUM_RUNS,
   arbPartialOptions,
@@ -14,8 +16,6 @@ import {
   arbBaseTimestamp,
   mockNavigatorConnection,
 } from "./helpers";
-import { defaultOptions, GHOST_EVENT_THRESHOLD } from "../../src/constants";
-import { isSlowConnection } from "../../src/network";
 
 import type { PreloadPluginOptions } from "../../src/types";
 

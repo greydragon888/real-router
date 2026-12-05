@@ -3,11 +3,11 @@ import { flushPromises, mount } from "@vue/test-utils";
 import { describe, it, expect, afterEach } from "vitest";
 import { defineComponent, h, nextTick } from "vue";
 
-import { mountWithProvider } from "./helpers";
 import { useRoute } from "../../src/composables/useRoute";
 import { useRouteNode } from "../../src/composables/useRouteNode";
 import { useRouter } from "../../src/composables/useRouter";
 import { RouterProvider } from "../../src/RouterProvider";
+import { mountWithProvider } from "./helpers";
 
 import type { Route, Router } from "@real-router/core";
 

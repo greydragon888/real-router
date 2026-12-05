@@ -3,8 +3,8 @@
 import { DEFAULT_TRANSITION } from "../constants";
 import { freezeStateShell } from "../helpers";
 
-import type { Canonical } from "./types";
 import type { Params, SearchParams, State } from "../types";
+import type { Canonical } from "./types";
 
 // ⚑ Captured at module load, for the reason `helpers.ts` states over its own
 // three: an application that re-points `Object.freeze` after boot must not be

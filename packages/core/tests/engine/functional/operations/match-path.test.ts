@@ -4,8 +4,8 @@
 
 import { describe, it, expect } from "vitest";
 
-import { matchPath, matchSegments } from "./helpers";
 import { createRouteTree, getSegmentsByName } from "../../../../src/engine";
+import { matchPath, matchSegments } from "./helpers";
 
 describe("New API - matchPath", () => {
   it("should match simple path", () => {

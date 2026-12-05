@@ -2,23 +2,6 @@ import { fc, test } from "@fast-check/vitest";
 import { describe, expect } from "vitest";
 
 import {
-  validRouteNameArbitrary,
-  nonStringArbitrary,
-  validParamsArbitrary,
-  invalidParamsArbitrary,
-  validStartPathArbitrary,
-  invalidStartPathArbitrary,
-  validPluginArbitrary,
-  unknownPluginKeyArbitrary,
-  validHandlerArbitrary,
-  invalidHandlerArbitrary,
-  validDependencyNameArbitrary,
-  plainObjectArbitrary,
-  nonObjectNonUndefinedArbitrary,
-  nonPlainObjectArbitrary,
-  NUM_RUNS,
-} from "./helpers";
-import {
   validateDependencyName,
   validateSetDependencyArgs,
   validateDependenciesObject,
@@ -50,6 +33,23 @@ import {
   validateSetRootPathArgs,
 } from "../../src/validators/routes";
 import { validateMakeStateArgs } from "../../src/validators/state";
+import {
+  validRouteNameArbitrary,
+  nonStringArbitrary,
+  validParamsArbitrary,
+  invalidParamsArbitrary,
+  validStartPathArbitrary,
+  invalidStartPathArbitrary,
+  validPluginArbitrary,
+  unknownPluginKeyArbitrary,
+  validHandlerArbitrary,
+  invalidHandlerArbitrary,
+  validDependencyNameArbitrary,
+  plainObjectArbitrary,
+  nonObjectNonUndefinedArbitrary,
+  nonPlainObjectArbitrary,
+  NUM_RUNS,
+} from "./helpers";
 
 // =============================================================================
 // Navigation namespace

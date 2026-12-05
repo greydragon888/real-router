@@ -12,12 +12,12 @@
 
 import { fc, test } from "@fast-check/vitest";
 
-import { NUM_RUNS } from "./helpers";
 import {
   endsWithSegment,
   includesSegment,
   startsWithSegment,
 } from "../../src/segmentTesters";
+import { NUM_RUNS } from "./helpers";
 
 // =============================================================================
 // Reference: the pre-flat regex semantics, reproduced verbatim (no cache).

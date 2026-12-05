@@ -3,8 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { errorCodes } from "@real-router/core";
 import { getLifecycleApi, getPluginApi } from "@real-router/core/api";
 
-import { events } from "./setup";
 import { createTestRouter } from "../../helpers";
+import { events } from "./setup";
 
 import type { Router } from "@real-router/core";
 

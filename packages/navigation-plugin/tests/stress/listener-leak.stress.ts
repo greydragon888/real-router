@@ -3,14 +3,14 @@ import { describe, it, expect, vi, beforeAll, afterAll } from "vitest";
 
 import { navigationPluginFactory } from "@real-router/navigation-plugin";
 
+import { MockNavigation } from "../helpers/mockNavigation";
+import { createMockNavigationBrowser } from "../helpers/testUtils";
 import {
   createStressRouter,
   noop,
   routeConfig,
   waitForTransitions,
 } from "./helpers";
-import { MockNavigation } from "../helpers/mockNavigation";
-import { createMockNavigationBrowser } from "../helpers/testUtils";
 
 describe("N12: Listener leak detection", () => {
   beforeAll(() => {

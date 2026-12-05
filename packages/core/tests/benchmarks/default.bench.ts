@@ -16,6 +16,8 @@
  * trailing-preserve / encoding) live in their own files (§9.2). Setup (routers
  * built + started, states captured) happens outside the measured task fns.
  */
+import { createRouter } from "../../src";
+import { getLifecycleApi, getPluginApi } from "../../src/api";
 import {
   batched,
   deepName,
@@ -31,8 +33,6 @@ import {
   splatRoutes,
   wideRoutes,
 } from "./fixtures";
-import { createRouter } from "../../src";
-import { getLifecycleApi, getPluginApi } from "../../src/api";
 
 import type { Params, Route, SearchParams } from "../../src";
 import type { Bench } from "tinybench";

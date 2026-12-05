@@ -3,22 +3,6 @@ import { createRouter } from "@real-router/core";
 import { getPluginApi } from "@real-router/core/api";
 
 import {
-  NUM_RUNS,
-  makeMinimalState,
-  arbBasePath,
-  arbUrlPath,
-  arbNonHttpProtocol,
-  arbAsciiPath,
-  arbEncodablePath,
-  arbRawOnlyPath,
-  arbSearchString,
-  arbHashString,
-  arbFullState,
-  createSpyBrowser,
-  createMockPluginApi,
-  createMockPopStateEvent,
-} from "./helpers";
-import {
   normalizeBase,
   safelyEncodePath,
   pushState,
@@ -34,6 +18,22 @@ import {
   extractPath,
   urlToPath,
 } from "../../../src/browser-env/url-utils";
+import {
+  NUM_RUNS,
+  makeMinimalState,
+  arbBasePath,
+  arbUrlPath,
+  arbNonHttpProtocol,
+  arbAsciiPath,
+  arbEncodablePath,
+  arbRawOnlyPath,
+  arbSearchString,
+  arbHashString,
+  arbFullState,
+  createSpyBrowser,
+  createMockPluginApi,
+  createMockPopStateEvent,
+} from "./helpers";
 
 import type { Params } from "@real-router/core";
 

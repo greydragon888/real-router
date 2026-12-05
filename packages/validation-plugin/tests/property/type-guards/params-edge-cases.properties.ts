@@ -1,8 +1,8 @@
 import { fc, test } from "@fast-check/vitest";
 import { describe, expect, it } from "vitest";
 
-import { paramsSimpleArbitrary } from "./helpers";
 import { isParams } from "../../../src/type-guards";
+import { paramsSimpleArbitrary } from "./helpers";
 
 /**
  * Edge case tests for uncovered branches in params.ts

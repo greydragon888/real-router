@@ -1,15 +1,5 @@
 // packages/core/src/namespaces/RoutesNamespace/routesStore.ts
 
-import { DEFAULT_ROUTE_NAME, STANDARD_ROUTE_KEYS } from "./constants";
-import { resolveForwardChain } from "./forwardChain";
-import {
-  anyForwardConfigured,
-  assertRouteDefaultChannelsFor,
-  assignConfigEntries,
-  createEmptyConfig,
-  queryParamsOf,
-  sanitizeRoute,
-} from "./helpers";
 import { assertChannelCorrect } from "../../channels";
 import {
   assertNoDottedRouteName,
@@ -23,8 +13,17 @@ import { assertRouteNameIsString } from "../../guards";
 import { copyOwnData } from "../../helpers";
 import { raiser } from "../../RouterError";
 import { putField } from "../../utils/ingest";
+import { DEFAULT_ROUTE_NAME, STANDARD_ROUTE_KEYS } from "./constants";
+import { resolveForwardChain } from "./forwardChain";
+import {
+  anyForwardConfigured,
+  assertRouteDefaultChannelsFor,
+  assignConfigEntries,
+  createEmptyConfig,
+  queryParamsOf,
+  sanitizeRoute,
+} from "./helpers";
 
-import type { RouteConfig, RoutesDependencies } from "./types";
 import type {
   CreateMatcherOptions,
   Matcher,
@@ -47,6 +46,7 @@ import type {
   UrlChannels,
 } from "../../types";
 import type { RouteLifecycleNamespace } from "../RouteLifecycleNamespace";
+import type { RouteConfig, RoutesDependencies } from "./types";
 
 /** One binding per door this module refuses behind (#2487). */
 const atRouter = raiser("router");

@@ -7,8 +7,8 @@
 import { raiser } from "../../../RouterError";
 import { safeEncode } from "../utils";
 
-import type { NullStrategy } from "./null";
 import type { ArrayFormat } from "../types";
+import type { NullStrategy } from "./null";
 
 /** One binding per door this module refuses behind (#2487). */
 const atRouter = raiser("router");

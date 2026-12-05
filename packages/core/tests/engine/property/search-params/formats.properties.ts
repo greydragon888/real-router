@@ -1,6 +1,7 @@
 import { fc, test } from "@fast-check/vitest";
 import { describe, expect } from "vitest";
 
+import { build, parseQuery } from "../../../../src/engine/search-params";
 import {
   arbSafeKey,
   arbSafeString,
@@ -10,7 +11,6 @@ import {
   erasesEmptyKey,
   NUM_RUNS,
 } from "./helpers";
-import { build, parseQuery } from "../../../../src/engine/search-params";
 
 import type {
   ArrayFormat,

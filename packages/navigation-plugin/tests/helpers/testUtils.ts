@@ -3,8 +3,8 @@ import {
   PLUGIN_SYNC_INFO,
 } from "../../src/navigation-browser";
 
-import type { MockNavigation } from "./mockNavigation";
 import type { NavigationBrowser } from "../../src/types";
+import type { MockNavigation } from "./mockNavigation";
 import type { State } from "@real-router/core";
 
 export const noop = (): void => undefined;

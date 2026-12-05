@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 
-import { createControllableSource } from "./helpers";
 import { RxObservable } from "../../src";
+import { createControllableSource } from "./helpers";
 
 describe("RX6: Symbol.asyncIterator backpressure", () => {
   it("6.1: Rapid producer: 500 emissions during one yield suspension → consumer got ≤ 3 values", async () => {

@@ -6,8 +6,8 @@
  * on route-tree (which depends on path-matcher at runtime).
  */
 
-import { createTestMatcher } from "./createTestMatcher";
 import { buildParamMeta } from "../../../src/engine/path-matcher";
+import { createTestMatcher } from "./createTestMatcher";
 
 import type {
   MatcherInputNode,

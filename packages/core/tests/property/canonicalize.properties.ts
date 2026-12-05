@@ -20,9 +20,9 @@
 import { fc, test } from "@fast-check/vitest";
 import { describe, expect } from "vitest";
 
-import { arbParamKey, NUM_RUNS } from "./helpers";
 import { EMPTY_PARAMS, EMPTY_SEARCH } from "../../src/constants";
 import { canonicalize } from "../../src/pipeline";
+import { arbParamKey, NUM_RUNS } from "./helpers";
 
 import type { RouteResolver } from "../../src/pipeline";
 import type { Params, SearchParams } from "../../src/types";

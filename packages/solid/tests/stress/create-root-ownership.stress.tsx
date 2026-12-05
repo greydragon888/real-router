@@ -1,9 +1,9 @@
 import { createRoot } from "solid-js";
 import { describe, it, expect, vi } from "vitest";
 
-import { createStressRouter, forceGC, takeHeapSnapshot, MB } from "./helpers";
 import { createSignalFromSource } from "../../src/createSignalFromSource";
 import { createStoreFromSource } from "../../src/createStoreFromSource";
+import { createStressRouter, forceGC, takeHeapSnapshot, MB } from "./helpers";
 
 import type { RouterSource } from "@real-router/sources";
 

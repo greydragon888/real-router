@@ -1,6 +1,7 @@
 import { fc, test } from "@fast-check/vitest";
 import { describe, expect } from "vitest";
 
+import { createTestMatcher } from "../../helpers/createTestMatcher";
 import {
   arbEncoding,
   arbMatchSafeEncodableSplatValue,
@@ -10,7 +11,6 @@ import {
   createRootWithChildren,
   NUM_RUNS,
 } from "./helpers";
-import { createTestMatcher } from "../../helpers/createTestMatcher";
 
 /**
  * Inverse-pair contract for the PATH grammar: `range(buildPath) ⊆ dom(match)` —

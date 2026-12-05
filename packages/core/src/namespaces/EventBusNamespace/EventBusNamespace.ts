@@ -1,6 +1,5 @@
 // packages/core/src/namespaces/EventBusNamespace/EventBusNamespace.ts
 
-import { SCOPE_DECIDED_TOKEN } from "./types";
 import {
   EMPTY_PARAMS,
   EMPTY_SEARCH,
@@ -13,8 +12,8 @@ import { recordNavigationEnd } from "../../navigationEnds";
 import { raiser, RouterError, freezeThrownError } from "../../RouterError";
 import { routerEvents, routerStates } from "../../routerFSM";
 import { leaveFailure } from "../NavigationNamespace/transition/errorHandling";
+import { SCOPE_DECIDED_TOKEN } from "./types";
 
-import type { EventBusOptions, ScopeDecision } from "./types";
 import type {
   RouterEvent,
   RouterFSMContext,
@@ -40,6 +39,7 @@ import type {
 import type { RouterEventMap } from "../../types/internal";
 import type { EventEmitter } from "../../utils/event-emitter";
 import type { FSM } from "../../utils/fsm";
+import type { EventBusOptions, ScopeDecision } from "./types";
 
 /** One binding per door this module refuses behind (#2487). */
 const atSubscribe = raiser("router", "subscribe");

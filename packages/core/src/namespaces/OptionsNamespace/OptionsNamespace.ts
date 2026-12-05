@@ -1,8 +1,8 @@
 // packages/core/src/namespaces/OptionsNamespace/OptionsNamespace.ts
 
+import { dropUnsafeKey } from "../../helpers";
 import { defaultOptions } from "./constants";
 import { validateOptionsIsObject } from "./validators";
-import { dropUnsafeKey } from "../../helpers";
 
 import type { DefaultDependencies, Options } from "../../types";
 

@@ -20,8 +20,8 @@
 import { fc, test } from "@fast-check/vitest";
 import { describe, expect } from "vitest";
 
-import { NUM_RUNS } from "./helpers";
 import { keyOf } from "../../src/dom-utils/scroll-restore";
+import { NUM_RUNS } from "./helpers";
 
 import type { State } from "@real-router/core";
 

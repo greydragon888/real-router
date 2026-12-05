@@ -38,8 +38,8 @@ overrides:
   # glob 14.0.2 alone, a major above what the parents declare, and
   # GHSA-qxr8-q827-836c in glob 14.0.6 alone. minimatch 11 removes
   # `makeRe`: of every parent in the three workspaces only eslint-plugin-import-x
-  # reads it, which is why eslint.config.mjs loads that plugin's CJS entry. Bounded
-  # by `~`: an open floor would let dedupe take the next major. Drop an entry when
+  # below 4.19 reads it, which is why the eslint.config.mjs of a workspace that
+  # holds such a release loads that plugin's CJS entry. Bounded by `~`: an open floor would let dedupe take the next major. Drop an entry when
   # its parents declare the fix.
   minimatch@9: ~11.0.3
   minimatch@10: ~11.0.3

@@ -1,6 +1,7 @@
 import { flushSync, tick } from "svelte";
 import { describe, beforeEach, afterEach, it, expect, vi } from "vitest";
 
+import { createReactiveSource } from "../../src/createReactiveSource.svelte";
 import ManyConsumers from "./components/ManyConsumers.svelte";
 import {
   createStressRouter,
@@ -10,7 +11,6 @@ import {
   renderWithRouter,
   roundRobinRoutes,
 } from "./helpers";
-import { createReactiveSource } from "../../src/createReactiveSource.svelte";
 
 import type { Router as RouterType } from "@real-router/core";
 import type { RouterSource } from "@real-router/sources";

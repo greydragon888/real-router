@@ -1,6 +1,7 @@
 import { fc, test } from "@fast-check/vitest";
 import { describe, expect, vi } from "vitest";
 
+import { createRouteNodeSource } from "../../src";
 import {
   createStartedRouter,
   arbNodeName,
@@ -12,7 +13,6 @@ import {
   NAVIGABLE_ROUTE_NAMES,
   channelsForRoute,
 } from "./helpers";
-import { createRouteNodeSource } from "../../src";
 
 const navigableSet = new Set<string>(NAVIGABLE_ROUTE_NAMES);
 

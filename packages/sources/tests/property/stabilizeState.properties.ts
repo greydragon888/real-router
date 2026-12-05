@@ -1,13 +1,13 @@
 import { fc, test } from "@fast-check/vitest";
 import { describe, expect } from "vitest";
 
+import { stabilizeState } from "../../src/stabilizeState.js";
 import {
   arbRouteName,
   createStartedRouter,
   NUM_RUNS,
   channelsForRoute,
 } from "./helpers";
-import { stabilizeState } from "../../src/stabilizeState.js";
 
 import type { State } from "@real-router/core";
 

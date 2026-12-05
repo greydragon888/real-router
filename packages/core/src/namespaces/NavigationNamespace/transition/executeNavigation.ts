@@ -1,6 +1,3 @@
-import { completeTransition } from "./completeTransition";
-import { asCancellation, routeTransitionError } from "./errorHandling";
-import { executeGuardPipeline } from "./guardPhase";
 import { errorCodes, constants } from "../../../constants";
 import { adoptNavigationOptions, ownFlag, ownSignal } from "../../../helpers";
 import { recordNavigationEnd } from "../../../navigationEnds";
@@ -10,6 +7,9 @@ import {
   CACHED_SAME_STATES_ERROR,
   CACHED_SAME_STATES_REJECTION,
 } from "../constants";
+import { completeTransition } from "./completeTransition";
+import { asCancellation, routeTransitionError } from "./errorHandling";
+import { executeGuardPipeline } from "./guardPhase";
 
 import type { GuardFn, NavigationOptions, State } from "../../../types";
 import type {

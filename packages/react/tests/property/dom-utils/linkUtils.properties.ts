@@ -4,6 +4,13 @@ import { fc, test } from "@fast-check/vitest";
 import { describe, expect, vi } from "vitest";
 
 import {
+  shouldNavigate,
+  targetsAnotherContext,
+  buildHref,
+  buildActiveClassName,
+  applyLinkA11y,
+} from "../../../src/dom-utils";
+import {
   NUM_RUNS,
   arbMouseEventProps,
   arbClassName,
@@ -11,13 +18,6 @@ import {
   arbGenericTagName,
   arbRepeatCount,
 } from "./helpers";
-import {
-  shouldNavigate,
-  targetsAnotherContext,
-  buildHref,
-  buildActiveClassName,
-  applyLinkA11y,
-} from "../../../src/dom-utils";
 
 import type { Router } from "@real-router/core";
 

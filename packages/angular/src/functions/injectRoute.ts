@@ -6,9 +6,9 @@ import {
 } from "@angular/core";
 import { createRouteSource } from "@real-router/sources";
 
+import { ROUTE } from "../providers";
 import { injectOrThrow } from "./injectOrThrow";
 import { injectRouter } from "./injectRouter";
-import { ROUTE } from "../providers";
 
 import type { RouteSignals } from "../types";
 import type { Signal } from "@angular/core";

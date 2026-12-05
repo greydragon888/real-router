@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 
-import { createControllableSource, emitBurst } from "./helpers";
 import { RxObservable, map, filter, distinctUntilChanged } from "../../src";
+import { createControllableSource, emitBurst } from "./helpers";
 
 import type { Subscription } from "../../src";
 

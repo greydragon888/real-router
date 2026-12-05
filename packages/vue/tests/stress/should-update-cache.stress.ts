@@ -2,6 +2,7 @@ import { flushPromises } from "@vue/test-utils";
 import { describe, it, expect, afterEach } from "vitest";
 import { defineComponent, h, nextTick } from "vue";
 
+import { useRouteNode } from "../../src/composables/useRouteNode";
 import {
   createStressRouter,
   forceGC,
@@ -9,7 +10,6 @@ import {
   mountWithProvider,
   takeHeapSnapshot,
 } from "./helpers";
-import { useRouteNode } from "../../src/composables/useRouteNode";
 
 describe("V6 — shouldUpdateCache growth (Vue)", () => {
   afterEach(() => {

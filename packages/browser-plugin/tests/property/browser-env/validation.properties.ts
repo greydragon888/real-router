@@ -1,16 +1,16 @@
 import { fc, test } from "@fast-check/vitest";
 
 import {
+  createOptionsValidator,
+  nonNegativeIntegerRule,
+  safeBaseRule,
+} from "../../../src/browser-env";
+import {
   NUM_RUNS,
   testDefaults,
   arbValidPartialOpts,
   arbInvalidPartialOpts,
 } from "./helpers";
-import {
-  createOptionsValidator,
-  nonNegativeIntegerRule,
-  safeBaseRule,
-} from "../../../src/browser-env";
 
 describe("createOptionsValidator Properties", () => {
   const validate = createOptionsValidator(testDefaults, "property-test");

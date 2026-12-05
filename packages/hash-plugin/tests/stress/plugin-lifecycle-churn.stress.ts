@@ -11,6 +11,12 @@ import {
 
 import { hashPluginFactory } from "@real-router/hash-plugin";
 
+import { createSafeBrowser, safelyEncodePath } from "../../src/browser-env";
+import {
+  buildHashLocation,
+  createHashPrefixRegex,
+  extractHashPath,
+} from "../../src/hash-utils";
 import {
   createStressRouter,
   makePopstateState,
@@ -18,12 +24,6 @@ import {
   noop,
   routeConfig,
 } from "./helpers";
-import { createSafeBrowser, safelyEncodePath } from "../../src/browser-env";
-import {
-  buildHashLocation,
-  createHashPrefixRegex,
-  extractHashPath,
-} from "../../src/hash-utils";
 
 import type { Router } from "@real-router/core";
 

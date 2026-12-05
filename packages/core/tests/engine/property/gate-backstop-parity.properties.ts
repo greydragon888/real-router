@@ -3,10 +3,10 @@
 import { fc, test } from "@fast-check/vitest";
 import { describe, expect } from "vitest";
 
-import { NUM_RUNS } from "./helpers";
 import { createRouteTree } from "../../../src/engine/builder/createRouteTree";
 import { createMatcher } from "../../../src/engine/createMatcher";
 import { validateRoutePath } from "../../../src/engine/validation/routes";
+import { NUM_RUNS } from "./helpers";
 
 /**
  * Gate ↔ backstop parity (#1320 Tier 2).

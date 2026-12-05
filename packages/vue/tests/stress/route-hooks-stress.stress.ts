@@ -27,9 +27,9 @@ import { flushPromises } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { defineComponent, h, nextTick } from "vue";
 
-import { createStressRouter, mountWithProvider } from "./helpers";
 import { useRouteEnter } from "../../src/composables/useRouteEnter";
 import { useRouteExit } from "../../src/composables/useRouteExit";
+import { createStressRouter, mountWithProvider } from "./helpers";
 
 import type { Router, State } from "@real-router/core";
 

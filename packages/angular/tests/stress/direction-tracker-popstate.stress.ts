@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { MB, createStressRouter, takeHeapSnapshot } from "./helpers";
 import { createDirectionTracker } from "../../src/dom-utils";
+import { MB, createStressRouter, takeHeapSnapshot } from "./helpers";
 
 import type { Router } from "@real-router/core";
 

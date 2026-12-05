@@ -1,12 +1,12 @@
 import { fc, test } from "@fast-check/vitest";
 import { describe, expect, it } from "vitest";
 
+import { isNavigationOptions } from "../../../src/type-guards";
 import {
   navigationOptionsArbitrary,
   invalidNavigationOptionsArbitrary,
   arbitraryInvalidTypes,
 } from "./helpers";
-import { isNavigationOptions } from "../../../src/type-guards";
 
 import type { NavigationOptions } from "@real-router/core";
 

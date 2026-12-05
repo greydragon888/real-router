@@ -26,8 +26,8 @@
 import { fc, test } from "@fast-check/vitest";
 import { describe, expect, vi } from "vitest";
 
-import { NUM_RUNS, arbDottedNameExtended, arbHash, namesHost } from "./helpers";
 import { buildHref } from "../../src/dom-utils";
+import { NUM_RUNS, arbDottedNameExtended, arbHash, namesHost } from "./helpers";
 
 import type { Params, Router } from "@real-router/core";
 

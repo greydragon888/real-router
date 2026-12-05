@@ -16,8 +16,8 @@
 import { fc, test } from "@fast-check/vitest";
 import { describe, expect } from "vitest";
 
-import { arbHash, NUM_RUNS, namesHost } from "./helpers";
 import { buildActiveClassName, buildHref } from "../../src/dom-utils";
+import { arbHash, NUM_RUNS, namesHost } from "./helpers";
 
 import type { Router } from "@real-router/core";
 

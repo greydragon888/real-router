@@ -8,8 +8,8 @@
 
 import { buildParamMeta, EMPTY_PARAM_META } from "../path-matcher";
 
-import type { MutableRouteNode } from "./buildTree";
 import type { RouteTree } from "../types";
+import type { MutableRouteNode } from "./buildTree";
 
 /** Captured like the deciding seven, but this one BUILDS the guarantee (#2073). */
 const freeze = Object.freeze;

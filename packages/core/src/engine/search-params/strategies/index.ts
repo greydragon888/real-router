@@ -8,11 +8,11 @@
  * @module search-params/strategies
  */
 
+import { raiser } from "../../../RouterError";
 import { arrayStrategies, type ArrayStrategy } from "./array";
 import { booleanStrategies, type BooleanStrategy } from "./boolean";
 import { nullStrategies, type NullStrategy } from "./null";
 import { numberStrategies, type NumberStrategy } from "./number";
-import { raiser } from "../../../RouterError";
 
 import type { FinalOptions } from "../types";
 

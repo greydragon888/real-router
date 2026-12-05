@@ -3,9 +3,9 @@ import { describe, it, expect, vi, beforeAll, afterAll } from "vitest";
 
 import { navigationPluginFactory } from "@real-router/navigation-plugin";
 
-import { noop, routeConfig } from "./helpers";
 import { MockNavigation } from "../helpers/mockNavigation";
 import { createMockNavigationBrowser } from "../helpers/testUtils";
+import { noop, routeConfig } from "./helpers";
 
 import type { NavigationBrowser } from "../../src/types";
 

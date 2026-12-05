@@ -1,7 +1,6 @@
 import { fc, test } from "@fast-check/vitest";
 import { afterAll, beforeAll, describe, expect, vi } from "vitest";
 
-import { NUM_RUNS } from "./helpers";
 import {
   safeParseUrl,
   safelyEncodePath,
@@ -9,6 +8,7 @@ import {
 } from "../../src/browser-env";
 import { computeDirection } from "../../src/navigate-handler";
 import { deriveNavigationType } from "../../src/plugin";
+import { NUM_RUNS } from "./helpers";
 
 import type { NavigationOptions, State } from "@real-router/core";
 

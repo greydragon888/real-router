@@ -1,4 +1,3 @@
-import { abortPreviousNavigation } from "./executeNavigation";
 import {
   EMPTY_PARAMS,
   EMPTY_SEARCH,
@@ -7,6 +6,7 @@ import {
 } from "../../../constants";
 import { raiser } from "../../../RouterError";
 import { nameToIDs } from "../../../transitionPath";
+import { abortPreviousNavigation } from "./executeNavigation";
 
 import type { NavigationOptions, State, TransitionMeta } from "../../../types";
 import type { NavigationDependencies } from "../types";

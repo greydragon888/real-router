@@ -1,9 +1,9 @@
+import { raiser } from "../../RouterError";
+import { copyFields, putField } from "../../utils/ingest";
 import { DECODING_METHODS, ENCODING_METHODS } from "./encoding";
 import { createSegmentNode, normalizeTrailingSlash } from "./pathUtils";
 import { validatePercentEncoding } from "./percentEncoding";
 import { registerNode } from "./registration";
-import { raiser } from "../../RouterError";
-import { copyFields, putField } from "../../utils/ingest";
 
 import type {
   BuildPathOptions,

@@ -5,8 +5,8 @@ import { describe, expect, vi } from "vitest";
 
 import { hashPluginFactory } from "@real-router/hash-plugin";
 
-import { NUM_RUNS } from "./helpers";
 import { routerConfig } from "../helpers/testUtils";
+import { NUM_RUNS } from "./helpers";
 
 import type { Router } from "@real-router/core";
 

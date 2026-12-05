@@ -25,8 +25,8 @@
 import { fc, test } from "@fast-check/vitest";
 import { afterEach, describe, expect } from "vitest";
 
-import { NUM_RUNS } from "./helpers";
 import { applyLinkA11y } from "../../src/dom-utils";
+import { NUM_RUNS } from "./helpers";
 
 // Tags where applyLinkA11y MUST add role+tabindex.
 const arbActiveTag = fc.constantFrom(

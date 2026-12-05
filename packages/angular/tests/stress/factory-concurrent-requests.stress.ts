@@ -3,9 +3,9 @@ import { TestBed } from "@angular/core/testing";
 import { createRouter } from "@real-router/core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { MB, takeHeapSnapshot } from "./helpers";
 import { ROUTER, ROUTE } from "../../src/providers";
 import { provideRealRouterFactory } from "../../src/providersFactory";
+import { MB, takeHeapSnapshot } from "./helpers";
 
 import type { Router } from "@real-router/core";
 

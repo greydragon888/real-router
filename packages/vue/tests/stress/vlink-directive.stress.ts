@@ -2,9 +2,9 @@ import { flushPromises, mount } from "@vue/test-utils";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { defineComponent, h, nextTick, withDirectives } from "vue";
 
-import { createStressRouter, takeHeapSnapshot, MB } from "./helpers";
 import { vLink } from "../../src/directives/vLink";
 import { RouterProvider } from "../../src/RouterProvider";
+import { createStressRouter, takeHeapSnapshot, MB } from "./helpers";
 
 import type { Router } from "@real-router/core";
 

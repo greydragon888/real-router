@@ -1,6 +1,6 @@
 <script lang="ts">
-  import MountUnmountProbeChild from "./MountUnmountProbeChild.svelte";
   import RouterProvider from "../../../src/RouterProvider.svelte";
+  import MountUnmountProbeChild from "./MountUnmountProbeChild.svelte";
 
   import type { Router } from "@real-router/core";
 

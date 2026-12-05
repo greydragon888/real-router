@@ -2,9 +2,9 @@ import { Component } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { describe, it, expect, afterEach } from "vitest";
 
-import { createStressRouter } from "./helpers";
 import { injectRoute } from "../../src/functions/injectRoute";
 import { provideRealRouter } from "../../src/providers";
+import { createStressRouter } from "./helpers";
 
 import type { Router } from "@real-router/core";
 

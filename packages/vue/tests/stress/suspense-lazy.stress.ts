@@ -2,6 +2,7 @@ import { flushPromises } from "@vue/test-utils";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { defineAsyncComponent, defineComponent, h, nextTick } from "vue";
 
+import { RouteView } from "../../src/components/RouteView";
 import {
   createStressRouter,
   mountWithProvider,
@@ -9,7 +10,6 @@ import {
   takeHeapSnapshot,
   MB,
 } from "./helpers";
-import { RouteView } from "../../src/components/RouteView";
 
 import type { Router } from "@real-router/core";
 

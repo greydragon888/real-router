@@ -1,26 +1,6 @@
 // packages/core/src/namespaces/RoutesNamespace/RoutesNamespace.ts
 
 import {
-  resolveQueryParamsMode,
-  resolveTrailingSlash,
-} from "../OptionsNamespace";
-import { DEFAULT_ROUTE_NAME } from "./constants";
-import {
-  describeRouteName,
-  locationParamsMatch,
-  matchSourceTrailingSlash,
-  paramsMatch,
-  queryParamsOf,
-  urlParamsOf,
-  printedQueryParamsFor,
-} from "./helpers";
-import {
-  createRoutesStore,
-  applyRootPath,
-  resetStore,
-  sealReference,
-} from "./routesStore";
-import {
   assertChannelCorrect,
   assertShippedChannelCorrect,
 } from "../../channels";
@@ -41,9 +21,27 @@ import {
 } from "../../pipeline";
 import { raiser } from "../../RouterError";
 import { getTransitionPath } from "../../transitionPath";
+import {
+  resolveQueryParamsMode,
+  resolveTrailingSlash,
+} from "../OptionsNamespace";
+import { DEFAULT_ROUTE_NAME } from "./constants";
+import {
+  describeRouteName,
+  locationParamsMatch,
+  matchSourceTrailingSlash,
+  paramsMatch,
+  queryParamsOf,
+  urlParamsOf,
+  printedQueryParamsFor,
+} from "./helpers";
+import {
+  createRoutesStore,
+  applyRootPath,
+  resetStore,
+  sealReference,
+} from "./routesStore";
 
-import type { RoutesStore, TreeChangedChannel } from "./routesStore";
-import type { RoutesDependencies } from "./types";
 import type {
   CreateMatcherOptions,
   RouteParams,
@@ -64,6 +62,8 @@ import type {
   UrlChannels,
 } from "../../types";
 import type { RouteLifecycleNamespace } from "../RouteLifecycleNamespace";
+import type { RoutesStore, TreeChangedChannel } from "./routesStore";
+import type { RoutesDependencies } from "./types";
 
 /** One binding per door this module refuses behind (#2487). */
 const atRouter = raiser("router");

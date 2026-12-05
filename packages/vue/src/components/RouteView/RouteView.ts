@@ -7,13 +7,13 @@ import {
   Suspense,
 } from "vue";
 
+import { useRouteNode } from "../../composables/useRouteNode";
 import { Match, NotFound, Self } from "./components";
 import {
   buildRenderList,
   collectElements,
   isKeepAliveEnabled,
 } from "./helpers";
-import { useRouteNode } from "../../composables/useRouteNode";
 
 import type { Component, VNode } from "vue";
 
