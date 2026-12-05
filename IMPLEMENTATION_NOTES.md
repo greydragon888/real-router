@@ -16772,3 +16772,16 @@ The test-helpers block and the `informative-docs` offs of the test and benchmark
 - Without `ignoreDependencies` and `ignoreBinaries`, both versions report the same 11 findings, so each of the nine entries of `knip.json` still holds one.
 - `lint:dedupe`, `lint:audit`, `lint:deps` and `scripts/check-overrides.mjs` pass. `scripts/codspeed-gate.mjs` answers `skip` for this change and `RUN` for a commit to `packages/core/src`.
 - On the main checkout a run takes about 1.95 s under 6.51.1 and 2.6 s under 6.42.1, over three alternations.
+
+## Dependabot holds `@fast-check/vitest` at 0.5.0 (2026-12-05)
+
+**Problem.** `@fast-check/vitest` 0.6.0 replays Vitest's `beforeEach`/`afterEach` hooks through the life-cycle plugins of fast-check (`fc.beforeEach`/`fc.afterEach`), and its `afterEach` plugin returns early on the first run. Vitest's own `afterEach` still runs once, after the property has finished. So run 1's state is never torn down before run 2's `beforeEach`, and the state of the last run is torn down twice. 0.6.1 keeps the same code. The fix, dubzzz/fast-check#7716, is an open pull request. The update to 0.6.1 passes every test, so a grouped Dependabot PR would arrive green.
+
+**Solution.** fast-check moves to 4.11.0 alone, and `@fast-check/vitest` 0.5.0 takes it through its `^3.0.0 || ^4.0.0` range. The root entry of `.github/dependabot.yml` ignores `@fast-check/vitest` 0.6.0 and 0.6.1 by version, so the next release is proposed, and its reviewer checks it for #7716.
+
+**Why — measured in three worktrees: A on `HEAD`, B with fast-check 4.11.0 and `@fast-check/vitest` 0.6.1, C with fast-check 4.11.0 alone.**
+
+- A probe logs the hooks of a `test.prop` with four runs. A and C give `B1 P1 A1 B2 P2 A2 …`, with one live state per run. B gives `B1 P1 B2 P2 A2 … P4 A4 C4 A4`, with two live states from run 2 on (`C` is the cleanup `beforeEach` returns).
+- A second probe copies the hook pair of the listener-isolation `describe` in `packages/sources/tests/property/createActiveNameSelector.properties.ts`, which swaps out the `uncaughtException` listeners and restores them. After the `describe`, A and C hold the original listener again and B holds the swallowing one. The `describe` is the last block of its file, so today no test runs after it.
+- `test:properties` of the 23 packages that have it: 2419 tests pass in each arm, with the same tests and statuses. The `lcov` of `core`'s coverage run, which includes the engine property tier, is identical per file in A, C, B and a repeat of A.
+- fast-check 4.10.3 fixes regex generation (NUL code points, `\u{…}` and surrogate escapes, identity escapes, shrinking of `u` ranges) and the order of scheduler clones. No `stringMatching` pattern here uses those escapes, the one with the `u` flag holds only BMP characters, and no test uses the scheduler. 4.11.0 adds plugin options that no test sets and lets `asyncProperty` take a synchronous predicate; the `fc.asyncProperty` calls of `search-schema-plugin` pass `type-check` and `lint` under it.
