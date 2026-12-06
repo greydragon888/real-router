@@ -23,7 +23,7 @@ $ARGUMENTS
 
 Одним вызовом: `git -C <wt> branch --show-current`, `git -C <wt> status --short --untracked-files=all`, `git -C <wt> log --oneline origin/master..HEAD`, `gh pr view <branch> --json number,url,state`.
 
-- Ветка `master` или дифф — инфраструктура по правилу CLAUDE.md («Infrastructure tasks go straight to `master`»): PR ему не место. Скажи это и остановись.
+- Ветка `master` или дифф — инфраструктура по правилу CLAUDE.md («Infrastructure tasks go straight to `master`»): PR ему не место. Владелец просил выпуск в `master` — шаг 1 с файлами поимённо, `lint:security`, `git push origin master` (без rebase и `-u`), вики своими страницами, шаг 5; не просил — предложи этот порядок и остановись.
 - Дифф трогает `packages/*/src` или `shared/<dir>`, а `.changeset/*.md` в ветке нет — сначала `/changeset` (Skill): `changeset-check.yml` откажет PR без него.
 - PR ветки уже `OPEN` — `/create-pr` в шаге 4 второго не создаст и предложит обновить тело.
 
@@ -52,7 +52,7 @@ $ARGUMENTS
 
 ## Шаг 5 — Комментарий
 
-1. Черновик сверь с опубликованным: статус — «In PR #M, not merged yet», а не merged или released; SHA и ссылки на коммит, ветку или вики — только видимые на remote; номера follow-up задач — заведённые; числа и изменения поведения — с телом PR и changeset'ом: вычитка и rebase идут после черновика.
+1. Черновик сверь с опубликованным: статус — «In PR #M, not merged yet» (у прямого коммита — «Landed on `master` in <sha>»), а не merged или released; SHA и ссылки на коммит, ветку или вики — только видимые на remote; номера follow-up задач — заведённые; числа и изменения поведения — с телом PR и changeset'ом: вычитка и rebase идут после черновика.
 2. `gh issue comment <N> --repo greydragon888/real-router --body-file <file>`; выведи URL.
 3. Черновика нет — напиши его по `/bugfix` Фаза 7 п. 1 и опубликуй; текст — в отчёт.
 4. Задач в ветке несколько — по черновику на задачу.
