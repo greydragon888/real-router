@@ -32,6 +32,15 @@ import type { RaiserParts } from "../../../../scripts/lib/raiser-head.mjs";
  * behavioural table was thought to cover. That table closes the refusals its own
  * cells drive — not a door family; its file owns how many those are.
  *
+ * ⚠ **The bare marker form is outside this authority, and one site lives there.**
+ * It reads a head only when it starts with `[`, so `internalDefect`'s
+ * `Internal error (please report): …` is invisible to it — and
+ * `collectPathsToRoute` in `validators/forwardTo.ts` is this package's only one.
+ * That message is watched by nothing, and stays so by decision rather than by
+ * omission: the site is `v8 ignore`d as unreachable because its callers validate
+ * existence, so there is no door to ask the question this file asks. The register
+ * that used to hold it retired with its single entry (#2487).
+ *
  * Two derivations feed it, none of them a list:
  *
  * 1. **`addCheck("<door>:<slot>", cb)`** — the position names its door, and the
