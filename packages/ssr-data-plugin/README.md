@@ -254,6 +254,8 @@ try {
 
 The `code` field is the discriminator. `instanceof` holds as well, for an error from another copy of `@real-router/ssr-utils` and from its other build, ESM or CJS. `@real-router/rsc-server-plugin/errors` re-exports the same names, so an RSC app does not need `ssr-data-plugin` to throw `LoaderNotFound`.
 
+A missed deadline does not have to fail the request: instead of answering 504, the loader can catch `LoaderTimeout` and return what arrived. [Render what arrived instead of answering 504](../ssr-utils/README.md#render-what-arrived-instead-of-answering-504) shows how.
+
 ## Deferred data with `defer()` (#610)
 
 Loaders may return a `defer({ critical, deferred })` payload to split the response into a **critical** bundle (resolved before the shell renders) and a **deferred** record of named promises (streamed after via inline `<script>__rrDefer__("key", json)</script>` tags). React 19's `<Suspense>` + `use(promise)` and the cross-framework `<Await>` / `useDeferred(key)` adapters consume the deferred map natively:

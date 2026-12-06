@@ -246,6 +246,8 @@ try {
 
 `LoaderNotFound`, `LoaderRedirect`, `LoaderTimeout`, `withTimeout` — the `code` field is the discriminator. `instanceof` holds as well, for an error from another copy of `@real-router/ssr-utils` and from its other build, ESM or CJS.
 
+When a loader misses its deadline, it can return what arrived instead of rejecting. `ssr-utils` shows the pattern: [Render what arrived instead of answering 504](../ssr-utils/README.md#render-what-arrived-instead-of-answering-504).
+
 ## Cleanup
 
 ```typescript

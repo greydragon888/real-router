@@ -255,6 +255,56 @@ admits no plain `LoaderNotFound`. The `code` field —
 `"LOADER_NOT_FOUND"`, `"LOADER_REDIRECT"`, `"LOADER_TIMEOUT"` — tells them apart
 as well, without importing the classes.
 
+#### Render what arrived instead of answering 504
+
+When a loader misses its deadline, there are two outcomes to choose from: let
+`LoaderTimeout` reach the handler, which answers 504 as above, or catch it in
+the loader and return what arrived. A loader that returns what arrived keeps
+each result as it comes, lets every other error through, and tells the server
+whether the deadline fired:
+
+```typescript
+import { LoaderTimeout, withTimeout } from "@real-router/ssr-utils";
+
+async function loadCatalog(upstreamSignal: AbortSignal) {
+  const arrived: { cars?: unknown; offices?: unknown } = {};
+
+  try {
+    await withTimeout(
+      "catalog",
+      3000,
+      ({ signal }) =>
+        Promise.all([
+          fetchCars({ signal }).then((cars) => {
+            arrived.cars = cars;
+          }),
+          fetchOffices({ signal }).then((offices) => {
+            arrived.offices = offices;
+          }),
+        ]),
+      { upstreamSignal },
+    );
+
+    return { ...arrived, timedOut: false };
+  } catch (error) {
+    // A not-found, a redirect, a failure and the request's close still reach
+    // the handler.
+    if (!(error instanceof LoaderTimeout)) throw error;
+
+    return { ...arrived, timedOut: true };
+  }
+}
+```
+
+The page renders what arrived, and the client can load the rest. The server
+entry of a store-backed app does the same for its store after `start()`: see
+`waitForStore` in [Data Loading](https://github.com/greydragon888/real-router/wiki/Data-Loading#store-backed-data).
+
+⚠ The filter admits any `LoaderTimeout`: when a `withTimeout` inside the work
+misses its own deadline and the work rejects with its error, the loader returns
+what arrived as well. If the work has deadlines of its own, also compare
+`error.route` and `error.ms` with the values this call passed.
+
 ## Documentation
 
 Full documentation: [Wiki — ssr-utils](https://github.com/greydragon888/real-router/wiki/ssr-utils)
