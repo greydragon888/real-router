@@ -134,15 +134,21 @@ const sentences = (text, isComment) => {
     .filter((s) => s.length > 40);
 };
 
+/**
+ * A run of backticks closes on the next run of the same length, as CommonMark
+ * pairs them.
+ */
+const CODE_SPAN = /(?<!`)(`+)(?!`)([\s\S]*?)(?<!`)\1(?!`)/g;
+
 const toks = (s) => {
   const out = new Set();
 
-  for (const m of s.matchAll(/`([^`]+)`/g))
-    out.add("`" + m[1].toLowerCase() + "`");
+  for (const m of s.matchAll(CODE_SPAN))
+    out.add("`" + m[2].toLowerCase() + "`");
 
   for (const w of s
     .toLowerCase()
-    .replace(/`[^`]*`/g, " ")
+    .replace(CODE_SPAN, " ")
     .match(/[a-z][a-z-]{3,}/g) ?? [])
     if (!STOP.has(w)) out.add(w);
 

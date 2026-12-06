@@ -103,6 +103,25 @@ test("a line past the end of the file is an error", () => {
   assert.match(out, /points past the end/);
 });
 
+test("backticks pair as CommonMark pairs them", () => {
+  // The anchor points past the end, so the exit code says whether the
+  // pairing leaves it a code span (1) or text (0). Weaken one term of the
+  // pairing regex, and one of the rows flips.
+  const anchor = "`zzAnchorFixtureTarget.ts:99`";
+  const rows = [
+    ["See ``a `b` c`` and " + anchor, 1],
+    ["Run `` then " + anchor, 1],
+    ["Run ``` " + anchor, 1],
+    ["Text `x`` " + anchor, 0],
+    ["Text ``a` " + anchor, 0],
+    ["See `zzAnchorFixtureTarget.ts:1` and " + anchor, 1],
+    ["Text `x``y` " + anchor, 1],
+  ];
+
+  for (const [line, expected] of rows)
+    assert.equal(run(`${line}.`).code, expected, line);
+});
+
 test("an inverted range is an error", () => {
   const { code, out } = run("Text `zzAnchorFixtureTarget.ts:4-2`.");
   assert.equal(code, 1);

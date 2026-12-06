@@ -87,6 +87,27 @@ test("a restated sentence absent from the baseline FAILS", () => {
   assert.match(r.out, /restate the package's own docs/);
 });
 
+test("backticks pair as CommonMark pairs them", () => {
+  // DUP's words sit between two backticks, so the exit code says whether
+  // the pairing reads them as prose (1, the restatement is found) or as code
+  // (0). In the first row the triple run is text; a regex that pairs single
+  // backticks takes its last one as an opener.
+  const words =
+    "the navigation pipeline canonicalises a caller intent before the " +
+    "matcher observes any declared route";
+  const rows = [
+    [`Close the block with \`\`\` and \`then\` ${words} \`parameter\`.`, 1],
+    [`Note \`x\`\` ${words} \`parameter\`.`, 0],
+    [`Note \`x\`\`y\` ${words} \`parameter\`.`, 1],
+  ];
+
+  for (const [doc, expected] of rows) {
+    build({ doc, comment: DUP });
+    writeFileSync(join(FIXTURE, "doc-duplication-baseline.json"), "{}\n");
+    assert.equal(run().code, expected, doc);
+  }
+});
+
 test("NEGATIVE CONTROL — an unrelated docblock sentence passes", () => {
   build({
     doc: DUP,

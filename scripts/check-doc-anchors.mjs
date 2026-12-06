@@ -224,8 +224,10 @@ for (const doc of docs) {
     // is a guess.
     if (line.trim() === "") context = undefined;
 
-    for (const m of line.matchAll(/`([^`\n]+)`/g)) {
-      const span = m[1];
+    // A run of backticks closes on the next run of the same length, as
+    // CommonMark pairs them.
+    for (const m of line.matchAll(/(?<!`)(`+)(?!`)(.*?)(?<!`)\1(?!`)/g)) {
+      const span = m[2];
       const named = span.match(
         /^([A-Za-z0-9_@./-]+\.(?:ts|tsx|mts|cts|mjs|cjs|js|jsx|md|json|ya?ml|svelte|vue|html|sh))(?::(\d+)(?:-(\d+))?)?$/,
       );

@@ -414,6 +414,9 @@ already cloned it.
   raiser takes the body from `misChanneledKeyMessage`, so the checker gets the
   head with no body (#2571).
 
+  > **Updated (2026-12-06).** Both quotes are read now, and the run reports
+  > neither: see "Code spans are paired as CommonMark pairs them".
+
 `check-links.mjs` reads the wiki's own pages, so no gate reads a package
 README's in-page link; the 15 there resolve. The bare-body exemption is not a
 limit of this kind: it hides findings on today's pages, and #2854 holds it
@@ -516,6 +519,96 @@ besides the family name.
 code throws. Nineteen quotes in prose open with a name today: the fourteen with
 a router or plugin head name the class the code throws, and the other five
 quote a platform error.
+
+**Code spans are paired as CommonMark pairs them (#2571, 2026-12-06).**
+
+**Problem.** `quotedSpans` found quotes with one regex,
+`` /`([^`\n]{12,320})`/gu ``. A span shorter than twelve characters fails it,
+the scan retries at that span's closing backtick and pairs it with the next
+opening one, and the quote that follows on the line is never read. On the wiki
+at `b21ed8d` and the monorepo at `d943ff1ae` the regex handed over 545 spans,
+63 of them the prose between two spans. It also split a quote in double
+backticks, and it could not see a quote that a hard-wrapped paragraph carries
+over a line break.
+
+**Solution.** `codeSpans` pairs as CommonMark does: a run of backticks closes on
+the next run of the same length, and a run with no partner is text. A line
+break inside a paragraph reads as a space; a blank line, or a line that opens
+with `|`, `#`, `>` or a list marker, starts another block. A line that opens
+with `|` is cut at each `|` no backslash escapes before it is paired, as GFM
+cuts a table row into cells. On the same pages the reader hands over 615
+spans. On the pages of the commit that carries it, the code spans it finds are
+the ones micromark finds with its GFM table extension, all 16890, each on the
+same line. `proseSlice` is gone, since no prose between two spans reaches it
+now, and so is the upper bound of 320 characters: the longest span on the pages
+holds 196, and a longer quote is still a quote. Self-test rows 22 to 27 hold
+the pairing, the line breaks, the blocks, the table cells and the length; with
+the regex back in place, 14 of them fail.
+
+**One reader for both wiki checkers.** `codeSpans` lives in the wiki's
+`markdown.mjs` with `blankFences` and `blankCode`, and `check-links.mjs` reads
+its links through the same pairing; its own regex read the text inside a span
+in double backticks as prose. `blankFences` reads a fence by its lines: a run
+of three or more backticks or tildes opens it, and a run of the same character,
+at least as long and with nothing after it, closes it, where the lazy regex
+closed a fence on the next three backticks anywhere on the page. On today's
+pages both checkers read the links (1762), the headings (2953) and the code
+spans they read before. The quote in `isActiveRoute.md` wrote `'sort'` and
+`'defaultParams'` where the message prints backticks; it is a span in double
+backticks now.
+
+**A run of backticks with no partner is a finding** (`unpaired-backtick`):
+GitHub shows it as text, and the quote it was meant to open or close goes
+unjudged. Today's pages hold none. The readers' rows in `--selftest` hold each
+term of `markdown.mjs`, and a page with a stray backtick proves the run
+reports one.
+
+**The monorepo's two regex readers pair the same way.**
+`check-doc-anchors.mjs` lost the anchors after a span in double backticks on
+the same line: the doc the gate reads lost none, an `--all` sweep over this
+checkout's `.claude/` docs lost 60. `check-doc-duplication.mjs` hid seven
+docblock sentences that restate their package's docs, and they joined its
+baseline, which already held pairs of the same kind for the other adapters:
+the `scroll-spy.ts` docblock against an adapter's README, a route hook's
+against its `CLAUDE.md`. Its `--update` also refreshed the line numbers and
+scores the baseline displays; the keys are the 86 it held and the seven. Each
+script's test has a row for every term of the regex, and weakening one flips
+a row.
+
+**Why not the pairing the issue named.** Single backticks paired at any length
+still split the two quotes in double backticks, `navigate.md:173` and
+`ssr-data-plugin.md:182`, and miss the wrapped one in `isActiveRoute.md`.
+
+**Why a table row is cut first.** Paired across a whole row, a backtick left
+open by a typo in one cell pairs with the opening backtick of a quote in a later
+cell, while GitHub, which cuts the row first, still shows that quote as code.
+On today's pages a closing backtick can be dropped 202 ways before a quote that
+opens with a head on the same table row: micromark keeps the quote as code in
+199 of them, the other three drops sitting in the quote's own cell, and the
+reader read it in none without the cut and in those 199 with it.
+
+**Why the backlog is empty.** Under this pairing the row `updateRoute.md:200`
+hid four findings instead of one, all of them names of the page's table rows,
+and it would have hidden a finding on any of the six quotes of real refusals on
+the same line. The page names the four in prose now, and with no row in
+`KNOWN` the run reports nothing (611 spans). The row also checked the line a
+finding reports, since a finding moved off line 200 would not have matched it;
+a self-test row can now name that line.
+
+**What it does not model.** A break is read by the line after it alone, so a
+span can run on where CommonMark ends it, from a heading or into a `---`,
+`***`, `___` or `===` line, and end where CommonMark goes on with it, before a
+line in a quote or one that opens with `#2571` or `2. `. Every line that opens
+with `|` is cut, and so is the text a soft break joins to it, while a table row
+written without a leading `|` is not; GFM cuts only a table's rows, and a table
+needs a delimiter row and ends at a blank line or any other block. A fence is
+read without its indentation, so a fence-shaped line opens one inside an
+indented code block too, and an indented code block or an HTML block is not
+blanked: a span inside one is read, as the regex read it. A backslash before a
+backtick is not read as an escape, so that backtick pairs or is reported, and
+a blank line that ends in a carriage return is not blank to the reader. None
+of them changes a span on today's pages, where the reader and micromark find
+the same ones, and no commit of the wiki has held a carriage return.
 
 ## A step inserted above a trailing `env:` block re-parents it, and nothing saw that (#2472, 2026-09-21)
 
