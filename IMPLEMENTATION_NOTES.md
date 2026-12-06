@@ -1700,7 +1700,9 @@ symmetric:
     dissolved packages (`fsm`, `types`, `logger`, `route-utils`) carries a `deprecated`
     field, and no `@deprecated` JSDoc exists anywhere in `packages/*/src`. The project
     has no deprecation mechanism in practice, only the intent recorded here. The sole
-    live source remains `core/src/foundation/fsm`.
+    live source remains the wave-1a copy: `core/src/foundation/fsm` then,
+    `packages/core/src/utils/fsm` since `d1df30987` renamed `src/foundation` to
+    `src/utils` (2026-07-21).
 
   - **Measured 2026-12-06.** The retired packages are `fsm`, `types`, `logger` and `helpers`,
     plus `cache-manager`, which was never published: the names `packages/*/package.json` ever
@@ -5147,7 +5149,8 @@ Added `packages/router-benchmarks` (now at `benchmarks/`, `src/` renamed to `cor
 
 > **Historical (superseded — wave-1a fold + wave-3 deletion).** This section records why
 > the FSM was originally extracted as its own package. The live engine now lives at
-> `core/src/foundation/fsm` (copied in wave-1a), and the standalone `packages/fsm` source
+> `packages/core/src/utils/fsm` (copied in wave-1a as `core/src/foundation/fsm`; `d1df30987`
+> renamed `src/foundation` to `src/utils`), and the standalone `packages/fsm` source
 > was **deleted** in wave-3 — see "`fsm` + `event-emitter` → `core/src/foundation`" above.
 > `@real-router/fsm@0.6.1` remains published and NOT deprecated; the text below describes
 > the pre-fold package layout.
