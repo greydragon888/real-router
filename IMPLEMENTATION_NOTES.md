@@ -406,9 +406,13 @@ already cloned it.
 - A quote in double backticks is not read (2026-12-06). A message that carries
   a backtick can be quoted only that way, and the span regex pairs the backticks
   inside it: the runs it hands back are too short or are dropped as prose
-  slices. The one such quote today, the resolver refusal in
-  `ssr-data-plugin.md`'s runtime table, equals the plugin's output, measured
-  through the public API.
+  slices. Two quotes take that form, and both match what the public API
+  prints: the resolver refusal in `ssr-data-plugin.md`'s runtime table, and
+  the channel refusal in `navigate.md`, which opens the message `navigate`
+  prints. The second dropped its `[router.navigate]` head until 2026-12-06,
+  and a reader of double backticks would not have reported that either: its
+  raiser takes the body from `misChanneledKeyMessage`, so the checker gets the
+  head with no body (#2571).
 
 `check-links.mjs` reads the wiki's own pages, so no gate reads a package
 README's in-page link; the 15 there resolve. The bare-body exemption is not a
