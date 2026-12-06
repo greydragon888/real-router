@@ -1058,7 +1058,7 @@ importers:
         version: 0.171.0
       '@real-router/ssr-data-plugin':
         specifier: '*'
-        version: 0.7.2(@real-router/core@0.171.0)
+        version: 0.7.3(@real-router/core@0.171.0)
       '@real-router/ssr-utils':
         specifier: '*'
         version: 0.4.0(@real-router/core@0.171.0)
@@ -1134,7 +1134,7 @@ importers:
         version: 0.171.0
       '@real-router/ssr-data-plugin':
         specifier: '*'
-        version: 0.7.2(@real-router/core@0.171.0)
+        version: 0.7.3(@real-router/core@0.171.0)
       express:
         specifier: 5.3.0
         version: 5.3.0(supports-color@10.2.2)
@@ -1201,7 +1201,7 @@ importers:
         version: 0.171.0
       '@real-router/ssr-data-plugin':
         specifier: '*'
-        version: 0.7.2(@real-router/core@0.171.0)
+        version: 0.7.3(@real-router/core@0.171.0)
       '@real-router/ssr-utils':
         specifier: '*'
         version: 0.4.0(@real-router/core@0.171.0)
@@ -1271,7 +1271,7 @@ importers:
         version: 0.171.0
       '@real-router/ssr-data-plugin':
         specifier: '*'
-        version: 0.7.2(@real-router/core@0.171.0)
+        version: 0.7.3(@real-router/core@0.171.0)
       express:
         specifier: 5.3.0
         version: 5.3.0(supports-color@10.2.2)
@@ -1894,7 +1894,7 @@ importers:
         version: 0.24.8(@real-router/core@0.171.0)(preact@10.29.8)
       '@real-router/ssr-data-plugin':
         specifier: '*'
-        version: 0.7.2(@real-router/core@0.171.0)
+        version: 0.7.3(@real-router/core@0.171.0)
       '@real-router/ssr-utils':
         specifier: '*'
         version: 0.4.0(@real-router/core@0.171.0)
@@ -1937,7 +1937,7 @@ importers:
         version: 0.24.8(@real-router/core@0.171.0)(preact@10.29.8)
       '@real-router/ssr-data-plugin':
         specifier: '*'
-        version: 0.7.2(@real-router/core@0.171.0)
+        version: 0.7.3(@real-router/core@0.171.0)
       '@real-router/ssr-utils':
         specifier: '*'
         version: 0.4.0(@real-router/core@0.171.0)
@@ -1986,7 +1986,7 @@ importers:
         version: 0.24.8(@real-router/core@0.171.0)(preact@10.29.8)
       '@real-router/ssr-data-plugin':
         specifier: '*'
-        version: 0.7.2(@real-router/core@0.171.0)
+        version: 0.7.3(@real-router/core@0.171.0)
       '@real-router/ssr-utils':
         specifier: '*'
         version: 0.4.0(@real-router/core@0.171.0)
@@ -2032,7 +2032,7 @@ importers:
         version: 0.24.8(@real-router/core@0.171.0)(preact@10.29.8)
       '@real-router/ssr-data-plugin':
         specifier: '*'
-        version: 0.7.2(@real-router/core@0.171.0)
+        version: 0.7.3(@real-router/core@0.171.0)
       '@real-router/ssr-utils':
         specifier: '*'
         version: 0.4.0(@real-router/core@0.171.0)
@@ -3071,7 +3071,7 @@ importers:
         version: 0.37.8(@real-router/core@0.171.0)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(ink@8.0.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@real-router/ssr-data-plugin':
         specifier: '*'
-        version: 0.7.2(@real-router/core@0.171.0)
+        version: 0.7.3(@real-router/core@0.171.0)
       '@real-router/ssr-utils':
         specifier: '*'
         version: 0.4.0(@real-router/core@0.171.0)
@@ -3120,7 +3120,7 @@ importers:
         version: 0.37.8(@real-router/core@0.171.0)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(ink@8.0.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@real-router/ssr-data-plugin':
         specifier: '*'
-        version: 0.7.2(@real-router/core@0.171.0)
+        version: 0.7.3(@real-router/core@0.171.0)
       '@real-router/ssr-utils':
         specifier: '*'
         version: 0.4.0(@real-router/core@0.171.0)
@@ -3175,7 +3175,7 @@ importers:
         version: 0.37.8(@real-router/core@0.171.0)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(ink@8.0.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@real-router/ssr-data-plugin':
         specifier: '*'
-        version: 0.7.2(@real-router/core@0.171.0)
+        version: 0.7.3(@real-router/core@0.171.0)
       '@real-router/ssr-utils':
         specifier: '*'
         version: 0.4.0(@real-router/core@0.171.0)
@@ -3340,7 +3340,7 @@ importers:
         version: 0.37.8(@real-router/core@0.171.0)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(ink@8.0.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@real-router/ssr-data-plugin':
         specifier: '*'
-        version: 0.7.2(@real-router/core@0.171.0)
+        version: 0.7.3(@real-router/core@0.171.0)
       '@real-router/ssr-utils':
         specifier: '*'
         version: 0.4.0(@real-router/core@0.171.0)
@@ -3969,7 +3969,7 @@ importers:
         version: 0.26.9(@real-router/core@0.171.0)(solid-js@1.9.20)
       '@real-router/ssr-data-plugin':
         specifier: '*'
-        version: 0.7.2(@real-router/core@0.171.0)
+        version: 0.7.3(@real-router/core@0.171.0)
       '@real-router/ssr-utils':
         specifier: '*'
         version: 0.4.0(@real-router/core@0.171.0)
@@ -4009,7 +4009,7 @@ importers:
         version: 0.26.9(@real-router/core@0.171.0)(solid-js@1.9.20)
       '@real-router/ssr-data-plugin':
         specifier: '*'
-        version: 0.7.2(@real-router/core@0.171.0)
+        version: 0.7.3(@real-router/core@0.171.0)
       '@real-router/ssr-utils':
         specifier: '*'
         version: 0.4.0(@real-router/core@0.171.0)
@@ -4058,7 +4058,7 @@ importers:
         version: 0.26.9(@real-router/core@0.171.0)(solid-js@1.9.20)
       '@real-router/ssr-data-plugin':
         specifier: '*'
-        version: 0.7.2(@real-router/core@0.171.0)
+        version: 0.7.3(@real-router/core@0.171.0)
       '@real-router/ssr-utils':
         specifier: '*'
         version: 0.4.0(@real-router/core@0.171.0)
@@ -4101,7 +4101,7 @@ importers:
         version: 0.26.9(@real-router/core@0.171.0)(solid-js@1.9.20)
       '@real-router/ssr-data-plugin':
         specifier: '*'
-        version: 0.7.2(@real-router/core@0.171.0)
+        version: 0.7.3(@real-router/core@0.171.0)
       '@real-router/ssr-utils':
         specifier: '*'
         version: 0.4.0(@real-router/core@0.171.0)
@@ -4840,7 +4840,7 @@ importers:
         version: 0.171.0
       '@real-router/ssr-data-plugin':
         specifier: '*'
-        version: 0.7.2(@real-router/core@0.171.0)
+        version: 0.7.3(@real-router/core@0.171.0)
       '@real-router/ssr-utils':
         specifier: '*'
         version: 0.4.0(@real-router/core@0.171.0)
@@ -4883,7 +4883,7 @@ importers:
         version: 0.171.0
       '@real-router/ssr-data-plugin':
         specifier: '*'
-        version: 0.7.2(@real-router/core@0.171.0)
+        version: 0.7.3(@real-router/core@0.171.0)
       '@real-router/ssr-utils':
         specifier: '*'
         version: 0.4.0(@real-router/core@0.171.0)
@@ -4932,7 +4932,7 @@ importers:
         version: 0.171.0
       '@real-router/ssr-data-plugin':
         specifier: '*'
-        version: 0.7.2(@real-router/core@0.171.0)
+        version: 0.7.3(@real-router/core@0.171.0)
       '@real-router/ssr-utils':
         specifier: '*'
         version: 0.4.0(@real-router/core@0.171.0)
@@ -4978,7 +4978,7 @@ importers:
         version: 0.171.0
       '@real-router/ssr-data-plugin':
         specifier: '*'
-        version: 0.7.2(@real-router/core@0.171.0)
+        version: 0.7.3(@real-router/core@0.171.0)
       '@real-router/ssr-utils':
         specifier: '*'
         version: 0.4.0(@real-router/core@0.171.0)
@@ -5705,7 +5705,7 @@ importers:
         version: 0.171.0
       '@real-router/ssr-data-plugin':
         specifier: '*'
-        version: 0.7.2(@real-router/core@0.171.0)
+        version: 0.7.3(@real-router/core@0.171.0)
       '@real-router/ssr-utils':
         specifier: '*'
         version: 0.4.0(@real-router/core@0.171.0)
@@ -5748,7 +5748,7 @@ importers:
         version: 0.171.0
       '@real-router/ssr-data-plugin':
         specifier: '*'
-        version: 0.7.2(@real-router/core@0.171.0)
+        version: 0.7.3(@real-router/core@0.171.0)
       '@real-router/ssr-utils':
         specifier: '*'
         version: 0.4.0(@real-router/core@0.171.0)
@@ -5797,7 +5797,7 @@ importers:
         version: 0.171.0
       '@real-router/ssr-data-plugin':
         specifier: '*'
-        version: 0.7.2(@real-router/core@0.171.0)
+        version: 0.7.3(@real-router/core@0.171.0)
       '@real-router/ssr-utils':
         specifier: '*'
         version: 0.4.0(@real-router/core@0.171.0)
@@ -5843,7 +5843,7 @@ importers:
         version: 0.171.0
       '@real-router/ssr-data-plugin':
         specifier: '*'
-        version: 0.7.2(@real-router/core@0.171.0)
+        version: 0.7.3(@real-router/core@0.171.0)
       '@real-router/ssr-utils':
         specifier: '*'
         version: 0.4.0(@real-router/core@0.171.0)
@@ -7758,10 +7758,10 @@ packages:
     peerDependencies:
       '@real-router/core': '>=0.160.0'
 
-  '@real-router/ssr-data-plugin@0.7.2':
-    resolution: {integrity: sha512-91WEWFnx2EzyUeobe34tEvL7tDCfdvmBKeUpmKnWI6pvWMFKUTBFfV4FE1S2U5p8uNfbZ0bpfDIP+YHDd3y2Qw==}
+  '@real-router/ssr-data-plugin@0.7.3':
+    resolution: {integrity: sha512-KYG7uycgf7z1iYdD2fGFeIvFOXWUKJTomXJY4o6Df+ogIJhq5hA3VFzMU+px3TsjNFuitO/M+OT7RERZatfBFw==}
     peerDependencies:
-      '@real-router/core': '>=0.170.0'
+      '@real-router/core': '>=0.170.1'
 
   '@real-router/ssr-utils@0.4.0':
     resolution: {integrity: sha512-WpTe41AxhPqUNFg/XfFkRWvT4GN7Qlj9/H7g4IP3CofUbeoa9pQ2Q71jpc3tl7CgT69WQICZhNneKR3tIe+KNQ==}
@@ -13628,7 +13628,7 @@ snapshots:
       '@real-router/core': 0.171.0
       '@real-router/route-utils': 0.4.0(@real-router/core@0.171.0)
 
-  '@real-router/ssr-data-plugin@0.7.2(@real-router/core@0.171.0)':
+  '@real-router/ssr-data-plugin@0.7.3(@real-router/core@0.171.0)':
     dependencies:
       '@real-router/core': 0.171.0
       '@real-router/ssr-utils': 0.4.0(@real-router/core@0.171.0)
