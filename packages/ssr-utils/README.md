@@ -238,6 +238,10 @@ function statusOf(error: unknown): number {
   if (error instanceof LoaderRedirect) return error.status;
   if (error instanceof LoaderTimeout) return 504;
 
+  // The router logs nothing for a start() rejection the handler catches, so an
+  // unexpected error is logged here.
+  console.error(error);
+
   return 500;
 }
 ```

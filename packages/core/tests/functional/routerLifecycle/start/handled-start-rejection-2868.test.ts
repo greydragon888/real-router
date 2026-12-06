@@ -10,7 +10,7 @@ import type { Router, State } from "@real-router/core";
  * nothing subscribed to the promise `start()` returned before the rejection
  * reached it (#2868). A caller that awaits `start()` and handles the error —
  * a server that maps a loader's signal to a status — gets no `[router.start]`
- * line. A `start()` nobody handles keeps its line and raises no
+ * line. A `start()` nothing subscribed to keeps its line and raises no
  * `unhandledRejection` (#211).
  */
 
@@ -142,7 +142,8 @@ describe("a start() rejection is logged only when nobody handles the promise (#2
     process.off("unhandledRejection", onUnhandled);
 
     expect(lines).toStrictEqual([UNEXPECTED_START]);
-    expect(details).toStrictEqual([thrown]);
+    expect(details).toHaveLength(1);
+    expect(details[0]).toBe(thrown);
     expect(unhandled).toStrictEqual([]);
 
     router.dispose();

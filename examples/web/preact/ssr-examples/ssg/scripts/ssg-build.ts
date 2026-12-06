@@ -97,7 +97,7 @@ for (const url of paths) {
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unknown error";
 
-    console.error(`  ${url} ✗ ${message}`);
+    console.error(`  ${url} ✗`, error);
     failed.push({ url, error: message });
   }
 }

@@ -919,7 +919,7 @@ SSR loader plugins read it through `getHydrationState(router)` from inside their
 | `nameToIDs()` fast paths (0-4 segments) | Avoids `split()` for most common route depths                            |
 | Two-entry transition path cache         | N-1 redundant computations eliminated per navigation                     |
 | validation-plugin opt-in                | DX validation via `@real-router/validation-plugin` (skip in production)  |
-| Per-router suppressors, split by owner  | One allocation per router, not per `navigate()`/`start()`                |
+| Per-router suppressors, split by owner  | One allocation per router; `start()` wraps each promise it returns       |
 | Each object frozen once, where created  | No recursive walk at publication re-freezes what a producer froze        |
 | `Array.includes()` for segment cleanup  | Faster than `new Set()` for 1-5 elements                                 |
 | FSM `canSend()` — O(1)                  | Cached `#currentTransitions` lookup                                      |

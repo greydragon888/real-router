@@ -174,17 +174,17 @@ export class Router<
   /**
    * Per-instance suppressor for fire-and-forget `start()`. It logs through THIS
    * router's logger (built in the constructor), so it cannot be static (#724).
-   * `start()` hands it only a rejection nobody handles (#2868).
+   * `start()` hands it only a rejection nothing subscribed to (#2868).
    *
-   * Only start, since Step 0: the navigate/navigateToState/navigateToDefault
-   * suppressor moved to `NavigationNamespace`, which is where those promises are
-   * created and therefore the only layer that knows which of them are already
-   * pre-suppressed. Start keeps its own because it suppresses a promise the
-   * FACADE builds (`internalStart.then(…, #unwindFailedStart)`), and because the
-   * #931 category split survives — start failures log under "router.start" (a
-   * start interceptor throwing a plain Error after next() committed, #763, or a
-   * cryptic path TypeError — neither a suppressed RouterError). Both sides still
-   * classify through ONE shared policy, `isExpectedRejection`.
+   * Only start: the navigate/navigateToState/navigateToDefault suppressor lives
+   * in `NavigationNamespace`, which creates those promises and is therefore the
+   * only layer that knows which of them are already pre-suppressed. Start has
+   * its own because it suppresses a promise the FACADE builds
+   * (`internalStart.then(…, #unwindFailedStart)`), and because start failures
+   * log under their own channel, "router.start" (#931): a start interceptor
+   * throwing a plain Error after next() committed (#763), or a cryptic path
+   * TypeError, neither a suppressed RouterError. Both classify through ONE
+   * shared policy, `isExpectedRejection`.
    */
   readonly #onSuppressedStartError: (error: unknown) => void;
 

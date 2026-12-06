@@ -12,12 +12,16 @@
   `.catch()`, `.then(_, onRejected)`, `.finally()` or a `Promise` combinator —
   owns the error, as with any promise, and the router writes nothing for it. An
   SSR server that maps a loader's `LoaderNotFound`, `LoaderRedirect` or
-  `LoaderTimeout` to a 404, 30x or 504 no longer gets an error entry with a stack
-  for each such request.
+  `LoaderTimeout` to a 404, 30x or 504 no longer gets the router's error entry
+  with a stack for each such request. Under Angular, its `ErrorHandler` still
+  reports a rejected app initializer (#2891).
 
-  - A rejection nothing handles is logged as before and still never reaches the
-    platform as an unhandled rejection. A subscription made after the line was
-    written does not take it back.
+  - A rejection nothing subscribed to is logged as before and still never
+    reaches the platform as an unhandled rejection. A subscription without a
+    rejection handler — `.then(render)` or `.finally()` alone — leaves the error
+    to the platform as an unhandled rejection, without the router's line, and a
+    `Promise.race` that another member wins drops it. A subscription made after
+    the line was written does not take it back.
   - `navigate()` and the rest of the navigate family are unchanged: they log every
     rejection the router does not expect, caught or not.
   - A server that catches an unexpected `start()` error and renders a 500 page

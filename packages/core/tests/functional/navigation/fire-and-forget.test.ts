@@ -224,9 +224,9 @@ describe("#1605 fire-and-forget — start()", () => {
 
     void router.start("/home");
 
-    // let the suppressing .catch() run
-    await Promise.resolve();
-    await Promise.resolve();
+    // One macrotask: the start settles, and core judges it unsubscribed,
+    // before the timer fires.
+    await new Promise((resolve) => setTimeout(resolve, 0));
 
     const messages = errorSpy.mock.calls.map((call) => String(call[0]));
 
