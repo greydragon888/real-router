@@ -406,7 +406,76 @@ already cloned it.
 
 `check-links.mjs` reads the wiki's own pages, so no gate reads a package
 README's in-page link; the 15 there resolve. The bare-body exemption is not a
-limit of this kind: it hides findings on today's pages, and #2854 holds it.
+limit of this kind: it hides findings on today's pages, and #2854 holds it
+(closed by the next paragraph).
+
+**The bare-body exemption fires on the message itself (#2854, 2026-12-06).**
+
+**Problem.** `check` skips a quote when the code holds its message with no head
+the checker can read: raised bare, a factory body whose caller adds the head
+(`createRouterError(methodName, …)`), or under a head the code substitutes
+(`${ERROR_PREFIX}`, `[${loggerContext}]`, the parameter of the `shared/ssr`
+factory). The skip fired on one shared anchor, so a different message exempted
+the quote. On the wiki at `c4c6df9` and the monorepo at `dabf333b4` it exempted
+17 quotes, and 5 of them had dropped the head the code prints: `error-codes.md`
+quoted `claimContextNamespace`'s refusal without
+`[router.claimContextNamespace]`, exempted by logger-plugin's `Option "context"
+must be a non-empty string`, and four table cells quoted a fragment of `Route
+name exceeds maximum length of 10000 characters. …` with no door.
+
+**Solution.** `carriesMessage` decides the exemption: the literal runs of the
+bare message stand in the quote in their order, and what the quote keeps holds a
+run of twelve characters. A message that opens with a head of its own is printed
+whole, so the page may stop early, inside a run or after the value before it,
+with nothing after the cut. A substitution the message opens with counts as a
+head only where the quote holds nothing before the message, or text ending in
+`]`; anything else there is a value, and the message must be quoted whole. The
+five pages were fixed in the same change with the messages the code prints, and
+so were two copies of the same row that were not in backticks.
+
+`[router]` is read off the code. `raiser(receiver, door)` prints the receiver
+alone when the door is absent, so a message whose door is a parameter declared
+optional, or with `undefined` in its type, is handed over under `[router]` as
+well as `[router.${…}]`. `doorVerdict` checks that reading against planted
+functions before any page is judged, and refuses the run when it is wrong.
+
+**Why this rule.** Each looser one let a different message through, measured on
+a probe or a self-test row:
+
+- one shared anchor: the five findings above;
+- a substituted `[router.…]` door answering for `[router]`: a stale `[router]`
+  quote of a message whose door is required;
+- every run anywhere in the quote: runs out of order, while a page that cuts a
+  plugin's message short with `…` was reported;
+- a cut allowed anywhere after the first run: a quote that goes on past it with
+  another message. `[real-router] Route must not have getters or setters`,
+  core's refusal under the adapters' head, was carried by `[real-router] Route
+  "{}" is not defined. …`.
+
+The measure the issue named, each side's anchors all found in the other, calls
+a quote that fills a substitution with a value glued to a literal (`got object`)
+another message.
+
+**What the exemption does not judge.** None of it hides a drift today: the
+exemptions that fire on today's pages carry their message whole, and the one
+among them with no head sits in a table whose lead-in names the plugin's prefix
+(`ssr-data-plugin.md`).
+
+- A factory body exempts its quote whatever head the quote names, or none: the
+  head comes from the call site. The two it exempts today name
+  `[router.addRoute]`, which `add` and `replace` print with `validation-plugin`.
+- A message under a substituted head exempts any quote of its wording, whatever
+  head the quote names. The plugins share one refusal (`is already registered on
+  this router — …`), so one plugin's substituted copy answers for every plugin's
+  quote.
+- A quote that opens like a message with a head of its own and stops right after
+  a value, or inside the next run, reads as that message cut short.
+- The door reader goes by what a parameter declares. A door read off an object
+  or destructured, a parameter with neither `?` nor a type of its own, and a
+  type alias holding `undefined` read as present, so a correct `[router]` quote
+  of such a message is reported; a door narrowed before the raise, or `""` from
+  a caller, is not modelled. The doors that may be absent today are parameters
+  typed `string | undefined`.
 
 ## A step inserted above a trailing `env:` block re-parents it, and nothing saw that (#2472, 2026-09-21)
 
