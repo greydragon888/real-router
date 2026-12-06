@@ -403,6 +403,12 @@ already cloned it.
   quotes give no finding.
 - The package READMEs are not read. Read as wiki pages, their 88 prose quotes
   give no finding, and neither do their fence lines under a known head.
+- A quote in double backticks is not read (2026-12-06). A message that carries
+  a backtick can be quoted only that way, and the span regex pairs the backticks
+  inside it: the runs it hands back are too short or are dropped as prose
+  slices. The one such quote today, the resolver refusal in
+  `ssr-data-plugin.md`'s runtime table, equals the plugin's output, measured
+  through the public API.
 
 `check-links.mjs` reads the wiki's own pages, so no gate reads a package
 README's in-page link; the 15 there resolve. The bare-body exemption is not a
