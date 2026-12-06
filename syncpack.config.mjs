@@ -14,6 +14,8 @@ export default {
   ],
   // No `source`: syncpack takes its manifests from pnpm-workspace.yaml — the
   // root package.json and the package.json of each workspace member.
+  // scripts/tests/peer-edges.test.mjs runs this file on the repository's
+  // pnpm-workspace.yaml and fails if shared/package.json drops out.
 
   // syncpack reads `optionalDependencies` only through a type that names them.
   customTypes: {

@@ -12,9 +12,12 @@
 // entry. `syncpack.config.mjs` pins `@real-router/*` to `workspace:^` in
 // `dependencies` and `devDependencies`, bans it from `optionalDependencies`,
 // and bans `@real-router/core` from the `dependencies` of a `@real-router/*`
-// package; the cells below run syncpack with that config on fixtures. A value
-// that is not a string syncpack passes in silence, and turbo refuses the
-// manifest. The check reads no form of the entry.
+// package; the cells below run syncpack with that config on fixtures. The
+// config names no `source`, so syncpack reads the members of
+// `pnpm-workspace.yaml`; one cell runs it on the repository's file and holds
+// `shared/package.json` among them.
+// A value that is not a string syncpack passes in silence, and turbo refuses
+// the manifest. The check reads no form of the entry.
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -23,6 +26,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -36,6 +40,8 @@ import { packages } from "../repo-model.mjs";
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const SYNCPACK = join(ROOT, "node_modules", ".bin", "syncpack");
 const CONFIG = join(ROOT, "syncpack.config.mjs");
+/** The repository's workspace file: syncpack takes its manifests from it. */
+const WORKSPACE = readFileSync(join(ROOT, "pnpm-workspace.yaml"), "utf8");
 
 /** @param {unknown} value */
 const isObject = (value) =>
@@ -232,16 +238,18 @@ const shapeWith = (fields) => ({
 /**
  * What syncpack says of `files` under the repository's `syncpack.config.mjs`:
  * the exit code of `syncpack lint`, the command of `lint:deps`, and the status
- * `syncpack json` gives each instance in `packages/a`, keyed
- * `<dependency> <type>`.
+ * `syncpack json` gives each instance in `manifest` — `packages/a` unless named
+ * — keyed `<dependency> <type>`.
  *
  * @param {Record<string, unknown>} files
+ * @param {string} [manifest]
  * @returns {{ lint: number | null, a: Map<string, string> }}
  */
-function syncpackSays(files) {
+function syncpackSays(files, manifest = "packages/a/package.json") {
   assert.ok(existsSync(SYNCPACK), `no syncpack binary at ${SYNCPACK}`);
 
   return withTree(files, (root) => {
+    const target = join(realpathSync(root), manifest);
     const run = (command) =>
       spawnSync(SYNCPACK, [command, "--config", CONFIG, "--no-ansi"], {
         cwd: root,
@@ -262,7 +270,7 @@ function syncpackSays(files) {
     for (const line of json.stdout.split("\n")) {
       if (line === "") continue;
       const row = JSON.parse(line);
-      if (!row.package.endsWith("/packages/a/package.json")) continue;
+      if (row.package !== target) continue;
       const key = `${row.dependency} ${row.dependencyType}`;
       assert.ok(!a.has(key), `two instances of ${key}`);
       a.set(key, row.statusCode);
@@ -337,6 +345,29 @@ test("syncpack holds dependencies to workspace:^ against a version", () => {
   );
 
   assert.equal(a.get("@real-router/sources prod"), "DiffersToPin");
+  assert.equal(lint, 1);
+});
+
+test("syncpack holds shared/package.json to workspace:^ through the repository's pnpm-workspace.yaml", () => {
+  const { lint, a: shared } = syncpackSays(
+    {
+      ...SHAPE,
+      "pnpm-workspace.yaml": WORKSPACE,
+      "shared/package.json": {
+        name: "@real-router/shared-sources",
+        version: "0.0.0",
+        private: true,
+        devDependencies: { "@real-router/core": "workspace:*" },
+      },
+    },
+    "shared/package.json",
+  );
+
+  assert.ok(
+    shared.has("@real-router/core dev"),
+    "syncpack did not read shared/package.json",
+  );
+  assert.equal(shared.get("@real-router/core dev"), "DiffersToPin");
   assert.equal(lint, 1);
 });
 
