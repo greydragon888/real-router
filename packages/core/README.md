@@ -500,6 +500,16 @@ shapes:
   it. A new `start()` in that window is unsupported. `dispose()` is not a stop:
   after the commit, `start()` settles as the chain does.
 
+**A `start()` rejection its caller handles is not logged.** The router's logger
+writes `[router.start] Unexpected start error` only when nothing subscribed to
+the promise `start()` returned, as in `void router.start(path)`. Whatever
+subscribes before the calling code yields — an `await`, `.then()`, `.catch()`,
+`.finally()` or a `Promise` combinator — owns the error, as with any promise: a
+server that renders it logs it itself, and a `.then()` without a rejection
+handler leaves it to the platform as an unhandled rejection. A subscription made
+after the line was written does not take it back. The navigate family logs every
+rejection core does not expect, caught or not.
+
 **`UNKNOWN_ROUTE` state shape**:
 `{ name: UNKNOWN_ROUTE, params: {}, search: {}, path: "/the/url", transition }` —
 `params` and `search` are always empty; the URL is in `state.path`. Exported both

@@ -228,6 +228,10 @@ async function handler(request: Request): Promise<Response> {
       });
     }
 
+    // The router logs nothing for an error this handler catches, so the
+    // server's log gets it here.
+    console.error(error);
+
     const message = error instanceof Error ? error.message : "Unknown error";
     const html = `<!doctype html><html><body><div data-testid="server-error"><h1>Server Error</h1><p>${message}</p></div></body></html>`;
 

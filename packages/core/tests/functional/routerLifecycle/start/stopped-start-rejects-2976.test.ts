@@ -14,6 +14,11 @@ import type { Router, State } from "@real-router/core";
  * ⚠ `dispose()` is not a stop. Its outcome is decided by the phase: before
  * the start transition `ROUTER_DISPOSED` (#1186), after the commit the outcome
  * of the chain — the state the router committed while alive.
+ *
+ * ⚠ Core logs a rejection only for a start nobody handles (#2868), so
+ * `outcomeOf` reads the promise a macrotask late, after core has judged it
+ * unhandled: `lines` holds what core writes for a start nobody handles. The
+ * two cells that expect `UNEXPECTED_START` fail if that read comes too early.
  */
 
 interface Deferred {
@@ -56,10 +61,15 @@ function makeRouter({ allowNotFound = true } = {}): {
   return { router, lines };
 }
 
-/** What `start()` settled with: the state's name or the rejection itself. */
+/**
+ * What `start()` settled with: the state's name or the rejection itself, read
+ * a macrotask late (see the header).
+ */
 async function outcomeOf(
   promise: Promise<State>,
 ): Promise<{ resolved?: string; rejected?: unknown }> {
+  await new Promise((resolve) => setTimeout(resolve, 0));
+
   try {
     const state = await promise;
 

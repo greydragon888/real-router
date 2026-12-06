@@ -130,8 +130,15 @@ function loggedBase(): { base: Router; lines: string[] } {
 /**
  * What `start()` settled with: the state's name, the code of a `RouterError`,
  * or the name of any other rejection — an `AbortError` among them.
+ *
+ * ⚠ Read a macrotask late. Core logs a rejection only for a start nobody
+ * handles (#2868), and by then it has judged this one unhandled, so a test's
+ * `lines` hold what core writes for a start nobody handles. The control cell
+ * of the #2976 block fails if the read comes too early.
  */
-function outcomeOf(promise: Promise<State>): Promise<string> {
+async function outcomeOf(promise: Promise<State>): Promise<string> {
+  await new Promise((resolve) => setTimeout(resolve, 0));
+
   return promise.then(
     (state) => `resolved ${state.name}`,
     (error: unknown) =>
