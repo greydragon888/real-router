@@ -483,6 +483,36 @@ among them with no head sits in a table whose lead-in names the plugin's prefix
   a caller, is not modelled. The doors that may be absent today are parameters
   typed `string | undefined`.
 
+**A quote after an error's name is read, and an awaited call is code (#2571,
+2026-12-06).**
+
+**Problem.** Pairing backticks structurally, as #2571 asks, reads the quote
+that follows a short code span on its line. On the wiki at `295e797` and the
+monorepo at `87e135dac` that reader reports thirteen quotes, and none of them is
+drift. Eleven quote `String(error)` (`TypeError: [router.forwardState] Invalid
+routeName: …`), and `PREFIX` reads a head only at the start, so they read as
+quotes with no head. `start.md` writes `await start()`, which shares its run
+with the boot refusal's `await start() first`. `replaceRoutes.md` named the
+cycle refusal by its first words, in backticks, in a list of prose names. The
+issue counted sixteen: `setDependencies.md` has since quoted its two with their
+heads, and `core-concepts.md`'s `[router]` quote matches the head the door
+reader hands over for a door that may be absent (#2854).
+
+**Solution.** `quotedSpans` drops the name a console prints (`ERROR_NAME`)
+before it judges the head, and a call behind `await` or `new` is code, as one
+with no keyword was. The page names the cycle in prose. Self-test rows 20 and 21
+hold the two rules: with either rule removed, two of its rows fail. With both,
+the structural pairing reports nothing on today's pages.
+
+**Why not a backlog row.** `KNOWN` is keyed by `file:line`, so a row hides every
+finding on its line: `replaceRoutes.md:107` holds four quotes of real refusals
+besides the family name.
+
+**What it does not judge.** The name itself is not compared with the class the
+code throws. Nineteen quotes in prose open with a name today: the fourteen with
+a router or plugin head name the class the code throws, and the other five
+quote a platform error.
+
 ## A step inserted above a trailing `env:` block re-parents it, and nothing saw that (#2472, 2026-09-21)
 
 > **Updated (2026-10-07).** The scan is no longer stdlib-only, and a step the step detector does not read no longer passes unjudged: the `yaml` parser checks each step's `run:` against what the line scan read (the entry "The env scan refuses a `run:` the line scan does not read in full").
