@@ -742,13 +742,13 @@ importers:
   shared:
     devDependencies:
       '@real-router/core':
-        specifier: workspace:*
+        specifier: workspace:^
         version: link:../packages/core
       '@real-router/sources':
-        specifier: workspace:*
+        specifier: workspace:^
         version: link:../packages/sources
       '@real-router/ssr-utils':
-        specifier: workspace:*
+        specifier: workspace:^
         version: link:../packages/ssr-utils
 
 packages:

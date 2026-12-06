@@ -13,7 +13,7 @@ $ARGUMENTS
 
 ## Фаза 0 — Локализация и доставка
 
-1. **Где объявлена.** Карта объявлений: `grep -rn "\"<pkg>\"" package.json packages/*/package.json benchmarks/package.json examples/**/package.json cross-router-bench/package.json`. `pnpm up -r` правит весь корневой воркспейс (корень, `packages/*`, `shared`, `benchmarks`), а syncpack (`lint:deps`) держит в корне, `packages/*` и `benchmarks/` одну версию — точную, кроме `~`-группы `syncpack.config.mjs`. `examples/` и `cross-router-bench/` — отдельные pnpm-воркспейсы со своим lockfile: корневой `pnpm up -r` их не достаёт, нужен второй шаг (Фаза 4). Посчитай ожидаемый охват до применения.
+1. **Где объявлена.** Карта объявлений: `grep -rn "\"<pkg>\"" package.json packages/*/package.json shared/package.json benchmarks/package.json examples/**/package.json cross-router-bench/package.json`. `pnpm up -r` правит весь корневой воркспейс (корень, `packages/*`, `shared`, `benchmarks`), и syncpack (`lint:deps`) держит в нём одну версию — точную, кроме `~`-группы `syncpack.config.mjs`. `examples/` и `cross-router-bench/` — отдельные pnpm-воркспейсы со своим lockfile: корневой `pnpm up -r` их не достаёт, нужен второй шаг (Фаза 4). Посчитай ожидаемый охват до применения.
 2. **Доставка.** Бамп — инфраструктура: коммит прямо в `master`, без задачи, ветки, changeset и PR. Условие одно — пакета нет в `peerDependencies` публичного пакета: корень несёт только `devDependencies`, а внешних `dependencies` у публичных пакетов нет (это держит `published-dependency-authority.test.ts`):
    ```bash
    for d in packages/*/; do node -e "const q=require('./$d/package.json');

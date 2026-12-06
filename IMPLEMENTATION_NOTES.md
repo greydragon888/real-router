@@ -3102,6 +3102,11 @@ refused — this workflow only removes the dedupe-only chore.
 > the set: the root and examples entries carry them in a `patches` group with
 > `versioning-strategy: increase-if-necessary`, since nothing ran the `pnpm update`
 > this entry relied on. See "Dependabot carries the float-set patches".
+>
+> **Superseded in part (2026-12-06).** `syncpack.config.mjs` names no `source`:
+> syncpack reads the root `package.json` and the members of `pnpm-workspace.yaml`
+> — `packages/*`, `shared`, `benchmarks`. The examples stay outside it, as a
+> workspace of their own. See "syncpack Configuration".
 
 **Problem:** every UI-framework, competitor-router, and testing-library dependency
 is a `devDependency` of an adapter or a `dependency` of a benchmark/example — none
@@ -4022,6 +4027,8 @@ Uses syncpack v14 (Rust rewrite). `syncpack.config.mjs` enforces:
 - Consistent versions across all packages (`policy: "sameRange"`)
 
 > **Updated (2026-10-12).** The version in use is the `syncpack` pin in the root `package.json`, and `syncpack.config.mjs` is what it enforces; this list does not follow the file. The file also declares `optionalDependencies` as the type `optional`, which syncpack reads only through such a type, and bans `@real-router/*` there — see "A `@real-router/*` peer has an entry turbo reads, and a test holds it". It bans `@real-router/core` from the `dependencies` of a `@real-router/*` package as well — see "A published package keeps `@real-router/core` out of `dependencies`, and syncpack bans it". No semver group names `@real-router/*`, and the version group that pins it sets no `policy`. Measured on the tree and on fixtures, neither a semver group with `range: "workspace:^"` nor `policy: "pinned"` on the version group, values syncpack's types do not admit, gave an instance another status or `syncpack fix` another manifest; the group's `pinVersion` holds the form.
+
+> **Updated (2026-12-06).** `syncpack.config.mjs` names no `source`, so syncpack takes its manifests from `pnpm-workspace.yaml`: the root `package.json` and those of `packages/*`, `shared` and `benchmarks`. The `source` it carried copied that set by hand and had left `shared/package.json` out since `shared` joined the workspace, so its three `@real-router/*` entries stood as `workspace:*` against the group's pin; they are `workspace:^` now. The form changed nothing measurable: pnpm links the same packages into `shared/node_modules`, no turbo task with a command changes its hash, `changeset version` writes nothing under `shared/`, and `shared` never publishes. Where syncpack looks for manifests is its order of discovery (`syncpack lint --help`, "Resolving Packages"); a release that changes it changes the scope with no error, so a syncpack bump reads that list.
 
 **v13 → v14 migration notes:**
 

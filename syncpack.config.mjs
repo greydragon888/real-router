@@ -12,13 +12,9 @@ export default {
     "types",
     "exports",
   ],
-  source: [
-    "package.json",
-    "packages/*/package.json",
-    "benchmarks/package.json",
-    "!packages/*/dist/**",
-    "!packages/*/coverage/**",
-  ],
+  // No `source`: syncpack takes its manifests from pnpm-workspace.yaml — the
+  // root package.json and the package.json of each workspace member.
+
   // syncpack reads `optionalDependencies` only through a type that names them.
   customTypes: {
     optional: { strategy: "versionsByName", path: "optionalDependencies" },
