@@ -199,7 +199,11 @@ export async function render(
       };
     }
 
-    // Real error path — bubble loader/route errors to a 500 + error UI.
+    // Real error path — bubble loader/route errors to a 500 + error UI. The
+    // router logs nothing for an error this handler catches, so the server's
+    // log gets it here.
+    console.error(error);
+
     const message = error instanceof Error ? error.message : "Unknown error";
 
     return {

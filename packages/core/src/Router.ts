@@ -66,6 +66,7 @@ import { createRouterFSM } from "./routerFSM";
 import { getTransitionPath } from "./transitionPath";
 import { EventEmitter } from "./utils/event-emitter";
 import { RouterLogger } from "./utils/logger";
+import { reportUnhandled } from "./utils/reportUnhandled";
 import { wireNamespaces } from "./wiring";
 
 import type {
@@ -173,6 +174,7 @@ export class Router<
   /**
    * Per-instance suppressor for fire-and-forget `start()`. It logs through THIS
    * router's logger (built in the constructor), so it cannot be static (#724).
+   * `start()` hands it only a rejection nobody handles (#2868).
    *
    * Only start, since Step 0: the navigate/navigateToState/navigateToDefault
    * suppressor moved to `NavigationNamespace`, which is where those promises are
@@ -1090,24 +1092,23 @@ export class Router<
   }
 
   /**
-   * ONE fire-and-forget checkpoint for `start()`, deliberately — the same shape
-   * `NavigationNamespace.#settle` gives the navigate family, and for the same
-   * reason: a `.catch()` remembered at each `return` site is a thing that can be
-   * forgotten, and a forgotten one is invisible until it leaks.
+   * ONE fire-and-forget checkpoint for `start()`, deliberately — the navigate
+   * family has its own in `NavigationNamespace.#settle`, for the same reason: a
+   * `.catch()` remembered at each `return` site is a thing that can be
+   * forgotten, and a forgotten one is invisible until it leaks. Every return of
+   * `#runStart` passes through it, so the promise `start()` returns never
+   * reaches the platform as an unhandled rejection (#1605).
    *
-   * It HAD been forgotten (#1605). The `ALREADY_STARTED` rejection left through
-   * an early `return` above the suppressor, so a second, unawaited `start()`
-   * raised an `unhandledRejection` — process-fatal under Node 22+'s default
-   * `--unhandled-rejections=throw`, with a stack pointing at the cached error's
-   * module constant rather than at the caller. Every return site now leaves
-   * through `#runStart`, so no future early return can reopen it.
+   * ⚠ Unlike `#settle`, it logs only a rejection nobody handles (#2868): a
+   * caller that subscribes to the promise before its rejection is reported —
+   * an `await` or a `.catch()` at the call site — owns the error, and this
+   * checkpoint logs nothing for it.
    */
   start(startPath: string): Promise<State> {
-    const promiseState = this.#runStart(startPath);
-
-    promiseState.catch(this.#onSuppressedStartError);
-
-    return promiseState;
+    return reportUnhandled(
+      this.#runStart(startPath),
+      this.#onSuppressedStartError,
+    );
   }
 
   stop(): this {

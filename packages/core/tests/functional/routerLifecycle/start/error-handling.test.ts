@@ -726,14 +726,16 @@ describe("router.start() - error handling", () => {
     });
   });
 
-  // #931: a start() rejection that is NOT a suppressed RouterError — a start
-  // interceptor throwing a plain Error after next() committed (the SSR/RSC
-  // loader window, #763), or a cryptic path TypeError — is surfaced by the
-  // fire-and-forget safety net under the "router.start" category, not as the
-  // navigation suppressor's "Unexpected navigation error". Operators filtering
-  // production logs for start failures must find them under the start category.
+  // #931: a start() rejection nobody handles that is NOT a suppressed
+  // RouterError — a start interceptor throwing a plain Error after next()
+  // committed (the SSR/RSC loader window, #763), or a cryptic path TypeError —
+  // is surfaced by the fire-and-forget safety net under the "router.start"
+  // category, not as the navigation suppressor's "Unexpected navigation error".
+  // Operators filtering production logs for start failures must find them under
+  // the start category. A rejection its caller handles is not logged at all:
+  // `handled-start-rejection-2868.test.ts`.
   describe("#931: unexpected start rejections log under router.start", () => {
-    it("logs a post-commit start-interceptor throw as router.start, not as a navigation error", async () => {
+    it("logs a post-commit start-interceptor throw nobody handles as router.start, not as a navigation error", async () => {
       const localRouter = createTestRouter();
       const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
 
@@ -746,12 +748,10 @@ describe("router.start() - error handling", () => {
         },
       );
 
-      await expect(localRouter.start("/home")).rejects.toThrow(
-        "loader failed after commit",
-      );
+      void localRouter.start("/home");
 
-      // let the fire-and-forget suppress .catch branch run
-      await Promise.resolve();
+      // one macrotask: the start settles and the safety net runs before it ends
+      await new Promise((resolve) => setTimeout(resolve, 0));
 
       // The per-router RouterLogger folds the context into the console message
       // as "[context] message", so category + message land in the single first

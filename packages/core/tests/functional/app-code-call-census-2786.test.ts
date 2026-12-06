@@ -1549,6 +1549,10 @@ const HOPS = new Map([
     "a listener core registers on the machine",
   ],
   [
+    "utils/reportUnhandled.ts › WatchedPromise.reportUnsubscribed()",
+    "its reporter is the suppressor `Router` builds",
+  ],
+  [
     "wiring/wireNamespaces.ts › GetDependency",
     "the dependency reader core builds",
   ],
@@ -1596,6 +1600,14 @@ const OWN_PROTOCOL = new Map([
   [
     "utils/event-emitter/EventEmitter.ts › #invokeIsolated › then:catch",
     "the promise core builds around a listener's thenable",
+  ],
+  [
+    "utils/reportUnhandled.ts › reportUnsubscribed › then:then",
+    "the promise core builds around `start()`'s, through its parent's `then`",
+  ],
+  [
+    "utils/reportUnhandled.ts › then › then:then",
+    "the promise core builds around `start()`'s, through its parent's `then`",
   ],
   [
     "utils/thenable.ts › consumeThenable › then:catch",
@@ -1716,10 +1728,10 @@ const PLACES = new Map([
     BOOT_RESTART,
   ],
   ["Router.ts › #runStart › then:then", BOOT_RESTART],
-  ["Router.ts › start › then:catch", BOOT_RESTART],
   ["types/router.ts › RouterLogger › family", LOGGER_MEMBER],
   [`${LOGGER} › #invokeCallback › call:LogCallback`, "counted:logger"],
   [`${LOGGER} › #invokeCallback › then:Promise.resolve`, "counted:logger"],
+  ["utils/reportUnhandled.ts › reportUnhandled › then:then", BOOT_RESTART],
   ["utils/thenable.ts › consumeThenable › then:Reflect.apply", DISPOSED],
   [
     `wiring/wireNamespaces.ts › createCompileFactory › call:${short(T_FACTORY)}`,

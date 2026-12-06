@@ -204,6 +204,10 @@ export async function render(
       };
     }
 
+    // The router logs nothing for an error this handler catches, so the
+    // server's log gets it here.
+    console.error(error);
+
     const message = error instanceof Error ? error.message : "Unknown error";
 
     return {
