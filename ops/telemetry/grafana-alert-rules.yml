@@ -1,0 +1,252 @@
+# Grafana Cloud alert rules of the folder "real-router telemetry", group
+# "telemetry", as Grafana exports them (Alerts & IRM → Alert rules → View as
+# Grouped → Export rule group, YAML). A1–A3 query turbo's metrics in the
+# stack's Prometheus (grafanacloud-prom), A4 the stack's usage data
+# (grafanacloud-usage).
+#
+# The rules live in Grafana and are edited in its UI; this file is their copy,
+# exported again after each change. Nothing applies it: to restore a rule,
+# import the file by hand, through the UI or the alerting provisioning API.
+#
+# A1 alone treats no data as alerting: an empty answer there is the silence it
+# reports, and for A2–A4 it is the healthy state.
+apiVersion: 1
+groups:
+    - orgId: 1
+      name: telemetry
+      folder: real-router telemetry
+      interval: 5m
+      rules:
+        - uid: dg0wxnms20c8wd
+          title: A4 — metric samples discarded (series limit)
+          condition: C
+          data:
+            - refId: A
+              relativeTimeRange:
+                from: 600
+                to: 0
+              datasourceUid: grafanacloud-usage
+              model:
+                datasource:
+                    type: prometheus
+                    uid: grafanacloud-usage
+                editorMode: code
+                expr: sum(grafanacloud_instance_samples_discarded_per_second{reason="per_user_series_limit"})
+                instant: true
+                intervalMs: 1000
+                legendFormat: __auto
+                maxDataPoints: 43200
+                range: false
+                refId: A
+            - refId: C
+              queryType: expression
+              datasourceUid: __expr__
+              model:
+                conditions:
+                    - evaluator:
+                        params:
+                            - 0
+                        type: gt
+                      operator:
+                        type: and
+                      query:
+                        params:
+                            - C
+                      reducer:
+                        params: []
+                        type: last
+                      type: query
+                datasource:
+                    type: __expr__
+                    uid: __expr__
+                expression: A
+                intervalMs: 1000
+                maxDataPoints: 43200
+                refId: C
+                type: threshold
+          noDataState: OK
+          execErrState: Error
+          annotations:
+            description: 'Samples above the plan''s active-series limit are dropped at ingest, so turbo telemetry has gaps. Compare grafanacloud_instance_active_series with the limit; see issue #2679.'
+            runbook_url: https://github.com/greydragon888/real-router/issues/2679
+            summary: 'Grafana Cloud is discarding metric samples: the active series limit is reached'
+          labels:
+            area: telemetry
+            severity: warning
+          isPaused: false
+          notification_settings:
+            receiver: real-router email
+        - uid: bg0wykxg3ek1sd
+          title: A1 — turbo telemetry silent for 72h
+          condition: C
+          data:
+            - refId: A
+              relativeTimeRange:
+                from: 600
+                to: 0
+              datasourceUid: grafanacloud-prom
+              model:
+                datasource:
+                    type: prometheus
+                    uid: grafanacloud-prom
+                editorMode: code
+                expr: sum(count_over_time(turbo_run_duration_ms_milliseconds_count{ci_runner="github-hosted"}[72h]))
+                instant: true
+                intervalMs: 1000
+                legendFormat: __auto
+                maxDataPoints: 43200
+                range: false
+                refId: A
+            - refId: C
+              queryType: expression
+              datasourceUid: __expr__
+              model:
+                conditions:
+                    - evaluator:
+                        params:
+                            - 1
+                        type: lt
+                      operator:
+                        type: and
+                      query:
+                        params:
+                            - C
+                      reducer:
+                        params: []
+                        type: last
+                      type: query
+                datasource:
+                    type: __expr__
+                    uid: __expr__
+                expression: A
+                intervalMs: 1000
+                maxDataPoints: 43200
+                refId: C
+                type: threshold
+          noDataState: Alerting
+          execErrState: Error
+          annotations:
+            description: 'No GitHub-hosted run exported turbo metrics in 72 hours: CI was idle, or the exporter, the collector on the VPS or the ingest token is broken. See issue #1745.'
+            summary: No turbo telemetry from CI for 72 hours
+          labels:
+            area: telemetry
+            severity: warning
+          isPaused: false
+          notification_settings:
+            receiver: real-router email
+        - uid: eg0wz0nuaslxcb
+          title: A2 — no remote cache hit for 24h while tasks ran
+          condition: C
+          data:
+            - refId: A
+              relativeTimeRange:
+                from: 600
+                to: 0
+              datasourceUid: grafanacloud-prom
+              model:
+                datasource:
+                    type: prometheus
+                    uid: grafanacloud-prom
+                editorMode: code
+                expr: sum(count_over_time(turbo_task_duration_ms_count_total{ci_runner="github-hosted"}[24h])) unless sum(count_over_time(turbo_task_cache_events_total{ci_runner="github-hosted",turbo_task_cache_source="REMOTE",turbo_task_cache_status="hit"}[24h]))
+                instant: true
+                intervalMs: 1000
+                legendFormat: __auto
+                maxDataPoints: 43200
+                range: false
+                refId: A
+            - refId: C
+              queryType: expression
+              datasourceUid: __expr__
+              model:
+                conditions:
+                    - evaluator:
+                        params:
+                            - 0
+                        type: gt
+                      operator:
+                        type: and
+                      query:
+                        params:
+                            - C
+                      reducer:
+                        params: []
+                        type: last
+                      type: query
+                datasource:
+                    type: __expr__
+                    uid: __expr__
+                expression: A
+                intervalMs: 1000
+                maxDataPoints: 43200
+                refId: C
+                type: threshold
+          noDataState: OK
+          execErrState: Error
+          annotations:
+            description: 'turbo''s remote cache gave no hit to GitHub-hosted runs in 24 hours while tasks ran: the cache server or the TURBO_TOKEN / TURBO_API secrets are broken. See issue #1745.'
+            summary: CI ran tasks for 24 hours without a remote cache hit
+          labels:
+            area: telemetry
+            severity: warning
+          isPaused: false
+          notification_settings:
+            receiver: real-router email
+        - uid: eg0wzfgkkpiwwc
+          title: A3 — more than one Node version on CI in 24h
+          condition: C
+          data:
+            - refId: A
+              relativeTimeRange:
+                from: 600
+                to: 0
+              datasourceUid: grafanacloud-prom
+              model:
+                datasource:
+                    type: prometheus
+                    uid: grafanacloud-prom
+                editorMode: code
+                expr: count(count by (process_runtime_version) (count_over_time(turbo_run_duration_ms_milliseconds_count{ci_runner="github-hosted"}[24h])))
+                instant: true
+                intervalMs: 1000
+                legendFormat: __auto
+                maxDataPoints: 43200
+                range: false
+                refId: A
+            - refId: C
+              queryType: expression
+              datasourceUid: __expr__
+              model:
+                conditions:
+                    - evaluator:
+                        params:
+                            - 1
+                        type: gt
+                      operator:
+                        type: and
+                      query:
+                        params:
+                            - C
+                      reducer:
+                        params: []
+                        type: last
+                      type: query
+                datasource:
+                    type: __expr__
+                    uid: __expr__
+                expression: A
+                intervalMs: 1000
+                maxDataPoints: 43200
+                refId: C
+                type: threshold
+          noDataState: OK
+          execErrState: Error
+          annotations:
+            description: 'GitHub-hosted runs exported more than one process.runtime.version in 24 hours: setup-node picked up a new Node release, or a job runs another version. Expected once around a planned Node bump. See issue #1745.'
+            summary: CI ran turbo on more than one Node version in 24 hours
+          labels:
+            area: telemetry
+            severity: warning
+          isPaused: false
+          notification_settings:
+            receiver: real-router email

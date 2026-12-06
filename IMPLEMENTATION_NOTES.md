@@ -12732,6 +12732,8 @@ Nothing recorded which tasks those were.
 
 ## turbo's OTLP metrics go through a collector on the runner host (#1745, 2026-09-24)
 
+> **Updated (2026-12-06).** `ops/telemetry/grafana-alert-rules.yml` holds the alert rules A1–A4 as Grafana exports their group. The rules live in Grafana and are edited in its UI; the file is their copy, exported again after a change, and nothing applies it. A1 alone sets `noDataState: Alerting`: its empty answer is the silence it reports, while for A2–A4 no data is the healthy state.
+
 **Problem.** Per-task turbo timings had no trend store: the run summaries are files, one set per run. turbo exports OTLP metrics itself, but only with delta temporality: `default_temporality()` returns `Temporality::Delta` (vercel/turborepo#12136). Grafana Cloud's ingest rejects delta, and grafana/mimir#10439 is still open. Measured on 2026-09-24:
 
 - a local turbo run was answered `400`, and turbo reported that only as a DEBUG line. Only `target_info` landed;
