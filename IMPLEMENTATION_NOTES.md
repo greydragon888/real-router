@@ -1702,6 +1702,14 @@ symmetric:
     has no deprecation mechanism in practice, only the intent recorded here. The sole
     live source remains `core/src/foundation/fsm`.
 
+  - **Measured 2026-12-06.** The retired packages are `fsm`, `types`, `logger` and `helpers`,
+    plus `cache-manager`, which was never published: the names `packages/*/package.json` ever
+    carried, minus today's. `route-utils` in the list above is a live package, named there by
+    mistake. `types` and `logger` carry `deprecated` since 2026-12-06 ("Retired: merged into
+    @real-router/core.", set by the owner alongside #3102); `helpers` carries "Package no longer
+    supported. Contact Support at https://www.npmjs.com/support for more info."; `fsm` still
+    carries none — its deprecation is planned at the 1.0 release, below.
+
 Chosen location is `src/foundation/` — **not** `src/utils/`, which is already the public
 `@real-router/core/utils` subpath; foundation primitives are internal and
 must not leak through it. Integration touch-points: `package.json` (drop both deps),
@@ -7786,6 +7794,19 @@ A red run on a partial publish is the desired outcome — a human re-runs the wo
 - **Failure post-mortem names the gap** — `Fail if publish errored` lists the planned packages whose local version is still absent from npm (same local-vs-npm comparison as the unpublished check) in the `::error::` and the step summary, instead of "see the log". When everything IS on npm despite the non-zero exit, it says so (post-publish error — tagging/changelog) and points at re-run-to-reconcile.
 - **`timeout-minutes: 30` on the release job** — a hung npm/OIDC exchange would otherwise hold the job for the 6h default and, with `cancel-in-progress: false`, block every queued release behind it. Typical runs are 3-8 min.
 - **Reconcile backfills missing _tags_, not just Releases** — the last unrecoverable partial state was "npm published, tag push failed": the next run sees local==npm → `has_unpublished=false` → publish path skipped, and the Release reconcile only covered _existing_ tags. Now, for every public package at HEAD whose local version is on npm (`npm view name@version`, checked only when the tag is missing — zero calls in steady state) but whose tag is absent, the tag is created at HEAD via `gh api …/git/refs` (the checkout has `persist-credentials: false`, so plain `git push` can't; the API works with the workflow's `contents: write` GITHUB_TOKEN) and mirrored locally so the same run's Release passes pick it up.
+
+### Gap: a version npm already holds from another build (2026-12-06)
+
+**Problem.** The idempotence above reads "npm has `name@version`" as "this release published it", so a local version that npm already holds from another build passes as published, and the run stays green:
+
+- the preflight compares the local version with npm's `latest`, so it lists the package as `needs publish`;
+- `changeset publish` plans only versions missing from the registry's `versions` (`getPublishPlan` in `@changesets/cli` 3.1.0), so it leaves the package out without an error, and `Fail if publish errored` does not run;
+- `Summary` lists the package under `📦 Published packages`, a list it takes from the preflight;
+- the tag backfill finds the version on npm and creates its tag at `HEAD`, and the Release passes create its GitHub Release.
+
+Every later push without changesets repeats the attempt, because the preflight still lists the package.
+
+**Not fixed — recorded as a limitation.** On today's input it changes no verdict. The one version above any package's `latest` is `@real-router/ssr-data-plugin@1.0.0`, published by mistake on 2026-03-18 (#3102); the 1.0 release meets it unless that package gets another number (#296).
 
 ## `Dependency Review` is a required check; CodeQL gating moved to head-ref (audit 1.1/3.1)
 

@@ -45,7 +45,7 @@ shared/
 | tsdown          | 0.23                                             | root `devDependencies`                                                                         |
 | Turbo           | 2.11                                             | root `devDependencies`                                                                         |
 | ESLint          | 10.16                                            | root `devDependencies` (flat config)                                                           |
-| @changesets/cli | 3.0                                              | root `devDependencies`                                                                         |
+| @changesets/cli | 3.1                                              | root `devDependencies`                                                                         |
 | Prettier        | 3.10                                             | root `devDependencies`                                                                         |
 | fast-check      | 4.11                                             | root `devDependencies` (property tests)                                                        |
 | OS              | dev: macOS 26 (Darwin 25.x) · CI: Ubuntu (Linux) | local `uname` / `runs-on` in workflows                                                         |
