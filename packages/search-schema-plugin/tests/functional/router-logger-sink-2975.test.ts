@@ -105,6 +105,21 @@ const MESSAGES: readonly {
     args: [THROWN],
   },
   {
+    site: "#validateSingleRouteDefaultSearch, a schema that throws",
+    route: {
+      name: "d",
+      path: "/d?q",
+      defaultSearch: { q: "x" },
+      searchSchema: answering(() => {
+        throw THROWN;
+      }),
+    },
+    act: async () => {},
+    level: "warn",
+    message: /^Route "d": the schema threw on defaultSearch\.$/,
+    args: [THROWN],
+  },
+  {
     site: "#validateSingleRouteDefaultSearch, issues",
     route: DEFAULTS_REJECTED,
     act: async () => {},

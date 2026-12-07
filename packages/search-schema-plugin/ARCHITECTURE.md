@@ -440,6 +440,8 @@ constructor()
                             │
                             ├── no schema for route? → skip
                             ├── no defaultSearch? → skip
+                            ├── schema.validate(defaultSearch) throws?
+                            │     → logger.warn(LOGGER_CONTEXT, message, error), whatever onError is
                             ├── schema.validate(defaultSearch) returns a Promise?
                             │     → skip; a rejection: logger.warn(LOGGER_CONTEXT, describeThrow(…), error),
                             │       whatever onError is
@@ -464,7 +466,7 @@ routesApi.add / update / replace / remove / clear
                     (same single-route check as above)
 ```
 
-A throw out of the check — a schema that answers with neither `issues` nor a `value` — leaves `usePlugin()` at constructor time. At TREE_CHANGED time the mutation has committed, and core logs the throw as an error of the listener.
+A throw out of the check — a schema that answers with neither `issues` nor a `value` — leaves `usePlugin()` at constructor time. At TREE_CHANGED time the mutation has committed, and core logs the throw as an error of the listener. A throw of `schema.validate()` itself stays in the check: it is a warning, and the check goes on to the other routes.
 
 ### Runtime schema validation (forwardState interceptor)
 
