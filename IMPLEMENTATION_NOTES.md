@@ -6320,6 +6320,8 @@ router.usePlugin(() => ({
 }));
 ```
 
+> **Updated (2026-12-07).** The sample does not land on the default route. `onTransitionError` runs inside the failed navigation's event dispatch, so the synchronous `navigateToDefault` throws `REENTRANT_NAVIGATION` (the reentrancy ban of #1035); the router logs it as an error in a `$$error` listener and stays where it was. Deferred with `queueMicrotask(() => void router.navigateToDefault({ replace: true }))`, the call lands on the default route.
+
 ### Why this matters
 
 - Closes #471 case 3 from the opposite direction — `{ allowNotFound: false, defaultRoute: "" }` is no longer a dead-end configuration.
