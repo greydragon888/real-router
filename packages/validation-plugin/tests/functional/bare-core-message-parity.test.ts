@@ -13,15 +13,16 @@ import type { RoutesApi } from "@real-router/core/api";
  * whether or not this plugin is installed (#1896).
  *
  * Core's always-on backstops deliberately mirror this plugin's wording — #1047
- * for the reserved `@@` prefix, #1763 for a dotted name, #1896 for the type —
- * so that the production posture (`__DEV__ && validationPlugin()`) does not
- * change which error a consumer reads. The mirroring is a convention with two
- * copies of the string and nothing holding them together, which is exactly the
- * shape that drifts; this pins it.
+ * for the reserved `@@` prefix, #1896 for the type — so that the production
+ * posture (`__DEV__ && validationPlugin()`) does not change which error a
+ * consumer reads. The mirroring is a convention with two copies of the string
+ * and nothing holding them together, which is exactly the shape that drifts;
+ * this pins it.
  *
  * ⚠ **Two copies exist only for #1896 and #1047.** A dotted name has ONE, in
- * core's `engine/validation/route-batch.ts`, which this plugin reaches rather
- * than restates — there is no second string to hold against it.
+ * core's `engine/validation/route-name.ts` (`assertNoDottedRouteName`), which
+ * bare-core registration and the `validateRoute` this plugin runs both call —
+ * there is no second string to hold against it.
  *
  * ⚑ **A mirrored wording is compared by CALLING the plugin's copy directly.**
  * Core refuses first at every one of these doors, so driving the door twice

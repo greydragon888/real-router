@@ -7,12 +7,11 @@ import { getRoutesApi } from "@real-router/core/api";
  * A route name carrying a dot — `{ name: "users.view" }` where the nesting
  * belongs in `children` or `{ parent }` — is refused by bare core (#1763).
  *
- * The rule, the wording and the code were already in core
- * (`engine/validation/route-batch.ts`), reachable only through `validateRoute`,
- * which core exports for `@real-router/validation-plugin` and never calls
- * itself. So the spelling was invalid under the project's own validation layer
- * while bare core accepted it; these tests pin the always-on half, the same
- * asymmetry #1047 closed for the reserved "@@" prefix.
+ * The rule is `assertNoDottedRouteName` in core's
+ * `engine/validation/route-name.ts`, one predicate with one message, called by
+ * bare-core registration on every door and by `validateRoute`, which core
+ * exports for `@real-router/validation-plugin` and never calls itself. These
+ * tests pin the always-on half, as #1047's do for the reserved "@@" prefix.
  *
  * Why it is refused rather than tolerated-and-corrected: a dotted LEAF is a
  * standalone node whose name merely LOOKS like a path through the tree, and

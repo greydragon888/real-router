@@ -10141,6 +10141,8 @@ code it was checked against the code — `hasOwn` on `ssr` / `loader` in
 `search-schema-plugin`, `notFoundFound` in the React `RouteView` helpers, the
 dotted-name refusal in `engine/validation/route-batch.ts`.
 
+> **Updated (2026-12-07).** The dotted-name refusal was already `assertNoDottedRouteName` in `engine/validation/route-name.ts` when this was written (#2038); `route-batch.ts` holds `validateRoute`'s call to it. The docs that named `route-batch.ts` name `route-name.ts` since the docs batch of #3066.
+
 One of those checks caught a replacement that would have been false. The draft
 for `src/channels/CLAUDE.md` said the rule now lives in one file, "so the two
 `helpers.ts` cannot drift" — both files are still there. What actually moved is

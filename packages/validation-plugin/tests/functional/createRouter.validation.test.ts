@@ -28,12 +28,12 @@ describe("createRouter — validation (with validationPlugin)", () => {
     });
 
     it("a flat dotted route name never reaches the plugin — bare core refuses it first (#1194 / #1763)", () => {
-      // The retrospective pass still carries the dot rule (#1194 put it there,
-      // because add()/replace() rejected the spelling while the constructor did
-      // not). It is unreachable from here now: #1763 wired the same rule into
-      // bare core's always-on registration path, so `createRouter` throws before
-      // any plugin exists — the message being identical is the point of that
-      // backstop, and this test pins WHERE it comes from.
+      // The retrospective pass carries no dot check (`validateExistingRoutes`
+      // says why): bare core refuses a dotted definition name on its always-on
+      // registration path (#1763), so `createRouter` throws before any plugin
+      // exists. The message is one string, `assertNoDottedRouteName`'s in core's
+      // `engine/validation/route-name.ts`, and this test pins WHERE it comes
+      // from.
       expect(() =>
         createRouter([{ name: "users.view", path: "/:id" }]),
       ).toThrow(/cannot contain dots/);

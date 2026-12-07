@@ -87,9 +87,10 @@ refuted it.
 #A route NAME carries no dot (#1763)
 
 `createRouter`, `add` and `replace` refuse a route definition whose own `name`
-contains a dot — the nesting belongs in `children` or `{ parent }`. The message is
-`@real-router/validation-plugin`'s: the rule is `assertNoDottedRouteName` in
-`engine/validation/route-name.ts`, which bare-core registration and `validateRoute` both call.
+contains a dot — the nesting belongs in `children` or `{ parent }`. The rule and its
+one message are `assertNoDottedRouteName`'s, in `engine/validation/route-name.ts`,
+which bare-core registration and `validateRoute` both call, so the message is the
+same with `@real-router/validation-plugin` installed and without it.
 
 ⚠ Only a DEFINITION's own name. A dotted name is still how a nested route is
 ADDRESSED — `get` / `update` / `remove` / `navigate` / `isActiveRoute` /

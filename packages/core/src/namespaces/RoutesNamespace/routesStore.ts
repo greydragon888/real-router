@@ -766,8 +766,8 @@ export function assertNoInternalRouteName(
   //
   // The wording is validation-plugin's `validateRouteName`, byte for byte,
   // including its `typeof` quirks (`typeof null === "object"`) — the same
-  // mirroring #1047 and #1763 used, so the no-plugin error matches the
-  // with-plugin one. The constructor is the door that gains the most: the
+  // mirroring the reserved-prefix refusal uses (#1047), so the no-plugin error
+  // matches the with-plugin one. The constructor is the door that gains the most: the
   // plugin installs through `usePlugin`, i.e. after construction, so it never
   // had a message from either layer.
   assertRouteNameIsString(name, methodName);

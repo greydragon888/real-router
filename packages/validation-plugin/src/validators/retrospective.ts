@@ -158,11 +158,11 @@ export function validateExistingRoutes(routes: readonly RouteFacts[]): void {
     }
 
     // ⚑ No dotted-name check here, and its absence is load-bearing rather
-    // than a cleanup. Bare core refuses a dotted route name at registration,
-    // with this package's message (#1763), so `createRouter` throws before a
-    // plugin exists and nothing dotted can reach this pass. The names walked
-    // here come off the TREE, whose nested children carry bare names by
-    // construction.
+    // than a cleanup. Bare core refuses a dotted route name at registration
+    // (#1763), with the one message core's `assertNoDottedRouteName` carries,
+    // so `createRouter` throws before a plugin exists and nothing dotted can
+    // reach this pass. The names walked here come off the TREE, whose nested
+    // children carry bare names by construction.
 
     if (typeof route.path !== "string") {
       throw atValidationPlugin.type`validateExistingRoutes: route "${fullName}" has non-string path (${typeof route.path})`;
