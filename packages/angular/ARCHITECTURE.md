@@ -207,11 +207,11 @@ RouterErrorBoundary (@Component, selector: router-error-boundary)
 ├── onError = output<{ error, toRoute, fromRoute }>()             # event emitter
 ├── snapshot = sourceToSignal(createDismissableError(router))     # Signal<DismissableErrorSnapshot>, shared per-router
 │             (integrated dismissedVersion + resetError — no local state)
-├── errorContext = computed<ErrorContext>(() => ({ $implicit: snap.error, resetError: snap.resetError }))
+├── errorContext = computed<ErrorContext | null>(() => snap.error ? { $implicit: snap.error, resetError: snap.resetError } : null)
 └── effect(() => { if snap.error → onError.emit(...) })
 ```
 
-Template renders `<ng-content>` (always) plus the error template alongside it when `errorContext()` (which internally depends on `visibleError()`) is truthy. `resetError` is a stable class-field reference so `errorContext` does not reallocate the closure on each recomputation.
+Template renders `<ng-content>` (always) plus the error template alongside it when both `errorContext()` — `null` while the snapshot carries no error — and `errorTemplate()` are set. `resetError` comes with the snapshot: `createDismissableError` builds one per router, so every `errorContext` hands out the same function and allocates no closure.
 
 ### NavigationAnnouncer
 
