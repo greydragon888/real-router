@@ -17,7 +17,7 @@ export function Home() {
   // with the fresh snapshot written by the plugin's subscribeLeave handler.
   const handleRefresh = (): void => {
     invalidate(router, "data");
-    void router.navigate(route.name, route.params, undefined, {
+    void router.navigate(route.name, route.params, route.search, {
       reload: true,
     });
   };

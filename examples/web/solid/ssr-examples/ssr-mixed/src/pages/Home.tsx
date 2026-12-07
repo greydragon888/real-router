@@ -23,7 +23,7 @@ export function Home(): JSX.Element {
     const current = routeState().route;
 
     invalidate(router, "data");
-    void router.navigate(current.name, current.params, undefined, {
+    void router.navigate(current.name, current.params, current.search, {
       reload: true,
     });
   };

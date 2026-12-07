@@ -41,7 +41,7 @@ export class HomeComponent {
     const current = this.route.routeState().route;
 
     invalidate(this.router, "data");
-    void this.router.navigate(current.name, current.params, undefined, {
+    void this.router.navigate(current.name, current.params, current.search, {
       reload: true,
     });
   }
