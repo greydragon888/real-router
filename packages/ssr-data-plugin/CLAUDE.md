@@ -343,7 +343,7 @@ The start interceptor calls the loader **without** a context arg — SSR boot pa
 **Important:** a signal aborted _before_ `addEventListener("abort", …)` does NOT auto-fire the listener. Robust loaders check `signal.aborted` upfront:
 
 ```ts
-return async (_params, ctx) => {
+return async (_target, ctx) => {
   await new Promise<void>((resolve, reject) => {
     const t = setTimeout(resolve, 25);
 

@@ -7006,6 +7006,8 @@ The `namespace` argument is typed as a literal (`"data"` for ssr-data-plugin, `"
 
 - **`subscribeLeave` always registered** — adds one leave listener per loader plugin even when `invalidate()` is never called. Forces `navigate()` onto the "with leave listeners" async path (~5 µs / nav with one no-op listener; see `core` Performance Notes). Acceptable: no-op early-return covers the steady state; lazy-registration would couple the registry to the plugin's lifecycle for a savings most apps will never measure.
 - **AbortSignal plumbed into the loader (#605, follow-up)** — `SsrLoaderFn<T>` now accepts an optional second argument `context?: { signal: AbortSignal }`. The leave handler passes the navigation's controller signal so cancellation-aware loaders can abort their in-flight work (fetch, DB query, …). Non-breaking via TypeScript contravariance — existing `(params) => ...` loaders ignore the second arg and still benefit from the post-await `signal.aborted` write-skip. Important pattern: a signal aborted _before_ `addEventListener("abort", …)` does NOT auto-fire the listener, so cancellation-aware loaders must check `signal.aborted` upfront (see dogfooding `home` loader in each `ssr-mixed/` example for the canonical shape). The start interceptor does NOT pass a signal — SSR boot path apps that need request-scoped cancellation use the existing `getDep("abortSignal")` pattern from `createRequestScope` (#603) + `withTimeout({ upstreamSignal })` (#598).
+
+  > **Updated (2026-12-07).** A loader takes the route's channels as one object, `{ params, search }`, since RFC-4 M2 (#1548): the positional `(params) => ...` in this bullet is the shape of the time.
 - **Cross-namespace not transactional** — calling `invalidate(router, "data")` and `invalidate(router, "rsc")` separately marks both flags, but they are consumed by their respective plugins' independent listeners on the same navigation. There is no "atomic group" — if one loader rejects, the other has already started. Acceptable for the small N of namespaces in practice (data + rsc + at most 1-2 application namespaces); a transactional group would warrant a separate API.
 - **Loader rejection leaves flag set** — if `entry.loader(...)` throws, the navigation rejects with that error and the flag is _not_ cleared (clearStale runs after `await`). User retries → loader runs again. Matches the existing start-interceptor behavior (no caching of failures).
 - **Stale flag survives plugin teardown until the router is GC'd** — the per-router stale registry lives in a module-level `WeakMap<Router, Set<string>>`. `unsubscribe()` removes the **consumer** (the `subscribeLeave` listener) but **not the producer's mark** — a flag set by `invalidate(router, "data")` before `unsub()` remains in the WeakMap entry. Concretely: `invalidate(router, "data"); unsub(); router.usePlugin(ssrDataPluginFactory(loaders)); await router.navigate(...);` — the re-registered listener picks up the pre-existing flag and re-runs the loader. **Intentional for hot-swap scenarios** on long-lived router instances (plugin replacement without re-architecting cache busts). The flag becomes unreachable only when the router itself is GC'd; `cloneRouter()` clones get a fresh registry entry via WeakMap key isolation, so per-request SSR scopes are unaffected. To drop the flag without disposing the router, navigate once to a route with a registered loader and let the listener consume it, OR re-architect to avoid the hot-swap (typical apps don't need this). Documented as a gotcha in both plugins' `CLAUDE.md`.
@@ -7270,6 +7272,8 @@ A formal `defer()` API and an inline-script settle wire that all stream consumer
 
 **API surface** (`@real-router/ssr-data-plugin`, also re-exported from `@real-router/rsc-server-plugin`):
 
+> **Updated (2026-12-07).** A loader takes the route's channels as one object, `{ params, search }`, since RFC-4 M2 (#1548): the positional `params` of the sample below is the shape of the time.
+
 ```typescript
 import { defer } from "@real-router/ssr-data-plugin";
 
@@ -7513,6 +7517,8 @@ None of these support data-driven per-navigation decisions like "render `/docs/i
 ### Solution
 
 `ssr-data-plugin`'s per-route entry accepts a discriminated union:
+
+> **Updated (2026-12-07).** A loader takes the route's channels as one object, `{ params, search }`, since RFC-4 M2 (#1548): the `docs.detail` loader below would read `async ({ params }) => …` today.
 
 ```typescript
 import { ssrDataPluginFactory } from "@real-router/ssr-data-plugin";

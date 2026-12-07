@@ -22,7 +22,7 @@
 
 | #   | Invariant                            | Description                                                                                                                                                |
 | --- | ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 7   | Loader receives correct route params | The `params` argument passed to the loader matches the params from the resolved state. Verifies that the plugin correctly forwards params from the transition. |
+| 7   | Loader receives correct route params | The loader's first argument is `{ params, search }`, and its `params` matches the resolved state's. Verifies that the plugin forwards params from the transition. |
 
 ## Data Retrieval
 

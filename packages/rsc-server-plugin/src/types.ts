@@ -23,8 +23,8 @@ export type RscSsrMode = Exclude<SsrMode, "data-only">;
 /**
  * Compiled RSC loader signature.
  *
- * Receives the resolved route's `params` and returns a `ReactNode` (a Server
- * Component element, sync or async). Synchronous return is permitted because
+ * Receives the resolved route's channels as one object, `{ params, search }`,
+ * and returns a `ReactNode` (a Server Component element, sync or async). Synchronous return is permitted because
  * many Server Components are synchronous — wrapping them in `Promise.resolve`
  * would be ceremonial.
  */

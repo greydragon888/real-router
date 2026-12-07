@@ -1506,7 +1506,7 @@ describe("@real-router/ssr-data-plugin", () => {
         .mockResolvedValueOnce("initial")
         .mockImplementationOnce(
           async (
-            _params: unknown,
+            _target: unknown,
             ctx: { signal: AbortSignal } | undefined,
           ) => {
             observedSignal = ctx?.signal;
@@ -1520,12 +1520,12 @@ describe("@real-router/ssr-data-plugin", () => {
       await router.start("/users/42");
 
       // Start interceptor calls loader without context (SSR boot path).
-      // Pinning the full args tuple via `toStrictEqual([{ id: "42" }])` is
-      // strictly stronger than `startCallArgs[0]` + `startCallArgs[1]`:
-      // it asserts BOTH the params payload AND the arity (single arg, no
+      // Pinning the full args tuple via `toStrictEqual([{ params, search }])`
+      // is strictly stronger than `startCallArgs[0]` + `startCallArgs[1]`:
+      // it asserts BOTH the target payload AND the arity (single arg, no
       // ctx). The previous shape would have passed even if the start path
       // started leaking a synthetic ctx, as long as it shaped up to
-      // `undefined` for `[1]`. Note: `toHaveBeenCalledWith(params, undefined)`
+      // `undefined` for `[1]`. Note: `toHaveBeenCalledWith(target, undefined)`
       // would NOT work here — vitest treats `f(x)` and `f(x, undefined)`
       // as distinct by arity, and the start path passes a single argument.
       expect(loader.mock.calls[0]).toStrictEqual([
@@ -1557,7 +1557,7 @@ describe("@real-router/ssr-data-plugin", () => {
       const loader = vi
         .fn()
         .mockImplementationOnce(
-          (_params: unknown, ctx: { signal: AbortSignal } | undefined) => {
+          (_target: unknown, ctx: { signal: AbortSignal } | undefined) => {
             capturedSignal = ctx?.signal;
 
             return slowPromise;
@@ -1607,7 +1607,7 @@ describe("@real-router/ssr-data-plugin", () => {
         .mockResolvedValueOnce("initial")
         .mockImplementationOnce(
           async (
-            _params: unknown,
+            _target: unknown,
             ctx: { signal: AbortSignal } | undefined,
           ) => {
             return new Promise<string>((resolve, reject) => {

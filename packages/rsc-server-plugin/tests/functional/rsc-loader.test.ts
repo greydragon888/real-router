@@ -1796,7 +1796,7 @@ describe("@real-router/rsc-server-plugin", () => {
         .mockResolvedValueOnce(initialNode)
         .mockImplementationOnce(
           async (
-            _params: unknown,
+            _target: unknown,
             ctx: { signal: AbortSignal } | undefined,
           ) => {
             observedSignal = ctx?.signal;
@@ -1812,10 +1812,10 @@ describe("@real-router/rsc-server-plugin", () => {
       await router.start("/users/42");
 
       // Start interceptor calls loader without context (SSR boot path).
-      // Asserting the full args tuple — `toStrictEqual([{ id: "42" }])` —
-      // instead of only the second-index access pins both the params
+      // Asserting the full args tuple — `toStrictEqual([{ params, search }])`
+      // — instead of only the second-index access pins both the target
       // payload AND the absence of a ctx argument (length === 1).
-      // `toHaveBeenCalledWith(params, undefined)` would NOT work here —
+      // `toHaveBeenCalledWith(target, undefined)` would NOT work here —
       // vitest treats `f(x)` and `f(x, undefined)` as distinct call
       // shapes by arity, and the start path passes a single argument.
       // Guard the indexed access — without it, a regression that skips
@@ -1849,7 +1849,7 @@ describe("@real-router/rsc-server-plugin", () => {
       const loader = vi
         .fn()
         .mockImplementationOnce(
-          (_params: unknown, ctx: { signal: AbortSignal } | undefined) => {
+          (_target: unknown, ctx: { signal: AbortSignal } | undefined) => {
             capturedSignal = ctx?.signal;
 
             return slowPromise;
@@ -1900,7 +1900,7 @@ describe("@real-router/rsc-server-plugin", () => {
         .mockResolvedValueOnce(initialNode)
         .mockImplementationOnce(
           async (
-            _params: unknown,
+            _target: unknown,
             ctx: { signal: AbortSignal } | undefined,
           ) => {
             return new Promise<ReactNode>((resolve, reject) => {

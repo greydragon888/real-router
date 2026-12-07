@@ -1334,7 +1334,7 @@ const blocks = tsEslint.config(
       "id-length": "off",
       // Demos use Math.random for data generation — not security-sensitive.
       "sonarjs/pseudo-random": "off",
-      // Loader factories `() => (params) => ...` and similar nested
+      // Loader factories `() => ({ params }) => ...` and similar nested
       // arrow patterns are idiomatic for the router API.
       "unicorn/consistent-function-scoping": "off",
       // Demo Promise chains in click handlers / hooks frequently pattern as
