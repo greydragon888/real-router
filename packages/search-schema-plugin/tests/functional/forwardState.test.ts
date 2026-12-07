@@ -179,7 +179,7 @@ describe("Search schema plugin", () => {
     });
   });
 
-  describe("Invalid params + defaultParams recovery", () => {
+  describe("Invalid params + defaultSearch recovery", () => {
     beforeEach(async () => {
       router = createRouter(
         [
@@ -219,7 +219,7 @@ describe("Search schema plugin", () => {
       await router.start("/");
     });
 
-    it("should strip invalid keys and merge defaultParams", async () => {
+    it("should strip invalid keys and merge defaultSearch", async () => {
       await router.navigate(
         "search",
         {},
@@ -543,7 +543,7 @@ describe("Search schema plugin", () => {
     });
   });
 
-  describe("Strip without defaultParams", () => {
+  describe("Strip without defaultSearch", () => {
     beforeEach(async () => {
       router = createRouter(
         [
@@ -565,7 +565,7 @@ describe("Search schema plugin", () => {
       await router.start("/");
     });
 
-    it("should strip invalid keys with no defaultParams to restore them", async () => {
+    it("should strip invalid keys with no defaultSearch to restore them", async () => {
       await router.navigate("search", {}, { q: "hello", page: "bad" });
 
       const state = router.getState();

@@ -168,11 +168,10 @@ export function createReplaceHistoryState(
     // caller's `search` goes IN (#1571's third slot) and the resolved channels
     // come back out. Passing it is not a formality: the seam is where a
     // `forwardState` interceptor (`search-schema`, `persistent-params`) reads the
-    // query channel, and where the forwarding chain's own `defaultParams` are
-    // layered into whichever channel the TARGET declares (#1570) — the query
-    // half of that split exists only in `state.search`, never in the caller's
-    // bag, so rebuilding the record from the raw `search` silently dropped it
-    // (#1574).
+    // query channel, and where each hop of the forwarding chain layers its
+    // defaults, its `defaultSearch` under the query channel — a value that
+    // exists only in `state.search`, never in the caller's bag, so a record
+    // rebuilt from the raw `search` would drop it (#1574).
     const state = api.buildNavigationState(name, params, search);
 
     if (!state) {
@@ -193,10 +192,9 @@ export function createReplaceHistoryState(
     // `search` after the seam layered the forwarding chain's query-channel
     // defaults under it, so the record cannot carry a half-resolved query
     // (#1574). Omitted by the caller and contributed by no hop → the frozen
-    // empty search bag. ⚠ An explicit value still outranks a hop default because
-    // of #1570's rule — a default is never applied to a slot the caller already
-    // filled, in EITHER bag — and that rule lives in the merge, so it held when
-    // stage ② was deleted.
+    // empty search bag. ⚠ An explicit value still outranks a hop default: the
+    // chain's fold merges each channel's caller value over that channel's hop
+    // defaults and never looks into the other bag.
     //
     // The extra fields `buildNavigationState` returns (`context`, `transition`)
     // never reach the browser: only the four channels below are copied into the

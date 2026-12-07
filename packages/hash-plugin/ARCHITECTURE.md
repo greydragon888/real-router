@@ -246,7 +246,7 @@ this.#removeExtensions = api.extendRouter({
 });
 ```
 
-`createReplaceHistoryState` from `browser-env` creates the `replaceHistoryState` method — it resolves the target **and both channels** via `api.buildNavigationState` (the caller's `search` goes in, the resolved `params`/`search` come out), then writes that state as the record and builds the URL from it, both via `browser.replaceState`. Taking the query from the resolved state rather than the raw argument is what keeps a `forwardTo` chain's query-channel `defaultParams` in `history.state` — and the URL is built from the same resolved triple, so the two halves of one `replaceState` call cannot describe different states. The record is the resolved state VERBATIM; there is no `api.makeState` re-make, because the resolved state already carries its path.
+`createReplaceHistoryState` from `browser-env` creates the `replaceHistoryState` method — it resolves the target **and both channels** via `api.buildNavigationState` (the caller's `search` goes in, the resolved `params`/`search` come out), then writes that state as the record and builds the URL from it, both via `browser.replaceState`. Taking the query from the resolved state rather than the raw argument is what keeps a `forwardTo` hop's `defaultSearch` in `history.state` — and the URL is built from the same resolved triple, so the two halves of one `replaceState` call cannot describe different states. The record is the resolved state VERBATIM; there is no `api.makeState` re-make, because the resolved state already carries its path.
 
 ### Cleanup on teardown
 

@@ -104,7 +104,7 @@ The recipe relies on three router behaviours and two CSS conventions:
 {
   name: "products",
   path: "/products?sort",
-  defaultParams: { sort: "asc" },
+  defaultSearch: { sort: "asc" },
   children: [
     { name: "detail", path: "/:id" }, // /products/:id
   ],

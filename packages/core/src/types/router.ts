@@ -132,11 +132,10 @@ export interface Options<
    * Default **path** parameters for the default route.
    *
    * Query defaults belong in {@link defaultSearch} — the two are separate
-   * channels (RFC-4 M2 / #1548), exactly as on a route's own config. Until that
-   * twin existed, a query-declared name written here reached the URL only
-   * because the `forwardState` seam still re-channelled the bag on its way
-   * through; that repair is scheduled for removal, so this slot is for path
-   * params and arbitrary app-level data, nothing else.
+   * channels (RFC-4 M2 / #1548), exactly as on a route's own config. A name the
+   * default route declares with `?` written here is refused, not moved:
+   * `navigateToDefault()` throws a `TypeError` at the `forwardState` seam. This
+   * slot is for path params and arbitrary app-level data, nothing else.
    *
    * @default {}
    */

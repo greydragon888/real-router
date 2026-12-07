@@ -268,7 +268,7 @@ describe("core/routes/routeQuery/isActiveRoute", () => {
 
     describe("ignoreQueryParams in hierarchical check", () => {
       beforeEach(async () => {
-        // Parent route with a query-typed defaultParam, plus a child route
+        // Parent route with a query default (defaultSearch), plus a child route
         // that does NOT inherit the query default into its matched state.
         routesApi.add({
           name: "products",
@@ -283,7 +283,7 @@ describe("core/routes/routeQuery/isActiveRoute", () => {
         await router.navigate("products.detail", { id: "6" });
 
         // /products/6 → state.params = { id: "6" } (no sort).
-        // Parent has defaultParams.sort = "asc"; with ignoreQueryParams=true
+        // Parent has defaultSearch.sort = "asc"; with ignoreQueryParams=true
         // the query-typed default must be stripped before comparison so the
         // ancestor link still highlights as active.
         expect(

@@ -4,18 +4,17 @@ import { createRouter } from "@real-router/core";
 import { getPluginApi, getRoutesApi } from "@real-router/core/api";
 
 /**
- * RFC-4 M2 (#1548) §4 follow-up — `defaultParams` routed by channel (#1549).
+ * RFC-4 M2 (#1548) §4 follow-up — route defaults by channel (#1549).
  *
- * A default declared for a **query** name (`?page` + `defaultParams.page`)
- * belongs to `state.search`; a default for a **path** name (`:id`) belongs to
- * `state.params`; an **arbitrary** (undeclared, non-path) default keeps its v1
- * home in `state.params`. The channel routing must hold on every state-building
- * path — match (`start`/`matchPath`), navigate (v1 single-bag AND the explicit
- * search channel), `buildPath`, and the `matchPath` URL rebuild — with an
- * explicitly-given value always winning over the default, in one channel only
- * (no duplication, no value split across channels).
+ * The slot is the channel: a route's `defaultSearch` lands in `state.search`,
+ * its `defaultParams` in `state.params` — a path slot's default and an
+ * arbitrary (undeclared, non-path) one alike — and a `defaultParams` key the
+ * route declares with `?` is refused at registration. Each default must hold on
+ * every state-building path — match (`start`/`matchPath`), navigate,
+ * `buildPath`, and the `matchPath` URL rebuild — with an explicitly-given value
+ * always winning over the default, in its own channel only.
  */
-describe("core/state — defaultParams channel routing (#1549)", () => {
+describe("core/state — route defaults by channel (#1549)", () => {
   const QUERY_DEFAULT_ROUTES = [
     { name: "home", path: "/home" },
     { name: "x", path: "/x?page&sort", defaultSearch: { page: "5" } },
@@ -588,10 +587,9 @@ describe("core/state — defaultParams channel routing (#1549)", () => {
 
   describe("a forwarding hop's defaultSearch (#1549, second half)", () => {
     it("layers a hop's defaultSearch into the target's query channel", async () => {
-      // The mirror of #1570: a hop's `defaultParams` is routed into whichever
-      // channel the TARGET declares, but its `defaultSearch` was read by nobody
-      // — `#layerChainDefaults` folds `config.defaultParams` only, so the slot
-      // was silently inert on a forwarding node.
+      // A hop's slots keep their channels: `#layerChainDefaults` folds its
+      // `defaultParams` into the path channel and its `defaultSearch` into the
+      // query channel, so this default reaches the target's `state.search`.
       const router = createRouter([
         { name: "home", path: "/" },
         {
@@ -612,7 +610,7 @@ describe("core/state — defaultParams channel routing (#1549)", () => {
       expect(state.path).toBe("/dst?lang=fr");
     });
 
-    it("lets the caller outrank a hop's defaultSearch, in either bag (#1570)", async () => {
+    it("lets the caller outrank a hop's defaultSearch from the search bag (#1570)", async () => {
       const router = createRouter([
         { name: "home", path: "/" },
         {

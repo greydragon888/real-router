@@ -79,7 +79,7 @@ Net effect: **exit animation** (on `::view-transition-old`) runs over the old sn
 {
   name: "products",
   path: "/products?sort",
-  defaultParams: { sort: "asc" },
+  defaultSearch: { sort: "asc" },
   children: [
     { name: "detail", path: "/:id" }, // /products/:id
   ],

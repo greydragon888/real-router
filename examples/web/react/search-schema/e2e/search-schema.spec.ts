@@ -18,7 +18,7 @@ test.describe("Search schema plugin", () => {
   });
 
   test.describe("Default params", () => {
-    test("URL includes defaultParams on first visit", async ({ page }) => {
+    test("URL includes defaultSearch on first visit", async ({ page }) => {
       await page.goto("/");
       await page.click(".sidebar a:has-text('Products')");
       await expect(page).toHaveURL(/page=1/);

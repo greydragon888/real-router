@@ -787,7 +787,7 @@ describe("core/routes/routePath/matchPath", () => {
       expect(state?.path).toContain("sort=name");
     });
 
-    it("should rebuild path with defaultParams query params when rewritePathOnMatch is true", () => {
+    it("should rebuild path with defaultSearch query params when rewritePathOnMatch is true", () => {
       const customRouter = createTestRouter();
 
       getRoutesApi(customRouter).add({
@@ -801,11 +801,11 @@ describe("core/routes/routePath/matchPath", () => {
 
       expect(state?.name).toBe("search");
       expect(state?.search?.q).toBe("test");
-      // `sort` is absent from the URL, so it comes from defaultParams — routed
-      // into `.search` as a query-declared default (#1549).
+      // `sort` is absent from the URL, so it comes from defaultSearch, the
+      // query channel's own default (#1549).
       expect(state?.search?.sort).toBe("date");
       expect(state?.params.sort).toBeUndefined();
-      // rewritePathOnMatch rebuilds path including defaultParams
+      // rewritePathOnMatch rebuilds path including defaultSearch
       expect(state?.path).toContain("sort=date");
     });
   });
