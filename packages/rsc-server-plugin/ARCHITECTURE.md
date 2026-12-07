@@ -401,7 +401,7 @@ The Flight renderer is **never** imported. The caller chooses
 Loader factories follow the same DI pattern as `GuardFnFactory` / `LifecycleHookFactory` / `DataLoaderFnFactory`:
 
 ```typescript
-const loaders: RscLoaderFactoryMap = {
+const loaders: RscLoaderFactoryMap<{ db: Db }> = {
   "users.profile": (router, getDependency) => async ({ params }) => {
     const db = getDependency("db");
     const user = await db.users.findById(params.id);
@@ -409,6 +409,8 @@ const loaders: RscLoaderFactoryMap = {
   },
 };
 ```
+
+`getDependency` takes its key type from `RscLoaderFactoryMap`'s type argument, the router's dependency map; with none the key is `never`, and `getDependency("db")` is a type error.
 
 Factory receives `(router, getDependency)` once at `usePlugin()` time. The returned loader is cached in a `Map` and reused on every `start()` call.
 

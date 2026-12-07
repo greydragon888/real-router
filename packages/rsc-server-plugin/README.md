@@ -187,14 +187,15 @@ Idempotent — multiple `invalidate()` calls between refreshes collapse to one r
 
 The leave handler passes the navigation's `AbortController.signal` as the second loader argument so loaders can abort their in-flight work (DB query, RSC stream, …) when a newer navigation supersedes:
 
-<!-- doc-code: skip — one entry of a loader map, outside the map -->
 ```typescript
-"users.profile": (_router, getDep) => async ({ params }, ctx) => {
-  const db = getDep("db");
-  const user = await db.users.findById(params.id, { signal: ctx?.signal });
+const loaders: RscLoaderFactoryMap<{ db: Db }> = {
+  "users.profile": (_router, getDep) => async ({ params }, ctx) => {
+    const db = getDep("db");
+    const user = await db.users.findById(params.id, { signal: ctx?.signal });
 
-  return <UserProfile user={user} />;
-},
+    return <UserProfile user={user} />;
+  },
+};
 ```
 
 The start interceptor calls the loader without a context. **Robust loaders check `signal.aborted` upfront** — a signal aborted before `addEventListener("abort", …)` does NOT auto-fire the listener.

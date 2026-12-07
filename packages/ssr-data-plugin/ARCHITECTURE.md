@@ -338,13 +338,15 @@ This prevents permanently blocking any of the plugin's namespaces when a factory
 Loader factories follow the same DI pattern as `GuardFnFactory` and `LifecycleHookFactory`:
 
 ```typescript
-const loaders: DataLoaderFactoryMap = {
+const loaders: DataLoaderFactoryMap<{ db: Db }> = {
   "users.profile": (router, getDependency) => async ({ params }) => {
     const db = getDependency("db");
     return db.query("SELECT * FROM users WHERE id = ?", params.id);
   },
 };
 ```
+
+The map's type argument is the router's dependency map, and it is what types `getDependency`: a map declared without one leaves the key `never`, so `getDependency("db")` does not compile.
 
 The factory receives `(router, getDependency)` once at `usePlugin()` time. The returned loader is cached in a `Map` and reused on every `start()` call. This mirrors the lazy compilation pattern used by `lifecycle-plugin` and `preload-plugin`, except ssr-data-plugin compiles eagerly (all factories at registration, not on first use).
 
