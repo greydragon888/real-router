@@ -158,12 +158,13 @@ export class PreloadPlugin {
         break;
       }
       default: {
-        // "add" / "update" (and any future structural op): `#compiledPreloads`
+        // "add" / "update" / "rootPath" (and any future op): `#compiledPreloads`
         // is lazily revalidated in `#resolvePreload` (factory-reference compare)
         // so it needs no eager cleanup — but `#stateCache` has no lazy path; it
         // is read externally via `getPreloadedState`. Any structural mutation can
         // restale a cached href — `update` changes resolution, `add` can intercept
-        // an already-cached href — so drop the snapshots wholesale. (#805)
+        // an already-cached href, `rootPath` moves every one — so drop the
+        // snapshots wholesale. (#805)
         this.#invalidateStateCache();
       }
     }

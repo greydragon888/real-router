@@ -452,7 +452,7 @@ constructor()
 **At TREE_CHANGED time** (dev mode only) — runtime tree mutations:
 
 ```
-routesApi.add / update / replace / remove / clear
+routesApi.add / update / replace / remove / clear, pluginApi.setRootPath
         │
         ▼
   TREE_CHANGED event (post-commit)
@@ -462,7 +462,8 @@ routesApi.add / update / replace / remove / clear
               │     full dotted names) → #validateSingleRouteDefaultSearch(route.name)
               ├── op "update": if event.patch.defaultSearch is set
               │     → #validateSingleRouteDefaultSearch(event.name)
-              └── op "remove" / "clear": no-op (routes gone)
+              ├── op "remove" / "clear": no-op (routes gone)
+              └── op "rootPath": no-op (it carries no routes)
                     (same single-route check as above)
 ```
 

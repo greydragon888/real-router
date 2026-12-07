@@ -1,7 +1,8 @@
 /**
  * Payload types for the internal `TREE_CHANGED` event — the post-commit,
  * fire-and-forget signal emitted after a structural route-tree mutation through
- * `getRoutesApi(router)`.
+ * `getRoutesApi(router)`, and after a root-path move through
+ * `getPluginApi(router).setRootPath`.
  *
  * The event is observed via `getRoutesApi(router).subscribeChanges(handler)`.
  * It is intentionally NOT part of the public `EventName` union, `Plugin`

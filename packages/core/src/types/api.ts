@@ -1004,7 +1004,8 @@ export interface RoutesApi<
 
   /**
    * Subscribe to structural route-tree mutations (`add` / `remove` / `update`
-   * with structural fields / `replace` / `clear`). Fire-and-forget: the handler
+   * with structural fields / `replace` / `clear`, and a root-path move through
+   * `getPluginApi(router).setRootPath`). Fire-and-forget: the handler
    * cannot cancel the mutation, runs after the atomic commit, and sees the
    * post-mutation tree via `get()` / `has()`. A handler that throws, or returns
    * a promise that rejects, is logged and does not fail the mutation (#2836).
