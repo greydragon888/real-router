@@ -234,7 +234,7 @@ const unsubscribe = getRoutesApi(router).subscribeChanges((event) => {
       break;
     case "replace":
       reconcile(event.removed, event.added);
-      break;
+      break; // by name: a route declared again under its name is in neither list
     case "clear":
       clearAll();
       break;
