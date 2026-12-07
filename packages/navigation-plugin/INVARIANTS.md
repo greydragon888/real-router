@@ -175,10 +175,10 @@ This document lists all invariants that must hold in `@real-router/navigation-pl
 - Router has route `users.view`: `{ name: "users", path: "/users", children: [{ name: "view", path: "/:id" }] }`
 
 **Postcondition:**
-- `entryToState(entry, api, base)` returns `{ name: "users.view", params: { id: "123" }, path: "/users/123", ... }`
+- `entryToState(entry, api, base)` returns `{ name: "users.view", params: { id: "123" }, search: {}, path: "/users/123", ... }` under the default `queryParamsMode`
 - If entry URL doesn't match any route, returns `undefined`
 - Base path is correctly stripped before matching
-- Search params from entry URL are ignored — matching is by pathname only
+- The entry's query goes to matching with its path (#449): the default mode drops the undeclared `sort`, as above; `strict` matches no route (`undefined`); `loose`, or a route declaring `?sort`, puts it in `search` and `path`
 
 **Why it matters:** History queries depend on accurate URL→state mapping.
 
