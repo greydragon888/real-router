@@ -345,6 +345,7 @@ export type {
   TreeChangedRemove,
   TreeChangedUpdate,
   TreeChangedReplace,
+  TreeChangedRootPath,
   TreeChangedClear,
   TreeStructuralPatch,
 } from "./tree-changed";
