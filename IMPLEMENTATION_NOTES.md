@@ -16446,6 +16446,11 @@ The refusals are checks at five positions. `navigateToState:entry`, `setRootPath
 
 ## A callback that returns a thenable where core expects nothing lands where its throw lands (#2836, 2026-11-19)
 
+> **Superseded in part (2026-12-07, #3110).** `consumeThenable` is gone:
+> `adoptThenable` takes the value at all nine places, the emitter's included, so
+> a `then` with its own `call` or a `null` prototype now reaches the sink. See
+> "One function adopts what application code returns, at nine places of core".
+
 ### Problem
 
 Four doors that take application code typed as returning `void` — a plugin's `teardown`, `getRoutesApi().subscribeChanges`, `getPluginApi().subscribeDiagnostic` and `getPluginApi().addCheck` — dropped what it returned at `c82f5ac12`, and an `async` function satisfies that type. The rejection of an `async` teardown or handler was an unhandled rejection, which ends a Node process under the default `--unhandled-rejections=throw`, and an `async` check let its door go on, whatever its promise said later.
@@ -17122,3 +17127,47 @@ plugins: [angular({ tsconfig, disableTypeChecking: true }), aotScope]
 `post-merge.yml` Build gets 90 rather than 60 because `changesets.yml` waits for it: a timeout that fired on a slow but healthy build would hold a release.
 
 **Not changed.** `post-merge.yml` still notifies on `failure()` only (see "2026-08-02 audit batch 5"), so a timeout there ends without an issue, as the six-hour default did.
+
+## One function adopts what application code returns, at nine places of core (#3110, 2026-12-07)
+
+### Problem
+
+A callback core calls may return a thenable whatever its type declares, and its rejection is the callback failing (class #3109). At `e9bab90aa` nine places of core met such a value, and all but two carried a copy of their own: a `?.then` read and `then.call(…)` in the emitter, a duck test and `Promise.resolve` in the log callback, a duck test and `Promise.allSettled` at the leave listeners, a `?.then` read and `Promise.resolve` at the synchronous guard check, a module-local adopter in the guard walk, a duck test and `.then` on the interceptor's own value at `start`, `consumeThenable` at checks and teardowns, and a duck test that refused an async plugin factory without consuming its promise at `usePlugin`. Measured on `e9bab90aa`, each a cell of `thenable-adoption-3110.test.ts`:
+
+- An async guard asked synchronously — `canNavigateTo`, `navigateToNotFound`, the revalidation of `replace()` — that rejected logged nothing, while the same guard throwing logged `Guard for "<name>" threw — treated as navigation-blocking (returned false)`.
+- Four places read `then` a second time: the log callback, the leave listeners, the synchronous guard check and `start`. A `then` that answered a function on the first read and `undefined` on the second was judged a thenable and then not run: the guard check logged `TypeError: undefined is not a function` and left the guard's own error unhandled; the log callback reported `[router] Error in callback:` with the same `TypeError`; the navigation behind a leave listener stayed pending with two unhandled rejections; `start()` threw `internalStart.then is not a function` synchronously, left the interceptor's error unhandled, and refused the next `start()` with `ALREADY_STARTED`.
+- `start` called `.then` on the interceptor's value: a thenable whose `then` returns `undefined` made `start()` fail with `Cannot read properties of undefined (reading 'then')` while the interceptor's own error surfaced as an uncaught exception, and after a `then` that throws the next `start()` was refused with `ALREADY_STARTED`.
+- The emitter called the `then` it read as `then.call(…)`: a `then` with its own `call` ran that instead, and the hook's rejection reached no log; a `then` with a `null` prototype logged `then.call is not a function`.
+- A leave listener returning `null` failed the navigation with `Cannot read properties of null (reading 'then')`.
+- An async plugin factory was refused and its promise left alone, so its rejection was an unhandled rejection.
+
+### Solution
+
+`adoptThenable(value)` (`src/utils/thenable.ts`) answers `undefined` for a value that is not an object or function, or whose `then` is not callable, and otherwise a promise of `%Promise%` — `(async () => {})().constructor` — settled through `Reflect.apply(then, value, [resolve, reject])`. `then` is read once; a read that throws throws out of the call. Every place takes the value through it. A place that waits for the value or reports how it settles attaches the rejection where it reports a synchronous throw; checks and the plugin factory refuse a thenable and consume its promise:
+
+| place | a rejection goes to |
+| --- | --- |
+| emitter (plugin hooks, `subscribe`, `subscribeChanges`, `subscribeDiagnostic`) | `onListenerError` |
+| log callback | `console.error("[router] Error in async callback:", …)` |
+| leave listeners | `Promise.allSettled` over core's own promises; the navigation rejects with the first rejection |
+| synchronous guard check | the same `logger.warn` a throw gets, once the promise rejects; the `SYNC_GUARD_THENABLE` diagnostic is still emitted at the call |
+| guard walk | the step's suspension, as before |
+| `start` | `#unwindFailedStart`; `#refuseStoppedStart` and `#unwindFailedStart` are attached to core's promise |
+| checks | a `TypeError` refusal at the call; the promise is consumed |
+| teardown | the cleanup's report |
+| plugin factory | the same `TypeError` refusal; the promise is now consumed |
+
+The function is published from `@real-router/core/utils`, the seventh discipline primitive there: a plugin that calls application code meets the same value. `consumeThenable` is gone, and `ignoreRejection` lives beside the function.
+
+`thenable-layout-authority-3110.test.ts` holds the layout, fail-closed, over every file under `packages/*/src` and `shared/<dir>`: a script of any extension, a Svelte or Vue component by its `<script>` blocks, and any other file only if its type is named as not code. A read of `then`, a `then` destructured by a declaration or an assignment, `"then" in`, `instanceof` a promise constructor and a value handed to an adopting static of one (`Promise.try` included) occur only in `adoptThenable`, on a value the package built (`OWN`, with the value named), or in a baseline of the copies outside core that #3113 routes through the function. A promise constructor is matched by name — `Promise` or a capitalised name ending in it, bare or as a property — so `IntrinsicPromise` and `globalThis.Promise` count; an alias of another name is a blind spot a CONTROL cell names. It absorbs `thenable-door-authority-2251.test.ts`, whose `instanceof Promise` table is two of its `OWN` entries.
+
+### Why
+
+- **Parity is the class's policy (owner decision, 2026-10-25).** A rejection lands where a synchronous throw at the same place lands, so the synchronous guard check logs it: the warn the throw gets, after the call has returned `false`, because the check cannot wait.
+- **One read, and the function read is the function called (#2136).** A second read is a second question to application code, and every place that read twice failed on the drifting input.
+- **`Reflect.apply`, not `then.call`.** `call` is a property of the function and the application's to define; `Reflect.apply` reads nothing of it.
+- **The executor is a function of its own.** An executor written inside `adoptThenable` closes over `then` and `value`, and the engine allocates that context on every call, a non-thenable's included, in the optimized tier too (measured on Node 26.13: 48–53 B per call under `--max-opt=0` and under TurboFan forced with `%OptimizeFunctionOnNextCall`, against under 3 B for the function of its own).
+- **The synchronous guard check's reaction is a module function handed the logger.** Written as a closure in `#checkGuardSync`, it held the namespace, whose dependencies reach the router, so a disposed router stayed reachable from a guard's promise that never settles (measured with a `WeakRef` per router: 60 of 60 alive; the module function: 1 of 60). The same closure made the method allocate its context on every call before optimization, a boolean answer's included (`node --max-opt=0`: about 56 B per call against under 1 B). `sync-guard-retention.stress.ts` holds the first.
+- **What it costs.** A native promise settles one microtask later at the leave listeners, the log callback and `start`, and a race against those settlements moves by that microtask. At the log callback, the leave listeners and the synchronous guard check, a thenable that is not a native promise has its `then` called inside the call rather than on a later job. A `then` that navigates there meets `REENTRANT_NAVIGATION` from the log callback, a leave listener and the guard `navigateToNotFound` or `replace()`'s revalidation consults; under `canNavigateTo`, which opens no such window, its navigation starts inside the call. Contrived code, recorded as unsupported. `usePlugin` calls the `then` of a thenable a factory returned, which it refuses as before. A polyfill that rewrites `Promise.prototype.constructor`, or a build that compiles `async` away, makes the promise core holds that environment's global `Promise`; adoption still settles.
+- **What the warn costs.** An async guard asked synchronously that rejects now logs, once per call that asked it, and with `@real-router/validation-plugin` installed after the plugin's own synchronous warning. A rejection that arrives after `dispose()` is logged through the disposed router's logger — the emitter, the log callback and a teardown behave the same. A guard's promise that never settles keeps the router's logger, and its callback, reachable until it settles; the router is not. A `console.warn` that throws — a test setup that fails on console output — turns the late warn into an unhandled rejection.
+- **Recorded as unsupported, as `await` treats them.** A thenable that resolves with itself never settles and keeps the microtask queue busy at `usePlugin` and `start`; an `async` function used as `then` that throws leaves its own promise rejected and unhandled.

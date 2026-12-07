@@ -95,6 +95,10 @@
       "reads": "every package's src and tests, plus shared/"
     },
     {
+      "file": "packages/core/tests/functional/thenable-layout-authority-3110.test.ts",
+      "reads": "every package's src, its Svelte components included, plus shared/"
+    },
+    {
       "file": "packages/core/tests/functional/url-door-census-2250.test.ts",
       "reads": "every package's src except core's, plus shared/"
     },

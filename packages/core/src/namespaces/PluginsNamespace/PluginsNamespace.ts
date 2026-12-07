@@ -1,7 +1,7 @@
 // packages/core/src/namespaces/PluginsNamespace/PluginsNamespace.ts
 
 import { DIAGNOSTIC, POSITION } from "../../internals";
-import { consumeThenable } from "../../utils/thenable";
+import { adoptThenable } from "../../utils/thenable";
 import { EVENTS_MAP, EVENT_METHOD_NAMES, LOGGER_CONTEXT } from "./constants";
 import { validateNotDisposed, validatePlugin } from "./validators";
 
@@ -25,7 +25,7 @@ type Cleanup = () => unknown;
  */
 function runCleanup(cleanup: Cleanup, report: (error: unknown) => void): void {
   try {
-    consumeThenable(cleanup(), report);
+    adoptThenable(cleanup())?.catch(report);
   } catch (error) {
     report(error);
   }

@@ -7,6 +7,7 @@
 
 import { errorCodes } from "../../constants";
 import { raiser } from "../../RouterError";
+import { adoptThenable, ignoreRejection } from "../../utils/thenable";
 
 import type { Plugin } from "../../types";
 
@@ -38,8 +39,13 @@ export function validatePlugin(plugin: Plugin): void {
     throw atUsePlugin.type`Plugin factory must return an object, got ${typeof plugin}`;
   }
 
-  // Detect async factory (returns Promise)
-  if (typeof (plugin as unknown as { then?: unknown }).then === "function") {
+  // An async factory's promise is refused and consumed: the refusal reports the
+  // call, so its rejection is not reported a second time (#3110).
+  const pending = adoptThenable(plugin);
+
+  if (pending !== undefined) {
+    pending.catch(ignoreRejection);
+
     throw atUsePlugin.type`Async plugin factories are not supported. Factory returned a Promise instead of a plugin object.`;
   }
 }

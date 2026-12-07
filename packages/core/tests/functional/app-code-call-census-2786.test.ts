@@ -1561,12 +1561,20 @@ const HOPS = new Map([
 /** Protocol calls whose receiver core built, by place key. */
 const OWN_PROTOCOL = new Map([
   [
+    "internals.ts › runChecks › then:catch",
+    "the promise `adoptThenable` returns",
+  ],
+  [
     "helpers.ts › adoptForeignSegments › then:call",
     "`Array.prototype.slice` called on a bag",
   ],
   [
     "helpers.ts › timeKey › then:call",
     "`Date.prototype.getTime` called on a value",
+  ],
+  [
+    `${EBN} › settleLeavePromises › then:Promise.allSettled`,
+    "the promises `adoptThenable` returned for the leave listeners",
   ],
   [
     `${EBN} › settleLeavePromises › then:then`,
@@ -1586,16 +1594,28 @@ const OWN_PROTOCOL = new Map([
     "the guard walk's promise against the abort's",
   ],
   [
-    `${RLN} › #checkGuardSync › then:catch`,
-    "the promise `Promise.resolve` returns",
+    "namespaces/PluginsNamespace/PluginsNamespace.ts › runCleanup › then:catch",
+    "the promise `adoptThenable` returns",
+  ],
+  [
+    "namespaces/PluginsNamespace/validators.ts › validatePlugin › then:catch",
+    "the promise `adoptThenable` returns",
+  ],
+  [
+    `${RLN} › warnWhenRejected › then:catch`,
+    "the promise `adoptThenable` returns",
   ],
   [
     "Router.ts › #asPromise › then:Promise.resolve",
     "a state or a promise of navigation's own",
   ],
   [
+    "Router.ts › #runStart › then:then",
+    "the promise `adoptThenable` returns, or core's own rejection",
+  ],
+  [
     `${LOGGER} › #invokeCallback › then:catch`,
-    "the promise `Promise.resolve` returns",
+    "the promise `adoptThenable` returns",
   ],
   [
     "utils/event-emitter/EventEmitter.ts › #invokeIsolated › then:catch",
@@ -1609,10 +1629,6 @@ const OWN_PROTOCOL = new Map([
     "utils/reportUnhandled.ts › then › then:then",
     "the promise core builds around `start()`'s, through its parent's `then`",
   ],
-  [
-    "utils/thenable.ts › consumeThenable › then:catch",
-    "the promise core builds around a callback's thenable",
-  ],
 ]);
 
 /** Leaves the emitter dispatches: each is reached from an `emit` place. */
@@ -1621,7 +1637,6 @@ const DISPATCHED = [
   `${EBN} › subscribeDiagnostic › call:${short(T_DIAGNOSTIC)}`,
   `${EBN} › subscribeTreeChanged › call:${short(T_TREE)}`,
   `utils/event-emitter/EventEmitter.ts › #callListener › call:${short(T_EMITTER)}`,
-  "utils/event-emitter/EventEmitter.ts › #invokeIsolated › then:call",
 ];
 
 /** The windows, by `file › owner [counter]`. */
@@ -1687,17 +1702,12 @@ const PLACES = new Map([
     "counted:$$success",
   ],
   [`${EBN} › emitTreeChanged › emit:TREE_CHANGED`, INHERITS],
-  [`${EBN} › settleLeavePromises › then:Promise.allSettled`, SUPERSESSION],
   ["helpers.ts › objectComparisonKey › then:Reflect.apply", VALUE_KEY],
   [
     `internals.ts › executeInterceptorChain › call:${short(T_INTERCEPTORS)}`,
     BOOT_RESTART,
   ],
   [`internals.ts › runChecks › call:${short(T_CHECKS)}`, INHERITS],
-  [
-    "namespaces/NavigationNamespace/transition/guardPhase.ts › adoptThenable › then:Reflect.apply",
-    SUPERSESSION,
-  ],
   [
     "namespaces/NavigationNamespace/transition/guardPhase.ts › runStep › call:GuardFn",
     SUPERSESSION,
@@ -1711,7 +1721,6 @@ const PLACES = new Map([
     DISPOSED,
   ],
   [`${RLN} › #checkGuardSync › call:GuardFn`, INHERITS],
-  [`${RLN} › #checkGuardSync › then:Promise.resolve`, INHERITS],
   [
     "namespaces/RoutesNamespace/RoutesNamespace.ts › #resolveDynamicForward › call:ForwardToCallback",
     BOOT_RESTART,
@@ -1727,12 +1736,12 @@ const PLACES = new Map([
     `${RS} › registerSingleRouteHandlers › call:Route.encodeParams`,
     BOOT_RESTART,
   ],
-  ["Router.ts › #runStart › then:then", BOOT_RESTART],
   ["types/router.ts › RouterLogger › family", LOGGER_MEMBER],
   [`${LOGGER} › #invokeCallback › call:LogCallback`, "counted:logger"],
-  [`${LOGGER} › #invokeCallback › then:Promise.resolve`, "counted:logger"],
   ["utils/reportUnhandled.ts › reportUnhandled › then:then", BOOT_RESTART],
-  ["utils/thenable.ts › consumeThenable › then:Reflect.apply", DISPOSED],
+  // The one call of an application's `then`: every adopting place reaches
+  // it, and the `start` interceptor's stack carries the strongest verdict.
+  ["utils/thenable.ts › settleThrough › then:Reflect.apply", BOOT_RESTART],
   [
     `wiring/wireNamespaces.ts › createCompileFactory › call:${short(T_FACTORY)}`,
     INHERITS,

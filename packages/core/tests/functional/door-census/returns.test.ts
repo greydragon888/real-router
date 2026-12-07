@@ -172,30 +172,42 @@ describe("return-door census (#2303)", () => {
     return out;
   }
 
-  /** Every `f(…) ?? fallback` in core — a call whose RETURN core distrusts. */
-  function coalescedCalls(): string[] {
+  /** What a cast or a pair of parentheses around a call leaves of it. */
+  const unwrap = (node: ts.Expression): ts.Expression =>
+    ts.isParenthesizedExpression(node) ||
+    ts.isAsExpression(node) ||
+    ts.isSatisfiesExpression(node) ||
+    ts.isNonNullExpression(node) ||
+    ts.isTypeAssertionExpression(node)
+      ? unwrap(node.expression)
+      : node;
+
+  /** Every `f(…) ?? fallback` in one file, a cast around the call included. */
+  function coalescedIn(sf: ts.SourceFile, relative: string): string[] {
     const sites: string[] = [];
 
-    for (const file of globSync(`${SRC}/**/*.ts`)) {
-      const sf = parse(file);
-      const relative = path.relative(SRC, file);
+    const walk = (node: ts.Node): void => {
+      if (
+        ts.isBinaryExpression(node) &&
+        node.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken &&
+        ts.isCallExpression(unwrap(node.left))
+      ) {
+        sites.push(`${relative} :: ${flat(node, sf)}`);
+      }
 
-      const walk = (node: ts.Node): void => {
-        if (
-          ts.isBinaryExpression(node) &&
-          node.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken &&
-          ts.isCallExpression(node.left)
-        ) {
-          sites.push(`${relative} :: ${flat(node, sf)}`);
-        }
+      ts.forEachChild(node, walk);
+    };
 
-        ts.forEachChild(node, walk);
-      };
+    walk(sf);
 
-      walk(sf);
-    }
+    return sites;
+  }
 
-    return sites.toSorted(byName);
+  /** Every `f(…) ?? fallback` in core — a call whose RETURN core distrusts. */
+  function coalescedCalls(): string[] {
+    return globSync(`${SRC}/**/*.ts`)
+      .flatMap((file) => coalescedIn(parse(file), path.relative(SRC, file)))
+      .toSorted(byName);
   }
 
   const COALESCED = coalescedCalls();
@@ -273,7 +285,7 @@ describe("return-door census (#2303)", () => {
     });
   });
 
-  it("core distrusts eight returns, and four of them are the application's", () => {
+  it("core distrusts nine returns, and five of them are the application's", () => {
     // ⚠ Not derived from the NAME, and that is the whole cell. No core file
     // CALLS `decodeParams`; the codec is captured at registration and reached
     // through a stored wrapper, so a scan keyed on the name finds the matcher's
@@ -288,31 +300,96 @@ describe("return-door census (#2303)", () => {
       "namespaces/RoutesNamespace/routesStore.ts :: decoder(channels) ?? channels",
       "namespaces/RoutesNamespace/routesStore.ts :: encode(channels) ?? channels",
       "namespaces/RoutesNamespace/routesStore.ts :: encoder(channels) ?? channels",
+      expect.stringMatching(
+        /^Router\.ts :: \(adoptThenable\(chainResult\) as Promise<State> \| undefined\) \?\? Promise\.reject\(/,
+      ),
     ]);
 
     // ⚑ The four in `routesStore` are the door: `decode`/`encode` at
     // registration and `decoder`/`encoder` at update are the application's own
     // functions, and `?? channels` is the only thing between a return that
-    // violates its declared `ParamsSearch` and the matcher. The other four call
-    // core's own code, where the fallback is an ordinary default.
+    // violates its declared `ParamsSearch` and the matcher. The fifth is
+    // `#runStart`: it adopts what the `start` interceptor chain returned — a
+    // `start` interceptor's own return once one is registered — and refuses a
+    // return that is no thenable (#3110). The other four call core's own code,
+    // where the fallback is an ordinary default.
     const codecs = COALESCED.filter((s) => s.includes("?? channels"));
 
     expect(codecs).toHaveLength(4);
   });
 
-  it("eleven returns are declared `void` and core still reads `.then`", () => {
-    const emitter = readFileSync(
-      path.join(SRC, "utils/event-emitter/EventEmitter.ts"),
-      "utf8",
+  it("CONTROL — a cast or parentheses around the call do not hide it", () => {
+    const sf = ts.createSourceFile(
+      "probe.ts",
+      [
+        "a() ?? 0;",
+        "(b()) ?? 0;",
+        "(c() as T) ?? 0;",
+        "(d() satisfies T) ?? 0;",
+        "e()! ?? 0;",
+        "(<T>f()) ?? 0;",
+        "g ?? 0;",
+        "(h as T) ?? 0;",
+      ].join("\n"),
+      ts.ScriptTarget.Latest,
+      true,
+      ts.ScriptKind.TS,
     );
 
+    expect(coalescedIn(sf, "probe.ts")).toStrictEqual([
+      "probe.ts :: a() ?? 0",
+      "probe.ts :: (b()) ?? 0",
+      "probe.ts :: (c() as T) ?? 0",
+      "probe.ts :: (d() satisfies T) ?? 0",
+      "probe.ts :: e()! ?? 0",
+      "probe.ts :: (<T>f()) ?? 0",
+    ]);
+  });
+
+  it("eleven returns are declared `void` and core still reads `.then`", () => {
+    const emitter = parse(
+      path.join(SRC, "utils/event-emitter/EventEmitter.ts"),
+    );
+    const invokeIsolated = emitter.statements
+      .filter((statement) => ts.isClassDeclaration(statement))
+      .flatMap((node) => node.members)
+      .find(
+        (member) =>
+          ts.isMethodDeclaration(member) &&
+          member.name.getText(emitter) === "#invokeIsolated",
+      );
+    const adopted: string[] = [];
+    const collect = (node: ts.Node): void => {
+      if (
+        ts.isCallExpression(node) &&
+        node.expression.getText(emitter) === "adoptThenable"
+      ) {
+        adopted.push(node.getText(emitter));
+      }
+      if (
+        ts.isVariableDeclaration(node) &&
+        node.name.getText(emitter) === "result"
+      ) {
+        adopted.push(`result = ${node.initializer?.getText(emitter) ?? ""}`);
+      }
+
+      ts.forEachChild(node, collect);
+    };
+
+    expect(invokeIsolated).toBeDefined();
+
+    collect(invokeIsolated!);
+
     // ⚑ Every `Plugin` hook and every `Listener` member declares `void`, and
-    // `#invokeIsolated` reads `.then` off whatever comes back and adopts it. So
-    // the DECLARED return understates the door: an application returning a
-    // thenable from a hook has its rejection routed to the listener-error sink
-    // rather than escaping, and `void` says none of that.
-    expect(emitter).toContain("?.then");
-    expect(emitter).toContain('typeof then === "function"');
+    // `#invokeIsolated` hands whatever comes back to `adoptThenable`, which
+    // reads its `.then` (#3110). So the DECLARED return understates the door:
+    // an application returning a thenable from a hook has its rejection routed
+    // to the listener-error sink rather than escaping, and `void` says none of
+    // that.
+    expect(adopted).toStrictEqual([
+      "result = this.#callListener(cb, argc, arg1, arg2, arg3, arg4)",
+      "adoptThenable(result)",
+    ]);
 
     const voids = Object.entries(attachPoints())
       .filter(

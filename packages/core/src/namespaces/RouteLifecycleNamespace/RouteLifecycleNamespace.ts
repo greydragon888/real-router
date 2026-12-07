@@ -2,10 +2,12 @@
 
 import { DIAGNOSTIC, POSITION } from "../../internals";
 import { raiser } from "../../RouterError";
+import { adoptThenable } from "../../utils/thenable";
 
 import type {
   DefaultDependencies,
   GuardFn,
+  RouterLogger,
   State,
   GuardFnFactory,
 } from "../../types";
@@ -80,6 +82,49 @@ function restoreSlot<T>(
  * - `"both"` — clear both (route removal / router teardown; the route is gone).
  */
 export type GuardClearScope = "definition" | "external" | "both";
+
+/**
+ * #959: a guard that fails must not vanish silently. `navigate()` surfaces the
+ * same failure via `handleGuardError` → TRANSITION_ERROR; a synchronous ask
+ * hands the guard's error to no caller, so core logs it directly — a throw at
+ * the call, a rejection once it settles (#3110). An OPERATIONAL signal, the
+ * guard crashed, unlike the opt-in diagnostics a plugin chooses to print; the
+ * ask answers `false` either way.
+ */
+function warnGuardFailed(
+  logger: RouterLogger,
+  methodName: string,
+  name: string,
+  error: unknown,
+): void {
+  logger.warn(
+    `router.${methodName}`,
+    `Guard for "${name}" threw — treated as navigation-blocking (returned false)`,
+    error,
+  );
+}
+
+/**
+ * Logs an async guard's rejection as `warnGuardFailed` logs its throw.
+ *
+ * ⚠ It is handed the logger, not the namespace: the reaction holds what it
+ * closes over until the guard's promise settles, which may be never, and the
+ * namespace reaches the router (S33 in `sync-guard-retention.stress.ts`).
+ *
+ * ⚠ A function of its own: the same closure inside `#checkGuardSync` would make
+ * that method allocate a context on each call until it is optimized, a boolean
+ * answer's included.
+ */
+function warnWhenRejected(
+  pending: Promise<unknown>,
+  logger: RouterLogger,
+  methodName: string,
+  name: string,
+): void {
+  pending.catch((error: unknown) => {
+    warnGuardFailed(logger, methodName, name, error);
+  });
+}
 
 /**
  * Source of truth for `canActivate` / `canDeactivate` guards.
@@ -838,9 +883,9 @@ export class RouteLifecycleNamespace<
   /**
    * Shared implementation for synchronous guard checks.
    * Only `true` allows (#2823); every other answer is `false`. A thenable cannot
-   * be waited for here, so its promise is consumed, and a diagnostic says which
-   * of the two it met: a thenable, or an answer that is neither a boolean nor a
-   * thenable.
+   * be waited for here, so it is adopted, its rejection is logged as a throw is
+   * (#3110), and a diagnostic says which of the two it met: a thenable, or an
+   * answer that is neither a boolean nor a thenable.
    * Catches exceptions and treats them as navigation-blocking (`false`).
    *
    * @param functions - Map of compiled guard functions to look up
@@ -869,46 +914,35 @@ export class RouteLifecycleNamespace<
         return answer;
       }
 
-      // The walk's own test for a thenable (`adoptThenable` in `guardPhase.ts`),
-      // read inside the guard's error channel for the same reason: a `then`
-      // that throws is the guard failing. A diagnostic is not a verdict: the
-      // emitter isolates a handler that throws and logs it through its
-      // `onListenerError`, so the ask answers `false` either way.
-      const then = (answer as { then?: unknown } | null | undefined)?.then;
+      // Adopted inside the guard's error channel, as the walk adopts it: a
+      // read of `then` that throws is the guard failing. A diagnostic is not a
+      // verdict: the emitter isolates a handler that throws and logs it
+      // through its `onListenerError`, so the ask answers `false` either way.
+      const pending = adoptThenable(answer);
 
-      if (typeof then === "function") {
-        // An async guard's promise is application code's, and this check cannot
-        // wait for it. Consumed here, so one that rejects is not an unhandled
-        // rejection (#2797); a thenable from another realm is adopted (#2251).
-        void Promise.resolve(answer).catch(() => undefined);
-
-        this.#deps.emitDiagnostic(
-          DIAGNOSTIC.SYNC_GUARD_THENABLE,
-          name,
-          methodName,
-        );
-      } else {
+      if (pending === undefined) {
         this.#deps.emitDiagnostic(
           DIAGNOSTIC.SYNC_GUARD_NON_BOOLEAN,
           name,
           answer,
           methodName,
         );
+      } else {
+        // An async guard's promise is application code's, and this check
+        // cannot wait for it: its rejection is logged once it settles, which
+        // also consumes it (#2797).
+        warnWhenRejected(pending, this.#deps.logger, methodName, name);
+
+        this.#deps.emitDiagnostic(
+          DIAGNOSTIC.SYNC_GUARD_THENABLE,
+          name,
+          methodName,
+        );
       }
 
       return false;
     } catch (error) {
-      // #959: a throwing sync guard must not vanish silently. `navigate()`
-      // surfaces the same throw via `handleGuardError` → TRANSITION_ERROR; a
-      // synchronous ask hands the guard's error to no caller, so core logs it
-      // directly. This is an OPERATIONAL signal (the guard crashed — distinct
-      // from the opt-in diagnostics above, which a plugin chooses to print):
-      // the navigation is still treated as blocked (`false`).
-      this.#deps.logger.warn(
-        `router.${methodName}`,
-        `Guard for "${name}" threw — treated as navigation-blocking (returned false)`,
-        error,
-      );
+      warnGuardFailed(this.#deps.logger, methodName, name, error);
 
       return false;
     }
