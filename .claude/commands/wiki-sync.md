@@ -5,7 +5,7 @@ $ARGUMENTS
 
 Формат аргументов:
 
-- **Имя страницы** — `navigate`, `navigate.md`, `guards`, `React-Integration`, `browser-plugin`. Регистр как у файла в `/Users/olegivanov/WebstormProjects/real-router.wiki/`. **Одна статья за прогон** — это не батч (батч doc-issue → `/doc-batch`).
+- **Имя страницы** — `navigate`, `navigate.md`, `guards`, `React-Integration`, `browser-plugin`. Регистр как у файла в `/Users/olegivanov/WebstormProjects/real-router.wiki/`. **Одна статья за прогон** — это не батч (задача документации по фактам → `/doc-batch`).
 - Опционально **фокус** после имени:
   - тема/раздел — `guards signal`, `navigate reentrancy` (сузить проверку до темы, обратный проход — по ней же);
   - issue/PR — `leave #1687 #1697` (актуализировать под конкретные изменения; окно дрейфа берётся из них, а не из даты страницы).
