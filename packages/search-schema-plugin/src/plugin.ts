@@ -517,10 +517,24 @@ export class SearchSchemaPlugin {
       return;
     }
 
-    const answer = schema["~standard"].validate(defaultSearch);
+    let answer: StandardSchemaV1Result | Promise<StandardSchemaV1Result>;
+
+    try {
+      answer = schema["~standard"].validate(defaultSearch);
+    } catch (error: unknown) {
+      // A finding of the check, as a rejection is (#3114): the door that ran
+      // the check goes on, and so does the check of the routes after this one.
+      this.#pluginApi.logger.warn(
+        LOGGER_CONTEXT,
+        `Route "${routeName}": the schema threw on defaultSearch.`,
+        error,
+      );
+
+      return;
+    }
 
     if (answer instanceof Promise) {
-      // Reported as the check's other finding is: in mode "development",
+      // Reported as the check's other findings are: in mode "development",
       // whatever `onError` is (#2851).
       answer.catch((error: unknown) => {
         this.#pluginApi.logger.warn(

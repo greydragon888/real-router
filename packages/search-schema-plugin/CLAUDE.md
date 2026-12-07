@@ -71,7 +71,7 @@ The schema runs on what `next()` returns: the caller's channels plus any `forwar
 
 ### The plugin's messages go to the router's logger (#2975)
 
-The report of rejected search params, the error of a rejected answer and both findings of the dev-time `defaultSearch` check go through `PluginApi.logger` under the context `search-schema-plugin` (`LOGGER_CONTEXT`), so the router's `logger` option — its `level` and its `callback` — applies to them. Core's logger prints `[search-schema-plugin] message`, so a logged message carries no head of its own; a thrown one keeps `ERROR_PREFIX`. `tests/functional/router-logger-sink-2975.test.ts` holds a cell per call site.
+The report of rejected search params, the error of a rejected answer and the findings of the dev-time `defaultSearch` check go through `PluginApi.logger` under the context `search-schema-plugin` (`LOGGER_CONTEXT`), so the router's `logger` option — its `level` and its `callback` — applies to them. Core's logger prints `[search-schema-plugin] message`, so a logged message carries no head of its own; a thrown one keeps `ERROR_PREFIX`. `tests/functional/router-logger-sink-2975.test.ts` holds a cell per call site.
 
 ### `onError` bypasses the built-in recovery, not the text runs
 
@@ -145,7 +145,7 @@ Prefer the recommended order (schema outermost) so `state` is validated as a who
 
 At `usePlugin()` time, validates all existing routes' `defaultSearch` against their `searchSchema` (the query-channel default is what the schema governs; `defaultParams` is the path/arbitrary channel since #1549). Runtime tree mutations are then re-validated via the `TREE_CHANGED` subscription: `add`/`replace` validate the whole added subtree (flat, full dotted names), and `update` re-validates the route when its `defaultSearch` changes. `remove`/`clear` are no-ops (routes gone), and so is `rootPath` (it carries no routes). Production mode skips all of this (no subscription registered).
 
-A schema that answers the check with a Promise is skipped; a rejected one is reported through the router's `logger.warn` with its error, as the check's other finding is — whatever `onError` is.
+A schema that answers the check with a Promise is skipped; a rejected one is reported through the router's `logger.warn` with its error, as a default the schema rejects is — whatever `onError` is. A schema that throws on the default is reported the same way, with a line of its own (#3114): the door goes on, and so does the check of the other routes.
 
 ### Invalid `defaultSearch` reaches state at runtime — core-injected, plugin cannot gate (#802)
 

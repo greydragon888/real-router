@@ -159,7 +159,7 @@ router.getState()?.search;                  // { page: -5 }  ← invalid default
 router.getState()?.path;                    // "/products?page=-5"  ← and the URL
 ```
 
-In `mode: "development"` the plugin **warns**, through the router's `logger.warn`, about a schema-violating `defaultSearch` at authoring time (at `usePlugin()`, and when routes are added / replaced / updated) — a config lint, not a runtime block. It warns too, with the error, when the schema throws on the default through a rejected Promise. `mode: "production"` skips that warning. Either way the value is **not** blocked at runtime, and `onError` does not change this (core injects the default independently of the callback).
+In `mode: "development"` the plugin **warns**, through the router's `logger.warn`, about a schema-violating `defaultSearch` at authoring time (at `usePlugin()`, and when routes are added / replaced / updated) — a config lint, not a runtime block. It warns too, with the error, when the schema throws on the default, synchronously or through a rejected Promise. `mode: "production"` skips that warning. Either way the value is **not** blocked at runtime, and `onError` does not change this (core injects the default independently of the callback).
 
 **Fix:** keep each route's `defaultSearch` consistent with its `searchSchema`. Treat the dev warning as a config error to resolve, not a recoverable runtime condition. To _fill_ absent params from within the schema instead, use the schema's own `.default()` (e.g. Zod `z.number().default(1)`) — those values are validated by construction.
 
