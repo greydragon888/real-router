@@ -428,7 +428,8 @@ describe("core/route-lifecycle/addActivateGuard", () => {
 
   describe("edge cases - handler types", () => {
     it("should reject async function used directly as handler (not as factory)", async () => {
-      // async function returns Promise, not ActivationFn
+      // An async guard handed in as the factory: called as one, it returns a
+      // promise, which is refused as an async factory (#3111).
       const asyncHandler = async () => true;
 
       expect(() => {
@@ -438,7 +439,9 @@ describe("core/route-lifecycle/addActivateGuard", () => {
       expect(() => {
         // @ts-expect-error: testing async as direct handler
         lifecycle.addActivateGuard("route", asyncHandler);
-      }).toThrow(/Factory must return a function.*got object/);
+      }).toThrow(
+        /^\[router\.canActivate\] Async guard factories are not supported: .* an async guard is the function it returns\.$/,
+      );
     });
 
     it("should reject generator function as factory", async () => {

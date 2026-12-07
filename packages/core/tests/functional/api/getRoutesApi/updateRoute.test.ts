@@ -89,10 +89,10 @@ describe("core/routes/routeTree/updateRoute", () => {
       routesApi.add({ name: "ur-async-src", path: "/ur-async-src" });
       routesApi.add({ name: "ur-async-dst", path: "/ur-async-dst" });
 
-      // add() already rejects an async forwardTo (assertForwardToNotAsync).
+      // add() already rejects an async forwardTo (assertForwardToShape).
       // update() must reject the SAME input at registration with the SAME
-      // actionable error — not silently accept it and defer a generic
-      // "must return a string, got object" TypeError to navigation.
+      // actionable error — not accept it and leave the refusal to the
+      // callback's first call, at navigation.
       expect(() => {
         routesApi.update("ur-async-src", {
           forwardTo: (async () => "ur-async-dst") as any,

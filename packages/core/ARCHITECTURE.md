@@ -77,15 +77,15 @@ graph TD
     CORE --> TYPES["src/types — shared type definitions"]
 ```
 
-| Internal module             | What it provides                                                                                                        | Used by                                                                                                            |
-| --------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| **src/engine**              | `createMatcher()`, tree ops, query parse                                                                                | `RoutesNamespace` (path matching, build)                                                                           |
-| **src/utils/fsm**           | `FSM` class                                                                                                             | `EventBusNamespace` (router lifecycle)                                                                             |
-| **src/utils/event-emitter** | `EventEmitter` class                                                                                                    | `EventBusNamespace` (event dispatch)                                                                               |
-| **src/utils/logger**        | `RouterLogger` class — one instance per router                                                                          | Warning/error logging across namespaces                                                                            |
-| **src/types**               | Shared type definitions (the `/types` subpath)                                                                          | All modules                                                                                                        |
-| **src/utils/ingest**        | Ingestion primitives — one discipline for writing into a record under a key core did not choose (the `/utils` subpath)  | Every layer, and the plugins                                                                                       |
-| **src/utils/thenable**      | `adoptThenable()` — takes what a callback returned: one read of `then`, and a promise core holds (the `/utils` subpath) | Listeners, hooks, the logger's callback, guards, the `start` interceptor, checks, teardowns and the plugin factory |
+| Internal module             | What it provides                                                                                                        | Used by                                                                                                                                                                                                            |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **src/engine**              | `createMatcher()`, tree ops, query parse                                                                                | `RoutesNamespace` (path matching, build)                                                                                                                                                                           |
+| **src/utils/fsm**           | `FSM` class                                                                                                             | `EventBusNamespace` (router lifecycle)                                                                                                                                                                             |
+| **src/utils/event-emitter** | `EventEmitter` class                                                                                                    | `EventBusNamespace` (event dispatch)                                                                                                                                                                               |
+| **src/utils/logger**        | `RouterLogger` class — one instance per router                                                                          | Warning/error logging across namespaces                                                                                                                                                                            |
+| **src/types**               | Shared type definitions (the `/types` subpath)                                                                          | All modules                                                                                                                                                                                                        |
+| **src/utils/ingest**        | Ingestion primitives — one discipline for writing into a record under a key core did not choose (the `/utils` subpath)  | Every layer, and the plugins                                                                                                                                                                                       |
+| **src/utils/thenable**      | `adoptThenable()` — takes what a callback returned: one read of `then`, and a promise core holds (the `/utils` subpath) | Listeners, hooks, the logger's callback, guards and their factories, both interceptor seams, checks, teardowns, the plugin factory, option callbacks, codecs, `forwardTo` callbacks and a param value's `toString` |
 
 (`package.json` names no other `@real-router/*` package in any dependency field, and there are no runtime `dependencies`.)
 
@@ -656,8 +656,9 @@ dispatch throw `REENTRANT_NAVIGATION` synchronously. Defer instead.
 A **`start` interceptor is async** and must return a `Promise<State>`. One that
 returns neither `next(...)`'s result nor a thenable is a misuse: `Router.start()`
 rejects with an actionable `TypeError` rather than leaving the FSM stuck in
-`STARTING`. ⚠ The sync interceptors have no analogous normalisation — same class,
-tracked as a follow-up.
+`STARTING`. A **`forwardState` interceptor is synchronous**, and one that
+returns a thenable is refused with an actionable `TypeError`, checked at every
+hop and at the chain's exit.
 
 ### Router Extension
 

@@ -2,7 +2,7 @@
 
 import { DIAGNOSTIC, POSITION } from "../../internals";
 import { raiser } from "../../RouterError";
-import { adoptThenable } from "../../utils/thenable";
+import { adoptThenable, ignoreRejection } from "../../utils/thenable";
 
 import type {
   DefaultDependencies,
@@ -604,6 +604,13 @@ export class RouteLifecycleNamespace<
 
     if (typeof fn !== "function") {
       const at = raiser("router", methodName);
+      const pending = adoptThenable(fn);
+
+      if (pending !== undefined) {
+        pending.catch(ignoreRejection);
+
+        throw at.type`Async guard factories are not supported: the factory returned a thenable. A guard factory returns its guard function synchronously; an async guard is the function it returns.`;
+      }
 
       throw at.type`Factory must return a function, got ${typeof fn}`;
     }

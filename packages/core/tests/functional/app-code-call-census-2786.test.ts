@@ -1333,7 +1333,6 @@ const T_CHECKS = "internals.ts › runChecks().checks";
 const T_FACTORY = "wiring/wireNamespaces.ts › createCompileFactory().factory";
 const T_DECODE = `${RS} › commitScalarConfig().updates.decodeParams`;
 const T_ENCODE = `${RS} › commitScalarConfig().updates.encodeParams`;
-const T_SOURCE = `${RS} › assertForwardToShape().isTranspiledAsync.toString`;
 
 /** Internal types that hold the application's functions under a type of core's. */
 const TRANSPORTS = new Map([
@@ -1345,7 +1344,6 @@ const TRANSPORTS = new Map([
   [T_FACTORY, "guard and plugin factories compile through one type"],
   [T_DECODE, "`update()` wraps a route's new decoder"],
   [T_ENCODE, "`update()` wraps a route's new encoder"],
-  [T_SOURCE, "the async-shape check reads a `forwardTo` function's source"],
 ]);
 
 const LEAF = "leaf";
@@ -1565,6 +1563,14 @@ const OWN_PROTOCOL = new Map([
     "the promise `adoptThenable` returns",
   ],
   [
+    "internals.ts › refuseAsyncInterceptor › then:catch",
+    "the promise `adoptThenable` returns",
+  ],
+  [
+    "helpers.ts › objectComparisonKey › then:catch",
+    "the promise `adoptThenable` returns",
+  ],
+  [
     "helpers.ts › adoptForeignSegments › then:call",
     "`Array.prototype.slice` called on a bag",
   ],
@@ -1601,6 +1607,23 @@ const OWN_PROTOCOL = new Map([
     "namespaces/PluginsNamespace/validators.ts › validatePlugin › then:catch",
     "the promise `adoptThenable` returns",
   ],
+  [
+    "namespaces/OptionsNamespace/helpers.ts › resolveOption › then:catch",
+    "the promise `adoptThenable` returns",
+  ],
+  [
+    `${RLN} › compileGuardFactory › then:catch`,
+    "the promise `adoptThenable` returns",
+  ],
+  [
+    "namespaces/RoutesNamespace/RoutesNamespace.ts › refuseAsyncForward › then:catch",
+    "the promise `adoptThenable` returns",
+  ],
+  [
+    `${RS} › assertForwardToShape › then:call`,
+    "`Function.prototype.toString` called on a `forwardTo` function",
+  ],
+  [`${RS} › settleCodec › then:catch`, "the promise `adoptThenable` returns"],
   [
     `${RLN} › warnWhenRejected › then:catch`,
     "the promise `adoptThenable` returns",
@@ -1727,7 +1750,6 @@ const PLACES = new Map([
   ],
   [`${RS} › commitScalarConfig › call:${short(T_DECODE)}`, BOOT_RESTART],
   [`${RS} › commitScalarConfig › call:${short(T_ENCODE)}`, BOOT_RESTART],
-  [`${RS} › assertForwardToShape › call:${short(T_SOURCE)}`, INHERITS],
   [
     `${RS} › registerSingleRouteHandlers › call:Route.decodeParams`,
     BOOT_RESTART,

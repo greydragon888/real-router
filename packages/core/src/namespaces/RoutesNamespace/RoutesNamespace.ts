@@ -21,6 +21,7 @@ import {
 } from "../../pipeline";
 import { raiser } from "../../RouterError";
 import { getTransitionPath } from "../../transitionPath";
+import { adoptThenable, ignoreRejection } from "../../utils/thenable";
 import {
   resolveQueryParamsMode,
   resolveTrailingSlash,
@@ -86,6 +87,22 @@ const freeze = Object.freeze;
  * (#1798), which is the doctrine's own caveat and travels with it.
  */
 const hasOwn = Object.hasOwn;
+
+/**
+ * A `forwardTo` callback's answer, refused when it is a thenable (#3111). The
+ * promise is consumed and its reason dropped, and the refusal leaves the door
+ * that resolved the forward as the callback's own throw would. `route` is the
+ * route whose callback answered.
+ */
+function refuseAsyncForward(answer: unknown, route: string): void {
+  const pending = adoptThenable(answer);
+
+  if (pending !== undefined) {
+    pending.catch(ignoreRejection);
+
+    throw atRouter.type`Async forwardTo callbacks are not supported: the forwardTo of route "${route}" returned a thenable. A forwardTo callback returns a route name synchronously.`;
+  }
+}
 
 function createRouteState<P extends RouteParams = RouteParams>(
   matchResult: {
@@ -1408,6 +1425,8 @@ export class RoutesNamespace<
     let depth = 0;
     const MAX_DEPTH = 100;
 
+    refuseAsyncForward(current, startName);
+
     if (typeof current !== "string") {
       throw atRouter.type`forwardTo callback must return a string, got ${typeof current}`;
     }
@@ -1431,8 +1450,11 @@ export class RoutesNamespace<
         ] as ForwardToCallback<Dependencies>;
 
         chain.push(current);
-        current = fn(this.#deps.getDependency, params);
 
+        const answer = fn(this.#deps.getDependency, params);
+
+        refuseAsyncForward(answer, current);
+        current = answer;
         depth++;
         continue;
       }

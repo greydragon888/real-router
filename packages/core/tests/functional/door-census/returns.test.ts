@@ -296,10 +296,10 @@ describe("return-door census (#2303)", () => {
       "engine/path-matcher/percentEncoding.ts :: value.codePointAt(i + 2) ?? 0",
       "namespaces/RouteLifecycleNamespace/RouteLifecycleNamespace.ts :: compiled.external.get(name) ?? compiled.definition.get(name)",
       "namespaces/RoutesNamespace/helpers.ts :: matcher.getDeclaredQueryParams(name) ?? NO_QUERY_NAMES",
-      "namespaces/RoutesNamespace/routesStore.ts :: decode(channels) ?? channels",
-      "namespaces/RoutesNamespace/routesStore.ts :: decoder(channels) ?? channels",
-      "namespaces/RoutesNamespace/routesStore.ts :: encode(channels) ?? channels",
-      "namespaces/RoutesNamespace/routesStore.ts :: encoder(channels) ?? channels",
+      'namespaces/RoutesNamespace/routesStore.ts :: settleCodec(decode(channels), "decodeParams", fullName) ?? channels',
+      'namespaces/RoutesNamespace/routesStore.ts :: settleCodec(decoder(channels), "decodeParams", name) ?? channels',
+      'namespaces/RoutesNamespace/routesStore.ts :: settleCodec(encode(channels), "encodeParams", fullName) ?? channels',
+      'namespaces/RoutesNamespace/routesStore.ts :: settleCodec(encoder(channels), "encodeParams", name) ?? channels',
       expect.stringMatching(
         /^Router\.ts :: \(adoptThenable\(chainResult\) as Promise<State> \| undefined\) \?\? Promise\.reject\(/,
       ),
@@ -307,8 +307,10 @@ describe("return-door census (#2303)", () => {
 
     // ⚑ The four in `routesStore` are the door: `decode`/`encode` at
     // registration and `decoder`/`encoder` at update are the application's own
-    // functions, and `?? channels` is the only thing between a return that
-    // violates its declared `ParamsSearch` and the matcher. The fifth is
+    // functions. `settleCodec` refuses an answer that is a thenable (#3111),
+    // `?? channels` takes the place of a nullish one, and core's call sites take
+    // the place of a nullish slot; any other return that violates its declared
+    // `ParamsSearch` reaches the matcher. The fifth is
     // `#runStart`: it adopts what the `start` interceptor chain returned — a
     // `start` interceptor's own return once one is registered — and refuses a
     // return that is no thenable (#3110). The other four call core's own code,

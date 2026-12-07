@@ -17194,3 +17194,39 @@ The function is published from `@real-router/core/utils`, the seventh discipline
 - **What it costs.** A native promise settles one microtask later at the leave listeners, the log callback and `start`, and a race against those settlements moves by that microtask. At the log callback, the leave listeners and the synchronous guard check, a thenable that is not a native promise has its `then` called inside the call rather than on a later job. A `then` that navigates there meets `REENTRANT_NAVIGATION` from the log callback, a leave listener and the guard `navigateToNotFound` or `replace()`'s revalidation consults; under `canNavigateTo`, which opens no such window, its navigation starts inside the call. Contrived code, recorded as unsupported. `usePlugin` calls the `then` of a thenable a factory returned, which it refuses as before. A polyfill that rewrites `Promise.prototype.constructor`, or a build that compiles `async` away, makes the promise core holds that environment's global `Promise`; adoption still settles.
 - **What the warn costs.** An async guard asked synchronously that rejects now logs, once per call that asked it, and with `@real-router/validation-plugin` installed after the plugin's own synchronous warning. A rejection that arrives after `dispose()` is logged through the disposed router's logger — the emitter, the log callback and a teardown behave the same. A guard's promise that never settles keeps the router's logger, and its callback, reachable until it settles; the router is not. A `console.warn` that throws — a test setup that fails on console output — turns the late warn into an unhandled rejection.
 - **Recorded as unsupported, as `await` treats them.** A thenable that resolves with itself never settles and keeps the microtask queue busy at `usePlugin` and `start`; an `async` function used as `then` that throws leaves its own promise rejected and unhandled.
+
+## A callback whose answer core takes synchronously refuses a thenable (#3111, 2026-12-07)
+
+### Problem
+
+Core refuses a thenable that a check or a plugin factory answers. Five more kinds of application callback that it calls and takes the answer of at once carried no copy of that rule (class #3109): a `forwardState` interceptor, the `defaultRoute` / `defaultParams` / `defaultSearch` callbacks, a route's `decodeParams` / `encodeParams`, a `forwardTo` callback and a guard factory. TypeScript rejects a callback that answers a promise at each of the five, so one arrives from JavaScript, an `any`-typed callback or a config assembled at runtime. The promise was taken as the answer, and its rejection was left unhandled. Measured on 0.175.0:
+
+- an interceptor's promise was read as a state: `navigate` rejected `ROUTE_NOT_FOUND` and emitted `$$error`, `matchPath` answered a state with no `name`, `buildPath` threw `'undefined' is not defined`;
+- an async `defaultRoute` was refused as `resolved to object`, an async `defaultParams` failed on a missing required param, and an async `defaultSearch` navigated without its values;
+- an async `decodeParams` or `encodeParams` was skipped: `start()` resolved with the params undecoded, and `buildPath` built the path from the input;
+- a `forwardTo` callback's promise failed as `forwardTo callback must return a string, got object`, or a hop later as `Route "[object Promise]" does not exist`;
+- a guard factory's promise failed as `Factory must return a function, got object`.
+
+Two places called a `toString` of application code: `assertForwardToShape` called the `forwardTo` callback's own `toString` to look for a transpiled `async`, and `objectComparisonKey` dropped the promise a param value's `toString` returned.
+
+### Solution
+
+Each place takes the answer through `adoptThenable` and refuses a thenable in the form `runChecks` gives an async check: the promise core holds gets `ignoreRejection`, and the call throws a `TypeError` that names the callback.
+
+| place | where | head |
+| --- | --- | --- |
+| `forwardState` interceptor, every hop and the exit | `refuseAsyncInterceptor` (`internals.ts`) | `[router]` |
+| option callbacks | `resolveOption` (`OptionsNamespace/helpers.ts`) | `[router.navigateToDefault]` |
+| codecs, all four wrappers | `settleCodec` (`routesStore.ts`) | `[router]` |
+| `forwardTo`, both reads | `refuseAsyncForward` (`RoutesNamespace.ts`) | `[router]` |
+| guard factory | the non-function branch of `compileGuardFactory` | `[router.canActivate]` / `[router.canDeactivate]` |
+
+`assertForwardToShape` reads the source through `Function.prototype.toString` captured at module load, and `objectComparisonKey` consumes a thenable key and gives no key, as before. `thenable-refusal-3111.test.ts` holds every place against the callback's own synchronous throw, for each shape of its `THENABLES` table, and at the swallowing doors its `SWALLOWING` table names.
+
+### Why
+
+- **Refuse and consume: owner decision 2 of 2026-12-07 (#3109)**, with its measurement of the standalone routers. It is the form `runChecks` already takes, the rejection's reason dropped.
+- **The channel of the callback's own throw, swallowing doors included: parity, owner decision 2 of 2026-10-25 (#3109).** A door that catches the callback's throw catches the refusal: an async `encodeParams` leaves `canNavigateTo` answering `false`, `start()` and `matchPath` on the source path and a `<Link>` without an `href`, and is loud at `buildPath` and `navigate`.
+- **Every hop, not the exit alone.** The seam rebuilds `{ name, params, search }` from each hop's answer before the interceptor outside reads it, so an inner interceptor's thenable would become a plain object there; only a check at the hop sees it.
+- **What it costs.** One `then` read on an object or function answer per place, none on a primitive, none on the function a guard factory returns; a `then` getter that throws ends the call as the callback's own throw does, and a thenable that is not a native promise has its `then` called inside the call, before the refusal. The seam with no interceptor registered reads nothing. The time is not measured.
+- **Recorded as unsupported.** A thenable that reaches core other than as a callback's answer: a static option value — TypeScript rejects it too, and core calls nothing there — a getter or a proxy trap, a value nested in the answer, a platform coercion (among them `toJSON` in `objectComparisonKey`'s JSON arm, a query value's ToPrimitive, `String()` in a message). A codec wrapper `getRoutesApi` hands out and an application installs on another route reads `then` twice, and its refusal names the route it came from. `assertForwardToShape` still reads `constructor.name` through the function and judges a wrapper by its own source, so a plain function wrapping a transpiled `async` `forwardTo` passes registration and is refused at its first call. A `Function.prototype.call` replaced after load decides that check as well, since the captured intrinsic is called through it; such a callback, too, is refused at its first call.

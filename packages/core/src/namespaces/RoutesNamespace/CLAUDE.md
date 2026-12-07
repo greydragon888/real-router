@@ -25,7 +25,9 @@ and never throws.
 
 - **Gated — `defaultRoute`.** `navigateToDefault()` rejects `ROUTE_NOT_FOUND`
   without reading the value, because the forwarding arm otherwise **navigates** to
-  the target — a transition nobody requested. The callback form is untouched.
+  the target — a transition nobody requested. A callback's answer meets the same
+  gate; before it, an object or function answer has its `then` read once, and a
+  thenable is refused with a `TypeError` (#3111).
   ⚠ The gate exists for BARE core; with the validator installed the `navigate`
   seam refuses the same value first. What the validator cannot do is answer at the
   CALL, since `navigateToDefault()` takes no name argument.
