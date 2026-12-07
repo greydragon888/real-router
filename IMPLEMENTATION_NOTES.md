@@ -13058,6 +13058,8 @@ The next PR run confirms it. Recreating the container reset the accumulator, so 
 
 **What did not.** Two comments inside shipped source still name the old paths: `shared/browser-env/state-guard.ts` names `scripts/twin-lockstep.test.mjs`, and `packages/core/src/utils/fsm/ARCHITECTURE.md` names `scripts/fsm-diagram-parity.test.mjs`. `changeset-check.yml` counts every file under a public package's `src/`, and every `shared/**/*.ts`, as source, so repointing either one is a change that needs a changeset.
 
+> **Updated (2026-12-07).** Both comments name `scripts/tests/` now: the FSM's `ARCHITECTURE.md` since `3f3aa8724` (2026-10-23), `state-guard.ts` since the docs batch of #3066 (row S3). Neither needed a changeset: a comment-only edit goes straight to `master`, and `changeset-check.yml` runs on pull requests only.
+
 **Measured.** The suite lists the same 432 tests with the same verdicts before and after the move. knip's report did not change. Its root entry `scripts/*.{sh,mjs,ts}` no longer matches the tests, and nothing depended on that: the tests' only package imports are `typescript` and `eslint`, which other entries import too, and no file under `scripts/` is a knip project file.
 
 ## The examples build runs on GitHub-hosted runners (#2560, 2026-09-25)

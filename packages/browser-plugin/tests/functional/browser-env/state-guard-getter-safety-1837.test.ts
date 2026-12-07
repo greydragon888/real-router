@@ -95,7 +95,7 @@ describe("#1837 — a throwing accessor on the entry is REFUSED, not rethrown", 
     // one is now unobservable BY CONSTRUCTION, so no test reachable from here
     // can hold it.
     //
-    // It stays where it is regardless: `isParams` is a byte-identical twin of
+    // It stays where it is regardless: `isParams` is a code-identical twin of
     // validation-plugin's copy, which has no outer boundary of its own, and
     // that copy is where the #1052 catch is still load-bearing.
     //

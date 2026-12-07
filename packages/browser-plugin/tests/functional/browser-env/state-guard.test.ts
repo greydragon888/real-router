@@ -8,9 +8,10 @@ const noop = () => undefined;
  * Coverage owner for the shared/browser-env `state-guard.ts` twin (M1 dissolution
  * of `type-guards`). Only `isStateStrict` is public here — its transitive closure
  * (`isRequiredFields`, `isRouteName`, `isParams` + serialization machinery) is
- * module-private, so every branch is exercised THROUGH `isStateStrict`. The
- * behaviour is a byte-identical twin of validation-plugin's copy; the same cases
- * that cover the guards directly there cover them via the state guard here.
+ * module-private, so every branch is exercised THROUGH `isStateStrict`. Its
+ * code is a twin of validation-plugin's copy, which
+ * `scripts/tests/twin-lockstep.test.mjs` holds identical; the same cases that
+ * cover the guards directly there cover them via the state guard here.
  */
 
 /**

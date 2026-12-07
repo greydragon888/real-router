@@ -10,7 +10,8 @@ import { isStateStrict } from "../../src/browser-env/state-guard";
  * `RangeError: Maximum call stack size exceeded` on a deep params chain.
  *
  * This mirrors validation-plugin's serializable-scale S1 for the browser-env copy
- * (byte-identical lockstep twin). 500k is ~200x V8's ~2.4k native frame limit.
+ * (a lockstep twin, whose code `scripts/tests/twin-lockstep.test.mjs` holds
+ * identical). 500k is ~200x V8's ~2.4k native frame limit.
  */
 const deepObjectChain = (depth: number, leaf: unknown): unknown => {
   let node: unknown = leaf;

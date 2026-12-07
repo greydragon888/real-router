@@ -25,8 +25,8 @@ import type { Params, SearchParams } from "@real-router/core";
  * loads". It does not close it — a shim evaluated ahead of core still wins
  * (#1798), which is the doctrine's own caveat and travels with it.
  *
- * ⚠ LOCKSTEP: these names are referenced from functions this file shares
- * byte-for-byte with its twin, so the block must exist identically in both.
+ * ⚠ LOCKSTEP: these names are referenced from functions whose code this file
+ * shares with its twin, so the block must exist in both, with the same code.
  */
 const getPrototypeOf = Object.getPrototypeOf;
 const objectValues = Object.values;
@@ -418,9 +418,9 @@ export function isStateStrict<P extends Params = Params>(
   // else's accessor.
   try {
     // ⚠ `isRequiredFields` is a TWIN of validation-plugin's copy, locked in
-    // step by `scripts/twin-lockstep.test.mjs` — the extra members are checked
-    // HERE, outside it, so the pair stays byte-identical and neither this fix
-    // nor #1838's needs a change on the other side.
+    // step by `scripts/tests/twin-lockstep.test.mjs` — the extra members are
+    // checked HERE, outside it, so the pair stays code-identical and neither
+    // this fix nor #1838's needs a change on the other side.
     if (!isRequiredFields(obj)) {
       return false;
     }
