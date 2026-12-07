@@ -1,7 +1,7 @@
 import { assertChannelCorrect } from "./channels";
 import { errorCodes } from "./constants";
 import { RouterError, freezeThrownError, raiser } from "./RouterError";
-import { consumeThenable } from "./utils/thenable";
+import { adoptThenable, ignoreRejection } from "./utils/thenable";
 
 import type { DependenciesStore } from "./dependenciesStore";
 import type { RouteTree } from "./engine";
@@ -601,8 +601,6 @@ export const POSITION = {
 /** Several doors reach `runChecks`, so its refusal names no door (#2487). */
 const atRunChecks = raiser("router");
 
-const ignoreRejection = (): undefined => undefined;
-
 /**
  * Runs every check registered at a position, in registration order.
  *
@@ -644,9 +642,11 @@ export function runChecks<P extends keyof CheckPositionMap>(
 
   for (let i = 0; i < atEntry && i < registered.length; i++) {
     // eslint-disable-next-line @typescript-eslint/no-confusing-void-expression -- the void-typed check's runtime value is read to refuse a thenable (#2836)
-    const answer: unknown = registered[i](...args);
+    const pending = adoptThenable(registered[i](...args));
 
-    if (consumeThenable(answer, ignoreRejection)) {
+    if (pending !== undefined) {
+      pending.catch(ignoreRejection);
+
       throw atRunChecks.type`Async checks are not supported: the check at "${position}" returned a thenable. A check refuses by throwing synchronously.`;
     }
   }

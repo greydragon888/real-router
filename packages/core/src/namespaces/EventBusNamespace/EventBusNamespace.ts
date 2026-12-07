@@ -11,6 +11,7 @@ import { DIAGNOSTIC } from "../../internals";
 import { recordNavigationEnd } from "../../navigationEnds";
 import { raiser, RouterError, freezeThrownError } from "../../RouterError";
 import { routerEvents, routerStates } from "../../routerFSM";
+import { adoptThenable } from "../../utils/thenable";
 import { leaveFailure } from "../NavigationNamespace/transition/errorHandling";
 import { SCOPE_DECIDED_TOKEN } from "./types";
 
@@ -65,7 +66,7 @@ function ensureError(value: unknown): Error {
 }
 
 function settleLeavePromises(
-  promises: Promise<void>[],
+  promises: Promise<unknown>[],
   firstSyncError: unknown,
   signal: AbortSignal,
 ): Promise<void> {
@@ -976,7 +977,7 @@ export class EventBusNamespace {
       signal,
     });
 
-    let promises: Promise<void>[] | undefined;
+    let promises: Promise<unknown>[] | undefined;
     let firstSyncError: unknown;
 
     // Snapshot before iteration — a listener that reentrantly calls
@@ -995,11 +996,11 @@ export class EventBusNamespace {
     try {
       for (const listener of snapshot) {
         try {
-          const result = listener(leaveState);
+          const pending = adoptThenable(listener(leaveState));
 
-          if (result !== undefined && typeof result.then === "function") {
+          if (pending !== undefined) {
             promises ??= [];
-            promises.push(result);
+            promises.push(pending);
           }
         } catch (error: unknown) {
           if (firstSyncError === undefined) {

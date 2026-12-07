@@ -219,10 +219,11 @@ describe("reachability census (#2303)", () => {
     });
   });
 
-  it("/utils — six discipline primitives, no types", () => {
+  it("/utils — seven discipline primitives, no types", () => {
     expect(exportsOf(SUBPATHS[3].file)).toStrictEqual({
       values: [
         "adoptChannel",
+        "adoptThenable",
         "copyFields",
         "freezeThrownError",
         "internalDefect",

@@ -1,35 +1,68 @@
 // packages/core/src/utils/thenable.ts
 
 /**
- * Consumes what application code returned through a `void` slot (#2836): a
- * thenable is settled into a promise core holds, and its rejection goes to
- * `onRejected`. Answers whether `value` was a thenable.
+ * The constructor an `async` function's result names: the platform's
+ * `Promise`, which a global `Promise` replaced before core loads, or after,
+ * does not reach. A polyfill that rewrites `Promise.prototype.constructor`, or
+ * a build that compiles `async` away, does; adoption still settles on its
+ * promise.
+ */
+const IntrinsicPromise = (async () => {})().constructor as PromiseConstructor;
+
+type Then = (
+  resolve: (value: unknown) => void,
+  reject: (reason: unknown) => void,
+) => unknown;
+
+/**
+ * Adopts what application code returned: a thenable becomes a promise core
+ * holds, settled as the thenable settles, and any other value answers
+ * `undefined`. A caller attaches its rejection to the promise returned and
+ * reports it where its own place reports the callback's synchronous throw
+ * (#3109).
  *
  * A THENABLE, not `Promise.prototype` (#2251): a promise from another realm, or
- * any object with a callable `then`, is consumed the same way.
+ * any object or function with a callable `then`, is adopted the same way. A
+ * primitive is never one, as in the platform's own promise resolution, so a
+ * `then` on `Number.prototype` is not read.
  *
  * `then` is read ONCE, and the function read is the function called (#2136). A
- * `then` that throws on that read throws out of this call.
+ * read that throws — a getter, a `Proxy` trap — throws out of this call. The
+ * function runs before this call returns, through `Reflect.apply`, so a `call`
+ * of its own is never read; a throw from it rejects the promise unless it has
+ * called `resolve` or `reject` first.
  *
- * `onRejected` never runs inside the caller's `try`: it is a reaction of the
- * promise built here, so it runs on a later microtask.
+ * A reaction attached to the promise returned runs on a later microtask, never
+ * inside the caller's `try`.
  */
-export function consumeThenable(
-  value: unknown,
-  onRejected: (reason: unknown) => void,
-): boolean {
-  const then: unknown = (value as { then?: unknown } | null | undefined)?.then;
-
-  if (typeof then !== "function") {
-    return false;
+export function adoptThenable(value: unknown): Promise<unknown> | undefined {
+  if (
+    (typeof value !== "object" || value === null) &&
+    typeof value !== "function"
+  ) {
+    return undefined;
   }
 
-  new Promise<unknown>((resolve, reject) => {
-    Reflect.apply(then as (...args: unknown[]) => unknown, value, [
-      resolve,
-      reject,
-    ]);
-  }).catch(onRejected);
+  const then: unknown = (value as { then?: unknown }).then;
 
-  return true;
+  if (typeof then !== "function") {
+    return undefined;
+  }
+
+  return settleThrough(then as Then, value);
 }
+
+/**
+ * Settles a promise of `IntrinsicPromise` through `then`. A function of its
+ * own: an executor written inside `adoptThenable` closes over `then` and
+ * `value`, and the engine allocates that context on every call, optimized or
+ * not, a non-thenable's included.
+ */
+function settleThrough(then: Then, value: unknown): Promise<unknown> {
+  return new IntrinsicPromise<unknown>((resolve, reject) => {
+    Reflect.apply(then, value, [resolve, reject]);
+  });
+}
+
+/** The reaction to a rejection the caller has already reported another way. */
+export const ignoreRejection = (): undefined => undefined;

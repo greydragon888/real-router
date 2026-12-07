@@ -15,9 +15,8 @@ import type { LogCallback } from "@real-router/core/types";
  * place lands, and a check that returns one refuses its door. The synchronous
  * throw of each place is the CONTROL that the place is reached.
  *
- * A `then` the emitter cannot `.call` — one with its own `call`, or a `null`
- * prototype — is unsupported at the handler doors; IMPLEMENTATION_NOTES
- * records it.
+ * A `then` with its own `call`, or with a `null` prototype, lands there too;
+ * `thenable-adoption-3110.test.ts` holds it (#3110).
  */
 
 type Callback = () => void;

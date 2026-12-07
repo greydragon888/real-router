@@ -95,3 +95,16 @@ export { freezeThrownError } from "./RouterError";
  * declaration — the copy that ships.
  */
 export { internalDefect, raiser } from "./RouterError";
+
+/**
+ * **THENABLE (#3109)** — a callback may return a thenable whatever its type
+ * declares, and its rejection is the callback failing. The rule: read `then`
+ * once, settle a promise of your own through the function read, and report
+ * the rejection where the callback's synchronous throw is reported.
+ *
+ * Published because a plugin calls application code where core does — hooks,
+ * loaders, schemas — and the copies of the rule outside core differ from it
+ * and from each other (#3113). What the function reads and answers is stated
+ * at the declaration, the copy that ships.
+ */
+export { adoptThenable } from "./utils/thenable";

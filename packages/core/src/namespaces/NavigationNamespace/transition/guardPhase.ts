@@ -1,5 +1,6 @@
 import { errorCodes } from "../../../constants";
 import { RouterError, freezeThrownError } from "../../../RouterError";
+import { adoptThenable } from "../../../utils/thenable";
 import { handleGuardError, resolveAsyncGuard } from "./errorHandling";
 
 import type { GuardFn, State } from "../../../types";
@@ -114,7 +115,7 @@ function runStep( // NOSONAR -- see the note on flat parameters at the top of th
   }
 
   if (answer !== false) {
-    const pending = adoptThenable(answer, errorCode, segment);
+    const pending = adoptGuardAnswer(answer, errorCode, segment);
 
     if (pending !== undefined) {
       return { phase, index: index + 1, pending };
@@ -128,59 +129,32 @@ function runStep( // NOSONAR -- see the note on flat parameters at the top of th
 
 /**
  * The promise a guard's thenable answer settles, or `undefined` when the answer
- * is not a thenable.
- *
- * ⚑ A THENABLE, not `Promise.prototype` (#2251). `instanceof` compares against
- * the CURRENT realm, so a promise minted in a `vm` context, an iframe, a worker
- * bridge or a federated module is not a match — an identity test would read it
- * as a non-boolean answer and refuse without awaiting it. `GuardFn` declares
- * `Promise<boolean>`, and a cross-realm promise satisfies that declaration.
- *
- * ⚠ **One path, not a fast path beside it.** A native promise is a thenable,
- * so an `instanceof` short-circuit ahead of this would be a second branch no
- * test can tell from the first — an equivalent mutant, and an exception the
- * `thenable-door-authority-2251` table would have to carry.
- *
- * ⚠ **`then` is read ONCE and the captured function is what gets called.**
- * Deciding on read #1 and letting `await` take read #2 is the defect #2136
- * measured on the emitter: a slot answering a non-function the second time is
- * adopted as a plain value, and its rejection reaches nobody.
+ * is not a thenable — `adoptThenable`'s answer, which holds the rule: a
+ * thenable from another realm is awaited as a native promise is (#2251), and
+ * `then` is read once (#2136).
  *
  * ⚠ **The read sits in the guard's OWN error channel.** `then` may be an
- * accessor or a `Proxy` trap, so reading it runs application code — and this
- * is the FIRST read, which makes any throw ORIGINATE here. Routed through
- * `handleGuardError`, a hostile slot fails the navigation the way a throwing
- * guard does instead of escaping the pipeline as a bare `TypeError`.
+ * accessor or a `Proxy` trap, so reading it runs application code. Routed
+ * through `handleGuardError`, a `then` that throws on read fails the navigation
+ * the way a throwing guard does instead of escaping the pipeline as a bare
+ * `TypeError`. One that throws when called, before it calls `resolve` or
+ * `reject`, rejects the promise: the channel a rejecting guard travels.
  *
- * ⚠ The optional chain is what keeps `null` / `undefined` out of that channel:
- * neither can carry a `then`, and read without it each throws a `TypeError`
- * whose message the refusal would carry instead of the one `false` raises.
+ * ⚠ **One path, not a fast path beside it.** A native promise goes through the
+ * same read of `then`. An `instanceof` short-circuit would skip it, and a
+ * promise carrying a `then` of its own would settle on its own value rather
+ * than on that `then`.
  */
-function adoptThenable(
+function adoptGuardAnswer(
   answer: unknown,
   errorCode: string,
   segment: string,
-): Promise<boolean> | undefined {
-  let then: unknown;
-
+): Promise<unknown> | undefined {
   try {
-    then = (answer as { then?: unknown } | null | undefined)?.then;
+    return adoptThenable(answer);
   } catch (error: unknown) {
     handleGuardError(error, errorCode, segment);
   }
-
-  if (typeof then !== "function") {
-    return undefined;
-  }
-
-  // A sync throw from `then` becomes a rejection here, which is the same
-  // channel a rejecting guard promise already travels.
-  return new Promise<boolean>((resolve, reject) => {
-    Reflect.apply(then as (...args: unknown[]) => unknown, answer, [
-      resolve,
-      reject,
-    ]);
-  });
 }
 
 /**

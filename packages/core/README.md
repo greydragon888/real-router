@@ -240,6 +240,32 @@ defect no caller can provoke, `internalDefect.plain` writes
 `Internal error (please report): …` with no bracket, because there is no door to
 name.
 
+### Thenable adoption (`@real-router/core/utils`)
+
+For **plugin authors**. A hook, loader or schema the application hands a plugin
+may return a thenable whatever its type declares, and its rejection is that
+callback failing. Core takes such a value by one rule — read `then` once, hold a
+promise of your own around the function read, report the rejection where the
+callback's synchronous throw is reported — and publishes the function it uses:
+
+```typescript
+import { adoptThenable } from "@real-router/core/utils";
+
+try {
+  // a thenable becomes a promise you hold; any other value answers undefined
+  adoptThenable(hook(state))?.catch(report);
+} catch (error) {
+  report(error); // the hook threw, or reading its `then` did
+}
+```
+
+| Function               | Purpose                                                                                                                                                                                                                                       |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `adoptThenable(value)` | A promise settled as `value` settles when `value` is an object or function with a callable `then`; `undefined` for any other value. `then` is read once and runs before the call returns; a read of `then` that throws throws out of the call |
+
+⚠ Read `then` once. A second read is a second question to application code, and
+a `then` that answers it differently is judged on one value and run on another.
+
 ### `getNavigator(router)` (main entry)
 
 Frozen read-only subset of router methods for view layers. Pre-bound, safe to destructure. Imported from `@real-router/core`, not `/api`.
@@ -441,9 +467,9 @@ destructure, cached per router: `navigate`, `getState`, `isActiveRoute`,
 **`canNavigateTo` is a synchronous `boolean`, never a Promise, and has parity with
 `navigate`.** It evaluates exactly the guard set `navigate` would run — ancestors
 shared with the current route are not re-checked. An async guard cannot be
-evaluated synchronously, so it resolves to `false` (silent in core, warned by the
-plugin); a guard that **throws** also resolves to `false`, logged via
-`logger.warn`. A guard answering any other non-boolean resolves to `false` too —
+evaluated synchronously, so it resolves to `false` (warned by the plugin); a guard
+that **throws** also resolves to `false`, logged via `logger.warn`, and an async
+guard whose promise rejects is logged the same way once it rejects. A guard answering any other non-boolean resolves to `false` too —
 the verdict `navigate` reaches for it (silent in core, named by the plugin).
 
 Parity covers every way `navigate` refuses the SAME arguments, not just the guard

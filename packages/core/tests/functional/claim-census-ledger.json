@@ -528,11 +528,8 @@
     "packages/core/src/namespaces/NavigationNamespace/transition/guardPhase.ts": [
       "7198c8d7119e",
       "9fa7d67783ac",
-      "e6cc2ce0006e",
-      "a02aae6965d3",
-      "0bea1ae1444d",
-      "6a42ffac3a0b",
-      "d1a1f36dacbc"
+      "60464b5b869f",
+      "f7df4a259bc2"
     ],
     "packages/core/src/namespaces/NavigationNamespace/transition/navigateToNotFound.ts": [
       "6030e0332893",
@@ -618,6 +615,8 @@
       "d7294177f708"
     ],
     "packages/core/src/namespaces/RouteLifecycleNamespace/RouteLifecycleNamespace.ts": [
+      "41c531bdca4c",
+      "e1699f3460e5",
       "8c0c41a7de63",
       "3634ac18699b",
       "eb26759451c4"
@@ -1012,10 +1011,7 @@
       "ee1c3618dc7e",
       "e05bf569730a"
     ],
-    "packages/core/src/utils/event-emitter/EventEmitter.ts": [
-      "92922ffebb80",
-      "e08da5832d9e"
-    ],
+    "packages/core/src/utils/event-emitter/EventEmitter.ts": [],
     "packages/core/src/utils/fsm/fsm.ts": [
       "83265a21ef2d",
       "66fc5038f853",
@@ -2005,7 +2001,7 @@
       "3d607ab21c99",
       "2af485d742cf",
       "fdf496c6ed2a",
-      "756d8ab34573",
+      "2696b2096386",
       "f3b006e9c577",
       "6ff562d2141f",
       "f4f9cd8b9712",
@@ -2095,7 +2091,7 @@
       "b6e43c04460d",
       "e1b7d8e6da44",
       "e9644b046916",
-      "e733d6404c99",
+      "770fb31bcad9",
       "979b3a7bbca5",
       "f0808c89655a",
       "75fba1e5cde3",
@@ -2130,6 +2126,7 @@
       "48990a3a0676"
     ],
     "packages/core/README.md": [
+      "fbbcbbba2543",
       "a871e986236e"
     ],
     "packages/core/src/channels/CLAUDE.md": [
@@ -2201,7 +2198,7 @@
       "46ed6a9d3b1d"
     ],
     "packages/core/src/utils/event-emitter/CLAUDE.md": [
-      "f0e200bb1a98"
+      "6ad71d7c7c3b"
     ],
     "packages/core/src/utils/fsm/ARCHITECTURE.md": [
       "8c2482c915d3"

@@ -26,7 +26,7 @@ core/
 │   ├── guards.ts                    — Input guards (deps, routes) + logger-config assertion
 │   ├── routerFSM.ts                 — Router FSM config (states, events, payloads)
 │   ├── validation.ts                — @real-router/core/validation subpath (plugin's door to the engine)
-│   ├── utils.ts                     — @real-router/core/utils subpath (the ingestion primitives, shared with the plugins)
+│   ├── utils.ts                     — @real-router/core/utils subpath (core's discipline primitives, shared with the plugins)
 │   ├── types/                       — Public + internal types (the /types subpath + augmentation site)
 │   │
 │   ├── engine/                      — Routing engine: route-tree + path-matcher + search-params layers
@@ -77,15 +77,15 @@ graph TD
     CORE --> TYPES["src/types — shared type definitions"]
 ```
 
-| Internal module             | What it provides                                                                                                       | Used by                                  |
-| --------------------------- | ---------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
-| **src/engine**              | `createMatcher()`, tree ops, query parse                                                                               | `RoutesNamespace` (path matching, build) |
-| **src/utils/fsm**           | `FSM` class                                                                                                            | `EventBusNamespace` (router lifecycle)   |
-| **src/utils/event-emitter** | `EventEmitter` class                                                                                                   | `EventBusNamespace` (event dispatch)     |
-| **src/utils/logger**        | `RouterLogger` class — one instance per router                                                                         | Warning/error logging across namespaces  |
-| **src/types**               | Shared type definitions (the `/types` subpath)                                                                         | All modules                              |
-| **src/utils/ingest**        | Ingestion primitives — one discipline for writing into a record under a key core did not choose (the `/utils` subpath) | Every layer, and the plugins             |
-| **src/utils/thenable**      | `consumeThenable()` — takes over a thenable that application code returned where core expects nothing                  | `PluginsNamespace`, `runChecks`          |
+| Internal module             | What it provides                                                                                                        | Used by                                                                                                            |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| **src/engine**              | `createMatcher()`, tree ops, query parse                                                                                | `RoutesNamespace` (path matching, build)                                                                           |
+| **src/utils/fsm**           | `FSM` class                                                                                                             | `EventBusNamespace` (router lifecycle)                                                                             |
+| **src/utils/event-emitter** | `EventEmitter` class                                                                                                    | `EventBusNamespace` (event dispatch)                                                                               |
+| **src/utils/logger**        | `RouterLogger` class — one instance per router                                                                          | Warning/error logging across namespaces                                                                            |
+| **src/types**               | Shared type definitions (the `/types` subpath)                                                                          | All modules                                                                                                        |
+| **src/utils/ingest**        | Ingestion primitives — one discipline for writing into a record under a key core did not choose (the `/utils` subpath)  | Every layer, and the plugins                                                                                       |
+| **src/utils/thenable**      | `adoptThenable()` — takes what a callback returned: one read of `then`, and a promise core holds (the `/utils` subpath) | Listeners, hooks, the logger's callback, guards, the `start` interceptor, checks, teardowns and the plugin factory |
 
 (`package.json` names no other `@real-router/*` package in any dependency field, and there are no runtime `dependencies`.)
 
@@ -892,7 +892,7 @@ pipeline — declared query names arrive as DATA, never as a matcher, enforced b
 **SSR/SSG/hydration helpers live outside core**, in `@real-router/ssr-utils`.
 They consume core through its public subpaths only. ⚠ The
 `@real-router/core/utils` specifier is live and holds something else entirely —
-`putField` / `copyFields` / `freezeThrownError`, core's discipline primitives.
+core's discipline primitives, `putField` / `copyFields` and `adoptThenable` among them.
 
 **Hydration scratchpad** lives there too, and core holds no slot for it:
 `hydrateRouter` deposits the parsed state for the duration of its `start()`, and

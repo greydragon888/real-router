@@ -46,7 +46,8 @@ guards.** It emits only `TRANSITION_SUCCESS`, takes a `SYSTEM_COMMIT` edge, and
 is the primitive URL plugins call on an unmatched Back. A refusal throws
 `CANNOT_DEACTIVATE`; an async guard cannot be answered synchronously and resolves
 to **refuse**, the fail-safe direction for a guard whose job is preventing loss,
-and its promise is consumed (`async-guard-in-a-sync-check-2797.test.ts`). The
+and its promise is adopted: a rejection is logged as a throw is
+(`async-guard-in-a-sync-check-2797.test.ts`, `thenable-adoption-3110.test.ts`). The
 door commits from the state it read before asking, so it asks inside a window
 of the reentrancy ban (`isCommittingNotFound`): a navigation the guard starts
 is refused, and the guard's own verdict decides. Pinned by
@@ -73,7 +74,7 @@ namespaces/NavigationNamespace/
     ├── executeNavigation.ts   — executeNavigation + the two-pass prologue, completeImmediate,
     │                            finishAsyncNavigation, handleNoGuardsLeave, abortPreviousNavigation
     ├── guardPhase.ts          — executeGuardPipeline, runFrom, resumeFrom, runPhase, runStep,
-    │                            adoptThenable
+    │                            adoptGuardAnswer
     ├── completeTransition.ts  — completeTransition, buildTransitionMeta
     ├── navigateToNotFound.ts  — the one commit primitive that is NOT a transition
     └── errorHandling.ts       — handleGuardError, routeTransitionError, resolveAsyncGuard

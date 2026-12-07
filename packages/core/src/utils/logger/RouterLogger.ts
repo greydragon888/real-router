@@ -1,6 +1,7 @@
 // packages/core/src/utils/logger/RouterLogger.ts
 
 import { assertLoggerConfig } from "../../guards";
+import { adoptThenable } from "../thenable";
 import { LOG_LEVELS, LEVEL_CONFIGS } from "./constants";
 
 import type {
@@ -375,9 +376,9 @@ export class RouterLogger {
       // void-typed LogCallback) returns a Promise whose rejection would otherwise
       // leak as a Node `unhandledRejection` — process-fatal under
       // the default `--unhandled-rejections=throw`. Read the runtime
-      // return and isolate it like core's subscribe (#944): duck-check the
-      // thenable + `.catch` into the same console.error sink a sync throw uses
-      // (#1161).
+      // return and isolate it like core's subscribe (#944): adopt the thenable
+      // and route its rejection into the same console.error sink a sync throw
+      // uses (#1161).
       // eslint-disable-next-line @typescript-eslint/no-confusing-void-expression -- read the runtime Promise of a void-typed async callback (#1161)
       const result: unknown = this.#config.callback(
         level,
@@ -386,17 +387,9 @@ export class RouterLogger {
         ...args,
       );
 
-      if (
-        result !== null &&
-        result !== undefined &&
-        typeof (result as PromiseLike<unknown>).then === "function"
-      ) {
-        Promise.resolve(result as PromiseLike<unknown>).catch(
-          (error: unknown) => {
-            this.#reportError("[router] Error in async callback:", error);
-          },
-        );
-      }
+      adoptThenable(result)?.catch((error: unknown) => {
+        this.#reportError("[router] Error in async callback:", error);
+      });
     } catch (error) {
       // Fallback error reporting if the callback throws synchronously
       this.#reportError("[router] Error in callback:", error);

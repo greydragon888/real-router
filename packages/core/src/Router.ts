@@ -67,6 +67,7 @@ import { getTransitionPath } from "./transitionPath";
 import { EventEmitter } from "./utils/event-emitter";
 import { RouterLogger } from "./utils/logger";
 import { reportUnhandled } from "./utils/reportUnhandled";
+import { adoptThenable } from "./utils/thenable";
 import { wireNamespaces } from "./wiring";
 
 import type {
@@ -1626,14 +1627,13 @@ export class Router<
       // a cryptic `TypeError: ...reading 'then'` and leave the FSM stuck in
       // STARTING. Reject with an actionable message so recovery unwinds via
       // #unwindFailedStart — the same deferred-crash class as the #939
-      // start-path guard (#1411).
+      // start-path guard (#1411). What it does return is adopted, so the `.then`
+      // below runs on core's promise, never on the interceptor's value (#3110).
       internalStart =
-        typeof (chainResult as { then?: unknown } | null | undefined)?.then ===
-        "function"
-          ? (chainResult as Promise<State>)
-          : Promise.reject(
-              atStart.type`a \`start\` interceptor returned without calling next(). Every start interceptor must return \`next(path)\`.`,
-            );
+        (adoptThenable(chainResult) as Promise<State> | undefined) ??
+        Promise.reject(
+          atStart.type`a \`start\` interceptor returned without calling next(). Every start interceptor must return \`next(path)\`.`,
+        );
     } catch (syncError: unknown) {
       // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- preserve original throw shape from user-provided start interceptor
       internalStart = Promise.reject(syncError);

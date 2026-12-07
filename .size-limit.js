@@ -49,7 +49,7 @@ export default [
   {
     name: "@real-router/core/utils (ESM)",
     path: "packages/core/dist/esm/utils.mjs",
-    limit: "1.5 kB",
+    limit: "1.6 kB",
   },
   {
     name: "@real-router/core/validation (ESM)",
