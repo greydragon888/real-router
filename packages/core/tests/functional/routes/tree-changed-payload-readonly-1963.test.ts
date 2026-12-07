@@ -25,7 +25,7 @@ import type { TreeChangedEvent } from "@real-router/core/types";
  * decoration.
  */
 describe("TREE_CHANGED payload — read-only in the type (#1963)", () => {
-  describe("runtime — the two layers fail differently, and that is the reason", () => {
+  describe("runtime — both layers throw, so the type forbids writes that fail", () => {
     it("both layers throw — the shell and the nested config alike", () => {
       const callerBag = { id: "1" };
       const router = createRouter([{ name: "a", path: "/a" }]);
@@ -80,7 +80,7 @@ describe("TREE_CHANGED payload — read-only in the type (#1963)", () => {
       // @ts-expect-error -- the SHELL: this write throws at runtime (#1963)
       event.added[0].name = "x";
 
-      // @ts-expect-error -- the NESTED config: this write corrupts silently
+      // @ts-expect-error -- the NESTED config: this write throws at runtime (#2172)
       event.added[0].defaultParams!.id = "x";
 
       // CONTROL. Rejected before #1963 and after it — its directive is what

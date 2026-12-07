@@ -219,6 +219,14 @@ describe("route-config aliasing authority (#1958)", () => {
         },
       },
       {
+        alive: true,
+        field: "added",
+        title: "replace.added",
+        trigger: (api: RoutesApi) => {
+          api.replace([{ defaultParams: PATH_BAG, name: "z", path: "/z/:id" }]);
+        },
+      },
+      {
         alive: false,
         field: "removed",
         title: "clear.removed",
@@ -229,7 +237,7 @@ describe("route-config aliasing authority (#1958)", () => {
     ] as const;
 
     it("covers both polarities of the alive column", () => {
-      expect(PAYLOADS).toHaveLength(4);
+      expect(PAYLOADS).toHaveLength(5);
       expect(PAYLOADS.some(({ alive }) => alive)).toBe(true);
       expect(PAYLOADS.some(({ alive }) => !alive)).toBe(true);
     });

@@ -584,10 +584,11 @@ type ReadonlyDeep<T> = T extends (...args: never[]) => unknown
 /**
  * A route as a PAYLOAD hands it out — the read side of {@link Route} (#1963).
  *
- * `TREE_CHANGED` freezes the route object and aliases everything below it, so
- * the two layers fail differently: the shell throws, the nested config silently
- * moves both the router's answer and the caller's own literal (core copies one
- * level, #1958). This type refuses both at compile time and changes no runtime.
+ * `TREE_CHANGED` hands out a frozen route over core's frozen copies of its
+ * bags, so a write to either throws; a value nested inside a bag is still the
+ * caller's, and a write to it silently moves both the router's answer and the
+ * caller's own literal (core copies one level, #2172). This type refuses a
+ * write at every depth at compile time and changes no runtime.
  *
  * ⚑ DERIVED from `Route`, not mirrored, because `Route` is also the INPUT type
  * and gains fields: a hand-written twin would let the next one arrive writable

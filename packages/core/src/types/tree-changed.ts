@@ -50,10 +50,11 @@ export interface TreeChangedAdd<
    * ⚠ **Read-only. How much of this is yours to write: none of it.**
    *
    * Core adopts the CHANNEL bags on the way in, one level. Every payload route
-   * is a fresh shell built by core — writing `route.name` throws, writing
-   * `route.path` is inert — and its `defaultParams` and `defaultSearch` are
-   * core's own frozen copies, taken once when the route is registered or updated
-   * (#1958 / #2172). A write there throws rather than landing.
+   * is a fresh frozen shell built by core — writing `route.name` or `route.path`
+   * throws — and its `defaultParams` and `defaultSearch` are core's own frozen
+   * copies, taken once when the route is registered or updated (#1958 / #2172).
+   * A write there throws rather than landing. A value nested inside a bag — an
+   * array in `defaultSearch` — is still the caller's.
    *
    * ⚠ The GUARD slots and custom-field VALUES still pass the caller's objects
    * through, and for two different reasons: a guard is a function, called
@@ -89,12 +90,10 @@ export interface TreeChangedRemove<
    * The removed route and all of its descendants, as a FLAT array (each entry's
    * `name` is the full dotted name). Collected before the mutation.
    *
-   * ⚠ Read-only — see {@link TreeChangedAdd.added}. These routes are GONE from the
-   * table, which changes WHEN the damage lands, not whose object it is: the config
-   * is the same object it always was, the store has merely dropped its reference.
-   * A write here still mutates the application's own literal, and re-registering
-   * that literal carries it back in — measured, a poisoned bag re-added as a route
-   * printed `/v/POISONED` (#1958).
+   * ⚠ Read-only — see {@link TreeChangedAdd.added}. A route GONE from the table
+   * is handed out the way a present one is: its bags are core's frozen copies,
+   * not the application's literal, so a write to them throws, and that literal,
+   * registered again, builds the URL it always did (#1958 / #2172).
    */
   readonly removedSubtree: readonly ReadonlyRoute<Dependencies>[];
 }
@@ -125,16 +124,15 @@ export interface TreeChangedReplace<
    * FLAT by all names (including descendants) present before but not after.
    *
    * ⚠ Read-only — see {@link TreeChangedAdd.added}, and
-   * {@link TreeChangedRemove.removed} for why a REMOVED route is no safer than a
-   * present one: the config is still the caller's own object (#1958).
+   * {@link TreeChangedRemove.removedSubtree} for a REMOVED route (#1958).
    */
   readonly removed: readonly ReadonlyRoute<Dependencies>[];
   /**
    * FLAT by all names (including descendants) present after but not before.
    *
    * ⚠ Read-only — see {@link TreeChangedAdd.added}. These routes are still in the
-   * table, so a write through this payload changes what the router resolves on the
-   * very next navigation.
+   * table, so a write that lands — into a value nested inside a bag — changes
+   * what the router resolves on the very next navigation.
    */
   readonly added: readonly ReadonlyRoute<Dependencies>[];
 }
@@ -149,8 +147,7 @@ export interface TreeChangedClear<
    * Measured `["user", "user.kid"]` for a parent with one child.
    *
    * ⚠ Read-only — see {@link TreeChangedAdd.added}, and
-   * {@link TreeChangedRemove.removed} for why a REMOVED route is no safer than a
-   * present one: the config is still the caller's own object (#1958).
+   * {@link TreeChangedRemove.removedSubtree} for a REMOVED route (#1958).
    */
   readonly removed: readonly ReadonlyRoute<Dependencies>[];
 }
