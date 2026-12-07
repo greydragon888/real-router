@@ -65,6 +65,12 @@ Rows 1–5, and Decoded Text row 1, run each schema in the three forms a library
 | 5   | Valid onError accepted   | A function or `undefined` does not throw.                                                                  |
 | 6   | Invalid onError rejected | Any non-function, non-undefined value causes `TypeError`.                                                  |
 
+## Dev-time defaultSearch Check
+
+| #   | Invariant                      | Description |
+| --- | ------------------------------ | ----------- |
+| 1   | `replace()` checks as a reload | For an arbitrary old and new table, up to three levels deep, of routes whose default the schema accepts, rejects or has nothing to judge — no `defaultSearch`, or no `searchSchema` — the messages the router logs on `replace()` are, in order, the messages `usePlugin()` logs on the new table from scratch; from scratch, the check warns about each rejected default of the new table, parent before child in definition order, and about nothing else (#3126). The property counts the routes the old table had by name whose default the new table's schema rejects, at the top level and below it, and requires each count to be above zero. |
+
 ## Test Files
 
 | File                                      | Invariants | Category                                       |
@@ -72,3 +78,4 @@ Rows 1–5, and Decoded Text row 1, run each schema in the three forms a library
 | `tests/property/helpers.properties.ts`    | 11         | getInvalidKeys, omitKeys, pickKeys             |
 | `tests/property/validation.properties.ts` | 6          | Factory Options Validation                     |
 | `tests/property/pipeline.properties.ts`   | 9          | Validation Pipeline (forwardState interceptor), Channel Isolation, Decoded Text |
+| `tests/property/dev-check.properties.ts`  | 1          | Dev-time defaultSearch Check                   |

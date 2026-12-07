@@ -17,7 +17,7 @@
 1. `searchSchemaPlugin(options)` returns a `PluginFactory`
 2. On `router.usePlugin()`: throws before registering anything if the router already carries the plugin — a clone included, which re-runs the base's factories (`REGISTERED`); otherwise registers `forwardState` interceptor + (dev mode only) subscribes to `TREE_CHANGED` via `getRoutesApi(router).subscribeChanges()`
 3. `forwardState` interceptor: `next()` → schema validate → a rejected number or boolean is tried once more as its text, `String(value)`, and again for each one a staged schema names next → on the issues left: strip the rejected keys → restore their `defaultSearch` values → validate the repaired query once more
-4. `TREE_CHANGED` listener: re-validates `defaultSearch` on `add` / `replace` (whole added subtree) and `update` (when `defaultSearch` changed) — dev mode only. A tree-change subscription sees `update` and `replace`, which an `add` interceptor would not
+4. `TREE_CHANGED` listener: re-validates `defaultSearch` on `add` (whole added subtree), `replace` (the whole new table, as `usePlugin()` does) and `update` (when `defaultSearch` changed) — dev mode only. A tree-change subscription sees `update` and `replace`, which an `add` interceptor would not
 5. Both directions (URL→State and State→URL) go through `forwardState` — single validation point
 
 ## Module Augmentation
@@ -143,7 +143,7 @@ Prefer the recommended order (schema outermost) so `state` is validated as a who
 
 ### Dev-time defaultSearch check
 
-At `usePlugin()` time, validates all existing routes' `defaultSearch` against their `searchSchema` (the query-channel default is what the schema governs; `defaultParams` is the path/arbitrary channel since #1549). Runtime tree mutations are then re-validated via the `TREE_CHANGED` subscription: `add`/`replace` validate the whole added subtree (flat, full dotted names), and `update` re-validates the route when its `defaultSearch` changes. `remove`/`clear` are no-ops (routes gone), and so is `rootPath` (it carries no routes). Production mode skips all of this (no subscription registered).
+At `usePlugin()` time, validates all existing routes' `defaultSearch` against their `searchSchema` (the query-channel default is what the schema governs; `defaultParams` is the path/arbitrary channel since #1549). Runtime tree mutations are then re-validated via the `TREE_CHANGED` subscription: `add` validates the whole added subtree (flat, full dotted names), and `update` re-validates the route when its `defaultSearch` changes. `replace` walks the whole new table, as `usePlugin()` does: its `added` lists only the names the old table lacked, and a route declared again under its name — as an HMR update declares the routes — is in neither list (#3126). So a rejected default is reported once more on each `replace()`; `replace-redeclared-3126.test.ts` and `dev-check.properties.ts` hold it. `remove`/`clear` are no-ops (routes gone), and so is `rootPath` (it carries no routes). Production mode skips all of this (no subscription registered).
 
 A schema that answers the check with a Promise is skipped; a rejected one is reported through the router's `logger.warn` with its error, as a default the schema rejects is — whatever `onError` is. A schema that throws on the default is reported the same way, with a line of its own (#3114): the door goes on, and so does the check of the other routes.
 

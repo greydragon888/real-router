@@ -13,7 +13,7 @@
 - `addInterceptor("forwardState", ...)` — validates params of every resolved state (both URL→State and State→URL directions)
 - `routesApi.subscribeChanges(...)` — re-validates `defaultSearch` on `add`/`update`/`replace` route-tree mutations (development mode only)
 - `pluginApi.getRouteConfig(name)` — reads the `searchSchema` field from a route's config at validation time
-- `pluginApi.getTree()` — names the route's path slots on every validation (cached per tree), and is walked at plugin initialization to validate existing `defaultSearch` (development mode only)
+- `pluginApi.getTree()` — names the route's path slots on every validation (cached per tree), and is walked at plugin initialization and on every `replace` to validate `defaultSearch` (development mode only)
 - `routesApi.get(name)` — reads `defaultSearch` for error recovery (a rejected key takes its default) and for the dev-time check
 - Plugin hook (`teardown`) — removes the interceptor and the TREE_CHANGED subscription
 
@@ -85,7 +85,7 @@ searchSchemaPlugin(options)     ← factory.ts
                 ├── new SearchSchemaPlugin(pluginApi, routesApi, frozenOptions)
                 │           │
                 │           │  Constructor:
-                │           │  - #validateExistingDefaultParams()  ← dev mode: tree walk
+                │           │  - #validateAllRoutesDefaultSearch()  ← dev mode: tree walk
                 │           │  - pluginApi.addInterceptor("forwardState", ...)
                 │           │  - routesApi.subscribeChanges(...)  ← dev mode only
                 │           │
@@ -150,7 +150,7 @@ The constructor registers the `forwardState` interceptor immediately and, in dev
 
 ```typescript
 // plugin.ts constructor (simplified)
-this.#validateExistingDefaultParams(); // dev mode: walk route tree
+this.#validateAllRoutesDefaultSearch(); // dev mode: walk route tree
 
 this.#removeForwardStateInterceptor = this.#pluginApi.addInterceptor(
   "forwardState",
@@ -164,7 +164,7 @@ this.#removeForwardStateInterceptor = this.#pluginApi.addInterceptor(
 this.#removeChangesSubscription =
   this.#mode === "development"
     ? this.#routesApi.subscribeChanges((event) => {
-        this.#onTreeChanged(event); // validates affected route names
+        this.#onTreeChanged(event); // the added routes, the whole new table or the updated route
       })
     : () => {};
 ```
@@ -430,7 +430,7 @@ In development mode only, the plugin validates that each route's `defaultSearch`
 ```
 constructor()
         │
-        └── #validateExistingDefaultParams()
+        └── #validateAllRoutesDefaultSearch()
               ├── mode !== "development"? → skip
               │
               └── #walkTree(pluginApi.getTree())
@@ -458,8 +458,12 @@ routesApi.add / update / replace / remove / clear, pluginApi.setRootPath
   TREE_CHANGED event (post-commit)
         │
         └── #onTreeChanged(event)
-              ├── op "add" / "replace": for each route in event.added (FLAT,
-              │     full dotted names) → #validateSingleRouteDefaultSearch(route.name)
+              ├── op "add": for each route in event.added (FLAT, full dotted
+              │     names) → #validateSingleRouteDefaultSearch(route.name)
+              ├── op "replace": #validateAllRoutesDefaultSearch() — the whole
+              │     new table: event.added lists only the names the old table
+              │     lacked, and a route declared again under its name is in
+              │     neither list
               ├── op "update": if event.patch.defaultSearch is set
               │     → #validateSingleRouteDefaultSearch(event.name)
               ├── op "remove" / "clear": no-op (routes gone)

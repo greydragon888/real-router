@@ -118,7 +118,7 @@ export class SearchSchemaPlugin {
     this.#strict = options.strict ?? false;
     this.#onError = options.onError;
 
-    this.#validateExistingDefaultParams();
+    this.#validateAllRoutesDefaultSearch();
 
     this.#removeForwardStateInterceptor = this.#pluginApi.addInterceptor(
       "forwardState",
@@ -153,12 +153,20 @@ export class SearchSchemaPlugin {
 
   #onTreeChanged(event: TreeChangedEvent): void {
     switch (event.op) {
-      case "add":
-      case "replace": {
+      case "add": {
         // `added` is FLAT (full dotted names, descendants included).
         for (const route of event.added) {
           this.#validateSingleRouteDefaultSearch(route.name);
         }
+
+        break;
+      }
+      case "replace": {
+        // The new table is checked whole, as `usePlugin()` checks it: `added`
+        // holds only the names the old table lacked, and a route declared again
+        // under a name it had — as HMR declares the routes — is in neither list
+        // (#3126).
+        this.#validateAllRoutesDefaultSearch();
 
         break;
       }
@@ -463,7 +471,7 @@ export class SearchSchemaPlugin {
     return pathParams;
   }
 
-  #validateExistingDefaultParams(): void {
+  #validateAllRoutesDefaultSearch(): void {
     if (this.#mode !== "development") {
       return;
     }
