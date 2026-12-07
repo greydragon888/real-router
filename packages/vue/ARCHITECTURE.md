@@ -170,12 +170,12 @@ Link (defineComponent + h('a'))
 ├── watch([7 active-state props]) → createActiveSource(...) — ShallowRef<boolean> for active CSS
 ├── computed(() => router.buildUrl() || router.buildPath()) — reactive href
 ├── computed(() => ...) — reactive class string concat
-└── onClick → router.navigate(...).catch(() => {})
+└── onClick → attrs.onClick (a throw or rejection → Vue's handleError) → router.navigate(...).catch(() => {})
 
 RouterErrorBoundary (defineComponent)
 ├── useRefFromSource(createDismissableError(router)) — shared per-router source
 │     (integrated dismissedVersion + resetError — no local state)
-├── watch(snapshot.value.version) — calls props.onError on new errors (immediate: true)
+├── watch(snapshot.value.version) — calls props.onError on new errors (immediate: true), returns its adopted promise to the watch
 └── Renders: default slot + fallback(error, resetError) via Fragment
 ```
 

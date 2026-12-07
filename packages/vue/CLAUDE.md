@@ -259,6 +259,27 @@ useRouteExit(async ({ signal }) => {
 Same applies to `useRouteEnter`. This contrasts with React/Preact, where
 `useRouteExit` keeps a `handlerRef` that's updated on every render.
 
+### Handler Errors Reach Vue's Error Pipeline (#3116)
+
+`useRouteEnter` and `RouterErrorBoundary` return the handler's value from their
+`watch` callback, adopted by `adoptThenable` (`@real-router/core/utils`), and
+Vue's watch reports a rejection of what it returns as it reports a throw.
+`<Link>` calls `attrs.onClick` itself (`inheritAttrs: false`), so
+`invokeUserOnClick` reports through Vue's `handleError` with the Link's instance,
+code 5 (`"native event handler"`) and `throwInDev: false`: a rejection where it
+settles, a synchronous throw from a microtask.
+
+The report must stay out of the click. Inside it, an `errorHandler` that
+rethrows — `@sentry/vue`'s does when the app has no handler of its own —
+escapes `handleClick` before the Link's `preventDefault()` and navigation, and
+Vue's event invoker reports the escaped error a second time. The price of
+reporting later is named in the docblock of `invokeUserOnClick` and in the
+wiki's "Handler Errors": the report may already see the router on the Link's
+target, and may miss an `onErrorCaptured` in the page that the navigation
+unmounts.
+`tests/functional/handler-error-channel.test.ts` holds both channels at each of
+these places.
+
 ### useRoute Returns Refs, Not Plain Values
 
 ```typescript
