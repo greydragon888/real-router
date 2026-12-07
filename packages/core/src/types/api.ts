@@ -928,19 +928,16 @@ export interface PluginApi {
   /**
    * The route's custom-field record — the keys `Route` does not declare.
    *
-   * ⚠ **This IS the live store record, not a copy.** A write is permanent router
-   * config that every other plugin sees, and the record is shared **both ways**
-   * with every `cloneRouter` clone: a write on a clone lands in the base and in
-   * every sibling clone, including per-request scopes, and it outlives
-   * `scope.dispose()` (#1958). Memoising a compiled artefact onto the record you
-   * just read (`config.compiled ??= compile(config.schema)`) is the natural way to
-   * reach this by accident; the shipped plugins keep such caches in their own
-   * `Map`s.
+   * ⚠ **The record is frozen** (#2172): a write to it throws in strict mode and
+   * does nothing in sloppy mode. Its VALUES are the caller's objects, not
+   * copies, so what they point at is shared with every other plugin and with
+   * every `cloneRouter` clone, which hands out the same record. Keep a compiled
+   * artefact in a `Map` of your own, as the shipped plugins do, rather than on
+   * a value read here.
    *
-   * ⚠ The RECORD is replaced on `update()` (clone-on-first-write), so a held
-   * reference goes stale — the values you wrote survive into the new record, but
-   * further writes through the old one reach nobody. The clone-on-write is one
-   * level deep: a nested value stays shared even after it fires.
+   * ⚠ `update()` replaces the record, so a held reference goes stale: it keeps
+   * the values it had. The replacement is one level deep: a nested value stays
+   * shared.
    */
   getRouteConfig: (name: string) => Record<string, unknown> | undefined;
 }
