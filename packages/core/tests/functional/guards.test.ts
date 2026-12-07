@@ -61,7 +61,7 @@ describe("core/crash guards (always enforced, no plugin required)", () => {
       }).toThrow();
     });
 
-    it("should handle route with async decodeParams gracefully (no validation plugin)", () => {
+    it("should register a route with async decodeParams (no validation plugin)", () => {
       expect(() => {
         createRouter([
           {
@@ -73,7 +73,7 @@ describe("core/crash guards (always enforced, no plugin required)", () => {
       }).not.toThrow();
     });
 
-    it("should handle route with async encodeParams gracefully (no validation plugin)", () => {
+    it("should register a route with async encodeParams (no validation plugin)", () => {
       expect(() => {
         createRouter([
           {

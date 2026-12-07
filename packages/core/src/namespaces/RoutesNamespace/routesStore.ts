@@ -13,6 +13,7 @@ import { assertRouteNameIsString } from "../../guards";
 import { copyOwnData } from "../../helpers";
 import { raiser } from "../../RouterError";
 import { putField } from "../../utils/ingest";
+import { adoptThenable, ignoreRejection } from "../../utils/thenable";
 import { DEFAULT_ROUTE_NAME, STANDARD_ROUTE_KEYS } from "./constants";
 import { resolveForwardChain } from "./forwardChain";
 import {
@@ -87,6 +88,13 @@ const objectKeys = Object.keys;
  */
 const defineProperty = Object.defineProperty;
 const fromEntries = Object.fromEntries;
+/**
+ * The async-shape check reads a `forwardTo` function's source through this
+ * intrinsic: called on the function, it skips the function's own `toString`,
+ * which is application code, and captured at module load, it skips a
+ * replacement of `Function.prototype.toString` made after (#3111).
+ */
+const functionToString = Function.prototype.toString;
 // =============================================================================
 // Interfaces
 // =============================================================================
@@ -358,9 +366,9 @@ export function refreshForwardMap(config: RouteConfig): Record<string, string> {
  *
  * ⚑ Both halves exist for one reason: anything else is stored as a callback, and
  * the failure waits for the first read of the route — `navigate`, `matchPath`,
- * `start` on that URL — without naming the route: `forwardTo callback must
- * return a string, got object` for an async callback (#967), `startFn is not a
- * function` for any other value (#2394).
+ * `start` on that URL. For an async callback that is the refusal of its answer
+ * (#3111); for any other value it is `startFn is not a function` (#2394), which
+ * does not name the route.
  *
  * ⚠ The refusal of a value that is neither a string nor a function is worded as
  * `@real-router/validation-plugin` words it on `add`, minus its door prefix,
@@ -382,13 +390,34 @@ export function assertForwardToShape(
   const isNativeAsync =
     (forwardTo as { constructor: { name: string } }).constructor.name ===
     "AsyncFunction";
-  const isTranspiledAsync = (forwardTo as { toString: () => string })
-    .toString()
+  const isTranspiledAsync = functionToString
+    .call(forwardTo)
     .includes("__awaiter");
 
   if (isNativeAsync || isTranspiledAsync) {
     throw atRouter.type`forwardTo callback cannot be async for route "${fullName}". Async functions break matchPath/buildPath.`;
   }
+}
+
+/**
+ * A codec's answer, refused when it is a thenable (#3111). The promise is
+ * consumed and its reason dropped, and the refusal leaves the door that called
+ * the codec as the codec's own throw would.
+ */
+function settleCodec<T>(
+  answer: T,
+  codec: "decodeParams" | "encodeParams",
+  route: string,
+): T {
+  const pending = adoptThenable(answer);
+
+  if (pending !== undefined) {
+    pending.catch(ignoreRejection);
+
+    throw atRouter.type`Async codecs are not supported: ${codec} of route "${route}" returned a thenable. A codec returns its channels synchronously.`;
+  }
+
+  return answer;
 }
 
 /**
@@ -535,13 +564,13 @@ function registerSingleRouteHandlers<Dependencies extends DefaultDependencies>(
   if (decode) {
     config.decoders[fullName] = (channels: UrlChannels): ParamsSearch =>
       // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- runtime fallback if a user-provided decoder violates its `{ params, search }` return type
-      decode(channels) ?? channels;
+      settleCodec(decode(channels), "decodeParams", fullName) ?? channels;
   }
 
   if (encode) {
     config.encoders[fullName] = (channels: ParamsSearch): ParamsSearch =>
       // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- runtime fallback if a user-provided encoder violates its `{ params, search }` return type
-      encode(channels) ?? channels;
+      settleCodec(encode(channels), "encodeParams", fullName) ?? channels;
   }
 
   // ⚑ ADOPTED, not aliased (#2172). Three doors hand this value straight back
@@ -1545,7 +1574,7 @@ function commitScalarConfig<
 
       store.config.decoders[name] = (channels: UrlChannels): ParamsSearch =>
         // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- runtime fallback if user-provided decoder violates its `{ params, search }` return type
-        decoder(channels) ?? channels;
+        settleCodec(decoder(channels), "decodeParams", name) ?? channels;
     }
   }
 
@@ -1557,7 +1586,7 @@ function commitScalarConfig<
 
       store.config.encoders[name] = (channels: ParamsSearch): ParamsSearch =>
         // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- runtime fallback if user-provided encoder violates its `{ params, search }` return type
-        encoder(channels) ?? channels;
+        settleCodec(encoder(channels), "encodeParams", name) ?? channels;
     }
   }
 }

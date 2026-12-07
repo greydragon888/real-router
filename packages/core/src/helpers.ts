@@ -8,6 +8,7 @@ import {
 } from "./constants";
 import { raiser } from "./RouterError";
 import { putField } from "./utils/ingest";
+import { adoptThenable, ignoreRejection } from "./utils/thenable";
 
 import type { NavigationOptions, State, TransitionMeta } from "./types";
 
@@ -314,9 +315,14 @@ export function objectComparisonKey(value: object): string | undefined {
       [],
     );
 
-    return typeof key === "string" && !key.startsWith("[object ")
-      ? `s${key}`
-      : undefined;
+    if (typeof key === "string") {
+      return key.startsWith("[object ") ? undefined : `s${key}`;
+    }
+
+    // A thenable names no key either, and its promise is consumed (#3111).
+    adoptThenable(key)?.catch(ignoreRejection);
+
+    return undefined;
   } catch {
     return undefined;
   }

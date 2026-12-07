@@ -399,9 +399,17 @@ function wireNavigation<Dependencies extends DefaultDependencies>(
       const options = ns.options.get();
       const ctx = getInternals(ns.router);
 
-      const route = resolveOption(options.defaultRoute, getDependencyByName);
-      const params = resolveOption(options.defaultParams, getDependencyByName);
-      const search = resolveOption(options.defaultSearch, getDependencyByName);
+      const route = resolveOption(options, "defaultRoute", getDependencyByName);
+      const params = resolveOption(
+        options,
+        "defaultParams",
+        getDependencyByName,
+      );
+      const search = resolveOption(
+        options,
+        "defaultSearch",
+        getDependencyByName,
+      );
 
       if (typeof options.defaultRoute === "function") {
         runChecks(ctx.checks, POSITION["navigateToDefault:route"], route);

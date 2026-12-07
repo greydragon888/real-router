@@ -692,6 +692,25 @@ export function createInterceptable<T extends (...args: any[]) => any>(
   }) as T;
 }
 
+const atTernarySeam = raiser("router");
+
+/**
+ * What an interceptor of a ternary seam answers, refused when it is a thenable
+ * (#3111). The promise is consumed and its reason dropped, and the refusal
+ * leaves the seam as the interceptor's own throw would.
+ */
+function refuseAsyncInterceptor<R>(name: string, result: R): R {
+  const pending = adoptThenable(result);
+
+  if (pending !== undefined) {
+    pending.catch(ignoreRejection);
+
+    throw atTernarySeam.type`Async ${name} interceptors are not supported: an interceptor returned a thenable. A ${name} interceptor returns its state synchronously.`;
+  }
+
+  return result;
+}
+
 /**
  * Three-argument interceptor wrapper — preserves the exact
  * `(a: A, b: B, c: C) => R` signature that the variadic
@@ -709,6 +728,10 @@ export function createInterceptable<T extends (...args: any[]) => any>(
  *
  * ⚠ It does NOT reach the chain's own return value. That one goes to the caller,
  * which is the seam's own business and already has an exit copy.
+ *
+ * An interceptor's answer that is a thenable is refused at every hop and at the
+ * exit, before `sanitiseNext` or the exit copy reads it (#3111): the seam is
+ * synchronous, so a promise there would be read as its result.
  *
  * ⚑ `prepareArgs` shapes what the FIRST interceptor is handed, and it runs only
  * on the non-empty branch below (#1849). That placement is the whole of its
@@ -731,6 +754,9 @@ export function createTernaryInterceptable<A, B, C, R>(
   sanitiseNext: (result: R) => R,
   prepareArgs: (a: A, b: B, c: C) => [A, B, C],
 ): (a: A, b: B, c: C) => R {
+  const acceptNext = (result: R): R =>
+    sanitiseNext(refuseAsyncInterceptor(name, result));
+
   return (arg1: A, arg2: B, arg3: C) => {
     const chain = interceptors.get(name);
 
@@ -738,11 +764,14 @@ export function createTernaryInterceptable<A, B, C, R>(
       return original(arg1, arg2, arg3);
     }
 
-    return executeInterceptorChain(
-      chain,
-      original,
-      prepareArgs(arg1, arg2, arg3),
-      sanitiseNext,
+    return refuseAsyncInterceptor(
+      name,
+      executeInterceptorChain(
+        chain,
+        original,
+        prepareArgs(arg1, arg2, arg3),
+        acceptNext,
+      ),
     );
   };
 }

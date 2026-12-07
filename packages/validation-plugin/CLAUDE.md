@@ -350,7 +350,7 @@ Callbacks are intentionally **not** probed at registration time — their return
 
 ### `navigateToDefault()` Promise contract
 
-`navigateToDefault()` is declared `Promise<State>` but is not `async`. Synchronous exceptions from `deps.resolveDefault()` — a callback that throws, or a check at `navigateToDefault:route` that refuses a callback's return — are caught and converted to `Promise.reject` so callers can uniformly handle errors via `.catch()` / `await`.
+`navigateToDefault()` is declared `Promise<State>` but is not `async`. Synchronous exceptions from `deps.resolveDefault()` — a callback that throws or answers a thenable, or a check at `navigateToDefault:route` that refuses a callback's return — are caught and converted to `Promise.reject` so callers can uniformly handle errors via `.catch()` / `await`.
 
 ⚠ The entry refusals are not among them: a check at `navigateToDefault:entry` throws synchronously, as one at `navigate:entry` does.
 

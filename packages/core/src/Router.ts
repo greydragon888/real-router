@@ -413,8 +413,8 @@ export class Router<
     // real rather than defeatable. A hop's result may be accessor-backed — the
     // shape `proto-key-guarantee` builds — so returning it by identity when it
     // reads clean lets the next read answer poisoned. The literal is what the
-    // interceptor outside then reads, so there is one read of the hop's object
-    // and it is this one.
+    // interceptor outside then reads, so each slot of the hop's object is read
+    // once, here; the seam reads its `then` once before (#3111).
     //
     // ⚠ Both slots are nullish-guarded because both can arrive empty here:
     // `RoutesNamespace.forwardState` hands back the `params` it was given, so
