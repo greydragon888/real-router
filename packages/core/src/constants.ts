@@ -32,7 +32,7 @@ export const errorCodes: ErrorCodeToValueMap = Object.freeze({
   ROUTER_NOT_STARTED: "NOT_STARTED", // navigate() called before start()
   ROUTER_ALREADY_STARTED: "ALREADY_STARTED", // start() called twice
   ROUTE_NOT_FOUND: "ROUTE_NOT_FOUND", // Navigation to non-existent route
-  SAME_STATES: "SAME_STATES", // Navigate to current route without reload
+  SAME_STATES: "SAME_STATES", // Navigate to the current path without reload or force
   CANNOT_DEACTIVATE: "CANNOT_DEACTIVATE", // canDeactivate guard blocked navigation
   CANNOT_ACTIVATE: "CANNOT_ACTIVATE", // canActivate guard blocked navigation
   TRANSITION_ERR: "TRANSITION_ERR", // Generic transition failure

@@ -122,7 +122,7 @@ export interface NavigationOptions {
    * execution, allowing route components to reload with the same parameters.
    *
    * Without `reload`:
-   * - Navigation to current route rejects with `SAME_STATES`
+   * - A navigation to the current `state.path` rejects with `SAME_STATES`
    * - No lifecycle hooks execute
    * - `TRANSITION_ERROR` fires carrying that error — the refusal is announced,
    *   not silent
@@ -153,8 +153,8 @@ export interface NavigationOptions {
    * // its own channel now — pass it at slot 3, not inside the path bag.
    * router.navigate('search', {}, { term: 'react' }, { reload: true });
    *
-   * @see {@link force} for alternative that forces transition
-   * @see {@link Router.areStatesEqual} for state comparison logic
+   * @see {@link force} for alternative that forces transition, and for what the
+   * equality check compares
    */
   reload?: boolean | undefined;
 
@@ -182,9 +182,9 @@ export interface NavigationOptions {
    * `tests/functional/routes/shouldUpdateNode.test.ts`; reach for `reload` when
    * mounted components must re-render.
    *
-   * The equality check compares:
-   * - state.name (route name)
-   * - state.params (route parameters, shallow comparison)
+   * The equality check compares `state.path`, the target's against the current
+   * one, query string included — so a key that prints nowhere, such as a
+   * `params` key the route does not declare, makes no difference.
    *
    * @default false
    *
