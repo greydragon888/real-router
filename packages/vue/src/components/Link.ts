@@ -1,5 +1,14 @@
+import { adoptThenable } from "@real-router/core/utils";
 import { createActiveSource } from "@real-router/sources";
-import { defineComponent, h, computed, shallowRef, watch } from "vue";
+import {
+  defineComponent,
+  getCurrentInstance,
+  h,
+  computed,
+  handleError,
+  shallowRef,
+  watch,
+} from "vue";
 
 import { useRouter } from "../composables/useRouter";
 import { EMPTY_PARAMS, EMPTY_OPTIONS } from "../constants";
@@ -19,35 +28,59 @@ import type {
   NavigationTarget,
   SearchParams,
 } from "@real-router/core";
-import type { PropType } from "vue";
+import type { ComponentInternalInstance, ErrorCodes, PropType } from "vue";
 
-type OnClickHandler = (evt: MouseEvent) => void;
+type OnClickHandler = (evt: MouseEvent) => unknown;
 
 /**
- * Invoke ONE user `@click` handler in isolation (#1352). A throwing handler must
- * NOT skip the Link's own navigation (which `handleClick` runs after this
- * returns) or — in the array form — abort the remaining sibling handlers. Native
- * `<a>` logs a throwing click listener and still performs the default action;
- * this matches the codebase's adapter-callback isolation norm
- * (`RouterErrorBoundary.onError`, `EventEmitter.emit`). The user's own
- * `preventDefault()` still takes effect (it runs before any throw), so the
+ * The code Vue reports a listener of an element under ("native event
+ * handler"). A literal, because `ErrorCodes` is a runtime export from Vue 3.4
+ * and the peer range starts at 3.3.
+ */
+// eslint-disable-next-line @typescript-eslint/no-unsafe-enum-assignment -- the enum is only a type here: Vue 3.3 has no runtime ErrorCodes
+const NATIVE_EVENT_HANDLER = 5 as ErrorCodes.NATIVE_EVENT_HANDLER;
+
+/**
+ * Invoke ONE user `@click` handler. Its synchronous throw and its rejection
+ * take one channel (#3116): Vue's error pipeline for the Link's instance,
+ * under the info Vue gives a listener it calls itself.
+ *
+ * The throw is reported from a microtask, after the Link has acted on the
+ * click: neither the remaining handlers of the array form nor the Link's own
+ * navigation (#1352) depend on the report, and what the pipeline throws back
+ * (an `errorHandler` that rethrows) reaches the platform once. A rejection is
+ * reported where it settles, flagged as asynchronous the way Vue flags the
+ * rejection of a handler it calls itself. Neither report rethrows in a
+ * development build.
+ *
+ * The cost of reporting late: by then the router may already be on the Link's
+ * target, and the render of this click's navigation may have unmounted the
+ * page the Link sat in; from Vue 3.5.45 an unmounted ancestor's
+ * `onErrorCaptured` is not asked.
+ *
+ * The user's own `preventDefault()` runs before any throw, so the
  * `defaultPrevented` contract below is unchanged.
  */
-function invokeUserOnClick(fn: OnClickHandler, evt: MouseEvent): void {
+function invokeUserOnClick(
+  fn: OnClickHandler,
+  evt: MouseEvent,
+  instance: ComponentInternalInstance | null,
+): void {
   try {
-    fn(evt);
+    adoptThenable(fn(evt))?.catch((error: unknown) => {
+      handleError(error, instance, NATIVE_EVENT_HANDLER, false, true);
+    });
   } catch (error) {
-    console.error(
-      "[real-router] A <Link> @click handler threw; navigation is unaffected.",
-      error,
-    );
+    queueMicrotask(() => {
+      handleError(error, instance, NATIVE_EVENT_HANDLER, false);
+    });
   }
 }
 
 /**
  * Vue's compiled template binds multiple `@click` handlers as an array.
  * Single render-function `onClick` is a function. Both must be invoked, each
- * isolated via `invokeUserOnClick` (#1352).
+ * through `invokeUserOnClick`.
  *
  * The function-branch deliberately omits a `defaultPrevented` check: the
  * single call short-circuits naturally and control returns to the caller
@@ -56,9 +89,13 @@ function invokeUserOnClick(fn: OnClickHandler, evt: MouseEvent): void {
  * caller cannot observe intermediate handlers — without it, later handlers
  * would still run after an earlier one called `preventDefault()`.
  */
-function invokeAttributesOnClick(value: unknown, evt: MouseEvent): void {
+function invokeAttributesOnClick(
+  value: unknown,
+  evt: MouseEvent,
+  instance: ComponentInternalInstance | null,
+): void {
   if (typeof value === "function") {
-    invokeUserOnClick(value as OnClickHandler, evt);
+    invokeUserOnClick(value as OnClickHandler, evt, instance);
 
     return;
   }
@@ -70,7 +107,7 @@ function invokeAttributesOnClick(value: unknown, evt: MouseEvent): void {
         continue;
       }
 
-      invokeUserOnClick(fn, evt);
+      invokeUserOnClick(fn, evt, instance);
 
       if (evt.defaultPrevented) {
         return;
@@ -153,6 +190,7 @@ export const Link = defineComponent({
   },
   setup(props, { slots, attrs }) {
     const router = useRouter();
+    const instance = getCurrentInstance();
 
     const isActive = shallowRef(false);
 
@@ -273,7 +311,7 @@ export const Link = defineComponent({
       // Both must be invoked; treating arrays as "no handler" silently drops
       // user code.
       if (attrs.onClick !== undefined && attrs.onClick !== null) {
-        invokeAttributesOnClick(attrs.onClick, evt);
+        invokeAttributesOnClick(attrs.onClick, evt, instance);
 
         if (evt.defaultPrevented) {
           return;

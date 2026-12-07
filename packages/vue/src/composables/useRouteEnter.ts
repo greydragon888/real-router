@@ -1,3 +1,4 @@
+import { adoptThenable } from "@real-router/core/utils";
 import { createRouteEnterGate } from "@real-router/sources";
 import { onActivated, onDeactivated, watch } from "vue";
 
@@ -117,15 +118,14 @@ export function useRouteEnter(
     isDeactivated = true;
   });
 
+  // The handler's value goes back to Vue's watch, which reports a returned
+  // promise's rejection as it reports the callback's throw (#3116).
   watch(route, (newRoute) => {
-    if (isDeactivated) {
-      return;
-    }
+    const context = isDeactivated
+      ? null
+      : gate(newRoute, previousRoute.value, skipSameRoute);
 
-    const context = gate(newRoute, previousRoute.value, skipSameRoute);
-
-    if (context) {
-      handler(context);
-    }
+    // eslint-disable-next-line @typescript-eslint/no-confusing-void-expression -- the void-typed handler's runtime value is adopted and returned to Vue's watch (#3116)
+    return context ? adoptThenable(handler(context)) : undefined;
   });
 }

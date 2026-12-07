@@ -1,3 +1,4 @@
+import { adoptThenable } from "@real-router/core/utils";
 import { createDismissableError } from "@real-router/sources";
 import { defineComponent, h, watch, Fragment } from "vue";
 
@@ -31,17 +32,20 @@ export const RouterErrorBoundary = defineComponent({
     const router = useRouter();
     const snapshot = useRefFromSource(createDismissableError(router));
 
+    // `onError`'s value goes back to Vue's watch, which reports a returned
+    // promise's rejection as it reports the callback's throw (#3116).
     watch(
       () => snapshot.value.version,
-      () => {
-        if (snapshot.value.error) {
-          props.onError?.(
-            snapshot.value.error,
-            snapshot.value.toRoute,
-            snapshot.value.fromRoute,
-          );
-        }
-      },
+      () =>
+        snapshot.value.error
+          ? adoptThenable(
+              props.onError?.(
+                snapshot.value.error,
+                snapshot.value.toRoute,
+                snapshot.value.fromRoute,
+              ),
+            )
+          : undefined,
       { immediate: true },
     );
 

@@ -579,6 +579,10 @@ watch(route, (newRoute) => {
 
 All components are plain `.ts` files using `defineComponent` + `h()`. You can use them in `.vue` SFC templates or in render functions — both work.
 
+### Handler Errors
+
+`<Link>`'s `@click` handlers, a `useRouteEnter` handler and `<RouterErrorBoundary>`'s `onError` are called by the adapter. Whether one throws or returns a promise that rejects, the error lands where Vue sends a failing handler of its own: `onErrorCaptured`, then `app.config.errorHandler`. A failing `@click` handler does not cancel the Link's navigation. See [Vue Integration → Handler Errors](https://github.com/greydragon888/real-router/wiki/Vue-Integration#handler-errors).
+
 ## Accessibility
 
 Enable screen reader announcements for route changes:
