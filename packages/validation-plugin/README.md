@@ -124,11 +124,13 @@ When you register the plugin, it immediately validates the current state of the 
 ```typescript
 const router = createRouter([
   { name: "home", path: "/" },
-  { name: "home", path: "/duplicate" }, // duplicate name — caught retrospectively
+  { name: "a", path: "/a", forwardTo: "ghost" }, // no route "ghost" — caught retrospectively
 ]);
 
 router.usePlugin(validationPlugin()); // throws here
 ```
+
+A duplicate route name never reaches this pass: core refuses it in `createRouter`, before any plugin exists.
 
 If the retrospective pass fails, the plugin rolls back cleanly. The router is left without validation active, and the error propagates to your code.
 
@@ -166,7 +168,7 @@ Errors this plugin raises itself use a `[router.METHOD]` prefix, so you can imme
 Retrospective validation errors use `[validation-plugin]` prefix instead, since no specific method was called:
 
 ```
-[validation-plugin] validateExistingRoutes: duplicate route name "home"
+[validation-plugin] validateForwardToConsistency: forwardTo target "ghost" does not exist in tree (source route: "a")
 ```
 
 ## Related Packages

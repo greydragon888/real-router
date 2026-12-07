@@ -192,7 +192,7 @@ Examples:
 Retrospective validation errors use `[validation-plugin]` prefix instead of `[router.METHOD]`, because no specific public method was called — the plugin is checking accumulated state at registration time. (The forward-chain checks are a third case: they call core's `resolveForwardChain`, so the refusal is core's and says `[router]`.)
 
 ```
-[validation-plugin] validateExistingRoutes: duplicate route name "home"
+[validation-plugin] validateForwardToConsistency: forwardTo target "ghost" does not exist in tree (source route: "a")
 ```
 
 ## See Also

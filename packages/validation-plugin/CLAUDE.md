@@ -82,7 +82,7 @@ Value inspection is **own-property only** (mirrors `isParams`) and runs before t
 
 ### Retrospective rollback on failure
 
-If the retrospective pass throws (e.g., duplicate route name, or a dangling `forwardTo` target — a route forwarding to a name the tree does not hold), the router leaves the installation mark before the error propagates, and nothing is registered: the checks and kinds are registered after the pass. ⚠ A **dotted route name** is not among the throws this pass can produce (#1763). `createRouter`, `add` and `replace` each refuse a definition whose own `name` carries a dot — with this package's message, since the rule lives in `engine/validation/route-batch.ts` — so the failure lands before any plugin exists and a second check here would be unreachable. The router is left in a clean state — no partial validation active. The error surfaces at the `usePlugin()` call site.
+If the retrospective pass throws (e.g., on a dangling `forwardTo` target — a route forwarding to a name the tree does not hold), the router leaves the installation mark before the error propagates, and nothing is registered: the checks and kinds are registered after the pass. ⚠ A **dotted route name** is not among the throws this pass can produce (#1763). `createRouter`, `add` and `replace` each refuse a definition whose own `name` carries a dot — with this package's message, since the rule lives in `engine/validation/route-batch.ts` — so the failure lands before any plugin exists and a second check here would be unreachable. The router is left in a clean state — no partial validation active. The error surfaces at the `usePlugin()` call site.
 
 ### The two diagnostics answer the predicates differently — on purpose (#1581)
 
