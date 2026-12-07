@@ -53,7 +53,7 @@ function validateSsr(
   );
 }
 
-/** One `loaders` entry: either a bare loader function or a `{ ssr?, loader? }` object. */
+/** One `loaders` entry: either a loader factory (the short form) or a `{ ssr?, loader? }` object. */
 function validateEntry(
   route: string,
   entry: unknown,
