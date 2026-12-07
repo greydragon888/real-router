@@ -1,5 +1,87 @@
 # @real-router/core
 
+## 0.175.0
+
+### Minor Changes
+
+- [#3123](https://github.com/greydragon888/real-router/pull/3123) [`5d0390e`](https://github.com/greydragon888/real-router/commit/5d0390e355b644a644b29c58a99af8b9426cb26a) Thanks [@greydragon888](https://github.com/greydragon888)! - Publish `adoptThenable` from `@real-router/core/utils` ([#3110](https://github.com/greydragon888/real-router/issues/3110))
+
+  A plugin that calls application code — a hook from route config, a loader, a
+  schema — may get back a thenable whatever the callback's type declares, and its
+  rejection is that callback failing. `adoptThenable(value)` is the function core
+  takes such a value with:
+
+  - it answers `undefined` for a value that is not an object or a function, or
+    whose `then` is not callable;
+  - otherwise it reads `then` once, calls the function it read before it returns,
+    and hands back a promise that settles as the thenable does; a throw from `then`
+    before it calls `resolve` or `reject` rejects that promise;
+  - a read of `then` that throws — a getter, a `Proxy` trap — throws out of the
+    call, so the `try` that catches the callback's synchronous throw catches it too.
+
+  ```typescript
+  import { adoptThenable } from "@real-router/core/utils";
+
+  try {
+    adoptThenable(hook(state))?.catch(report);
+  } catch (error) {
+    report(error);
+  }
+  ```
+
+- [#3123](https://github.com/greydragon888/real-router/pull/3123) [`5d0390e`](https://github.com/greydragon888/real-router/commit/5d0390e355b644a644b29c58a99af8b9426cb26a) Thanks [@greydragon888](https://github.com/greydragon888)! - Take a callback's thenable by one rule at every place core waits for or isolates it ([#3110](https://github.com/greydragon888/real-router/issues/3110))
+
+  **Breaking Change:** an async guard asked synchronously — by `canNavigateTo`, by
+  `navigateToNotFound` (the current route's `canDeactivate`) or by the
+  revalidation of `getRoutesApi(router).replace()` — whose promise rejects is now
+  logged with the `logger.warn` a throwing guard gets,
+  `[router.<method>] Guard for "<name>" threw — treated as navigation-blocking (returned false)`,
+  once the promise rejects, after `stop()` or `dispose()` included. Core logged
+  nothing for such a rejection before. The verdict is unchanged: the guard still
+  counts as a refusal. With `@real-router/validation-plugin` installed, the
+  plugin's warning that the guard is async is followed by core's on the rejection.
+
+  **Migration:** nothing changes for code that does not read the log. A test setup
+  that fails on console output now sees this warn after the call has returned, and
+  a `console.warn` that throws there surfaces as an unhandled rejection. A guard
+  that may reject while a synchronous check asks it can catch its own failure and
+  answer `false`.
+
+  - A `subscribeLeave` listener that returns `null` no longer fails the navigation
+    with `Cannot read properties of null (reading 'then')`; like `undefined`, it
+    lets the navigation proceed without waiting.
+  - An `async` plugin factory is refused with the same `TypeError` as before, and a
+    rejection of its promise is now consumed instead of surfacing as an unhandled
+    rejection.
+  - A `start` interceptor that returns a thenable outside Promises/A+, a thenable
+    whose `then` throws, or one whose `then` changes between reads now makes
+    `start()` reject with its error, and the router can start again. Before,
+    `start()` threw synchronously and refused the next call with `ALREADY_STARTED`,
+    or rejected with a `TypeError` of core's while the interceptor's error escaped
+    as an uncaught exception.
+  - `then` is read once at every place. A thenable from the logger's `callback`, a
+    leave listener or a guard asked synchronously whose `then` changes between
+    reads now has its own rejection reported, and a leave listener's fails the
+    navigation with it. Core reported a `TypeError` of its own or left the
+    navigation pending, and left that rejection unhandled.
+  - A listener or plugin hook whose `then` carries its own `call` property, or has
+    a `null` prototype, now has its rejection logged as
+    `[router] Error in listener for <EVENT>:`.
+  - Core reads no `then` off a primitive: a `then` planted on `Number.prototype` no
+    longer turns a guard's, a check's or a teardown's number into a thenable.
+  - A native promise settles one microtask later at leave listeners, the logger's
+    `callback` and `start()`.
+  - At the logger's `callback`, a leave listener and a guard asked synchronously,
+    the `then` of a thenable that is not a native promise now runs inside the call
+    rather than on a later job. A `then` that navigates there meets
+    `REENTRANT_NAVIGATION`, except under `canNavigateTo`, where its navigation
+    starts inside the call. `usePlugin` now calls the `then` of a thenable a
+    factory returned, then refuses it as before.
+  - The promise of a guard asked synchronously that never settles keeps the
+    router's logger and its `callback` reachable until it settles; the router
+    itself is not retained.
+  - The types are unchanged.
+
 ## 0.174.0
 
 ### Minor Changes
