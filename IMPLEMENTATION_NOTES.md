@@ -6788,6 +6788,12 @@ The original RFC proposed adding `wrapWrite?: (write: () => void) => void` to `c
 
 ## `getPluginApi(router).navigateToState(state, opts)` — plugin-only bypass for `buildNavigateState` (#525)
 
+> ⚠ Superseded in part on 2026-09-10 (#2144): the copy `navigateToState` makes
+> is sealed before the pipeline sees it, and `completeTransition` builds a
+> second frozen state for the commit instead of writing `transition` into this
+> one. The Trade-offs bullet on `matchPath`'s frozen states describes the
+> writable shell it replaced.
+
 ### Problem
 
 URL plugins (`browser-plugin`, `hash-plugin`, `navigation-plugin`) handle every browser-initiated navigation by:

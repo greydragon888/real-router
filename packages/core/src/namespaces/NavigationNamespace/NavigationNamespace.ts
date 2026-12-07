@@ -354,11 +354,10 @@ export class NavigationNamespace {
       return Promise.reject(err);
     }
 
-    // States from `matchPath` are deeply frozen (`freezeStateShell`).
-    // `completeTransition` mutates `toState.transition` and `context` is
-    // intentionally extensible for plugin claim writes, so we hand the
-    // pipeline a writable shell — the same shape `materializePending` produces,
-    // `transition` included: completeTransition OVERWRITES it (#1976).
+    // The pipeline gets core's own copy of the state a PLUGIN handed in: the
+    // shape `materialize` produces, `transition` included (#1976), and a fresh
+    // `context` that plugin claim writes go into. It is sealed before it leaves
+    // (below); the commit builds a second state rather than writing into it.
     //
     // ⚑ Both channels are committed as core's OWN frozen copies (#1792). The
     // argument is a State a PLUGIN built, so its bags belong to the caller: the
@@ -410,7 +409,7 @@ export class NavigationNamespace {
     const copy: State = {
       name,
       params: adoptForeignBag(state.params, EMPTY_PARAMS) as Params,
-      // Carry the query channel through the writable shell (RFC-4 M2 / #1548) —
+      // Carry the query channel through the copy (RFC-4 M2 / #1548) —
       // without this, start()'s navigateToState(matchPath(...)) would drop the
       // matched query from the committed state.
       search: adoptForeignBag(state.search, EMPTY_SEARCH) as SearchParams,

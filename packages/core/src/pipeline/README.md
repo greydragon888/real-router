@@ -30,7 +30,7 @@ Everything below documents this subsystem for **core contributors**.
 | `canonicalize`       | ① + ③ | `Canonical` | The **sole** producer; one pass over forwarding + defaults    |
 | `buildURL`           | ⑤a    | `string`    | Prints from the query channel alone, never `search ?? params` |
 | `materialize`        | ⑤b    | `State`     | Also THE shape of a router State                              |
-| `materializePending` | ⑤b    | `State`     | Same shape, shell left writable for the transition pipeline   |
+| `materializePending` | ⑤b    | `State`     | Same shape, shell left writable; never handed out             |
 | `RouteResolver`      | —     | (the port)  | The read-model the router implements at wiring time           |
 
 There is **no stage ②**. Channel separation was deleted — channels arrive correct by the

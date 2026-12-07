@@ -539,8 +539,8 @@ export function slotsShallowEqual(
 export function freezeStateShell<T extends State>(state: T): T {
   // No `if (!state) return state` guard: `Object.freeze` returns non-objects
   // (incl. null/undefined) unchanged, every caller reaches here with a state in
-  // hand (the commit `update` on the table, `materialize`'s publication
-  // boundary), and `T extends State` is typed non-null.
+  // hand (the shell-freeze census in `state-freeze-authority.test.ts` lists
+  // them), and `T extends State` is typed non-null.
   return freeze(state);
 }
 

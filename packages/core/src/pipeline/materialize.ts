@@ -103,25 +103,20 @@ export function materialize<
  * Stage ⑤b for a state that is not published yet — same shape, writable shell.
  *
  * ⚑ The deferral is a SECOND ENTRY POINT rather than a `skipFreeze` boolean on
- * {@link materialize}, because the call table says it is two functions: six
- * production sites, three asking for the deferral and three not, none passing an
- * expression, and nobody passing both polarities (#1976). ⚠ Count the sites by
- * NAME, not by `materialize(` — two are spelled `materialize<P>(` and
- * `materialize<P, S>(`, and both sit on the non-deferring side. One flag would
- * govern TWO guarantees — the freeze its name describes, and the presence of
- * `transition`, which it does not — so asking for a writable shell would also
- * ask for an incomplete object. Two names separate them; `transition` is
- * unconditional
- * and only the freeze is deferred, which is what the name always claimed.
+ * {@link materialize}: one flag would govern TWO guarantees — the freeze its
+ * name describes, and the presence of `transition`, which it does not — so
+ * asking for a writable shell would also ask for an incomplete object (#1976).
+ * Two names separate them; `transition` is unconditional and only the freeze is
+ * deferred, which is what the name always claimed.
  *
- * Three reasons converge on this door, and they are NOT the same reason:
- * `buildNavigateState` NEEDS the writable shell (`completeTransition` attaches
- * the real meta and freezes in one step); `Router.canNavigateTo` wants FIDELITY
- * with the navigate path, so that a capability predicate consults guards with
- * the object shape a real navigation would hand them; and
- * `RoutesNamespace.#matchesActiveStateUnsafe` wants the SPEED — its state exists
- * for the length of one `areStatesEqual` call that reads three fields, and the
- * freeze it skips is ~5 % of that benchmark.
+ * ⚠ One production site asks for the deferral,
+ * `RoutesNamespace.#matchesActiveStateUnsafe`, and for SPEED alone: its state
+ * lives for one `areStatesEqual` call that reads three fields and reaches no
+ * application code, and the comment at that site holds the measurement. Every
+ * door that hands the pending target to application code seals it (#2144);
+ * the navigate path and `canNavigateTo` do so through {@link materialize}.
+ * Count the sites by NAME, not by `materialize(` — two are spelled
+ * `materialize<P>(` and `materialize<P, S>(`.
  */
 export function materializePending<
   P extends Params = Params,

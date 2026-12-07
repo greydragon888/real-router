@@ -1316,9 +1316,9 @@ export class Router<
     // takes FAST PATH 3 and (de)activates the WHOLE chain incl. shared ancestors
     // → false-negative ("Link disabled though the click would succeed").
     // `normalizeChannel` also aligns the params guards observe with navigate's.
-    // `materializePending` mirrors the navigate guard phase, where guards see
-    // an unfrozen `toState` carrying `DEFAULT_TRANSITION` (the freeze, and the
-    // real meta, arrive later in `completeTransition`).
+    // `materialize` mirrors the navigate guard phase: guards see the same
+    // sealed `toState`, carrying `DEFAULT_TRANSITION` — the real meta arrives
+    // with the second state `completeTransition` builds for the commit.
     //
     // A capability predicate must answer, not throw: if the target path can't be
     // built from these params (e.g. a required path param is missing), the route
@@ -1328,8 +1328,7 @@ export class Router<
 
     try {
       // ⑤a then ⑤b, from the SAME canonical intent — so `toState.search` and
-      // `toState.path` cannot drift. `materializePending` mirrors the navigate
-      // guard phase, where guards see an unfrozen `toState`.
+      // `toState.path` cannot drift.
       toState = materialize(canonical, buildURL(canonical, port));
     } catch {
       return false;

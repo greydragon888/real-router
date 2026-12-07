@@ -184,7 +184,7 @@ describe("who may LACK `transition`, and who must tolerate it (#1976)", () => {
   });
 });
 
-describe("the writable shell carries CORE's transition, never the caller's (#1976)", () => {
+describe("#copyChannels' copy carries CORE's transition, never the caller's (#1976)", () => {
   // `NavigationNamespace.#copyChannels` is the branch's second producer, and the
   // decision it makes is not the same one `materialize` makes. Its input is a
   // State a PLUGIN built, so the choice was between attaching core's own frozen

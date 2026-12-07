@@ -140,8 +140,7 @@ export function diagnoseUndeclaredKeys(
  *   interceptor sees by route shape (#1928).
  *
  * Neither is the {@link materializePending} / {@link materialize} split, which
- * governs the state OBJECT so the navigate path can overwrite `transition` at
- * the commit — it never defers a channel.
+ * governs the state OBJECT alone — it never defers a channel.
  *
  * ⚠ The option bags at the call sites are INLINE LITERALS on purpose (#1589).
  * Hoisting them to shared frozen module constants measures worse:

@@ -9,34 +9,23 @@
 //
 // ⚑ The rule this file states, measured over every surface at once:
 //
-//   BEFORE the commit  shell WRITABLE · params frozen · search frozen
+//   BEFORE the commit  shell frozen · params frozen · search frozen
 //                      · context writable · transition frozen
-//   AFTER  the commit  shell frozen   · params frozen · search frozen
+//   AFTER  the commit  shell frozen · params frozen · search frozen
 //                      · context writable · transition frozen
 //
-// ⚑ The two rows differ in ONE cell, and that is the point (#1976). `transition`
-// used to be the second difference — absent before, present after — so the only
-// way to ask for a writable shell was to also be handed an object missing a
-// field its own type declares required. It is attached at construction now,
-// carrying `DEFAULT_TRANSITION` until `completeTransition` overwrites it, and
-// the deferral means exactly what its name says: the FREEZE is deferred.
+// ⚑ The two rows are the same, and that is the point (#2144): every door seals
+// the pending target, so a pre-commit surface can replace none of its fields,
+// and the commit builds a second frozen state rather than writing into it.
+// `transition` is attached at construction (#1976), carrying
+// `DEFAULT_TRANSITION` on the pending target and the real meta on the
+// committed one. `context` stays open for `claimContextNamespace` (INVARIANTS
+// "State immutability", carve-out row).
 //
-// The shell is writable on purpose — `materializePending` defers the freeze so
-// `completeTransition` can overwrite `transition`, and `claimContextNamespace`
-// needs `context` open (INVARIANTS "State immutability", carve-out row). What
-// follows from that, and is the reason this file exists: a pre-commit surface
-// can REPLACE a whole channel (`toState.params = …` succeeds, though
-// `toState.params.k = …` throws), and whatever occupies the slot at commit time
-// is what gets committed. That is a read-only contract on the caller's side,
-// stated for `subscribeLeave`'s `nextRoute` since #1200 and true of every other
-// pre-commit surface for exactly the same reason.
-//
-// ⚠ The split is not "before / after the commit" — it is whether the producer
-// FROZE AT ITS ORIGIN. `materializePending` does not, and is frozen later at
-// the commit; `materialize` and the hand-built `navigateToNotFound` do, and the
-// latter is handed to `canDeactivate` pre-commit already frozen. An earlier
-// revision said "before the commit the shell is writable" flatly, and that
-// state is the counterexample — it has its own cell below.
+// ⚠ Every producer that hands a surface the pending target seals it at its
+// origin: `materialize`, `#copyChannels` on the `start()` path, and the
+// hand-built `navigateToNotFound`, which is handed to `canDeactivate`
+// pre-commit already frozen and has its own cell below.
 //
 // ⚠ `trans=` no longer discriminates between the two groups, and the rows are
 // kept in the matrix anyway: a producer that starts omitting the field again
@@ -340,12 +329,11 @@ describe("who sees the pending target (#1792)", () => {
   });
 
   it("a hand-built state is frozen at its origin, pre-commit or not", async () => {
-    // The exception the banner names, measured rather than asserted.
-    // `navigateToNotFound` does not go through the pipeline — it builds the
-    // `UNKNOWN_ROUTE` state itself and freezes it immediately — so the guard it
-    // consults sees a FROZEN shell WITH `transition`, before anything is
-    // committed. Same phase as the twelve above, opposite shape, and the reason
-    // is the producer rather than the moment.
+    // Measured rather than asserted. `navigateToNotFound` does not go through
+    // the pipeline — it builds the `UNKNOWN_ROUTE` state itself and freezes it
+    // immediately — so the guard it consults sees a FROZEN shell WITH
+    // `transition`, before anything is committed: the shape of the twelve
+    // above, from a producer of its own.
     const router = createRouter(
       [
         { name: "h", path: "/h" },
@@ -381,22 +369,10 @@ describe("who sees the pending target (#1792)", () => {
   });
 
   it("a pipeline state published through `materialize` is frozen pre-commit too", async () => {
-    // The second exception, and the one that settles what the discriminator
-    // actually is. `replace()`'s route-identity arm re-resolves the current URL
-    // and hands the NEW route's `canActivate` the result — application code,
-    // before anything is committed. That state came off the SAME pipeline as
-    // every PENDING row above; it is frozen only because it came off
-    // `materialize` rather than `materializePending`. So the split is neither
-    // "before or after the commit" nor "who built it": it is whether the
-    // producer FROZE AT ITS ORIGIN.
-    //
-    // ⚠ Stated that way and not as "which of the two pipeline terminals",
-    // because there are FOUR pre-commit producers and only two of them are
-    // pipeline terminals: `start()` reaches a guard through
-    // `navigateToState(matchPath(...))`, so the state was published by
-    // `materialize` — the FROZEN terminal — and then copied into a writable
-    // shell by `NavigationNamespace.#copyChannels`, which is what the guard
-    // actually sees. `navigateToNotFound` is the fourth, and it freezes.
+    // `replace()`'s route-identity arm re-resolves the current URL and hands
+    // the NEW route's `canActivate` the result — application code, before
+    // anything is committed. The state comes off `matchPath`, which publishes
+    // through `materialize`, and it is sealed like every PENDING row above.
     const router = createRouter([
       { name: "home", path: "/home" },
       { name: "x", path: "/a" },

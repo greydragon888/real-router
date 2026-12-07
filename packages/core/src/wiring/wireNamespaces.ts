@@ -376,11 +376,10 @@ function wireNavigation<Dependencies extends DefaultDependencies>(
       }
 
       // ⑤a then ⑤b: the URL is built from the merged channels (not the raw
-      // args), so `state.path` stays in step with `state.search`. The pending
-      // form defers the freeze of the state SHELL for the transition pipeline —
-      // never a channel: `query` arrives frozen from the merge, and `params` is
-      // frozen inside the state builder BOTH terminals go through, so a guard
-      // sees immutable bags either way (INVARIANTS canonicalize #4).
+      // args), so `state.path` stays in step with `state.search`. The state is
+      // sealed before a guard sees it (#2144): `query` arrives frozen from the
+      // merge, `params` is frozen inside the state builder (INVARIANTS
+      // canonicalize #4), and `materialize` freezes the shell.
       assertShippedChannelCorrect(
         "navigate",
         canonical.name,

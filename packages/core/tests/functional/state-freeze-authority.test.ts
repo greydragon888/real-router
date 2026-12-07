@@ -67,9 +67,8 @@ const SRC_DIR = path.resolve(__dirname, "../../src");
  *   arrives here.
  * - `transition/navigateToNotFound.ts` — the handwritten `UNKNOWN_ROUTE`, and
  *   the pipeline's one deliberate exception. `ARCHITECTURE.md` says why.
- * - `NavigationNamespace.ts` — the deliberately UNFROZEN writable shell the
- *   transition pipeline commits through, the same shape `materializePending`
- *   builds. The one state that is not frozen at its origin, by design.
+ * - `NavigationNamespace.ts` — `#copyChannels`' copy of a State a plugin
+ *   hands in, the shape `materialize` builds, sealed before it leaves.
  *   ⚠ Its literal is an ANNOTATED `const` on purpose: written as a bare
  *   `return { … }` it takes its type from the method's return annotation, and
  *   this scan keys on the type AT the literal — measured, the file drops out of
@@ -79,8 +78,7 @@ const SRC_DIR = path.resolve(__dirname, "../../src");
  * - `EventBusNamespace.ts` — the fourth commit door's own copy of the state it
  *   is handed (#1792). `toState` is a State the door did not build, so it
  *   commits its own copies rather than the caller's objects. It does NOT
- *   freeze: the FSM freezes the shell at the commit one step later, the same
- *   way the writable shell above is frozen later rather than at its origin.
+ *   freeze: the FSM freezes the shell at the commit one step later.
  *
  * ⚠ That last one is not new work — the literal has been there since the door
  * started copying. It was INVISIBLE to this census until it was given a name
@@ -116,16 +114,14 @@ const EXPECTED_CONSTRUCTORS: Record<string, number> = {
  * - `pipeline/materialize.ts` — the publication boundary, through the helper,
  *   for every state that is not committed through the table (predicates,
  *   `makeState`, `matchPath`).
- * - `transition/completeTransition.ts` — RAW `Object.freeze`. Not an
- *   independent freezer: it completes the deferral `materializePending` opened,
- *   after OVERWRITING `transition` (which the state has carried since its
- *   construction, #1976). The one site whose reason is "someone else decided
- *   not to freeze this yet".
+ * - `transition/completeTransition.ts` — RAW `Object.freeze` of the second
+ *   state it builds for the commit: the pending target arrives sealed, so the
+ *   real meta goes onto a new literal (#2144).
  * - `transition/navigateToNotFound.ts` — RAW `Object.freeze`. The hand-built
  *   `UNKNOWN_ROUTE`: it never passes through `materialize`, so it freezes what
  *   it built.
  *
- * ⚠ Two of the five use the RAW form, and counting `freezeStateShell` CALLS
+ * ⚠ Two of them use the RAW form, and counting `freezeStateShell` CALLS
  * sees neither. The incident that established this — and the planted freeze
  * that survived the whole package suite — is recorded once, in the header of
  * this file; it is not retold here.
@@ -937,7 +933,7 @@ describe("State-freeze authority — seven constructors, and each one accounted 
     expect(stateShellFreezes(source, program.getTypeChecker())).toHaveLength(2);
   });
 
-  it("a state shell is frozen in exactly five places, in either spelling", () => {
+  it("a state shell is frozen in exactly six places, in either spelling", () => {
     // ⚠ Corrected twice. It compared a Set of FILE names while `INVARIANTS.md`
     // promised "exactly two call sites" — so a third call inside a named file
     // passed green. Counting calls fixed that and left the deeper one: it counted
@@ -947,7 +943,7 @@ describe("State-freeze authority — seven constructors, and each one accounted 
     // The subject is the OPERATION, so the scan resolves the argument's type.
     expect(
       freezeCensus,
-      "one each, and a sixth anywhere has to be argued for in EXPECTED_SHELL_FREEZERS",
+      "one each, and a seventh anywhere has to be argued for in EXPECTED_SHELL_FREEZERS",
     ).toStrictEqual(EXPECTED_SHELL_FREEZERS);
   });
 
@@ -985,7 +981,7 @@ describe("State-freeze authority — seven constructors, and each one accounted 
     ]);
   });
 
-  it("the four that do NOT freeze their own output each name who does", () => {
+  it("the three that do NOT freeze their own output each name who does", () => {
     // ⚠ The count moved and the cell did not, which is the failure this file
     // exists to prevent one level up. It read "the two constructors that do NOT
     // freeze" while there were four: `getRoutesApi`'s pair used to be frozen by
@@ -999,11 +995,6 @@ describe("State-freeze authority — seven constructors, and each one accounted 
     // comment the next reader will find.
     const sourceOf = (file: string): string =>
       readFileSync(path.join(SRC_DIR, file), "utf8");
-
-    expect(
-      sourceOf("namespaces/NavigationNamespace/NavigationNamespace.ts"),
-      "the writable shell names the deferral",
-    ).toContain("materializePending"); // prose pin: both matches are comments
 
     expect(
       sourceOf("namespaces/EventBusNamespace/EventBusNamespace.ts"),

@@ -137,9 +137,9 @@ export class StateNamespace {
     // rather than resolving an intent — `seam-coverage-authority-1938` owns the
     // two rows.
     //
-    // ⚠ No pending arm, and this method needs none: the two doors that want an
-    // unfrozen state (`canNavigateTo`, `isActiveRoute`) reach the pipeline
-    // primitive `materializePending` directly (#1976), not through here.
+    // ⚠ No pending arm, and this method needs none: the one door that wants an
+    // unfrozen state, `isActiveRoute`, reaches the pipeline primitive
+    // `materializePending` directly (#1976), not through here.
     // The public `PluginApi.makeState` type has four parameters, none optional,
     // so the type makes a fourth argument mandatory rather than customary at
     // whatever call sites exist; unfreezing a state is the pipeline's business,
