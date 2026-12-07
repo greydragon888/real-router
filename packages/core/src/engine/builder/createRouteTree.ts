@@ -22,8 +22,11 @@ import type { RouteDefinition, RouteTree } from "../types";
  * @example
  * ```typescript
  * const tree = createRouteTree("", "", [
- *   { name: "users", path: "/users" },
- *   { name: "users.profile", path: "/:id" },
+ *   {
+ *     name: "users",
+ *     path: "/users",
+ *     children: [{ name: "profile", path: "/:id" }],
+ *   },
  * ]);
  * ```
  */

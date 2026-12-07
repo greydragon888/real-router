@@ -16,7 +16,7 @@ const STEPS: Step[] = [
   {
     id: "step-2",
     title: "Step 2: Define routes",
-    body: "Routes are a flat list. Names are dot-delimited for nesting.",
+    body: "Nest a route in children. Its full name joins the names with dots.",
   },
   {
     id: "step-3",

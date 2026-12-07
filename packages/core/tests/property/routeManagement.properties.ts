@@ -388,9 +388,9 @@ describe("Route Management (getRoutesApi) Properties", () => {
    * reddening one functional cell. The block was a class guard in name only.
    *
    * Assertion 5 restores it. After #1763 a dotted name that is NOT a route can
-   * come from exactly one place — the LIFECYCLE registry, the one registry
-   * `add` / `replace` never gated — so that is the single shape where the two
-   * candidate predicates still disagree, and the property now generates it.
+   * still be held by the LIFECYCLE registry, which takes names `add` /
+   * `replace` never see, so the two candidate predicates still disagree on it,
+   * and the property generates that shape.
    *
    * The other assertions stay independent of how the fix computes the set:
    * survivors keep their config, the event reports exactly what disappeared,
@@ -493,9 +493,9 @@ describe("Route Management (getRoutesApi) Properties", () => {
         expect(routesApi.get(name)?.defaultParams).toStrictEqual({ k: name });
       }
 
-      // 5. THE cell where the two candidate predicates still disagree, and the
-      //    only one left after #1763: an EXTERNAL guard held for a dotted name
-      //    that is not a route. Clearing by prefix takes it with the removal;
+      // 5. A cell where the two candidate predicates still disagree after
+      //    #1763: an EXTERNAL guard held for a dotted name that is not a
+      //    route. Clearing by prefix takes it with the removal;
       //    clearing by the splice's own report leaves it. Observed by
       //    materialising the name — `replace()` preserves external guards — and
       //    asking the predicate: `false` means the guard is still registered.

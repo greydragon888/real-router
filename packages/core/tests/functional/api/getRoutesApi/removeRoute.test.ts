@@ -1728,11 +1728,12 @@ describe("remove() clears only what it removed (#1757)", () => {
    * more and the tests that pinned them cannot be written.
    *
    * The fix itself stays: `spliceSubtree` still reports the names the splice
-   * actually took, and the removal guard still asks the matcher's segment chain
-   * rather than the name string. What changed is that those answers can no
-   * longer DIFFER from the cheap prefix form they replaced — the tree that made
-   * them differ is unconstructible. `dotted-leaf-names-1763.test.ts` is where
-   * that is pinned now.
+   * actually took, because an external guard registered for a dotted name that
+   * is no route still sets that set apart from the cheap prefix form — the
+   * first cell below pins it. The removal guard asks the prefix
+   * (`validateRemoveRoute`): a committed state names a route, and a route name
+   * carries no dot. `dotted-leaf-names-1763.test.ts` pins the refusal of the
+   * dotted spelling.
    *
    * What survives here is the half that was never about the spelling: a real
    * child goes with its parent, config, guards and payload included.

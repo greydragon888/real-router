@@ -77,10 +77,6 @@ describe("validationPlugin", () => {
     });
 
     it("rolls back validator on retrospective error", () => {
-      // Trigger repointed from a duplicate name (now rejected by bare core at
-      // construction, #1351) to a dotted name — still a retrospective-only
-      // rejection (#1194) that bare core accepts, so usePlugin() is reached and
-      // the rollback path exercised.
       router = createRouter([
         // A dangling `forwardTo` is a RETROSPECTIVE-only failure: bare core
         // accepts it, the plugin rejects it on registration. The dotted name that

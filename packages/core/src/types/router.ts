@@ -490,7 +490,11 @@ export interface Route<
   Dependencies extends DefaultDependencies = DefaultDependencies,
 > {
   [key: string]: unknown;
-  /** Route name (dot-separated for nested routes). */
+  /**
+   * The route's own name, without a dot: a nested route goes in `children` or
+   * under `add(routes, { parent })`. A `subscribeChanges` payload carries the
+   * full dotted name instead (`users.view`).
+   */
   name: string;
   /** URL path pattern for this route. */
   path: string;

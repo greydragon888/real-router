@@ -113,11 +113,11 @@ function clearRouteConfigurations<
 ): void {
   // ⚑ The set comes from the SPLICE (`spliceSubtree`), not from the name string
   // (#1757). `name === routeName || name.startsWith(routeName + ".")` asks a
-  // strictly wider question: a flat dotted leaf `x.y` declared BESIDE `x` is a
-  // standalone node the splice never touches, and the prefix claims it anyway.
-  // The route then stays in the tree with its config and its guards
-  // unregistered — a FAIL-OPEN, since a blocking `canActivate` simply
-  // disappears and the route becomes freely activatable, with no log.
+  // strictly wider question: the lifecycle registry also holds names that are
+  // no route — an external guard registered for `x.ghost` while `x` has no
+  // child `ghost` — and the prefix claims them. Clearing by prefix would
+  // unregister that guard, and a route `x.ghost` added later would be freely
+  // activatable, with no log — a FAIL-OPEN.
   const shouldClear = (name: string): boolean => removedNames.has(name);
 
   clearConfigEntries(config.decoders, shouldClear);
@@ -326,10 +326,8 @@ function collectFlatRoutes<
  * `clearRouteConfigurations` + `commitTreeChanges` (so the store still carries
  * the config and the tree the payload is built from).
  *
- * ⚑ Driven by the splice's own set rather than by the name prefix (#1757): the
- * prefix form named a flat dotted namesake that `has()` still answers `true`
- * for, i.e. it announced the removal of a live route — the lying-event shape of
- * #1194 manifestation (1), reached through `remove`.
+ * ⚑ Driven by the splice's own set (#1757), the set the purge clears, so the
+ * event names exactly the routes the removal took out.
  */
 function collectSubtree<
   Dependencies extends DefaultDependencies = DefaultDependencies,

@@ -198,11 +198,11 @@ function removedFormMessage(removed: RemovedForm, routeName: string): string {
  * validateRoutePath("/users", "users", "add");       // ok (absolute)
  * validateRoutePath("~dashboard", "dash", "add");    // ok (absolute, if no parameterized parent)
  * validateRoutePath("?tab=1", "home", "add");        // ok (query)
- * validateRoutePath("profile", "users.profile", "add"); // ok (relative)
+ * validateRoutePath("profile", "profile", "add");    // ok (relative)
  *
  * @example
  * // Invalid paths (throws)
- * validateRoutePath("/users//list", "users.list", "add");           // throws (double slash)
+ * validateRoutePath("/users//list", "list", "add");                 // throws (double slash)
  * validateRoutePath("~dash", "dash", "add", paramParent);           // throws (~ under parameterized parent)
  */
 // A format-validation gate: a flat sequence of INDEPENDENT guard clauses (type,

@@ -223,19 +223,19 @@ function collectDefinitionNames(
  * ACTUALLY took with it — the spliced node plus its real `children`, and
  * nothing else. `undefined` when the name is not a definition at all.
  *
- * ⚑ The returned set is the AUTHORITY on "what this removal removed" (#1757),
- * and it exists because the alternative — testing a name for the string prefix
- * `${routeName}.` — answers a strictly WIDER question. Core accepts a dotted
- * LEAF name, so `{ name: "x.y" }` declared beside `{ name: "x" }` is a
- * standalone top-level node: the splice never touches it, yet the prefix test
- * claims it. Four sites asked the string and were wrong on exactly that shape —
- * the config/lifecycle purge (a fail-open: the survivor's blocking
- * `canActivate` was unregistered), the `forwardMap` value sweep, the
- * `TREE_CHANGED` payload, and the active-route refusal.
+ * ⚑ The returned set is the AUTHORITY on "what this removal removed" (#1757):
+ * the config/lifecycle purge and the `TREE_CHANGED` payload both read it.
+ * Testing a name for the string prefix `${routeName}.` answers a strictly
+ * WIDER question, because the lifecycle registry also holds names that are no
+ * route — an external guard registered for `x.ghost` while `x` has no child
+ * `ghost` — and the prefix claims them. Clearing that guard by prefix
+ * unregisters a blocking `canActivate` that a route `x.ghost` added later
+ * would need — a fail-open.
  *
- * Structural rather than lexical, so it is right for BOTH spellings by
- * construction: a real child is inside the spliced node and is collected; a
- * flat namesake is a sibling in the array and is not.
+ * Structural rather than lexical: a real child is inside the spliced node and
+ * is collected; a name that is no route is in no node and is not. The
+ * active-route refusal asks the prefix instead (`validateRemoveRoute`): a
+ * committed state names a route, and a route name carries no dot.
  */
 export function spliceSubtree(
   definitions: RouteDefinition[],

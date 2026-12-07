@@ -172,7 +172,7 @@ This document lists all invariants that must hold in `@real-router/navigation-pl
 
 **Precondition:**
 - History entry has `url = "http://localhost/users/123?sort=name"`
-- Router has route `{ name: "users.view", path: "/users/:id" }`
+- Router has route `users.view`: `{ name: "users", path: "/users", children: [{ name: "view", path: "/:id" }] }`
 
 **Postcondition:**
 - `entryToState(entry, api, base)` returns `{ name: "users.view", params: { id: "123" }, path: "/users/123", ... }`

@@ -39,9 +39,9 @@ export function validateRemoveRoute(
     //
     // ⚠ The SIBLING half of #1757 is NOT equivalent and stays: `spliceSubtree`
     // still reports the names the splice actually took, because the lifecycle
-    // registry is the one registry `add`/`replace` never gated — an external
-    // guard can still be registered for a dotted name that is not a route, and
-    // clearing it by prefix is the fail-open #1757 was filed for. See
+    // registry takes names `add`/`replace` never see — an external guard can
+    // still be registered for a dotted name that is not a route, and clearing
+    // it by prefix is the fail-open #1757 was filed for. See
     // `removeRoute.test.ts`.
     const isInRemovedSubtree =
       isExactMatch || currentStateName.startsWith(`${name}.`);
