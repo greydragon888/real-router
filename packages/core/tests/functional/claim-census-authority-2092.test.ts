@@ -61,6 +61,14 @@ const ledger: {
 const VERIFIED = ledger.code;
 const VERIFIED_DOCS = ledger.docs;
 
+/**
+ * Whether a path lies in an installed or a built tree. It matches a path
+ * SEGMENT: a substring match drops `packages/rx/src/operators/distinctUntilChanged.ts`,
+ * whose name contains `dist`.
+ */
+const inInstalledOrBuiltTree = (file: string): boolean =>
+  /(^|\/)(node_modules|dist)\//.test(file);
+
 /** The scan set #2092 states, and the same reach the historiography table takes. */
 const scanned = (): string[] =>
   [
@@ -68,7 +76,7 @@ const scanned = (): string[] =>
     ...globSync("shared/**/*.ts", { cwd: REPO_ROOT }),
   ]
     .map((file) => file.split(path.sep).join("/"))
-    .filter((file) => !/node_modules|dist/.test(file))
+    .filter((file) => !inInstalledOrBuiltTree(file))
     .toSorted((a, b) => a.localeCompare(b));
 
 /** The opening of the intrinsic-capture caveat — the one claim allowed to travel. */
@@ -285,7 +293,9 @@ describe("the #2092 claim census, as a ledger rather than a sweep", () => {
     ]
       .map((file) => file.split(path.sep).join("/"))
       .filter(
-        (file) => !/node_modules|dist|CHANGELOG\.md|\/\.claude\//.test(file),
+        (file) =>
+          !inInstalledOrBuiltTree(file) &&
+          !/CHANGELOG\.md|\/\.claude\//.test(file),
       )
       .toSorted((a, b) => a.localeCompare(b));
 
@@ -322,6 +332,21 @@ describe("the #2092 claim census, as a ledger rather than a sweep", () => {
     ).toBeGreaterThan(150);
     expect(files.every((file) => file.endsWith(".md"))).toBe(true);
     expect(files.some((file) => file in VERIFIED)).toBe(false);
+  });
+
+  it("CONTROL — an installed or built tree leaves the scan set by path segment", () => {
+    // A source file whose name contains `dist` stays in; both trees go out.
+    expect(
+      [
+        "packages/rx/src/operators/distinctUntilChanged.ts",
+        "shared/node_modules/typescript/lib/lib.dom.d.ts",
+        "packages/core/dist/esm/index.d.mts",
+        "node_modules/vitest/README.md",
+      ].filter((file) => !inInstalledOrBuiltTree(file)),
+    ).toStrictEqual(["packages/rx/src/operators/distinctUntilChanged.ts"]);
+    expect(scanned()).toContain(
+      "packages/rx/src/operators/distinctUntilChanged.ts",
+    );
   });
 
   it("CONTROL — a hash covers the whole claim, not the marker line (#2120)", () => {
