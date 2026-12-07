@@ -507,22 +507,13 @@ export function slotsShallowEqual(
  * The name says SHELL because that is the whole depth (#1599): it blocks
  * reassignment of every field the `State` interface declares, and nothing more.
  *
- * **The depth is a POLICY, not this function's job: every object is frozen once,
- * where it is created.** That is deliberate and measured — re-freezing an
- * already-frozen object costs ~8 ns, so a recursive walk would pay per node for
- * work its producers already did. The four producers and what each owns:
- *
- * - `params` — {@link materialize} at the publication boundary, and nowhere else
- *   no merge to freeze it, so `pipeline/materialize` does at the publication
- *   boundary (#1598), for the frozen and the pending producer alike
- * - `search` — the `EMPTY_SEARCH` singleton, or `admittedSearch`
- *   (`channels/modeGate.ts`) on its DROP branch, the one branch that builds a bag
- *   the caller did not already freeze
- * - `transition` + nested — `buildTransitionMeta()` (or inline in
- *   `navigateToNotFound()`), and {@link adoptForeignTransition} for the state
- *   `systemCommit` is handed: a meta that door did not build, so it freezes a
- *   copy rather than trusting its caller to have frozen one
- * - the shell — here
+ * **The depth is a POLICY, not this function's job: every object is frozen where
+ * it is created or published, never by a walk over a finished state.** That is
+ * deliberate and measured — re-freezing an already-frozen object costs ~8 ns, so
+ * a recursive walk would pay per node for work its producers already did. Row 3
+ * of INVARIANTS "State immutability" says which site freezes which object, and
+ * `state-freeze-authority.test.ts` names every site that builds a state and
+ * every site that freezes its shell.
  *
  * `state.context` is **intentionally not frozen** — plugins write to it via
  * `claim.write(state, value)` after state creation.

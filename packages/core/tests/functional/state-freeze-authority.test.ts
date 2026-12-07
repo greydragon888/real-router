@@ -4,9 +4,9 @@
 // The sibling of `committed-state-authority.test.ts`: that one locks WHO may
 // write the committed pair, this one locks WHO may CREATE a state and who may
 // freeze it. Both exist because the guarantee they protect is distributed by
-// design — the State freeze is not one call but a policy of "each object is
-// frozen once, where it is created" (INVARIANTS "State immutability"), and a
-// policy with five owners goes stale the moment a sixth appears quietly.
+// design — the State freeze is not one call but a policy of "every object is
+// frozen where it is created or published" (INVARIANTS "State immutability"),
+// and a policy with many owners goes stale the moment one more appears quietly.
 //
 // It is a CLOSED-SET assertion, not an absence one, in both layers:
 // `EXPECTED_CONSTRUCTORS` and `EXPECTED_SHELL_FREEZERS` name every site with its

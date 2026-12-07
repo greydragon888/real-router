@@ -13,13 +13,14 @@ import type { State } from "@real-router/core/types";
  * writable (so plugins can publish via `claim.write`), and the cached reference is
  * returned unchanged on repeat reads (the already-frozen no-op path). The old
  * white-box "shallow — does not freeze params/meta" assertions are dropped: via
- * navigate, `params` is frozen UPSTREAM by `setState`, and the meta WeakMap store
- * is covered by transitionPath/state tests — neither is observable here.
+ * navigate, `params` is frozen UPSTREAM, by the builder the `materialize`
+ * terminals share, and `transition` by `buildTransitionMeta` — neither is
+ * observable here.
  *
- * `freezeStateShell` runs on every navigation (StateNamespace freezes via it),
- * so it is fully covered here. Its former `!state` guard was redundant cruft
- * (`Object.freeze` returns null/undefined as-is) and has been removed from src —
- * hence no white-box null test remains.
+ * `freezeStateShell` runs on every navigation (the FSM's commit freezes through
+ * it), so it is fully covered here. Its former `!state` guard was redundant
+ * cruft (`Object.freeze` returns null/undefined as-is) and has been removed from
+ * src — hence no white-box null test remains.
  */
 describe("State freeze semantics (via navigate + getState)", () => {
   const make = () =>
