@@ -7,10 +7,10 @@
 //
 // Scope — deliberately SINGLE-POINT invariants only (RFC §7, Phase 1): the two
 // merge invariants the design names, plus three structural ones the pipeline's
-// own shape adds (channel independence, merge-time freeze, idempotence). The
-// cross-entry-point lock ("entry points of one compositional form yield one
-// `Canonical`") is NOT here: it needs ≥2 migrated entry points and is Phase 2's
-// acceptance, while only `navigate` rides the pipeline today.
+// own shape adds (channel independence, the query channel's merge-time freeze,
+// idempotence). The cross-entry-point lock ("entry points of one compositional
+// form yield one `Canonical`") is NOT here: it needs ≥2 migrated entry points
+// and is Phase 2's acceptance, while only `navigate` rides the pipeline today.
 //
 // NOT duplicated here: `state.search` ⊆ printed `state.path`. That one is a
 // router-level property and already lives, mutationally validated, in

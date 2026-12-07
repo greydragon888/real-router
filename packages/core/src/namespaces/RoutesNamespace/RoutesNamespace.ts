@@ -1177,14 +1177,15 @@ export class RoutesNamespace<
     });
 
     // Exact match case. Path "" skips the URL build — `areStatesEqual` compares
-    // channels and never reads the URL, which is also why `materialize` needs no
-    // port argument here (the fork milestone 1 left open, settled in step 2-3).
+    // channels and never reads the URL.
     if (strictEquality || activeName === name) {
       // Pending (#1589): the state exists for the length of one comparison.
       // `areStatesEqual` reads `.name` / `.params` / `.search` and nothing else,
-      // so freezing it buys a guarantee no one can observe. The CHANNELS are still frozen;
-      // that happens in `canonicalize`, and it is the part that matters
-      // (canonicalize invariant #4). Measured at 926 µs, ~5 % of this benchmark.
+      // so freezing it buys a guarantee no one can observe. The CHANNELS are
+      // still frozen, and they are the part that matters (canonicalize invariant
+      // #4): `query` leaves `canonicalize` frozen, and `params` is frozen by
+      // `buildState`, the builder `materializePending` shares with
+      // `materialize`. Measured at 926 µs, ~5 % of this benchmark.
       const pending = materializePending(canonical, "");
 
       // The PATH channel is asked with `ignoreQueryParams: true` WHATEVER the

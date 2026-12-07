@@ -85,11 +85,10 @@ function buildState<P extends Params, S extends SearchParams>(
  * could not, anyway — `makeState` is `canonicalize`'s literal form and would
  * recurse.
  *
- * ⚠ `path` is positional and REQUIRED. The entry points that could want a lazily
- * built path (`canNavigateTo`, `isActiveRoute`) settled the question in Phase 2
- * by calling `buildURL` themselves, so this primitive never grew the port
- * argument the milestone-1 docs left open — and with the deferral flag gone
- * (#1976) an options bag holding one required field bought nothing.
+ * ⚠ `path` is positional and REQUIRED, and this primitive takes no port: a
+ * caller that needs the URL builds it first — `canNavigateTo` calls `buildURL`
+ * itself — and one that never reads it passes `""`, as `isActiveRoute`'s exact
+ * arm does through {@link materializePending}.
  */
 export function materialize<
   P extends Params = Params,
