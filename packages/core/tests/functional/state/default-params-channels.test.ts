@@ -250,10 +250,11 @@ describe("core/state — route defaults by channel (#1549)", () => {
       // params-twin win over the query default"). The v1 form is retired: a key
       // handed in the params bag is no longer moved to the query channel, so it
       // is not printed. What must NOT happen is the default taking its place —
-      // that is the §1.1 inversion #1549 removed, and INVARIANTS canonicalize #6
-      // forbids it in EITHER bag: a default is never applied to a slot the
-      // caller already filled. The literal form has no seam to enforce that, so
-      // it withholds the default itself.
+      // that is the §1.1 inversion #1549 removed. A default is never applied to
+      // a slot the caller already filled, in EITHER bag (#1570): INVARIANTS
+      // canonicalize #1 holds it for the query bag, buildPath #7 for a declared
+      // query name riding in `params`. The literal form has no seam to enforce
+      // that, so it withholds the default itself (`withholdFilledSlots`).
       expect(router.buildPath("x", { page: "9" })).toBe("/x");
 
       // Discrimination, and the whole point of the assertion above: without the
