@@ -157,8 +157,9 @@ useNavigator()  — reads NavigatorKey → returns Navigator, never reactive
 useRouteNode(name)      — cached createRouteNodeSource(router, name)     → { navigator, route: ShallowRef, previousRoute: ShallowRef }
 useRouterTransition()   — cached getTransitionSource(router)             → ShallowRef<RouterTransitionSnapshot>
 RouterErrorBoundary     — cached createDismissableError(router)          → ShallowRef<DismissableErrorSnapshot>
-RouterProvider          — createRouteSource(router)                      → updates route/previousRoute ShallowRefs
 ```
+
+`RouterProvider` and `createRouterPlugin` do not go through it: `setupRouteProvision` subscribes to one `createRouteSource(router)` and keeps the `route` / `previousRoute` `ShallowRef`s behind `RouteKey`, the refs `useRoute()` returns.
 
 All source caches live in `@real-router/sources` — no local WeakMaps in this adapter.
 

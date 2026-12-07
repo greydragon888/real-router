@@ -76,12 +76,13 @@ describe("mount/unmount subscription lifecycle (Vue)", () => {
 
     const heapAfter = takeHeapSnapshot();
 
-    // THROUGHPUT GUARD (not a leak gate). Healthy delta is actually NEGATIVE
-    // (~ -111KB — the GC reclaims more than the cycle allocates), so there is
-    // no leak signal heap can resolve here; a broken useRoute cleanup leaks
-    // ~0.3KB/iter on the shared source (verified via the useRefFromSource
-    // leak-sim). Per-cycle cleanup is proven by the functional tests. Ceiling
-    // anchored at a few MB to catch only gross runaway growth.
+    // THROUGHPUT GUARD (not a leak gate). `useRoute` holds no subscription: it
+    // injects the route `RouterProvider` keeps, and each cycle mounts a
+    // provider. Measured over the 200 cycles: healthy delta ~2.0MB; with the
+    // provider's `onScopeDispose(unsubscribe)` removed, ~2.3MB — a leak of
+    // ~1.4KB/iter that heap cannot separate from the churn. Per-cycle cleanup
+    // is proven by the functional tests. Ceiling anchored at a few MB to catch
+    // only gross runaway growth.
     expect(heapAfter - heapBefore).toBeLessThan(5 * MB);
   });
 
