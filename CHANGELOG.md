@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [2026-12-07]
 
+### @real-router/search-schema-plugin@0.12.2
+
+### Patch Changes
+
+- [#3134](https://github.com/greydragon888/real-router/pull/3134) [`d0bdf94`](https://github.com/greydragon888/real-router/commit/d0bdf94a2b7508b609e9e7722a6240a86c409568) Thanks [@greydragon888](https://github.com/greydragon888)! - The `defaultSearch` check covers every route of the new table on `replace()`, not only the routes of new names ([#3126](https://github.com/greydragon888/real-router/issues/3126))
+
+  In mode `"development"` (the default) the plugin checks each route's `defaultSearch` against its `searchSchema` at `usePlugin()`, and on `getRoutesApi(router).add()`, `replace()` and an `update()` of a route's `defaultSearch`. On `replace()` it checked only the routes whose names the old table did not have. A route that `replace()` declares again under a name the old table had — as a hot module replacement (HMR) update does — went unchecked until a full reload, so an edit to its `defaultSearch` or its `searchSchema` that made the schema reject the default drew no warning.
+
+  Now `replace()` checks the new table as `usePlugin()` does: each route declared again is checked, at any depth, and a route whose default its schema rejects, or throws on, is reported on every `replace()`, whether it changed or not, as a full reload reports it. `add()`, `update()`, `remove()`, `clear()` and the plugin API's `setRootPath()` check what they checked before.
+
+
 ### @real-router/core@0.176.1
 
 ### Patch Changes
