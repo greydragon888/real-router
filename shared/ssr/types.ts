@@ -17,13 +17,14 @@ export const ALL_SSR_MODES: readonly SsrMode[] = [
 /**
  * Resolves the SSR mode for a route per-navigation.
  *
- * Receives the resolved post-routing `state` (with `name`, `params`, `path`)
- * and returns one of the allowed `SsrMode` values for the host plugin.
+ * Receives the resolved post-routing `state` (with `name`, `params`, `search`,
+ * `path`) and returns one of the allowed `SsrMode` values for the host plugin.
+ * A query value the route declares is in `state.search`, not `state.params`.
  *
  * The resolver is invoked **before** the plugin writes the mode marker to
  * `state.context.<modeNamespace>`, so reading `state.context.ssrDataMode` /
  * `state.context.ssrRscMode` here yields `undefined`. Branch on
- * `state.params`, `state.path`, or `state.name` instead.
+ * `state.params`, `state.search`, `state.path`, or `state.name` instead.
  *
  * Throwing from the resolver propagates through `start()` (standard
  * navigation error pipeline) — no partial mode write occurs. Returning a

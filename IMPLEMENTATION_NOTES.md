@@ -7524,6 +7524,8 @@ None of these support data-driven per-navigation decisions like "render `/docs/i
 
 > **Updated (2026-12-07).** A loader takes the route's channels as one object, `{ params, search }`, since RFC-4 M2 (#1548): the `docs.detail` loader below would read `async ({ params }) => …` today.
 
+> **Updated (2026-12-07).** A query value the route declares is in `state.search`, and `state.params` holds the path channel alone: on `/docs/:id?format`, `start("/docs/7?format=pdf")` gives `params` `{ id: "7" }` and `search` `{ format: "pdf" }`. The `docs.detail` resolver below would read `state.search.format` today; as written it answers `"full"` for the PDF.
+
 ```typescript
 import { ssrDataPluginFactory } from "@real-router/ssr-data-plugin";
 
@@ -7566,6 +7568,8 @@ Function-form `(state) => SsrMode` receives the **already-routed** state (params
 - **Path/params/query are available** — apps can branch on `state.params.format === "pdf"`, `state.path.startsWith("/admin")`, or any combination of routed concerns.
 - **Mode is not yet readable** — function resolver must compute mode from inputs, not read it. Prevents recursive resolution (`mode -> mode` feedback loop).
 - **State is otherwise immutable from the resolver's perspective** — the function is pure data → mode; it cannot mutate state, register guards, or trigger navigation. Side-effects belong in lifecycle plugins, not in SSR mode resolution.
+
+> **Updated (2026-12-07).** The query is `state.search`: a resolver branches on `state.search.format === "pdf"`, as the READMEs of both plugins show, and `state.params` holds the path channel alone.
 
 The execution order is: route match → state freeze (shallow on `context`) → `ssr-data-plugin` start interceptor calls function resolver → mode written to `state.context.ssrDataMode` → loader either runs or skips → activation guards.
 
