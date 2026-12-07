@@ -68,9 +68,10 @@ function buildState<P extends Params, S extends SearchParams>(
   // `params` ONLY, and that asymmetry is measured rather than stylistic:
   // `canonical.query` is already frozen on every path — the fast path hands over
   // the `EMPTY_SEARCH` singleton, the slow one gets it back frozen from
-  // `admittedSearch` — and re-freezing a frozen object is not free (~8 ns), so
-  // freezing both regressed `isActiveRoute-exact` by 9.8 % while freezing one
-  // wins 5-12 % on every producer that never publishes.
+  // `admittedSearch` — and re-freezing a frozen object is not free. Which arm
+  // moving the query freeze here costs, and which it buys, is measured in
+  // `mergeQueryChannel`'s docblock (`helpers.ts`); canonicalize invariant #4
+  // owns the statement.
   freeze(state.params);
 
   return state;
