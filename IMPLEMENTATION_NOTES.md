@@ -17244,3 +17244,49 @@ Each place takes the answer through `adoptThenable` and refuses a thenable in th
 - **Every hop, not the exit alone.** The seam rebuilds `{ name, params, search }` from each hop's answer before the interceptor outside reads it, so an inner interceptor's thenable would become a plain object there; only a check at the hop sees it.
 - **What it costs.** One `then` read on an object or function answer per place, none on a primitive, none on the function a guard factory returns; a `then` getter that throws ends the call as the callback's own throw does, and a thenable that is not a native promise has its `then` called inside the call, before the refusal. The seam with no interceptor registered reads nothing. The time is not measured.
 - **Recorded as unsupported.** A thenable that reaches core other than as a callback's answer: a static option value — TypeScript rejects it too, and core calls nothing there — a getter or a proxy trap, a value nested in the answer, a platform coercion (among them `toJSON` in `objectComparisonKey`'s JSON arm, a query value's ToPrimitive, `String()` in a message). A codec wrapper `getRoutesApi` hands out and an application installs on another route reads `then` twice, and its refusal names the route it came from. `assertForwardToShape` still reads `constructor.name` through the function and judges a wrapper by its own source, so a plain function wrapping a transpiled `async` `forwardTo` passes registration and is refused at its first call. A `Function.prototype.call` replaced after load decides that check as well, since the captured intrinsic is called through it; such a callback, too, is refused at its first call.
+
+## Core's census of its calls into application code reads what becomes of each result (#3112, 2026-12-07)
+
+### Problem
+
+The #2786 census (`app-code-call-census-2786.test.ts`) finds each place where core calls application code and judges whether a window of the reentrancy ban covers it. What becomes of the value the call returns it did not read, so a place that dropped a promise passed every check, and the places of class #3109 were found one issue at a time: #2797, #2827, #2836, #2975, #2851.
+
+Measured with the census this entry adds, run over the sources of `c7722b8ea`, where the census came in: 31 of its 33 places are red.
+
+- 12 have a path where nothing holds the value: `#checkGuardSync` (#2827); `subscribeChanges`, `subscribeDiagnostic`, `addCheck` and a plugin's `teardown` (#2836); the factory call, which the guard factory drops; the option callbacks; `forwardTo`; the `RouterLogger` family; the value a hand-written `then` call returns in the guard walk and in the emitter; and `start()`'s `.catch` on its own promise.
+- 19 reach code the walk does not follow. Fifteen meet a copy of the rule that reads `then` by hand: eleven in the emitter, one each at the leave listeners, in the guard walk and at the log callback, and the interceptor chain's, where `start` reads the `start` interceptor's value and the `forwardState` interceptor's answer is read field by field. Four are the codec wrappers, which write a codec's answer into the params.
+- 2 are held: the `Promise.resolve(…)` in the log callback's copy, which a `catch` follows, and the `.catch` of the `start` pipeline on its own promise.
+
+The two `.catch` places at `start` are calls on core's own promise that HEAD's ledger of own protocol calls does not name.
+
+### Solution
+
+Every place, and every leaf the emitter dispatches, carries a second verdict: what becomes of the value its call returns. A walk follows the value through the AST, path by path. A local is followed through its statements, a return to the calls of its function, an argument into the parameter it binds, a field to the reads of its property, a function value to its calls, and a listener handed to the emitter's `on` to the emitter's dispatch. Each path ends at its first holder:
+
+| verdict               | the value                                                                                                                                                                                                                                         |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `consumed:<function>` | reaches a `catch`, or a `then` with a rejection handler, whose promise nothing keeps, or a `Promise.allSettled` whose results nothing reads                                                                                                       |
+| `awaited:<function>`  | is awaited, or settled with its results read: `AWAITED` names the cell where its rejection refuses or rejects the navigation, and the promise core builds around it, an `async` function's or a kept `then`'s, is walked the same way (`DERIVED`) |
+| `returned:<name>`     | goes back to the application, as `next`'s result                                                                                                                                                                                                  |
+| `unsupported:<id>`    | is read by nothing of core, for the reason `RESULT_UNSUPPORTED` gives                                                                                                                                                                             |
+
+A path where nothing holds the value ends `dropped`, and one the walk cannot follow ends `escaped`; both are red. Where a parameter of a function around the call decides the walk, as `sanitiseNext` does for the interceptor chain, the walk runs once for each call of that function and the verdict names each. `RESULTS` pins the verdicts by equality and `DERIVED` the promises core builds. A filter of the walk that sets nothing aside, a kind with no member and a place with no verdict are red. CONTROL is the places class D's issues found, which the census finds before any walk runs, and one fixture per spelling of the call: direct, `?.()`, a wrapper closure, a `Map` value, an options method, each held and dropped. A token sample reads every tracked file under `src` as text, and every `adoptThenable(`, `Promise.allSettled(` and `.catch(ignoreRejection)` it finds must be reached by a walk.
+
+On the code #3110 and #3111 left, every place holds a verdict: the first reading found nothing to fix (requirement 8 of #3109). The sources of `c7722b8ea` went through the census with `git archive`, and the same run over HEAD's own sources, as the control, gave every verdict the census gives.
+
+Each historical form, printed and run with CONTROL green: `13dbedae1^` (the aborted settle path without `allSettled`), `069874fa0^` (`#checkGuardSync` without consumption), `c885b7c18^` (the emitter without adoption), the four #2836 places as they were, and the form of `98a85e2e1^` (no `catch` on `guardCompletion`, so the promise of `resumeFrom` is dropped when the pre-check throws). So does the consumption taken away at each place of #3110 and #3111, a mutant for each kind of verdict, and each filter and rule of the walk made to do nothing.
+
+### Why
+
+- **The result verdict is derived, not declared (#2343).** A `counted` verdict is a ledger row someone writes; this one is computed from the code, and `RESULTS` only pins it.
+- **`consumed` means the one adoption function and a holder after it.** A copy of the rule written by hand ends `escaped`, because the walk reads `adoptThenable` alone (requirement 1 of #3109), and that is how the copies at `c7722b8ea` read red.
+- **An `awaited` verdict names a cell.** The walk stops at the await, and what core then does with the rejection is behaviour: the no-guards leave path dropping its settle promise leaves the census green and `async-leave-listeners.test.ts` red.
+- **No filter of the walk decides CONTROL.** A mutant that reddens a control measures the rig rather than the subject. The places come from the census before any walk runs, and none of the mutants of the walk's filters and rules turned a spelling fixture red.
+- **The token sample shares no filter of the census.** It reads text, so a place the types do not see, or a walk that stops short, leaves a token no walk reaches.
+- **What the walk does not see is in the census's header**: a throw from a call, a rejection core raises again after the first holder, a handler that throws, a read through another type.
+- **Recorded as unsupported:**
+  - the `RouterLogger` family, a member replaced on core's own logger, an instance no published door hands out (#2386): every logging call is a statement and reads nothing it returns;
+  - what a `then` returns when core calls it with its own `resolve` and `reject`, in `adoptThenable` and in `reportUnhandled`: ignored, as the platform's promise resolution ignores it;
+  - an application's `abort` listener: the platform's `EventTarget` dispatches it and ignores what it returns, and `abort-dispatch-authority-2778.test.ts` holds the dispatch;
+  - a getter or a proxy trap that returns a thenable: core reads a property, and the census sees calls alone;
+  - found by the walk: a function or an array carrying a `then` of its own where core narrows the answer by `typeof` or `Array.isArray`. The guard factory takes a function as the guard, and `usePlugin` refuses a function as no object; the walk takes such a value for no thenable.

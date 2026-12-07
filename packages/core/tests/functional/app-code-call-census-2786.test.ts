@@ -18,6 +18,31 @@
 // verdicts share carries the strongest: `unsupported`, then `by-design`, then
 // `harmless`, then `inherits`.
 //
+// Every place, and every leaf the emitter dispatches, carries a second verdict
+// (#3112): what becomes of the value its call returns. A walk follows that
+// value through the code, path by path, to the function that holds it, and a
+// path where nothing holds it is red. `RESULTS` gives the vocabulary, and a
+// promise core builds around a held value is followed the same way
+// (`DERIVED`).
+//
+// ⚠ A path of the result walk is a path of the statements: an exception a call
+// raises is not one, so a `catch` is entered from an explicit `throw` of its
+// `try` alone.
+//
+// ⚠ The result walk takes a value for no thenable once a test narrows it to a
+// primitive, a function or an array: a function or an array carrying a `then`
+// of its own is out of its reach.
+//
+// ⚠ The result walk follows a stored value to the reads of the property its
+// store's type declares: a read of that object through another type is out of
+// its reach.
+//
+// ⚠ A path of the result walk ends at its first holder: a rejection core
+// raises again after it, into a promise of its own, is out of its reach.
+//
+// ⚠ The result walk takes a `catch`, or a `then` with a rejection handler, for
+// a holder: a handler that throws starts a rejection the walk does not see.
+//
 // ⚠ The census follows the TYPE a call resolves to. A value typed as core's
 // own and replaced at run time — a stubbed member of `getInternals(router)` —
 // is out of its reach, and so is code that runs with no call of its own: an
@@ -49,7 +74,8 @@ const byText = (a: string, b: string): number => a.localeCompare(b);
 // The code
 // ---------------------------------------------------------------------------
 
-function trackedFiles(): string[] {
+/** Every file git tracks under `src`, whatever its extension. */
+function trackedSources(): string[] {
   // The set is what is TRACKED, and asking the version control tool through
   // PATH is how the other tracked-file censuses here learn it.
   // eslint-disable-next-line sonarjs/no-os-command-from-path -- see the two lines above
@@ -58,8 +84,14 @@ function trackedFiles(): string[] {
     encoding: "utf8",
   })
     .split("\0")
-    .filter((file) => file.endsWith(".ts") && !file.endsWith(".d.ts"))
+    .filter((file) => file !== "")
     .map((file) => path.join(CORE, file));
+}
+
+function trackedFiles(): string[] {
+  return trackedSources().filter(
+    (file) => file.endsWith(".ts") && !file.endsWith(".d.ts"),
+  );
 }
 
 /** The modules of the export map, by the condition that names their source. */
@@ -308,6 +340,8 @@ interface Layout {
   readonly ban: string;
   /** The emitter class, as `file › Class`. */
   readonly emitter: string;
+  /** The function that adopts a thenable, as `declarationSite` prints it. */
+  readonly adopter: string;
 }
 
 const LIB = /[/\\]node_modules[/\\](?:typescript|@types)[/\\]/u;
@@ -712,7 +746,7 @@ const isCall = (node: ts.Node): node is CallNode =>
 
 class PlaceCollector {
   readonly places = new Map<string, ts.Node[]>();
-  readonly dispatched = new Set<string>();
+  readonly dispatched = new Map<string, ts.Node[]>();
   readonly ownProtocol = new Set<string>();
   readonly reached = new Set<string>();
   readonly transported = new Map<string, number>();
@@ -821,7 +855,7 @@ class PlaceCollector {
     const key = this.keyOf(call, sign);
 
     if (this.isDispatched(call)) {
-      this.dispatched.add(key);
+      this.dispatched.set(key, [...(this.dispatched.get(key) ?? []), call]);
     } else {
       this.add(key, call);
     }
@@ -1219,6 +1253,1918 @@ function heldBy(
 }
 
 // ---------------------------------------------------------------------------
+// RESULTS — what becomes of the value a call of the application's code returns
+// ---------------------------------------------------------------------------
+
+/** A path's states: the binding holds nothing yet, holds the value, let it go. */
+const UNBORN = 1;
+const LIVE = 2;
+const DONE = 4;
+
+/** Path states at a normal completion, at a `break` and at a `continue`. */
+interface Flow {
+  readonly next: number;
+  readonly brk: number;
+  readonly cont: number;
+}
+
+const flowOf = (next: number, brk = 0, cont = 0): Flow => ({ next, brk, cont });
+
+const join = (a: Flow, b: Flow): Flow =>
+  flowOf(a.next | b.next, a.brk | b.brk, a.cont | b.cont);
+
+/** The paths that held the value let it go. */
+const settle = (state: number): number =>
+  state & LIVE ? (state & ~LIVE) | DONE : state;
+
+const HELD = ["consumed:", "awaited:", "returned:"];
+
+const isHeld = (end: string): boolean =>
+  HELD.some((kind) => end.startsWith(kind));
+
+const COMBINATORS = new Set(["Promise.all", "Promise.race", "Promise.any"]);
+
+const FLOW = new Set([
+  ts.SyntaxKind.QuestionQuestionToken,
+  ts.SyntaxKind.BarBarToken,
+  ts.SyntaxKind.AmpersandAmpersandToken,
+]);
+
+const EQUALITY = new Set([
+  ts.SyntaxKind.EqualsEqualsEqualsToken,
+  ts.SyntaxKind.ExclamationEqualsEqualsToken,
+  ts.SyntaxKind.EqualsEqualsToken,
+  ts.SyntaxKind.ExclamationEqualsToken,
+]);
+
+const COMPARISON = new Set([
+  ...EQUALITY,
+  ts.SyntaxKind.InstanceOfKeyword,
+  ts.SyntaxKind.InKeyword,
+]);
+
+/**
+ * `typeof x === "<one of these>"`: the walk takes such a value for no
+ * thenable. A function with a `then` is one only to a contrived caller, and
+ * core calls a function rather than awaiting it.
+ */
+const NOT_OBJECT = new Set([
+  "bigint",
+  "boolean",
+  "function",
+  "number",
+  "string",
+  "symbol",
+  "undefined",
+]);
+
+const isWrapper = (
+  node: ts.Node,
+): node is
+  | ts.ParenthesizedExpression
+  | ts.AsExpression
+  | ts.NonNullExpression
+  | ts.SatisfiesExpression
+  | ts.TypeAssertion =>
+  ts.isParenthesizedExpression(node) ||
+  ts.isAsExpression(node) ||
+  ts.isNonNullExpression(node) ||
+  ts.isSatisfiesExpression(node) ||
+  ts.isTypeAssertionExpression(node);
+
+/** The outermost parenthesis, `as`, `!` or `satisfies` around `node`. */
+function outerOf(node: ts.Expression): ts.Expression {
+  let current = node;
+
+  while (isWrapper(current.parent)) {
+    current = current.parent;
+  }
+
+  return current;
+}
+
+/** What parentheses, `as`, `!` and `satisfies` wrap. */
+function innerOf(node: ts.Expression): ts.Expression {
+  let current = node;
+
+  while (isWrapper(current)) {
+    current = current.expression;
+  }
+
+  return current;
+}
+
+const isAssignment = (node: ts.Node): node is ts.BinaryExpression =>
+  ts.isBinaryExpression(node) &&
+  node.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
+  node.operatorToken.kind <= ts.SyntaxKind.LastAssignment;
+
+/** An expression statement or a `void` discards the value. */
+function isDropped(node: ts.Expression): boolean {
+  const { parent } = outerOf(node);
+
+  return ts.isExpressionStatement(parent) || ts.isVoidExpression(parent);
+}
+
+const isUndefinedLiteral = (node: ts.Expression): boolean => {
+  const inner = innerOf(node);
+
+  return (
+    (ts.isIdentifier(inner) && inner.text === "undefined") ||
+    ts.isVoidExpression(inner)
+  );
+};
+
+const isPrimitiveLiteral = (node: ts.Expression): boolean => {
+  const inner = innerOf(node);
+
+  return (
+    isUndefinedLiteral(inner) ||
+    inner.kind === ts.SyntaxKind.NullKeyword ||
+    inner.kind === ts.SyntaxKind.TrueKeyword ||
+    inner.kind === ts.SyntaxKind.FalseKeyword ||
+    ts.isStringLiteralLike(inner) ||
+    ts.isNumericLiteral(inner) ||
+    ts.isBigIntLiteral(inner)
+  );
+};
+
+const isLoop = (node: ts.Node): node is ts.IterationStatement =>
+  ts.isForStatement(node) ||
+  ts.isForOfStatement(node) ||
+  ts.isForInStatement(node) ||
+  ts.isWhileStatement(node) ||
+  ts.isDoStatement(node);
+
+/** A read that asks about the value and lets it be. */
+function isTest(parent: ts.Node, outer: ts.Expression): boolean {
+  if (ts.isTypeOfExpression(parent)) {
+    return true;
+  }
+
+  if (ts.isBinaryExpression(parent)) {
+    const kind = parent.operatorToken.kind;
+
+    return (
+      COMPARISON.has(kind) ||
+      (kind === ts.SyntaxKind.AmpersandAmpersandToken && parent.left === outer)
+    );
+  }
+
+  if (ts.isPrefixUnaryExpression(parent)) {
+    return parent.operator === ts.SyntaxKind.ExclamationToken;
+  }
+
+  if (ts.isCallExpression(parent) && parent.expression !== outer) {
+    return protocolMember(parent.expression) === "isArray";
+  }
+
+  return (
+    ((ts.isIfStatement(parent) ||
+      ts.isWhileStatement(parent) ||
+      ts.isDoStatement(parent)) &&
+      parent.expression === outer) ||
+    ((ts.isConditionalExpression(parent) || ts.isForStatement(parent)) &&
+      parent.condition === outer)
+  );
+}
+
+/** Where a binding's value is lost at the end: its block, or its function. */
+function scopeOf(declaration: ts.Node): ts.Node {
+  if (ts.isParameter(declaration)) {
+    return declaration.parent;
+  }
+
+  const list = declaration.parent;
+  const blockScoped =
+    ts.isVariableDeclarationList(list) &&
+    (list.flags & ts.NodeFlags.BlockScoped) !== 0;
+
+  for (
+    let current: ts.Node | undefined = declaration.parent;
+    current !== undefined;
+    current = current.parent
+  ) {
+    if (isFunctionLike(current) || (blockScoped && ts.isBlock(current))) {
+      return current;
+    }
+  }
+
+  return declaration.getSourceFile();
+}
+
+/** A node's identity: a call and its callee start at the same offset. */
+const position = (node: ts.Node): string =>
+  `${node.getSourceFile().fileName}:${node.getStart()}-${node.getEnd()}:${node.kind}`;
+
+const addAll = (target: Set<string>, ends: Iterable<string>): void => {
+  for (const end of ends) {
+    target.add(end);
+  }
+};
+
+const printed = (ends: Iterable<string>): string =>
+  [...ends].toSorted(byText).join(" | ");
+
+/** Mode of a binding: it holds the value, or an array the value was pushed to. */
+type Mode = "value" | "array";
+
+/** The value is no thenable on that branch of a test. */
+interface Vacuity {
+  readonly onTrue: boolean;
+  readonly onFalse: boolean;
+}
+
+const NO_VACUITY: Vacuity = { onTrue: false, onFalse: false };
+
+type Item =
+  | { readonly kind: "birth" }
+  | { readonly kind: "capture" }
+  | { readonly kind: "ref"; readonly ref: ts.Identifier }
+  | {
+      readonly kind: "executor";
+      readonly fn: ts.ArrowFunction | ts.FunctionExpression;
+    };
+
+/**
+ * One binding through the statements of its function, path by path. A path
+ * that leaves the function, or the block that declares the binding, while
+ * the binding still holds the value drops it.
+ */
+class PathWalk {
+  readonly ends = new Set<string>();
+  readonly #catches: number[] = [];
+  readonly #executors: { fn: ts.Node; state: number }[] = [];
+  readonly #at: string;
+
+  constructor(
+    private readonly walker: ResultWalker,
+    private readonly symbol: ts.Symbol,
+    private readonly birth: ts.Node | undefined,
+    private readonly scope: ts.Node,
+    private readonly mode: Mode,
+    fn: ts.Node,
+  ) {
+    this.#at = nameOf(fn) ?? ownerOf(fn);
+  }
+
+  run(fn: ts.FunctionLikeDeclaration): void {
+    const { body } = fn;
+
+    if (body === undefined) {
+      return;
+    }
+
+    const entry = this.birth === undefined ? LIVE : UNBORN;
+    const result = ts.isBlock(body)
+      ? this.#block(body, entry)
+      : flowOf(this.#simple(body, entry));
+
+    this.#exit(result.next | result.brk | result.cont);
+  }
+
+  #exit(state: number): void {
+    if (state & LIVE) {
+      this.ends.add(`dropped:${this.#at}`);
+    }
+  }
+
+  #statements(list: readonly ts.Statement[], entry: number): Flow {
+    let next = entry;
+    let brk = 0;
+    let cont = 0;
+
+    for (const statement of list) {
+      if (next === 0) {
+        break;
+      }
+
+      const result = this.#statement(statement, next);
+
+      next = result.next;
+      brk |= result.brk;
+      cont |= result.cont;
+    }
+
+    return flowOf(next, brk, cont);
+  }
+
+  #block(block: ts.Block, entry: number): Flow {
+    const result = this.#statements(block.statements, entry);
+
+    if (block !== this.scope) {
+      return result;
+    }
+
+    // The block that declares the binding ends: its value is lost.
+    this.#exit(result.next | result.brk | result.cont);
+
+    const out = (state: number): number => (state === 0 ? 0 : UNBORN);
+
+    return flowOf(out(result.next), out(result.brk), out(result.cont));
+  }
+
+  #statement(statement: ts.Statement, state: number): Flow {
+    if (ts.isBlock(statement)) {
+      return this.#block(statement, state);
+    }
+
+    if (ts.isReturnStatement(statement) || ts.isThrowStatement(statement)) {
+      const after =
+        statement.expression === undefined
+          ? state
+          : this.#simple(statement.expression, state);
+
+      this.#leave(statement, after, ts.isThrowStatement(statement));
+
+      return flowOf(0);
+    }
+
+    if (ts.isIfStatement(statement)) {
+      return this.#if(statement, state);
+    }
+
+    if (ts.isTryStatement(statement)) {
+      return this.#try(statement, state);
+    }
+
+    if (ts.isSwitchStatement(statement)) {
+      return this.#switch(statement, state);
+    }
+
+    if (isLoop(statement)) {
+      return this.#loop(statement, state);
+    }
+
+    if (ts.isBreakStatement(statement)) {
+      return flowOf(0, state);
+    }
+
+    if (ts.isContinueStatement(statement)) {
+      return flowOf(0, 0, state);
+    }
+
+    if (ts.isLabeledStatement(statement)) {
+      return this.#statement(statement.statement, state);
+    }
+
+    if (
+      ts.isFunctionDeclaration(statement) ||
+      ts.isClassDeclaration(statement) ||
+      ts.isInterfaceDeclaration(statement) ||
+      ts.isTypeAliasDeclaration(statement) ||
+      ts.isEnumDeclaration(statement) ||
+      ts.isEmptyStatement(statement)
+    ) {
+      return flowOf(state);
+    }
+
+    return flowOf(this.#simple(statement, state));
+  }
+
+  /** A `return` or a `throw`: to a `catch`, out of an executor, or out. */
+  #leave(statement: ts.Node, state: number, thrown: boolean): void {
+    const catches = this.#catches.length;
+
+    if (thrown && catches > 0) {
+      this.#catches[catches - 1] |= state;
+
+      return;
+    }
+
+    const executor = this.#executors.at(-1);
+
+    if (executor !== undefined && nearestFunction(statement) === executor.fn) {
+      executor.state |= state;
+
+      return;
+    }
+
+    this.#exit(state);
+  }
+
+  #if(statement: ts.IfStatement, entry: number): Flow {
+    const state = this.#simple(statement.expression, entry);
+    const decided = this.walker.decide(statement.expression);
+    const vacuity = this.#vacuity(statement.expression);
+
+    if (state & LIVE && (vacuity.onTrue || vacuity.onFalse)) {
+      this.walker.discard("narrowing");
+    }
+
+    const onTrue = vacuity.onTrue ? settle(state) : state;
+    const onFalse = vacuity.onFalse ? settle(state) : state;
+    const yes =
+      decided === false
+        ? flowOf(0)
+        : this.#statement(statement.thenStatement, onTrue);
+    let no = flowOf(onFalse);
+
+    if (decided === true) {
+      no = flowOf(0);
+    } else if (statement.elseStatement !== undefined) {
+      no = this.#statement(statement.elseStatement, onFalse);
+    }
+
+    return join(yes, no);
+  }
+
+  #try(statement: ts.TryStatement, entry: number): Flow {
+    const { catchClause, finallyBlock } = statement;
+
+    if (catchClause !== undefined) {
+      this.#catches.push(0);
+    }
+
+    let result = this.#block(statement.tryBlock, entry);
+
+    if (catchClause !== undefined) {
+      const caught = this.#catches.pop() ?? 0;
+
+      if (caught !== 0) {
+        result = join(result, this.#block(catchClause.block, caught));
+      }
+    }
+
+    if (finallyBlock !== undefined) {
+      const after = this.#block(finallyBlock, result.next);
+
+      result = flowOf(
+        after.next,
+        result.brk | after.brk,
+        result.cont | after.cont,
+      );
+    }
+
+    return result;
+  }
+
+  #switch(statement: ts.SwitchStatement, entry: number): Flow {
+    const state = this.#simple(statement.expression, entry);
+    let fall = 0;
+    let next = 0;
+    let cont = 0;
+    let hasDefault = false;
+
+    for (const clause of statement.caseBlock.clauses) {
+      hasDefault ||= ts.isDefaultClause(clause);
+
+      const result = this.#statements(clause.statements, state | fall);
+
+      fall = result.next;
+      next |= result.brk;
+      cont |= result.cont;
+    }
+
+    return flowOf(next | fall | (hasDefault ? 0 : state), 0, cont);
+  }
+
+  #loop(statement: ts.IterationStatement, entry: number): Flow {
+    let head = entry;
+
+    if (ts.isForStatement(statement) && statement.initializer !== undefined) {
+      head = this.#simple(statement.initializer, head);
+    }
+
+    if (ts.isForOfStatement(statement) || ts.isForInStatement(statement)) {
+      head = this.#simple(statement.expression, head);
+    }
+
+    let brk = 0;
+
+    // The lattice has three states, so the loop's paths settle in as many rounds.
+    for (let round = 0; round < 4; round++) {
+      let tested = head;
+
+      if (ts.isForStatement(statement) && statement.condition !== undefined) {
+        tested = this.#simple(statement.condition, tested);
+      } else if (ts.isWhileStatement(statement)) {
+        tested = this.#simple(statement.expression, tested);
+      }
+
+      const body = this.#statement(statement.statement, tested);
+      let back = body.next | body.cont;
+
+      brk |= body.brk;
+
+      if (ts.isForStatement(statement) && statement.incrementor !== undefined) {
+        back = this.#simple(statement.incrementor, back);
+      } else if (ts.isDoStatement(statement)) {
+        back = this.#simple(statement.expression, back);
+      }
+
+      if ((head | back) === head) {
+        break;
+      }
+
+      head |= back;
+    }
+
+    return flowOf(head | brk);
+  }
+
+  /** The uses of the binding inside `node`, in the order they run. */
+  #simple(node: ts.Node, entry: number): number {
+    let state = entry;
+
+    for (const item of this.#items(node)) {
+      if (state === 0) {
+        break;
+      }
+
+      switch (item.kind) {
+        case "birth": {
+          state = (state & ~(UNBORN | DONE)) | LIVE;
+
+          break;
+        }
+        case "executor": {
+          state = this.#executor(item.fn, state);
+
+          break;
+        }
+        case "capture": {
+          if (state & LIVE) {
+            this.ends.add(`escaped:${this.#at} (a closure captures it)`);
+            state = settle(state);
+          }
+
+          break;
+        }
+        default: {
+          state = this.#use(item.ref, state);
+        }
+      }
+    }
+
+    return state;
+  }
+
+  #items(node: ts.Node): Item[] {
+    const items: Item[] = [];
+
+    const visit = (current: ts.Node): void => {
+      const executor = this.walker.executorOf(current);
+
+      if (executor !== undefined) {
+        items.push({ kind: "executor", fn: executor });
+      } else if (current !== node && isFunctionLike(current)) {
+        if (this.#mentions(current)) {
+          items.push({ kind: "capture" });
+        }
+
+        return;
+      } else if (this.#isRef(current)) {
+        items.push({ kind: "ref", ref: current as ts.Identifier });
+      } else {
+        ts.forEachChild(current, visit);
+      }
+
+      if (current === this.birth) {
+        items.push({ kind: "birth" });
+      }
+    };
+
+    visit(node);
+
+    return items;
+  }
+
+  #mentions(node: ts.Node): boolean {
+    return (
+      this.#isRef(node) ||
+      ts.forEachChild(node, (child) => this.#mentions(child)) === true
+    );
+  }
+
+  #isRef(node: ts.Node): boolean {
+    if (!ts.isIdentifier(node)) {
+      return false;
+    }
+
+    const { parent } = node;
+
+    if (ts.isShorthandPropertyAssignment(parent) && parent.name === node) {
+      return (
+        this.walker.checker.getShorthandAssignmentValueSymbol(parent) ===
+        this.symbol
+      );
+    }
+
+    if (
+      (ts.isVariableDeclaration(parent) ||
+        ts.isParameter(parent) ||
+        ts.isBindingElement(parent)) &&
+      parent.name === node
+    ) {
+      return false;
+    }
+
+    return this.walker.checker.getSymbolAtLocation(node) === this.symbol;
+  }
+
+  #use(ref: ts.Identifier, state: number): number {
+    if (!this.walker.reachable(ref)) {
+      this.walker.discard("seam");
+
+      return state;
+    }
+
+    if (!(state & LIVE)) {
+      if (state & DONE) {
+        this.walker.discard("after-hold");
+      }
+
+      return state;
+    }
+
+    const outer = outerOf(ref);
+    const { parent } = outer;
+
+    if (isAssignment(parent) && parent.left === outer) {
+      // `??=` keeps a value the binding holds; `=` replaces it.
+      if (parent.operatorToken.kind !== ts.SyntaxKind.EqualsToken) {
+        return state;
+      }
+
+      this.ends.add(`dropped:${this.#at}`);
+
+      return (state & ~LIVE) | UNBORN;
+    }
+
+    if (
+      isTest(parent, outer) ||
+      ts.isExpressionStatement(parent) ||
+      ts.isVoidExpression(parent)
+    ) {
+      this.walker.discard("test");
+
+      return state;
+    }
+
+    if (this.mode === "array") {
+      return this.#arrayUse(outer, state);
+    }
+
+    addAll(this.ends, this.walker.valueFate(outer));
+
+    return settle(state);
+  }
+
+  #arrayUse(outer: ts.Expression, state: number): number {
+    const { parent } = outer;
+
+    if (
+      ts.isPropertyAccessExpression(parent) &&
+      parent.expression === outer &&
+      ["length", "push"].includes(parent.name.text)
+    ) {
+      return state;
+    }
+
+    if (ts.isCallExpression(parent) && parent.expression !== outer) {
+      addAll(
+        this.ends,
+        this.walker.arrayFate(parent, parent.arguments.indexOf(outer)),
+      );
+    } else {
+      this.ends.add(`escaped:${this.#at} (${ts.SyntaxKind[parent.kind]})`);
+    }
+
+    return settle(state);
+  }
+
+  /** `new Promise(executor)` runs its executor in place. */
+  #executor(
+    fn: ts.ArrowFunction | ts.FunctionExpression,
+    entry: number,
+  ): number {
+    const outer = this.#catches.splice(0);
+
+    this.#executors.push({ fn, state: 0 });
+
+    const result = ts.isBlock(fn.body)
+      ? this.#statements(fn.body.statements, entry)
+      : flowOf(this.#simple(fn.body, entry));
+    const completed = this.#executors.pop()?.state ?? 0;
+
+    this.#catches.push(...outer);
+
+    return result.next | result.brk | completed;
+  }
+
+  #vacuity(test: ts.Expression): Vacuity {
+    const expression = innerOf(test);
+
+    if (
+      ts.isPrefixUnaryExpression(expression) &&
+      expression.operator === ts.SyntaxKind.ExclamationToken
+    ) {
+      const inner = this.#vacuity(expression.operand);
+
+      return { onTrue: inner.onFalse, onFalse: inner.onTrue };
+    }
+
+    if (ts.isBinaryExpression(expression)) {
+      return this.#binaryVacuity(expression);
+    }
+
+    if (this.#isSubject(expression)) {
+      return { onTrue: false, onFalse: true };
+    }
+
+    const [argument] = ts.isCallExpression(expression)
+      ? expression.arguments
+      : [];
+
+    return argument !== undefined &&
+      ts.isCallExpression(expression) &&
+      expression.expression.getText() === "Array.isArray" &&
+      this.#isSubject(argument)
+      ? { onTrue: true, onFalse: false }
+      : NO_VACUITY;
+  }
+
+  #binaryVacuity(expression: ts.BinaryExpression): Vacuity {
+    const kind = expression.operatorToken.kind;
+
+    if (
+      kind === ts.SyntaxKind.AmpersandAmpersandToken ||
+      kind === ts.SyntaxKind.BarBarToken
+    ) {
+      const left = this.#vacuity(expression.left);
+      const right = this.#vacuity(expression.right);
+
+      return kind === ts.SyntaxKind.AmpersandAmpersandToken
+        ? {
+            onTrue: left.onTrue || right.onTrue,
+            onFalse: left.onFalse && right.onFalse,
+          }
+        : {
+            onTrue: left.onTrue && right.onTrue,
+            onFalse: left.onFalse || right.onFalse,
+          };
+    }
+
+    if (!EQUALITY.has(kind)) {
+      return NO_VACUITY;
+    }
+
+    const known =
+      this.#equalityVacuity(expression.left, expression.right) ??
+      this.#equalityVacuity(expression.right, expression.left);
+    const equal =
+      kind === ts.SyntaxKind.EqualsEqualsEqualsToken ||
+      kind === ts.SyntaxKind.EqualsEqualsToken;
+
+    if (known === undefined) {
+      return NO_VACUITY;
+    }
+
+    return equal ? known : { onTrue: known.onFalse, onFalse: known.onTrue };
+  }
+
+  /** `subject === other`, read as if the operator were `===`. */
+  #equalityVacuity(
+    subject: ts.Expression,
+    other: ts.Expression,
+  ): Vacuity | undefined {
+    const inner = innerOf(subject);
+    const literal = innerOf(other);
+
+    if (this.#isSubject(inner) && isPrimitiveLiteral(literal)) {
+      return { onTrue: true, onFalse: false };
+    }
+
+    if (
+      !ts.isTypeOfExpression(inner) ||
+      !this.#isSubject(inner.expression) ||
+      !ts.isStringLiteralLike(literal)
+    ) {
+      return undefined;
+    }
+
+    if (NOT_OBJECT.has(literal.text)) {
+      return { onTrue: true, onFalse: false };
+    }
+
+    return literal.text === "object"
+      ? { onTrue: false, onFalse: true }
+      : undefined;
+  }
+
+  #isSubject(node: ts.Expression): boolean {
+    return this.#isRef(innerOf(node));
+  }
+}
+
+/** The call sites a function value reaches, and where else it goes. */
+interface Flowed {
+  readonly calls: readonly ts.Expression[];
+  readonly ends: ReadonlySet<string>;
+}
+
+const merged = (parts: readonly Flowed[]): Flowed => ({
+  calls: parts.flatMap((part) => part.calls),
+  ends: new Set(parts.flatMap((part) => [...part.ends])),
+});
+
+const lost = (why: string): Flowed => ({
+  calls: [],
+  ends: new Set([why]),
+});
+
+/** One call of a function whose parameters decide the walk. */
+interface Seam {
+  readonly fn: ts.Node;
+  readonly call: ts.CallExpression;
+}
+
+/**
+ * The walk of a value: each path to its first holder — a `catch` it reaches
+ * (`consumed`), an `await` of it (`awaited`), a hand-off to the application
+ * (`returned`) — or to where it is lost (`dropped`, `escaped`).
+ */
+class ResultWalker {
+  readonly checker: ts.TypeChecker;
+  /** A promise core builds around a held value → the ends of its own walk. */
+  readonly derived = new Map<string, Set<string>>();
+  /** The calls through which the emitter runs its listeners. */
+  readonly dispatch: readonly ts.Node[];
+  /** Filter → how many candidates it set aside. */
+  readonly discarded = new Map<string, number>();
+  /** `file:line` of each adoption, `allSettled` and `catch` the walks reached. */
+  readonly reached = new Set<string>();
+  #seam: Seam | undefined;
+  #enclosing: ReadonlySet<ts.Node> = new Set();
+  #consulted: ts.Node | undefined;
+  #memo = new Map<string, Set<string>>();
+  readonly #flows = new Map<string, Flowed>();
+  readonly #active = new Set<string>();
+  readonly #reads = new Map<string, ts.Expression[]>();
+  readonly #placeCalls: ReadonlySet<ts.Node>;
+
+  constructor(
+    private readonly found: Census,
+    private readonly layout: Layout,
+  ) {
+    this.checker = found.program.getTypeChecker();
+    this.#placeCalls = new Set(
+      [...found.places.values(), ...found.dispatched.values()].flat(),
+    );
+
+    const [emitterFile] = layout.emitter.split(" › ", 1);
+
+    this.dispatch = [...found.dispatched]
+      .filter(
+        ([key]) =>
+          key.startsWith(`${emitterFile} › `) &&
+          key.slice(key.lastIndexOf(" › ") + 3).startsWith("call:"),
+      )
+      .flatMap(([, calls]) => calls);
+  }
+
+  /**
+   * What becomes of the value each of `calls` returns. Where a test or a call
+   * of a parameter of a function around the call decides the walk, the walk
+   * runs once per call of that function, and the verdict names each.
+   */
+  resultOf(calls: readonly ts.Node[]): string {
+    const plain = new Set<string>();
+    const bySeam = new Map<string, Set<string>>();
+
+    for (const call of calls) {
+      this.#begin(call, undefined);
+
+      const ends = this.valueFate(call as ts.Expression);
+      const decider = this.#consulted;
+      const seams = (
+        decider === undefined ? [] : this.#callsOf(decider).calls
+      ).filter((seam) => ts.isCallExpression(seam));
+
+      if (decider === undefined || seams.length < 2) {
+        addAll(plain, ends);
+        continue;
+      }
+
+      for (const seam of seams) {
+        this.#begin(call, { fn: decider, call: seam });
+
+        const label = ownerOf(seam);
+        const atSeam = bySeam.get(label) ?? new Set<string>();
+
+        addAll(atSeam, this.valueFate(call as ts.Expression));
+        bySeam.set(label, atSeam);
+      }
+    }
+
+    const seams = [...bySeam]
+      .toSorted(([a], [b]) => byText(a, b))
+      .map(([label, ends]) => [label, printed([...plain, ...ends])] as const);
+
+    return new Set(seams.map(([, ends]) => ends)).size > 1
+      ? seams.map(([label, ends]) => `${label}: ${ends}`).join("; ")
+      : (seams[0]?.[1] ?? printed(plain));
+  }
+
+  discard(filter: string): void {
+    this.discarded.set(filter, (this.discarded.get(filter) ?? 0) + 1);
+  }
+
+  /** The ends of a value that no binding holds besides the expression itself. */
+  valueFate(expression: ts.Expression): Set<string> {
+    const outer = outerOf(expression);
+    const { parent } = outer;
+    const at = ownerOf(outer);
+
+    if (
+      ts.isExpressionStatement(parent) ||
+      ts.isVoidExpression(parent) ||
+      isTest(parent, outer)
+    ) {
+      return new Set([`dropped:${at}`]);
+    }
+
+    if (ts.isAwaitExpression(parent)) {
+      return this.#awaited(parent);
+    }
+
+    if (ts.isReturnStatement(parent)) {
+      return this.#returned(nearestFunction(parent));
+    }
+
+    if (ts.isArrowFunction(parent) && parent.body === outer) {
+      return this.#returned(parent);
+    }
+
+    if (ts.isVariableDeclaration(parent) && parent.initializer === outer) {
+      return ts.isIdentifier(parent.name)
+        ? this.bindingFate(parent.name, parent, "value")
+        : new Set([`escaped:${at} (destructured)`]);
+    }
+
+    if (isAssignment(parent) && parent.right === outer) {
+      return this.#assigned(parent);
+    }
+
+    return this.#carried(outer, at);
+  }
+
+  /** A binding from `birth` on, or a parameter, through its function. */
+  bindingFate(
+    name: ts.Identifier,
+    birth: ts.Node | undefined,
+    mode: Mode,
+  ): Set<string> {
+    const key = `binding:${mode}:${position(name)}:${birth === undefined ? "" : position(birth)}`;
+
+    return this.#remember(key, () => {
+      const symbol = this.checker.getSymbolAtLocation(name);
+      const declaration = name.parent;
+      const fn = ts.isParameter(declaration)
+        ? declaration.parent
+        : nearestFunction(declaration);
+
+      if (symbol === undefined || fn === undefined || !isFunctionLike(fn)) {
+        return new Set([`escaped:${ownerOf(name)} (not a local)`]);
+      }
+
+      const walk = new PathWalk(
+        this,
+        symbol,
+        birth,
+        scopeOf(declaration),
+        mode,
+        fn,
+      );
+
+      walk.run(fn);
+
+      return walk.ends;
+    });
+  }
+
+  /** An argument whose value is an array the value was pushed to. */
+  arrayFate(call: ts.CallExpression, index: number): Set<string> {
+    const member = protocolMember(call.expression);
+
+    if (member === "Promise.allSettled") {
+      return this.#settled(call);
+    }
+
+    if (member !== undefined && COMBINATORS.has(member)) {
+      return this.valueFate(call);
+    }
+
+    return this.#intoParameters(call, index, "array");
+  }
+
+  /** `new Promise(executor)`, a subclass's included: the executor runs inline. */
+  executorOf(
+    node: ts.Node,
+  ): ts.ArrowFunction | ts.FunctionExpression | undefined {
+    if (!ts.isNewExpression(node)) {
+      return undefined;
+    }
+
+    const [executor] = node.arguments ?? [];
+
+    return executor !== undefined &&
+      (ts.isArrowFunction(executor) || ts.isFunctionExpression(executor)) &&
+      this.checker.getTypeAtLocation(node).getProperty("then") !== undefined
+      ? executor
+      : undefined;
+  }
+
+  /**
+   * A test that compares a parameter of a function around the place with
+   * `undefined`, answered for the seam the walk runs for.
+   */
+  decide(test: ts.Expression): boolean | undefined {
+    const inner = innerOf(test);
+
+    if (
+      !ts.isBinaryExpression(inner) ||
+      !EQUALITY.has(inner.operatorToken.kind)
+    ) {
+      return undefined;
+    }
+
+    let subject: ts.Expression | undefined;
+
+    if (isUndefinedLiteral(inner.right)) {
+      subject = inner.left;
+    } else if (isUndefinedLiteral(inner.left)) {
+      subject = inner.right;
+    }
+
+    const parameter =
+      subject === undefined ? undefined : this.#enclosingParameter(subject);
+
+    if (parameter === undefined) {
+      return undefined;
+    }
+
+    this.#consulted ??= parameter.fn;
+
+    if (this.#seam?.fn !== parameter.fn) {
+      return undefined;
+    }
+
+    const absent = this.#isAbsent(this.#seam.call.arguments[parameter.index]);
+    const kind = inner.operatorToken.kind;
+
+    return absent === undefined
+      ? undefined
+      : (kind === ts.SyntaxKind.EqualsEqualsEqualsToken ||
+          kind === ts.SyntaxKind.EqualsEqualsToken) === absent;
+  }
+
+  /** Under the seam, does no ruled-out branch hold `node`? */
+  reachable(node: ts.Node): boolean {
+    for (
+      let child: ts.Node = node, current = node.parent;
+      !ts.isSourceFile(current);
+      child = current, current = current.parent
+    ) {
+      if (
+        ts.isConditionalExpression(current) &&
+        this.#excluded(current, child)
+      ) {
+        return false;
+      }
+
+      if (ts.isIfStatement(current) && child !== current.expression) {
+        const decided = this.decide(current.expression);
+
+        if (
+          (decided === true && child === current.elseStatement) ||
+          (decided === false && child === current.thenStatement)
+        ) {
+          return false;
+        }
+      }
+    }
+
+    return true;
+  }
+
+  #begin(call: ts.Node, seam: Seam | undefined): void {
+    const enclosing = new Set<ts.Node>();
+
+    for (
+      let current = nearestFunction(call);
+      current !== undefined;
+      current = nearestFunction(current)
+    ) {
+      enclosing.add(current);
+    }
+
+    this.#seam = seam;
+    this.#enclosing = enclosing;
+    this.#consulted = undefined;
+    this.#memo = new Map();
+    this.#flows.clear();
+  }
+
+  /** Records the line of the name `call` calls, where a text scan finds it. */
+  #reach(call: ts.CallExpression): void {
+    const callee = innerOf(call.expression);
+    const name = ts.isPropertyAccessExpression(callee) ? callee.name : callee;
+    const sourceFile = call.getSourceFile();
+    const { line } = sourceFile.getLineAndCharacterOfPosition(name.getStart());
+
+    this.reached.add(
+      `${relativeTo(this.layout.root, sourceFile.fileName)}:${line + 1}`,
+    );
+  }
+
+  #remember(key: string, compute: () => Set<string>): Set<string> {
+    const known = this.#memo.get(key);
+
+    if (known !== undefined) {
+      return known;
+    }
+
+    if (this.#active.has(key)) {
+      return new Set();
+    }
+
+    this.#active.add(key);
+
+    try {
+      const ends = compute();
+
+      this.#memo.set(key, ends);
+
+      return ends;
+    } finally {
+      this.#active.delete(key);
+    }
+  }
+
+  /** The ends of a value an enclosing expression carries on or hands on. */
+  #carried(outer: ts.Expression, at: string): Set<string> {
+    const { parent } = outer;
+
+    if (ts.isConditionalExpression(parent) && parent.condition !== outer) {
+      if (this.#excluded(parent, outer)) {
+        this.discard("seam");
+
+        return new Set();
+      }
+
+      return this.valueFate(parent);
+    }
+
+    if (ts.isBinaryExpression(parent) && FLOW.has(parent.operatorToken.kind)) {
+      return this.valueFate(parent);
+    }
+
+    if (ts.isCallExpression(parent) && parent.expression !== outer) {
+      return this.#argument(parent, parent.arguments.indexOf(outer));
+    }
+
+    if (ts.isPropertyAccessExpression(parent) && parent.expression === outer) {
+      return this.#receiver(parent);
+    }
+
+    if (ts.isArrayLiteralExpression(parent)) {
+      return this.#element(parent);
+    }
+
+    if (
+      (ts.isPropertyAssignment(parent) && parent.initializer === outer) ||
+      ts.isShorthandPropertyAssignment(parent)
+    ) {
+      return this.#reached(this.#storedReads(parent), at);
+    }
+
+    return new Set([`escaped:${at} (${ts.SyntaxKind[parent.kind]})`]);
+  }
+
+  /** An argument known to be `undefined`, known not to be, or neither. */
+  #isAbsent(argument: ts.Expression | undefined): boolean | undefined {
+    if (argument === undefined || isUndefinedLiteral(argument)) {
+      return true;
+    }
+
+    const type = this.checker.getTypeAtLocation(argument);
+    const parts = type.isUnion() ? type.types : [type];
+    const maybe =
+      ts.TypeFlags.Any |
+      ts.TypeFlags.Unknown |
+      ts.TypeFlags.Undefined |
+      ts.TypeFlags.Void;
+
+    return parts.some((part) => part.flags & maybe) ? undefined : false;
+  }
+
+  #enclosingParameter(
+    expression: ts.Expression,
+  ): { fn: ts.SignatureDeclaration; index: number } | undefined {
+    const inner = innerOf(expression);
+    const declaration = ts.isIdentifier(inner)
+      ? this.checker.getSymbolAtLocation(inner)?.valueDeclaration
+      : undefined;
+
+    if (
+      declaration === undefined ||
+      !ts.isParameter(declaration) ||
+      !this.#enclosing.has(declaration.parent)
+    ) {
+      return undefined;
+    }
+
+    return {
+      fn: declaration.parent,
+      index: declaration.parent.parameters.indexOf(declaration),
+    };
+  }
+
+  /** A branch of `conditional` the seam rules out. */
+  #excluded(conditional: ts.ConditionalExpression, branch: ts.Node): boolean {
+    const decided = this.decide(conditional.condition);
+
+    return (
+      (decided === true && branch === conditional.whenFalse) ||
+      (decided === false && branch === conditional.whenTrue)
+    );
+  }
+
+  #awaited(node: ts.AwaitExpression): Set<string> {
+    const fn = nearestFunction(node);
+    const at = ownerOf(node);
+
+    if (fn !== undefined) {
+      this.#derive(`${at} › async`, () => this.#returned(fn));
+    }
+
+    return new Set([`awaited:${at}`]);
+  }
+
+  #derive(key: string, compute: () => Set<string>): void {
+    const ends = this.#remember(`derived:${key}`, compute);
+    const known = this.derived.get(key) ?? new Set<string>();
+
+    addAll(known, ends);
+    this.derived.set(key, known);
+  }
+
+  /** What becomes of a value `fn` returns: the fate of each of its calls. */
+  #returned(fn: ts.Node | undefined): Set<string> {
+    if (fn === undefined) {
+      return new Set(["escaped:<module> (a return outside a function)"]);
+    }
+
+    const seam = this.#seam?.fn === fn ? this.#seam.call : undefined;
+
+    return this.#remember(`calls:${position(fn)}`, () => {
+      const { calls, ends } =
+        seam === undefined
+          ? this.#callsOf(fn)
+          : { calls: [seam], ends: new Set<string>() };
+      const out = new Set(ends);
+
+      for (const call of calls) {
+        addAll(out, this.valueFate(call));
+      }
+
+      return out;
+    });
+  }
+
+  #assigned(assignment: ts.BinaryExpression): Set<string> {
+    const target = innerOf(assignment.left);
+    const at = ownerOf(assignment);
+
+    if (assignment.operatorToken.kind !== ts.SyntaxKind.EqualsToken) {
+      return new Set([`escaped:${at} (a compound assignment)`]);
+    }
+
+    if (ts.isIdentifier(target)) {
+      const declaration =
+        this.checker.getSymbolAtLocation(target)?.valueDeclaration;
+
+      return declaration !== undefined &&
+        (ts.isVariableDeclaration(declaration) ||
+          ts.isParameter(declaration)) &&
+        ts.isIdentifier(declaration.name)
+        ? this.bindingFate(declaration.name, assignment, "value")
+        : new Set([`escaped:${at} (not a local)`]);
+    }
+
+    return ts.isPropertyAccessExpression(target)
+      ? this.#reached(this.#propertyReads(target.name), at)
+      : new Set([`escaped:${at} (${ts.SyntaxKind[target.kind]})`]);
+  }
+
+  /** The fate of a stored value: the union of what each read does with it. */
+  #reached(
+    reads: readonly ts.Expression[] | undefined,
+    at: string,
+  ): Set<string> {
+    if (reads === undefined) {
+      return new Set([`escaped:${at} (an object no type of core's describes)`]);
+    }
+
+    if (reads.length === 0) {
+      return new Set([`dropped:${at}`]);
+    }
+
+    const ends = new Set<string>();
+
+    for (const read of reads) {
+      addAll(ends, this.valueFate(read));
+    }
+
+    return ends;
+  }
+
+  #argument(call: ts.CallExpression, index: number): Set<string> {
+    if (this.#isAdoption(call)) {
+      this.#reach(call);
+
+      return this.valueFate(call);
+    }
+
+    const member = protocolMember(call.expression);
+
+    if (member === "Promise.allSettled") {
+      return this.#settled(call);
+    }
+
+    if (member !== undefined && COMBINATORS.has(member)) {
+      return this.valueFate(call);
+    }
+
+    const holder = member === "push" ? this.#pushedTo(call) : undefined;
+
+    if (holder !== undefined) {
+      return this.bindingFate(holder, call, "array");
+    }
+
+    if (this.#placeCalls.has(call)) {
+      return new Set([`returned:${this.#parameterName(call, index)}`]);
+    }
+
+    return this.#intoParameters(call, index, "value");
+  }
+
+  #intoParameters(
+    call: ts.CallExpression,
+    index: number,
+    mode: Mode,
+  ): Set<string> {
+    const targets = this.#targetsOf(call);
+    const at = ownerOf(call);
+
+    if (targets === undefined || targets.length === 0) {
+      return new Set([
+        `escaped:${at} (an argument of ${call.expression.getText()})`,
+      ]);
+    }
+
+    const ends = new Set<string>();
+
+    for (const target of targets) {
+      const parameter = target.parameters[index];
+
+      if (
+        parameter === undefined ||
+        parameter.dotDotDotToken !== undefined ||
+        !ts.isIdentifier(parameter.name)
+      ) {
+        ends.add(`escaped:${at} (a rest or destructured parameter)`);
+      } else {
+        addAll(ends, this.bindingFate(parameter.name, undefined, mode));
+      }
+    }
+
+    return ends;
+  }
+
+  /** `arr.push(value)` on a local array: the array holds the value now. */
+  #pushedTo(call: ts.CallExpression): ts.Identifier | undefined {
+    const callee = innerOf(call.expression);
+    const receiver = ts.isPropertyAccessExpression(callee)
+      ? innerOf(callee.expression)
+      : undefined;
+    const declaration =
+      receiver !== undefined && ts.isIdentifier(receiver)
+        ? this.checker.getSymbolAtLocation(receiver)?.valueDeclaration
+        : undefined;
+
+    return declaration !== undefined &&
+      (ts.isVariableDeclaration(declaration) || ts.isParameter(declaration)) &&
+      ts.isIdentifier(declaration.name) &&
+      this.checker.isArrayType(
+        this.checker.getNonNullableType(
+          this.checker.getTypeAtLocation(declaration.name),
+        ),
+      )
+      ? declaration.name
+      : undefined;
+  }
+
+  #receiver(access: ts.PropertyAccessExpression): Set<string> {
+    const call = access.parent;
+    const member = access.name.text;
+    const at = ownerOf(access);
+
+    if (!ts.isCallExpression(call) || call.expression !== access) {
+      return new Set([`escaped:${at} (reads .${member})`]);
+    }
+
+    if (
+      member === "catch" ||
+      (member === "then" && call.arguments.length > 1)
+    ) {
+      this.#reach(call);
+
+      if (isDropped(call)) {
+        return new Set([`consumed:${at}`]);
+      }
+
+      this.#derive(`${at} › then`, () => this.valueFate(call));
+
+      return new Set([`awaited:${at}`]);
+    }
+
+    return member === "then" || member === "finally"
+      ? this.valueFate(call)
+      : new Set([`escaped:${at} (.${member}())`]);
+  }
+
+  #element(array: ts.ArrayLiteralExpression): Set<string> {
+    const { parent } = outerOf(array);
+    const member = ts.isCallExpression(parent)
+      ? protocolMember(parent.expression)
+      : undefined;
+
+    if (ts.isCallExpression(parent) && member === "Promise.allSettled") {
+      return this.#settled(parent);
+    }
+
+    return ts.isCallExpression(parent) &&
+      member !== undefined &&
+      COMBINATORS.has(member)
+      ? this.valueFate(parent)
+      : new Set([`escaped:${ownerOf(array)} (an array element)`]);
+  }
+
+  /** `allSettled` never rejects: kept, its results are read; dropped, they are not. */
+  #settled(call: ts.CallExpression): Set<string> {
+    this.#reach(call);
+
+    return new Set([
+      `${isDropped(call) ? "consumed" : "awaited"}:${ownerOf(call)}`,
+    ]);
+  }
+
+  #isAdoption(call: ts.CallExpression): boolean {
+    const declaration = this.checker
+      .getResolvedSignature(call)
+      ?.getDeclaration();
+
+    return (
+      declaration !== undefined &&
+      declarationSite(declaration, this.layout.root) === this.layout.adopter
+    );
+  }
+
+  #parameterName(call: ts.CallExpression, index: number): string {
+    return (
+      this.checker
+        .getResolvedSignature(call)
+        ?.getParameters()
+        [index]?.getName() ?? String(index)
+    );
+  }
+
+  /** The functions with a body a call can run. */
+  #targetsOf(
+    call: ts.CallExpression,
+  ): ts.FunctionLikeDeclaration[] | undefined {
+    const declaration = this.checker
+      .getResolvedSignature(call)
+      ?.getDeclaration();
+
+    if (declaration !== undefined && hasBody(declaration)) {
+      return [declaration as ts.FunctionLikeDeclaration];
+    }
+
+    if (
+      declaration !== undefined &&
+      (ts.isFunctionDeclaration(declaration) ||
+        ts.isMethodDeclaration(declaration)) &&
+      declaration.name !== undefined &&
+      isOverload(declaration, this.checker)
+    ) {
+      const implementation = this.checker
+        .getSymbolAtLocation(declaration.name)
+        ?.declarations?.find((each) => hasBody(each));
+
+      return implementation === undefined
+        ? undefined
+        : [implementation as ts.FunctionLikeDeclaration];
+    }
+
+    return this.#resolveCallee(call.expression);
+  }
+
+  /** What a callee expression holds: a function, a local holding one, a parameter's arguments. */
+  #resolveCallee(
+    expression: ts.Expression,
+  ): ts.FunctionLikeDeclaration[] | undefined {
+    const inner = innerOf(expression);
+
+    if (ts.isArrowFunction(inner) || ts.isFunctionExpression(inner)) {
+      return [inner];
+    }
+
+    if (!ts.isIdentifier(inner)) {
+      return undefined;
+    }
+
+    const symbol = this.checker.getSymbolAtLocation(inner);
+    const resolved =
+      symbol !== undefined && symbol.flags & ts.SymbolFlags.Alias
+        ? this.checker.getAliasedSymbol(symbol)
+        : symbol;
+    const declaration = resolved?.valueDeclaration;
+
+    if (declaration === undefined) {
+      return undefined;
+    }
+
+    if (hasBody(declaration)) {
+      return [declaration as ts.FunctionLikeDeclaration];
+    }
+
+    if (ts.isVariableDeclaration(declaration)) {
+      return declaration.initializer === undefined
+        ? undefined
+        : this.#resolveCallee(declaration.initializer);
+    }
+
+    if (!ts.isParameter(declaration)) {
+      return undefined;
+    }
+
+    const fn = declaration.parent;
+    const index = fn.parameters.indexOf(declaration);
+
+    if (this.#enclosing.has(fn)) {
+      this.#consulted ??= fn;
+    }
+
+    const sites =
+      this.#seam?.fn === fn ? [this.#seam.call] : this.#callsOf(fn).calls;
+
+    return sites.flatMap((site) => {
+      const argument = ts.isCallExpression(site)
+        ? site.arguments[index]
+        : undefined;
+
+      return argument === undefined
+        ? []
+        : (this.#resolveCallee(argument) ?? []);
+    });
+  }
+
+  /** Where the calls of a function are, following the function as a value. */
+  #callsOf(fn: ts.Node): Flowed {
+    if (
+      (ts.isFunctionDeclaration(fn) || ts.isMethodDeclaration(fn)) &&
+      fn.name !== undefined
+    ) {
+      const reads = this.#readsOf(fn.name, "binding");
+
+      // No caller in core: the application calls it.
+      return reads.length === 0
+        ? lost(`returned:${nameOf(fn) ?? ""}`)
+        : merged(reads.map((read) => this.#functionFlow(read)));
+    }
+
+    return ts.isArrowFunction(fn) || ts.isFunctionExpression(fn)
+      ? this.#functionFlow(fn)
+      : lost(`escaped:${ownerOf(fn)} (${ts.SyntaxKind[fn.kind]})`);
+  }
+
+  /** Where a function value goes: the calls of it, and what else it reaches. */
+  #functionFlow(expression: ts.Expression): Flowed {
+    const key = `${position(expression)}:${this.#seam === undefined ? "" : position(this.#seam.call)}`;
+    const known = this.#flows.get(key);
+
+    if (known !== undefined) {
+      return known;
+    }
+
+    this.#flows.set(key, { calls: [], ends: new Set() });
+
+    const reachable = this.reachable(expression);
+
+    if (!reachable) {
+      this.discard("seam");
+    }
+
+    const result = reachable
+      ? this.#functionStep(expression)
+      : { calls: [], ends: new Set<string>() };
+
+    this.#flows.set(key, result);
+
+    return result;
+  }
+
+  #functionStep(expression: ts.Expression): Flowed {
+    const outer = outerOf(expression);
+    const { parent } = outer;
+    const at = ownerOf(outer);
+
+    if (ts.isCallExpression(parent)) {
+      return parent.expression === outer
+        ? { calls: [parent], ends: new Set() }
+        : this.#handed(parent, parent.arguments.indexOf(outer));
+    }
+
+    if (ts.isVariableDeclaration(parent) && parent.initializer === outer) {
+      return ts.isIdentifier(parent.name)
+        ? this.#readsFlow(this.#readsOf(parent.name, "binding"))
+        : lost(`escaped:${at} (destructured)`);
+    }
+
+    if (isAssignment(parent) && parent.right === outer) {
+      return this.#assignedFlow(parent, at);
+    }
+
+    if (
+      ts.isReturnStatement(parent) ||
+      (ts.isArrowFunction(parent) && parent.body === outer)
+    ) {
+      return this.#returnedFlow(
+        ts.isReturnStatement(parent) ? nearestFunction(parent) : parent,
+        at,
+      );
+    }
+
+    return this.#carriedFlow(outer, at);
+  }
+
+  /** Where a function value an enclosing expression or object carries goes. */
+  #carriedFlow(outer: ts.Expression, at: string): Flowed {
+    const { parent } = outer;
+
+    if (
+      (ts.isConditionalExpression(parent) && parent.condition !== outer) ||
+      (ts.isBinaryExpression(parent) && FLOW.has(parent.operatorToken.kind))
+    ) {
+      return this.#functionFlow(parent);
+    }
+
+    if (
+      (ts.isPropertyAssignment(parent) && parent.initializer === outer) ||
+      ts.isShorthandPropertyAssignment(parent)
+    ) {
+      const reads = this.#storedReads(parent);
+
+      return reads === undefined
+        ? lost(`escaped:${at} (an object no type of core's describes)`)
+        : this.#readsFlow(reads);
+    }
+
+    if (ts.isBindingElement(parent) && ts.isIdentifier(parent.name)) {
+      return this.#readsFlow(this.#readsOf(parent.name, "binding"));
+    }
+
+    return lost(`escaped:${at} (${ts.SyntaxKind[parent.kind]})`);
+  }
+
+  /** Where a function value goes from the local or the property it is assigned to. */
+  #assignedFlow(assignment: ts.BinaryExpression, at: string): Flowed {
+    const target = innerOf(assignment.left);
+    const declaration = ts.isIdentifier(target)
+      ? this.checker.getSymbolAtLocation(target)?.valueDeclaration
+      : undefined;
+
+    if (
+      declaration !== undefined &&
+      ts.isVariableDeclaration(declaration) &&
+      ts.isIdentifier(declaration.name)
+    ) {
+      return this.#readsFlow(this.#readsOf(declaration.name, "binding"));
+    }
+
+    const reads = ts.isPropertyAccessExpression(target)
+      ? this.#propertyReads(target.name)
+      : undefined;
+
+    return reads === undefined
+      ? lost(`escaped:${at} (assigned)`)
+      : this.#readsFlow(reads);
+  }
+
+  /** Where a function value a function returns goes: through its callers. */
+  #returnedFlow(fn: ts.Node | undefined, at: string): Flowed {
+    const callers =
+      fn === undefined
+        ? lost(`escaped:${at} (a return outside a function)`)
+        : this.#callsOf(fn);
+
+    return merged([
+      { calls: [], ends: callers.ends },
+      ...callers.calls.map((call) => this.#functionFlow(call)),
+    ]);
+  }
+
+  #readsFlow(reads: readonly ts.Expression[]): Flowed {
+    return merged(reads.map((read) => this.#functionFlow(read)));
+  }
+
+  /** A function value handed to a call. */
+  #handed(call: ts.CallExpression, index: number): Flowed {
+    const declaration = this.checker
+      .getResolvedSignature(call)
+      ?.getDeclaration();
+
+    if (
+      declaration !== undefined &&
+      declarationSite(declaration, this.layout.root) ===
+        `${this.layout.emitter}.on()`
+    ) {
+      return {
+        calls: this.dispatch as readonly ts.Expression[],
+        ends: new Set(),
+      };
+    }
+
+    if (this.#placeCalls.has(call)) {
+      return lost(`returned:${this.#parameterName(call, index)}`);
+    }
+
+    const targets = this.#targetsOf(call);
+    const at = ownerOf(call);
+
+    if (targets === undefined || targets.length === 0) {
+      return lost(
+        `escaped:${at} (an argument of ${call.expression.getText()})`,
+      );
+    }
+
+    return merged(
+      targets.map((target) => {
+        const parameter = target.parameters[index];
+
+        return parameter !== undefined &&
+          parameter.dotDotDotToken === undefined &&
+          ts.isIdentifier(parameter.name)
+          ? this.#readsFlow(this.#readsOf(parameter.name, "binding"))
+          : lost(`escaped:${at} (a rest or destructured parameter)`);
+      }),
+    );
+  }
+
+  /** The reads of the property an object literal's member writes. */
+  #storedReads(
+    member: ts.PropertyAssignment | ts.ShorthandPropertyAssignment,
+  ): ts.Expression[] | undefined {
+    const literal = member.parent;
+    const contextual = this.checker.getContextualType(literal);
+    const property =
+      contextual === undefined
+        ? undefined
+        : this.checker
+            .getNonNullableType(contextual)
+            .getProperty(member.name.getText());
+    const declaration =
+      property?.valueDeclaration ?? property?.declarations?.[0];
+
+    return declaration === undefined ||
+      declaration === member ||
+      !(
+        ts.isPropertySignature(declaration) ||
+        ts.isPropertyDeclaration(declaration)
+      )
+      ? undefined
+      : this.#readsOf(declaration.name, "property");
+  }
+
+  #propertyReads(name: ts.MemberName): ts.Expression[] | undefined {
+    const symbol = this.checker.getSymbolAtLocation(name);
+    const declaration = symbol?.valueDeclaration ?? symbol?.declarations?.[0];
+
+    return declaration !== undefined &&
+      (ts.isPropertySignature(declaration) ||
+        ts.isPropertyDeclaration(declaration))
+      ? this.#readsOf(declaration.name, "property")
+      : undefined;
+  }
+
+  /**
+   * The expressions that read a declaration: a local's, from its function; a
+   * module's function, a method's or a property's, from the language service.
+   */
+  #readsOf(name: ts.Node, kind: "binding" | "property"): ts.Expression[] {
+    const key = `${kind}:${position(name)}`;
+    const known = this.#reads.get(key);
+
+    if (known !== undefined) {
+      return known;
+    }
+
+    const reads = (
+      this.found.service.findReferences(
+        name.getSourceFile().fileName,
+        name.getStart(),
+      ) ?? []
+    )
+      .flatMap((group) => group.references)
+      .flatMap((reference) => {
+        const sourceFile = this.found.program.getSourceFile(reference.fileName);
+        const expression =
+          sourceFile === undefined
+            ? undefined
+            : referenceExpression(sourceFile, reference.textSpan.start);
+
+        if (
+          expression === undefined ||
+          (sourceFile === name.getSourceFile() &&
+            reference.textSpan.start === name.getStart()) ||
+          isModuleSpecifier(expression) ||
+          isMemberName(expression) ||
+          (kind === "property" &&
+            ts.isShorthandPropertyAssignment(expression.parent)) ||
+          (ts.isBindingElement(expression.parent) &&
+            expression.parent.name === expression &&
+            kind === "binding")
+        ) {
+          return [];
+        }
+
+        const outer = outerOf(expression as ts.Expression);
+
+        return isAssignment(outer.parent) && outer.parent.left === outer
+          ? []
+          : [expression as ts.Expression];
+      });
+
+    this.#reads.set(key, reads);
+
+    return reads;
+  }
+}
+
+interface Results {
+  /** Place key → what becomes of the value its calls return. */
+  readonly verdicts: ReadonlyMap<string, string>;
+  /** A promise core builds around a held value → the ends of its own walk. */
+  readonly derived: ReadonlyMap<string, string>;
+  /** Filter → how many candidates it set aside. */
+  readonly discarded: ReadonlyMap<string, number>;
+  /** `file:line` of each adoption, `allSettled` and `catch` the walks reached. */
+  readonly reached: ReadonlySet<string>;
+}
+
+const signOf = (key: string): string => key.slice(key.lastIndexOf(" › ") + 3);
+
+/**
+ * The verdict of every place and dispatched leaf. An `emit` place stands for
+ * the listeners the emitter runs, so its verdict is that of the emitter's own
+ * calls of them.
+ */
+function deriveResults(found: Census, layout: Layout): Results {
+  const walker = new ResultWalker(found, layout);
+  const verdicts = new Map<string, string>();
+
+  for (const [key, calls] of [...found.places, ...found.dispatched]) {
+    verdicts.set(
+      key,
+      walker.resultOf(
+        signOf(key).startsWith("emit:") ? walker.dispatch : calls,
+      ),
+    );
+  }
+
+  return {
+    verdicts,
+    derived: new Map(
+      [...walker.derived].map(([key, ends]) => [key, printed(ends)]),
+    ),
+    discarded: walker.discarded,
+    reached: walker.reached,
+  };
+}
+
+/** The ends of a verdict, its seams' labels aside. */
+const endsOf = (verdict: string): string[] =>
+  verdict
+    .split("; ")
+    .flatMap((part) =>
+      part.slice(part.includes(": ") ? part.indexOf(": ") + 2 : 0).split(" | "),
+    );
+
+// ---------------------------------------------------------------------------
 // The census
 // ---------------------------------------------------------------------------
 
@@ -1226,8 +3172,8 @@ interface Census extends Reach {
   readonly kinds: Kinds;
   /** Place key → the calls it stands for. */
   readonly places: ReadonlyMap<string, readonly ts.Node[]>;
-  /** Leaves the emitter dispatches: their `emit` is the place. */
-  readonly dispatched: ReadonlySet<string>;
+  /** Leaves the emitter dispatches, with their calls: their `emit` is the place. */
+  readonly dispatched: ReadonlyMap<string, readonly ts.Node[]>;
   /** Protocol calls on values core owns, as the ledger names them. */
   readonly ownProtocol: ReadonlySet<string>;
   /** The kinds a leaf of their own type calls. */
@@ -1835,6 +3781,188 @@ const B1_ROWS: readonly [string, string][] = [
   ["R6", `${EBN} › emitTreeChanged`],
 ];
 
+const BY_EMITTER = "consumed:#invokeIsolated";
+const BY_CODEC = "consumed:settleCodec";
+const LOGGER_RESULT = "unsupported:logger-result";
+const THEN_RESULT = "unsupported:then-return";
+
+/**
+ * What becomes of the value each place's calls return, derived by the walk
+ * (#3112). Each verdict lists the holders the value's paths reach:
+ * - `consumed:<function>` — a `catch` there takes the rejection, or an
+ *   `allSettled` there whose results nothing reads;
+ * - `awaited:<function>` — awaited there, or settled with its results read:
+ *   `AWAITED` names the cell where the rejection refuses or rejects the
+ *   navigation, and `DERIVED` follows the promise core builds around it;
+ * - `returned:<name>` — handed to the application, as `next`'s result;
+ * - `unsupported:<id>` — core reads nothing of it: `RESULT_UNSUPPORTED`.
+ *
+ * Where a parameter of a function around the call decides the walk — the
+ * interceptor chain's `sanitiseNext` — the verdict names each call of that
+ * function, which is one seam wrapper.
+ */
+const RESULTS = new Map([
+  [
+    `${EBN} › awaitLeaveListeners › call:LeaveFn`,
+    "awaited:settleLeavePromises | consumed:settleLeavePromises",
+  ],
+  [`${EBN} › emitDiagnostic › emit:key`, BY_EMITTER],
+  [`${EBN} › emitRouterStart › emit:events.ROUTER_START`, BY_EMITTER],
+  [`${EBN} › emitRouterStop › emit:events.ROUTER_STOP`, BY_EMITTER],
+  [`${EBN} › emitTransitionCancel › emit:events.TRANSITION_CANCEL`, BY_EMITTER],
+  [`${EBN} › emitTransitionError › emit:events.TRANSITION_ERROR`, BY_EMITTER],
+  [
+    `${EBN} › emitTransitionLeaveApprove › emit:events.TRANSITION_LEAVE_APPROVE`,
+    BY_EMITTER,
+  ],
+  [`${EBN} › emitTransitionStart › emit:events.TRANSITION_START`, BY_EMITTER],
+  [
+    `${EBN} › emitTransitionSuccess › emit:events.TRANSITION_SUCCESS`,
+    BY_EMITTER,
+  ],
+  [`${EBN} › emitTreeChanged › emit:TREE_CHANGED`, BY_EMITTER],
+  [`${EBN} › subscribe › call:SubscribeFn`, BY_EMITTER],
+  [`${EBN} › subscribeDiagnostic › call:${short(T_DIAGNOSTIC)}`, BY_EMITTER],
+  [`${EBN} › subscribeTreeChanged › call:${short(T_TREE)}`, BY_EMITTER],
+  [
+    `utils/event-emitter/EventEmitter.ts › #callListener › call:${short(T_EMITTER)}`,
+    BY_EMITTER,
+  ],
+  [
+    "helpers.ts › objectComparisonKey › then:Reflect.apply",
+    "consumed:objectComparisonKey",
+  ],
+  [
+    `internals.ts › executeInterceptorChain › call:${short(T_INTERCEPTORS)}`,
+    "createInterceptable: awaited:#runStart | returned:next; createTernaryInterceptable: consumed:refuseAsyncInterceptor",
+  ],
+  [`internals.ts › runChecks › call:${short(T_CHECKS)}`, "consumed:runChecks"],
+  [
+    "namespaces/NavigationNamespace/transition/guardPhase.ts › runStep › call:GuardFn",
+    "awaited:resolveAsyncGuard | awaited:resumeFrom",
+  ],
+  [
+    "namespaces/OptionsNamespace/helpers.ts › resolveOption › call:DefaultParamsCallback | DefaultRouteCallback | DefaultSearchCallback",
+    "consumed:resolveOption",
+  ],
+  [
+    "namespaces/PluginsNamespace/PluginsNamespace.ts › cleanup › call:Plugin.teardown",
+    "consumed:runCleanup",
+  ],
+  [`${RLN} › #checkGuardSync › call:GuardFn`, "consumed:warnWhenRejected"],
+  [
+    "namespaces/RoutesNamespace/RoutesNamespace.ts › #resolveDynamicForward › call:ForwardToCallback",
+    "consumed:refuseAsyncForward",
+  ],
+  [`${RS} › commitScalarConfig › call:${short(T_DECODE)}`, BY_CODEC],
+  [`${RS} › commitScalarConfig › call:${short(T_ENCODE)}`, BY_CODEC],
+  [`${RS} › registerSingleRouteHandlers › call:Route.decodeParams`, BY_CODEC],
+  [`${RS} › registerSingleRouteHandlers › call:Route.encodeParams`, BY_CODEC],
+  ["types/router.ts › RouterLogger › family", LOGGER_RESULT],
+  [
+    `${LOGGER} › #invokeCallback › call:LogCallback`,
+    "consumed:#invokeCallback",
+  ],
+  ["utils/reportUnhandled.ts › reportUnhandled › then:then", THEN_RESULT],
+  ["utils/thenable.ts › settleThrough › then:Reflect.apply", THEN_RESULT],
+  [
+    `wiring/wireNamespaces.ts › createCompileFactory › call:${short(T_FACTORY)}`,
+    "consumed:compileGuardFactory | consumed:validatePlugin",
+  ],
+]);
+
+/** What puts each unsupported result outside the contract. */
+const RESULT_UNSUPPORTED = new Map([
+  [
+    LOGGER_RESULT,
+    "the family is a member replaced on core's own `RouterLogger`, an instance no published door hands out (#2386), and every logging call is a statement that reads nothing it returns (#3112)",
+  ],
+  [
+    THEN_RESULT,
+    "what a `then` returns when core calls it with its own `resolve` and `reject`: ignored, as the platform's promise resolution ignores it (#3112)",
+  ],
+]);
+
+/** The cell where a rejection awaited there refuses or rejects the navigation, by consumer. */
+const AWAITED = new Map([
+  [
+    "#runStart",
+    "functional/routerLifecycle/start/error-handling.test.ts › recovers FSM after async-rejecting start interceptor — subsequent start() succeeds",
+  ],
+  [
+    "resolveAsyncGuard",
+    "functional/navigation/superseded-guard-rejection-1609.test.ts › still reports a genuine guard rejection when the navigation is the one in flight",
+  ],
+  [
+    "resumeFrom",
+    "functional/navigation/navigate/async-leave-listeners.test.ts › async rejection with guards path → TRANSITION_ERROR",
+  ],
+  [
+    "settleLeavePromises",
+    "functional/navigation/navigate/async-leave-listeners.test.ts › async rejection → TRANSITION_ERROR (no guards)",
+  ],
+]);
+
+/**
+ * The promises core builds around an awaited value — the promise of an
+ * `async` function that awaits it, a `then` with a handler whose promise is
+ * kept — by `function › async|then`, and what holds each.
+ */
+const DERIVED = new Map([
+  ["#runStart › then", "consumed:reportUnhandled"],
+  ["resolveAsyncGuard › async", "awaited:resumeFrom"],
+  ["resumeFrom › async", "consumed:finishAsyncNavigation"],
+]);
+
+/**
+ * CONTROL: the places class D's issues found (#3109, requirement 2), by their
+ * ids. The census finds a place before any result walk runs, so a mutant that
+ * takes a consumption away, or one of the walk's filters, leaves this green
+ * while a verdict turns red. #2975 and #2851 are outside core.
+ */
+const KNOWN_D: readonly (readonly [string, string])[] = [
+  ["#2797 L1 L2, X5", `${EBN} › awaitLeaveListeners › call:LeaveFn`],
+  ["#2827 G1–G4, X3", `${RLN} › #checkGuardSync › call:GuardFn`],
+  [
+    "#2836 subscribeChanges",
+    `${EBN} › subscribeTreeChanged › call:${short(T_TREE)}`,
+  ],
+  [
+    "#2836 subscribeDiagnostic",
+    `${EBN} › subscribeDiagnostic › call:${short(T_DIAGNOSTIC)}`,
+  ],
+  ["#2836 addCheck", `internals.ts › runChecks › call:${short(T_CHECKS)}`],
+  [
+    "#2836 teardown",
+    "namespaces/PluginsNamespace/PluginsNamespace.ts › cleanup › call:Plugin.teardown",
+  ],
+  [
+    "X1 X2",
+    `wiring/wireNamespaces.ts › createCompileFactory › call:${short(T_FACTORY)}`,
+  ],
+  ["X4", `${LOGGER} › #invokeCallback › call:LogCallback`],
+  [
+    "the start interceptor, X7",
+    `internals.ts › executeInterceptorChain › call:${short(T_INTERCEPTORS)}`,
+  ],
+];
+
+/**
+ * The fact's tokens — an adoption, a settle, a consumption — read as text:
+ * the sample shares neither the census's types nor the walk.
+ */
+const TOKENS = [
+  /(?<!function )\badoptThenable\(/u,
+  /\bPromise\.allSettled\(/u,
+  /\.catch\(ignoreRejection\)/u,
+];
+
+/** The files the token sample reads: code of any dialect, a declaration file too. */
+const CODE_EXTENSION = /\.[cm]?[jt]sx?$/u;
+
+/** The walk's filters: each sets a candidate aside. */
+const FILTERS = ["after-hold", "narrowing", "seam", "test"];
+
 const LAYOUT: Layout = {
   root: SRC,
   entries: exportEntries(),
@@ -1844,6 +3972,7 @@ const LAYOUT: Layout = {
   hops: new Set(HOPS.keys()),
   ban: "Router.ts › Router.#assertNotReentrant()",
   emitter: "utils/event-emitter/EventEmitter.ts › EventEmitter",
+  adopter: "utils/thenable.ts › adoptThenable()",
 };
 
 // ---------------------------------------------------------------------------
@@ -1852,10 +3981,26 @@ const LAYOUT: Layout = {
 
 describe("the census of core's calls into the application's code (#2786)", () => {
   const found = census(LAYOUT, trackedFiles(), new Set(OWN_PROTOCOL.keys()));
+  const results = deriveResults(found, LAYOUT);
+  const codeLines = trackedSources()
+    .filter((file) => CODE_EXTENSION.test(file))
+    .flatMap((file) =>
+      readFileSync(file, "utf8")
+        .split("\n")
+        .map((line, index) => ({
+          at: `${relativeTo(SRC, file)}:${index + 1}`,
+          line,
+        })),
+    )
+    .filter(({ line }) => !/^\s*(?:\/\/|\/\*|\*)/u.test(line));
+  const tokenLines = TOKENS.map((token) =>
+    codeLines.filter(({ line }) => token.test(line)).map(({ at }) => at),
+  );
+
   const windowsOf = (id: string): Window[] =>
     found.windows.filter((window) => WINDOWS.get(window.key) === id);
   const titles = new Map(
-    [...HELD_BY.values()].map((cell) => {
+    [...HELD_BY.values(), ...AWAITED.values()].map((cell) => {
       const file = path.join(CORE, "tests", cell.split(" › ", 1)[0]);
 
       return [
@@ -1926,7 +4071,7 @@ describe("the census of core's calls into the application's code (#2786)", () =>
     expect([...found.places.keys()].toSorted(byText)).toStrictEqual(
       [...PLACES.keys()].toSorted(byText),
     );
-    expect([...found.dispatched].toSorted(byText)).toStrictEqual(
+    expect([...found.dispatched.keys()].toSorted(byText)).toStrictEqual(
       DISPATCHED.toSorted(byText),
     );
   });
@@ -2016,6 +4161,96 @@ describe("the census of core's calls into the application's code (#2786)", () =>
     );
 
     expect(missing).toStrictEqual([]);
+  });
+
+  it("every place and dispatched leaf has a result verdict (#3112)", () => {
+    expect([...results.verdicts.keys()].toSorted(byText)).toStrictEqual(
+      [...RESULTS.keys()].toSorted(byText),
+    );
+  });
+
+  it("each result is the walk's, path by path, and an unsupported one reaches no holder (#3112)", () => {
+    const differing = [...RESULTS]
+      .filter(([key, verdict]) => {
+        const derived = results.verdicts.get(key) ?? "";
+
+        return RESULT_UNSUPPORTED.has(verdict)
+          ? endsOf(derived).some((end) => !end.startsWith("dropped:"))
+          : derived !== verdict;
+      })
+      .map(([key]) => `${key} => ${results.verdicts.get(key) ?? ""}`);
+
+    expect(differing).toStrictEqual([]);
+  });
+
+  it("a promise core builds around an awaited value reaches a holder on every path (#3112)", () => {
+    expect(
+      [...results.derived].toSorted(([a], [b]) => byText(a, b)),
+    ).toStrictEqual([...DERIVED].toSorted(([a], [b]) => byText(a, b)));
+  });
+
+  it("every result is in the vocabulary, each kind has members, and an awaited one names its cell (#3112)", () => {
+    const held = [...RESULTS.values(), ...DERIVED.values()]
+      .filter((verdict) => !RESULT_UNSUPPORTED.has(verdict))
+      .flatMap((verdict) => endsOf(verdict));
+    const kinds = new Set([
+      ...held.map((end) => end.slice(0, end.indexOf(":"))),
+      ...[...RESULTS.values()]
+        .filter((verdict) => RESULT_UNSUPPORTED.has(verdict))
+        .map(() => "unsupported"),
+    ]);
+    const consumers = new Set(
+      held
+        .filter((end) => end.startsWith("awaited:"))
+        .map((end) => end.slice("awaited:".length)),
+    );
+    const unheld = [...AWAITED.values()].filter((cell) => {
+      const [file, title] = cell.split(" › ", 2);
+
+      return !(
+        titles.get(path.join(CORE, "tests", file))?.has(title ?? "") ?? false
+      );
+    });
+
+    expect(held.filter((end) => !isHeld(end))).toStrictEqual([]);
+    expect([...kinds].toSorted(byText)).toStrictEqual([
+      "awaited",
+      "consumed",
+      "returned",
+      "unsupported",
+    ]);
+    expect([...consumers].toSorted(byText)).toStrictEqual(
+      [...AWAITED.keys()].toSorted(byText),
+    );
+    expect(unheld).toStrictEqual([]);
+    expect(
+      [...RESULT_UNSUPPORTED.keys()].filter(
+        (verdict) => ![...RESULTS.values()].includes(verdict),
+      ),
+    ).toStrictEqual([]);
+  });
+
+  it("each filter of the walk sets a candidate aside, so none is vacuous (#3112)", () => {
+    expect([...results.discarded.keys()].toSorted(byText)).toStrictEqual(
+      FILTERS,
+    );
+  });
+
+  it("CONTROL — the census finds the places class D's issues found (#3112)", () => {
+    const missing = KNOWN_D.filter(
+      ([, key]) => !found.places.has(key) && !found.dispatched.has(key),
+    ).map(([ids, key]) => `${ids}: ${key}`);
+
+    expect(missing).toStrictEqual([]);
+  });
+
+  it("the token sample: every adoption, settle and refusal's consumption a text scan finds is one a walk reaches (#3112)", () => {
+    expect(tokenLines.map((lines) => lines.length > 0)).toStrictEqual(
+      TOKENS.map(() => true),
+    );
+    expect(
+      tokenLines.flat().filter((line) => !results.reached.has(line)),
+    ).toStrictEqual([]);
   });
 });
 
@@ -2139,6 +4374,7 @@ describe("the census reads every spelling (#2786)", () => {
     hops: new Set(["machine.ts › Deps", "machine.ts › Machine.#run()"]),
     ban: "machine.ts › Machine.#assertNotReentrant()",
     emitter: "emitter.ts › Emitter",
+    adopter: "adopt.ts › adoptThenable()",
   };
   const found = census(
     layout,
@@ -2190,7 +4426,7 @@ describe("the census reads every spelling (#2786)", () => {
   });
 
   it("the emitter dispatches its own transport and a closure handed to `on`", () => {
-    expect([...found.dispatched].toSorted(byText)).toStrictEqual([
+    expect([...found.dispatched.keys()].toSorted(byText)).toStrictEqual([
       "emitter.ts › emit › call:Emitter.#listeners",
       "machine.ts › subscribe › call:Listener",
     ]);
@@ -2236,5 +4472,280 @@ describe("the census reads every spelling (#2786)", () => {
     expect(held("machine.ts › fire › call:Hook")).toStrictEqual([true]);
     expect(held("machine.ts › dispatch › call:Later")).toStrictEqual([false]);
     expect(held("machine.ts › #shared › call:Made")).toStrictEqual([false]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Fixtures: each spelling and each shape the result walk reads
+// ---------------------------------------------------------------------------
+
+describe("the result walk reads every spelling and every shape (#3112)", () => {
+  const SYNTHETIC = path.join(SRC, "__results_synthetic__");
+
+  const TYPES = `
+    export type Listener = (value: number) => unknown;
+    export type Hook = () => unknown;
+    export type Later = () => unknown;
+    export type Handler = (value: number) => unknown;
+    export type Guard = () => unknown;
+    export type Next = () => unknown;
+    export type Interceptor = (next: Next) => unknown;
+    export interface Validator { check(value: number): unknown }
+    export interface Options {
+      readonly onValue: Listener;
+      readonly hooks: readonly Hook[];
+      readonly later: Later;
+      readonly handlers: ReadonlyMap<string, Handler>;
+      readonly validator: Validator;
+      readonly guard: Guard;
+      readonly intercept: Interceptor;
+    }
+  `;
+  const ADOPT = `
+    export function adoptThenable(value: unknown): Promise<unknown> | undefined {
+      return value instanceof Promise ? value : undefined;
+    }
+    export const ignore = (): undefined => undefined;
+  `;
+  const EMITTER = `
+    import { adoptThenable, ignore } from "./adopt";
+    export class Emitter {
+      readonly #listeners: ((value: number) => unknown)[] = [];
+      on(listener: (value: number) => unknown): void { this.#listeners.push(listener); }
+      emit(value: number): void { for (const listener of this.#listeners) { this.#invoke(listener, value); } }
+      #invoke(listener: (value: number) => unknown, value: number): void {
+        const result = listener(value);
+        adoptThenable(result)?.catch(ignore);
+      }
+    }
+  `;
+  const MACHINE = `
+    import { adoptThenable, ignore } from "./adopt";
+    import { Emitter } from "./emitter";
+    import type { Handler, Options } from "./types";
+    export class Machine {
+      readonly #options: Options;
+      readonly #handlers: ReadonlyMap<string, Handler>;
+      readonly #emitter = new Emitter();
+      #stored: unknown;
+      constructor(options: Options) { this.#options = options; this.#handlers = options.handlers; }
+
+      direct(): void { adoptThenable(this.#options.onValue(1))?.catch(ignore); }
+      directDropped(): void { this.#options.onValue(2); }
+      optional(): void { adoptThenable(this.#options.hooks[0]?.())?.catch(ignore); }
+      optionalDropped(): void { this.#options.hooks[1]?.(); }
+      wrapped(): void { const run = (): unknown => this.#options.later(); adoptThenable(run())?.catch(ignore); }
+      wrappedDropped(): void { const runDropped = (): void => { this.#options.later(); }; runDropped(); }
+      fromMap(): void { adoptThenable(this.#handlers.get("a")?.(1))?.catch(ignore); }
+      fromMapDropped(): void { this.#handlers.get("b")?.(2); }
+      method(): void { adoptThenable(this.#options.validator.check(1))?.catch(ignore); }
+      methodDropped(): void { this.#options.validator.check(2); }
+
+      narrowed(): boolean {
+        const answer = this.#options.guard();
+        if (typeof answer === "boolean") { return answer; }
+        adoptThenable(answer)?.catch(ignore);
+        return false;
+      }
+      unconsumed(): boolean {
+        const answer = this.#options.guard();
+        if (typeof answer === "boolean") { return answer; }
+        const pending = adoptThenable(answer);
+        return pending === undefined;
+      }
+      #produce(): unknown { return this.#options.onValue(3); }
+      produced(): void { adoptThenable(this.#produce())?.catch(ignore); }
+      async #awaitIt(): Promise<void> { await adoptThenable(this.#options.onValue(4)); }
+      awaitCaller(): void { this.#awaitIt().catch(ignore); }
+      async #awaitLost(): Promise<void> { await adoptThenable(this.#options.onValue(5)); }
+      lostCaller(early: boolean): void {
+        const pending = this.#awaitLost();
+        if (early) { throw new Error("left"); }
+        pending.catch(ignore);
+      }
+      chained(): void { void adoptThenable(this.#options.onValue(6))?.then(ignore).catch(ignore); }
+      chainedDropped(): void { void adoptThenable(this.#options.onValue(7))?.then(ignore); }
+      intercepted(): void { adoptThenable(this.#options.intercept(() => this.#options.onValue(8)))?.catch(ignore); }
+      store(): void { this.#stored = this.#options.onValue(9); }
+      drain(): void { adoptThenable(this.#stored)?.catch(ignore); }
+      subscribe(): void { this.#emitter.on((value) => this.#options.onValue(value)); }
+      fire(): void { this.#emitter.emit(10); }
+      #run(sanitise?: (value: unknown) => unknown): unknown {
+        const value = this.#options.onValue(11);
+        return sanitise === undefined ? value : sanitise(value);
+      }
+      seamA(): void { adoptThenable(this.#run())?.catch(ignore); }
+      seamB(): void { this.#run((value) => { adoptThenable(value)?.catch(ignore); return undefined; }); }
+
+      #settle(promises: Promise<unknown>[], aborted: boolean): Promise<void> {
+        return new Promise<void>((resolve) => {
+          if (aborted) { void Promise.allSettled(promises); resolve(); return; }
+          void Promise.allSettled(promises).then(() => { resolve(); });
+        });
+      }
+      #settleEarly(promises: Promise<unknown>[], aborted: boolean): Promise<void> {
+        return new Promise<void>((resolve) => {
+          if (aborted) { resolve(); return; }
+          void Promise.allSettled(promises).then(() => { resolve(); });
+        });
+      }
+      leave(aborted: boolean): Promise<void> | undefined {
+        let promises: Promise<unknown>[] | undefined;
+        for (const hook of this.#options.hooks) {
+          const pending = adoptThenable(hook());
+          if (pending !== undefined) { promises ??= []; promises.push(pending); }
+        }
+        return promises === undefined ? undefined : this.#settle(promises, aborted);
+      }
+      leaveEarly(aborted: boolean): Promise<void> | undefined {
+        let promises: Promise<unknown>[] | undefined;
+        for (const hook of this.#options.hooks) {
+          const pending = adoptThenable(hook());
+          if (pending !== undefined) { promises ??= []; promises.push(pending); }
+        }
+        return promises === undefined ? undefined : this.#settleEarly(promises, aborted);
+      }
+    }
+  `;
+  const INDEX = `
+    import { Machine } from "./machine";
+    import type { Options } from "./types";
+    export function create(options: Options): Machine { return new Machine(options); }
+  `;
+  const overrides = new Map(
+    Object.entries({
+      "types.ts": TYPES,
+      "adopt.ts": ADOPT,
+      "emitter.ts": EMITTER,
+      "machine.ts": MACHINE,
+      "index.ts": INDEX,
+    }).map(([name, text]) => [path.join(SYNTHETIC, name), text]),
+  );
+  const layout: Layout = {
+    root: SYNTHETIC,
+    entries: ["index.ts"],
+    surfaces: new Map(),
+    families: [],
+    transports: new Set(["emitter.ts › Emitter.#invoke().listener"]),
+    hops: new Set(),
+    ban: "machine.ts › Machine.#assertNotReentrant()",
+    emitter: "emitter.ts › Emitter",
+    adopter: "adopt.ts › adoptThenable()",
+  };
+  const found = census(
+    layout,
+    [...overrides.keys()],
+    new Set(["emitter.ts › #invoke › then:catch"]),
+    overrides,
+  );
+  const results = deriveResults(found, layout);
+  // The fixture's own promise calls are protocol places to the census, and
+  // core's own here: the comparison leaves them out.
+  const verdictsOf = (keys: readonly string[]): [string, string][] =>
+    keys.map((key) => [key, results.verdicts.get(key) ?? "<no place>"]);
+
+  it("CONTROL — a call spelled directly, with `?.()`, in a wrapper closure, through a `Map` value or as an options method: found, held and lost", () => {
+    const expected: [string, string][] = [
+      ["machine.ts › direct › call:Listener", "consumed:direct"],
+      ["machine.ts › directDropped › call:Listener", "dropped:directDropped"],
+      ["machine.ts › optional › call:Hook", "consumed:optional"],
+      ["machine.ts › optionalDropped › call:Hook", "dropped:optionalDropped"],
+      ["machine.ts › run › call:Later", "consumed:wrapped"],
+      ["machine.ts › runDropped › call:Later", "dropped:runDropped"],
+      ["machine.ts › fromMap › call:Handler", "consumed:fromMap"],
+      ["machine.ts › fromMapDropped › call:Handler", "dropped:fromMapDropped"],
+      ["machine.ts › method › call:Validator.check", "consumed:method"],
+      [
+        "machine.ts › methodDropped › call:Validator.check",
+        "dropped:methodDropped",
+      ],
+    ];
+
+    expect(verdictsOf(expected.map(([key]) => key))).toStrictEqual(expected);
+  });
+
+  it("a narrowing, an adoption nothing consumes, a return, an await, a chain, a hand-off, a field, the emitter and a seam", () => {
+    const expected: [string, string][] = [
+      ["machine.ts › narrowed › call:Guard", "consumed:narrowed"],
+      ["machine.ts › unconsumed › call:Guard", "dropped:unconsumed"],
+      ["machine.ts › #produce › call:Listener", "consumed:produced"],
+      ["machine.ts › #awaitIt › call:Listener", "awaited:#awaitIt"],
+      ["machine.ts › #awaitLost › call:Listener", "awaited:#awaitLost"],
+      ["machine.ts › chained › call:Listener", "consumed:chained"],
+      ["machine.ts › chainedDropped › call:Listener", "dropped:chainedDropped"],
+      ["machine.ts › intercepted › call:Interceptor", "consumed:intercepted"],
+      ["machine.ts › intercepted › call:Listener", "returned:next"],
+      ["machine.ts › store › call:Listener", "consumed:drain"],
+      ["machine.ts › subscribe › call:Listener", "consumed:#invoke"],
+      ["machine.ts › fire › emit:10", "consumed:#invoke"],
+      [
+        "emitter.ts › #invoke › call:Emitter.#invoke().listener",
+        "consumed:#invoke",
+      ],
+      [
+        "machine.ts › #run › call:Listener",
+        "seamA: consumed:seamA; seamB: consumed:seamB",
+      ],
+    ];
+
+    expect(verdictsOf(expected.map(([key]) => key))).toStrictEqual(expected);
+  });
+
+  it("an early exit that skips the settle drops the value, and a promise built around an awaited one is followed past a throw", () => {
+    expect(
+      verdictsOf([
+        "machine.ts › leave › call:Hook",
+        "machine.ts › leaveEarly › call:Hook",
+      ]),
+    ).toStrictEqual([
+      ["machine.ts › leave › call:Hook", "awaited:#settle | consumed:#settle"],
+      [
+        "machine.ts › leaveEarly › call:Hook",
+        "awaited:#settleEarly | dropped:#settleEarly",
+      ],
+    ]);
+    expect(
+      [...results.derived].toSorted(([a], [b]) => byText(a, b)),
+    ).toStrictEqual([
+      ["#awaitIt › async", "consumed:awaitCaller"],
+      ["#awaitLost › async", "consumed:lostCaller | dropped:lostCaller"],
+    ]);
+  });
+
+  it("every place of the fixture is one of the spellings and shapes above, or its own promise calls", () => {
+    expect(
+      [...results.verdicts.keys()]
+        .filter((key) => !signOf(key).startsWith("then:"))
+        .toSorted(byText),
+    ).toStrictEqual(
+      [
+        "emitter.ts › #invoke › call:Emitter.#invoke().listener",
+        "machine.ts › #awaitIt › call:Listener",
+        "machine.ts › #awaitLost › call:Listener",
+        "machine.ts › #produce › call:Listener",
+        "machine.ts › #run › call:Listener",
+        "machine.ts › chained › call:Listener",
+        "machine.ts › chainedDropped › call:Listener",
+        "machine.ts › direct › call:Listener",
+        "machine.ts › directDropped › call:Listener",
+        "machine.ts › fire › emit:10",
+        "machine.ts › fromMap › call:Handler",
+        "machine.ts › fromMapDropped › call:Handler",
+        "machine.ts › intercepted › call:Interceptor",
+        "machine.ts › intercepted › call:Listener",
+        "machine.ts › leave › call:Hook",
+        "machine.ts › leaveEarly › call:Hook",
+        "machine.ts › method › call:Validator.check",
+        "machine.ts › methodDropped › call:Validator.check",
+        "machine.ts › narrowed › call:Guard",
+        "machine.ts › optional › call:Hook",
+        "machine.ts › optionalDropped › call:Hook",
+        "machine.ts › run › call:Later",
+        "machine.ts › runDropped › call:Later",
+        "machine.ts › store › call:Listener",
+        "machine.ts › subscribe › call:Listener",
+        "machine.ts › unconsumed › call:Guard",
+      ].toSorted(byText),
+    );
   });
 });
