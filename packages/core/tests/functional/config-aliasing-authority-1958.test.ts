@@ -22,8 +22,7 @@
 //
 // ⚠ WHAT #2172 DID NOT CHANGE. The copy is one level. Custom-field VALUES stay
 // the caller's arbitrary application data — schemas, factories, class instances
-// — because plugins key caches on their identity. `packages/core/CLAUDE.md`
-// ("Immutability is shallow") still records the reasons no deeper: no
+// — because plugins key caches on their identity. Nothing goes deeper: no
 // deep-freeze, because that would freeze the caller's own input; no deep-clone,
 // because config carries circular references and class instances.
 //

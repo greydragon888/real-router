@@ -65,9 +65,8 @@ export interface TreeChangedAdd<
    * be injected into it, but what the values point at is still shared.
    *
    * Core neither deep-freezes (that would freeze the caller's own input) nor
-   * deep-clones (config carries circular references and class instances) — see
-   * "Immutability is shallow" in `packages/core/CLAUDE.md`. The adoption is one
-   * level, matching that rule rather than replacing it.
+   * deep-clones (config carries circular references and class instances), so
+   * the adoption stops at one level.
    *
    * ⚠ So a **shallow** copy of a value that is still shared is not an escape
    * hatch: `{ ...someCustomField }` leaves `someCustomField.nested` shared. Copy
