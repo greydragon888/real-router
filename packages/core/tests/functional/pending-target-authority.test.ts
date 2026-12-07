@@ -243,7 +243,7 @@ describe("who sees the pending target (#1792)", () => {
     record("router.getState()", router.getState());
 
     expect(table).toStrictEqual({
-      // ── BEFORE the commit: the pending target, read-only by contract ──────
+      // ── BEFORE the commit: the pending target, sealed (#2144) ─────────────
       "plugin onTransitionStart · toState": PENDING,
       "plugin onTransitionLeaveApprove · toState": PENDING,
       "plugin onTransitionCancel · toState": PENDING,

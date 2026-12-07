@@ -10,8 +10,8 @@
 // ⚑ The rule this file states, in two halves that are NOT the same claim:
 //   PRODUCER — a state core BUILDS from an intent carries `transition` from
 //     construction, so the pending target and the committed state have the same
-//     key set and differ only in the frozen shell. Pre-commit it holds
-//     `DEFAULT_TRANSITION`; `completeTransition` overwrites it at the commit.
+//     key set. The pending target holds `DEFAULT_TRANSITION`; the commit builds
+//     a second state carrying the real meta.
 //   CONSUMER — a state core ACCEPTS may not. The commit door preserves a
 //     foreign State's absence (#1792), so `getState()` can return one without
 //     the field, and a reader must tolerate that. Second describe block.
@@ -52,9 +52,6 @@ describe("a guard receives a state that satisfies its own type (#1976)", () => {
         name: "a",
         path: "/a",
         canActivate: () => (toState: State) => {
-          // Synchronously — `completeTransition` mutates this same object by
-          // reference one step later, so a snapshot taken afterwards measures
-          // the committed state and reports a false green.
           onGuard(toState);
 
           return true;
@@ -115,7 +112,7 @@ describe("a guard receives a state that satisfies its own type (#1976)", () => {
 
     // Same keys, same frozen `transition` — and a DIFFERENT value in it. Without
     // this the two cells above would pass against a pipeline that attached the
-    // real meta early, or against one that never overwrote the default.
+    // real meta early, or against one that committed the default.
     expect(committed.keys).toBe(seen?.keys);
     expect(committed.from).toBe("h");
     expect(seen?.from).toBeUndefined();

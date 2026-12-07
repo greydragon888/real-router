@@ -84,10 +84,8 @@ export class StateNamespace {
   /**
    * Creates a state object for a route.
    *
-   * `params` is frozen at creation so it is always immutable, including on the
-   * pending form that defers the outer `Object.freeze(state)` call. This keeps
-   * params-freezing invariants independent of transition-pipeline mutation
-   * (e.g. `completeTransition` overwriting `state.transition`).
+   * `params` is frozen at creation, by the builder both `materialize`
+   * terminals share, so it is frozen on the pending form too.
    *
    * **The LITERAL form of the pipeline** (nav-pipeline Phase 4). ONE terminal
    * for one rule, and that is load-bearing rather than tidy: a sweep of
@@ -143,7 +141,7 @@ export class StateNamespace {
     // The public `PluginApi.makeState` type has four parameters, none optional,
     // so the type makes a fourth argument mandatory rather than customary at
     // whatever call sites exist; unfreezing a state is the pipeline's business,
-    // reached through `materialize`, not through this primitive. Coverage is
+    // reached through `materializePending`, not through this primitive. Coverage is
     // what surfaced it — the same way it caught `deps.makeState` and
     // `paramsMatchExcluding` when Phase 2 migrated their last consumers.
     assertShippedChannelCorrect(

@@ -81,7 +81,8 @@ export interface State<
    * that never transitioned. But `navigateToNotFound` builds its state BY HAND
    * with a real meta and hands it to `canDeactivate` before any commit, so a
    * guard on the 404 arc sees `replace: true`, a `from`, and populated
-   * `segments`. `completeTransition` overwrites the default at the commit.
+   * `segments`. `completeTransition` commits a second state carrying the real
+   * meta, and the pending target keeps the default.
    */
   transition: TransitionMeta;
   /**

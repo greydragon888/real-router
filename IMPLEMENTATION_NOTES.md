@@ -6986,6 +6986,8 @@ Mechanics:
 4. Mutations land on `nextRoute.context` directly. Both `state.context` namespaces remain shallowly mutable per the existing claim-write contract — `Object.freeze(toState)` in `completeTransition` is shallow and intentionally leaves `context` extensible.
 5. Activation guards run, `completeTransition` fires `TRANSITION_SUCCESS`, subscribers see fresh data.
 
+> **Updated (2026-12-07).** Step 4 names a freeze that is no longer there. Every door seals the pending target before the listener gets it (#2144), and `completeTransition` freezes a second state it spreads from `toState`, not `toState` itself. Both freezes are shallow and the spread keeps the same `context`, so the writes of step 4 still land and reach the committed state.
+
 ### Why deferred-to-next, not inject-into-current
 
 If the user calls `invalidate()` from inside a plugin lifecycle hook (`onTransitionStart`) of a navigation already in flight, the intended semantics were: "the in-flight transition completes unchanged; the **following** navigation re-runs the loader." Inject-into-current would require other plugins to tolerate mid-transition writes — a large API-surface concession for a small DX gain.
@@ -9581,6 +9583,8 @@ pre-#1649, shipped and hoisted orders, and the arrays the meta freezes are eithe
 already frozen by `nameToIDs`'s cache, so freezing earlier cannot reach a shared structure. Cost is
 one `TransitionMeta` built for a commit that will be refused — 11 refusals in the entire functional
 tier.
+
+> **Updated (2026-12-07).** The freeze in that order is no longer of `toState`: every door seals the pending target before the pipeline gets it (#2144), and `completeTransition` builds a second state over it with the meta and freezes that. The order — meta → freeze → **ask** → cleanup → send — stands.
 
 **Why not make the send report instead.** It cannot report usefully: `FSM.send` returns the resulting
 STATE, and a `subscribe` listener running inside the `COMPLETE` action can legitimately move the

@@ -294,19 +294,22 @@ function stateReturningMembers(): string[] {
  * be impossible is a door drifting out of it unnoticed.
  *
  * ⚠ **This table and the matrix are complementary BY MEASUREMENT.** Deleting
- * the field from each writable producer in turn:
+ * the field from each producer in turn:
  *
- * | producer                            | reds here | reds the matrix |
- * | ----------------------------------- | --------- | --------------- |
- * | `pipeline/materializePending`       | yes       | yes             |
- * | `NavigationNamespace.#copyChannels` | **no**    | yes             |
+ * | producer                                  | reds here | reds the matrix |
+ * | ----------------------------------------- | --------- | --------------- |
+ * | `pipeline/buildState` (both terminals)    | yes       | yes             |
+ * | `NavigationNamespace.#copyChannels`       | **no**    | yes             |
+ * | `pipeline/materializePending` on its own  | no        | no              |
  *
- * The second row is why both files exist: `completeTransition` overwrites the
- * slot before any door here returns, so a `start()`-path shell built without the
- * field is INVISIBLE from the return side — that gap lives only while the state
- * is pending, which is where the matrix looks. Re-measured after this table grew
- * a direct `navigateToState` call, `#copyChannels`'s own door and the obvious
- * way for the answer to flip; it does not.
+ * The second row is why both files exist: `completeTransition` commits a
+ * second state carrying its own `transition` before any door here returns, so
+ * a `start()`-path target built without the field is INVISIBLE from the return
+ * side — that gap lives only while the state is pending, which is where the
+ * matrix looks. It stays **no** with the direct `navigateToState` call below,
+ * `#copyChannels`'s own door. The third row reds nothing because no door hands
+ * out what `materializePending` builds: its one caller, the exact-match arm of
+ * `isActiveRoute`, reads three fields of it.
  */
 describe("every door hands back a State carrying transition (#1976)", () => {
   function mk() {

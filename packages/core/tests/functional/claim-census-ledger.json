@@ -755,7 +755,7 @@
     "packages/core/src/namespaces/StateNamespace/StateNamespace.ts": [
       "314c79cb29c5",
       "822474843d6e",
-      "b5a30d72ae50",
+      "932df5225807",
       "59045aff1bd7"
     ],
     "packages/core/src/navigationEnds.ts": [
@@ -786,8 +786,8 @@
     "packages/core/src/pipeline/materialize.ts": [
       "e0766790edad",
       "02cb23024748",
-      "c1b5f59a450e",
-      "4f77b111bccd",
+      "51f961d7fad8",
+      "e0ed32f3a353",
       "503a7049767d",
       "977cdd98b317",
       "82ff9b3ab84c"
@@ -973,7 +973,7 @@
     ],
     "packages/core/src/types/base.ts": [
       "f68e0a7de96a",
-      "5c3d11853883",
+      "267996330fbd",
       "bbbbcaf739a4",
       "7553cdceb187"
     ],
@@ -2064,7 +2064,7 @@
       "9778e89209e5",
       "0a80b693c90c",
       "9ad82a075868",
-      "e987f6f88152",
+      "c9c0b7dee587",
       "7139166dae3a",
       "4faac9c2ff72",
       "3c04eaa3eeb5",

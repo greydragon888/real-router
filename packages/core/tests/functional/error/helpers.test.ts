@@ -122,16 +122,15 @@ describe("state immutability across every producer (#1599)", () => {
     expectPublishedShape(router.getState());
   });
 
-  // ⚠ The cell that matters most, and the one the first draft of this matrix
-  // MISSED: the transition pipeline commits through `materializePending`,
-  // so on this path nothing downstream freezes the channels — and it only
-  // bites with a NON-EMPTY bag on the fast path, because an empty one collapses to
-  // the already-frozen `EMPTY_PARAMS` singleton and a route with defaults is
-  // frozen by `mergeQueryChannel` instead. `start()` does not cover it either: it
-  // commits through the `matchPath` rebuild. Found by mutation — moving the
-  // channel freeze out of the shared builder left every other case here green.
+  // ⚠ The navigate path builds its target with `materialize`, so `params` is
+  // frozen by the builder both terminals share and by nothing after it; only an
+  // empty bag arrives frozen, as the `EMPTY_PARAMS` singleton. `start()` does
+  // not reach that freeze for what it commits: `#copyChannels` adopts the
+  // matched bag again, frozen. Measured by deleting the builder's freeze: this
+  // cell, the defaults cell and the three producers that never commit go red,
+  // and the `start()` cell above stays green.
   // eslint-disable-next-line vitest/expect-expect -- assertions live in expectPublishedShape()
-  it("navigate — non-empty params through the transition pipeline (pending)", async () => {
+  it("navigate — non-empty params through the transition pipeline", async () => {
     const router = make();
 
     await router.start("/home");
@@ -189,7 +188,7 @@ describe("state immutability across every producer (#1599)", () => {
   //   1. a non-`loose` mode, because `loose` is the repo default and short-circuits
   //      the gate entirely;
   //   2. a key that is actually DROPPED **and** one that is admitted — the no-drop
-  //      branch hands back the input, already frozen by `mergeQueryChannet`, and an
+  //      branch hands back the input, already frozen by `mergeQueryChannel`, and an
   //      all-dropped bag collapses to the frozen `EMPTY_SEARCH` singleton. Only the
   //      mixed case builds the fresh object this freeze exists for.
 

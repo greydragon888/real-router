@@ -417,10 +417,10 @@ export class NavigationNamespace {
       context: { ...state.context },
       // Core's own frozen singleton, NOT `state.transition`: the caller's meta
       // is a plugin object this door must not carry by reference (#1792), and
-      // it would be overwritten at the commit regardless. Attaching it here is
-      // what lets this literal be annotated rather than cast (#1976) — the
-      // shape is now identical to `materialize`'s, so the two producers cannot
-      // drift apart.
+      // the state the commit builds carries its own meta regardless. Attaching
+      // it here is what lets this literal be annotated rather than cast
+      // (#1976) — the shape is now identical to `materialize`'s, so the two
+      // producers cannot drift apart.
       transition: DEFAULT_TRANSITION,
     };
 

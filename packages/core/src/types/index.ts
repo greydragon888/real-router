@@ -243,7 +243,8 @@ export interface NavigationOptions {
    *
    * On the pending target a guard is handed, `state.transition` carries
    * `DEFAULT_TRANSITION` and this flag reads `undefined` there whatever the
-   * caller passed — the real value is written at the commit.
+   * caller passed — the real value arrives on the second state the commit
+   * builds.
    *
    * @default undefined
    *

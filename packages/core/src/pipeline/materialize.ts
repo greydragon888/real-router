@@ -35,12 +35,11 @@ const freeze = Object.freeze;
  * `toState.transition.reload` compiles and throws. `DEFAULT_TRANSITION`
  * is not a claim that anything succeeded: it is the "no transition information"
  * value `matchPath` has always published through {@link materialize}, and
- * `completeTransition` overwrites it with the real meta at the commit.
+ * `completeTransition` commits a second state carrying the real meta (#2144).
  *
- * ⚑ One shape, not two, is also why the split below is free: both producers now
- * build the same hidden class, so the commit's `toState.transition = …` is an
- * overwrite rather than the shape transition it was when the field was added
- * after the fact (the cost #1684 paid for and #1694 had to undo).
+ * ⚑ One builder for both terminals: {@link materializePending} differs from
+ * {@link materialize} only by the shell freeze, so the two cannot build
+ * different shapes.
  */
 function buildState<P extends Params, S extends SearchParams>(
   canonical: Canonical,
