@@ -380,6 +380,7 @@ describe("door total (#2303)", () => {
     TreeChangedClear: "output",
     TreeChangedRemove: "output",
     TreeChangedReplace: "output",
+    TreeChangedRootPath: "output",
     TreeChangedUpdate: "output",
     // Type-level maps with no runtime instance to fill.
     ErrorCodeToValueMap: "type-map",

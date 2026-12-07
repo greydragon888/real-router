@@ -639,6 +639,10 @@ Validation changes go in `@real-router/validation-plugin`'s
 | Core-internal types      | `src/types/internal.ts` (`RouterEventMap`, `Limits`) — deliberately NOT re-exported                      |
 | Namespace-internal types | `namespaces/XxxNamespace/types.ts`                                                                       |
 
+The barrel publishes every name a `.ts` file under `src/types/` declares,
+`internal.ts` aside; `tests/functional/door-census/reachability.test.ts` holds
+it.
+
 ⚠ **Augmentation invariant.** The augment-target interfaces (`StateContext`,
 `NavigationOptions`) are declared **lexically in `types/index.ts`** — TS merges a
 `declare module` augmentation only against the declaration-site of the resolved

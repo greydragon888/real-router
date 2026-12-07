@@ -65,7 +65,7 @@ describe("reachability census (#2303)", () => {
     // ⚠ A star re-export is RECORDED, never silently skipped — skipping it is
     // how a derivation goes partial while staying green. The root carries one
     // (`export type * from "./types"`), and the cell below pins it as a fact
-    // rather than copying the 71 names it brings.
+    // rather than copying the names it brings.
     if (st.exportClause === undefined) {
       const from =
         st.moduleSpecifier && ts.isStringLiteral(st.moduleSpecifier)
@@ -100,15 +100,20 @@ describe("reachability census (#2303)", () => {
       return;
     }
 
+    // `export default function f` publishes `default`, not `f`, and so does
+    // `export default interface I`.
+    const isDefault = modifiers.some(
+      (m) => m.kind === ts.SyntaxKind.DefaultKeyword,
+    );
+
     if (ts.isInterfaceDeclaration(st) || ts.isTypeAliasDeclaration(st)) {
-      into.types.push(st.name.text);
+      into.types.push(isDefault ? "default" : st.name.text);
 
       return;
     }
 
     if (ts.isClassDeclaration(st) || ts.isFunctionDeclaration(st)) {
-      // `export default function f` publishes `default`, not `f`.
-      if (modifiers.some((m) => m.kind === ts.SyntaxKind.DefaultKeyword)) {
+      if (isDefault) {
         into.values.push("default");
       } else if (st.name) {
         into.values.push(st.name.text);
@@ -119,11 +124,19 @@ describe("reachability census (#2303)", () => {
 
     if (ts.isVariableStatement(st)) {
       for (const d of st.declarationList.declarations) {
-        if (ts.isIdentifier(d.name)) {
-          into.values.push(d.name.text);
+        if (!ts.isIdentifier(d.name)) {
+          throw new TypeError("unread export form: a destructured binding");
         }
+
+        into.values.push(d.name.text);
       }
+
+      return;
     }
+
+    // ⚠ Any other exported form — an enum, a namespace, `export import` — is
+    // refused rather than skipped, for the reason the star form is recorded.
+    throw new TypeError(`unread export form: ${ts.SyntaxKind[st.kind]}`);
   }
 
   function exportsOfSource(source: ts.SourceFile): Exported {
@@ -153,6 +166,25 @@ describe("reachability census (#2303)", () => {
 
   function exportsOf(file: string): Exported {
     return exportsOfSource(parse(file));
+  }
+
+  /**
+   * The names a source declares for export — its exported declarations and
+   * its local `export { … }` lists, each once. A re-export (`… from "./x"`)
+   * counts where the name is declared, not where it is passed on.
+   */
+  function declaredInSource(source: ts.SourceFile): string[] {
+    const own: Exported = { values: [], types: [], stars: [] };
+
+    for (const st of source.statements) {
+      if (!ts.isExportDeclaration(st)) {
+        readDeclaration(st, own);
+      } else if (st.moduleSpecifier === undefined) {
+        readExportDeclaration(st, own);
+      }
+    }
+
+    return [...new Set([...own.values, ...own.types])].toSorted(byName);
   }
 
   const manifest = JSON.parse(
@@ -335,6 +367,7 @@ describe("reachability census (#2303)", () => {
       "TreeChangedEvent",
       "TreeChangedRemove",
       "TreeChangedReplace",
+      "TreeChangedRootPath",
       "TreeChangedUpdate",
       "TreeStructuralPatch",
       "Unsubscribe",
@@ -384,11 +417,69 @@ describe("reachability census (#2303)", () => {
     }
   });
 
-  it("CONTROL — the export reader records every form, none skipped", () => {
-    const read = (text: string): Exported =>
-      exportsOfSource(
-        ts.createSourceFile("forms.ts", text, ts.ScriptTarget.Latest, false),
-      );
+  /**
+   * What each public types file declares, read at collection: every `.ts`
+   * file `globSync` lists under the `/types` barrel's directory, at any depth,
+   * bar the barrel and `internal.ts`.
+   *
+   * `packages/core/CLAUDE.md` § Type Locations: the types `/types` publishes
+   * live in that directory, and `internal.ts` is the one file there no subpath
+   * publishes. The `/types` cell pins the names the barrel lists; the cell
+   * below asks whether the barrel lists every name those files declare.
+   */
+  const TYPES_BARREL = SUBPATHS[1].file;
+  const TYPES_DIR = path.dirname(TYPES_BARREL);
+  const INTERNAL_TYPES = path.join(TYPES_DIR, "internal.ts");
+  const PUBLIC_TYPE_FILES = new Map(
+    globSync("**/*.ts", { cwd: TYPES_DIR })
+      .map((relative) => path.join(TYPES_DIR, relative))
+      .filter((file) => file !== TYPES_BARREL && file !== INTERNAL_TYPES)
+      .map(
+        (file) =>
+          [
+            path.relative(PKG_DIR, file),
+            declaredInSource(parse(file)),
+          ] as const,
+      ),
+  );
+  const INTERNAL_TYPE_NAMES = namesOf(INTERNAL_TYPES);
+  /** What the barrel declares itself rather than re-exports. */
+  const BARREL_OWN = declaredInSource(parse(TYPES_BARREL));
+
+  it("/types publishes every name a public types file declares (#3125)", () => {
+    const published = new Set(namesOf(TYPES_BARREL));
+    const names = [...PUBLIC_TYPE_FILES.values()].flat();
+    const read = new Set(names);
+
+    // ⚠ Anti-vacuum: what the barrel publishes and no public types file
+    // declares must be exactly what the barrel declares itself, so a walk that
+    // misses a published name — an empty one included — reds here.
+    expect(
+      [...published].filter((name) => !read.has(name)).toSorted(byName),
+    ).toStrictEqual(BARREL_OWN);
+
+    // The exemption names a live file: it exists and exports names.
+    expect(INTERNAL_TYPE_NAMES).not.toStrictEqual([]);
+
+    // Names are matched, not files: a name two public files declare would pass
+    // the last assertion for both, though the barrel can publish only one.
+    expect(names.filter((name, i) => names.indexOf(name) !== i)).toStrictEqual(
+      [],
+    );
+
+    expect(
+      [...PUBLIC_TYPE_FILES].flatMap(([file, own]) =>
+        own
+          .filter((name) => !published.has(name))
+          .map((name) => `${file}: ${name}`),
+      ),
+    ).toStrictEqual([]);
+  });
+
+  it("CONTROL — the export reader records or refuses every form, none skipped", () => {
+    const source = (text: string): ts.SourceFile =>
+      ts.createSourceFile("forms.ts", text, ts.ScriptTarget.Latest, false);
+    const read = (text: string): Exported => exportsOfSource(source(text));
 
     expect(
       read(
@@ -407,6 +498,31 @@ describe("reachability census (#2303)", () => {
     expect(read("const x = 1;\nexport default x;").values).toStrictEqual([
       "default",
     ]);
+    expect(read("export default interface DI {}").types).toStrictEqual([
+      "default",
+    ]);
+
+    // A declaration form the reader has no branch for throws, not reads as
+    // nothing.
+    expect(() => read("export enum E { A }")).toThrow("EnumDeclaration");
+    expect(() => read("export const { a } = b;")).toThrow("destructured");
+
+    // What a file declares: its own declarations and local lists, each once,
+    // and nothing it only passes on.
+    expect(
+      declaredInSource(
+        source(
+          [
+            'export type { A } from "./a";',
+            'export * from "./b";',
+            "interface L {}",
+            "export type { L };",
+            "export interface D {}",
+            "export interface D { x: 1 }",
+          ].join("\n"),
+        ),
+      ),
+    ).toStrictEqual(["D", "L"]);
   });
 
   const REPO_ROOT = path.resolve(PKG_DIR, "../..");
