@@ -7,7 +7,7 @@
 ```
 @real-router/vue
 ├── @real-router/core         # peer — Router instance, Navigator, State types
-├── @real-router/sources      # Subscription layer (createRouteSource, createRouteNodeSource, createActiveRouteSource, getTransitionSource, createDismissableError)
+├── @real-router/sources      # Subscription layer (createRouteSource, createRouteNodeSource, createActiveSource, getTransitionSource, createDismissableError)
 └── @real-router/route-utils  # Route tree queries (getRouteUtils, getChain, getSiblings)
 ```
 
@@ -247,8 +247,8 @@ router emits TRANSITION_SUCCESS
     │               └──► useRouteNode("users") watch(snapshot) splits into route/previousRoute refs
     │                       └──► template expressions tracking those refs re-evaluate
     │
-    └──► createActiveRouteSource.subscribe callback → boolean snapshot
-            └──► if changed: useRefFromSource updates isActive ShallowRef
+    └──► active source (createActiveSource: shared selector or createActiveRouteSource) → boolean snapshot
+            └──► Link's watch writes its isActive ShallowRef
                     └──► Link computed(finalClassName) re-evaluates → DOM class updates
 ```
 

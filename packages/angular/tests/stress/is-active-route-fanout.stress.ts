@@ -12,8 +12,10 @@ import type { Router } from "@real-router/core";
  * Closes review §7.2 (MED gap) — `injectIsActiveRoute` fanout with 100
  * consumers subscribing to different `(routeName, params)` combos.
  *
- * The function uses cached `createActiveRouteSource` (shared per
- * `(routeName, canonicalJson(params))` key) → N consumers of the same key
+ * The function goes through `createActiveSource`; with `params` it takes
+ * the slow path, a cached `createActiveRouteSource` keyed by the route name,
+ * `canonicalJson(params)`, `canonicalJson(search)` and the options → N
+ * consumers of the same key
  * share one router subscription; N consumers of distinct keys allocate N
  * separate sources but each is independently torn down on DestroyRef.
  *

@@ -163,14 +163,15 @@ describe("LH1 — Link hash rapid changes (§7.3 #20, #532)", () => {
   // The documented workaround for dynamic hash on <Link> is to force a
   // remount via `<Show keyed when={hash()}>`. Each remount creates a
   // fresh Link instance, which (on the slow path) creates a fresh
-  // `createActiveRouteSource(router, name, params, { hash, ... })`
+  // `createActiveRouteSource(router, name, params, search, { hash, ... })`
   // cache entry. The cache key includes the hash → 100+ unique hashes
-  // produce 100+ cache entries in a single Map keyed by routeName.
+  // produce 100+ cache entries in the router's one Map, whose key spells
+  // the route name, both channels and the options.
   //
-  // Concern: under heavy tab-UI flipping, the per-(router, name)-map
-  // inside createActiveRouteSource grows linearly without bound — WeakMap
-  // releases the router reference on GC, but the inner Map keyed by hash
-  // never evicts. This stress test pins the actual heap behaviour.
+  // Concern: under heavy tab-UI flipping, the per-router Map inside
+  // createActiveRouteSource grows linearly without bound — WeakMap
+  // releases the router reference on GC, but the inner Map never evicts
+  // a key. This stress test pins the actual heap behaviour.
   it("LH2 — dynamic Link hash via <Show keyed> + 100 flips → bounded heap", async () => {
     const router = createStressRouter(5);
 
@@ -183,7 +184,7 @@ describe("LH1 — Link hash rapid changes (§7.3 #20, #532)", () => {
     // Drive remounts by toggling a top-level boolean key in `<Show keyed>`.
     // Each toggle forces Solid to throw away the inner subtree and create
     // a fresh `<Link>` — which on the slow path allocates a new
-    // createActiveRouteSource cache entry keyed by `(name, params, opts)`.
+    // createActiveRouteSource cache entry keyed by `(name, params, search, opts)`.
     const setHashCallback = (h: string): void => {
       currentHash = h;
     };

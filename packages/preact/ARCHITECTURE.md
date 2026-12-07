@@ -7,7 +7,7 @@
 ```
 @real-router/preact
 ├── @real-router/core         # peer — Router instance, Navigator, State types
-├── @real-router/sources      # Subscription layer (createRouteSource, createRouteNodeSource, createActiveRouteSource, getTransitionSource, createDismissableError)
+├── @real-router/sources      # Subscription layer (createRouteSource, createRouteNodeSource, createActiveSource, getTransitionSource, createDismissableError)
 └── @real-router/route-utils  # Route tree queries (getRouteUtils, getChain, getSiblings)
 ```
 
@@ -148,7 +148,7 @@ useNavigator()  — reads NavigatorContext → never re-renders
 ```
 useRouteNode(name)              — cached createRouteNodeSource(router, name)
 useRouterTransition()           — cached getTransitionSource(router)
-useIsActiveRoute(name, params)  — cached createActiveRouteSource(router, name, params, opts) [internal]
+useIsActiveRoute(name, params, search)  — createActiveSource(router, name, params, search, …): shared createActiveNameSelector for default options, else cached createActiveRouteSource(router, name, params, search, opts) [internal]
 RouterErrorBoundary             — cached createDismissableError(router) with integrated resetError
 RouterProvider                  — createRouteSource(router) (per-provider instance)
 ```
@@ -207,7 +207,7 @@ router emits TRANSITION_SUCCESS
     │       └──► if node relevant: new snapshot → polyfill triggers re-render
     │               └──► useRouteNode("users") consumers re-render
     │
-    └──► createActiveRouteSource.subscribe callback → boolean snapshot
+    └──► active source (createActiveSource: shared selector or createActiveRouteSource) → boolean snapshot
             └──► if changed: polyfill triggers re-render
                     └──► Link active CSS updates (via internal useIsActiveRoute)
 ```

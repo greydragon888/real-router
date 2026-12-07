@@ -117,7 +117,7 @@ dist/
 
 A fourth `@internal` key — `HTTP_STATUS_KEY` (provider/inject pair behind `<HttpStatusProvider>` / `<HttpStatusCode>`) — lives in the same module but is not exported from `index.ts`; it is consumed exclusively by the `/ssr` subpath.
 
-**Subscription Layer:** Composables use `@real-router/sources` (`createRouteSource`, `createRouteNodeSource`, `createActiveRouteSource`, `getTransitionSource`, `createDismissableError`) via `useRefFromSource` (shallowRef + onScopeDispose).
+**Subscription Layer:** `@real-router/sources` — `createRouteSource` through `setupRouteProvision`; `createRouteNodeSource`, `getTransitionSource` and `createDismissableError` through `useRefFromSource` (shallowRef + onScopeDispose); `createActiveSource` in `<Link>`, which subscribes to it from its `watch`.
 
 ## Composables
 

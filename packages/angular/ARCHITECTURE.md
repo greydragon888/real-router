@@ -7,7 +7,7 @@
 ```
 @real-router/angular
 ├── @real-router/core         # peer — Router instance, Navigator, State types
-├── @real-router/sources      # Subscription layer (createRouteSource, createRouteNodeSource, createActiveRouteSource, getTransitionSource, createDismissableError)
+├── @real-router/sources      # Subscription layer (createRouteSource, createRouteNodeSource, createActiveSource, getTransitionSource, createDismissableError)
 ├── @real-router/route-utils  # Route tree queries (startsWithSegment)
 └── @real-router/ssr-utils    # serializeRouterState, hydrateRouter (the TransferState bridge of provideRealRouterFactory)
 ```
@@ -170,7 +170,7 @@ injectNavigator()  — reads NAVIGATOR token → returns Navigator, never reacti
 ```
 injectRouteNode(name)       — cached createRouteNodeSource(router, name)    → RouteSignals
 injectRouterTransition()    — cached getTransitionSource(router)            → Signal<RouterTransitionSnapshot>
-injectIsActiveRoute(...)    — cached createActiveRouteSource(router, ...)   → Signal<boolean>
+injectIsActiveRoute(...)    — createActiveSource(router, ...): shared selector or cached createActiveRouteSource → Signal<boolean>
 provideRealRouter (ROUTE)   — createRouteSource(router)                     → Signal<RouteSnapshot>
 ```
 
@@ -245,7 +245,7 @@ RealLink (@Directive, selector: a[realLink])
 ├── stableParams = createStableParams(routeParams)         # shallowEqual content-stabilization
 ├── href = computed(() => buildHref(..., stableParams()))  # primitive-string output; Object.is dedup
 ├── prevActive, prevHref, prevActiveClass                  # skip-same-value caches
-├── effect((onCleanup) => createActiveRouteSource(..., stableParams()) + subscribeSourceToSignal + skip-same-value branch)
+├── effect((onCleanup) => createActiveSource(..., stableParams(), ...) + subscribeSourceToSignal + skip-same-value branch)
 ├── updateHref() → el.setAttribute("href", ...) iff href !== prevHref
 ├── updateActiveClass() → classList.toggle(activeClass, isActive()) iff active flipped
 └── onClick(event) → shouldNavigate(event) ∧ ¬targetsAnotherContext(anchor.target) → navigateWithHash(...).catch(NOOP_CATCH)
@@ -288,7 +288,7 @@ router emits TRANSITION_SUCCESS
     │       └──► if node relevant: RouteView routeState.set(snapshot)
     │               └──► activeTemplate computed re-evaluates → ngTemplateOutlet updates
     │
-    └──► createActiveRouteSource.subscribe callback → boolean snapshot
+    └──► active source (createActiveSource: shared selector or createActiveRouteSource) → boolean snapshot
             └──► if changed: RealLink isActive.set(true/false) → updateDom() → el.className
 ```
 

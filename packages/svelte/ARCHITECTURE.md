@@ -7,7 +7,7 @@
 ```
 @real-router/svelte
 ├── @real-router/core         # peer — Router instance, Navigator, State types
-├── @real-router/sources      # Subscription layer (createRouteSource, createRouteNodeSource, createActiveRouteSource, getTransitionSource, createDismissableError)
+├── @real-router/sources      # Subscription layer (createRouteSource, createRouteNodeSource, createActiveSource, getTransitionSource, createDismissableError)
 └── @real-router/route-utils  # Route tree queries (getRouteUtils, getChain, getSiblings)
 ```
 
@@ -199,7 +199,7 @@ useNavigator()  — reads NAVIGATOR_KEY → returns Navigator, never reactive
 ```
 useRouteNode(name)      — cached createRouteNodeSource(router, name)     → { navigator, route: { current }, previousRoute: { current } }
 useRouterTransition()   — cached getTransitionSource(router)             → { current: RouterTransitionSnapshot }
-useIsActiveRoute(...)   — cached createActiveRouteSource(router, ...)    → { current: boolean }
+useIsActiveRoute(...)   — createActiveSource(router, ...): shared selector or cached createActiveRouteSource → { current: boolean }
 RouterErrorBoundary     — cached createDismissableError(router)          → { current: DismissableErrorSnapshot }
 RouterProvider          — createRouteSource(router)                      → updates route/previousRoute .current getters
 ```
@@ -297,7 +297,7 @@ router emits TRANSITION_SUCCESS
     │               └──► useRouteNode("users") reactive.current re-evaluates
     │                       └──► template expressions tracking route.current re-evaluate
     │
-    └──► createActiveRouteSource.subscribe callback → boolean snapshot
+    └──► active source (createActiveSource: shared selector or createActiveRouteSource) → boolean snapshot
             └──► if changed: update() notifies Svelte scheduler
                     └──► Link $derived(finalClassName) re-evaluates → DOM class updates
 ```

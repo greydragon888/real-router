@@ -7,7 +7,7 @@
 ```
 @real-router/react
 ├── @real-router/core         # peer — Router instance, Navigator, State types
-├── @real-router/sources      # Subscription layer (createRouteSource, createRouteNodeSource, createActiveRouteSource, getTransitionSource, createDismissableError)
+├── @real-router/sources      # Subscription layer (createRouteSource, createRouteNodeSource, createActiveSource, getTransitionSource, createDismissableError)
 └── @real-router/route-utils  # Route tree queries (getRouteUtils, getChain, getSiblings)
 ```
 
@@ -170,7 +170,7 @@ These three hooks use `useContext()` — works in both React 18 and 19. (`use()`
 ```
 useRouteNode(name)              — createRouteNodeSource(router, name)
 useRouterTransition()           — getTransitionSource(router)
-useIsActiveRoute(name, params, search)  — createActiveRouteSource(router, name, params, search, opts)  [internal]
+useIsActiveRoute(name, params, search)  — createActiveSource(router, name, params, search, …): shared createActiveNameSelector for default options, else createActiveRouteSource(router, name, params, search, opts)  [internal]
 RouterErrorBoundary             — createDismissableError(router) with integrated resetError
 RouterProvider                  — createRouteSource(router)
 ```
@@ -233,7 +233,7 @@ router emits TRANSITION_SUCCESS
     │       └──► if node relevant: new snapshot → useSyncExternalStore triggers re-render
     │               └──► useRouteNode("users") consumers re-render
     │
-    ├──► createActiveRouteSource.subscribe callback → boolean snapshot
+    ├──► active source (createActiveSource: shared selector or createActiveRouteSource) → boolean snapshot
     │       └──► if changed: useSyncExternalStore triggers re-render
     │               └──► Link active CSS updates (via internal useIsActiveRoute)
     │

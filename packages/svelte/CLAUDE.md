@@ -120,7 +120,7 @@ dist/
 - `NAVIGATOR_KEY` (`"real-router:navigator"`) — Navigator (stable, derived from router)
 - `ROUTE_KEY` (`"real-router:route"`) — `{ navigator, route: { current }, previousRoute: { current } }` (reactive `.current` getters update on navigation)
 
-**Subscription Layer:** Composables use `@real-router/sources` (`createRouteSource`, `createRouteNodeSource`, `createActiveRouteSource`, `getTransitionSource`, `createDismissableError`) via `createReactiveSource` (createSubscriber from `svelte/reactivity`).
+**Subscription Layer:** Composables use `@real-router/sources` (`createRouteSource`, `createRouteNodeSource`, `createActiveSource`, `getTransitionSource`, `createDismissableError`) via `createReactiveSource` (createSubscriber from `svelte/reactivity`).
 
 ## Composables
 
@@ -502,9 +502,9 @@ previousRoute.current; // = items (not users.list!)
 ### Link Active State Is Captured At Mount
 
 `<Link>` calls `useIsActiveRoute(routeName, routeParams, ...)` once at component
-init in its `<script>` block. The underlying `createActiveRouteSource` is bound
-to the **initial** prop values — Svelte 5 reactive prop changes do NOT recreate
-the source.
+init in its `<script>` block. The underlying active source (`createActiveSource`)
+is bound to the **initial** prop values — Svelte 5 reactive prop changes do NOT
+recreate the source.
 
 ```svelte
 <!-- WRONG — swapping routeParams reactively does not update the active class -->
