@@ -13,7 +13,7 @@ import type { State } from "@real-router/core";
  * Strategy: generate arbitrary State objects, serialize, parse, and verify
  * structural invariants on the resulting payload. Compared to the four
  * unit tests in `tests/functional/utils/serializeRouterState.test.ts`,
- * fast-check exercises a broad space of name/params/path values incl.
+ * fast-check exercises a broad space of name/params/search/path values incl.
  * empty objects, special characters, and nested structures.
  */
 describe("serializeRouterState properties", () => {
@@ -148,10 +148,10 @@ describe("serializeRouterState properties", () => {
     "no raw `<`, `>`, `&` survive when XSS chars are in context VALUES (escape is content-agnostic)",
     (state, raw) => {
       // The base arbState hardcodes context to `{}`, so the existing XSS
-      // property only exercises name/params/path. Inject GUARANTEED `<`, `>`,
+      // property only exercises name/params/search/path. Inject GUARANTEED `<`, `>`,
       // `&` into a context value to cover the namespace bag too — the escape in
       // serializeState is content-agnostic (it scans the whole serialized
-      // string), so it must catch context just as it catches params/path.
+      // string), so it must catch context just as it catches params/search/path.
       const xss = `<${raw}>&</script>`;
       const withContext: State = {
         ...state,

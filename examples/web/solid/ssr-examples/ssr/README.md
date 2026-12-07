@@ -29,7 +29,7 @@ Server (per request):
     → renderToStringAsync(<RouterProvider><App /></RouterProvider>)
                                                    # awaits <Suspense> boundaries; sync for the rest
     → generateHydrationScript()                    # injected into <head>, before client bundle
-    → serializeRouterState(state) → __SSR_STATE__  # path + params + context.data
+    → serializeRouterState(state) → __SSR_STATE__  # name, params, search, path, context
     → scope.dispose() in finally
 
 Client (initial hydration):

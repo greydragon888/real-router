@@ -33,7 +33,8 @@ export interface SerializeRouterStateOptions {
 
   /**
    * Custom serializer (e.g., `devalue.stringify` / `superjson.stringify`) to
-   * support non-JSON types in `state.params` and `state.context.<ns>` payloads
+   * support non-JSON types in `state.params`, `state.search` and
+   * `state.context.<ns>` payloads
    * (Date / Map / Set / RegExp / BigInt). Defaults to `JSON.stringify`.
    *
    * Pair with the matching `deserialize` on `hydrateRouter` to round-trip the
