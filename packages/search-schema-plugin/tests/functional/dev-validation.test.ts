@@ -271,7 +271,7 @@ describe("Search schema plugin", () => {
       consoleSpy.mockRestore();
     });
 
-    it("should recurse into children of dynamically added routes", () => {
+    it("should validate the children of dynamically added routes, which the add event lists flat", () => {
       const consoleSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
 
       router = createRouter([{ name: "home", path: "/" }], {

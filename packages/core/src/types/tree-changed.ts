@@ -40,7 +40,12 @@ export interface TreeChangedAdd<
 > {
   readonly op: "add";
   /**
-   * Top-level routes that were added.
+   * Every route the call registered — each definition passed and every
+   * descendant it carries — as a FLAT array: each entry's `name` is the full
+   * dotted name, under `parent` when there is one, and no entry carries a
+   * `children` key. Adding `users` with a child `view` delivers
+   * `["users", "users.view"]`; adding `edit` under `{ parent: "users.view" }`
+   * delivers `["users.view.edit"]`.
    *
    * ⚠ **Read-only. How much of this is yours to write: none of it.**
    *
