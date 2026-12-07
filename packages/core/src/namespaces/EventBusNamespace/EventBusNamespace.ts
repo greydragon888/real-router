@@ -596,11 +596,10 @@ export class EventBusNamespace {
     // returns a state the router never committed, value-equal and not `===`
     // `getState()`. The FSM freezes this object in place, so what comes back
     // here is the committed one, identity and all.
-    // `as State` for the same reason `materialize` needs it: the conditional
-    // spread below makes `transition` optional to the compiler, while `State`
-    // declares it required. A foreign State that arrives without one is already
-    // outside the type — this preserves that shape rather than inventing a value
-    // for it.
+    // `as State` because the conditional spread below makes `transition`
+    // optional to the compiler, while `State` declares it required. A foreign
+    // State that arrives without one is already outside the type — this
+    // preserves that shape rather than inventing a value for it.
     // ⚑ ONE read of the caller's slot, hoisted above the literal (#2008). The
     // conditional below asks whether the field is there and then asks again for
     // the value, and both are calls into application code — so a slot answering
