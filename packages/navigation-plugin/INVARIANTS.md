@@ -619,76 +619,72 @@ This document lists all invariants that must hold in `@real-router/navigation-pl
 
 ---
 
-## D. Syncing Flag Invariants
+## D. Plugin-Sync Sentinel Invariants
 
-### D1. isSyncingFromRouter Prevents Infinite Loops
-**Category:** Syncing Flag  
+### D1. The Plugin's Own Write Starts No Router Navigation
+**Category:** Plugin Sync  
 **Testable:** Example-based  
-**Description:** When `isSyncingFromRouter` is true, navigate events must be ignored.
+**Description:** A navigate event whose `info` is `PLUGIN_SYNC_INFO` is intercepted with a no-op handler and reaches no router transition.
 
 **Precondition:**
 - Router calls `onTransitionSuccess`
-- Sets `isSyncingFromRouter = true`
-- Calls `browser.navigate(url, ...)`
+- `onTransitionSuccess` calls `browser.navigate(url, ...)`, which `createNavigationBrowser` tags with `info: PLUGIN_SYNC_INFO`
 - Browser fires a navigate event
 
 **Postcondition:**
-- Navigate handler checks `isSyncingFromRouter()`
-- If true, handler returns early without calling `router.navigate()`
+- Navigate handler finds `event.info === PLUGIN_SYNC_INFO` and calls `event.intercept()` with a no-op handler
+- No `router.navigate()` or `api.navigateToState()` is called
 - No recursive navigation occurs
 
-**Why it matters:** Prevents infinite loops where router→browser sync triggers browser→router sync.
+**Why it matters:** Prevents infinite loops where router→browser sync triggers browser→router sync. A bare `return` is not enough: Chromium performs a same-origin navigate event left un-intercepted as a cross-document navigation, a full reload.
 
 ---
 
-### D2. isSyncingFromRouter Scope in onTransitionSuccess
-**Category:** Syncing Flag  
+### D2. Every Router-Driven Navigation Carries the Sentinel
+**Category:** Plugin Sync  
 **Testable:** Example-based  
-**Description:** `isSyncingFromRouter` must be true only during browser sync in `onTransitionSuccess`.
+**Description:** `createNavigationBrowser` tags each call it makes to `navigation.navigate()` or `navigation.traverseTo()` with `info: PLUGIN_SYNC_INFO`.
 
 **Precondition:**
-- Call `router.navigate("users.list")`
+- Call `router.navigate("users.list")`, `router.replaceHistoryState("users.list")` or `router.traverseToLast("home")`
 
 **Postcondition:**
-- Before `onTransitionSuccess`: `isSyncingFromRouter === false`
-- During `browser.navigate()` call: `isSyncingFromRouter === true`
-- After `onTransitionSuccess`: `isSyncingFromRouter === false`
+- `browser.navigate()`, `browser.replaceState()` and `browser.traverseTo()` pass `info: PLUGIN_SYNC_INFO` to the Navigation API
+- `browser.updateCurrentEntry()` passes none: it fires `currententrychange`, not `navigate`
+- A custom `NavigationBrowser` passes the exported `PLUGIN_SYNC_INFO` itself
 
-**Why it matters:** Ensures the flag is scoped correctly and doesn't leak.
+**Why it matters:** The navigate event of an untagged write is handled as a navigation the user started.
 
 ---
 
-### D3. isSyncingFromRouter Scope in replaceHistoryState
-**Category:** Syncing Flag  
+### D3. Detection Does Not Depend on When the Event Arrives
+**Category:** Plugin Sync  
 **Testable:** Example-based  
-**Description:** `isSyncingFromRouter` must be true during `replaceHistoryState` browser sync.
+**Description:** The handler recognises the plugin's own write by the event's `info`, so it does so whether the browser dispatches the event inside the `navigation.navigate()` call or on a later task.
 
 **Precondition:**
-- Call `router.replaceHistoryState("users.list")`
+- Chromium dispatches the navigate event synchronously inside `navigation.navigate()`
+- Safari 26.2 WKWebView dispatches it on a subsequent task (#580)
 
 **Postcondition:**
-- Before call: `isSyncingFromRouter === false`
-- During `browser.replaceState()`: `isSyncingFromRouter === true`
-- After call: `isSyncingFromRouter === false`
+- In both, the handler short-circuits the event as in D1
 
-**Why it matters:** Prevents navigate events from `replaceState` from triggering navigation.
+**Why it matters:** A flag raised around the call is lowered before a later-task event arrives, and the handler would re-issue `router.navigate()` in a loop.
 
 ---
 
-### D4. isSyncingFromRouter Error Recovery
-**Category:** Syncing Flag  
+### D4. A Write That Throws Leaves No Sync State Behind
+**Category:** Plugin Sync  
 **Testable:** Example-based  
-**Description:** If an error occurs while syncing, `isSyncingFromRouter` must be reset to false.
+**Description:** A router-driven write that throws leaves nothing in the plugin to reset: the sentinel travels on the events a write fires, so the navigations that follow are handled.
 
 **Precondition:**
-- `onTransitionSuccess` throws an error during `browser.navigate()`
+- `browser.traverseTo()` throws during `traverseToLast()` (an evicted entry key)
 
 **Postcondition:**
-- Error is caught
-- `isSyncingFromRouter` is set back to `false`
-- Router state is consistent
+- A navigation the user starts afterwards carries no sentinel and reaches the router
 
-**Why it matters:** Prevents the flag from being stuck in true state.
+**Why it matters:** A flag left raised by a throw would skip every navigation after it.
 
 ---
 
@@ -1303,10 +1299,10 @@ agnostic parsing; validation is the matcher's job, not the parser's. See
 | C7. info Preservation | NavigationMeta | Example | Medium |
 | C8. deriveNavigationType on Initial with reload | NavigationMeta | PBT | Medium |
 | C9. Activation Priming on Cross-Document Load | NavigationMeta | Example | High |
-| D1. isSyncingFromRouter Loop Prevention | Syncing | Example | Critical |
-| D2. isSyncingFromRouter Scope (onTransitionSuccess) | Syncing | Example | Critical |
-| D3. isSyncingFromRouter Scope (replaceHistoryState) | Syncing | Example | Critical |
-| D4. isSyncingFromRouter Error Recovery | Syncing | Example | High |
+| D1. The Plugin's Own Write Starts No Navigation | Plugin Sync | Example | Critical |
+| D2. Every Router-Driven Navigation Carries the Sentinel | Plugin Sync | Example | Critical |
+| D3. Detection Independent of Event Timing | Plugin Sync | Example | Critical |
+| D4. A Throwing Write Leaves No Sync State | Plugin Sync | Example | High |
 | E1. onStart Listener | Lifecycle | Example | High |
 | E2. onStop Listener | Lifecycle | Example | High |
 | E3. teardown Cleanup | Lifecycle | Example | High |

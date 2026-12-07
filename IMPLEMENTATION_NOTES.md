@@ -6740,6 +6740,15 @@ const SCHEME_PREFIX = /^[A-Za-z][A-Za-z0-9+.-]*:\/\//;
 
 ## navigation-plugin: Syncing Flag Owned by `NavigationBrowser`, Not the Plugin (#527)
 
+> ⚠ Superseded on 2026-05-18 (#580): the flag and its wrapper are gone.
+> `createNavigationBrowser` tags each router-driven `navigation.navigate()`
+> and `traverseTo()` with `info: PLUGIN_SYNC_INFO`, and the navigate handler
+> intercepts an event that carries it with a no-op handler. The tag travels
+> with the event, so it holds in Safari 26.2 WKWebView, which delivers the
+> event on a later task, when the flag had already been lowered. The
+> package's `CLAUDE.md`, "Router-driven mutations re-enter the navigate
+> handler", has the mechanism.
+
 ### Problem
 
 `packages/navigation-plugin/src/plugin-utils.ts` reimplemented `createStartInterceptor` and `createReplaceHistoryState` already living in `shared/browser-env/plugin-utils.ts` (used by `browser-plugin` and `hash-plugin`). The fork existed because of one extra invariant: `NavigationBrowser.replaceState` is implemented via `nav.navigate({history:"replace"})`, which fires a `navigate` event synchronously — and the same is true for `nav.navigate(...)`/`nav.updateCurrentEntry(...)`/`nav.traverseTo(...)`. The plugin had to gate the handler with `#isSyncingFromRouter = true` around every router-driven mutation, otherwise it would treat its own write as a user navigation. `history.replaceState` does NOT fire popstate, so the History API plugins didn't need the gate.
