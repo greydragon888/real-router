@@ -5,7 +5,7 @@
  * `state.context` namespace and write `UrlContext` on every transition.
  * Mutually exclusive at runtime — only one URL plugin is installed per router.
  *
- * Hash form: decoded, no leading "#" — symmetric to `params` (no leading "?").
+ * Hash form: decoded, no leading "#" — symmetric to `search` (no leading "?").
  * Encoding to/from URL form happens at the boundary (URL build / URL parse).
  */
 

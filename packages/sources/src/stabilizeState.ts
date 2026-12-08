@@ -5,7 +5,7 @@ import type { State } from "@real-router/core";
 /**
  * State-aware stabilization for route snapshots.
  *
- * Compares `path` (canonical name+params), `state.context.url.hash`
+ * Compares `path` (canonical name, params and search), `state.context.url.hash`
  * (URL fragment, #532), and `state.transition.reload` (#605). When all
  * three match (idempotent navigation), returns `prev` (preserving
  * reference) so frameworks can skip re-renders. When any of them flips,
