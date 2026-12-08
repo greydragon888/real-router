@@ -50,8 +50,8 @@ onTransitionSuccess(toState)   ← only fires if the transition actually committ
 
 **The interceptor writes the query channel only (#1563).** Persistent params are QUERY params by the plugin's own declaration (`setRootPath("?a&b")`), so their values belong in `search`; the path bag is handed on untouched and core has nothing to re-route. Two consequences:
 
-- A single-bag `router.buildPath(name, params)` — what an adapter `<Link>` makes — prints the injected values because the seam RETURNS them in the query channel, not because the caller's params bag is read as a query source.
-- On a route that declares `defaultSearch`, core's `search` channel is defined even for a single-bag call. Injecting into `search` is what keeps `buildPath` and `navigate` on one answer.
+- A `router.buildPath(name, params)` with no `search` — what an adapter `<Link>` with no `routeSearch` makes — prints the injected values because the seam RETURNS them in the query channel; core prints the query string from that channel alone and never reads the params bag as a query source.
+- That is also what keeps `buildPath` and `navigate` on one answer: both print the query channel, `defaultSearch` included, on every route.
 
 ⚠ **A declared query name in the path bag throws (#1572).** A key the route declares with `?name` passed in the path bag throws a `TypeError` from `navigate` / `makeState` / `buildNavigationState` — tracked values ride the `search` argument: `navigate("page", {}, { lang: "fr" })`. In the query channel the caller's value wins over the stored one; a declared query name in the path bag is ignored, exactly as core ignores it, so the href prints the stored value rather than one `navigate` refuses. (An UNDECLARED tracked key is unaffected: the guard only fires on declared query names.)
 

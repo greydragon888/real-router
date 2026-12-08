@@ -354,12 +354,12 @@ function wireNavigation<Dependencies extends DefaultDependencies>(
       // `buildURL` and `materialize` physically accept nothing else — so the URL
       // and the State can never derive from differently-merged channels.
       //
-      // Channels stay correct at the seam (#1548/#1549): `routeSearch` (the
-      // positional / descriptor form), a declared `?key` riding in the caller's
-      // `params` bag, and persistent params injected by a plugin all land in the
-      // query channel inside `port.resolveForward`, so one path serves both the
-      // positional and the v1 single-bag forms. A colliding name
-      // (`/items/:id?id`) keeps its path slot and query twin independent.
+      // Channels arrive correct at the seam (#1548/#1549): `routeSearch` (the
+      // positional / descriptor form) and persistent params injected by a
+      // plugin are the query channel inside `port.resolveForward`, and a
+      // declared `?key` in the caller's `params` bag never gets this far — P1
+      // throws on it at the facade. A colliding name (`/items/:id?id`) keeps
+      // its path slot and query twin independent.
       const canonical = canonicalize(
         port,
         routeName,

@@ -9,7 +9,7 @@ import { getPluginApi } from "@real-router/core/api";
  * `setRootPath("?lang")` declares `lang` for every route in the tree — the
  * matcher unions the root node's `?`-declarations into each route's
  * `declaredQueryParams`, so `buildPath` prints it even under
- * `queryParamsMode: "strict"`. Channel separation must agree: the key belongs
+ * `queryParamsMode: "strict"`. The channel guard must agree: the key belongs
  * to the QUERY channel from BOTH directions.
  *
  * Before the fix `RoutesNamespace.getQueryParams` walked only the route's

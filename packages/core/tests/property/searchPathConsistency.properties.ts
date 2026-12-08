@@ -103,11 +103,11 @@ const ROUTES: Route[] = [
     defaultParams: { id: "0" },
     defaultSearch: { ref: "home" },
   },
-  // A decoder that injects a declared `?tag` into the PARAMS bag reproduces,
-  // in bare core, the exact shape a plugin's forwardState injection produces
-  // (persistent-params on start()): the declared key rides in `routeParams` on
-  // the matchPath rebuild, with no defaultParams pollution. Locks the rebuild's
-  // params→query routing (#1549).
+  // A decoder that writes a declared `?tag` into the QUERY channel reproduces,
+  // in bare core, the shape a plugin's forwardState injection produces
+  // (persistent-params on start()): the injected key reaches `search` on the
+  // matchPath rebuild, with no defaultParams pollution. Block 7 takes it as
+  // written.
   {
     name: "tagged",
     path: "/tagged/:id?tag",

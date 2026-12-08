@@ -13,27 +13,18 @@ import type { PluginApi } from "@real-router/core/api";
  * never a normaliser — the key is not moved (moving it would be stage ②, which
  * the nav-pipeline design removes).
  *
- * The two positions cover DIFFERENT populations and, deliberately, react
- * differently for now:
+ * The two positions cover DIFFERENT populations and react differently:
  *
- * - **P1 — the caller's raw argument**, at the API boundary before interceptors.
- *   Catches the legacy single-bag caller. It currently `logger.warn`s and lets
- *   the call through unchanged: the form still WORKS today (channel separation
- *   moves the key one line later), it is pinned by a benchmark, a stress test, a
- *   property and INVARIANTS #2a, and turning it into a throw is a separate,
- *   deliberate break with its own test migration.
+ * - **P1 — the caller's raw argument**, at the API boundary before
+ *   interceptors: `navigate`, `makeState` and `buildNavigationState` THROW a
+ *   `TypeError`, synchronously. It is an argument-shape defect, and a
+ *   rejection would let a `.catch()` written for navigation failures swallow
+ *   a programming error.
  * - **P3 — `navigateToState`**, on `state.params ∩ queryNames(state.name)`.
- *   This one REJECTS (mirroring the `ROUTE_NOT_FOUND` guard beside it), because
- *   there is no working form behind it: a hand-made State with the pre-M2
- *   layout commits silently corrupt — the key lands in `state.params` and never
- *   reaches the URL.
- *
- * ⚠ The three P1 positions are not equivalent. On `navigate` and
- * `buildNavigationState` the single-bag form still produces the RIGHT state
- * (the `forwardState` seam separates the channels downstream), so the warning
- * announces a contract. On a DIRECT `makeState` there is no seam upstream, so
- * the key stays in `params`, never reaches the URL, and the warning reports an
- * already-inconsistent state — measured below.
+ *   This one REJECTS with `WRONG_CHANNEL` (mirroring the `ROUTE_NOT_FOUND`
+ *   guard beside it), because URL plugins call it from popstate handlers.
+ *   Without it a hand-made State would commit the key in `state.params`,
+ *   where it never reaches the URL.
  */
 let router: Router;
 let api: PluginApi;

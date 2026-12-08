@@ -769,8 +769,8 @@ export class RoutesNamespace<
    *
    * Order, per channel: every forwarding HOP's defaults (the earliest hop wins),
    * then the caller's value on top. The TARGET route's own defaults are
-   * deliberately NOT part of it — the body says why they cannot be, and the
-   * body says why, and this summary must not list them as a step.
+   * deliberately NOT part of it — the body says why, and this summary must not
+   * list them as a step.
    */
   forwardState<
     P extends Params = Params,
@@ -783,12 +783,12 @@ export class RoutesNamespace<
     // TARGET-route defaults are NOT applied here for EITHER channel — they are
     // merged strictly BELOW the user channels at the pipeline's single terminal
     // (`canonicalize`, reached alike by `makeState`, `matchPath` and
-    // `buildPath`). Folding a
-    // target default into this result would ride ABOVE a user params-twin at the
-    // terminal merge, inverting the priority — a
-    // `navigate(x, { page: 2 })` on a `?page` route with `defaultSearch{page:1}`
-    // would wrongly commit `page=1`. So both channels pass through as the user
-    // gave them: `search` stays `resolvedSearch`, `params` stays the raw bag.
+    // `buildPath`). Folded into this result, a target default would reach every
+    // `forwardState` interceptor as a caller value and outrank what one injects
+    // — `persistent-params-plugin` lets the caller's value beat its stored one,
+    // so a `defaultSearch{page:1}` would replace a persisted `page`. So both
+    // channels pass through as the user gave them: `search` stays
+    // `resolvedSearch`, `params` stays the raw bag.
     //
     // The ONE default forwardState still merges is the forwardTo CHAIN's own
     // defaults (`#layerChainDefaults` in the forward branches): when `a` forwards
@@ -1168,10 +1168,12 @@ export class RoutesNamespace<
     //
     // ⚠ No stage ② at this point either — the rule is stated at the
     // `canonicalize` call above. What it means HERE: a declared query key handed
-    // in the `params` bag is not moved to the query channel before comparison,
-    // so a v1 single-bag call does not match. Channel-correctness is the
-    // caller's contract, exactly as for `navigate` (which throws on that shape)
-    // and `buildPath` (which prints without it).
+    // in the `params` bag is not moved to the query channel before comparison:
+    // the default arm ignores the query, and `ignoreQueryParams: false` judges
+    // the location the bag prints, which lacks the key and any `defaultSearch`
+    // value it withholds (the ⚠ below). Channel-correctness is the caller's
+    // contract, exactly as for `navigate` (which throws on that shape) and
+    // `buildPath` (which prints without it).
     const canonical = canonicalize(this.#deps.port, name, params, searchArg, {
       resolveForward: false,
     });

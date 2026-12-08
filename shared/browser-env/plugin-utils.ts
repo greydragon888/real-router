@@ -72,7 +72,9 @@ export function createPluginBuildUrl(
   return (route, params, search, opts) => {
     // Search-aware buildUrl (RFC-4 M2 / #1548): the explicit query channel is
     // threaded through, so a colliding name resolves and the URL query comes from
-    // `search` when supplied. Omitted → the v1 single-bag path.
+    // the query channel alone — `search`, the route's `defaultSearch` and what a
+    // `forwardState` interceptor injects. A key in `params` that names no path
+    // slot prints nothing, and a declared query key there throws (below).
     // ⚑ RESOLVE, then print (#2250). This builder is what every `<Link>` in an
     // application reaches — `buildHref` prefers `router.buildUrl` and only falls
     // back to its own pair when no URL plugin is installed — so a fix that lands

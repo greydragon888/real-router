@@ -1017,7 +1017,10 @@ export class Router<
 
     // `search` (RFC-4 M2 / #1548) is the explicit query channel; the matcher
     // builds the query string from it and the path from `params`, resolving a
-    // colliding name (`/items/:id?id`). Omitted → the v1 single-bag path.
+    // colliding name (`/items/:id?id`). With `search` omitted, the query string
+    // comes from what the route's `defaultSearch` and a `forwardState`
+    // interceptor put in the channel — never from `params`, where a declared
+    // query key prints nothing.
     //
     // ⚑ The INTENT form (#1847). The merge belongs to whoever has an intent,
     // and this door is one of the two that do (`buildURL` is the other); the

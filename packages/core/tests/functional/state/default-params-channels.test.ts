@@ -160,16 +160,15 @@ describe("core/state — route defaults by channel (#1549)", () => {
       expect(state.search).toStrictEqual({ theme: "light" });
     });
 
-    it("drops a query-declared params-bag key when the same name is also in search (search wins, #843)", async () => {
+    it("refuses a query-declared key in both bags at navigate, and buildPath prints only the search one", async () => {
       const router = createRouter([{ name: "x", path: "/x?page" }]);
 
       await router.start("/x");
 
-      // `page` (declared `?page`) handed in BOTH bags used to be a PRECEDENCE
-      // question — the explicit search won and params dropped it. Since P1
-      // throws (#1572) the collision cannot be spelled through a producer at
-      // all: it is refused before any merge. The rule survives only where P1
-      // does not reach, i.e. the predicates.
+      // `page` (declared `?page`) handed in BOTH bags: P1 throws (#1572), so the
+      // collision cannot be spelled through a producer at all — it is refused
+      // before any merge. `buildPath`, which P1 does not instrument, prints the
+      // `search` value; the params-bag key is not a query value there either.
       expect(() =>
         router.navigate("x", { page: "fromParams" }, { page: "fromSearch" }),
       ).toThrow(/declares `page` as a query param/);
@@ -179,19 +178,18 @@ describe("core/state — route defaults by channel (#1549)", () => {
       ).toBe("/x?page=fromSearch");
     });
 
-    it("lets a query-declared params-bag value win over defaultSearch (user > default)", async () => {
+    it("lets the caller's search value win over defaultSearch (user > default)", async () => {
       const router = createRouter([
         { name: "x", path: "/x?page", defaultSearch: { page: "1" } },
       ]);
 
       await router.start("/x");
 
-      // `page` (declared `?page`) handed in the params bag; defaultSearch is
-      // page:1. The user's params-twin MUST win over the default. Regression
-      // guard for the ordering bug where forwardState folded defaultSearch into
-      // its result BEFORE channel separation, so the default outranked the user
-      // params-twin (`{ page: 2 }` wrongly committing page=1). Both channels AND
-      // the URL are asserted (anti-remask — search must reconstruct from path).
+      // `page` (declared `?page`) handed in `search`; defaultSearch is page:1.
+      // The caller's value MUST win over the default: target defaults merge
+      // strictly below the caller's channels, at `canonicalize`. Both channels
+      // AND the URL are asserted (anti-remask — search must reconstruct from
+      // path).
       const state = await router.navigate("x", {}, { page: "2" });
 
       expect(state.params).toStrictEqual({});
@@ -317,14 +315,13 @@ describe("core/state — route defaults by channel (#1549)", () => {
       expect(state.search).toStrictEqual({});
     });
 
-    it("treats params and search as pre-separated channels — no re-split", () => {
+    it("refuses a query-declared params-bag key rather than re-splitting the channels", () => {
       const router = createRouter([{ name: "x", path: "/x?page" }]);
 
-      // makeState is a pure constructor from ALREADY-separated channels: channel
-      // canonicalization happens upstream in forwardState (#1548/#1549), not
-      // here. A query-declared key handed in the params bag STAYS in params — the
-      // primitive never re-routes. (Callers reconstructing a serialized split
-      // state — browser-plugin popstate restore — hand each channel its own bag.)
+      // makeState moves nothing between channels: a query-declared key handed
+      // in the params bag is refused (P1, #1572), never re-routed into
+      // `search`. (Callers reconstructing a serialized state — browser-plugin
+      // popstate restore — hand each channel its own bag.)
       expect(() =>
         getPluginApi(router).makeState(
           "x",

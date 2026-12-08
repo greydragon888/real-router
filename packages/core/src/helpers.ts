@@ -94,8 +94,7 @@ const SEGMENTS_KEY: keyof TransitionMeta = "segments";
  *
  * Allocation contract: **returns the `value` argument itself** when there is no
  * default, so a caller that freezes or stores the result must copy it first.
- * `undefined` in ⇒ `undefined` out then too, which keeps the matcher's
- * single-bag fallback (`search ?? params`) reachable.
+ * `undefined` in ⇒ `undefined` out then too.
  */
 export function mergeDefined<T extends Record<string, unknown>>(
   defaultValue: T,

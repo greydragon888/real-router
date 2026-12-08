@@ -10,7 +10,7 @@ import type { Route, Router } from "@real-router/core";
  * PRINT or JUDGE, and nowhere else (#2238).
  *
  * ⚑ **The committing doors already answer, which is why this is only about the
- * two that do not.** `navigate` throws `WRONG_CHANNEL` on the same bag and
+ * two that do not.** `navigate` throws a `TypeError` on the same bag and
  * `canNavigateTo` answers `false`; `buildPath` prints an href missing the key and
  * `isActiveRoute` answers about the location that href describes. Both of those
  * are correct for their own question and both are silent, so the caller learns

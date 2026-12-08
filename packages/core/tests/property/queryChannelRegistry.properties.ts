@@ -11,7 +11,7 @@ import type { Params, SearchParams } from "@real-router/core";
 /**
  * ONE registration stands behind both channel questions (#1556).
  *
- * Channel separation (which bag a key lands in) and the query-string build
+ * The channel guard (which bag may carry a key) and the query-string build
  * (whether a key is printed into the URL) must read the SAME declaration
  * registry. ⚠ The two views of it differ on a path-slot collision and this file
  * generates none — `/items/:id?id` is owned by the `#843 carve-out` cell below
@@ -22,7 +22,7 @@ import type { Params, SearchParams } from "@real-router/core";
  * pointed at.
  *
  * The invariant is stated modulo path slots: a name that ALSO occupies a path
- * slot (`/items/:id?id`) is deliberately path-owned at separation (#843 /
+ * slot (`/items/:id?id`) is deliberately path-owned by the guard (#843 /
  * #1549) while the build still prints an explicit query twin, so collisions are
  * excluded from the biconditional and pinned separately below.
  *
@@ -43,7 +43,7 @@ describe("query-channel registry properties (#1556)", () => {
     ],
     { numRuns: NUM_RUNS.standard },
   )(
-    "a key is separated into the query channel iff the build prints it",
+    "a key is refused in the path bag iff the build prints it as query",
     (rootKeys, ownKeys, undeclaredKeys) => {
       const all = [...new Set([...rootKeys, ...ownKeys, ...undeclaredKeys])];
 

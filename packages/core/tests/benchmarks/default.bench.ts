@@ -719,15 +719,14 @@ export async function run(): Promise<void> {
   // Search channel (RFC-4 M2 / #1548) — the two-channel WRITE / active paths.
   // `matchPath/search-params` (Axis B below) covers the READ/parse side; these
   // cover navigate / buildPath / isActiveRoute with an explicit `search`
-  // argument (the canonical M2 form) AND the v1 single-bag form (query merged
-  // into `params`, split out by `splitParamsBySearch` on the navigate path) —
-  // so the split cost is visible as the delta between the two navigate benches.
+  // argument, the only way a caller reaches the query channel: a declared
+  // query key in `params` makes `navigate` throw and prints nothing from
+  // `buildPath`.
   // Separate routers per scenario: navigate mutates state, so isolation keeps
   // each measure independent (same discipline as the blocks above).
   // ========================================================================
 
-  // navigate — explicit `search` channel: caller pre-separates path/query, so
-  // buildNavigateState skips `splitParamsBySearch`. Alternating page keeps every
+  // navigate — explicit `search` channel. Alternating page keeps every
   // iteration a real transition (paths differ → no same-state reject).
   {
     const router = createRouter([

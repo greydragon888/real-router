@@ -202,7 +202,7 @@ router.buildPath(name, params, search?)     ← the same seam, on the caller's i
         │     ├── extractOwnParams on both bags
         │     │     └── copies OWN keys only; every own key is kept as data
         │     ├── for each key in safeParams (the path bag — every key validated, as
-        │     │     the plugin polices the single-bag argument):
+        │     │     the plugin polices the whole params argument):
         │     │     validateParamValue(key, value)   ← `undefined` is an accepted
         │     │                                         value: it IS the removal request
         │     ├── mergeParams(#persistentParams, safeSearch)

@@ -114,7 +114,7 @@ whichever ran first while the others with the identical defect went unmentioned.
 
 A declared QUERY name carrying a value in the `params` bag is reported at
 `buildPath` and `isActiveRoute`. The other two doors already answer on their own:
-`navigate` throws `WRONG_CHANNEL` and `canNavigateTo` returns `false`.
+`navigate` throws a `TypeError` and `canNavigateTo` returns `false`.
 
 ⚑ **The report is a diagnostic kind per door, `BUILD_PATH` and
 `IS_ACTIVE_ROUTE`**, raised after the door's `:entry` checks. One reporter

@@ -207,15 +207,16 @@ describe("getPluginApi().buildNavigationState()", () => {
       // SPELL that collision at all, so there is no precedence left to assert
       // here — the shape is refused before any merge happens.
       //
-      // The rule itself is not gone: it still governs the PREDICATES
-      // (`buildPath` / `isActiveRoute` / `canNavigateTo`), which P1 deliberately
-      // does not instrument because they run on every `<Link>` render.
+      // P1 deliberately does not instrument the PREDICATES, which run on every
+      // `<Link>` render — and none of them reads the params-bag key as a query
+      // value either: `buildPath` and `isActiveRoute` treat it as no query
+      // value, and `canNavigateTo` answers `false`.
       expect(() =>
         api.buildNavigationState("q", { lang: "PARAM" }, { lang: "SEARCH" }),
       ).toThrow(/declares `lang` as a query param/);
 
-      // The predicate keeps the precedence it always had — the control that
-      // makes this a scope change rather than a deletion.
+      // The control: `buildPath` answers the same shape, printing the `search`
+      // value and nothing of the params-bag one.
       expect(router.buildPath("q", { lang: "PARAM" }, { lang: "SEARCH" })).toBe(
         "/q?lang=SEARCH",
       );

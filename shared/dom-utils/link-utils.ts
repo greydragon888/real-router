@@ -280,7 +280,9 @@ export function buildHref(
         routeParams,
         // Query channel at position 3 (RFC-4 M2 / #1548) — from the `routeSearch`
         // prop; hash options at position 4. `undefined` when the link has no
-        // `routeSearch` (its query, if any, still rides in routeParams).
+        // `routeSearch`. No query is read from `routeParams`: a key there that
+        // names no path slot prints nothing, and a declared query key makes
+        // `buildUrl` throw (the outer `catch` drops the href).
         routeSearch,
         normHash === undefined ? undefined : { hash: normHash },
       );

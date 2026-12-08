@@ -377,7 +377,7 @@ export function validateBuildPathArgs(route: unknown): asserts route is string {
  *
  * A declared QUERY name carrying a value in the PATH bag is the v1 spelling the
  * channel split retired. The committing doors already answer — `navigate` throws
- * `WRONG_CHANNEL`, `canNavigateTo` returns `false` — but `buildPath` prints an
+ * a `TypeError`, `canNavigateTo` returns `false` — but `buildPath` prints an
  * href without the key and `isActiveRoute` judges the location that href
  * describes. Both are right about their own question, and both leave the caller
  * with a wrong URL in the DOM that only a plain left-click ever complains about:

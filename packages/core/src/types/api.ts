@@ -822,11 +822,10 @@ export interface PluginApi {
    * `forwardTo`, checks existence (`undefined` = unknown route) and merges the
    * route defaults.
    *
-   * `search` is the query channel (#1571). It was the ONE pipeline entry point
-   * without the slot — `navigate` / `buildPath` / `canNavigateTo` /
-   * `isActiveRoute` / `makeState` all take one — so a query intent could only
-   * be spelled by riding declared keys in the `params` bag. An explicit value
-   * beats such a twin, matching the other five.
+   * `search` is the query channel (#1571), the slot `navigate` / `buildPath` /
+   * `canNavigateTo` / `isActiveRoute` / `makeState` take too. A key the route
+   * declares as a query param, handed in `params`, throws a `TypeError` here,
+   * as it does at `navigate` and `makeState`.
    */
   buildNavigationState: (
     name: string,

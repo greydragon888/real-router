@@ -107,14 +107,14 @@ describe("Persistent params inject into the search channel (#1563)", () => {
     router.stop();
   });
 
-  it("injects into a single-bag buildPath on a route that declares defaultSearch", async () => {
+  it("injects into a buildPath with no search on a route that declares defaultSearch", async () => {
     const router = makeRouter();
 
     await router.start("/a");
 
-    // `defaultSearch` makes core's `search` channel defined, so the query is
-    // built from it alone — an injection into the params bag never reached the
-    // URL, and `buildPath` disagreed with what `navigate` commits.
+    // Core prints the query string from the query channel alone, the route's
+    // `defaultSearch` included, so the injection lands there for `buildPath`
+    // to agree with what `navigate` commits.
     expect(router.buildPath("d")).toBe("/d?lang=en&page=1");
 
     const committed = await router.navigate("d");

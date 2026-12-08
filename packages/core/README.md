@@ -358,13 +358,13 @@ const routes: Route<{ authService: AuthService }>[] = [
 
 ## Params Contract
 
-`router.navigate(name, params, search?)` and `router.buildPath(name, params, search?)` follow a stable contract for how each value type is serialized into the URL and stored back — **path** params land in `state.params`, **query** params in `state.search` (two channels since RFC-4 M2 / #1548). The value-coercion rules below are identical for both channels; only the storage location differs:
+`router.navigate(name, params, search?)` and `router.buildPath(name, params, search?)` follow a stable contract for how each value type is serialized into the URL and stored back — **path** params land in `state.params`, **query** params in `state.search` (two channels since RFC-4 M2 / #1548), each given in its own argument: a declared query param handed in `params` is not printed by `buildPath` and makes `navigate` throw. The value-coercion rules below are identical for both channels; only the storage location differs:
 
-### Input — `params` object values
+### Input — values of `params` and `search`
 
 | Value                        | URL path param (`:id`)                  | URL query param (`?q`)                               | Stored value (`state.params` path · `state.search` query) |
 | ---------------------------- | --------------------------------------- | ---------------------------------------------------- | --------------------------------------------------------- |
-| `undefined`                  | Error — path param is required          | **stripped** — parameter absent from URL             | Key absent (`"q" in params` is `false`)                   |
+| `undefined`                  | Error — path param is required          | **stripped** — parameter absent from URL             | Key absent (`"q" in state.search` is `false`)             |
 | `null`                       | Same as `undefined`                     | `?q` (key-only, via `nullFormat: "default"`)         | `null`                                                    |
 | `""` (empty string)          | Empty segment (caller's responsibility) | `?q=` (explicit empty value, distinct from `null`)   | `""`                                                      |
 | `string`                     | Encoded per `urlParamsEncoding`         | `?q=value` (URI-encoded)                             | Unchanged                                                 |

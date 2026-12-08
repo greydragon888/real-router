@@ -524,7 +524,7 @@ describe("core/route-lifecycle/canNavigateTo", () => {
     fresh.stop();
   });
 
-  it("returns false when the params bag's getter throws during channel separation (#1577)", async () => {
+  it("returns false when the params bag's getter throws (#1577)", async () => {
     const warnSpy = vi
       .spyOn(console, "warn")
       .mockImplementation(() => undefined);
@@ -536,10 +536,8 @@ describe("core/route-lifecycle/canNavigateTo", () => {
 
     await fresh.start("/home");
 
-    // A declared query name is required for the seam to walk the bag at all —
-    // with no `?name` on the route the split short-circuits and the read never
-    // happens (`withholdFilledSlots`' `declaredQuery.length === 0` arm), which is why the two cases below stay `false`
-    // even without this fix.
+    // `adoptChannel` reads the bag (#2134) whatever the route declares, and a
+    // throw there answers `false` with a warning.
     const hostile = {} as Record<string, unknown>;
 
     Object.defineProperty(hostile, "page", {

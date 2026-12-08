@@ -90,8 +90,9 @@ export class HashPlugin {
         warnHashIgnored();
       }
 
-      // Search-aware (RFC-4 M2 / #1548): the query comes from the explicit
-      // `search` channel when supplied.
+      // Search-aware (RFC-4 M2 / #1548): the query comes from the query
+      // channel alone — `search`, the route's `defaultSearch` and what a
+      // `forwardState` interceptor injects — never from `params`.
       //
       // ⚑ The RESOLVING pair, the same one `createPluginBuildUrl` takes for the
       // other two URL plugins (#2250). This copy exists for the warn-once above,

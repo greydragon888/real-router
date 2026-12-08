@@ -227,9 +227,9 @@ export function getPluginApi<
       // Stages ① + ③ + the mode gate, one pass through the pipeline
       // (nav-pipeline Phase 2, step 2-4). `search` flows THROUGH the forwardState
       // seam, not past it (#1571) — `port.resolveForward` IS `ctx.forwardState`,
-      // so the seam is still where an explicit query value wins over a declared
-      // twin the caller rode in `params`, and where a `search-schema`
-      // interceptor sees the query channel.
+      // so a `search-schema` interceptor sees the query channel. A declared
+      // query key in `params` is refused above (`throwOnMisChanneledKey`), so no
+      // twin reaches the seam to compete with it.
       const canonical = canonicalize(ctx.port(), name, ownParams, search, {
         diagnoseUndeclared: true,
       });

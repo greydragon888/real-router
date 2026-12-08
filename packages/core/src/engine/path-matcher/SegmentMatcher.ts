@@ -387,9 +387,11 @@ export class SegmentMatcher {
     // Search-aware (RFC-4 M2 / #1548): when an explicit `search` bag is passed,
     // the query string is built from it; the path comes from `params`. So a
     // colliding name (`/items/:id?id` with `buildPath("items", {id:5}, {id:7})`)
-    // emits `/items/5?id=7` — path wins its slot, query wins its own (the killed
-    // #843 precedence). A v1 caller passes no `search`, so `search ?? params`
-    // falls back to extracting the query half from the single bag, unchanged.
+    // emits `/items/5?id=7` — path wins its slot, query wins its own. With no
+    // `search`, `search ?? params` takes the query half from `params`. No core
+    // caller reaches that arm — `RoutesNamespace.buildPath` requires `search`
+    // and the `matchPath` rebuild passes `canonical.query` — so it serves only
+    // a caller of the matcher itself, such as the engine's tests.
     const queryString = this.#buildQueryStringForBuild(
       route,
       search ?? params,

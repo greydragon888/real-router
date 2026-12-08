@@ -74,12 +74,9 @@ export async function run(): Promise<void> {
   // buildPath under strict mode — the query string comes from the `search`
   // argument, the path bag stays empty. `buildPath` has no channel guard (it is
   // a predicate-class entry point, deliberately uninstrumented), so the
-  // single-bag spelling this arm used to carry still RUNS today — it just
-  // reaches the query string through the engine's `search ?? params` fallback
-  // instead of the channel. That fallback is what nav-pipeline Phase 2 removes
-  // from `buildPath`, at which point the old spelling would have printed a bare
-  // `/search` and this arm would have gone on measuring nothing. Spelled in the
-  // channel it survives the migration and measures the same URL build.
+  // single-bag spelling still runs here — and prints a bare `/search`, because
+  // the query string comes from the query channel alone. Spelled in the
+  // channel, the arm measures the URL build it names.
   {
     const router = createRouter(routes, { queryParamsMode: "strict" });
 
