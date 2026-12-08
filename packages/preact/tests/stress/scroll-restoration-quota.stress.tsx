@@ -149,7 +149,7 @@ describe("preact stress — scrollRestoration sessionStorage quota overflow", ()
   });
 
   it("pagehide → putPos catches quota error → cached state survives within session", async () => {
-    const { restore } = withQuotaExceeded();
+    const { restore, setItemSpy } = withQuotaExceeded();
 
     render(
       <RouterProvider router={router} scrollRestoration={{ mode: "restore" }}>
@@ -162,11 +162,31 @@ describe("preact stress — scrollRestoration sessionStorage quota overflow", ()
       configurable: true,
     });
 
-    // pagehide flushes the entire cache; with no successful prior writes
-    // the in-memory map is empty, so the dispatch must not throw either.
-    expect(() => {
+    // pagehide writes the current position, and the write hits the quota. A
+    // listener's exception never leaves dispatchEvent: the window reports it
+    // as an "error" event, which the test collects.
+    const escaped: unknown[] = [];
+    const onError = (event: ErrorEvent): void => {
+      escaped.push(event.error);
+    };
+
+    setItemSpy.mockClear();
+    globalThis.addEventListener("error", onError);
+
+    try {
       globalThis.dispatchEvent(new Event("pagehide"));
-    }).not.toThrow();
+    } finally {
+      globalThis.removeEventListener("error", onError);
+    }
+
+    expect(escaped).toStrictEqual([]);
+    expect(setItemSpy).toHaveBeenCalledTimes(1);
+
+    // The position stays in memory: a second pagehide at the same scroll
+    // finds it there and writes nothing.
+    globalThis.dispatchEvent(new Event("pagehide"));
+
+    expect(setItemSpy).toHaveBeenCalledTimes(1);
 
     // sessionStorage stays clean — no partial write artefacts.
     expect(sessionStorage.getItem(STORAGE_KEY)).toBeNull();
