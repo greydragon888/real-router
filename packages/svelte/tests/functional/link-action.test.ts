@@ -804,7 +804,7 @@ describe("createLinkAction", () => {
   // `LinkActionParams` shape does NOT include `hash`. If a consumer
   // attempts to pass `hash` via the params bag at runtime (TypeScript
   // would reject, but `as` casts could bypass it), the property is
-  // silently ignored — the action calls `router.navigate(name, params, options)`
+  // silently ignored — the action calls `router.navigate(name, params, undefined, options)`
   // without ever consulting a `hash` field. Documented as a known asymmetry
   // with `<Link hash>` in README/CLAUDE.md; locked here against accidental
   // future "we should support hash here too" refactors that would diverge
@@ -833,6 +833,7 @@ describe("createLinkAction", () => {
     expect(router.navigate).not.toHaveBeenCalledWith(
       "home",
       expect.anything(),
+      undefined,
       expect.objectContaining({ hash: "section" }),
     );
   });

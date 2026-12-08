@@ -77,12 +77,14 @@ describe("S12 createActiveRouteSource cache growth", () => {
       router,
       "users.view",
       { id: 1 },
+      undefined,
       { strict: false, ignoreQueryParams: true },
     );
     const strict = createActiveRouteSource(
       router,
       "users.view",
       { id: 1 },
+      undefined,
       { strict: true, ignoreQueryParams: true },
     );
 
