@@ -107,7 +107,6 @@ Full documentation: [Wiki — logger-plugin](https://github.com/greydragon888/re
 
 - [Configuration Options](https://github.com/greydragon888/real-router/wiki/logger-plugin#3-configuration-options)
 - [Performance Marks](https://github.com/greydragon888/real-router/wiki/logger-plugin#10-performance-marks-and-measures)
-- [Migration from router5](https://github.com/greydragon888/real-router/wiki/logger-plugin#13-migration-from-router5)
 
 ## Related Packages
 

@@ -172,7 +172,6 @@ Full documentation: [Wiki — persistent-params-plugin](https://github.com/greyd
 
 - [Configuration Options](https://github.com/greydragon888/real-router/wiki/persistent-params-plugin#3-configuration-options)
 - [Behavior & Edge Cases](https://github.com/greydragon888/real-router/wiki/persistent-params-plugin#8-behavior)
-- [Migration from router5](https://github.com/greydragon888/real-router/wiki/persistent-params-plugin#11-migration-from-router5)
 
 ## Related Packages
 

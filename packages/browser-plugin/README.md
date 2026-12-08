@@ -163,7 +163,6 @@ Full documentation: [Wiki — browser-plugin](https://github.com/greydragon888/r
 - [Configuration Options](https://github.com/greydragon888/real-router/wiki/browser-plugin#3-configuration-options)
 - [Lifecycle Hooks](https://github.com/greydragon888/real-router/wiki/browser-plugin#4-lifecycle-hooks)
 - [Behavior & Edge Cases](https://github.com/greydragon888/real-router/wiki/browser-plugin#8-behavior)
-- [Migration from router5](https://github.com/greydragon888/real-router/wiki/browser-plugin#11-migration-from-router5)
 
 ## Related Packages
 

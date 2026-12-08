@@ -284,9 +284,9 @@ See [@real-router/core — Params Contract](../core/README.md#params-contract) f
 
 Full documentation: [Wiki — search-schema-plugin](https://github.com/greydragon888/real-router/wiki/search-schema-plugin)
 
-- [Standard Schema V1 compatibility](https://github.com/greydragon888/real-router/wiki/search-schema-plugin#standard-schema)
-- [Error recovery](https://github.com/greydragon888/real-router/wiki/search-schema-plugin#error-recovery)
-- [Strict mode](https://github.com/greydragon888/real-router/wiki/search-schema-plugin#strict-mode)
+- [Standard Schema V1 compatibility](https://github.com/greydragon888/real-router/wiki/search-schema-plugin#alternative-schema-libraries)
+- [Error recovery](https://github.com/greydragon888/real-router/wiki/search-schema-plugin#8-error-recovery)
+- [Strict mode](https://github.com/greydragon888/real-router/wiki/search-schema-plugin#9-strict-mode)
 
 ## Related Packages
 
