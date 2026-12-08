@@ -18,8 +18,10 @@
  * comparison signal across iterations.
  */
 
+import { browserPluginFactory } from "@real-router/browser-plugin";
 import { act, cleanup, fireEvent, render } from "@testing-library/preact";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { useState } from "preact/hooks";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { Link, RouterProvider } from "@real-router/preact";
 
@@ -218,40 +220,68 @@ describe("R — <Link hash> + navigateWithHash stress (§7.2 #13, §7.3)", () =>
   });
 
   it("100 mass-rendered <Link hash> instances — re-render only the ones whose hash actually changed", async () => {
-    // memo + areLinkPropsEqual must compare `hash` field. A regression that
-    // dropped `hash` from the comparator would re-render all 100 Links on
-    // any single hash change. We render 100 Links, assert href reflects
-    // the hash, then verify that only the changed Link mutates href.
-    const linkProps = Array.from({ length: 100 }, (_, i) => ({
-      routeName: "route0",
-      hash: `section-${i}`,
-      "data-testid": `link-${i}`,
-    }));
+    // A Link prints its href through router.buildUrl, which the URL plugin
+    // provides, on every render: the calls count Link renders. The parent
+    // re-renders all 100 Links with one hash changed. memo + areLinkPropsEqual
+    // keep the other 99 from re-rendering, and the changed one must re-render.
+    const linkRouter = createStressRouter(5);
+
+    linkRouter.usePlugin(browserPluginFactory());
+    await linkRouter.start("/route0");
+
+    const buildUrl = vi.spyOn(linkRouter, "buildUrl");
+    const initialHashes = Array.from({ length: 100 }, (_, i) => `section-${i}`);
+    let setHashes!: (hashes: string[]) => void;
+
+    const Parent = () => {
+      const [hashes, set] = useState(initialHashes);
+
+      setHashes = set;
+
+      return (
+        <>
+          {hashes.map((hash, i) => (
+            <Link
+              key={i}
+              routeName="route0"
+              hash={hash}
+              data-testid={`link-${i}`}
+            >
+              link
+            </Link>
+          ))}
+        </>
+      );
+    };
 
     const { container } = render(
-      <RouterProvider router={router}>
-        {linkProps.map((props) => (
-          <Link key={props["data-testid"]} {...props}>
-            link
-          </Link>
-        ))}
+      <RouterProvider router={linkRouter}>
+        <Parent />
       </RouterProvider>,
     );
 
-    // Snapshot the hrefs.
-    const hrefs = linkProps.map((p) => {
-      const link = container.querySelector(
-        `[data-testid="${p["data-testid"]}"]`,
-      );
+    const href = (i: number): string | null | undefined =>
+      container
+        .querySelector(`[data-testid="link-${i}"]`)
+        ?.getAttribute("href");
 
-      return (link as HTMLAnchorElement | null)?.getAttribute("href");
+    expect(buildUrl).toHaveBeenCalledTimes(100);
+
+    for (let i = 0; i < 100; i++) {
+      expect(href(i)).toMatch(new RegExp(`#section-${i}$`));
+    }
+
+    buildUrl.mockClear();
+
+    await act(() => {
+      setHashes(initialHashes.map((hash, i) => (i === 42 ? "changed" : hash)));
     });
 
-    // Each Link's href ends with #section-i (when buildUrl is absent the
-    // fallback is buildPath + #encodedHash).
-    for (const [i, href] of hrefs.entries()) {
-      expect(href).toMatch(new RegExp(`#section-${i}$`));
-    }
+    expect(buildUrl).toHaveBeenCalledTimes(1);
+    expect(href(42)).toMatch(/#changed$/);
+    expect(href(41)).toMatch(/#section-41$/);
+
+    linkRouter.stop();
   });
 
   it("concurrent click bursts on hash-bearing Links — every click invokes navigate exactly once", async () => {

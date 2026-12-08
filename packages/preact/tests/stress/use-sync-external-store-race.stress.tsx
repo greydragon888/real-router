@@ -21,10 +21,10 @@
  */
 
 import { act, render, cleanup } from "@testing-library/preact";
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useState } from "preact/hooks";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 
-import { RouterProvider, useRoute, useRouteNode } from "@real-router/preact";
+import { RouterProvider, useRouteNode } from "@real-router/preact";
 
 import { createStressRouter } from "./helpers";
 
@@ -46,67 +46,74 @@ describe("R — useSyncExternalStore polyfill race (§7.3)", () => {
 
   it("late-mounted consumer commits with the post-navigation snapshot, not the pre-mount one", async () => {
     // The race window is: store mutates between `useState(getSnapshot)`
-    // (render) and `useEffect` (commit). The mid-render mount below mounts
-    // the consumer SYNCHRONOUSLY during a parent re-render that itself was
-    // triggered by a navigation — so the render read and the commit read
-    // can disagree. The post-mount `sync()` is what reconciles them.
-    //
-    // We trigger the race by toggling a parent flag inside an effect that
-    // fires after navigation: the child mounts on the next render, by
-    // which point the store snapshot has advanced.
+    // (render) and `useEffect` (commit). A sibling's layout effect runs in
+    // that window and navigates. The node source is already live through
+    // the early consumer, so the late consumer's subscribe does not catch it
+    // up: only the polyfill's `sync()` before `subscribe()` does.
     let lastObservedName: string | null = null;
 
-    const Consumer: FunctionComponent = () => {
-      const { route } = useRoute();
+    const EarlyConsumer: FunctionComponent = () => {
+      useRouteNode("");
 
-      lastObservedName = route.name;
+      return null;
+    };
 
-      return <div data-testid="consumer">{route.name}</div>;
+    const LateConsumer: FunctionComponent = () => {
+      const { route } = useRouteNode("");
+
+      lastObservedName = route?.name ?? null;
+
+      return <div data-testid="consumer">{route?.name}</div>;
+    };
+
+    const NavigateInLayoutEffect: FunctionComponent = () => {
+      useLayoutEffect(() => {
+        void router.navigate("route7");
+      }, []);
+
+      return null;
     };
 
     const Probe: FunctionComponent = () => {
       const [mounted, setMounted] = useState(false);
 
       useEffect(() => {
-        // Schedule mount AFTER router has committed a new state — this is
-        // the exact window the polyfill's in-effect `sync()` must cover.
-        // The setState-in-effect pattern is intentional here: this is the
-        // race we're regressing against.
+        // Mounting from an effect is the late mount this test is about.
         // eslint-disable-next-line @eslint-react/set-state-in-effect
         setMounted(true);
       }, []);
 
-      return <>{mounted ? <Consumer /> : <div data-testid="placeholder" />}</>;
+      return mounted ? (
+        <>
+          <LateConsumer />
+          <NavigateInLayoutEffect />
+        </>
+      ) : null;
     };
 
-    // Cycle navigations during mounting to widen the race window.
     await act(async () => {
       await router.navigate("route5");
     });
 
     const { getByTestId } = render(
       <RouterProvider router={router}>
+        <EarlyConsumer />
         <Probe />
       </RouterProvider>,
     );
 
-    await act(async () => {
-      await router.navigate("route7");
-    });
+    await act(async () => {});
 
-    // After the navigate flush, the late-mounted Consumer must show the
-    // post-navigation route — never a stale snapshot. A regression that
-    // dropped the in-effect `sync()` would leave Consumer rendering the
-    // route name that was active at its mount time, not the current one.
+    expect(router.getState()?.name).toBe("route7");
     expect(getByTestId("consumer").textContent).toBe("route7");
     expect(lastObservedName).toBe("route7");
   });
 
   it("rapid mount + navigate burst — 50 cycles, every commit reflects the current snapshot", async () => {
-    // Concurrency pressure: 50 mount/unmount cycles, each followed by a
-    // navigation. The polyfill must reconcile EVERY mount with the current
-    // store snapshot — a missed `sync()` shows up as a divergence between
-    // `router.getState()` and the most recent consumer render.
+    // Concurrency pressure: 50 unmount/navigate/mount cycles. The router
+    // moves while the node source has no listener, so EVERY mount must
+    // reconcile with the current store snapshot — a stale read shows up as a
+    // render of the previous route.
     const observedNames: string[] = [];
 
     const NodeConsumer: FunctionComponent = () => {
@@ -130,32 +137,35 @@ describe("R — useSyncExternalStore polyfill race (§7.3)", () => {
     for (let i = 0; i < 50; i++) {
       const targetRoute = `route${1 + (i % 18)}`;
 
+      view?.unmount();
+
       await act(async () => {
         await router.navigate(targetRoute);
       });
 
-      view?.unmount();
+      const firstRender = observedNames.length;
+
       view = render(
         <RouterProvider router={router}>
           <Host mounted />
         </RouterProvider>,
       );
 
-      // The freshly mounted NodeConsumer must observe the route that core
-      // just committed.
-      const latest = observedNames.at(-1);
-
-      expect(latest).toBe(targetRoute);
+      // Every render of the freshly mounted NodeConsumer observes the route
+      // that core just committed.
+      expect(new Set(observedNames.slice(firstRender))).toStrictEqual(
+        new Set([targetRoute]),
+      );
     }
 
     view?.unmount();
   });
 
-  it("Object.is bail-out: identical snapshot on resubscribe does NOT cause spurious re-render", async () => {
+  it("Object.is bail-out: the mount-time sync of an unchanged snapshot does NOT re-render", async () => {
     // The polyfill's updater uses `Object.is`:
     //   setValue(prev => Object.is(prev, next) ? prev : next)
-    // A regression that returns `next` unconditionally would re-render every
-    // subscription even when the snapshot is referentially stable.
+    // Its effect re-reads the snapshot before subscribing; at mount that is
+    // the snapshot the render read, and the updater keeps it.
     let renderCount = 0;
 
     const Consumer: FunctionComponent = () => {
@@ -171,23 +181,18 @@ describe("R — useSyncExternalStore polyfill race (§7.3)", () => {
       </RouterProvider>,
     );
 
-    const initial = renderCount;
+    await act(async () => {});
 
-    // Navigate to routes OUTSIDE the "admin" subtree — `useRouteNode("admin")`
-    // sees the same inactive snapshot. Object.is keeps the prev value.
-    // Skip route0 (initial) to avoid SAME_STATES rejection.
+    expect(renderCount).toBe(1);
+
+    // Navigate to routes OUTSIDE the "admin" subtree: no notification reaches
+    // the consumer. Skip route0 (initial) to avoid SAME_STATES rejection.
     for (let i = 1; i <= 10; i++) {
       await act(async () => {
         await router.navigate(`route${i}`);
       });
     }
 
-    // 10 navigations, all to inactive-from-admin routes. Snapshot stays
-    // referentially equal → the Object.is path bails out. We allow a tiny
-    // budget for harness-driven re-renders (StrictMode-style remount edges)
-    // but the count must NOT scale linearly with navigations.
-    const delta = renderCount - initial;
-
-    expect(delta).toBeLessThanOrEqual(2);
+    expect(renderCount).toBe(1);
   });
 });

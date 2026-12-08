@@ -63,10 +63,10 @@ describe("memory-mount-unmount baseline", () => {
         </RouterProvider>,
       );
 
-    {
-      const w = mountOnce();
-
-      w.unmount();
+    // The first cycles pay one-time costs that the reading must not carry.
+    for (let i = 0; i < 10; i++) {
+      mountOnce();
+      cleanup();
     }
 
     const before = stabilizeHeap();
@@ -74,9 +74,10 @@ describe("memory-mount-unmount baseline", () => {
     const iterations = 1000;
 
     for (let i = 0; i < iterations; i++) {
-      const h = mountOnce();
-
-      h.unmount();
+      mountOnce();
+      // cleanup(), not unmount(): the testing library holds every container it
+      // rendered until cleanup, and the reading would hold them too.
+      cleanup();
     }
 
     const after = stabilizeHeap();
@@ -84,9 +85,10 @@ describe("memory-mount-unmount baseline", () => {
 
     logBaseline("transition-1000", iterations, delta);
 
-    // A throughput ceiling on the mount/unmount cycle, max(8–10× the healthy
-    // maximum, 256 KB) over the whole stress suite (root CLAUDE.md).
-    expect(delta).toBeLessThan(16_000 * iterations);
+    // Catches a store listener kept after its consumer unmounts. The line
+    // sits between max(3× the healthy maximum, 256 KB) and a third of the
+    // delta with that leak, both over the whole stress suite (root CLAUDE.md).
+    expect(delta).toBeLessThan(1500 * iterations);
   });
 
   it("Pattern B: useRouteNode × 100 + 50 navigations", async () => {

@@ -17,10 +17,8 @@
  *      `(from, to)` transition (transition.from === previousRoute.name).
  *      A regression where the shared gate's dedupe (`createRouteEnterGate`)
  *      mis-deduped would surface as a handler call with mismatched (from, to).
- *   3. **Bounded call count** — handler fires at most once per committed
- *      transition. With N navigations attempted, the handler call count
- *      ≤ N (intermediates may be dropped by React's scheduler — that's
- *      expected and documented).
+ *   3. **Call count** — handler fires exactly once per committed
+ *      transition when each navigation commits and flushes on its own.
  *   4. **No handler call AFTER unmount** — after `unmount()`, no further
  *      handler invocation may fire even if the router emits another event.
  *      Lifecycle correctness lock — guards against effect-cleanup races.
@@ -165,7 +163,7 @@ describe("preact stress — useRouteEnter race (§7.1 MEDIUM)", () => {
     }
   });
 
-  it("bounded call count: handler fires at most once per committed transition", async () => {
+  it("call count: handler fires exactly once per committed transition", async () => {
     const records: CallRecord[] = [];
     const Probe = makeProbe(records);
 
@@ -198,11 +196,10 @@ describe("preact stress — useRouteEnter race (§7.1 MEDIUM)", () => {
       succeeded++;
     }
 
-    // The handler may fire fewer than `succeeded` times when React's
-    // scheduler coalesces effects, but it MUST NOT fire MORE. A regression
-    // dropping the shared gate's dedupe (`createRouteEnterGate`) would surface
-    // as `records.length > succeeded`.
-    expect(records.length).toBeLessThanOrEqual(succeeded);
+    // Each navigation commits and flushes inside its own act(), so the
+    // handler fires exactly once per committed transition: a duplicate and a
+    // dropped call both change the count.
+    expect(records).toHaveLength(succeeded);
   });
 
   it("no handler call after unmount (lifecycle correctness)", async () => {

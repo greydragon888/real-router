@@ -148,7 +148,8 @@ describe("deep component tree + context cascade (Preact)", () => {
       });
     }
 
-    expect(leafRenders - afterMount).toBeGreaterThanOrEqual(25 * 50);
+    // Each navigation re-renders each leaf exactly once.
+    expect(leafRenders - afterMount).toBe(25 * 50);
 
     router.stop();
   });

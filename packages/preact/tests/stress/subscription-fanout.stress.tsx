@@ -1,3 +1,4 @@
+import { createRouteNodeSource } from "@real-router/sources";
 import { render, act, cleanup } from "@testing-library/preact";
 import { useState } from "preact/hooks";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
@@ -5,6 +6,7 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { RouterProvider, useRouteNode, useRoute } from "@real-router/preact";
 
 import {
+  countLiveSubscriptions,
   createStressRouter,
   navigateSequentially,
   roundRobinRoutes,
@@ -78,12 +80,16 @@ describe("subscription-fanout stress tests", () => {
       sequence.map((name) => ({ name })),
     );
 
-    for (let i = 0; i < 50; i++) {
-      const delta = renderCounts[i] - countsAfterMount[i];
+    // A consumer renders when its node turns active and when it turns
+    // inactive: twice per round of the sequence. route0 also left the start
+    // state for users.list, and route49 stays active at the end.
+    const deltas = renderCounts.map((count, i) => count - countsAfterMount[i]);
+    const expected = deltas.map(() => 4);
 
-      expect(delta).toBeGreaterThanOrEqual(2);
-      expect(delta).toBeLessThanOrEqual(10);
-    }
+    expected[0] = 5;
+    expected[49] = 3;
+
+    expect(deltas).toStrictEqual(expected);
   });
 
   it("1.2: 20 useRoute + 30 useRouteNode('') consumers + 100 navigations — each re-renders on every navigation", async () => {
@@ -193,8 +199,9 @@ describe("subscription-fanout stress tests", () => {
     expect(rendersAfterOutside).toBe(50);
   });
 
-  it("1.4: mount/unmount 10 components concurrently with navigation — no errors thrown", async () => {
+  it("1.4: mount/unmount 10 components concurrently with navigation — hidden consumers keep no router subscription", async () => {
     let errorThrown: unknown = null;
+    const live = countLiveSubscriptions(router);
 
     const NodeComp: FunctionComponent<{ name: string }> = ({ name }) => {
       useRouteNode(name);
@@ -243,14 +250,31 @@ describe("subscription-fanout stress tests", () => {
     }
 
     expect(errorThrown).toBeNull();
+
+    // Ten toggles leave the consumers shown: the provider's route source and
+    // one node source per distinct name (route0..route4) hold a subscription.
+    expect(live()).toBe(1 + DUPLICATE_LITERAL);
+
+    await act(() => {
+      toggle.click();
+    });
+
+    // Hidden, the node sources lost their last listener and let go.
+    expect(live()).toBe(1);
   });
 
   it("10000 navigate cycles — subscriptions do not accumulate", async () => {
     const renderCounts: number[] = Array.from({ length: 10 }, () => 0);
+    const live = countLiveSubscriptions(router);
 
     const consumers = Array.from({ length: 10 }, (_, i) =>
       makeCountingConsumer(renderCounts, i, "MemLeakConsumer"),
     );
+    // The hooks read the same cached node sources.
+    const sourceLive = Array.from({ length: 10 }, (_, i) =>
+      countLiveSubscriptions(createRouteNodeSource(router, `route${i}`)),
+    );
+    const oneListenerEach = Array.from({ length: 10 }, () => 1);
 
     render(
       <RouterProvider router={router}>
@@ -264,6 +288,10 @@ describe("subscription-fanout stress tests", () => {
       await router.navigate("users.list");
     });
 
+    // The provider's route source and one node source per consumer.
+    expect(live()).toBe(11);
+    expect(sourceLive.map((count) => count())).toStrictEqual(oneListenerEach);
+
     const routeNames = Array.from({ length: 10 }, (_, i) => `route${i}`);
     const sequence = roundRobinRoutes(routeNames, 10_000);
 
@@ -276,20 +304,32 @@ describe("subscription-fanout stress tests", () => {
 
     const heapAfter = takeHeapSnapshot();
 
-    expect(heapAfter - heapBefore).toBeLessThan(50 * MB);
+    // A throughput ceiling, max(8–10× the healthy maximum, 256 KB) over the
+    // whole stress suite (root CLAUDE.md). The subscription counts and the
+    // render counts below hold the claim.
+    expect(heapAfter - heapBefore).toBeLessThan(4.5 * MB);
 
-    renderCounts.forEach((count) => {
-      expect(count).toBeGreaterThan(0);
-    });
+    expect(live()).toBe(11);
+    expect(sourceLive.map((count) => count())).toStrictEqual(oneListenerEach);
+
+    // A consumer renders at mount, then once on each entry to its route and
+    // once on each exit: route0 also left the start state for users.list,
+    // and route9 stays active at the end.
+    const expected = renderCounts.map(() => 2001);
+
+    expected[0] = 2002;
+    expected[9] = 2000;
+
+    expect(renderCounts).toStrictEqual(expected);
 
     expect(router.getState()?.name).toBe("route9");
   });
 
-  it("1.5: dynamic nodeName changes 100 times — correct state for current nodeName, no errors", async () => {
-    let errorThrown: unknown = null;
-
+  it("1.5: dynamic nodeName changes 100 times — each switch shows the route of the current nodeName", async () => {
+    // route1 sits outside "users": the root node shows it and the users node
+    // shows none, so every switch changes what the consumer renders.
     await act(async () => {
-      await router.navigate("users.list");
+      await router.navigate("route1");
     });
 
     const DynamicNode: FunctionComponent<{ nodeName: string }> = ({
@@ -326,22 +366,22 @@ describe("subscription-fanout stress tests", () => {
 
     const changeButton = getByTestId("change");
 
-    try {
-      for (let i = 0; i < 100; i++) {
-        await act(() => {
-          changeButton.click();
-        });
-      }
-    } catch (error) {
-      errorThrown = error;
-    }
+    expect(getByTestId("dynamic").textContent).toBe("none");
 
-    expect(errorThrown).toBeNull();
+    for (let i = 1; i <= 100; i++) {
+      await act(() => {
+        changeButton.click();
+      });
+
+      expect(getByTestId("dynamic").textContent).toBe(
+        i % 2 === 1 ? "route1" : "none",
+      );
+    }
 
     await act(async () => {
       await router.navigate("users.view", { id: "1" });
     });
 
-    expect(getByTestId("dynamic").textContent).not.toBe("");
+    expect(getByTestId("dynamic").textContent).toBe("users.view");
   });
 });

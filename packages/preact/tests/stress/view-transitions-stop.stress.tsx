@@ -20,6 +20,7 @@
  * test gets an isolated jsdom document.
  */
 
+import { errorCodes } from "@real-router/core";
 import { act, cleanup, render } from "@testing-library/preact";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -65,21 +66,27 @@ function stubDelayedVT(): DelayedVTStub {
   };
 }
 
+interface ImmediateVTStub {
+  startSpy: ReturnType<typeof vi.fn>;
+  skipTransitionSpy: ReturnType<typeof vi.fn>;
+}
+
 /** Stubs startViewTransition so the updateCallback fires synchronously (normal fast path). */
-function stubImmediateVT(): ReturnType<typeof vi.fn> {
+function stubImmediateVT(): ImmediateVTStub {
   const skipTransitionSpy = vi.fn();
+  const startSpy = vi.fn((cb: () => void | Promise<void>) => {
+    void cb();
+
+    return { skipTransition: skipTransitionSpy };
+  });
 
   Object.defineProperty(document, "startViewTransition", {
-    value: vi.fn((cb: () => void | Promise<void>) => {
-      void cb();
-
-      return { skipTransition: skipTransitionSpy };
-    }),
+    value: startSpy,
     writable: true,
     configurable: true,
   });
 
-  return skipTransitionSpy;
+  return { startSpy, skipTransitionSpy };
 }
 
 // ---------------------------------------------------------------------------
@@ -147,19 +154,22 @@ describe("R — viewTransitions + router.stop() mid-VT (§7.2 #9, M20)", () => {
   // 2. Stress: N rapid navigate + stop() pairs
   // -----------------------------------------------------------------------
 
-  it("30 rapid navigate+stop() pairs — no hangs, no unhandled rejections", async () => {
+  it("30 rapid navigate+stop() pairs — every navigation settles cancelled, every view transition is skipped", async () => {
     // Immediate-callback stub: simulates the browser calling updateCallback
     // synchronously (fastest resolution path).
-    const skipSpy = stubImmediateVT();
+    const { startSpy, skipTransitionSpy } = stubImmediateVT();
 
     const CYCLES = 30;
+    const outcomes: unknown[] = [];
+    const skipsBeforeUnmount: number[] = [];
 
     for (let i = 0; i < CYCLES; i++) {
+      const skipsBefore = skipTransitionSpy.mock.calls.length;
       const localRouter = createStressRouter(3);
 
       await localRouter.start("/route0");
 
-      const { unmount } = render(
+      render(
         <RouterProvider router={localRouter} viewTransitions>
           <div />
         </RouterProvider>,
@@ -170,28 +180,40 @@ describe("R — viewTransitions + router.stop() mid-VT (§7.2 #9, M20)", () => {
 
       localRouter.stop();
 
+      // A navigation that never settled would hold the test to its timeout.
       await act(async () => {
-        await nav.catch(() => {
-          // stop() aborts navigation — expected.
-        });
+        outcomes.push(
+          await nav.then(
+            () => "resolved",
+            (error: unknown) => (error as { code?: unknown }).code,
+          ),
+        );
       });
 
-      unmount();
+      skipsBeforeUnmount.push(
+        skipTransitionSpy.mock.calls.length - skipsBefore,
+      );
+
+      cleanup();
     }
 
-    // Each cycle that entered startViewTransition should have had
-    // skipTransition available. We can't assert exact call count because
-    // the immediate stub calls the callback before stop fires the abort,
-    // so the success path may take over — the important thing is no throw.
-    expect(skipSpy.mock.calls.length).toBeGreaterThanOrEqual(0);
+    // stop() lands while each view transition is open: it cancels the
+    // navigation and skips the transition before anything unmounts.
+    expect(outcomes).toStrictEqual(
+      Array.from({ length: CYCLES }, () => errorCodes.TRANSITION_CANCELLED),
+    );
+    expect(startSpy).toHaveBeenCalledTimes(CYCLES);
+    expect(skipsBeforeUnmount).toStrictEqual(
+      Array.from({ length: CYCLES }, () => 1),
+    );
   });
 
   // -----------------------------------------------------------------------
   // 3. destroy() via unmount after stop() is idempotent
   // -----------------------------------------------------------------------
 
-  it("unmount after stop() calls vt.destroy() — double-resolve is idempotent, no error", async () => {
-    stubImmediateVT();
+  it("unmount after stop() calls vt.destroy() — no error, later navigations start no view transition", async () => {
+    const { startSpy } = stubImmediateVT();
 
     const { unmount } = render(
       <RouterProvider router={router} viewTransitions>
@@ -202,28 +224,30 @@ describe("R — viewTransitions + router.stop() mid-VT (§7.2 #9, M20)", () => {
     await act(async () => {
       await router.navigate("route1");
     });
+
+    expect(startSpy).toHaveBeenCalledTimes(1);
 
     // Stop the router (may fire abort for any pending leave subscription).
     router.stop();
 
     // Unmount triggers the useEffect cleanup → vt.destroy() is called.
-    // destroy() calls resolveAndClear() + skipTransition(). Both are
-    // idempotent if already resolved / already called during stop's abort.
     expect(() => {
       unmount();
     }).not.toThrow();
+
+    // destroy() detached the integration from the router.
+    await router.start("/route0");
+    await router.navigate("route2");
+
+    expect(startSpy).toHaveBeenCalledTimes(1);
   });
 
   // -----------------------------------------------------------------------
-  // 4. stop() + unmount after completed VT — no throw, idempotent
+  // 4. unmount + stop() after a completed VT
   // -----------------------------------------------------------------------
 
-  it("stop() + unmount after VT completes normally — no throw, no crash", async () => {
-    // destroy() in createViewTransitions defensively calls
-    // currentVT?.skipTransition?.() — this is correct if the
-    // setTimeout(0) that clears currentVT hasn't fired yet (macrotask
-    // timing). The invariant is: no throw, not a specific call count.
-    stubImmediateVT();
+  it("unmount + stop() after VT completes normally — no throw, later navigations start no view transition", async () => {
+    const { startSpy } = stubImmediateVT();
 
     const { unmount } = render(
       <RouterProvider router={router} viewTransitions>
@@ -231,15 +255,21 @@ describe("R — viewTransitions + router.stop() mid-VT (§7.2 #9, M20)", () => {
       </RouterProvider>,
     );
 
-    // Let the navigation complete — VT animate + subscribe fires.
+    // Let the navigation complete, including the task that settles the view
+    // transition: destroy() then runs with no transition in flight.
     await act(async () => {
       await router.navigate("route1");
+      await new Promise((resolve) => setTimeout(resolve, 0));
     });
 
-    // stop() then unmount (triggers vt.destroy()) — must not throw.
     expect(() => {
-      router.stop();
       unmount();
+      router.stop();
     }).not.toThrow();
+
+    await router.start("/route0");
+    await router.navigate("route2");
+
+    expect(startSpy).toHaveBeenCalledTimes(1);
   });
 });

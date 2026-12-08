@@ -1,5 +1,5 @@
-import { createRouter } from "@real-router/core";
-import { render, act, cleanup } from "@testing-library/preact";
+import { getLifecycleApi } from "@real-router/core/api";
+import { render, act, cleanup, fireEvent } from "@testing-library/preact";
 import { useState, useRef } from "preact/hooks";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 
@@ -11,7 +11,12 @@ import {
   Link,
 } from "@real-router/preact";
 
-import { createStressRouter, takeHeapSnapshot, MB } from "./helpers";
+import {
+  countLiveSubscriptions,
+  createStressRouter,
+  takeHeapSnapshot,
+  MB,
+} from "./helpers";
 
 import type { Router } from "@real-router/core";
 import type { FunctionComponent } from "preact";
@@ -46,50 +51,81 @@ describe("R3 — mount/unmount subscription lifecycle", () => {
     cleanup();
   });
 
-  it("3.1: mount/unmount useRouteNode x 200 cycles — no errors, bounded heap", () => {
+  it("3.1: mount/unmount useRouteNode x 2000 cycles — no listener is kept", () => {
     const NodeConsumer: FunctionComponent = () => {
       useRouteNode("route0");
 
       return <div />;
     };
-    const heapBefore = takeHeapSnapshot();
 
-    for (let i = 0; i < 200; i++) {
-      const { unmount } = render(
+    const cycle = (): void => {
+      render(
         <RouterProvider router={router}>
           <NodeConsumer />
         </RouterProvider>,
       );
 
-      unmount();
+      // cleanup(), not unmount(): the testing library holds every container it
+      // rendered until cleanup, and the reading would hold them too.
+      cleanup();
+    };
+
+    // The first cycles pay one-time costs that the reading must not carry.
+    for (let i = 0; i < 10; i++) {
+      cycle();
+    }
+
+    const heapBefore = takeHeapSnapshot();
+
+    for (let i = 0; i < 2000; i++) {
+      cycle();
     }
 
     const heapAfter = takeHeapSnapshot();
 
-    expect(heapAfter - heapBefore).toBeLessThan(50 * MB);
+    // Catches a store listener kept after its consumer unmounts. The line
+    // sits between max(3× the healthy maximum, 256 KB) and a third of the
+    // delta with that leak, both over the whole stress suite (root CLAUDE.md).
+    expect(heapAfter - heapBefore).toBeLessThan(2.75 * MB);
   });
 
-  it("3.2: mount/unmount useRoute x 200 cycles — no errors, bounded heap", () => {
+  it("3.2: mount/unmount useRoute x 2000 cycles — no listener is kept", () => {
     const RouteConsumer: FunctionComponent = () => {
       useRoute();
 
       return <div />;
     };
-    const heapBefore = takeHeapSnapshot();
 
-    for (let i = 0; i < 200; i++) {
-      const { unmount } = render(
+    const cycle = (): void => {
+      render(
         <RouterProvider router={router}>
           <RouteConsumer />
         </RouterProvider>,
       );
 
-      unmount();
+      // cleanup(), not unmount(): the testing library holds every container it
+      // rendered until cleanup, and the reading would hold them too.
+      cleanup();
+    };
+
+    // The first cycles pay one-time costs that the reading must not carry.
+    for (let i = 0; i < 10; i++) {
+      cycle();
+    }
+
+    const heapBefore = takeHeapSnapshot();
+
+    for (let i = 0; i < 2000; i++) {
+      cycle();
     }
 
     const heapAfter = takeHeapSnapshot();
 
-    expect(heapAfter - heapBefore).toBeLessThan(50 * MB);
+    // Catches a listener kept after its consumer unmounts, in the store or on
+    // the router. The line sits between max(3× the healthy maximum, 256 KB)
+    // and a third of the delta with that leak, both over the whole stress
+    // suite (root CLAUDE.md).
+    expect(heapAfter - heapBefore).toBeLessThan(0.5 * MB);
   });
 
   it("3.3: 50 components mount -> navigate x 10 -> unmount -> remount -> navigate x 10", async () => {
@@ -155,8 +191,9 @@ describe("R3 — mount/unmount subscription lifecycle", () => {
     unmount2();
   });
 
-  it("3.4: conditional toggle 20 useRouteNode x 100 — no errors", async () => {
+  it("3.4: conditional toggle 20 useRouteNode x 100 — hidden consumers keep no router subscription", async () => {
     const toggleRef: { current: (() => void) | null } = { current: null };
+    const live = countLiveSubscriptions(router);
 
     const consumers = Array.from({ length: 20 }, (_, i) => {
       const Consumer: FunctionComponent = () => {
@@ -192,14 +229,17 @@ describe("R3 — mount/unmount subscription lifecycle", () => {
       </RouterProvider>,
     );
 
-    for (let i = 0; i < 100; i++) {
+    // The provider's route source holds one subscription; shown, each
+    // consumer's node source holds one more.
+    expect(live()).toBe(21);
+
+    for (let i = 1; i <= 100; i++) {
       await act(() => {
         toggleRef.current?.();
       });
-    }
 
-    // After 100 toggles (even count), components should be visible
-    expect(router.getState()).toBeDefined();
+      expect(live()).toBe(i % 2 === 1 ? 1 : 21);
+    }
   });
 
   it("3.6: router stop/restart while 50 components mounted — components receive post-restart navigations", async () => {
@@ -249,6 +289,7 @@ describe("R3 — mount/unmount subscription lifecycle", () => {
 
   it("3.6b: rapid stop/start cycles with mounted consumers — listeners track current router instance only", async () => {
     const renderCounts: number[] = Array.from({ length: 20 }, () => 0);
+    const live = countLiveSubscriptions(router);
 
     const consumers = Array.from({ length: 20 }, (_, i) =>
       makeRenderCountingConsumer(renderCounts, i, `OverlapConsumer${i}`),
@@ -269,19 +310,24 @@ describe("R3 — mount/unmount subscription lifecycle", () => {
       });
     }
 
+    // The cycles add no subscription: the provider's route source and one
+    // node source per consumer.
+    expect(live()).toBe(21);
+
     renderCounts.fill(0);
 
     await act(async () => {
       await router.navigate("route1");
     });
 
-    const totalAfterFinalNav = renderCounts.reduce((a, b) => a + b, 0);
-
-    expect(totalAfterFinalNav).toBeGreaterThan(0);
+    // route0's consumer turns inactive and route1's turns active.
+    expect(renderCounts.reduce((a, b) => a + b, 0)).toBe(2);
+    expect(renderCounts[0]).toBe(1);
+    expect(renderCounts[1]).toBe(1);
     expect(router.getState()?.name).toBe("route1");
   });
 
-  it("3.7: dynamic nodeName rapid switch x 100 on 20 components — no errors, final state correct", async () => {
+  it("3.7: dynamic nodeName rapid switch x 100 on 20 components — every consumer follows its last nodeName", async () => {
     const nodeNameRef: { current: (name: string) => void } = {
       current: () => {},
     };
@@ -289,9 +335,9 @@ describe("R3 — mount/unmount subscription lifecycle", () => {
     const NodeConsumer: FunctionComponent<{ nodeName: string }> = ({
       nodeName,
     }) => {
-      useRouteNode(nodeName);
+      const { route } = useRouteNode(nodeName);
 
-      return <div data-node={nodeName} />;
+      return <div data-node={nodeName}>{route?.name ?? "none"}</div>;
     };
 
     const Parent: FunctionComponent = () => {
@@ -321,21 +367,35 @@ describe("R3 — mount/unmount subscription lifecycle", () => {
     }
 
     const finalName = `route${99 % 10}`;
+
+    // Navigating to the last node shows it through every consumer's hook,
+    // not only through the prop each consumer was given.
+    await act(async () => {
+      await router.navigate(finalName);
+    });
+
     const nodes = container.querySelectorAll(`[data-node="${finalName}"]`);
 
     expect(nodes).toHaveLength(20);
+    expect([...nodes].map((node) => node.textContent)).toStrictEqual(
+      Array.from({ length: 20 }, () => finalName),
+    );
   });
 
-  it("3.8: mount/unmount Link x 200 cycles — no crashes, Link works after cycles", async () => {
+  it("3.8: mount/unmount Link x 200 cycles — the cycles leave no subscription, a Link navigates after them", async () => {
+    const live = countLiveSubscriptions(router);
+
     for (let i = 0; i < 200; i++) {
-      const { unmount } = render(
+      render(
         <RouterProvider router={router}>
           <Link routeName="route0">L</Link>
         </RouterProvider>,
       );
 
-      unmount();
+      cleanup();
     }
+
+    expect(live()).toBe(0);
 
     const { getByText } = render(
       <RouterProvider router={router}>
@@ -345,13 +405,14 @@ describe("R3 — mount/unmount subscription lifecycle", () => {
 
     const link = getByText("go");
 
-    expect(link).toBeInTheDocument();
+    expect(link).not.toHaveClass("active");
 
     await act(async () => {
-      await router.navigate("route1");
+      fireEvent.click(link);
     });
 
     expect(router.getState()?.name).toBe("route1");
+    expect(link).toHaveClass("active");
   });
 
   it("3.10: navigate during component unmount — no errors, router state consistent", async () => {
@@ -423,7 +484,7 @@ describe("R3 — mount/unmount subscription lifecycle", () => {
     expect(lastRoute).toBe("route1");
   });
 
-  it("3.9: mount/unmount useRouterTransition x 200 cycles — no crashes, transitions work after cycles", async () => {
+  it("3.9: mount/unmount useRouterTransition x 200 cycles — the cycled router still reports its transitions", async () => {
     const TransitionConsumer: FunctionComponent = () => {
       useRouterTransition();
 
@@ -431,54 +492,56 @@ describe("R3 — mount/unmount subscription lifecycle", () => {
     };
 
     for (let i = 0; i < 200; i++) {
-      const { unmount } = render(
+      render(
         <RouterProvider router={router}>
           <TransitionConsumer />
         </RouterProvider>,
       );
 
-      unmount();
+      cleanup();
     }
 
-    const freshRouter = createRouter([
-      { name: "t1", path: "/t1" },
-      { name: "t2", path: "/t2" },
-      { name: "t3", path: "/t3" },
-    ]);
+    // A pending guard holds the transition open, so the consumer can see it.
+    let allow!: (allowed: boolean) => void;
 
-    await act(async () => {
-      await freshRouter.start("/t1");
-    });
+    getLifecycleApi(router).addActivateGuard(
+      "route2",
+      () => () =>
+        new Promise<boolean>((resolve) => {
+          allow = resolve;
+        }),
+    );
 
-    const TransitionChecker: FunctionComponent<{
-      onTransition: (v: ReturnType<typeof useRouterTransition>) => void;
-    }> = ({ onTransition }) => {
-      const transition = useRouterTransition();
+    let isTransitioning: boolean | null = null;
 
-      onTransition(transition);
+    const TransitionChecker: FunctionComponent = () => {
+      isTransitioning = useRouterTransition().isTransitioning;
 
       return <div />;
     };
 
-    let lastTransition: ReturnType<typeof useRouterTransition> | null = null;
-
     render(
-      <RouterProvider router={freshRouter}>
-        <TransitionChecker
-          onTransition={(v) => {
-            lastTransition = v;
-          }}
-        />
+      <RouterProvider router={router}>
+        <TransitionChecker />
       </RouterProvider>,
     );
 
+    expect(isTransitioning).toBe(false);
+
+    let navigation!: Promise<unknown>;
+
     await act(async () => {
-      await freshRouter.navigate("t2");
+      navigation = router.navigate("route2");
     });
 
-    expect(lastTransition).not.toBeNull();
-    expect(freshRouter.getState()?.name).toBe("t2");
+    expect(isTransitioning).toBe(true);
 
-    freshRouter.stop();
+    await act(async () => {
+      allow(true);
+      await navigation;
+    });
+
+    expect(isTransitioning).toBe(false);
+    expect(router.getState()?.name).toBe("route2");
   });
 });

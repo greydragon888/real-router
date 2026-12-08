@@ -134,7 +134,8 @@ describe("useRouterTransition stress (Preact)", () => {
     });
 
     expect(snapshot.isTransitioning).toBe(false);
-    expect(router.getState()?.name).toBeDefined();
+    // The last call, `route${50 % 50}`, wins.
+    expect(router.getState()?.name).toBe("route0");
 
     router.stop();
   });
@@ -188,7 +189,6 @@ describe("useRouterTransition stress (Preact)", () => {
   it("7.5: concurrent navigations with guards of varying duration — correct final state", async () => {
     const durations = [10, 20, 30, 40, 50];
     const routeNames = durations.map((_, i) => `guarded${i}`);
-    const validRoutes = new Set(["start", ...routeNames]);
 
     const router = createRouter(
       [
@@ -242,10 +242,8 @@ describe("useRouterTransition stress (Preact)", () => {
 
     expect(snapshot.isTransitioning).toBe(false);
 
-    const finalStateName = router.getState()?.name;
-
-    expect(finalStateName).toBeDefined();
-    expect(validRoutes.has(finalStateName!)).toBe(true);
+    // Each call cancels the one before it, so the last one wins.
+    expect(router.getState()?.name).toBe(routeNames.at(-1));
 
     router.stop();
   });
@@ -279,15 +277,29 @@ describe("useRouterTransition stress (Preact)", () => {
     );
 
     for (let i = 0; i < 50; i++) {
-      // Fire the guarded nav (superseded by the next navigation); no microtask
-      // flush needed — the settle assertion below awaits the cancelling nav.
-      await act(async () => {
-        void router.navigate("guarded").catch(() => {});
-      });
+      const controller = new AbortController();
 
       await act(async () => {
-        await router.navigate(i % 2 === 0 ? "other2" : "home");
+        void router
+          .navigate("guarded", {}, undefined, { signal: controller.signal })
+          .catch(() => {});
       });
+
+      expect(snapshot.isTransitioning).toBe(true);
+
+      if (i % 2 === 0) {
+        // Cancelled with no navigation after it: only the cancel itself can
+        // end the transition.
+        await act(async () => {
+          controller.abort();
+        });
+      } else {
+        // Superseded by the next navigation, which alternates its target so
+        // it never repeats the current route.
+        await act(async () => {
+          await router.navigate(i % 4 === 1 ? "other2" : "home");
+        });
+      }
 
       expect(snapshot.isTransitioning).toBe(false);
     }

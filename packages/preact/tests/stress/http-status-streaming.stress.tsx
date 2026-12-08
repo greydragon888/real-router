@@ -47,12 +47,12 @@ import {
 // Helpers
 // ---------------------------------------------------------------------------
 
-function renderWithStatus(code: number): number | undefined {
+function renderWithStatus(code: number | undefined): number | undefined {
   const sink = createHttpStatusSink();
 
   renderToString(
     <HttpStatusProvider sink={sink}>
-      <HttpStatusCode code={code} />
+      {code === undefined ? null : <HttpStatusCode code={code} />}
       <p>content</p>
     </HttpStatusProvider>,
   );
@@ -114,11 +114,7 @@ describe("R — HttpStatusProvider SSR streaming stress (§7.3)", () => {
 
     const sink = createHttpStatusSink();
 
-    // Resolve the deferred so renderToStringAsync can complete.
-    resolveDeferred();
-    suspended = false;
-
-    await renderToStringAsync(
+    const rendering = renderToStringAsync(
       <HttpStatusProvider sink={sink}>
         {/* Shell: renders during initial pass — before any Suspense. */}
         <HttpStatusCode code={404} />
@@ -128,7 +124,13 @@ describe("R — HttpStatusProvider SSR streaming stress (§7.3)", () => {
       </HttpStatusProvider>,
     );
 
-    // Shell-placed HttpStatusCode always captures its code.
+    // The shell has rendered while the deferred child still suspends.
+    expect(sink.code).toBe(404);
+
+    suspended = false;
+    resolveDeferred();
+
+    await expect(rendering).resolves.toContain("resolved");
     expect(sink.code).toBe(404);
   });
 
@@ -159,17 +161,20 @@ describe("R — HttpStatusProvider SSR streaming stress (§7.3)", () => {
 
     const sink = createHttpStatusSink();
 
-    // Pre-resolve so renderToStringAsync sees the resolved child.
-    resolveDeferred();
-    suspended = false;
-
-    await renderToStringAsync(
+    const rendering = renderToStringAsync(
       <HttpStatusProvider sink={sink}>
         <Streamed fallback={<p>loading</p>}>
           <DeferredChild />
         </Streamed>
       </HttpStatusProvider>,
     );
+
+    // The deferred child suspends: no code yet.
+    expect(sink.code).toBeUndefined();
+
+    suspended = false;
+    resolveDeferred();
+    await rendering;
 
     // After the Suspense boundary resolves, HttpStatusCode runs → write captured.
     expect(sink.code).toBe(404);
@@ -202,10 +207,7 @@ describe("R — HttpStatusProvider SSR streaming stress (§7.3)", () => {
 
     const sink = createHttpStatusSink();
 
-    resolveDeferred();
-    suspended = false;
-
-    await renderToStringAsync(
+    const rendering = renderToStringAsync(
       <HttpStatusProvider sink={sink}>
         {/* Shell: writes 200. */}
         <HttpStatusCode code={200} />
@@ -215,6 +217,13 @@ describe("R — HttpStatusProvider SSR streaming stress (§7.3)", () => {
         </Streamed>
       </HttpStatusProvider>,
     );
+
+    // The shell's code is in while the deferred child suspends.
+    expect(sink.code).toBe(200);
+
+    suspended = false;
+    resolveDeferred();
+    await rendering;
 
     // After full render the deferred 503 overwrites the shell's 200.
     // In true streaming SSR this is a misconfiguration — document via test.
@@ -275,19 +284,17 @@ describe("R — HttpStatusProvider SSR streaming stress (§7.3)", () => {
   });
 
   // -----------------------------------------------------------------------
-  // 7. High-volume identical renders — no accumulation, no state leak
+  // 7. High-volume sequential renders — no state leak between requests
   // -----------------------------------------------------------------------
 
-  it("100 sequential renders with fresh sinks — uniform output, no heap accumulation", () => {
+  it("100 sequential renders with fresh sinks — no code carries over from the render before", () => {
     const RUNS = 100;
-    const results: (number | undefined)[] = [];
+    const codes = Array.from({ length: RUNS }, (_, i) =>
+      i % 2 === 0 ? 404 : undefined,
+    );
 
-    for (let i = 0; i < RUNS; i++) {
-      results.push(renderWithStatus(404));
-    }
-
-    // Every render must produce exactly 404 — no accumulation, no stale state.
-    expect(results.every((code) => code === 404)).toBe(true);
-    expect(results).toHaveLength(RUNS);
+    // Every other render declares no status: its fresh sink must stay empty
+    // after a render that wrote one.
+    expect(codes.map((code) => renderWithStatus(code))).toStrictEqual(codes);
   });
 });

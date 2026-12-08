@@ -3,7 +3,7 @@ import { describe, it, expect, afterEach } from "vitest";
 
 import { RouterProvider, useRouteNode } from "@real-router/preact";
 
-import { createStressRouter, forceGC } from "./helpers";
+import { countLiveSubscriptions, createStressRouter, forceGC } from "./helpers";
 
 import type { FunctionComponent } from "preact";
 
@@ -12,7 +12,7 @@ describe("shouldUpdateCache growth (Preact)", () => {
     cleanup();
   });
 
-  it("6.1: 200 unique useRouteNode(name) — all render, no crash on navigation", async () => {
+  it("6.1: 200 unique useRouteNode(name) — each renders once at mount, a navigation re-renders only the nodes it touches", async () => {
     const router = createStressRouter(200);
 
     await router.start("/route0");
@@ -40,9 +40,7 @@ describe("shouldUpdateCache growth (Preact)", () => {
       </RouterProvider>,
     );
 
-    for (let i = 0; i < 200; i++) {
-      expect(renderCounts[i]).toBeGreaterThan(0);
-    }
+    expect(renderCounts).toStrictEqual(Array.from({ length: 200 }, () => 1));
 
     await act(async () => {
       await router.navigate("route1");
@@ -53,11 +51,22 @@ describe("shouldUpdateCache growth (Preact)", () => {
 
     expect(router.getState()?.name).toBe("route100");
 
+    // route0's node turned inactive, route1's turned active and inactive,
+    // route100's turned active; no other consumer rendered.
+    const expected = Array.from({ length: 200 }, () => 1);
+
+    expected[0] = 2;
+    expected[1] = 3;
+    expected[100] = 2;
+
+    expect(renderCounts).toStrictEqual(expected);
+
     router.stop();
   });
 
   it("6.2: same nodeName × 100 components — cache hit, consistent state", async () => {
     const router = createStressRouter(10);
+    const live = countLiveSubscriptions(router);
 
     await router.start("/route0");
 
@@ -87,6 +96,9 @@ describe("shouldUpdateCache growth (Preact)", () => {
         <Components />
       </RouterProvider>,
     );
+
+    // The provider's route source and one node source shared by all 100.
+    expect(live()).toBe(2);
 
     await act(async () => {
       await router.navigate("users.list");

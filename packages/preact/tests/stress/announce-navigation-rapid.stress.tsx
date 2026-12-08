@@ -169,7 +169,20 @@ describe("R — announceNavigation rapid (§7.2 #14)", () => {
 
     const firstText = announcer.textContent;
 
-    expect(firstText).not.toBe("");
+    expect(firstText).toBe("Navigated to route1");
+
+    // A re-write of the same text leaves the same content behind, so the
+    // test counts the writes themselves.
+    let writes = 0;
+    const observer = new MutationObserver((records) => {
+      writes += records.length;
+    });
+
+    observer.observe(announcer, {
+      childList: true,
+      characterData: true,
+      subtree: true,
+    });
 
     // Force-navigate to the same route 10 times. Route name is unchanged,
     // no <h1> → resolveText returns the same text → dedupe path keeps the
@@ -183,6 +196,10 @@ describe("R — announceNavigation rapid (§7.2 #14)", () => {
       await flushAnnouncerPipeline();
     }
 
+    writes += observer.takeRecords().length;
+    observer.disconnect();
+
+    expect(writes).toBe(0);
     expect(announcer.textContent).toBe(firstText);
   });
 
@@ -251,6 +268,7 @@ describe("R — announceNavigation rapid (§7.2 #14)", () => {
     const announcer = document.querySelector(ANNOUNCER_SELECTOR);
 
     expect(announcer).not.toBeNull();
-    expect(announcer!.textContent).toMatch(/Navigated to /);
+    // The last navigation, `route${30 % 9}`, is the one announced.
+    expect(announcer!.textContent).toBe("Navigated to route3");
   });
 });

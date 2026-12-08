@@ -1,6 +1,7 @@
 import { createRouter } from "@real-router/core";
 import { act } from "@testing-library/preact";
 import { useRef } from "preact/hooks";
+import { vi } from "vitest";
 
 import type { Route, Router } from "@real-router/core";
 import type { FunctionComponent } from "preact";
@@ -139,6 +140,38 @@ export function roundRobinRoutes(
     { length: count },
     (_, i) => routeNames[i % routeNames.length],
   );
+}
+
+/**
+ * Counts the live subscriptions of a router or a source: `subscribe` adds
+ * one, and the first call of the unsubscribe it returned takes it away.
+ */
+export function countLiveSubscriptions(target: {
+  subscribe: (listener: never) => () => void;
+}): () => number {
+  const counted = target as unknown as {
+    subscribe: (listener: unknown) => () => void;
+  };
+  const subscribe = counted.subscribe.bind(counted);
+  let live = 0;
+
+  vi.spyOn(counted, "subscribe").mockImplementation((listener) => {
+    const unsubscribe = subscribe(listener);
+    let active = true;
+
+    live++;
+
+    return () => {
+      if (active) {
+        active = false;
+        live--;
+      }
+
+      unsubscribe();
+    };
+  });
+
+  return () => live;
 }
 
 export function forceGC(): void {

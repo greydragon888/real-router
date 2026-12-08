@@ -27,6 +27,7 @@
 import { errorCodes } from "@real-router/core";
 import { getLifecycleApi } from "@real-router/core/api";
 import { act, cleanup, render, screen } from "@testing-library/preact";
+import { useState } from "preact/hooks";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { RouterErrorBoundary, RouterProvider } from "@real-router/preact";
@@ -34,6 +35,7 @@ import { RouterErrorBoundary, RouterProvider } from "@real-router/preact";
 import { createStressRouter } from "./helpers";
 
 import type { Router, RouterError, State } from "@real-router/core";
+import type { FunctionComponent } from "preact";
 
 describe("R — RouterErrorBoundary mount/unmount under active error (§7.2 #8)", () => {
   let router: Router;
@@ -172,15 +174,23 @@ describe("R — RouterErrorBoundary mount/unmount under active error (§7.2 #8)"
   it("rapid concurrent re-throws — onError invoked once per error event, no duplicates", async () => {
     // Fire 20 rapid failing navigations back-to-back AFTER mount. Each
     // rejection emits one TRANSITION_ERROR; `onError` must fire exactly
-    // 20 times.
+    // 20 times. The app re-renders the boundary after each error, and a
+    // render while the error is shown is not a new error event.
     const onErrorCalls: {
       code: string;
       to: string | null;
       from: string | null;
     }[] = [];
+    let rerender!: () => void;
 
-    render(
-      <RouterProvider router={router}>
+    const App: FunctionComponent = () => {
+      const [tick, setTick] = useState(0);
+
+      rerender = () => {
+        setTick((t) => t + 1);
+      };
+
+      return (
         <RouterErrorBoundary
           fallback={(error: RouterError) => <div>{error.code}</div>}
           onError={(
@@ -195,8 +205,14 @@ describe("R — RouterErrorBoundary mount/unmount under active error (§7.2 #8)"
             });
           }}
         >
-          <div data-testid="children">App</div>
+          <div data-testid="children">{`App ${tick}`}</div>
         </RouterErrorBoundary>
+      );
+    };
+
+    render(
+      <RouterProvider router={router}>
+        <App />
       </RouterProvider>,
     );
 
@@ -206,7 +222,13 @@ describe("R — RouterErrorBoundary mount/unmount under active error (§7.2 #8)"
           .navigate("users.view", { id: String(i) })
           .catch((error: unknown) => error as RouterError);
       });
+
+      await act(() => {
+        rerender();
+      });
     }
+
+    expect(screen.getByTestId("children").textContent).toBe("App 20");
 
     // 20 navigations × 1 onError call each.
     expect(onErrorCalls).toHaveLength(20);
@@ -230,9 +252,18 @@ describe("R — RouterErrorBoundary mount/unmount under active error (§7.2 #8)"
   it("two nested boundaries each fire onError exactly once per error event (no duplicates)", async () => {
     const outerCalls: RouterError[] = [];
     const innerCalls: RouterError[] = [];
+    let rerender!: () => void;
 
-    render(
-      <RouterProvider router={router}>
+    // The app re-renders both boundaries after each error; a render while
+    // the error is shown is not a new error event.
+    const App: FunctionComponent = () => {
+      const [tick, setTick] = useState(0);
+
+      rerender = () => {
+        setTick((t) => t + 1);
+      };
+
+      return (
         <RouterErrorBoundary
           fallback={(error) => (
             <div data-testid="outer-fallback">{error.code}</div>
@@ -249,9 +280,15 @@ describe("R — RouterErrorBoundary mount/unmount under active error (§7.2 #8)"
               innerCalls.push(error);
             }}
           >
-            <div data-testid="children">App</div>
+            <div data-testid="children">{`App ${tick}`}</div>
           </RouterErrorBoundary>
         </RouterErrorBoundary>
+      );
+    };
+
+    render(
+      <RouterProvider router={router}>
+        <App />
       </RouterProvider>,
     );
 
@@ -261,7 +298,13 @@ describe("R — RouterErrorBoundary mount/unmount under active error (§7.2 #8)"
           .navigate("users.view", { id: String(i) })
           .catch((error: unknown) => error as RouterError);
       });
+
+      await act(() => {
+        rerender();
+      });
     }
+
+    expect(screen.getByTestId("children").textContent).toBe("App 30");
 
     // Each error event must call BOTH boundaries' onError exactly once.
     // A regression where one boundary's subscription fires multiple times
@@ -342,7 +385,7 @@ describe("R — RouterErrorBoundary mount/unmount under active error (§7.2 #8)"
     expect(screen.getByTestId("outer-fallback")).toBeInTheDocument();
   });
 
-  it("resetError() on inner does NOT dismiss outer (per-boundary dismissedVersion)", async () => {
+  it("resetError() on inner dismisses outer too (one dismissal per router)", async () => {
     // Important behaviour: `createDismissableError` is per-router cached;
     // BUT each `useSyncExternalStore` consumer holds its own snapshot. The
     // `resetError` exposed via fallback is captured in the snapshot —

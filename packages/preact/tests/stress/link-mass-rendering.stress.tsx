@@ -1,3 +1,5 @@
+import { browserPluginFactory } from "@real-router/browser-plugin";
+import { getLifecycleApi } from "@real-router/core/api";
 import {
   render,
   act,
@@ -6,14 +8,14 @@ import {
   fireEvent,
 } from "@testing-library/preact";
 import { useState } from "preact/hooks";
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 
 import { RouterProvider, Link } from "@real-router/preact";
 
 import { createStressRouter, navigateSequentially } from "./helpers";
 
 import type { Router } from "@real-router/core";
-import type { FunctionComponent } from "preact";
+import type { MockInstance } from "vitest";
 
 const deepParams = (i: number): Record<string, string> => ({
   id: String(i),
@@ -28,36 +30,47 @@ const deepParams = (i: number): Record<string, string> => ({
   j: "9",
 });
 
-const makeActiveWrappers = (
-  renderCounts: number[],
-  count: number,
-): FunctionComponent[] =>
-  Array.from({ length: count }, (_, i) => {
-    const W: FunctionComponent = () => {
-      renderCounts[i]++;
-
-      return (
+const renderLinks = (router: Router, count: number): void => {
+  render(
+    <RouterProvider router={router}>
+      {Array.from({ length: count }, (_, i) => (
         <Link
+          key={i}
           routeName={`route${i}`}
           activeClassName="active"
           data-testid={`link-${i}`}
         >
-          Link {i}
+          {`Link ${i}`}
         </Link>
-      );
-    };
+      ))}
+    </RouterProvider>,
+  );
+};
 
-    W.displayName = `W${i}`;
+/** Link renders per route name, read from the calls of `router.buildUrl`. */
+const rendersByRoute = (buildUrl: MockInstance): Record<string, number> => {
+  const counts: Record<string, number> = {};
 
-    return W;
-  });
+  for (const call of buildUrl.mock.calls) {
+    const name = String(call[0]);
+
+    counts[name] = (counts[name] ?? 0) + 1;
+  }
+
+  return counts;
+};
 
 describe("link-mass-rendering stress tests", () => {
   let router: Router;
+  // A Link prints its href through router.buildUrl, which the URL plugin
+  // provides, on every render and nowhere else: the calls count Link renders.
+  let buildUrl: MockInstance;
 
   beforeEach(async () => {
     router = createStressRouter(500);
+    router.usePlugin(browserPluginFactory());
     await router.start("/route0");
+    buildUrl = vi.spyOn(router, "buildUrl");
   });
 
   afterEach(() => {
@@ -65,75 +78,32 @@ describe("link-mass-rendering stress tests", () => {
     cleanup();
   });
 
-  it("2.1: 500 Links mount — exactly 500 renders, no render loops", () => {
-    const renderCounts: number[] = Array.from({ length: 500 }, () => 0);
+  it("2.1: 500 Links mount — exactly 500 renders, no render loops", async () => {
+    renderLinks(router, 500);
 
-    const wrappers = Array.from({ length: 500 }, (_, i) => {
-      const W: FunctionComponent = () => {
-        renderCounts[i]++;
+    await act(async () => {});
 
-        return (
-          <Link routeName={`route${i}`} data-testid={`link-${i}`}>
-            Link {i}
-          </Link>
-        );
-      };
-
-      W.displayName = `W${i}`;
-
-      return W;
-    });
-
-    render(
-      <RouterProvider router={router}>
-        {wrappers.map((W, i) => (
-          <W key={i} />
-        ))}
-      </RouterProvider>,
-    );
-
-    expect(renderCounts.reduce((s, c) => s + c, 0)).toBe(500);
-    expect(Math.max(...renderCounts)).toBe(1);
+    expect(buildUrl).toHaveBeenCalledTimes(500);
+    expect(Math.max(...Object.values(rendersByRoute(buildUrl)))).toBe(1);
   });
 
-  it("2.2: 500 Links to different routes + navigate to one — only 1-2 Links re-render", async () => {
-    const wrapperRenders: number[] = Array.from({ length: 500 }, () => 0);
-
-    const wrappers = makeActiveWrappers(wrapperRenders, 500);
-
-    render(
-      <RouterProvider router={router}>
-        {wrappers.map((W, i) => (
-          <W key={i} />
-        ))}
-      </RouterProvider>,
-    );
-
-    expect(wrapperRenders.reduce((s, c) => s + c, 0)).toBe(500);
+  it("2.2: 500 Links to different routes + navigate to one — only the 2 Links whose active state flips re-render", async () => {
+    renderLinks(router, 500);
+    buildUrl.mockClear();
 
     await act(async () => {
       await router.navigate("route5");
     });
 
+    expect(rendersByRoute(buildUrl)).toStrictEqual({ route0: 1, route5: 1 });
     expect(screen.getByTestId("link-5")).toHaveClass("active");
     expect(screen.getByTestId("link-0")).not.toHaveClass("active");
     expect(document.querySelectorAll(".active")).toHaveLength(1);
   });
 
-  it("2.3: 500 Links + 50 navigations round-robin — each Link renders max 2 times total", async () => {
-    const wrapperRenders: number[] = Array.from({ length: 500 }, () => 0);
-
-    const wrappers = makeActiveWrappers(wrapperRenders, 500);
-
-    render(
-      <RouterProvider router={router}>
-        {wrappers.map((W, i) => (
-          <W key={i} />
-        ))}
-      </RouterProvider>,
-    );
-
-    expect(wrapperRenders.reduce((s, c) => s + c, 0)).toBe(500);
+  it("2.3: 500 Links + 50 navigations round-robin — a Link re-renders only when its active state flips", async () => {
+    renderLinks(router, 500);
+    buildUrl.mockClear();
 
     await act(async () => {
       await router.navigate("users.list");
@@ -146,6 +116,15 @@ describe("link-mass-rendering stress tests", () => {
       routeNames.map((name) => ({ name })),
     );
 
+    // route0 turns inactive for users.list, active again, then inactive;
+    // route1..route48 turn active and inactive; route49 stays active.
+    const expected: Record<string, number> = { route0: 3, route49: 1 };
+
+    for (let i = 1; i < 49; i++) {
+      expected[`route${i}`] = 2;
+    }
+
+    expect(rendersByRoute(buildUrl)).toStrictEqual(expected);
     expect(screen.getByTestId("link-49")).toHaveClass("active");
     expect(document.querySelectorAll(".active")).toHaveLength(1);
   });
@@ -184,30 +163,69 @@ describe("link-mass-rendering stress tests", () => {
     expect(document.querySelectorAll(".active")).toHaveLength(1);
   });
 
-  it("2.6: 50 rapid Link clicks without await — 0 unhandled rejections, final route is correct", async () => {
-    render(
-      <RouterProvider router={router}>
-        <Link routeName="route5" activeClassName="active" data-testid="link">
-          Link
-        </Link>
-      </RouterProvider>,
-    );
+  it("2.6: 50 rapid clicks across two guarded Links without await — every cancelled navigation is handled, the last click wins", async () => {
+    // Pending guards hold each navigation open, so every click cancels the
+    // one before it and that navigation's promise rejects. A Link that let
+    // the rejection through would leave it unhandled.
+    const lifecycle = getLifecycleApi(router);
+    const pending: ((allowed: boolean) => void)[] = [];
 
-    const link = screen.getByTestId("link");
-
-    for (let i = 0; i < 50; i++) {
-      fireEvent.click(link);
+    for (const name of ["route5", "route6"]) {
+      lifecycle.addActivateGuard(
+        name,
+        () => () =>
+          new Promise<boolean>((resolve) => {
+            pending.push(resolve);
+          }),
+      );
     }
 
-    await act(async () => {});
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown): void => {
+      unhandled.push(reason);
+    };
 
-    expect(link).toHaveClass("active");
+    process.on("unhandledRejection", onUnhandled);
+
+    try {
+      render(
+        <RouterProvider router={router}>
+          <Link routeName="route5" data-testid="link-5">
+            5
+          </Link>
+          <Link routeName="route6" data-testid="link-6">
+            6
+          </Link>
+        </RouterProvider>,
+      );
+
+      const links = [
+        screen.getByTestId("link-5"),
+        screen.getByTestId("link-6"),
+      ];
+
+      for (let i = 0; i < 50; i++) {
+        fireEvent.click(links[i % 2]);
+      }
+
+      expect(pending).toHaveLength(50);
+
+      await act(async () => {
+        pending[49](true);
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+
+      expect(unhandled).toStrictEqual([]);
+      expect(router.getState()?.name).toBe("route6");
+      expect(links[1]).toHaveClass("active");
+      expect(links[0]).not.toHaveClass("active");
+    } finally {
+      process.off("unhandledRejection", onUnhandled);
+    }
   });
 
-  it("2.7: 20 Links with dynamic routeName changing 100 times — correct final active state, no crashes", async () => {
-    let errorThrown: unknown = null;
-
-    const Parent: FunctionComponent = () => {
+  it("2.7: 20 Links with dynamic routeName changing 100 times — the active class follows each Link's current routeName", async () => {
+    const Parent = () => {
       const [routeIndex, setRouteIndex] = useState(0);
 
       return (
@@ -241,19 +259,21 @@ describe("link-mass-rendering stress tests", () => {
     );
 
     const changeButton = screen.getByTestId("change");
+    const activeLinks = (): boolean[] =>
+      Array.from({ length: 20 }, (_, i) =>
+        screen.getByTestId(`link-${i}`).classList.contains("active"),
+      );
 
-    try {
-      for (let i = 0; i < 100; i++) {
-        await act(() => {
-          changeButton.click();
-        });
-      }
-    } catch (error) {
-      errorThrown = error;
+    // The router stays on route0: after the i-th change, link-k points at
+    // route((i + k) % 50), and only the one pointing at route0 is active.
+    for (let i = 1; i <= 100; i++) {
+      await act(() => {
+        changeButton.click();
+      });
+
+      expect(activeLinks()).toStrictEqual(
+        Array.from({ length: 20 }, (_, k) => (i + k) % 50 === 0),
+      );
     }
-
-    expect(errorThrown).toBeNull();
-
-    expect(screen.getByTestId("link-0")).toHaveClass("active");
   });
 });

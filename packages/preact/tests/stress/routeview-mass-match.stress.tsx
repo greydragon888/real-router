@@ -16,13 +16,8 @@
  *   - On every navigation: useRoute re-renders RouteView, both walks re-run
  *
  * Invariants:
- *   - 1000 Match siblings mount without exceeding heap bounds
- *   - Single render pass stays within an order of magnitude of the
- *     16 ms frame budget (env-dependent, so we assert generous upper bounds —
- *     a regression that drops `alreadyActive` short-circuit would surface as
- *     O(N²) traversal time growing well past these caps)
  *   - Only the matching Match contributes — sibling Matches do not render
- *   - Navigation across 50 cycles never grows heap past a bounded delta
+ *   - Navigation across 50 cycles stays under a throughput ceiling on heap
  */
 
 import { createRouter } from "@real-router/core";
@@ -71,36 +66,17 @@ describe("preact stress — RouteView × 1000 Match", () => {
 
     await router.start("/route0");
 
-    forceGC();
-    const before = getHeapUsedBytes();
-    const renderStart = performance.now();
-
-    const { getByTestId, queryByTestId } = render(
+    const { container, getByTestId } = render(
       <RouterProvider router={router}>
         <MassRouteView count={MATCH_COUNT} />
       </RouterProvider>,
     );
 
-    const renderDuration = performance.now() - renderStart;
-
     // Only the active Match renders content.
     expect(getByTestId("match-0").textContent).toBe("Match 0");
-    expect(queryByTestId("match-1")).not.toBeInTheDocument();
-    expect(queryByTestId("match-999")).not.toBeInTheDocument();
-
-    forceGC();
-    const after = getHeapUsedBytes();
-    const heapDelta = after - before;
-
-    // Generous bound — jsdom + Preact + 1000 marker components is naturally
-    // memory-heavy; 50 MB cap catches a regression that materializes every
-    // Match instead of only the active one.
-    expect(heapDelta).toBeLessThan(50 * MB);
-
-    // Generous render-time bound: well above 16 ms because jsdom is ~10x
-    // slower than browsers, but a regression to O(N²) pipeline traversal
-    // would push past several seconds.
-    expect(renderDuration).toBeLessThan(2000);
+    expect(container.querySelectorAll('[data-testid^="match-"]')).toHaveLength(
+      1,
+    );
 
     router.stop();
   });
@@ -135,10 +111,10 @@ describe("preact stress — RouteView × 1000 Match", () => {
     const final = getHeapUsedBytes();
     const heapGrowth = final - baseline;
 
-    // Heap MUST NOT grow unboundedly with navigation count — leaks in the
-    // RouteView pipeline (lingering refs to old child arrays, uncleared
-    // closures from collectElements) would show up here.
-    expect(heapGrowth).toBeLessThan(20 * MB);
+    // A throughput ceiling, max(8–10× the healthy maximum, 256 KB) over the
+    // whole stress suite (root CLAUDE.md): a reference the pipeline keeps per
+    // navigation is too small for 50 navigations to show.
+    expect(heapGrowth).toBeLessThan(5 * MB);
 
     router.stop();
   });

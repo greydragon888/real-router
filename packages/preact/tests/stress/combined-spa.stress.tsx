@@ -124,9 +124,10 @@ describe("R8 — combined SPA simulation", () => {
     await startPromise;
 
     let progressRenders = 0;
+    const seen: boolean[] = [];
 
     const Progress: FunctionComponent = () => {
-      useRouterTransition();
+      seen.push(useRouterTransition().isTransitioning);
       progressRenders++;
 
       return null;
@@ -148,19 +149,29 @@ describe("R8 — combined SPA simulation", () => {
     const afterMount = progressRenders;
 
     for (let nav = 0; nav < 100; nav++) {
+      let navigation!: Promise<unknown>;
+
       await act(async () => {
-        void router.navigate(`item${(nav % 49) + 1}`);
+        navigation = router.navigate(`item${(nav % 49) + 1}`);
         await Promise.resolve();
       });
 
+      // The second phase awaits the navigation itself: a fixed number of
+      // microtasks ends before the navigation commits, and the next one
+      // would cancel it.
       await act(async () => {
         pendingResolvers.shift()?.(true);
-        await Promise.resolve();
-        await Promise.resolve();
+        await navigation;
       });
     }
 
-    expect(progressRenders - afterMount).toBeGreaterThanOrEqual(100);
+    expect(router.getState()?.name).toBe(`item${(99 % 49) + 1}`);
+
+    // Each navigation renders the progress twice: at its start and at its end.
+    expect(seen.slice(afterMount)).toStrictEqual(
+      Array.from({ length: 200 }, (_, i) => i % 2 === 0),
+    );
+    expect(progressRenders - afterMount).toBe(2 * 100);
 
     router.stop();
   });

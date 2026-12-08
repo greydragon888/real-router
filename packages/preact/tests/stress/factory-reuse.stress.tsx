@@ -16,12 +16,12 @@ import type { FunctionComponent } from "preact";
  * This catches regressions where source factories or WeakMap caches retain
  * references to disposed routers.
  */
-describe("preact — factory reuse: 100 router instances, all disposed", () => {
+describe("preact — factory reuse: 300 router instances, all disposed", () => {
   afterEach(() => {
     cleanup();
   });
 
-  it("100 RouterProvider mount/unmount cycles with fresh routers — heap bounded", () => {
+  it("300 RouterProvider mount/unmount cycles with fresh routers — no router is kept", async () => {
     const makeRoutes = () => [
       { name: "home", path: "/" },
       { name: "about", path: "/about" },
@@ -39,29 +39,43 @@ describe("preact — factory reuse: 100 router instances, all disposed", () => {
       return <div />;
     };
 
-    const heapBefore = takeHeapSnapshot();
-
-    for (let i = 0; i < 100; i++) {
+    const cycle = async (): Promise<void> => {
       const router = createRouter(makeRoutes(), { defaultRoute: "home" });
 
-      // Synchronous start so we do not leak pending promises across iterations.
-      void router.start("/");
+      // Awaited: a start still pending at the reading keeps its router in the
+      // microtask queue, healthy or not.
+      await router.start("/");
 
-      const { unmount } = render(
+      render(
         <RouterProvider router={router}>
           <Consumer />
         </RouterProvider>,
       );
 
-      unmount();
+      // cleanup(), not unmount(): the testing library holds every container it
+      // rendered until cleanup, and the reading would hold them too.
+      cleanup();
       router.stop();
+    };
+
+    // The first cycles pay one-time costs that the reading must not carry.
+    for (let i = 0; i < 10; i++) {
+      await cycle();
+    }
+
+    const heapBefore = takeHeapSnapshot();
+
+    for (let i = 0; i < 300; i++) {
+      await cycle();
     }
 
     const heapAfter = takeHeapSnapshot();
 
-    // 100 routers × their subscriptions must not retain significant heap.
-    // Tight bound (10 MB) deliberately — higher would mask leaks.
-    expect(heapAfter - heapBefore).toBeLessThan(10 * MB);
+    // Catches a router kept after its tree unmounts and it stops, as a cache
+    // that holds its router key strongly does. The line sits between max(3×
+    // the healthy maximum, 256 KB) and a third of the delta with every router
+    // kept, both over the whole stress suite (root CLAUDE.md).
+    expect(heapAfter - heapBefore).toBeLessThan(2.7 * MB);
   });
 
   it("source hooks per-router: no cross-instance state bleed", async () => {
