@@ -8,6 +8,16 @@ import { InkRouterProvider } from "../../src/components/InkRouterProvider";
 import { createTestRouterWithADefaultRouter } from "../helpers";
 
 import type { Router } from "@real-router/core";
+import type { MockInstance } from "vitest";
+
+const ON_SELECT_FAILED =
+  "[real-router] InkLink onSelect threw; proceeding with navigation.";
+
+/** The `console.error` calls InkLink made for a failing `onSelect`. */
+const onSelectReports = (
+  consoleError: MockInstance<typeof console.error>,
+): unknown[][] =>
+  consoleError.mock.calls.filter(([message]) => message === ON_SELECT_FAILED);
 
 const ENTER = "\r";
 const TAB = "\t";
@@ -48,7 +58,8 @@ describe("InkLink", () => {
     expect(lastFrame()).toContain("Go to users");
   });
 
-  it("navigates on Enter when focused", async () => {
+  it("navigates on Enter when focused, and reports no onSelect failure without an onSelect", async () => {
+    const consoleErrorSpy = vi.spyOn(console, "error");
     const navigateSpy = vi.spyOn(router, "navigate");
 
     const { stdin } = render(
@@ -65,6 +76,9 @@ describe("InkLink", () => {
     await vi.waitFor(() => {
       expect(navigateSpy).toHaveBeenCalledWith("users.list", {}, undefined, {});
     }, WAIT_OPTS);
+    await flushInk(50);
+
+    expect(onSelectReports(consoleErrorSpy)).toStrictEqual([]);
   });
 
   it("forwards routeParams and routeOptions to navigate", async () => {
@@ -98,8 +112,10 @@ describe("InkLink", () => {
     }, WAIT_OPTS);
   });
 
-  it("calls onSelect before navigate", async () => {
+  it("calls onSelect before navigate, and does not report the value it returns as a failure", async () => {
+    const consoleErrorSpy = vi.spyOn(console, "error");
     const calls: string[] = [];
+    // Returns the new length: a value that is not a thenable.
     const onSelect = vi.fn(() => calls.push("onSelect"));
     const navigateSpy = vi.spyOn(router, "navigate").mockImplementation(() => {
       calls.push("navigate");
@@ -123,6 +139,10 @@ describe("InkLink", () => {
     }, WAIT_OPTS);
 
     expect(navigateSpy).toHaveBeenCalled();
+
+    await flushInk(50);
+
+    expect(onSelectReports(consoleErrorSpy)).toStrictEqual([]);
   });
 
   it("swallows navigate rejection — does not throw", async () => {
@@ -177,6 +197,172 @@ describe("InkLink", () => {
       "[real-router] InkLink onSelect threw; proceeding with navigation.",
       expect.any(Error),
     );
+  });
+
+  it("logs an async onSelect's rejection as it logs a throw, and still navigates (#3115)", async () => {
+    const consoleErrorSpy = vi.spyOn(console, "error");
+    const failure = new Error("onSelect rejection");
+    // A plain function, not `vi.fn`: a mock attaches its own reaction to a
+    // returned promise, so an unconsumed rejection would not reach Vitest's
+    // unhandled-rejection report.
+    const onSelect = async (): Promise<void> => {
+      await Promise.resolve();
+
+      throw failure;
+    };
+    const navigateSpy = vi.spyOn(router, "navigate");
+
+    const { stdin } = render(
+      <InkRouterProvider router={router}>
+        <InkLink routeName="about" onSelect={onSelect} autoFocus>
+          About
+        </InkLink>
+      </InkRouterProvider>,
+    );
+
+    await flushInk();
+    // Left unhandled, the rejection ends a real CLI under Node's default
+    // --unhandled-rejections=throw, after the navigation has happened.
+    stdin.write(ENTER);
+
+    await vi.waitFor(() => {
+      expect(onSelectReports(consoleErrorSpy)).toStrictEqual([
+        [ON_SELECT_FAILED, failure],
+      ]);
+    }, WAIT_OPTS);
+
+    expect(onSelectReports(consoleErrorSpy)[0]?.[1]).toBe(failure);
+    expect(navigateSpy).toHaveBeenCalledWith("about", {}, undefined, {});
+  });
+
+  it("logs the rejection of a returned thenable that is not a native promise (#3115)", async () => {
+    const consoleErrorSpy = vi.spyOn(console, "error");
+    const failure = new Error("thenable rejection");
+    // Another library's or realm's thenable: not a `Promise` instance.
+    const onSelect = (): unknown => ({
+      // eslint-disable-next-line unicorn/no-thenable -- a thenable that is not a Promise is the return under test
+      then(_resolve: unknown, reject: (reason: unknown) => void) {
+        reject(failure);
+      },
+    });
+
+    const { stdin } = render(
+      <InkRouterProvider router={router}>
+        <InkLink routeName="about" onSelect={onSelect} autoFocus>
+          About
+        </InkLink>
+      </InkRouterProvider>,
+    );
+
+    await flushInk();
+    stdin.write(ENTER);
+
+    await vi.waitFor(() => {
+      expect(onSelectReports(consoleErrorSpy)).toStrictEqual([
+        [ON_SELECT_FAILED, failure],
+      ]);
+    }, WAIT_OPTS);
+
+    expect(onSelectReports(consoleErrorSpy)[0]?.[1]).toBe(failure);
+  });
+
+  it("logs a throw from reading the returned value's then as a throw, and still navigates (#3115)", async () => {
+    const consoleErrorSpy = vi.spyOn(console, "error");
+    const failure = new Error("then getter");
+    const onSelect = (): unknown => ({
+      // eslint-disable-next-line unicorn/no-thenable -- a `then` that throws on its read is the return under test
+      get then(): never {
+        throw failure;
+      },
+    });
+    const navigateSpy = vi.spyOn(router, "navigate");
+
+    const { stdin } = render(
+      <InkRouterProvider router={router}>
+        <InkLink routeName="about" onSelect={onSelect} autoFocus>
+          About
+        </InkLink>
+      </InkRouterProvider>,
+    );
+
+    await flushInk();
+    stdin.write(ENTER);
+
+    await vi.waitFor(() => {
+      expect(navigateSpy).toHaveBeenCalledWith("about", {}, undefined, {});
+    }, WAIT_OPTS);
+    await flushInk(50);
+
+    const reports = onSelectReports(consoleErrorSpy);
+    const reportedAt = consoleErrorSpy.mock.invocationCallOrder.find(
+      (_order, index) =>
+        consoleErrorSpy.mock.calls[index]?.[0] === ON_SELECT_FAILED,
+    );
+    const navigatedAt = navigateSpy.mock.invocationCallOrder.at(0);
+
+    expect(reports).toStrictEqual([[ON_SELECT_FAILED, failure]]);
+    expect(reports[0]?.[1]).toBe(failure);
+    // In the handler, before the navigation — where a throw is reported.
+    expect(reportedAt ?? Number.NaN).toBeLessThan(navigatedAt ?? Number.NaN);
+  });
+
+  it("does not report an async onSelect that resolves as a failure (#3115)", async () => {
+    const consoleErrorSpy = vi.spyOn(console, "error");
+    const onSelect = async (): Promise<void> => {
+      await Promise.resolve();
+    };
+    const navigateSpy = vi.spyOn(router, "navigate");
+
+    const { stdin } = render(
+      <InkRouterProvider router={router}>
+        <InkLink routeName="about" onSelect={onSelect} autoFocus>
+          About
+        </InkLink>
+      </InkRouterProvider>,
+    );
+
+    await flushInk();
+    stdin.write(ENTER);
+
+    await vi.waitFor(() => {
+      expect(navigateSpy).toHaveBeenCalledWith("about", {}, undefined, {});
+    }, WAIT_OPTS);
+    // The adopted promise settles after the navigation has started.
+    await flushInk(50);
+
+    expect(onSelectReports(consoleErrorSpy)).toStrictEqual([]);
+  });
+
+  it("navigates without waiting for the promise onSelect returns (#3115)", async () => {
+    const navigateSpy = vi.spyOn(router, "navigate");
+    let navigationsAtNextMicrotask: number | undefined;
+    // Never settles: a navigation that waited for it would never start.
+    const pending = new Promise<never>(() => undefined);
+    const onSelect = (): Promise<never> => {
+      queueMicrotask(() => {
+        navigationsAtNextMicrotask = navigateSpy.mock.calls.length;
+      });
+
+      return pending;
+    };
+
+    const { stdin } = render(
+      <InkRouterProvider router={router}>
+        <InkLink routeName="about" onSelect={onSelect} autoFocus>
+          About
+        </InkLink>
+      </InkRouterProvider>,
+    );
+
+    await flushInk();
+    stdin.write(ENTER);
+
+    await vi.waitFor(() => {
+      expect(navigateSpy).toHaveBeenCalledWith("about", {}, undefined, {});
+    }, WAIT_OPTS);
+
+    // Started in the handler that called onSelect, before any reaction ran.
+    expect(navigationsAtNextMicrotask).toBe(1);
   });
 
   it("does not navigate when not focused", async () => {
