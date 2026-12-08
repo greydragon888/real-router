@@ -40,9 +40,10 @@ rules:
   #
   # Sites of this class have been fixed one at a time — #855 (`assignParam`),
   # #1191 (`claim.write`), #1293 (`#mergeQueryParams`), #1788
-  # (`prepareCustomFields`) — and #1792 / #1794 are open. #1041 closed the class
-  # on the premise that the one write primitive "lives in one place with zero
-  # vulnerable non-adopters"; that clause has been refuted four times.
+  # (`prepareCustomFields`), #1792 (`normalizeParams` / `mergeDefined`) and #1794
+  # (`omitKeys`). #1041 closed the class on the premise that the one write
+  # primitive "lives in one place with zero vulnerable non-adopters"; each of the
+  # five sites filed after it refutes that clause.
   #
   # Why here and not in ESLint: #1041's chosen recurrence-preventer was
   # `security/detect-object-injection`, and it is `"off"` in eslint.config.mjs
@@ -61,14 +62,14 @@ rules:
   # canonical CORRECT shape — a rule that flags the fix is worse than no rule),
   # and on every `Object.create(null)` accumulator.
   #
-  # The fix shape is the one all four precedents use: special-case the single
-  # key through `Object.defineProperty` with all four flags true, keeping the
-  # plain-assignment fast path for every other name (measured on the #1788 site,
-  # an unconditional `defineProperty` costs 294.0 ns against 31.7 ns per
-  # three-key patch). Building the destination with `Object.create(null)` is the
-  # other accepted answer — but only when it never escapes to a consumer, since
-  # a null-prototype bag breaks `hasOwnProperty` / `toString` / interpolation on
-  # the reader's side.
+  # The fix shape is the one the four precedents up to #1788 use: special-case
+  # the single key through `Object.defineProperty` with all four flags true,
+  # keeping the plain-assignment fast path for every other name (measured on the
+  # #1788 site, an unconditional `defineProperty` costs 294.0 ns against 31.7 ns
+  # per three-key patch). Building the destination with `Object.create(null)` is
+  # the other accepted answer — but only when it never escapes to a consumer,
+  # since a null-prototype bag breaks `hasOwnProperty` / `toString` /
+  # interpolation on the reader's side.
   # ⚑ The SECOND form of the same class, and a separate rule rather than an
   # alternative inside the one above — deliberately. That rule gates every
   # pattern on `pattern-inside` a loop over another bag, which is what keeps it
