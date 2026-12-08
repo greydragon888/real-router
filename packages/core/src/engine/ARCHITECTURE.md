@@ -285,7 +285,7 @@ validateRoutePath(path, routeName, methodName, parentNode?)
 | Fused mid-segment marker         | `"/a:b"`, `"/x:id"`             | build extracts a param, the trie compiles a literal — they disagree    |
 | Duplicate param name             | `"/:id/:id"`, `"/:x/*x"`        | the second binding silently overwrites the first at match              |
 | Non-ASCII static segment         | `"/café"`, `"/меню"`            | match compares statics raw and rejects non-ASCII input — never matches |
-| Malformed query declaration      | `"/a?fil<ter"`, `"/a/:tab?tab"` | a query name carrying `<`/`>`, or colliding with a path-param name     |
+| Malformed query declaration      | `"/a?fil<ter"`                  | a query name carrying `<`/`>` never round-trips                        |
 
 ### Validation Errors
 

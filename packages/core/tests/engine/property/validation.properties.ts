@@ -230,13 +230,11 @@ const arbNonAsciiStaticPath = fc
   .map(([before, ch, after]) => `/${before}${ch}${after}`);
 
 /**
- * A malformed query-param declaration — either a query-param name containing
- * `<`/`>` (`/a?filter<x`, #1242 §5.1) or a query name colliding with a path-param
- * name (`/a/:tab?tab`, where buildPath would emit the value twice, #1242 §5.3).
- * Both must be rejected by `validateRoute` (path-matcher backstops at
- * `registerTree`). (Under M1 the `<` lives directly in the query name — the former
- * `:b?<abc>` reverse-typo form is now caught as an optional, removed, before the
- * query check.)
+ * A malformed query-param declaration — a query-param name containing `<`/`>`
+ * (`/a?filter<x`, #1242 §5.1), which `validateRoute` must reject (path-matcher
+ * backstops at `registerTree`). The `<` lives directly in the query name: a
+ * reverse-order `:b?<abc>` is caught as an optional, removed, before the query
+ * check.
  */
 // §5.1: a '<' in the query name (never round-trips). (§5.3 path/query name
 // collisions like `/a/:tab?tab` are LEGAL under M2 / #1548 — the two live in

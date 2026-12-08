@@ -202,11 +202,11 @@ function compileAndRegisterRoute(
     throwDuplicateParamName(node.fullName, buildParamNames);
   }
 
-  // #1242 §5.1/§5.2/§5.3: validate query-param DECLARATIONS. A declared query name
-  // must be a clean token — reject one carrying constraint/query metacharacters
-  // (`:b?<\d+>` declares query `<\d+>`; `?tab=1` declares `tab=1`), and reject a name
-  // never round-trips (`<`/`>` in the name). A name shared with a path param
-  // (`/a/:tab?tab`) is legal under M2 — separate params/search channels (#1548).
+  // #1242 §5.1: validate query-param DECLARATIONS — reject a name that never
+  // round-trips (`<`/`>` in the name). A `=` is tolerated (`?tab=1` declares
+  // `tab=1`, §5.2), a reverse-order `:b?<\d+>` never gets here (`assertSegmentGrammar`
+  // above refuses it as an optional), and a name shared with a path param
+  // (`/a/:tab?tab`) is legal — separate params/search channels (#1548).
   validateQueryParamDeclarations(node.fullName, declaredQueryParams);
 
   const compiled: CompiledRoute = {

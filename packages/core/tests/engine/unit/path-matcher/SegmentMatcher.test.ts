@@ -758,11 +758,12 @@ describe("SegmentMatcher", () => {
     });
   });
 
-  // Malformed query-param declarations (#1242 §5.3): a query name colliding with a
-  // path-param name, and a reverse-order modifier typo. Under M1 the reverse-order
-  // typo `:b?<\d+>` is caught as an optional (the `?`, removed) rather than a
-  // leaked query constraint — the `<\d+>` tail keeps the `?` from being read as the
-  // query separator (§3.3), so the whole segment stays a path param.
+  // Malformed query-param declarations (#1242): a `<`/`>` in a query name is
+  // refused, and a name shared with a path param is accepted (separate channels,
+  // #1548). The reverse-order typo `:b?<\d+>` is caught as an optional (the `?`,
+  // removed) rather than a leaked query constraint — the `<\d+>` tail keeps the `?`
+  // from being read as the query separator (§3.3), so the whole segment stays a
+  // path param.
   describe("registerTree — malformed query-param declaration rejection (#1242)", () => {
     it("throws optional-removed for a reverse-order modifier typo (§5.1, now M1)", () => {
       expect(() =>

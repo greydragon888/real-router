@@ -70,14 +70,14 @@ function validateUniqueParamNames(
 }
 
 /**
- * #1242 §5.1/§5.3: rejects a malformed query-param declaration — a query name
- * carrying `<`/`>` (`/a?fil<ter` — a `<` in a plain query tail; never round-trips),
- * or one that collides with a path-param name (`/a/:tab?tab`, where buildPath emits
- * the value twice). Narrow to `<>`: a `=` in the declaration (`?tab=1`, §5.2) is
- * tolerated today and left as a separate call. (Under M1 a reverse-order typo
- * `/a/:b?<c>` is caught earlier as optional-removed — the `?<` keeps it in the
- * path, §3.3.) path-matcher's `registerTree` backstops both; this gate adds the
- * route-contextual message.
+ * #1242 §5.1: rejects a malformed query-param declaration — a query name
+ * carrying `<`/`>` (`/a?fil<ter` — a `<` in a plain query tail; never round-trips).
+ * Narrow to `<>`: a `=` in the declaration (`?tab=1`, §5.2) is tolerated, and a
+ * name shared with a path param (`/a/:tab?tab`) is legal — its two values live in
+ * `params` and `search` (RFC-4 M2, #1548). (A reverse-order typo `/a/:b?<c>` is
+ * caught earlier as optional-removed — the `?<` keeps it in the path, §3.3.)
+ * path-matcher's `registerTree` backstops it; this gate adds the route-contextual
+ * message.
  */
 function validateQueryParamDeclarations(
   queryParams: readonly string[],
