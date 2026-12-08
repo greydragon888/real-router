@@ -3,9 +3,9 @@
 /**
  * Property-based tests for `shallowEqual` from `shared/dom-utils/link-utils.ts`.
  *
- * The function is used by Vue's `<Link>` and by
- * `navigateWithHash` to determine "same params" within the same-route hash
- * detection branch. It must hold:
+ * Vue's `<Link>` uses it to keep an inline `routeParams` literal at one
+ * reference; `navigateWithHash` does not call it — it asks
+ * `router.isActiveRoute`. It must hold:
  *
  * - **Reflexivity:** `shallowEqual(o, o) === true` (Object.is fast-path).
  * - **Symmetry:** `shallowEqual(a, b) === shallowEqual(b, a)` — iterating keys
@@ -318,7 +318,8 @@ describe("shallowEqual — Property Tests", () => {
     //   1. Treat a proxy as its own identity (Object.is(p, p) === true).
     //   2. NOT deep-compare two proxies that wrap structurally-identical
     //      targets — proxies are reference-distinct.
-    // Closes §2.4 row "Vue reactive proxies (MED — для shallowEqual через useIsActiveRoute)".
+    // Closes §2.4 row "Vue reactive proxies" (MED) — the proxies `<Link>`
+    // hands `shallowEqual` when it stabilizes `routeParams`.
     test.prop([arbReactiveRecord], { numRuns: NUM_RUNS.thorough })(
       "reactive-record reflexivity (Object.is fast-path)",
       (proxy) => {

@@ -3,10 +3,10 @@
 /**
  * Property-based tests for `shallowEqual` from `shared/dom-utils/link-utils.ts`.
  *
- * Solid adapter uses `shallowEqual` indirectly via `navigateWithHash` (same-
- * route detection on Link click) and may add new consumers — keeping the
- * test set symmetric with React guards against silent regressions in the
- * shared symlink.
+ * Solid's own sources do not call `shallowEqual`, and neither does
+ * `navigateWithHash`, which asks `router.isActiveRoute`. Keeping the test set
+ * symmetric with React guards against silent regressions in the shared
+ * symlink.
  *
  * Invariants:
  *
@@ -186,12 +186,8 @@ describe("shallowEqual — Property Tests (Solid)", () => {
   });
 
   describe("Invariant 8: transitivity — a≡b ∧ b≡c ⇒ a≡c (§6.4 №9)", () => {
-    // Required for a well-formed equivalence relation. A regression that
-    // breaks transitivity (e.g. value-comparison that depends on key
-    // iteration order or insertion timing) silently breaks
-    // `navigateWithHash`'s same-route detection — a click might trigger
-    // a redundant transition because the stored params object is
-    // "shallow-equal but not transitively so" to the new one.
+    // Required for a well-formed equivalence relation, which a memo
+    // comparator built on `shallowEqual` assumes.
     test.prop([arbExtendedRecord, arbExtendedRecord, arbExtendedRecord], {
       numRuns: NUM_RUNS.thorough,
     })("transitivity holds across three records", (a, b, c) => {
@@ -318,9 +314,8 @@ describe("shallowEqual — Property Tests (Solid)", () => {
     //
     // shallowEqual must answer FALSE in this case — the records are
     // structurally different, even though every value pair is `undefined`.
-    // Production impact: `navigateWithHash`'s same-params detection would
-    // miss a real param-key change if this collapsed to true, causing
-    // skipped re-renders.
+    // Production impact: a `Link` memo built on `shallowEqual` would miss a
+    // real param-key change if this collapsed to true, and skip the re-render.
     test("{ a: undefined, b: 1 } and { c: undefined, b: 1 } compare as NOT equal", () => {
       const a: Record<string, unknown> = { a: undefined, b: 1 };
       const b: Record<string, unknown> = { c: undefined, b: 1 };

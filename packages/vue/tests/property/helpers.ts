@@ -243,7 +243,8 @@ export const arbFrozenRecord: fc.Arbitrary<Readonly<Record<string, unknown>>> =
  * (`shallowEqual(p, p) === true`) must hold and structurally-identical proxies
  * compare unequal (no deep compare).
  *
- * Closes §2.4 gap: "Vue reactive proxies (для shallowEqual через useIsActiveRoute) — ⛔ MED".
+ * Closes §2.4 gap "Vue reactive proxies" (MED) — the proxies `<Link>` hands
+ * `shallowEqual` when it stabilizes `routeParams`.
  */
 export const arbReactiveRecord: fc.Arbitrary<Record<string, unknown>> =
   arbExtendedRecord.map((record) => reactive({ ...record }));

@@ -9,9 +9,9 @@
  * (key-count discriminator). The full surface mirrors svelte's coverage so
  * the two adapters cannot drift unnoticed.
  *
- * `shallowEqual` is the comparator used by `navigateWithHash` for same-route
- * same-params hash-change detection (#532) and by every directive's
- * memoization layer.
+ * `RealLink` and `RealLinkActive` keep their `routeParams` at one reference
+ * with it (`createStableParams`); `navigateWithHash` does not call it — it
+ * asks `router.isActiveRoute`.
  *
  * ⚠ The invariants are NOT listed here. This file carries eighteen and the
  * list stopped at twelve, so it named a subset while reading as a census — the
@@ -34,9 +34,7 @@ import {
 } from "./helpers";
 
 describe("shallowEqual — Property Tests", () => {
-  // Invariant 1 from review §6.2 — Object.is fast-path. A regression that
-  // returned `false` for `shallowEqual(o, o)` would force every same-link
-  // click to bypass SAME_STATES, breaking the #532 same-route hash detection.
+  // Invariant 1 from review §6.2 — Object.is fast-path.
   describe("Invariant 1: reflexivity — shallowEqual(o, o) === true", () => {
     test.prop([arbExtendedRecord], { numRuns: NUM_RUNS.thorough })(
       "any record is shallow-equal to itself (Object.is fast-path)",
@@ -373,7 +371,8 @@ describe("shallowEqual — Property Tests", () => {
   // ===========================================================================
   // Audit 2026-05-16 §6.2 #2 (HIGH) — substitution
   // shallowEqual(a, b) === true ⟹ shallowEqual({k:a}, {k:b}) === true
-  // Critical for navigateWithHash auto-bypass through `shallowEqual(current.params, routeParams)`.
+  // What `createStableParams` relies on to keep an inline `{ id: 1 }`
+  // literal at one reference.
   // ===========================================================================
   describe("Invariant 15: substitution — equal primitives stay equal when wrapped in single-key record (audit §6.2 #2)", () => {
     test.prop([arbExtendedPrimitive, fc.stringMatching(/^[a-z]{1,4}$/)], {
@@ -436,8 +435,9 @@ describe("shallowEqual — Property Tests", () => {
     // fails to find counter-examples in reasonable wall time: random tuples
     // almost never satisfy `shallowEqual(a, b) && shallowEqual(b, c)`, so
     // fast-check exhausts its pre-condition budget. The "three copies of the
-    // same base" variant above covers the real-world `useNavigate`-style
-    // signal-CD scenario, which is what `navigateWithHash` actually relies on.
+    // same base" variant above covers the real-world case: an inline params
+    // literal re-allocated on each change detection, which
+    // `createStableParams` collapses to one reference.
   });
 
   // ===========================================================================
@@ -536,10 +536,10 @@ describe("shallowEqual — Property Tests", () => {
   // same length-0. This is a consequence of `Object.keys()` semantics: own
   // enumerable keys of `new Date(0)`, `new Map()`, `[]` all evaluate to `[]`.
   //
-  // In practice, `shallowEqual` is called only with `Record<string, Primitive>`
-  // (Angular's `navigateWithHash` and signal-CD memoization paths). The pin
-  // below documents the surprising behavior so a future caller that passes
-  // a Date / Map / Array directly is aware of the contract limitation.
+  // In practice, `shallowEqual` is called only with params records — here by
+  // `createStableParams`. The pin below documents the surprising behavior so
+  // a future caller that passes a Date / Map / Array directly is aware of the
+  // contract limitation.
   // ===========================================================================
   describe("Invariant 18: shallowEqual called DIRECTLY on Date/Map/Array (Bug 3 pin — contract limitation)", () => {
     test("two distinct Date instances with equal epoch → true (Object.keys is empty)", () => {

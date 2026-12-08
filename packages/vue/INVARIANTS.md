@@ -20,7 +20,7 @@ File: `tests/property/routeView.properties.ts`
 | 10 | **Transitivity of non-exact prefix** — name⊃parent ∧ parent⊃grand ⇒ name⊃grand (for `s1.s2.s3 / s1.s2 / s1`) | Fundamental ordering property of the segment-prefix relation; a regression in `dotOrEnd` regex that breaks multi-dot prefixes would surface here rather than in simpler self-match tests |
 | 11 | **`exact=undefined` ≡ `exact=false`** at the helper boundary — JS evaluates `if (exact)` as falsy for `undefined`, matching the `?? false` fallback at the `evaluateMatch` call site | Locks the runtime semantics that consumer templates (`<Match exact={undefined}>` / `<Match exact>` omitted) depend on; a refactor that adds explicit `=== true` would silently flip behaviour |
 
-## shallowEqual (DOM-utils comparator — used by `<Link>` and `navigateWithHash`)
+## shallowEqual (DOM-utils comparator — used by `<Link>`)
 
 File: `tests/property/shallowEqual.properties.ts`
 

@@ -3,9 +3,9 @@
 /**
  * Property-based tests for `shallowEqual` from `shared/dom-utils/link-utils.ts`.
  *
- * The function is the comparator used by `navigateWithHash` for the
- * same-route same-params hash-change detection (#532) and by every Link
- * memoization layer. It must hold:
+ * Svelte's own sources do not call it, and neither does `navigateWithHash`,
+ * which asks `router.isActiveRoute`; the suite pins the shared function for
+ * the adapters whose `Link` memoizes params with it. It must hold:
  *
  * - **Reflexivity:** `shallowEqual(o, o) === true` (Object.is fast-path).
  * - **Symmetry:** `shallowEqual(a, b) === shallowEqual(b, a)` — iterating keys
@@ -22,8 +22,7 @@
  *   equal to a missing key on the other — locks the React-style hasOwnProperty
  *   check.
  *
- * Closes review §2.2 MEDIUM gaps for `shallowEqual` (was completely absent
- * from property tests despite being used by `navigateWithHash`).
+ * Closes review §2.2 MEDIUM gaps for `shallowEqual`.
  */
 
 import { fc, test } from "@fast-check/vitest";
