@@ -29,9 +29,9 @@
 Every router you know maps URLs to **components**. Real-Router maps URLs to **data**.
 
 ```
-React Router:     URL  →  <Component />     (router decides what to render)
-Vue Router:       URL  →  component: View   (router decides what to render)
-Real-Router:      URL  →  { name, params }  (you decide what to do)
+React Router:     URL  →  <Component />             (router decides what to render)
+Vue Router:       URL  →  component: View           (router decides what to render)
+Real-Router:      URL  →  { name, params, search }  (you decide what to do)
 ```
 
 **The router tells you where. You decide what.**

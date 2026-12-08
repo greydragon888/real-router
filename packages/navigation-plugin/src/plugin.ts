@@ -98,7 +98,7 @@ export class NavigationPlugin {
   // The record each transition this plugin heard start took, by that
   // transition's `toState.context` — see `#takeRecord`.
   readonly #transitions = new WeakMap<object, NavigationRecord | undefined>();
-  // Reusable buffer for the {name, params, path} payload passed to
+  // Reusable buffer for the {name, params, search, path} payload passed to
   // browser.navigate / browser.updateCurrentEntry. The Navigation API
   // structured-clones state synchronously inside the call and a held write
   // keeps a copy, so this object never escapes — same trick
@@ -406,7 +406,8 @@ export class NavigationPlugin {
           // of the current history entry, no navigate event):
           //
           // 1. UNKNOWN_ROUTE — URL stays as the browser had it; we only need
-          //    to tag the entry's state with the router's `name/params/path`.
+          //    to tag the entry's state with the router's
+          //    `name/params/search/path`.
           // 2. Same-URL transition (#580) — the target URL is what the
           //    browser already shows, so a `nav.navigate(url,
           //    {history:"replace"})` would either be a no-op (Chromium fires

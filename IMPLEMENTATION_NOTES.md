@@ -6573,6 +6573,9 @@ Each listener ends the transition only on an error whose `toState` carries that 
 **Problem.** The issue specification (#497) called for keying saved positions by `history.state.key`. Investigation showed:
 
 - `@real-router/browser-plugin.history.state` contains `{ name, params, path }` only — no key.
+
+  > **Updated (2026-12-08).** The entry carries `search` too since RFC-4 M2 (#1548), and a `position`; it still has no key.
+
 - `@real-router/navigation-plugin` exposes entry `.key` internally (Navigation API) but does **not** publish it on `state.context`.
 
 Pulling a per-entry UUID into the public contract would require coordinated changes in `browser-plugin` (write UUID on every entry) and a new context namespace — a larger RFC.
@@ -6837,6 +6840,9 @@ This makes `navigateToState` the canonical primitive for **every** URL-driven en
 - Adds a second navigation entry point. Future invariants on `navigate` must be replicated on `navigateToState`. Mitigated by sharing the post-`buildNavigateState` pipeline (both feed into `#executeNavigation` → `executeGuardPipeline` → `completeTransition`).
 - Plugins relying ONLY on `buildPath` interception (no matching `forwardState` interceptor) would lose effect on browser-initiated navigation. None exist in the monorepo today; `persistent-params-plugin` registers both interceptors with idempotent merge logic, so it is symmetric.
 - `matchPath` returns deeply-frozen states (`freezeStateInPlace`). `completeTransition` mutates `state.transition`, so `navigateToState` clones the input into a writable shell (`{ name, params, path, context: {...} }`) before handing it to the pipeline. One extra allocation per call; still net-negative vs the `buildNavigateState` cost it replaces.
+
+  > **Updated (2026-12-08).** The shell carries the query channel too (`search`), so the query `matchPath` found reaches the committed state (RFC-4 M2, #1548).
+
 - `getPluginApi` caching changes object identity from "fresh per call" to "shared per router". Verified there are no tests asserting fresh-per-call identity beyond the one in `getPluginApi.test.ts`, which was inverted to assert caching (and a sibling test pins per-router uniqueness).
 
 ### Measurement

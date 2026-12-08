@@ -214,11 +214,11 @@ export class HashPlugin {
         const isPopstate = navOptions.source === POPSTATE_SOURCE;
 
         // On back/forward the browser has already restored the target entry's
-        // {name,params,path} + URL, so hash-plugin's replaceState re-writes the
-        // same values — a value-level no-op that still fires a second
-        // updateForSameDocumentNavigation Blink event. Skip it when provably a
-        // no-op; every load-bearing case (redirect, normalization, corrupted
-        // history.state) keeps the write. (#1353)
+        // {name,params,search,path} + URL, so hash-plugin's replaceState
+        // re-writes the same values — a value-level no-op that still fires a
+        // second updateForSameDocumentNavigation Blink event. Skip it when
+        // provably a no-op; every load-bearing case (redirect, normalization,
+        // corrupted history.state) keeps the write. (#1353)
         const skipHistoryWrite =
           isPopstate &&
           replaceHistory &&

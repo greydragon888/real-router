@@ -343,7 +343,7 @@ User clicks back or forward
         ├── getRouteFromEvent(evt, api, location)
         │     │
         │     ├── isState(evt.state)?
-        │     │     YES: { name: evt.state.name, params: evt.state.params }
+        │     │     YES: api.makeState(name, params, search, path) from evt.state
         │     │
         │     └── NO: api.matchPath(location)
         │               └── URL matching as fallback

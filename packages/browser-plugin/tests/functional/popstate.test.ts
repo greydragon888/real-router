@@ -762,7 +762,7 @@ describe("Browser Plugin — Popstate", () => {
 
       expect(currentState?.name).toBe("home");
       // Stray `meta` at the root level must not leak into routed state —
-      // the plugin reads only { name, params, path } from history.state.
+      // it takes only { name, params, search, path } from history.state.
       expect(currentState?.params).toStrictEqual({});
       expect(currentState?.path).toBe("/home");
     });
@@ -797,9 +797,10 @@ describe("Browser Plugin — Popstate", () => {
       await new Promise((resolve) => setTimeout(resolve, 10));
 
       expect(router.getState()?.name).toBe("index");
-      // The browser already restored the identical {name,params,path} + URL,
-      // so the plugin's replaceState would be a value-level no-op firing a
-      // redundant updateForSameDocumentNavigation Blink event (#1353). Skip it.
+      // The browser already restored the identical {name,params,search,path}
+      // + URL, so the plugin's replaceState would be a value-level no-op
+      // firing a redundant updateForSameDocumentNavigation Blink event
+      // (#1353). Skip it.
       expect(replaceSpy).not.toHaveBeenCalled();
     });
 
@@ -853,7 +854,7 @@ describe("Browser Plugin — Popstate", () => {
 
       expect(router.getState()?.name).toBe("home");
       // Live history.state fails isState → guard cannot prove a no-op → the
-      // write restores the canonical { name, params, path } shape.
+      // write restores the canonical { name, params, search, path } shape.
       expect(replaceSpy).toHaveBeenCalled();
     });
 

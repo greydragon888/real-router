@@ -74,16 +74,22 @@ describe("updateBrowserState", () => {
   const state = {
     name: "users",
     params: { id: "1" },
+    search: { q: "1" },
     path: "/users",
   } as unknown as State;
 
-  it("pushes a {name, params, path} projection when replace is false", () => {
+  it("pushes a {name, params, search, path} projection when replace is false", () => {
     const browser = makeFakeBrowser();
 
     updateBrowserState(state, "/users", false, browser);
 
     expect(browser.pushState).toHaveBeenCalledWith(
-      { name: "users", params: { id: "1" }, path: "/users" },
+      {
+        name: "users",
+        params: { id: "1" },
+        search: { q: "1" },
+        path: "/users",
+      },
       "/users",
     );
     expect(browser.replaceState).not.toHaveBeenCalled();
@@ -95,7 +101,12 @@ describe("updateBrowserState", () => {
     updateBrowserState(state, "/users", true, browser);
 
     expect(browser.replaceState).toHaveBeenCalledWith(
-      { name: "users", params: { id: "1" }, path: "/users" },
+      {
+        name: "users",
+        params: { id: "1" },
+        search: { q: "1" },
+        path: "/users",
+      },
       "/users",
     );
     expect(browser.pushState).not.toHaveBeenCalled();

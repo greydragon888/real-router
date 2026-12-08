@@ -10,9 +10,9 @@ import type { PluginApi } from "@real-router/core/api";
 /**
  * Resolves the popstate event into a navigation-ready `State`.
  *
- * - If `history.state` is a valid router state ({name, params, path} written
- *   by browser-plugin/hash-plugin during their previous navigation), it is
- *   the source of truth — synthesize a fully-typed `State` from it via
+ * - If `history.state` is a valid router state ({name, params, search, path}
+ *   written by browser-plugin/hash-plugin during their previous navigation),
+ *   it is the source of truth — synthesize a fully-typed `State` from it via
  *   `api.makeState`. The synthesized `transition`/`context` fields are
  *   placeholders; the navigation pipeline (`completeTransition` and plugin
  *   claim writes) replaces them.
@@ -136,8 +136,8 @@ export function updateBrowserState(
 
 /**
  * Creates a `updateBrowserState` closure that reuses a single mutable buffer
- * across calls instead of allocating a fresh `{ name, params, path }` object
- * per push/replace.
+ * across calls instead of allocating a fresh `{ name, params, search, path }`
+ * object per push/replace.
  *
  * Why: the plugin writes through `withEntryPositions`, which hands the History
  * API a copy, so no entry holds the buffer and it can be overwritten before
@@ -178,9 +178,9 @@ export function createUpdateBrowserState(): (
  * event on back/forward (#1353).
  *
  * On a back/forward to an entry the plugin itself recorded, the browser has
- * ALREADY restored the identical `{name, params, path}` into `history.state`
- * and the matching URL before firing popstate — re-writing them costs a full
- * Blink history event for zero value change.
+ * ALREADY restored the identical `{name, params, search, path}` into
+ * `history.state` and the matching URL before firing popstate — re-writing
+ * them costs a full Blink history event for zero value change.
  *
  * Returns `false` (→ keep the write) for every divergence that makes the write
  * load-bearing, so the correctness cases stay covered:

@@ -799,9 +799,9 @@ describe("Hash Plugin — Popstate & Error Recovery", async () => {
       await new Promise((resolve) => setTimeout(resolve, 10));
 
       expect(router.getState()?.name).toBe("users.list");
-      // The browser already restored the identical {name,params,path} + URL, so
-      // the plugin's replaceState is a value-level no-op firing a redundant
-      // updateForSameDocumentNavigation Blink event (#1353). Skip it.
+      // The browser already restored the identical {name,params,search,path}
+      // + URL, so the plugin's replaceState is a value-level no-op firing a
+      // redundant updateForSameDocumentNavigation Blink event (#1353). Skip it.
       expect(replaceSpy).not.toHaveBeenCalled();
     });
 

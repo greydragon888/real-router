@@ -53,7 +53,7 @@ This document lists all invariants that must hold in `@real-router/navigation-pl
 **Postcondition:**
 - `onTransitionSuccess` fires with state `S2 = { name: "users.view", params: { id: "123" }, ... }`
 - Browser URL is updated to match `S2`
-- Browser history entry state is `{ name: "users.view", params: { id: "123" }, path: "/users/123" }`
+- Browser history entry state is `{ name: "users.view", params: { id: "123" }, search: {}, path: "/users/123" }`
 - If we simulate a navigate event from this entry, router transitions back to `S2`
 
 **Why it matters:** Ensures no information loss during sync cycles.
@@ -1097,14 +1097,14 @@ agnostic parsing; validation is the matcher's job, not the parser's. See
 ### H1. NavigationHistoryState Completeness
 **Category:** State Consistency  
 **Testable:** Example-based  
-**Description:** Every history entry must have complete state: `name`, `params`, and `path`.
+**Description:** Every history entry must have complete state: `name`, `params`, `search`, and `path`.
 
 **Precondition:**
-- Router navigates to `{ name: "users.view", params: { id: "123" }, path: "/users/123" }`
+- Router navigates to `{ name: "users.view", params: { id: "123" }, search: {}, path: "/users/123" }`
 
 **Postcondition:**
-- `entry.getState()` returns `{ name: "users.view", params: { id: "123" }, path: "/users/123" }`
-- All three fields are present and correct
+- `entry.getState()` returns `{ name: "users.view", params: { id: "123" }, search: {}, path: "/users/123" }`
+- All four fields are present and correct
 - No field is missing or null
 
 **Why it matters:** Ensures history entries can be reconstructed to router states.

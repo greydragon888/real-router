@@ -372,7 +372,7 @@ User clicks back/forward (popstate) OR changes the fragment externally (hashchan
         ├── getRouteFromEvent(evt, api, location)
         │     │
         │     ├── "state" in evt && isState(evt.state)?   (popstate carries history.state;
-        │     │     YES: { name, params, path } from state    hashchange never does → fallback)
+        │     │     YES: { name, params, search, path }       hashchange never does → fallback)
         │     │
         │     └── NO: api.matchPath(location)
         │               └── Hash URL matching as fallback

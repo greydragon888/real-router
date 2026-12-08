@@ -100,8 +100,8 @@ export interface State<
    *
    * The `context` object itself is **not frozen** — this is intentional, so
    * plugins can attach data without cloning state. Core structural fields
-   * (`name`, `params`, `path`, `transition`) remain immutable via shallow
-   * `Object.freeze(state)`.
+   * (`name`, `params`, `search`, `path`, `transition`) remain immutable via
+   * shallow `Object.freeze(state)`.
    *
    * @see {@link StateContext}
    */
