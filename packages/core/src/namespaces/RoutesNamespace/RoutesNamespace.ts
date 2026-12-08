@@ -1044,14 +1044,15 @@ export class RoutesNamespace<
   /**
    * Declared query param names of a route (`?a&b` across its segments,
    * ancestors included) that are NOT also path params — the query-channel twin
-   * of {@link getUrlParams}. THE registry (#1556): the always-on channel guard,
-   * the literal form's default withholding and the mode gate all classify
-   * through it, and the URL build prints from it. The slot IS the channel
-   * (#1548), so this registry classifies and nothing routes. A colliding name (`/items/:id?id` —
-   * legal under M2, the channels
-   * coexist) is path-owned for routing purposes: excluding it here keeps the
-   * path slot's value in `state.params` and the rebuild's #843 precedence
-   * intact. Same cache lifecycle: cleared on every matcher rebuild.
+   * of {@link getUrlParams}. THE registry that classifies (#1556): the
+   * always-on channel guard and the literal form's default withholding ask it
+   * which channel owns a key. The URL build prints from the same declarations
+   * unsubtracted, and the mode gate reads them that way too
+   * ({@link getPrintedQueryParams}, #1932). The slot IS the channel (#1548), so
+   * this registry classifies and nothing routes. A colliding name
+   * (`/items/:id?id` — legal under M2, the channels coexist) is path-owned:
+   * excluding it here keeps the guard from refusing the path slot's value in
+   * `params`. Same cache lifecycle: cleared on every matcher rebuild.
    *
    * Reads the matcher's `declaredQueryParams` — the SAME registry the
    * query-string build uses — rather than walking `matchSegments` (#1556). The
