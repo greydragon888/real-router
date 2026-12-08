@@ -177,17 +177,24 @@ describe("core/routes/routeQuery/isActiveRoute", () => {
           { param1: "value1", param2: "value2", param3: "value3" },
         );
 
-        // Different query param value
+        // Control: the same values in the same slots answer true, so the
+        // false below is the differing value's.
         expect(
           router.isActiveRoute(
             "section.query",
-            {
-              section: "section1",
-              param1: "different",
-              param2: "value2",
-              param3: "value3",
-            },
-            undefined,
+            { section: "section1" },
+            { param1: "value1", param2: "value2", param3: "value3" },
+            false,
+            false,
+          ),
+        ).toBe(true);
+
+        // Different query param value, in the query channel
+        expect(
+          router.isActiveRoute(
+            "section.query",
+            { section: "section1" },
+            { param1: "different", param2: "value2", param3: "value3" },
             false,
             false,
           ),
