@@ -65,7 +65,7 @@ describe("routeTransitionError — what reaches onTransitionError (via a plugin)
     );
   });
 
-  it("a guard's AbortError is a cancellation — no onTransitionError", async () => {
+  it("a guard's AbortError on its live navigation is a failure — reported once", async () => {
     const onTransitionError = vi.fn();
     const router = routerWithActivateGuard(() => {
       throw new DOMException("aborted", "AbortError");
@@ -75,8 +75,8 @@ describe("routeTransitionError — what reaches onTransitionError (via a plugin)
 
     const error = await navigateError(router);
 
-    expect(error?.code).toBe(errorCodes.TRANSITION_CANCELLED);
-    expect(onTransitionError).not.toHaveBeenCalled();
+    expect(error?.code).toBe(errorCodes.CANNOT_ACTIVATE);
+    expect(onTransitionError).toHaveBeenCalledTimes(1);
   });
 
   it("reports ROUTE_NOT_FOUND once when a route vanishes mid-transition", async () => {
@@ -123,15 +123,19 @@ describe("routeTransitionError — what reaches onTransitionError (via a plugin)
   });
 });
 
-describe("handleGuardError — AbortError detection", () => {
-  it("a DOMException AbortError becomes TRANSITION_CANCELLED", async () => {
+describe("handleGuardError — a DOMException is a guard failure, whatever its name", () => {
+  it("an AbortError keeps the guard's errorCode and carries its message", async () => {
     const error = await navigateError(
       routerWithActivateGuard(() => {
         throw new DOMException("aborted", "AbortError");
       }),
     );
 
-    expect(error?.code).toBe(errorCodes.TRANSITION_CANCELLED);
+    expect(error).toMatchObject({
+      code: errorCodes.CANNOT_ACTIVATE,
+      message: "aborted",
+      segment: "page",
+    });
   });
 
   it("a non-AbortError DOMException keeps the guard's errorCode", async () => {
@@ -148,7 +152,7 @@ describe("handleGuardError — AbortError detection", () => {
 describe("handleGuardError — explicit RouterError(TRANSITION_CANCELLED) is preserved", () => {
   it("a guard that throws RouterError(TRANSITION_CANCELLED) keeps that code (not re-coded to CANNOT_ACTIVATE)", async () => {
     // A guard that throws RouterError(TRANSITION_CANCELLED) is explicitly
-    // signalling a quiet cancel — the same intent as a thrown AbortError.
+    // signalling a quiet cancel — the one spelling a guard has for it.
     // It must NOT be re-coded to CANNOT_ACTIVATE (#933), otherwise the quiet
     // cancel turns into a reported transition error.
     const onTransitionError = vi.fn();
