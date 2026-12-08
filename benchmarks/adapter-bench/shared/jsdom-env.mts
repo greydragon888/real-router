@@ -1,8 +1,10 @@
 /**
  * jsdom global shim — resurrected from the retired vs-tanstack harness
- * (`git show fcd6c86d^:benchmarks/vs-tanstack/shared/jsdom.ts`), trimmed to
- * what react-dom + the adapter's dom-utils touch. Import this module FIRST
- * (side-effect) — before dynamically importing dist/app.mjs.
+ * (`git show fcd6c86d^:benchmarks/vs-tanstack/shared/jsdom.ts`). It sets a
+ * fixed list of browser globals on `globalThis`. A bundle that reads,
+ * outside `typeof`, a global that neither Node nor this list defines throws
+ * `ReferenceError`, so a framework bump can need a new line here. Import this
+ * module FIRST (side-effect) — before dynamically importing dist/app.mjs.
  */
 import { JSDOM } from "jsdom";
 
@@ -25,6 +27,9 @@ setGlobal("self", dom.window);
 setGlobal("navigator", dom.window.navigator);
 setGlobal("location", dom.window.location);
 setGlobal("history", dom.window.history);
+// Svelte's `get_setters` reads `customElements` to decide whether to cache
+// the setters it collects.
+setGlobal("customElements", dom.window.customElements);
 setGlobal("HTMLElement", dom.window.HTMLElement);
 setGlobal("HTMLAnchorElement", dom.window.HTMLAnchorElement);
 setGlobal("HTMLIFrameElement", dom.window.HTMLIFrameElement);

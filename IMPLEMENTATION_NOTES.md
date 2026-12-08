@@ -17560,3 +17560,25 @@ The flag moves a reading by up to ~100 KB from where it sat. Svelte's Pattern B 
 - **The whole suite, every time.** It is what the gate runs, and one run of a mutant shows every guard that catches it, with the margin. In sources, one run showed that exactly one of 77 tests catches a `disconnect` that keeps its router subscription.
 - **A harness, not a recipe.** Measuring one guard took 7–9 calls (probe, runs, revert, mutant, run, revert, grep); the harness reads every guard of a package in one. It reads Vitest internals, so `probe.mjs` refuses a run whose heap tests recorded no guard.
 - **Census by what a test does, not by how it reads.** A filter on `MB` or `KB` in the assertion misses `500 * 10 * 100` and `deltaMB`; reading `process.memoryUsage` does not. It also found svelte's Pattern C, which reads the heap and asserts only that the delta is a number.
+
+## The adapter bench's jsdom shim sets `customElements`, which Svelte reads (#3082, 2026-12-08)
+
+### Problem
+
+`svelte` 5.59.2, which Dependabot's patches group brought in with #3071 (`f0e21a218`), reads the bare global `customElements` in `get_setters` to decide whether to cache the setters it collects. The adapter benchmark runs its bundles in Node, where `benchmarks/adapter-bench/shared/jsdom-env.mts` sets a fixed list of browser globals on `globalThis`, and `customElements` was not on it. The svelte suite threw `ReferenceError: customElements is not defined`, and the `adapters` job of `codspeed.yml` failed: in 52 of the 59 runs on `master` from #3071 to `a4751e051`, the other 7 cancelled.
+
+The suites that ran before the throw left no measurement either: the CodSpeed runs on `f0e21a218` and on `a4751e051` hold the core benchmarks alone, while the run on `69652ea2b`, the last before #3071 whose adapter job measured, holds the adapter and plugin-seam benchmarks too. The workflow run of `adc7b3734` is green because the gate skipped both benchmark jobs. Nothing before the merge could see the break, for the reason #2718 gives: only `codspeed.yml` builds the bundles, and it runs on no pull request.
+
+### Solution
+
+The shim sets `customElements` from its jsdom window, as it does `navigator`, `location` and `history`. Its header names the failure mode instead of a claim about which packages the list serves.
+
+### Why
+
+Measured on 2026-12-08 in a worktree of `5da39a440`, after `pnpm run prebuild:adapter`: `node --import tsx adapter-bench/codspeed.mts` exits 1 in the svelte suite with the list as it was, and 0 with the line, all seven suites measured.
+
+The list stays a list rather than a copy of every jsdom global Node lacks. A preload counted the reads of each jsdom global that the bundles reference as a free identifier and the list does not set (`customElements`, `Document`, `HTMLLinkElement`, `ShadowRoot`, `CSS`, `DOMRect`, `devicePixelRatio`, `reportError`), one process per suite. Svelte reads `customElements` outside `typeof`; Angular reads `Document` and `ShadowRoot` (`documentSupported`, `shadowRootSupported`) and React reads `reportError` (`reportGlobalError`) under `typeof` at module init. A copy would flip those init-time branches, and the `typeof XMLHttpRequest` that the axios inside `@codspeed/core` evaluates at load in every suite, while fixing nothing that fails.
+
+The value is jsdom's registry, not `undefined`. Both let the suite pass, since the app renders standard tags and `get_setters` never reaches `customElements.get`, but a web page has a registry, and with one Svelte takes the branch it takes on a page.
+
+A framework bump can read a global the list lacks. Outside `typeof` that throws `ReferenceError` in the bench, and until #2718 builds the bundles on pull requests the break shows only after the merge. #2712's split of `preact` also broke the bench only after the merge ("A grouped bump split `preact` in two, and the adapter benchmark caught it after the merge (2026-10-11)").
