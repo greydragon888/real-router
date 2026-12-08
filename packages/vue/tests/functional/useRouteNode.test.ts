@@ -1,6 +1,6 @@
 import { getRoutesApi } from "@real-router/core/api";
 import { mount, flushPromises } from "@vue/test-utils";
-import { describe, beforeEach, afterEach, it, expect } from "vitest";
+import { describe, beforeEach, afterEach, it, expect, vi } from "vitest";
 import { defineComponent, h } from "vue";
 
 import { useRouteNode } from "../../src/composables/useRouteNode";
@@ -34,6 +34,41 @@ function mountWithRouter(router: Router, composable: () => RouteContext) {
     wrapper,
   };
 }
+
+/**
+ * Counts the live router subscriptions: `router.subscribe` adds one, and the
+ * first call of the unsubscribe it returned takes it away.
+ */
+function countLiveSubscriptions(router: Router): () => number {
+  const subscribe = router.subscribe;
+  let live = 0;
+
+  vi.spyOn(router, "subscribe").mockImplementation((listener) => {
+    const unsubscribe = subscribe(listener);
+    let active = true;
+
+    live++;
+
+    return () => {
+      if (active) {
+        active = false;
+        live--;
+      }
+
+      unsubscribe();
+    };
+  });
+
+  return () => live;
+}
+
+const UsersNodeConsumer = defineComponent({
+  setup() {
+    const { route } = useRouteNode("users");
+
+    return () => h("span", route.value?.name);
+  },
+});
 
 describe("useRouteNode", () => {
   let router: Router;
@@ -270,6 +305,57 @@ describe("useRouteNode", () => {
       // captureCount only increments inside setup; after unmount setup is
       // not re-invoked → count is unchanged regardless of navigation.
       expect(captureCount).toBe(beforeUnmount);
+    });
+  });
+
+  // Two trees: a node source cached per provider rather than per router would
+  // pass with one.
+  describe("one router subscription per node (#467)", () => {
+    it("consumers of one node in two trees on one router add one subscription to the providers' own", async () => {
+      await router.start("/");
+
+      const live = countLiveSubscriptions(router);
+      const mountTree = (consumers: number) =>
+        mount(
+          defineComponent({
+            setup: () => () =>
+              h(
+                RouterProvider,
+                { router },
+                {
+                  default: () =>
+                    Array.from({ length: consumers }, () =>
+                      h(UsersNodeConsumer),
+                    ),
+                },
+              ),
+          }),
+        );
+
+      const bare = [mountTree(0), mountTree(0)];
+      const providersOwn = live();
+
+      for (const tree of bare) {
+        tree.unmount();
+      }
+
+      const trees = [mountTree(3), mountTree(3)];
+
+      expect(live()).toBe(providersOwn + 1);
+
+      await router.navigate("users.list");
+      await router.navigate("users.view", { id: "1" });
+      await router.navigate("home");
+      await router.navigate("users.edit", { id: "2" });
+      await flushPromises();
+
+      expect(live()).toBe(providersOwn + 1);
+
+      for (const tree of trees) {
+        tree.unmount();
+      }
+
+      expect(live()).toBe(0);
     });
   });
 });

@@ -1,7 +1,7 @@
 import { errorCodes } from "@real-router/core";
 import { getRoutesApi } from "@real-router/core/api";
-import { renderHook, act } from "@testing-library/preact";
-import { describe, beforeEach, afterEach, it, expect } from "vitest";
+import { render, renderHook, act } from "@testing-library/preact";
+import { describe, beforeEach, afterEach, it, expect, vi } from "vitest";
 
 import { RouterProvider, useRouteNode } from "@real-router/preact";
 
@@ -14,6 +14,37 @@ const wrapper: FunctionComponent<{ router: Router }> = ({
   children,
   router,
 }) => <RouterProvider router={router}>{children}</RouterProvider>;
+
+/**
+ * Counts the live router subscriptions: `router.subscribe` adds one, and the
+ * first call of the unsubscribe it returned takes it away.
+ */
+function countLiveSubscriptions(router: Router): () => number {
+  const subscribe = router.subscribe;
+  let live = 0;
+
+  vi.spyOn(router, "subscribe").mockImplementation((listener) => {
+    const unsubscribe = subscribe(listener);
+    let active = true;
+
+    live++;
+
+    return () => {
+      if (active) {
+        active = false;
+        live--;
+      }
+
+      unsubscribe();
+    };
+  });
+
+  return () => live;
+}
+
+const UsersNodeConsumer: FunctionComponent = () => (
+  <span>{useRouteNode("users").route?.name}</span>
+);
 
 describe("useRouteNode", () => {
   let router: Router;
@@ -677,6 +708,50 @@ describe("useRouteNode", () => {
         route: undefined,
         previousRoute: "users.edit",
       });
+    });
+  });
+
+  // Two trees: a node source cached per provider rather than per router would
+  // pass with one.
+  describe("one router subscription per node (#467)", () => {
+    it("consumers of one node in two trees on one router add one subscription to the providers' own", async () => {
+      await router.start("/");
+
+      const live = countLiveSubscriptions(router);
+      const mountTree = (consumers: number): ReturnType<typeof render> =>
+        render(
+          <RouterProvider router={router}>
+            {Array.from({ length: consumers }, (_, i) => (
+              <UsersNodeConsumer key={i} />
+            ))}
+          </RouterProvider>,
+        );
+
+      const bare = [mountTree(0), mountTree(0)];
+      const providersOwn = live();
+
+      for (const tree of bare) {
+        tree.unmount();
+      }
+
+      const trees = [mountTree(3), mountTree(3)];
+
+      expect(live()).toBe(providersOwn + 1);
+
+      await act(async () => {
+        await router.navigate("users.list");
+        await router.navigate("users.view", { id: "1" });
+        await router.navigate("home");
+        await router.navigate("users.edit", { id: "2" });
+      });
+
+      expect(live()).toBe(providersOwn + 1);
+
+      for (const tree of trees) {
+        tree.unmount();
+      }
+
+      expect(live()).toBe(0);
     });
   });
 });

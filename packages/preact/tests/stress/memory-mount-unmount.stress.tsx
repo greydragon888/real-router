@@ -142,8 +142,12 @@ describe("memory-mount-unmount baseline", () => {
       "(10 trees × 100 consumers)",
     );
 
-    // Shared cached RouteNodeSource regression gate.
-    expect(delta).toBeLessThan(2100 * 10 * 100);
+    // A throughput ceiling, max(8–10× the healthy maximum, 256 KB) over the
+    // whole stress suite (root CLAUDE.md). It cannot see a source built per
+    // consumer: that source unsubscribes at unmount and is collected before
+    // the reading. The router subscription count in
+    // tests/functional/useRouteNode.test.tsx holds the sharing.
+    expect(delta).toBeLessThan(17_500 * 10 * 100);
   });
 
   it("Pattern C: 500 RouterErrorBoundary with fresh routers", async () => {
@@ -165,16 +169,12 @@ describe("memory-mount-unmount baseline", () => {
 
     await warmRouter.start("/");
 
-    {
-      const h = render(
-        <RouterProvider router={warmRouter}>
-          <ErrorConsumer />
-        </RouterProvider>,
-      );
-
-      h.unmount();
-    }
-
+    render(
+      <RouterProvider router={warmRouter}>
+        <ErrorConsumer />
+      </RouterProvider>,
+    );
+    cleanup();
     warmRouter.stop();
 
     const before = stabilizeHeap();
@@ -184,13 +184,14 @@ describe("memory-mount-unmount baseline", () => {
 
       await r.start("/");
 
-      const h = render(
+      render(
         <RouterProvider router={r}>
           <ErrorConsumer />
         </RouterProvider>,
       );
-
-      h.unmount();
+      // cleanup(), not unmount(): the testing library holds every container it
+      // rendered until cleanup, and the reading would hold them too.
+      cleanup();
       r.stop();
     }
 
@@ -199,7 +200,10 @@ describe("memory-mount-unmount baseline", () => {
 
     logBaseline("errorboundary-500-fresh-routers", iterations, delta);
 
-    // Pattern C has no numeric bound — 500 live routers in heap is expected.
-    expect(typeof delta).toBe("number");
+    // Catches a router kept after its tree unmounts and it stops, as a cache
+    // that holds its router key strongly does. The line sits between max(3×
+    // the healthy maximum, 256 KB) and a third of the delta with every router
+    // kept, both over the whole stress suite (root CLAUDE.md).
+    expect(delta).toBeLessThan(7300 * iterations);
   });
 });

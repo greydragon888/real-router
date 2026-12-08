@@ -164,19 +164,12 @@ describe("memory-mount-unmount baseline", () => {
       "(10 trees × 100 consumers)",
     );
 
-    // Coarse catastrophe guard, NOT a cache-breakage detector. React runtime
-    // allocation dominates this delta (~3.3KB/consumer: fiber + hooks + the
-    // useSyncExternalStore subscription), and the "N consumers of one nodeName
-    // share one RouteNodeSource" guarantee is GC-masked here — broken sources are
-    // created at mount and reclaimed at unmount, so the post-unmount delta does
-    // NOT move when the cache breaks. Mutation-confirmed: disabling the
-    // createRouteNodeSource cache leaves the delta unchanged (~3.3MB healthy vs
-    // ~3.4MB cache-disabled, in isolation). The cache-sharing contract is covered
-    // by @real-router/sources functional tests; this only guards against a
-    // catastrophic mount/navigate/unmount heap blow-up. Measured healthy: ~2.5MB
-    // (full suite) / ~3.3MB (isolated) — threshold set ~9× above so runtime/GC
-    // variance never flakes it.
-    expect(delta).toBeLessThan(30 * 1024 * 1024);
+    // A throughput ceiling, max(8–10× the healthy maximum, 256 KB) over the
+    // whole stress suite (root CLAUDE.md). It cannot see a source built per
+    // consumer: that source unsubscribes at unmount and is collected before
+    // the reading. The router subscription count in
+    // tests/functional/useRouteNode.test.tsx holds the sharing.
+    expect(delta).toBeLessThan(20 * 1024 * 1024);
   });
 
   it("Pattern C: 500 RouterErrorBoundary with fresh routers", async () => {
@@ -200,16 +193,12 @@ describe("memory-mount-unmount baseline", () => {
 
     await warmRouter.start("/");
 
-    {
-      const h = render(
-        <RouterProvider router={warmRouter}>
-          <ErrorConsumer />
-        </RouterProvider>,
-      );
-
-      h.unmount();
-    }
-
+    render(
+      <RouterProvider router={warmRouter}>
+        <ErrorConsumer />
+      </RouterProvider>,
+    );
+    cleanup();
     warmRouter.stop();
 
     const before = stabilizeHeap();
@@ -219,13 +208,14 @@ describe("memory-mount-unmount baseline", () => {
 
       await r.start("/");
 
-      const h = render(
+      render(
         <RouterProvider router={r}>
           <ErrorConsumer />
         </RouterProvider>,
       );
-
-      h.unmount();
+      // cleanup(), not unmount(): the testing library holds every container it
+      // rendered until cleanup, and through it the router the tree was given.
+      cleanup();
       r.stop();
     }
 
@@ -234,7 +224,10 @@ describe("memory-mount-unmount baseline", () => {
 
     logBaseline("errorboundary-500-fresh-routers", iterations, delta);
 
-    // Pattern C has no numeric bound — 500 live routers in heap is expected.
-    expect(typeof delta).toBe("number");
+    // Catches a router kept after its tree unmounts and it stops, as a cache
+    // that holds its router key strongly does. The line sits between max(3×
+    // the healthy maximum, 256 KB) and a third of the delta with every router
+    // kept, both over the whole stress suite (root CLAUDE.md).
+    expect(delta).toBeLessThan(7800 * iterations);
   });
 });

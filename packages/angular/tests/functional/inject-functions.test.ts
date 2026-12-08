@@ -1,4 +1,11 @@
-import { Component, Injector, runInInjectionContext } from "@angular/core";
+import {
+  Component,
+  createComponent,
+  createEnvironmentInjector,
+  EnvironmentInjector,
+  Injector,
+  runInInjectionContext,
+} from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { createRouter, getNavigator } from "@real-router/core";
 import { createActiveNameSelector } from "@real-router/sources";
@@ -13,7 +20,7 @@ import { injectRouterTransition } from "../../src/functions/injectRouterTransiti
 import { injectRouteUtils } from "../../src/functions/injectRouteUtils";
 import { provideRealRouter } from "../../src/providers";
 
-import type { Params } from "@real-router/core";
+import type { Params, Router } from "@real-router/core";
 
 const routes = [
   { name: "home", path: "/" },
@@ -23,6 +30,49 @@ const routes = [
     children: [{ name: "profile", path: "/:id" }],
   },
 ];
+
+/**
+ * Counts the live router subscriptions: `router.subscribe` adds one, and the
+ * first call of the unsubscribe it returned takes it away.
+ */
+function countLiveSubscriptions(router: Router): () => number {
+  const subscribe = router.subscribe;
+  let live = 0;
+
+  vi.spyOn(router, "subscribe").mockImplementation((listener) => {
+    const unsubscribe = subscribe(listener);
+    let active = true;
+
+    live++;
+
+    return () => {
+      if (active) {
+        active = false;
+        live--;
+      }
+
+      unsubscribe();
+    };
+  });
+
+  return () => live;
+}
+
+@Component({
+  selector: "users-node-consumer",
+  template: "{{ node.routeState().route?.name }}",
+})
+class UsersNodeConsumer {
+  readonly node = injectRouteNode("users");
+}
+
+@Component({
+  imports: [UsersNodeConsumer],
+  template:
+    "<users-node-consumer /><users-node-consumer /><users-node-consumer />",
+})
+// eslint-disable-next-line @typescript-eslint/no-extraneous-class -- a template host has no members
+class UsersNodeTree {}
 
 describe("inject functions", () => {
   let router: ReturnType<typeof createRouter>;
@@ -196,6 +246,46 @@ describe("inject functions", () => {
         const node = injectRouteNode("users");
 
         expect(node.routeState().route).toBeUndefined();
+      });
+    });
+
+    // Two trees, each in an environment of its own provideRealRouter: a node
+    // source cached per provider rather than per router would pass with one.
+    describe("one router subscription per node (#467)", () => {
+      it("consumers of one node in two trees on one router add one subscription to the providers' own", async () => {
+        const live = countLiveSubscriptions(router);
+        const root = TestBed.inject(EnvironmentInjector);
+        const environments = [
+          createEnvironmentInjector([provideRealRouter(router)], root),
+          createEnvironmentInjector([provideRealRouter(router)], root),
+        ];
+        const providersOwn = live();
+        const trees = environments.map((environmentInjector) => {
+          const tree = createComponent(UsersNodeTree, { environmentInjector });
+
+          tree.changeDetectorRef.detectChanges();
+
+          return tree;
+        });
+
+        expect(live()).toBe(providersOwn + 1);
+
+        await router.navigate("users");
+        await router.navigate("users.profile", { id: "1" });
+        await router.navigate("home");
+        await router.navigate("users.profile", { id: "2" });
+
+        expect(live()).toBe(providersOwn + 1);
+
+        for (const tree of trees) {
+          tree.destroy();
+        }
+
+        expect(live()).toBe(0);
+
+        for (const environment of environments) {
+          environment.destroy();
+        }
       });
     });
   });

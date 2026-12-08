@@ -137,8 +137,12 @@ describe("memory-mount-unmount baseline", () => {
       "(10 trees × 100 consumers)",
     );
 
-    // Solid has cached shared node source baseline ~260 B/iter.
-    expect(delta).toBeLessThan(500 * 10 * 100);
+    // A throughput ceiling, max(8–10× the healthy maximum, 256 KB) over the
+    // whole stress suite (root CLAUDE.md). It cannot see a source built per
+    // consumer: that source unsubscribes at unmount and is collected before
+    // the reading. The router subscription count in
+    // tests/functional/useRouteNode.test.tsx holds the sharing.
+    expect(delta).toBeLessThan(2900 * 10 * 100);
   });
 
   // §7.2 audit scenario #8 — RouterErrorBoundary mount/unmount **во время
@@ -257,16 +261,12 @@ describe("memory-mount-unmount baseline", () => {
 
     await warmRouter.start("/");
 
-    {
-      const h = render(() => (
-        <RouterProvider router={warmRouter}>
-          <ErrorConsumer />
-        </RouterProvider>
-      ));
-
-      h.unmount();
-    }
-
+    render(() => (
+      <RouterProvider router={warmRouter}>
+        <ErrorConsumer />
+      </RouterProvider>
+    ));
+    cleanup();
     warmRouter.stop();
 
     const before = stabilizeHeap();
@@ -276,13 +276,14 @@ describe("memory-mount-unmount baseline", () => {
 
       await r.start("/");
 
-      const h = render(() => (
+      render(() => (
         <RouterProvider router={r}>
           <ErrorConsumer />
         </RouterProvider>
       ));
-
-      h.unmount();
+      // cleanup(), not unmount(): the testing library holds every container it
+      // rendered until cleanup, and through it the router the tree was given.
+      cleanup();
       r.stop();
     }
 
@@ -292,10 +293,10 @@ describe("memory-mount-unmount baseline", () => {
 
     logBaseline("errorboundary-500-fresh-routers", iterations, delta);
 
-    // §7.4 audit note: original `expect(typeof delta).toBe("number")` was
-    // a non-assertion. 500 fresh routers fully stopped + RouterErrorBoundary
-    // mount/unmount cycles — every router is GC-eligible by iteration end,
-    // so heap should not retain >100MB. Budget mirrors React/Preact equivalents.
-    expect(delta).toBeLessThan(100 * MB);
+    // Catches a router kept after its tree unmounts and it stops, as a cache
+    // that holds its router key strongly does. The line sits between max(3×
+    // the healthy maximum, 256 KB) and a third of the delta with every router
+    // kept, both over the whole stress suite (root CLAUDE.md).
+    expect(delta).toBeLessThan(7300 * iterations);
   });
 });

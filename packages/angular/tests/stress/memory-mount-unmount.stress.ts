@@ -1,5 +1,10 @@
 /* eslint-disable @typescript-eslint/no-extraneous-class -- Angular test hosts use empty classes with @Component decorators */
-import { Component } from "@angular/core";
+import {
+  Component,
+  createComponent,
+  createEnvironmentInjector,
+  EnvironmentInjector,
+} from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { createRouter } from "@real-router/core";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
@@ -174,18 +179,15 @@ describe("memory-mount-unmount baseline", () => {
       "(10 trees × 100 consumers)",
     );
 
-    // THROUGHPUT GUARD (GC-masked, per-iteration). All 10×100 fixtures are
-    // destroyed before the `after` snapshot, so a per-consumer leak is
-    // reclaimed — the cached shared node source keeps one router subscription
-    // regardless of consumer count. TestBed + Angular signal allocations
-    // dominate. Measured healthy: ~11.43 KB/iter over 1000 consumers (3 runs:
-    // 11432/11432/11432 B, variance <0.01%). The previous bound 12_000 B/iter
-    // was only 1.05× healthy (flake risk, < ≥3× rule). Re-anchored to 36_000
-    // B/iter ≈ 3.1× healthy: honest throughput regression gate.
-    expect(delta).toBeLessThan(36_000 * 10 * 100);
+    // A throughput ceiling, max(8–10× the healthy maximum, 256 KB) over the
+    // whole stress suite (root CLAUDE.md). It cannot see a source built per
+    // consumer: that source unsubscribes at unmount and is collected before
+    // the reading. The router subscription count in
+    // tests/functional/inject-functions.test.ts holds the sharing.
+    expect(delta).toBeLessThan(69_000 * 10 * 100);
   });
 
-  it("Pattern C: 500 RouterErrorBoundary with fresh routers", async () => {
+  it("Pattern C: 1500 RouterErrorBoundary with fresh routers", async () => {
     const makeRoutes = (): Route[] => [
       { name: "home", path: "/" },
       { name: "about", path: "/about" },
@@ -197,7 +199,13 @@ describe("memory-mount-unmount baseline", () => {
     })
     class Host {}
 
-    const iterations = 500;
+    // 1500 rather than the 500 of the other adapters: this reading carries an
+    // offset from the rest of the suite, which the kept routers must outgrow
+    // by the rule the bound below follows.
+    const iterations = 1500;
+    // An environment of its own per router, not a TestBed module: TestBed keeps
+    // a trace of every module it is configured with.
+    const root = TestBed.inject(EnvironmentInjector);
 
     const before = stabilizeHeap();
 
@@ -206,25 +214,27 @@ describe("memory-mount-unmount baseline", () => {
 
       await r.start("/");
 
-      TestBed.resetTestingModule();
-      TestBed.configureTestingModule({
-        imports: [Host],
-        providers: [provideRealRouter(r)],
-      });
+      const environment = createEnvironmentInjector(
+        [provideRealRouter(r)],
+        root,
+      );
+      const host = createComponent(Host, { environmentInjector: environment });
 
-      const fixture = TestBed.createComponent(Host);
-
-      fixture.detectChanges();
-      fixture.destroy();
+      host.changeDetectorRef.detectChanges();
+      host.destroy();
+      environment.destroy();
+      r.stop();
     }
 
     const after = stabilizeHeap();
     const delta = after - before;
 
-    logBaseline("errorboundary-500-fresh-routers", iterations, delta);
+    logBaseline("errorboundary-1500-fresh-routers", iterations, delta);
 
-    // Pattern C has no numeric bound — 500 live routers in heap is expected.
-    // Just verify delta is a number (heap measurements returned).
-    expect(typeof delta).toBe("number");
+    // Catches a router kept after its tree unmounts and it stops, as a cache
+    // that holds its router key strongly does. The line sits between max(3×
+    // the healthy maximum, 256 KB) and a third of the delta with every router
+    // kept, both over the whole stress suite (root CLAUDE.md).
+    expect(delta).toBeLessThan(7900 * iterations);
   });
 });

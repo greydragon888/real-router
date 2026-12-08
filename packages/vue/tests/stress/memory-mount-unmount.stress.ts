@@ -155,16 +155,12 @@ describe("memory-mount-unmount baseline", () => {
       "(10 trees × 100 consumers)",
     );
 
-    // THROUGHPUT GUARD (not a leak gate). Cached RouteNodeSource is shared via
-    // ref-counting across all 1000 consumers, but Vue still allocates
-    // shallowRef + 2 computed + RouteContext per consumer; trees are unmounted
-    // at the end so the GC reclaims that churn. The only true leak (stale
-    // source subscriptions) is ~0.3KB/iter, far below the ~8.5KB/iter healthy
-    // churn (verified: disabling onScopeDispose moves per-iter 8481B→8790B
-    // only), so heap cannot discriminate it. Per-cycle cleanup is proven by the
-    // functional tests. Healthy per-iter measured 8481B (stable <0.1% across 3
-    // runs); guard set to ~8×.
-    expect(delta).toBeLessThan(68_000 * 10 * 100);
+    // A throughput ceiling, max(8–10× the healthy maximum, 256 KB) over the
+    // whole stress suite (root CLAUDE.md). It cannot see a source built per
+    // consumer: that source unsubscribes at unmount and is collected before
+    // the reading. The router subscription count in
+    // tests/functional/useRouteNode.test.ts holds the sharing.
+    expect(delta).toBeLessThan(60_000 * 10 * 100);
   });
 
   it("Pattern C: 500 RouterErrorBoundary with fresh routers", async () => {
@@ -220,7 +216,10 @@ describe("memory-mount-unmount baseline", () => {
 
     logBaseline("errorboundary-500-fresh-routers", iterations, delta);
 
-    // Pattern C has no numeric bound — 500 live routers in heap is expected.
-    expect(typeof delta).toBe("number");
+    // Catches a router kept after its tree unmounts and it stops, as a cache
+    // that holds its router key strongly does. The line sits between max(3×
+    // the healthy maximum, 256 KB) and a third of the delta with every router
+    // kept, both over the whole stress suite (root CLAUDE.md).
+    expect(delta).toBeLessThan(7600 * iterations);
   });
 });

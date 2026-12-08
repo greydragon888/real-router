@@ -123,10 +123,12 @@ describe("memory-mount-unmount baseline", () => {
       "(10 trees × 100 consumers)",
     );
 
-    // A throughput ceiling: ≥3× the delta read under --single-threaded, which
-    // logBaseline prints. It misses a source that stops being cached, which
-    // adds ~9 % to the delta.
-    expect(delta).toBeLessThan(1600 * 10 * 100);
+    // A throughput ceiling, max(8–10× the healthy maximum, 256 KB) over the
+    // whole stress suite (root CLAUDE.md). It cannot see a source built per
+    // consumer: that source unsubscribes at unmount and is collected before
+    // the reading. The router subscription count in
+    // tests/functional/useRouteNode.test.ts holds the sharing.
+    expect(delta).toBeLessThan(4800 * 10 * 100);
   });
 
   it("Pattern C: 500 RouterErrorBoundary with fresh routers", async () => {
@@ -144,9 +146,10 @@ describe("memory-mount-unmount baseline", () => {
 
       await r.start("/");
 
-      const w = render(MemoryTestErrorApp, { props: { router: r } });
-
-      w.unmount();
+      render(MemoryTestErrorApp, { props: { router: r } });
+      // cleanup(), not unmount(): the testing library holds every container it
+      // rendered until cleanup, and the reading would hold them too.
+      cleanup();
     }
 
     const after = stabilizeHeap();
@@ -154,7 +157,10 @@ describe("memory-mount-unmount baseline", () => {
 
     logBaseline("errorboundary-500-fresh-routers", iterations, delta);
 
-    // Pattern C has no numeric bound — 500 live routers in heap is expected.
-    expect(typeof delta).toBe("number");
+    // Catches a router kept after its tree unmounts and it stops, as a cache
+    // that holds its router key strongly does. The line sits between max(3×
+    // the healthy maximum, 256 KB) and a third of the delta with every router
+    // kept, both over the whole stress suite (root CLAUDE.md).
+    expect(delta).toBeLessThan(8500 * iterations);
   });
 });

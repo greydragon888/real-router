@@ -14,13 +14,39 @@ const wrapper = (router: Router) => (props: { children: JSX.Element }) => (
   <RouterProvider router={router}>{props.children}</RouterProvider>
 );
 
-// Probe component for source-caching tests (gotcha #22). Drives a single
-// useRouteNode(name) call so we can mount N copies and watch how many
-// underlying router.subscribe registrations they produce.
+// Probe component for the source-sharing tests: one useRouteNode(name) call,
+// mounted N times to count the router subscriptions the copies hold.
 function RouteNodeProbe(props: Readonly<{ name: string }>): JSX.Element {
   const node = useRouteNode(props.name);
 
   return <span data-name={props.name}>{node().route?.name ?? "—"}</span>;
+}
+
+/**
+ * Counts the live router subscriptions: `router.subscribe` adds one, and the
+ * first call of the unsubscribe it returned takes it away.
+ */
+function countLiveSubscriptions(router: Router): () => number {
+  const subscribe = router.subscribe;
+  let live = 0;
+
+  vi.spyOn(router, "subscribe").mockImplementation((listener) => {
+    const unsubscribe = subscribe(listener);
+    let active = true;
+
+    live++;
+
+    return () => {
+      if (active) {
+        active = false;
+        live--;
+      }
+
+      unsubscribe();
+    };
+  });
+
+  return () => live;
 }
 
 describe("useRouteNode", () => {
@@ -377,41 +403,48 @@ describe("useRouteNode", () => {
     });
   });
 
-  // Gotcha #22 from CLAUDE.md "Hook Caching via @real-router/sources":
-  // N components calling useRouteNode("users") against the same router share
-  // ONE source — one router.subscribe, one shouldUpdate per navigation.
-  // Without this caching, 50 sidebar links would each add a subscriber and
-  // the per-nav callback fanout would be N × work. This test pins the
-  // contract by spying on router.subscribe and asserting it's invoked at
-  // most once for repeat useRouteNode(name) calls on the same name.
-  describe("Source caching (gotcha #22 — N consumers → ONE router subscription)", () => {
-    it("multiple components reading the same node share one router subscription", async () => {
-      const subscribeSpy = vi.spyOn(router, "subscribe");
+  // Two trees: a node source cached per provider rather than per router would
+  // pass with one.
+  describe("one router subscription per node (#467)", () => {
+    it("consumers of one node in two trees on one router add one subscription to the providers' own", async () => {
+      await router.start("/");
 
-      // Mount 5 separate hook consumers of useRouteNode("users") inside the
-      // SAME RouterProvider. The cached createRouteNodeSource(router, "users")
-      // must yield 5 listeners on its shared internal Set, not 5 separate
-      // router.subscribe registrations.
-      render(() => (
-        <RouterProvider router={router}>
-          <RouteNodeProbe name="users" />
-          <RouteNodeProbe name="users" />
-          <RouteNodeProbe name="users" />
-          <RouteNodeProbe name="users" />
-          <RouteNodeProbe name="users" />
-        </RouterProvider>
-      ));
+      const live = countLiveSubscriptions(router);
+      const mountTree = (consumers: number): ReturnType<typeof render> =>
+        render(() => (
+          <RouterProvider router={router}>
+            {Array.from({ length: consumers }, () => (
+              <RouteNodeProbe name="users" />
+            ))}
+          </RouterProvider>
+        ));
 
-      // RouterProvider itself calls router.subscribe ONCE (via createRouteSource).
-      // The 5 useRouteNode("users") consumers must NOT add 5 more — they all
-      // multiplex through the cached createRouteNodeSource. Strict equality:
-      // 1 (provider) + 1 (cached node source) = 2 total. A loose `≤ 2` would
-      // pass on the regression "cache silently broke" up to 5 calls; the
-      // strict check fails on the first extra subscription (#P0.4 audit).
-      expect(subscribeSpy).toHaveBeenCalledTimes(2);
+      const bare = [mountTree(0), mountTree(0)];
+      const providersOwn = live();
+
+      for (const tree of bare) {
+        tree.unmount();
+      }
+
+      const trees = [mountTree(3), mountTree(3)];
+
+      expect(live()).toBe(providersOwn + 1);
+
+      await router.navigate("users.list");
+      await router.navigate("users.view", { id: "1" });
+      await router.navigate("home");
+      await router.navigate("users.edit", { id: "2" });
+
+      expect(live()).toBe(providersOwn + 1);
+
+      for (const tree of trees) {
+        tree.unmount();
+      }
+
+      expect(live()).toBe(0);
     });
 
-    it("different node names produce separate cache entries but share router subscription", async () => {
+    it("consumers of different node names hold one subscription per name", async () => {
       const subscribeSpy = vi.spyOn(router, "subscribe");
 
       // 3 distinct nodes × 2 consumers each → cache produces 3 sources,
