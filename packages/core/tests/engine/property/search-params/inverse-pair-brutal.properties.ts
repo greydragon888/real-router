@@ -24,7 +24,7 @@ import type { Options } from "../../../../src/engine/search-params";
  *
  * Scope: VALID percent only. `parseQuery` throws `URIError` on MALFORMED percent
  * (`%zz`) by design — that input is outside `dom(parseQuery)`, and the router already
- * guards the throw at `SegmentMatcher.#mergeQueryParams` (a try/catch → the URL
+ * guards the throw at `SegmentMatcher.#parseSearch` (a try/catch → the URL
  * resolves to UNKNOWN_ROUTE, never a crash — #737). It is therefore not part of
  * this `range(parseQuery) ⊆ dom(build)` contract.
  *

@@ -1162,9 +1162,8 @@ describe("SegmentMatcher", () => {
       );
 
       // INVARIANTS Matching #25: path params live in `.params`, query params in
-      // `.search` (separate channels), so a same-named query key no longer overwrites
+      // `.search` (separate channels), so a same-named query key never overwrites
       // the path value — both coexist under their own channel.
-      // `buildPath` never emits this shape — roundtrip is unaffected.
       const result = matcher.match("/u/5?id=9");
 
       expect(result).toBeDefined();
@@ -1999,7 +1998,7 @@ describe("SegmentMatcher", () => {
       expect(result!.params).toStrictEqual({ id: "123" });
     });
 
-    it("should parse query string and merge with URL params", () => {
+    it("should parse the query string into search, beside the URL params", () => {
       const matcher = createParamMatcher();
 
       const result = matcher.match("/users/123?foo=bar");
@@ -3907,10 +3906,10 @@ describe("SegmentMatcher", () => {
 
     // #1293: search-params materializes a literal "__proto__" query key as a REAL
     // own property (#855). The path-matcher test parser (createTestMatcher) does NOT
-    // — a plain assign drops it before the merge — so this local parser reproduces
-    // the #855 own-key shape. #mergeQueryParams must then fold the key in with
-    // defineProperty, not a plain `params[key] = …` (which hits the inherited
-    // "__proto__" setter and silently drops the param one layer up).
+    // — a plain assign drops it — so this local parser reproduces the #855 own-key
+    // shape. `#parseSearch` hands that object over as `search` without copying it;
+    // a copy by plain `search[key] = …` would hit the inherited "__proto__" setter
+    // and silently drop the key.
     function protoOwnKeyParser(qs: string): Record<string, unknown> {
       const out: Record<string, unknown> = {};
 
@@ -3975,7 +3974,7 @@ describe("SegmentMatcher", () => {
       expect(matcher.match("/search?query=%C0%80")).toBeUndefined();
     });
 
-    it("should merge URL params with query params", () => {
+    it("should keep URL params and query params in their own channels", () => {
       const matcher = createTestMatcher();
 
       const profileNode = createInputNode({

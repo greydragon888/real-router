@@ -683,9 +683,9 @@ export class SegmentMatcher {
         return undefined;
       }
 
-      // Query goes ONLY into its own channel now (RFC-4 M2 / #1548). `params`
-      // stays path-only — the A2 back-compat fold into `params`, and with it
-      // the query-overwrites-path precedence (#843), are gone.
+      // The query goes ONLY into its own channel (RFC-4 M2 / #1548): `params`
+      // holds the path params alone, so a same-named query key never overwrites
+      // a captured path value (engine INVARIANTS Matching #25).
       search = parsed;
     }
 
@@ -702,8 +702,7 @@ export class SegmentMatcher {
   // unmatchable: the injected parser threw, or strict mode saw an undeclared
   // key. The injected parser (searchParams.ts) already hardens `__proto__` as an
   // own key (#855/#1293), so the parsed object is returned directly — no per-key
-  // re-hardening (that folding, and `assignQueryParam`, live on only for the A3
-  // back-compat merge into `params`).
+  // re-hardening.
   #parseSearch(
     route: CompiledRoute,
     queryString: string,

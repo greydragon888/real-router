@@ -30,7 +30,7 @@ The rest of this file documents the **route-tree facade layer** (the src root â€
 | `RouteTree`                                  | Immutable tree node with `name`, `path`, `children`, `paramMeta`                                                 |
 | `RouteDefinition`                            | Input format: `{ name, path, children? }`                                                                        |
 | `Matcher`                                    | Opaque type (backed by `SegmentMatcher`) with `match()`, `buildPath()`, `hasRoute()`, `getDeclaredQueryParams()` |
-| `MatchResult`                                | Match output: `{ segments, params, meta }`                                                                       |
+| `MatchResult`                                | Match output: `{ segments, params, search, meta }` â€” the path params and the query in their own bags             |
 | `RouteTreeState` / `RouteTreeStateMeta`      | State types used by core                                                                                         |
 | `CreateMatcherOptions` / `QueryParamsConfig` | Matcher factory configuration                                                                                    |
 

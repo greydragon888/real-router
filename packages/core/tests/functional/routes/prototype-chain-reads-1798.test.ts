@@ -502,8 +502,9 @@ describe("the URL build direction reads a declared name off the caller's bag (#1
   });
 
   it("CONTROL — the URL PARSE direction stays intact for every inherited name", () => {
-    // The opposite direction was hardened by #855 (`assignParam`) and #1293
-    // (`#mergeQueryParams`) and must not regress: a name that genuinely appears
+    // The opposite direction is held by `assignParam` (#855) and by the matcher
+    // handing the parsed query over as `search` uncopied (#1293), and must not
+    // regress: a name that genuinely appears
     // in the URL still parses into a real OWN entry, and the bag's prototype is
     // untouched. Without this column a fix could "pass" by refusing the whole
     // key set in both directions.

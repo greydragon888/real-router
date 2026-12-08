@@ -34,16 +34,15 @@ export type RouteTreeStateMeta = Record<string, ParamTypeMap>;
 
 /**
  * Result of matching a path against the route tree — detailed matching info
- * (matched segments, extracted params, per-segment meta).
+ * (matched segments, path params, query params, per-segment meta).
  */
 export interface MatchResult<P extends RouteParams = RouteParams> {
   /** Matched route segments (with slashChild) — for createRouteState() */
   readonly segments: readonly RouteTree[];
 
   /**
-   * Extracted PATH parameters. During the M2 rollout query params are still
-   * folded in here for back-compat (removed once the split lands, RFC-4 M2 /
-   * #1548); the query channel is {@link MatchResult.search}.
+   * Extracted PATH parameters; the query channel is {@link MatchResult.search}
+   * (RFC-4 M2 / #1548).
    */
   readonly params: P;
 
@@ -73,7 +72,7 @@ export interface RouteTreeState<P extends RouteParams = RouteParams> {
 
   /**
    * Extracted QUERY parameters — the query channel (RFC-4 M2 / #1548).
-   * Optional only during the M2 rollout; populated by `createRouteState`.
+   * `createRouteState` fills it on every state it builds.
    */
   search?: Readonly<Record<string, unknown>>;
 

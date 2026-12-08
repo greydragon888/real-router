@@ -120,12 +120,12 @@ describe("Decode-safety properties (#737)", () => {
 
     // Query-slot decode mirror (result, not just no-throw). The param/splat
     // mirrors above pin the path `#decodeParams` try/catch; the query guard lives
-    // in a SEPARATE try/catch (`#mergeQueryParams`, around the injected parser).
-    // `not.toThrow` alone is blind to a guard that swallows the URIError but
-    // returns `true` (match succeeds with the bad query silently dropped) instead
-    // of `false` (unmatched). Asserting the RESULT — undefined iff the value is
-    // undecodable — is what discriminates `catch { return false }` from
-    // `catch { return true }`. Path slot still asserted never-throw on the same input.
+    // in a SEPARATE try/catch (`#parseSearch`, around the injected parser).
+    // `not.toThrow` alone is blind to a guard that swallows the URIError but lets
+    // the match succeed with the bad query silently dropped instead of leaving
+    // the URL unmatched. Asserting the RESULT — undefined iff the value is
+    // undecodable — is what discriminates `catch { return undefined }` from
+    // `catch { return {} }`. Path slot still asserted never-throw on the same input.
     test.prop([arbPercentSeq], { numRuns: NUM_RUNS.standard })(
       "query-slot accept/reject mirrors decodeURIComponent (result, not just no-throw)",
       (seq) => {

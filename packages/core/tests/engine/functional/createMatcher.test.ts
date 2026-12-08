@@ -287,9 +287,9 @@ describe("createMatcher — a literal '__proto__' query key survives (#1293)", (
 
     matcher.registerTree(tree);
 
-    // search-params materializes __proto__ as a real own key (#855); the matcher's
-    // #mergeQueryParams must fold it in with defineProperty, not a plain assign that
-    // hits the inherited setter and drops it (#1293).
+    // search-params materializes __proto__ as a real own key (#855), and the
+    // matcher hands that object over as `search` without copying it — a copy by
+    // plain assignment would hit the inherited setter and drop the key (#1293).
     const result = matcher.match("/r?__proto__=zzz");
 
     expect(result).toBeDefined();

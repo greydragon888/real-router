@@ -67,7 +67,7 @@ graph LR
     DEF["RouteDefinition[]"] -->|createRouteTree| TREE["RouteTree (frozen)"]
     TREE -->|matcher.registerTree| M["Matcher (segment trie)"]
     URL["/users/42?tab=1"] -->|match| M
-    M -->|MatchResult| STATE["{ name, params, meta }"]
+    M -->|MatchResult| STATE["{ segments, params, search, meta }"]
     NAME["users.profile + params"] -->|buildPath| M
     M --> URL2["/users/42"]
 ```

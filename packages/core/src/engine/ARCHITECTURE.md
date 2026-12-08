@@ -117,19 +117,21 @@ Return type of `matcher.match(path)`.
 ```typescript
 interface MatchResult<P extends RouteParams = RouteParams> {
   readonly segments: readonly RouteTree[]; // matched segments (root → leaf)
-  readonly params: P; // merged URL + query params
+  readonly params: P; // path params
+  readonly search: Readonly<Record<string, unknown>>; // query params; frozen {} without a query string
   readonly meta: Readonly<RouteTreeStateMeta>; // segment → paramTypeMap
 }
 ```
 
 ### RouteTreeState
 
-Simplified state from matching (name + params + meta). Used by core to build full `State`.
+Simplified state from matching (name + params + search + meta). Used by core to build full `State`.
 
 ```typescript
 interface RouteTreeState<P extends RouteParams = RouteParams> {
   name: string; // "users.profile"
   params: P; // { id: "123" }
+  search?: Readonly<Record<string, unknown>>; // query params; {} without a query string
   meta: RouteTreeStateMeta; // { users: {}, "users.profile": { id: "url" } }
 }
 ```

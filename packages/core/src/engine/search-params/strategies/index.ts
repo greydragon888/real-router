@@ -76,7 +76,7 @@ export const CONFIG_FAULT: unique symbol = Symbol.for(
 /**
  * Fail fast on an unknown format. A `queryParams` typo in a JS consumer (no TS to
  * forbid it) otherwise indexes the strategy map to `undefined`, deferring a cryptic
- * `TypeError` to first use — which the router's `SegmentMatcher.#mergeQueryParams`
+ * `TypeError` to first use — which the router's `SegmentMatcher.#parseSearch`
  * catch-all then masks as `UNKNOWN_ROUTE` for EVERY query URL, with zero diagnostics
  * (#1318). TS consumers are unaffected (the union types already forbid the typo).
  */

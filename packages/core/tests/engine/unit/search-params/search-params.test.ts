@@ -831,7 +831,7 @@ describe("mutation guards (observable-behavior kills)", () => {
 describe("unknown format fails fast (#1318)", () => {
   // A JS consumer (no TS to forbid the typo) can pass a bogus `queryParams` format.
   // Without the guard the strategy map indexes to `undefined`, deferring a cryptic
-  // TypeError to first encode/decode — which the router's `#mergeQueryParams`
+  // TypeError to first encode/decode — which the router's `#parseSearch`
   // catch-all then masks as UNKNOWN_ROUTE for EVERY query URL. `resolveStrategies`
   // now throws a named TypeError at options-resolution time. One per format so a
   // dropped guard on any single field is caught.

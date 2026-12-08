@@ -6,7 +6,7 @@ import { createMatcher } from "../../helpers/buildTree";
  * Anti-quadratic guards for `match()` on pathologically large inputs.
  *
  * `match()` scans the path once (`#scanPath`), traverses segment-by-segment
- * (`#traverseFrom`), and merges the parsed query (`#mergeQueryParams`) — all
+ * (`#traverseFrom`), and parses the query into `search` (`#parseSearch`) — all
  * linear in input size. These assert that a huge input stays linear: an
  * accidental O(n²) (a re-scan per segment, an array `includes` per query key
  * instead of `Set.has`, etc.) would blow the generous ceilings, which are
@@ -44,8 +44,8 @@ describe("S2: a ~1MB splat value is captured in bounded time", () => {
   });
 });
 
-describe("S3: a large query string merges in linear time (10k loose, 50k strict)", () => {
-  it("merges 10k query params (non-strict) without quadratic blowup", () => {
+describe("S3: a large query string parses in linear time (10k loose, 50k strict)", () => {
+  it("parses 10k query params (non-strict) without quadratic blowup", () => {
     const matcher = createMatcher([{ name: "s", path: "/s" }]);
     const query = Array.from({ length: 10_000 }, (_, i) => `k${i}=v${i}`).join(
       "&",
