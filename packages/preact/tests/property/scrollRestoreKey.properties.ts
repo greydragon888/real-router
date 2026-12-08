@@ -114,12 +114,14 @@ describe("scroll-restore keyOf — Property Tests", () => {
     test("two states printing one path share one bucket", () => {
       const fromLink = {
         name: "docs",
-        params: { page: "2" },
+        params: {},
+        search: { page: "2" },
         path: "/docs?page=2",
       };
       const fromUrl = {
         name: "docs",
-        params: { page: 2 },
+        params: {},
+        search: { page: 2 },
         path: "/docs?page=2",
       };
 

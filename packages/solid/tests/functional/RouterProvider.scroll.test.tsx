@@ -865,6 +865,15 @@ describe("RouterProvider — scrollRestoration", () => {
 
     expect(errorSpy).not.toHaveBeenCalled();
 
+    const stored = JSON.parse(
+      sessionStorage.getItem(STORAGE_KEY) ?? "{}",
+    ) as Record<string, number>;
+
+    expect(
+      Object.keys(stored).filter((k) => k.startsWith("/about")),
+      "one location, one bucket",
+    ).toHaveLength(1);
+
     plain.stop();
   });
 

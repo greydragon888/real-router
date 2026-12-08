@@ -8,8 +8,10 @@
  *
  * Closes audit-2026-05-16 §6.2 invariant 6 (HIGH): two param sets that name one
  * location must land in ONE sessionStorage slot. Since #1923 that holds because
- * the key IS the printed location — core emits the query in a canonical order,
- * so the order a caller wrote the params in never reaches the bucket.
+ * the key IS the printed location: core prints declared query keys in the order
+ * the route declares them, so the order a caller wrote them in never reaches
+ * the bucket. An undeclared key prints where the bag puts it; the fixture below
+ * sorts every key, which is as blind to the caller's order as a declaration.
  *
  * Because `keyOf` is not on the package's public surface the property is
  * exercised through observable behaviour: install scroll-restoration, simulate

@@ -32,6 +32,7 @@ describe("#1923 — the scroll key is the location", () => {
       { name: "docs", path: "/docs?page" },
       { name: "items", path: "/items/:id?id" },
       { name: "s", path: "/s?tags" },
+      { name: "q", path: "/q?a&b" },
     ] as never);
 
     return getPluginApi(router);
@@ -76,6 +77,11 @@ describe("#1923 — the scroll key is the location", () => {
   it("control · query order does not split a location", () => {
     const api = build();
 
+    // Core prints declared query keys in declaration order, whatever order
+    // the URL carried them in.
+    expect(keyOf(api.matchPath("/q?b=2&a=1")!)).toBe(
+      keyOf(api.matchPath("/q?a=1&b=2")!),
+    );
     expect(keyOf(api.matchPath("/s?tags=a&tags=b")!)).toBe(
       keyOf(api.matchPath("/s?tags=a&tags=b")!),
     );
