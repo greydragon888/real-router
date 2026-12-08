@@ -90,12 +90,12 @@ interface RouteTree {
 
 **Cache purpose:**
 
-| Cache                 | Avoids                                     | Used by                          |
-| --------------------- | ------------------------------------------ | -------------------------------- |
-| `fullName`            | Runtime `parent.join(".")` on every lookup | All name-based operations        |
-| `paramTypeMap`        | Recomputing url vs query classification    | `buildState()`, meta computation |
-| `nonAbsoluteChildren` | Filtering on every match iteration         | Segment Trie matching            |
-| `children` Map        | O(n) array scan for child lookup           | `getSegmentsByName()`            |
+| Cache                 | Avoids                                     | Used by                                     |
+| --------------------- | ------------------------------------------ | ------------------------------------------- |
+| `fullName`            | Runtime `parent.join(".")` on every lookup | All name-based operations                   |
+| `paramTypeMap`        | Recomputing url vs query classification    | Route `meta`, read by `getTransitionPath()` |
+| `nonAbsoluteChildren` | Filtering out absolute children per read   | `route-utils` siblings, via `getTree()`     |
+| `children` Map        | O(n) array scan for child lookup           | `getSegmentsByName()`                       |
 
 ### RouteDefinition
 
@@ -430,7 +430,7 @@ Tree is read synchronously — no concurrency concerns in single-threaded JS.
 
 ### Memory Optimizations
 
-- `nonAbsoluteChildren` — pre-filtered array, no allocation during matching
+- `nonAbsoluteChildren` — pre-filtered array: `route-utils` reads a node's non-absolute children without filtering
 - `children` Map — O(1) vs O(n) array iteration
 - `paramTypeMap` — cached classification, avoids recomputing per navigation
 - Conditional spread in `createMatcher()` — avoids `undefined` properties (exactOptionalPropertyTypes)
