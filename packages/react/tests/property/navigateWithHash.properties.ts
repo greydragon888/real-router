@@ -303,13 +303,15 @@ describe("navigateWithHash — Property Tests", () => {
       },
     );
 
-    test.prop([arbRouteName, arbParams, arbHash], {
+    test.prop([arbRouteName, arbParams, arbHash, arbHash], {
       numRuns: NUM_RUNS.standard,
     })(
-      "same-route different-param-values bypass same-route detection (force NOT set)",
-      (routeName, params, hash) => {
-        // Pick a primitive value not present in params so the difference is
-        // observable through shallowEqual.
+      "same-route different-param-values skip the bypass on a new hash (force NOT set)",
+      (routeName, params, currentHash, newHash) => {
+        fc.pre(currentHash !== newHash);
+
+        // Both sides carry the key with different values, so the double and
+        // the real predicate both answer that the link points elsewhere.
         const extraKey = "____divergent_key____";
         const currentParams = { ...params, [extraKey]: "a" };
         const navigationParams = { ...params, [extraKey]: "b" };
@@ -317,7 +319,7 @@ describe("navigateWithHash — Property Tests", () => {
         const { router, calls } = makeRouter({
           name: routeName,
           params: currentParams,
-          hash,
+          hash: currentHash,
         });
 
         void navigateWithHash(
@@ -325,12 +327,12 @@ describe("navigateWithHash — Property Tests", () => {
           routeName,
           navigationParams,
           undefined,
-          hash,
+          newHash,
         );
 
         expect(calls).toHaveLength(1);
-        // params diverge → same-route check fails → no auto-force even
-        // though the hash matches.
+        // params diverge → the predicate answers false → no auto-force even
+        // though the hash changed.
         expect(calls[0].opts.force).toBeUndefined();
         expect(calls[0].opts.hashChange).toBeUndefined();
       },
