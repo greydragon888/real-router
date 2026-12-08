@@ -49,7 +49,7 @@ export function serializeState(
   data: unknown,
   options?: SerializeStateOptions,
 ): string {
-  const serialize = options?.serialize ?? JSON.stringify;
+  const serialize: Serialize = options?.serialize ?? JSON.stringify;
   // JSON.stringify returns undefined for top-level `undefined`, Symbol,
   // function, and other non-serializable values (lib.d.ts types it as
   // `string` but the runtime can return undefined). A custom serializer

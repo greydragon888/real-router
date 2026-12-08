@@ -64,6 +64,19 @@ describe("getStaticPaths", () => {
     router.dispose();
   });
 
+  it("rejects with the error an entries function rejects with", async () => {
+    const router = makeRouter([{ name: "posts", path: "/posts/:slug" }]);
+    const failure = new Error("the CMS is down");
+
+    await expect(
+      getStaticPaths(router, {
+        posts: () => Promise.reject(failure),
+      }),
+    ).rejects.toBe(failure);
+
+    router.dispose();
+  });
+
   it("should return empty array for router with no routes", async () => {
     const router = makeRouter([]);
 

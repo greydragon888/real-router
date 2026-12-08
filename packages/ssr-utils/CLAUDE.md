@@ -2,16 +2,16 @@
 
 Router-level SSR/SSG/hydration helpers. **Published** to npm — it keeps core a
 pure router with zero SSR-specific surface (#1543). ⚠ `@real-router/core/utils`
-is NOT the SSR home: that subpath holds core's ingestion primitives
-(`putField` / `copyFields`, #1852), nothing SSR-related lives there, and this
-package does not import it. Isomorphic: `serializeState` /
+is NOT the SSR home: that subpath holds core's discipline primitives for
+plugins (`putField` / `copyFields`, #1852), nothing SSR-related lives there,
+and this package takes only `adoptThenable` from it. Isomorphic: `serializeState` /
 `serializeRouterState` run on the server, `hydrateRouter` on the client,
 `getStaticPaths` / `createRequestScope` are server-only in practice,
 `withTimeout` runs wherever a loader runs, and none carries platform-specific
 imports.
 
 **Not** consumed by `@real-router/core` itself — the dependency runs one way
-(`ssr-utils` → `core`, via `@real-router/core`, `@real-router/core/api`, `/types` and `/validation`).
+(`ssr-utils` → `core`, via `@real-router/core`, `@real-router/core/api`, `/types`, `/utils` and `/validation`).
 Consumed by `@real-router/angular` (`provideRealRouterFactory`), and by
 `@real-router/ssr-data-plugin` / `@real-router/rsc-server-plugin` at runtime:
 their `shared/ssr/createSsrLoaderPlugin.ts` reads the hydration scratchpad
@@ -50,7 +50,7 @@ see issue #1543 for the design decision.
 src/
 ├── serializeState.ts        — serializeState (self-contained, no core dependency)
 ├── serializeRouterState.ts  — serializeRouterState (imports `State` from @real-router/core/types)
-├── hydrateRouter.ts         — hydrateRouter (imports getPluginApi from @real-router/core/api)
+├── hydrateRouter.ts         — hydrateRouter (imports getPluginApi from @real-router/core/api, adoptThenable from @real-router/core/utils)
 ├── hydrationScratchpad.ts   — the scratchpad WeakMap, getHydrationState and the deposit hydrateRouter uses
 ├── getStaticPaths.ts        — getStaticPaths (imports getPluginApi from @real-router/core/api, printsNoQueryKey from @real-router/core/validation, RouteTree from @real-router/core)
 ├── createRequestScope.ts    — createRequestScope (imports cloneRouter and getPluginApi from @real-router/core/api, RouterError and errorCodes from @real-router/core)
@@ -61,8 +61,9 @@ src/
 ## Gotchas
 
 - **`SerializedRouterState` lives in core, not here.** The type is defined in `packages/core/src/types/base.ts` — the shape is core's own `State` — and re-exported by this package's `index.ts`. Do not redefine it locally — import from `@real-router/core/types`.
-- **All core imports go through public subpaths** (`@real-router/core/api`, `@real-router/core/types`, `@real-router/core/validation`, `@real-router/core`), never relative `../` paths into core's `src/` — this package resolves core the same way any external consumer does.
+- **All core imports go through public subpaths** (`@real-router/core/api`, `@real-router/core/types`, `@real-router/core/utils`, `@real-router/core/validation`, `@real-router/core`), never relative `../` paths into core's `src/` — this package resolves core the same way any external consumer does.
 - **`hydrateRouter`'s scratchpad is single-shot, and it lives here (#2361).** `hydrationScratchpad.ts` keeps a module-private `WeakMap` keyed by router; `hydrateRouter` deposits just before `router.start()` and restores the previous value in `finally`, so only the `start()` it triggers reads a payload. `getHydrationState` is the only exported door and it reads — the package's runtime exports are pinned in `hydrateRouter.test.ts`, so a write door cannot appear unnoticed.
+- **`hydrateRouter` awaits a `deserialize` that answers a thenable (#3117).** The answer goes through `adoptThenable` once; a thenable is awaited before the router is read or started, and its rejection rejects the call as the deserializer's throw does, so nothing reaches `unhandledRejection`. A synchronous answer is not awaited, so `router.start()` runs within the call's synchronous part. `tests/functional/thenable-deserialize-3117.test.ts` pins all three.
 - ⚠ **Writer and reader must resolve ONE copy of this package.** Two copies hold two `WeakMap`s: `hydrateRouter` deposits into one, the SSR loader plugin reads the other, and the loader re-runs on first paint without an error. The two plugins declare this package as a plain `dependency` so a single release line resolves to one copy; the choice over a peer dependency, and when to revisit it, is recorded in `IMPLEMENTATION_NOTES.md` "Hydration scratchpad moves to `ssr-utils`".
 - ⚠ **`hydrateRouter` validates the router through `getPluginApi` before depositing.** The scratchpad is keyed by identity and a plugin reads it with the router it was installed on, so a `Proxy` over a router (Vue `reactive()`), a router from another copy of core or a non-router would otherwise hydrate a key nothing reads. The refusal is core's own message.
 - ⚠ **The loader errors' mark is a contract between versions.** Across copies and builds, `instanceof` asks the instance for `Symbol.for("@real-router/ssr-utils/loader-error")`, whose value is the class's `code`, so a copy that spells the key or a value differently does not recognise this copy's errors. `tests/functional/errors.test.ts` pins both as literals; Phase 4 of `scripts/smoke-test-packages.sh` holds `instanceof` across the packed builds and a second copy.

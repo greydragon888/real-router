@@ -17420,3 +17420,77 @@ The return census (`door-census/returns.test.ts`) also reads a callback typed in
 - **What it takes away.** Code that calls one of these slots and uses the result as `void`, as in `(): void => plugin.onStart?.()`, no longer compiles. A statement call compiles, and so does an arrow typed by its context.
 - **Three of the seven copies are held, four are not.** Lint holds the two `EventBusNamespace` parameters and `EventEmitter.on`: put back to `void`, each brings back a `no-confusing-void-expression` or `no-misused-promises` report. Nothing holds the cast, `TreeChangedChannel.subscribe`, `RouterInternals.subscribeDiagnostic` and `EventEmitter.off`: `=> void` and `=> unknown` are assignable to each other there, no caller hands them a function typed as returning a promise, and the runtime path is the same either way.
 - **`Listener` and `Subscription` are removed rather than kept.** The observer API is `@real-router/rx`'s, which declares its own `Observer` and `Subscription`.
+
+## The census of the calls into application code outside core, and its first reading (#3117, 2026-12-08)
+
+### Problem
+
+Outside core, nothing found a place that calls application code and drops what it returns: each one came with an issue of its own — #2975, #2851, and #3113–#3116 of class #3109. Core's census (#3112) reads core's `src` alone.
+
+Its first reading outside core found two places to fix:
+
+- `hydrateRouter`'s `deserialize` (ssr-utils), typed `(json: string) => unknown`, which an async function satisfies. A synchronous throw rejected `hydrateRouter` with that error. An async answer was taken for the parsed state. With a URL plugin, whose `start` interceptor supplies the location for a missing path, the router started from the URL and the hydration scratchpad held the promise, so the loader plugins ran their loaders again; without one, `start()` failed with `TypeError: [router.start] path must be a string, got undefined`. The rejection of a deserializer that rejected was unhandled either way.
+- The listener calls of `sources`, in `BaseSource.updateSnapshot` and `createActiveNameSelector`. A listener's throw was re-thrown to the host in a microtask, so the remaining listeners ran; the rejection of a thenable it returned reached the host unhandled, by another channel.
+
+### Solution
+
+**The census** is `app-code-call-census-outside-core-3117.test.ts`. It takes core's census machinery, the result walk among it, from `app-code-call-census/helpers.ts`, which `app-code-call-census-2786.test.ts` imports too (decision 3 of 2026-12-08, #3109). It reads what git tracks under `packages/*/src`, core's excluded, and `shared/`, without following symlinks: a shared directory is collected once, under the package `SHARED_HOME` names, by that package's tsconfig. Two hands find a place:
+
+- the type checker: a call through a callable position of what the application hands a package — the types of its export map, the surfaces it hands back, its augmentations of `Route`, `RouteConfigUpdate` and `NavigationOptions` — or through a declaration a value of the application travels through (`TRANSPORTS`), a dependency's among them: a Vue slot, a Preact event handler, an Angular output;
+- a token scan: a call whose callee's name `TOKEN_NAMES` lists, read from the syntax alone. It is the only hand that reads a `.svelte` component's script.
+
+A pinned list holds where the two hands part. Every place carries a verdict in core's vocabulary (#3112): `consumed`, `awaited` or `returned` as the walk derives it, or an `unsupported` reason. `typed-value` is the checker's own verdict: it holds exactly when the type of no call of the place admits `Promise<any>`, by assignability or by a `void` return. Under any other unsupported reason the walk reaches no holder. A token sample holds the walk's reach: every `adoptThenable` call the syntax finds is one a walk reaches, or one that adopts a thenable the application hands over inside a value (`DATA_ADOPTIONS`: `defer()`'s values and the deferred entries of ssr-data's stream).
+
+The shared module gained what the packages outside core need:
+
+- `languageService` takes the directory whose tsconfig builds the program, and its host resolves `realpath`, as `tsc` does: without it, `vue`'s own `@vue/runtime-dom`, which pnpm puts beside `vue` in its store, does not resolve, and 71 calls of vue read as unresolved;
+- `Layout.holders`: a call that holds what a function handed to it returns — Vue's `watch`, core's `subscribeLeave` and `addInterceptor` — ends the walk with the holder's verdict, and the census's `HOLDER_CELLS` names the cell that holds it;
+- a dependency's declaration is any under `node_modules`, and a call through it is a place when a kind is declared with its function type or a transport names it;
+- a surface's `private`, `protected` and `#` members take no function of the application.
+
+**The two fixes.**
+
+- `hydrateRouter` awaits a thenable from `deserialize` (owner decision of 2026-12-08): the answer goes through `adoptThenable` once, a thenable is awaited before the router is read or started, and its rejection rejects the call as the deserializer's throw does. A synchronous answer is not awaited, so `router.start()` still runs within the call's synchronous part.
+
+  ```ts
+  // Before
+  const parsed =
+    typeof source === "string"
+      ? (deserialize(source) as SerializedRouterState)
+      : (source as SerializedRouterState);
+
+  // After
+  const answer = typeof source === "string" ? deserialize(source) : source;
+  const pending = adoptThenable(answer);
+  const parsed = (
+    pending === undefined ? answer : await pending
+  ) as SerializedRouterState;
+  ```
+
+- `sources` calls each listener through `notifyIsolated` (`src/internal/notifyIsolated.ts`): a throw and the rejection of a thenable the listener returns both reach `rethrowLater`, a `queueMicrotask` re-throw, so the remaining listeners run (#767) and the host sees the failure through one channel.
+
+`serializeState` annotates its serializer as `Serialize`: TypeScript reduced `options?.serialize ?? JSON.stringify` to `JSON.stringify`'s type, and the call read as a call of the dependency.
+
+Each historical form of the class's places outside core reads red: the sources at `749176a70^` (#2975), `70ff55c5a^` (#2851), `011e0f8c8^` (#3113), `3b116e921^` (#3114), `362870c5f^` (#3115) and `adac222ed^` (#3116), CONTROL green at each, and the two places of this entry at `9ef55bf8b`. Each of those places reads `dropped`, or has an `escaped` path, with two exceptions:
+
+- preload's `#runPreload` before #3113 reads as held, since a `catch` follows its `Promise.resolve(…)`. The census reds on the `Promise.resolve` call, a place no ledger names.
+- at `9ef55bf8b`, the two `sources` listener calls are no place of the type hand: a listener is called out of a `Set`. The census reds where the two hands part.
+
+### Why
+
+- **One walk (decision 3 of 2026-12-08).** A copy of the walk outside core would answer the same question by rules of its own, and the two would part the first time one of them is fixed.
+- **The fixes take the channel of the place's own throw (requirement 3 of #3109).** `hydrateRouter` rejects with the deserializer's own reason; a listener's failure reaches the host's error handlers, as its throw does.
+- **`hydrateRouter` awaits rather than refuses (owner decision of 2026-12-08).** Decision 2 of 2026-12-07 refuses a thenable where an answer is taken synchronously. `hydrateRouter` is `async` and can wait, as `getStaticPaths` waits for an entries function. Measured on `9ef55bf8b`, with a URL plugin, an async deserializer hydrated from the URL and the loaders ran again; a refusal would have made that hydration reject.
+- **The token scan found what the type checker missed**, and each case now reads as a place of the type hand. Preact's `onClick` and Vue's slots are typed by the dependency. Angular's `onError` output is dispatched by `OutputEmitterRef.emit`. `serializeState`'s serializer sat behind the reduced union. The token sample found preload's `#runPreload`, a place of #3113: it is called through a cast to an inline type, and a hop over all of `PreloadPlugin` took that call for the package's own. The hop now names the two removers it accounts for.
+- **Recorded as unsupported** (requirement 6 of #3109); `RESULTS` lists the places of each:
+  - `platform-standard` — the handler props, enter hooks and error callbacks of react, preact, solid, svelte and angular: the framework drops what they return, as React Router and TanStack Router do (decision 2 of 2026-12-07). vue's and `<InkLink>`'s are held (#3116, #3115);
+  - `render-prop` — the `fallback` of react's and preact's `RouterErrorBoundary`: what it returns is the framework's to render;
+  - `typed-value` — a slot whose type admits no thenable: the serializers, the SSR mode resolver, the route announcer's `getAnnouncementText`, `scrollContainer`, rx's `filter`, `distinctUntilChanged` and operators, Angular's request factories, solid's `link` accessor, `RouteView` children and `RouterErrorBoundary` `fallback`, Vue's slots and `fallback`, search-schema's `onError`, and the calls of the `browser` option whose type admits no thenable;
+  - `custom-browser` — the other calls of the `browser` option: its writers, `getState`, and the removers its listener registrations hand back. The option stands in for the platform's History or Navigation API, whose members are synchronous;
+  - `rx-standard` — an observer's callbacks, a subscribe function, a teardown and an unsubscribe: the Observable standard drops what they return, as RxJS does (not measured);
+  - `then-return` — what a `then` call returns when a package hands it both handlers: Angular's `injectDeferred` and preact's `Await`.
+- **What it costs.**
+  - The census builds one program per package: the file takes about 13 s, nearly all of it at collection.
+  - Two transports name a dependency's own file, `@angular/core/types/_api-chunk.d.ts` and `preact/src/dom.d.ts`: a release that moves the declaration reds the census until the entry is renamed.
+  - The token scan's names are a fixed list: a place under another name, behind a hop, is out of reach of both hands. A call in a `.svelte` component's markup is out of reach of both.
+  - After an async deserializer, `router.start()` runs once the answer settles, outside the call's synchronous part. A `sources` listener that rejects reaches the host as an uncaught error, where it reached it as an unhandled rejection.
