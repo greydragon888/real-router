@@ -74,11 +74,12 @@ describe("areStatesEqual", () => {
       "/home",
     );
 
-    // `id` is query param
+    // `home` declares no `id` slot, and the default arm compares only the
+    // route's declared slots, so the two `params` bags look the same to it
     expect(router.areStatesEqual(s1, s2)).toBe(true);
   });
 
-  it("returns true for different params without ignore query params", () => {
+  it("returns false for different params without ignore query params", () => {
     const s1 = getPluginApi(router).makeState(
       "items",
       { id: 1 },
@@ -96,20 +97,19 @@ describe("areStatesEqual", () => {
   });
 
   it("compares query params when ignoreQueryParams is false", () => {
-    const s1 = getPluginApi(router).makeState(
-      "home",
-      { foo: "bar", q: "1" },
-      undefined,
-      "/home",
-    );
-    const s2 = getPluginApi(router).makeState(
-      "home",
-      { foo: "bar", q: "1" },
-      undefined,
-      "/home",
-    );
+    // The query is `state.search`, so it rides the search slot. `home`
+    // declares no query names; the keys reach `state.search` under the default
+    // `queryParamsMode: "loose"`, and the `false` expectation below would go
+    // red, not vacuous, if the mode gate dropped them.
+    const api = getPluginApi(router);
+    const s1 = api.makeState("home", {}, { foo: "bar", q: "1" }, "/home");
+    const s2 = api.makeState("home", {}, { foo: "bar", q: "1" }, "/home");
+    const s3 = api.makeState("home", {}, { foo: "bar", q: "2" }, "/home");
 
     expect(router.areStatesEqual(s1, s2, false)).toBe(true);
+    expect(router.areStatesEqual(s1, s3, false)).toBe(false);
+    // The default arm leaves the query channel out.
+    expect(router.areStatesEqual(s1, s3)).toBe(true);
   });
 
   it("should return true when both states are undefined", () => {

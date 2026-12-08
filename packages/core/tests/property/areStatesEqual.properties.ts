@@ -27,8 +27,9 @@ describe("areStatesEqual Properties", () => {
   // collapsed to a name-only check — symmetry/transitivity/monotonicity held
   // vacuously and no param-comparison mutation could fail them.
   function viewState(params: Params): State {
-    // path is irrelevant to areStatesEqual (it compares name + params only), so
-    // a constant keeps the helper simple and array-valued `id` lint-safe.
+    // areStatesEqual never reads `path` (it compares the name, `params` and,
+    // on its `false` arm, `search`), so a constant keeps the helper simple and
+    // array-valued `id` lint-safe.
     return {
       name: "users.view",
       params,
