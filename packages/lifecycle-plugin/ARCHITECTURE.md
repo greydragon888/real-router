@@ -161,7 +161,7 @@ The isolation is one local `runHook` helper applied to all four hooks, not a sha
 
 ### Why the plugin reads what a hook returns
 
-A hook returns its load, or nothing: `LifecycleHook` returns `void | PromiseLike<unknown>`. The plugin settles a returned thenable — a promise of any realm, or any object with a callable `then`, whose `then` it reads once — into a promise it holds, so a rejection reaches the logger instead of ending a Node process as an unhandled rejection.
+A hook returns its load, or nothing: `LifecycleHook` returns `void | PromiseLike<unknown>`. The plugin adopts a returned thenable — a promise of any realm, or any object with a callable `then` — by core's `adoptThenable`, which reads its `then` once, so a rejection reaches the logger instead of ending a Node process as an unhandled rejection.
 
 A rejection with the reason of the hook's own `signal`, or with that reason as its `cause`, is not logged: it is a load the plugin itself cancelled — superseded by the next commit, or ended by `stop()`, `dispose()` or teardown. The filter compares identity, never the error's `name`: an `AbortError` the application makes is an error like any other, and so is an abort error a client makes of its own, axios's `CanceledError` among them — a hook that returns such a load catches it. It looks one level into `cause`, because `setTimeout` of `node:timers/promises` and `events.once` reject with a new `AbortError` whose `cause` is the reason; a reason found deeper is logged, so the filter walks no chain and needs no guard against a `cause` cycle. Before the signal aborts, its `reason` is `undefined` — the value a bare `Promise.reject()` rejects with, and the `cause` of an error that has none — so the filter checks `signal.aborted` first.
 

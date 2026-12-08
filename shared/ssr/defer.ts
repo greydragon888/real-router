@@ -1,5 +1,10 @@
+import { adoptThenable } from "@real-router/core/utils";
+
 /** Captured like the deciding seven, but this one BUILDS the guarantee (#2073). */
 const freeze = Object.freeze;
+
+/** The reaction to a rejection the settler of `injectDeferredScripts` reports. */
+const ignoreRejection = (): undefined => undefined;
 
 /**
  * Intrinsics captured at module load (#1971).
@@ -104,38 +109,25 @@ export function defer<
       );
     }
 
-    if (
-      value === null ||
-      typeof value !== "object" ||
-      typeof (value as { then?: unknown }).then !== "function"
-    ) {
+    // ⚑ ONE read of `then`, by core's rule (#3113): `adoptThenable` reads it,
+    // and the function read is the function called. A function value is
+    // refused unread.
+    const pending =
+      typeof value === "object" ? adoptThenable(value) : undefined;
+
+    if (pending === undefined) {
       throw new TypeError(
         `[defer] \`deferred.${key}\` must be a Promise (got ${typeof value})`,
       );
     }
 
-    // Defensive sibling-handler: an eagerly-rejected promise (e.g.
-    // `Promise.reject(new Error(...))` synchronously inside the loader)
-    // races the server-side `injectDeferredScripts` `.then(...)`
-    // attachment. Without a handler attached at construction time, Node
-    // emits an `unhandledRejection` warning before the wire-format
-    // settler can register. The no-op `.catch` does not consume the
-    // rejection — it only marks the promise as "handled" for Node's
-    // tracker, so the real settler still observes the rejection and
-    // emits the `__rrDeferError__` script.
-    //
-    // Duck-typed thenables (no `.catch`) are skipped: Node's
-    // unhandledRejection tracker only fires for native Promise objects,
-    // so non-Promise thenables don't need the suppression anyway.
-    const maybeCatch = (value as { catch?: unknown }).catch;
-
-    if (typeof maybeCatch === "function") {
-      // Called on the snapshot's own value — the same object the payload
-      // freezes, which is what makes this handler cover the promise that ships.
-      (value as Promise<unknown>).catch(() => {
-        /* no-op — see comment above */
-      });
-    }
+    // Adoption subscribes to the snapshot's own value — the object the payload
+    // freezes — so an eagerly-rejected promise (`Promise.reject(...)` inside
+    // the loader) has a handler before `injectDeferredScripts` attaches its
+    // settler, and Node's `unhandledRejection` stays silent. The settler
+    // adopts the value again and reports the rejection as `__rrDeferError__`;
+    // this reaction drops it.
+    pending.catch(ignoreRejection);
   }
 
   // The payload freezes the SNAPSHOT the loop above validated, not the caller's
@@ -148,8 +140,7 @@ export function defer<
   //      `userMap.__proto__ = …` or an eagerly-rejected promise added
   //      after this call would land in `injectDeferredScripts` unchecked.
   // The snapshot is shallow — promise references are preserved, so the settle
-  // pipeline observes the same Promise instances the validator examined and the
-  // `.catch` was attached to.
+  // pipeline observes the same Promise instances the loop above adopted.
   return freeze({
     critical: options.critical,
     deferred: freeze(snapshot),

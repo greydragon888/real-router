@@ -1,3 +1,5 @@
+import { adoptThenable } from "@real-router/core/utils";
+
 import { formatSettleScript, getDeferBootstrapScript } from "./shared-ssr";
 
 /**
@@ -81,14 +83,12 @@ function safeSerializeError(
  * Kept out of `injectDeferredScripts` so the streaming wrapper's `start`
  * callback reads top-down.
  *
- * `Promise.resolve(thenable)` adopts the thenable's state under the standard
- * Promise machinery. This buys two safety properties:
- *   1. A duck-typed thenable whose `.then(...)` throws synchronously
- *      (`defer()` only validates `typeof .then === "function"`, not that the
- *      implementation behaves) is converted into a rejection instead of
- *      escaping `entries.map` and crashing the stream's `start` callback.
- *   2. Native promises pass through unchanged — `Promise.resolve(p)` returns
- *      `p` for native promises (per spec).
+ * Each value is adopted by core's rule, `adoptThenable` (#3113): `then` is
+ * read once and the function read is called. A `then` that throws when read or
+ * when called — `Promise.prototype.then` reads the promise's `constructor` —
+ * settles as an error instead of escaping this function and crashing the
+ * stream's `start` callback; a value that is not a thenable settles as itself,
+ * at once.
  */
 function buildSettlePromises(
   entries: [string, Promise<unknown>][],
@@ -97,31 +97,58 @@ function buildSettlePromises(
   serializeError: (error: unknown) => string,
   safeEnqueue: (chunk: Uint8Array) => void,
 ): Promise<void>[] {
-  return entries.map(([key, promise]) =>
-    Promise.resolve(promise).then(
-      (value) => {
-        try {
-          // Mirror serializeState's `?? "null"` fallback (#606): a serializer
-          // that returns undefined for unsupported inputs becomes `null` on
-          // the wire instead of a confusing TypeError crash inside
-          // escapeForScript. Throws (e.g. BigInt without a custom serializer,
-          // circular refs) still route to the error-settle path below.
-          const json = serialize(value) ?? "null";
+  const settleError = (key: string, error: unknown): void => {
+    const errJson = safeSerializeError(serializeError, error);
 
-          safeEnqueue(encoder.encode(formatSettleScript(key, json, false)));
-        } catch (error) {
-          const errJson = safeSerializeError(serializeError, error);
+    safeEnqueue(encoder.encode(formatSettleScript(key, errJson, true)));
+  };
+  const settleValue = (key: string, value: unknown): void => {
+    try {
+      // Mirror serializeState's `?? "null"` fallback (#606): a serializer
+      // that returns undefined for unsupported inputs becomes `null` on
+      // the wire instead of a confusing TypeError crash inside
+      // escapeForScript. Throws (e.g. BigInt without a custom serializer,
+      // circular refs) still route to the error-settle path.
+      const json = serialize(value) ?? "null";
 
-          safeEnqueue(encoder.encode(formatSettleScript(key, errJson, true)));
-        }
-      },
-      (error: unknown) => {
-        const errJson = safeSerializeError(serializeError, error);
+      safeEnqueue(encoder.encode(formatSettleScript(key, json, false)));
+    } catch (error) {
+      settleError(key, error);
+    }
+  };
 
-        safeEnqueue(encoder.encode(formatSettleScript(key, errJson, true)));
-      },
-    ),
-  );
+  const settling: Promise<void>[] = [];
+
+  for (const [key, value] of entries) {
+    let pending: Promise<unknown> | undefined;
+
+    try {
+      pending = adoptThenable(value);
+    } catch (error: unknown) {
+      settleError(key, error);
+
+      continue;
+    }
+
+    if (pending === undefined) {
+      settleValue(key, value);
+
+      continue;
+    }
+
+    settling.push(
+      pending.then(
+        (settled) => {
+          settleValue(key, settled);
+        },
+        (error: unknown) => {
+          settleError(key, error);
+        },
+      ),
+    );
+  }
+
+  return settling;
 }
 
 /**

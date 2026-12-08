@@ -2,8 +2,19 @@
 
 import { fc, test } from "@fast-check/vitest";
 
+import { preloadPluginFactory } from "../../src";
 import { defaultOptions, GHOST_EVENT_THRESHOLD } from "../../src/constants";
 import { isSlowConnection } from "../../src/network";
+import {
+  createAnchor,
+  createTestRouter,
+  fireMouseOver,
+  rejectInAnotherRealm,
+  setupMatchUrl,
+  thenableWith,
+  wait,
+  watchProcess,
+} from "../helpers/testUtils";
 import {
   NUM_RUNS,
   arbPartialOptions,
@@ -260,15 +271,90 @@ describe("ghost event suppression", () => {
 // Fire-and-Forget Safety
 // =============================================================================
 
-describe("fire-and-forget safety", () => {
-  test.prop([fc.anything()], { numRuns: NUM_RUNS })(
-    "rejected promise is silently caught by .catch(() => {})",
-    (errorValue) => {
-      // Standalone model matching the fire-and-forget pattern in `plugin.ts`
-      const p = Promise.reject(errorValue).catch(() => {});
+/** Each escape mode of a preload function's call, carrying `value`. */
+const arbEscape = fc.constantFrom<{
+  readonly mode: string;
+  readonly run: (value: unknown) => unknown;
+}>(
+  { mode: "a rejected promise", run: (value) => Promise.reject(value) },
+  {
+    mode: "a rejected promise of another realm",
+    run: (value) => rejectInAnotherRealm(value),
+  },
+  {
+    mode: "an object whose `then` rejects",
+    run: (value) =>
+      thenableWith((_resolve, reject) => {
+        reject(value);
+      }),
+  },
+  {
+    mode: "an object whose `then` throws when called",
+    run: (value) =>
+      thenableWith(() => {
+        throw value;
+      }),
+  },
+  {
+    mode: "an object whose `then` throws on its read",
+    run: (value) =>
+      // eslint-disable-next-line unicorn/no-thenable -- a `then` that throws on its read is the return under test
+      Object.defineProperty({}, "then", {
+        get() {
+          throw value;
+        },
+      }),
+  },
+  {
+    mode: "a synchronous throw",
+    run: (value) => {
+      throw value;
+    },
+  },
+  { mode: "a value returned as it is", run: (value) => value },
+);
 
-      // If .catch doesn't swallow, vitest reports unhandled rejection
-      expect(p).toBeInstanceOf(Promise);
+describe("fire-and-forget safety", () => {
+  test.prop([arbEscape, fc.anything()], { numRuns: NUM_RUNS })(
+    "whatever a preload function throws or returns, the hover raises nothing and leaves no rejection unhandled",
+    async ({ run }, value) => {
+      let ran = 0;
+      const { router } = createTestRouter([
+        { name: "home", path: "/" },
+        {
+          name: "a",
+          path: "/a",
+          preload: () => () => {
+            ran += 1;
+
+            return run(value) as Promise<unknown>;
+          },
+        },
+      ]);
+
+      setupMatchUrl(router);
+      const unsubscribe = router.usePlugin(
+        preloadPluginFactory({ delay: 1, networkAware: false }),
+      );
+
+      try {
+        await router.start("/");
+
+        const seen = await watchProcess(async () => {
+          fireMouseOver(createAnchor("/a"));
+          await wait(5);
+        });
+
+        // `ran` is the positive control: the hover reached the preload function.
+        expect({ ran, seen }).toStrictEqual({
+          ran: 1,
+          seen: { unhandled: [], uncaught: [] },
+        });
+      } finally {
+        router.stop();
+        unsubscribe();
+        document.body.innerHTML = "";
+      }
     },
   );
 

@@ -186,6 +186,9 @@ the request handler is the natural API.
   plain object (not Promise/thenable, not array, not primitive). The
   most common consumer mistake is wiring an `async getResult` — the
   guard surfaces that as a typed error pointing back at the call site.
+  The thenable is asked first, by core's `adoptThenable`, so an array
+  or a function with a callable `then` is refused as a thenable, and
+  the promise the adoption holds is consumed.
 
 ### `buildRscPayload(state, rootOverride?)` — wire-format helper
 
@@ -347,7 +350,7 @@ All operations are synchronous and infallible. The stale flag in the per-router 
 
 Throws `TypeError` with `[@real-router/rsc-server-plugin]` prefix on violation. The validator is shared with `ssr-data-plugin` (same source file in `shared-ssr/`), bound with `ALL_SSR_MODES` there instead of `ALLOWED_RSC_MODES`.
 
-Factory-time validation checks the `loaders` object. Plugin-registration-time validation (in the compilation loop) checks that each factory returns a function. Loader return values (any `ReactNode` — element, fragment, null, string, etc.) are written as-is to `state.context.rsc` via `claim.write()`.
+Factory-time validation checks the `loaders` object. Plugin-registration-time validation (in the compilation loop) checks that each factory returns a function; an async function written in place of a factory is refused as one, and the promise it returned is consumed. Loader return values (any `ReactNode` — element, fragment, null, string, etc.) are written as-is to `state.context.rsc` via `claim.write()`.
 
 ## Design Decisions
 

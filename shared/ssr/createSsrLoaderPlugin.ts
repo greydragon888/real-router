@@ -1,4 +1,5 @@
 import { getPluginApi } from "@real-router/core/api";
+import { adoptThenable } from "@real-router/core/utils";
 import { areParamValuesEqual } from "@real-router/core/validation";
 import { getHydrationState } from "@real-router/ssr-utils";
 
@@ -25,6 +26,9 @@ import type { Router } from "@real-router/core/types";
 
 /** Captured like the deciding seven, but this one BUILDS the guarantee (#2072). */
 const objectCreate = Object.create;
+
+/** The reaction to a rejection the refusal has already reported. */
+const ignoreRejection = (): undefined => undefined;
 
 /**
  * Intrinsics captured at module load (#1971).
@@ -61,6 +65,37 @@ interface CompiledEntry<T> {
    */
   modeFn: ((state: State) => SsrMode) | undefined;
   loader: SsrLoaderFn<T> | undefined;
+}
+
+/**
+ * Refuses what a route's loader factory answered unless it is a function, as
+ * core's `compileGuardFactory` refuses a guard factory's answer: a function is
+ * the loader and is not read, and an async function written in place of the
+ * factory answers a thenable, adopted by core's rule and consumed — the
+ * refusal reports it (#3113).
+ */
+function assertLoaderAnswer(
+  answer: unknown,
+  name: string,
+  errorPrefix: string,
+): void {
+  if (typeof answer === "function") {
+    return;
+  }
+
+  const pending = adoptThenable(answer);
+
+  if (pending !== undefined) {
+    pending.catch(ignoreRejection);
+
+    throw new TypeError(
+      `${errorPrefix} Async loader factories are not supported: the factory for route "${name}" returned a thenable. A loader factory returns its loader synchronously; an async loader is the function it returns.`,
+    );
+  }
+
+  throw new TypeError(
+    `${errorPrefix} factory for route "${name}" must return a function`,
+  );
 }
 
 /**
@@ -110,12 +145,7 @@ function compile<
     if (hasOwn(obj, "loader") && obj.loader !== undefined) {
       const fn = obj.loader(router, getDependency);
 
-      if (typeof fn !== "function") {
-        throw new TypeError(
-          `${errorPrefix} factory for route "${name}" must return a function`,
-        );
-      }
-
+      assertLoaderAnswer(fn, name, errorPrefix);
       loader = fn;
     }
 

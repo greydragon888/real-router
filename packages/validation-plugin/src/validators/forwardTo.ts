@@ -4,6 +4,7 @@ import { resolveForwardChain } from "@real-router/core";
 import { internalDefect, raiser, putField } from "@real-router/core/utils";
 import { buildParamMeta } from "@real-router/core/validation";
 
+import { isAsyncFunction } from "../helpers";
 import { getTypeDescription } from "../type-guards";
 
 import type { Route, DefaultDependencies } from "@real-router/core";
@@ -74,15 +75,8 @@ function validateForwardToProperty(forwardTo: unknown, fullName: string): void {
     throw atAddRoute.type`forwardTo must be a string or function for route "${fullName}", got ${getTypeDescription(forwardTo)}`;
   }
 
-  if (typeof forwardTo === "function") {
-    const isNativeAsync =
-      (forwardTo as { constructor: { name: string } }).constructor.name ===
-      "AsyncFunction";
-    const isTranspiledAsync = forwardTo.toString().includes("__awaiter");
-
-    if (isNativeAsync || isTranspiledAsync) {
-      throw atAddRoute.type`forwardTo callback cannot be async for route "${fullName}". Async functions break matchPath/buildPath.`;
-    }
+  if (typeof forwardTo === "function" && isAsyncFunction(forwardTo)) {
+    throw atAddRoute.type`forwardTo callback cannot be async for route "${fullName}". Async functions break matchPath/buildPath.`;
   }
 }
 

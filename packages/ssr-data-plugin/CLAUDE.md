@@ -243,7 +243,7 @@ not carry; #2061 records why that was not taken.
 2. Post-`defer()` mutations to the caller's map (e.g. `userMap.evil = somePromise` or `userMap.__proto__ = ...`) **cannot** smuggle entries that bypass the reserved-key / thenable validation pass.
 3. The value that is **checked** is the value that **ships**. One `[[Get]]` per declared key, and one read of `deferred` itself — so an accessor-backed bag, which is the natural spelling of a lazy deferred value, cannot answer the validator and the payload differently.
 
-Promise references inside the snapshot are preserved (shallow), so the settle pipeline observes the same `Promise` instances the validator's defensive `.catch(() => {})` was attached to (defends against `unhandledRejection` for eagerly-rejected promises before `injectDeferredScripts` attaches its real `.then`). Point 3 is what makes that sentence true rather than merely intended: pinned by `tests/functional/defer-read-once-1914.test.ts`.
+Promise references inside the snapshot are preserved (shallow), so the settle pipeline observes the same `Promise` instances the validation loop adopted: `defer()` adopts each value by core's `adoptThenable` and gives the promise it holds a no-op rejection handler (#3113), which defends against `unhandledRejection` for an eagerly-rejected promise before `injectDeferredScripts` adopts it again and reports the rejection. Point 3 is what makes that sentence true rather than merely intended: pinned by `tests/functional/defer-read-once-1914.test.ts`.
 
 Server pipeline:
 

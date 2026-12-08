@@ -11,6 +11,7 @@ import {
   validateRoute,
 } from "@real-router/core/validation";
 
+import { isAsyncFunction } from "../helpers";
 import {
   isString,
   validateRouteName,
@@ -84,13 +85,6 @@ export function validateSetRootPathArgs(
   if (typeof rootPath !== "string") {
     throw atSetRootPath.type`rootPath must be a string, got ${getTypeDescription(rootPath)}`;
   }
-}
-
-function isAsyncFunction(fn: unknown): boolean {
-  return (
-    (fn as { constructor: { name: string } }).constructor.name ===
-      "AsyncFunction" || String(fn).includes("__awaiter")
-  );
 }
 
 export function guardRouteCallbacks(route: unknown): void {
@@ -280,16 +274,12 @@ export function validateUpdateRouteBasicArgs<
 }
 
 /**
- * Asserts that a function is not async (native or transpiled).
- * Checks both constructor name and toString() for __awaiter pattern.
+ * Asserts that a function is not async (native or transpiled), as
+ * {@link isAsyncFunction} reads it.
  */
-// eslint-disable-next-line @typescript-eslint/no-unsafe-function-type -- needs constructor.name access
+// eslint-disable-next-line @typescript-eslint/no-unsafe-function-type -- the caller has narrowed the value to a function
 function assertNotAsync(value: Function, paramName: string): void {
-  if (
-    (value as { constructor: { name: string } }).constructor.name ===
-      "AsyncFunction" ||
-    (value as { toString: () => string }).toString().includes("__awaiter")
-  ) {
+  if (isAsyncFunction(value)) {
     throw atUpdateRoute.type`${paramName} cannot be an async function`;
   }
 }

@@ -26,12 +26,14 @@ export type LifecycleHook = (
 /**
  * Factory function for creating lifecycle hooks.
  * Receives the router instance and a dependency getter (same pattern as GuardFnFactory).
- * Factory runs once at first invocation; the returned hook is cached per route.
+ * Factory runs at first invocation; the hook it returns is cached per route.
  *
  * A throwing factory (e.g. a failing DI init) is isolated exactly like a throwing
  * hook body (#1222) — its error goes to the router's logger, it never swallows
  * a sibling `onNavigate` and never aborts the transition. A failed compile is
- * NOT cached, so the factory is retried on every navigation.
+ * NOT cached, so the factory is retried on every navigation. A factory that
+ * answers a thenable — an async function written in place of the factory —
+ * fails the compile with a `TypeError` (#3113).
  */
 export type LifecycleHookFactory<
   Dependencies extends DefaultDependencies = DefaultDependencies,

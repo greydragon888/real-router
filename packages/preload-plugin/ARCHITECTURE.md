@@ -52,12 +52,13 @@ DOM event (mouseover / touchstart)
     │   ├── cache hit + same factory reference → return cached fn
     │   └── cache miss or factory changed → compile via factory(router, getDep)
     │       ├── try/catch: factory throw → return undefined (not cached, retry next hover)
-    │       └── success → cache { fn, factory } in compiledPreloads Map
+    │       ├── a thenable answer (an async factory) → adoptThenable, consumed → return undefined (not cached)
+    │       └── otherwise → cache { fn, factory } in compiledPreloads Map (a function answer is not read)
     │
     ├── empty touches guard (touchstart/touchmove only) → skip if event.touches.length === 0
     │
-    └── setTimeout(delay) → #runPreload: try{ preload({ params: state.params, search: state.search }) } catch → return
-                            → Promise.resolve(result).catch(() => {})  (swallows sync-throw / non-Promise / rejection)
+    └── setTimeout(delay) → #runPreload: try{ pending = adoptThenable(preload({ params: state.params, search: state.search })) } catch {}
+                            → pending?.catch(ignoreRejection)  (swallows a sync throw, a `then` that throws on its read, a rejection; any other return is ignored)
 ```
 
 ## Ghost Event Suppression

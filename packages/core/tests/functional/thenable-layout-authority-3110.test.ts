@@ -16,10 +16,6 @@ import { describe, expect, it } from "vitest";
  * from application code is placed by calling `adoptThenable`, never by an entry
  * in `OWN`.
  *
- * ⚑ **`BASELINE` holds the copies of the rule outside core**, the first reading
- * of this check (#3109, requirement 8). #3113 routes them through the function,
- * and an entry only leaves the list.
- *
  * What counts as an inspection: `then` read as a value (not called), `then`
  * destructured by a declaration or an assignment under a literal key,
  * `"then" in x`, `instanceof` a promise constructor, and a value handed to a
@@ -85,17 +81,6 @@ const OWN: readonly (readonly [site: string, why: string])[] = [
     "packages/ssr-utils/src/errors.ts › withTimeout › Promise.race",
     "an `async` function's result against the timeout's own promise",
   ],
-];
-
-/** Copies of the rule outside core, each routed through `adoptThenable` by #3113. */
-const BASELINE: readonly string[] = [
-  "packages/lifecycle-plugin/src/factory.ts › readReturned › then",
-  "packages/preload-plugin/src/plugin.ts › #runPreload › Promise.resolve",
-  "packages/rsc-server-plugin/src/actionFactory.ts › classifyRscActionResult › then",
-  "packages/search-schema-plugin/src/plugin.ts › #runSchema › instanceof Promise",
-  "packages/search-schema-plugin/src/plugin.ts › #validateSingleRouteDefaultSearch › instanceof Promise",
-  "packages/ssr-data-plugin/src/server.ts › buildSettlePromises › Promise.resolve",
-  "shared/ssr/defer.ts › defer › then",
 ];
 
 const ADOPTING_STATICS: ReadonlySet<string | undefined> = new Set([
@@ -413,12 +398,10 @@ describe("where the shipped source inspects a promise (#3110)", () => {
     ]);
   });
 
-  it("each inspection is the adopter's, its package's own, or a baselined copy", () => {
-    const placed = [
-      `${ADOPTER} › then`,
-      ...OWN.map(([site]) => site),
-      ...BASELINE,
-    ].toSorted((left, right) => left.localeCompare(right));
+  it("each inspection is the adopter's or its package's own", () => {
+    const placed = [`${ADOPTER} › then`, ...OWN.map(([site]) => site)].toSorted(
+      (left, right) => left.localeCompare(right),
+    );
 
     expect(sites).toStrictEqual(placed);
   });
@@ -450,12 +433,6 @@ describe("where the shipped source inspects a promise (#3110)", () => {
         "packages/core/src/utils/thenable.ts",
       ),
     ).toStrictEqual(["settleThrough as adoptThenable", "*", "*"]);
-  });
-
-  it("the baseline holds copies outside core only", () => {
-    expect(
-      BASELINE.filter((site) => site.startsWith("packages/core/")),
-    ).toStrictEqual([]);
   });
 
   it("CONTROL — the predicate finds each form, and nothing it must not", () => {

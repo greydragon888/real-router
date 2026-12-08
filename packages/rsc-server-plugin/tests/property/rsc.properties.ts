@@ -1045,8 +1045,9 @@ describe("getSsrRscMode: closed-set membership (Inv 28)", () => {
 //
 // - Inv 29: any plain object (typeof === "object", non-null, non-array,
 //   non-thenable) passes the guard and survives `claim.write`.
-// - Inv 30: any thenable result raises a "Promise/thenable …" TypeError
-//   with the documented prefix.
+// - Inv 30: any thenable result — an array or a function with a callable
+//   `then` included — raises a "Promise/thenable …" TypeError with the
+//   documented prefix.
 //
 // §6.10 (determinism of `classifyRscActionResult`) holds for any value
 // whose `then` is not a stateful getter — no PBT, but documented as Inv 29's
@@ -1093,30 +1094,39 @@ describe("rscActionPluginFactory: guard accepts plain objects (Inv 29)", () => {
 });
 
 describe("rscActionPluginFactory: Promise/thenable detection (Inv 30)", () => {
-  // arbThenableResult — any object with `.then === function`. The
-  // guard in `actionFactory.ts` must reject these with a
+  // arbThenableResult — any object, array or function with a callable
+  // `then`. The guard in `actionFactory.ts` must reject these with a
   // "Promise/thenable" prefix. This catches the common consumer
   // mistake of wiring an `async getResult`. We DELIBERATELY build
-  // thenable POJOs here — that's the regression class under test —
-  // so the unicorn lint rule is disabled inline.
+  // thenables here — that's the regression class under test — so the
+  // unicorn lint rule is disabled inline.
   const arbThenableResult = fc.oneof(
     // Real Promises.
     fc.anything().map((v) => Promise.resolve(v)),
-    // POJO thenable — `.then` returning various callables. Built via
-    // Object.defineProperty to avoid the literal-`then`-key linter
-    // trigger while still exposing the same own-property shape.
+    // A thenable carrier — `.then` returning various callables, on a
+    // plain object, an array or a function: the thenable is asked
+    // before the shape, so none of the three is refused as itself.
+    // Built via Object.defineProperty to avoid the literal-`then`-key
+    // linter trigger while still exposing the same own-property shape.
     fc
-      .constantFrom<() => unknown>(
-        () => undefined,
-        () => null,
-        () => {
-          throw new Error("ignored");
-        },
+      .tuple(
+        fc.constantFrom<() => unknown>(
+          () => undefined,
+          () => null,
+          () => {
+            throw new Error("ignored");
+          },
+        ),
+        fc.constantFrom<() => object>(
+          () => ({}),
+          () => [],
+          () => () => undefined,
+        ),
       )
-      .map((thenFn) => {
-        const obj: Record<string, unknown> = {};
+      .map(([thenFn, makeCarrier]) => {
+        const obj = makeCarrier();
 
-        // Deliberately constructs a thenable POJO to exercise the
+        // Deliberately constructs a thenable to exercise the
         // Promise-detection guard in `actionFactory.ts`.
         // eslint-disable-next-line unicorn/no-thenable
         Object.defineProperty(obj, "then", {

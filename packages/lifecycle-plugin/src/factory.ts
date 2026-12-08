@@ -1,4 +1,5 @@
 import { getPluginApi, getRoutesApi } from "@real-router/core/api";
+import { adoptThenable } from "@real-router/core/utils";
 
 import type { LifecycleHook, LifecycleHookFactory } from "./types";
 import type { PluginFactory, State, TreeChangedEvent } from "@real-router/core";
@@ -44,29 +45,21 @@ function causeOf(reason: unknown): unknown {
   }
 }
 
+/** The reaction to a rejection the plugin has already reported another way. */
+const ignoreRejection = (): undefined => undefined;
+
 /**
- * Reads what a hook returned. A thenable — a promise of any realm, or any
- * object with a callable `then` — is settled into a promise the plugin holds,
- * and its rejection goes to `report` unless it is the hook's own abort. A
- * `then` that throws on its read throws out of this call.
+ * Reads what a hook returned, by core's rule (#3109): a thenable — a promise
+ * of any realm, or any object with a callable `then` — is adopted by
+ * `adoptThenable`, and its rejection goes to `report` unless it is the hook's
+ * own abort. A `then` that throws on its read throws out of this call.
  */
 function readReturned(
   value: unknown,
   signal: AbortSignal,
   report: (error: unknown) => void,
 ): void {
-  const then: unknown = (value as { then?: unknown } | null | undefined)?.then;
-
-  if (typeof then !== "function") {
-    return;
-  }
-
-  new Promise<unknown>((resolve, reject) => {
-    Reflect.apply(then as (...args: unknown[]) => unknown, value, [
-      resolve,
-      reject,
-    ]);
-  }).catch((error: unknown) => {
+  adoptThenable(value)?.catch((error: unknown) => {
     if (!isOwnAbort(error, signal)) {
       report(error);
     }
@@ -200,6 +193,20 @@ function createPlugin(
     }
 
     const hook = factory(router, getDependency);
+    // An async function written in place of the factory (#3113), refused as
+    // core's `compileGuardFactory` refuses one: a function is the hook and is
+    // not read, and a thenable is consumed and refused as a factory's throw
+    // is — logged, and not cached.
+    const pending =
+      typeof hook === "function" ? undefined : adoptThenable(hook);
+
+    if (pending !== undefined) {
+      pending.catch(ignoreRejection);
+
+      throw new TypeError(
+        `[@real-router/${LOGGER_CONTEXT}] Async hook factories are not supported: the ${hookName} factory of route "${routeName}" returned a thenable. A hook factory returns its hook synchronously; an async hook is the function it returns.`,
+      );
+    }
 
     compiledHooks.set(key, { hook, factory });
 

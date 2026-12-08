@@ -40,14 +40,14 @@
 
 | #   | Invariant                                         | Description                                                                                                                                                                               |
 | --- | ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | Cache size is monotonically non-decreasing        | `#compiledPreloads` entries are only added via `Map.set()`, never deleted. Cache size can only grow or stay the same.                                                                       |
-| 2   | Each route name compiled at most once             | `#compiledPreloads.get(name)` is checked before calling `config.preload(router, getDep)`. The factory function runs exactly once per route name for the lifetime of the plugin instance.    |
+| 1   | An entry leaves with its route or its `preload`   | `#compiledPreloads` gains an entry when a factory returns without a throw or a thenable, and a new factory's such answer replaces it. The entry is deleted when its route leaves the tree — a `remove`, a `replace` without it, a `clear` — and when a hover or touch finds the route's config without a `preload`. |
+| 2   | A cached entry is reused                          | `#compiledPreloads.get(name)` is checked, and its factory compared with the config's, before calling `config.preload(router, getDep)`. A factory whose answer is cached is not called again while its entry stays (row 1). |
 
 ## Fire-and-Forget Safety
 
 | #   | Invariant                                         | Description                                                                                                                                                                               |
 | --- | ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | Preload errors never propagate                    | Every `preload.fn({ params, search })` call is followed by `.catch(() => {})`. Rejected promises are silently swallowed and never surface as unhandled rejections.                                     |
+| 1   | Preload errors never propagate                    | What every `preload.fn({ params, search })` call returns is adopted by core's `adoptThenable`, and a thenable's promise gets a no-op rejection handler. Rejected promises are silently swallowed and never surface as unhandled rejections. |
 | 2   | Preload return values are discarded               | The `Promise` returned by `preload.fn()` is not `await`ed or stored. The plugin does not inspect, cache, or act upon the resolved value.                                                  |
 
 ## DOM Traversal — #findAnchor

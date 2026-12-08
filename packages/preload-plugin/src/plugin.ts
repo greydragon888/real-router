@@ -1,4 +1,5 @@
 import { getRoutesApi } from "@real-router/core/api";
+import { adoptThenable } from "@real-router/core/utils";
 
 import {
   GHOST_EVENT_THRESHOLD,
@@ -32,6 +33,9 @@ declare module "@real-router/core" {
 }
 
 const STATE_CACHE_LIMIT = 32;
+
+/** The reaction to a rejection the plugin drops: a preload is fire-and-forget. */
+const ignoreRejection = (): undefined => undefined;
 
 export class PreloadPlugin {
   readonly #router: Router;
@@ -241,33 +245,35 @@ export class PreloadPlugin {
   };
 
   // Fire-and-forget invocation of a resolved preload. The plugin is a transport
-  // layer only — return values and errors are discarded. The `try/catch` guards
-  // the *synchronous* call: a user fn that throws before returning would escape
-  // and surface as an `uncaughtException` from the timer callback with no user
-  // code in the stack. `Promise.resolve` then normalizes a non-Promise return
-  // (a JS consumer ignoring `() => Promise`) so `.catch` can swallow a rejection
-  // without a `.catch of undefined` TypeError. (#806)
+  // layer only — return values and errors are discarded. What the fn returned
+  // is adopted by core's rule, `adoptThenable` (#3109): a thenable of any realm
+  // is consumed and its rejection dropped, and any other value is ignored. The
+  // `try/catch` holds the call and the adoption, so neither a fn that throws
+  // nor a `then` that throws on its read escapes as an `uncaughtException` from
+  // the timer callback with no user code in the stack (#806).
   #runPreload(preload: {
     fn: PreloadFn;
     params: Params;
     search: SearchParams;
   }): void {
-    let result: unknown;
+    let pending: Promise<unknown> | undefined;
 
     try {
       // The declared `() => Promise<unknown>` is the happy-path contract; a JS
       // consumer can ignore it (the whole reason for this guard), so the result
-      // is treated as `unknown` and normalized below rather than assumed thenable.
-      result = (preload.fn as (target: PreloadTarget) => unknown)({
-        params: preload.params,
-        search: preload.search,
-      });
+      // is treated as `unknown` rather than assumed thenable.
+      pending = adoptThenable(
+        (preload.fn as (target: PreloadTarget) => unknown)({
+          params: preload.params,
+          search: preload.search,
+        }),
+      );
     } catch {
-      // sync-throw from a user fn — same fire-and-forget contract
-      return;
+      // A throw of the fn, or of a `then` read — the same fire-and-forget
+      // contract: `pending` stays `undefined`.
     }
 
-    void Promise.resolve(result).catch(() => {});
+    pending?.catch(ignoreRejection);
   }
 
   #findAnchor(target: EventTarget | null): HTMLAnchorElement | null {
@@ -327,6 +333,18 @@ export class PreloadPlugin {
 
     try {
       fn = factory(this.#router, this.#getDependency);
+
+      // An async function written in place of the factory (#3113), refused as
+      // core's `compileGuardFactory` refuses one: a function is the preload
+      // and is not read, and a thenable is consumed and refused as a factory's
+      // throw is — not cached.
+      const pending = typeof fn === "function" ? undefined : adoptThenable(fn);
+
+      if (pending !== undefined) {
+        pending.catch(ignoreRejection);
+
+        return undefined;
+      }
     } catch {
       return undefined;
     }
