@@ -62,7 +62,7 @@ $ARGUMENTS
 ## Отчёт
 
 - Коммит (SHA после rebase), pre-push (`exit=`), URL PR, URL комментария.
-- Что осталось: `After merge:` — вики: из копии `git -C <wiki> worktree add --detach <scratchpad>/wiki origin/master`, а не из общего чекаута с чужими страницами и коммитами: свои страницы (`git commit -- <pages>`) или `cherry-pick` своего коммита, три чекера с `REAL_ROUTER_ROOT=<repo на origin/master>` (`node check-links.mjs`, `node check-messages.mjs`, `node check-code.mjs`), `push origin HEAD:master`; `git worktree remove` после мержа; незапушенные коммиты локального `master`, если есть.
+- Что осталось: `After merge:` — вики: из копии `git -C <wiki> worktree add --detach <scratchpad>/wiki origin/master`, а не из общего чекаута с чужими страницами и коммитами: свои страницы (`git commit -- <pages>`) или `cherry-pick` своего коммита, три чекера с `REAL_ROUTER_ROOT=<repo на origin/master>` (`check-*.mjs`, каждый своим `node`), `push origin HEAD:master`, затем в общем чекауте — `checkout -- <pages>`, если их дифф равен отправленному, и `merge --ff-only origin/master`; `git worktree remove` после мержа; незапушенные коммиты локального `master`, если есть.
 - Журнал самокоррекции: что записано, или «ничего».
 
 ## Самокоррекция скила (журнал кандидатов)
