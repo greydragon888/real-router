@@ -1,5 +1,12 @@
 # router-benchmarks
 
+## 0.3.215
+
+### Patch Changes
+
+- Updated dependencies [[`f1abf84`](https://github.com/greydragon888/real-router/commit/f1abf84d7325b36a0cdfa2daaa176e392d8a84f9)]:
+  - @real-router/search-schema-plugin@0.14.0
+
 ## 0.3.214
 
 ### Patch Changes
