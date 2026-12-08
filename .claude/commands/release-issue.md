@@ -54,7 +54,7 @@ $ARGUMENTS
 
 ## Шаг 5 — Комментарий
 
-1. Черновик сверь с опубликованным: статус — «In PR #M, not merged yet» (у прямого коммита — «Landed on `master` in <sha>»), а не merged или released; SHA и ссылки на коммит, ветку или вики — только видимые на remote; номера follow-up задач — заведённые; числа и изменения поведения — с телом PR и changeset'ом, а число, которого там нет, — с логом, годным по шагу 3: вычитка и rebase идут после черновика.
+1. Черновик сверь с опубликованным: статус — «In PR #M, not merged yet» (у прямого коммита — «Landed on `master` in <sha>»); SHA и ссылки — только видимые на remote; номера follow-up задач — заведённые; числа и изменения поведения — с телом PR и changeset'ом, число, которого там нет, — с логом, годным по шагу 3, а якоря `file:line`, имена и заголовки тестов — с кодом публикуемого коммита: вычитка и rebase идут после черновика.
 2. `gh issue comment <N> --repo greydragon888/real-router --body-file <file>`; выведи URL.
 3. Черновика нет — напиши его по `/bugfix` Фаза 7 п. 1 и опубликуй; текст — в отчёт.
 4. Задач в ветке несколько — по черновику на задачу.
@@ -62,7 +62,7 @@ $ARGUMENTS
 ## Отчёт
 
 - Коммит (SHA после rebase), pre-push (`exit=`), URL PR, URL комментария.
-- Что осталось: `After merge:` — вики: только свои страницы (`git -C <wiki> add <pages>`), три чекера из чекаута вики с `REAL_ROUTER_ROOT=<repo>` (`node check-links.mjs`, `node check-messages.mjs`, `node check-code.mjs`), push; `git worktree remove` после мержа; незапушенные коммиты локального `master`, если есть.
+- Что осталось: `After merge:` — вики: из копии `git -C <wiki> worktree add --detach <scratchpad>/wiki origin/master`, а не из общего чекаута с чужими страницами и коммитами: свои страницы (`git commit -- <pages>`) или `cherry-pick` своего коммита, три чекера с `REAL_ROUTER_ROOT=<repo на origin/master>` (`node check-links.mjs`, `node check-messages.mjs`, `node check-code.mjs`), `push origin HEAD:master`; `git worktree remove` после мержа; незапушенные коммиты локального `master`, если есть.
 - Журнал самокоррекции: что записано, или «ничего».
 
 ## Самокоррекция скила (журнал кандидатов)
