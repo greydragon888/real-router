@@ -287,7 +287,7 @@ describe("Persistent params plugin", () => {
       expect(state?.path).toBe("/route1/1?mode=dev");
     });
 
-    it("should handle navigate(routeName, done) with callback", async () => {
+    it("should resolve navigate(routeName) to the new state", async () => {
       // Navigate away first to avoid SAME_STATES (router starts on "home" by default)
       await router.navigate("route1", { id: "1" });
       const state = await router.navigate("home");
@@ -296,14 +296,14 @@ describe("Persistent params plugin", () => {
       expect(state.name).toBe("home");
     });
 
-    it("should handle navigate(routeName, params, done)", async () => {
+    it("should resolve navigate(routeName, params) to the new state", async () => {
       const state = await router.navigate("route1", { id: "1" });
 
       expect(state).toBeDefined();
       expect(state.path).toBe("/route1/1?mode=dev");
     });
 
-    it("should handle navigate(routeName, params, options)", async () => {
+    it("should handle navigate(routeName, params, search, options)", async () => {
       await router.navigate("route1", { id: "1" }, undefined, {
         replace: true,
       });
@@ -313,7 +313,7 @@ describe("Persistent params plugin", () => {
       expect(state?.path).toBe("/route1/1?mode=dev");
     });
 
-    it("should handle navigate(routeName, params, options, done)", async () => {
+    it("should resolve navigate(routeName, params, search, options) to the new state", async () => {
       const state = await router.navigate("route1", { id: "1" }, undefined, {
         replace: true,
       });

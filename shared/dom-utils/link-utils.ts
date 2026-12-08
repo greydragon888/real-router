@@ -253,10 +253,10 @@ type BuildUrlFn = (
  * - Falls back to the core's resolving door for runtimes without a URL plugin
  *   (memory-plugin, console UIs, NativeScript). In that fallback the hash
  *   is appended manually so the rendered href is still correct.
- * - The optional 4th argument is the decoded hash fragment (no leading "#";
+ * - The optional 5th argument is the decoded hash fragment (no leading "#";
  *   `<Link hash="#section">` is accepted defensively — leading "#" stripped),
- *   passed positionally to mirror `navigateWithHash(router, name, params, hash)`
- *   (#1442). Previous 3-arg call sites continue to work unchanged.
+ *   passed positionally to mirror `navigateWithHash(router, name, params,
+ *   search, hash)` (#1442).
  */
 export function buildHref(
   router: Router,

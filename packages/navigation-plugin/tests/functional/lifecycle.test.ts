@@ -758,7 +758,7 @@ describe("Navigation Plugin — Lifecycle", () => {
       unsubscribe = router.usePlugin(navigationPluginFactory({}, browser));
     });
 
-    it("router.buildUrl(name, params, { hash }) appends fragment", () => {
+    it("router.buildUrl(name, params, search, { hash }) appends fragment", () => {
       expect(
         router.buildUrl("users.view", { id: "1" }, undefined, {
           hash: "anchor",
@@ -786,7 +786,7 @@ describe("Navigation Plugin — Lifecycle", () => {
     });
 
     it("router.buildUrl ignores hash option when it is undefined", () => {
-      // Equivalent to omitting the third argument.
+      // No options at position 4, so no `hash` and no fragment.
       expect(router.buildUrl("home", {}, undefined)).toBe("/home");
     });
 

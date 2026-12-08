@@ -627,7 +627,7 @@ describe("Browser Plugin — URL", () => {
       expect(url?.hashChanged).toBe(true);
     });
 
-    it("router.buildUrl(name, params, { hash }) appends fragment (#532)", () => {
+    it("router.buildUrl(name, params, search, { hash }) appends fragment (#532)", () => {
       expect(
         router.buildUrl("users.view", { id: "1" }, undefined, {
           hash: "anchor",

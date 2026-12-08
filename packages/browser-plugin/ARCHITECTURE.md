@@ -289,7 +289,7 @@ Each new plugin instance registers its own popstate listener in `onStart`. Witho
 ## Data Flow: Navigation
 
 ```
-router.navigate(name, params, opts)
+router.navigate(name, params, search, opts)
         │
         ▼
   Transition completed successfully

@@ -426,9 +426,9 @@ describe("Link - Integration Tests", () => {
         { wrapper },
       );
 
-      // After #532, buildHref passes a 3rd undefined argument when no hash
-      // is provided so URL plugins can opt into fragment support without
-      // breaking 2-arg signatures.
+      // buildHref hands buildUrl all four slots: the query channel at
+      // position 3 and the hash options at position 4, both `undefined` for a
+      // Link with no `routeSearch` and no `hash`.
       expect(buildUrlSpy).toHaveBeenCalledWith(
         "one-more-test",
         {},

@@ -375,13 +375,13 @@ const { tree, matcher } = rebuildTree(definitions, rootPath, matcherOptions);
 
 ### RoutesNamespace — Matcher Delegation
 
-| Facade method                | Delegates to                                      | route-tree API                          |
-| ---------------------------- | ------------------------------------------------- | --------------------------------------- |
-| `matchPath(path)`            | `matcher.match(path)`                             | `MatchResult` extraction                |
-| `buildPath(route, params)`   | `matcher.buildPath(route, params, opts)`          | Path string building                    |
-| `hasRoute(name)`             | `matcher.hasRoute(name)`                          | Boolean check                           |
-| `getUrlParams(name)`         | `matcher.getSegmentsByName(name)`                 | `segment.paramMeta.urlParams` iteration |
-| `buildState(name, params)`   | `matcher.getSegmentsByName()` + `getMetaByName()` | `RouteTreeState` construction           |
+| Facade method                        | Delegates to                                      | route-tree API                          |
+| ------------------------------------ | ------------------------------------------------- | --------------------------------------- |
+| `matchPath(path)`                    | `matcher.match(path)`                             | `MatchResult` extraction                |
+| `buildPath(route, params, search)`   | `matcher.buildPath(route, params, search, opts)`  | Path string building                    |
+| `hasRoute(name)`                     | `matcher.hasRoute(name)`                          | Boolean check                           |
+| `getUrlParams(name)`                 | `matcher.getSegmentsByName(name)`                 | `segment.paramMeta.urlParams` iteration |
+| `buildStateResolved(name, params)`   | `matcher.getSegmentsByName()` + `getMetaByName()` | `RouteTreeState` construction           |
 | `forwardState(name, params, search)` | `getSegmentsByName()`                             | Forward chain validation                |
 
 ### cloneRouter — Tree Serialization

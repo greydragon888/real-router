@@ -403,7 +403,7 @@ describe("cache identity (canonicalJson-keyed)", () => {
   );
 
   test.prop([arbRouteName, arbActiveOptions], { numRuns: NUM_RUNS.standard })(
-    "different routers are isolated under the same (name, params, options)",
+    "different routers are isolated under the same (name, params, search, options)",
     async (routeName, options) => {
       const routerA = await createStartedRouter();
       const routerB = await createStartedRouter();

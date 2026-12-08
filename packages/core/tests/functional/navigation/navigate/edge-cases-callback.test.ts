@@ -296,7 +296,8 @@ describe("router.navigate() - edge cases (argument forms & error resilience)", (
     /**
      * Issue #58 / 12.1 (historical, callback era): a falsy `optsOrDone` used to
      * drop the trailing callback. The callback API is gone; these verify the
-     * `navigate(name, params, undefined)` form still resolves/rejects correctly.
+     * `navigate(name, params, undefined, undefined)` form still resolves/rejects
+     * correctly.
      */
 
     it("resolves when opts is undefined", async () => {
@@ -304,7 +305,7 @@ describe("router.navigate() - edge cases (argument forms & error resilience)", (
 
       await freshRouter.start("/home");
 
-      // This form: navigate(name, params, undefined)
+      // This form: navigate(name, params, undefined, undefined)
       const state = await freshRouter.navigate(
         "users",
         { id: "1" },
@@ -363,13 +364,13 @@ describe("router.navigate() - edge cases (argument forms & error resilience)", (
       // Form 4: navigate(name, params)
       await freshRouter.navigate("users.view", { id: "2" });
 
-      // Form 5: navigate(name, params, opts)
+      // Form 5: navigate(name, params, search, opts)
       await freshRouter.navigate("users", {}, undefined, { reload: true });
 
-      // Form 6: navigate(name, params, opts)
+      // Form 6: navigate(name, params, search, opts)
       await freshRouter.navigate("users", {}, undefined, { reload: true });
 
-      // Form 7: navigate(name, params, undefined) - the historical bug case
+      // Form 7: navigate(name, params, undefined, undefined) - the historical bug case
       await freshRouter.navigate(
         "users.view",
         { id: "3" },

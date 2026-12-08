@@ -402,7 +402,7 @@ unsubscribe() or router.dispose()
 ## Data Flow: Navigation
 
 ```
-router.navigate(name, params, opts)
+router.navigate(name, params, search, opts)
         │
         ▼
   Transition completed successfully

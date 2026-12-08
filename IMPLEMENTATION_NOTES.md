@@ -6815,6 +6815,8 @@ The second pass had two costs documented in #525:
 
 Add `getPluginApi(router).navigateToState(state, opts?)` — a **plugin-only** navigation primitive on `PluginApi` that takes a fully-resolved `State` and skips `buildNavigateState`. NOT exposed on the public `Router` or `Navigator` interfaces — userland navigates via `router.navigate(name, params, opts)` as before, with the full interceptor pipeline. The bypass is reserved for plugins that already hold a `State` from `api.matchPath(url)` and would otherwise pay the round-trip cost on every browser event.
 
+> **Updated (2026-12-08).** Userland's positional form is `router.navigate(name, params, search, opts)` since RFC-4 M2 (#1548): the third slot is the query channel, and the options sit in the fourth.
+
 Architecturally:
 
 - `NavigationNamespace.navigate` was refactored to extract the post-`buildNavigateState` pipeline into `#executeNavigation`. Both `navigate(name, params)` and `navigateToState(state)` delegate to it; the only difference is whether `buildNavigateState` runs first.
@@ -7040,6 +7042,8 @@ Two consequences for adapters and examples:
 ### Dogfooding
 
 `mutation → invalidate → reload` is demonstrated end-to-end in **all six** `ssr-mixed/` examples (React, Preact, Solid, Vue, Svelte, Angular). The Home page exposes a `[data-testid="refresh-btn"]` button that calls `invalidate(router, "data") + router.navigate(state.name, state.params, { reload: true })`. The home loader carries a `fetchedAt: Date.now()` field with a 25 ms delay so the e2e cancel-safety scenario reliably crosses leave handlers.
+
+> **Updated (2026-12-08).** The options sit in the fourth slot since RFC-4 M2 (#1548), and the third holds the query: each of the six buttons calls `router.navigate(state.name, state.params, state.search, { reload: true })`.
 
 Two e2e scenarios per adapter (12 new tests total + 2 in `ssr-rsc/`):
 
@@ -7679,6 +7683,8 @@ Both arms in the `replace` and `reload` checks are intentional. The plugin arm p
 
 **Closes a real gap, not a theoretical one.** The verified consumer is `scroll-restore.ts`. Under browser-plugin every replace transition (e.g. an OAuth callback `router.navigate("dashboard", {}, { replace: true })`) used to snap the viewport. Now it preserves position. The same change unblocks `scroll-spy` (#575) under browser-plugin and lets analytics / loaders use a `if (route.transition.replace) return` idiom portably.
 
+> **Updated (2026-12-08).** The options sit in the fourth slot since RFC-4 M2 (#1548): the OAuth callback reads `router.navigate("dashboard", {}, undefined, { replace: true })` today.
+
 **Subscriber/plugin visibility parity.** Plugins received `opts.replace` via `onTransitionSuccess(toState, fromState, opts)` since forever. After this change subscribers see it via `state.transition.replace` — closes the asymmetry between the two audiences that Invariant 7 had documented but not exposed.
 
 ### Before / After — scroll-restore behaviour under `browser-plugin` (`scrollRestoration={{ mode: "restore" }}`)
@@ -7828,6 +7834,8 @@ router.navigate(state.name, state.params, {
   hashChange: true,
 });
 ```
+
+> **Updated (2026-12-08).** The emit passes both channels of the current state since RFC-4 M2 (#1548), `router.navigate(state.name, state.params, state.search, opts)`, so the query survives the hash move; the options above sit in the fourth slot.
 
 This is a **forced same-route same-params transition** with `hashChange: true`:
 

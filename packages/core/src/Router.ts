@@ -1443,9 +1443,8 @@ export class Router<
 
     // Two equal-standing forms (RFC-4 M2 / #1548): the descriptor
     // `navigate(target, opts)` (opts at position 2) and the positional
-    // `navigate(name, params, search, opts)` (opts at position 4). The v1
-    // `navigate(name, params, opts)` form is gone — its position-3 opts is now
-    // the `search` slot; unpack whichever form the caller used into one path.
+    // `navigate(name, params, search, opts)` (opts at position 4). Unpack
+    // whichever form the caller used into one path.
     let routeName: string;
     let routeParams: Params | undefined;
     let search: SearchParams | undefined;

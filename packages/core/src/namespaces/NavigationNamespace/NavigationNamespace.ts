@@ -90,7 +90,7 @@ export class NavigationNamespace {
    * have already produced a `State` from a browser-initiated event via
    * `api.matchPath(url)` — see issue #525.
    *
-   * Semantics vs. `navigate(name, params, opts)`:
+   * Semantics vs. `navigate(name, params, search, opts)`:
    * - `forwardState` is NOT re-applied. matchPath already runs it; reapplying
    *   is redundant in the idempotent case and can race in the dynamic case.
    * - The URL is NOT re-printed. The caller's `state.path` is used as-is — so

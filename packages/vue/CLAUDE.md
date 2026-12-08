@@ -586,7 +586,7 @@ Works with both `keepAlive` and non-`keepAlive` modes. Without `fallback`, no `<
 
 `routeSearch?: SearchParams` — the query (search) channel of the path/query split
 (RFC-4 M2), parallel to `routeParams`. Feeds the URL query string in `href`
-(passed to `buildHref` at position 3) and — paired with
+(passed to `buildHref` at position 4) and — paired with
 `:ignoreQueryParams="false"` — the active-state check.
 
 ```typescript

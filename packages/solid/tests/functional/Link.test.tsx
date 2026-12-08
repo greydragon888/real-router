@@ -970,7 +970,7 @@ describe("Link component", () => {
 
         expect(spy).toHaveBeenCalledTimes(1);
 
-        // opts must be defined — Link always forwards a third argument so the
+        // opts must be defined — Link always forwards a fourth argument so the
         // routing layer sees an explicit options object (no implicit defaults).
         expect(spy.mock.calls[0][3]).toBeDefined();
 
@@ -1301,7 +1301,7 @@ describe("Link component", () => {
       // no params, so the cache-key split only bites the SLOW path. `activeStrict`
       // forces the slow path WITHOUT params: the source must be built with `undefined`
       // (key ""), shared with a manual createActiveRouteSource(router, name, undefined,
-      // { strict: true }) — NOT local.routeParams === EMPTY_PARAMS ({}) which keys "{}"
+      // undefined, { strict: true }) — NOT local.routeParams === EMPTY_PARAMS ({}) which keys "{}"
       // and splits the same question into a second router subscription (#776).
       //
       // Discriminator: a cache HIT returns the shared source without re-running

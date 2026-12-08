@@ -153,7 +153,7 @@ export function createActiveRouteSource(
 /**
  * Combines route-name match with optional hash match (#532).
  *
- * - Route-name match: `router.isActiveRoute(name, params, strict, ignoreQueryParams)`.
+ * - Route-name match: `router.isActiveRoute(name, params, search, strict, ignoreQueryParams)`.
  * - Hash match (only when `hash !== undefined`): `state.context.url.hash` must
  *   equal the requested fragment exactly. With hash-plugin (no `url`
  *   namespace), this returns `false` — the documented limitation.

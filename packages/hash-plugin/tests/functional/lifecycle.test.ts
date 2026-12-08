@@ -460,7 +460,7 @@ describe("Hash Plugin — Lifecycle & Configuration", async () => {
       await router.start("/home");
     });
 
-    it("warns once on router.buildUrl(name, params, { hash })", () => {
+    it("warns once on router.buildUrl(name, params, search, { hash })", () => {
       const warnSpy = vi.spyOn(console, "warn").mockImplementation(noop);
 
       router.buildUrl("home", {}, undefined, { hash: "section" });
@@ -476,7 +476,7 @@ describe("Hash Plugin — Lifecycle & Configuration", async () => {
       warnSpy.mockRestore();
     });
 
-    it("warns once on router.navigate(name, params, { hash })", async () => {
+    it("warns once on router.navigate(name, params, search, { hash })", async () => {
       const warnSpy = vi.spyOn(console, "warn").mockImplementation(noop);
 
       await router.navigate("users.list", {}, undefined, { hash: "section" });

@@ -691,7 +691,7 @@ export interface PluginApi {
    * receives a URL event, resolves it via `api.matchPath(url)`, then commits
    * the resulting `State` directly via `api.navigateToState(state, opts)`.
    *
-   * Semantics vs `router.navigate(name, params, opts)`:
+   * Semantics vs `router.navigate(name, params, search, opts)`:
    * - `forwardState` is NOT re-applied (matchPath already ran it).
    * - The URL is NOT re-printed; `state.path` is used verbatim, preserving
    *   `trailingSlash:"preserve"` source-URL output. ⚑ It may therefore belong
@@ -713,7 +713,7 @@ export interface PluginApi {
    *   `state.path` is the exception above — used verbatim.
    *
    * Programmatic / userland navigation should keep using
-   * `router.navigate(name, params, opts)` so interceptors apply.
+   * `router.navigate(name, params, search, opts)` so interceptors apply.
    */
   navigateToState: (
     state: State,
