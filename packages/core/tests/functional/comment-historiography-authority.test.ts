@@ -1345,11 +1345,6 @@ const COUNT_BASELINE: readonly Row[] = [
     count: 2,
   },
   {
-    file: "packages/core/src/pipeline/materialize.ts",
-    form: "WORD tree-artifacts",
-    count: 1,
-  },
-  {
     file: "packages/core/src/Router.ts",
     form: "N code-artifacts",
     count: 1,

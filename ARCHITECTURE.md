@@ -353,7 +353,7 @@ Where the tests belong, given that:
 
 - **Table / engine, property tier** (`tests/property/utils/fsm/`) — refusal equivalence, dispatch order, `update` arity, `canSend` ⟺ `send` in both directions. This tests the **engine**, and that is the honest scope.
 - **Router, invariants over SEQUENCES** through the public API — one terminal event per navigation, no commit inside another navigation's window, the pair as a shift register. None of these is expressible as a property of the table.
-- **Authority traps** (static scans: only the table writes the cells; exactly five `State` constructors) — these guard the **closure** the determinism bought, which is the thing that stops the class from reopening.
+- **Authority traps** (static scans: only the table writes the cells; a `State` is built only at the sites `state-freeze-authority.test.ts` lists) — these guard the **closure** the determinism bought, which is the thing that stops the class from reopening.
 - **Mutation testing as the arbiter** — the only tool that separates a test that pins from a test that guards. Two tests in this slice looked adequate and were not.
 
 ### Route-tree mutation channel — `TREE_CHANGED` (orthogonal to the FSM)

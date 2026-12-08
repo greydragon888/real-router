@@ -15,10 +15,10 @@ import type { Canonical } from "./types";
 const freeze = Object.freeze;
 
 /**
- * THE shape of a router State — the pipeline's own, and the one the other five
+ * THE shape of a router State — the pipeline's own, and the one the other
  * constructors are measured against. ⚠ Not the ONLY place core spells it out:
- * `state-freeze-authority`'s census counts SIX State constructors across five
- * files, and the census is the authority on that number, not this docblock.
+ * `state-freeze-authority`'s census lists every State constructor, and it is
+ * the authority on how many there are, not this docblock.
  *
  * The shape is inlined here rather than shared through a helper — ⑤b IS "make
  * the state object", so it belongs to the primitive that owns the stage rather
