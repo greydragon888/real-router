@@ -11,6 +11,8 @@
 // applies each mutant of the battery to `src`, runs the suite, restores the
 // file, checks it against git, and ends with a control run. A battery is a JSON
 // array of `{ "label", "file", "find", "replace" }`; `find` occurs exactly once.
+// A mutant can hold one test for the stress config's testTimeout, and the
+// default --timeout leaves room for it.
 // The full tables land in DIR (default: a new directory under the OS temp dir).
 import { spawn, spawnSync } from "node:child_process";
 import {
@@ -177,14 +179,20 @@ function guardTable(runs) {
     row.median = median(row.values);
     row.max = Math.max(...row.values);
     row.limit = Math.min(...row.limits);
+    // A test that reads the clock is not a timing check: React's scheduler
+    // reads performance.now in every render. An integer against an integer
+    // limit is a count.
     row.kind =
       t.heap && row.limit >= 16 * KB
         ? "heap"
         : t.heap && row.limit < 1000 && !Number.isInteger(row.max)
           ? "heap-MB"
-          : t.clock
-            ? "clock"
-            : "other";
+          : row.values.every(Number.isInteger) &&
+              row.limits.every(Number.isInteger)
+            ? "count"
+            : t.clock
+              ? "clock"
+              : "other";
     row.flags = [];
     if (row.kind === "heap" && row.limit < Math.max(3 * row.max, FLOOR)) {
       row.flags.push(
@@ -263,7 +271,7 @@ async function measure(pkg, args, outDir) {
       (run) =>
         `  ${run.tag}: rc=${run.rc} failed: ${run.failed.join(" | ") || "(no failed test: read the log)"}`,
     ),
-    `guards ${guards.length} (heap ${guards.filter((g) => g.kind === "heap").length}, heap-MB ${guards.filter((g) => g.kind === "heap-MB").length}, clock ${guards.filter((g) => g.kind === "clock").length}, other ${guards.filter((g) => g.kind === "other").length}); flagged:`,
+    `guards ${guards.length} (${["heap", "heap-MB", "count", "clock", "other"].map((kind) => `${kind} ${guards.filter((g) => g.kind === kind).length}`).join(", ")}); flagged:`,
     ...guards
       .filter((g) => g.flags.length > 0)
       .map(
@@ -287,15 +295,20 @@ async function mutate(pkg, args, outDir) {
   const healthy = healthyFile
     ? JSON.parse(readFileSync(healthyFile, "utf8"))
     : undefined;
+  const testTimeout = /testTimeout:\s*([\d_]+)/.exec(
+    readFileSync(join(pkg, "vitest.config.stress.mts"), "utf8"),
+  );
   const timeoutMs =
     1000 *
     Number(
       option(
         args,
         "--timeout",
-        healthy
+        (healthy
           ? Math.max(60, 3 * median(healthy.runs.map((r) => r.wall)))
-          : 180,
+          : 180) +
+          (testTimeout ? Number(testTimeout[1].replaceAll("_", "")) : 60_000) /
+            1000,
       ),
     );
   for (const m of battery) {
