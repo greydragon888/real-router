@@ -253,9 +253,10 @@ describe("navigateWithHash — Property Tests", () => {
 
   // Closes review §2.4 "arbRouteName narrow domain" — the `constantFrom` set
   // only covers 1–2-deep names. The same-route hash-change branch is depth-
-  // agnostic, but the lookup-by-name + `current?.name === routeName` strict-
-  // equality check must hold for deeply nested names too. Running Invariant 2
-  // over wide-depth names exercises the matcher under broader inputs.
+  // agnostic: the helper asks the predicate about a deeply nested name as about
+  // a shallow one, and the double's strict name match must hold for it.
+  // Running Invariant 2 over wide-depth names exercises that under broader
+  // inputs.
   describe("Invariant 8: Wide-depth route names exercise the matcher", () => {
     test.prop([arbRouteNameWide, arbHash, arbHash], {
       numRuns: NUM_RUNS.standard,
@@ -313,9 +314,10 @@ describe("navigateWithHash — Property Tests", () => {
   });
 
   // Closes review §5.3 row 8: same route name but different params must NOT
-  // trigger the auto-bypass. The branch guard is
-  // `shallowEqual(current.params, routeParams)` — if it's false, neither
-  // force nor hashChange are added, even if route names match.
+  // trigger the auto-bypass. The branch guard is the predicate's answer
+  // (`isActiveRoute(…, true, false)`); the double answers false for params
+  // that are not shallow-equal, and then neither force nor hashChange is
+  // added, even if route names match.
   describe("Invariant 9: Same route + different params → no auto-bypass", () => {
     test.prop(
       [
@@ -338,8 +340,8 @@ describe("navigateWithHash — Property Tests", () => {
           hash: currentHash,
         });
 
-        // Same route name, different params.id — shallowEqual returns false,
-        // branch skipped.
+        // Same route name, different params.id — the double's predicate
+        // answers false, branch skipped.
         void navigateWithHash(
           router,
           routeName,

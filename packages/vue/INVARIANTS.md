@@ -105,7 +105,7 @@ These properties drive a structural double: its own `isActiveRoute` decides, and
 | 4 | **`opts.hash` propagation** — `undefined` → key absent; defined → forwarded verbatim | Plugins distinguish "preserve current hash" from "explicit hash value" |
 | 5 | **Same route + `hash=undefined` → hash preserved, no force** | Passing `undefined` signals "don't change the fragment"; nothing to bypass in `SAME_STATES` |
 | 6 | **No current state → pass-through** (no `force` logic) | Initial navigation has no current state to compare against — the auto-bypass branch must short-circuit |
-| 7 | **Same name + DIFFERENT params → no auto-bypass** — when `current.name === routeName` but `shallowEqual(current.params, routeParams) === false`, neither `force` nor `hashChange` is auto-set | Closes the params-equality branch at `link-utils.ts`. Cross-params navigation is a legitimate state change in core's FSM — pre-emptively bypassing `SAME_STATES` would change the transition semantics in a way subscribers cannot disambiguate |
+| 7 | **Same name + DIFFERENT params → no auto-bypass** — when the predicate answers `false` (the double: same name, params not shallow-equal), neither `force` nor `hashChange` is auto-set | Cross-params navigation is a legitimate state change in core's FSM — pre-emptively bypassing `SAME_STATES` would change the transition semantics in a way subscribers cannot disambiguate |
 
 ## shouldNavigate (DOM-utils click predicate)
 

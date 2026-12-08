@@ -161,7 +161,7 @@ dist/
 ## Promise-Based Navigation
 
 Link uses fire-and-forget navigation via `navigateWithHash` (from `dom-utils/link-utils`),
-which adds same-route different-hash detection on top of `router.navigate`:
+which, on top of `router.navigate`, detects a link to the page the router shows with a different hash:
 
 ```typescript
 navigateWithHash(router, name, paramsForNav, search, hash, routeOptions).catch(

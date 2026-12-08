@@ -13,7 +13,7 @@
 All three demos rely on the same router-level primitives:
 
 - `state.context.url.hash` — claimed by URL plugins via `claimContextNamespace("url")`; decoded fragment, no leading `#`.
-- `navigateWithHash` — shared `<Link>` click helper from #532; auto-bypasses `SAME_STATES` for same-route different-hash via `force: true, hashChange: true`.
+- `navigateWithHash` — shared `<Link>` click helper from #532; auto-bypasses `SAME_STATES` via `force: true, hashChange: true` for a link to the page the router shows with a different hash.
 - `createActiveRouteSource` — cached, hash-aware subscription source (`@real-router/sources`); identical key shape across all three.
 - `state.transition.replace` — portable signal from foundation RFC; coordinates scroll-restoration and scroll-spy under both URL plugins.
 

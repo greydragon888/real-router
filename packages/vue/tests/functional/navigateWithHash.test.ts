@@ -12,7 +12,7 @@ import type {
 // Review §5.3 — direct functional tests for the shared `navigateWithHash`
 // helper consumed by every Vue Link click handler. The #532 feature is the
 // auto-bypass of core's SAME_STATES check when a user clicks a hash-bearing
-// Link targeting the current route+params but a *different* fragment.
+// Link to the location the router shows, with a *different* fragment.
 //
 // We hand-roll a fake router rather than instantiating @real-router/core +
 // browser-plugin, because the helper touches only `getState()`, `isActiveRoute()`
@@ -133,8 +133,8 @@ describe("navigateWithHash — feature #532 auto-bypass", () => {
   });
 
   it("DIFFERENT route + different hash → no auto-bypass (force/hashChange absent)", async () => {
-    // The bypass logic only kicks in when name + params shallow-equal the
-    // current state. Cross-route navigation passes through unchanged.
+    // The bypass only fires when the router answers that the link points at
+    // the current location. Cross-route navigation passes through unchanged.
     const { router, calls } = makeFakeRouter({
       name: "settings",
       params: {},

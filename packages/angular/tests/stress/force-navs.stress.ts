@@ -18,7 +18,8 @@ import type { Router } from "@real-router/core";
  *
  *   (a) **`navigateWithHash` same-route different-hash storm** — main #532
  *       tab-style pattern. Each navigate auto-adds `{force: true,
- *       hashChange: true}` because the route+params match but hash differs.
+ *       hashChange: true}` because the link points at the current location
+ *       and only the hash differs.
  *       Stress'es the SAME_STATES bypass + force-flag plumbing under load.
  *   (b) **Direct `router.navigate(name, params, search, {force: true})` storm** —
  *       programmatic force navigation. Stress'es the raw force-option code
@@ -45,11 +46,11 @@ describe("concurrent force-navs stress", () => {
     // Tab-style scenario (#532): user rapidly clicks between tabs that all
     // map to the same routeName but different hash fragments. Each call
     // auto-adds {force: true, hashChange: true} because:
-    //   - currentRoute.name === targetRoute.name
-    //   - currentRoute.params shallow-equals targetRoute.params
+    //   - router.isActiveRoute(name, params, search, true, false) answers
+    //     that the link points at the current location
     //   - currentRoute.context.url.hash !== newHash (or absent → "")
     //
-    // Stress'es: navigateWithHash's same-route detection + force-flag
+    // Stress'es: navigateWithHash's same-location question + force-flag
     // injection logic + router's SAME_STATES bypass when force is set.
     // Without a URL plugin in the stress harness, hash isn't committed to
     // `state.context.url.hash`, so we verify the bypass via a spy on

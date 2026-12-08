@@ -151,7 +151,8 @@ describe("Link - Integration Tests", () => {
   //   (no `hash` key forwarded to navigate so plugins see "no hash intent")
   // - "" (explicit empty) → clear the fragment on click
   // - "value" → set the fragment (and trigger force/hashChange auto-bypass
-  //   when same route+params, different hash — see navigateWithHash tests)
+  //   when the link points at the current location with a different hash —
+  //   see navigateWithHash tests)
   describe("Hash Tri-State Contract (#532)", () => {
     it("hash=undefined → click forwards opts without `hash` key (preserve current)", async () => {
       const navigateSpy = vi.spyOn(router, "navigate");

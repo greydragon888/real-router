@@ -245,12 +245,11 @@ describe("navigateWithHash — Property Tests", () => {
   });
 
   // Review §6 — NEW Inv 7: Params disagree → no same-route auto-bypass.
-  // The helper's same-route check is `current.name === routeName &&
-  // shallowEqual(current.params, routeParams)`. When the route name matches
-  // but params differ (shallowEqual=false), the navigation must NOT receive
-  // `force:true / hashChange:true` even if the hash changed — the navigation
-  // is to a different logical route from core's perspective. Locks the
-  // params-equality branch at `link-utils.ts`.
+  // The helper asks `isActiveRoute(name, params, search, true, false)`; the
+  // double answers with the name and `shallowEqual` of the params. When the
+  // route name matches but the params differ, the navigation must NOT receive
+  // `force:true / hashChange:true` even if the hash changed — the link points
+  // at another location.
   describe("Invariant 7: same name + DIFFERENT params → no auto-bypass", () => {
     test.prop([arbRouteName, arbParams, arbParams, arbHash, arbHash], {
       numRuns: NUM_RUNS.standard,
@@ -258,7 +257,7 @@ describe("navigateWithHash — Property Tests", () => {
       "name matches but params shallowEqual=false → opts.force/hashChange undefined",
       (routeName, p1, p2, currentHash, newHash) => {
         // Precondition: the two param sets must NOT be shallow-equal —
-        // otherwise the same-route path activates and the test asserts the
+        // otherwise the double answers true and the test asserts the
         // wrong branch. arbParams generates dicts with 0-5 keys, so the
         // probability of distinct draws is high; fc.pre filters the rare
         // identical case rather than reshaping the generator.
@@ -276,8 +275,8 @@ describe("navigateWithHash — Property Tests", () => {
 
         const opts = calls[0].opts;
 
-        // Cross-params navigation: SAME_STATES doesn't fire in core anyway,
-        // so the helper must not pre-emptively bypass it.
+        // The predicate answered false — a navigation to another location —
+        // so the helper must not pre-emptively bypass SAME_STATES.
         expect(opts.force).toBeUndefined();
         expect(opts.hashChange).toBeUndefined();
         // The hash is still forwarded verbatim.

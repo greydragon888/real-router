@@ -23,7 +23,7 @@ Then open <http://localhost:5173>.
 |-----|---|---|
 | `<Link hash="profile">` | Tab navigation in `Settings` page | `src/pages/Settings.tsx` |
 | `state.context.url.hash` | Active tab read from router state, not React local state | `src/pages/Settings.tsx` |
-| Auto-force on same-route different-hash | Clicking `<Link hash="account">` while at `/settings#profile` updates URL and re-publishes the namespace (would otherwise be SAME_STATES) | `navigateWithHash` helper in `shared/dom-utils/link-utils.ts` |
+| Auto-force on a different hash of the current page | Clicking `<Link hash="account">` while at `/settings#profile` updates URL and re-publishes the namespace (would otherwise be SAME_STATES) | `navigateWithHash` helper in `shared/dom-utils/link-utils.ts` |
 | Tri-state `opts.hash` | Three buttons in `HashControls`: set / clear / preserve | `src/pages/HashControls.tsx` |
 | Cross-path preserve | `<Link routeName="dashboard">` (no `hash` prop) keeps the current fragment | `Dashboard` page reads `state.context.url.hash` |
 | F5 priming | Refresh `/settings#account` keeps the active tab "account" | Plugin constructor reads `getDecodedHash(browser)` |

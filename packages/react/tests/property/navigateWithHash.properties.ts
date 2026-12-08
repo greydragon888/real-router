@@ -258,13 +258,13 @@ describe("navigateWithHash — Property Tests", () => {
     );
   });
 
-  describe("Invariant 7: shallow params equality determinism — distinct refs with same shape detect same-route (review §6 MED)", () => {
-    // The same-route check uses `shallowEqual(current.params, routeParams)`,
-    // not reference equality. Two structurally-identical params objects with
-    // different identities must be treated as the same route for the
-    // hash-bypass logic. A regression to `current.params === routeParams`
-    // would silently skip the auto-force path for any consumer that
-    // allocates a fresh params object per render (the common React pattern).
+  describe("Invariant 7: params compared by value, not by reference — distinct refs with same shape take the bypass (review §6 MED)", () => {
+    // The helper takes the router's answer and compares no references itself,
+    // so two structurally-identical params objects with different identities
+    // point at one location for the hash-bypass logic. A regression to
+    // `current.params === routeParams` would silently skip the auto-force path
+    // for any consumer that allocates a fresh params object per render (the
+    // common React pattern). The double compares with `shallowEqual`.
     test.prop([arbRouteName, arbParams, arbHash, arbHash], {
       numRuns: NUM_RUNS.thorough,
     })(
@@ -276,7 +276,7 @@ describe("navigateWithHash — Property Tests", () => {
         const currentParams = { ...params };
         const navigationParams = { ...params };
 
-        // Distinct identities, structurally equal — both pass shallowEqual.
+        // Distinct identities, structurally equal — the double answers true.
         expect(currentParams).not.toBe(navigationParams);
 
         const { router, calls } = makeRouter({
