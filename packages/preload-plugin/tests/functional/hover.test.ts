@@ -551,7 +551,7 @@ describe("preload-plugin — hover", () => {
     router.stop();
   });
 
-  it("preload factory compiled once per route (cache hit on second hover)", async () => {
+  it("a second hover reuses the compiled preload — the factory is not called again", async () => {
     let factoryCallCount = 0;
     const preloadFn = vi.fn().mockResolvedValue(undefined);
     const { router } = createTestRouter([
