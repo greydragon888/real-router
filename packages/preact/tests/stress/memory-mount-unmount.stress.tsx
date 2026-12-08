@@ -84,8 +84,9 @@ describe("memory-mount-unmount baseline", () => {
 
     logBaseline("transition-1000", iterations, delta);
 
-    // After cached getTransitionSource: ~3.5KB/iter (baseline 5KB).
-    expect(delta).toBeLessThan(4500 * iterations);
+    // A throughput ceiling on the mount/unmount cycle, max(8–10× the healthy
+    // maximum, 256 KB) over the whole stress suite (root CLAUDE.md).
+    expect(delta).toBeLessThan(16_000 * iterations);
   });
 
   it("Pattern B: useRouteNode × 100 + 50 navigations", async () => {

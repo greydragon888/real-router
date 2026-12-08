@@ -9,7 +9,7 @@ import {
   RouterErrorBoundary,
 } from "@real-router/solid";
 
-import { createStressRouter, forceGC, getHeapUsedBytes, MB } from "./helpers";
+import { createStressRouter, forceGC, getHeapUsedBytes } from "./helpers";
 
 import type { Router, Route } from "@real-router/core";
 import type { JSX, Component } from "solid-js";
@@ -84,7 +84,9 @@ describe("memory-mount-unmount baseline", () => {
 
     logBaseline("transition-1000", iterations, delta);
 
-    expect(delta).toBeLessThan(4500 * iterations);
+    // A throughput ceiling on the mount/unmount cycle, max(8–10× the healthy
+    // maximum, 256 KB) over the whole stress suite (root CLAUDE.md).
+    expect(delta).toBeLessThan(15_500 * iterations);
   });
 
   it("Pattern B: useRouteNode × 100 + 50 navigations", async () => {
@@ -187,16 +189,12 @@ describe("memory-mount-unmount baseline", () => {
     await warmRouter.start("/");
     await warmRouter.navigate("guarded").catch(() => {});
 
-    {
-      const h = render(() => (
-        <RouterProvider router={warmRouter}>
-          <ErrorConsumer />
-        </RouterProvider>
-      ));
-
-      h.unmount();
-    }
-
+    render(() => (
+      <RouterProvider router={warmRouter}>
+        <ErrorConsumer />
+      </RouterProvider>
+    ));
+    cleanup();
     warmRouter.stop();
 
     const before = stabilizeHeap();
@@ -209,13 +207,14 @@ describe("memory-mount-unmount baseline", () => {
       // an active-error snapshot from `createDismissableError`.
       await r.navigate("guarded").catch(() => {});
 
-      const h = render(() => (
+      render(() => (
         <RouterProvider router={r}>
           <ErrorConsumer />
         </RouterProvider>
       ));
-
-      h.unmount();
+      // cleanup(), not unmount(): the testing library holds every container it
+      // rendered until cleanup, and through it the router the tree was given.
+      cleanup();
       r.stop();
     }
 
@@ -229,15 +228,11 @@ describe("memory-mount-unmount baseline", () => {
       "(§7.2 #8 — fresh routers + guard-rejected pre-mount)",
     );
 
-    // 200 fresh routers + per-iter error/cleanup churn. §7.4 audit note —
-    // the original "no numeric bound + `expect(typeof delta).toBe('number')`"
-    // pattern is a non-assertion (always passes). The contract IS bounded:
-    // each iteration tears down a fresh router, so per-iter retention
-    // should be at most a few KB (subscriber bookkeeping). Budget at 60MB
-    // covers GC variance + jsdom DOM allocator drift on 200 iterations;
-    // a real leak (e.g. orphaned error subscriptions or undisposed
-    // dismissable-source listeners) would blow past it.
-    expect(delta).toBeLessThan(60 * MB);
+    // Catches a router kept after its tree unmounts and it stops, with the
+    // boundary mounted into an active error. The line sits between max(3× the
+    // healthy maximum, 256 KB) and a third of the delta with every router
+    // kept, both over the whole stress suite (root CLAUDE.md).
+    expect(delta).toBeLessThan(10_200 * iterations);
   }, 60_000);
 
   it("Pattern C: 500 RouterErrorBoundary with fresh routers", async () => {

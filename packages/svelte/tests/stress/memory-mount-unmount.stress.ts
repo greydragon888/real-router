@@ -75,13 +75,9 @@ describe("memory-mount-unmount baseline", () => {
 
     logBaseline("transition-1000", iterations, delta);
 
-    // After cached getTransitionSource: ~5.5KB/iter (baseline 7KB).
-    // Svelte 5.55.x adds ~2KB/iter to component-mount memory profile
-    // (cumulative runes-runtime changes between 5.54 and 5.55) —
-    // observed ~7.5KB/iter stable. Threshold raised to 8000B from
-    // the original 6500B; the regression is in vendor runtime, not
-    // in our subscription layer (Patterns B + C are unchanged).
-    expect(delta).toBeLessThan(8000 * iterations);
+    // A throughput ceiling on the mount/unmount cycle, max(8–10× the healthy
+    // maximum, 256 KB) over the whole stress suite (root CLAUDE.md).
+    expect(delta).toBeLessThan(41_000 * iterations);
   });
 
   it("Pattern B: useRouteNode × 100 + 50 navigations", async () => {
