@@ -715,15 +715,26 @@ const arbQueryValues = fc.dictionary(
   { minKeys: 0, maxKeys: 3 },
 );
 
-describe("Channel isolation (#1564)", () => {
-  it("the schema never sees a path slot, whichever channel the caller used", async () => {
+/**
+ * The application's own data: names the route declares nowhere — `extra` one
+ * the query may carry too.
+ */
+const arbAppData = fc.dictionary(
+  fc.constantFrom("from", "ref", "extra"),
+  fc.stringMatching(/^[a-z]{1,6}$/),
+  { minKeys: 0, maxKeys: 3 },
+);
+
+describe("Channel isolation (#1564, #3154)", () => {
+  it("the schema is handed the query channel alone, and the params bag commits as the caller gave it", async () => {
     await fc.assert(
       fc.asyncProperty(
         arbPathValues,
         arbQueryValues,
+        arbAppData,
         fc.boolean(),
         fc.boolean(),
-        async (pathValues, queryValues, viaSearch, strict) => {
+        async (pathValues, queryValues, appData, viaSearch, strict) => {
           const seen: Params[] = [];
           const router = createRouter(
             [
@@ -753,10 +764,7 @@ describe("Channel isolation (#1564)", () => {
           // The v1 single-bag spelling is RETIRED at the producer (#1572 P1):
           // a route-declared query name handed in the `params` bag is refused
           // on the caller's raw argument, synchronously, before any interceptor
-          // runs. So the schema is not merely kept away from the path slots —
-          // it is never consulted at all, which is channel isolation in its
-          // strongest form. (An UNdeclared key is not a mis-channel: it stays
-          // in the path bag as app-level data by core's own rule, #1553.)
+          // runs, so the schema is never consulted.
           const ridesDeclaredQueryInParams =
             !viaSearch &&
             DECLARED_QUERY_KEYS.some((key) => Object.hasOwn(queryValues, key));
@@ -772,40 +780,31 @@ describe("Channel isolation (#1564)", () => {
             return;
           }
 
+          // The params bag: the path slots and the application's data — and,
+          // on the single-bag spelling, an undeclared name, which core keeps
+          // there as data too (#1553).
+          const params = viaSearch
+            ? { ...pathValues, ...appData }
+            : { ...pathValues, ...appData, ...queryValues };
+
           await (viaSearch
-            ? router.navigate("item", pathValues, queryValues)
-            : router.navigate("item", { ...pathValues, ...queryValues }));
+            ? router.navigate("item", params, queryValues)
+            : router.navigate("item", params));
 
-          const handed = seen.at(-1) ?? {};
+          // (1) The schema runs once, on the query channel and nothing of the
+          //     params bag: no path slot, no application key.
+          expect(seen).toStrictEqual([viaSearch ? { ...queryValues } : {}]);
 
-          // (1) No path slot is ever handed to a query schema.
-          for (const key of PATH_KEYS) {
-            expect(handed).not.toHaveProperty(key);
-          }
-
-          // (2) Every query value the caller supplied THROUGH THE QUERY CHANNEL
-          //     is. Scoped to that channel since the single-bag alternative was
-          //     retired above: what survives of it here is a bag of path slots
-          //     plus, possibly, an undeclared key — and an undeclared key
-          //     legitimately never reaches a query schema.
-          if (viaSearch) {
-            for (const [key, value] of Object.entries(queryValues)) {
-              expect(handed[key]).toBe(value);
-            }
-          }
-
-          // (3) Every path slot commits the caller's value verbatim, so the URL
-          //     still builds — a schema that rewrote or (under `strict`)
-          //     filtered the path bag would corrupt or drop a required slot.
-          //     `state.params` may hold MORE than the slots: an UNdeclared key
-          //     stays in the path bag by core's own rule (#1553), untouched by
-          //     this fix.
+          // (2) The params bag commits as the caller gave it: no slot
+          //     rewritten and, under `strict`, no key dropped.
           const state = router.getState();
 
-          for (const key of PATH_KEYS) {
-            expect(state?.params[key]).toBe(pathValues[key]);
-          }
-
+          expect(state?.params).toStrictEqual(params);
+          // (3) The query is the schema's output, which echoes its input: a
+          //     name in both bags keeps each bag's own value.
+          expect(state?.search).toStrictEqual(
+            viaSearch ? { ...queryValues } : {},
+          );
           expect(state?.path).toContain(
             `/items/${pathValues.kind}/${pathValues.id}`,
           );

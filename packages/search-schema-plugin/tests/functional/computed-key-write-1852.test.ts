@@ -1,20 +1,15 @@
-// #1852 — the plugin rebuilds `params` and `search` key by key, under names it
-// did not choose: a path slot from the route, a validated key from the schema's
-// own output. A plain `dst[key] = value` consults the destination's chain, so an
-// application defining `Object.prototype.id` — the name it routes under —
-// intercepts the write.
+// #1852 — the plugin rebuilds `search` key by key, under names it did not
+// choose: a validated key from the schema's own output, a rejected key's
+// `defaultSearch` value in the repair. A plain `dst[key] = value` consults the
+// destination's chain, so an application defining `Object.prototype.q` — a name
+// its query uses — intercepts the write. `params` the plugin passes through as
+// core built it (#3154).
 //
 // ⚠ Written because nothing in this package covered these call sites:
 // reverting any one to a plain store left the whole package green.
 //
-// Measured before the fix:
-//
-//   getter-only / non-writable   the navigation was REJECTED outright
-//   getter+setter                no throw — the path slot was lost and core
-//                                reported `Missing required param 'id'` about a
-//                                value the caller had supplied; on the query
-//                                side the schema ran, reported success, and its
-//                                output reached neither `state.search` nor the URL
+// Measured before the fix, under getter+setter: the schema ran, reported
+// success, and its output reached neither `state.search` nor the URL.
 
 import { createRouter } from "@real-router/core";
 import { describe, expect, it } from "vitest";
@@ -99,9 +94,9 @@ const uniform = (
  */
 
 describe("a rebuilt channel survives an ambient accessor of its own name (#1852)", () => {
-  it("a PATH slot the schema copies through still reaches the state and the URL", async () => {
-    // `plugin.ts`'s params rebuild — the key is a path slot's name, taken from
-    // the route.
+  it("a PATH slot still reaches the state and the URL", async () => {
+    // The key is a path slot's name, taken from the route. The plugin passes
+    // `params` through, so a rebuild of its own here is what this cell refuses.
     const answers = await underHazard("id", async () => {
       const router = createRouter([
         { name: "home", path: "/" },
@@ -199,36 +194,26 @@ describe("a rebuilt channel survives an ambient accessor of its own name (#1852)
     expect(answers).toStrictEqual(uniform(answers));
   });
 
-  it("a non-path key riding the params bag survives both copies", async () => {
-    // Two sites at once, and the input shape is what reaches them — verified by
-    // instrumenting both lines rather than by reasoning:
-    //
-    //   `helpers.omitKeys`   strips path params out of the params bag, so it
-    //                        copies only what is left — a key the route does not
-    //                        declare as a slot. It was absent from the original
-    //                        sweep entirely and is the FIRST site any such key
-    //                        meets.
-    //   `plugin.ts`'s `else` arm  writes that same key back when the schema
-    //                        validated it.
-    //
-    // ⚠ Both are unreachable through the query channel, which is why the three
-    // cells above leave them green: an undeclared key has to ride `params`. A
-    // DECLARED one cannot — core's channel guard (#1572) refuses it there.
-    const answers = await underHazard("sort", async () => {
+  it("a key the repair keeps survives the strip copy", async () => {
+    // `helpers.omitKeys` — the key is one the query carries and no issue
+    // names, copied into the query the repair builds. The schema neither reads
+    // nor outputs `utm`: a key it reads would come back through the getter of
+    // a swallowed store.
+    const answers = await underHazard("utm", async () => {
       const router = createRouter([
         { name: "home", path: "/" },
-        { name: "u", path: "/users/:id", searchSchema: searchSchema() },
+        { name: "s", path: "/s?q&page", searchSchema: searchSchema() },
       ] as never);
 
-      router.usePlugin(searchSchemaPlugin());
+      router.usePlugin(searchSchemaPlugin({ mode: "production" }));
       await router.start("/");
 
-      const state = await router.navigate("u", { id: "7", sort: "date" });
-      const answer = {
-        params: { ...state.params },
-        search: { ...state.search },
-        path: state.path,
-      };
+      const state = await router.navigate(
+        "s",
+        {},
+        { q: "x", page: "bad", utm: "u" },
+      );
+      const answer = { search: { ...state.search }, path: state.path };
 
       router.dispose();
 
@@ -239,7 +224,7 @@ describe("a rebuilt channel survives an ambient accessor of its own name (#1852)
       answers.control,
       "the control must SUCCEED with the right answer — a uniform failure agrees with itself",
     ).toStrictEqual({
-      ok: { params: { id: "7", sort: "date" }, search: {}, path: "/users/7" },
+      ok: { search: { q: "x", utm: "u" }, path: "/s?q=x&utm=u" },
     });
     expect(answers).toStrictEqual(uniform(answers));
   });

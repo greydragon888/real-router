@@ -16,7 +16,7 @@
 
 1. `searchSchemaPlugin(options)` returns a `PluginFactory`
 2. On `router.usePlugin()`: throws before registering anything if the router already carries the plugin — a clone included, which re-runs the base's factories (`REGISTERED`); otherwise registers `forwardState` interceptor + (dev mode only) subscribes to `TREE_CHANGED` via `getRoutesApi(router).subscribeChanges()`
-3. `forwardState` interceptor: `next()` → schema validate → a rejected number or boolean is tried once more as its text, `String(value)`, and again for each one a staged schema names next → on the issues left: strip the rejected keys → restore their `defaultSearch` values → validate the repaired query once more
+3. `forwardState` interceptor: `next()` → the schema validates its `search` → a rejected number or boolean is tried once more as its text, `String(value)`, and again for each one a staged schema names next → on the issues left: strip the rejected keys → restore their `defaultSearch` values → validate the repaired query once more
 4. `TREE_CHANGED` listener: re-validates `defaultSearch` on `add` (whole added subtree), `replace` (the whole new table, as `usePlugin()` does) and `update` (when `defaultSearch` changed) — dev mode only. A tree-change subscription sees `update` and `replace`, which an `add` interceptor would not
 5. Both directions (URL→State and State→URL) go through `forwardState` — single validation point
 
@@ -45,7 +45,7 @@ declare module "@real-router/core" {
 src/
 ├── factory.ts    — searchSchemaPlugin: validates options, freezes config, returns PluginFactory
 ├── plugin.ts     — SearchSchemaPlugin class: forwardState interceptor + TREE_CHANGED subscription, tree validation
-├── helpers.ts    — getInvalidKeys / issueKey / namesOneOf / segmentKey (the keys issues name), isNumberOrBoolean (the two types the router decodes from text), readAsText (the query with each rejected number or boolean as its text), omitKeys (shallow copy without keys), pickKeys (shallow copy of only those keys), collectPathParams (the path-slot names in a route's URL)
+├── helpers.ts    — getInvalidKeys / issueKey / namesOneOf / segmentKey (the keys issues name), isNumberOrBoolean (the two types the router decodes from text), readAsText (the query with each rejected number or boolean as its text), omitKeys (shallow copy without keys), pickKeys (shallow copy of only those keys)
 ├── report.ts     — describeRejection: the mode "development" message of rejected search params; describeThrow: the line logged with a rejected Promise's error
 ├── validation.ts — validateOptions: mode / strict / onError, TypeError at factory time
 ├── types.ts      — StandardSchemaV1 types (inline), SearchSchemaPluginOptions
@@ -67,7 +67,7 @@ A number or boolean the schema rejects — a key's value or an array element —
 
 ### `.default()` fills before `defaultSearch` does
 
-The schema runs on what `next()` returns: the caller's channels plus any `forwardTo` hop's defaults — not the route's own `defaultSearch`, which core merges under the result afterwards (at `canonicalize`). So `z.number().default(1)` fires whenever the caller omits the key, and the value it produces is caller-side from core's point of view: `defaultSearch` merges under it. The repair's run is handed, of the route's defaults, only the rejected keys' own — so there too an absent key takes `.default()` ahead of its `defaultSearch` value.
+The schema runs on the query `next()` returns: the caller's `search` plus any `forwardTo` hop's `defaultSearch` — not the route's own `defaultSearch`, which core merges under the result afterwards (at `canonicalize`). So `z.number().default(1)` fires whenever the caller omits the key, and the value it produces is caller-side from core's point of view: `defaultSearch` merges under it. The repair's run is handed, of the route's defaults, only the rejected keys' own — so there too an absent key takes `.default()` ahead of its `defaultSearch` value.
 
 ### The plugin's messages go to the router's logger (#2975)
 
@@ -75,7 +75,7 @@ The report of rejected search params, the error of a rejected answer and the fin
 
 ### `onError` bypasses the built-in recovery, not the text runs
 
-When `onError` is set, the plugin does NOT log the issues, strip params or run the repair. The text runs come first: `onError` is called only when issues are left, with the query they settle on — each key the text fixed as text, every other key as decoded — and the schema's own issues on that query (the property `onError is handed a query and the schema's own issues on it`). It must return clean params. No re-validation of returned params (avoids infinite loops).
+When `onError` is set, the plugin does NOT log the issues, strip params or run the repair. The text runs come first: `onError` is called only when issues are left, with the query they settle on — each key the text fixed as text, every other key as decoded — and the schema's own issues on that query (the property `onError is handed a query and the schema's own issues on it`). It must return clean params. What it returns is the query: each key is written to `search`, never to `params` (#3154). No re-validation of returned params (avoids infinite loops).
 
 ### Path-less validation issues (cross-field `refine`) can't be stripped by key
 
@@ -137,7 +137,7 @@ Prefer the recommended order (schema outermost) so `state` is validated as a who
 
 > **The recommended order governs the query channel, the href and `state.path`.** (#1231, #1563, #1564, #2087)
 >
-> - **What the schema is handed is the QUERY CHANNEL, on both directions (#1564).** The interceptor subtracts the route's PATH slots from the params bag and merges `result.search` over the rest — derived, never picked by call shape — so the schema sees a v1 single-bag caller's query, the explicit `search` argument, AND whatever an inner interceptor injected (persistent-params, #1563) — while a path slot is never shown to it, never rewritten, and never dropped by `strict`. So in the recommended order the persisted values ARE validated on both directions.
+> - **What the schema is handed is the QUERY CHANNEL, on both directions (#1564).** The interceptor hands it `result.search` — the explicit `search` argument, a parsed URL's query, a `forwardTo` hop's `defaultSearch`, AND whatever an inner interceptor injected (persistent-params, #1563). The params bag — the path slots and the application's own data, which core never prints as a query (#1553) — is never shown to it, never rewritten, and never dropped by `strict` (#3154). So in the recommended order the persisted values ARE validated on both directions.
 > - **The href is governed, and so is `state.path`.** `router.buildPath` runs the `forwardState` seam (core #2087), so this plugin reaches the href without hooking anything new — and `persistent-params-plugin` injects on that same seam and nowhere else, so a stored value this schema rejects — a number or a boolean once its text is rejected too — reaches neither the printed URL nor `state.search`. That plugin's `schema-governs-the-href-1938` pins it from the other side, with a CONTROL cell showing an ACCEPTED value still riding through. (Do **not** add a `buildPath` hook here: the seam this plugin already registers covers the door.)
 > - **A route default is NOT a mitigation.** An injected persistent value is the caller-side value from core's point of view, and every route default (`defaultSearch`, `defaultParams`) merges strictly **under** it — verified: `persistentParamsPluginFactory({ page: "bogus" })` commits `page=bogus` on a route declaring `defaultSearch: { page: "1" }`.
 

@@ -3,7 +3,7 @@
 import { putField } from "@real-router/core/utils";
 
 import type { StandardSchemaV1Issue } from "./types";
-import type { Params, RouteTree } from "@real-router/core";
+import type { Params } from "@real-router/core";
 
 /**
  * Intrinsics captured at module load (#1971).
@@ -20,9 +20,6 @@ import type { Params, RouteTree } from "@real-router/core";
  */
 const objectEntries = Object.entries;
 const hasOwn = Object.hasOwn;
-
-/** Shared empty set — a route with no path params is the common case. */
-const NO_PATH_PARAMS: ReadonlySet<string> = new Set();
 
 type Path = NonNullable<StandardSchemaV1Issue["path"]>;
 
@@ -194,8 +191,7 @@ export function omitKeys(params: Params, keys: ReadonlySet<string>): Params {
 
   for (const [key, value] of objectEntries(params)) {
     if (!keys.has(key)) {
-      // Keys are the caller's (#1852); this is the first site a non-path key
-      // reaches, so it is where the whole class surfaced for this plugin.
+      // Keys are the caller's (#1852).
       putField(result, key, value);
     }
   }
@@ -214,52 +210,4 @@ export function pickKeys(params: Params, keys: ReadonlySet<string>): Params {
   }
 
   return result;
-}
-
-/**
- * The names a route binds to PATH slots — its own plus every ancestor's, read
- * off the engine's own `paramMeta` (`urlParams` covers params AND splats).
- *
- * This is the complement the schema needs (#1564): a query schema governs
- * everything in the intent bag EXCEPT the path slots, and the plugin must not
- * re-derive that classification from the path string. An **absolute** node
- * (`~/…`) restarts the URL, so its ancestors' slots are not part of its path.
- *
- * Returns the shared empty set for an unknown route name — the plugin then
- * behaves as it did before this classification existed, rather than guessing.
- */
-export function collectPathParams(
-  root: RouteTree,
-  routeName: string,
-): ReadonlySet<string> {
-  let keys: Set<string> | undefined;
-  let node = root;
-
-  const collect = (from: RouteTree): void => {
-    for (const name of from.paramMeta.urlParams) {
-      keys ??= new Set();
-      keys.add(name);
-    }
-  };
-
-  // The root carries `setRootPath("/:tenant")`-style slots shared by every route.
-  collect(root);
-
-  for (const segment of routeName.split(".")) {
-    const child = node.children.get(segment);
-
-    /* v8 ignore next 3 -- @preserve: defensive — the name reached here from `getRouteConfig`, so the tree always holds it (mirrors the `getTree()` guard in the plugin) */
-    if (!child) {
-      return NO_PATH_PARAMS;
-    }
-
-    if (child.absolute) {
-      keys = undefined;
-    }
-
-    collect(child);
-    node = child;
-  }
-
-  return keys ?? NO_PATH_PARAMS;
 }

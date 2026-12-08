@@ -191,7 +191,7 @@ router.usePlugin(persistentParamsPluginFactory({ page: 1 }));
 
 Prefer the recommended order (schema outermost) so `state` is validated as a whole. Reach for the alternative only when persistent/infra params must deliberately skip the schema. Swapping the two `usePlugin` lines silently flips the guarantee.
 
-> **What gets validated:** the route's **query channel** — the explicit `search` argument, a v1 single-bag caller's query riding in the params bag, and anything an inner interceptor injected there (e.g. `persistent-params-plugin`) — on **both** directions (`navigate` and URL→State). The route's **path slots** are never shown to the schema, so a query schema cannot rewrite or (under `strict`) delete them. (#1564)
+> **What gets validated:** the route's **query channel**, `search` — the explicit `search` argument, a parsed URL's query, a `forwardTo` hop's `defaultSearch`, and anything an inner interceptor injected there (e.g. `persistent-params-plugin`) — on **both** directions (`navigate` and URL→State). The params bag — the route's **path slots** and the application's own data — is never shown to the schema, so a query schema cannot rewrite it or, under `strict`, delete a key from it. (#1564, #3154)
 >
 > **The href is governed too, since core #2087.** `router.buildPath` runs the `forwardState` seam on the caller's intent, so the URL a `<Link>` renders is the URL a click commits — the schema answers on both, and no change was needed in this package.
 >
