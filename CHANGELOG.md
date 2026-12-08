@@ -7,6 +7,138 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [2026-12-08]
 
+### @real-router/search-schema-plugin@0.13.0
+
+### Minor Changes
+
+- [#3140](https://github.com/greydragon888/real-router/pull/3140) [`011e0f8`](https://github.com/greydragon888/real-router/commit/011e0f8c8ec0979a83cc48658020f0e62a7d24e7) Thanks [@greydragon888](https://github.com/greydragon888)! - Refuse any thenable a schema answers with as an async answer, and handle its rejection ([#3113](https://github.com/greydragon888/real-router/issues/3113))
+
+  `~standard.validate()` answering a thenable — a promise of another realm, or
+  any object or function with a callable `then` — is adopted by core's
+  `adoptThenable`, as a native `Promise` was recognised before:
+
+  - On a navigation, the run throws `Async schema validation is not supported`,
+    and the thenable's rejection is handled: logged in mode `"development"`
+    without `onError`, as a native Promise's is. Such an answer was refused as not
+    a Standard Schema result, and its rejection was unhandled.
+  - In the `defaultSearch` check, such an answer is skipped, as a native Promise
+    is, and its rejection is a `warn` with the schema's error. Another realm's
+    promise made `usePlugin()` throw the not-a-result `TypeError`.
+  - A `then` that throws on its read fails the run with its error, as the
+    schema's own throw does.
+
+  **Breaking Change:** a result object that also carries a callable `then` —
+  `{ value, then() {} }` — is refused as an async answer, where it was read as a
+  result and the navigation committed. A result does not carry a callable `then`;
+  `await` on such an answer treats it as a thenable too.
+
+### @real-router/ssr-data-plugin@0.8.0
+
+### Minor Changes
+
+- [#3140](https://github.com/greydragon888/real-router/pull/3140) [`011e0f8`](https://github.com/greydragon888/real-router/commit/011e0f8c8ec0979a83cc48658020f0e62a7d24e7) Thanks [@greydragon888](https://github.com/greydragon888)! - Refuse an async loader factory as one, and adopt deferred values by core's `adoptThenable` ([#3113](https://github.com/greydragon888/real-router/issues/3113))
+
+  - A loader entry takes a factory, `(router, getDependency) => loader`. An
+    `async` function written there is refused at `usePlugin()` with
+    `[@real-router/ssr-data-plugin] Async loader factories are not supported: the factory for route "<name>" returned a thenable. A loader factory returns its loader synchronously; an async loader is the function it returns.`,
+    and its promise is consumed; its rejection was unhandled. TypeScript rejects
+    that form. A function the factory returns is the loader, and the plugin does
+    not read it.
+  - `defer()` reads a deferred value's `then` once and calls what it read. A
+    `then` that answered no function on its second read made `defer()` throw a
+    `TypeError` and left the value's rejection unhandled.
+  - `injectDeferredScripts` adopts each deferred value through the same function.
+    A promise whose `constructor` getter throws settles as `__rrDeferError__`,
+    where the stream errored. An already-settled promise's settle script can land
+    after the first HTML chunk rather than before it; the order between deferred
+    entries is unchanged.
+
+  **Breaking Change:** the refusal of an async loader factory changes its
+  message, from `[@real-router/ssr-data-plugin] factory for route "<name>" must return a function`
+  to the `Async loader factories are not supported` message above. Update a test
+  that matched the old message for that input to the new one.
+
+### @real-router/lifecycle-plugin@0.11.1
+
+### Patch Changes
+
+- [#3140](https://github.com/greydragon888/real-router/pull/3140) [`011e0f8`](https://github.com/greydragon888/real-router/commit/011e0f8c8ec0979a83cc48658020f0e62a7d24e7) Thanks [@greydragon888](https://github.com/greydragon888)! - Refuse an async function written in place of a hook factory, and consume its promise ([#3113](https://github.com/greydragon888/real-router/issues/3113))
+
+  A hook field takes a factory, `(router, getDependency) => hook`. An `async`
+  function written there returned a promise, which the plugin cached as the hook:
+  every matching transition logged `hook is not a function`, and the promise's
+  rejection was unhandled. TypeScript rejects that form; JavaScript code or an
+  `any`-typed factory reached it.
+
+  The compile now throws
+  `[@real-router/lifecycle-plugin] Async hook factories are not supported: the <hook> factory of route "<name>" returned a thenable. A hook factory returns its hook synchronously; an async hook is the function it returns.`,
+  logged as `Error in <hook> hook of route "<name>":`, as every failed compile
+  is. The promise is consumed and its reason dropped. A failed compile is not
+  cached, so the factory runs again on every transition that fires the hook, as a
+  throwing factory does. A function the factory returns is the hook, and the
+  plugin does not read it.
+
+### @real-router/preload-plugin@0.9.1
+
+### Patch Changes
+
+- [#3140](https://github.com/greydragon888/real-router/pull/3140) [`011e0f8`](https://github.com/greydragon888/real-router/commit/011e0f8c8ec0979a83cc48658020f0e62a7d24e7) Thanks [@greydragon888](https://github.com/greydragon888)! - Refuse an async function written in place of a preload factory, and consume its promise ([#3113](https://github.com/greydragon888/real-router/issues/3113))
+
+  A route's `preload` takes a factory, `(router, getDependency) => preloadFn`. An
+  `async` function written there — `preload: async () => { await import("./Page"); }`
+  — returned a promise, which the plugin cached as the preload function: its call
+  failed silently inside the plugin on every hover, the first included, and the
+  promise's rejection was unhandled. TypeScript rejects that form; JavaScript code or an `any`-typed
+  factory reached it.
+
+  The plugin now refuses such an answer as it refuses a factory that throws:
+  silently, nothing is cached, and no preload function runs. The promise is
+  consumed and its reason dropped. The factory therefore runs again on every
+  hover or touch over a link to the route — at the event, before the `delay`
+  timer — where it ran on the first one only. A function the factory returns is
+  the preload function, and the plugin does not read it.
+
+  What a preload function returns is adopted by core's `adoptThenable`: a
+  returned promise whose `constructor` getter throws no longer escapes as an
+  uncaught exception from the hover timer.
+
+### @real-router/rsc-server-plugin@0.6.5
+
+### Patch Changes
+
+- [#3140](https://github.com/greydragon888/real-router/pull/3140) [`011e0f8`](https://github.com/greydragon888/real-router/commit/011e0f8c8ec0979a83cc48658020f0e62a7d24e7) Thanks [@greydragon888](https://github.com/greydragon888)! - Consume the thenable an async `getResult` or loader factory answers with ([#3113](https://github.com/greydragon888/real-router/issues/3113))
+
+  - `rscActionPluginFactory(getResult)`: a thenable `getResult` answers with — a
+    promise of any realm, or any object, array or function with a callable `then`
+    — is adopted by core's `adoptThenable`, consumed, and refused with
+    `getResult must return an RscActionResult object or undefined (got Promise/thenable — wire your action result synchronously)`.
+    Its rejection was unhandled, and a function or an array with a callable
+    `then` was refused as `(got function)` or `(got array)` without its `then`
+    being called.
+  - A loader entry takes a factory. An `async` function written there is refused
+    at `usePlugin()` with
+    `[@real-router/rsc-server-plugin] Async loader factories are not supported: the factory for route "<name>" returned a thenable. …`,
+    where it was `factory for route "<name>" must return a function`, and its
+    promise is consumed instead of leaving its rejection unhandled. A function the
+    factory returns is the loader, and the plugin does not read it.
+
+### @real-router/validation-plugin@0.44.2
+
+### Patch Changes
+
+- [#3140](https://github.com/greydragon888/real-router/pull/3140) [`011e0f8`](https://github.com/greydragon888/real-router/commit/011e0f8c8ec0979a83cc48658020f0e62a7d24e7) Thanks [@greydragon888](https://github.com/greydragon888)! - Read a callback's source through the intrinsic `Function.prototype.toString` in the async checks ([#3113](https://github.com/greydragon888/real-router/issues/3113))
+
+  The checks that refuse an async `decodeParams`, `encodeParams` or `forwardTo` —
+  at `add`, `replace`, `update` and in the retrospective pass at `usePlugin` —
+  and an async `canActivate` or `canDeactivate` factory at `update` read a
+  function's source through `Function.prototype.toString` captured when
+  the plugin loads, as core's `forwardTo` check does, instead of calling the
+  function's own `toString`, which is application code. A wrapper whose own
+  `toString` reports another function's source, such as a mimic-fn style
+  memoizer around a transpiled `async` function, is judged by its own source and
+  accepted; core refuses the async function inside it at its first call.
+
+
 ### @real-router/core@0.177.0
 
 ### Minor Changes
