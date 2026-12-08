@@ -238,9 +238,9 @@ describe("replace() judges its batch as the whole new table (#2562)", () => {
  *
  * ⚑ The root is the one part of it `replace` keeps, and it can change after the
  * plugin is installed. And the check runs application code before it reads the
- * table: the plugin reads a route function's text to tell an async one apart,
- * so a `toString` of the application's own runs inside the check. Read before
- * that code, the table can be one the router no longer holds.
+ * table: the plugin reads a route function's `constructor` to tell an async one
+ * apart, so a getter of the application's own runs inside the check. Read
+ * before that code, the table can be one the router no longer holds.
  */
 describe("a batch door reads the table when it judges the batch (#2562)", () => {
   const ABSOLUTE_UNDER_PARAMS = `[router.addRoute] Absolute path "~x" cannot be used under parent route with URL parameters`;
@@ -279,13 +279,14 @@ describe("a batch door reads the table when it judges the batch (#2562)", () => 
     "$door reads a root set by the batch's own function during the check",
     ({ run }) => {
       const router = routerOver([{ name: "home", path: "/" }], true, undefined);
-      const identity: NonNullable<Route["decodeParams"]> = (channels) =>
+      const decodeParams: NonNullable<Route["decodeParams"]> = (channels) =>
         channels;
-      const decodeParams = Object.assign(identity, {
-        toString: () => {
+
+      Object.defineProperty(decodeParams, "constructor", {
+        get() {
           getPluginApi(router).setRootPath("/:lang");
 
-          return "(channels) => channels";
+          return Function;
         },
       });
 

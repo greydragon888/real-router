@@ -3,6 +3,8 @@
 import { resolveForwardChain as coreResolveForwardChain } from "@real-router/core";
 import { raiser } from "@real-router/core/utils";
 
+import { isAsyncFunction } from "../helpers";
+
 import type { RouteLookup } from "./forwardTo";
 import type { LimitsConfig } from "@real-router/core";
 import type { RouterLogger } from "@real-router/core/types";
@@ -113,20 +115,12 @@ function resolveForwardChainWithPrefix(
 }
 
 /**
- * Asserts that a function value is not async (native or transpiled).
- * Adapted from: assertNotAsync() in RoutesNamespace/validators.ts
+ * Asserts that a function value is not async (native or transpiled), as
+ * {@link isAsyncFunction} reads it.
  */
-// eslint-disable-next-line @typescript-eslint/no-unsafe-function-type -- needs constructor.name access
+// eslint-disable-next-line @typescript-eslint/no-unsafe-function-type -- the caller has narrowed the value to a function
 function assertNotAsync(fn: Function, label: string, routeName: string): void {
-  const function_ = fn as {
-    constructor: { name: string };
-    toString: () => string;
-  };
-
-  if (
-    function_.constructor.name === "AsyncFunction" ||
-    function_.toString().includes("__awaiter")
-  ) {
+  if (isAsyncFunction(fn)) {
     throw atValidationPlugin.type`Route "${routeName}" ${label} cannot be async`;
   }
 }

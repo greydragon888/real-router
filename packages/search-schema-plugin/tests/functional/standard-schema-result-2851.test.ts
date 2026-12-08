@@ -371,24 +371,25 @@ describe("search-schema-plugin reads ~standard.validate as Standard Schema does 
     const NON_RESULT =
       '[search-schema-plugin] Route "s": ~standard.validate() answered with no issues and no "value", which is not a Standard Schema result.';
 
-    it.each([
-      ["an object with neither value nor issues", {}],
-      // eslint-disable-next-line unicorn/no-thenable -- a thenable that is not a Promise is the answer under test
-      ["a thenable that is not a Promise", { then: () => {} }],
-    ])("%s", async (_title, result) => {
-      const app = setUp({
-        name: "s",
-        path: "/s?q",
-        searchSchema: answering(result),
-      });
+    // A thenable that is not a Promise is an async schema's answer (#3113):
+    // `thenable-answer-3113.test.ts` holds its refusal.
+    it.each([["an object with neither value nor issues", {}]])(
+      "%s",
+      async (_title, result) => {
+        const app = setUp({
+          name: "s",
+          path: "/s?q",
+          searchSchema: answering(result),
+        });
 
-      await app.start("/");
+        await app.start("/");
 
-      const navigation = app.navigate("s", {}, { q: "x" });
+        const navigation = app.navigate("s", {}, { q: "x" });
 
-      await expect(navigation).rejects.toBeInstanceOf(TypeError);
-      await expect(navigation).rejects.toHaveProperty("message", NON_RESULT);
-    });
+        await expect(navigation).rejects.toBeInstanceOf(TypeError);
+        await expect(navigation).rejects.toHaveProperty("message", NON_RESULT);
+      },
+    );
 
     it('the defaultSearch check refuses it too: usePlugin throws in mode "development"', () => {
       const route = {

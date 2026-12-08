@@ -1,4 +1,4 @@
-import { putField } from "@real-router/core/utils";
+import { adoptThenable, putField } from "@real-router/core/utils";
 
 import { ERROR_PREFIX, LOGGER_CONTEXT } from "./constants";
 import {
@@ -367,10 +367,13 @@ export class SearchSchemaPlugin {
 
   /**
    * One run of the schema, read by {@link readAnswer}. `forwardState` is
-   * synchronous, so a schema that answers with a Promise is refused — once the
-   * Promise's rejection is handled: zod answers a throw in a transform or a
-   * refinement with a rejected Promise (#2851). Its error is logged as rejected
-   * search params are, in mode "development" without `onError`.
+   * synchronous, so a schema that answers with a thenable — a promise of any
+   * realm, or any object with a callable `then`, adopted by `adoptThenable`
+   * (#3113) — is refused, once its rejection is handled: zod answers a throw in
+   * a transform or a refinement with a rejected Promise (#2851). Its error is
+   * logged as rejected search params are, in mode "development" without
+   * `onError`. A `then` that throws on its read throws out of the run, as the
+   * schema's own throw does.
    */
   #runSchema(
     schema: StandardSchemaV1,
@@ -378,9 +381,10 @@ export class SearchSchemaPlugin {
     input: Params,
   ): SchemaRun {
     const answer = schema["~standard"].validate(input);
+    const pending = adoptThenable(answer);
 
-    if (answer instanceof Promise) {
-      answer.catch((error: unknown) => {
+    if (pending !== undefined) {
+      pending.catch((error: unknown) => {
         if (this.#mode === "development" && !this.#onError) {
           this.#pluginApi.logger.error(
             LOGGER_CONTEXT,
@@ -395,7 +399,7 @@ export class SearchSchemaPlugin {
       );
     }
 
-    return readAnswer(routeName, answer);
+    return readAnswer(routeName, answer as StandardSchemaV1Result);
   }
 
   /**
@@ -526,9 +530,13 @@ export class SearchSchemaPlugin {
     }
 
     let answer: StandardSchemaV1Result | Promise<StandardSchemaV1Result>;
+    let pending: Promise<unknown> | undefined;
 
     try {
       answer = schema["~standard"].validate(defaultSearch);
+      // Adopted by core's rule (#3113); a `then` that throws on its read is
+      // the schema throwing, and reported as its throw is.
+      pending = adoptThenable(answer);
     } catch (error: unknown) {
       // A finding of the check, as a rejection is (#3114): the door that ran
       // the check goes on, and so does the check of the routes after this one.
@@ -541,10 +549,10 @@ export class SearchSchemaPlugin {
       return;
     }
 
-    if (answer instanceof Promise) {
+    if (pending !== undefined) {
       // Reported as the check's other findings are: in mode "development",
       // whatever `onError` is (#2851).
-      answer.catch((error: unknown) => {
+      pending.catch((error: unknown) => {
         this.#pluginApi.logger.warn(
           LOGGER_CONTEXT,
           describeThrow(routeName, "defaultSearch"),
@@ -555,7 +563,7 @@ export class SearchSchemaPlugin {
       return;
     }
 
-    const run = readAnswer(routeName, answer);
+    const run = readAnswer(routeName, answer as StandardSchemaV1Result);
 
     if ("issues" in run) {
       // The plugin gates invalid user *input*, not developer *config*: core

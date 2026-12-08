@@ -291,6 +291,7 @@ Validation runs at **three** layers, each throwing `TypeError` with the `[@real-
 | Check                            | Rule                                       |
 | -------------------------------- | ------------------------------------------ |
 | Factory return type              | Each factory must return a function loader |
+| Thenable answer                  | An async function written in place of a factory is refused as one; the promise it returned is consumed |
 
 **Runtime** (per-navigation, for function-form `ssr` resolvers):
 

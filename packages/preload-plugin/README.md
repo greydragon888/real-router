@@ -75,7 +75,7 @@ router.usePlugin(browserPluginFactory(), preloadPluginFactory());
 await router.start();
 ```
 
-`preload` is a factory, like a guard: `(router, getDependency) => preloadFn`. The plugin calls it on the first hover or touch on a link to the route and caches the function it returns. When a user hovers over a `<Link routeName="users.profile" routeParams={{ id: '123' }}>` for 65ms, the plugin calls that function with `{ params: { id: '123' }, search: {} }` — warming up your data layer before navigation.
+`preload` is a factory, like a guard: `(router, getDependency) => preloadFn`. The plugin calls it on the first hover or touch on a link to the route and caches the function it returns. A factory that throws, or answers a thenable as an `async` function written in its place does, is not cached and preloads nothing. When a user hovers over a `<Link routeName="users.profile" routeParams={{ id: '123' }}>` for 65ms, the plugin calls that function with `{ params: { id: '123' }, search: {} }` — warming up your data layer before navigation.
 
 ## Options
 

@@ -1,4 +1,5 @@
 import { getPluginApi } from "@real-router/core/api";
+import { adoptThenable } from "@real-router/core/utils";
 
 import { ERROR_PREFIX } from "./constants";
 
@@ -16,6 +17,9 @@ import type {
  */
 const REGISTERED = new WeakSet<object>();
 
+/** The reaction to a rejection the refusal has already reported. */
+const ignoreRejection = (): undefined => undefined;
+
 /**
  * Per-start runtime validator for `getResult()` return values.
  *
@@ -27,6 +31,11 @@ const REGISTERED = new WeakSet<object>();
  * `"Promise/thenable — wire your action result synchronously"`, or the
  * raw `typeof` for primitives and functions).
  *
+ * A thenable is what `adoptThenable` adopts — a promise of any realm, or any
+ * object or function with a callable `then`, an array included (#3113). It is
+ * consumed here and its rejection dropped: the refusal reports it. A `then`
+ * that throws on its read throws out of this call.
+ *
  * Single source of truth for the two-decision pattern: "throw or
  * accept" + "what to say in the error" — one classifier, so the decision
  * and the error description cannot drift apart.
@@ -35,14 +44,19 @@ function classifyRscActionResult(value: unknown): string | null {
   if (value === null) {
     return "null";
   }
+
+  const pending = adoptThenable(value);
+
+  if (pending !== undefined) {
+    pending.catch(ignoreRejection);
+
+    return "Promise/thenable — wire your action result synchronously";
+  }
   if (Array.isArray(value)) {
     return "array";
   }
   if (typeof value !== "object") {
     return typeof value;
-  }
-  if (typeof (value as { then?: unknown }).then === "function") {
-    return "Promise/thenable — wire your action result synchronously";
   }
 
   return null;

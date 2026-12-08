@@ -31,7 +31,8 @@ export type PreloadFn = (target: PreloadTarget) => Promise<unknown>;
 /**
  * Factory function for creating preload hooks.
  * Receives the router instance and a dependency getter (same pattern as GuardFnFactory).
- * Factory runs once at first invocation; the returned function is cached per route.
+ * Factory runs at first invocation, and the function it returns is cached per
+ * route; a factory that throws or answers a thenable is not cached.
  */
 export type PreloadFnFactory<
   Dependencies extends DefaultDependencies = DefaultDependencies,

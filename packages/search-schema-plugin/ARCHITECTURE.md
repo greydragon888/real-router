@@ -278,9 +278,11 @@ navigate(name, params, search) / matchPath(url)
 
   #runSchema(schema, routeName, input)   ← every run above
         ├── answer = schema["~standard"].validate(input)
-        ├── answer instanceof Promise?
-        │     YES: answer.catch(…)   ← mode "development" without onError:
-        │                               logger.error(LOGGER_CONTEXT, describeThrow(…), error)
+        ├── pending = adoptThenable(answer)   ← a thenable of any realm; a `then` that
+        │                                       throws on its read throws out of the run
+        ├── pending?
+        │     YES: pending.catch(…)   ← mode "development" without onError:
+        │                                logger.error(LOGGER_CONTEXT, describeThrow(…), error)
         │          throw TypeError   ← forwardState is synchronous
         └── readAnswer(routeName, answer)
               ├── issues truthy? → { issues }    ← a `value` beside them changes nothing
@@ -440,9 +442,9 @@ constructor()
                             │
                             ├── no schema for route? → skip
                             ├── no defaultSearch? → skip
-                            ├── schema.validate(defaultSearch) throws?
+                            ├── schema.validate(defaultSearch) throws, or its answer's `then` throws on its read?
                             │     → logger.warn(LOGGER_CONTEXT, message, error), whatever onError is
-                            ├── schema.validate(defaultSearch) returns a Promise?
+                            ├── schema.validate(defaultSearch) returns a thenable (adoptThenable)?
                             │     → skip; a rejection: logger.warn(LOGGER_CONTEXT, describeThrow(…), error),
                             │       whatever onError is
                             └── run = readAnswer(routeName, answer)   ← throws on a non-result
@@ -471,7 +473,7 @@ routesApi.add / update / replace / remove / clear, pluginApi.setRootPath
                     (same single-route check as above)
 ```
 
-A throw out of the check — a schema that answers with neither `issues` nor a `value` — leaves `usePlugin()` at constructor time. At TREE_CHANGED time the mutation has committed, and core logs the throw as an error of the listener. A throw of `schema.validate()` itself stays in the check: it is a warning, and the check goes on to the other routes.
+A throw out of the check — a schema that answers with neither `issues` nor a `value`, nor a callable `then` — leaves `usePlugin()` at constructor time. At TREE_CHANGED time the mutation has committed, and core logs the throw as an error of the listener. A throw of `schema.validate()` itself stays in the check: it is a warning, and the check goes on to the other routes.
 
 ### Runtime schema validation (forwardState interceptor)
 
@@ -480,7 +482,7 @@ On every navigation, `#validate` calls `schema["~standard"].validate(channel)`, 
 - **Failure:** a truthy `issues` — `readonly StandardSchemaV1Issue[]`, an empty array included. valibot's failure carries a `value` as well, which is not read
 - **Success:** no truthy `issues` and a `value` — the typed, coerced, transformed output; `issues: undefined` beside it is a success
 - **Neither:** not a Standard Schema result — the run throws `TypeError`
-- **Async:** a `Promise` — the run throws `TypeError` (synchronous pipeline only), once a rejection handler is attached: zod answers a throw in a transform or a refinement with a rejected Promise. The Promise is recognised by `instanceof Promise`; one from another realm reads as neither
+- **Async:** a thenable — a promise of any realm, or any object or function with a callable `then`, adopted by core's `adoptThenable` — the run throws `TypeError` (synchronous pipeline only), once a rejection handler is attached: zod answers a throw in a transform or a refinement with a rejected Promise
 
 Issues with a `path` array contribute to key-level stripping via `getInvalidKeys`. Issues without a path (object-level failures) do not produce strippable keys — the whole param set passes through the strip step unchanged for those issues.
 

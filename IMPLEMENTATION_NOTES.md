@@ -17167,6 +17167,12 @@ plugins: [angular({ tsconfig, disableTypeChecking: true }), aotScope]
 
 ## One function adopts what application code returns, at nine places of core (#3110, 2026-12-07)
 
+> **Superseded in part (2026-12-07, #3113).** The layout test holds no
+> baseline: the copies outside core go through `adoptThenable`, and an
+> inspection of a promise sits only there or on a value its package built
+> (`OWN`). See "The plugins and `shared/ssr` adopt what application code
+> returns by core's rule".
+
 ### Problem
 
 A callback core calls may return a thenable whatever its type declares, and its rejection is the callback failing (class #3109). At `e9bab90aa` nine places of core met such a value, and all but two carried a copy of their own: a `?.then` read and `then.call(…)` in the emitter, a duck test and `Promise.resolve` in the log callback, a duck test and `Promise.allSettled` at the leave listeners, a `?.then` read and `Promise.resolve` at the synchronous guard check, a module-local adopter in the guard walk, a duck test and `.then` on the interceptor's own value at `start`, `consumeThenable` at checks and teardowns, and a duck test that refused an async plugin factory without consuming its promise at `usePlugin`. Measured on `e9bab90aa`, each a cell of `thenable-adoption-3110.test.ts`:
@@ -17290,3 +17296,72 @@ Each historical form, printed and run with CONTROL green: `13dbedae1^` (the abor
   - an application's `abort` listener: the platform's `EventTarget` dispatches it and ignores what it returns, and `abort-dispatch-authority-2778.test.ts` holds the dispatch;
   - a getter or a proxy trap that returns a thenable: core reads a property, and the census sees calls alone;
   - found by the walk: a function or an array carrying a `then` of its own where core narrows the answer by `typeof` or `Array.isArray`. The guard factory takes a function as the guard, and `usePlugin` refuses a function as no object; the walk takes such a value for no thenable.
+
+## The plugins and `shared/ssr` adopt what application code returns by core's rule (#3113, 2026-12-07)
+
+### Problem
+
+Core adopts what application code returns through `adoptThenable` (#3110) and refuses a thenable where it takes an answer synchronously (#3111). Outside core, the plugins and `shared/ssr` carried copies of the rule of their own (class #3109). Measured on `483bd6a1e`, whose code of these packages is the released one:
+
+- A plugin field that takes a factory — a lifecycle hook, `preload`, an ssr-data or rsc loader — met an `async` function written in place of the factory. lifecycle-plugin cached its promise as the hook and logged `hook is not a function` on every matching transition; preload-plugin cached it as the preload function, and the call of it on every hover failed silently inside the plugin; the loaders refused it as `factory for route "<name>" must return a function`. Each left the promise's rejection unhandled.
+- rsc's `getResult` check asked `typeof` before the thenable: a function or an array with a callable `then` was refused as `(got function)` or `(got array)`, its `then` never called, and the rejection of every thenable the check refused was unhandled.
+- search-schema recognised an async answer by `instanceof Promise`: another realm's promise was refused as not a Standard Schema result with its rejection unhandled, and in mode `"development"` the `defaultSearch` check made `usePlugin()` throw on it.
+- `defer()` read a deferred value's `then` twice — in its check, and inside the promise's own `catch`: a `then` that answered no function on the second read made `defer()` throw a `TypeError` and left the value's rejection unhandled.
+- `injectDeferredScripts` settled each value through `Promise.resolve`: a promise whose `constructor` getter throws made the stream error.
+- preload-plugin's `#runPreload` normalised the return through `Promise.resolve` outside its `try`: such a promise escaped as an `uncaughtException` from the hover timer.
+- validation-plugin's async-shape checks called a function's own `toString`, which is application code, in four copies of the predicate.
+
+### Solution
+
+Every place takes the value through `adoptThenable` and consumes the promise it holds. A factory place is function-first, as core's `compileGuardFactory` is — a function answer is not read:
+
+```ts
+// Before: an async factory's promise was cached as the hook
+const hook = factory(router, getDependency);
+
+compiledHooks.set(key, { hook, factory });
+
+// After
+const hook = factory(router, getDependency);
+const pending = typeof hook === "function" ? undefined : adoptThenable(hook);
+
+if (pending !== undefined) {
+  pending.catch(ignoreRejection);
+
+  throw new TypeError(`[@real-router/lifecycle-plugin] Async hook factories are not supported: …`);
+}
+
+compiledHooks.set(key, { hook, factory });
+```
+
+| place | a thenable goes to |
+| --- | --- |
+| lifecycle `compileHook` | a failed compile: logged, not cached |
+| lifecycle `readReturned`, what a hook returns | the logger, unless it is the hook's own abort, as before |
+| preload `#resolvePreload` | refused silently, not cached |
+| preload `#runPreload`, what a preload function returns | adopted in the `try` that holds the call, and consumed |
+| ssr-data and rsc loader factories, `assertLoaderAnswer` in `shared/ssr` | `TypeError` at `usePlugin`: `Async loader factories are not supported` |
+| rsc `getResult` | `start()` rejects with a `TypeError`; asked before the shape |
+| search-schema `#runSchema` | `TypeError`; the rejection logged as a native Promise's is |
+| search-schema `defaultSearch` check | skipped; the rejection is a `warn` |
+| `defer()` | accepted and consumed; a function value refused unread |
+| `injectDeferredScripts` | settled through the promise it adopts; a `then` that throws on its read settles as an error |
+
+validation-plugin's checks that read a callback's source share one `isAsyncFunction` in `helpers.ts`, which reads the source through `Function.prototype.toString` captured at module load, as core's `assertForwardToShape` does (#3111). `ignoreRejection` is a one-line local in each file that needs it: `@real-router/core/utils` publishes the adoption function only (owner decision 3 of 2026-12-07, #3109). The baseline of `thenable-layout-authority-3110.test.ts` is drained: an inspection of a promise sits only in `adoptThenable` or on a value its package built (`OWN`).
+
+### Why
+
+- **One rule, owned by core (requirement 1 of #3109).** Each copy outside core failed on an input of its own, as the Problem lists, but lifecycle's `readReturned`: it already read `then` once and called it through `Reflect.apply`, and it goes through `adoptThenable` so that the rule has one owner.
+- **Function-first, as `compileGuardFactory`.** A correct factory answer costs no `then` read; the zero-read cells of the lifecycle, preload and ssr-data `3113` tests hold it.
+- **The channel of the place's own throw (requirement 3 of #3109).** A refused async factory takes the path of a factory that throws: lifecycle logs it and does not cache it, preload drops it silently and does not cache it, the loaders throw at `usePlugin`.
+- **rsc asks for the thenable before the shape.** A thenable is refused as one, an array or a function included, and consumed.
+- **What it costs.**
+  - A refused async factory runs again on every transition that fires its hook (lifecycle) and on every hover or touch over a link to its route (preload), where the released code ran it once and cached its promise.
+  - At the preload timer and in `injectDeferredScripts`, a thenable that is not a native promise has its `then` called inside the call that adopts it, where `Promise.resolve` called it a microtask later.
+  - `defer()` and `injectDeferredScripts` each adopt a value, so a duck-typed thenable without a `catch` has its `then` called twice, where it was called once.
+  - The adoption adds a microtask before a settle script. Measured with a stream whose first chunk is ready at once: the script of a promise that had already settled landed before that chunk on `483bd6a1e` and lands after it now. The order between deferred entries is unchanged.
+  - search-schema reads `then` on every answer of a schema. The time is not measured.
+  - search-schema's refusal keeps its text, `returned a Promise from ~standard.validate()`, for every thenable it refuses, a result object with a callable `then` included, so a test that matches the text matches it still.
+- **Recorded as unsupported.**
+  - `defer()` throws on the first entry it refuses, so the entries after it are not adopted and their rejections stay unhandled. Such an entry is a programmer error that fails every call of the loader.
+  - A `then` that drifts between `defer()`'s read and the settler's: each adopts the answer of its own read.

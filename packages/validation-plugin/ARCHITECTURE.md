@@ -9,10 +9,20 @@ src/
 │                               retrospective pass, check and kind registrations,
 │                               teardown
 ├── helpers.ts                — CORE_LIMIT_DEFAULTS (the plugin's single mirror of core's
-│                               DEFAULT_LIMITS) and the warn/error threshold arithmetic
-│                               every resource counter shares
+│                               DEFAULT_LIMITS), the warn/error threshold arithmetic
+│                               every resource counter shares, and isAsyncFunction, the
+│                               async-shape check routes.ts, forwardTo.ts and
+│                               retrospective.ts share: it reads a function's source
+│                               through Function.prototype.toString captured at load
+├── type-guards/
+│   ├── index.ts              — the barrel validators/ and validationPlugin.ts import from
+│   ├── guards/               — is* guards: primitives, params, navigation, routes, state
+│   ├── validators/routes.ts  — validateRouteName: the route-name format
+│   ├── utilities/            — getTypeDescription: how a message names a value's type
+│   └── internal/             — router-error.ts: the route-name patterns and length cap,
+│                               and createRouterError; meta-fields.ts: isState's check
+│                               of a state's name, path and params
 └── validators/
-    ├── index.ts              — Barrel re-export for all validator functions
     ├── routes.ts             — RoutesNamespace: buildPath, matchPath, isActiveRoute,
     │                           shouldUpdateNode, addRoute, removeRoute, updateRoute,
     │                           forwardTo param compat + cycle detection, internal prefix guard
@@ -21,7 +31,9 @@ src/
     ├── options.ts            — OptionsNamespace: limits object shape, individual limit values
     ├── dependencies.ts       — getDependenciesApi + the store: name format, setDependency args,
     │                           full object structure, getter rejection
-    ├── plugins.ts            — PluginsNamespace: count vs maxPlugins limit,
+    ├── plugins.ts            — PluginsNamespace: count vs maxPlugins limit and its
+    │                           warn/error thresholds, the keys a plugin may carry,
+    │                           the usePlugin warnings
     ├── lifecycle.ts          — the guard doors: handler type, count vs maxLifecycleHandlers,
     │                           guard answers that are neither true nor false,
     │                           a thenable on the synchronous ask
@@ -31,6 +43,9 @@ src/
     ├── state.ts              — StateNamespace: makeState args, areStatesEqual args,
     │                           the route resolver's three reports
     ├── eventBus.ts           — the listener count vs maxListeners
+    ├── defaultsMutation.ts   — DefaultsMutationWatch: a defaultParams or defaultSearch
+    │                           bag mutated after createRouter, reported once per slot
+    │                           on the NAVIGATE_TO_DEFAULT kind
     └── retrospective.ts      — Retrospective validators: run once at usePlugin() time
                                 (existing routes, forwardTo consistency, route properties,
                                  resolved limit values, limits consistency)

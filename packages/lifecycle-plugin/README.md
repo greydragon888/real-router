@@ -85,7 +85,7 @@ await router.start("/catalog");
 
 **Orthogonal dispatch:** `onEnter` / `onStay` / `onNavigate` fire independently based on their own conditions. On entry, `onEnter` **and** `onNavigate` fire. On param-change, `onStay` **and** `onNavigate` fire. Each hook is composable — declaring one never silences another.
 
-Each hook field is a **factory function** `(router, getDependency) => hook`, and the hook is `(toState, fromState, signal) => void | PromiseLike<unknown>`: it returns its load, or nothing. The factory runs once per route; the returned hook is cached and invoked on each matching transition. When you don't need DI, omit the factory params:
+Each hook field is a **factory function** `(router, getDependency) => hook`, and the hook is `(toState, fromState, signal) => void | PromiseLike<unknown>`: it returns its load, or nothing. The factory runs once per route; the returned hook is cached and invoked on each matching transition. A factory that throws, or answers a thenable as an `async` function written in its place does, is logged (see Errors below) and not cached, so it runs again on the next matching transition. When you don't need DI, omit the factory params:
 
 <!-- doc-code: skip — two variants of one route option, outside their route -->
 ```typescript

@@ -72,7 +72,7 @@
 
 | #   | Invariant                                               | Description                                                                                                                                                                                  |
 | --- | ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | Hook factory is invoked once per route+hook             | `compileHook` calls the factory exactly once; the compiled hook is cached and reused across subsequent navigations to the same route.                                                         |
+| 1   | Hook factory is invoked once per route+hook             | `compileHook` calls a factory that returns its hook once, and the compiled hook is reused across navigations to the same route until the route leaves the tree — a `remove`, a `replace` without it, a `clear` — or its config names another factory or none. |
 
 ## Test Files
 

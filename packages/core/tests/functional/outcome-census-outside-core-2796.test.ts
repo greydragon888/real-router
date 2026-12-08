@@ -1425,7 +1425,7 @@ const LEDGER: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   },
   "packages/preload-plugin/src/plugin.ts": {
     "#resolvePreload › slot:fn": NO,
-    "#runPreload › slot:result": NO,
+    "#runPreload › slot:pending": NO,
     "onStart › hook:onStart": NO,
     "onStop › hook:onStop": NO,
     "PreloadPlugin › slot:#compiledPreloads": NO,
