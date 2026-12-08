@@ -55,7 +55,6 @@ function buildSharedParamMatcher(
       path: `/area/:${nameB}`,
       fullName: "b",
       children: new Map([["child", child]]),
-      nonAbsoluteChildren: [child],
     });
 
     matcher.registerTree(createRootWithChildren([a, b]));
@@ -127,7 +126,6 @@ describe("Param-name conflict properties (#736)", () => {
           path: `/area/:${paramName}`,
           fullName: "b",
           children: new Map([["child", child]]),
-          nonAbsoluteChildren: [child],
         });
 
         matcher.registerTree(createRootWithChildren([a, b]));

@@ -23,7 +23,6 @@ function createInputNode(
     fullName: overrides.name,
     absolute: false,
     children: new Map<string, MatcherInputNode>(),
-    nonAbsoluteChildren: [],
     paramMeta,
     paramTypeMap: paramMeta.paramTypeMap,
     ...overrides,
@@ -46,7 +45,6 @@ describe("type compilation", () => {
     expect(node.fullName).toBe("home");
     expect(node.absolute).toBe(false);
     expect(node.children).toBeInstanceOf(Map);
-    expect(node.nonAbsoluteChildren).toStrictEqual([]);
     expect(node.paramMeta).toBeDefined();
     expect(node.paramTypeMap).toStrictEqual({});
   });
@@ -205,7 +203,6 @@ describe("SegmentMatcher", () => {
         path: "/users",
         fullName: "users",
         children: new Map([["profile", profileNode]]),
-        nonAbsoluteChildren: [profileNode],
       });
 
       matcher.registerTree(usersNode);
@@ -228,7 +225,6 @@ describe("SegmentMatcher", () => {
         path: "/:id",
         fullName: "users.profile",
         children: new Map([["settings", settingsNode]]),
-        nonAbsoluteChildren: [settingsNode],
       });
 
       const usersNode = createInputNode({
@@ -236,7 +232,6 @@ describe("SegmentMatcher", () => {
         path: "/users",
         fullName: "users",
         children: new Map([["profile", profileNode]]),
-        nonAbsoluteChildren: [profileNode],
       });
 
       matcher.registerTree(usersNode);
@@ -272,7 +267,6 @@ describe("SegmentMatcher", () => {
           [a.fullName, a],
           [b.fullName, b],
         ]),
-        nonAbsoluteChildren: [a, b],
       });
     }
 
@@ -294,7 +288,6 @@ describe("SegmentMatcher", () => {
         path: "/user/:slug",
         fullName: "userP",
         children: new Map([["profile", profile]]),
-        nonAbsoluteChildren: [profile],
       });
 
       expect(() => {
@@ -400,7 +393,6 @@ describe("SegmentMatcher", () => {
         path: "/user/:id",
         fullName: "userP",
         children: new Map([["profile", profile]]),
-        nonAbsoluteChildren: [profile],
       });
 
       expect(() => {
@@ -470,7 +462,6 @@ describe("SegmentMatcher", () => {
         path: "/user/:id",
         fullName: "userP",
         children: new Map([["profile", profile]]),
-        nonAbsoluteChildren: [profile],
       });
 
       matcher.registerTree(twoRouteRoot(user, userP));
@@ -503,7 +494,6 @@ describe("SegmentMatcher", () => {
         path: "",
         fullName: "",
         children: new Map([["r", route]]),
-        nonAbsoluteChildren: [route],
       });
     }
 
@@ -995,7 +985,6 @@ describe("SegmentMatcher", () => {
           ["about", aboutNode],
           ["contact", contactNode],
         ]),
-        nonAbsoluteChildren: [homeNode, aboutNode, contactNode],
       });
 
       matcher.registerTree(rootNode);
@@ -1129,7 +1118,6 @@ describe("SegmentMatcher", () => {
         path: "/users",
         fullName: "users",
         children: new Map([["profile", profileNode]]),
-        nonAbsoluteChildren: [profileNode],
       });
 
       matcher.registerTree(
@@ -1138,7 +1126,6 @@ describe("SegmentMatcher", () => {
           path: "",
           fullName: "",
           children: new Map([["users", usersNode]]),
-          nonAbsoluteChildren: [usersNode],
         }),
       );
 
@@ -1162,7 +1149,6 @@ describe("SegmentMatcher", () => {
         path: "/u",
         fullName: "u",
         children: new Map([["id", idNode]]),
-        nonAbsoluteChildren: [idNode],
       });
 
       matcher.registerTree(
@@ -1171,7 +1157,6 @@ describe("SegmentMatcher", () => {
           path: "",
           fullName: "",
           children: new Map([["u", uNode]]),
-          nonAbsoluteChildren: [uNode],
         }),
       );
 
@@ -1214,7 +1199,6 @@ describe("SegmentMatcher", () => {
         path: "",
         fullName: "",
         children: new Map([["about", aboutNode]]),
-        nonAbsoluteChildren: [aboutNode],
       });
 
       matcher.registerTree(rootNode);
@@ -1246,14 +1230,12 @@ describe("SegmentMatcher", () => {
         path: "/about",
         fullName: "about",
         children: new Map([["settings", settingsNode]]),
-        nonAbsoluteChildren: [settingsNode],
       });
       const rootNode = createInputNode({
         name: "",
         path: "",
         fullName: "",
         children: new Map([["about", aboutNode]]),
-        nonAbsoluteChildren: [aboutNode],
       });
 
       matcher.registerTree(rootNode);
@@ -1279,7 +1261,6 @@ describe("SegmentMatcher", () => {
         path: "",
         fullName: "",
         children: new Map([["search", searchNode]]),
-        nonAbsoluteChildren: [searchNode],
       });
 
       matcher.registerTree(rootNode);
@@ -1302,7 +1283,6 @@ describe("SegmentMatcher", () => {
         path: "",
         fullName: "",
         children: new Map([["trailing", trailingNode]]),
-        nonAbsoluteChildren: [trailingNode],
       });
 
       matcher.registerTree(rootNode);
@@ -1325,14 +1305,12 @@ describe("SegmentMatcher", () => {
         path: "/users",
         fullName: "users",
         children: new Map([["list", listNode]]),
-        nonAbsoluteChildren: [listNode],
       });
       const rootNode = createInputNode({
         name: "",
         path: "",
         fullName: "",
         children: new Map([["users", usersNode]]),
-        nonAbsoluteChildren: [usersNode],
       });
 
       matcher.registerTree(rootNode);
@@ -1353,14 +1331,12 @@ describe("SegmentMatcher", () => {
         path: "/about",
         fullName: "about",
         children: new Map([["settings", settingsNode]]),
-        nonAbsoluteChildren: [settingsNode],
       });
       const rootNode = createInputNode({
         name: "",
         path: "",
         fullName: "",
         children: new Map([["about", aboutNode]]),
-        nonAbsoluteChildren: [aboutNode],
       });
 
       matcher.registerTree(rootNode);
@@ -1397,7 +1373,6 @@ describe("SegmentMatcher", () => {
           ["home", homeNode],
           ["about", aboutNode],
         ]),
-        nonAbsoluteChildren: [homeNode, aboutNode],
       });
 
       matcher.registerTree(rootNode);
@@ -1437,14 +1412,12 @@ describe("SegmentMatcher", () => {
         path: "/about",
         fullName: "about",
         children: new Map([["settings", settingsNode]]),
-        nonAbsoluteChildren: [settingsNode],
       });
       const rootNode = createInputNode({
         name: "",
         path: "",
         fullName: "",
         children: new Map([["about", aboutNode]]),
-        nonAbsoluteChildren: [aboutNode],
       });
 
       matcher.registerTree(rootNode);
@@ -1470,7 +1443,6 @@ describe("SegmentMatcher", () => {
         path: "",
         fullName: "",
         children: new Map([["about", aboutNode]]),
-        nonAbsoluteChildren: [aboutNode],
       });
 
       matcher.registerTree(rootNode);
@@ -1500,7 +1472,6 @@ describe("SegmentMatcher", () => {
         path: "",
         fullName: "",
         children: new Map([["about", aboutNode]]),
-        nonAbsoluteChildren: [aboutNode],
       });
 
       matcher.registerTree(rootNode);
@@ -1522,14 +1493,12 @@ describe("SegmentMatcher", () => {
         path: "/about",
         fullName: "about",
         children: new Map([["settings", settingsNode]]),
-        nonAbsoluteChildren: [settingsNode],
       });
       const rootNode = createInputNode({
         name: "",
         path: "",
         fullName: "",
         children: new Map([["about", aboutNode]]),
-        nonAbsoluteChildren: [aboutNode],
       });
 
       matcher.registerTree(rootNode);
@@ -1565,7 +1534,6 @@ describe("SegmentMatcher", () => {
         path: "",
         fullName: "",
         children: new Map([["about", aboutNode]]),
-        nonAbsoluteChildren: [aboutNode],
       });
 
       matcher.registerTree(rootNode);
@@ -1587,7 +1555,6 @@ describe("SegmentMatcher", () => {
         path: "",
         fullName: "",
         children: new Map([["about", aboutNode]]),
-        nonAbsoluteChildren: [aboutNode],
       });
 
       matcher.registerTree(rootNode);
@@ -1612,7 +1579,6 @@ describe("SegmentMatcher", () => {
         path: "",
         fullName: "",
         children: new Map([["about", aboutNode]]),
-        nonAbsoluteChildren: [aboutNode],
       });
 
       Object.defineProperty(Object.prototype, "rrPlanted", {
@@ -1666,7 +1632,6 @@ describe("SegmentMatcher", () => {
         path: "/users",
         fullName: "users",
         children: new Map([["profile", profileNode]]),
-        nonAbsoluteChildren: [profileNode],
       });
 
       matcher.registerTree(usersNode);
@@ -1698,7 +1663,6 @@ describe("SegmentMatcher", () => {
         path: "/users",
         fullName: "users",
         children: new Map([["profile", profileNode]]),
-        nonAbsoluteChildren: [profileNode],
       });
 
       const homeNode = createInputNode({
@@ -1715,7 +1679,6 @@ describe("SegmentMatcher", () => {
           ["home", homeNode],
           ["users", usersNode],
         ]),
-        nonAbsoluteChildren: [homeNode, usersNode],
       });
 
       matcher.registerTree(rootNode);
@@ -1861,7 +1824,6 @@ describe("SegmentMatcher", () => {
           ["new", newNode],
           ["profile", profileNode],
         ]),
-        nonAbsoluteChildren: [newNode, profileNode],
       });
 
       const rootNode = createInputNode({
@@ -1869,7 +1831,6 @@ describe("SegmentMatcher", () => {
         path: "",
         fullName: "",
         children: new Map([["users", usersNode]]),
-        nonAbsoluteChildren: [usersNode],
       });
 
       matcher.registerTree(rootNode);
@@ -1916,7 +1877,6 @@ describe("SegmentMatcher", () => {
         path: "/:id",
         fullName: "users.profile",
         children: new Map([["posts", postsNode]]),
-        nonAbsoluteChildren: [postsNode],
       });
       const newNode = createInputNode({
         name: "new",
@@ -1931,7 +1891,6 @@ describe("SegmentMatcher", () => {
           ["new", newNode],
           ["profile", profileNode],
         ]),
-        nonAbsoluteChildren: [newNode, profileNode],
       });
 
       matcher.registerTree(
@@ -1940,7 +1899,6 @@ describe("SegmentMatcher", () => {
           path: "",
           fullName: "",
           children: new Map([["users", usersNode]]),
-          nonAbsoluteChildren: [usersNode],
         }),
       );
 
@@ -1967,7 +1925,6 @@ describe("SegmentMatcher", () => {
         path: "",
         fullName: "",
         children: new Map([["users", usersNode]]),
-        nonAbsoluteChildren: [usersNode],
       });
 
       matcher.registerTree(rootNode);
@@ -1990,7 +1947,6 @@ describe("SegmentMatcher", () => {
         path: "/:id",
         fullName: "users.profile",
         children: new Map([["post", postNode]]),
-        nonAbsoluteChildren: [postNode],
       });
 
       const usersNode = createInputNode({
@@ -1998,7 +1954,6 @@ describe("SegmentMatcher", () => {
         path: "/users",
         fullName: "users",
         children: new Map([["profile", profileNode]]),
-        nonAbsoluteChildren: [profileNode],
       });
 
       const rootNode = createInputNode({
@@ -2006,7 +1961,6 @@ describe("SegmentMatcher", () => {
         path: "",
         fullName: "",
         children: new Map([["users", usersNode]]),
-        nonAbsoluteChildren: [usersNode],
       });
 
       matcher.registerTree(rootNode);
@@ -2079,7 +2033,6 @@ describe("SegmentMatcher", () => {
         path: "/:id",
         fullName: "users.profile",
         children: new Map([["list", listNode]]),
-        nonAbsoluteChildren: [listNode],
       });
 
       const usersNode = createInputNode({
@@ -2087,7 +2040,6 @@ describe("SegmentMatcher", () => {
         path: "/users",
         fullName: "users",
         children: new Map([["profile", profileNode]]),
-        nonAbsoluteChildren: [profileNode],
       });
 
       const rootNode = createInputNode({
@@ -2095,7 +2047,6 @@ describe("SegmentMatcher", () => {
         path: "",
         fullName: "",
         children: new Map([["users", usersNode]]),
-        nonAbsoluteChildren: [usersNode],
       });
 
       matcher.registerTree(rootNode);
@@ -2121,7 +2072,6 @@ describe("SegmentMatcher", () => {
         path: "",
         fullName: "",
         children: new Map([["item", itemNode]]),
-        nonAbsoluteChildren: [itemNode],
       });
 
       matcher.registerTree(rootNode);
@@ -2176,7 +2126,6 @@ describe("SegmentMatcher", () => {
         path: "/users",
         fullName: "users",
         children: new Map([["profile", profileNode]]),
-        nonAbsoluteChildren: [profileNode],
       });
 
       const rootNode = createInputNode({
@@ -2184,7 +2133,6 @@ describe("SegmentMatcher", () => {
         path: "",
         fullName: "",
         children: new Map([["users", usersNode]]),
-        nonAbsoluteChildren: [usersNode],
       });
 
       matcher.registerTree(rootNode);
@@ -2282,7 +2230,6 @@ describe("SegmentMatcher", () => {
         path: "/:id",
         fullName: "users.profile",
         children: new Map([["post", postNode]]),
-        nonAbsoluteChildren: [postNode],
       });
 
       const usersNode = createInputNode({
@@ -2290,7 +2237,6 @@ describe("SegmentMatcher", () => {
         path: "/users",
         fullName: "users",
         children: new Map([["profile", profileNode]]),
-        nonAbsoluteChildren: [profileNode],
       });
 
       const rootNode = createInputNode({
@@ -2298,7 +2244,6 @@ describe("SegmentMatcher", () => {
         path: "",
         fullName: "",
         children: new Map([["users", usersNode]]),
-        nonAbsoluteChildren: [usersNode],
       });
 
       matcher.registerTree(rootNode);
@@ -2329,7 +2274,6 @@ describe("SegmentMatcher", () => {
         path: "/:id",
         fullName: "users.profile",
         children: new Map([["settings", settingsNode]]),
-        nonAbsoluteChildren: [settingsNode],
       });
 
       const usersNode = createInputNode({
@@ -2337,7 +2281,6 @@ describe("SegmentMatcher", () => {
         path: "/users",
         fullName: "users",
         children: new Map([["profile", profileNode]]),
-        nonAbsoluteChildren: [profileNode],
       });
 
       const rootNode = createInputNode({
@@ -2345,7 +2288,6 @@ describe("SegmentMatcher", () => {
         path: "",
         fullName: "",
         children: new Map([["users", usersNode]]),
-        nonAbsoluteChildren: [usersNode],
       });
 
       matcher.registerTree(rootNode);
@@ -2377,7 +2319,6 @@ describe("SegmentMatcher", () => {
         path: "",
         fullName: "",
         children: new Map([["files", filesNode]]),
-        nonAbsoluteChildren: [filesNode],
       });
 
       matcher.registerTree(rootNode);
@@ -2401,7 +2342,6 @@ describe("SegmentMatcher", () => {
         path: "",
         fullName: "",
         children: new Map([["files", filesNode]]),
-        nonAbsoluteChildren: [filesNode],
       });
 
       matcher.registerTree(rootNode);
@@ -2425,7 +2365,6 @@ describe("SegmentMatcher", () => {
         path: "/users",
         fullName: "users",
         children: new Map([["profile", profileNode]]),
-        nonAbsoluteChildren: [profileNode],
       });
 
       const rootNode = createInputNode({
@@ -2433,7 +2372,6 @@ describe("SegmentMatcher", () => {
         path: "",
         fullName: "",
         children: new Map([["users", usersNode]]),
-        nonAbsoluteChildren: [usersNode],
       });
 
       matcher.registerTree(rootNode);
@@ -2491,7 +2429,6 @@ describe("SegmentMatcher", () => {
         path: "/:userId?tab",
         fullName: "users.profile",
         children: new Map([["settings", settingsNode]]),
-        nonAbsoluteChildren: [settingsNode],
       });
 
       const usersNode = createInputNode({
@@ -2499,7 +2436,6 @@ describe("SegmentMatcher", () => {
         path: "/users?page",
         fullName: "users",
         children: new Map([["profile", profileNode]]),
-        nonAbsoluteChildren: [profileNode],
       });
 
       const rootNode = createInputNode({
@@ -2507,7 +2443,6 @@ describe("SegmentMatcher", () => {
         path: "",
         fullName: "",
         children: new Map([["users", usersNode]]),
-        nonAbsoluteChildren: [usersNode],
       });
 
       matcher.registerTree(rootNode);
@@ -2685,7 +2620,6 @@ describe("SegmentMatcher", () => {
           ["list", listNode],
           ["profile", profileNode],
         ]),
-        nonAbsoluteChildren: [listNode, profileNode],
       });
 
       const rootNode = createInputNode({
@@ -2693,7 +2627,6 @@ describe("SegmentMatcher", () => {
         path: "",
         fullName: "",
         children: new Map([["users", usersNode]]),
-        nonAbsoluteChildren: [usersNode],
       });
 
       matcher.registerTree(rootNode);
@@ -2743,7 +2676,6 @@ describe("SegmentMatcher", () => {
         path: "/users",
         fullName: "users",
         children: new Map([["list", listNode]]),
-        nonAbsoluteChildren: [listNode],
       });
 
       const rootNode = createInputNode({
@@ -2751,7 +2683,6 @@ describe("SegmentMatcher", () => {
         path: "",
         fullName: "",
         children: new Map([["users", usersNode]]),
-        nonAbsoluteChildren: [usersNode],
       });
 
       matcher.registerTree(rootNode);
@@ -2777,7 +2708,6 @@ describe("SegmentMatcher", () => {
         path: "/:type",
         fullName: "users.profile",
         children: new Map([["list", listNode]]),
-        nonAbsoluteChildren: [listNode],
       });
 
       const usersNode = createInputNode({
@@ -2785,7 +2715,6 @@ describe("SegmentMatcher", () => {
         path: "/users",
         fullName: "users",
         children: new Map([["profile", profileNode]]),
-        nonAbsoluteChildren: [profileNode],
       });
 
       const rootNode = createInputNode({
@@ -2793,7 +2722,6 @@ describe("SegmentMatcher", () => {
         path: "",
         fullName: "",
         children: new Map([["users", usersNode]]),
-        nonAbsoluteChildren: [usersNode],
       });
 
       matcher.registerTree(rootNode);
@@ -2843,7 +2771,6 @@ describe("SegmentMatcher", () => {
         path: "",
         fullName: "",
         children: new Map([["users", usersNode]]),
-        nonAbsoluteChildren: [usersNode],
       });
 
       matcher.registerTree(rootNode);
@@ -2869,7 +2796,6 @@ describe("SegmentMatcher", () => {
         path: "/:type",
         fullName: "users.profile",
         children: new Map([["list", listNode]]),
-        nonAbsoluteChildren: [listNode],
       });
 
       const usersNode = createInputNode({
@@ -2877,7 +2803,6 @@ describe("SegmentMatcher", () => {
         path: "/users",
         fullName: "users",
         children: new Map([["profile", profileNode]]),
-        nonAbsoluteChildren: [profileNode],
       });
 
       const rootNode = createInputNode({
@@ -2885,7 +2810,6 @@ describe("SegmentMatcher", () => {
         path: "",
         fullName: "",
         children: new Map([["users", usersNode]]),
-        nonAbsoluteChildren: [usersNode],
       });
 
       matcher.registerTree(rootNode);
@@ -2924,7 +2848,6 @@ describe("SegmentMatcher", () => {
           ["home", homeNode],
           ["files", filesNode],
         ]),
-        nonAbsoluteChildren: [homeNode, filesNode],
       });
 
       matcher.registerTree(rootNode);
@@ -3015,7 +2938,6 @@ describe("SegmentMatcher", () => {
         path: "/files/*path",
         fullName: "files",
         children: new Map([["docs", staticChildNode]]),
-        nonAbsoluteChildren: [staticChildNode],
       });
 
       const rootNode = createInputNode({
@@ -3023,7 +2945,6 @@ describe("SegmentMatcher", () => {
         path: "",
         fullName: "",
         children: new Map([["files", filesNode]]),
-        nonAbsoluteChildren: [filesNode],
       });
 
       matcher.registerTree(rootNode);
@@ -3058,7 +2979,6 @@ describe("SegmentMatcher", () => {
         path: "/files/*path",
         fullName: "files",
         children: new Map([["item", paramChildNode]]),
-        nonAbsoluteChildren: [paramChildNode],
       });
 
       const rootNode = createInputNode({
@@ -3066,7 +2986,6 @@ describe("SegmentMatcher", () => {
         path: "",
         fullName: "",
         children: new Map([["files", filesNode]]),
-        nonAbsoluteChildren: [filesNode],
       });
 
       matcher.registerTree(rootNode);
@@ -3106,7 +3025,6 @@ describe("SegmentMatcher", () => {
         path: "/app",
         fullName: "app",
         children: new Map([["catchall", catchAllNode]]),
-        nonAbsoluteChildren: [catchAllNode],
       });
 
       const rootNode = createInputNode({
@@ -3114,7 +3032,6 @@ describe("SegmentMatcher", () => {
         path: "",
         fullName: "",
         children: new Map([["app", appNode]]),
-        nonAbsoluteChildren: [appNode],
       });
 
       matcher.registerTree(rootNode);
@@ -3155,7 +3072,6 @@ describe("SegmentMatcher", () => {
         path: "",
         fullName: "",
         children: new Map([["files", filesNode]]),
-        nonAbsoluteChildren: [filesNode],
       });
 
       matcher.registerTree(rootNode);
@@ -3180,7 +3096,6 @@ describe("SegmentMatcher", () => {
         path: "",
         fullName: "",
         children: new Map([["files", filesNode]]),
-        nonAbsoluteChildren: [filesNode],
       });
 
       matcher.registerTree(rootNode);
@@ -3213,7 +3128,6 @@ describe("SegmentMatcher", () => {
         path: "",
         fullName: "",
         children: new Map([["files", filesNode]]),
-        nonAbsoluteChildren: [filesNode],
       });
 
       matcher.registerTree(rootNode);
@@ -3243,7 +3157,6 @@ describe("SegmentMatcher", () => {
         path: "",
         fullName: "",
         children: new Map([["home", homeNode]]),
-        nonAbsoluteChildren: [homeNode],
       });
 
       matcher.registerTree(rootNode);
@@ -3267,7 +3180,6 @@ describe("SegmentMatcher", () => {
         path: "",
         fullName: "",
         children: new Map([["home", homeNode]]),
-        nonAbsoluteChildren: [homeNode],
       });
 
       matcher.registerTree(rootNode);
@@ -3291,7 +3203,6 @@ describe("SegmentMatcher", () => {
         path: "",
         fullName: "",
         children: new Map([["home", homeNode]]),
-        nonAbsoluteChildren: [homeNode],
       });
 
       matcher.registerTree(rootNode);
@@ -3315,7 +3226,6 @@ describe("SegmentMatcher", () => {
         path: "",
         fullName: "",
         children: new Map([["index", indexNode]]),
-        nonAbsoluteChildren: [indexNode],
       });
 
       matcher.registerTree(rootNode);
@@ -3339,7 +3249,6 @@ describe("SegmentMatcher", () => {
         path: "",
         fullName: "",
         children: new Map([["home", homeNode]]),
-        nonAbsoluteChildren: [homeNode],
       });
 
       matcher.registerTree(rootNode);
@@ -3367,7 +3276,6 @@ describe("SegmentMatcher", () => {
         path: "",
         fullName: "",
         children: new Map([["search", searchNode]]),
-        nonAbsoluteChildren: [searchNode],
       });
 
       matcher.registerTree(rootNode);
@@ -3391,7 +3299,6 @@ describe("SegmentMatcher", () => {
         path: "",
         fullName: "",
         children: new Map([["search", searchNode]]),
-        nonAbsoluteChildren: [searchNode],
       });
 
       matcher.registerTree(rootNode);
@@ -3415,7 +3322,6 @@ describe("SegmentMatcher", () => {
         path: "",
         fullName: "",
         children: new Map([["search", searchNode]]),
-        nonAbsoluteChildren: [searchNode],
       });
 
       matcher.registerTree(rootNode);
@@ -3437,7 +3343,6 @@ describe("SegmentMatcher", () => {
         path: "?mode",
         fullName: "",
         children: new Map([["users", usersNode]]),
-        nonAbsoluteChildren: [usersNode],
       });
 
       matcher.registerTree(rootNode);
@@ -3461,7 +3366,6 @@ describe("SegmentMatcher", () => {
         path: "",
         fullName: "",
         children: new Map([["users", usersNode]]),
-        nonAbsoluteChildren: [usersNode],
       });
 
       matcher.registerTree(rootNode);
@@ -3490,7 +3394,6 @@ describe("SegmentMatcher", () => {
         path: "",
         fullName: "",
         children: new Map([["users", usersNode]]),
-        nonAbsoluteChildren: [usersNode],
       });
 
       matcher.registerTree(rootNode);
@@ -3514,7 +3417,6 @@ describe("SegmentMatcher", () => {
         path: "",
         fullName: "",
         children: new Map([["search", searchNode]]),
-        nonAbsoluteChildren: [searchNode],
       });
 
       matcher.registerTree(rootNode);
@@ -3540,7 +3442,6 @@ describe("SegmentMatcher", () => {
         path: "",
         fullName: "",
         children: new Map([["search", searchNode]]),
-        nonAbsoluteChildren: [searchNode],
       });
 
       matcher.registerTree(rootNode);
@@ -3566,7 +3467,6 @@ describe("SegmentMatcher", () => {
         path: "",
         fullName: "",
         children: new Map([["home", homeNode]]),
-        nonAbsoluteChildren: [homeNode],
       });
 
       matcher.registerTree(rootNode);
@@ -3595,7 +3495,6 @@ describe("SegmentMatcher", () => {
         path: "/app/admin",
         fullName: "admin",
         children: new Map([["dashboard", dashboardNode]]),
-        nonAbsoluteChildren: [],
       });
 
       const rootNode = createInputNode({
@@ -3603,7 +3502,6 @@ describe("SegmentMatcher", () => {
         path: "",
         fullName: "",
         children: new Map([["admin", adminNode]]),
-        nonAbsoluteChildren: [adminNode],
       });
 
       matcher.registerTree(rootNode);
@@ -3631,7 +3529,6 @@ describe("SegmentMatcher", () => {
         path: "/app/admin",
         fullName: "admin",
         children: new Map([["dashboard", dashboardNode]]),
-        nonAbsoluteChildren: [],
       });
 
       const rootNode = createInputNode({
@@ -3639,7 +3536,6 @@ describe("SegmentMatcher", () => {
         path: "",
         fullName: "",
         children: new Map([["admin", adminNode]]),
-        nonAbsoluteChildren: [adminNode],
       });
 
       matcher.registerTree(rootNode);
@@ -3667,7 +3563,6 @@ describe("SegmentMatcher", () => {
         path: "/app/admin",
         fullName: "admin",
         children: new Map([["dashboard", dashboardNode]]),
-        nonAbsoluteChildren: [],
       });
 
       const rootNode = createInputNode({
@@ -3675,7 +3570,6 @@ describe("SegmentMatcher", () => {
         path: "",
         fullName: "",
         children: new Map([["admin", adminNode]]),
-        nonAbsoluteChildren: [adminNode],
       });
 
       matcher.registerTree(rootNode);
@@ -3698,7 +3592,6 @@ describe("SegmentMatcher", () => {
         path: "/app/admin",
         fullName: "admin",
         children: new Map([["dashboard", dashboardNode]]),
-        nonAbsoluteChildren: [],
       });
 
       const rootNode = createInputNode({
@@ -3706,7 +3599,6 @@ describe("SegmentMatcher", () => {
         path: "",
         fullName: "",
         children: new Map([["admin", adminNode]]),
-        nonAbsoluteChildren: [adminNode],
       });
 
       matcher.registerTree(rootNode);
@@ -3730,7 +3622,6 @@ describe("SegmentMatcher", () => {
         path: "/app/admin",
         fullName: "admin",
         children: new Map([["detail", detailNode]]),
-        nonAbsoluteChildren: [],
       });
 
       const rootNode = createInputNode({
@@ -3738,7 +3629,6 @@ describe("SegmentMatcher", () => {
         path: "",
         fullName: "",
         children: new Map([["admin", adminNode]]),
-        nonAbsoluteChildren: [adminNode],
       });
 
       matcher.registerTree(rootNode);
@@ -3767,7 +3657,6 @@ describe("SegmentMatcher", () => {
         path: "/app/admin",
         fullName: "admin",
         children: new Map([["detail", detailNode]]),
-        nonAbsoluteChildren: [],
       });
 
       const rootNode = createInputNode({
@@ -3775,7 +3664,6 @@ describe("SegmentMatcher", () => {
         path: "",
         fullName: "",
         children: new Map([["admin", adminNode]]),
-        nonAbsoluteChildren: [adminNode],
       });
 
       matcher.registerTree(rootNode);
@@ -3807,7 +3695,6 @@ describe("SegmentMatcher", () => {
           ["dashboard", dashboardNode],
           ["settings", settingsNode],
         ]),
-        nonAbsoluteChildren: [settingsNode],
       });
 
       const rootNode = createInputNode({
@@ -3815,7 +3702,6 @@ describe("SegmentMatcher", () => {
         path: "",
         fullName: "",
         children: new Map([["admin", adminNode]]),
-        nonAbsoluteChildren: [adminNode],
       });
 
       matcher.registerTree(rootNode);
@@ -3845,7 +3731,6 @@ describe("SegmentMatcher", () => {
         path: "/app/admin",
         fullName: "admin",
         children: new Map([["dashboard", dashboardNode]]),
-        nonAbsoluteChildren: [],
       });
 
       const rootNode = createInputNode({
@@ -3853,7 +3738,6 @@ describe("SegmentMatcher", () => {
         path: "",
         fullName: "",
         children: new Map([["admin", adminNode]]),
-        nonAbsoluteChildren: [adminNode],
       });
 
       matcher.registerTree(rootNode);
@@ -3879,7 +3763,6 @@ describe("SegmentMatcher", () => {
         path: "/app/admin",
         fullName: "admin",
         children: new Map([["home", homeNode]]),
-        nonAbsoluteChildren: [],
       });
 
       const rootNode = createInputNode({
@@ -3887,7 +3770,6 @@ describe("SegmentMatcher", () => {
         path: "",
         fullName: "",
         children: new Map([["admin", adminNode]]),
-        nonAbsoluteChildren: [adminNode],
       });
 
       matcher.registerTree(rootNode);
@@ -3919,7 +3801,6 @@ describe("SegmentMatcher", () => {
         path: "/users",
         fullName: "users",
         children: new Map([["list", listNode]]),
-        nonAbsoluteChildren: [listNode],
       });
 
       const rootNode = createInputNode({
@@ -3927,7 +3808,6 @@ describe("SegmentMatcher", () => {
         path: "",
         fullName: "",
         children: new Map([["users", usersNode]]),
-        nonAbsoluteChildren: [usersNode],
       });
 
       matcher.registerTree(rootNode);
@@ -3970,7 +3850,6 @@ describe("SegmentMatcher", () => {
           ["home", homeNode],
           ["search", searchNode],
         ]),
-        nonAbsoluteChildren: [homeNode, searchNode],
       });
 
       matcher.registerTree(rootNode);
@@ -4109,7 +3988,6 @@ describe("SegmentMatcher", () => {
         path: "/users",
         fullName: "users",
         children: new Map([["profile", profileNode]]),
-        nonAbsoluteChildren: [profileNode],
       });
 
       const rootNode = createInputNode({
@@ -4117,7 +3995,6 @@ describe("SegmentMatcher", () => {
         path: "",
         fullName: "",
         children: new Map([["users", usersNode]]),
-        nonAbsoluteChildren: [usersNode],
       });
 
       matcher.registerTree(rootNode);
@@ -4146,7 +4023,6 @@ describe("SegmentMatcher", () => {
         path: "",
         fullName: "",
         children: new Map([["home", homeNode]]),
-        nonAbsoluteChildren: [homeNode],
       });
 
       matcher.registerTree(rootNode);
@@ -4188,7 +4064,6 @@ describe("SegmentMatcher", () => {
             path: "",
             fullName: "",
             children: new Map([["home", homeNode]]),
-            nonAbsoluteChildren: [homeNode],
           }),
         );
 
@@ -4551,7 +4426,6 @@ describe("SegmentMatcher", () => {
           ["trailing", trailingNode],
           ["notrailing", noTrailingNode],
         ]),
-        nonAbsoluteChildren: [homeNode, trailingNode, noTrailingNode],
       });
 
       matcher.registerTree(rootNode);
@@ -4612,7 +4486,6 @@ describe("SegmentMatcher", () => {
         path: "/users",
         fullName: "users",
         children: new Map([["profile", profileNode]]),
-        nonAbsoluteChildren: [profileNode],
       });
 
       const rootNode = createInputNode({
@@ -4620,7 +4493,6 @@ describe("SegmentMatcher", () => {
         path: "",
         fullName: "",
         children: new Map([["users", usersNode]]),
-        nonAbsoluteChildren: [usersNode],
       });
 
       matcher.registerTree(rootNode);
@@ -4653,7 +4525,6 @@ describe("SegmentMatcher", () => {
         path: "/users",
         fullName: "users",
         children: new Map([["profile", profileNode]]),
-        nonAbsoluteChildren: [profileNode],
       });
 
       const homeNode = createInputNode({
@@ -4670,7 +4541,6 @@ describe("SegmentMatcher", () => {
           ["home", homeNode],
           ["users", usersNode],
         ]),
-        nonAbsoluteChildren: [homeNode, usersNode],
       });
 
       matcher.registerTree(rootNode);
@@ -4729,7 +4599,6 @@ describe("SegmentMatcher", () => {
         path: "",
         fullName: "",
         children: new Map([["users", usersNode]]),
-        nonAbsoluteChildren: [usersNode],
       });
 
       matcher.registerTree(rootNode);
@@ -4757,7 +4626,6 @@ describe("mutation guards (observable-behavior kills)", () => {
       path: "",
       fullName: "",
       children: new Map([["r", route]]),
-      nonAbsoluteChildren: [route],
     });
 
     matcher.registerTree(root);
@@ -4839,7 +4707,6 @@ describe("mutation guards — registration (observable-behavior kills)", () => {
       path: "",
       fullName: "",
       children: new Map(children.map((c) => [c.fullName, c])),
-      nonAbsoluteChildren: children,
     });
   }
 
@@ -4890,7 +4757,6 @@ describe("mutation guards — registration (observable-behavior kills)", () => {
       path: "/parent",
       fullName: "p",
       children: new Map([["p.abs", abs]]),
-      nonAbsoluteChildren: [],
     });
 
     const matcher = createTestMatcher();
@@ -4912,7 +4778,6 @@ describe("mutation guards — registration (observable-behavior kills)", () => {
       path: "/section",
       fullName: "sec",
       children: new Map([["sec.idx", idx]]),
-      nonAbsoluteChildren: [idx],
     });
 
     const matcher = createTestMatcher();

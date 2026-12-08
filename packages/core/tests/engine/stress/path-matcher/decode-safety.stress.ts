@@ -29,7 +29,6 @@ function createInputNode(
     fullName: overrides.name,
     absolute: false,
     children: new Map<string, MatcherInputNode>(),
-    nonAbsoluteChildren: [],
     paramMeta,
     paramTypeMap: paramMeta.paramTypeMap,
     ...overrides,
@@ -48,14 +47,12 @@ function build(): ReturnType<typeof createTestMatcher> {
     path: "/users",
     fullName: "users",
     children: new Map([["profile", profile]]),
-    nonAbsoluteChildren: [profile],
   });
   const root = createInputNode({
     name: "",
     path: "",
     fullName: "",
     children: new Map([["users", users]]),
-    nonAbsoluteChildren: [users],
   });
 
   matcher.registerTree(root);

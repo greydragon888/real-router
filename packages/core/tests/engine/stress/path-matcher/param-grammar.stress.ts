@@ -30,7 +30,6 @@ function createInputNode(
     fullName: overrides.name,
     absolute: false,
     children: new Map<string, MatcherInputNode>(),
-    nonAbsoluteChildren: [],
     paramMeta,
     paramTypeMap: paramMeta.paramTypeMap,
     ...overrides,
@@ -43,7 +42,6 @@ function createRoot(children: MatcherInputNode[]): MatcherInputNode {
     path: "",
     fullName: "",
     children: new Map(children.map((c) => [c.fullName, c])),
-    nonAbsoluteChildren: children,
   });
 }
 

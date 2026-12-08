@@ -30,7 +30,6 @@ function createInputNode(
     fullName: overrides.name,
     absolute: false,
     children: new Map<string, MatcherInputNode>(),
-    nonAbsoluteChildren: [],
     paramMeta,
     paramTypeMap: paramMeta.paramTypeMap,
     ...overrides,
@@ -43,7 +42,6 @@ function createRoot(children: MatcherInputNode[]): MatcherInputNode {
     path: "",
     fullName: "",
     children: new Map(children.map((c) => [c.fullName, c])),
-    nonAbsoluteChildren: children,
   });
 }
 
@@ -73,14 +71,12 @@ describe("S1: wide shared-param tree — no aliasing across thousands of routes"
       path: "/:id",
       fullName: "u.user",
       children: new Map(leaves.map((l) => [l.fullName, l])),
-      nonAbsoluteChildren: leaves,
     });
     const uNode = createInputNode({
       name: "u",
       path: "/u",
       fullName: "u",
       children: new Map([["user", idNode]]),
-      nonAbsoluteChildren: [idNode],
     });
 
     const start = performance.now();
@@ -130,14 +126,12 @@ describe("S2: match throughput on shared-param tree is unaffected by the fix", (
       path: "/:id",
       fullName: "u.user",
       children: new Map(leaves.map((l) => [l.fullName, l])),
-      nonAbsoluteChildren: leaves,
     });
     const uNode = createInputNode({
       name: "u",
       path: "/u",
       fullName: "u",
       children: new Map([["user", idNode]]),
-      nonAbsoluteChildren: [idNode],
     });
 
     matcher.registerTree(createRoot([uNode]));
@@ -185,7 +179,6 @@ describe("S3: conflict detection survives a large tree", () => {
       path: "/:id",
       fullName: "u.user",
       children: new Map(valid.map((l) => [l.fullName, l])),
-      nonAbsoluteChildren: valid,
     });
 
     // One rogue route reuses /u's param position under a different name.
@@ -203,7 +196,6 @@ describe("S3: conflict detection survives a large tree", () => {
         ["user", idNode],
         ["rogue", rogue],
       ]),
-      nonAbsoluteChildren: [idNode, rogue],
     });
 
     const start = performance.now();

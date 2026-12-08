@@ -63,7 +63,6 @@ export interface MatcherInputNode {
   readonly fullName: string;
   readonly absolute: boolean;
   readonly children: ReadonlyMap<string, MatcherInputNode>;
-  readonly nonAbsoluteChildren: readonly MatcherInputNode[];
   readonly paramMeta: ParamMeta;
   readonly paramTypeMap: Readonly<Record<string, "url" | "query">>;
 }

@@ -119,7 +119,6 @@ describe("splat backtracking", () => {
       path: "/files/*path",
       fullName: "files",
       children: new Map([["item", item]]),
-      nonAbsoluteChildren: [item],
     });
 
     matcher.registerTree(createRootWithChildren([files]));

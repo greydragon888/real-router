@@ -48,7 +48,6 @@ export function createInputNode(
     fullName: overrides.name,
     absolute: false,
     children: new Map<string, MatcherInputNode>(),
-    nonAbsoluteChildren: [],
     paramMeta,
     paramTypeMap: paramMeta.paramTypeMap,
     ...overrides,
@@ -66,7 +65,6 @@ export function createRootWithChildren(
     path: "",
     fullName: "",
     children: new Map(children.map((c) => [c.name, c])),
-    nonAbsoluteChildren: children,
   });
 }
 
@@ -96,7 +94,6 @@ export function createParamMatcher(
     path: "/users",
     fullName: "users",
     children: new Map([["profile", profileNode]]),
-    nonAbsoluteChildren: [profileNode],
   });
 
   matcher.registerTree(createRootWithChildren([usersNode]));
@@ -159,7 +156,6 @@ export function createStaticParamPriorityMatcher(
       ["new", newNode],
       ["profile", profileNode],
     ]),
-    nonAbsoluteChildren: [newNode, profileNode],
   });
 
   matcher.registerTree(createRootWithChildren([usersNode]));
@@ -199,7 +195,6 @@ export function createParamSplatMatcher(
       ["specific", specificNode],
       ["all", allNode],
     ]),
-    nonAbsoluteChildren: [specificNode, allNode],
   });
 
   matcher.registerTree(createRootWithChildren([itemsNode]));

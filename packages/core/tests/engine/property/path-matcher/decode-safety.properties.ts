@@ -105,7 +105,6 @@ describe("Decode-safety properties (#737)", () => {
       path: "/users",
       fullName: "users",
       children: new Map([["profile", profile]]),
-      nonAbsoluteChildren: [profile],
     });
 
     matcher.registerTree(createRootWithChildren([users]));
