@@ -5,7 +5,7 @@ import {
   cleanup,
   fireEvent,
 } from "@testing-library/react";
-import { memo, useState } from "react";
+import { Profiler, memo, useState } from "react";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 
 import { RouterProvider, Link } from "@real-router/react";
@@ -15,12 +15,18 @@ import { createStressRouter, navigateSequentially } from "./helpers";
 import type { Router } from "@real-router/core";
 import type { FC } from "react";
 
-const makeActiveWrappers = (renderCounts: number[], count: number): FC[] =>
+// Counts the commits of each Link. The Profiler reports a commit when
+// something under it rendered; the wrapper does not re-render on navigation,
+// so after the mount commit only the Link's own updates count.
+const makeActiveWrappers = (linkCommits: number[], count: number): FC[] =>
   Array.from({ length: count }, (_, i) => {
-    const W: FC = () => {
-      renderCounts[i]++;
-
-      return (
+    const W: FC = () => (
+      <Profiler
+        id={`link-${i}`}
+        onRender={() => {
+          linkCommits[i]++;
+        }}
+      >
         <Link
           routeName={`route${i}`}
           activeClassName="active"
@@ -28,13 +34,15 @@ const makeActiveWrappers = (renderCounts: number[], count: number): FC[] =>
         >
           Link {i}
         </Link>
-      );
-    };
+      </Profiler>
+    );
 
     W.displayName = `W${i}`;
 
     return W;
   });
+
+const sum = (counts: number[]): number => counts.reduce((s, c) => s + c, 0);
 
 describe("link-mass-rendering stress tests", () => {
   let router: Router;
@@ -49,24 +57,9 @@ describe("link-mass-rendering stress tests", () => {
     cleanup();
   });
 
-  it("2.1: 500 Links mount — exactly 500 renders, no render loops", () => {
-    const renderCounts: number[] = Array.from({ length: 500 }, () => 0);
-
-    const wrappers = Array.from({ length: 500 }, (_, i) => {
-      const W: FC = () => {
-        renderCounts[i]++;
-
-        return (
-          <Link routeName={`route${i}`} data-testid={`link-${i}`}>
-            Link {i}
-          </Link>
-        );
-      };
-
-      W.displayName = `W${i}`;
-
-      return W;
-    });
+  it("2.1: 500 Links mount — one commit each, no render loops", () => {
+    const linkCommits: number[] = Array.from({ length: 500 }, () => 0);
+    const wrappers = makeActiveWrappers(linkCommits, 500);
 
     render(
       <RouterProvider router={router}>
@@ -76,14 +69,14 @@ describe("link-mass-rendering stress tests", () => {
       </RouterProvider>,
     );
 
-    expect(renderCounts.reduce((s, c) => s + c, 0)).toBe(500 * 2);
-    expect(Math.max(...renderCounts)).toBe(2);
+    expect(sum(linkCommits)).toBe(500);
+    expect(Math.max(...linkCommits)).toBe(1);
   });
 
-  it("2.2: 500 Links to different routes + navigate to one — only 1-2 Links re-render", async () => {
-    const wrapperRenders: number[] = Array.from({ length: 500 }, () => 0);
+  it("2.2: 500 Links to different routes + navigate to one — only the 2 Links whose active state flips re-render", async () => {
+    const linkCommits: number[] = Array.from({ length: 500 }, () => 0);
 
-    const wrappers = makeActiveWrappers(wrapperRenders, 500);
+    const wrappers = makeActiveWrappers(linkCommits, 500);
 
     render(
       <RouterProvider router={router}>
@@ -93,23 +86,26 @@ describe("link-mass-rendering stress tests", () => {
       </RouterProvider>,
     );
 
-    expect(wrapperRenders.reduce((s, c) => s + c, 0)).toBe(500 * 2);
+    expect(sum(linkCommits)).toBe(500);
 
     await act(async () => {
       await router.navigate("route5");
     });
 
-    expect(wrapperRenders.reduce((s, c) => s + c, 0)).toBe(500 * 2);
+    // link-0 leaves the active state and link-5 enters it.
+    expect(sum(linkCommits)).toBe(502);
+    expect(linkCommits[0]).toBe(2);
+    expect(linkCommits[5]).toBe(2);
 
     expect(screen.getByTestId("link-5")).toHaveClass("active");
     expect(screen.getByTestId("link-0")).not.toHaveClass("active");
     expect(document.querySelectorAll(".active")).toHaveLength(1);
   });
 
-  it("2.3: 500 Links + 50 navigations round-robin — each Link renders max 2 times total", async () => {
-    const wrapperRenders: number[] = Array.from({ length: 500 }, () => 0);
+  it("2.3: 500 Links + 50 navigations round-robin — a Link re-renders only when its active state flips", async () => {
+    const linkCommits: number[] = Array.from({ length: 500 }, () => 0);
 
-    const wrappers = makeActiveWrappers(wrapperRenders, 500);
+    const wrappers = makeActiveWrappers(linkCommits, 500);
 
     render(
       <RouterProvider router={router}>
@@ -119,7 +115,7 @@ describe("link-mass-rendering stress tests", () => {
       </RouterProvider>,
     );
 
-    expect(wrapperRenders.reduce((s, c) => s + c, 0)).toBe(500 * 2);
+    expect(sum(linkCommits)).toBe(500);
 
     await act(async () => {
       await router.navigate("users.list");
@@ -132,7 +128,12 @@ describe("link-mass-rendering stress tests", () => {
       routeNames.map((name) => ({ name })),
     );
 
-    expect(wrapperRenders.reduce((s, c) => s + c, 0)).toBe(500 * 2);
+    // users.list deactivates link-0, then each of the 50 navigations
+    // activates one Link and deactivates the one before it: 100 flips. link-0
+    // flips three times; the 450 Links past route49 never do.
+    expect(sum(linkCommits)).toBe(500 + 100);
+    expect(Math.max(...linkCommits)).toBe(4);
+    expect(linkCommits.slice(50).every((commits) => commits === 1)).toBe(true);
 
     expect(screen.getByTestId("link-49")).toHaveClass("active");
     expect(document.querySelectorAll(".active")).toHaveLength(1);
@@ -280,9 +281,7 @@ describe("link-mass-rendering stress tests", () => {
     expect(link).toHaveClass("active");
   });
 
-  it("2.7: 20 Links with dynamic routeName changing 100 times — correct final active state, no crashes", () => {
-    let errorThrown: unknown = null;
-
+  it("2.7: 20 Links with dynamic routeName changing 99 times — the active state follows the current routeName", () => {
     const Parent: FC = () => {
       const [routeIndex, setRouteIndex] = useState(0);
 
@@ -318,26 +317,23 @@ describe("link-mass-rendering stress tests", () => {
 
     const changeButton = screen.getByTestId("change");
 
-    try {
-      for (let i = 0; i < 100; i++) {
-        act(() => {
-          changeButton.click();
-        });
-      }
-    } catch (error) {
-      errorThrown = error;
+    for (let i = 0; i < 99; i++) {
+      act(() => {
+        changeButton.click();
+      });
     }
 
-    expect(errorThrown).toBeNull();
-
-    expect(screen.getByTestId("link-0")).toHaveClass("active");
+    // routeIndex 49: link-1 points at route0, the active route, and no other
+    // Link does.
+    expect(screen.getByTestId("link-1")).toHaveClass("active");
+    expect(document.querySelectorAll(".active")).toHaveLength(1);
   });
 
   it("2.8: 2000 Links mount + one navigation — bounded fanout, no O(N²) regression", async () => {
     const LINK_COUNT = 2000;
 
-    const renderCounts: number[] = Array.from({ length: LINK_COUNT }, () => 0);
-    const wrappers = makeActiveWrappers(renderCounts, LINK_COUNT);
+    const linkCommits: number[] = Array.from({ length: LINK_COUNT }, () => 0);
+    const wrappers = makeActiveWrappers(linkCommits, LINK_COUNT);
 
     render(
       <RouterProvider router={router}>
@@ -347,7 +343,7 @@ describe("link-mass-rendering stress tests", () => {
       </RouterProvider>,
     );
 
-    const afterMount = [...renderCounts];
+    const afterMount = sum(linkCommits);
 
     const t0 = performance.now();
 
@@ -355,10 +351,11 @@ describe("link-mass-rendering stress tests", () => {
 
     const elapsed = performance.now() - t0;
 
-    // Each Link subscribes independently; one navigation => at most one rerender per Link.
-    for (let i = 0; i < LINK_COUNT; i++) {
-      expect(renderCounts[i] - afterMount[i]).toBeLessThanOrEqual(1);
-    }
+    // One navigation re-renders the Link that left the active state and the
+    // one that entered it.
+    expect(sum(linkCommits) - afterMount).toBe(2);
+    expect(linkCommits[0]).toBe(2);
+    expect(linkCommits[1]).toBe(2);
 
     // Soft bound: 2000 Link fanout + one navigate must stay under 5s even on slow CI.
     expect(elapsed).toBeLessThan(5000);

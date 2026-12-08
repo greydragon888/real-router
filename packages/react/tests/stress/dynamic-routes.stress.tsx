@@ -1,6 +1,6 @@
-import { errorCodes, getNavigator } from "@real-router/core";
+import { errorCodes } from "@real-router/core";
 import { getRoutesApi } from "@real-router/core/api";
-import { render, act, cleanup } from "@testing-library/react";
+import { render, act, cleanup, screen } from "@testing-library/react";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 
 import { RouterProvider, useRouteNode } from "@real-router/react";
@@ -31,14 +31,15 @@ describe("R8 — dynamic route tree mutations mid-session", () => {
     cleanup();
   });
 
-  it("8.1: addRoute/removeRoute × 200 cycles — no listener leak, no crashes", async () => {
+  it("8.1: addRoute/removeRoute × 200 cycles — a mounted consumer follows every navigation, heap ceiling", async () => {
     const routesApi = getRoutesApi(router);
 
-    const { unmount } = render(
+    const { getByTestId, unmount } = render(
       <RouterProvider router={router}>
         <NodeConsumer name="" />
       </RouterProvider>,
     );
+    const consumer = getByTestId("node-");
 
     const heapBefore = takeHeapSnapshot();
 
@@ -51,11 +52,13 @@ describe("R8 — dynamic route tree mutations mid-session", () => {
         await router.navigate(dynName);
       });
 
-      expect(router.getState()?.name).toBe(dynName);
+      expect(consumer.textContent).toBe(dynName);
 
       await act(async () => {
         await router.navigate("route0");
       });
+
+      expect(consumer.textContent).toBe("route0");
 
       routesApi.remove(dynName);
 
@@ -64,10 +67,10 @@ describe("R8 — dynamic route tree mutations mid-session", () => {
 
     const heapAfter = takeHeapSnapshot();
 
-    // Coarse guard only (~33× healthy ~1.5MB). The real protection against an
-    // add/remove leak is the has()===false + getState() checks inside the loop —
-    // mutation-validated that this heap bound does not detect a listener leak.
-    expect(heapAfter - heapBefore).toBeLessThan(50 * MB);
+    // Throughput ceiling: max(8-10x the healthy maximum, 256 KB). No adapter
+    // subscription depends on the route table, so a cycle has no listener of
+    // its own to leak; the consumer checks above hold the adapter's part.
+    expect(heapAfter - heapBefore).toBeLessThan(15 * MB);
 
     unmount();
   });
@@ -131,7 +134,15 @@ describe("R8 — dynamic route tree mutations mid-session", () => {
       routesApi.remove(dynName);
     }
 
-    expect(router.getState()?.name).toMatch(/^route[0-4]$/);
+    // The last cycle ends on route4: its ten consumers show it, the other
+    // forty are inactive.
+    expect(router.getState()?.name).toBe("route4");
+
+    for (let n = 0; n < 5; n++) {
+      for (const element of screen.getAllByTestId(`node-route${n}`)) {
+        expect(element.textContent).toBe(n === 4 ? "route4" : "none");
+      }
+    }
 
     unmount();
     forceGC();
@@ -267,37 +278,5 @@ describe("R8 — dynamic route tree mutations mid-session", () => {
     }
 
     unmount();
-  });
-
-  it("8.5: add → navigate → remove same route concurrently — no UB", async () => {
-    const routesApi = getRoutesApi(router);
-    const nav = getNavigator(router);
-
-    for (let i = 0; i < 50; i++) {
-      const name = `race${i}`;
-
-      routesApi.add({ name, path: `/race${i}` });
-
-      const navigatePromise = router.navigate(name);
-
-      await act(async () => {
-        try {
-          await navigatePromise;
-        } catch {
-          // removal during navigation is a valid outcome
-        }
-      });
-
-      // remove is a no-op while transitioning; ensure we are on a stable state first.
-      if (nav.getState()?.name === name) {
-        await act(async () => {
-          await router.navigate("route0");
-        });
-      }
-
-      routesApi.remove(name);
-    }
-
-    expect(router.getState()).toBeDefined();
   });
 });

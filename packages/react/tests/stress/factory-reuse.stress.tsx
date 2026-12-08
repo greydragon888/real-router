@@ -8,7 +8,12 @@ import {
   useRouterTransition,
 } from "@real-router/react";
 
-import { createStressRouter, takeHeapSnapshot, MB } from "./helpers";
+import {
+  countLiveSubscriptions,
+  createStressRouter,
+  takeHeapSnapshot,
+  MB,
+} from "./helpers";
 
 import type { FC } from "react";
 
@@ -18,14 +23,13 @@ import type { FC } from "react";
  * Sister suite to 3.13 (200 *fresh* routers disposed). All cached factories
  * in `@real-router/sources` (createRouteNodeSource / getTransitionSource /
  * getErrorSource / createDismissableError / createActiveRouteSource) key
- * their WeakMap by `Router`. 3.13 exercises GC release; 3.13 does NOT
- * exercise the in-place subscriber Set growth path: when ONE router is
- * reused across N mount cycles, listener Sets inside cached sources must
- * shrink back to 0 on every unmount cycle.
+ * their WeakMap by `Router`. 3.13 exercises GC release; this suite reuses ONE
+ * router across N mount cycles, so the listener Sets inside the cached
+ * sources must shrink back to 0 on every unmount cycle.
  *
- * Failure mode this protects against: BaseSource#listeners accumulates an
- * entry per mount that survives unmount, causing linear heap growth and
- * eventual fanout amplification on the next navigate.
+ * Failure mode this protects against: BaseSource#listeners keeps an entry per
+ * mount that survives unmount. A lazy source then never releases its router
+ * subscription, which 12.2 counts.
  */
 describe("R12 — factory reuse on single router × N mounts", () => {
   afterEach(() => {
@@ -51,7 +55,7 @@ describe("R12 — factory reuse on single router × N mounts", () => {
     // Warm-up: trigger lazy module init paths so initial allocations don't
     // pollute the heap delta. One mount/unmount + one navigation is enough.
     {
-      const { unmount } = render(
+      render(
         <RouterProvider router={router}>
           <FullConsumer />
         </RouterProvider>,
@@ -60,13 +64,13 @@ describe("R12 — factory reuse on single router × N mounts", () => {
       await act(async () => {
         await router.navigate("route1");
       });
-      unmount();
+      cleanup();
     }
 
     const heapBefore = takeHeapSnapshot();
 
     for (let i = 0; i < 100; i++) {
-      const { unmount } = render(
+      render(
         <RouterProvider router={router}>
           <FullConsumer />
           <FullConsumer />
@@ -82,18 +86,17 @@ describe("R12 — factory reuse on single router × N mounts", () => {
         await router.navigate(`route${(i % 19) + 1}`).catch(() => {});
       });
 
-      unmount();
+      // cleanup(), not unmount(): the testing library holds every container
+      // it rendered until cleanup(), and the reading would carry them.
+      cleanup();
     }
 
     const heapAfter = takeHeapSnapshot();
 
-    // Coarse catastrophe guard, NOT a listener-leak detector. The cached sources
-    // outlive this loop (WeakMap-keyed by the surviving router), but a real
-    // listener leak is KB-scale and invisible here — mutation-validated: skipping
-    // BaseSource#listeners.delete leaves this delta unchanged and the suite green.
-    // The "listener set sheds what it added" contract is discriminated by
-    // @real-router/sources BaseSource.test.ts. Threshold ≈ 3.8× healthy (~8MB).
-    expect(heapAfter - heapBefore).toBeLessThan(30 * MB);
+    // Throughput ceiling: max(8-10x the healthy maximum, 256 KB). A listener
+    // the cached sources keep after unmount moves this reading by a few KB a
+    // cycle, below it; the router-subscription count of 12.2 holds that.
+    expect(heapAfter - heapBefore).toBeLessThan(12 * MB);
 
     // Sanity: a final mount on the same router still routes correctly.
     const { getByTestId, unmount } = render(
@@ -112,25 +115,12 @@ describe("R12 — factory reuse on single router × N mounts", () => {
     router.stop();
   });
 
-  it("12.2: 200 mount/unmount cycles on ONE router — listener subscriber set returns to baseline after final unmount", async () => {
+  it("12.2: 200 mount/unmount cycles on ONE router — router subscriptions return to zero after the final unmount", async () => {
     const router = createStressRouter(10);
 
     await router.start("/route0");
 
-    // Warm-up.
-    {
-      const { unmount } = render(
-        <RouterProvider router={router}>
-          <ProbeName />
-        </RouterProvider>,
-      );
-
-      unmount();
-    }
-
-    // Capture baseline AFTER all module-level singletons are reachable but
-    // before any "live" listener is registered against this router.
-    const heapBaseline = takeHeapSnapshot();
+    const live = countLiveSubscriptions(router);
 
     for (let i = 0; i < 200; i++) {
       const { unmount } = render(
@@ -139,9 +129,7 @@ describe("R12 — factory reuse on single router × N mounts", () => {
         </RouterProvider>,
       );
 
-      // A single committed navigation is enough to register the subscriber
-      // in the router's internal listener list. Skipping it would let the
-      // lazy useSyncExternalStore subscribe-on-first-mount path coast.
+      // A committed navigation makes the subscribers run their listener path.
       if (i % 10 === 0) {
         await act(async () => {
           await router.navigate(`route${(i % 9) + 1}`).catch(() => {});
@@ -151,14 +139,7 @@ describe("R12 — factory reuse on single router × N mounts", () => {
       unmount();
     }
 
-    const heapFinal = takeHeapSnapshot();
-
-    // Coarse catastrophe guard, NOT a listener-leak detector — mutation-validated
-    // that a real BaseSource cleanup leak leaves this delta unchanged (KB signal
-    // under jsdom/React fiber slack). The listener-cleanup contract is
-    // discriminated by @real-router/sources BaseSource.test.ts. Threshold ≈ 3.3×
-    // measured healthy (~13.6MB); the prior 15MB sat at 1.1× and flaked.
-    expect(heapFinal - heapBaseline).toBeLessThan(45 * MB);
+    expect(live()).toBe(0);
 
     // Final sanity: router is still functional after the burst.
     const finalRender = render(

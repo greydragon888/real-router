@@ -146,7 +146,9 @@ describe("R5 — deep component tree + context cascade", () => {
       });
     }
 
-    expect(leafRenders - afterMount).toBeGreaterThanOrEqual(25 * 50);
+    // StrictMode renders each pass twice: every leaf re-renders once per
+    // navigation, and no more.
+    expect(leafRenders - afterMount).toBe(2 * 25 * 50);
 
     router.stop();
   });

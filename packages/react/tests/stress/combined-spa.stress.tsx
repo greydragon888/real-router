@@ -125,7 +125,9 @@ describe("R8 — combined SPA simulation", () => {
       });
     }
 
-    expect(progressRenders - afterMount).toBeGreaterThanOrEqual(100);
+    // StrictMode renders each pass twice: the progress consumer re-renders
+    // once per navigation, and no more.
+    expect(progressRenders - afterMount).toBe(2 * 100);
 
     router.stop();
   });

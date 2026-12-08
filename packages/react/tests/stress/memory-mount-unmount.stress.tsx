@@ -81,20 +81,18 @@ describe("memory-mount-unmount baseline", () => {
         </RouterProvider>,
       );
 
-    {
-      const w = mountOnce();
-
-      w.unmount();
-    }
+    // cleanup(), not unmount(): the testing library holds every container it
+    // rendered until cleanup(), and the reading would carry them.
+    mountOnce();
+    cleanup();
 
     const before = stabilizeHeap();
 
     const iterations = 1000;
 
     for (let i = 0; i < iterations; i++) {
-      const h = mountOnce();
-
-      h.unmount();
+      mountOnce();
+      cleanup();
     }
 
     const after = stabilizeHeap();
@@ -102,14 +100,12 @@ describe("memory-mount-unmount baseline", () => {
 
     logBaseline("transition-1000", iterations, delta);
 
-    // Coarse catastrophe guard — NOT a leak detector. React runtime churn
-    // dominates this delta (~68KB/iter ≈ 68MB healthy). Mutation-validated:
-    // skipping BaseSource#listeners.delete (a real cleanup leak) leaves the delta
-    // unchanged and the suite green — the leak signal is KB-scale, swamped by
-    // jsdom/React mount churn. The cleanup contract is discriminated by
-    // @real-router/sources BaseSource.test.ts. Threshold ≈ 3× healthy; the prior
-    // 75MB sat at ~1.1× and flaked.
-    expect(delta).toBeLessThan(210 * 1024 * 1024);
+    // Throughput ceiling: max(8-10x the healthy maximum, 256 KB). A listener
+    // the transition source keeps after unmount moves this reading by a few KB
+    // a cycle, below it, and the source is eager, so no router-subscription
+    // count sees it either; tests/unit/BaseSource.test.ts of
+    // @real-router/sources holds the listener contract.
+    expect(delta).toBeLessThan(14 * 1024 * 1024);
   });
 
   it("Pattern B: useRouteNode × 100 + 50 navigations", async () => {

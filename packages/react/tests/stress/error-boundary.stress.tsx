@@ -65,10 +65,10 @@ describe("R4 — RouterErrorBoundary stress", () => {
     // Fallback still attached to latest error.
     expect(screen.getByTestId("fallback")).toBeInTheDocument();
     expect(screen.getByTestId("children")).toBeInTheDocument();
-    // Coarse guard only (~19× healthy ~0.8MB), mutation-validated non-
-    // discriminating for snapshot accumulation. The real protection is the
-    // seenCodes length check above — every rejection reached onError.
-    expect(heapAfter - heapBefore).toBeLessThan(15 * MB);
+    // Throughput ceiling: max(8-10x the healthy maximum, 256 KB). A source
+    // that kept every error snapshot stays below it at 100 rejections; the
+    // seenCodes length check above holds the notifications.
+    expect(heapAfter - heapBefore).toBeLessThan(7 * MB);
   });
 
   it("4.2: resetError × 100 — boundary re-arms, no stale dismissedVersion buildup", async () => {

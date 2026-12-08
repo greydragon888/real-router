@@ -102,13 +102,14 @@ describe("R11 — useRouteEnter/useRouteExit stress", () => {
     router.stop();
   });
 
-  it("11.2: same-route skip honored under stress — 0 enter fires when only the current route is targeted", async () => {
+  it("11.2: same-route skip honored under stress — 0 enter fires across 50 committed same-route reloads", async () => {
     const router = createStressRouter(5);
 
     await router.start("/route0");
 
     const records: { route: string; previous: string }[] = [];
     const Probe = makeEnterProbe(records);
+    const commits = vi.fn();
 
     const { unmount } = render(
       <RouterProvider router={router}>
@@ -116,14 +117,17 @@ describe("R11 — useRouteEnter/useRouteExit stress", () => {
       </RouterProvider>,
     );
 
-    // 50 attempts to re-navigate to the already-active route. All
-    // rejected by SAME_STATES; the hook must never see them.
+    router.subscribe(commits);
+
+    // `reload` commits each navigation to the already-active route, so the
+    // hook's same-route skip, not SAME_STATES, keeps the handler silent.
     for (let i = 0; i < 50; i++) {
       await act(async () => {
-        await router.navigate("route0").catch(() => {});
+        await router.navigate("route0", {}, {}, { reload: true });
       });
     }
 
+    expect(commits).toHaveBeenCalledTimes(50);
     expect(records).toHaveLength(0);
 
     unmount();
@@ -150,9 +154,9 @@ describe("R11 — useRouteEnter/useRouteExit stress", () => {
       });
     }
 
-    // Exit fires from the route being LEFT — at least one per committed
-    // cross-route nav. Same-route skip default suppresses the noise.
-    expect(records.length).toBeGreaterThan(50);
+    // Each of the 100 navigations leaves a different route, so the handler
+    // runs exactly once for each.
+    expect(records).toHaveLength(100);
 
     // Awaited handler with no latency completes before router commits;
     // signal must not be aborted on the happy path.
@@ -217,7 +221,7 @@ describe("R11 — useRouteEnter/useRouteExit stress", () => {
 
     const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
 
-    let releaseHandler!: () => void;
+    const releaseHandlers: (() => void)[] = [];
     let handlerReached = false;
     let setStateOnDeadCalled = false;
 
@@ -236,7 +240,7 @@ describe("R11 — useRouteEnter/useRouteExit stress", () => {
       useRouteExit(async (_ctx: RouteExitContext) => {
         handlerReached = true;
         await new Promise<void>((resolve) => {
-          releaseHandler = resolve;
+          releaseHandlers.push(resolve);
         });
         // After the host has unmounted, attempt the setState dispatch the
         // way real-world code would (analytics, draft save, etc.). The
@@ -273,9 +277,14 @@ describe("R11 — useRouteEnter/useRouteExit stress", () => {
     // Tear down BEFORE releasing the handler.
     unmount();
 
-    // Now release: setState fires on a dead component.
+    // Now release: setState fires on a dead component. Every pending handler
+    // is released, so a leave listener a lost cleanup left behind does not
+    // hold the navigation until the test times out.
     await act(async () => {
-      releaseHandler();
+      for (const release of releaseHandlers) {
+        release();
+      }
+
       await navPromise;
       await new Promise<void>((resolve) => {
         setTimeout(resolve, 20);

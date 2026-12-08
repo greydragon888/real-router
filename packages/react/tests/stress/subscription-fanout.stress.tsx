@@ -5,6 +5,7 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { RouterProvider, useRouteNode, useRoute } from "@real-router/react";
 
 import {
+  countLiveSubscriptions,
   createStressRouter,
   navigateSequentially,
   roundRobinRoutes,
@@ -182,9 +183,7 @@ describe("subscription-fanout stress tests", () => {
     expect(rendersAfterOutside).toBe(50 * 2);
   });
 
-  it("1.4: mount/unmount 10 components concurrently with navigation — no errors thrown", async () => {
-    let errorThrown: unknown = null;
-
+  it("1.4: mount/unmount 10 components concurrently with navigation — no subscription outlives its consumer", async () => {
     const NodeComp: FC<{ name: string }> = ({ name }) => {
       useRouteNode(name);
 
@@ -212,31 +211,35 @@ describe("subscription-fanout stress tests", () => {
       );
     };
 
+    const live = countLiveSubscriptions(router);
     const { getByTestId } = render(
       <RouterProvider router={router}>
         <Toggle />
       </RouterProvider>,
     );
 
+    const shown = live();
     const toggle = getByTestId("toggle");
 
-    try {
-      for (let i = 0; i < 10; i++) {
-        await act(async () => {
-          toggle.click();
-          await router.navigate(`route${(i % 5) + 1}`);
-        });
-      }
-    } catch (error) {
-      errorThrown = error;
+    for (let i = 0; i < 10; i++) {
+      await act(async () => {
+        toggle.click();
+        await router.navigate(`route${(i % 5) + 1}`);
+      });
     }
 
-    expect(errorThrown).toBeNull();
+    // Ten toggles end shown. The five nodes hold one router subscription each
+    // (#467), and hiding their consumers releases all five.
+    expect(live()).toBe(shown);
+
+    act(() => {
+      toggle.click();
+    });
+
+    expect(live()).toBe(shown - 5);
   });
 
-  it("1.5: dynamic nodeName changes 100 times — correct state for current nodeName, no errors", async () => {
-    let errorThrown: unknown = null;
-
+  it("1.5: dynamic nodeName changes 101 times — the hook follows the current nodeName", async () => {
     await act(async () => {
       await router.navigate("users.list");
     });
@@ -255,7 +258,7 @@ describe("subscription-fanout stress tests", () => {
           <button
             data-testid="change"
             onClick={() => {
-              setName((n) => (n === "users" ? "" : "users"));
+              setName((n) => (n === "users" ? "admin" : "users"));
             }}
           >
             change
@@ -273,22 +276,20 @@ describe("subscription-fanout stress tests", () => {
 
     const changeButton = getByTestId("change");
 
-    try {
-      for (let i = 0; i < 100; i++) {
-        act(() => {
-          changeButton.click();
-        });
-      }
-    } catch (error) {
-      errorThrown = error;
+    for (let i = 0; i < 101; i++) {
+      act(() => {
+        changeButton.click();
+      });
     }
 
-    expect(errorThrown).toBeNull();
+    // An odd count ends on "admin", the node the hook did not start with: it
+    // is inactive on users.list and activates with admin.dashboard.
+    expect(getByTestId("dynamic").textContent).toBe("none");
 
     await act(async () => {
-      await router.navigate("users.view", { id: "1" });
+      await router.navigate("admin.dashboard");
     });
 
-    expect(getByTestId("dynamic").textContent).not.toBe("");
+    expect(getByTestId("dynamic").textContent).toBe("admin.dashboard");
   });
 });

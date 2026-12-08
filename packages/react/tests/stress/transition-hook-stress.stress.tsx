@@ -217,7 +217,7 @@ describe("R7 — useRouterTransition stress", () => {
     router.stop();
   });
 
-  it("7.5: router.stop() mid-transition — no unhandled rejections, no React warnings", async () => {
+  it("7.5: router.stop() mid-transition — no unhandled rejections, the shared transition state settles", async () => {
     const router = createRouter(
       [
         { name: "home", path: "/" },
@@ -267,6 +267,21 @@ describe("R7 — useRouterTransition stress", () => {
     // router; a rejection that escapes fails the run through vitest's own
     // handler.
     expect(cancelled).toMatchObject({ code: errorCodes.TRANSITION_CANCELLED });
+
+    // The transition source is shared per router: a consumer mounted after
+    // the teardown reads no transition in flight.
+    let later = { isTransitioning: true };
+    const Later = makeTransitionConsumer((t) => {
+      later = t;
+    });
+
+    render(
+      <RouterProvider router={router}>
+        <Later />
+      </RouterProvider>,
+    );
+
+    expect(later.isTransitioning).toBe(false);
   });
 
   it("7.6: concurrent navigations with async guards of mixed duration — no zombie isTransitioning", async () => {

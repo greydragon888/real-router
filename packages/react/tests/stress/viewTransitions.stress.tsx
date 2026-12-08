@@ -24,11 +24,13 @@ import { createStressRouter } from "./helpers";
  * the same shape used by `tests/functional/RouterProvider.viewTransitions.test.tsx`
  * — synchronous invocation of the update callback so the router unblocks
  * immediately, plus a tracked `skipTransition` mock for leak detection.
+ * `router.stop()` and teardown while a VT is pending are held by
+ * `tests/functional/dom-utils/view-transitions.test.ts`.
  */
 
 interface FakeViewTransition {
   skipTransition: ReturnType<typeof vi.fn>;
-  callbackCalled: boolean;
+  updateDone: boolean;
 }
 
 let recordedTransitions: FakeViewTransition[];
@@ -39,16 +41,16 @@ function installStartViewTransition(): void {
   const stub = (callback: () => void | Promise<void>): FakeViewTransition => {
     const entry: FakeViewTransition = {
       skipTransition: vi.fn(),
-      callbackCalled: false,
+      updateDone: false,
     };
 
     recordedTransitions.push(entry);
 
-    // Synchronously invoke the update callback. The callback returns a
-    // Promise that VT would normally await for the animation; we mark
-    // `callbackCalled` immediately so the leak-check sees settlement.
-    entry.callbackCalled = true;
-    void callback();
+    // Synchronously invoke the update callback. `updateDone` turns true when
+    // the promise it returns settles, which ends the VT's update phase.
+    void Promise.resolve(callback()).then(() => {
+      entry.updateDone = true;
+    });
 
     return entry;
   };
@@ -79,7 +81,7 @@ describe("R10 — viewTransitions lifecycle stress", () => {
     vi.unstubAllGlobals();
   });
 
-  it("10.1: 100 rapid navigations — exactly one startViewTransition per nav, no skipTransition leaks", async () => {
+  it("10.1: 100 rapid navigations — exactly one startViewTransition per nav, every update settles, none skipped", async () => {
     const router = createStressRouter(10);
 
     await router.start("/route0");
@@ -98,21 +100,22 @@ describe("R10 — viewTransitions lifecycle stress", () => {
       });
     }
 
-    // Successful navigations triggered exactly one VT each. SAME_STATES
-    // rejections skip the leave handler entirely, so the count is at
-    // most 100 and at least the number of *distinct* successive routes.
+    // The last update settles from a task the router's success schedules.
+    await act(async () => {
+      await new Promise((resolve) => {
+        setTimeout(resolve, 0);
+      });
+    });
+
+    // Every navigation leaves a different route, so each opens one VT.
     const startsAfterNav = recordedTransitions.length - startsBefore;
 
-    expect(startsAfterNav).toBeGreaterThan(0);
-    expect(startsAfterNav).toBeLessThanOrEqual(100);
+    expect(startsAfterNav).toBe(100);
 
-    // Each tracked VT must either have its update callback invoked OR
-    // been skipped — none should remain in limbo.
+    // Each VT's update phase ended, and no navigation cancelled one.
     for (const entry of recordedTransitions) {
-      const settled =
-        entry.callbackCalled || entry.skipTransition.mock.calls.length > 0;
-
-      expect(settled).toBe(true);
+      expect(entry.updateDone).toBe(true);
+      expect(entry.skipTransition).not.toHaveBeenCalled();
     }
 
     unmount();
@@ -152,36 +155,6 @@ describe("R10 — viewTransitions lifecycle stress", () => {
     expect(recordedTransitions).toHaveLength(startsAfterUnmount);
 
     router.stop();
-  });
-
-  it("10.3: router.stop() with mounted provider — subsequent navigations are silent", async () => {
-    const router = createStressRouter(5);
-
-    await router.start("/route0");
-
-    const { unmount } = render(
-      <RouterProvider router={router} viewTransitions>
-        <div data-testid="anchor" />
-      </RouterProvider>,
-    );
-
-    await act(async () => {
-      await router.navigate("route1").catch(() => {});
-    });
-
-    const startsAfterFirstNav = recordedTransitions.length;
-
-    router.stop();
-
-    // After stop, subscribers are detached; navigate either no-ops or
-    // throws but cannot drive a new VT through subscribeLeave.
-    await act(async () => {
-      await router.navigate("route2").catch(() => {});
-    });
-
-    expect(recordedTransitions).toHaveLength(startsAfterFirstNav);
-
-    unmount();
   });
 
   it("10.4: toggle viewTransitions prop on/off 50 times — destroy/recreate without orphan handlers", async () => {
