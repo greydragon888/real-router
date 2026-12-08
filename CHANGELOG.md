@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [2026-12-08]
 
+### @real-router/core@0.179.0
+
+### Minor Changes
+
+- [#3149](https://github.com/greydragon888/real-router/pull/3149) [`4fa4847`](https://github.com/greydragon888/real-router/commit/4fa48478b4634df20dee0ebf19674d4f0cd275b1) Thanks [@greydragon888](https://github.com/greydragon888)! - Drop `nonAbsoluteChildren` from the matcher's node type ([#3148](https://github.com/greydragon888/real-router/issues/3148))
+
+  **Breaking Change:** the `Matcher` type exported from `@real-router/core/validation` no longer declares `nonAbsoluteChildren` on its nodes: the input of `registerTree()` and the segments that `match()` and `getSegmentsByName()` return. The matcher never read the field, and nothing changes at runtime. Code typed against `Matcher` that reads the field off a segment, or sets it on a `registerTree()` input, stops compiling.
+
+  **Migration:** drop the property from a `registerTree()` input. To list a node's non-absolute children, read them from the route tree (`getPluginApi(router).getTree()`, typed by `RouteTree` from `@real-router/core/validation`), whose nodes keep the field.
+
+
 ### @real-router/core@0.178.0
 
 ### Minor Changes
