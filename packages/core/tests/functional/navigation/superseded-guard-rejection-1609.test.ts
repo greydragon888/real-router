@@ -32,6 +32,17 @@ const tick = async (n: number): Promise<void> => {
   }
 };
 
+/**
+ * The microtask delays a sweep below cancels `a` at, after its guard rejected.
+ * Across them the cancel lands before the rejection settles the guard race,
+ * then after it settled the race and before the `catch` ran — the window #1609
+ * is about — and then after `a` already failed. Which delay falls where moves
+ * whenever the pipeline gains or loses an `await`, so no cell names one: a sweep
+ * that cancels asserts that `a` ended both ways, which keeps the boundary, and
+ * the window just before it, inside the sweep.
+ */
+const DELAYS = Array.from({ length: 13 }, (_, delay) => delay);
+
 interface Fixture {
   router: Router;
   log: string[];
@@ -85,98 +96,33 @@ function createFixture(options: { guardOnB: boolean }): Fixture {
 }
 
 describe("#1609 — a superseded navigation's rejecting async guard", () => {
-  it("outcome 1: emits no TRANSITION_ERROR for a navigation cancelled before the rejection landed", async () => {
-    const { router, log, rejectGuardA } = createFixture({ guardOnB: false });
+  // The two ways one row of the sweep below may read: `a` cancelled and
+  // reporting nothing, or `a` failed on its own before `b` began.
+  const CANCELLED_LOG = [
+    "START:home",
+    "SUCCESS:home",
+    "UI-render:home",
+    "START:a",
+    "CANCEL:a",
+    "START:b",
+    "SUCCESS:b",
+    "UI-render:b",
+  ];
+  const REPORTED_LOG = [
+    "START:home",
+    "SUCCESS:home",
+    "UI-render:home",
+    "START:a",
+    `ERROR:a:${errorCodes.CANNOT_ACTIVATE}`,
+    "START:b",
+    "SUCCESS:b",
+    "UI-render:b",
+  ];
 
-    await router.start("/");
+  it("outcome 1: a superseded navigation emits no TRANSITION_ERROR, and the report window cannot reopen, at any microtask delay", async () => {
+    const seen = new Set<string>();
 
-    const first = router.navigate("a");
-
-    await tick(8);
-
-    rejectGuardA(new Error("boom"));
-    // The window: the rejection is queued but not yet observed by
-    // `finishAsyncNavigation` when the superseding navigation begins.
-    await tick(1);
-
-    const second = router.navigate("b");
-
-    await expect(first).rejects.toBeDefined();
-
-    await second;
-    await tick(30);
-
-    expect(log).toStrictEqual([
-      "START:home",
-      "SUCCESS:home",
-      "UI-render:home",
-      "START:a",
-      "CANCEL:a",
-      "START:b",
-      "SUCCESS:b",
-      "UI-render:b",
-    ]);
-  });
-
-  it("outcome 1: rejects the superseded navigation as CANCELLED, not as the stale guard verdict", async () => {
-    const { router, rejectGuardA } = createFixture({ guardOnB: false });
-
-    await router.start("/");
-
-    const first = router.navigate("a");
-
-    await tick(8);
-
-    rejectGuardA(new Error("boom"));
-    await tick(1);
-
-    const second = router.navigate("b");
-
-    const code = await first.then(
-      () => undefined,
-      (error: unknown) => codeOf(error),
-    );
-
-    expect(code).toBe(errorCodes.TRANSITION_CANCELLED);
-
-    await second;
-  });
-
-  it("outcome 2: the superseding navigation still emits TRANSITION_SUCCESS and notifies subscribers", async () => {
-    const { router, log, rejectGuardA, resolveGuardB } = createFixture({
-      guardOnB: true,
-    });
-
-    await router.start("/");
-
-    const first = router.navigate("a");
-
-    await tick(8);
-
-    rejectGuardA(new Error("boom"));
-    await tick(1);
-
-    const second = router.navigate("b");
-
-    await expect(first).rejects.toBeDefined();
-
-    await tick(4);
-
-    // `b` is still parked on its own guard — this is where the stale FAIL used
-    // to move the FSM `TRANSITION_STARTED --> READY` out from under it, turning
-    // `b`'s later `COMPLETE` into a table no-op.
-    resolveGuardB(true);
-
-    await second;
-    await tick(30);
-
-    expect(router.getState()?.name).toBe("b");
-    expect(log).toContain("SUCCESS:b");
-    expect(log).toContain("UI-render:b");
-  });
-
-  it("the report window cannot reopen — no terminal event for the dead navigation at any microtask delay", async () => {
-    for (const delay of [0, 1, 2, 3, 4, 5]) {
+    for (const delay of DELAYS) {
       const { router, log, rejectGuardA } = createFixture({ guardOnB: false });
 
       await router.start("/");
@@ -195,18 +141,129 @@ describe("#1609 — a superseded navigation's rejecting async guard", () => {
       await second;
       await tick(30);
 
-      const startOfB = log.indexOf("START:b");
-      const terminalOfA = log.findIndex((entry) => entry.startsWith("ERROR:a"));
+      // `a` never reports after `b` took over.
+      const cancelled = log.includes("CANCEL:a");
 
-      // Either `a` failed on its own before `b` began (delay >= 3 — healthy,
-      // reported), or it was cancelled and reports nothing. It must never
-      // report AFTER `b` took over.
-      expect(
-        terminalOfA === -1 || terminalOfA < startOfB,
-        `delay=${delay}: ${log.join(" ")}`,
-      ).toBe(true);
+      expect(log, `delay=${delay}`).toStrictEqual(
+        cancelled ? CANCELLED_LOG : REPORTED_LOG,
+      );
+
+      seen.add(cancelled ? "cancelled" : "reported");
     }
+
+    expect(seen).toStrictEqual(new Set(["cancelled", "reported"]));
   });
+
+  it("outcome 2: the superseding navigation still emits TRANSITION_SUCCESS and notifies subscribers, at any microtask delay", async () => {
+    const seen = new Set<string | undefined>();
+
+    for (const delay of DELAYS) {
+      const { router, log, rejectGuardA, resolveGuardB } = createFixture({
+        guardOnB: true,
+      });
+
+      await router.start("/");
+
+      const first = router.navigate("a");
+
+      await tick(8);
+
+      rejectGuardA(new Error("boom"));
+      await tick(delay);
+
+      const second = router.navigate("b");
+
+      seen.add(
+        await first.then(
+          () => undefined,
+          (error: unknown) => codeOf(error),
+        ),
+      );
+
+      await tick(4);
+
+      // `b` is still parked on its own guard — this is where the stale FAIL used
+      // to move the FSM `TRANSITION_STARTED --> READY` out from under it, turning
+      // `b`'s later `COMPLETE` into a table no-op.
+      resolveGuardB(true);
+
+      await second;
+      await tick(30);
+
+      expect(router.getState()?.name, `delay=${delay}`).toBe("b");
+      expect(log, `delay=${delay}`).toContain("SUCCESS:b");
+      expect(log, `delay=${delay}`).toContain("UI-render:b");
+    }
+
+    // `a` was superseded at some delays and failed on its own at the others.
+    expect(seen).toStrictEqual(
+      new Set([errorCodes.TRANSITION_CANCELLED, errorCodes.CANNOT_ACTIVATE]),
+    );
+  });
+
+  const RAISED = [
+    { kind: "an Error", raise: (): unknown => new Error("boom") },
+    {
+      kind: "an AbortError (#3119)",
+      raise: (): unknown => new DOMException("aborted", "AbortError"),
+    },
+  ];
+
+  it("the sweep below runs for both kinds of rejection", () => {
+    expect(RAISED).toHaveLength(2);
+  });
+
+  it.each(RAISED)(
+    "outcome 1: rejects as the terminal event announced — CANCELLED once superseded, not the stale guard verdict — at any microtask delay — $kind",
+    async ({ raise }) => {
+      const seen = new Set<string>();
+
+      for (const delay of DELAYS) {
+        const { router, log, rejectGuardA } = createFixture({
+          guardOnB: false,
+        });
+
+        await router.start("/");
+
+        const first = router.navigate("a");
+
+        await tick(8);
+
+        rejectGuardA(raise());
+        await tick(delay);
+
+        const second = router.navigate("b");
+        const code = await first.then(
+          () => undefined,
+          (error: unknown) => codeOf(error),
+        );
+
+        await second;
+        await tick(30);
+
+        const terminal = log.find(
+          (entry) => entry === "CANCEL:a" || entry.startsWith("ERROR:a:"),
+        );
+        const expected =
+          terminal === "CANCEL:a"
+            ? errorCodes.TRANSITION_CANCELLED
+            : errorCodes.CANNOT_ACTIVATE;
+
+        expect(terminal, `delay=${delay}: ${log.join(" ")}`).toBeDefined();
+        expect(`${terminal} → ${code}`, `delay=${delay}`).toBe(
+          `${terminal} → ${expected}`,
+        );
+
+        seen.add(terminal ?? "");
+      }
+
+      // Both terminals: the boundary, and the window before it, are inside
+      // the sweep.
+      expect(seen).toStrictEqual(
+        new Set(["CANCEL:a", `ERROR:a:${errorCodes.CANNOT_ACTIVATE}`]),
+      );
+    },
+  );
 
   it("still reports a genuine guard rejection when the navigation is the one in flight", async () => {
     const { router, log, rejectGuardA } = createFixture({ guardOnB: false });
@@ -321,79 +378,113 @@ describe("#1609 — a cancelled navigation's rejecting async guard, by source", 
     return { router, log, rejectGuard, external: new AbortController() };
   };
 
-  /**
-   * The window is the one the block above established: the rejection is queued
-   * but not yet observed by `finishAsyncNavigation` when the cancel lands, so
-   * the race REJECTS and the verdict reaches the `catch` — the arm where
-   * liveness decides whether it is a report or a cancellation.
-   */
-  const runInWindow = async (
-    fixture: SignalFixture,
-    cancel: () => void,
-  ): Promise<string | undefined> => {
-    const { router, rejectGuard, external } = fixture;
+  interface Row {
+    delay: number;
+    code: string | undefined;
+    log: string[];
+  }
 
-    await router.start("/");
-    fixture.log.length = 0;
-
-    const nav = router.navigate("a", {}, undefined, {
-      signal: external.signal,
-    });
-
-    await tick(8);
-
-    rejectGuard(new Error("boom"));
-    await tick(1);
-
-    cancel();
-
-    const code = await nav.then(
-      () => undefined,
-      (error: unknown) => codeOf(error),
-    );
-
-    await tick(30);
-
-    return code;
+  const CANCELLED: Omit<Row, "delay"> = {
+    code: errorCodes.TRANSITION_CANCELLED,
+    log: ["CANCEL:a"],
+  };
+  const REPORTED: Omit<Row, "delay"> = {
+    code: errorCodes.CANNOT_ACTIVATE,
+    log: [`ERROR:a:${errorCodes.CANNOT_ACTIVATE}`],
   };
 
-  it("an external opts.signal: rejects as CANCELLED, not with the stale guard verdict", async () => {
-    const fixture = setup();
+  /**
+   * Runs `cancel` at each of `DELAYS` after the guard rejected, each on a fresh
+   * router, and returns how `a` ended at each: what its promise rejected with
+   * and what the plugin heard.
+   */
+  const cancelAtEveryDelay = async (
+    cancel: (fixture: SignalFixture) => void,
+  ): Promise<Row[]> => {
+    const rows: Row[] = [];
 
-    const code = await runInWindow(fixture, () => {
+    for (const delay of DELAYS) {
+      const fixture = setup();
+      const { router, rejectGuard, external } = fixture;
+
+      await router.start("/");
+      fixture.log.length = 0;
+
+      const nav = router.navigate("a", {}, undefined, {
+        signal: external.signal,
+      });
+
+      await tick(8);
+
+      rejectGuard(new Error("boom"));
+      await tick(delay);
+
+      cancel(fixture);
+
+      const code = await nav.then(
+        () => undefined,
+        (error: unknown) => codeOf(error),
+      );
+
+      await tick(30);
+
+      rows.push({ delay, code, log: fixture.log });
+    }
+
+    return rows;
+  };
+
+  /**
+   * Asserts that every row ends `a` one of two ways, the promise agreeing with
+   * the event, and returns the ways the sweep saw.
+   */
+  const endsOf = (rows: Row[]): Set<string> => {
+    const seen = new Set<string>();
+
+    for (const { delay, code, log } of rows) {
+      const cancelled = log.includes("CANCEL:a");
+
+      expect({ code, log }, `delay=${delay}`).toStrictEqual(
+        cancelled ? CANCELLED : REPORTED,
+      );
+
+      seen.add(cancelled ? "cancelled" : "reported");
+    }
+
+    return seen;
+  };
+
+  // Both ways in one sweep put among its rows the window where liveness alone
+  // decides between a report and a cancellation.
+  const BOTH = new Set(["cancelled", "reported"]);
+
+  it("an external opts.signal: rejects as CANCELLED, not with the stale guard verdict, at any microtask delay", async () => {
+    const rows = await cancelAtEveryDelay((fixture) => {
       fixture.external.abort(new Error("user-cancelled"));
     });
 
-    expect(code).toBe(errorCodes.TRANSITION_CANCELLED);
-    expect(fixture.log).toStrictEqual(["CANCEL:a"]);
+    expect(endsOf(rows)).toStrictEqual(BOTH);
   });
 
-  it("stop(): rejects as CANCELLED, not with the stale guard verdict", async () => {
-    const fixture = setup();
-
-    const code = await runInWindow(fixture, () => {
+  it("stop(): rejects as CANCELLED, not with the stale guard verdict, at any microtask delay", async () => {
+    const rows = await cancelAtEveryDelay((fixture) => {
       fixture.router.stop();
     });
 
-    expect(code).toBe(errorCodes.TRANSITION_CANCELLED);
-    expect(fixture.log).toStrictEqual(["CANCEL:a"]);
+    expect(endsOf(rows)).toStrictEqual(BOTH);
   });
 
   /**
-   * POSITIVE CONTROL — both cases above assert that a guard verdict is NOT
-   * reported, which is what a fixture whose guard never rejects would also
-   * satisfy. This one runs the identical window with nothing cancelling, and
-   * requires the verdict to arrive.
+   * POSITIVE CONTROL — the same sweep with nothing cancelling reports at every
+   * delay, so the cancelled rows of the two cells above come from their
+   * cancel, not from the delay.
    */
-  it("POSITIVE CONTROL — uncancelled, the same rejection IS reported", async () => {
-    const fixture = setup();
-
-    const code = await runInWindow(fixture, () => undefined);
-
-    expect(code).toBe(errorCodes.CANNOT_ACTIVATE);
-    expect(fixture.log).toStrictEqual([
-      `ERROR:a:${errorCodes.CANNOT_ACTIVATE}`,
-    ]);
+  it("POSITIVE CONTROL — uncancelled, the same rejection IS reported at every delay", async () => {
+    for (const { delay, code, log } of await cancelAtEveryDelay(
+      () => undefined,
+    )) {
+      expect({ code, log }, `delay=${delay}`).toStrictEqual(REPORTED);
+    }
   });
 });
 

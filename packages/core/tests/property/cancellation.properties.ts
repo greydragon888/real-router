@@ -522,10 +522,10 @@ describe("#1609 — a superseded navigation reports exactly one terminal event",
 // terminal is read at the moment its promise settles.
 //
 // The KIND follows the verdict: a `RouterError(TRANSITION_CANCELLED)` from
-// either source, and a guard's `AbortError`, end in `TRANSITION_CANCEL`; an
-// allow in `TRANSITION_SUCCESS`; every other failure in `TRANSITION_ERROR` — a
-// leave listener's `AbortError` and `ROUTE_NOT_FOUND` among them, and an
-// application error that merely carries the cancellation code.
+// either source ends in `TRANSITION_CANCEL`; an allow in `TRANSITION_SUCCESS`;
+// every other failure in `TRANSITION_ERROR` — an `AbortError` from either
+// source and `ROUTE_NOT_FOUND` among them, and an application error that
+// merely carries the cancellation code.
 
 type VerdictSource = "activate" | "deactivate" | "leave";
 
@@ -560,22 +560,12 @@ const raiseVerdict = (verdict: Verdict): unknown => {
   }
 };
 
-const terminalOf = (
-  source: VerdictSource,
-  verdict: Verdict,
-): "SUCCESS" | "CANCEL" | "ERROR" => {
+const terminalOf = (verdict: Verdict): "SUCCESS" | "CANCEL" | "ERROR" => {
   if (verdict === "allow") {
     return "SUCCESS";
   }
 
-  if (
-    verdict === "quietCancel" ||
-    (verdict === "abortError" && source !== "leave")
-  ) {
-    return "CANCEL";
-  }
-
-  return "ERROR";
+  return verdict === "quietCancel" ? "CANCEL" : "ERROR";
 };
 
 interface OwnVerdictCell {
@@ -728,7 +718,7 @@ describe("#2787 — a navigation settles after its own terminal event", () => {
       await router.navigate("t").then(read, read);
 
       expect(atSettle).toStrictEqual({
-        log: ["START:t", `${terminalOf(source, verdict)}:t`],
+        log: ["START:t", `${terminalOf(verdict)}:t`],
         band: false,
       });
 

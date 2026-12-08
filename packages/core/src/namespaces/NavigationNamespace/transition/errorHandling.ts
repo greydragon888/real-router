@@ -113,17 +113,16 @@ export function handleGuardError(
     rethrowAsRouterError(error, errorCode, segment);
   }
 
-  if (error instanceof DOMException && error.name === "AbortError") {
-    throw freezeThrownError(new RouterError(errorCodes.TRANSITION_CANCELLED));
-  }
-
-  // A guard can also signal a quiet cancel by throwing
-  // RouterError(TRANSITION_CANCELLED) directly — the same intent as a thrown
-  // AbortError. Preserve it as-is instead of letting rethrowAsRouterError
-  // overwrite the code with CANNOT_ACTIVATE / CANNOT_DEACTIVATE: that code
-  // routes it downstream (routeTransitionError sends CANCEL rather than FAIL,
-  // fire-and-forget stays silent), so re-coding would surface the intended
-  // quiet cancel as a reported transition error (#933).
+  // A guard signals a quiet cancel by throwing RouterError(TRANSITION_CANCELLED)
+  // — the one spelling it has. Preserve it as-is instead of letting
+  // rethrowAsRouterError overwrite the code with CANNOT_ACTIVATE /
+  // CANNOT_DEACTIVATE: that code routes it downstream (routeTransitionError
+  // sends CANCEL rather than FAIL, fire-and-forget stays silent), so re-coding
+  // would surface the intended quiet cancel as a reported transition error
+  // (#933).
+  //
+  // ⚑ An AbortError is not that spelling: the navigation's own cancellation is
+  // decided by its liveness on the failure arcs, whatever the guard throws.
   if (isTransitionCancelled(error)) {
     throw error;
   }

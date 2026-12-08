@@ -10,7 +10,8 @@ import type { Router } from "@real-router/core";
 
 /**
  * #2796 — the popstate handler is browser-plugin's (`browser-env`), so a Back a
- * guard cancels quietly returns to the entry it started from here too.
+ * guard cancels quietly returns to the entry it started from here too. A
+ * guard's `AbortError` is a refusal, and stands beside `false` as a control.
  * browser-plugin's `quiet-cancelled-traversal-2796.test.ts` owns the cells for
  * a newer navigation behind the cancel.
  */
@@ -19,13 +20,13 @@ type Verdict =
   | "refuses (control)"
   | "throws RouterError(TRANSITION_CANCELLED)"
   | "rejects with RouterError(TRANSITION_CANCELLED)"
-  | "throws an AbortError";
+  | "throws an AbortError, a refusal (control)";
 
 const VERDICTS: readonly Verdict[] = [
   "refuses (control)",
   "throws RouterError(TRANSITION_CANCELLED)",
   "rejects with RouterError(TRANSITION_CANCELLED)",
-  "throws an AbortError",
+  "throws an AbortError, a refusal (control)",
 ];
 
 // The traversal, the transition and the plugin's own return each take a task.
@@ -94,7 +95,7 @@ describe("#2796 — a Back a guard cancels quietly returns to the entry it start
               new RouterError(errorCodes.TRANSITION_CANCELLED),
             );
           }
-          case "throws an AbortError": {
+          case "throws an AbortError, a refusal (control)": {
             throw new DOMException("aborted", "AbortError");
           }
         }
