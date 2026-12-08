@@ -26,7 +26,12 @@ export interface InkLinkProps<P extends Params = Params> {
   focusInverse?: boolean;
   id?: string;
   autoFocus?: boolean;
-  onSelect?: () => void;
+  /**
+   * Runs on Enter, before the navigation. What it returns is read: the
+   * rejection of a returned thenable is logged as its throw is, and the
+   * navigation does not wait for it (#3115).
+   */
+  onSelect?: () => unknown;
 }
 
 export interface InkRouterProviderProps {

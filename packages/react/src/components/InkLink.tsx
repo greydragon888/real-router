@@ -1,3 +1,4 @@
+import { adoptThenable } from "@real-router/core/utils";
 import { Text, useFocus, useInput } from "ink";
 import { memo } from "react";
 
@@ -31,6 +32,17 @@ function pickPriority<T>(
   }
 
   return baseValue;
+}
+
+/**
+ * Logs a failing `onSelect` with one message: its throw, a throw from reading
+ * `then` on what it returns, and the rejection of a thenable it returns (#3115).
+ */
+function reportOnSelectFailure(error: unknown): void {
+  console.error(
+    "[real-router] InkLink onSelect threw; proceeding with navigation.",
+    error,
+  );
 }
 
 function areInkLinkPropsEqual(
@@ -103,18 +115,18 @@ const InkLinkImpl: FC<InkLinkProps> = ({
   useInput(
     (_input, key) => {
       if (key.return) {
-        // Isolate a throwing `onSelect`: unlike the DOM `<Link>` (where the
+        // Isolate a failing `onSelect`: unlike the DOM `<Link>` (where the
         // browser contains event-listener exceptions), an uncaught throw here
         // escapes into ink's stdin handler → `uncaughtException` crashes a real
-        // CLI, and it also swallows the navigation below. Log and still
-        // navigate — mirrors `route-announcer`'s consumer-callback isolation.
+        // CLI, and it also swallows the navigation below. The rejection of a
+        // returned promise, left unhandled, ends the CLI as well under Node's
+        // default `--unhandled-rejections=throw`. Log both and still navigate;
+        // for the throw, this mirrors `route-announcer`'s consumer-callback
+        // isolation.
         try {
-          onSelect?.();
+          adoptThenable(onSelect?.())?.catch(reportOnSelectFailure);
         } catch (error) {
-          console.error(
-            "[real-router] InkLink onSelect threw; proceeding with navigation.",
-            error,
-          );
+          reportOnSelectFailure(error);
         }
         // Query channel at position 3 (RFC-4 M2 / #1548) — from `routeSearch`;
         // options at position 4.
