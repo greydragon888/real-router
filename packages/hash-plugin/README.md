@@ -106,7 +106,7 @@ Hash-plugin uses `#` as the route delimiter — URL fragments are structurally i
 Use browser-plugin or navigation-plugin for URL fragments.
 ```
 
-`state.context.url` is **not** populated under hash-plugin (`undefined` at runtime). Hash-aware sources (`useIsActiveRoute`, `<Link hash>` active state) consequently return `false` for any non-undefined `hash`. Only one URL plugin (`browser-plugin`, `navigation-plugin`, or `hash-plugin`) may be installed per router instance.
+`state.context.url` is **not** populated under hash-plugin (`undefined` at runtime). Hash-aware active state (`<Link hash>`, the `hash` option of `createActiveRouteSource`) consequently never matches a non-empty `hash`, while `hash=""` matches whenever the route does. Only one URL plugin (`browser-plugin`, `navigation-plugin`, or `hash-plugin`) may be installed per router instance.
 
 If you need URL fragments for tab-style UIs or anchor scrolling, use [`@real-router/browser-plugin`](../browser-plugin/) or [`@real-router/navigation-plugin`](../navigation-plugin/) instead — see the [Hash Fragment Support](https://github.com/greydragon888/real-router/wiki/Hash) wiki page.
 

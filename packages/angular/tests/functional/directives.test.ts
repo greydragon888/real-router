@@ -566,7 +566,7 @@ describe("RealLinkActive directive", () => {
     it("a no-params [realLinkActive] shares the canonical undefined-params source (cache key '', not '{}') (#776)", () => {
       // Same dedup contract as <a realLink>: a no-params `[realLinkActive]` must NOT
       // default routeParams to {} before the active-route call, or it keys "{}" and
-      // splits from the canonical undefined key "" — a second eager subscription for
+      // splits from the canonical undefined key "" — a second router subscription for
       // the same question (#776). JIT keeps routeName at its "" default (signal
       // inputs are not bindable); the canonical lookup uses the same "" name.
       @Component({

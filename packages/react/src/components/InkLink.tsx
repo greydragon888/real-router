@@ -93,11 +93,13 @@ const InkLinkImpl: FC<InkLinkProps> = ({
     ...(autoFocus !== undefined && { autoFocus }),
   });
 
-  // Pass `routeParams` straight through (possibly `undefined`) so a no-params
-  // `<InkLink>` and a manual `useIsActiveRoute(routeName)` share ONE cached
-  // active-route source — `createActiveRouteSource` keys `undefined` as "" but
-  // EMPTY_PARAMS ({}) as "{}", so defaulting before the call would split the
-  // same question into a second eager subscription (#776).
+  // Pass `routeParams` straight through (possibly `undefined`). With
+  // `undefined`, a default-options `<InkLink>` takes `createActiveSource`'s fast
+  // path and shares the per-router name selector with every such link; off that
+  // path, `createActiveRouteSource` keys `undefined` as "" and serves every
+  // consumer asking the same question from one entry. EMPTY_PARAMS ({}) would
+  // miss the fast path and key "{}", splitting this link from the router
+  // subscription it shares (#776).
   const isRouteActive = useIsActiveRoute(
     routeName,
     routeParams,

@@ -73,12 +73,13 @@ const LinkImpl: FC<LinkProps> = ({
   );
 
   // Pass `params` straight through (possibly `undefined`) — do NOT default
-  // to EMPTY_PARAMS before the active-route call. `createActiveRouteSource` keys
-  // params as `params === undefined ? "" : canonicalJson(params)`, so a no-params
-  // `<Link>` and a manual `useIsActiveRoute(routeName)` both key "" and share ONE
-  // cached source (one router subscription). Defaulting to EMPTY_PARAMS ({}) here
-  // would key "{}" and split the same logical question into a second eager
-  // subscription (#776). `shallowEqual(undefined, undefined)` keeps the memo
+  // to EMPTY_PARAMS before the active-route call. With `undefined`, a
+  // default-options `<Link>` takes `createActiveSource`'s fast path and shares
+  // the per-router name selector with every such link; off that path,
+  // `createActiveRouteSource` keys `undefined` as "" and serves every consumer
+  // asking the same question from one entry. EMPTY_PARAMS ({}) would miss the
+  // fast path and key "{}", splitting this link from the router subscription it
+  // shares (#776). `shallowEqual(undefined, undefined)` keeps the memo
   // fast-path, so the comparison behaviour is unchanged.
   //
   // When `hash` prop is set, active state requires both route AND hash to

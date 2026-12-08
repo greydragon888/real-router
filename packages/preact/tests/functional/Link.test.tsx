@@ -1282,9 +1282,9 @@ describe("Link component", () => {
 
   describe("no-params active-route source dedup (#776)", () => {
     it("a no-params <Link> shares the canonical undefined-params source (cache key '', not '{}')", () => {
-      // A no-params `<Link routeName="users">` and a manual `useIsActiveRoute("users")`
-      // (params === undefined) ask ONE logical question and must resolve the SAME
-      // cached active-route source — one router subscription, not two (#766).
+      // A no-params `<Link routeName="users">` and any other consumer asking the same
+      // question (params === undefined) must resolve the SAME cached active-route
+      // source — one router subscription, not two (#766).
       // `createActiveRouteSource` keys params as
       // `params === undefined ? "" : canonicalJson(params)`, so defaulting routeParams
       // to EMPTY_PARAMS ({}) before the call keys "{}" and splits the source.

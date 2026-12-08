@@ -183,7 +183,7 @@ Navigation link with automatic active state detection. Uses `$derived` for href 
 | Prop                | Type                        | Default     | Description                                                                                                      |
 | ------------------- | --------------------------- | ----------- | ---------------------------------------------------------------------------------------------------------------- |
 | `routeName`         | `string`                    | required    | Target route name                                                                                                |
-| `routeParams`       | `Params`                    | `undefined` | Route (path) parameters (omitted → `undefined`, shares one active-route source with `useIsActiveRoute(name)`, #776) |
+| `routeParams`       | `Params`                    | `undefined` | Route (path) parameters (omitted → `undefined`, so the link shares one active-state subscription with the links asking the same question, #776) |
 | `routeSearch`       | `SearchParams`              | `undefined` | Query (search) parameters for the link's target — parallel to `routeParams` (RFC-4 M2, #1548)                    |
 | `routeOptions`      | `NavigationOptions`         | `{}`        | Navigation options (replace, etc.)                                                                               |
 | `class`             | `string`                    | `undefined` | CSS class                                                                                                        |

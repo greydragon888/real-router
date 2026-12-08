@@ -539,7 +539,8 @@ describe("InkLink", () => {
   it("no-params <InkLink> shares the canonical undefined-params active source (#776)", () => {
     // Mirror of the DOM Link dedup guard: a no-params `<InkLink>` must NOT default
     // routeParams to EMPTY_PARAMS ({}) before the active-route call, or it keys "{}"
-    // and splits from the canonical undefined key "" used by useIsActiveRoute(name).
+    // and splits from the canonical undefined key "" of every consumer asking the
+    // same question.
     // Discriminator: a cache HIT skips construction (no router.isActiveRoute); a MISS
     // constructs a fresh source and calls isActiveRoute once.
     // #1248 re-target: default-options fast path no longer builds a

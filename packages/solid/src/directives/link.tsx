@@ -90,11 +90,12 @@ export function link<P extends Params = Params>(
       // Pass RAW `options.routeParams` (NOT the EMPTY_PARAMS-defaulted
       // `resolvedRouteParams`). When params are omitted the raw value is
       // `undefined`, which `createActiveRouteSource` keys as the canonical ""
-      // (never "{}"), so a no-params `use:link` shares ONE cached source + one
-      // router subscription with a sibling `<Link>` (`components/Link.tsx` passes
-      // raw `props.routeParams` for the same reason) — the #776 contract.
+      // (never "{}"), so a no-params `use:link` shares one cached source and one
+      // router subscription with every consumer asking the same question, a
+      // slow-path `<Link>` among them (`components/Link.tsx` passes raw
+      // `props.routeParams` for the same reason) — the #776 contract (#1438). A
+      // default-options `<Link>` answers from its `routeSelector` instead.
       // `resolvedRouteParams` stays for buildHref (concrete object) + navigate.
-      // (#1438 — the audit-§8a hoist reintroduced the default on this path.)
       options.routeParams,
       // Query channel (RFC-4 M2, #1548) — `use:link` has no active search
       // channel yet; the `<Link routeSearch>` prop wires it in a follow-up.

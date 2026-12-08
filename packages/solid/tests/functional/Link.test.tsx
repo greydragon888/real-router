@@ -1302,7 +1302,7 @@ describe("Link component", () => {
       // forces the slow path WITHOUT params: the source must be built with `undefined`
       // (key ""), shared with a manual createActiveRouteSource(router, name, undefined,
       // { strict: true }) — NOT local.routeParams === EMPTY_PARAMS ({}) which keys "{}"
-      // and splits the same question into a second eager subscription (#776).
+      // and splits the same question into a second router subscription (#776).
       //
       // Discriminator: a cache HIT returns the shared source without re-running
       // router.isActiveRoute; a cache MISS constructs a fresh source and calls it once.

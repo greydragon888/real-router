@@ -999,10 +999,10 @@ describe("Link component", () => {
 
   describe("no-params active-route source dedup (#776)", () => {
     it("a no-params <Link> shares the canonical undefined-params source (cache key '', not '{}')", () => {
-      // A no-params `<Link routeName="users">` and a manual `useIsActiveRoute("users")`
-      // (params === undefined) ask ONE logical question — they must resolve the SAME
-      // cached active-route source so they share a single router subscription (#766),
-      // not two. `createActiveRouteSource` keys params as
+      // A no-params `<Link routeName="users">` and any other consumer asking the same
+      // question (params === undefined) must resolve the SAME cached active-route
+      // source so they share a single router subscription (#766), not two.
+      // `createActiveRouteSource` keys params as
       // `params === undefined ? "" : canonicalJson(params)`, so defaulting routeParams
       // to EMPTY_PARAMS ({}) before the call keys "{}", splitting from the canonical
       // undefined key "".
@@ -1026,7 +1026,8 @@ describe("Link component", () => {
 
       const isActiveRouteSpy = vi.spyOn(router, "isActiveRoute");
 
-      // Exactly what `useIsActiveRoute("users", undefined, false, false)` builds.
+      // Exactly what the Link's internal
+      // `useIsActiveRoute("users", undefined, undefined, false, false)` builds.
       createActiveRouteSource(router, "users", undefined, undefined, {
         strict: false,
         ignoreQueryParams: false,

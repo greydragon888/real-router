@@ -59,11 +59,13 @@
 
   const router = useRouter();
   // Pass `routeParams` straight through (possibly `undefined`) — do NOT default
-  // to EMPTY_PARAMS before the active-route call. `createActiveRouteSource` keys
-  // `params === undefined` as "" but EMPTY_PARAMS ({}) as "{}", so a no-params
-  // `<Link>` and a manual `useIsActiveRoute(routeName)` only share ONE cached
-  // source (one router subscription) when both pass `undefined`; defaulting here
-  // would split the same question into a second eager subscription (#776).
+  // to EMPTY_PARAMS before the active-route call. With `undefined`, a
+  // default-options `<Link>` takes `createActiveSource`'s fast path and shares
+  // the per-router name selector with every such link; off that path,
+  // `createActiveRouteSource` keys `undefined` as "" and serves every consumer
+  // asking the same question from one entry. EMPTY_PARAMS ({}) would miss the
+  // fast path and key "{}", splitting this link from the router subscription it
+  // shares (#776).
   //
   // Hash-aware active (#532): tab links sharing routeName but differing in
   // hash should only light up the matching variant.

@@ -137,13 +137,13 @@ export const Link = defineComponent({
       default: undefined,
     },
     // Default `undefined` (NOT EMPTY_PARAMS): an omitted `routeParams` must reach
-    // `createActiveRouteSource` as `undefined` so it keys the active source as ""
-    // and shares ONE cached source (one router subscription) with every other
-    // consumer asking that same question — another `<Link routeName>`, or a
-    // direct `createActiveSource(router, routeName)`. Defaulting to EMPTY_PARAMS ({}) here would key
-    // "{}" and split the same logical question into a second eager subscription
-    // (#776). Navigation/href default to EMPTY_PARAMS locally where a concrete
-    // object is required.
+    // `createActiveSource` as `undefined`. A default-options `<Link>` then takes
+    // its fast path and shares the per-router name selector with every such link;
+    // off that path, `createActiveRouteSource` keys `undefined` as "" and serves
+    // every consumer asking the same question from one entry. EMPTY_PARAMS ({})
+    // would miss the fast path and key "{}", splitting the link from the router
+    // subscription it shares (#776). Navigation/href default to EMPTY_PARAMS
+    // locally where a concrete object is required.
     routeParams: {
       type: Object as PropType<Params>,
       default: undefined,
@@ -210,8 +210,9 @@ export const Link = defineComponent({
     // `buildHref` entirely. Nested-object param VALUES fall back to per-render
     // recompute (shallowEqual compares them by reference) — stabilize with a
     // `ref`/`computed` if it matters, exactly as documented for the React Link.
-    // `Params | undefined`: `undefined` (no params) is preserved end-to-end so the
-    // active source keys "" (see the `routeParams` prop default note, #776).
+    // `Params | undefined`: `undefined` (no params) is preserved end-to-end, so
+    // `createActiveSource` receives it (see the `routeParams` prop default note,
+    // #776).
     let cachedParams: Params | undefined = props.routeParams;
     const stableParams = computed<Params | undefined>(() => {
       const next = props.routeParams;

@@ -31,9 +31,8 @@ import type { Params } from "@real-router/core";
  * Link.
  *
  * Accepts (and preserves) `undefined`: an omitted `routeParams` input must reach
- * `createActiveRouteSource` as `undefined` so it keys the active source as "" and
- * shares one cached source with a manual `injectIsActiveRoute(name)`, rather than
- * EMPTY_PARAMS ({}) which keys "{}" and opens a second eager subscription (#776).
+ * `createActiveSource` as `undefined` — the comment on `RealLink`'s `routeParams`
+ * input says why (#776).
  * `undefined` is its own reference-stable value (`Object.is(undefined, undefined)`),
  * so a stable no-params input never re-runs the effect.
  *

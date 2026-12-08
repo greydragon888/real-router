@@ -31,8 +31,7 @@ const NOOP_CATCH = (): void => {};
 
 // Frozen no-params singleton — used where navigation/href building need a
 // concrete object. The `routeParams` input itself defaults to `undefined` (NOT
-// this), so the active-route source keys "" and dedups with a manual
-// `injectIsActiveRoute(name)` instead of keying "{}" (#776).
+// this); the comment on that input says why (#776).
 const EMPTY_PARAMS = Object.freeze({});
 
 @Directive({
@@ -44,10 +43,13 @@ const EMPTY_PARAMS = Object.freeze({});
 export class RealLink {
   readonly routeName = input<string>("");
   // Default `undefined` (NOT {}): an omitted `routeParams` must reach
-  // `createActiveRouteSource` (via `stableParams`) as `undefined` so the active
-  // source keys "" and shares ONE cached source / router subscription with a
-  // manual `injectIsActiveRoute(name)`. Defaulting to {} keys "{}" and splits
-  // the same logical question into a second eager subscription (#776).
+  // `createActiveSource` (via `stableParams`) as `undefined`. A default-options
+  // link then takes its fast path and shares the per-router name selector with
+  // every such link and `injectIsActiveRoute(name)`; off that path,
+  // `createActiveRouteSource` keys `undefined` as "" and serves every consumer
+  // asking the same question from one entry. Defaulting to {} would miss the
+  // fast path and key "{}", splitting the link from the router subscription it
+  // shares (#776).
   readonly routeParams = input<Params | undefined>(undefined);
   /**
    * Query (search) params for the link's target (RFC-4 M2, #1548) — parallel to
