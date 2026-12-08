@@ -81,7 +81,8 @@ interface Run {
 /**
  * `p0` starts a request bound to its signal; `p` supersedes it and waits on
  * whatever `wait` hands its guard. The request settles the way `settleOnAbort`
- * says once `p0`'s signal aborts.
+ * says once `p0`'s signal aborts. Its timer is a fallback the abort always
+ * beats, so it outlasts a stall of the test process under load.
  */
 async function supersede(options: {
   readonly settleOnAbort: (signal: AbortSignal) => unknown;
@@ -109,7 +110,7 @@ async function supersede(options: {
       request = new Promise<boolean>((resolve, reject) => {
         const timer = setTimeout(() => {
           resolve(true);
-        }, 30);
+        }, 1000);
 
         signal?.addEventListener(
           "abort",
