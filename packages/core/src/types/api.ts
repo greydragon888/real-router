@@ -879,7 +879,7 @@ export interface PluginApi {
    */
   subscribeDiagnostic: <K extends keyof DiagnosticEventMap>(
     key: K,
-    handler: (...args: DiagnosticEventMap[K]) => void,
+    handler: (...args: DiagnosticEventMap[K]) => unknown,
   ) => Unsubscribe;
 
   /**
@@ -1017,7 +1017,7 @@ export interface RoutesApi<
    * @returns Unsubscribe function for this specific registration.
    */
   subscribeChanges: (
-    handler: (event: TreeChangedEvent<Dependencies>) => void,
+    handler: (event: TreeChangedEvent<Dependencies>) => unknown,
   ) => Unsubscribe;
 }
 

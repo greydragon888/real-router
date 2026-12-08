@@ -42,8 +42,8 @@ fails rather than shrinking a number quietly.
 ## Rules these tests follow
 
 - **Membership, not volume.** What is pinned is a SET. A number appears only
-  where it is itself the subject — how many returns declare `void`, how many
-  calls core coalesces, and the total, whose whole subject is the count — so it
+  where it is itself the subject — how many calls core coalesces, and the
+  total, whose whole subject is the count — so it
   moves when the thing it counts moves, and never because a test was added
   beside it.
 - **A verdict is checkable, not only its presence.** Forcing every symbol to

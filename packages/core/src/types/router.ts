@@ -36,7 +36,7 @@ export type LogCallback = (
   context: string,
   message: string,
   ...args: unknown[]
-) => void;
+) => unknown;
 
 export interface LoggerConfig {
   level: LogLevelConfig;
@@ -281,11 +281,11 @@ export type GuardFn = (
 export type DefaultDependencies = object;
 
 export interface Plugin {
-  onStart?: () => void;
-  onStop?: () => void;
-  onTransitionStart?: (toState: State, fromState?: State) => void;
-  onTransitionLeaveApprove?: (toState: State, fromState?: State) => void;
-  onTransitionCancel?: (toState: State, fromState?: State) => void;
+  onStart?: () => unknown;
+  onStop?: () => unknown;
+  onTransitionStart?: (toState: State, fromState?: State) => unknown;
+  onTransitionLeaveApprove?: (toState: State, fromState?: State) => unknown;
+  onTransitionCancel?: (toState: State, fromState?: State) => unknown;
   /**
    * Also called for a navigation refused before it starts — `SAME_STATES`,
    * for one — and for a plugin's `emitTransitionError`, and that may happen
@@ -297,17 +297,17 @@ export interface Plugin {
     toState: State | undefined,
     fromState: State | undefined,
     err: RouterError,
-  ) => void;
+  ) => unknown;
   onTransitionSuccess?: (
     toState: State,
     fromState: State | undefined,
     opts: NavigationOptions,
-  ) => void;
+  ) => unknown;
   /**
    * Runs when the plugin is removed. Nothing waits for a promise it returns,
    * and a throw, or a rejection of that promise, is logged (#2836).
    */
-  teardown?: () => void;
+  teardown?: () => unknown;
 }
 
 export interface SubscribeState {
@@ -315,7 +315,7 @@ export interface SubscribeState {
   previousRoute?: State | undefined;
 }
 
-export type SubscribeFn = (state: SubscribeState) => void;
+export type SubscribeFn = (state: SubscribeState) => unknown;
 
 export interface LeaveState {
   route: State;
@@ -324,17 +324,6 @@ export interface LeaveState {
 }
 
 export type LeaveFn = (state: LeaveState) => void | Promise<void>;
-
-export interface Listener {
-  [key: string]: unknown;
-  next: (val: unknown) => void;
-  error?: (err: unknown) => void;
-  complete?: () => void;
-}
-
-export interface Subscription {
-  unsubscribe: Unsubscribe;
-}
 
 /**
  * Navigator interface - a minimal, safe subset of Router methods.

@@ -241,11 +241,9 @@ describe("EventEmitter", () => {
       const error = new Error("async boom");
       const secondCb = vi.fn();
 
-      // A listener typed `=> void` that returns a rejecting Promise at runtime
-      // (async hook / any-cast misuse). Pre-fix the emitter catches only SYNC
-      // throws, so this rejection leaks as an unhandledRejection instead of
-      // routing to the sink.
-      // eslint-disable-next-line @typescript-eslint/no-misused-promises -- deliberately model an async (promise-returning) listener misuse (#1412)
+      // A listener that returns a rejecting Promise (an async hook). An emitter
+      // that catches only SYNC throws leaks this rejection as an
+      // unhandledRejection instead of routing it to the sink.
       emitter.on("reset", () => Promise.reject(error));
       emitter.on("reset", secondCb);
 
@@ -365,21 +363,17 @@ describe("EventEmitter", () => {
       const error = new Error("listener rejected");
       const secondCb = vi.fn();
 
-      emitter.on(
-        "reset",
-        () =>
-          ({
-            // eslint-disable-next-line unicorn/no-thenable -- a listener returning a thenable is the shape under test
-            then(
-              _onFulfilled: unknown,
-              onRejected: (reason: unknown) => void,
-            ): void {
-              // TWICE, and synchronously — both halves matter.
-              onRejected(error);
-              onRejected(new Error("second rejection"));
-            },
-          }) as never,
-      );
+      emitter.on("reset", () => ({
+        // eslint-disable-next-line unicorn/no-thenable -- a listener returning a thenable is the shape under test
+        then(
+          _onFulfilled: unknown,
+          onRejected: (reason: unknown) => void,
+        ): void {
+          // TWICE, and synchronously — both halves matter.
+          onRejected(error);
+          onRejected(new Error("second rejection"));
+        },
+      }));
       emitter.on("reset", secondCb);
 
       let escaped: string | null = null;

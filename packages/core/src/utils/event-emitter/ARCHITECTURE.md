@@ -51,11 +51,11 @@ class EventEmitter<TEventMap extends Record<string, unknown[]>> {
 
   on<E extends keyof TEventMap & string>(
     eventName: E,
-    cb: (...args: TEventMap[E]) => void,
+    cb: (...args: TEventMap[E]) => unknown,
   ): Unsubscribe;
   off<E extends keyof TEventMap & string>(
     eventName: E,
-    cb: (...args: TEventMap[E]) => void,
+    cb: (...args: TEventMap[E]) => unknown,
   ): void;
   emit(
     eventName: keyof TEventMap & string,

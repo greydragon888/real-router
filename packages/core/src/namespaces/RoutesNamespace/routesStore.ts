@@ -110,7 +110,7 @@ const functionToString = Function.prototype.toString;
 export interface TreeChangedChannel {
   readonly emit: (event: TreeChangedEvent) => void;
   readonly subscribe: (
-    handler: (event: TreeChangedEvent) => void,
+    handler: (event: TreeChangedEvent) => unknown,
   ) => Unsubscribe;
   readonly listenerCount: () => number;
   /**

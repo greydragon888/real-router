@@ -96,7 +96,6 @@ describe("door total (#2303)", () => {
     "LoggerConfig",
     "RouteConfigUpdate",
     "Plugin",
-    "Listener",
     // plugin option bags
     "BrowserPluginOptions",
     "HashPluginOptions",
@@ -367,7 +366,6 @@ describe("door total (#2303)", () => {
     RouterError: "surface",
     RouterLogger: "surface",
     RoutesApi: "surface",
-    Subscription: "surface",
     // Built by core and handed out. The handout axis owns these.
     AdoptedOrigins: "output",
     LeaveState: "output",
@@ -431,6 +429,7 @@ describe("door total (#2303)", () => {
     RouteSnapshot: "output",
     RouteState: "output",
     SsrLoaderContext: "output — handed TO the loader an application writes",
+    Subscription: "output — `@real-router/rx`'s `subscribe()` returns it",
     // Handed out by core or by `@real-router/sources`, counted as live members.
     RouterSource: "surface",
     RouteTree: "surface",
@@ -1084,7 +1083,7 @@ describe("door total (#2303)", () => {
         .map(([label]) => label),
     ).toStrictEqual([]);
 
-    expect(Object.keys(buckets)).toHaveLength(49);
+    expect(Object.keys(buckets)).toHaveLength(48);
   });
 
   it("no door is counted twice — the sum is a union", () => {
@@ -1112,7 +1111,6 @@ describe("door total (#2303)", () => {
       "bag: LimitsConfig": 5,
       "bag: LinkActionParams": 3,
       "bag: LinkDirectiveValue": 3,
-      "bag: Listener": 3,
       "bag: LoggerConfig": 3,
       "bag: LoggerPluginConfig": 5,
       "bag: MemoryPluginOptions": 1,
@@ -1154,6 +1152,6 @@ describe("door total (#2303)", () => {
   it("the total", () => {
     // ⚠ The bucket table above is what a reader diffs; this line exists so the
     // headline is a test rather than a sentence somebody wrote down once.
-    expect(union.size).toBe(264);
+    expect(union.size).toBe(261);
   });
 });

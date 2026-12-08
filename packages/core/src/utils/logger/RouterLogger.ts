@@ -372,20 +372,12 @@ export class RouterLogger {
     // from breaking the logger or causing cascading failures
     this.#inCallback = true;
     try {
-      // An async callback (`(...) => Promise<void>` is assignable to the
-      // void-typed LogCallback) returns a Promise whose rejection would otherwise
-      // leak as a Node `unhandledRejection` — process-fatal under
-      // the default `--unhandled-rejections=throw`. Read the runtime
-      // return and isolate it like core's subscribe (#944): adopt the thenable
+      // An async callback's rejection would otherwise leak as a Node
+      // `unhandledRejection` — process-fatal under the default
+      // `--unhandled-rejections=throw`. Adopt the thenable the callback returns
       // and route its rejection into the same console.error sink a sync throw
-      // uses (#1161).
-      // eslint-disable-next-line @typescript-eslint/no-confusing-void-expression -- read the runtime Promise of a void-typed async callback (#1161)
-      const result: unknown = this.#config.callback(
-        level,
-        context,
-        message,
-        ...args,
-      );
+      // uses (#1161), as core's subscribe does (#944).
+      const result = this.#config.callback(level, context, message, ...args);
 
       adoptThenable(result)?.catch((error: unknown) => {
         this.#reportError("[router] Error in async callback:", error);

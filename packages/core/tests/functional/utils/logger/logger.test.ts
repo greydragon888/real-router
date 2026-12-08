@@ -521,8 +521,7 @@ describe("Logger", () => {
     });
 
     it("isolates an async callback rejection instead of leaking a Node unhandledRejection (#1161)", async () => {
-      // An async callback (`(...) => Promise<void>` is assignable to the void-typed
-      // LogCallback) returns a Promise; before the fix its rejection was discarded
+      // An async callback returns a Promise; before the fix its rejection was discarded
       // and surfaced as a Node `unhandledRejection` — process-fatal under
       // the default `--unhandled-rejections=throw`. It must be isolated
       // into console.error like core's subscribe (#944 → #1161).
@@ -535,7 +534,6 @@ describe("Logger", () => {
 
       try {
         logger.configure({
-          // eslint-disable-next-line @typescript-eslint/no-misused-promises -- #1161: a Promise-returning callback IS assignable to the void-typed LogCallback; that assignability is exactly the misuse under test
           callback: () => Promise.reject(new Error("async boom")),
         });
 

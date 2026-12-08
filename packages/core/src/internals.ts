@@ -132,7 +132,7 @@ export interface RouterInternals<
    */
   readonly subscribeDiagnostic: <K extends keyof DiagnosticEventMap>(
     key: K,
-    handler: (...args: DiagnosticEventMap[K]) => void,
+    handler: (...args: DiagnosticEventMap[K]) => unknown,
   ) => Unsubscribe;
 
   /**

@@ -10,16 +10,16 @@ import type { Router } from "@real-router/core";
 import type { LogCallback } from "@real-router/core/types";
 
 /**
- * A callback core calls in a `void` slot may still return a thenable (#2836).
- * Core consumes it: a rejection lands where a synchronous throw at the same
- * place lands, and a check that returns one refuses its door. The synchronous
+ * A callback core calls may return a thenable (#2836). Core consumes it: a
+ * rejection lands where a synchronous throw at the same place lands, and a
+ * check that returns one refuses its door. The synchronous
  * throw of each place is the CONTROL that the place is reached.
  *
  * A `then` with its own `call`, or with a `null` prototype, lands there too;
  * `thenable-adoption-3110.test.ts` holds it (#3110).
  */
 
-type Callback = () => void;
+type Callback = () => unknown;
 
 type Form =
   "sync" | "async" | "thenable" | "plain" | "resolving" | "not-thenable";
@@ -54,7 +54,6 @@ function callbackOf(form: Form, message = "failed"): Callback {
       };
     }
     case "async": {
-      // eslint-disable-next-line @typescript-eslint/no-misused-promises -- the defect under test: an async function in a void slot
       return async () => {
         await Promise.resolve();
 
@@ -70,7 +69,6 @@ function callbackOf(form: Form, message = "failed"): Callback {
     case "resolving": {
       // A value rather than `undefined`, so a report of the fulfilment would
       // carry something a log line shows.
-      // eslint-disable-next-line @typescript-eslint/no-misused-promises -- an async function in a void slot, whose promise resolves
       return async () => {
         await Promise.resolve();
 
@@ -392,7 +390,7 @@ const checksAfter = async (
   return { outcome, calls };
 };
 
-describe("a callback core calls in a void slot (#2836)", () => {
+describe("a callback core calls may return a thenable (#2836)", () => {
   it("every table holds its cells", () => {
     expect(PARITY).toHaveLength(16);
     expect(QUIET).toHaveLength(16);

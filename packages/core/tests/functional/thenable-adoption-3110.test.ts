@@ -260,7 +260,7 @@ describe("each place takes a thenable by one read of `then` (#3110)", () => {
       const { router, logged } = routerWithLog();
 
       router.usePlugin(() => ({
-        onStart: () => make(failure) as never,
+        onStart: () => make(failure),
       }));
 
       const faults = await watchProcess(async () => {
@@ -280,7 +280,7 @@ describe("each place takes a thenable by one read of `then` (#3110)", () => {
   it("the log callback returning a drifting rejection: it is reported as its rejection", async () => {
     const failure = new Error("callback failure");
     const reported = vi.spyOn(console, "error").mockImplementation(() => {});
-    const { router } = routerWithLog(() => drifting(failure) as never);
+    const { router } = routerWithLog(() => drifting(failure));
 
     await router.start("/home");
     router.subscribe(() => {
