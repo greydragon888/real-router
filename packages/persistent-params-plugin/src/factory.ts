@@ -60,7 +60,8 @@ function refuseRepeat(router: object): void {
  * - Full teardown support (can be safely unsubscribed)
  *
  * If a persisted parameter is explicitly set to `undefined` during navigation,
- * it will be removed from the persisted state and omitted from subsequent URLs.
+ * it will be removed from the persisted state and omitted from subsequent URLs
+ * until a navigation sets it again: the parameter stays tracked.
  *
  * The plugin also adjusts the router's root path to include query parameters for
  * all persistent params, ensuring correct URL construction.
@@ -130,7 +131,7 @@ export function persistentParamsPluginFactory(
 
   freeze(initialParams);
 
-  const paramNamesSet = new Set<string>(paramNames);
+  const paramNamesSet: ReadonlySet<string> = new Set(paramNames);
 
   return (router): Plugin => {
     refuseRepeat(router);
@@ -139,7 +140,7 @@ export function persistentParamsPluginFactory(
     const plugin = new PersistentParamsPlugin(
       api,
       initialParams,
-      new Set(paramNamesSet),
+      paramNamesSet,
       api.getRootPath(),
     ).getPlugin();
 

@@ -52,9 +52,13 @@
   },
   "sideEffects": false,
   "devDependencies": {
+    "@real-router/browser-plugin": "workspace:^",
     "@real-router/core": "workspace:^",
+    "@real-router/hash-plugin": "workspace:^",
+    "@real-router/memory-plugin": "workspace:^",
     "@real-router/search-schema-plugin": "workspace:^",
-    "@real-router/validation-plugin": "workspace:^"
+    "@real-router/validation-plugin": "workspace:^",
+    "jsdom": "31.0.1"
   },
   "peerDependencies": {
     "@real-router/core": "workspace:>=0.179.0"

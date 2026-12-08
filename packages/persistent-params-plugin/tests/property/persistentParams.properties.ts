@@ -1,5 +1,5 @@
 import { fc, test } from "@fast-check/vitest";
-import { getLifecycleApi } from "@real-router/core/api";
+import { getLifecycleApi, getPluginApi } from "@real-router/core/api";
 import { describe, expect } from "vitest";
 
 import {
@@ -15,6 +15,8 @@ import {
   NUM_RUNS,
   STORED,
 } from "./helpers";
+
+import type { State } from "@real-router/core";
 
 // =============================================================================
 // Persistence
@@ -288,7 +290,7 @@ describe("idempotency: double merge does not duplicate persistent params", () =>
 // Removal
 // =============================================================================
 
-describe("removal: passing undefined permanently removes a param from persistence", () => {
+describe("removal: an absent tracked key clears its stored value, and the key stays tracked", () => {
   test.prop([arbParamName, arbParamValue], { numRuns: NUM_RUNS.async })(
     "param set to undefined is absent on subsequent navigation",
     async (paramName, paramValue) => {
@@ -308,26 +310,67 @@ describe("removal: passing undefined permanently removes a param from persistenc
     },
   );
 
-  test.prop([arbParamName, arbTwoDistinctValues], { numRuns: NUM_RUNS.async })(
-    "re-passing a removed param does not restore persistence",
-    async (paramName, [initialValue, laterValue]) => {
+  // The key goes absent by an explicit `undefined` or by a commit past the
+  // `forwardState` seam — `navigateToState`, the path of a history step. Either
+  // clears the stored value, and the key comes back by a navigation that sets
+  // it or by such a commit of a state that carries it (#3158).
+  test.prop(
+    [
+      arbParamName,
+      arbTwoDistinctValues,
+      fc.constantFrom("commit", "removal"),
+      fc.constantFrom("commit", "navigation"),
+    ],
+    { numRuns: NUM_RUNS.async },
+  )(
+    "a key made absent is cleared and stays tracked: the next value that commits is stored",
+    async (paramName, [initialValue, laterValue], absence, comeback) => {
       const router = await createStartedRouter([paramName]);
+      const api = getPluginApi(router);
+      const commit = (state: State): Promise<State> =>
+        api.navigateToState(
+          api.makeState(state.name, state.params, state.search, state.path),
+        );
 
-      const idA = nextId();
-      const idB = nextId();
-      const idC = nextId();
-      const idD = nextId();
-
-      await router.navigate(
+      const recordedBefore = await router.navigate("routeB", { id: nextId() });
+      const recordedWith = await router.navigate(
         "routeA",
-        { id: idA },
+        { id: nextId() },
         { [paramName]: initialValue },
       );
-      await router.navigate("routeB", { id: idB }, { [paramName]: undefined });
-      await router.navigate("routeC", { id: idC }, { [paramName]: laterValue });
-      await router.navigate("routeA", { id: idD });
 
-      expect(router.getState()?.search).not.toHaveProperty(paramName);
+      if (absence === "commit") {
+        await commit(recordedBefore);
+      } else {
+        await router.navigate(
+          "routeB",
+          { id: nextId() },
+          { [paramName]: undefined },
+        );
+      }
+
+      const cleared = await router.navigate("routeC", { id: nextId() });
+
+      expect(
+        cleared.search,
+        "the absence clears the stored value",
+      ).not.toHaveProperty(paramName);
+
+      if (comeback === "commit") {
+        await commit(recordedWith);
+      } else {
+        await router.navigate(
+          "routeC",
+          { id: nextId() },
+          { [paramName]: laterValue },
+        );
+      }
+
+      const next = await router.navigate("routeA", { id: nextId() });
+
+      expect(next.search[paramName]).toBe(
+        comeback === "commit" ? initialValue : laterValue,
+      );
 
       router.stop();
     },

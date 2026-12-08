@@ -408,13 +408,13 @@ describe("Persistent params plugin", () => {
         expect(state?.path).toBe("/route3/3?mode=test");
       });
 
-      it("should NOT re-persist parameter after removal and explicit re-pass", async () => {
+      it("should persist a parameter passed again after its removal (#3158)", async () => {
         await router.navigate("route1", { id: "1" }, { mode: "dev" });
         await router.navigate("route2", { id: "2" }, { mode: undefined });
         await router.navigate("route3", { id: "3" }, { mode: "test" });
         await router.navigate("route1", { id: "4" });
 
-        expect(router.getState()?.path).toBe("/route1/4");
+        expect(router.getState()?.path).toBe("/route1/4?mode=test");
       });
     });
 
@@ -476,27 +476,17 @@ describe("Persistent params plugin", () => {
         releaseGuard(true);
         await removal.catch(() => {});
 
-        // the cancelled removal must not have dropped `lang` permanently
+        // the cancelled removal must not have dropped `lang`
         const state = await router.navigate("route1", { id: "9" });
 
         expect(state.search.lang).toBe("en");
       });
 
-      it("should still remove the param permanently once a removal navigation actually commits", async () => {
-        // removal on a committed transition stays permanent (unchanged semantics)
+      it("should drop the param once a removal navigation actually commits", async () => {
         await router.navigate("route1", { id: "1" }, { lang: undefined });
-        const reAttempt = await router.navigate(
-          "route2",
-          { id: "2" },
-          { lang: "fr" },
-        );
 
-        // `lang` was removed from tracking on the successful removal, so an
-        // explicit re-pass is not re-persisted on the following navigation
         const state = await router.navigate("route3", { id: "3" });
 
-        expect(reAttempt.path).toBe("/route2/2?lang=fr");
-        expect(state.params.lang).toBeUndefined();
         expect(state.path).toBe("/route3/3");
       });
     });
@@ -507,7 +497,7 @@ describe("Persistent params plugin", () => {
         await router.start("/");
       });
 
-      it("should remove param from tracking when set to undefined", async () => {
+      it("should stop carrying a param once a navigation sets it to undefined", async () => {
         await router.navigate(
           "route1",
           { id: "1" },
@@ -516,10 +506,7 @@ describe("Persistent params plugin", () => {
         await router.navigate("route2", { id: "2" }, { lang: undefined });
         await router.navigate("route3", { id: "3" });
 
-        const state = router.getState();
-
-        expect(state?.params.lang).toBeUndefined();
-        expect(state?.path).toBe("/route3/3?mode=dev");
+        expect(router.getState()?.path).toBe("/route3/3?mode=dev");
       });
 
       it("should not persist parameters not listed in plugin configuration", async () => {
@@ -850,6 +837,29 @@ describe("Persistent params plugin", () => {
           ),
         ).rejects.toThrow(/cannot be null/);
       });
+
+      it.each([
+        ["null", null, /cannot be null/],
+        ["an array", [1, 2, 3], /must be a primitive value/],
+        ["an object", { nested: "object" }, /must be a primitive value/],
+        ["NaN", Number.NaN, /must be a primitive value/],
+        ["Infinity", Number.POSITIVE_INFINITY, /must be a primitive value/],
+        ["-Infinity", Number.NEGATIVE_INFINITY, /must be a primitive value/],
+      ])(
+        "should still reject %s after the parameter's removal (#3158)",
+        async (_value, value, message) => {
+          await router.navigate("route1", { id: "1" }, { mode: "dev" });
+          await router.navigate("route2", { id: "2" }, { mode: undefined });
+
+          await expect(
+            router.navigate(
+              "route3",
+              { id: "3" },
+              { mode: value as unknown as string },
+            ),
+          ).rejects.toThrow(message);
+        },
+      );
     });
   });
 
@@ -1221,9 +1231,10 @@ describe("Persistent params plugin", () => {
       });
 
       // navigateToState commits the given state directly, bypassing the
-      // forwardState interceptor — so this state carries no `lang` even though
-      // the snapshot still holds lang=en. onTransitionSuccess must drop it from
-      // the snapshot (the defensive-removal branch).
+      // forwardState interceptor, as a history step does — so this state
+      // carries no `lang` even though the snapshot still holds lang=en. The
+      // snapshot follows the committed state; the key stays tracked (#3158,
+      // removal-never-permanent-3158.test.ts).
       const noLangState = getPluginApi(router).makeState(
         "route",
         { id: "2" },
@@ -1239,7 +1250,7 @@ describe("Persistent params plugin", () => {
     // #1676 — an UNKNOWN_ROUTE commit is NOT a removal request. The 404 state is
     // hand-built with both channels empty (it matched no route, so it has no
     // channels to fill), and reading that emptiness as `navigate({ k: undefined })`
-    // retired the key for the rest of the router's life. One test per reachable
+    // would clear the stored value. One test per reachable
     // channel — the defect is in the shared branch, but each caller reaches it
     // on its own.
     it("keeps the snapshot when a 404 is committed directly (popstate channel)", async () => {
@@ -1338,6 +1349,47 @@ describe("Persistent params plugin", () => {
 
       expect(state.context.persistentParams).toStrictEqual({ mode: "dev" });
     });
+
+    it("should publish the same snapshot while the values stay the same", async () => {
+      router.usePlugin(persistentParamsPlugin(["mode"]));
+      await router.start("/");
+
+      const first = await router.navigate(
+        "route1",
+        { id: "1" },
+        { mode: "dev" },
+      );
+      const second = await router.navigate(
+        "route2",
+        { id: "2" },
+        { mode: "dev" },
+      );
+
+      expect(first.context.persistentParams).toStrictEqual({ mode: "dev" });
+      expect(second.context.persistentParams).toBe(
+        first.context.persistentParams,
+      );
+    });
+
+    // `toString` is a name `Object.prototype` answers for: the snapshot's read
+    // of a cleared key must not take the member for a stored value (#3158).
+    it.each(["mode", "toString"])(
+      "should publish the same snapshot while a cleared `%s` stays absent",
+      async (name) => {
+        router.usePlugin(persistentParamsPlugin([name]));
+        await router.start("/");
+        await router.navigate("route1", { id: "1" }, { [name]: "x" });
+        await router.navigate("route2", { id: "2" }, { [name]: undefined });
+
+        const first = await router.navigate("route3", { id: "3" });
+        const second = await router.navigate("route1", { id: "4" });
+
+        expect(first.context.persistentParams).toStrictEqual({});
+        expect(second.context.persistentParams).toBe(
+          first.context.persistentParams,
+        );
+      },
+    );
 
     it("should reflect removal when param set to undefined", async () => {
       router.usePlugin(persistentParamsPlugin({ lang: "en" }));

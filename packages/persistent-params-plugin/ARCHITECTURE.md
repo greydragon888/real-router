@@ -14,7 +14,7 @@
 - `api.setRootPath(...)` — extends the root path with query param placeholders so the core's path builder knows about the persistent params
 - `api.claimContextNamespace("persistentParams")` — claims exclusive write access to `state.context.persistentParams`
 - Plugin hook (`onTransitionSuccess`) — reads committed state to update stored param values, then publishes snapshot to `state.context.persistentParams` via `claim.write()`
-- Plugin hook (`teardown`) — removes interceptors, releases the context claim via `claim.release()`, and restores the original root path
+- Plugin hook (`teardown`) — removes the interceptor, releases the context claim via `claim.release()`, and restores the original root path
 
 ## Package Structure
 
@@ -24,7 +24,7 @@ persistent-params-plugin/
 │   ├── index.ts              — Public API (exports factory + PersistentParamsConfig type)
 │   │                           Module augmentation: StateContext.persistentParams on @real-router/core/types
 │   ├── factory.ts            — persistentParamsPluginFactory (validation, initialParams, paramNamesSet, closure)
-│   ├── plugin.ts             — PersistentParamsPlugin class (interceptors, state updates, teardown)
+│   ├── plugin.ts             — PersistentParamsPlugin class (interceptor, state updates, teardown)
 │   ├── param-utils.ts        — Pure param utilities (extractOwnParams, mergeParams)
 │   ├── validation.ts         — Config + runtime value validation (validateConfig, validateParamValue)
 │   ├── is-primitive-value.ts — isPrimitiveValue type guard (finite number, string, boolean) for validation.ts
@@ -72,7 +72,7 @@ persistentParamsPluginFactory(params)   ← factory.ts
         │  - early return of a mark-only PluginFactory if paramNames.length === 0
         │  - builds initialParams object (array → all undefined, object → copy)
         │  - Object.freeze(initialParams)
-        │  - creates paramNamesSet = new Set(paramNames)
+        │  - creates paramNamesSet = new Set(paramNames)  ← ReadonlySet, shared
         │
         └── returns PluginFactory (closure)
                 │
@@ -80,8 +80,7 @@ persistentParamsPluginFactory(params)   ← factory.ts
                 │
                 ├── refuseRepeat(router)  ← throws when REGISTERED holds the router
                 ├── api = getPluginApi(router)
-                ├── new Set(paramNamesSet)  ← clone, not shared
-                ├── new PersistentParamsPlugin(api, initialParams, clonedSet, api.getRootPath())
+                ├── new PersistentParamsPlugin(api, initialParams, paramNamesSet, api.getRootPath())
                 │           │
                 │           │  Constructor:
                 │           │  - api.claimContextNamespace("persistentParams")
@@ -100,8 +99,8 @@ persistentParamsPluginFactory(params)   ← factory.ts
 **Why this split instead of a single object?**
 
 - `factory.ts` runs once — validation and `initialParams` construction don't repeat on every `usePlugin()` call
-- The closure clones `paramNamesSet` before passing it to the constructor, so the same factory can be used with multiple routers without shared mutable state
-- `PersistentParamsPlugin` encapsulates the mutable `#persistentParams` field and the two interceptor unsubscribe functions — a class makes the private field discipline explicit
+- Every router's plugin receives the same `paramNamesSet`, typed `ReadonlySet`: nothing writes to it, so one factory result serves several routers without shared mutable state
+- `PersistentParamsPlugin` encapsulates the mutable `#persistentParams` field and the interceptor's unsubscribe function — a class makes the private field discipline explicit
 - Testability: `PersistentParamsPlugin` can be instantiated directly with a mock `PluginApi`
 
 ### Creation Flow
@@ -133,7 +132,7 @@ export function persistentParamsPluginFactory(
   // ... populate initialParams from array or object ...
   Object.freeze(initialParams);
 
-  const paramNamesSet = new Set<string>(paramNames);
+  const paramNamesSet: ReadonlySet<string> = new Set(paramNames);
 
   return (router): Plugin => {
     refuseRepeat(router); // throws when REGISTERED holds the router
@@ -142,7 +141,7 @@ export function persistentParamsPluginFactory(
     const plugin = new PersistentParamsPlugin(
       api,
       initialParams,
-      new Set(paramNamesSet), // clone per usePlugin() call
+      paramNamesSet, // shared by every router: nothing writes to it
       api.getRootPath(),
     ).getPlugin();
 
@@ -218,7 +217,7 @@ router.buildPath(name, params, search?)     ← the same seam, on the caller's i
 
 One seam, one channel. Persistent params are QUERY params by the plugin's own root declaration (`setRootPath("?a&b")`), so they are injected into `search` — the channel the built URL takes its query from. The seam runs on the navigate path and on `router.buildPath` alike, so the query it returns is both what `state.search` carries and what the URL prints; there is no second injection point below the validation seam a route schema registers.
 
-`#forwardStateSearch` does **not** mutate `paramNamesSet` / `#persistentParams` — that would drop the param before the deactivation/activation guards run, so a rejected or cancelled transition would lose it. A removal marker (`{ key: undefined }`) is honored in **either** channel: `mergeParams` applies it in the query bag, the tracked-key loop in the path bag. The permanent removal is committed in `onTransitionSuccess`, against the state that actually committed.
+`#forwardStateSearch` does **not** mutate `#persistentParams` — that would drop the param before the deactivation/activation guards run, so a rejected or cancelled transition would lose it. A removal marker (`{ key: undefined }`) is honored in **either** channel: `mergeParams` applies it in the query bag, the tracked-key loop in the path bag. The stored value is cleared in `onTransitionSuccess`, against the state that actually committed.
 
 ### onTransitionSuccess: updating stored params and publishing to state context
 
@@ -236,16 +235,23 @@ Transition committed → onTransitionSuccess(toState)
         │             ? toState.search[key]          same-named path slot in
         │             : undefined                    toState.params is the route's
         │
+        │     stored = hasOwn(#persistentParams, key)  ← a cleared key is absent
+        │              ? #persistentParams[key]          from the snapshot and
+        │              : undefined                       still tracked
+        │
         │     value === undefined?
-        │       YES: PRIMARY removal — if stored value was defined,
-        │            delete it from #persistentParams AND paramNamesSet.
-        │            Covers explicit navigate({key: undefined}) removals and
-        │            navigateToState bypassing forwardState with one branch.
+        │       YES: PRIMARY removal — if stored is defined, copy
+        │            #persistentParams without the key. The key stays in
+        │            paramNamesSet. Covers explicit navigate({key: undefined})
+        │            removals, values an outer search-schema-plugin strips,
+        │            and states committed through navigateToState (a history
+        │            step under browser-, hash- and memory-plugin) with one
+        │            branch.
         │
         │     validateParamValue(key, value)
         │
-        │     value !== #persistentParams[key]?
-        │       YES: copy #persistentParams, set newParams[key] = value
+        │     value !== stored?
+        │       YES: copy #persistentParams, putField(newParams, key, value)
         │
         ├── if any change: #persistentParams = Object.freeze(newParams)
         │
@@ -254,7 +260,7 @@ Transition committed → onTransitionSuccess(toState)
               → runs before subscriber callbacks
 ```
 
-`onTransitionSuccess` is the source of truth for what gets stored. The interceptors inject params optimistically; `onTransitionSuccess` confirms what the core actually committed and publishes the final snapshot to `state.context.persistentParams` for downstream consumers.
+`onTransitionSuccess` is the source of truth for what gets stored. The interceptor injects params optimistically; `onTransitionSuccess` confirms what the core actually committed and publishes the final snapshot to `state.context.persistentParams` for downstream consumers.
 
 ### Full navigation sequence
 
@@ -341,35 +347,35 @@ Throws `TypeError` with a descriptive message on any violation. The factory neve
 
 ## Parameter Removal Semantics
 
-Setting a persistent param to `undefined` is a permanent deletion, not a temporary omission — **but the deletion is committed only when the navigation succeeds**:
+Setting a persistent param to `undefined` clears its stored value, and the key stays tracked — **the clear is committed only when the navigation succeeds**:
 
 ```
-navigate("route", { mode: undefined })
+navigate("route", {}, { mode: undefined })
         │
         ▼
-  #forwardStateSearch(…, { mode: undefined })
+  #forwardStateSearch(…, { mode: undefined }, …)
         └── "mode" dropped from the merged query — for THIS transition only;
-        │     neither paramNamesSet nor #persistentParams is touched, because
-        │     this runs before the guards and a rejected or cancelled nav must
-        │     not lose "mode"
+        │     #persistentParams is not touched, because this runs before the
+        │     guards and a rejected or cancelled nav must not lose "mode"
         ▼
   the URL is printed from that same query channel → "mode" is off both
         │
         ▼
   guards pass, transition commits → onTransitionSuccess(toState)
-        ├── paramNamesSet.delete("mode")      ← removed from tracking
-        └── delete #persistentParams["mode"]  ← removed from stored values
+        └── #persistentParams is copied without "mode"  ← stored value cleared;
+                                                          paramNamesSet keeps "mode"
         │
         ▼
-  All subsequent navigations: "mode" is not injected
-  Even if "mode" is passed explicitly, it won't be re-persisted
-  (paramNamesSet no longer contains "mode")
+  Later navigations: "mode" is not injected
+  navigate("other", {}, { mode: "test" }) commits → "mode" is stored again
 
   If instead a guard rejects or a concurrent navigate supersedes the removal,
   onTransitionSuccess never runs → "mode" stays persisted (rolled back).
 ```
 
-This is intentional. Once removed, the param behaves as if it was never in the config. Re-initialization (unsubscribe + usePlugin again) is the only way to restore tracking.
+The stored values follow the committed states. Any committed state without a tracked key clears its stored value — an explicit `undefined`, a value `search-schema-plugin` strips when it is registered after this plugin, a state committed through `navigateToState` — except a committed 404, which publishes the snapshot unchanged. A history step under browser-, hash- and memory-plugin commits the entry's recorded state through `navigateToState`, so a step onto an entry recorded without the key clears it, and a step onto an entry that carries it stores it again. navigation-plugin matches the entry's URL on a traversal, so the `forwardState` seam fills the stored value into an entry recorded without it.
+
+The config fixes the set of tracked keys. To stop persisting a key for good, unsubscribe the plugin and register it again without the key: the new registration starts from its own config.
 
 ## param-utils.ts: Pure Functions
 
@@ -412,12 +418,11 @@ On teardown, `api.setRootPath(originalRootPath)` restores the original value.
 | Optimization                                   | Location             | Effect                                                                              |
 | ---------------------------------------------- | -------------------- | ----------------------------------------------------------------------------------- |
 | `Object.freeze(initialParams)`                 | `factory.ts`         | Prevents accidental mutation; signals immutability intent                           |
-| `new Set(paramNamesSet)` per `usePlugin()`     | `factory.ts` closure | Isolates mutable Set state per router instance                                      |
+| One `ReadonlySet` of tracked names             | `factory.ts`         | Built once per factory call and shared by every router; nothing writes to it        |
 | Single `extractOwnParams` call per interceptor | `plugin.ts`          | One pass over params before merge                                                   |
 | Lazy copy of `#persistentParams`               | `plugin.ts`          | `newParams ??= { ...this.#persistentParams }` — copy only when a change is detected |
 | `Object.freeze(newParams)` after update        | `plugin.ts`          | Immutable snapshot; next update creates a new copy                                  |
 | Mark-only plugin for empty config              | `factory.ts`         | No claim, interceptor or root-path change when no params are configured             |
-| `Set.has` / `Set.delete`                       | `plugin.ts`          | O(1) membership and removal checks                                                  |
 
 ## Related Documents
 

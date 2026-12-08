@@ -2,12 +2,13 @@
 //
 // Every bag this plugin builds is keyed by a persistent-param NAME: from its own
 // config in the factory, from the caller's bag in `extractOwnParams`, from the
-// committed snapshot in `mergeParams`. A plain `dst[key] = value` consults the
-// destination's prototype chain first, so an application that also defines
+// committed snapshot in `mergeParams`, from the committed state in
+// `onTransitionSuccess`. A plain `dst[key] = value` consults the destination's
+// prototype chain first, so an application that also defines
 // `Object.prototype.lang` — the very name it routes under — intercepts the
 // write. `putField` (`@real-router/core/utils`) closes it.
 //
-// ⚠ These cells exist because NOTHING else covered the four call sites:
+// ⚠ These cells exist because NOTHING else covered the call sites:
 // reverting any one of them to a plain store left the whole package green, and
 // core's static `computed-key-write-authority-1852` scan walks `packages/core/src`
 // only. A guard nothing can red is a guard nobody can keep.
@@ -193,13 +194,11 @@ describe("a persistent param survives an ambient accessor of its own name (#1852
     // The COMMIT path rather than the build path — `onTransitionSuccess` updates
     // the snapshot and republishes `state.context.persistentParams`.
     //
-    // ⚠ This cell does NOT discriminate `plugin.ts`'s own write, and saying so
-    // is the point: instrumented, that line is reached twice here and its
-    // outcome is identical with a plain store, because `newParams` is a spread
-    // of the snapshot and therefore already owns the key. The site's guard is
-    // inert today (see the comment there). What this cell does cover is that the
-    // three UPSTREAM sites keep working across a commit, which the build-only
-    // cells above cannot show.
+    // ⚠ This cell does NOT discriminate `plugin.ts`'s own write: the snapshot
+    // owns the key it changes, so a plain store writes over an own property.
+    // The set → clear → set cells below do. What this cell covers is that the
+    // UPSTREAM sites keep working across a commit, which the build-only cells
+    // above cannot show.
     const answers = await underHazard("lang", async () => {
       const router = createRouter([
         { name: "home", path: "/" },
@@ -230,6 +229,84 @@ describe("a persistent param survives an ambient accessor of its own name (#1852
       },
     });
     expect(answers).toStrictEqual(uniform(answers));
+  });
+
+  it("a value set again after a commit cleared it is stored (#3158)", async () => {
+    // `plugin.ts`'s own writes. The removal copies the snapshot without the
+    // key and leaves the key tracked, so the next commit that carries it
+    // writes a key the snapshot spread does not own.
+    const answers = await underHazard("lang", async () => {
+      const router = createRouter([
+        { name: "home", path: "/" },
+        { name: "page", path: "/page?lang" },
+      ]);
+
+      router.usePlugin(persistentParamsPluginFactory(["lang"]));
+      await router.start("/");
+      await router.navigate("page", {}, { lang: "fr" });
+      await router.navigate("home", {}, { lang: undefined });
+
+      const afterClear = {
+        context: { ...router.getState()?.context },
+        href: router.buildPath("page"),
+      };
+
+      await router.navigate("page", {}, { lang: "de" });
+
+      const answer = {
+        afterClear,
+        context: { ...router.getState()?.context },
+        href: router.buildPath("home"),
+      };
+
+      router.dispose();
+
+      return answer;
+    });
+
+    expect(
+      answers.control,
+      "the control must SUCCEED with the right answer — a uniform failure agrees with itself",
+    ).toStrictEqual({
+      ok: {
+        afterClear: { context: { persistentParams: {} }, href: "/page" },
+        context: { persistentParams: { lang: "de" } },
+        href: "/?lang=de",
+      },
+    });
+    expect(answers).toStrictEqual(uniform(answers));
+  });
+
+  it("a value the prototype answers under the name is stored once a commit cleared it (#3158)", async () => {
+    // `plugin.ts`'s READ of the snapshot. A read of the cleared key through the
+    // chain finds the member's value and takes it for the stored one.
+    const router = createRouter([
+      { name: "home", path: "/" },
+      { name: "page", path: "/page?lang" },
+    ]);
+
+    router.usePlugin(persistentParamsPluginFactory(["lang"]));
+    await router.start("/");
+    await router.navigate("page", {}, { lang: "fr" });
+    await router.navigate("home", {}, { lang: undefined });
+
+    Object.defineProperty(Object.prototype, "lang", {
+      value: "de",
+      writable: false,
+      configurable: true,
+    });
+
+    try {
+      await router.navigate("page", {}, { lang: "de" });
+    } finally {
+      Reflect.deleteProperty(Object.prototype, "lang");
+    }
+
+    const href = router.buildPath("home");
+
+    router.dispose();
+
+    expect(href).toBe("/?lang=de");
   });
 
   it("CONTROL — the hazard is live in this environment", () => {

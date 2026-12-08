@@ -144,7 +144,7 @@ const URL_DOORS: readonly Door[] = [
   [
     "start",
     async (router, _name, _params, url) => {
-      const state = await router.start(url!);
+      const state = await router.start(url);
 
       return state.path;
     },

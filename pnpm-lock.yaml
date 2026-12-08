@@ -412,6 +412,9 @@ importers:
       '@real-router/core':
         specifier: workspace:^
         version: link:../core
+      '@real-router/persistent-params-plugin':
+        specifier: workspace:^
+        version: link:../persistent-params-plugin
       '@real-router/validation-plugin':
         specifier: workspace:^
         version: link:../validation-plugin
@@ -421,15 +424,27 @@ importers:
 
   packages/persistent-params-plugin:
     devDependencies:
+      '@real-router/browser-plugin':
+        specifier: workspace:^
+        version: link:../browser-plugin
       '@real-router/core':
         specifier: workspace:^
         version: link:../core
+      '@real-router/hash-plugin':
+        specifier: workspace:^
+        version: link:../hash-plugin
+      '@real-router/memory-plugin':
+        specifier: workspace:^
+        version: link:../memory-plugin
       '@real-router/search-schema-plugin':
         specifier: workspace:^
         version: link:../search-schema-plugin
       '@real-router/validation-plugin':
         specifier: workspace:^
         version: link:../validation-plugin
+      jsdom:
+        specifier: 31.0.1
+        version: 31.0.1
 
   packages/preact:
     dependencies:
