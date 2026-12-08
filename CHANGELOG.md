@@ -7,6 +7,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [2026-12-08]
 
+### @real-router/persistent-params-plugin@0.9.0
+
+### Minor Changes
+
+- [#3156](https://github.com/greydragon888/real-router/pull/3156) [`1b590c1`](https://github.com/greydragon888/real-router/commit/1b590c1b0bc8f0a526ae3e247e5704166ad934cf) Thanks [@greydragon888](https://github.com/greydragon888)! - Check and store only the tracked keys, and read their values from the query channel alone ([#2939](https://github.com/greydragon888/real-router/issues/2939))
+
+  The plugin checked every key of the path bag as a URL primitive, and read a tracked key from `state.params` when `state.search` lacked it. With the plugin installed, a route whose params hold a `Date`, an object, an array, `null`, `NaN` or `±Infinity` — such as a path slot its codec decodes, or app data under a key the route declares nowhere — made `start`, `navigate` and `navigateToDefault` reject, `buildPath` and the plugin API's `buildNavigationState`, `matchPath` and `forwardState` throw, and `canNavigateTo` answer `false`. A path slot named like a tracked key (`/orgs/:org` with `["org"]` tracked) was stored as the query value and printed on every later URL.
+
+  - Path-bag keys the plugin does not track are no longer checked: every door accepts them as it does without the plugin, and the plugin still injects the stored values into `search`. A tracked key's value in the query channel is still refused unless it is a string, a finite number or a boolean; `undefined` removes it.
+  - On a route with no path slot under a tracked name, `buildPath` ignores a value under that name in the path bag and prints the stored value, as it did for a string; it threw for `null`, an object, an array, a `Date`, `NaN` or `±Infinity`. An `undefined` there still removes the key.
+  - A path slot named like a tracked key is the route's own value: it is neither checked nor stored, and a removal spelled in `search` on its route removes the key.
+
+  **Breaking Change:**
+
+  - A tracked key's committed value is read from `state.search` only. A state handed to `navigateToState` carries the persisted values in `search`: a value in `params` is not adopted, and a `search` without a stored key retires it, as on every other matched route.
+  - On a route whose path slot under a tracked name has a default, `{ name: undefined }` in the path bag resets that slot to its default and no longer drops the tracked key from that navigation's `search` and URL.
+
+  **Migration:** spell a removal in the query channel — `router.navigate(route, params, { lang: undefined })`.
+
+### @real-router/search-schema-plugin@0.14.0
+
+### Minor Changes
+
+- [#3155](https://github.com/greydragon888/real-router/pull/3155) [`f1abf84`](https://github.com/greydragon888/real-router/commit/f1abf84d7325b36a0cdfa2daaa176e392d8a84f9) Thanks [@greydragon888](https://github.com/greydragon888)! - The schema is handed the query channel alone, `search`, and the params bag passes through untouched ([#3154](https://github.com/greydragon888/real-router/issues/3154)).
+
+  The schema was handed every key of the params bag that names no path slot — the application's own data, a `forwardTo` hop's `defaultParams` — and its verdict was written back there. So `strict: true` deleted application data from `state.params`, and a strict schema (`z.strictObject`) rejected the whole query over a key the router never prints as a query ([#1553](https://github.com/greydragon888/real-router/issues/1553)).
+
+  **Breaking:** a schema no longer validates or rewrites keys of the params bag. Pass query values in `search`: the third argument of `navigate()` and `buildPath()`, `routeSearch` on a link.
+
+  - The schema and `onError` are handed the query alone, and what they return is the query: a key `onError` adds is written to `search`, never to `params`.
+  - `strict: true` keeps every key of `state.params`, and a name in both bags keeps its own value in each.
+  - A schema's `.default()` for a key the application passes only in the params bag now fills the query: `state.search` and the URL carry it under the default `queryParamsMode: "loose"`. A schema that requires such a key rejects the query. The same holds for `buildPath(name, { …, q })` with `q` declared as a query param, the retired single-bag spelling: the href prints the schema's default, or the restored `defaultSearch` value, for `q`.
+  - A removal marker (`{ q: undefined }`) in the params bag no longer makes the router throw a `TypeError` when the schema defaults `q`: the default fills the query, as it does for the same marker in `search`, and `navigate()` and `buildPath()` agree.
+  - A query param of the target route in the params bag — from a `forwardTo` hop's `defaultParams`, from the caller of a `forwardTo` route, from an inner `forwardState` interceptor, or from a plugin's own `PluginApi.forwardState` call — is refused whatever the schema answers, as it is without this plugin: the router throws its `TypeError`, and `canNavigateTo` answers `false`. The plugin used to drop such a key first when the schema rejected its value, or under `strict: true` when the schema does not output it.
+  - With `persistent-params-plugin` registered after this plugin and `strict: true`, a value in the params bag that plugin refuses, such as `null`, an object or an array, now reaches it and throws its `TypeError`, as without this plugin.
+
+
 ### @real-router/sources@0.17.1
 
 ### Patch Changes
