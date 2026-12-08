@@ -18,10 +18,12 @@ import type { Route, Router } from "@real-router/core";
  * edge: one `TRANSITION_CANCEL`, no `TRANSITION_ERROR`, the band settled.
  *
  * The sources are a guard's quiet cancel — a thrown or rejected
- * `RouterError(TRANSITION_CANCELLED)` (#933) or `AbortError` — and a
- * `subscribeLeave` listener throwing or rejecting with that `RouterError`. A
- * leave listener's `ROUTE_NOT_FOUND`, and an error of its own that merely
- * carries one of the two codes, are failures like any other listener error.
+ * `RouterError(TRANSITION_CANCELLED)` (#933) — and a `subscribeLeave`
+ * listener throwing or rejecting with that `RouterError`. A guard's
+ * `AbortError` on its live navigation, a leave listener's `ROUTE_NOT_FOUND`,
+ * and an error of its own that merely carries one of the two codes, are
+ * failures like any other: one `TRANSITION_ERROR`, the band settled all the
+ * same.
  *
  * The CONTROLS hold the other half: a navigation the machine has already moved
  * past — superseded by a redirect or by a newer navigation, or reported by
@@ -29,7 +31,6 @@ import type { Route, Router } from "@real-router/core";
  * machine carries by then keeps running.
  */
 
-type Shape = "RouterError" | "AbortError";
 type Timing = "sync" | "async";
 
 const codeOf = (error: unknown): unknown =>
@@ -38,10 +39,8 @@ const codeOf = (error: unknown): unknown =>
 const cancelled = (error: unknown): boolean =>
   codeOf(error) === errorCodes.TRANSITION_CANCELLED;
 
-const quietCancel = (shape: Shape): unknown =>
-  shape === "RouterError"
-    ? new RouterError(errorCodes.TRANSITION_CANCELLED)
-    : new DOMException("aborted", "AbortError");
+const quietCancel = (): unknown =>
+  new RouterError(errorCodes.TRANSITION_CANCELLED);
 
 /** A guard raising `error()` on its FIRST call — thrown or rejected — and allowing every later one. */
 function guardFailingOnce(
@@ -253,9 +252,7 @@ function signalThatNavigates(
 const TIMINGS = ["sync", "async"] as const;
 
 const GUARD_CELLS = (["activate", "deactivate"] as const).flatMap((phase) =>
-  (["RouterError", "AbortError"] as const).flatMap((shape) =>
-    TIMINGS.map((timing) => ({ phase, shape, timing })),
-  ),
+  TIMINGS.map((timing) => ({ phase, timing })),
 );
 
 const LEAVE_CELLS = (["guard-free", "guarded"] as const).flatMap((arc) =>
@@ -284,10 +281,10 @@ describe("#2787 — a quiet cancel leaves the band through CANCEL", () => {
     expect(DOORS).toStrictEqual(["navigateToState", "navigateToDefault"]);
     expect(COLLIDING_CODES).toHaveLength(2);
     expect(COLLIDING_CODES).toStrictEqual(["CANCELLED", "ROUTE_NOT_FOUND"]);
-    expect(GUARD_CELLS).toHaveLength(8);
-    expect(
-      new Set(GUARD_CELLS.map((c) => `${c.phase}/${c.shape}/${c.timing}`)).size,
-    ).toBe(8);
+    expect(GUARD_CELLS).toHaveLength(4);
+    expect(new Set(GUARD_CELLS.map((c) => `${c.phase}/${c.timing}`)).size).toBe(
+      4,
+    );
     expect(LEAVE_CELLS).toHaveLength(4);
     expect(new Set(LEAVE_CELLS.map((c) => `${c.arc}/${c.timing}`)).size).toBe(
       4,
@@ -295,16 +292,12 @@ describe("#2787 — a quiet cancel leaves the band through CANCEL", () => {
   });
 
   it.each(GUARD_CELLS)(
-    "$phase guard, $shape, $timing: one TRANSITION_CANCEL, band settled",
-    async ({ phase, shape, timing }) => {
+    "$phase guard, RouterError, $timing: one TRANSITION_CANCEL, band settled",
+    async ({ phase, timing }) => {
       const fixture = createFixture([{ name: "t", path: "/t" }]);
       const { router, log } = fixture;
 
-      installGuard(
-        router,
-        phase,
-        guardFailingOnce(() => quietCancel(shape), timing),
-      );
+      installGuard(router, phase, guardFailingOnce(quietCancel, timing));
 
       await router.start("/");
       log.length = 0;
@@ -393,8 +386,7 @@ describe("#2787 — a quiet cancel leaves the band through CANCEL", () => {
         {
           name: "t",
           path: "/t",
-          canActivate: () =>
-            guardFailingOnce(() => quietCancel("RouterError"), "sync"),
+          canActivate: () => guardFailingOnce(quietCancel, "sync"),
         },
       ],
       "t",
@@ -421,8 +413,7 @@ describe("#2787 — a quiet cancel leaves the band through CANCEL", () => {
       {
         name: "t",
         path: "/t",
-        canActivate: () =>
-          guardFailingOnce(() => quietCancel("RouterError"), "sync"),
+        canActivate: () => guardFailingOnce(quietCancel, "sync"),
       },
     ]);
     const refused = createFixture([
@@ -453,8 +444,7 @@ describe("#2787 — a quiet cancel leaves the band through CANCEL", () => {
         {
           name: "t",
           path: "/t",
-          canActivate: () =>
-            guardFailingOnce(() => quietCancel("RouterError"), timing),
+          canActivate: () => guardFailingOnce(quietCancel, timing),
         },
       ]);
 
@@ -485,6 +475,46 @@ describe("#2787 — a quiet cancel leaves the band through CANCEL", () => {
       errorCodes.REENTRANT_NAVIGATION,
     ]);
   });
+});
+
+describe("#2787 — a guard's AbortError on its live navigation is a failure, and the band settles", () => {
+  it.each(GUARD_CELLS)(
+    "$phase guard, AbortError, $timing: one TRANSITION_ERROR, band settled",
+    async ({ phase, timing }) => {
+      const fixture = createFixture([{ name: "t", path: "/t" }]);
+      const { router, log } = fixture;
+      const code =
+        phase === "activate"
+          ? errorCodes.CANNOT_ACTIVATE
+          : errorCodes.CANNOT_DEACTIVATE;
+
+      installGuard(
+        router,
+        phase,
+        guardFailingOnce(
+          () => new DOMException("aborted", "AbortError"),
+          timing,
+        ),
+      );
+
+      await router.start("/");
+      log.length = 0;
+
+      const navigation = router.navigate("t");
+
+      expect(getInternals(router).isTransitioning()).toBe(timing === "async");
+
+      await expect(navigation).rejects.toSatisfy(
+        (error) => codeOf(error) === code,
+      );
+
+      expect(log).toStrictEqual(["START:t", `ERROR:t:${code}`]);
+
+      expectSettled(router);
+
+      await expectCleanNext(fixture);
+    },
+  );
 });
 
 describe("#2787 — a leave listener's failure is a failure, whatever its code", () => {

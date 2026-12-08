@@ -15652,6 +15652,8 @@ Five mutants, against a green baseline: the stamp back on the writer's object, a
 
 > **Updated (2026-10-23).** The `cheap-wave` verdict is gone. #2786 gave its places their final verdicts: the system-commit edge and its sender are `unsupported` under N5 (#2798), and the 404 door's commit is a `ban-equivalent` held by the consultation's window — "Where core runs the application's code" below.
 
+> **Superseded in part (2026-12-07).** A guard's `AbortError` on a navigation still running is a guard failure — "A guard's `AbortError` is a failure, and liveness alone decides a cancel" below. The #933 contract "Left standing, by name" keeps is a `RouterError(TRANSITION_CANCELLED)` alone, and a value the application handed in cancels quietly when a guard raises it again only if it is that `RouterError`: a signal aborted without a reason hands its guards an `AbortError`, which fails.
+
 **Problem.**
 
 - The follow-up chain #2740 → #2798 kept producing one shape of defect: a place that decides whose outcome an event is — the end of this navigation or another's, the success this code started or a later one — asks something any navigation could answer. A phase of the machine, an error's code, the slot the last writer filled, the first success seen, the entry the browser stands on.
@@ -17296,6 +17298,39 @@ Each historical form, printed and run with CONTROL green: `13dbedae1^` (the abor
   - an application's `abort` listener: the platform's `EventTarget` dispatches it and ignores what it returns, and `abort-dispatch-authority-2778.test.ts` holds the dispatch;
   - a getter or a proxy trap that returns a thenable: core reads a property, and the census sees calls alone;
   - found by the walk: a function or an array carrying a `then` of its own where core narrows the answer by `typeof` or `Array.isArray`. The guard factory takes a function as the guard, and `usePlugin` refuses a function as no object; the walk takes such a value for no thenable.
+
+## A guard's `AbortError` is a failure, and liveness alone decides a cancel (#3119, 2026-12-07)
+
+**Problem.**
+
+- `handleGuardError` took a `DOMException` named `AbortError` that a guard threw or rejected with for a quiet cancel, and threw `RouterError(TRANSITION_CANCELLED)` in its place. Both failure arcs already restate the failure of a navigation the router cancelled as that cancellation, by its liveness, so the branch decided one case alone: an `AbortError` on a navigation still running. That one is never the navigation's own cancellation — a timer of the guard's own that calls `abort()`, a request shared across navigations that rejects with an `AbortError` of its own when another navigation's signal aborts it, a signal the application passed to an earlier navigation and aborted without a reason — and the navigation ended `CANCELLED`, with no `TRANSITION_ERROR` and nothing that said a guard had failed. The guard's `AbortSignal.timeout`, which rejects with a `TimeoutError`, failed the same navigation with `CANNOT_ACTIVATE`.
+- It read the outcome off the error's `name` (D10 of class D, #3109).
+
+**Solution.**
+
+- The branch is gone, and a guard's `AbortError` on a live navigation is re-coded as any error is: `CANNOT_ACTIVATE` / `CANNOT_DEACTIVATE`, its message kept. A quiet cancel has one spelling, `RouterError(TRANSITION_CANCELLED)`, preserved as before (#933).
+
+  Before, in `handleGuardError`:
+
+  ```ts
+  if (error instanceof DOMException && error.name === "AbortError") {
+    throw freezeThrownError(new RouterError(errorCodes.TRANSITION_CANCELLED));
+  }
+  ```
+
+  After: no branch; `isTransitionCancelled(error)` is the only quiet path.
+
+- The pins of the rule are turned over, not deleted: `errorHandling.test.ts`, case 9 of `abort-signal.test.ts`, `async-guard-remaining-branches.test.ts`, four cells of `quiet-cancel-leaves-the-band-2787.test.ts`, `another-navigations-end-in-a-guard.test.ts` — three sources of an `AbortError` on the running navigation, and the session-signal cell split by the reason the signal was aborted with — and the terminal kind of `cancellation.properties.ts`. The outcome census drops its `code:AbortError` row and keeps its detector for `name === "AbortError"`, so a by-name branch anywhere in core reds it.
+- The cells of `superseded-guard-rejection-1609.test.ts` that cancelled at a fixed `tick(1)` after the guard's rejection now sweep the microtask delays 0 to 12, and each requires the navigation to end both ways across its sweep. Measured on each of their fixtures, `tick(1)` lands before the rejection settles the guard race, the race settles with the rejection before the `catch` runs at delays 2 and 3, and from 4 on the navigation has already failed: no cell reached the restatement of the asynchronous arc. The sweeps of the promise's code — a supersede with an `Error` and with an `AbortError`, `opts.signal`, `stop()` — require it to be the code the terminal event announced, and the outcome-2 sweep requires the superseding navigation to commit with its success event at every delay. The cell that read the code at `tick(1)` alone gave way to the supersede sweep, and the exact-log sweep took in the one that swept delays 0 to 5 for a report after the superseding navigation began.
+- The URL plugins' quiet-cancel tests pass either way, since a quiet cancel no newer navigation follows returns to the origin as a refusal does; their `AbortError` cells are relabelled as a refusal control.
+
+**Why.**
+
+- **Owner decision 5 of 2026-12-07 (#3109).**
+- **Liveness already decides, and the branch could only hide a failure.** Measured on twelve ways a navigation is cancelled — supersede on either phase, `stop()`, `dispose()`, three forms of the caller's `opts.signal`, a synchronous guard that redirects or stops the router before it throws, `stop()` during the start navigation, a superseded `navigateToDefault`, `AbortSignal.any` over the router's signal and the guard's own — each ends `CANCELLED` with and without the branch. The control that flips is the guard's own controller aborted on a live navigation.
+- **The standalone routers read no name either.** In the dists of the versions `cross-router-bench` pins, no check on a guard's or a loader's error reads `AbortError`: React Router 8.5.3's one name check reads a view transition's `ready`, TanStack router-core 1.171.39's server load asks its signal with `throwIfAborted()` before it classifies a loader's error, and Vue Router 5.5.3 names it nowhere.
+- **Every outcome has a rollback that reds it.** Measured: restoring the branch reds 14 unit cells, the census among them, and one property; a by-name branch in `leaveFailure` reds the census; recording every value in `navigationEnds.ts` reds the cells of a `RouterError` the application handed in; emptying `runStep`'s `catch` reds 33 cells, the two that keep the message among them; the synchronous arc without its restatement reds 13 cells, and the asynchronous one four — the two rows of the supersede sweep, the `opts.signal` sweep and the `stop()` sweep. With `mayFail` admitting any `FAIL` as well, the outcome-2 sweep reds too, and the outcome-2 cell at `tick(1)` stayed green under the same pair.
+- **The price.** A guard that throws its own `AbortError` on a navigation still running reports a failure; to cancel quietly it throws `new RouterError(errorCodes.TRANSITION_CANCELLED)`. The `AbortError` of an `opts.signal` the application aborted without a reason, raised again by a guard of a later navigation, fails that navigation; a signal aborted with a `RouterError(TRANSITION_CANCELLED)` hands its guards a value that cancels quietly wherever it comes back.
 
 ## The plugins and `shared/ssr` adopt what application code returns by core's rule (#3113, 2026-12-07)
 

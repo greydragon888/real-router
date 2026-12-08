@@ -20,7 +20,8 @@ import type { Router } from "@real-router/core";
  * #2796 — a guard that cancels a browser navigation quietly (#933) has no newer
  * navigation behind it: the router stays where it was, and the plugin returns
  * to the entry the navigation started from, as it does for a refused one
- * (#2740). A newer navigation that owns the URL keeps it.
+ * (#2740). A guard's `AbortError` is a refusal, and stands beside `false` as a
+ * control. A newer navigation that owns the URL keeps it.
  *
  * And the handler's record of the navigation it took belongs to that
  * navigation: one that arrives clears its own, never a newer one's.
@@ -30,13 +31,13 @@ type Verdict =
   | "refuses (control)"
   | "throws RouterError(TRANSITION_CANCELLED)"
   | "rejects with RouterError(TRANSITION_CANCELLED)"
-  | "throws an AbortError";
+  | "throws an AbortError, a refusal (control)";
 
 const VERDICTS: readonly Verdict[] = [
   "refuses (control)",
   "throws RouterError(TRANSITION_CANCELLED)",
   "rejects with RouterError(TRANSITION_CANCELLED)",
-  "throws an AbortError",
+  "throws an AbortError, a refusal (control)",
 ];
 
 // Lets the handler, the router transition and the plugin's own traversal run.
@@ -128,7 +129,7 @@ describe("#2796 — a navigation a guard cancels quietly returns to the entry it
               new RouterError(errorCodes.TRANSITION_CANCELLED),
             );
           }
-          case "throws an AbortError": {
+          case "throws an AbortError, a refusal (control)": {
             throw new DOMException("aborted", "AbortError");
           }
         }

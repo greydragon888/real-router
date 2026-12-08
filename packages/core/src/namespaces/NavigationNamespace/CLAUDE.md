@@ -208,11 +208,13 @@ holds and then refuses, the redirect's. Pinned by
 completion against the controller's abort, so an async guard whose Promise never
 settles and ignores `signal` cannot wedge `navigate()`.
 
-`AbortError` thrown in a guard is auto-converted to `TRANSITION_CANCELLED`, and a
-guard may throw `RouterError(TRANSITION_CANCELLED)` directly for a quiet cancel —
-it is **preserved**, so `onTransitionError` does not fire. Any other thrown
+A guard cancels quietly by throwing `RouterError(TRANSITION_CANCELLED)` — it is
+**preserved**, so `onTransitionError` does not fire. Any other thrown
 `RouterError` is re-coded to `CANNOT_ACTIVATE` / `CANNOT_DEACTIVATE` **on a
-copy**, because the thrown instance may be one of the cached singletons.
+copy**, because the thrown instance may be one of the cached singletons. An
+`AbortError` is re-coded as any error is: whether the navigation itself was
+cancelled is asked of its liveness on the failure arcs, never of the error's
+`name`.
 
 ⚠ **Another navigation's END is re-coded too, whatever its shape.** Core
 records what it aborts a navigation's signal with and what it rejects its
@@ -222,8 +224,9 @@ across navigations, or its promise — so the guard's own navigation fails
 rather than cancelling quietly. A guard holding its OWN navigation's end
 belongs to a navigation that is cancelled, and the failure arcs restate the
 failure as that cancellation. A value the application handed in — the reason
-of a caller's `opts.signal`, a quiet cancel a guard threw — stays its own, and
-a guard raising it again cancels quietly.
+of a caller's `opts.signal`, a quiet cancel a guard threw — is never another
+navigation's end, so a guard raising it again is judged as anything it throws:
+a `RouterError(TRANSITION_CANCELLED)` cancels quietly, an `AbortError` fails.
 Pinned by `another-navigations-end-in-a-guard.test.ts`. A `subscribeLeave`
 listener that throws or rejects with an end fails its navigation the same way,
 `CANNOT_DEACTIVATE` through `leaveFailure`; pinned by

@@ -764,7 +764,8 @@ const EQ_FENCED =
 const N1 = "unsupported:N1 — a restart in the middle of a held start (#2798)";
 const N5 = "unsupported:N5 — a stopped start degrading to 404 (#2798)";
 const R2798 = "unsupported:#2798";
-const CONTRACT_933 = "contract:#933 — a guard's own cancellation is quiet";
+const CONTRACT_933 =
+  "contract:#933 — a guard's RouterError(TRANSITION_CANCELLED) is a quiet cancel";
 
 /** Every place, with its verdict. The A1 row is in the comment. */
 const LEDGER = new Map<string, string>([
@@ -885,10 +886,6 @@ const LEDGER = new Map<string, string>([
   ], // row 28
   [
     `${TRANSITION}/errorHandling.ts › handleGuardError › call:isTransitionCancelled`,
-    CONTRACT_933,
-  ], // row 28
-  [
-    `${TRANSITION}/errorHandling.ts › handleGuardError › code:AbortError`,
     CONTRACT_933,
   ], // row 28
   [`${TRANSITION}/errorHandling.ts › isTransitionCancelled › code:.code`, NOT],
@@ -1045,7 +1042,7 @@ const HELD_BY = new Map<string, string>([
   ],
   [
     CONTRACT_933,
-    "functional/navigation/errorHandling.test.ts › a guard's AbortError is a cancellation — no onTransitionError",
+    "functional/navigation/errorHandling.test.ts › a guard that throws RouterError(TRANSITION_CANCELLED) keeps that code (not re-coded to CANNOT_ACTIVATE)",
   ],
 ]);
 

@@ -14,12 +14,16 @@ import type { Route, Router, State } from "@real-router/core";
  * `TRANSITION_CANCEL`.
  *
  * The CONTROLS hold #933 itself: a guard's own `RouterError(TRANSITION_CANCELLED)`
- * or `AbortError` is still a quiet cancel, and so is the end of its OWN
- * navigation. A fresh `AbortError` minted by someone else's request carries no
- * identity, so it stays a quiet cancel — the contract, not a choice made here.
- * So does a value the APPLICATION handed in, whichever navigation ended with
- * it: the reason a caller aborted its `opts.signal` with, one cancel a guard
- * throws on every navigation.
+ * is still a quiet cancel, and so is the end of its OWN navigation. An
+ * `AbortError` on the navigation still running is a failure like any other
+ * rejection, whoever minted it: the guard, someone else's request, a caller
+ * that aborted its `opts.signal` without a reason.
+ *
+ * A value the APPLICATION handed in is never another navigation's end,
+ * whichever navigation ended with it — the reason a caller aborted its
+ * `opts.signal` with, one cancel a guard throws on every navigation — so a
+ * `RouterError(TRANSITION_CANCELLED)` among them is a quiet cancel wherever it
+ * comes back.
  */
 
 type Cell =
@@ -33,9 +37,12 @@ type Control =
   | "the request rejects a plain Error"
   | "its own RouterError(TRANSITION_CANCELLED), rejected"
   | "its own RouterError(TRANSITION_CANCELLED), thrown"
+  | "the RouterError(TRANSITION_CANCELLED) the superseded navigation's caller aborted it with (the caller's own)";
+
+type Abort =
   | "its own AbortError"
   | "a fresh AbortError from the request (no identity)"
-  | "the reason the superseded navigation's caller aborted it with (the caller's own)";
+  | "the AbortError the superseded navigation's caller aborted it with, giving no reason";
 
 const CELLS: readonly Cell[] = [
   "request rejects with the superseded navigation's signal reason",
@@ -49,9 +56,13 @@ const CONTROLS: readonly Control[] = [
   "the request rejects a plain Error",
   "its own RouterError(TRANSITION_CANCELLED), rejected",
   "its own RouterError(TRANSITION_CANCELLED), thrown",
+  "the RouterError(TRANSITION_CANCELLED) the superseded navigation's caller aborted it with (the caller's own)",
+];
+
+const ABORTS: readonly Abort[] = [
   "its own AbortError",
   "a fresh AbortError from the request (no identity)",
-  "the reason the superseded navigation's caller aborted it with (the caller's own)",
+  "the AbortError the superseded navigation's caller aborted it with, giving no reason",
 ];
 
 const codeOf = (error: unknown): unknown =>
@@ -82,6 +93,8 @@ async function supersede(options: {
   }) => boolean | Promise<boolean>;
   readonly phase?: "canActivate" | "canDeactivate";
   readonly callerAborts?: boolean;
+  /** What the caller aborts `p0`'s `opts.signal` with: nothing gives the platform's `AbortError`. */
+  readonly callerReason?: unknown;
 }): Promise<Run> {
   let request: Promise<boolean> | undefined;
   let rejection: unknown;
@@ -175,7 +188,7 @@ async function supersede(options: {
   await tick();
 
   if (options.callerAborts) {
-    controller.abort();
+    controller.abort(options.callerReason);
     await firstOutcome;
   }
 
@@ -236,7 +249,8 @@ describe("a guard waiting on another navigation's work fails when that navigatio
   it("the cell tables hold each cell once", () => {
     expect(CELLS).toHaveLength(new Set(CELLS).size);
     expect(CONTROLS).toHaveLength(new Set(CONTROLS).size);
-    expect(CELLS.length + CONTROLS.length).toBe(11);
+    expect(ABORTS).toHaveLength(new Set(ABORTS).size);
+    expect(CELLS.length + CONTROLS.length + ABORTS.length).toBe(12);
   });
 
   it.each(CELLS)(
@@ -316,26 +330,11 @@ describe("controls — a guard's own cancellation is still a quiet cancel (#933)
 
         break;
       }
-      case "its own AbortError": {
-        run = await supersede({
-          settleOnAbort: reasonOf,
-          wait: () => Promise.reject(new DOMException("aborted", "AbortError")),
-        });
-
-        break;
-      }
-      case "a fresh AbortError from the request (no identity)": {
-        run = await supersede({
-          settleOnAbort: () => new DOMException("aborted", "AbortError"),
-          wait: ({ request }) => request.then(() => true),
-        });
-
-        break;
-      }
-      case "the reason the superseded navigation's caller aborted it with (the caller's own)": {
+      case "the RouterError(TRANSITION_CANCELLED) the superseded navigation's caller aborted it with (the caller's own)": {
         run = await supersede({
           settleOnAbort: reasonOf,
           callerAborts: true,
+          callerReason: new RouterError(errorCodes.TRANSITION_CANCELLED),
           wait: ({ request }) => request.then(() => true),
         });
 
@@ -399,6 +398,54 @@ describe("controls — a guard's own cancellation is still a quiet cancel (#933)
 
     router.dispose();
   });
+});
+
+describe("an AbortError on the navigation still running is a failure, whoever minted it", () => {
+  it.each(ABORTS)(
+    "%s: a failure of the navigation still running, TRANSITION_ERROR",
+    async (abort) => {
+      let run: Run;
+
+      switch (abort) {
+        case "its own AbortError": {
+          run = await supersede({
+            settleOnAbort: reasonOf,
+            wait: () =>
+              Promise.reject(new DOMException("aborted", "AbortError")),
+          });
+
+          break;
+        }
+        case "a fresh AbortError from the request (no identity)": {
+          run = await supersede({
+            settleOnAbort: () => new DOMException("aborted", "AbortError"),
+            wait: ({ request }) => request.then(() => true),
+          });
+
+          break;
+        }
+        case "the AbortError the superseded navigation's caller aborted it with, giving no reason": {
+          run = await supersede({
+            settleOnAbort: reasonOf,
+            callerAborts: true,
+            wait: ({ request }) => request.then(() => true),
+          });
+
+          break;
+        }
+      }
+
+      expect(run.first).toBe(errorCodes.TRANSITION_CANCELLED);
+      expect(run.second).toBe(errorCodes.CANNOT_ACTIVATE);
+      expect(run.log).toStrictEqual([
+        "START:p0",
+        "CANCEL:p0",
+        "START:p",
+        `ERROR:p:${errorCodes.CANNOT_ACTIVATE}`,
+      ]);
+      expect(run.state).toBe("home");
+    },
+  );
 });
 
 describe("the promise of a navigation that failed on the synchronous arc", () => {
@@ -527,27 +574,48 @@ describe("a value the application handed in stays its own, whichever navigation 
     );
   });
 
-  it("the reason of a signal the application passed to an earlier navigation", async () => {
+  /**
+   * Two navigations to `p` whose guard asks a session signal, after the
+   * application passed that signal to a navigation to `slow` and aborted it
+   * with `reason` — nothing gives the platform's `AbortError`.
+   */
+  function afterSessionAbort(
+    reason?: unknown,
+  ): Promise<{ codes: unknown[]; log: string[] }> {
     const session = new AbortController();
 
+    return twice(
+      () => {
+        session.signal.throwIfAborted();
+
+        return true;
+      },
+      async (router) => {
+        const slow = router
+          .navigate("slow", {}, undefined, { signal: session.signal })
+          .catch(codeOf);
+
+        await tick();
+        session.abort(reason);
+
+        await expect(slow).resolves.toBe(errorCodes.TRANSITION_CANCELLED);
+      },
+    );
+  }
+
+  it("the RouterError(TRANSITION_CANCELLED) a signal the application passed to an earlier navigation was aborted with", async () => {
     await expect(
-      twice(
-        () => {
-          session.signal.throwIfAborted();
-
-          return true;
-        },
-        async (router) => {
-          const slow = router
-            .navigate("slow", {}, undefined, { signal: session.signal })
-            .catch(codeOf);
-
-          await tick();
-          session.abort();
-
-          await expect(slow).resolves.toBe(errorCodes.TRANSITION_CANCELLED);
-        },
-      ),
+      afterSessionAbort(new RouterError(errorCodes.TRANSITION_CANCELLED)),
     ).resolves.toStrictEqual(quietTwice);
+  });
+
+  it("the AbortError of such a signal aborted without a reason fails every navigation it comes back to", async () => {
+    await expect(afterSessionAbort()).resolves.toStrictEqual({
+      codes: [errorCodes.CANNOT_ACTIVATE, errorCodes.CANNOT_ACTIVATE],
+      log: [
+        `ERROR:p:${errorCodes.CANNOT_ACTIVATE}`,
+        `ERROR:p:${errorCodes.CANNOT_ACTIVATE}`,
+      ],
+    });
   });
 });

@@ -491,6 +491,7 @@
       "6fcfdef8dd76",
       "d02cbed838fe",
       "b350804497ea",
+      "f7681d33fe06",
       "49d8fe1f9dd4",
       "f3aa4e31aa4b",
       "11e4b81fc0af",
@@ -759,7 +760,7 @@
       "59045aff1bd7"
     ],
     "packages/core/src/navigationEnds.ts": [
-      "7c28d92ad554",
+      "d5aa43960c37",
       "ae40a744ea8b"
     ],
     "packages/core/src/pipeline/canonicalize.ts": [
@@ -2122,7 +2123,7 @@
       "251bc4409fe1",
       "7ff143533a1f",
       "cc4132553a04",
-      "1214c20307d9",
+      "7e5bc51f199e",
       "43077523baea",
       "f28154bd71c0",
       "5f841407aaf7",
@@ -2170,7 +2171,7 @@
       "9ecad603960c",
       "861a0aeb9025",
       "b479ef11988e",
-      "8f5ae510f1ea"
+      "ca0c1cb4a55f"
     ],
     "packages/core/src/namespaces/RoutesNamespace/CLAUDE.md": [
       "56d7f818b3b6",

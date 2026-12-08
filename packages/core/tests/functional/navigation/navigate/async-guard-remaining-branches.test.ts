@@ -104,18 +104,19 @@ describe("async-tail branches (resumeFrom → runFrom)", () => {
     });
   });
 
-  it("converts an AbortError thrown by a sync guard in the async tail to TRANSITION_CANCELLED", async () => {
-    // The tail-loop catch routes through handleGuardError, which maps an
-    // AbortError DOMException to TRANSITION_CANCELLED. Emptying that catch
-    // (BlockStatement mutant) would instead surface the generic CANNOT_ACTIVATE,
-    // so asserting the converted code kills it.
+  it("re-codes an AbortError thrown by a sync guard in the async tail, keeping its message", async () => {
+    // The tail-loop catch routes through handleGuardError, which wraps the
+    // thrown DOMException into CANNOT_ACTIVATE with its message. Emptying that
+    // catch (BlockStatement mutant) surfaces the bare refusal instead — the
+    // same code with the code as its message — so the message kills it.
     lifecycle.addActivateGuard("orders", () => vi.fn().mockResolvedValue(true));
     lifecycle.addActivateGuard("orders.pending", () => () => {
       throw new DOMException("aborted", "AbortError");
     });
 
     await expect(router.navigate("orders.pending")).rejects.toMatchObject({
-      code: errorCodes.TRANSITION_CANCELLED,
+      code: errorCodes.CANNOT_ACTIVATE,
+      message: "aborted",
     });
   });
 

@@ -325,13 +325,13 @@ describe("router.navigate() - AbortController / AbortSignal integration", () => 
       vi.useRealTimers();
     });
 
-    it("9. Guard throws AbortError → auto-converted to TRANSITION_CANCELLED", async () => {
+    it("9. Guard throws an AbortError of its own → a guard failure, CANNOT_ACTIVATE", async () => {
       lifecycle.addActivateGuard("users", () => () => {
         throw new DOMException("Aborted", "AbortError");
       });
 
       await expect(router.navigate("users")).rejects.toMatchObject({
-        code: errorCodes.TRANSITION_CANCELLED,
+        code: errorCodes.CANNOT_ACTIVATE,
       });
     });
 
