@@ -223,11 +223,12 @@ describe("getPluginApi().buildNavigationState()", () => {
     });
 
     it("keeps the two-argument form working — the slot is additive", () => {
-      // The single-bag shape its only consumer relies on today must not move.
-      const state = api.buildNavigationState("q", {}, { lang: "fr" });
+      // No `search`: the state carries an empty query channel and a path
+      // without a query string.
+      const state = api.buildNavigationState("q", {});
 
-      expect(state?.search).toStrictEqual({ lang: "fr" });
-      expect(state?.path).toBe("/q?lang=fr");
+      expect(state?.search).toStrictEqual({});
+      expect(state?.path).toBe("/q");
     });
 
     it("treats an omitted and an explicitly undefined search alike", () => {
