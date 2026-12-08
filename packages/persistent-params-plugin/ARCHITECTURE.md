@@ -196,21 +196,20 @@ router.buildPath(name, params, search?)     ← the same seam, on the caller's i
         ├── result = next(routeName, routeParams, routeSearch)
         │     └── core builds the State object; both channels flow through untouched
         │
-        ├── #forwardStateSearch(result.search, result.params)  ← injects into the QUERY
-        │     │                                                   channel and leaves
-        │     │                                                   result.params alone
+        ├── #forwardStateSearch(result.name, result.search, result.params)
+        │     │                    ← injects into the QUERY channel and leaves
+        │     │                      result.params alone
         │     ├── extractOwnParams on both bags
-        │     │     └── copies OWN keys only; every own key is kept as data
-        │     ├── for each key in safeParams (the path bag — every key validated, as
-        │     │     the plugin polices the whole params argument):
-        │     │     validateParamValue(key, value)   ← `undefined` is an accepted
-        │     │                                         value: it IS the removal request
+        │     │     └── copies OWN keys only; every own key is kept as data, and
+        │     │         nothing in the path bag is checked
         │     ├── mergeParams(#persistentParams, safeSearch)
         │     │     ├── copy all persistent keys with defined values
         │     │     └── overlay safeSearch (undefined → delete, else overwrite)
         │     └── for each TRACKED key:
         │           own in safeSearch?          → validateParamValue(key, safeSearch[key])
-        │           else undefined in safeParams? → drop ours; a removal spelled in the
+        │           else undefined in safeParams,
+        │           and no path slot of the
+        │           route holds the name?       → drop ours; a removal spelled in the
         │                                            path bag, which core reads as a
         │                                            channel error only with a VALUE
         │
@@ -233,12 +232,11 @@ Transition committed → onTransitionSuccess(toState)
         │          absence below would read as a removal that nobody requested.
         │
         ├── for each key in paramNamesSet:
-        │     inSearch = hasOwn(toState.search, key)          ← search is canonical,
-        │     present  = inSearch || hasOwn(toState.params, key)  params is the
-        │     value    = inSearch ? toState.search[key]           hand-built-state
-        │                          : toState.params[key]           (navigateToState) fallback
+        │     value = hasOwn(toState.search, key)   ← the query channel alone: a
+        │             ? toState.search[key]          same-named path slot in
+        │             : undefined                    toState.params is the route's
         │
-        │     !present || value === undefined?
+        │     value === undefined?
         │       YES: PRIMARY removal — if stored value was defined,
         │            delete it from #persistentParams AND paramNamesSet.
         │            Covers explicit navigate({key: undefined}) removals and
@@ -330,7 +328,7 @@ Throws `TypeError` with a descriptive message on any violation. The factory neve
 
 ### Runtime param value validation (per navigation)
 
-`validateParamValue(key, value)` is called inside `#forwardStateSearch` and `#onTransitionSuccess` for every persistent param encountered during navigation:
+`validateParamValue(key, value)` is called inside `#forwardStateSearch` and `#onTransitionSuccess` for each tracked key the query channel carries; nothing in the path bag, and no key the plugin does not track, is checked:
 
 | Value                         | Result                                                      |
 | ----------------------------- | ----------------------------------------------------------- |

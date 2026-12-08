@@ -1,16 +1,19 @@
-import { test } from "@fast-check/vitest";
+import { fc, test } from "@fast-check/vitest";
 import { getLifecycleApi } from "@real-router/core/api";
 import { describe, expect } from "vitest";
 
 import {
   arbParamName,
   arbParamValue,
+  arbStateValue,
   arbTwoDifferentParamNames,
   arbTwoDistinctValues,
   createStartedRouter,
   createStartedRouterWithDefaults,
+  createStartedRouterWithSlot,
   nextId,
   NUM_RUNS,
+  STORED,
 } from "./helpers";
 
 // =============================================================================
@@ -118,18 +121,24 @@ describe("override: explicitly passed param overrides the stored persistent valu
 // =============================================================================
 
 describe("no-clobber: route path params are not modified by plugin injection", () => {
-  test.prop([arbParamName, arbParamValue], { numRuns: NUM_RUNS.async })(
-    "id param of destination route equals exactly what was passed",
-    async (paramName, paramValue) => {
+  test.prop([arbParamName, arbParamValue, arbStateValue], {
+    numRuns: NUM_RUNS.async,
+  })(
+    "the destination route's params equal exactly what was passed, whatever state value `meta` holds",
+    async (paramName, paramValue, appValue) => {
       const router = await createStartedRouter([paramName]);
 
       const idA = nextId();
       const idB = nextId();
 
       await router.navigate("routeA", { id: idA }, { [paramName]: paramValue });
-      await router.navigate("routeB", { id: idB });
+      // `meta` is declared by no route: app-level data, any state value (#2939).
+      await router.navigate("routeB", { id: idB, meta: appValue });
 
-      expect(router.getState()?.params.id).toBe(idB);
+      expect(router.getState()?.params).toStrictEqual({
+        id: idB,
+        meta: appValue,
+      });
 
       router.stop();
     },
@@ -165,19 +174,24 @@ describe("scope: persistent params apply ONLY to params listed in plugin config"
   })(
     "param not in plugin config is not injected into subsequent navigations",
     async ([configuredName, unconfiguredName], paramValue) => {
-      const router = await createStartedRouter([configuredName]);
+      const router = await createStartedRouter([configuredName], "loose");
 
       const idA = nextId();
       const idB = nextId();
 
-      await router.navigate(
+      const onA = await router.navigate(
         "routeA",
         { id: idA },
         { [unconfiguredName]: paramValue },
       );
+
       await router.navigate("routeB", { id: idB });
 
-      expect(router.getState()?.params).not.toHaveProperty(unconfiguredName);
+      // CONTROL — the untracked key committed, so it had a value to persist.
+      expect(onA.search[unconfiguredName]).toBe(paramValue);
+      // `search` is where an injection would land: the plugin writes no other
+      // channel, so a `params` check here could not fail.
+      expect(router.getState()?.search).not.toHaveProperty(unconfiguredName);
 
       router.stop();
     },
@@ -192,12 +206,12 @@ describe("scope: persistent params apply ONLY to params listed in plugin config"
       configuredValue,
       unconfiguredValue,
     ) => {
-      const router = await createStartedRouter([configuredName]);
+      const router = await createStartedRouter([configuredName], "loose");
 
       const idA = nextId();
       const idB = nextId();
 
-      await router.navigate(
+      const onA = await router.navigate(
         "routeA",
         { id: idA },
         {
@@ -205,10 +219,13 @@ describe("scope: persistent params apply ONLY to params listed in plugin config"
           [unconfiguredName]: unconfiguredValue,
         },
       );
+
       await router.navigate("routeB", { id: idB });
 
       const state = router.getState();
 
+      // CONTROL — the untracked key committed, so it had a value to persist.
+      expect(onA.search[unconfiguredName]).toBe(unconfiguredValue);
       expect(state?.search[configuredName]).toBe(configuredValue);
       expect(state?.search).not.toHaveProperty(unconfiguredName);
 
@@ -285,7 +302,7 @@ describe("removal: passing undefined permanently removes a param from persistenc
       await router.navigate("routeB", { id: idB }, { [paramName]: undefined });
       await router.navigate("routeC", { id: idC });
 
-      expect(router.getState()?.params).not.toHaveProperty(paramName);
+      expect(router.getState()?.search).not.toHaveProperty(paramName);
 
       router.stop();
     },
@@ -310,7 +327,7 @@ describe("removal: passing undefined permanently removes a param from persistenc
       await router.navigate("routeC", { id: idC }, { [paramName]: laterValue });
       await router.navigate("routeA", { id: idD });
 
-      expect(router.getState()?.params).not.toHaveProperty(paramName);
+      expect(router.getState()?.search).not.toHaveProperty(paramName);
 
       router.stop();
     },
@@ -542,6 +559,42 @@ describe("channel: persisted values ride the query channel, never the path bag",
 
       expect(state?.search).not.toHaveProperty(paramName);
       expect(state?.params).not.toHaveProperty(paramName);
+
+      router.stop();
+    },
+  );
+
+  test.prop(
+    [
+      arbParamName,
+      arbParamValue,
+      fc.boolean(),
+      fc.constantFrom("value", "removal", "reset"),
+    ],
+    { numRuns: NUM_RUNS.async },
+  )(
+    "a path slot named like a tracked key never feeds the stored value",
+    async (paramName, slotValue, objectConfig, visit) => {
+      // The slot owns the name on its route, so `state.params` carries it
+      // there — the route's value, never the query one (#2939). "reset"
+      // spells the slot `undefined` in the path bag: the slot takes its
+      // default, and the stored value is not removed.
+      const router = await createStartedRouterWithSlot(
+        paramName,
+        objectConfig ? { [paramName]: STORED } : [paramName],
+      );
+
+      await router.navigate(
+        "slotted",
+        { [paramName]: visit === "reset" ? undefined : slotValue },
+        visit === "removal" ? { [paramName]: undefined } : {},
+      );
+
+      const next = await router.navigate("routeB", { id: nextId() });
+      const expected = objectConfig && visit !== "removal" ? STORED : undefined;
+
+      expect(next.search[paramName]).toBe(expected);
+      expect(next.context.persistentParams?.[paramName]).toBe(expected);
 
       router.stop();
     },

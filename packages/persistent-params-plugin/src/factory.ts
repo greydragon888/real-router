@@ -48,8 +48,8 @@ function refuseRepeat(router: object): void {
  * Factory for the persistent parameters' plugin.
  *
  * This plugin allows you to specify certain route parameters to be persisted across
- * all navigation transitions. Persisted parameters are automatically merged into
- * route parameters when building paths or states.
+ * all navigation transitions. Persisted parameters are injected into the query
+ * channel (`search`) when building paths or states.
  *
  * Key features:
  * - Automatic persistence of query parameters across navigations
