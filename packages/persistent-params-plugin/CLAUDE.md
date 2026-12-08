@@ -38,7 +38,7 @@ router.buildPath(name, params, search)  →  the SAME seam, on the caller's inte
 onTransitionSuccess(toState)   ← only fires if the transition actually committed
   → reads toState.search alone for each tracked key; a same-named path slot in
     toState.params is the route's value, never the stored one (#2939)
-  → updates #persistentParams snapshot; COMMITS removals (deletes from snapshot + #paramNamesSet)
+  → updates #persistentParams snapshot; COMMITS removals (clears the stored value; the key stays tracked, #3158)
   → claim.write(toState, #persistentParams)   ← publishes to state.context.persistentParams
 ```
 
@@ -46,7 +46,7 @@ onTransitionSuccess(toState)   ← only fires if the transition actually committ
 
 - `extractOwnParams` on both bags → `mergeParams` into the query channel, which honors `undefined` as a delete for this transition.
 - A removal request is honored in **either** channel. In `search` — the canonical form — `mergeParams` applies it directly. A tracked key spelled `undefined` in the path bag is honored too, because core reads a declared query name there as a channel error only when it carries a VALUE. On a route with a path slot under that name, the path-bag `undefined` is the slot's, and the stored value stands (#2939).
-- The tracked set and the snapshot are **not** mutated here: that would drop the param before the deactivation/activation guards run, so a rejected or cancelled transition would lose it (#803). The permanent removal is committed in `onTransitionSuccess`.
+- The snapshot is **not** mutated here: that would drop the param before the deactivation/activation guards run, so a rejected or cancelled transition would lose it (#803). The stored value is cleared in `onTransitionSuccess`.
 
 **The interceptor writes the query channel only (#1563).** Persistent params are QUERY params by the plugin's own declaration (`setRootPath("?a&b")`), so their values belong in `search`; the path bag is handed on untouched and core has nothing to re-route. Two consequences:
 
@@ -55,7 +55,7 @@ onTransitionSuccess(toState)   ← only fires if the transition actually committ
 
 ⚠ **A declared query name in the path bag throws (#1572).** A key the route declares with `?name` passed in the path bag throws a `TypeError` from `navigate` / `makeState` / `buildNavigationState` — tracked values ride the `search` argument: `navigate("page", {}, { lang: "fr" })`. In the query channel the caller's value wins over the stored one; a declared query name in the path bag is ignored, exactly as core ignores it, so the href prints the stored value rather than one `navigate` refuses. (An UNDECLARED tracked key is unaffected: the guard only fires on declared query names.)
 
-**Permanent removal happens in `onTransitionSuccess`, not in the interceptor** — keyed on the committed state, so a rejected/cancelled navigation never drops the param (#803).
+**The removal is committed in `onTransitionSuccess`, not in the interceptor** — keyed on the committed state, so a rejected/cancelled navigation never drops the param (#803).
 
 ## State Context
 
@@ -70,19 +70,21 @@ Components can use `state.context.persistentParams` to read the persistent param
 
 ## Gotchas
 
-### Parameter removal is permanent — but only once the removal commits
+### A removal clears the stored value once it commits; the key stays tracked (#3158)
 
-Passing `undefined` for a tracked param deletes it from `paramNamesSet` and from `#persistentParams`. It won't be re-persisted even if you pass it again later:
+Passing `undefined` for a tracked param clears its stored value in `#persistentParams`. The key stays in `paramNamesSet`, so a later commit that carries it stores it again:
 
 ```typescript
-router.navigate("page", {}, { lang: undefined }); // lang removed once this navigation commits
+router.navigate("page", {}, { lang: undefined }); // the stored lang is cleared once this navigation commits
 router.navigate("page", { lang: undefined }); // same request, spelled in the path bag
-router.navigate("page", {}, { lang: "en" }); // lang NOT re-added — Set no longer tracks it
+router.navigate("page", {}, { lang: "en" }); // lang is stored again
 ```
 
-Once removed, the param is gone for the lifetime of the plugin instance.
+Any committed state without the key clears the stored value the same way — an explicit `undefined`, a value `search-schema-plugin` strips when it is registered after this plugin (the recommended order, below), a state committed through `navigateToState` — except a 404 (the `UNKNOWN_ROUTE` exemption below). A Back or Forward under browser-, hash- and memory-plugin restores the entry's recorded state through `navigateToState`, past the `forwardState` seam, so the stored value follows the entry: a step onto an entry recorded without the key clears it, and a step onto an entry that carries it stores it again. navigation-plugin matches the entry's URL again on a traversal, so the seam runs and fills the stored value into an entry recorded without it.
 
-**The removal is committed in `onTransitionSuccess`, not in the interceptor (#803).** If the removal navigation is rejected by a guard or superseded by a concurrent navigate, it never reaches `onTransitionSuccess`, so the param stays persisted — the drop is not permanent until the transition actually commits. Within the current transition the param is absent from the built state (`state.search` — the channel it lives in) and from `state.path`, both of which the one seam produces; it is only re-persisted for **later** navigations when the removal did not commit.
+To stop persisting a key for good, unsubscribe the plugin and register it again without the key; the new registration starts from its config.
+
+**The removal is committed in `onTransitionSuccess`, not in the interceptor (#803).** If the removal navigation is rejected by a guard or superseded by a concurrent navigate, it never reaches `onTransitionSuccess`, so the param stays persisted — the stored value is not cleared until the transition actually commits. Within the current transition the param is absent from the built state (`state.search` — the channel it lives in) and from `state.path`, both of which the one seam produces.
 
 ### `setRootPath` throws during `router.dispose()`
 
@@ -98,9 +100,9 @@ The constructor registers side effects in order: `setRootPath` → `addIntercept
 
 `Object.freeze(initialParams)` runs in the factory before the `PluginFactory` closure captures it. The plugin constructor receives this frozen object as `persistentParams`. The plugin never mutates `initialParams` directly — when params change, it creates a new frozen object and reassigns `#persistentParams`. Safe to share.
 
-### `paramNamesSet` is cloned per router instance
+### `paramNamesSet` is shared by the routers of one factory result
 
-The factory creates one `paramNamesSet` from the config. Each `PluginFactory` invocation passes `new Set(paramNamesSet)` to the constructor. This prevents cross-router mutation: if two routers use the same factory result, removing a param on one doesn't affect the other.
+The factory builds one `ReadonlySet` from the config and passes it to every router's plugin. Nothing writes to it — a removal clears the stored value, not the key — so sharing it carries no state between routers, and the type turns a write into a compile error.
 
 ### `mergeParams` does NOT self-sanitize
 
@@ -108,9 +110,9 @@ The factory creates one `paramNamesSet` from the config. Each `PluginFactory` in
 
 ### `onTransitionSuccess` — secondary sync for injection, PRIMARY for removal
 
-The primary param **injection** happens in the interceptor. `onTransitionSuccess` updates `#persistentParams` to reflect what actually committed. For **removal**, though, it is the primary site (#803): a tracked key that is missing or `undefined` in the committed state (read from `toState.search` alone — a same-named path slot in `toState.params` is the route's value, #2939) is deleted from **both** `#persistentParams` and `#paramNamesSet` here — covering the explicit `navigate({ key: undefined })` removal (mergeParams dropped it for this transition) and the defensive `navigateToState` bypass (which skips the `forwardState` injection) with the same branch. Only a key that was really persisted (present with a defined value) is removed; a still-empty tracked key stays tracked so it can persist later.
+The primary param **injection** happens in the interceptor. `onTransitionSuccess` updates `#persistentParams` to reflect what actually committed. For **removal**, though, it is the primary site (#803): a tracked key that is missing or `undefined` in the committed state (read from `toState.search` alone — a same-named path slot in `toState.params` is the route's value, #2939) is cleared from `#persistentParams` here and stays in `paramNamesSet` (#3158) — covering the explicit `navigate({ key: undefined })` removal (mergeParams dropped it for this transition), a value an outer `search-schema-plugin` strips, and a commit through `navigateToState`, which skips the `forwardState` injection — the path of a history step under browser-, hash- and memory-plugin — with the same branch. A key with no stored value leaves the snapshot as it is, so a commit that changes no value publishes the same frozen object. A cleared key is absent from the snapshot while it stays tracked, so the snapshot is read through `hasOwn` and written through `putField` (#1852).
 
-⚠ **A committed `UNKNOWN_ROUTE` state is exempt (#1676)** — it returns early, publishing the unchanged snapshot and accounting no removal. Core hand-builds the 404 with **both channels empty** (the path matched no route, so no route declares where its keys belong) while keeping the `path` that still carries the query, so absence there is a property of the 404 state, not a request. Without the exemption every channel that commits one retired the key for the router's remaining life: `start()` on an unmatched path (dead before the app's first navigation), a popstate onto a dead link, and `replace()` dropping the active route — the last broke the persistent-params e2e of all six `combined` examples (#1674).
+⚠ **A committed `UNKNOWN_ROUTE` state is exempt (#1676)** — it returns early, publishing the unchanged snapshot and accounting no removal. Core hand-builds the 404 with **both channels empty** (the path matched no route, so no route declares where its keys belong) while keeping the `path` that still carries the query, so absence there is a property of the 404 state, not a request. Without the exemption every channel that commits one would clear the stored values — among them `start()` on an unmatched path, a popstate onto a dead link, a direct `router.navigateToNotFound()`, and `replace()` dropping the active route; the last broke the persistent-params e2e of all six `combined` examples (#1674).
 
 After updating the snapshot, `onTransitionSuccess` publishes it to `state.context.persistentParams` via `claim.write(toState, #persistentParams)`. This happens before subscriber callbacks fire, so `router.subscribe()` listeners always see the current persistent params snapshot on `state.context.persistentParams`.
 
@@ -148,7 +150,7 @@ Register this plugin **before** `search-schema-plugin` if you want persistent pa
 ```
 src/
 ├── factory.ts      — persistentParamsPluginFactory: validates config, builds initialParams,
-│                     clones paramNamesSet, returns PluginFactory closure
+│                     builds the shared paramNamesSet, returns PluginFactory closure
 ├── plugin.ts       — PersistentParamsPlugin class: registers the forwardState interceptor,
 │                     claims "persistentParams" context namespace,
 │                     exposes getPlugin() returning { onTransitionSuccess, teardown }

@@ -74,7 +74,7 @@ describe("Persistent params inject into the search channel (#1563)", () => {
     expect(removed.search).toStrictEqual({});
     expect(removed.path).toBe("/a");
 
-    // Removal is permanent — the key is no longer tracked.
+    // The committed removal cleared the stored value.
     const next = await router.navigate("b", { id: "7" });
 
     expect(next.path).toBe("/b/7");
@@ -92,7 +92,7 @@ describe("Persistent params inject into the search channel (#1563)", () => {
     await router.start("/a");
 
     // The href agrees with the destination on the same intent, checked BEFORE
-    // the removal commits and stops the key from being tracked at all.
+    // the removal commits and clears the stored value.
     expect(router.buildPath("a", { lang: undefined })).toBe("/a");
 
     const removed = await router.navigate("a", { lang: undefined });

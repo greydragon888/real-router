@@ -30,7 +30,7 @@ const hasOwn = Object.hasOwn;
 
 export class PersistentParamsPlugin {
   readonly #api: PluginApi;
-  readonly #paramNamesSet: Set<string>;
+  readonly #paramNamesSet: ReadonlySet<string>;
   readonly #originalRootPath: string;
   readonly #removeForwardStateInterceptor: () => void;
   readonly #claim: {
@@ -43,7 +43,7 @@ export class PersistentParamsPlugin {
   constructor(
     api: PluginApi,
     persistentParams: Readonly<Params>,
-    paramNamesSet: Set<string>,
+    paramNamesSet: ReadonlySet<string>,
     originalRootPath: string,
   ) {
     this.#api = api;
@@ -104,11 +104,10 @@ export class PersistentParamsPlugin {
   // forwardState phase (runs first in buildNavigateState). Injects persistent
   // params into the target state's QUERY channel (#1563). A removal request
   // (`{ key: undefined }`) is honoured for THIS transition by `mergeParams`,
-  // which treats `undefined` as a delete. It is NOT applied to the tracked
-  // set/snapshot here: this runs before the deactivation/activation guards, so a
-  // rejected or cancelled transition must leave the param intact (#803). The
-  // permanent removal is committed in #onTransitionSuccess against the state that
-  // actually committed.
+  // which treats `undefined` as a delete. It is NOT applied to the snapshot
+  // here: this runs before the deactivation/activation guards, so a rejected or
+  // cancelled transition must leave the param intact (#803). The stored value is
+  // cleared in #onTransitionSuccess, against the state that actually committed.
   #forwardStateSearch(
     routeName: string,
     search: SearchParams,
@@ -163,11 +162,11 @@ export class PersistentParamsPlugin {
     // the caller wanted, unlike the `navigate(…, { key: undefined })` the removal
     // branch below is written for, so the snapshot passes through untouched.
     //
-    // Reading it as a removal retired the key for the router's remaining life on
-    // every channel that commits a 404: `start()` on an unmatched path, a
-    // popstate onto a dead link, and `replace()` dropping the active route — the
-    // last of which broke the persistent-params e2e of all six combined examples
-    // (#1674). The snapshot is still published, so a 404 page reads the same
+    // Reading it as a removal would clear the stored values on every channel
+    // that commits a 404 — among them `start()` on an unmatched path, a popstate
+    // onto a dead link, a direct `router.navigateToNotFound()`, and `replace()`
+    // dropping the active route (#1674). The snapshot is
+    // still published, so a 404 page reads the same
     // `state.context.persistentParams` as any other route.
     if (toState.name === UNKNOWN_ROUTE) {
       this.#claim.write(toState, this.#persistentParams);
@@ -188,21 +187,24 @@ export class PersistentParamsPlugin {
       const value = hasOwn(toState.search, key)
         ? toState.search[key]
         : undefined;
+      // A key the branch below cleared is absent from the snapshot and still
+      // tracked, so its read is gated for the same reason.
+      const stored = hasOwn(this.#persistentParams, key)
+        ? this.#persistentParams[key]
+        : undefined;
 
       if (value === undefined) {
-        // A tracked param is absent from the committed state — either an explicit
+        // A tracked param is absent from the committed state — an explicit
         // removal (`navigate({ key: undefined })`, applied as a delete by
-        // mergeParams for this transition) or a state committed via navigateToState
-        // (which bypasses the forwardState injection). The permanent removal is
-        // committed HERE, against the state that actually committed, so a
-        // rejected/cancelled transition never drops the param (#803). Only a param
-        // that was really persisted (present with a defined value) is removed;
-        // a still-empty tracked key stays tracked so it can persist later.
-        if (
-          hasOwn(this.#persistentParams, key) &&
-          this.#persistentParams[key] !== undefined
-        ) {
-          this.#paramNamesSet.delete(key);
+        // mergeParams for this transition), a value an outer `forwardState`
+        // interceptor strips (search-schema-plugin), or a state committed past
+        // the forwardState seam: a history step under browser-, hash- and
+        // memory-plugin restores the entry's recorded state through
+        // navigateToState. The stored value follows the committed state and is
+        // cleared HERE, so a rejected/cancelled transition never drops it (#803).
+        // The key stays tracked: a later commit that carries it stores it again
+        // (#3158).
+        if (stored !== undefined) {
           newParams ??= { ...this.#persistentParams };
           delete newParams[key];
         }
@@ -212,21 +214,12 @@ export class PersistentParamsPlugin {
 
       validateParamValue(key, value);
 
-      if (this.#persistentParams[key] !== value) {
+      if (stored !== value) {
         newParams ??= { ...this.#persistentParams };
-        // ⚠ `putField` here is INERT today, measured rather than assumed, and it
-        // stays for consistency with the plugin's three other sites rather than
-        // because it currently buys anything. `newParams` is `{ ...snapshot }`,
-        // so it already OWNS every tracked key — `[[Set]]` stops at the own
-        // property and never reaches the chain, which is exactly the branch
-        // `putField` takes for an own key. Instrumented: the line is reached
-        // twice across a two-navigation run and the outcome is byte-identical
-        // with a plain store, under all three hazard shapes.
-        //
-        // It becomes live only if a tracked key can be absent from the snapshot
-        // while present in `#paramNamesSet`. Do not delete it on the strength of
-        // "the snapshot always has it" — that is the assumption, not the
-        // guarantee.
+        // ⚑ `putField` is load-bearing: a cleared key is absent from
+        // `{ ...snapshot }`, so a plain `[[Set]]` on it reaches an
+        // `Object.prototype` member of the same name (#1852).
+        // `computed-key-write-1852.test.ts` holds the set → clear → set cells.
         putField(newParams, key, value);
       }
     }

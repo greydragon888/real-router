@@ -1106,7 +1106,7 @@
       "3664c9d35af1",
       "d7294177f708",
       "045131c0f9dd",
-      "8649e6d20c63",
+      "c4e234f04401",
       "171b834570c7"
     ],
     "packages/persistent-params-plugin/src/validation.ts": [
@@ -2223,7 +2223,7 @@
     "packages/memory-plugin/CLAUDE.md": [],
     "packages/persistent-params-plugin/CLAUDE.md": [
       "476a0fbed6d4",
-      "31329257942d"
+      "f71790816016"
     ],
     "packages/rsc-server-plugin/CLAUDE.md": [
       "ae109f9bc4d5",

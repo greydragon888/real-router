@@ -67,13 +67,20 @@ router.navigate("page2");                      // URL: /page2?lang=en
 // Update — explicit values override saved ones
 router.navigate("page3", {}, { lang: "fr" });      // URL: /page3?lang=fr, saved: lang=fr
 
-// Remove — pass undefined to stop persisting
-router.navigate("page4", {}, { lang: undefined }); // lang removed permanently
+// Remove — pass undefined to clear the saved value
+router.navigate("page4", {}, { lang: undefined }); // URL: /page4, saved: nothing
+
+// Set again — the param is still tracked
+router.navigate("page5", {}, { lang: "de" });      // URL: /page5?lang=de, saved: lang=de
 ```
 
-> **Note:** Removal is permanent for the plugin lifetime — but only once the removal navigation actually commits. Once `undefined` is passed and the navigation succeeds, the param is no longer tracked, even if passed again later. If that navigation is rejected by a guard or superseded by a concurrent navigate, the param stays persisted (the removal rolls back).
+> **Note:** A removal clears the saved value once the removal navigation commits, and the param stays tracked: a later navigation that passes it saves it again. If the removal navigation is rejected by a guard or superseded by a concurrent navigate, the param stays persisted (the removal rolls back). To stop persisting a param for good, unsubscribe the plugin and register it again without the param — the new registration starts from its own config.
 >
-> Landing on a **not-found** route — a dead link, a `start()` on an unmatched URL, or a route swap that drops the active route — leaves persistence intact: the params come back on the next navigation that matches a route (#1676).
+> A route whose `defaultSearch` names the param commits that default, and the plugin saves it — on the navigation that removes the param too.
+>
+> **Back and Forward** restore the history entry as it was recorded, and the saved value follows it. Under `browser-plugin`, `hash-plugin` and `memory-plugin`, a step onto an entry recorded without the param clears the saved value, and a step onto an entry that carries it saves that value. `navigation-plugin` matches the entry's URL again, so the saved value is added to an entry recorded without it.
+>
+> Landing on a **not-found** route — a dead link, a `start()` on an unmatched URL, a `router.navigateToNotFound()` call, or a route swap that drops the active route — leaves persistence intact: the params come back on the next navigation that matches a route (#1676).
 
 ## Use Cases
 
