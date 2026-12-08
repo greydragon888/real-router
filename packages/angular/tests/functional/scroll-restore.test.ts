@@ -21,8 +21,7 @@ function makeState(
     // The path is DERIVED, not a constant (#1923). The scroll key is the
     // printed location now, so a factory handing every fake the same "/"
     // collapses every route into one bucket and the suite measures the
-    // harness rather than the code. Sorted, so the key stays
-    // order-insensitive as the printed form is.
+    // harness rather than the code. Sorted, so one bag prints one path.
     path: `/${name}${
       Object.keys(params).length > 0
         ? `?${Object.keys(params)
@@ -799,9 +798,8 @@ describe("createScrollRestoration (Angular dom-utils)", () => {
     sr.destroy();
   });
 
-  // LOW: canonicalReplacer normalises key order for nested objects and
-  // preserves arrays as-is (lines 272-287).
-  it("canonicalReplacer: nested objects sort keys recursively, arrays preserved verbatim", () => {
+  // The capture writes one bucket, keyed by the path of the route it leaves.
+  it("capture writes one bucket, under the path of the route it leaves", () => {
     const fake = makeFakeRouter(makeState("home", { z: 1, a: { b: 2, a: 3 } }));
 
     Object.defineProperty(globalThis, "scrollY", {
@@ -1349,7 +1347,7 @@ describe("createScrollRestoration (Angular dom-utils)", () => {
       sr.destroy();
     });
 
-    it("canonicalizes function/symbol/nested param values without crashing the serializer", () => {
+    it("captures a route whose params hold a function, a symbol and a nested object", () => {
       Object.defineProperty(globalThis, "scrollY", {
         value: 75,
         configurable: true,
@@ -1360,7 +1358,7 @@ describe("createScrollRestoration (Angular dom-utils)", () => {
 
       // ⚠ #1923: values that never reach the URL no longer separate two
       // states — one location, one bucket. That is the named cost of the
-      // location key; `canonicalReplacer`'s sentinels serve its other callers.
+      // location key.
       const prev = makeState("fnsym", {
         fn: () => undefined,
         sym: Symbol("s"),

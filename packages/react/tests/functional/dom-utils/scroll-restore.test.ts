@@ -22,7 +22,7 @@ function makeState(
   // The path is DERIVED, not a constant (#1923). The scroll key is the printed
   // location now, so a factory handing every fake the same "/" collapses every
   // route into one bucket and the suite measures the harness rather than the
-  // code. Sorted, so the key stays order-insensitive as the printed form is.
+  // code. Sorted, so one bag prints one path.
   const query = Object.keys(params)
     .toSorted((a, b) => a.localeCompare(b))
     .map((k) => `${k}=${String(params[k])}`)
@@ -1690,7 +1690,6 @@ describe("createScrollRestoration", () => {
         globalThis.dispatchEvent(new Event("pagehide"));
       }).not.toThrow();
 
-      // Nothing persisted for the bad key, but the dispatch itself was safe.
       // ⚠ Inverted by #1923: the key is the path, so pagehide persists the
       // position instead of skipping it.
       expect(sessionStorage.getItem(STORAGE_KEY)).not.toBeNull();
@@ -1721,7 +1720,8 @@ describe("createScrollRestoration", () => {
         fake.emit(target, makeState("prev"));
       }).not.toThrow();
 
-      // Default-to-zero behavior: cannot look up a key we cannot compute.
+      // Nothing is saved under `/bad?id=7`, so the `?? 0` fallback restores
+      // the top.
       expect(scrollSpy).toHaveBeenCalledWith({
         top: 0,
         left: 0,

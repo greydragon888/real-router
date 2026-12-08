@@ -25,9 +25,7 @@ import type { State } from "@real-router/core";
 // Arbitraries
 // =============================================================================
 
-// Param keys: lowercase letters / digits, length 1–6. Wide enough to surface
-// sort regressions across the alphabet (locale-sensitive sort would shuffle
-// digits vs. letters differently from default).
+// Param keys: lowercase letters / digits, length 1–6.
 const arbParamKey = fc.stringMatching(/^[a-z0-9]{1,6}$/);
 
 const arbParamValue = fc.oneof(
@@ -46,8 +44,8 @@ const arbRouteName: fc.Arbitrary<string> = fc
   .map((segments) => segments.join("."));
 
 /**
- * A state whose printed path is derived from the bags, the way core prints one:
- * the query in sorted order, so the same location written two ways prints once.
+ * A state whose printed path is derived from the bags, its query sorted so one
+ * bag prints one path.
  */
 function asState(name: string, params: Record<string, unknown>): State {
   const query = Object.keys(params)

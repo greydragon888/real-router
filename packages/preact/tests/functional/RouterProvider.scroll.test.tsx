@@ -733,9 +733,9 @@ describe("RouterProvider — scrollRestoration", () => {
     navRouter.stop();
   });
 
-  // ── param canonicalization (keyOf / canonicalReplacer) ────────────────────
+  // ── exotic param values (the key is state.path) ───────────────────────────
 
-  it("canonicalizes function / nested-object params on capture", async () => {
+  it("captures a route whose params hold a function and a nested object", async () => {
     const plain = createPlainRouter();
 
     await plain.start("/");
@@ -748,9 +748,8 @@ describe("RouterProvider — scrollRestoration", () => {
     );
 
     // Land on a route carrying exotic param values (kept verbatim in
-    // state.params — navigate does not coerce them). A Symbol value is NOT
-    // navigable (the URL encoder throws on it), so it stays a shared-node-only
-    // canonicalReplacer branch.
+    // state.params — navigate does not coerce them). `about` declares none
+    // of them, so its path stays `/about`.
     await act(async () => {
       await plain.navigate("about", {
         fn: (() => 1) as unknown as string,
@@ -763,13 +762,13 @@ describe("RouterProvider — scrollRestoration", () => {
 
     setScrollY(140);
 
-    // Leaving it captures the route → keyOf runs canonicalReplacer over the
-    // params (function → "<fn>", nested object → sorted keys, primitive → as-is).
+    // Leaving it captures the route under its path, `/about`: no param value
+    // reaches the key.
     await act(async () => {
       await plain.navigate("home");
     });
 
-    expect(setItem).toHaveBeenCalled(); // capture succeeded, no serializer crash
+    expect(setItem).toHaveBeenCalled(); // capture succeeded
 
     plain.stop();
   });
@@ -1038,7 +1037,7 @@ describe("RouterProvider — scrollRestoration", () => {
     });
   });
 
-  it("back navigation to an unserializable route restores to 0 (key null)", async () => {
+  it("back navigation to a BigInt-param route with nothing saved restores to 0", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     const scrollTo = vi.spyOn(globalThis, "scrollTo");
     const navRouter = createNavRouter({ direction: "back" });
@@ -1056,7 +1055,7 @@ describe("RouterProvider — scrollRestoration", () => {
 
     scrollTo.mockClear();
 
-    // back arm → safeKeyOf(about{big}) is null → restorePos(0).
+    // back arm → nothing is saved under `/about` yet → restorePos(0).
     await act(async () => {
       await navRouter.navigate("about", { big: 1n as unknown as string });
     });

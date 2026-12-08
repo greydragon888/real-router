@@ -40,9 +40,9 @@ const printPath = (name: string, params: Record<string, unknown>): string => {
   return query ? `/${name}?${query}` : `/${name}`;
 };
 
-// ⚑ The path is DERIVED from the bags here, the way core derives it. A fixture
-// that hands every state one literal path measures itself: the key reads
-// `state.path`, so a constant there makes every location the same location.
+// ⚑ The path is DERIVED from the bags here. A fixture that hands every state
+// one literal path measures itself: the key reads `state.path`, so a constant
+// there makes every location the same location.
 const arbState = (
   params: Record<string, unknown>,
   name = "users.view",
@@ -85,14 +85,10 @@ describe("keyOf — Property Tests (§8b H20, audit #S3)", () => {
     );
   });
 
-  describe("Invariant 7: `keyOf` injectivity for distinct locations", () => {
-    // Two snapshots that differ in either `name` or `params` MUST produce
-    // distinct keys — otherwise the scroll-restore cache would silently
-    // collide and "restore" wrong positions on back-navigation. Locks the
-    // structural separator between `name` and `params` and the
-    // canonicalisation of `params`. We restrict the param shape to objects
-    // whose canonical form is non-trivial so the differing-params branch
-    // actually surfaces in the key.
+  describe("Invariant 2: location-injectivity", () => {
+    // Two locations MUST NOT share a key — a collision restores another
+    // location's position on back-navigation. The arbitraries can print one
+    // path from two bags (`1` and `"1"`), and those share a bucket by design.
     test.prop(
       [
         fc.tuple(
@@ -122,7 +118,7 @@ describe("keyOf — Property Tests (§8b H20, audit #S3)", () => {
     );
   });
 
-  describe("Invariant 8: no separator of the helper's own to pun against", () => {
+  describe("Invariant 3: no separator of the helper's own to pun against", () => {
     // The class this used to guard: a key built as `${name}:${params}` can be
     // punned by a route name carrying the separator. Reading the printed path
     // removes the separator and the class with it — core owns how a location

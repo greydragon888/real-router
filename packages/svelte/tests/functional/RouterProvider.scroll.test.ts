@@ -599,9 +599,9 @@ describe("RouterProvider — scrollRestoration", () => {
     navRouter.stop();
   });
 
-  // ── param canonicalization (keyOf / canonicalReplacer) ────────────────────
+  // ── exotic param values (the key is state.path) ───────────────────────────
 
-  it("canonicalizes function / nested-object params on capture", async () => {
+  it("captures a route whose params hold a function and a nested object", async () => {
     const plain = createPlainRouter();
 
     await plain.start("/");
@@ -610,7 +610,8 @@ describe("RouterProvider — scrollRestoration", () => {
     renderScroll(plain, { mode: "restore" });
 
     // Land on a route carrying exotic param values (kept verbatim in
-    // state.params — navigate does not coerce them).
+    // state.params — navigate does not coerce them). `about` declares none
+    // of them, so its path stays `/about`.
     await plain.navigate("about", {
       fn: (() => 1) as unknown as string,
       obj: { b: 2, a: 1 } as unknown as string,
@@ -621,11 +622,11 @@ describe("RouterProvider — scrollRestoration", () => {
 
     setScrollY(140);
 
-    // Leaving it captures the route → keyOf runs canonicalReplacer over the
-    // params (function → "<fn>", nested object → sorted keys, primitive → as-is).
+    // Leaving it captures the route under its path, `/about`: no param value
+    // reaches the key.
     await plain.navigate("home");
 
-    expect(setItem).toHaveBeenCalled(); // capture succeeded, no serializer crash
+    expect(setItem).toHaveBeenCalled(); // capture succeeded
 
     plain.stop();
   });
@@ -648,8 +649,7 @@ describe("RouterProvider — scrollRestoration", () => {
 
     await plain.navigate("about", { big: 1n as unknown as string });
 
-    // Leaving the BigInt route → keyOf throws in JSON.stringify → safeKeyOf
-    // returns null → capture skipped + one console.error.
+    // Leaving the BigInt route: the key is its path, so capture is ordinary.
     await plain.navigate("home");
 
     expect(errorSpy).not.toHaveBeenCalled();
@@ -752,9 +752,9 @@ describe("RouterProvider — scrollRestoration", () => {
     renderScroll(plain, { mode: "restore" });
 
     await plain.navigate("about", { big: 1n as unknown as string });
-    await plain.navigate("home"); // capture about{1n} → warn (first)
+    await plain.navigate("home");
     await plain.navigate("about", { big: 2n as unknown as string });
-    await plain.navigate("home"); // capture about{2n} → already warned → silent
+    await plain.navigate("home");
 
     expect(errorSpy).not.toHaveBeenCalled();
 
@@ -815,7 +815,7 @@ describe("RouterProvider — scrollRestoration", () => {
     });
   });
 
-  it("back navigation to an unserializable route restores to 0 (key null)", async () => {
+  it("back navigation to a BigInt-param route with nothing saved restores to 0", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     const scrollTo = vi.spyOn(globalThis, "scrollTo");
     const navRouter = createNavRouter({ direction: "back" });
@@ -826,7 +826,7 @@ describe("RouterProvider — scrollRestoration", () => {
 
     scrollTo.mockClear();
 
-    // back arm → safeKeyOf(about{big}) is null → restorePos(0).
+    // back arm → nothing is saved under `/about` yet → restorePos(0).
     await navRouter.navigate("about", { big: 1n as unknown as string });
 
     expect(scrollTo).toHaveBeenCalledWith({
