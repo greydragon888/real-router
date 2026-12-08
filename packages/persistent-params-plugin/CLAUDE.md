@@ -16,11 +16,11 @@ persistentParamsPluginFactory({ lang: "en", theme: "light" });
 
 **Allowed value types:** `string`, `number`, `boolean`, `undefined` (to remove).
 
-`null`, arrays, and objects throw `TypeError` at navigation time. `NaN` and `Infinity` are also rejected (via `isPrimitiveValue`, `src/is-primitive-value.ts`).
+`null`, arrays, and objects throw `TypeError` at navigation time. `NaN` and `Infinity` are also rejected (via `isPrimitiveValue`, `src/is-primitive-value.ts`). The rule covers a tracked key's value in the query channel: nothing in the path bag is checked, and no key the plugin does not track (#2939).
 
 Empty config (`{}` or `[]`) returns a factory whose plugin registers no interceptor and leaves the root path alone; it still marks the router, so a second registration is refused ("A repeat registration throws the plugin's own error" below).
 
-Validation runs at factory call time (param names) and again at navigation time (param values).
+Validation runs at factory call time (param names) and again at navigation time (the tracked keys' values).
 
 **Invalid param name characters:** `= & ? # % / \ ` and whitespace. Validated via regex in `validateParamKey`.
 
@@ -30,14 +30,14 @@ Validation runs at factory call time (param names) and again at navigation time 
 navigate(name, params, search)  →  core buildNavigateState (synchronous):
   → forwardState interceptor
       → next(routeName, routeParams, routeSearch) ← get base state; both channels forwarded untouched
-      → #forwardStateSearch(result.search, result.params) ← inject persistent into the QUERY channel;
-                                                             honour removals from EITHER channel
+      → #forwardStateSearch(result.name, result.search, result.params)
+                    ← inject persistent into the QUERY channel; honour removals from EITHER channel
 
 router.buildPath(name, params, search)  →  the SAME seam, on the caller's intent (core #2087)
 
 onTransitionSuccess(toState)   ← only fires if the transition actually committed
-  → reads toState.search for each tracked key (canonical); falls back to toState.params
-    for a hand-built state committed via navigateToState
+  → reads toState.search alone for each tracked key; a same-named path slot in
+    toState.params is the route's value, never the stored one (#2939)
   → updates #persistentParams snapshot; COMMITS removals (deletes from snapshot + #paramNamesSet)
   → claim.write(toState, #persistentParams)   ← publishes to state.context.persistentParams
 ```
@@ -45,7 +45,7 @@ onTransitionSuccess(toState)   ← only fires if the transition actually committ
 **One seam, both doors.** `#forwardStateSearch` runs on the navigate path and on `router.buildPath` alike (core #2087), so the query it returns is the one the state carries **and** the one the URL prints. There is no second injection point to keep in step, which is what makes the href a `<Link>` renders the URL a click commits.
 
 - `extractOwnParams` on both bags → `mergeParams` into the query channel, which honors `undefined` as a delete for this transition.
-- A removal request is honored in **either** channel. In `search` — the canonical form — `mergeParams` applies it directly. A tracked key spelled `undefined` in the path bag is honored too, because core reads a declared query name there as a channel error only when it carries a VALUE.
+- A removal request is honored in **either** channel. In `search` — the canonical form — `mergeParams` applies it directly. A tracked key spelled `undefined` in the path bag is honored too, because core reads a declared query name there as a channel error only when it carries a VALUE. On a route with a path slot under that name, the path-bag `undefined` is the slot's, and the stored value stands (#2939).
 - The tracked set and the snapshot are **not** mutated here: that would drop the param before the deactivation/activation guards run, so a rejected or cancelled transition would lose it (#803). The permanent removal is committed in `onTransitionSuccess`.
 
 **The interceptor writes the query channel only (#1563).** Persistent params are QUERY params by the plugin's own declaration (`setRootPath("?a&b")`), so their values belong in `search`; the path bag is handed on untouched and core has nothing to re-route. Two consequences:
@@ -66,7 +66,7 @@ The plugin publishes a read-only snapshot of current persistent params to `state
 - **Release:** `claim.release()` called in `teardown`, before the `setRootPath` restore.
 - **Type:** Module augmentation on `@real-router/core/types` adds `persistentParams?: Params` to `StateContext`.
 
-Components can use `state.context.persistentParams` to distinguish persistent (query) params from route-specific (path) params in `state.params`. Post-RFC-4-M2 (#1548) the two normally live in different channels — persistent params in `state.search`, route path params in `state.params` — so `state.context.persistentParams` gives a stable, channel-independent read regardless of which bag a value currently rides in (see the `onTransitionSuccess` gotcha below for the one case — a hand-built state committed via `navigateToState` — where a persisted value can still ride in `state.params`).
+Components can use `state.context.persistentParams` to read the persistent params apart from the rest of the state. Post-RFC-4-M2 (#1548) persistent params live in `state.search` and route path params in `state.params`; the snapshot is read from `state.search` alone, so a path slot named like a tracked key (`/orgs/:org`) stays the route's value and never reaches it (#2939).
 
 ## Gotchas
 
@@ -108,7 +108,7 @@ The factory creates one `paramNamesSet` from the config. Each `PluginFactory` in
 
 ### `onTransitionSuccess` — secondary sync for injection, PRIMARY for removal
 
-The primary param **injection** happens in the interceptor. `onTransitionSuccess` updates `#persistentParams` to reflect what actually committed. For **removal**, though, it is the primary site (#803): a tracked key that is missing or `undefined` in the committed state (checked in `toState.search` first — the canonical channel post-M2 / #1548 — falling back to `toState.params` for a `makeState`-built state) is deleted from **both** `#persistentParams` and `#paramNamesSet` here — covering the explicit `navigate({ key: undefined })` removal (mergeParams dropped it for this transition) and the defensive `navigateToState` bypass (which skips the `forwardState` injection) with the same branch. Only a key that was really persisted (present with a defined value) is removed; a still-empty tracked key stays tracked so it can persist later.
+The primary param **injection** happens in the interceptor. `onTransitionSuccess` updates `#persistentParams` to reflect what actually committed. For **removal**, though, it is the primary site (#803): a tracked key that is missing or `undefined` in the committed state (read from `toState.search` alone — a same-named path slot in `toState.params` is the route's value, #2939) is deleted from **both** `#persistentParams` and `#paramNamesSet` here — covering the explicit `navigate({ key: undefined })` removal (mergeParams dropped it for this transition) and the defensive `navigateToState` bypass (which skips the `forwardState` injection) with the same branch. Only a key that was really persisted (present with a defined value) is removed; a still-empty tracked key stays tracked so it can persist later.
 
 ⚠ **A committed `UNKNOWN_ROUTE` state is exempt (#1676)** — it returns early, publishing the unchanged snapshot and accounting no removal. Core hand-builds the 404 with **both channels empty** (the path matched no route, so no route declares where its keys belong) while keeping the `path` that still carries the query, so absence there is a property of the 404 state, not a request. Without the exemption every channel that commits one retired the key for the router's remaining life: `start()` on an unmatched path (dead before the app's first navigation), a popstate onto a dead link, and `replace()` dropping the active route — the last broke the persistent-params e2e of all six `combined` examples (#1674).
 

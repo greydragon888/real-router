@@ -14,11 +14,11 @@ import type { PluginApi } from "@real-router/core/api";
 const freeze = Object.freeze;
 
 /**
- * Intrinsics captured at module load (#1971).
+ * Intrinsic captured at module load (#1971).
  *
- * ⚑ These DECIDE — each answers "what is on this object" for a value this module
- * did not build, so read off the live global they are the weakest point of every
- * check built on them. `guards.ts` states the doctrine and its measurement: one
+ * ⚑ It DECIDES — it answers "what is on this object" for a value this module
+ * did not build, so read off the live global it is the weakest point of every
+ * check built on it. `guards.ts` states the doctrine and its measurement: one
  * naive `Object.hasOwn` polyfill walked straight through five sibling readers
  * while the single captured guard held.
  *
@@ -26,7 +26,6 @@ const freeze = Object.freeze;
  * loads". It does not close it — a shim evaluated ahead of core still wins
  * (#1798), which is the doctrine's own caveat and travels with it.
  */
-const objectEntries = Object.entries;
 const hasOwn = Object.hasOwn;
 
 export class PersistentParamsPlugin {
@@ -70,7 +69,11 @@ export class PersistentParamsPlugin {
 
           return {
             ...result,
-            search: this.#forwardStateSearch(result.search, result.params),
+            search: this.#forwardStateSearch(
+              result.name,
+              result.search,
+              result.params,
+            ),
           };
         },
       );
@@ -106,40 +109,45 @@ export class PersistentParamsPlugin {
   // rejected or cancelled transition must leave the param intact (#803). The
   // permanent removal is committed in #onTransitionSuccess against the state that
   // actually committed.
-  #forwardStateSearch(search: SearchParams, params: Params): SearchParams {
+  #forwardStateSearch(
+    routeName: string,
+    search: SearchParams,
+    params: Params,
+  ): SearchParams {
     const safeSearch = extractOwnParams(search);
     const safeParams = extractOwnParams(params);
-
-    // The path bag keeps its historical treatment — EVERY key is validated, the
-    // plugin having always policed the whole single-bag argument. The removal
-    // marker needs no exemption: `undefined` is an ACCEPTED value here, being
-    // the request itself.
-    for (const [key, value] of objectEntries(safeParams)) {
-      validateParamValue(key, value);
-    }
-
     const merged = mergeParams(this.#persistentParams, safeSearch);
 
-    // The query bag is core's own channel and legitimately carries values this
-    // plugin does not accept for its keys (`?a=1&a=2` parses to an array), so
-    // only the plugin's OWN keys are policed here.
+    // Only the plugin's OWN keys are policed, and only in the query bag, the
+    // channel it stores them in. The query bag is core's channel and
+    // legitimately carries values this plugin does not accept for its keys
+    // (`?a=1&a=2` parses to an array). The path bag is the route's: a path slot
+    // a codec decodes into a `Date` or an object, or app-level data under a key
+    // the route declares nowhere — values bare core carries and this plugin
+    // never stores (#2939). Nothing in it is checked; it is consulted only for
+    // a removal marker, under a name the route holds no path slot for.
     //
     // ⚑ `hasOwn` is load-bearing, not a fast path: `safeSearch[key]` on an
-    // ABSENT key reads through to `Object.prototype`, and four trackable names
-    // find a function there (`toString`, `valueOf`, `constructor`,
-    // `hasOwnProperty` — `validation.ts` measures which names work). Without the
-    // gate, tracking one of them would refuse every navigation that does not
-    // carry it.
+    // ABSENT key reads through to `Object.prototype`, whose every member but
+    // the refused `__proto__` is a function under a trackable name
+    // (`proto-name-refused-1810.test.ts` derives the list). Without the gate,
+    // tracking one of them would refuse every navigation that does not carry
+    // it.
     for (const key of this.#paramNamesSet) {
       if (hasOwn(safeSearch, key)) {
         validateParamValue(key, safeSearch[key]);
-      } else if (hasOwn(safeParams, key) && safeParams[key] === undefined) {
+      } else if (
+        hasOwn(safeParams, key) &&
+        safeParams[key] === undefined &&
+        !this.#api.getUrlParams(routeName).includes(key)
+      ) {
         // A removal spelled in the PATH bag. Core does not read an
         // undefined-valued key as a channel error — it refuses a declared query
         // name there only when it carries a VALUE — so the request is honoured
         // as the request it is, and the injected twin stands down for this
         // transition. `mergeParams` has already applied the same marker when it
-        // arrives in the query bag.
+        // arrives in the query bag. On a route with a path slot under the name,
+        // the `undefined` is the caller's word about that slot (#2939).
         delete merged[key];
       }
     }
@@ -171,19 +179,17 @@ export class PersistentParamsPlugin {
 
     for (const key of this.#paramNamesSet) {
       // Persistent params are QUERY params (declared on the root path as
-      // `?a&b`). After the RFC-4 M2 params/search split (#1548) a committed
-      // query value lands in `toState.search` on every path the plugin itself
-      // produces — it injects into the query channel (#1563) and core's
-      // separation keeps it there. The `params` fallback covers a state built
-      // OUTSIDE that flow: a hand-made `makeState` bag committed via
-      // `navigateToState` can still carry the key in `params` (with `search`
-      // left `{}`). Read the value from whichever channel carries the key:
-      // `search` is canonical, `params` is the hand-built fallback.
-      const inSearch = hasOwn(toState.search, key);
-      const present = inSearch || hasOwn(toState.params, key);
-      const value = inSearch ? toState.search[key] : toState.params[key];
+      // `?a&b`), so the committed value is read from `toState.search` alone.
+      // A tracked name in `toState.params` is never that value: while the root
+      // declares the name, core's channel guard admits it there only as a path
+      // slot of the route (`/orgs/:org`), and the slot's value is the route's
+      // (#2939). The `hasOwn` gate is load-bearing for the reason given in
+      // `#forwardStateSearch`.
+      const value = hasOwn(toState.search, key)
+        ? toState.search[key]
+        : undefined;
 
-      if (!present || value === undefined) {
+      if (value === undefined) {
         // A tracked param is absent from the committed state — either an explicit
         // removal (`navigate({ key: undefined })`, applied as a delete by
         // mergeParams for this transition) or a state committed via navigateToState

@@ -2708,7 +2708,6 @@ describe("how many times core reads a caller-owned SCALAR slot (#2085)", () => {
       "packages/lifecycle-plugin/src/factory.ts · onTransitionSuccess · toState.name": 4,
       "packages/navigation-plugin/src/plugin.ts · onTransitionSuccess · toState.name": 2,
       "packages/navigation-plugin/src/plugin.ts · onTransitionSuccess · toState.path": 2,
-      "packages/persistent-params-plugin/src/plugin.ts · #onTransitionSuccess · toState.params": 2,
       "packages/persistent-params-plugin/src/plugin.ts · #onTransitionSuccess · toState.search": 2,
       "shared/dom-utils/route-announcer.ts · resolveText · route.name": 2,
       "shared/ssr/createSsrLoaderPlugin.ts · prepareEntry · state.name": 2,

@@ -874,13 +874,17 @@ describe("Persistent params plugin", () => {
         expect(({} as Record<string, unknown>).isAdmin).toBeUndefined();
       });
 
-      it("should prevent constructor pollution", async () => {
-        await expect(
-          router.navigate("route1", {
-            id: "1",
-            constructor: { prototype: { polluted: true } },
-          }),
-        ).rejects.toThrow();
+      it("an object under `constructor` in the path bag is the route's data — committed untouched, never stored (#2939)", async () => {
+        const meta = { prototype: { polluted: true } };
+        const state = await router.navigate("route1", {
+          id: "1",
+          constructor: meta,
+        });
+
+        expect(state.params).toStrictEqual({ id: "1", constructor: meta });
+        expect(state.context.persistentParams).toStrictEqual({
+          mode: undefined,
+        });
       });
 
       it("should only process own properties", async () => {

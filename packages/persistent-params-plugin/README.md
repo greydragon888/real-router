@@ -73,7 +73,7 @@ router.navigate("page4", {}, { lang: undefined }); // lang removed permanently
 
 > **Note:** Removal is permanent for the plugin lifetime — but only once the removal navigation actually commits. Once `undefined` is passed and the navigation succeeds, the param is no longer tracked, even if passed again later. If that navigation is rejected by a guard or superseded by a concurrent navigate, the param stays persisted (the removal rolls back).
 >
-> Only an explicit `undefined` removes. Landing on a **not-found** route — a dead link, a `start()` on an unmatched URL, or a route swap that drops the active route — leaves persistence intact: the params come back on the next navigation that matches a route (#1676).
+> Landing on a **not-found** route — a dead link, a `start()` on an unmatched URL, or a route swap that drops the active route — leaves persistence intact: the params come back on the next navigation that matches a route (#1676).
 
 ## Use Cases
 
@@ -110,7 +110,7 @@ unsubscribe();
 
 ## State Context: `state.context.persistentParams`
 
-The plugin publishes a snapshot of the current persistent params to `state.context.persistentParams` after each successful transition. This lets components read persistent (query) params independent of which channel they currently ride in.
+The plugin publishes a snapshot of the current persistent params to `state.context.persistentParams` after each successful transition. This lets components read the persistent params apart from the route's own params and query.
 
 ```typescript
 import { createRouter } from "@real-router/core";
@@ -126,12 +126,12 @@ router.subscribe(({ route, previousRoute }) => {
   console.log(params);                    // { id: "42" }
 
   // search contains ONLY query params — the channel persistent params are
-  // injected into (#1563); a hand-built state committed via navigateToState is
-  // the one case where they can ride in `params` instead
+  // injected into (#1563) and read from; a path slot named like one stays in
+  // `params` as the route's own value (#2939)
   console.log(search);                    // { lang: "en", theme: "light" }
 
-  // context.persistentParams is a channel-independent view of ONLY the
-  // persistent params, regardless of which channel currently carries them
+  // context.persistentParams holds ONLY the persistent params — the plugin's
+  // snapshot, without the route's own query params
   console.log(context.persistentParams);  // { lang: "en", theme: "light" }
 });
 ```
