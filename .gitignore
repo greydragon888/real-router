@@ -77,6 +77,7 @@ packages/**/.eslintcache
 !/.claude/prompts/benchmark-harness-audit.md
 !/.claude/prompts/boolean-flag-audit.md
 !/.claude/prompts/excerpts.py
+!/.claude/prompts/heap-probe/
 !/.claude/prompts/extract_report.py
 !/.claude/prompts/gen_diff.py
 !/.claude/prompts/perf-optimization-deep-analysis.md

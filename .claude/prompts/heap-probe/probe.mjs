@@ -1,0 +1,410 @@
+#!/usr/bin/env node
+// probe.mjs — the measuring harness of `/audit-stress`.
+//
+//   node .claude/prompts/heap-probe/probe.mjs measure <package> [--runs N] [--out DIR]
+//   node .claude/prompts/heap-probe/probe.mjs mutate <package> <battery.json> [--healthy DIR/summary.json] [--timeout S] [--out DIR]
+//
+// Both run the package's whole stress suite, as `pnpm test:stress` runs it,
+// with `setup.ts` loaded through a wrapper config it writes into the package
+// directory for the run and removes after it. `measure` runs the suite N times
+// and prints the guards outside the rule and the census of tests; `mutate`
+// applies each mutant of the battery to `src`, runs the suite, restores the
+// file, checks it against git, and ends with a control run. A battery is a JSON
+// array of `{ "label", "file", "find", "replace" }`; `find` occurs exactly once.
+// The full tables land in DIR (default: a new directory under the OS temp dir).
+import { spawn, spawnSync } from "node:child_process";
+import {
+  createWriteStream,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, dirname, join, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const ROOT = resolve(HERE, "../../..");
+const WRAPPER = "vitest.config.heap-probe.mts";
+const KB = 1024;
+const FLOOR = 256 * KB;
+const cleanups = [];
+let active;
+
+function undoAll() {
+  if (active) {
+    try {
+      process.kill(-active, "SIGKILL");
+    } catch {}
+  }
+  for (const undo of cleanups.splice(0).reverse()) undo();
+}
+
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
+  process.on(signal, () => {
+    undoAll();
+    process.exit(130);
+  });
+}
+
+function fail(message) {
+  undoAll();
+  console.error(`probe: ${message}`);
+  process.exit(2);
+}
+
+function option(args, name, fallback) {
+  const at = args.indexOf(name);
+  return at === -1 ? fallback : args.splice(at, 2)[1];
+}
+
+const size = (bytes) =>
+  Math.abs(bytes) >= 1024 * KB
+    ? `${(bytes / 1024 / KB).toFixed(2)} MB`
+    : `${Math.round(bytes / KB)} KB`;
+const median = (xs) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
+const testName = (r) =>
+  [...r.ancestorTitles.filter(Boolean), r.title].join(" > ");
+
+function runSuite(pkg, outDir, tag, timeoutMs) {
+  const jsonl = join(outDir, `${tag}.jsonl`);
+  const report = join(outDir, `${tag}.report.json`);
+  for (const file of [jsonl, report]) rmSync(file, { force: true });
+  const log = createWriteStream(join(outDir, `${tag}.log`));
+  const started = performance.now();
+  const child = spawn(
+    join(ROOT, "node_modules/.bin/vitest"),
+    [
+      "run",
+      "--config",
+      WRAPPER,
+      "--reporter=default",
+      "--reporter=json",
+      `--outputFile.json=${report}`,
+    ],
+    {
+      cwd: pkg,
+      detached: true,
+      env: { ...process.env, HEAP_PROBE_OUT: jsonl, NO_COLOR: "1" },
+    },
+  );
+  active = child.pid;
+  child.stdout.pipe(log);
+  child.stderr.pipe(log);
+  let hung = false;
+  const timer = setTimeout(() => {
+    hung = true;
+    try {
+      process.kill(-child.pid, "SIGKILL");
+    } catch {}
+  }, timeoutMs);
+  return new Promise((done) => {
+    child.on("close", (rc) => {
+      clearTimeout(timer);
+      active = undefined;
+      const records = existsSync(jsonl)
+        ? readFileSync(jsonl, "utf8")
+            .split("\n")
+            .filter(Boolean)
+            .map((line) => JSON.parse(line))
+        : [];
+      const results = existsSync(report)
+        ? JSON.parse(readFileSync(report, "utf8")).testResults.flatMap(
+            (f) => f.assertionResults,
+          )
+        : [];
+      done({
+        tag,
+        rc,
+        hung,
+        wall: (performance.now() - started) / 1000,
+        guards: records.filter((r) => r.kind === "guard" && r.file),
+        tests: records.filter((r) => r.kind === "test"),
+        failed: results.filter((r) => r.status === "failed").map(testName),
+        total: results.length,
+      });
+    });
+  });
+}
+
+async function withWrapper(pkg, body) {
+  const wrapper = join(pkg, WRAPPER);
+  writeFileSync(
+    wrapper,
+    `import { mergeConfig } from "vitest/config";\n\nimport stress from "./vitest.config.stress.mts";\n\nexport default mergeConfig(stress, {\n  test: { setupFiles: [${JSON.stringify(join(HERE, "setup.ts"))}] },\n});\n`,
+  );
+  const remove = () => rmSync(wrapper, { force: true });
+  cleanups.push(remove);
+  try {
+    return await body();
+  } finally {
+    remove();
+    cleanups.splice(cleanups.indexOf(remove), 1);
+  }
+}
+
+/** Per guard (file:line): the largest value each run received, and its limits. */
+function guardTable(runs) {
+  const census = new Map(
+    runs.flatMap((run) => run.tests.map((t) => [t.test, t])),
+  );
+  const table = new Map();
+  for (const run of runs) {
+    const largest = new Map();
+    for (const g of run.guards) {
+      const key = `${g.file}:${g.line}`;
+      if (!largest.has(key) || g.received > largest.get(key).received)
+        largest.set(key, g);
+    }
+    for (const [key, g] of largest) {
+      const row = table.get(key) ?? {
+        key,
+        test: g.test,
+        matcher: g.matcher,
+        values: [],
+        limits: [],
+      };
+      row.values.push(g.received);
+      row.limits.push(g.expected);
+      table.set(key, row);
+    }
+  }
+  for (const row of table.values()) {
+    const t = census.get(row.test) ?? {};
+    row.median = median(row.values);
+    row.max = Math.max(...row.values);
+    row.limit = Math.min(...row.limits);
+    row.kind =
+      t.heap && row.limit >= 16 * KB
+        ? "heap"
+        : t.heap && row.limit < 1000 && !Number.isInteger(row.max)
+          ? "heap-MB"
+          : t.clock
+            ? "clock"
+            : "other";
+    row.flags = [];
+    if (row.kind === "heap" && row.limit < Math.max(3 * row.max, FLOOR)) {
+      row.flags.push(
+        `limit/max ${(row.limit / row.max).toFixed(2)}x: below max(3x, 256 KB), or a baseline + budget form`,
+      );
+    }
+    if (row.kind === "heap-MB" && row.limit < Math.max(3 * row.max, 0.25))
+      row.flags.push("below max(3x, 0.25)");
+    if (row.kind === "heap" && row.max - row.median > 10 * KB)
+      row.flags.push("spread > 10 KB: run 20");
+    if (row.kind === "clock" && row.limit < 100 * Math.max(row.max, 1e-9))
+      row.flags.push("clock test, limit/max < 100x: a time or a count");
+    if (Math.max(...row.limits) - row.limit > 0.01 * Math.abs(row.limit))
+      row.flags.push("limit varies: read the code");
+  }
+  return [...table.values()].sort(
+    (a, b) => b.flags.length - a.flags.length || a.key.localeCompare(b.key),
+  );
+}
+
+function census(runs) {
+  const tests = new Map(
+    runs.flatMap((run) => run.tests.map((t) => [t.test, t])),
+  );
+  const all = [...tests.values()];
+  if (all.length === 0) fail("no test records: setup.ts was not loaded");
+  const heap = all.filter((t) => t.heap);
+  if (heap.length > 0 && runs.every((run) => run.guards.length === 0)) {
+    fail("heap tests recorded no guard: setup.ts no longer sees the matchers");
+  }
+  return {
+    tests: all.length,
+    heap: heap.length,
+    heapWithoutGuard: heap.filter((t) => t.guards === 0).map((t) => t.test),
+    oneAssertion: all
+      .filter((t) => t.assertions <= 1 && t.guards === 0 && !t.heap)
+      .map((t) => t.test),
+    clock: all.filter((t) => t.clock).length,
+    fakeTimers: all.filter((t) => t.fake).length,
+  };
+}
+
+const show = (row, value) =>
+  row.kind === "heap" ? size(value) : String(Number(value.toFixed(3)));
+
+async function measure(pkg, args, outDir) {
+  const count = Number(option(args, "--runs", "5"));
+  const runs = [];
+  await withWrapper(pkg, async () => {
+    for (let i = 0; i < count; i++)
+      runs.push(await runSuite(pkg, outDir, `run-${i}`, 30 * 60_000));
+  });
+  const guards = guardTable(runs);
+  const tally = census(runs);
+  const red = runs.filter((run) => run.failed.length > 0 || run.rc !== 0);
+  writeFileSync(
+    join(outDir, "summary.json"),
+    JSON.stringify(
+      {
+        runs: runs.map(({ tag, rc, wall, failed }) => ({
+          tag,
+          rc,
+          wall,
+          failed,
+        })),
+        guards,
+        census: tally,
+      },
+      null,
+      2,
+    ),
+  );
+  const lines = [
+    `measure ${relative(ROOT, pkg)}: ${runs.length} runs, ${tally.tests} tests, red runs ${red.length}, wall median ${median(runs.map((r) => r.wall)).toFixed(1)} s`,
+    ...red.map(
+      (run) =>
+        `  ${run.tag}: rc=${run.rc} failed: ${run.failed.join(" | ") || "(no failed test: read the log)"}`,
+    ),
+    `guards ${guards.length} (heap ${guards.filter((g) => g.kind === "heap").length}, heap-MB ${guards.filter((g) => g.kind === "heap-MB").length}, clock ${guards.filter((g) => g.kind === "clock").length}, other ${guards.filter((g) => g.kind === "other").length}); flagged:`,
+    ...guards
+      .filter((g) => g.flags.length > 0)
+      .map(
+        (g) =>
+          `  ${g.key}  ${g.kind}  median ${show(g, g.median)}  max ${show(g, g.max)}  limit ${show(g, g.limit)}  ${g.flags.join("; ")}`,
+      ),
+    `census: heap ${tally.heap} (without a guard ${tally.heapWithoutGuard.length}) · real clock ${tally.clock} · fake timers ${tally.fakeTimers} · one assertion, no numeric guard, no heap ${tally.oneAssertion.length}`,
+    ...tally.heapWithoutGuard.map((t) => `  heap without a guard: ${t}`),
+    ...tally.oneAssertion.map((t) => `  one assertion: ${t}`),
+    `full table: ${join(outDir, "summary.json")}`,
+  ];
+  console.log(lines.join("\n"));
+}
+
+async function mutate(pkg, args, outDir) {
+  const batteryFile = args.shift();
+  if (!batteryFile || !existsSync(batteryFile))
+    fail("mutate needs a battery file");
+  const battery = JSON.parse(readFileSync(batteryFile, "utf8"));
+  const healthyFile = option(args, "--healthy", undefined);
+  const healthy = healthyFile
+    ? JSON.parse(readFileSync(healthyFile, "utf8"))
+    : undefined;
+  const timeoutMs =
+    1000 *
+    Number(
+      option(
+        args,
+        "--timeout",
+        healthy
+          ? Math.max(60, 3 * median(healthy.runs.map((r) => r.wall)))
+          : 180,
+      ),
+    );
+  for (const m of battery) {
+    const file = resolve(ROOT, m.file);
+    const text = existsSync(file) ? readFileSync(file, "utf8") : "";
+    if (text.split(m.find).length !== 2)
+      fail(`"${m.label}": find must occur exactly once in ${m.file}`);
+    if (
+      spawnSync("git", ["-C", ROOT, "status", "--porcelain", "--", file], {
+        encoding: "utf8",
+      }).stdout.trim() !== ""
+    ) {
+      fail(`"${m.label}": ${m.file} differs from HEAD; mutate a clean tree`);
+    }
+  }
+  const results = [];
+  let control;
+  await withWrapper(pkg, async () => {
+    for (const [i, m] of battery.entries()) {
+      const file = resolve(ROOT, m.file);
+      const original = readFileSync(file, "utf8");
+      const restore = () => writeFileSync(file, original);
+      cleanups.push(restore);
+      try {
+        writeFileSync(
+          file,
+          original.replace(m.find, () => m.replace),
+        );
+        results.push({
+          m,
+          run: await runSuite(pkg, outDir, `mutant-${i}`, timeoutMs),
+        });
+      } finally {
+        restore();
+        cleanups.splice(cleanups.indexOf(restore), 1);
+      }
+      const clean =
+        readFileSync(file, "utf8") === original &&
+        spawnSync("git", ["-C", ROOT, "diff", "--quiet", "--", file]).status ===
+          0;
+      if (!clean)
+        fail(`${m.file} was not restored: stop and restore it from git`);
+    }
+    control = await runSuite(pkg, outDir, "control", timeoutMs);
+  });
+  const base = new Map(guardTable([control]).map((g) => [g.key, g]));
+  const healthyMax = new Map(
+    (healthy?.guards ?? []).map((g) => [g.key, g.max]),
+  );
+  const lines = [
+    `control: rc=${control.rc}, failed ${control.failed.length}/${control.total}, wall ${control.wall.toFixed(1)} s; every mutated file restored and equal to HEAD`,
+  ];
+  for (const { m, run } of results) {
+    lines.push(
+      `mutant "${m.label}": ${run.hung ? `HUNG, killed after ${timeoutMs / 1000} s` : `rc=${run.rc}, failed ${run.failed.length}/${run.total}`}, wall ${run.wall.toFixed(1)} s`,
+    );
+    const seen = new Map(guardTable([run]).map((g) => [g.key, g]));
+    for (const [key, c] of base) {
+      const g = seen.get(key);
+      const h = Math.max(c.max, healthyMax.get(key) ?? -Infinity);
+      if (!g) {
+        if (!run.hung)
+          lines.push(`  ${key}  no record: the test stopped before its guard`);
+        continue;
+      }
+      const catches =
+        g.matcher === "toBeLessThanOrEqual"
+          ? g.max > g.limit
+          : g.max >= g.limit;
+      const moved =
+        Math.abs(g.max - c.max) > Math.max(64 * KB, 0.2 * Math.abs(c.max));
+      if (!catches && !(c.kind === "heap" && moved)) continue;
+      let interval = "";
+      if (c.kind === "heap") {
+        const lo = Math.max(3 * h, FLOOR);
+        const hi = g.max / 3;
+        interval =
+          lo <= hi
+            ? `  interval [${size(lo)}; ${size(hi)}], limit ${c.limit >= lo && c.limit <= hi ? "inside" : "outside"}`
+            : `  interval empty: max(3x healthy, 256 KB) ${size(lo)} > mutant/3 ${size(hi)}`;
+      }
+      lines.push(
+        `  ${key}  ${c.kind}  healthy ${show(c, h)}  mutant ${show(c, g.max)}  limit ${show(c, c.limit)}  ${catches ? `catches (${(g.max / g.limit).toFixed(1)}x limit)` : "moves, does not catch"}${interval}`,
+      );
+    }
+    const guarded = new Set(run.guards.map((g) => g.test));
+    const newlyFailed = run.failed.filter(
+      (t) => !control.failed.includes(t) && !guarded.has(t),
+    );
+    for (const t of newlyFailed)
+      lines.push(`  failed without a guard value: ${t}`);
+  }
+  writeFileSync(join(outDir, "mutate.txt"), `${lines.join("\n")}\n`);
+  console.log(lines.join("\n"));
+}
+
+const [command, target, ...rest] = process.argv.slice(2);
+if (!["measure", "mutate"].includes(command) || !target) {
+  fail(
+    "usage: probe.mjs measure <package> [--runs N] [--out DIR] | mutate <package> <battery.json> [--healthy summary.json] [--timeout S] [--out DIR]",
+  );
+}
+const pkg = resolve(ROOT, target);
+if (!existsSync(join(pkg, "vitest.config.stress.mts")))
+  fail(`${target} has no vitest.config.stress.mts`);
+const outDir =
+  option(rest, "--out", undefined) ??
+  mkdtempSync(join(tmpdir(), `heap-probe-${basename(pkg)}-`));
+mkdirSync(outDir, { recursive: true });
+await (command === "measure"
+  ? measure(pkg, rest, outDir)
+  : mutate(pkg, rest, outDir));

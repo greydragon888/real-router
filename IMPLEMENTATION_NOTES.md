@@ -17538,3 +17538,23 @@ The flag moves a reading by up to ~100 KB from where it sat. Svelte's Pattern B 
 - **Cost.** Compilation that ran beside the tests now runs between them. Measured per suite against the same suite without the flag: sources +23 %, memory-plugin +7 %, browser-plugin +14 %, and 0–21 % for the six suites with no heap guard. For core and the adapters it is about +15–31 %, a product of two ratios measured in separate sessions.
 - **Not looser ceilings or retries.** A ceiling over the noise and a retry that waits it out both pass a leak the size of the noise. The flag removes the noise, and the thresholds keep the rule of the root `CLAUDE.md`: healthy < threshold < leak, with ≥3× on each side.
 - **A config that does not expose `gc()` is not held.** No stress test of navigation-plugin, validation-plugin or preload-plugin reads the heap; preload-plugin's stress helpers define a heap snapshot that no test calls.
+
+## A heap threshold sits in an interval a harness measures, and its comment carries no numbers (2026-12-08)
+
+### Problem
+
+`/audit-stress` measured a heap guard by running its test alone three times through `-t "<name>"`, and judged a mutant by whether the test failed. `-t` is a regular expression: 474 of the 1138 stress test titles hold `()`, `[]`, `+`, `^` or `$`, and such a test does not run at all, with exit code 0 — which the mutation step read as a mutant that survived. A test run alone reads a different heap than in its suite (S2.3 of sources: 452 KB alone, a median of 273 KB in the suite), three runs miss a mode that comes one run in five about half the time, and "failed" says nothing about the margin the rule asks for. The rule itself lived in four copies that had drifted apart, and it asked for measured numbers in each guard's comment: of 31 such comments in core, sources and angular, 8 were off by 2× or more, or wrong in kind, against the reading under the gate's flags.
+
+### Solution
+
+- `.claude/prompts/heap-probe/`: `setup.ts`, loaded into a package's stress suite through a wrapper config the runner writes for the run, records every numeric `toBeLessThan` with the file and line that asserted it, and per test whether it read the heap or the real clock, drove fake timers and how many assertions it made. `probe.mjs measure` runs the whole suite N times and prints the guards outside the rule and the tests worth reading; `probe.mjs mutate` runs a battery of mutants, one suite run each, restores `src` on any exit and checks it against git.
+- A threshold sits in `[max(3× the healthy maximum, 256 KB); the mutant's reading / 3]`. An empty interval means N is too low or the loop masks the leak from a snapshot.
+- A guard's comment names what it holds, its kind and the rule; the measured numbers go into the commit message.
+- The rule has one home, the root `CLAUDE.md`, and the procedure another, `/audit-stress`. `/stress-scenarios` and `packages/core/tests/stress/README.md` point at them, and so does the adapter guide of the wiki.
+
+### Why
+
+- **The floor of 256 KB.** Switching the stress forks to `--single-threaded` moved readings by up to ~100 KB ("Stress forks run V8 single-threaded"), and a framework bump moves them too; a threshold within that of its reading fails on healthy code.
+- **The whole suite, every time.** It is what the gate runs, and one run of a mutant shows every guard that catches it, with the margin. In sources, one run showed that exactly one of 77 tests catches a `disconnect` that keeps its router subscription.
+- **A harness, not a recipe.** Measuring one guard took 7–9 calls (probe, runs, revert, mutant, run, revert, grep); the harness reads every guard of a package in one. It reads Vitest internals, so `probe.mjs` refuses a run whose heap tests recorded no guard.
+- **Census by what a test does, not by how it reads.** A filter on `MB` or `KB` in the assertion misses `500 * 10 * 100` and `deltaMB`; reading `process.memoryUsage` does not. It also found svelte's Pattern C, which reads the heap and asserts only that the delta is a number.
