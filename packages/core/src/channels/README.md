@@ -4,7 +4,7 @@
 
 `params` is the **path** channel, `search` the **query** channel, and the router moves nothing
 between them: the two meet in exactly one place, the printed URL. This directory owns every
-mechanism that enforces or applies that — including core's fifth always-on invariant guard.
+mechanism that enforces or applies that — including one of core's always-on invariant guards.
 
 ---
 

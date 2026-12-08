@@ -5801,6 +5801,8 @@ router.usePlugin(validationPlugin());
 
 **Solution:** Only 2 invariant guards remain in core: (1) `subscribe(listener)` — deferred crash with an actionable hint, (2) `navigateToNotFound(path)` — silent state corruption. The criterion: guard only for (a) silent corruption or (b) a deferred crash in a user-facing API where context is lost.
 
+> **Updated (2026-12-08).** The criterion still decides, and core runs more guards under it than the two above: `packages/core/CLAUDE.md` § Invariant Guards lists them.
+
 **Why:** Three-tier protection (TypeScript, plugin, JS runtime) covers most cases. Core guards are reserved for cases where the error manifests far from the cause or doesn't manifest at all.
 
 ### Error Message Consistency

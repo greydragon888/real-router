@@ -153,7 +153,7 @@ Only `RouteConfigLike` stays hand-written, because core publishes no equivalent:
 
 Validation in Real-Router operates at two distinct levels:
 
-**Tier 1 — Core invariant guards (~94 LOC, always active)**
+**Tier 1 — Core invariant guards (always active)**
 
 Core contains structural guards that run regardless of whether the plugin is installed:
 
@@ -166,10 +166,7 @@ Core contains structural guards that run regardless of whether the plugin is ins
 | `validatePlugin()`          | `PluginsNamespace/validators.ts` | Object, not Promise                  |
 | `throwIfDisposed()`         | `api/helpers.ts`                 | Router not disposed (×18 call sites) |
 
-In addition, core has two **invariant guards** added specifically to prevent silent corruption and deferred crashes in user-facing API:
-
-- `validateSubscribeListener` — `subscribe(listener)`: deferred crash guard. A non-function listener is stored in the EventEmitter and crashes on the next navigation emit, with no stack trace pointing to `subscribe`. Also contains an actionable hint: `"For Observable pattern use @real-router/rx package"`.
-- `navigateToNotFound` typeof check — `navigateToNotFound(path?)`: silent corruption guard. Without this check, `navigateToNotFound(42)` sets `state.path = 42` (a number), which corrupts downstream consumers (`browser-plugin` → `pushState`, `Link` → `href`) without any immediate crash.
+In addition, core runs **invariant guards** on user-facing doors, each against silent corruption or a deferred crash; `packages/core/CLAUDE.md` § Invariant Guards lists them.
 
 **Criterion for adding a guard to core:** only if (a) silent corruption — invalid input does not crash but corrupts state, or (b) deferred crash in a user-facing API — the error is stored and crashes later in an unrelated location with no context pointing to the original call.
 

@@ -33,7 +33,7 @@ That's it. From this point on, every router call validates its arguments and thr
 
 ## What It Does
 
-Without this plugin, core has structural guards (constructor, plugin registration, dispose) and two invariant guards (subscribe — deferred crash hint, navigateToNotFound — silent corruption prevention). No argument validation for navigation methods. With this plugin, you get the full DX layer:
+Without this plugin, core runs its structural guards (constructor, plugin registration, dispose) and the invariant guards the wiki's [Core Invariant Guards](https://github.com/greydragon888/real-router/wiki/validation-plugin#6-core-invariant-guards) lists; the rest of argument validation is this plugin's. With this plugin, you get the full DX layer:
 
 - Descriptive error messages with method names and received values
 - Argument shape checks for every public API call
