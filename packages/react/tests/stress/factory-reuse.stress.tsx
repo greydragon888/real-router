@@ -8,12 +8,7 @@ import {
   useRouterTransition,
 } from "@real-router/react";
 
-import {
-  countLiveSubscriptions,
-  createStressRouter,
-  takeHeapSnapshot,
-  MB,
-} from "./helpers";
+import { createStressRouter, takeHeapSnapshot, MB } from "./helpers";
 
 import type { FC } from "react";
 
@@ -29,7 +24,9 @@ import type { FC } from "react";
  *
  * Failure mode this protects against: BaseSource#listeners keeps an entry per
  * mount that survives unmount. A lazy source then never releases its router
- * subscription, which 12.2 counts.
+ * subscription, which the router-subscription count of
+ * tests/functional/useRouteNode.test.tsx catches; the heap lines here are
+ * throughput ceilings.
  */
 describe("R12 — factory reuse on single router × N mounts", () => {
   afterEach(() => {
@@ -95,7 +92,8 @@ describe("R12 — factory reuse on single router × N mounts", () => {
 
     // Throughput ceiling: max(8-10x the healthy maximum, 256 KB). A listener
     // the cached sources keep after unmount moves this reading by a few KB a
-    // cycle, below it; the router-subscription count of 12.2 holds that.
+    // cycle, below it; the router-subscription count of
+    // tests/functional/useRouteNode.test.tsx holds that.
     expect(heapAfter - heapBefore).toBeLessThan(12 * MB);
 
     // Sanity: a final mount on the same router still routes correctly.
@@ -115,15 +113,13 @@ describe("R12 — factory reuse on single router × N mounts", () => {
     router.stop();
   });
 
-  it("12.2: 200 mount/unmount cycles on ONE router — router subscriptions return to zero after the final unmount", async () => {
+  it("12.2: 200 mount/unmount cycles on ONE router with navigations — bounded heap growth", async () => {
     const router = createStressRouter(10);
 
     await router.start("/route0");
 
-    const live = countLiveSubscriptions(router);
-
-    for (let i = 0; i < 200; i++) {
-      const { unmount } = render(
+    const runCycle = async (i: number): Promise<void> => {
+      render(
         <RouterProvider router={router}>
           <ProbeName />
         </RouterProvider>,
@@ -136,10 +132,30 @@ describe("R12 — factory reuse on single router × N mounts", () => {
         });
       }
 
-      unmount();
+      // cleanup(), not unmount(): the testing library holds every container
+      // it rendered until cleanup(), and the reading would carry them.
+      cleanup();
+    };
+
+    // Warm-up: the first cycles pay the one-time costs of these paths, which
+    // a run of this test alone would otherwise read.
+    for (let i = 0; i < 10; i++) {
+      await runCycle(i);
     }
 
-    expect(live()).toBe(0);
+    const heapBaseline = takeHeapSnapshot();
+
+    for (let i = 0; i < 200; i++) {
+      await runCycle(i);
+    }
+
+    const heapFinal = takeHeapSnapshot();
+
+    // Throughput ceiling: max(8-10x the healthy maximum, 256 KB). A listener
+    // or router subscription kept after unmount moves this reading by a few KB
+    // a cycle, below it; the router-subscription count of
+    // tests/functional/useRouteNode.test.tsx holds that.
+    expect(heapFinal - heapBaseline).toBeLessThan(4 * MB);
 
     // Final sanity: router is still functional after the burst.
     const finalRender = render(

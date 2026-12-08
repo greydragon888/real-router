@@ -1,3 +1,4 @@
+import { browserPluginFactory } from "@real-router/browser-plugin";
 import {
   render,
   act,
@@ -5,8 +6,8 @@ import {
   cleanup,
   fireEvent,
 } from "@testing-library/react";
-import { Profiler, memo, useState } from "react";
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { Profiler, useState } from "react";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 
 import { RouterProvider, Link } from "@real-router/react";
 
@@ -139,39 +140,23 @@ describe("link-mass-rendering stress tests", () => {
     expect(document.querySelectorAll(".active")).toHaveLength(1);
   });
 
-  it("2.4: 200 Links with inline routeParams + parent re-render × 10 — useStableValue prevents extra renders", () => {
-    const renderCounts: number[] = Array.from({ length: 200 }, () => 0);
+  it("2.4: 200 Links with inline routeParams + parent re-render × 10 — the comparator keeps every Link from re-rendering", async () => {
+    // A Link prints its href through router.buildUrl, which a URL plugin
+    // provides, on every render: the calls count Link renders, and a parent
+    // re-render a Link bails out of adds none. The children are one string:
+    // `Link {i}` is an array, a new one on every render, and the comparator
+    // compares children by reference.
+    // This test runs its own router, with the URL plugin; afterEach stops it.
+    router.stop();
+    router = createStressRouter(200);
+    router.usePlugin(browserPluginFactory());
+    await router.start("/route0");
 
-    const SpyLink = memo(
-      ({
-        i,
-        routeName,
-        routeParams,
-      }: {
-        i: number;
-        routeName: string;
-        routeParams: Record<string, string>;
-      }) => {
-        renderCounts[i]++;
-
-        return (
-          <Link
-            routeName={routeName}
-            routeParams={routeParams}
-            data-testid={`link-${i}`}
-          >
-            Link {i}
-          </Link>
-        );
-      },
-      (prev, next) =>
-        prev.routeName === next.routeName &&
-        prev.i === next.i &&
-        JSON.stringify(prev.routeParams) === JSON.stringify(next.routeParams),
-    );
+    const buildUrl = vi.spyOn(router, "buildUrl");
 
     const Parent: FC = () => {
       const [, forceUpdate] = useState(0);
+      const [className, setClassName] = useState<string>();
 
       return (
         <div>
@@ -183,13 +168,24 @@ describe("link-mass-rendering stress tests", () => {
           >
             trigger
           </button>
+          <button
+            data-testid="restyle"
+            onClick={() => {
+              setClassName("restyled");
+            }}
+          >
+            restyle
+          </button>
           {Array.from({ length: 200 }, (_, i) => (
-            <SpyLink
+            <Link
               key={i}
-              i={i}
               routeName={`route${i}`}
               routeParams={{ id: String(i) }}
-            />
+              className={className}
+              data-testid={`link-${i}`}
+            >
+              {`Link ${i}`}
+            </Link>
           ))}
         </div>
       );
@@ -201,7 +197,8 @@ describe("link-mass-rendering stress tests", () => {
       </RouterProvider>,
     );
 
-    expect(renderCounts.reduce((s, c) => s + c, 0)).toBe(200 * 2);
+    // StrictMode runs each render twice.
+    expect(buildUrl).toHaveBeenCalledTimes(200 * 2);
 
     const trigger = screen.getByTestId("trigger");
 
@@ -211,7 +208,16 @@ describe("link-mass-rendering stress tests", () => {
       });
     }
 
-    expect(renderCounts.reduce((s, c) => s + c, 0)).toBe(200 * 2);
+    // Each inline routeParams is a new object with the same values.
+    expect(buildUrl).toHaveBeenCalledTimes(200 * 2);
+
+    // Control: a prop the comparator honors re-renders every Link, and the
+    // count sees it.
+    act(() => {
+      screen.getByTestId("restyle").click();
+    });
+
+    expect(buildUrl).toHaveBeenCalledTimes(200 * 2 * 2);
   });
 
   it("2.5: 200 Links with deep routeParams + navigation — areLinkPropsEqual correctly compares", async () => {

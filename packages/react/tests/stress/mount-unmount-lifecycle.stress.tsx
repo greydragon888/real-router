@@ -120,7 +120,7 @@ describe("R3 — mount/unmount subscription lifecycle", () => {
 
     // Throughput ceiling: max(8-10x the healthy maximum, 256 KB). A provider
     // that keeps its router subscription after unmount moves this reading by
-    // a few KB a cycle, below it; the counts of 3.8 and 12.2 hold that.
+    // a few KB a cycle, below it; the count of 3.8 holds that.
     expect(heapAfter - heapBefore).toBeLessThan(2.5 * MB);
   });
 
