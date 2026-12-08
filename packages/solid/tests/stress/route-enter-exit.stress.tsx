@@ -78,9 +78,10 @@ describe("E1 — useRouteEnter/useRouteExit under stress (§7.2 #16)", () => {
 
     await router.start("/route0");
 
-    // Land on a route with params so we can re-navigate "same route" with
-    // varying params — same-route detection in core uses (name, params)
-    // tuple. To force `skipSameRoute` to engage we keep both identical.
+    // Land on a route with params and re-navigate to it with `force: true`:
+    // core refuses an unforced navigation to the path it shows as
+    // SAME_STATES. `skipSameRoute` compares route names only, so the hooks
+    // skip these navigations whatever their params.
     await router.navigate("users.view", { id: "1" });
 
     const enterSpy = vi.fn();
@@ -93,8 +94,8 @@ describe("E1 — useRouteEnter/useRouteExit under stress (§7.2 #16)", () => {
     ));
 
     // 100 forced same-route navigations — every transition is real
-    // (force: true bypasses SAME_STATES), but the route name+params are
-    // unchanged, so the hooks must skip via their internal guard. The
+    // (force: true bypasses SAME_STATES), but the route name is unchanged,
+    // so the hooks must skip via their internal guard. The
     // very first transition after mount may still fire once for
     // `useRouteEnter` (the hook's createEffect runs on mount-driven
     // `useRoute()` resolution); subsequent ones are guarded out.
