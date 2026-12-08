@@ -65,7 +65,7 @@ real-router/
 
 **Public packages** (published to npm): `core`, `react`, `preact`, `solid`, `vue`, `svelte`, `angular`, `sources`, `rx`, `browser-plugin`, `hash-plugin`, `logger-plugin`, `persistent-params-plugin`, `ssr-data-plugin`, `rsc-server-plugin`, `lifecycle-plugin`, `preload-plugin`, `memory-plugin`, `navigation-plugin`, `validation-plugin`, `search-schema-plugin`, `route-utils`, `ssr-utils`
 
-**Internal subsystems of `core`** (bundled into core, not standalone packages, not on npm): the **routing engine** (route-tree facade + path-matcher + search-params layers) lives at `core/src/engine`; the generic **FSM engine**, **typed event emitter**, and per-router **logger** live at `core/src/utils/{fsm, event-emitter, logger}`; **public types** live at `core/src/types`, exposed at `@real-router/core/types`; the **ingestion primitives** (`putField` / `copyFields` — one discipline for writing into a record under a key core did not choose) live at `core/src/utils/ingest`, exposed at `@real-router/core/utils` because five plugins obey the same rule. No standalone internal packages exist.
+**Internal subsystems of `core`** (bundled into core, not standalone packages, not on npm): the **routing engine** (route-tree facade + path-matcher + search-params layers) lives at `core/src/engine`; the generic **FSM engine**, **typed event emitter**, and per-router **logger** live at `core/src/utils/{fsm, event-emitter, logger}`; **public types** live at `core/src/types`, exposed at `@real-router/core/types`; the **ingestion primitives** (`putField` / `copyFields` — one discipline for writing into a record under a key core did not choose) live at `core/src/utils/ingest` and the **thenable rule** (`adoptThenable` — how core takes what a callback returned) at `core/src/utils/thenable`, both exposed at `@real-router/core/utils`, the subpath of core's discipline primitives, because the plugins and adapters obey the same rules. No standalone internal packages exist.
 
 **Shared sources** (bundled via per-package `src/*` symlinks; `shared/` is a minimal workspace entry with no source files of its own, only a `package.json` declaring workspace devDeps for transitive resolution): `shared/dom-utils`, `shared/browser-env`, `shared/ssr`
 
@@ -204,8 +204,8 @@ Router.ts (facade) ────────────────────�
 engine/    — routing engine: route tree + segment-trie matcher + search params
 pipeline/  — navigation delivery: canonicalize → buildURL / materialize
 channels/  — channel correctness: params is the path bag, search the query bag
-utils/     — generic engines: fsm · event-emitter · logger · ingest (the one
-           write discipline, published as `@real-router/core/utils`)
+utils/     — generic engines: fsm · event-emitter · logger · ingest · thenable ·
+           reportUnhandled (ingest and thenable ship in `@real-router/core/utils`)
 
 api/ (standalone functions — tree-shakeable, access router via WeakMap)
     ├── getRoutesApi(router)       — route CRUD
@@ -235,7 +235,7 @@ None of the four imports a namespace back. Each takes what it needs as data or t
 | `engine/`   | Everything URL-shaped: the route tree, the segment-trie matcher, query parse and build                                                                                                                                                                      | `RoutesNamespace` owns the matcher and drives every tree and URL operation through it. The `route-tree → path-matcher / search-params` layering inside is an internal boundary, enforced by core's lint                                                             |
 | `pipeline/` | Turning an intent into a URL and a `State`: `canonicalize` resolves the `forwardTo` chain and merges route defaults, `buildURL` prints, `materialize` builds                                                                                                | `canonicalize` is the sole producer of `Canonical`, whose brand symbol is never exported — so `buildURL` / `materialize` physically cannot be reached around it. The routes layer arrives as a `RouteResolver` port the router implements at wiring time            |
 | `channels/` | The rule that `params` is the path channel and `search` the query one: the always-on guard detecting a query-declared key in the path bag, the registration-time check on a route's own defaults, and the gate dropping what the active mode will not print | Declared query names arrive as DATA — a `readonly string[]` or an accessor, never a matcher. A subsystem rather than a namespace method because the rule has no owning module: it runs from the facade, from `internals`, from two namespaces and from the pipeline |
-| `utils/`    | The generic engines core is built on, which know nothing about routing: `fsm` (the table interpreter), `event-emitter` (typed dispatch with central listener-error isolation), `logger` (one per router), `ingest` (`putField` / `copyFields` — how core writes into a record under a key a caller chose), `thenable` (`adoptThenable` — how core takes what a callback returned) | `routerFSM.ts` is the router's CONFIGURATION of the fsm engine — states, events, payloads, edges — not a second machine. `ingest` and `thenable` are the members of this folder that are also PUBLISHED (`@real-router/core/utils`), because their rules bind plugin authors too                                                                                                                                             |
+| `utils/`    | The generic engines core is built on, which know nothing about routing: `fsm` (the table interpreter), `event-emitter` (typed dispatch with central listener-error isolation), `logger` (one per router), `ingest` (`putField` / `copyFields` — how core writes into a record under a key a caller chose), `thenable` (`adoptThenable` — how core takes what a callback returned), `reportUnhandled` (reports a promise's rejection when nothing subscribed to it) | `routerFSM.ts` is the router's CONFIGURATION of the fsm engine — states, events, payloads, edges — not a second machine. `ingest` and `thenable` are the members of this folder that are also PUBLISHED (`@real-router/core/utils`), because their rules bind plugin authors too                                                                                                                                             |
 
 ## Router FSM
 
@@ -600,7 +600,8 @@ These are deliberately designed constraints. Violating them will break the syste
 │                core internals (bundled into core)                │
 ├──────────────────────────────────────────────────────────────────┤
 │  src/engine · src/pipeline · src/channels                        │
-│  src/utils/{fsm, event-emitter, logger, ingest}                  │
+│  src/utils/{fsm, event-emitter, logger, ingest, thenable,        │
+│             reportUnhandled}                                     │
 └──────────────────────────────────────────────────────────────────┘
 ```
 
