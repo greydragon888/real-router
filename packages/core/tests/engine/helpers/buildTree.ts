@@ -34,17 +34,12 @@ function buildNode(
   const paramMeta = buildParamMeta(normalizedPath);
 
   const childNodes: MatcherInputNode[] = [];
-  const nonAbsoluteChildren: MatcherInputNode[] = [];
 
   if (route.children) {
     for (const child of route.children) {
       const childNode = buildNode(child, fullName);
 
       childNodes.push(childNode);
-
-      if (!childNode.absolute) {
-        nonAbsoluteChildren.push(childNode);
-      }
     }
   }
 
@@ -60,7 +55,6 @@ function buildNode(
     fullName,
     absolute,
     children: childrenMap,
-    nonAbsoluteChildren,
     paramMeta,
     paramTypeMap: paramMeta.paramTypeMap,
   };
@@ -73,22 +67,16 @@ export function buildTree(routes: SimpleRoute[]): MatcherInputNode {
     fullName: "",
     absolute: false,
     children: new Map(),
-    nonAbsoluteChildren: [],
     paramMeta: buildParamMeta(""),
     paramTypeMap: {},
   };
 
   const childNodes: MatcherInputNode[] = [];
-  const nonAbsoluteChildren: MatcherInputNode[] = [];
 
   for (const route of routes) {
     const node = buildNode(route, "");
 
     childNodes.push(node);
-
-    if (!node.absolute) {
-      nonAbsoluteChildren.push(node);
-    }
   }
 
   const childrenMap = new Map<string, MatcherInputNode>();
@@ -100,7 +88,6 @@ export function buildTree(routes: SimpleRoute[]): MatcherInputNode {
   return {
     ...root,
     children: childrenMap,
-    nonAbsoluteChildren,
   };
 }
 

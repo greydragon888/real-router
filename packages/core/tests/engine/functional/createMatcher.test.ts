@@ -125,7 +125,6 @@ describe("createMatcher", () => {
             fullName: "search",
             absolute: false,
             children: new Map(),
-            nonAbsoluteChildren: [],
             paramMeta: {
               urlParams: [],
               queryParams: ["q", "active"],
@@ -136,7 +135,6 @@ describe("createMatcher", () => {
           },
         ],
       ]),
-      nonAbsoluteChildren: [],
       paramMeta: {
         urlParams: [],
         queryParams: [],
@@ -173,7 +171,6 @@ describe("createMatcher", () => {
             fullName: "search",
             absolute: false,
             children: new Map(),
-            nonAbsoluteChildren: [],
             paramMeta: {
               urlParams: [],
               queryParams: ["q", "active"],
@@ -184,7 +181,6 @@ describe("createMatcher", () => {
           },
         ],
       ]),
-      nonAbsoluteChildren: [],
       paramMeta: {
         urlParams: [],
         queryParams: [],
@@ -229,7 +225,6 @@ describe("createMatcher", () => {
             fullName: "search",
             absolute: false,
             children: new Map(),
-            nonAbsoluteChildren: [],
             paramMeta: {
               urlParams: [],
               queryParams: ["page", "limit"],
@@ -240,7 +235,6 @@ describe("createMatcher", () => {
           },
         ],
       ]),
-      nonAbsoluteChildren: [],
       paramMeta: {
         urlParams: [],
         queryParams: [],
