@@ -566,14 +566,13 @@ describe("buildHref — fragment encoding (encodeFragmentInline)", () => {
 });
 
 describe("navigateWithHash", () => {
-  // `isActiveRoute` joined the contract the helper depends on (#1555): the
-  // "same location?" question moved to the router, which is the only thing that
-  // knows the channel rule and the provenance-tolerant comparison. These states
-  // are hand-written, so their values share the caller's provenance and a shallow
-  // comparison answers exactly what the real predicate answers — which keeps
-  // these cases about what they were always about, the hash delta and the opts
-  // it assembles. The provenance divergence itself is covered against a REAL
-  // router further down.
+  // The helper asks the router whether the link points at the current
+  // location (#1555). This double answers with the route name and
+  // `shallowEqual` of the params, and agrees with the real predicate on every
+  // case in this block: each hands both sides the same bag and names no query.
+  // Where the two part — values compared by the URL they print, a key the
+  // route declares nowhere — the #1555 and #1978 blocks below run on a REAL
+  // router.
   const makeRouter = (state: State | undefined): Router =>
     ({
       getState: vi.fn().mockReturnValue(state),

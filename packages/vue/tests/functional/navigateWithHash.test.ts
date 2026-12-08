@@ -70,12 +70,13 @@ function makeFakeRouter(current: FakeCurrent | undefined): {
         context,
       } as unknown as State;
     },
-    // Part of the contract since #1555: the "is this the same location?" question
-    // moved to the router, which is the only thing that knows the channel rule and
-    // the provenance-tolerant comparison (#1554). This fake's state shares the
-    // caller's provenance, so `shallowEqual` answers exactly what the real
-    // predicate answers — these cases stay about the hash delta and the opts they
-    // assemble, which is what they were always about.
+    // The helper asks the router whether the link points at the current
+    // location (#1555). This fake answers with the route name and
+    // `shallowEqual` of the params, and agrees with the real predicate on
+    // every case below: each hands both sides the same bag and names no query.
+    // Where the two part, react's
+    // `tests/functional/dom-utils/link-utils.test.ts` drives the helper on a
+    // real router.
     isActiveRoute: (name: string, params: Params) =>
       current?.name === name && shallowEqual(current.params, params),
     navigate: (

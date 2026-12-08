@@ -76,11 +76,15 @@ function makeRouter(
             search: current.search ?? {},
             context: { url: { hash: current.hash } },
           } as unknown as State),
-    // Part of the contract since #1555: the helper asks the router "is this the
-    // same location?" instead of comparing the bags itself. This arbitrary-built
-    // state shares the caller's provenance, so `shallowEqual` answers exactly what
-    // the real predicate answers — the properties below stay about the hash delta
-    // and the opts it assembles, which is what they were always about.
+    // The helper asks the router whether the link points at the current
+    // location (#1555). This double answers with the route name and
+    // `shallowEqual` of the params. The real predicate compares values by the
+    // URL they print, lets a key the route declares nowhere decide only when
+    // both sides carry it, and compares the query — so the two part on `0`
+    // against `-0`, and on such a key when one side alone carries it. The
+    // properties below hold the helper to the answer it gets, and
+    // `tests/functional/dom-utils/link-utils.test.ts` drives it on a real
+    // router.
     isActiveRoute: (name: string, params: Params, search?: unknown) => {
       asked.push(search);
 
