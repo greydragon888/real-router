@@ -76,7 +76,8 @@ const KNOWN_QUERY_PARAMS: Record<keyof QueryParamsOptions, true> = {
 // options are stored (#724). The retrospective pass reads the stored,
 // logger-stripped options, so any logger validation in this plugin is dead on
 // the live path. Logger config is therefore validated solely by core's
-// `isLoggerConfig` guard at construction — the only place the input exists (#789).
+// `assertLoggerConfig` guard at construction — the only place the input
+// exists (#789).
 //
 // ⚑ Keyed by core's own `AnyOptions` (#2311) — `Options<never>`, which core
 // designates for readers that hold no dependency map, exactly this plugin's

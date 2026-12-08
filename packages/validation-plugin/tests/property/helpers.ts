@@ -148,7 +148,7 @@ const validLoggerArbitrary = fc
     }
 
     // `logger` content is not validated by validateOptions — core's
-    // isLoggerConfig owns logger validation at construction (#789). Any
+    // assertLoggerConfig owns logger validation at construction (#789). Any
     // well-typed logger object is accepted here, so no cross-field shaping.
     return result;
   });

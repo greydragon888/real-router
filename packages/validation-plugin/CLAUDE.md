@@ -346,7 +346,7 @@ it, `replace()` throws it and keeps the state on its old path, and
 
 Callbacks are intentionally **not** probed at registration time — their return value depends on dependencies that may not be set yet. The check in `resolveDefault()` catches bad return values on the first actual use.
 
-**Logger config is not validated by this plugin.** The Router constructor consumes `options.logger` (it builds the router's own `RouterLogger` from it) and strips the key before options are stored (#724), so the retrospective pass — which reads the stored, logger-stripped options — never sees it. Logger config (`level` incl. `"none"`, `callback`, `callbackIgnoresLevel`) is therefore validated solely by core's `isLoggerConfig` guard at construction, the only place the input exists (#789).
+**Logger config is not validated by this plugin.** The Router constructor consumes `options.logger` (it builds the router's own `RouterLogger` from it) and strips the key before options are stored (#724), so the retrospective pass — which reads the stored, logger-stripped options — never sees it. Logger config (`level` incl. `"none"`, `callback`, `callbackIgnoresLevel`) is therefore validated solely by core's `assertLoggerConfig` guard at construction, the only place the input exists (#789).
 
 ### `navigateToDefault()` Promise contract
 
