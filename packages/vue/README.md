@@ -123,7 +123,7 @@ Route state composables return `Readonly<Ref>` values — `useRoute` mirrors a `
 | `useRouteUtils()`                  | `RouteUtils`                                                                                                                          | Never                                    |
 | `useRouterTransition()`            | `ShallowRef<RouterTransitionSnapshot>`                                                                                                | On transition start/end                  |
 | `useRouteExit(handler, options?)`  | `void` — wraps `subscribeLeave` with abort + same-route guards                                                                        | Never (handler captured in `setup()`)    |
-| `useRouteEnter(handler, options?)` | `void` — fires once on nav-driven mount via `watch(route)` + `transition.from`                                                        | Never (handler captured in `setup()`)    |
+| `useRouteEnter(handler, options?)` | `void` — fires when a navigation mounts the component, then on later navigations while it stays shown                                 | Never (handler captured in `setup()`)    |
 
 ```typescript
 // useRouteNode — updates only when "users.*" changes

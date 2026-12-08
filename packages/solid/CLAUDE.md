@@ -248,6 +248,13 @@ useRouteExit(async ({ signal }) => {
 Same applies to `useRouteEnter`. This contrasts with React/Preact, where
 `useRouteExit` keeps a `handlerRef` that's updated on every render.
 
+### `useRouteExit` Subscribes In `onMount`
+
+So a page that a `<Suspense>` has not shown yet stays out of the leave cycle.
+The rule, and the nesting it does not cover, are the docblock of
+`src/hooks/useRouteExit.tsx`; the cells of the `#3138` describe in
+`tests/functional/useRouteExit.test.tsx` hold both.
+
 ### Synchronous `router.navigate()` inside a `useRouteExit` handler throws `REENTRANT_NAVIGATION`
 
 A `useRouteExit` exit handler runs as a transition-event listener — it is

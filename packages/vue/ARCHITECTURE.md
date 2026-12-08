@@ -51,6 +51,7 @@ src/
 ├── createRouterPlugin.ts       # Vue Plugin factory (for app.use())
 ├── useRefFromSource.ts         # Ref bridge — converts RouterSource to ShallowRef
 ├── setupRouteProvision.ts      # Internal — shared route subscription setup (RouterProvider + createRouterPlugin)
+├── useIsAwake.ts               # Internal — "mounted and awake under <KeepAlive>" check for useRouteEnter / useRouteExit
 ├── composables/
 │   ├── useRouter.ts            # Router instance from inject (never reactive)
 │   ├── useNavigator.ts         # Navigator from inject (never reactive)
@@ -59,7 +60,7 @@ src/
 │   ├── useRouteUtils.ts        # RouteUtils from route tree (never reactive)
 │   ├── useRouterTransition.ts  # Transition lifecycle ShallowRef (isTransitioning, toRoute, fromRoute)
 │   ├── useRouteExit.ts         # Wrap subscribeLeave with abort + same-route guards (handler captured in setup())
-│   ├── useRouteEnter.ts        # Fire on nav-driven mount via watch(route) + route.transition.from
+│   ├── useRouteEnter.ts        # Fire at a navigation-driven mount (onMounted / onActivated) and on later landings (post-flush watch)
 │   └── useDeferred.ts          # /ssr — reads state.context.ssrDataDeferred[key]
 ├── components/
 │   ├── Link.ts                 # defineComponent + h('a'), computed href/class, hash-aware active state
@@ -115,7 +116,7 @@ Vue has no `useSyncExternalStore`. The bridge in `src/useRefFromSource.ts` uses 
 2. `source.subscribe(callback)` — sets `ref.value = source.getSnapshot()` on store change
 3. `onScopeDispose(unsub)` — cleans up when the reactive scope disposes
 
-`shallowRef` is used instead of `ref` because route snapshots are frozen objects. Vue's deep reactivity proxy would be wasted on them, and `shallowRef` only tracks the reference itself.
+`shallowRef` is used instead of `ref`: it tracks only the reference, and `.value` stays the source's own snapshot, never a reactive proxy of it.
 
 This is the idiomatic Vue 3 pattern for bridging external subscriptions into the reactive graph. No tearing concerns — Vue has no concurrent rendering.
 

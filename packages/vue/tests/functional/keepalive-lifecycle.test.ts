@@ -102,22 +102,24 @@ describe("useRouteEnter / useRouteExit under <KeepAlive> (#1221)", () => {
       });
     });
 
-    await router.navigate("pageA");
+    await router.navigate("pageA"); // mounts PageA: its entry (#3138)
+    await flushPromises();
+
+    expect(enterCount).toBe(1);
+
     await router.navigate("pageB"); // leaves pageA → PageA deactivates (kept alive)
     await flushPromises();
 
-    // Count once PageA is asleep. (The deactivating navigation is PageA's last
-    // active one — it fires while the page is still active, exactly as a
-    // non-kept-alive page fires on the leave-nav before it unmounts. This bug is
-    // about firings AFTER the page is asleep.)
-    const whileAsleep = enterCount;
+    // The navigation that deactivates PageA is not an entry, as the one that
+    // unmounts a page is not (#3138).
+    expect(enterCount).toBe(1);
 
     await router.navigate("other"); // foreign nav — PageA is sleeping
     await router.navigate("pageB"); // another foreign nav
     await flushPromises();
 
     // A sleeping page fires nothing on unrelated navigations.
-    expect(enterCount).toBe(whileAsleep);
+    expect(enterCount).toBe(1);
 
     wrapper.unmount();
   });
@@ -131,16 +133,18 @@ describe("useRouteEnter / useRouteExit under <KeepAlive> (#1221)", () => {
       });
     });
 
-    await router.navigate("pageA");
+    await router.navigate("pageA"); // mount: the one entry
+    await flushPromises();
+
+    expect(enterCount).toBe(1);
+
     await router.navigate("pageB"); // deactivate
     await flushPromises();
-    const beforeReactivate = enterCount;
-
     await router.navigate("pageA"); // reactivate (nav back)
     await flushPromises();
 
     // Waking a kept-alive page is not a mount → enter does not re-fire.
-    expect(enterCount).toBe(beforeReactivate);
+    expect(enterCount).toBe(1);
 
     wrapper.unmount();
   });

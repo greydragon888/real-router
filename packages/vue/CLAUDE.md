@@ -49,7 +49,7 @@ src/
 │   ├── useRouteUtils.ts
 │   ├── useRouterTransition.ts    # Uses cached getTransitionSource
 │   ├── useRouteExit.ts           # Wraps subscribeLeave with abort + same-route guards
-│   ├── useRouteEnter.ts          # Fires on nav-driven mount via watch(route) + transition.from
+│   ├── useRouteEnter.ts          # Fires at a navigation-driven mount (onMounted / onActivated) and on later landings (post-flush watch)
 │   └── useDeferred.ts            # /ssr — reads state.context.ssrDataDeferred[key]
 ├── components/                 # Components
 │   ├── Link.ts
@@ -81,6 +81,7 @@ src/
 ├── RouterProvider.ts
 ├── context.ts                  # Four InjectionKeys — three public (RouterKey, NavigatorKey, RouteKey) + one @internal (HTTP_STATUS_KEY for /ssr)
 ├── useRefFromSource.ts         # Ref bridge (shallowRef + onScopeDispose)
+├── useIsAwake.ts               # Internal — "mounted and awake under <KeepAlive>" check for useRouteEnter / useRouteExit
 ├── setupRouteProvision.ts      # Internal — shared route subscription setup (RouterProvider + createRouterPlugin)
 ├── index.ts                    # Main entry — client API
 ├── ssr.ts                      # /ssr — SSR-feature subpath (8 exports)
@@ -130,7 +131,7 @@ A fourth `@internal` key — `HTTP_STATUS_KEY` (provider/inject pair behind `<Ht
 | `useRouteUtils()`                  | `RouteUtils`                                                                                                                                                           | Never                                   |
 | `useRouterTransition()`            | `ShallowRef<RouterTransitionSnapshot>` — includes `isLeaveApproved` field                                                                                              | On transition start/end                 |
 | `useRouteExit(handler, options?)`  | `void` — wraps `router.subscribeLeave` with abort + same-route guards (handler captured in `setup()`)                                                                  | Never (subscription is stable)          |
-| `useRouteEnter(handler, options?)` | `void` — fires once on nav-driven mount via `useRoute()` + `watch(route)` (handler captured in `setup()`)                                                              | Never (watcher is owned by setup scope) |
+| `useRouteEnter(handler, options?)` | `void` — fires when a navigation mounts the component (`onMounted` / `onActivated`), then on later navigations while it stays shown (a post-flush `watch` over `useRoute()`; handler captured in `setup()`) | Never (hooks and watchers are owned by the setup scope) |
 
 ## Exports
 
@@ -147,7 +148,7 @@ A fourth `@internal` key — `HTTP_STATUS_KEY` (provider/inject pair behind `<Ht
 | `useRouteUtils()`                                                                          | Composable   | Get route tree utilities                                                 |
 | `useRouterTransition()`                                                                    | Composable   | Subscribe to transition state                                            |
 | `useRouteExit(handler, options?)`                                                          | Composable   | Wraps `router.subscribeLeave` with abort + same-route guards             |
-| `useRouteEnter(handler, options?)`                                                         | Composable   | Fires once on nav-driven mount via `watch(route)` + `transition.from`    |
+| `useRouteEnter(handler, options?)`                                                         | Composable   | Fires on a navigation-driven mount and on later landings — `onMounted` / `onActivated` + a post-flush `watch` |
 | `vLink`                                                                                    | Directive    | Low-level navigation directive (`v-link`)                                |
 | `createRouterPlugin`                                                                       | Factory      | Vue Plugin for `app.use()` installation                                  |
 | `createDirectionTracker` / `DirectionTracker`                                              | Function / Type | Optional back/forward annotation utility (#2587); install before `usePlugin(browserPlugin)` |
@@ -261,9 +262,12 @@ Same applies to `useRouteEnter`. This contrasts with React/Preact, where
 
 ### Handler Errors Reach Vue's Error Pipeline (#3116)
 
-`useRouteEnter` and `RouterErrorBoundary` return the handler's value from their
-`watch` callback, adopted by `adoptThenable` (`@real-router/core/utils`), and
-Vue's watch reports a rejection of what it returns as it reports a throw.
+`useRouteEnter` returns the handler's value from its `onMounted` hook at mount,
+from its `onActivated` hook when a component that mounted asleep fires as its
+kept-alive branch first wakes, and from its post-flush `watch` callback after
+that; `RouterErrorBoundary` returns it from its `watch` callback. The value is
+adopted by `adoptThenable` (`@real-router/core/utils`), and Vue reports a
+rejection of what a hook or a watch callback returns as it reports a throw.
 `<Link>` calls `attrs.onClick` itself (`inheritAttrs: false`), so
 `invokeUserOnClick` reports through Vue's `handleError` with the Link's instance,
 code 5 (`"native event handler"`) and `throwInDev: false`: a rejection where it
@@ -308,9 +312,9 @@ watch(route, (newRoute) => {
 
 ### shallowRef Under the Hood (not plain `ref`)
 
-Route snapshots are frozen objects. `setupRouteProvision` (the `useRoute` path) and `useRefFromSource` (the `useRouteNode` / `useRouterTransition` / `RouterErrorBoundary` path) use `shallowRef` so Vue tracks only the reference — it won't try to proxy a frozen target. The composable's public return type is `Readonly<Ref<…>>` (a supertype of both `ShallowRef` and `ComputedRef`); consumers should not assume `shallowRef` semantics beyond identity tracking.
+Route snapshots are frozen objects. `setupRouteProvision` (the `useRoute` path) and `useRefFromSource` (the `useRouteNode` / `useRouterTransition` / `RouterErrorBoundary` path) use `shallowRef` so Vue tracks only the reference and never proxies the value. The composable's public return type is `Readonly<Ref<…>>` (a supertype of both `ShallowRef` and `ComputedRef`); consumers should not assume `shallowRef` semantics beyond identity tracking.
 
-Don't swap `shallowRef` for `ref` in `useRefFromSource` — the deep proxy would fail on frozen route snapshots at runtime.
+Don't swap `shallowRef` for `ref` in `useRefFromSource`: Vue passes a frozen snapshot through as is, but hands out a reactive proxy of one that is not frozen, so `.value` would stop being the source's own object.
 
 ### Storing the Router in `reactive()` / Pinia — wrap it in `markRaw`
 
@@ -516,15 +520,23 @@ kept-alive components are not "paused" with respect to router **state** updates 
 that is exactly what keeps the sleeping subtree fresh.
 
 **User lifecycle handlers ARE gated (#1221).** `useRouteEnter` / `useRouteExit`
-gate on `onDeactivated` / `onActivated`: a **deactivated** (sleeping) page does NOT
-run its enter/exit handlers on unrelated navigations — a sleeping page's analytics
-won't fire on foreign navs, and (critically) a sleeping page's **async** exit
-handler is not spliced into every navigation's leave cycle, where it would
-otherwise block the whole app. This is distinct from the bridge-ref subscriptions
-above (which stay live on purpose, to keep the sleeping subtree's *state* fresh).
-Waking a kept-alive page does NOT re-fire `useRouteEnter` — it was never
-unmounted, so reactivation is not a mount (use Vue's native `onActivated` for a
-"re-run on show" hook).
+run their handler only while `useIsAwake()` (`src/useIsAwake.ts`) holds: the
+component is mounted, from its `onMounted` to its `onBeforeUnmount`, and awake.
+Awake reads two signals, because Vue's `isDeactivated` flag lags the structure by
+a post-flush callback in both directions: the structure (every `<KeepAlive>`
+above shows the component's branch — under a `<Suspense>` root, its fallback once
+mounted, else the page it loads or shows) and the flag (neither the component
+nor an ancestor marked deactivated, except while the branch it mounted in
+wakes). So a
+sleeping page's analytics won't fire on foreign navs, and (critically) a sleeping
+page's **async** exit handler is not spliced into every navigation's leave cycle,
+where it would otherwise block the whole app. This is distinct from the
+bridge-ref subscriptions above (which stay live on purpose, to keep the sleeping
+subtree's *state* fresh). Waking a kept-alive page does NOT re-fire
+`useRouteEnter` — it was never unmounted, so reactivation is not a mount (use
+Vue's native `onActivated` for a "re-run on show" hook). The cells of the
+`#3138` describes in `tests/functional/useRouteEnter.test.ts` and
+`useRouteExit.test.ts` hold the layouts.
 
 ### Match `fallback` Prop (Suspense)
 

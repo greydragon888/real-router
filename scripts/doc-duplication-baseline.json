@@ -89,6 +89,5 @@
   "03c99d5cf34c": "packages/vue/src/composables/useRouteEnter.ts:26 -> packages/vue/CLAUDE.md (100%)",
   "94402dec62d0": "packages/vue/src/composables/useRouteExit.ts:36 -> packages/vue/CLAUDE.md (91%)",
   "9804e6f7ad30": "packages/vue/src/composables/useRouteExit.ts:36 -> packages/vue/CLAUDE.md (77%)",
-  "cc2f1f91260f": "packages/vue/src/composables/useRouteExit.ts:36 -> packages/vue/CLAUDE.md (89%)",
   "fee2dc8b9481": "packages/vue/src/dom-utils/scroll-spy.ts:5 -> packages/vue/README.md (56%)"
 }
