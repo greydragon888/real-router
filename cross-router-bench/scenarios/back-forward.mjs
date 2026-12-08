@@ -7,11 +7,10 @@
 // Headline: unified wall-clock click→DOM-settle (`navMsWall`) + its ΔTaskDuration
 // twin (`navMsTask`) — capture async engines' microtask flush (#1451) + Blink
 // history (#1452); script/blink kept as DIAGNOSTICS, the broken additive `totalMs =
-// script + blink` retired. NOTE `blinkMs` is HONESTLY heavier for real-router here:
-// its browser-plugin calls `history.replaceState` on every popstate to re-sync its
-// `{name,params,path}` history.state, firing a SECOND `updateForSameDocumentNavi
-// gation` per nav (2 events/nav vs 1 for tanstack/react-router) — a genuine back/
-// forward cost the diagnostic still surfaces.
+// script + blink` retired. NOTE on a back/forward to an entry it wrote,
+// real-router's browser-plugin skips its `history.replaceState` re-sync
+// (`canSkipPopstateHistoryWrite`, #1353), so the nav fires only the browser's own
+// `updateForSameDocumentNavigation`.
 import {
   getMetrics,
   sampleAllocationBytes,
