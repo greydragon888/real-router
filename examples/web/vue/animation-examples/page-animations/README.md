@@ -1,7 +1,7 @@
 # Vue Page Animations Example
 
 Distributed per-page route-animation recipe: each page mounts the
-`useRouteAnimation(() => ref, { entryClass, exitClass })` hook in its own component, which subscribes to `router.subscribeLeave` / `router.subscribe` (via `useRouteExit` / `useRouteEnter` from `@real-router/vue`) for as long as the page is mounted. The hook is route-agnostic — pages declare their own class names.
+`useRouteAnimation(ref, { entryClass, exitClass })` hook in its own component, which subscribes to `router.subscribeLeave` / `router.subscribe` (via `useRouteExit` / `useRouteEnter` from `@real-router/vue`) for as long as the page is mounted. The hook is route-agnostic — pages declare their own class names.
 
 This is the third first-class animation example in the monorepo, alongside `view-transitions/` (browser VT API), `route-animations/` (centralised composables), and `motion-animations/` (library-free via Vue's built-in `transition:` directives).
 

@@ -379,6 +379,7 @@ const HOPS = new Map<string, string>([
   ["packages/vue/src/RouterProvider.ts", OWN],
   ["packages/vue/src/directives/vLink.ts", OWN],
   ["packages/vue/src/setupRouteProvision.ts", OWN],
+  ["packages/vue/src/useIsAwake.ts", OWN],
   ["shared/browser-env/held-writes.ts", OWN],
   ["shared/browser-env/history-position.ts", OWN],
   ["shared/browser-env/newer-navigations.ts", OWN],
@@ -531,6 +532,17 @@ const OWN_PROTOCOL = new Map<string, string>([
 
 /** The calls that hold what a function handed to them returns. */
 const HOLDERS = new Map<string, string>([
+  // `injectHook` hands what a lifecycle hook returns to
+  // `callWithAsyncErrorHandling`: `onMounted` is a `CreateHook`, and
+  // `onActivated`'s keep-alive wrapper returns the hook's value.
+  [
+    "@vue/runtime-core/dist/runtime-core.d.ts › CreateHook#0",
+    "consumed:CreateHook",
+  ],
+  [
+    "@vue/runtime-core/dist/runtime-core.d.ts › onActivated()#0",
+    "consumed:onActivated",
+  ],
   ["@vue/runtime-core/dist/runtime-core.d.ts › watch()#1", "consumed:watch"],
   [
     "packages/core/src/Router.ts › Router.subscribeLeave()#0",
@@ -549,6 +561,14 @@ const HOLDERS = new Map<string, string>([
 
 /** A holder's verdict → the cell that holds what it holds. */
 const HOLDER_CELLS = new Map<string, string>([
+  [
+    "consumed:CreateHook",
+    "packages/vue/tests/functional/handler-error-channel.test.ts › useRouteEnter on a mount in the patch that wakes its kept-alive branch reaches app.config.errorHandler as a mounted hook",
+  ],
+  [
+    "consumed:onActivated",
+    "packages/vue/tests/functional/handler-error-channel.test.ts › useRouteEnter on a mount that waited for local state to wake its kept-alive branch reaches app.config.errorHandler as an activated hook",
+  ],
   [
     "consumed:addInterceptor",
     "packages/core/tests/functional/routerLifecycle/start/error-handling.test.ts › recovers FSM after async-rejecting start interceptor — subsequent start() succeeds",
@@ -993,8 +1013,8 @@ const RESULTS = new Map<string, string>([
     "consumed:watch",
   ],
   [
-    "packages/vue/src/composables/useRouteEnter.ts › useRouteEnter › call:RouteEnterHandler",
-    "consumed:watch",
+    "packages/vue/src/composables/useRouteEnter.ts › enter › call:RouteEnterHandler",
+    "consumed:CreateHook | consumed:onActivated | consumed:watch",
   ],
   [
     "packages/vue/src/composables/useRouteExit.ts › useRouteExit › call:LeaveFn",
@@ -1350,7 +1370,7 @@ const KNOWN_D: readonly (readonly [string, string])[] = [
   ],
   [
     "#3116",
-    "packages/vue/src/composables/useRouteEnter.ts › useRouteEnter › call:RouteEnterHandler",
+    "packages/vue/src/composables/useRouteEnter.ts › enter › call:RouteEnterHandler",
   ],
   [
     "#3117",

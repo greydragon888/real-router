@@ -1,6 +1,7 @@
 import { guardLeaveListener } from "@real-router/sources";
-import { onActivated, onDeactivated, onScopeDispose } from "vue";
+import { onScopeDispose } from "vue";
 
+import { useIsAwake } from "../useIsAwake";
 import { useRouter } from "./useRouter";
 
 import type { State } from "@real-router/core";
@@ -64,9 +65,15 @@ export type RouteExitHandler = (
  * behavior over time, read refs/computeds inside the handler body — do
  * not rely on swapping the handler reference.
  *
- * **Under `<KeepAlive>` (#1221):** a deactivated (sleeping) page does not run
- * the handler on unrelated navigations — critically, its async exit is not
- * spliced into every navigation's leave cycle (where it would block the app).
+ * **Only while shown:** the handler runs once the component's own
+ * `onMounted` has run, while it is not asleep under `<KeepAlive>` (#1221), so
+ * a sleeping component's async exit never blocks the navigations of the pages
+ * that are shown. A page left before then runs nothing: while a `<Suspense>`
+ * holds its mount back, or in the flush that mounts it, from a post-flush
+ * watcher or an `onMounted` that runs first (a child's, a sibling's that Vue
+ * mounts first, or its own registered before this call). Nor does a
+ * kept-alive page left in the flush that wakes it, before its `onActivated`
+ * runs.
  *
  * @example Animation
  * ```ts
@@ -111,10 +118,9 @@ export type RouteExitHandler = (
  *
  * ⚠ Do NOT read `nextRoute.transition` here. `nextRoute` is the PENDING target,
  * and the pipeline gives it the neutral default — empty `segments`, optional
- * flags `undefined` — so the example this replaced read `[]` and `undefined`
- * whatever the navigation was. (It threw outright until real-router#1976
- * attached the field.) The real metadata is written at the COMMIT: read it in
- * `router.subscribe`, `onTransitionSuccess`, or `getState()`.
+ * flags `undefined` — whatever the navigation is. The real metadata is written
+ * at the COMMIT: read it in `router.subscribe`, `onTransitionSuccess`, or
+ * `getState()`.
  */
 export function useRouteExit(
   handler: RouteExitHandler,
@@ -122,24 +128,11 @@ export function useRouteExit(
 ): void {
   const router = useRouter();
   const skipSameRoute = options?.skipSameRoute ?? true;
-
-  // #1221 — under <KeepAlive> a deactivated component keeps its effect scope
-  // (and this subscription) alive. Gate on deactivated state so a sleeping page
-  // does not run its exit handler on unrelated navigations — critically, a
-  // sleeping page's async (Promise-returning) exit would otherwise be spliced
-  // into every navigation's leave cycle and BLOCK it. `onActivated` /
-  // `onDeactivated` only fire under KeepAlive; without it the flag stays `false`
-  // and the subscription runs as before. The page being LEFT is still active
-  // when its own leave window runs (deactivation happens on the subsequent
-  // commit), so a genuine exit still fires.
-  let isDeactivated = false;
-
-  onActivated(() => {
-    isDeactivated = false;
-  });
-  onDeactivated(() => {
-    isDeactivated = true;
-  });
+  // The subscription lives as long as the component's scope, which a sleeping
+  // component under <KeepAlive> keeps; the check holds a component that is not
+  // awake out of the leave cycle, where an async handler would block every
+  // navigation (#1221).
+  const isAwake = useIsAwake();
 
   // The same-route + reentrant-abort guards and the Promise passthrough live in
   // the shared listener (@real-router/sources, #1435); the handler is captured
@@ -147,11 +140,7 @@ export function useRouteExit(
   const guardedLeave = guardLeaveListener(handler, { skipSameRoute });
 
   const off = router.subscribeLeave((leaveState) => {
-    // The #1221 KeepAlive pre-gate stays adapter-side and composes BEFORE the
-    // shared guards — a deactivated (sleeping) page must never enter the leave
-    // cycle (its async exit would otherwise be spliced into every navigation and
-    // block it).
-    if (isDeactivated) {
+    if (!isAwake()) {
       return;
     }
 

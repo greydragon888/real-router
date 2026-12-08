@@ -12,10 +12,16 @@
 // All other tests mirror the React suite 1:1.
 
 import { render, renderHook } from "@solidjs/testing-library";
-import { createSignal } from "solid-js";
+import {
+  Suspense,
+  createResource,
+  createSignal,
+  lazy,
+  onMount,
+} from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { RouterProvider, useRouteExit } from "@real-router/solid";
+import { RouteView, RouterProvider, useRouteExit } from "@real-router/solid";
 
 import { createTestRouterWithADefaultRouter } from "../helpers";
 
@@ -221,25 +227,35 @@ describe("useRouteExit", () => {
       };
     });
 
+    // skipSameRoute off, so the same-route leave below reaches the abort check.
     render(() => (
       <RouterProvider router={router}>
-        <ProbeExit handler={handler} />
+        <ProbeExit handler={handler} options={{ skipSameRoute: false }} />
       </RouterProvider>
     ));
 
+    expect(leaveListeners).toHaveLength(1);
+
+    const leave = (signal: AbortSignal) => {
+      for (const listener of leaveListeners) {
+        void listener({
+          route: router.getState()!,
+          nextRoute: router.getState()!,
+          signal,
+        });
+      }
+    };
     const controller = new AbortController();
 
     controller.abort();
-
-    for (const listener of leaveListeners) {
-      void listener({
-        route: router.getState()!,
-        nextRoute: router.getState()!,
-        signal: controller.signal,
-      });
-    }
+    leave(controller.signal);
 
     expect(handler).not.toHaveBeenCalled();
+
+    // Control: the same leave with a live signal reaches the handler.
+    leave(new AbortController().signal);
+
+    expect(handler).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -321,6 +337,8 @@ describe("useRouteExit — explicit guard pins (Mini-sprint F.5 — audit-6 Stag
       </RouterProvider>
     ));
 
+    expect(leaveListeners).toHaveLength(1);
+
     const controller = new AbortController();
 
     controller.abort();
@@ -340,4 +358,193 @@ describe("useRouteExit — explicit guard pins (Mini-sprint F.5 — audit-6 Stag
 
     expect(handler).not.toHaveBeenCalled();
   });
+});
+
+describe("useRouteExit — a page its <Suspense> has not shown is never left (#3138)", () => {
+  let router: Router;
+  let log: string[];
+  let created: number;
+
+  beforeEach(async () => {
+    router = createTestRouterWithADefaultRouter();
+    log = [];
+    created = 0;
+    await router.start("/");
+  });
+
+  afterEach(() => {
+    router.stop();
+  });
+
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  function Users(): JSX.Element {
+    created += 1;
+    useRouteExit(({ route, nextRoute }) => {
+      log.push(`users(${route.name}->${nextRoute.name})`);
+    });
+
+    return <div>users</div>;
+  }
+
+  function Page(props: Readonly<{ children?: JSX.Element }>): JSX.Element {
+    useRouteExit(({ route, nextRoute }) => {
+      log.push(`page(${route.name}->${nextRoute.name})`);
+    });
+
+    return <div>{props.children}</div>;
+  }
+
+  /** A sibling that suspends until `release()`, and renders at once after it. */
+  function holdBack(kind: "a lazy chunk" | "a resource") {
+    let release = (): void => {};
+    const pending = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+
+    if (kind === "a lazy chunk") {
+      const Chunk = lazy(async () => {
+        await pending;
+
+        return { default: () => <i>chunk</i> };
+      });
+
+      return { Sibling: Chunk, release };
+    }
+
+    let released = false;
+
+    void pending.then(() => {
+      released = true;
+    });
+
+    function Data(): JSX.Element {
+      const [data] = createResource(async () => {
+        if (!released) {
+          await pending;
+        }
+
+        return "data";
+      });
+
+      return <i>{data()}</i>;
+    }
+
+    return { Sibling: Data, release };
+  }
+
+  it.each(["a lazy chunk", "a resource"] as const)(
+    "a page left while %s holds its <Suspense> back runs no exit handler",
+    async (kind) => {
+      const { Sibling, release } = holdBack(kind);
+
+      render(() => (
+        <RouterProvider router={router}>
+          <RouteView nodeName="">
+            <RouteView.Match segment="users" fallback={<p>loading</p>}>
+              <Users />
+              <Sibling />
+            </RouteView.Match>
+            <RouteView.Match segment="about">
+              <div>about</div>
+            </RouteView.Match>
+          </RouteView>
+        </RouterProvider>
+      ));
+
+      await router.navigate("users.list");
+      await settle();
+
+      expect(created).toBe(1);
+
+      await router.navigate("about");
+      await settle();
+
+      expect(log).toStrictEqual([]);
+
+      release();
+      await settle();
+      await router.navigate("users.list");
+      await settle();
+      await router.navigate("about");
+      await settle();
+
+      expect(log).toStrictEqual(["users(users.list->about)"]);
+    },
+  );
+
+  it("only the nearest <Suspense> holds the mount back: a page under one that is resolved is left while an outer one shows its fallback", async () => {
+    const { Sibling } = holdBack("a lazy chunk");
+
+    const { container } = render(() => (
+      <RouterProvider router={router}>
+        <RouteView nodeName="">
+          <RouteView.Match segment="users" fallback={<p>loading</p>}>
+            <Suspense fallback={<p>inner</p>}>
+              <Users />
+            </Suspense>
+            <Sibling />
+          </RouteView.Match>
+          <RouteView.Match segment="about">
+            <div>about</div>
+          </RouteView.Match>
+        </RouteView>
+      </RouterProvider>
+    ));
+
+    await router.navigate("users.list"); // the outer <Suspense> shows its fallback
+    await settle();
+
+    expect(container.textContent).toBe("loading");
+
+    await router.navigate("about");
+    await settle();
+
+    expect(log).toStrictEqual(["users(users.list->about)"]);
+  });
+
+  it.each([
+    { from: "an ancestor's onMount", inBody: false },
+    { from: "a descendant's body", inBody: true },
+  ])(
+    "a page left from $from at the first render runs no exit handler, and is left once its own onMount has run",
+    async ({ inBody }) => {
+      function Redirect(): JSX.Element {
+        if (inBody) {
+          void router.navigate("about");
+        }
+
+        return null;
+      }
+
+      function Layout(props: Readonly<{ children: JSX.Element }>): JSX.Element {
+        onMount(() => {
+          if (!inBody) {
+            void router.navigate("about");
+          }
+        });
+
+        return <main>{props.children}</main>;
+      }
+
+      render(() => (
+        <RouterProvider router={router}>
+          <Layout>
+            <Page>
+              <Redirect />
+            </Page>
+          </Layout>
+        </RouterProvider>
+      ));
+      await settle();
+
+      expect(router.getState()?.name).toBe("about");
+      expect(log).toStrictEqual([]);
+
+      await router.navigate("home");
+      await settle();
+
+      expect(log).toStrictEqual(["page(about->home)"]);
+    },
+  );
 });

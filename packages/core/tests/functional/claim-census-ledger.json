@@ -1161,7 +1161,7 @@
       "5e4cd13e6b7b"
     ],
     "packages/solid/src/hooks/useRouteExit.tsx": [
-      "117882e62801"
+      "2f90afa42532"
     ],
     "packages/sources/src/canonicalJson.ts": [
       "1a9864dfed80",
@@ -1370,7 +1370,7 @@
       "1f43b0061665"
     ],
     "packages/vue/src/composables/useRouteExit.ts": [
-      "117882e62801"
+      "2f90afa42532"
     ],
     "shared/browser-env/newer-navigations.ts": [
       "e27f64955b0d"

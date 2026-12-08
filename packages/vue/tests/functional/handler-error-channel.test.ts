@@ -6,10 +6,11 @@
 import { getLifecycleApi } from "@real-router/core/api";
 import { flushPromises, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { defineComponent, h, onErrorCaptured } from "vue";
+import { KeepAlive, defineComponent, h, onErrorCaptured, ref } from "vue";
 
 import { Link } from "../../src/components/Link";
 import { RouterErrorBoundary } from "../../src/components/RouterErrorBoundary";
+import { RouteView } from "../../src/components/RouteView";
 import { useRoute } from "../../src/composables/useRoute";
 import { useRouteEnter } from "../../src/composables/useRouteEnter";
 import { RouterProvider } from "../../src/RouterProvider";
@@ -85,6 +86,26 @@ const PLACES: readonly Place[] = [
     info: "watcher callback",
     owner: "EnterProbe",
     content: (handler) => h(EnterProbe(handler)),
+    act: (router) => router.navigate("about"),
+  },
+  {
+    name: "useRouteEnter on the navigation that mounts it",
+    info: "mounted hook",
+    owner: "EnterProbe",
+    content: (handler) =>
+      h(
+        RouteView,
+        { nodeName: "" },
+        {
+          default: () => [
+            h(
+              RouteView.Match,
+              { segment: "about" },
+              { default: () => h(EnterProbe(handler)) },
+            ),
+          ],
+        },
+      ),
     act: (router) => router.navigate("about"),
   },
   {
@@ -224,6 +245,7 @@ describe("a handler's throw and rejection reach Vue's error pipeline (#3116)", (
     expect(PLACES.map((place) => place.name)).toStrictEqual([
       "<Link @click>",
       "useRouteEnter",
+      "useRouteEnter on the navigation that mounts it",
       "RouterErrorBoundary onError",
     ]);
     expect(FAILURES.map((failure) => failure.name)).toStrictEqual([
@@ -235,7 +257,7 @@ describe("a handler's throw and rejection reach Vue's error pipeline (#3116)", (
       new Set(
         CELLS.map(({ place, failure }) => `${place.name}/${failure.name}`),
       ).size,
-    ).toBe(9);
+    ).toBe(12);
 
     const probe = new Error("probe");
     const [throws, rejects, thenable] = FAILURES.map((failure) =>
@@ -299,6 +321,104 @@ describe("a handler's throw and rejection reach Vue's error pipeline (#3116)", (
       wrapper.unmount();
     },
   );
+
+  it("useRouteEnter on a mount in the patch that wakes its kept-alive branch reaches app.config.errorHandler as a mounted hook", async () => {
+    const error = new Error("a mount its branch woke");
+    const errorHandler = vi.fn<ErrorHandler>();
+    const View = EnterProbe(() => Promise.reject(error));
+    // The section's own RouteView mounts the view page inside the waking patch.
+    const section = () =>
+      h(
+        RouteView,
+        { nodeName: "users" },
+        {
+          default: () => [
+            h(
+              RouteView.Match,
+              { segment: "list" },
+              { default: () => h("span", "list") },
+            ),
+            h(RouteView.Match, { segment: "view" }, { default: () => h(View) }),
+          ],
+        },
+      );
+    const wrapper = mountPlace(
+      router,
+      () =>
+        h(
+          RouteView,
+          { nodeName: "", keepAlive: true },
+          {
+            default: () => [
+              h(RouteView.Match, { segment: "users" }, { default: section }),
+              h(
+                RouteView.Match,
+                { segment: "about" },
+                { default: () => h("span", "about") },
+              ),
+            ],
+          },
+        ),
+      { errorHandler },
+    );
+
+    const platform = await watchPlatform(async () => {
+      await router.navigate("users.list");
+      await flushPromises();
+      await router.navigate("about");
+      await flushPromises();
+      await router.navigate("users.view", { id: "1" });
+    });
+
+    expect(errorHandler).toHaveBeenCalledTimes(1);
+
+    const [reported, instance, info] = errorHandler.mock.calls[0];
+
+    expect(reported).toBe(error);
+    expect(instance?.$options.name).toBe("EnterProbe");
+    expect(info).toBe("mounted hook");
+    expect(platform).toStrictEqual(NOTHING_ESCAPED);
+
+    wrapper.unmount();
+  });
+
+  it("useRouteEnter on a mount that waited for local state to wake its kept-alive branch reaches app.config.errorHandler as an activated hook", async () => {
+    const error = new Error("a mount that waited");
+    const errorHandler = vi.fn<ErrorHandler>();
+    const View = EnterProbe(() => Promise.reject(error));
+    const shown = ref(true);
+    const withView = ref(false);
+    const Branch = defineComponent({
+      setup: () => () => (withView.value ? h(View) : h("p", "empty")),
+    });
+    const Other = defineComponent({ setup: () => () => h("p", "other") });
+    const wrapper = mountPlace(
+      router,
+      () => h(KeepAlive, null, [shown.value ? h(Branch) : h(Other)]),
+      { errorHandler },
+    );
+
+    const platform = await watchPlatform(async () => {
+      await router.navigate("about");
+      await flushPromises();
+      shown.value = false;
+      await flushPromises();
+      withView.value = true; // it mounts inside the sleeping branch
+      await flushPromises();
+      shown.value = true; // no navigation wakes it
+    });
+
+    expect(errorHandler).toHaveBeenCalledTimes(1);
+
+    const [reported, instance, info] = errorHandler.mock.calls[0];
+
+    expect(reported).toBe(error);
+    expect(instance?.$options.name).toBe("EnterProbe");
+    expect(info).toBe("activated hook");
+    expect(platform).toStrictEqual(NOTHING_ESCAPED);
+
+    wrapper.unmount();
+  });
 });
 
 describe("<Link @click>: a failing handler leaves the navigation and its siblings (#1352, #3116)", () => {
@@ -521,6 +641,125 @@ describe("<Link @click>: what the pipeline throws back reaches the platform once
 
       consoleWarn.mockRestore();
       wrapper.unmount();
+    },
+  );
+});
+
+// What the pipeline throws back for a `useRouteEnter` handler — with no
+// errorHandler, or with one that rethrows — lands outside the flush that ran
+// the handler, so the flush renders the navigation and the next one runs.
+describe("useRouteEnter: what the pipeline throws back leaves the app rendering (#3138)", () => {
+  let router: Router;
+
+  beforeEach(async () => {
+    router = createTestRouterWithADefaultRouter();
+    await router.start("/");
+  });
+
+  afterEach(() => {
+    router.stop();
+  });
+
+  const RouteName = defineComponent({
+    setup() {
+      const { route } = useRoute();
+
+      return () => h("output", route.value.name);
+    },
+  });
+
+  const ENTER_CELLS = PLACES.filter((place) =>
+    place.name.startsWith("useRouteEnter"),
+  ).flatMap((place) => FAILURES.map((failure) => ({ place, failure })));
+
+  /** Fails on the first call only: the second navigation fires the handler of a component that stays mounted again. */
+  async function failThenNavigate(
+    place: Place,
+    fail: Handler,
+    errorHandler?: ErrorHandler,
+  ) {
+    let calls = 0;
+    const handler: Handler = (...args) => {
+      calls += 1;
+
+      return calls === 1 ? fail(...args) : undefined;
+    };
+    const wrapper = mountPlace(
+      router,
+      () => [place.content(handler), h(RouteName)],
+      errorHandler ? { errorHandler } : {},
+    );
+    const rendered: string[] = [];
+
+    const platform = await watchPlatform(async () => {
+      await place.act(router, wrapper);
+      await flushPromises();
+      rendered.push(wrapper.find("output").text());
+      await router.navigate("home");
+      await flushPromises();
+      rendered.push(wrapper.find("output").text());
+    });
+
+    wrapper.unmount();
+
+    return { platform, rendered };
+  }
+
+  it("covers both places of useRouteEnter", () => {
+    expect(
+      ENTER_CELLS.map(({ place, failure }) => `${place.name}/${failure.name}`),
+    ).toHaveLength(6);
+  });
+
+  it.each(ENTER_CELLS)(
+    "$place.name — with no errorHandler, $failure.name escapes once and the app keeps rendering",
+    async ({ place, failure }) => {
+      const error = new Error(`${place.name}: ${failure.name}`);
+      const consoleWarn = vi
+        .spyOn(console, "warn")
+        .mockImplementation(() => undefined);
+
+      const { platform, rendered } = await failThenNavigate(
+        place,
+        failure.handler(error),
+      );
+
+      expect(rendered).toStrictEqual(["about", "home"]);
+      expect(platform).toStrictEqual({
+        ...NOTHING_ESCAPED,
+        unhandled: [error],
+      });
+
+      consoleWarn.mockRestore();
+    },
+  );
+
+  it.each(ENTER_CELLS)(
+    "$place.name — with an errorHandler that rethrows, $failure.name is reported once, escapes once, and the app keeps rendering",
+    async ({ place, failure }) => {
+      const error = new Error(`${place.name}: ${failure.name}`);
+      const errorHandler = vi.fn<ErrorHandler>((reported) => {
+        throw reported;
+      });
+      const consoleWarn = vi
+        .spyOn(console, "warn")
+        .mockImplementation(() => undefined);
+
+      const { platform, rendered } = await failThenNavigate(
+        place,
+        failure.handler(error),
+        errorHandler,
+      );
+
+      expect(errorHandler).toHaveBeenCalledTimes(1);
+      expect(errorHandler.mock.calls[0][2]).toBe(place.info);
+      expect(rendered).toStrictEqual(["about", "home"]);
+      expect(platform).toStrictEqual({
+        ...NOTHING_ESCAPED,
+        unhandled: [error],
+      });
+
+      consoleWarn.mockRestore();
     },
   );
 });

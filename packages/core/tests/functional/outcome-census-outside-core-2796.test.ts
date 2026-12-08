@@ -1554,7 +1554,6 @@ const LEDGER: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   },
   "packages/vue/src/composables/useRouteExit.ts": {
     "useRouteExit › sign:subscribeLeave": SIGNAL,
-    "useRouteExit › slot:isDeactivated": NO,
   },
   "packages/vue/src/directives/vLink.ts": {
     "<module> › slot:handlers": NO,

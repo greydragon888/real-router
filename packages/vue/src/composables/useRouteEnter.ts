@@ -1,7 +1,8 @@
 import { adoptThenable } from "@real-router/core/utils";
 import { createRouteEnterGate } from "@real-router/sources";
-import { onActivated, onDeactivated, watch } from "vue";
+import { onActivated, onMounted, shallowRef, watch } from "vue";
 
+import { useIsAwake } from "../useIsAwake";
 import { useRoute } from "./useRoute";
 
 import type { State } from "@real-router/core";
@@ -24,33 +25,47 @@ export interface UseRouteEnterOptions {
   skipSameRoute?: boolean;
 }
 
+/** A navigation as the pre-flush watcher saw it. */
+type Landing = readonly [route: State, previousRoute: State | undefined];
+
 /**
- * Fire `handler` once when the component mounts as a result of a
- * navigation. Mirror of `useRouteExit` for the entry side.
+ * Fire `handler` when the component is entered by a navigation: once when it
+ * mounts, and again after each flush in which a navigation lands while it
+ * stays shown. Mirror of `useRouteExit` for the entry side.
  *
- * What this composable covers that an ad-hoc `watch` + `useRoute()`
- * doesn't:
+ *   - **At mount** the handler gets the navigation the component was
+ *     rendered for, or the last one that landed while a `<Suspense>` held
+ *     the mount back. A component mounted without a navigation (a `v-if`
+ *     toggle) gets the route the router shows. A component that mounts while
+ *     its kept-alive branch sleeps fires when the branch first wakes: for the
+ *     navigation that wakes it or, when local state does, the last one that
+ *     landed.
+ *   - **While shown** it runs after the navigation's DOM is patched, inside
+ *     the flush that applies it, so before `router.navigate()` settles.
+ *     Navigations that land inside one flush pass give one run, with the
+ *     `route` / `previousRoute` pair of the last of them. The navigation that
+ *     replaces the component gives none: one that unmounts it, puts it to
+ *     sleep, or makes a `<Suspense>` load the next page in its place.
+ *   - **Skipped** by the shared gate of `@real-router/sources`: the first
+ *     state `router.start()` commits, a navigation to the same route name
+ *     (unless `skipSameRoute: false`), the same state twice, and a
+ *     `previousRoute` the provider never saw.
+ *   - **Under `<KeepAlive>`** a sleeping component does not fire, and one
+ *     that has been awake does not fire for the navigation that wakes it:
+ *     waking is not a mount (use Vue's `onActivated` to run on show). A
+ *     navigation that a default (pre-flush) `watch` undoes before Vue
+ *     renders it puts nothing to sleep, and the component fires for the one
+ *     that undid it.
  *
- *   - **Skip-initial**: `watch` (with default `immediate: false`) plus the
- *     explicit `route.transition.from` guard ensures the handler doesn't
- *     fire on the very first state committed by `router.start()`.
- *   - **Same-route skip** (default): handler is skipped when
- *     `route.transition.from === route.name`. Sort/filter/query-only
- *     navigations re-trigger the watcher, but they are not "entries" in
- *     the animation / analytics sense. Opt out with
- *     `skipSameRoute: false`.
- *   - **Mount-time `route` / `previousRoute` snapshot**: handler receives
- *     the values that were live at the moment of the new state, not the
- *     latest ones (which may have moved on if the user navigated again
- *     before the watcher drained).
+ * A throw or a rejection reaches Vue's error pipeline: `onErrorCaptured`,
+ * then `app.config.errorHandler`. In a development build the info is
+ * `"mounted hook"` at mount, `"activated hook"` for a mount that waited for
+ * its kept-alive branch to wake, and `"watcher callback"` after it. A
+ * synchronous throw is reported as a rejection, a microtask later.
  *
  * **Handler reactivity (Vue):** Vue composables run **once** during
  * `setup()`; `handler` is captured in closure at the call site. To vary
  * behavior over time, read refs/computeds inside the handler body.
- *
- * **Under `<KeepAlive>` (#1221):** a deactivated (sleeping) page does not fire
- * the handler on unrelated navigations, and waking it does not re-fire —
- * reactivation is not a mount (use Vue's native `onActivated` to re-run on show).
  *
  * @example Direction-aware entry animation
  * ```ts
@@ -89,43 +104,52 @@ export function useRouteEnter(
 ): void {
   const { route, previousRoute } = useRoute();
   const skipSameRoute = options?.skipSameRoute ?? true;
-  // The canonical enter-guard set + `lastHandledRoute` dedupe live in the shared
-  // gate (@real-router/sources, #1435). Vue's setup runs once, so a plain const
-  // holds the gate across watcher runs. The gate owns skip-initial / same-route
-  // / dedupe / the `!previousRoute` guard — the sole defense of the non-nullable
-  // `RouteEnterContext.previousRoute` contract (#1218), now tested once in
-  // sources rather than v8-ignored per adapter. (In Vue both skip-initial and
-  // `!prev` are in fact unreachable — `watch` defaults to `immediate: false`, so
-  // the initial commit and the undefined-`previousRoute` baseline are never
-  // observed — but the gate arms them uniformly for cross-adapter parity.)
+  // Owns skip-initial, same-route, dedupe and the `!previousRoute` guard that
+  // backs the non-nullable `RouteEnterContext.previousRoute` (#1218).
   const gate = createRouteEnterGate();
+  const isAwake = useIsAwake();
+  let latest: Landing = [route.value, previousRoute.value];
+  // The pre-flush watcher writes it while the component is awake, the
+  // post-flush one dispatches it once the flush has patched the DOM.
+  const landed = shallowRef(latest);
+  // Set when `enter` runs while the component is awake. One that mounts while
+  // its kept-alive branch sleeps enters from `onActivated` when the branch
+  // first wakes.
+  let seen = false;
 
-  // #1221 — under <KeepAlive> a deactivated component keeps its effect scope
-  // (and this watcher) alive, so a sleeping page would otherwise fire `handler`
-  // on every unrelated app navigation. This pre-gate stays adapter-side: the
-  // framework-free gate has no channel to observe Vue's deactivation lifecycle.
-  // `onActivated` / `onDeactivated` only fire under KeepAlive; without it the
-  // flag stays `false` and the watcher runs exactly as before. Reactivating a
-  // kept-alive page does NOT re-fire enter (strict-mount): this watcher flushes
-  // before `onActivated`, so the flag is still `true` when the reactivating
-  // navigation lands — waking a never-unmounted page is not a mount.
-  let isDeactivated = false;
+  const enter = ([current, previous]: Landing): unknown => {
+    if (!isAwake()) {
+      return undefined;
+    }
 
-  onActivated(() => {
-    isDeactivated = false;
+    seen = true;
+
+    const context = gate(current, previous, skipSameRoute);
+
+    if (!context) {
+      return undefined;
+    }
+
+    // A value returned to Vue's hook or watch is reported from a `.catch`,
+    // outside the post-flush queue that a rethrow would leave stuck (#3116).
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-confusing-void-expression -- the void-typed handler's runtime value is adopted and returned to Vue (#3116)
+      return adoptThenable(handler(context));
+    } catch (error) {
+      // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- preserve the original throw shape of the user's handler
+      return Promise.reject(error);
+    }
+  };
+
+  onMounted((): unknown => enter(latest));
+  onActivated((): unknown => (seen ? undefined : enter(latest)));
+
+  watch(route, (current) => {
+    latest = [current, previousRoute.value];
+
+    if (isAwake()) {
+      landed.value = latest;
+    }
   });
-  onDeactivated(() => {
-    isDeactivated = true;
-  });
-
-  // The handler's value goes back to Vue's watch, which reports a returned
-  // promise's rejection as it reports the callback's throw (#3116).
-  watch(route, (newRoute) => {
-    const context = isDeactivated
-      ? null
-      : gate(newRoute, previousRoute.value, skipSameRoute);
-
-    // eslint-disable-next-line @typescript-eslint/no-confusing-void-expression -- the void-typed handler's runtime value is adopted and returned to Vue's watch (#3116)
-    return context ? adoptThenable(handler(context)) : undefined;
-  });
+  watch(landed, enter, { flush: "post" });
 }

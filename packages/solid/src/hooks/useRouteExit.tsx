@@ -1,5 +1,5 @@
 import { guardLeaveListener } from "@real-router/sources";
-import { onCleanup } from "solid-js";
+import { onCleanup, onMount } from "solid-js";
 
 import { useRouter } from "./useRouter";
 
@@ -47,8 +47,11 @@ export type RouteExitHandler = (
  *     short-circuits the handler — query-only navigations (sort, filter,
  *     pagination) skip the work. Opt out with `skipSameRoute: false`.
  *
- * Returns nothing — the subscription's lifecycle is bound to the
- * component via `onCleanup`.
+ * Returns nothing. The subscription starts in `onMount` and ends in
+ * `onCleanup`, so a page left before its `onMount` runs no handler (#3138).
+ * Solid holds `onMount` back while the nearest `<Suspense>` above the
+ * component shows its fallback; a resolved `<Suspense>` under one that still
+ * waits does not hold it.
  *
  * If the handler returns a Promise, the router blocks on it. If the
  * Promise resolves, navigation proceeds. If it **rejects**, the router
@@ -108,10 +111,9 @@ export type RouteExitHandler = (
  *
  * ⚠ Do NOT read `nextRoute.transition` here. `nextRoute` is the PENDING target,
  * and the pipeline gives it the neutral default — empty `segments`, optional
- * flags `undefined` — so the example this replaced read `[]` and `undefined`
- * whatever the navigation was. (It threw outright until real-router#1976
- * attached the field.) The real metadata is written at the COMMIT: read it in
- * `router.subscribe`, `onTransitionSuccess`, or `getState()`.
+ * flags `undefined` — whatever the navigation is. The real metadata is written
+ * at the COMMIT: read it in `router.subscribe`, `onTransitionSuccess`, or
+ * `getState()`.
  */
 export function useRouteExit(
   handler: RouteExitHandler,
@@ -123,9 +125,11 @@ export function useRouteExit(
   // The same-route + reentrant-abort guards and the Promise passthrough live
   // in the shared listener (@real-router/sources, #1435); the handler is
   // captured at init (Solid composables run once).
-  const off = router.subscribeLeave(
-    guardLeaveListener(handler, { skipSameRoute }),
-  );
+  onMount(() => {
+    const off = router.subscribeLeave(
+      guardLeaveListener(handler, { skipSameRoute }),
+    );
 
-  onCleanup(off);
+    onCleanup(off);
+  });
 }

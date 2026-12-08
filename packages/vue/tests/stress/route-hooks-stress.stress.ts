@@ -11,9 +11,10 @@
  * Counterpart: `packages/preact/tests/stress/route-hooks-stress.stress.tsx`.
  *
  * Vue-specific gotcha (CLAUDE.md): the handler is captured ONCE at
- * `setup()` time and is NOT reactive. The hooks subscribe to
- * `router.subscribeLeave` (exit) / `watch(route)` (enter) and depend on
- * `onScopeDispose` to clean up.
+ * `setup()` time and is NOT reactive. `useRouteExit` subscribes to
+ * `router.subscribeLeave` and releases it in `onScopeDispose`;
+ * `useRouteEnter` watches `useRoute()`, and its watchers and hooks stop with
+ * the component's scope.
  *
  * Invariants exercised:
  *  - 100 mount → unmount cycles leave **zero** lingering subscriptions.

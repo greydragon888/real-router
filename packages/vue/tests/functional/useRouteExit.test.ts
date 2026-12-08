@@ -13,8 +13,19 @@
 
 import { flushPromises, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { defineComponent, h } from "vue";
+import {
+  KeepAlive,
+  Suspense,
+  Transition,
+  defineAsyncComponent,
+  defineComponent,
+  h,
+  onMounted,
+  watch,
+} from "vue";
 
+import { RouteView } from "../../src/components/RouteView";
+import { useRoute } from "../../src/composables/useRoute";
 import { useRouteExit } from "../../src/composables/useRouteExit";
 import { RouterProvider } from "../../src/RouterProvider";
 import { createTestRouterWithADefaultRouter } from "../helpers";
@@ -24,6 +35,7 @@ import type {
   UseRouteExitOptions,
 } from "../../src/composables/useRouteExit";
 import type { Router } from "@real-router/core";
+import type { Component, VNodeChild } from "vue";
 
 function mountProbe(
   router: Router,
@@ -261,18 +273,627 @@ describe("useRouteExit", () => {
 
     mountProbe(fakeRouter, handler);
 
+    expect(leaveListeners).toHaveLength(1);
+
+    const leave = (signal: AbortSignal) => {
+      for (const listener of leaveListeners) {
+        listener({
+          route: { name: "test" },
+          nextRoute: { name: "about" },
+          signal,
+        });
+      }
+    };
     const controller = new AbortController();
 
     controller.abort();
-
-    for (const listener of leaveListeners) {
-      listener({
-        route: { name: "test" },
-        nextRoute: { name: "about" },
-        signal: controller.signal,
-      });
-    }
+    leave(controller.signal);
 
     expect(handler).not.toHaveBeenCalled();
+
+    // Control: the same leave with a live signal reaches the handler.
+    leave(new AbortController().signal);
+
+    expect(handler).toHaveBeenCalledTimes(1);
+  });
+});
+
+// #3138 — the leave window is the component's mounted, awake life: a component
+// that was never shown, or sleeps under <KeepAlive>, is not left.
+describe("useRouteExit — a component that is not mounted and awake is never left (#3138)", () => {
+  let router: Router;
+  let log: string[];
+
+  beforeEach(async () => {
+    router = createTestRouterWithADefaultRouter();
+    log = [];
+    await router.start("/");
+  });
+
+  afterEach(() => {
+    router.stop();
+  });
+
+  function exiting(name: string, alsoInSetup?: () => void): Component {
+    return defineComponent({
+      name,
+      setup() {
+        useRouteExit(({ route, nextRoute }) => {
+          log.push(`${name}(${route.name}->${nextRoute.name})`);
+        });
+        alsoInSetup?.();
+
+        return () => h("div", name);
+      },
+    });
+  }
+
+  /** An async component whose chunk loads when the test says so. */
+  function lazyChunk() {
+    let resolveChunk: ((component: Component) => void) | undefined;
+    const component = defineAsyncComponent(
+      () =>
+        new Promise<Component>((resolve) => {
+          resolveChunk = resolve;
+        }),
+    );
+
+    return {
+      component,
+      load: (loaded: Component) => resolveChunk?.(loaded),
+    };
+  }
+
+  function mountIn(content: () => VNodeChild) {
+    return mount(
+      defineComponent({
+        setup: () => () => h(RouterProvider, { router }, { default: content }),
+      }),
+    );
+  }
+
+  const withFallback = (segment: string, content: Component) =>
+    h(
+      RouteView.Match,
+      { segment, fallback: () => h("p", "loading") },
+      { default: () => h(content) },
+    );
+
+  const entriesOf = (name: string) =>
+    log.filter((entry) => entry.startsWith(`${name}(`));
+
+  it("a page left while its <Suspense> holds the mount back runs no exit handler", async () => {
+    const chunk = lazyChunk();
+    let created = 0;
+    const users = exiting("users", () => {
+      created += 1;
+    });
+    const Page = defineComponent({
+      setup: () => () => [h(users), h(chunk.component)],
+    });
+
+    mountIn(() =>
+      h(
+        RouteView,
+        { nodeName: "" },
+        { default: () => [withFallback("users", Page)] },
+      ),
+    );
+
+    await router.navigate("users.list"); // the chunk is pending
+    await flushPromises();
+
+    expect(created).toBe(1);
+
+    await router.navigate("about");
+    await flushPromises();
+
+    expect(log).toStrictEqual([]);
+
+    chunk.load(defineComponent({ setup: () => () => h("i", "chunk") }));
+    await flushPromises();
+    await router.navigate("users.list");
+    await flushPromises();
+    await router.navigate("about");
+    await flushPromises();
+
+    expect(log).toStrictEqual(["users(users.list->about)"]);
+  });
+
+  it("a component that mounts inside a sleeping kept-alive page runs no exit handler until it is awake", async () => {
+    const chunk = lazyChunk();
+    const about = exiting("about");
+
+    // Every Match has a fallback, so one <Suspense> holds the <KeepAlive>;
+    // resolved on `about` first, it does not hold the lazy page's mount back.
+    mountIn(() =>
+      h(
+        RouteView,
+        { nodeName: "", keepAlive: true },
+        {
+          default: () => [
+            withFallback("about", about),
+            withFallback("users", chunk.component),
+          ],
+        },
+      ),
+    );
+
+    await router.navigate("about");
+    await flushPromises();
+    await router.navigate("users.list"); // the chunk is pending
+    await flushPromises();
+    await router.navigate("about");
+    await flushPromises();
+    chunk.load(exiting("users")); // it mounts while its page sleeps
+    await flushPromises();
+    await router.navigate("home");
+    await flushPromises();
+
+    expect(entriesOf("users")).toStrictEqual([]);
+
+    await router.navigate("users.list");
+    await flushPromises();
+    await router.navigate("about");
+    await flushPromises();
+
+    expect(entriesOf("users")).toStrictEqual(["users(users.list->about)"]);
+  });
+
+  it("a lazy kept-alive page whose chunk loaded while its page slept runs no exit handler for a redirect in the flush that first shows it", async () => {
+    const chunk = lazyChunk();
+    const about = exiting("about");
+    let armed = false;
+    const Guard = defineComponent({
+      setup() {
+        const { route } = useRoute();
+
+        watch(route, (current) => {
+          if (armed && current.name === "users.list") {
+            void router.navigate("home");
+          }
+        });
+
+        return () => null;
+      },
+    });
+
+    // Every Match has a fallback, so one <Suspense> holds the <KeepAlive>;
+    // resolved on `about` first, it does not hold the lazy page's mount back.
+    mountIn(() => [
+      h(
+        RouteView,
+        { nodeName: "", keepAlive: true },
+        {
+          default: () => [
+            withFallback("about", about),
+            withFallback("users", chunk.component),
+          ],
+        },
+      ),
+      h(Guard),
+    ]);
+
+    await router.navigate("about");
+    await flushPromises();
+    await router.navigate("users.list"); // the chunk is pending
+    await flushPromises();
+    await router.navigate("about");
+    await flushPromises();
+    chunk.load(exiting("users")); // it mounts while its page sleeps
+    await flushPromises();
+    armed = true;
+    await router.navigate("users.list"); // shows it; the guard sends the user on
+    await flushPromises();
+
+    expect(router.getState()?.name).toBe("home");
+    expect(entriesOf("users")).toStrictEqual([]);
+
+    armed = false;
+    await router.navigate("users.list");
+    await flushPromises();
+    await router.navigate("about");
+    await flushPromises();
+
+    expect(entriesOf("users")).toStrictEqual(["users(users.list->about)"]);
+  });
+
+  it.each([
+    { from: "a child's onMounted", keepAlive: false, own: "none", left: false },
+    { from: "a child's onMounted", keepAlive: true, own: "none", left: false },
+    {
+      from: "an earlier sibling's onMounted",
+      keepAlive: false,
+      own: "sibling",
+      left: false,
+    },
+    {
+      from: "its own earlier onMounted",
+      keepAlive: false,
+      own: "before",
+      left: false,
+    },
+    {
+      from: "a post-flush watcher",
+      keepAlive: false,
+      own: "post",
+      left: false,
+    },
+    {
+      from: "its own later onMounted",
+      keepAlive: false,
+      own: "after",
+      left: true,
+    },
+  ])(
+    "a page left from $from in the flush that mounts it (kept alive: $keepAlive) runs its exit handler only once its own onMounted has run",
+    async ({ keepAlive, own, left }) => {
+      const leave = () => {
+        void router.navigate("about");
+      };
+      const Redirect = defineComponent({
+        setup() {
+          onMounted(leave);
+
+          return () => h("i");
+        },
+      });
+      const Page = defineComponent({
+        setup() {
+          if (own === "before") {
+            onMounted(leave);
+          }
+
+          useRouteExit(({ route, nextRoute }) => {
+            log.push(`page(${route.name}->${nextRoute.name})`);
+          });
+
+          if (own === "after") {
+            onMounted(leave);
+          }
+
+          return () => h("div", own === "none" ? [h(Redirect)] : []);
+        },
+      });
+      const layout = exiting("layout");
+      const Host = defineComponent({
+        setup() {
+          const { route } = useRoute();
+
+          if (own === "post") {
+            watch(
+              route,
+              (current) => {
+                if (current.name === "users") {
+                  leave();
+                }
+              },
+              { flush: "post" },
+            );
+          }
+
+          return () => {
+            const page = own === "sibling" ? [h(Redirect), h(Page)] : [h(Page)];
+            const shown = route.value.name === "users" ? page : [];
+
+            return [h(layout), keepAlive ? h(KeepAlive, null, shown) : shown];
+          };
+        },
+      });
+
+      mountIn(() => h(Host));
+      await router.navigate("users");
+      await flushPromises();
+
+      expect(router.getState()?.name).toBe("about");
+      // The layout is mounted through both navigations: the leave cycle ran.
+      expect(entriesOf("layout")).toStrictEqual([
+        "layout(test->users)",
+        "layout(users->about)",
+      ]);
+      expect(entriesOf("page")).toStrictEqual(
+        left ? ["page(users->about)"] : [],
+      );
+    },
+  );
+
+  it.each([
+    { from: "a post-flush watcher", flush: "post" as const, before: true },
+    {
+      from: "a pre-flush watcher after the view",
+      flush: "pre" as const,
+      before: false,
+    },
+  ])(
+    "a kept-alive page left by a navigation runs no exit handler for a redirect from $from in that flush",
+    async ({ flush, before }) => {
+      const home = exiting("home");
+      const about = exiting("about");
+      const users = exiting("users");
+      const Guard = defineComponent({
+        setup() {
+          const { route } = useRoute();
+
+          watch(
+            route,
+            (current) => {
+              if (current.name === "about") {
+                void router.navigate("users.list");
+              }
+            },
+            { flush },
+          );
+
+          return () => null;
+        },
+      });
+      const view = () =>
+        h(
+          RouteView,
+          { nodeName: "", keepAlive: true },
+          {
+            default: () => [
+              h(
+                RouteView.Match,
+                { segment: "home" },
+                { default: () => h(home) },
+              ),
+              h(
+                RouteView.Match,
+                { segment: "about" },
+                { default: () => h(about) },
+              ),
+              h(
+                RouteView.Match,
+                { segment: "users" },
+                { default: () => h(users) },
+              ),
+            ],
+          },
+        );
+
+      mountIn(() => (before ? [h(Guard), view()] : [view(), h(Guard)]));
+
+      await router.navigate("home");
+      await flushPromises();
+      await router.navigate("about");
+      await flushPromises();
+
+      expect(router.getState()?.name).toBe("users.list");
+      expect(entriesOf("home")).toStrictEqual(["home(home->about)"]);
+    },
+  );
+
+  it.each([
+    { root: "a comment", suspense: false },
+    { root: "a <Suspense>", suspense: true },
+  ])(
+    "a page that a hand-written <KeepAlive> stops showing, its root $root, runs no exit handler for a redirect from a post-flush watcher in that flush",
+    async ({ suspense }) => {
+      const home = exiting("home");
+      const about = exiting("about");
+      const blank = defineComponent({ render: () => null });
+      const pages: Record<string, Component> = { home, about };
+      const View = defineComponent({
+        setup() {
+          const { route } = useRoute();
+
+          return () => {
+            const current = pages[route.value.name] as Component | undefined;
+
+            if (suspense) {
+              return h(KeepAlive, null, [
+                h(Suspense, null, { default: () => h(current ?? blank) }),
+              ]);
+            }
+
+            return h(KeepAlive, null, current ? [h(current)] : []);
+          };
+        },
+      });
+      const Guard = defineComponent({
+        setup() {
+          const { route } = useRoute();
+
+          watch(
+            route,
+            (current) => {
+              if (current.name === "users.list") {
+                void router.navigate("about");
+              }
+            },
+            { flush: "post" },
+          );
+
+          return () => null;
+        },
+      });
+
+      mountIn(() => [h(Guard), h(View)]);
+
+      await router.navigate("home");
+      await flushPromises();
+      await router.navigate("users.list");
+      await flushPromises();
+
+      expect(router.getState()?.name).toBe("about");
+      expect(entriesOf("home")).toStrictEqual(["home(home->users.list)"]);
+    },
+  );
+
+  it("a page that a hand-written <KeepAlive><Suspense> keeps on screen while the next page loads runs no exit handler for a redirect from a post-flush watcher", async () => {
+    const chunk = lazyChunk();
+    const home = exiting("home");
+    const about = exiting("about");
+    const blank = defineComponent({ render: () => null });
+    const pages: Record<string, Component> = {
+      home,
+      about,
+      "users.list": chunk.component,
+    };
+    const View = defineComponent({
+      setup() {
+        const { route } = useRoute();
+
+        return () =>
+          h(KeepAlive, null, [
+            h(Suspense, null, {
+              default: () =>
+                h((pages[route.value.name] as Component | undefined) ?? blank),
+            }),
+          ]);
+      },
+    });
+    const Guard = defineComponent({
+      setup() {
+        const { route } = useRoute();
+
+        watch(
+          route,
+          (current) => {
+            if (current.name === "users.list") {
+              void router.navigate("about");
+            }
+          },
+          { flush: "post" },
+        );
+
+        return () => null;
+      },
+    });
+
+    mountIn(() => [h(Guard), h(View)]);
+
+    await router.navigate("home");
+    await flushPromises();
+    await router.navigate("users.list"); // its chunk is pending
+    await flushPromises();
+
+    expect(router.getState()?.name).toBe("about");
+    expect(entriesOf("home")).toStrictEqual(["home(home->users.list)"]);
+  });
+
+  it.each([
+    { where: "outside any <KeepAlive>", keepAlive: false },
+    { where: "inside a hand-written <KeepAlive>", keepAlive: true },
+  ])(
+    "a component that a <Suspense> $where shows as its fallback runs its exit handler when the user leaves while it shows",
+    async ({ keepAlive }) => {
+      const chunk = lazyChunk();
+      const spinner = exiting("spinner");
+      const blank = defineComponent({ render: () => null });
+      const View = defineComponent({
+        setup() {
+          const { route } = useRoute();
+          const suspense = () =>
+            h(
+              Suspense,
+              { timeout: 0 },
+              {
+                default: () =>
+                  h(
+                    route.value.name === "users.list" ? chunk.component : blank,
+                  ),
+                fallback: () => h(spinner),
+              },
+            );
+
+          return () =>
+            keepAlive ? h(KeepAlive, null, [suspense()]) : suspense();
+        },
+      });
+
+      mountIn(() => h(View));
+      await router.navigate("users.list"); // its chunk is pending
+      await flushPromises();
+      await router.navigate("home");
+      await flushPromises();
+
+      expect(entriesOf("spinner")).toStrictEqual(["spinner(users.list->home)"]);
+    },
+  );
+
+  it('a kept-alive page that a <Transition mode="out-in"> is still leaving while its <Suspense> waits to show the fallback runs no exit handler for a redirect from a post-flush watcher', async () => {
+    const leaves: (() => void)[] = [];
+    const chunk = lazyChunk();
+    const pages: Record<string, Component> = {
+      home: exiting("home"),
+      about: exiting("about"),
+      "users.list": chunk.component,
+    };
+    // Every branch renders an element: a leave runs only on an element.
+    const start = exiting("start");
+    const View = defineComponent({
+      setup() {
+        const { route } = useRoute();
+
+        return () =>
+          h(
+            Transition,
+            {
+              mode: "out-in",
+              css: false,
+              onLeave: (_element: Element, done: () => void) => {
+                leaves.push(done);
+              },
+            },
+            {
+              default: () =>
+                h(KeepAlive, null, [
+                  h(
+                    Suspense,
+                    { timeout: 0 },
+                    {
+                      default: () =>
+                        h(
+                          (pages[route.value.name] as Component | undefined) ??
+                            start,
+                        ),
+                      fallback: () => h("p", "loading"),
+                    },
+                  ),
+                ]),
+            },
+          );
+      },
+    });
+    const Guard = defineComponent({
+      setup() {
+        const { route } = useRoute();
+
+        watch(
+          route,
+          (current) => {
+            if (current.name === "users.list") {
+              void router.navigate("about");
+            }
+          },
+          { flush: "post" },
+        );
+
+        return () => null;
+      },
+    });
+
+    mount(
+      defineComponent({
+        setup: () => () =>
+          h(RouterProvider, { router }, { default: () => [h(Guard), h(View)] }),
+      }),
+      { global: { stubs: { transition: false } } },
+    );
+
+    await router.navigate("home");
+    await flushPromises();
+    for (const done of leaves.splice(0)) {
+      done();
+    }
+
+    await flushPromises();
+    await router.navigate("users.list"); // home leaves before the fallback mounts
+    await flushPromises();
+
+    expect(router.getState()?.name).toBe("about");
+    expect(entriesOf("home")).toStrictEqual(["home(home->users.list)"]);
   });
 });
