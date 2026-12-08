@@ -1,5 +1,26 @@
 # @real-router/ssr-utils
 
+## 0.7.1
+
+### Patch Changes
+
+- [#3151](https://github.com/greydragon888/real-router/pull/3151) [`b105e26`](https://github.com/greydragon888/real-router/commit/b105e269be89828e3444f4ee5263b839ee45879b) Thanks [@greydragon888](https://github.com/greydragon888)! - Await a `deserialize` that answers a promise, and reject with its reason ([#3117](https://github.com/greydragon888/real-router/issues/3117))
+
+  `hydrateRouter` took what `deserialize` returned for the parsed state, so an
+  `async` deserializer — a parser loaded on demand, say, which the
+  `(json: string) => unknown` type admits — handed it a promise. With a URL
+  plugin the router started from the URL and the hydration scratchpad held the
+  promise, so the SSR loader plugins ran their loaders again on first paint;
+  without one, the call rejected with
+  `TypeError: [router.start] path must be a string, got undefined`. A rejection
+  of the deserializer was unhandled either way.
+
+  The answer is now adopted by core's `adoptThenable` and awaited before the
+  router is read or started: the router hydrates with the payload it parsed, and
+  a rejection rejects `hydrateRouter` with the deserializer's own reason, as its
+  throw does. A synchronous answer is not awaited, so `router.start()` still runs
+  within the call's synchronous part.
+
 ## 0.7.0
 
 ### Minor Changes

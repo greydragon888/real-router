@@ -7,6 +7,44 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [2026-12-08]
 
+### @real-router/sources@0.17.1
+
+### Patch Changes
+
+- [#3151](https://github.com/greydragon888/real-router/pull/3151) [`b105e26`](https://github.com/greydragon888/real-router/commit/b105e269be89828e3444f4ee5263b839ee45879b) Thanks [@greydragon888](https://github.com/greydragon888)! - Re-throw the rejection of a promise a listener returns, as its throw is re-thrown ([#3117](https://github.com/greydragon888/real-router/issues/3117))
+
+  A source calls its listeners one by one, and so does an active-name selector:
+  a listener's throw is re-thrown in a microtask, so the remaining listeners
+  still run and the host's error handlers see it. A listener that returned a
+  rejected promise — an `async` subscriber, which the `() => void` listener type
+  admits — left that rejection unhandled. It now takes the throw's path: what a
+  listener returns is adopted by core's `adoptThenable`, and a rejection is
+  re-thrown in a microtask. The host sees an uncaught error where it saw an
+  unhandled rejection; a promise that resolves changes nothing. A thenable that
+  is not a native promise has its `then` read once and called.
+
+### @real-router/ssr-utils@0.7.1
+
+### Patch Changes
+
+- [#3151](https://github.com/greydragon888/real-router/pull/3151) [`b105e26`](https://github.com/greydragon888/real-router/commit/b105e269be89828e3444f4ee5263b839ee45879b) Thanks [@greydragon888](https://github.com/greydragon888)! - Await a `deserialize` that answers a promise, and reject with its reason ([#3117](https://github.com/greydragon888/real-router/issues/3117))
+
+  `hydrateRouter` took what `deserialize` returned for the parsed state, so an
+  `async` deserializer — a parser loaded on demand, say, which the
+  `(json: string) => unknown` type admits — handed it a promise. With a URL
+  plugin the router started from the URL and the hydration scratchpad held the
+  promise, so the SSR loader plugins ran their loaders again on first paint;
+  without one, the call rejected with
+  `TypeError: [router.start] path must be a string, got undefined`. A rejection
+  of the deserializer was unhandled either way.
+
+  The answer is now adopted by core's `adoptThenable` and awaited before the
+  router is read or started: the router hydrates with the payload it parsed, and
+  a rejection rejects `hydrateRouter` with the deserializer's own reason, as its
+  throw does. A synchronous answer is not awaited, so `router.start()` still runs
+  within the call's synchronous part.
+
+
 ### @real-router/core@0.179.0
 
 ### Minor Changes

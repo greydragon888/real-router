@@ -1,5 +1,21 @@
 # @real-router/sources
 
+## 0.17.1
+
+### Patch Changes
+
+- [#3151](https://github.com/greydragon888/real-router/pull/3151) [`b105e26`](https://github.com/greydragon888/real-router/commit/b105e269be89828e3444f4ee5263b839ee45879b) Thanks [@greydragon888](https://github.com/greydragon888)! - Re-throw the rejection of a promise a listener returns, as its throw is re-thrown ([#3117](https://github.com/greydragon888/real-router/issues/3117))
+
+  A source calls its listeners one by one, and so does an active-name selector:
+  a listener's throw is re-thrown in a microtask, so the remaining listeners
+  still run and the host's error handlers see it. A listener that returned a
+  rejected promise — an `async` subscriber, which the `() => void` listener type
+  admits — left that rejection unhandled. It now takes the throw's path: what a
+  listener returns is adopted by core's `adoptThenable`, and a rejection is
+  re-thrown in a microtask. The host sees an uncaught error where it saw an
+  unhandled rejection; a promise that resolves changes nothing. A thenable that
+  is not a native promise has its `then` read once and called.
+
 ## 0.17.0
 
 ### Minor Changes
