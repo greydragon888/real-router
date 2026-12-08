@@ -1,5 +1,17 @@
 # @real-router/solid
 
+## 0.27.2
+
+### Patch Changes
+
+- [#3161](https://github.com/greydragon888/real-router/pull/3161) [`81a7644`](https://github.com/greydragon888/real-router/commit/81a76446b8d6ce4a5498e8f29d5fd259558702f9) Thanks [@greydragon888](https://github.com/greydragon888)! - `useRouteExit` runs only for a page whose `onMount` has run ([#3138](https://github.com/greydragon888/real-router/issues/3138))
+
+  - The subscription starts in `onMount` and ends in `onCleanup`, so a page left while the nearest `<Suspense>` shows its fallback runs no exit handler.
+  - A page left before its `onMount` — from an ancestor's `onMount` or a descendant's body at the first render — runs no exit handler either, and none runs while a `lazy()` chunk started during `hydrate()` is loading: Solid holds every `onMount` until then.
+  - The server no longer subscribes: Solid runs no `onMount` there.
+  - A resolved `<Suspense>` under one that still shows its fallback does not hold `onMount`, so a page under it can be left.
+  - Leave listeners registered in a component body or in `RouterProvider`'s `onMount` now run before the hooks'; among the hooks the order is unchanged.
+
 ## 0.27.1
 
 ### Patch Changes
