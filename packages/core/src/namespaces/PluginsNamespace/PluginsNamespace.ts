@@ -283,10 +283,8 @@ export class PluginsNamespace<
         return;
       }
 
-      // eslint-disable-next-line @typescript-eslint/no-confusing-void-expression -- the void-typed teardown's runtime value goes to `runCleanup`, which consumes a thenable (#2836)
-      const result: unknown = appliedPlugin.teardown();
-
-      return result;
+      // The value goes to `runCleanup`, which consumes a thenable (#2836).
+      return appliedPlugin.teardown();
     };
 
     // Asked once more after the last application code of the start: nothing

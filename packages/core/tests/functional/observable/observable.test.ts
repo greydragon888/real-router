@@ -331,16 +331,14 @@ describe("core/observable", () => {
       });
 
       // (b) An async listener whose returned Promise rejects is ISOLATED by
-      // core: the subscribe wrapper attaches a `.catch` that routes the
-      // rejection to the same `onListenerError` sink as a synchronous throw
-      // (#944). It must NOT leak as a process-level `unhandledRejection` (fatal
+      // core: the emitter routes the rejection to the same `onListenerError`
+      // sink as a synchronous throw (#944, #1412). It must NOT leak as a process-level `unhandledRejection` (fatal
       // under the default `--unhandled-rejections=throw`). Asserted
       // via the repo's captureUnhandledRejections helper. Symmetric with
       // subscribeLeave, which isolates rejections via `Promise.allSettled`.
       it("should isolate an async listener's rejection instead of leaking it (#944)", async () => {
         vi.spyOn(console, "error").mockImplementation(noop);
 
-        // eslint-disable-next-line @typescript-eslint/no-misused-promises -- fire-and-forget async listener under test
         router.subscribe(async () => {
           throw new Error("async-subscribe-boom");
         });
@@ -582,7 +580,6 @@ describe("core/observable", () => {
           await Promise.resolve();
         });
 
-        // eslint-disable-next-line @typescript-eslint/no-misused-promises -- async listener under test: subscribe must ignore the returned Promise
         router.subscribe(listener);
 
         const state = await router.navigate("users");

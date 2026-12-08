@@ -118,7 +118,6 @@ describe("router.start() - error handling", () => {
         let onStartCalled = false;
 
         router.usePlugin(() => ({
-          // eslint-disable-next-line @typescript-eslint/no-misused-promises -- deliberately model an async (rejecting) plugin hook misuse (#1412)
           async onStart() {
             onStartCalled = true;
 

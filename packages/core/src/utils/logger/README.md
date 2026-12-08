@@ -120,7 +120,7 @@ logger.configure({
 import type {
   LogLevel,          // "log" | "warn" | "error"
   LogLevelConfig,    // "all" | "warn-error" | "error-only" | "none"
-  LogCallback,       // (level, context, message, ...args) => void
+  LogCallback,       // (level, context, message, ...args) => unknown
   LoggerConfig,      // { level, callback?, callbackIgnoresLevel? }
   RouterLogger,      // { log, warn, error } — the per-router logging surface
 } from "@real-router/core";

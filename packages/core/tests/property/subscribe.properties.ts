@@ -247,9 +247,8 @@ describe("subscribe() Event Delivery Properties", () => {
         releaseBody = resolve;
       });
 
-      // Deliberately a Promise-returning listener in a `void` slot — the whole
-      // point is to prove core does NOT await it (SubscribeFn returns void).
-      // eslint-disable-next-line @typescript-eslint/no-misused-promises -- fire-and-forget async listener under test
+      // Deliberately a Promise-returning listener — the whole point is to prove
+      // core does NOT await it.
       router.subscribe(async () => {
         await gate;
         bodyRan = true;

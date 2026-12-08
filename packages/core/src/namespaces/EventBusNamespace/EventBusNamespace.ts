@@ -401,7 +401,7 @@ export class EventBusNamespace {
    * registrations of the same reference produce N independent subscriptions.
    */
   subscribeTreeChanged(
-    handler: (event: TreeChangedEvent) => void,
+    handler: (event: TreeChangedEvent) => unknown,
   ): Unsubscribe {
     // Same disposed-state enforcement as subscribe()/subscribeLeave() (#946),
     // completing the guard across all three subscription primitives — extended
@@ -421,12 +421,9 @@ export class EventBusNamespace {
 
     // The handler's value goes back to the emitter, whose isolation consumes a
     // thenable, as `subscribe`'s does (#2836).
-    return this.#emitter.on(TREE_CHANGED, (event: TreeChangedEvent) => {
-      // eslint-disable-next-line @typescript-eslint/no-confusing-void-expression -- the void-typed handler's runtime value is returned for the emitter's async isolation (#2836)
-      const result: unknown = handler(event);
-
-      return result;
-    });
+    return this.#emitter.on(TREE_CHANGED, (event: TreeChangedEvent) =>
+      handler(event),
+    );
   }
 
   /**
@@ -453,7 +450,7 @@ export class EventBusNamespace {
    */
   subscribeDiagnostic<K extends keyof DiagnosticEventMap>(
     key: K,
-    handler: (...args: DiagnosticEventMap[K]) => void,
+    handler: (...args: DiagnosticEventMap[K]) => unknown,
   ): Unsubscribe {
     if (this.isDisposed()) {
       throw atSubscribeDiagnostic.code(
@@ -462,12 +459,9 @@ export class EventBusNamespace {
     }
 
     // As in `subscribeTreeChanged`: the value goes back to the emitter (#2836).
-    return this.#emitter.on(key, (...args: DiagnosticEventMap[K]) => {
-      // eslint-disable-next-line @typescript-eslint/no-confusing-void-expression -- the void-typed handler's runtime value is returned for the emitter's async isolation (#2836)
-      const result: unknown = handler(...args);
-
-      return result;
-    });
+    return this.#emitter.on(key, (...args: DiagnosticEventMap[K]) =>
+      handler(...args),
+    );
   }
 
   /** Number of active `TREE_CHANGED` listeners (drives conditional emit). */
@@ -806,7 +800,7 @@ export class EventBusNamespace {
 
     return this.#emitter.on(
       eventName,
-      cb as (...args: RouterEventMap[typeof eventName]) => void,
+      cb as (...args: RouterEventMap[typeof eventName]) => unknown,
     );
   }
 
@@ -850,30 +844,14 @@ export class EventBusNamespace {
       )`cannot subscribe on a disposed router — dispose() is terminal`;
     }
 
-    // `subscribe` is fire-and-forget; the listener's return value is ignored at
-    // the type level (`SubscribeFn` is `=> void`). A void-typed async listener
-    // still returns a rejecting Promise at runtime, so return it to the emitter,
-    // whose central isolation routes the rejection to the same `onListenerError`
-    // sink a sync throw flows through — instead of leaking an `unhandledRejection`
-    // (fatal under the default `--unhandled-rejections=throw`). This
-    // is #944, now folded into the emitter's central #1412 async isolation — the
-    // former per-site `.catch` here is redundant (symmetric with `subscribeLeave`,
-    // which isolates via `Promise.allSettled`).
+    // Nothing waits for the listener. Its value goes back to the emitter, whose
+    // isolation routes a rejection to the same `onListenerError` sink a sync
+    // throw flows through, instead of an `unhandledRejection` (fatal under the
+    // default `--unhandled-rejections=throw`) (#944, #1412).
     return this.#emitter.on(
       events.TRANSITION_SUCCESS,
-      (toState: State, fromState?: State) => {
-        // Return the listener's runtime value to the emitter so its central
-        // isolation catches an async listener's rejection (#944/#1412). Read the
-        // void-typed result into `unknown` first — a returned `void` expression
-        // is forbidden, but returning the read `unknown` is fine.
-        // eslint-disable-next-line @typescript-eslint/no-confusing-void-expression -- read the void-typed listener's runtime value so it can be returned for central async isolation (#944/#1412)
-        const result: unknown = listener({
-          route: toState,
-          previousRoute: fromState,
-        });
-
-        return result;
-      },
+      (toState: State, fromState?: State) =>
+        listener({ route: toState, previousRoute: fromState }),
     );
   }
 

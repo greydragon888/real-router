@@ -52,7 +52,6 @@ describe("return-door census (#2303)", () => {
     "RouterInternals",
     "RouterLogger",
     "RoutesApi",
-    "Subscription",
   ]);
 
   const TYPE_FILES = globSync(`${SRC}/types/*.ts`).toSorted(byName);
@@ -87,32 +86,27 @@ describe("return-door census (#2303)", () => {
     readonly sf: ts.SourceFile;
   }
 
-  /** Every named property of every interface in the type barrel. */
-  function fieldsOfInterfaces(): Field[] {
+  /** Every named property of every interface in one source file. */
+  function fieldsOf(sf: ts.SourceFile): Field[] {
     const out: Field[] = [];
 
-    for (const file of TYPE_FILES) {
-      const sf = parse(file);
+    for (const st of sf.statements) {
+      if (!ts.isInterfaceDeclaration(st)) {
+        continue;
+      }
 
-      for (const st of sf.statements) {
-        if (!ts.isInterfaceDeclaration(st)) {
-          continue;
-        }
-
-        for (const m of st.members) {
-          if (
-            ts.isPropertySignature(m) &&
-            m.type !== undefined &&
-            m.name !== undefined &&
-            ts.isIdentifier(m.name)
-          ) {
-            out.push({
-              owner: st.name.text,
-              name: m.name.text,
-              type: m.type,
-              sf,
-            });
-          }
+      for (const m of st.members) {
+        if (
+          ts.isPropertySignature(m) &&
+          m.type !== undefined &&
+          ts.isIdentifier(m.name)
+        ) {
+          out.push({
+            owner: st.name.text,
+            name: m.name.text,
+            type: m.type,
+            sf,
+          });
         }
       }
     }
@@ -120,7 +114,8 @@ describe("return-door census (#2303)", () => {
     return out;
   }
 
-  const FIELDS = fieldsOfInterfaces();
+  /** Every named property of every interface in the type barrel. */
+  const FIELDS = TYPE_FILES.flatMap((file) => fieldsOf(parse(file)));
 
   /** Aliases a handed-out surface RETURNS — core supplies those, not the app. */
   function suppliedByCore(): string[] {
@@ -145,6 +140,11 @@ describe("return-door census (#2303)", () => {
 
   const CORE_SUPPLIED = suppliedByCore();
 
+  /** The aliases the application supplies — every one but `CORE_SUPPLIED`. */
+  const SUPPLIED = Object.fromEntries(
+    Object.entries(ALIASES).filter(([name]) => !CORE_SUPPLIED.includes(name)),
+  );
+
   /** Where an application ATTACHES a callback: a field of a bag core reads. */
   function attachPoints(): Record<string, string> {
     const out: Record<string, string> = {};
@@ -166,6 +166,35 @@ describe("return-door census (#2303)", () => {
 
       if (Object.keys(ALIASES).some((n) => text.includes(n))) {
         out[key] = text;
+      }
+    }
+
+    return out;
+  }
+
+  /**
+   * Where an application hands one through a door's PARAMETER: an inline
+   * function type in the signature of a handed-out member, as `subscribeChanges`
+   * takes its handler. Neither an alias nor a bag field, so the two derivations
+   * above do not see it.
+   */
+  function doorParameters(
+    fields: readonly Field[] = FIELDS,
+  ): Record<string, string> {
+    const out: Record<string, string> = {};
+
+    for (const f of fields) {
+      if (!HANDED_OUT.has(f.owner) || !ts.isFunctionTypeNode(f.type)) {
+        continue;
+      }
+
+      for (const p of f.type.parameters) {
+        if (p.type !== undefined && ts.isFunctionTypeNode(p.type)) {
+          out[`${f.owner}.${f.name}(${p.name.getText(f.sf)})`] = flat(
+            p.type.type,
+            f.sf,
+          );
+        }
       }
     }
 
@@ -223,11 +252,7 @@ describe("return-door census (#2303)", () => {
   });
 
   it("every function the application can hand core, by declared return", () => {
-    const supplied = Object.fromEntries(
-      Object.entries(ALIASES).filter(([name]) => !CORE_SUPPLIED.includes(name)),
-    );
-
-    expect(supplied).toStrictEqual({
+    expect(SUPPLIED).toStrictEqual({
       CheckFn: "void",
       DefaultParamsCallback: "Params",
       DefaultRouteCallback: "string",
@@ -237,9 +262,9 @@ describe("return-door census (#2303)", () => {
       GuardFnFactory: "GuardFn",
       InterceptorFn: "ReturnType<InterceptableMethodMap[M]>",
       LeaveFn: "void | Promise<void>",
-      LogCallback: "void",
+      LogCallback: "unknown",
       PluginFactory: "Plugin",
-      SubscribeFn: "void",
+      SubscribeFn: "unknown",
     });
   });
 
@@ -254,24 +279,20 @@ describe("return-door census (#2303)", () => {
 
   it("where an application attaches one — the bags core reads it out of", () => {
     expect(attachPoints()).toStrictEqual({
-      // The rx-style observer handed to `subscribe`.
-      "Listener.complete": "void",
-      "Listener.error": "void",
-      "Listener.next": "void",
       "LoggerConfig.callback": "LogCallback | undefined",
       // Per-router: a value or a callback resolved against the dependency map.
       "Options.defaultParams": "Params | DefaultParamsCallback<Dependencies>",
       "Options.defaultRoute": "string | DefaultRouteCallback<Dependencies>",
       "Options.defaultSearch":
         "SearchParams | DefaultSearchCallback<Dependencies>",
-      "Plugin.onStart": "void",
-      "Plugin.onStop": "void",
-      "Plugin.onTransitionCancel": "void",
-      "Plugin.onTransitionError": "void",
-      "Plugin.onTransitionLeaveApprove": "void",
-      "Plugin.onTransitionStart": "void",
-      "Plugin.onTransitionSuccess": "void",
-      "Plugin.teardown": "void",
+      "Plugin.onStart": "unknown",
+      "Plugin.onStop": "unknown",
+      "Plugin.onTransitionCancel": "unknown",
+      "Plugin.onTransitionError": "unknown",
+      "Plugin.onTransitionLeaveApprove": "unknown",
+      "Plugin.onTransitionStart": "unknown",
+      "Plugin.onTransitionSuccess": "unknown",
+      "Plugin.teardown": "unknown",
       // Per-route. The two codecs are the cell below.
       "Route.canActivate": "GuardFnFactory<Dependencies>",
       "Route.canDeactivate": "GuardFnFactory<Dependencies>",
@@ -282,6 +303,39 @@ describe("return-door census (#2303)", () => {
       "RouteConfigUpdate.canDeactivate": "GuardFnFactory<Dependencies> | null",
       "RouteConfigUpdate.forwardTo":
         "string | ForwardToCallback<Dependencies> | null",
+    });
+  });
+
+  it("where a door takes one as a parameter — by declared return", () => {
+    expect(doorParameters()).toStrictEqual({
+      "PluginApi.subscribeDiagnostic(handler)": "unknown",
+      "RoutesApi.subscribeChanges(handler)": "unknown",
+    });
+  });
+
+  it("CONTROL — a door's inline callback is found, and nothing else is", () => {
+    const sf = ts.createSourceFile(
+      "probe.ts",
+      [
+        "interface RoutesApi {",
+        "  inline: (handler: (event: E) => R) => U;",
+        "  aliased: (handler: Handler) => U;",
+        "  untyped: (handler) => U;",
+        "  value: string;",
+        "}",
+        // An application's bag: a callback core hands INTO its hook is core's
+        // code, so it runs the other way.
+        "interface Plugin {",
+        "  hook: (next: () => R) => R;",
+        "}",
+      ].join("\n"),
+      ts.ScriptTarget.Latest,
+      true,
+      ts.ScriptKind.TS,
+    );
+
+    expect(doorParameters(fieldsOf(sf))).toStrictEqual({
+      "RoutesApi.inline(handler)": "R",
     });
   });
 
@@ -348,7 +402,7 @@ describe("return-door census (#2303)", () => {
     ]);
   });
 
-  it("eleven returns are declared `void` and core still reads `.then`", () => {
+  it("core reads `.then` of what it takes back, and only `CheckFn` declares `void`", () => {
     const emitter = parse(
       path.join(SRC, "utils/event-emitter/EventEmitter.ts"),
     );
@@ -382,24 +436,26 @@ describe("return-door census (#2303)", () => {
 
     collect(invokeIsolated!);
 
-    // ⚑ Every `Plugin` hook and every `Listener` member declares `void`, and
-    // `#invokeIsolated` hands whatever comes back to `adoptThenable`, which
-    // reads its `.then` (#3110). So the DECLARED return understates the door:
-    // an application returning a thenable from a hook has its rejection routed
-    // to the listener-error sink rather than escaping, and `void` says none of
-    // that.
+    // `#invokeIsolated` hands whatever a listener returns to `adoptThenable`,
+    // which reads its `.then` (#3110). `app-code-call-census-2786.test.ts`
+    // gives every call into application code its verdict.
     expect(adopted).toStrictEqual([
       "result = this.#callListener(cb, argc, arg1, arg2, arg3, arg4)",
       "adoptThenable(result)",
     ]);
 
-    const voids = Object.entries(attachPoints())
-      .filter(
-        ([name, returns]) =>
-          returns === "void" && /^(?:Plugin|Listener)\./.test(name),
-      )
+    // A slot whose value core reads only to log a rejection declares
+    // `unknown`, since `void` makes typed lint call an async hook a misuse
+    // (#3118). `CheckFn` keeps `void` as its contract: a check that returns a
+    // thenable refuses its door, and its docblock owns why (#2836).
+    const declaredVoid = [
+      ...Object.entries(SUPPLIED),
+      ...Object.entries(attachPoints()),
+      ...Object.entries(doorParameters()),
+    ]
+      .filter(([, returns]) => returns === "void")
       .map(([name]) => name);
 
-    expect(voids).toHaveLength(11);
+    expect(declaredVoid).toStrictEqual(["CheckFn"]);
   });
 });

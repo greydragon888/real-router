@@ -17400,3 +17400,23 @@ validation-plugin's checks that read a callback's source share one `isAsyncFunct
 - **Recorded as unsupported.**
   - `defer()` throws on the first entry it refuses, so the entries after it are not adopted and their rejections stay unhandled. Such an entry is a programmer error that fails every call of the loader.
   - A `then` that drifts between `defer()`'s read and the settler's: each adopts the answer of its own read.
+
+## The callback slots core consumes declare `unknown`, and `CheckFn` keeps `void` (#3118, 2026-12-08)
+
+### Problem
+
+Twelve slots of core's public types take application code and declared `=> void`: `LogCallback`, the eight hooks of `Plugin`, `SubscribeFn`, and the handlers of `subscribeChanges` and `subscribeDiagnostic`. Core reads what each returns and adopts a thenable, whose rejection goes where a throw goes (#2836, #3110). Typed lint follows the declared type, so `@typescript-eslint/no-misused-promises` reported an `async` hook or subscriber, a form core supports, and core's own sources and tests carried `eslint-disable` lines to write it. `Listener` and `Subscription` were exported, and no door of core takes the one or returns the other.
+
+### Solution
+
+The twelve slots declare `=> unknown`, and so do the seven copies inside core that relay them: the parameters of `EventBusNamespace`'s two subscribe methods and its cast in `addEventListener`, `TreeChangedChannel.subscribe`, `RouterInternals.subscribeDiagnostic`, and `EventEmitter.on` / `off`. `CheckFn` keeps `=> void`. `Listener` and `Subscription` are removed. Of the fourteen disables #3118 lists, the one on `CheckFn` stays.
+
+The return census (`door-census/returns.test.ts`) also reads a callback typed inline in a parameter of what core hands out (`doorParameters`), as `subscribeChanges` takes its handler, and its cell "core reads `.then` of what it takes back, and only `CheckFn` declares `void`" holds the rule over all three derivations.
+
+### Why
+
+- **`unknown`, not `undefined` or `void | PromiseLike<unknown>`.** Any function is assignable to one returning `unknown`. #3118 has both alternatives measured: `=> undefined` breaks 177 places, and `=> void | PromiseLike<unknown>` breaks 71 and refuses an arrow that returns a value.
+- **`CheckFn` keeps `void`.** Core refuses a thenable from a check (#2836), and `void` keeps typed lint reporting an `async` check.
+- **What it takes away.** Code that calls one of these slots and uses the result as `void`, as in `(): void => plugin.onStart?.()`, no longer compiles. A statement call compiles, and so does an arrow typed by its context.
+- **Three of the seven copies are held, four are not.** Lint holds the two `EventBusNamespace` parameters and `EventEmitter.on`: put back to `void`, each brings back a `no-confusing-void-expression` or `no-misused-promises` report. Nothing holds the cast, `TreeChangedChannel.subscribe`, `RouterInternals.subscribeDiagnostic` and `EventEmitter.off`: `=> void` and `=> unknown` are assignable to each other there, no caller hands them a function typed as returning a promise, and the runtime path is the same either way.
+- **`Listener` and `Subscription` are removed rather than kept.** The observer API is `@real-router/rx`'s, which declares its own `Observer` and `Subscription`.

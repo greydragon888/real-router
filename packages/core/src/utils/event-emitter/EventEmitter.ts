@@ -66,7 +66,7 @@ export class EventEmitter<TEventMap extends Record<string, unknown[]>> {
    */
   on<E extends keyof TEventMap & string>(
     eventName: E,
-    cb: (...args: TEventMap[E]) => void,
+    cb: (...args: TEventMap[E]) => unknown,
   ): Unsubscribe {
     const existing = this.#callbacks.get(eventName);
     const size = existing?.size ?? 0;
@@ -123,7 +123,7 @@ export class EventEmitter<TEventMap extends Record<string, unknown[]>> {
    */
   off<E extends keyof TEventMap & string>(
     eventName: E,
-    cb: (...args: TEventMap[E]) => void,
+    cb: (...args: TEventMap[E]) => unknown,
   ): void {
     const set = this.#callbacks.get(eventName);
 
@@ -250,14 +250,14 @@ export class EventEmitter<TEventMap extends Record<string, unknown[]>> {
     try {
       const result = this.#callListener(cb, argc, arg1, arg2, arg3, arg4);
 
-      // A listener typed `=> void` may still return a thenable at runtime (an
-      // async hook or any-cast misuse). The sync `catch` below cannot see its
-      // rejection, so it goes to the same `#onListenerError` sink — otherwise it
-      // escapes as a Node `unhandledRejection` (fatal under the default
+      // A listener may return a thenable (an async hook or subscriber). The
+      // sync `catch` below cannot see its rejection, so it goes to the same
+      // `#onListenerError` sink — otherwise it escapes as a Node
+      // `unhandledRejection` (fatal under the default
       // `--unhandled-rejections=throw`). Centralised here so every listener
-      // kind (plugin hooks, `subscribe`, …) is isolated symmetrically (#1412;
-      // `subscribe`'s per-site #944 wrapper folds in). `adoptThenable` reads
-      // `then` once, and a `then` that throws on that read lands in the `catch`.
+      // kind (plugin hooks, `subscribe`, …) is isolated symmetrically (#1412).
+      // `adoptThenable` reads `then` once, and a `then` that throws on that
+      // read lands in the `catch`.
       adoptThenable(result)?.catch((error: unknown) => {
         this.#onListenerError?.(eventName, error);
       });
