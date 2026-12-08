@@ -869,19 +869,22 @@ describe("search-schema-plugin — a decoded number or boolean is tried as its t
     });
   });
 
-  describe("buildPath with the query in the params bag", () => {
+  describe("buildPath with a query name left in the params bag", () => {
     it.each([
-      { name: "a text the schema accepts", q: "x" },
-      { name: "a number whose text it accepts", q: 17 },
-    ])("$name: the literal path, as without the plugin", async ({ q }) => {
-      const router = routerFor(SEARCH, undefined);
+      { name: "a text", q: "x" },
+      { name: "a number", q: 17 },
+    ])(
+      "$name there is not the query: the literal path, as without the plugin",
+      async ({ q }) => {
+        const router = routerFor(SEARCH, undefined);
 
-      await router.start("/");
+        await router.start("/");
 
-      expect(router.buildPath("search", { q })).toBe("/search");
+        expect(router.buildPath("search", { q })).toBe("/search");
 
-      router.stop();
-    });
+        router.stop();
+      },
+    );
   });
 
   describe("a key without a value", () => {

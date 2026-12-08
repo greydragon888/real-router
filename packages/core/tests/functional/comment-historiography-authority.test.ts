@@ -1066,11 +1066,6 @@ const NARRATION_BASELINE: readonly Row[] = [
     count: 1,
   },
   {
-    file: "packages/search-schema-plugin/src/plugin.ts",
-    form: "had + participle",
-    count: 1,
-  },
-  {
     file: "packages/sources/src/createActiveNameSelector.ts",
     form: "was/were + state",
     count: 1,

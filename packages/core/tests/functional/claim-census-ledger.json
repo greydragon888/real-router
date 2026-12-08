@@ -1152,8 +1152,7 @@
     ],
     "packages/search-schema-plugin/src/plugin.ts": [
       "1a9864dfed80",
-      "d7294177f708",
-      "ea33c347284b"
+      "d7294177f708"
     ],
     "packages/solid/src/directives/link.tsx": [
       "0a6bb5985d07"

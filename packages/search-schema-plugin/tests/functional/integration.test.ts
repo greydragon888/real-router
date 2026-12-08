@@ -518,7 +518,7 @@ describe("Search schema plugin", () => {
 
       await router.navigate("clean", {}, { page: -3 });
 
-      expect(router.getState()?.params).toStrictEqual({});
+      expect(router.getState()?.search).toStrictEqual({});
     });
 
     it("limitation: an invalid defaultSearch value reaches state.search AND state.path (mode: production)", async () => {

@@ -2,7 +2,6 @@ import { adoptThenable, putField } from "@real-router/core/utils";
 
 import { ERROR_PREFIX, LOGGER_CONTEXT } from "./constants";
 import {
-  collectPathParams,
   getInvalidKeys,
   namesOneOf,
   omitKeys,
@@ -22,8 +21,6 @@ import type {
 import type {
   Params,
   Plugin,
-  RouteTree,
-  SearchParams,
   SimpleState,
   TreeChangedEvent,
 } from "@real-router/core";
@@ -43,7 +40,6 @@ import type { PluginApi, RoutesApi } from "@real-router/core/api";
  * (#1798), which is the doctrine's own caveat and travels with it.
  */
 const objectEntries = Object.entries;
-const hasOwn = Object.hasOwn;
 
 /**
  * The schema's verdict on a query: its output, or its issues on the query the
@@ -103,9 +99,6 @@ export class SearchSchemaPlugin {
     | undefined;
   readonly #removeForwardStateInterceptor: () => void;
   readonly #removeChangesSubscription: () => void;
-  readonly #pathParamsCache = new Map<string, ReadonlySet<string>>();
-
-  #cachedTree: RouteTree | undefined;
 
   constructor(
     pluginApi: PluginApi,
@@ -124,10 +117,7 @@ export class SearchSchemaPlugin {
       "forwardState",
       (next, routeName, routeParams, routeSearch) =>
         // ONE rule for both directions (#1564): the schema governs the QUERY
-        // channel, which is `result.search` plus whatever a v1 single-bag
-        // caller left in the params bag — everything there that is not a path
-        // slot. Deriving it from the call shape (`routeSearch !== undefined`)
-        // asked a different question and got both directions half-wrong.
+        // channel, `result.search`, whatever the call shape.
         this.#validateState(next(routeName, routeParams, routeSearch)),
     );
 
@@ -196,23 +186,17 @@ export class SearchSchemaPlugin {
       return result;
     }
 
-    // The route's PATH slots — the one thing the schema must never see or
-    // rewrite. Everything else the state carries is the query channel, whether
-    // it rides in `search` (canonical, and where an inner interceptor injects)
-    // or in the params bag (a v1 single-bag caller). `search` wins a twin,
-    // mirroring core's own separation precedence (#843).
-    const pathParams = this.#pathParams(result.name);
-    const channel = {
-      ...omitKeys(result.params, pathParams),
-      ...result.search,
-    };
-
+    // The query is `search`: the caller's `search` argument, a parsed URL's
+    // query, a `forwardTo` hop's `defaultSearch`, what an inner interceptor
+    // injects. Core prints no key of the params bag as a query value — the bag
+    // holds the path slots and the application's own data (#1553) — so the
+    // schema neither sees nor rewrites it (#3154).
+    const channel = { ...result.search };
     const verdict = this.#validate(schema, result.name, channel);
 
     if ("value" in verdict) {
       return this.#writeBack(
         result,
-        pathParams,
         this.#schemaOutput(verdict.input, verdict.value),
       );
     }
@@ -220,7 +204,6 @@ export class SearchSchemaPlugin {
     if (this.#onError) {
       return this.#writeBack(
         result,
-        pathParams,
         this.#onError(result.name, verdict.input, verdict.issues),
       );
     }
@@ -240,7 +223,6 @@ export class SearchSchemaPlugin {
 
     return this.#writeBack(
       result,
-      pathParams,
       this.#repair(schema, result.name, verdict.input, verdict.issues),
     );
   }
@@ -403,76 +385,21 @@ export class SearchSchemaPlugin {
   }
 
   /**
-   * Puts the validated query back where it came from: a key stays in the bag(s)
-   * that carried it, a key the schema invented lands in `search` (a schema
-   * output is a query value by definition), and a key the schema dropped
-   * (strict mode, or an unrecoverable issue) is removed from both. Path slots
-   * are copied through untouched — they were never part of the input.
+   * The state with the validated query as its `search`, copied key by key: a
+   * key the schema dropped (strict mode, or an unrecoverable issue) is gone,
+   * and a key it invented is a query value. `params` passes through as
+   * `next()` returned it.
    */
-  #writeBack(
-    result: SimpleState,
-    pathParams: ReadonlySet<string>,
-    validated: Params,
-  ): SimpleState {
-    const params: Params = {};
-
-    for (const [key, value] of objectEntries(result.params)) {
-      if (pathParams.has(key)) {
-        // ⚑ A path slot's name, from the route (#1852). Measured: an ambient
-        // accessor there rejected the navigation outright, or — with a setter —
-        // lost the slot and left core reporting `Missing required param 'id'`
-        // about a value the caller had supplied.
-        putField(params, key, value);
-      } else if (hasOwn(validated, key)) {
-        putField(params, key, validated[key]);
-      }
-    }
-
+  #writeBack(result: SimpleState, validated: Params): SimpleState {
     const search: Params = {};
-    // A single-bag `buildPath(name, params)` hands the seam no `search`.
-    const fromSearch = (result.search as SearchParams | undefined) ?? {};
 
     for (const [key, value] of objectEntries(validated)) {
-      const wentToParams = hasOwn(result.params, key) && !pathParams.has(key);
-
-      if (!wentToParams || hasOwn(fromSearch, key)) {
-        // The schema's OUTPUT (#1852) — under a setter the schema ran, reported
-        // success, and its result reached neither `state.search` nor the URL.
-        putField(search, key, value);
-      }
+      // The schema's OUTPUT (#1852) — under a setter the schema ran, reported
+      // success, and its result reached neither `state.search` nor the URL.
+      putField(search, key, value);
     }
 
-    return { ...result, params, search };
-  }
-
-  /**
-   * Path-slot names per route, cached against the tree identity. Every mutation
-   * that can change a path rebuilds the tree object (`add` / `remove` /
-   * `replace` / `clear` / `setRootPath` — verified), and the one that patches in
-   * place (`update`) cannot touch `path`/`children`, so a reference compare is a
-   * complete invalidation check. No TREE_CHANGED subscription: a permanent
-   * internal listener would force core's listener-gated O(N) mutation diff to
-   * run on every tree change forever (#723).
-   */
-  #pathParams(routeName: string): ReadonlySet<string> {
-    const tree = this.#pluginApi.getTree();
-
-    if (tree !== this.#cachedTree) {
-      this.#cachedTree = tree;
-      this.#pathParamsCache.clear();
-    }
-
-    const cached = this.#pathParamsCache.get(routeName);
-
-    if (cached) {
-      return cached;
-    }
-
-    const pathParams = collectPathParams(tree, routeName);
-
-    this.#pathParamsCache.set(routeName, pathParams);
-
-    return pathParams;
+    return { ...result, search };
   }
 
   #validateAllRoutesDefaultSearch(): void {

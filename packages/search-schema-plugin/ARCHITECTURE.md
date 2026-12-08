@@ -10,10 +10,10 @@
 
 **Integration points with the core:**
 
-- `addInterceptor("forwardState", ...)` — validates params of every resolved state (both URL→State and State→URL directions)
+- `addInterceptor("forwardState", ...)` — validates the query (`search`) of every resolved state (both URL→State and State→URL directions)
 - `routesApi.subscribeChanges(...)` — re-validates `defaultSearch` on `add`/`update`/`replace` route-tree mutations (development mode only)
 - `pluginApi.getRouteConfig(name)` — reads the `searchSchema` field from a route's config at validation time
-- `pluginApi.getTree()` — names the route's path slots on every validation (cached per tree), and is walked at plugin initialization and on every `replace` to validate `defaultSearch` (development mode only)
+- `pluginApi.getTree()` — walked at plugin initialization and on every `replace` to validate `defaultSearch` (development mode only)
 - `routesApi.get(name)` — reads `defaultSearch` for error recovery (a rejected key takes its default) and for the dev-time check
 - Plugin hook (`teardown`) — removes the interceptor and the TREE_CHANGED subscription
 
@@ -25,7 +25,7 @@ search-schema-plugin/
 │   ├── index.ts        — Public API (exports factory + types + Route module augmentation)
 │   ├── factory.ts      — searchSchemaPlugin (options validation, freeze, returns PluginFactory)
 │   ├── plugin.ts       — SearchSchemaPlugin class (forwardState interceptor + TREE_CHANGED subscription, tree walk)
-│   ├── helpers.ts      — Pure param utilities (getInvalidKeys, issueKey, namesOneOf, segmentKey, isNumberOrBoolean, readAsText, omitKeys, pickKeys, collectPathParams)
+│   ├── helpers.ts      — Pure param utilities (getInvalidKeys, issueKey, namesOneOf, segmentKey, isNumberOrBoolean, readAsText, omitKeys, pickKeys)
 │   ├── report.ts       — describeRejection (the mode "development" message of rejected search params), describeThrow (the line logged with a rejected Promise's error)
 │   ├── types.ts        — StandardSchemaV1 types (inline), SearchSchemaPluginOptions
 │   ├── constants.ts    — LOGGER_CONTEXT, ERROR_PREFIX
@@ -195,17 +195,13 @@ navigate(name, params, search) / matchPath(url)
               ├── no schema?
               │     YES: return result unchanged
               │
-              ├── pathParams = #pathParams(result.name)          ← the route's PATH slots,
-              │     (its own + every ancestor's `paramMeta.urlParams`, read off the
-              │      engine's own metadata via pluginApi.getTree(); cached per tree
-              │      identity, an ABSOLUTE node restarts the accumulation)
-              │
-              ├── channel = { ...omitKeys(result.params, pathParams), ...result.search }
-              │     ← the QUERY CHANNEL, wherever it lives: `search` is the
-              │       canonical half (and where an inner interceptor injects), the
-              │       params bag still carries a single-bag caller's query. Path
-              │       slots are excluded — the schema never sees or rewrites them.
-              │       A twin goes to `search`, mirroring core's precedence
+              ├── channel = { ...result.search }   ← the QUERY CHANNEL: the caller's
+              │     `search`, a parsed URL's query, a `forwardTo` hop's
+              │     `defaultSearch`, an inner interceptor's injection. A copy, so a
+              │     schema that writes into its input writes into no bag `next()`
+              │     returned. The params bag — path slots and the application's
+              │     own data, which core never prints as a query — is not handed
+              │     to the schema
               │
               ├── verdict = #validate(schema, routeName, channel)
               │     └── { input, value } or { input, issues, text } — see below
@@ -289,13 +285,11 @@ navigate(name, params, search) / matchPath(url)
               ├── no "value"?    → throw TypeError   ← not a Standard Schema result
               └── { value }
 
-  #writeBack(result, pathParams, validated)
-        ├── params := path slots verbatim + the validated value for every key that
-        │             rode in the params bag (a key the schema dropped is removed)
-        └── search := every validated key that did NOT go back to params, plus the
-                      keys that came from `search` (a schema-invented key is a query
-                      value by definition, so it lands here) — none came from it
-                      when a single-bag buildPath(name, params) hands no `search`
+  #writeBack(result, validated)
+        ├── search := every validated key, copied key by key with putField — a key
+        │             the schema dropped is gone, a key it (or onError) invented is
+        │             a query value
+        └── params := next()'s object, untouched
 ```
 
 ### Happy path (valid params)
@@ -366,7 +360,7 @@ URL → State:
 
 State → URL:
   navigate(name, params, search) → core forwardState
-  → [forwardState interceptor: schema validates whichever channel holds the query]
+  → [forwardState interceptor: schema validates `search`]
   → core merges the route's defaults under the result
   → encodeParams → URL built
 ```
@@ -509,7 +503,7 @@ Recovery applies only when `onError` is not set, to the query the text runs sett
 4. schema["~standard"].validate(repaired)
       ├── value  → { ...defaults, ...output }   (output over `repaired`; alone under strict)
       └── issues → { ...defaults, ...stripped } (no output to write: as built)
-          → written back to the channel each key came from
+          → written back as `search`
 ```
 
 So a repaired query the schema accepts comes back as the schema outputs it, and one it still rejects as built — a key the text fixed as its text. The repair's run happens only when issues are left.
