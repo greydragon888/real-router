@@ -1,6 +1,6 @@
 # Рабочее дерево задачи
 
-Общий рецепт `/bugfix`, `/enhance`, `/perf-optimize` и `/test-gap-batch`. Ветка задачи живёт в своём worktree, а основной чекаут остаётся на `master` (правило CLAUDE.md). Инфраструктурная правка worktree не заводит: она идёт прямо в `master`.
+Общий рецепт `/bugfix`, `/enhance`, `/perf-optimize` и `/test-gap`. Ветка задачи живёт в своём worktree, а основной чекаут остаётся на `master` (правило CLAUDE.md). Инфраструктурная правка worktree не заводит: она идёт прямо в `master`. Исключение — `/test-gap`: его мутанты правят `src`, поэтому он работает в worktree, отцеплённом от `master`.
 
 ## Новый worktree
 

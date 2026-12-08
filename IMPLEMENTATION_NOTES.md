@@ -17584,3 +17584,22 @@ The list stays a list rather than a copy of every jsdom global Node lacks. A pre
 The value is jsdom's registry, not `undefined`. Both let the suite pass, since the app renders standard tags and `get_setters` never reaches `customElements.get`, but a web page has a registry, and with one Svelte takes the branch it takes on a page.
 
 A framework bump can read a global the list lacks. Outside `typeof` that throws `ReferenceError` in the bench, and until #2718 builds the bundles on pull requests the break shows only after the merge. #2712's split of `preact` also broke the bench only after the merge ("A grouped bump split `preact` in two, and the adapter benchmark caught it after the merge (2026-10-11)").
+
+## A test task proves its test with a shared mutant runner (2026-12-08)
+
+### Problem
+
+A test that stays green when the behaviour it names breaks is the defect a `[test]` task reports, so closing one takes a battery of mutants. Each session wrote its own runner: 284 such scripts in 78 sessions since September, by file name, from 2 to 17 thousand characters each. The same failures came back in them. Vitest 5's `fsModuleCache` handed a run the transform of an earlier mutant, twice, with a memory note between the two. A mutant that did not parse failed its file at load and read as killed. An unchecked anchor left the file unchanged.
+
+`/test-gap-batch` committed with `--no-verify` and checked lint by hand. Its one run in the transcripts committed with the hooks, and the pre-commit `lint:repo-scans` caught a file that the run's own tests passed.
+
+### Solution
+
+- `.claude/prompts/mutants.mjs` runs a battery — `{ label, file, find, replace }`, `edits` for a mutant over several files, `expect: "survived"` for an edit that must stay green — against one test command. A base run must be green; each mutant is written to disk and restored from an in-memory copy; a control run follows; the tree's status and hashes must match before and after. KILLED needs failed tests, and a file that does not load, a timeout or no tests is ERROR. A vitest command runs with `--fsModuleCache=false --coverage.enabled=false`. The runner refuses the main checkout.
+- `/test-gap-batch` is `/test-gap`: one task per run and session, a `[test]` task or the test-only child of an umbrella. It commits with the hooks under `TURBO_CACHE=local:r`, runs by hand only what the pre-commit does not, and releases through `/release-issue`. `/bugfix`, `/class-hunt` and `/enhance` route a test-only task to it.
+
+### Why
+
+- **One runner, not a recipe.** In seven test-task runs since September the mutation mechanics took 5–30 % of the calls, on top of writing the runner. The runner prints a table of about one to two thousand characters; one runner's output read back in #3112 was 15 thousand.
+- **Checked against known verdicts.** The #2350 and #2383 battery of 2026-09-18, rebuilt on `c985464d4`: five mutants KILLED, a comment-only edit SURVIVED, control green. A mutant that does not parse is ERROR. An anchor found six times, the main checkout, a base with no tests and a timeout are refused. `node --test` output parses too, on `benchmarks-lint-filter`.
+- **Hooks, not `--no-verify`.** The pre-commit already runs the package's tests with their types, ESLint with Prettier and `lint:repo-scans`, so the manual checks go, and a defect it catches does not wait for the pre-push.
