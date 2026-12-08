@@ -68,7 +68,6 @@ Object.freeze(FROZEN_EMPTY_ARRAY);
  *
  * @param name - Route name with 5 or more segments
  * @returns Array of cumulative segment IDs
- * @throws {Error} If route depth exceeds maximum allowed
  * @internal
  */
 function nameToIDsGeneral(name: string): string[] {
@@ -227,7 +226,6 @@ function pointOfDifference(
  *
  * @param name - Route name in dot notation (e.g., 'users.profile.edit')
  * @returns Array of cumulative segment IDs
- * @throws {Error} If route depth exceeds maximum allowed depth
  *
  * @example
  * // Simple route
@@ -311,82 +309,6 @@ function computeNameToIDs(name: string): string[] {
   return nameToIDsGeneral(name);
 }
 
-/**
- * Calculates the transition path between two router states.
- * Determines which route segments need to be deactivated and activated
- * to transition from one state to another.
- *
- * @param toState - Target state to transition to
- * @param fromState - Current state to transition from (optional)
- * @returns Transition path with intersection and segments to activate/deactivate
- *
- * @throws {TypeError} When toState is null or undefined
- * @throws {TypeError} When toState is not an object
- * @throws {TypeError} When toState.name is missing or not a string
- * @throws {TypeError} When toState.params is missing or not an object
- * @throws {TypeError} When toState.path is missing or not a string
- * @throws {TypeError} When toState.name contains invalid route format:
- *   - Contains only whitespace (e.g., "   ")
- *   - Has consecutive dots (e.g., "users..profile")
- *   - Has leading/trailing dots (e.g., ".users" or "users.")
- *   - Segments don't match pattern [a-zA-Z_][a-zA-Z0-9_-]* (e.g., "users.123")
- *   - Contains spaces or special characters (e.g., "users profile")
- *   - Exceeds maximum length (8192 characters)
- * @throws {TypeError} When fromState is provided and has any of the validation errors listed above for toState
- *
- * @example
- * // ✅ Valid calls
- * getTransitionPath({ name: 'users.profile', params: {}, path: '/users/profile' });
- * getTransitionPath(toState, fromState);
- * getTransitionPath({ name: '', params: {}, path: '/' }); // root route
- *
- * @example
- * // ❌ Invalid calls that throw TypeError
- * getTransitionPath(null);                                    // toState is null
- * getTransitionPath(undefined);                               // toState is undefined
- * getTransitionPath({});                                      // missing required fields
- * getTransitionPath({ name: 123, params: {}, path: '/' });    // name not a string
- * getTransitionPath({ name: 'home', path: '/' });             // missing params
- * getTransitionPath({ name: 'users..profile', params: {}, path: '/' }); // consecutive dots
- * getTransitionPath({ name: '.users', params: {}, path: '/' });         // leading dot
- * getTransitionPath({ name: 'users.', params: {}, path: '/' });         // trailing dot
- * getTransitionPath({ name: 'users profile', params: {}, path: '/' });  // contains space
- * getTransitionPath({ name: 'users.123', params: {}, path: '/' });      // segment starts with number
- * getTransitionPath(validToState, { name: 'invalid..route', params: {}, path: '/' }); // fromState invalid
- *
- * @example
- * // Full activation (no fromState)
- * getTransitionPath(makeState('users.profile'));
- * // Returns: {
- * //   intersection: '',
- * //   toActivate: ['users', 'users.profile'],
- * //   toDeactivate: []
- * // }
- *
- * @example
- * // Partial transition with common ancestor
- * getTransitionPath(
- *   makeState('users.profile'),
- *   makeState('users.list')
- * );
- * // Returns: {
- * //   intersection: 'users',
- * //   toActivate: ['users.profile'],
- * //   toDeactivate: ['users.list']
- * // }
- *
- * @example
- * // Complete route change
- * getTransitionPath(
- *   makeState('admin.dashboard'),
- *   makeState('users.profile')
- * );
- * // Returns: {
- * //   intersection: '',
- * //   toActivate: ['admin', 'admin.dashboard'],
- * //   toDeactivate: ['users.profile', 'users']
- * // }
- */
 // Two-entry cache: shouldUpdateNode calls getTransitionPath N times per
 // navigation with the same state objects (once per subscribed node).
 // Cache by reference eliminates N-1 redundant computations.
@@ -483,6 +405,55 @@ function computeTransitionPath(
   };
 }
 
+/**
+ * Calculates the transition path between two router states.
+ * Determines which route segments need to be deactivated and activated
+ * to transition from one state to another.
+ *
+ * Validates nothing, as `nameToIDs` does not: a malformed name is cut at its
+ * dots like any other.
+ *
+ * @param toState - Target state to transition to
+ * @param fromState - Current state to transition from; `undefined` on the
+ *   first navigation
+ * @param getMeta - Reads a route's param sources by name (`RouteMetaLookup`)
+ * @returns Transition path with intersection and segments to activate/deactivate
+ *
+ * @example
+ * // Full activation (no fromState)
+ * getTransitionPath(makeState('users.profile'), undefined, getMeta);
+ * // Returns: {
+ * //   intersection: '',
+ * //   toActivate: ['users', 'users.profile'],
+ * //   toDeactivate: []
+ * // }
+ *
+ * @example
+ * // Partial transition with common ancestor
+ * getTransitionPath(
+ *   makeState('users.profile'),
+ *   makeState('users.list'),
+ *   getMeta,
+ * );
+ * // Returns: {
+ * //   intersection: 'users',
+ * //   toActivate: ['users.profile'],
+ * //   toDeactivate: ['users.list']
+ * // }
+ *
+ * @example
+ * // Complete route change
+ * getTransitionPath(
+ *   makeState('admin.dashboard'),
+ *   makeState('users.profile'),
+ *   getMeta,
+ * );
+ * // Returns: {
+ * //   intersection: '',
+ * //   toActivate: ['admin', 'admin.dashboard'],
+ * //   toDeactivate: ['users.profile', 'users']
+ * // }
+ */
 export function getTransitionPath(
   toState: State,
   fromState: State | undefined,
