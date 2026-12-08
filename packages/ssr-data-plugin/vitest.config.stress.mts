@@ -9,7 +9,7 @@ export default mergeConfig(
       include: ["./tests/stress/**/*.stress.ts"],
       coverage: { enabled: false },
       pool: "forks",
-      execArgv: ["--expose-gc"],
+      execArgv: ["--expose-gc", "--single-threaded"],
       maxWorkers: 2,
       testTimeout: 60000,
       hookTimeout: 15000,

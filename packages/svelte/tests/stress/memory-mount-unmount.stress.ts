@@ -123,8 +123,10 @@ describe("memory-mount-unmount baseline", () => {
       "(10 trees × 100 consumers)",
     );
 
-    // Svelte's lazy createSubscriber + cached source — baseline ~260 B/iter.
-    expect(delta).toBeLessThan(500 * 10 * 100);
+    // A throughput ceiling: ≥3× the delta read under --single-threaded, which
+    // logBaseline prints. It misses a source that stops being cached, which
+    // adds ~9 % to the delta.
+    expect(delta).toBeLessThan(1600 * 10 * 100);
   });
 
   it("Pattern C: 500 RouterErrorBoundary with fresh routers", async () => {

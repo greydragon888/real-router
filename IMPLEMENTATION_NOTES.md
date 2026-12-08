@@ -9015,6 +9015,8 @@ The issue's option 3 (widen every heap ceiling to the _loaded_ worst-case) erode
 
 Stress stays pre-push-only (CI/post-merge exclude it by design — see "CI: `test:stress` lives only in pre-push"); #1423 only changes _how_ pre-push reaches it (dedicated step, not `build.dependsOn`). Infra-only → no changeset.
 
+**2026-12-08 (#3130).** Isolation took away the contention between suites, not the spread of a heap reading from run to run: that came from V8's background tasks inside each fork. See "Stress forks run V8 single-threaded".
+
 ## Cross-router text REPORTs retired for the infographic deck (2026-07-14)
 
 ### Problem
@@ -17512,3 +17514,27 @@ Each historical form of the class's places outside core reads red: the sources a
   - Two transports name a dependency's own file, `@angular/core/types/_api-chunk.d.ts` and `preact/src/dom.d.ts`: a release that moves the declaration reds the census until the entry is renamed.
   - The token scan's names are a fixed list: a place under another name, behind a hop, is out of reach of both hands. A call in a `.svelte` component's markup is out of reach of both.
   - After an async deserializer, `router.start()` runs once the answer settles, outside the call's synchronous part. A `sources` listener that rejects reaches the host as an uncaught error, where it reached it as an unhandled rejection.
+
+## Stress forks run V8 single-threaded (#3130, 2026-12-08)
+
+### Problem
+
+A heap guard of a stress suite reads `process.memoryUsage().heapUsed` after a forced GC, before and after the work it measures. The same healthy test read differently from run to run with its suite alone on the machine, the way pre-push runs it since #1423 ("Stress tests isolated from the concurrent build"). In 100 runs of the `@real-router/sources` suite, S3.4 of `eager-subscription-leak.stress.ts` read a median of 32 KB and a maximum of 203 KB. In 20 runs of each adapter suite, 24 of their 110 heap guards read more than 100 KB above their own median at least once, and the svelte suite failed once. A ceiling near the healthy reading trips on code that changes nothing at runtime — #3130 is a push refused for a type-only export — and a ceiling over the spread passes a leak of the spread's size.
+
+V8 runs part of its work on background threads: concurrent marking and sweeping, and concurrent compilation. `gc()` returns while they still allocate and release, so the reading depends on how far they got.
+
+### Solution
+
+Every `packages/*/vitest.config.stress.mts` that exposes `gc()` passes `--single-threaded` as well: `execArgv: ["--expose-gc", "--single-threaded"]`. V8 then runs those tasks on the main thread, and a reading repeats. In 10 runs of the sources suite each way, nine of its 18 heap guards spread over more than 10 KB without the flag and none with it; S3.5, the guard that tripped in the issue's probe, spread over 439 KB without it and 5 KB with it. `scripts/tests/stress-single-threaded.test.mjs` fails a stress config that exposes `gc()` without the flag.
+
+The flag moves a reading by up to ~100 KB from where it sat. Svelte's Pattern B (`memory-mount-unmount.stress.ts`) then read 531,032 B in each of 15 runs against a ceiling of 500,000 B. Its ceiling is now `1600 * 10 * 100`, 3× that reading.
+
+### Why
+
+- **`--single-threaded`, not `--single-threaded-gc`.** `--single-threaded-gc` turns off the background GC tasks only. It removed most of the spread, not all: core's S7.4 (`navigation-throughput-listener-isolation.stress.ts`) read 980 KB once in 80 runs and 415–429 KB in the rest, and angular's 100 sequential request-scoped injectors (`factory-concurrent-requests.stress.ts`) read either about 2.4 MB or about 4.7 MB. With background compilation off too, S7.4 read 363 KB in each of 60 runs and the angular guard 2342–2343 KB in each of 15.
+- **It hides no leak.** With `createRouteSource`'s disconnect keeping its router subscription, S8.2 of `long-run-leak.stress.ts` in sources reads 8.42 MB under the flag, against 0.09 MB without the mutant and a 1 MB ceiling.
+- **Pattern B gave up a catch it made by accident.** Below its own reading, it went red on a source that stops being cached (564 KB, +9 %), and on healthy code under the flag. A ceiling at 3× catches neither. The number of router subscriptions its 1000 consumers hold tells the two apart — 11 against 1010 — and holding it is a change of its own.
+- **Only Pattern B moves here.** Ten other heap ceilings sit closer to their reading under the flag than 3×, or under 256 KB, and all of them pass.
+- **Cost.** Compilation that ran beside the tests now runs between them. Measured per suite against the same suite without the flag: sources +23 %, memory-plugin +7 %, browser-plugin +14 %, and 0–21 % for the six suites with no heap guard. For core and the adapters it is about +15–31 %, a product of two ratios measured in separate sessions.
+- **Not looser ceilings or retries.** A ceiling over the noise and a retry that waits it out both pass a leak the size of the noise. The flag removes the noise, and the thresholds keep the rule of the root `CLAUDE.md`: healthy < threshold < leak, with ≥3× on each side.
+- **A config that does not expose `gc()` is not held.** No stress test of navigation-plugin, validation-plugin or preload-plugin reads the heap; preload-plugin's stress helpers define a heap snapshot that no test calls.

@@ -10,8 +10,9 @@ export default mergeConfig(
       setupFiles: ["./tests/setup.ts"],
       coverage: { enabled: false },
       pool: "forks",
-      // --expose-gc enables global.gc() for heap measurements
-      execArgv: ["--expose-gc"],
+      // --expose-gc enables global.gc() for heap measurements; --single-threaded
+      // keeps V8 background tasks off, so a heap reading repeats from run to run
+      execArgv: ["--expose-gc", "--single-threaded"],
       maxWorkers: 2,
       testTimeout: 60000,
       hookTimeout: 15000,
