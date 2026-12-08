@@ -7845,6 +7845,8 @@ This is a **forced same-route same-params transition** with `hashChange: true`:
 - `hashChange: true` signals URL plugins (`browser-plugin` / `navigation-plugin`) to write `state.context.url = { hash: newHash, hashChanged: true }` in their `onTransitionSuccess` claim.
 - `replace: true` keeps `state.transition.replace === true` portable across both URL plugins so [`createScrollRestoration`](shared/dom-utils/scroll-restore.ts) skips magnetic-snap on spy-emitted transitions (foundation #648).
 
+> **Updated (2026-12-08).** Core's `SAME_STATES` refusal compares `state.path`, not the name and params (`isSameNavigation`). The emit names the state the router shows, so it builds the path the router shows, and `force` is what lets it through.
+
 Same write API as `<Link hash>` click via `navigateWithHash`, just with `replace: true` so the spy doesn't pollute history with one entry per visible section.
 
 Each framework adapter wires the utility to a `scrollSpy?: ScrollSpyOptions` prop on `RouterProvider` (Angular: options bag on `provideRealRouter` / `provideRealRouterFactory`). Lifecycle is tied to the provider — created on mount, destroyed on unmount.

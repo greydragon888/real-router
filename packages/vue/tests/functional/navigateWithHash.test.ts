@@ -99,9 +99,8 @@ function makeFakeRouter(current: FakeCurrent | undefined): {
 describe("navigateWithHash — feature #532 auto-bypass", () => {
   it("same route + same params + DIFFERENT hash → auto-adds force:true and hashChange:true", async () => {
     // This is the headline behavior of #532. Without the auto-bypass core's
-    // SAME_STATES check would reject the navigation because the route key is
-    // unchanged from the consumer's perspective; the hash difference alone
-    // is invisible to the FSM.
+    // SAME_STATES check would reject the navigation, because it builds the
+    // path the router shows; the hash is not part of that path.
     const { router, calls } = makeFakeRouter({
       name: "settings",
       params: {},
