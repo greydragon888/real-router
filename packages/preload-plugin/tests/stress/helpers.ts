@@ -4,42 +4,6 @@ import { getPluginApi } from "@real-router/core/api";
 import type { Route, Router, State } from "@real-router/core";
 
 // =============================================================================
-// Memory helpers (pattern from packages/core/tests/stress/helpers.ts)
-// =============================================================================
-
-export function forceGC(): void {
-  if (typeof globalThis.gc === "function") {
-    globalThis.gc();
-  }
-}
-
-export function getHeapUsedBytes(): number {
-  return process.memoryUsage().heapUsed;
-}
-
-export function takeHeapSnapshot(): number {
-  forceGC();
-
-  return getHeapUsedBytes();
-}
-
-export function formatBytes(bytes: number): string {
-  const abs = Math.abs(bytes);
-  const sign = bytes < 0 ? "-" : "";
-
-  if (abs < 1024) {
-    return `${sign}${abs} B`;
-  }
-  if (abs < 1024 * 1024) {
-    return `${sign}${(abs / 1024).toFixed(1)} KB`;
-  }
-
-  return `${sign}${(abs / (1024 * 1024)).toFixed(1)} MB`;
-}
-
-export const MB = 1024 * 1024;
-
-// =============================================================================
 // Router helpers
 // =============================================================================
 
