@@ -225,6 +225,10 @@ Hash-plugin runtime does not claim the `"url"` namespace → `state.context.url 
 
 `BaseSource.subscribe` adds the listener to `#listeners` **before** `onFirstSubscribe` and the catch-up, so a snapshot they change reaches it: a subscriber that did not read first is notified of the catch-up. The catch-up runs after `onFirstSubscribe`, on a connected source, and notifies only a changed snapshot (`Object.is`). A first subscribe that throws — in the connect or in the catch-up — is undone as an unsubscribe and rethrown, so the source stays disconnected and its reads keep reconciling.
 
+### A listener's failure: a throw and a rejection, one channel (#3117)
+
+`BaseSource.updateSnapshot` and `createActiveNameSelector` call each listener through `notifyIsolated` (`src/internal/notifyIsolated.ts`). A throw, and the rejection of a thenable the listener returns, both go to `rethrowLater` — a `queueMicrotask` re-throw — so the remaining listeners still run. The listener type stays `() => void`, which TypeScript lets an async function satisfy. `tests/functional/listener-thenable-3117.test.ts` pins both sites.
+
 ### Partial-registration safety — eager transition / error sources (#1440)
 
 `createTransitionSource` (5 listeners) and `createErrorSource` (2) register their router-event listeners **one-by-one inside a `try`**. If `api.addEventListener` throws mid-registration — the emitter rejects a duplicate listener (`EventEmitter` throws) or hits its `maxListeners` cap — the `catch` unwinds the already-registered listeners and rethrows, so a half-wired source never leaks live listeners that pin the router. `unsubs` is declared **before** the `BaseSource` so its `onDestroy` closure always closes over an initialized binding (a never-assigned `unsubs` would strand the source in the TDZ, undestroyable). Mirrors `@real-router/rx`'s `events$`. The lazy single-listener factories (`createRouteSource` / `createRouteNodeSource` / `createActiveRouteSource` / `createActiveNameSelector`) register exactly one listener, so they have no partial-registration window.

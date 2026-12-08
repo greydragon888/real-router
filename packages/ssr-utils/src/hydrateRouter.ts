@@ -1,4 +1,5 @@
 import { getPluginApi } from "@real-router/core/api";
+import { adoptThenable } from "@real-router/core/utils";
 
 import { depositHydrationState } from "./hydrationScratchpad";
 
@@ -11,7 +12,8 @@ import type {
 /**
  * Custom deserializer signature for {@link hydrateRouter} (#606). Compatible
  * with `JSON.parse` (default), `devalue.parse`, `superjson.parse`, or any
- * user-supplied function.
+ * user-supplied function. It may answer a thenable — an async parser, one
+ * loaded on demand — and {@link hydrateRouter} awaits it (#3117).
  */
 export type Deserialize = (json: string) => unknown;
 
@@ -76,10 +78,14 @@ export async function hydrateRouter(
   options?: HydrateRouterOptions,
 ): Promise<State> {
   const deserialize: Deserialize = options?.deserialize ?? JSON.parse;
-  const parsed =
-    typeof source === "string"
-      ? (deserialize(source) as SerializedRouterState)
-      : (source as SerializedRouterState);
+  const answer = typeof source === "string" ? deserialize(source) : source;
+  const pending = adoptThenable(answer);
+  // ⚑ A thenable is awaited, so a deserializer's rejection rejects this call as
+  // its throw does (#3117). A synchronous answer is not, and `router.start()`
+  // still runs within this call's synchronous part.
+  const parsed = (
+    pending === undefined ? answer : await pending
+  ) as SerializedRouterState;
 
   // ⚑ Refuses a non-router, a Proxy over one and a router built by another
   // copy of core, with core's own message (#2294). The scratchpad is keyed by

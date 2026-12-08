@@ -70,6 +70,10 @@ await hydrateRouter(router, window.__SSR_STATE__, {
 });
 ```
 
+`deserialize` may be async — a parser loaded on demand, say: `hydrateRouter`
+awaits the promise or other thenable it returns before the router starts, and
+its rejection rejects the call, as its throw does.
+
 SSR loader plugins (`@real-router/ssr-data-plugin`, `@real-router/rsc-server-plugin`)
 automatically skip their post-hydration re-fetch when the server-resolved
 value is already present in the hydrated state — no extra wiring needed.

@@ -1,3 +1,5 @@
+import { notifyIsolated } from "./internal/notifyIsolated.js";
+
 export interface BaseSourceOptions<T> {
   /**
    * Recomputes the snapshot from what the source mirrors. A source that passes
@@ -107,20 +109,14 @@ export class BaseSource<T> {
     }
 
     this.#currentSnapshot = snapshot;
-    // Isolate listener exceptions so a single throwing subscriber (e.g. React
+    // Isolate listener failures so a single throwing subscriber (e.g. React
     // error-boundary fallback throwing inside `onStoreChange`) does not block
     // the remaining subscribers — the invariant "after updateSnapshot all
-    // listeners see the new snapshot" must hold. Re-throw asynchronously via
-    // queueMicrotask so global error handlers / test harnesses still surface
-    // the bug without breaking the synchronous notification fan-out.
+    // listeners see the new snapshot" must hold. `notifyIsolated` re-throws the
+    // failure asynchronously, so global error handlers / test harnesses still
+    // surface the bug without breaking the synchronous notification fan-out.
     for (const listener of this.#listeners) {
-      try {
-        listener();
-      } catch (error) {
-        queueMicrotask(() => {
-          throw error;
-        });
-      }
+      notifyIsolated(listener);
     }
   }
 

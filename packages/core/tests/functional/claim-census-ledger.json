@@ -1203,6 +1203,7 @@
       "041abef4cb04"
     ],
     "packages/ssr-utils/src/hydrateRouter.ts": [
+      "e7a5f108ea24",
       "e873ac630fc7"
     ],
     "packages/ssr-utils/src/hydrationScratchpad.ts": [
@@ -2257,10 +2258,10 @@
       "5d74ef207c33"
     ],
     "packages/ssr-utils/ARCHITECTURE.md": [
-      "a539f07d05ee"
+      "2192ee2e7534"
     ],
     "packages/ssr-utils/CLAUDE.md": [
-      "f6db3865fe41",
+      "9bbd6e3a010f",
       "be9c5b15b4c6",
       "a5656f564e2f",
       "5eb2f41b608c",

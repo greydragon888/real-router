@@ -69,6 +69,7 @@ For the non-cached `create*` variants, call `source.destroy()` to remove the rou
 
 - `subscribe(listener)` — adds to `#listeners` **before** `onFirstSubscribe` and the catch-up, so a snapshot they change reaches the just-added listener. The catch-up (`reconcile`, when the source has one) runs after `onFirstSubscribe`, on a connected source, and notifies only when it changes the snapshot (`Object.is`). A first subscribe that throws, in the connect or in the catch-up, is undone as an unsubscribe and rethrown.
 - `getSnapshot()` — with `reconcile`, no listener and not destroyed, stores and returns `reconcile(stored)`; otherwise returns the stored snapshot, so a connected source answers from what it was told.
+- `updateSnapshot(snapshot)` — stores the snapshot and calls every listener through `notifyIsolated` (`src/internal/notifyIsolated.ts`): a listener's throw, and the rejection of a thenable it returns, are re-thrown in a microtask, so the remaining listeners still run and the host's error handlers see the failure. `createActiveNameSelector` calls its listeners the same way.
 - `destroy()` — idempotent. Sets `#destroyed = true`, calls `onDestroy`, clears listeners. For cached-wrapper sources, the wrapper overrides `destroy()` with a no-op so external calls do not tear down the shared instance.
 
 ## Filtering & Dedup Pipeline

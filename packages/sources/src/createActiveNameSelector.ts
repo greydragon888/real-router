@@ -1,6 +1,7 @@
 import { areRoutesRelated } from "@real-router/route-utils";
 
 import { noopDestroy } from "./internal/noopDestroy.js";
+import { notifyIsolated, rethrowLater } from "./internal/notifyIsolated.js";
 
 import type { Router } from "@real-router/core";
 
@@ -117,20 +118,14 @@ export function createActiveNameSelector(router: Router): ActiveNameSelector {
     }
 
     activeByName.set(routeName, nextActive);
-    // Per-listener exception isolation — mirrors `BaseSource.notify`
+    // Per-listener failure isolation — mirrors `BaseSource.updateSnapshot`
     // (INVARIANTS "BaseSource 3"). Without it, one throwing Link listener would
     // abort notifications to the remaining listeners of this name (#767).
     // `activeByName.set` already ran above, so the per-name diff is committed
-    // before any listener fires. Re-throw asynchronously so the genuine bug
-    // still surfaces to global error handlers.
+    // before any listener fires. `notifyIsolated` re-throws asynchronously so
+    // the genuine bug still surfaces to global error handlers.
     for (const listener of listeners) {
-      try {
-        listener();
-      } catch (error) {
-        queueMicrotask(() => {
-          throw error;
-        });
-      }
+      notifyIsolated(listener);
     }
   };
 
@@ -152,9 +147,7 @@ export function createActiveNameSelector(router: Router): ActiveNameSelector {
         try {
           notifyName(routeName, listeners, newRouteName, previousRouteName);
         } catch (error) {
-          queueMicrotask(() => {
-            throw error;
-          });
+          rethrowLater(error);
         }
       }
     });

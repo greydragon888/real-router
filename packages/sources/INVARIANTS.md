@@ -310,7 +310,7 @@
 | --- | ------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
 | 1   | Listener added BEFORE `onFirstSubscribe` runs                                   | A synchronous `updateSnapshot()` called from inside `onFirstSubscribe` reaches the listener registered by the very same `subscribe(...)` call. Verified by direct instrumentation (no router setup). |
 | 2   | `onFirstSubscribe` fires exactly once per full disconnect → reconnect cycle     | Across N cycles of `subscribe → unsub`, `onFirstSubscribe` is called exactly N times. |
-| 3   | Listener exception isolation                                                    | If a listener throws inside `notify()`, the remaining listeners still observe the update. The thrown error is re-thrown asynchronously via `queueMicrotask(() => { throw e; })`, so global error handlers / test harnesses still surface it. |
+| 3   | Listener exception isolation                                                    | If a listener throws inside `updateSnapshot()`, the remaining listeners still observe the update. The thrown error is re-thrown asynchronously via `queueMicrotask(() => { throw e; })`, so global error handlers / test harnesses still surface it. |
 
 ---
 
