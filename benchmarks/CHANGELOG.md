@@ -1,5 +1,13 @@
 # router-benchmarks
 
+## 0.3.216
+
+### Patch Changes
+
+- Updated dependencies [[`81a7644`](https://github.com/greydragon888/real-router/commit/81a76446b8d6ce4a5498e8f29d5fd259558702f9), [`81a7644`](https://github.com/greydragon888/real-router/commit/81a76446b8d6ce4a5498e8f29d5fd259558702f9)]:
+  - @real-router/solid@0.27.2
+  - @real-router/vue@0.27.0
+
 ## 0.3.215
 
 ### Patch Changes
