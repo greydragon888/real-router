@@ -102,7 +102,7 @@
     "vitest": "5.1.2"
   },
   "peerDependencies": {
-    "@real-router/core": "workspace:>=0.177.0",
+    "@real-router/core": "workspace:>=0.178.0",
     "solid-js": ">=1.7.0"
   }
 }

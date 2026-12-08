@@ -54,7 +54,7 @@
   },
   "sideEffects": false,
   "peerDependencies": {
-    "@real-router/core": "workspace:>=0.177.0"
+    "@real-router/core": "workspace:>=0.178.0"
   },
   "devDependencies": {
     "@real-router/core": "workspace:^",
