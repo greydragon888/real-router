@@ -102,7 +102,7 @@
     "@stryker-mutator/vitest-runner": "10.1.1",
     "@stylistic/eslint-plugin": "6.0.1",
     "@types/node": "26.6.11",
-    "@typescript-eslint/parser": "8.74.0",
+    "@typescript-eslint/parser": "8.75.0",
     "@vitest/coverage-v8": "5.1.2",
     "@vitest/eslint-plugin": "1.6.28",
     "@vitest/ui": "5.1.2",
@@ -138,7 +138,7 @@
     "tsx": "4.23.15",
     "turbo": "2.11.14",
     "typescript": "6.0.3",
-    "typescript-eslint": "8.74.0",
+    "typescript-eslint": "8.75.0",
     "unrun": "0.3.1",
     "vitest": "5.1.2",
     "yaml": "2.9.1"
