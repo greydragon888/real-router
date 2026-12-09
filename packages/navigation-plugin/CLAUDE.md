@@ -193,7 +193,7 @@ When `navigateToNotFound` is called, the plugin uses `browser.updateCurrentEntry
 
 ### Same-URL guard in onTransitionSuccess (#580)
 
-When the target URL of a transition is canonically equal to the browser's current URL — for example the initial transition into a route whose path already matches the bootstrap URL, or `router.navigate(name, params, undefined, { reload: true })` to the current state — the plugin writes router state via `browser.updateCurrentEntry({ state })` instead of `browser.navigate(url, { history: "replace" })`. Both leave a single history entry with the new state, but `updateCurrentEntry` does not fire a navigate event.
+When the target URL of a transition is canonically equal to the browser's current URL — for example the initial transition into a route whose path already matches the bootstrap URL, or `router.navigate(name, params, search, { reload: true })` to the current state — the plugin writes router state via `browser.updateCurrentEntry({ state })` instead of `browser.navigate(url, { history: "replace" })`. Both leave a single history entry with the new state, but `updateCurrentEntry` does not fire a navigate event.
 
 This avoids two problems:
 

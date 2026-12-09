@@ -787,7 +787,7 @@ if (
 
 `isSameHref(target, currentHref)` lives in `href-utils.ts` as a pure helper. It returns `true` when `new URL(target, currentHref).href === new URL(currentHref).href` — URL-canonical equality, so `scheme://host` and `scheme://host/` (special-scheme trailing-slash canonicalisation) compare equal. Returns `false` when `currentHref` is null/empty or either URL construction throws. The function is total over `string × (string | null | undefined)` and never throws. Property-tested in `tests/property/href-utils.properties.ts` (K1–K9 in INVARIANTS.md).
 
-**Behavioural consequence**: same-URL transitions (initial transition to a route whose path equals the bootstrap URL; `router.navigate(name, params, undefined, { reload: true })` to current state; `forwardTo` redirects that don't change the path) fire no navigate event. `state.context.navigation.navigationType` still reports `"reload"` / `"replace"` for downstream consumers.
+**Behavioural consequence**: same-URL transitions (initial transition to a route whose path equals the bootstrap URL; `router.navigate(name, params, search, { reload: true })` to current state; `forwardTo` redirects that don't change the path) fire no navigate event. `state.context.navigation.navigationType` still reports `"reload"` / `"replace"` for downstream consumers.
 
 ## Performance
 

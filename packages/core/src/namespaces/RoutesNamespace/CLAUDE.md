@@ -212,9 +212,12 @@ statement later would.
 `update(name, ...)` mutates config in place and does **not** rebuild the tree or
 recompute the current state, so updating the currently-active route's codecs or
 defaults leaves `getState().path` built by the OLD config until the next
-navigation. By design — `update` is O(1), not a re-navigation. Use
-`navigate(name, params, undefined, { reload: true })` if you need the path
-rebuilt.
+navigation. By design — `update` is O(1), not a re-navigation. To rebuild the
+path, reload with the active state's own bags:
+`navigate(state.name, state.params, state.search, { reload: true })`. The new
+config prints those values: a changed codec applies, but a default the state
+already holds is a value in its bag and stays — leave its key out to take the
+new default. `undefined` in the search slot drops the page's whole query.
 
 #Routes Mutation Events (`subscribeChanges`)
 
