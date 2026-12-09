@@ -68,17 +68,12 @@ const encodeValue = (value: unknown): string => {
     // so `type` names the offender directly (`undefined`, `object`, `symbol`, …).
     // ⚑ Bare `[router]`, not `[router.buildPath]`. This is a diagnosis of a
     // VALUE, and the URL build it sits in is reached from `navigate`,
-    // `navigateToDefault` and `makeState` as well as from `buildPath` — FOUR
-    // core doors, instrumented at the throw site. ⚠ Not six: `navigateToState`
-    // never reaches it, and `getStaticPaths` lives in `@real-router/ssr-utils`
-    // rather than core, so neither is a call here. `printsNoQueryKey` on
-    // `@real-router/core/validation` reaches it too and answers `false`
-    // instead of letting it out (#3037).
-    // Core's own log then printed
-    // `[router.navigate] Unexpected navigation error TypeError:
-    // [router.buildPath] …`, two contradictory attributions on one line. The
-    // sibling refusals name a call because they HAVE one; this one does not, so
-    // it names none rather than naming the wrong one.
+    // `navigateToDefault`, `makeState` and `buildNavigationState` as well as
+    // from `buildPath`; `canNavigateTo` and `printsNoQueryKey` on
+    // `@real-router/core/validation` reach it too and answer `false` instead of
+    // letting it out (#3037). The sibling refusals name a call because they
+    // HAVE one; this one does not, so it names none rather than naming the
+    // wrong one.
     throw atRouter.type`Invalid query value: an array element must be a string, number, or boolean — received ${type}`;
   }
 
