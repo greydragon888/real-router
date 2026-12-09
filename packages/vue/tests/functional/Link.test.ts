@@ -18,6 +18,33 @@ import type { Component } from "vue";
 // `Component` here keeps the rest of the file `as any`-free.
 const LinkAsComponent = Link as unknown as Component;
 
+/**
+ * Counts the live router subscriptions: `router.subscribe` adds one, and the
+ * first call of the unsubscribe it returned takes it away.
+ */
+function countLiveSubscriptions(router: Router): () => number {
+  const subscribe = router.subscribe;
+  let live = 0;
+
+  vi.spyOn(router, "subscribe").mockImplementation((listener) => {
+    const unsubscribe = subscribe(listener);
+    let active = true;
+
+    live++;
+
+    return () => {
+      if (active) {
+        active = false;
+        live--;
+      }
+
+      unsubscribe();
+    };
+  });
+
+  return () => live;
+}
+
 function mountLink(
   router: Router,
   props: Record<string, unknown>,
@@ -48,6 +75,19 @@ describe("Link component", () => {
 
   afterEach(() => {
     router.stop();
+  });
+
+  it("releases its router subscription on unmount", () => {
+    const live = countLiveSubscriptions(router);
+    const wrapper = mountLink(router, { routeName: "one-more-test" });
+
+    // The provider's route source and the active-name selector the Link
+    // subscribes to.
+    expect(live()).toBe(2);
+
+    wrapper.unmount();
+
+    expect(live()).toBe(0);
   });
 
   it("should render component, href and children correctly", () => {

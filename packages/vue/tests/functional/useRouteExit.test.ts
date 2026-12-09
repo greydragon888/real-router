@@ -37,6 +37,33 @@ import type {
 import type { Router } from "@real-router/core";
 import type { Component, VNodeChild } from "vue";
 
+/**
+ * Counts the live leave subscriptions: `router.subscribeLeave` adds one, and
+ * the first call of the unsubscribe it returned takes it away.
+ */
+function countLiveLeaveSubscriptions(router: Router): () => number {
+  const subscribeLeave = router.subscribeLeave;
+  let live = 0;
+
+  vi.spyOn(router, "subscribeLeave").mockImplementation((listener) => {
+    const unsubscribe = subscribeLeave(listener);
+    let active = true;
+
+    live++;
+
+    return () => {
+      if (active) {
+        active = false;
+        live--;
+      }
+
+      unsubscribe();
+    };
+  });
+
+  return () => live;
+}
+
 function mountProbe(
   router: Router,
   handler: RouteExitHandler,
@@ -145,11 +172,18 @@ describe("useRouteExit", () => {
   });
 
   it("unsubscribes on unmount", async () => {
+    const live = countLiveLeaveSubscriptions(router);
     const handler = vi.fn();
 
     const wrapper = mountProbe(router, handler);
 
+    expect(live()).toBe(1);
+
     wrapper.unmount();
+
+    // The awake gate alone would keep the handler silent; the count sees the
+    // subscription itself.
+    expect(live()).toBe(0);
 
     await router.navigate("about");
     await flushPromises();
