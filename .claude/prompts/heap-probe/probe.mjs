@@ -168,9 +168,11 @@ function guardTable(runs) {
         matcher: g.matcher,
         values: [],
         limits: [],
+        fromHeap: false,
       };
       row.values.push(g.received);
       row.limits.push(g.expected);
+      row.fromHeap ||= g.fromHeap === true;
       table.set(key, row);
     }
   }
@@ -179,13 +181,18 @@ function guardTable(runs) {
     row.median = median(row.values);
     row.max = Math.max(...row.values);
     row.limit = Math.min(...row.limits);
-    // A test that reads the clock is not a timing check: React's scheduler
-    // reads performance.now in every render. An integer against an integer
-    // limit is a count.
+    // A heap check is a value read from the heap (setup.ts: `fromHeap`); a
+    // time or a count in a test that reads the heap is not one. A test that
+    // reads the clock is not a timing check: React's scheduler reads
+    // performance.now in every render. An integer against an integer limit is
+    // a count.
     row.kind =
-      t.heap && row.limit >= 16 * KB
+      t.heap && row.fromHeap && row.limit >= 16 * KB
         ? "heap"
-        : t.heap && row.limit < 1000 && !Number.isInteger(row.max)
+        : t.heap &&
+            row.fromHeap &&
+            row.limit < 1000 &&
+            !Number.isInteger(row.max)
           ? "heap-MB"
           : row.values.every(Number.isInteger) &&
               row.limits.every(Number.isInteger)
