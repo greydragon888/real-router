@@ -114,11 +114,9 @@ export interface RouteResolver {
    * and the query-string build reads that same array, so a key is printed iff
    * it appears here.
    *
-   * ⚑ The mode gate's registry, and only the gate's. Its question is "will this
-   * key survive into `state.path`?", which is what buys
-   * `keys(state.search) ⊆ keys(matchPath(state.path).search)` — an invariant the
-   * SUBTRACTED list cannot answer for, since it withholds a name the build
-   * prints.
+   * ⚑ The mode gate's registry, and only the gate's. Its question is "will the
+   * build print this key NAME?", which the SUBTRACTED list cannot answer, since
+   * it withholds a name the build prints.
    */
   printedQueryNames: (name: string) => readonly string[];
 

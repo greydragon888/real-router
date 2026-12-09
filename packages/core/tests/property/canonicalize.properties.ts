@@ -13,8 +13,9 @@
 // themselves, through a router, and lives in
 // `entryPointConvergence.properties.ts`.
 //
-// NOT duplicated here: `state.search` ⊆ printed `state.path`. That one is a
-// router-level property and already lives, mutationally validated, in
+// NOT duplicated here: `state.search` agreeing with the printed `state.path`
+// on values that print as text. That one is a router-level property and
+// already lives, mutationally validated, in
 // `searchPathConsistency.properties.ts` — repeating it against a mocked port
 // would assert the mock, not the URL.
 

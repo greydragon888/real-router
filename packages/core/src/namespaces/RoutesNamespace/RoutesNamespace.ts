@@ -660,7 +660,8 @@ export class RoutesNamespace<
     // `canonical.query` is the full canonical query with the mode gate already
     // applied (#1575). Both are read from ONE object, so the
     // rebuilt `state.path` and the committed `state.search` cannot derive from
-    // differently-merged bags (INVARIANTS makeState #6).
+    // differently-merged bags (`searchPathConsistency.properties.ts`, blocks 4
+    // and 7).
     assertShippedChannelCorrect(
       "matchPath",
       canonical.name,

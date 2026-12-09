@@ -20,7 +20,7 @@ One of core's always-on invariant guards lives here (`guard` — the channel gua
 | `misChanneledKeyMessage`     | `guard.ts`    | message builder   | One wording for every door — including `navigateToState`'s `RouterError(WRONG_CHANNEL)`, which needs the wording WITHOUT the throw (why it is separate from `assertChannelCorrect`) |
 | `assertRouteDefaultChannels` | `defaults.ts` | config-time guard | A route's own `defaultParams` naming a key it declares with `?`, refused at registration. Runs over the WHOLE config after every rebuild                                            |
 | `withholdFilledSlots`        | `defaults.ts` | precedence rule   | Declines a query default whose key the caller already filled with the retired single-bag spelling. Nothing is moved — only the default is declined                                  |
-| `admittedSearch`             | `modeGate.ts` | normaliser        | The query channel restricted to what the active `queryParamsMode` will actually PRINT. A DROP, not a move. Takes the declarations AS PRINTED, not the ownership registry (#1932)    |
+| `admittedSearch`             | `modeGate.ts` | normaliser        | The query channel restricted to the key names the active `queryParamsMode` will actually PRINT. A DROP, not a move. Takes the declarations AS PRINTED, not the ownership registry (#1932)    |
 
 ## Three mechanisms, deliberately different
 
@@ -89,8 +89,11 @@ The channel guard **detects and never moves**; the mode gate **fixes and never
 reports**.
 
 One rule, all three `queryParamsMode` values, both directions: _a key the active
-mode does not PRINT does not enter the canonical query channel._ That buys
-`keys(state.search) ⊆ keys(matchPath(state.path).search)` in every mode.
+mode does not PRINT does not enter the canonical query channel._ The rule is
+about key NAMES. `keys(state.search) ⊆ keys(matchPath(state.path).search)` does
+not follow from it: a key a route's `encodeParams` leaves out, and a value the
+query format prints as no key, stay in `state.search` with nothing in
+`state.path`. `INVARIANTS.md` makeState #6 names them.
 
 - A **DROP, not a move** — the key does not fall back into `state.params`.
 - Applied **after** the default merge, so a `defaultSearch` for a key the route
@@ -111,8 +114,9 @@ mode does not PRINT does not enter the canonical query channel._ That buys
 - ⚑ **It filters against what the build PRINTS, which is not the registry that
   classifies (#1932).** Ownership subtracts the route's path slots; printing does
   not, so on `/items/:id?id` the two lists disagree and the gate must read the
-  unsubtracted one — `port.printedQueryNames`. Filtering by ownership withholds
-  a key the build prints, which breaks the very invariant above.
+  unsubtracted one — `port.printedQueryNames`. Filtering by ownership drops a
+  name the build prints, so the gate would no longer admit exactly the names
+  the mode prints.
 - **The REPORT presupposes the route exists.** The drop does not, but announcing
   "key `q` is not declared on route `nope`" about a route that is not a route
   blames the query for a typo in the ROUTE name. Both diagnostics gate on
@@ -147,5 +151,5 @@ where something will be committed, and never scan the render path for an absence
 
 - [README.md](README.md) — what this subsystem is, in short
 - [../../CLAUDE.md](../../CLAUDE.md) — the `@real-router/core` package rules, incl. the always-on guard list this subsystem's `guard` belongs to
-- [../../INVARIANTS.md](../../INVARIANTS.md) — property-based invariants (state immutability across every producer, mode-gate containment)
+- [../../INVARIANTS.md](../../INVARIANTS.md) — property-based invariants (state immutability across every producer, the mode gate's name rule)
 - [../pipeline/CLAUDE.md](../pipeline/CLAUDE.md) — the navigation delivery pipeline, this subsystem's main consumer

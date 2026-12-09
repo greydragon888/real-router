@@ -106,9 +106,8 @@ describe("Hash Plugin — URL Operations", () => {
         expect(withoutMeta(state!)).toStrictEqual({
           name: "users.list",
           params: {},
-          // `path` now SHOWS the query it carries: `?page&sort` are declared on
-          // the fixture, so both channels are built from one admitted bag and
-          // cannot disagree (#1575).
+          // `path` SHOWS the query it carries: `?page&sort` are declared on the
+          // fixture, so both channels are built from one admitted bag (#1575).
           path: "/users/list?page=1&sort=asc",
         });
         // Query params now live in the dedicated search channel (RFC-4 M2).

@@ -26,12 +26,10 @@ import { getPluginApi } from "@real-router/core/api";
  *     path, and which `matchPath(state.path)` then resurrects as a real query
  *     value on every popstate;
  *
- *     ⚠ NOT in the direction the mode gate (#1575) forbids, and an earlier
- *     revision of this docblock cited it as though it were. The gate's
- *     invariant is `keys(state.search) ⊆ keys(matchPath(state.path).search)`,
- *     and on this defect that is `{} ⊆ {toString}` — it HOLDS. What breaks is
- *     the reverse containment, which no invariant names. Measured; the citation
- *     was the error, not the defect.
+ *     ⚠ NOT in the direction the mode gate (#1575) is cited for. That
+ *     containment is `keys(state.search) ⊆ keys(matchPath(state.path).search)`,
+ *     and on this defect it is `{} ⊆ {toString}` — it HOLDS. What breaks is
+ *     the reverse containment, which no invariant names.
  *   - a `:name` slot BYPASSES the required-param guard, because the
  *     `undefined`/`null` test never sees `undefined` — it sees the method.
  *
@@ -192,12 +190,11 @@ describe("the URL build direction reads a declared name off the caller's bag (#1
     const described = {
       href: router.buildPath("a", {}, bag),
       committedSearch: { ...state.search },
-      // ⚠ The REVERSE of the mode gate's containment, and naming it correctly
-      // matters because the same mislabel appeared three times in this branch:
-      // #1575 buys `keys(state.search) ⊆ keys(matchPath(state.path).search)`,
-      // and what this line asks is whether the re-parsed path carries a key the
-      // state does — the other direction, which no invariant names. It is the
-      // direction the defect breaks, which is why the cell measures it.
+      // ⚠ The REVERSE of the containment the mode gate (#1575) is cited for,
+      // `keys(state.search) ⊆ keys(matchPath(state.path).search)`: this line
+      // asks whether the re-parsed path carries a key the state does — the
+      // other direction, which no invariant names. It is the direction the
+      // defect breaks, which is why the cell measures it.
       roundTripped: Object.hasOwn(matched?.search ?? {}, key),
     };
 
@@ -298,11 +295,9 @@ describe("the URL build direction reads a declared name off the caller's bag (#1
     //      and `roundTripped: true`. After #1792 the key is MORE excluded, not
     //      less — the opposite of what the note instructed.
     //
-    // What the cell buys after the rebase is sharper than before: the href was
-    // always bare, and now `state.search` is empty too, so the mode-gate
-    // contradiction it used to record (`state.search` ⊄ what `state.path` shows)
-    // is CLOSED — by #1792, not by this branch. It is pinned here because a
-    // future change to either half would re-open it silently.
+    // What the cell pins: the href is bare and `state.search` is empty too —
+    // #1792 drops the key upstream — so the state and its path agree on it. A
+    // change to either half would split them silently.
     expect(() => buildFilledSlot("__proto__")).toThrow(
       "Missing required param '__proto__'",
     );

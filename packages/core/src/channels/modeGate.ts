@@ -17,16 +17,17 @@ const objectEntries = Object.entries;
 const freeze = Object.freeze;
 
 /**
- * The mode gate (#1575): the query channel restricted to what the active
- * `queryParamsMode` will actually PRINT.
+ * The mode gate (#1575): the query channel restricted to the key names the
+ * active `queryParamsMode` will actually PRINT.
  *
  * Under `loose` the build prints undeclared keys too, so the whole bag is
  * admitted and the caller skips this entirely (`admitsUndeclaredQuery()`).
- * Under `default` / `strict` the build prints declared names only — so a key
- * that survives into `state.search` here can never appear in `state.path`, and
- * the two channels of one state disagree. Filtering at the merge, on BOTH
- * directions, is what buys the invariant `keys(state.search) ⊆
- * keys(matchPath(state.path).search)` in every mode.
+ * Under `default` / `strict` the build prints declared names only — so an
+ * undeclared key that survived into `state.search` here could never appear in
+ * `state.path`, and the two channels of one state would disagree. Filtering at
+ * the merge, on BOTH directions, keeps such a NAME out. It reads names, not
+ * values: a value the query format prints as no key, and a key the route's
+ * `encodeParams` leaves out, pass it (`INVARIANTS.md` makeState #6).
  *
  * A DROP, not a move: the key does not migrate to `state.params` (that would
  * re-create the channel ambiguity #1553 is about) — it simply is not state.
@@ -38,9 +39,9 @@ const freeze = Object.freeze;
  *
  * ⚠ `printedNames` is the route's declarations AS PRINTED — path-slot
  * collisions LEFT IN (#1932). Handed the channel-OWNERSHIP registry instead,
- * this gate drops the query twin of `/items/:id?id`, which the build then
- * prints: the one shape where the two lists disagree is the one where filtering
- * by the wrong one breaks the invariant above.
+ * this gate drops the query twin of `/items/:id?id`, a name the build prints:
+ * the one shape where the two lists disagree is the one where filtering by the
+ * wrong one drops a printed name.
  *
  * ⚑ The write goes through `putField` (#1852), and neither argument for
  * omitting a guard holds — worth recording, because each is plausible and

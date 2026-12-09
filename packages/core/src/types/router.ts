@@ -148,10 +148,11 @@ export interface Options<
    * counterpart of a route's own `defaultSearch`.
    *
    * Passed to `navigateToDefault()` in the query slot, so it is merged into
-   * `state.search` and, subject to `queryParamsMode`, printed into the URL
-   * query string. Like `defaultRoute` / `defaultParams`, it may be a callback,
-   * re-evaluated on every `navigateToDefault()` — the default route can itself
-   * be chosen dynamically, so its query defaults have to be able to follow.
+   * `state.search` and printed into the URL query string as a route's own
+   * `defaultSearch` is. Like `defaultRoute` / `defaultParams`, it may be a
+   * callback, re-evaluated on every `navigateToDefault()` — the default route
+   * can itself be chosen dynamically, so its query defaults have to be able to
+   * follow.
    * `Options` is generic over the dependency map, so the callback's
    * `getDependency` is typed against the router's OWN dependencies.
    *
@@ -556,10 +557,11 @@ export interface Route<
   /**
    * Default **query** (search) parameters for this route (RFC-4 M2 / #1548) —
    * the query-channel twin of {@link defaultParams}. Merged into `state.search`
-   * and, subject to `queryParamsMode`, printed into the URL query string. A key
+   * and printed into the URL query string as a runtime `search` value is. A key
    * the route does not declare as a query param (`?name`) follows the same
-   * `queryParamsMode` rules as a runtime `search` value (loose prints,
-   * default/strict drops).
+   * `queryParamsMode` rules (loose prints, default/strict drops), and a value
+   * the query format prints as no key — `[]`, or `null` under
+   * `nullFormat: "hidden"` — stays in `state.search` with nothing in the URL.
    */
   defaultSearch?: SearchParams;
 }

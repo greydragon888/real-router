@@ -220,7 +220,7 @@ router.buildPath(name, params, search?)     ← the same seam, on the caller's i
         └── return { ...result, search: mergedSearch }   ← result.params passed through as-is
 ```
 
-One seam, one channel. Persistent params are QUERY params by the plugin's own root declaration (`setRootPath("?a&b")`), so they are injected into `search` — the channel the built URL takes its query from. The seam runs on the navigate path and on `router.buildPath` alike, so the query it returns is both what `state.search` carries and what the URL prints; there is no second injection point below the validation seam a route schema registers.
+One seam, one channel. Persistent params are QUERY params by the plugin's own root declaration (`setRootPath("?a&b")`), so they are injected into `search` — the channel the built URL takes its query from. The seam runs on the navigate path and on `router.buildPath` alike, so the query it returns is both what `state.search` carries and what the URL is printed from; there is no second injection point below the validation seam a route schema registers.
 
 `#forwardStateSearch` does **not** mutate `#persistentParams` — that would drop the param before the deactivation/activation guards run, so a rejected or cancelled transition would lose it. A removal marker (`{ key: undefined }`) is honored in **either** channel: `mergeParams` applies it in the query bag, the tracked-key loop in the path bag. The stored value is cleared in `onTransitionSuccess`, against the state that actually committed.
 

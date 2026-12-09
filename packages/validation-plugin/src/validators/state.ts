@@ -99,9 +99,9 @@ export function validateAreStatesEqualArgs(
  * The mode gate's opt-in diagnostic (#1575).
  *
  * Core DROPS a query key the active `queryParamsMode` will not print — always-on
- * and silent, so `state.search` can never carry what `state.path` does not show.
- * The drop is correct but invisible, and the two ways to hit it look nothing
- * alike from the outside:
+ * and silent, so `state.search` never carries a key NAME `state.path` cannot
+ * show. The drop is correct but invisible, and the two ways to hit it look
+ * nothing alike from the outside:
  *
  * - a caller passing a key the route never declared with `?name`;
  * - a `defaultSearch` entry for such a key, which is simply DEAD CONFIG under
@@ -527,8 +527,9 @@ function channelLosses(
  *
  * ⚑ **A params key outside `pathSlots` is never reported as dropped.** It is
  * app-level data no URL carries (#1553), and the undeclared-key diagnostic
- * reports it. Every key of `state.search` is in the URL: the mode gate keeps
- * no other (#1575).
+ * reports it. A `state.search` key the reload does not give back is a loss:
+ * under `default` / `strict` the mode gate keeps no name the build would not
+ * print (#1575), and a loss is judged below as the format's or the codec's.
  *
  * ⚑ **A loss the query format makes is the format's** (#3037). A key the
  * reload drops or changes, whose value the codec leaves as one the format

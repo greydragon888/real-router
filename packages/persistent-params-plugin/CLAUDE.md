@@ -47,7 +47,7 @@ onTransitionSuccess(toState)   ← only fires if the transition actually committ
   → claim.write(toState, #persistentParams)   ← publishes to state.context.persistentParams
 ```
 
-**One seam, both doors.** `#forwardStateSearch` runs on the navigate path and on `router.buildPath` alike (core #2087), so the query it returns is the one the state carries **and** the one the URL prints. There is no second injection point to keep in step, which is what makes the href a `<Link>` renders the URL a click commits.
+**One seam, both doors.** `#forwardStateSearch` runs on the navigate path and on `router.buildPath` alike (core #2087), so the query it returns is the one the state carries **and** the one the URL is printed from. There is no second injection point to keep in step, which is what makes the href a `<Link>` renders the URL a click commits.
 
 - `extractOwnParams` on both bags → `mergeParams` into the query channel, which honors `undefined` as a delete for this transition and hands a stored array out as an unfrozen copy.
 - A removal request is honored in **either** channel. In `search` — the canonical form — `mergeParams` applies it directly. A tracked key spelled `undefined` in the path bag is honored too, because core reads a declared query name there as a channel error only when it carries a VALUE. On a route with a path slot under that name, the path-bag `undefined` is the slot's, and the stored value stands (#2939).

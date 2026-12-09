@@ -11,11 +11,13 @@ import type { QueryParamsMode, Router } from "@real-router/core";
  * One rule for all three modes: **a key the active `queryParamsMode` does not
  * PRINT does not enter the canonical query channel — from either direction.**
  *
- * It buys one invariant: `keys(state.search) ⊆ keys(matchPath(state.path).search)`
- * in every mode. Before the gate, `default` and `strict` published states whose
- * own `path` contradicted their own `search` — the URL build has always printed
- * declared names only, while both the parse side and the intent side kept the
- * undeclared key in `state.search`.
+ * The rule is about key NAMES. Without it, `default` and `strict` would publish
+ * a state whose own `path` contradicts its own `search`: the URL build prints
+ * declared names only, while the parse side and the intent side both hand the
+ * undeclared key in. It does not buy
+ * `keys(state.search) ⊆ keys(matchPath(state.path).search)` for every value — a
+ * value the query format prints as no key stays in `state.search` with nothing
+ * in `state.path` — so the containment cell below draws scalars.
  *
  * It is a DROP, not a move: the key does not fall back into `state.params`.
  * Re-channelling it there is what would keep #1553's ambiguity alive.
@@ -164,7 +166,7 @@ describe("undeclared query key — the queryParamsMode gate (#1575)", () => {
     });
   });
 
-  describe("the invariant the gate buys", () => {
+  describe("the containment the gate buys on scalar values", () => {
     it.each(["loose", "default"] as const)(
       "keys(state.search) ⊆ keys(matchPath(state.path).search) — %s",
       async (mode) => {

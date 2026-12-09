@@ -11,11 +11,13 @@ import type { Route, Router, SearchParamValue, State } from "@real-router/core";
 /**
  * RFC-4 M2 (#1548) + `defaultSearch` (#1549) — the STRUCTURAL anti-masker.
  *
- * Invariant (search ↔ path consistency): for ANY committed state, the query
- * reconstructed from `state.path` carries EXACTLY the defined values in
- * `state.search`. `state.path` faithfully encodes `state.search` — no key the
- * URL prints is missing from `state.search`, and no defined `state.search` key
- * is missing from the URL.
+ * Invariant (search ↔ path consistency): for ANY committed state whose query
+ * values print as text, on a route without `encodeParams` — the domain this file
+ * draws — the query reconstructed from `state.path` carries EXACTLY the defined
+ * values in `state.search`. `state.path` faithfully encodes `state.search` — no
+ * key the URL prints is missing from `state.search`, and no defined
+ * `state.search` key is missing from the URL. Outside that domain the two can
+ * part, and INVARIANTS makeState #6 says where.
  *
  * WHY THIS EXISTS: the CI e2e failure that motivated the `defaultSearch` work
  * was a `state.search` ↔ `state.path` DIVERGENCE — a state-commit path built

@@ -511,7 +511,7 @@ Plugins intercept router methods via `addInterceptor()` on `PluginApi`. `Interce
 | `start`        | `(path?: string) => Promise<State>`                                                   | browser-plugin, hash-plugin, navigation-plugin (via `createStartInterceptor` from `shared/browser-env`); ssr-data-plugin, rsc-server-plugin (via `createSsrLoaderPlugin` from `shared/ssr`) |
 | `forwardState` | `(routeName: string, routeParams: Params, routeSearch?: SearchParams) => SimpleState` | persistent-params-plugin, search-schema-plugin                                                                                                                                              |
 
-The set has one INJECTION seam, and its position is the design constraint rather than its membership: `forwardState` runs above the route-default merge, so what an interceptor writes there reaches `state.search` and the printed URL together. `router.buildPath` runs it too, on the caller's intent, so the href a `<Link>` renders and the URL a click commits are one string.
+The set has one INJECTION seam, and its position is the design constraint rather than its membership: `forwardState` runs above the route-default merge, so what an interceptor writes there reaches `state.search` and the URL build together. `router.buildPath` runs it too, on the caller's intent, so the href a `<Link>` renders and the URL a click commits are one string.
 
 Multiple interceptors per method execute in **LIFO** order (last-registered wraps first). Each receives `next` (original or previously-wrapped function) plus the method's arguments. Applied via `createInterceptable()` in `RouterInternals`.
 

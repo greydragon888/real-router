@@ -410,8 +410,8 @@ export function canonicalize(
     // The mode gate (#1575), applied AFTER the default merge so a `defaultSearch`
     // for an undeclared key is dropped with it — under `default`/`strict` that
     // config is dead by the same rule, not a back door around it. Runs on the
-    // merged bag rather than the caller's, because that is the bag ⑤a prints
-    // from, and the invariant is about those two agreeing.
+    // merged bag rather than the caller's, because ⑤a prints from that bag and
+    // the gate asks which of its NAMES that print will show.
     query: port.admitsUndeclaredQuery()
       ? query
       : admittedSearch(
