@@ -1,20 +1,23 @@
 #!/usr/bin/env node
 /**
- * Post-bundle invariant check (#1540, invariant proven in #1519).
+ * Post-bundle invariant check (#1540).
  *
  * Plugins augment `@real-router/core/types` via
  * `declare module "@real-router/core/types" { interface StateContext {...} }`.
- * TypeScript merges such an augmentation ONLY when the module the specifier
- * resolves to is the interface's LEXICAL declaration-site — a re-export of any
- * form (named / star / renamed / import+export) is a silent no-op, and
- * `state.context.<ns>` / NavigationOptions extensions degrade to `{}` for
- * every external consumer that resolves `dist` (#1540).
+ * TypeScript merges such an augmentation only while the `types` entry is in
+ * the consumer's program, and the `declare module` does not add it: with no
+ * import reaching the entry, `state.context.<ns>` / NavigationOptions
+ * extensions are dropped without an error (TS 6.0.3; a re-export of any form
+ * merges once the entry is there). Declared lexically in the entry and
+ * nowhere else, the interfaces make every file that refers to them import
+ * it, so it comes in with the root for every consumer that resolves `dist`.
  *
  * This script fails the bundle when:
  *  1. a `types` entry dts does NOT lexically declare an augment-target
  *     interface (it became a re-export barrel again — e.g. `unbundle` was
  *     dropped, or the dts bundler hoisted declarations into a shared chunk
- *     like the #1520 fold did), or
+ *     like the #1520 fold did), so the root can refer to it without the
+ *     entry, or
  *  2. any OTHER dts file in dist declares one (a duplicate declaration
  *     splits the type into two symbols — consumers would reference the
  *     un-augmented twin, silently breaking the merge again).
@@ -48,8 +51,9 @@ for (const entry of ENTRY_FILES) {
     if (!declarationRe(name).test(text)) {
       errors.push(
         `${entry}: no lexical \`interface ${name}\` — the types entry is a ` +
-          `re-export barrel again, plugin augmentation will silently no-op ` +
-          `for dist consumers (#1540)`,
+          `re-export barrel again: the root can refer to it without the ` +
+          `entry, and a dist consumer that imports only the root loses ` +
+          `every plugin's augmentation without an error (#1540)`,
       );
     }
   }

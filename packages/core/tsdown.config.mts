@@ -10,12 +10,14 @@ import { createIsomorphicConfig } from "../../tsdown.base.js";
 // Pass 2 (default)         — the bundled JS, plus publint/attw from the base.
 //
 // Why declarations are unbundled: plugins augment `@real-router/core/types`
-// via `declare module`, and TS merges such an augmentation only when the
-// resolved module is the interface's LEXICAL declaration-site — a re-export
-// barrel of any form is a silent no-op. Bundled dts hoists
-// `StateContext` / `NavigationOptions` into a shared chunk (the entry becomes
-// exactly that barrel), silently breaking every plugin's context/options
-// typing for external dist-resolving consumers.
+// via `declare module`, and TS merges such an augmentation only while the
+// `types` entry is in the consumer's program — the `declare module` does not
+// add it. The entry declares `StateContext` / `NavigationOptions` lexically
+// and no other file does, so every file that refers to them imports the
+// entry, and it comes in with the root. Bundled dts hoists them into a shared
+// chunk (the entry becomes a re-export barrel) that the root imports instead,
+// and a consumer that imports only the root and a plugin loses the plugin's
+// context/options typing without an error.
 // `scripts/check-dts-augment-targets.mjs` enforces it after the bundle.
 //
 // Why SEQUENTIAL passes rather than one config array: tsdown runs every config

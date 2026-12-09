@@ -3,9 +3,10 @@
 // Real Router code should use RouteTreeState<Params> when needed.
 
 // StateContext / NavigationOptions live lexically in `./index` (the
-// `@real-router/core/types` entry) — module augmentation merges only against
-// the declaration-site of the resolved entry module, and in `dist` the entry
-// must therefore BE the declaration-site (#1540, invariant proven in #1519).
+// `@real-router/core/types` entry): every file that refers to them imports
+// that entry, which keeps it in a consumer's program with the root, and a
+// plugin's `declare module` augmentation merges only while it is there
+// (#1540; the note in ./index says why).
 import type { StateContext } from "./index";
 
 /**

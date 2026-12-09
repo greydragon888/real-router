@@ -650,12 +650,17 @@ which the root publishes; `/api`'s own `PluginApi` (`api/types.ts`); and
 `RouteTree`. The same census pins each entry's exports by name.
 
 ⚠ **Augmentation invariant.** The augment-target interfaces (`StateContext`,
-`NavigationOptions`) are declared **lexically in `types/index.ts`** — TS merges a
-`declare module` augmentation only against the declaration-site of the resolved
-entry module, so a re-export of any form is a silent no-op. Core's tsdown build is
-two-pass to keep this true in `dist`, and the passes must stay SEQUENTIAL;
-`scripts/check-dts-augment-targets.mjs` fails the bundle if the declarations move
-or duplicate. The type-only import cycle this creates is deliberate.
+`NavigationOptions`) are declared **lexically in `types/index.ts`**, and nowhere
+else, so every file that refers to them imports that entry and it enters a
+consumer's program with the root. A plugin's
+`declare module "@real-router/core/types"` needs exactly that: TS merges it only
+while the entry is in the program, the `declare module` does not add it, and
+with no import reaching the entry it is dropped without an error (measured on
+TS 6.0.3, where a re-export of any form merges once the entry is there). Core's
+tsdown build is two-pass to keep this true in `dist`, and the passes must stay
+SEQUENTIAL; `scripts/check-dts-augment-targets.mjs` fails the bundle if the
+declarations move or duplicate. The type-only import cycle this creates is
+deliberate.
 
 ⚠ **Gotcha:** the root exports the `Router` / `RouterError` **classes**, which
 shadow the same-named interfaces. Import the `Router` **interface** from

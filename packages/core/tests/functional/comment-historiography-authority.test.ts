@@ -1053,11 +1053,6 @@ const NARRATION_BASELINE: readonly Row[] = [
     count: 1,
   },
   {
-    file: "packages/core/src/types/index.ts",
-    form: "had + participle",
-    count: 1,
-  },
-  {
     file: "packages/logger-plugin/src/internal/performance-marks.ts",
     form: "was/were + state",
     count: 1,

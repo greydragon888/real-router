@@ -27,17 +27,16 @@ export type {
 } from "./base";
 
 // ---------------------------------------------------------------------------
-// Augmentation-target interfaces — DECLARED HERE, not re-exported (#1540).
+// Augmentation-target interfaces — DECLARED HERE, and nowhere else (#1540).
 //
 // Plugins augment them via `declare module "@real-router/core/types"`. TS
-// merges such an augmentation only when the resolved entry module is the
-// interface's lexical declaration-site — a re-export (any form: named,
-// star, renamed, single- or two-statement) is a silent no-op (#1519). In
-// `dist` this file IS the `types` entry chunk, so declaring the interfaces
-// here keeps the merge working for external consumers resolving bundled
-// d.mts (the #1520 fold had hoisted them into a shared chunk, silently
-// breaking every plugin's context/options typing — #1540). Enforced by
-// `scripts/check-dts-augment-targets.mjs` after every bundle.
+// merges such an augmentation only while this entry is in the consumer's
+// program, and the `declare module` does not add it: with no import reaching
+// the entry, the augmentation is dropped without an error (TS 6.0.3; a
+// re-export of any form merges once the entry is there). Declared only here,
+// the interfaces make every file that refers to them import this entry —
+// in `dist` this file IS the `types` entry — so it comes in with the root.
+// Enforced by `scripts/check-dts-augment-targets.mjs` after every bundle.
 // ---------------------------------------------------------------------------
 
 /**
