@@ -82,7 +82,7 @@ validation/routes.ts        -- validateRoutePath (path format validation)
 builder/types.ts            -- RouteDefinition, RouteTree (re-exported via types.ts)
 operations/types.ts         -- MatchResult, RouteTreeState, RouteTreeStateMeta, RouteParams (re-exported via types.ts); ParamSource, ParamTypeMap
 types.ts                    -- central type re-export hub (builder/types + operations/types)
-index.ts                    -- engine barrel (the src/engine public surface core imports)
+index.ts                    -- engine barrel (the src/engine public surface)
 
 ../../tests/engine/functional/  -- unit tests (barrel-only — white-box guardrail in core eslint.config.mjs §5)
 ../../tests/engine/unit/        -- path-matcher / search-params layer-barrel tiers (§5)

@@ -45,9 +45,10 @@ is one zero-dependency subsystem. They are wired via a **dependency-injection se
 bakes the search-params `parseQuery` / `build` functions into `SegmentMatcher`, so `path-matcher`
 never imports `search-params` directly (the boundary is eslint-enforced).
 
-## Public surface (what core imports)
+## Public surface (`index.ts`)
 
-Core imports only from the engine **barrel** (`index.ts`):
+The engine **barrel** (`index.ts`) exports the following. Core imports the engine through it, apart from one
+type-only import (`ARCHITECTURE.md` › Core Imports):
 
 | Export                                                                                                       | Purpose                                                               |
 | ------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------- |
@@ -104,7 +105,7 @@ validation/    — validateRoute (batch), validateRoutePath (path format gate), 
 path-matcher/  — SegmentMatcher, buildParamMeta, parseSegment, registration/ (the segment trie)
 search-params/ — parseQuery / build, encoding strategies (query-string codec)
 createMatcher.ts — Matcher factory (SegmentMatcher + search-params DI seam)
-index.ts       — engine barrel (the surface core imports)
+index.ts       — engine barrel (the public surface)
 ```
 
 ## Testing

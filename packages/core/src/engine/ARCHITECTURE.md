@@ -10,7 +10,7 @@
 
 `route-tree` is the **facade layer** that provides the route tree data structure, URL matching, path building, and route validation for `@real-router/core`. It acts as an **integration layer** between the two layers under it (`path-matcher` and `search-params`), combining them into a cohesive routing engine.
 
-**Key role:** Core never touches `path-matcher` or `search-params` directly — all access goes through `route-tree`.
+**Key role:** Core reaches `path-matcher` and `search-params` through the `route-tree` barrel, apart from one type-only import (Core Imports, below).
 
 ## Directory Structure
 
@@ -360,6 +360,8 @@ graph TD
 
 (Segment lookup / existence used elsewhere in core go through the **matcher methods** `matcher.getSegmentsByName` / `matcher.hasRoute`, not the standalone `operations/query.ts` export.)
 
+The graph draws the data paths, not every importer; Core Imports, below, derives those.
+
 ### routesStore — Tree Lifecycle
 
 ```typescript
@@ -396,18 +398,15 @@ const newRouter = new Router(routes, options, mergedDeps);
 
 Tree is read synchronously — no concurrency concerns in single-threaded JS.
 
-### Core Imports Summary
+### Core Imports
 
-| Core module          | Imports from engine                                                               |
-| -------------------- | --------------------------------------------------------------------------------- |
-| `routesStore.ts`     | `createMatcher`, `createRouteTree`, `routeTreeToDefinitions`, types               |
-| `RoutesNamespace.ts` | Types only (`CreateMatcherOptions`, `RouteParams`, `RouteTree`, `RouteTreeState`) |
-| `validation.ts`      | `validateRoute`, `buildParamMeta`, `printsNoQueryKey`, `Matcher`, `RouteTree` types (re-exported for the plugin; `ssr-utils` reads `printsNoQueryKey`) |
-| `cloneRouter.ts`     | `routeTreeToDefinitions`                                                          |
-| `getRoutesApi.ts`    | `nodeToDefinition`, `RouteDefinition`, `RouteTree` types                          |
-| `Router.ts`          | `CreateMatcherOptions` type                                                       |
-| `internals.ts`       | `RouteTree` type                                                                  |
-| `StateNamespace`     | `RouteTreeStateMeta` type                                                         |
+Every import of the engine from core outside it:
+
+```bash
+rg -n 'from "(\.\./)+engine(/[^"]*)?"|from "\./engine(/[^"]*)?"' packages/core/src --glob '!engine/**'
+```
+
+Each goes through the barrel but one, and that one is type-only: `types/route-node-types.ts` imports `ArrayFormat`, `BooleanFormat`, `NullFormat` and `NumberFormat` from `search-params/types`, and the barrel exports none of the four.
 
 ## Performance Characteristics
 
