@@ -2,7 +2,7 @@
 // probe.mjs — the measuring harness of `/audit-stress`.
 //
 //   node .claude/prompts/heap-probe/probe.mjs measure <package> [--runs N] [--out DIR]
-//   node .claude/prompts/heap-probe/probe.mjs mutate <package> <battery.json> [--healthy DIR/summary.json] [--timeout S] [--out DIR]
+//   node .claude/prompts/heap-probe/probe.mjs mutate <package> <battery.json> [--healthy DIR/summary.json] [--timeout S] [--config FILE] [--out DIR]
 //
 // Both run the package's whole stress suite, as `pnpm test:stress` runs it,
 // with `setup.ts` loaded through a wrapper config it writes into the package
@@ -13,9 +13,12 @@
 // JSON array of `{ "label", "file", "find", "replace" }`, or of
 // `{ "label", "edits": [{ "file", "find", "replace" }, …] }` for a mutant that
 // changes more than one place; each `find` occurs exactly once in its file, and
-// the edits apply in order.
-// A mutant can hold one test for the stress config's testTimeout, and the
-// default --timeout leaves room for it.
+// the edits apply in order. `mutate --config FILE` runs that config of the
+// package instead of the stress config — its functional or property tier, or
+// the tier of another package that tests the mutated code — with coverage off.
+// A mutant can hold one test for the config's testTimeout, and the default
+// --timeout leaves room for it. A run that vitest fails on unhandled errors
+// prints their count and the tests they came after.
 // The full tables land in DIR (default: a new directory under the OS temp dir).
 import { spawn, spawnSync } from "node:child_process";
 import {
@@ -34,6 +37,7 @@ import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, "../../..");
 const WRAPPER = "vitest.config.heap-probe.mts";
+const STRESS = "vitest.config.stress.mts";
 const KB = 1024;
 const FLOOR = 256 * KB;
 const cleanups = [];
@@ -70,6 +74,8 @@ const size = (bytes) =>
   Math.abs(bytes) >= 1024 * KB
     ? `${(bytes / 1024 / KB).toFixed(2)} MB`
     : `${Math.round(bytes / KB)} KB`;
+const unhandledNote = (run) =>
+  run.unhandled ? `, unhandled ${run.unhandled}` : "";
 const median = (xs) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
 const testName = (r) =>
   [...r.ancestorTitles.filter(Boolean), r.title].join(" > ");
@@ -97,8 +103,13 @@ function runSuite(pkg, outDir, tag, timeoutMs) {
     },
   );
   active = child.pid;
-  child.stdout.pipe(log);
-  child.stderr.pipe(log);
+  let output = "";
+  for (const stream of [child.stdout, child.stderr]) {
+    stream.pipe(log);
+    stream.on("data", (chunk) => {
+      output += chunk;
+    });
+  }
   let hung = false;
   const timer = setTimeout(() => {
     hung = true;
@@ -130,16 +141,28 @@ function runSuite(pkg, outDir, tag, timeoutMs) {
         tests: records.filter((r) => r.kind === "test"),
         failed: results.filter((r) => r.status === "failed").map(testName),
         total: results.length,
+        unhandled: Number(
+          /Vitest caught (\d+) unhandled error/.exec(output)?.[1] ?? 0,
+        ),
+        unhandledAfter: [
+          ...new Set(
+            [
+              ...output.matchAll(
+                /The last test to run before this error was "([^"]+)"/g,
+              ),
+            ].map((match) => match[1]),
+          ),
+        ],
       });
     });
   });
 }
 
-async function withWrapper(pkg, body) {
+async function withWrapper(pkg, config, body) {
   const wrapper = join(pkg, WRAPPER);
   writeFileSync(
     wrapper,
-    `import { mergeConfig } from "vitest/config";\n\nimport stress from "./vitest.config.stress.mts";\n\nexport default mergeConfig(stress, {\n  test: { setupFiles: [${JSON.stringify(join(HERE, "setup.ts"))}] },\n});\n`,
+    `import { mergeConfig } from "vitest/config";\n\nimport base from "./${config}";\n\nexport default mergeConfig(base, {\n  test: {\n    coverage: { enabled: false },\n    setupFiles: [${JSON.stringify(join(HERE, "setup.ts"))}],\n  },\n});\n`,
   );
   const remove = () => rmSync(wrapper, { force: true });
   cleanups.push(remove);
@@ -251,7 +274,7 @@ const show = (row, value) =>
 async function measure(pkg, args, outDir) {
   const count = Number(option(args, "--runs", "5"));
   const runs = [];
-  await withWrapper(pkg, async () => {
+  await withWrapper(pkg, STRESS, async () => {
     for (let i = 0; i < count; i++)
       runs.push(await runSuite(pkg, outDir, `run-${i}`, 30 * 60_000));
   });
@@ -296,7 +319,7 @@ async function measure(pkg, args, outDir) {
   console.log(lines.join("\n"));
 }
 
-async function mutate(pkg, args, outDir) {
+async function mutate(pkg, args, outDir, config) {
   const batteryFile = args.shift();
   if (!batteryFile || !existsSync(batteryFile))
     fail("mutate needs a battery file");
@@ -306,7 +329,7 @@ async function mutate(pkg, args, outDir) {
     ? JSON.parse(readFileSync(healthyFile, "utf8"))
     : undefined;
   const testTimeout = /testTimeout:\s*([\d_]+)/.exec(
-    readFileSync(join(pkg, "vitest.config.stress.mts"), "utf8"),
+    readFileSync(join(pkg, config), "utf8"),
   );
   const timeoutMs =
     1000 *
@@ -341,7 +364,7 @@ async function mutate(pkg, args, outDir) {
   }
   const results = [];
   let control;
-  await withWrapper(pkg, async () => {
+  await withWrapper(pkg, config, async () => {
     for (const [i, m] of battery.entries()) {
       const originals = new Map(
         m.edits.map((edit) => {
@@ -393,12 +416,20 @@ async function mutate(pkg, args, outDir) {
     (healthy?.guards ?? []).map((g) => [g.key, g.max]),
   );
   const lines = [
-    `control: rc=${control.rc}, failed ${control.failed.length}/${control.total}, wall ${control.wall.toFixed(1)} s; every mutated file restored and equal to HEAD`,
+    `control: rc=${control.rc}, failed ${control.failed.length}/${control.total}${unhandledNote(control)}, wall ${control.wall.toFixed(1)} s; every mutated file restored and equal to HEAD`,
   ];
+  if (control.unhandled)
+    lines.push(
+      `  unhandled errors after: ${control.unhandledAfter.join(" | ") || "no test named"}`,
+    );
   for (const { m, run } of results) {
     lines.push(
-      `mutant "${m.label}": ${run.hung ? `HUNG, killed after ${timeoutMs / 1000} s` : `rc=${run.rc}, failed ${run.failed.length}/${run.total}`}, wall ${run.wall.toFixed(1)} s`,
+      `mutant "${m.label}": ${run.hung ? `HUNG, killed after ${timeoutMs / 1000} s` : `rc=${run.rc}, failed ${run.failed.length}/${run.total}${unhandledNote(run)}`}, wall ${run.wall.toFixed(1)} s`,
     );
+    if (run.unhandled)
+      lines.push(
+        `  unhandled errors after: ${run.unhandledAfter.join(" | ") || "no test named"}`,
+      );
     const seen = new Map(guardTable([run]).map((g) => [g.key, g]));
     for (const [key, c] of base) {
       const g = seen.get(key);
@@ -442,16 +473,16 @@ async function mutate(pkg, args, outDir) {
 const [command, target, ...rest] = process.argv.slice(2);
 if (!["measure", "mutate"].includes(command) || !target) {
   fail(
-    "usage: probe.mjs measure <package> [--runs N] [--out DIR] | mutate <package> <battery.json> [--healthy summary.json] [--timeout S] [--out DIR]",
+    "usage: probe.mjs measure <package> [--runs N] [--out DIR] | mutate <package> <battery.json> [--healthy summary.json] [--timeout S] [--config FILE] [--out DIR]",
   );
 }
 const pkg = resolve(ROOT, target);
-if (!existsSync(join(pkg, "vitest.config.stress.mts")))
-  fail(`${target} has no vitest.config.stress.mts`);
+const config = command === "mutate" ? option(rest, "--config", STRESS) : STRESS;
+if (!existsSync(join(pkg, config))) fail(`${target} has no ${config}`);
 const outDir =
   option(rest, "--out", undefined) ??
   mkdtempSync(join(tmpdir(), `heap-probe-${basename(pkg)}-`));
 mkdirSync(outDir, { recursive: true });
 await (command === "measure"
   ? measure(pkg, rest, outDir)
-  : mutate(pkg, rest, outDir));
+  : mutate(pkg, rest, outDir, config));
