@@ -48,7 +48,7 @@ router.traverseToLast("users.list"); // jump back to the last users list
 router.usePlugin(
   navigationPluginFactory({
     base: "/app", // Base path prefix for all routes
-    forceDeactivate: false, // Respect canDeactivate guards on back/forward (default)
+    forceDeactivate: false, // Respect canDeactivate guards on navigations the router did not start (default)
   }),
 );
 ```
@@ -56,7 +56,7 @@ router.usePlugin(
 | Option            | Type      | Default | Description                                                                                                            |
 | ----------------- | --------- | ------- | ---------------------------------------------------------------------------------------------------------------------- |
 | `base`            | `string`  | `""`    | Base path for all routes (e.g., `"/app"` → URLs start with `/app/...`)                                                 |
-| `forceDeactivate` | `boolean` | `false` | If `true`, browser back/forward skip `canDeactivate` guards. Default `false` respects guards — matches browser-plugin. |
+| `forceDeactivate` | `boolean` | `false` | If `true`, a navigation the router did not start — back/forward, a link or `location.assign()` to a route, another script's `history.pushState()` — skips `canDeactivate` guards. Default `false` respects guards — matches browser-plugin on back/forward. |
 
 ## Router Extensions
 
@@ -272,7 +272,7 @@ router.usePlugin(plugin);
 
 ## Form Protection
 
-`canDeactivate` guards run on browser back/forward by default — no extra configuration needed:
+`canDeactivate` guards run by default on every navigation the router did not start — back/forward, a link or `location.assign()` to a route, another script's `history.pushState()` — no extra configuration needed:
 
 ```typescript
 router.usePlugin(navigationPluginFactory());

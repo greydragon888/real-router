@@ -4,7 +4,9 @@
  */
 export interface NavigationPluginOptions {
   /**
-   * Bypass canDeactivate guards on browser back/forward.
+   * Bypass canDeactivate guards on a navigation the router did not start —
+   * back/forward, a link or `location.assign()` to a route, another script's
+   * `history.pushState()`.
    *
    * @default false
    */
