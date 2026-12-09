@@ -46,8 +46,9 @@ graph LR
 
     PM -.->|provides| SM[SegmentMatcher]
     PM -.->|provides| BPM[buildParamMeta]
-    SP -.->|provides| PARSE[parseQuery]
-    SP -.->|provides| BUILD[build]
+    SP -.->|provides| OPTS[makeOptions]
+    SP -.->|provides| PARSE[parseQueryWith]
+    SP -.->|provides| BUILD[buildWith]
 
     RT -.->|combines into| MATCHER[createMatcher]
 ```
@@ -59,9 +60,12 @@ graph LR
 | **path-matcher**  | `SegmentMatcher` class | Segment Trie for URL matching and path building                                    |
 | **path-matcher**  | `buildParamMeta()`     | Extract param metadata from path patterns                                          |
 | **path-matcher**  | `ParamMeta` type       | Parameter metadata (urlParams, queryParams, paramTypeMap, pathPattern) |
-| **search-params** | `parseQuery()`         | Query string parsing (DI into SegmentMatcher)                                      |
-| **search-params** | `build()`              | Query string building (DI into SegmentMatcher)                                     |
-| **search-params** | Type re-exports        | `ArrayFormat`, `BooleanFormat`, `NullFormat`, etc.                                 |
+| **search-params** | `makeOptions()`        | Resolves the query options once, at matcher creation                               |
+| **search-params** | `parseQueryWith()`     | Query string parsing over those options (DI into SegmentMatcher)                   |
+| **search-params** | `buildWith()`          | Query string building over those options (DI into SegmentMatcher)                  |
+| **search-params** | `Options` type         | `QueryParamsConfig` is `Readonly<Options>`                                         |
+| **search-params** | `DEFAULT_QUERY_PARAMS` | Re-exported by the barrel                                                          |
+| **search-params** | `printsNoQueryKey()`   | Re-exported by the barrel                                                          |
 
 **Key design:** `path-matcher` has no query string handling — `route-tree` injects `search-params` functions via dependency injection at matcher creation time.
 
@@ -191,19 +195,19 @@ Recursively processes each `MutableRouteNode` into `RouteTree`:
 
 ## Matcher Factory
 
-`createMatcher()` combines `SegmentMatcher` (from `path-matcher`) with `parseQuery`/`build` (from `search-params`) via dependency injection:
+`createMatcher()` combines `SegmentMatcher` (from `path-matcher`) with `parseQueryWith`/`buildWith` (from `search-params`) via dependency injection, over the query options `makeOptions` resolves once:
 
 ```typescript
 function createMatcher(options?: CreateMatcherOptions): Matcher {
-  const qp = options?.queryParams;
+  const queryOptions = makeOptions(options?.queryParams);
 
   return new SegmentMatcher({
     caseSensitive, // from options
     strictTrailingSlash, // from options
     strictQueryParams, // from options
     urlParamsEncoding, // from options
-    parseQueryString: (qs) => parseQuery(qs, qp), // DI: search-params
-    buildQueryString: (p) => build(p, qp), // DI: search-params
+    parseQueryString: (qs) => parseQueryWith(qs, queryOptions), // DI: search-params
+    buildQueryString: (p) => buildWith(p, queryOptions), // DI: search-params
   });
 }
 ```

@@ -42,8 +42,9 @@ Three routing concerns, one subsystem. The former standalone `route-tree`, `path
 
 `path-matcher` and `search-params` are **internal layers**, not workspace deps — the whole engine
 is one zero-dependency subsystem. They are wired via a **dependency-injection seam**: `createMatcher`
-bakes the search-params `parseQuery` / `build` functions into `SegmentMatcher`, so `path-matcher`
-never imports `search-params` directly (the boundary is eslint-enforced).
+resolves the query options once (`makeOptions`) and bakes `parseQueryWith` / `buildWith` over them
+into `SegmentMatcher`, so `path-matcher` never imports `search-params` directly (the boundary is
+eslint-enforced).
 
 ## Public surface (`index.ts`)
 
