@@ -769,8 +769,8 @@ describe("core/routes/routePath/matchPath", () => {
       getRoutesApi(customRouter).add({
         name: "page",
         path: "/page?sort",
-        // The query-declared default (`sort`) lives in defaultSearch; the
-        // arbitrary `limit` stays in defaultParams (RFC-4 M2 / #1548, rule 1).
+        // Each slot is its channel: the query-declared default (`sort`) is
+        // given in defaultSearch, the arbitrary `limit` in defaultParams.
         defaultParams: { limit: "10" },
         defaultSearch: { sort: "name" },
       });

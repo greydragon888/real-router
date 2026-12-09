@@ -21,7 +21,7 @@ describe("core/state — route defaults by channel (#1549)", () => {
   ];
 
   describe("match path (start / matchPath)", () => {
-    it("routes a query-declared default into state.search, not state.params", async () => {
+    it("puts a defaultSearch default in state.search, not state.params", async () => {
       const router = createRouter(QUERY_DEFAULT_ROUTES);
 
       await router.start("/x");
@@ -76,7 +76,7 @@ describe("core/state — route defaults by channel (#1549)", () => {
   });
 
   describe("navigate path", () => {
-    it("routes a query-declared default into state.search only (no channel duplication)", async () => {
+    it("puts a defaultSearch default in state.search only (no channel duplication)", async () => {
       const router = createRouter(QUERY_DEFAULT_ROUTES);
 
       await router.start("/home");
@@ -284,7 +284,7 @@ describe("core/state — route defaults by channel (#1549)", () => {
   });
 
   describe("direct makeState (plugin API)", () => {
-    it("routes defaults by channel when params gives neither key", () => {
+    it("keeps each default in its slot's channel when params gives neither key", () => {
       const router = createRouter([
         {
           name: "x",
@@ -296,8 +296,8 @@ describe("core/state — route defaults by channel (#1549)", () => {
 
       const state = getPluginApi(router).makeState("x");
 
-      // The query-declared default joins search; the arbitrary default keeps
-      // its params home — with no caller bag at all.
+      // The defaultSearch value joins search, the defaultParams one params —
+      // with no caller bag at all.
       expect(state.params).toStrictEqual({ limit: "10" });
       expect(state.search).toStrictEqual({ page: "5" });
     });
@@ -381,7 +381,7 @@ describe("core/state — route defaults by channel (#1549)", () => {
   });
 
   describe("loose queryParamsMode", () => {
-    it("routes a query-declared default to search while keeping undeclared URL query", async () => {
+    it("puts a defaultSearch default in search while keeping undeclared URL query", async () => {
       const router = createRouter(
         [{ name: "x", path: "/x?page", defaultSearch: { page: "5" } }],
         { queryParamsMode: "loose" },
@@ -447,11 +447,10 @@ describe("core/state — route defaults by channel (#1549)", () => {
     });
   });
 
-  // The two halves below were left unpinned by the M2 migration: this file's
-  // `QUERY_DEFAULT_ROUTES` fixture moved to `defaultSearch`, so every pin above
-  // proves the NEW slot while the describe still promises `defaultParams`
-  // routing. The form the tests stopped covering is exactly the one #1549 is
-  // about — and it is not merely mis-channelled any more, it CRASHES.
+  // Every cell above gives each default in its own slot. The cells below pin
+  // the other form, a route's own `defaultParams` naming a key the route
+  // declares with `?`: core refuses it at registration, `defaultSearch` is the
+  // positive control and an undeclared key the negative one.
   describe("a route's OWN defaultParams naming a declared query key", () => {
     const OWN_QUERY_DEFAULT = [
       { name: "home", path: "/home" },

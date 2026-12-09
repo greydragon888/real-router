@@ -21,10 +21,7 @@ describe("plugin-utils factories", () => {
       { name: "users", path: "/users/:id" },
       { name: "list", path: "/list?tab&sort" },
       // A forwarding source whose chain defaults straddle BOTH channels of the
-      // target: `id` is a path segment of `posts`, `tab` is declared with `?`.
-      // forwardState (#1570) layers each into the channel the TARGET declares,
-      // so the two halves of one `defaultParams` bag come back split — which is
-      // what makes this pair a discriminator for #1574.
+      // target — which is what makes this pair a discriminator for #1574.
       {
         name: "archive",
         path: "/archive",

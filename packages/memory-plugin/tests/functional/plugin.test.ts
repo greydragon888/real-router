@@ -834,9 +834,9 @@ describe("Memory plugin", () => {
           {
             name: "users",
             path: "/users?sort&page",
-            // sort/page are QUERY-declared (`?sort&page`) → their defaults live
-            // in `defaultSearch` (the query channel) since #1549; keeping them
-            // in `defaultParams` would also (redundantly) pollute state.params.
+            // sort/page are QUERY-declared (`?sort&page`), so their defaults go
+            // in `defaultSearch`, the query channel: core refuses them in
+            // `defaultParams`, the path channel, at registration.
             defaultSearch: { sort: "asc", page: "1" },
           },
         ],

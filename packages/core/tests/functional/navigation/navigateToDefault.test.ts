@@ -100,9 +100,10 @@ describe("navigateToDefault", () => {
       const state = await router.navigateToDefault();
 
       expect(state.name).toBe("users.view");
-      // `id` is the path param; `tab` is undeclared (not a `?tab` query on
-      // `/users/view/:id`), so under the router-level defaultParams it now
-      // routes to state.params, not state.search (RFC-4 M2 / #1548, rule 4).
+      // defaultParams is the path channel: `id` fills the slot of
+      // `/users/view/:id`, and the undeclared `tab` rides along in
+      // state.params. No stage moves a key to state.search — a `?tab` the
+      // route declared would be refused.
       expect(state.params).toStrictEqual({ id: 123, tab: "profile" });
       expect(state.search).toStrictEqual({});
     });
@@ -113,8 +114,8 @@ describe("navigateToDefault", () => {
       const state = await router.navigateToDefault();
 
       expect(state.name).toBe("settings.account");
-      // `section` is undeclared on `/settings/account`, so a router-level
-      // defaultParams key lands in state.params (RFC-4 M2 / #1548, rule 4).
+      // A router-level defaultParams key lands in state.params; `section` is
+      // undeclared on `/settings/account`, so nothing refuses it.
       expect(state.params).toStrictEqual({ section: "privacy" });
     });
 
@@ -428,9 +429,9 @@ describe("navigateToDefault", () => {
       const state = await router.navigateToDefault();
 
       expect(state.name).toBe("users.view");
-      // Only `id` is declared (path param on `/users/view/:id`); the rest are
-      // undeclared, so the whole router-level defaultParams bag (minus none) is
-      // routed to state.params (RFC-4 M2 / #1548, rule 4).
+      // The whole router-level defaultParams bag lands in state.params: `id`
+      // fills the slot of `/users/view/:id`, and the undeclared rest rides
+      // along.
       expect(state.params).toStrictEqual({
         id: 789,
         filters: {
@@ -485,9 +486,8 @@ describe("navigateToDefault", () => {
       const state = await router.navigateToDefault();
 
       expect(state.name).toBe("withEncoder");
-      // `withEncoder` declares no query params, so the router-level
-      // defaultParams (`one`/`two`) stay in the state.params channel; the
-      // encoder maps them to the path slots only at buildPath time (M2 #1548).
+      // The router-level defaultParams (`one`/`two`) land in state.params; the
+      // encoder maps them to the path slots only at buildPath time.
       expect(state.params).toStrictEqual(defaultParams);
       expect(state.path).toBe("/encoded/value1/value2");
     });
@@ -541,9 +541,9 @@ describe("navigateToDefault", () => {
           }),
         );
 
-        // Guard should receive correct toState with defaultParams. `admin`
-        // declares no query params, so the router-level defaultParams (`id`)
-        // routes to state.params, not state.search (RFC-4 M2 / #1548, rule 4).
+        // Guard should receive correct toState with defaultParams. The
+        // router-level defaultParams (`id`) land in state.params; `admin`
+        // declares no query param, so the channel guard admits `id`.
         expect(blockingGuard).toHaveBeenCalledWith(
           expect.objectContaining({
             name: "admin",
@@ -611,8 +611,8 @@ describe("navigateToDefault", () => {
       const state = await router.navigateToDefault();
 
       expect(state.name).toBe("users");
-      // `users` declares no query params, so all keys route to state.params
-      // (RFC-4 M2 / #1548, rule 4).
+      // All keys land in state.params; `users` declares no query param, so
+      // nothing refuses them.
       expect(state.params).toStrictEqual(defaultParams);
     });
 
@@ -990,14 +990,11 @@ describe("navigateToDefault", () => {
   });
 
   describe("defaultSearch — the router-level query channel", () => {
-    // The query-channel twin of `defaultParams` (RFC-4 M2 / #1548). A route's
-    // own config has had both slots since M2; the router option had only the
-    // path one, so the default route's query defaults could be spelled ONLY in
-    // `defaultParams` — and reached the URL only because the `forwardState`
-    // seam still re-channelled the bag on the way through. That repair is
-    // stage ②, which the nav-pipeline design removes; without this option the
-    // default route's query would then silently stop reaching the URL, with no
-    // error and no correct spelling to migrate to.
+    // The query-channel twin of `defaultParams`, as on a route's own config,
+    // and the only spelling of the default route's query defaults: nothing
+    // moves a key between the channels, and a key the default route declares
+    // with `?` given in `defaultParams` makes `navigateToDefault()` reject with
+    // a `TypeError`.
     const queryRoutes = [
       { name: "list", path: "/list?tab&sort" },
       { name: "home", path: "/home" },

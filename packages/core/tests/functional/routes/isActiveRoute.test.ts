@@ -316,10 +316,10 @@ describe("core/routes/routeQuery/isActiveRoute", () => {
       });
 
       it("preserves URL-typed defaults during the strip (URL key first)", async () => {
-        // Mixed defaults split by channel (RFC-4 M2 / #1548, rule 1): the
-        // path-typed `slot` stays in defaultParams (always enforced), the
-        // query-declared `q` moves to defaultSearch (stripped when
-        // ignoreQueryParams=true). The parent link stays active iff `slot` matches.
+        // Mixed defaults, one per channel: the path-typed `slot` in
+        // defaultParams (always enforced), the query-declared `q` in
+        // defaultSearch (stripped when ignoreQueryParams=true). The parent link
+        // stays active iff `slot` matches.
         routesApi.add({
           name: "mixedA",
           path: "/mixedA/:slot?q",
@@ -342,9 +342,9 @@ describe("core/routes/routeQuery/isActiveRoute", () => {
       });
 
       it("strips multiple consecutive query defaults", async () => {
-        // Two query-declared defaults (`a`, `b`) move to defaultSearch; the
-        // non-query `slot` stays in defaultParams (RFC-4 M2 / #1548, rule 1).
-        // With ignoreQueryParams=true both query defaults are stripped, leaving
+        // Two query-declared defaults (`a`, `b`) in defaultSearch, the
+        // non-query `slot` in defaultParams. With ignoreQueryParams=true both
+        // query defaults are stripped, leaving
         // only the path-channel `slot` to be enforced.
         routesApi.add({
           name: "twoQ",
@@ -363,9 +363,8 @@ describe("core/routes/routeQuery/isActiveRoute", () => {
       });
 
       it("keeps defaults untouched when none are query-typed (url-only meta)", async () => {
-        // Route meta is non-empty (`:slot` is url-typed) but defaultParams
-        // carry no query-typed key — the strip probe scans them all, finds
-        // nothing to strip, and the defaults are compared as-is.
+        // Route meta is non-empty (`:slot` is url-typed) and the route has no
+        // query default: nothing is stripped, and `slot` is compared as-is.
         routesApi.add({
           name: "urlOnly",
           path: "/urlOnly/:slot",
@@ -381,9 +380,9 @@ describe("core/routes/routeQuery/isActiveRoute", () => {
       });
 
       it("preserves URL-typed defaults during the strip (query key first)", async () => {
-        // Same split as mixedA, query key declared first (RFC-4 M2 / #1548,
-        // rule 1): query-declared `q` → defaultSearch, path-typed `slot` →
-        // defaultParams. The parent link stays active iff `slot` matches.
+        // Same defaults as mixedA, query key declared first: query-declared `q`
+        // in defaultSearch, path-typed `slot` in defaultParams. The parent link
+        // stays active iff `slot` matches.
         routesApi.add({
           name: "mixedB",
           path: "/mixedB/:slot?q",

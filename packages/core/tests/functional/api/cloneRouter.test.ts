@@ -118,7 +118,7 @@ describe("cloneRouter()", () => {
     ]);
 
     // The factory snapshots what it can observe about the config at execution
-    // time (defaultParams surface through buildPath). It runs once on the base
+    // time, through buildPath. It runs once on the base
     // and re-runs when cloneRouter re-registers it — both snapshots must match,
     // i.e. the clone's factory must NOT observe an empty-config window (#1176:
     // cloneRouter copies config BEFORE re-running plugin factories, fixed by
@@ -132,11 +132,10 @@ describe("cloneRouter()", () => {
       return {};
     });
 
-    // Base factory sees the config. `page` is an ARBITRARY default here (the
-    // route declares neither `:page` nor `?page`), so since Phase 2 step 2-1 it
-    // is not printed into the URL — the factory's snapshot is the path alone.
-    // What this test pins is unchanged: both snapshots must be EQUAL, i.e. the
-    // clone's factory must not observe an empty-config window (#1176).
+    // Base factory sees the config. `page` fills no path slot of the route, so
+    // it is not printed into the URL — the factory's snapshot is the path
+    // alone. Both snapshots must be EQUAL, i.e. the clone's factory must not
+    // observe an empty-config window (#1176).
     expect(snapshots).toStrictEqual(["/users/1"]);
 
     cloneRouter(base);
