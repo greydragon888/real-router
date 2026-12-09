@@ -11,7 +11,7 @@ import { DIAGNOSTIC } from "../../internals";
 import { recordNavigationEnd } from "../../navigationEnds";
 import { raiser, RouterError, freezeThrownError } from "../../RouterError";
 import { routerEvents, routerStates } from "../../routerFSM";
-import { adoptThenable } from "../../utils/thenable";
+import { adoptThenable, IntrinsicPromise } from "../../utils/thenable";
 import { leaveFailure } from "../NavigationNamespace/transition/errorHandling";
 import { SCOPE_DECIDED_TOKEN } from "./types";
 
@@ -102,7 +102,9 @@ function settleLeavePromises(
     // Stryker disable next-line ObjectLiteral,BooleanLiteral: equivalent — `{ once: true }` is redundant: onAbort fires at most once (a signal aborts once) and the success path explicitly removeEventListener's it, so dropping `once` is unobservable. StringLiteral sibling stays live (the "abort" event name is killed).
     signal.addEventListener("abort", onAbort, { once: true });
 
-    void Promise.allSettled(promises).then((results) => {
+    // `IntrinsicPromise`'s `allSettled`, not the global name's: the records
+    // are read by `status`, which Bluebird's do not carry (#3106).
+    void IntrinsicPromise.allSettled(promises).then((results) => {
       // Stryker disable next-line StringLiteral: equivalent — this cleanup name is redundant: onAbort is registered with `{ once: true }` and the per-navigation signal is discarded unaborted on success, so failing to remove the listener leaks nothing observable.
       signal.removeEventListener("abort", onAbort);
 

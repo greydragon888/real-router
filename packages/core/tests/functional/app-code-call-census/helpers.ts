@@ -667,7 +667,13 @@ const PROTOCOL = new Set([
   "Promise.any",
 ]);
 
-/** `a.b.then` → `then`; `Reflect.apply` and `Promise.x` keep their host. */
+/** `Promise` or a capitalised name ending in it (`IntrinsicPromise`). */
+const PROMISE_NAME = /^(?:[A-Z]\w*)?Promise$/u;
+
+/**
+ * `a.b.then` → `then`; `Reflect.apply` keeps its host, and a promise
+ * constructor's static is keyed `Promise.x` whatever the constructor's name.
+ */
 function protocolMember(callee: ts.Expression): string | undefined {
   let expression = callee;
 
@@ -686,10 +692,15 @@ function protocolMember(callee: ts.Expression): string | undefined {
   const host = expression.expression;
   const member = expression.name.text;
 
-  return ts.isIdentifier(host) &&
-    (host.text === "Promise" || host.text === "Reflect")
-    ? `${host.text}.${member}`
-    : member;
+  if (!ts.isIdentifier(host)) {
+    return member;
+  }
+
+  if (host.text === "Reflect") {
+    return `Reflect.${member}`;
+  }
+
+  return PROMISE_NAME.test(host.text) ? `Promise.${member}` : member;
 }
 
 const hasBody = (declaration: ts.Node): boolean =>

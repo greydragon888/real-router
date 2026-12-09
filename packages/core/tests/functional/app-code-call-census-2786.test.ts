@@ -365,13 +365,17 @@ const OWN_PROTOCOL = new Map([
   ],
   [
     `${EBN} › settleLeavePromises › then:then`,
-    "the promise `Promise.allSettled` returns",
+    "the promise `IntrinsicPromise.allSettled` returns",
   ],
   [
     "namespaces/NavigationNamespace/constants.ts › <module> › then:catch",
     "the cached rejections core builds",
   ],
-  [`${NN} › #settle › then:catch`, "a navigation's own promise"],
+  [
+    `${NN} › #settle › then:catch`,
+    "a navigation's own promise, or the global's adoption of it",
+  ],
+  [`${NN} › #settle › then:Promise.resolve`, "a navigation's own promise"],
   [
     "namespaces/NavigationNamespace/transition/executeNavigation.ts › finishAsyncNavigation › then:catch",
     "the guard walk's own promise",
@@ -432,6 +436,10 @@ const OWN_PROTOCOL = new Map([
   [
     "utils/reportUnhandled.ts › then › then:then",
     "the promise core builds around `start()`'s, through its parent's `then`",
+  ],
+  [
+    "utils/reportUnhandled.ts › finally › then:finally",
+    "the promise core builds around `start()`'s, through its parent's `finally`",
   ],
 ]);
 
@@ -788,7 +796,7 @@ const KNOWN_D: readonly (readonly [string, string])[] = [
  */
 const TOKENS = [
   /(?<!function )\badoptThenable\(/u,
-  /\bPromise\.allSettled\(/u,
+  /\b(?:[A-Z]\w*)?Promise\.allSettled\(/u,
   /\.catch\(ignoreRejection\)/u,
 ];
 
@@ -1345,6 +1353,7 @@ describe("the result walk reads every spelling and every shape (#3112)", () => {
       return value instanceof Promise ? value : undefined;
     }
     export const ignore = (): undefined => undefined;
+    export const IntrinsicPromise = Promise;
   `;
   const EMITTER = `
     import { adoptThenable, ignore } from "./adopt";
@@ -1359,7 +1368,7 @@ describe("the result walk reads every spelling and every shape (#3112)", () => {
     }
   `;
   const MACHINE = `
-    import { adoptThenable, ignore } from "./adopt";
+    import { adoptThenable, ignore, IntrinsicPromise } from "./adopt";
     import { Emitter } from "./emitter";
     import type { Handler, Options } from "./types";
     export class Machine {
@@ -1419,7 +1428,7 @@ describe("the result walk reads every spelling and every shape (#3112)", () => {
       #settle(promises: Promise<unknown>[], aborted: boolean): Promise<void> {
         return new Promise<void>((resolve) => {
           if (aborted) { void Promise.allSettled(promises); resolve(); return; }
-          void Promise.allSettled(promises).then(() => { resolve(); });
+          void IntrinsicPromise.allSettled(promises).then(() => { resolve(); });
         });
       }
       #settleEarly(promises: Promise<unknown>[], aborted: boolean): Promise<void> {

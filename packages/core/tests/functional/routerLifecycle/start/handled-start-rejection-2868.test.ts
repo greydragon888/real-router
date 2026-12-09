@@ -89,7 +89,17 @@ const HANDLES: [string, Handle][] = [
   ],
   [
     ".finally(), and .catch() on what it returns",
-    (started) => started.finally(() => {}).catch((error: unknown) => error),
+    async (started) => {
+      let calls = 0;
+      const got = await started
+        .finally(() => {
+          calls += 1;
+        })
+        .catch((error: unknown) => error);
+
+      // The error, only when the callback ran once.
+      return calls === 1 ? got : `the .finally() callback ran ${calls} times`;
+    },
   ],
   [
     "Promise.allSettled()",

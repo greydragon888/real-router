@@ -49,7 +49,10 @@ import {
   RoutesNamespace,
   StateNamespace,
 } from "./namespaces";
-import { isExpectedRejection } from "./namespaces/NavigationNamespace/constants";
+import {
+  isAsyncResult,
+  isExpectedRejection,
+} from "./namespaces/NavigationNamespace/constants";
 import {
   adoptOptionBags,
   weakOrigins,
@@ -1103,10 +1106,12 @@ export class Router<
    * `#runStart` passes through it, so the promise `start()` returns never
    * reaches the platform as an unhandled rejection (#1605).
    *
-   * ⚠ Unlike `#settle`, it logs only a rejection nobody handles (#2868): a
-   * caller that subscribes to the promise before its rejection is reported —
-   * an `await` or a `.catch()` at the call site — owns the error, and this
-   * checkpoint logs nothing for it.
+   * ⚠ Unlike `#settle`, it logs only a rejection nothing subscribed to through
+   * the returned promise's `then` or `finally` (#2868): a caller that subscribes
+   * before the rejection is reported — an `await` or a `.catch()` at the call
+   * site — owns the error, and this checkpoint logs nothing for it. Where
+   * `reportUnhandled` cannot build its promise, it logs every rejection it does
+   * not expect; that function's docblock names where.
    */
   start(startPath: string): Promise<State> {
     return reportUnhandled(
@@ -1489,14 +1494,14 @@ export class Router<
     // everything this method answers with is a promise — a getter that throws
     // belongs in the caller's `.catch()`, not past it. The facade's own guards
     // above DO throw synchronously: those are programmer error, and #1572 pins
-    // that shape deliberately.
+    // that shape deliberately. The rejection leaves through the namespace's
+    // checkpoint, as a throwing `search` or `opts` getter does.
     let ownParams: Params | undefined;
 
     try {
       ownParams = adoptChannel(routeParams);
     } catch (error: unknown) {
-      // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- preserve the original throw shape from the caller's own accessor
-      return Promise.reject(error);
+      return Router.#asPromise(this.#navigation.settleRejection(error));
     }
 
     runChecks(ctx.checks, POSITION["navigate:params"], ownParams);
@@ -1575,17 +1580,17 @@ export class Router<
    * Hands the namespace's result back as the `Promise<State>` the public API
    * owes, and does nothing else.
    *
-   * A non-Promise means the navigation already settled synchronously — the
-   * return TYPE says so, which is what retired `lastSyncResolved`. Suppression is
-   * not the facade's business any more: the namespace attaches it where the
-   * promise is created, the only layer that can tell a fresh rejection from one
-   * of its own pre-suppressed singletons.
+   * A non-Promise means the navigation already settled synchronously, and the
+   * return TYPE says so. Suppression is not the facade's business: the
+   * namespace attaches it where the promise is created, the only layer that
+   * can tell a fresh rejection from one of its own pre-suppressed singletons.
    *
-   * The wrap allocates nothing extra: a result that is already a Promise is
-   * returned by identity.
+   * A promise passes through by identity: `#settle` hands back a promise of
+   * the class the global name `Promise` holds, suppressed, so `Promise.resolve`
+   * would hand the same promise back.
    */
   static #asPromise(result: State | Promise<State>): Promise<State> {
-    return result instanceof Promise ? result : Promise.resolve(result);
+    return isAsyncResult(result) ? result : Promise.resolve(result);
   }
 
   #runStart(startPath: string): Promise<State> {

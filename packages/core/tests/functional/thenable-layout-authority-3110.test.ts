@@ -40,6 +40,15 @@ import { describe, expect, it } from "vitest";
  *
  * ⚑ **Every file under the scanned roots is read or named.** A file of a type
  * the scan does not parse is red in the census cell until it is.
+ *
+ * ⚑ **No shipped class extends the global name `Promise`, and nothing asks
+ * `instanceof` of it (#3106).** The name holds whatever an application
+ * installed, before core loads or at the call: a subclass of it throws where
+ * that class refuses to be subclassed, and `instanceof` answers about that
+ * class rather than about the value. A class extends `IntrinsicPromise`, and a
+ * promise is told from another value by its `then`. The cell shares the blind
+ * spots above — an alias, a computed key, a comparison of a value's
+ * `constructor` or prototype — and its CONTROL cell holds them.
  */
 
 const REPO_ROOT = path.resolve(__dirname, "../../../..");
@@ -50,7 +59,7 @@ const ADOPTER = "packages/core/src/utils/thenable.ts › adoptThenable";
 /** An inspection of a value the package built, and what makes it its own. */
 const OWN: readonly (readonly [site: string, why: string])[] = [
   [
-    "packages/core/src/Router.ts › #asPromise › instanceof Promise",
+    "packages/core/src/namespaces/NavigationNamespace/constants.ts › isAsyncResult › then",
     "the navigation namespace's own `State | Promise<State>`: `navigate` has no interceptor seam",
   ],
   [
@@ -58,8 +67,8 @@ const OWN: readonly (readonly [site: string, why: string])[] = [
     "the same value's `State` arm",
   ],
   [
-    "packages/core/src/namespaces/NavigationNamespace/NavigationNamespace.ts › #settle › instanceof Promise",
-    "a public navigation method's own result",
+    "packages/core/src/namespaces/NavigationNamespace/NavigationNamespace.ts › #settle › Promise.resolve",
+    "a public navigation method's own result, handed back as the class the global name holds at the call",
   ],
   [
     "packages/core/src/namespaces/EventBusNamespace/EventBusNamespace.ts › settleLeavePromises › Promise.allSettled",
@@ -242,6 +251,52 @@ function inspectionForm(node: ts.Node): string | undefined {
   return undefined;
 }
 
+/** The objects a script reaches the global name `Promise` through. */
+const GLOBAL_OBJECTS: ReadonlySet<string> = new Set([
+  "global",
+  "globalThis",
+  "self",
+  "window",
+]);
+
+/** The global name `Promise`, bare or as a property of a global object. */
+function isGlobalPromise(node: ts.Expression): boolean {
+  const inner = unwrap(node);
+
+  if (ts.isIdentifier(inner)) {
+    return inner.text === "Promise";
+  }
+
+  return (
+    ts.isPropertyAccessExpression(inner) &&
+    inner.name.text === "Promise" &&
+    ts.isIdentifier(inner.expression) &&
+    GLOBAL_OBJECTS.has(inner.expression.text)
+  );
+}
+
+/**
+ * A class that extends the global name `Promise`, or an `instanceof` it, or
+ * `undefined` (#3106). One copy: the CONTROL cell probes THIS function.
+ */
+function globalNameForm(node: ts.Node): string | undefined {
+  if (
+    ts.isHeritageClause(node) &&
+    node.token === ts.SyntaxKind.ExtendsKeyword &&
+    ts.isClassLike(node.parent)
+  ) {
+    return node.types.some((type) => isGlobalPromise(type.expression))
+      ? "extends Promise"
+      : undefined;
+  }
+
+  return ts.isBinaryExpression(node) &&
+    node.operatorToken.kind === ts.SyntaxKind.InstanceOfKeyword &&
+    isGlobalPromise(node.right)
+    ? "instanceof Promise"
+    : undefined;
+}
+
 /** The nearest enclosing named function, or the module. */
 function enclosingName(node: ts.Node): string {
   for (let n = node.parent; n !== undefined; n = n.parent) {
@@ -275,7 +330,11 @@ const scriptOf = (file: string, text: string): string =>
         .join("\n")
     : text;
 
-function sitesIn(file: string, text: string): string[] {
+function sitesIn(
+  file: string,
+  text: string,
+  formOf: (node: ts.Node) => string | undefined = inspectionForm,
+): string[] {
   const source = ts.createSourceFile(
     file,
     scriptOf(file, text),
@@ -285,7 +344,7 @@ function sitesIn(file: string, text: string): string[] {
   );
   const found: string[] = [];
   const visit = (node: ts.Node): void => {
-    const form = inspectionForm(node);
+    const form = formOf(node);
 
     if (form !== undefined) {
       found.push(`${file} › ${enclosingName(node)} › ${form}`);
@@ -360,11 +419,15 @@ function publishedFrom(
 describe("where the shipped source inspects a promise (#3110)", () => {
   const underRoots = filesUnderRoots();
   const files = underRoots.filter((file) => CODE.test(file));
-  const sites = files
-    .flatMap((file) =>
-      sitesIn(file, readFileSync(path.join(REPO_ROOT, file), "utf8")),
-    )
+  const texts = files.map(
+    (file) => [file, readFileSync(path.join(REPO_ROOT, file), "utf8")] as const,
+  );
+  const sites = texts
+    .flatMap(([file, text]) => sitesIn(file, text))
     .toSorted((left, right) => left.localeCompare(right));
+  const globalNameSites = texts.flatMap(([file, text]) =>
+    sitesIn(file, text, globalNameForm),
+  );
 
   it("the scan reads the tree it claims — core, a plugin, a TSX and a Svelte component, shared/", () => {
     // POSITIVE control first: an empty list is also what a broken glob returns.
@@ -404,6 +467,62 @@ describe("where the shipped source inspects a promise (#3110)", () => {
     );
 
     expect(sites).toStrictEqual(placed);
+  });
+
+  it("no shipped class extends the global name `Promise`, and nothing asks `instanceof` of it (#3106)", () => {
+    expect(globalNameSites).toStrictEqual([]);
+  });
+
+  it("CONTROL — the global-name predicate finds each form, and nothing it must not", () => {
+    const formsIn = (code: string): string[] =>
+      sitesIn("probe.ts", code, globalNameForm).map(
+        (site) => site.split(" › ", 3)[2],
+      );
+    const found: readonly (readonly [code: string, form: string])[] = [
+      ["class A extends Promise {}", "extends Promise"],
+      ["class B<T> extends Promise<T> {}", "extends Promise"],
+      ["const C = class extends Promise {};", "extends Promise"],
+      ["class D extends (Promise) {}", "extends Promise"],
+      ["class E extends globalThis.Promise {}", "extends Promise"],
+      ["class F extends window.Promise {}", "extends Promise"],
+      ["x instanceof Promise;", "instanceof Promise"],
+      ["x instanceof (Promise);", "instanceof Promise"],
+      ["x instanceof globalThis.Promise;", "instanceof Promise"],
+      ["x instanceof self.Promise;", "instanceof Promise"],
+      ["x instanceof global.Promise;", "instanceof Promise"],
+    ];
+
+    expect(formsIn(found.map(([code]) => code).join("\n"))).toStrictEqual(
+      found.map(([, form]) => form),
+    );
+
+    // ⚠ The boundary: a heritage the type checker alone reads, a constructor
+    // core holds, and a `Promise` that is not the global's.
+    expect(
+      formsIn(
+        [
+          "interface I<T> extends Promise<T> {}",
+          "class G<T> implements PromiseLike<T> {}",
+          "class H<T> extends IntrinsicPromise<T> {}",
+          "x instanceof IntrinsicPromise;",
+          "class J extends Base {}",
+          "x instanceof Error;",
+          "x instanceof ns.Promise;",
+          "// class K extends Promise {} in a comment",
+        ].join("\n"),
+      ),
+    ).toStrictEqual([]);
+
+    // ⚠ The blind spots the header names: a miss, not a boundary.
+    expect(
+      formsIn(
+        [
+          "const P = Promise; class L extends P {}",
+          'class M extends globalThis["Promise"] {}',
+          "x.constructor === Promise;",
+        ].join("\n"),
+      ),
+    ).toStrictEqual([]);
   });
 
   it("the adopter is the function `@real-router/core/utils` publishes", () => {
