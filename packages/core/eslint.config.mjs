@@ -103,14 +103,14 @@ export default [
   },
 
   // ── Channel-correctness subsystem boundary ────────────────────────────────
-  //    `src/channels/` owns the fifth always-on invariant guard (params is the
-  //    path channel, search the query channel, the router moves nothing between
-  //    them). It is a SUBSYSTEM, not a namespace method, because the rule has no
-  //    owning module — it runs from the facade, from `internals`, from the
-  //    `forwardState` seam, from the `decodeParams` boundary, from `updateRoute`
-  //    and from four registration entry points. The rule used to live in two
-  //    files both named `helpers.ts`, which is how an existence
-  //    precondition landed on one half and not the other.
+  //    `src/channels/` owns the channel guard, one of core's always-on invariant
+  //    guards (params is the path channel, search the query channel, the router
+  //    moves nothing between them). It is a SUBSYSTEM, not a namespace method,
+  //    because the rule has no owning module — it runs from the facade, from
+  //    `internals`, from the `forwardState` seam, from the `decodeParams`
+  //    boundary, from `updateRoute` and from four registration entry points.
+  //    The rule used to live in two files both named `helpers.ts`, which is how
+  //    an existence precondition landed on one half and not the other.
   //
   //    The boundary that keeps it one place: declared query names arrive as
   //    DATA (`readonly string[]`, or a `queryNamesOf` accessor), never as a

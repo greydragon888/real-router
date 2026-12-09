@@ -22,11 +22,11 @@ describe("addInterceptor — unregistered method name", () => {
     }
   });
 
-  // #2088. The sixth always-on guard. Registration is the only moment core can
-  // still tell the plugin author anything: after it, a mis-named interceptor is
-  // a live registration that never fires, with a working `Unsubscribe` and a
-  // green suite, and a non-function one is a `TypeError` deferred to whichever
-  // navigation reaches the seam first.
+  // #2088. One of core's always-on invariant guards. Registration is the only
+  // moment core can still tell the plugin author anything: after it, a
+  // mis-named interceptor is a live registration that never fires, with a
+  // working `Unsubscribe` and a green suite, and a non-function one is a
+  // `TypeError` deferred to whichever navigation reaches the seam first.
   describe("refuses what it cannot run (#2088)", () => {
     const raw = (): {
       addInterceptor: (method: unknown, fn: unknown) => unknown;
