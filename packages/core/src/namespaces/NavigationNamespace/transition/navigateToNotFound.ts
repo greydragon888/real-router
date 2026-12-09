@@ -1,6 +1,7 @@
 import {
   EMPTY_PARAMS,
   EMPTY_SEARCH,
+  REVALIDATE_OPTS,
   constants,
   errorCodes,
 } from "../../../constants";
@@ -37,7 +38,7 @@ const FROZEN_REPLACE_OPTS: NavigationOptions = Object.freeze({ replace: true });
 function commitNotFound(
   deps: NavigationDependencies,
   path: string,
-  consultDeactivation: boolean,
+  revalidation: boolean,
 ): State {
   // Supersede first, exactly as `navigate` does before its guards run, so a
   // refused 404 cancels an in-flight navigation the same way a refused
@@ -96,19 +97,17 @@ function commitNotFound(
   // matched-route branch beside this one rejects and its `catch` rolls the URL
   // back, and the strict-mode branch throws for the same purpose.
   //
-  // Which of the two doors called decides this, and the doors are NAMED rather
-  // than told apart by a flag (#1981): `revalidateToNotFound` does not consult,
-  // for the rule stated at its three call sites in `replace()`'s revalidation
-  // (#1652) — a tree swap is not a departure the user chose, so the arms where
-  // the route vanished, where the consulted guard refused, and where (#1753)
-  // application code removed the route inside the window all skip it alike.
+  // Which of the two doors called decides this, and the doors are NAMED, so no
+  // caller tells them apart by a flag (#1981): `revalidateToNotFound` does not
+  // consult, because `replace()`'s revalidation asks no deactivation guard on
+  // any arm — a tree swap is not a departure the user chose (#1652).
   // ⚠ This does NOT make a later caller of `commitRevalidated` safe — that
   // function IS a revalidation door and anything it calls inherits its lane.
   // What the split removes is the shared door where an ARGUMENT chose the lane:
   // there is no longer a call one can write correctly-looking and get the other
   // behaviour from.
   if (
-    consultDeactivation &&
+    !revalidation &&
     fromState !== undefined &&
     !deps.canDeactivateCurrent(deactivated, state, fromState)
   ) {
@@ -135,7 +134,14 @@ function commitNotFound(
   // The door returns what it COMMITTED, which is not `state` — it copies both
   // channels AND `context`, and builds its own shell (#1792). Returning the argument would hand application code a
   // state the router never holds: value-equal, and not `===` `getState()`.
-  return deps.systemCommit(state, fromState, FROZEN_REPLACE_OPTS);
+  //
+  // The revalidation door announces with the opts of every revalidation
+  // commit: the marker names the operation, not where it lands (#3181).
+  return deps.systemCommit(
+    state,
+    fromState,
+    revalidation ? REVALIDATE_OPTS : FROZEN_REPLACE_OPTS,
+  );
 }
 
 /**
@@ -146,18 +152,19 @@ export function navigateToNotFound(
   deps: NavigationDependencies,
   path: string,
 ): State {
-  return commitNotFound(deps, path, true);
+  return commitNotFound(deps, path, false);
 }
 
 /**
  * The `replace()` revalidation's departure to `UNKNOWN_ROUTE`: `canDeactivate`
  * is NOT consulted, because a tree swap is not a departure the user chose
  * (#1652) and there is no "stay" branch to offer — after the swap the old route
- * may not exist, or may live at another path.
+ * may not exist, or may live at another path. It announces with
+ * `REVALIDATE_OPTS`, as the revalidation's other commits do (#3181).
  */
 export function revalidateToNotFound(
   deps: NavigationDependencies,
   path: string,
 ): State {
-  return commitNotFound(deps, path, false);
+  return commitNotFound(deps, path, true);
 }

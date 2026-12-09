@@ -1324,7 +1324,7 @@ const COUNT_BASELINE: readonly Row[] = [
   {
     file: "packages/core/src/namespaces/NavigationNamespace/transition/navigateToNotFound.ts",
     form: "N code-artifacts",
-    count: 2,
+    count: 1,
   },
   {
     file: "packages/core/src/namespaces/OptionsNamespace/matcherOptions.ts",

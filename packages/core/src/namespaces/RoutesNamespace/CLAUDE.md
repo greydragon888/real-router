@@ -154,7 +154,9 @@ point consults the window. ⚠ `navigateToState`'s own check is a different
 question and stays where it is.
 
 The revalidation `TRANSITION_SUCCESS` carries a distinguishable `revalidate: true`
-opt. **This is the one structural mutation that emits a transition event.**
+opt on every arm, the two that land on `UNKNOWN_ROUTE` included: the marker names
+the operation, not where it lands (#3181). **This is the one structural mutation
+that emits a transition event.**
 
 **`clear()` is a teardown primitive, and its atomicity is a different CLASS.**
 

@@ -16,9 +16,9 @@
 // exports. It is the layer that would catch a freeze defeated somewhere other
 // than the declaration.
 //
-// The SOURCE layer covers all eight, including `plugins` and `DEFAULT_LIMITS`,
-// which no consumer can reach and which the runtime layer is therefore blind
-// to. Those two are not a hazard — nothing can mutate what it cannot import —
+// The SOURCE layer covers every object-literal export the derivation below
+// finds, including `plugins` and `DEFAULT_LIMITS`, which no consumer can reach
+// and which the runtime layer is therefore blind to. Those two are not a hazard — nothing can mutate what it cannot import —
 // but they are what makes the module's rule uniform, and an unpinned freeze is
 // one refactor away from being dropped as noise.
 //
@@ -26,7 +26,7 @@
 // list is the exact failure this guard exists to prevent: `constants.ts` grew
 // four frozen records and four unfrozen ones without anyone noticing, and a
 // list would have been written from the same blind spot. Reading `export const`
-// off the file means a NINTH record has to answer the question rather than
+// off the file means a new record has to answer the question rather than
 // inherit the gap.
 
 import { readFileSync } from "node:fs";
@@ -81,11 +81,15 @@ describe("constants.ts freeze authority (#1959)", () => {
   it("finds the module's object-literal exports", () => {
     // A positive control on the derivation itself: an empty or one-element set
     // makes every assertion below pass vacuously, and the regex is the one part
-    // of this guard that can silently stop matching.
+    // of this guard that can silently stop matching. `REVALIDATE_OPTS` is named
+    // because plugins receive that very object on every revalidation emit
+    // (#3181), and a declaration the line regex cannot read — an
+    // `export { … }` list — would otherwise drop it from this layer unseen.
     expect(objectLiterals.length).toBeGreaterThanOrEqual(8);
     expect(objectLiterals.map(({ name }) => name)).toStrictEqual(
       expect.arrayContaining([
         "DEFAULT_LIMITS",
+        "REVALIDATE_OPTS",
         "constants",
         "errorCodes",
         "events",

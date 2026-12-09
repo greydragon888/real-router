@@ -18,10 +18,10 @@ import { getRoutesApi } from "@real-router/core/api";
  *
  * ⚠ `replace: true` is DERIVED, not inherited, and the issue's own expectation
  * table said `undefined` here. Measured: the vanished arm reaches
- * `systemCommit` with `FROZEN_REPLACE_OPTS`, so a revalidation commit is a
- * replace by construction on that arm; the identity arm's `true` was `start()`'s
- * option riding across, which is the same value for the wrong reason. Building
- * it makes the value answerable rather than accidental.
+ * `systemCommit` with `REVALIDATE_OPTS`, whose `replace: true` makes a
+ * revalidation commit a replace by construction on that arm; the identity arm's
+ * `true` was `start()`'s option riding across, which is the same value for the
+ * wrong reason. Building it makes the value answerable rather than accidental.
  */
 describe("#2007 — the identity arm describes the transition it performed", () => {
   it("names the NEW route in the committed segments, and the OLD one as departed", async () => {

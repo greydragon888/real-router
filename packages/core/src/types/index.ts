@@ -105,7 +105,8 @@ export interface NavigationOptions {
    * new tree and emits `TRANSITION_SUCCESS` (#950). Core sets `revalidate: true`
    * on that emit so a plugin's `onTransitionSuccess(toState, fromState, opts)`
    * can distinguish a revalidation from a real navigation — both otherwise carry
-   * `replace: true` and are indistinguishable (#1201). Passing it to
+   * `replace: true` and are indistinguishable (#1201). It is set whichever state
+   * the revalidation lands on, `UNKNOWN_ROUTE` included (#3181). Passing it to
    * `router.navigate(...)` has no effect on the navigation itself.
    *
    * @default undefined
