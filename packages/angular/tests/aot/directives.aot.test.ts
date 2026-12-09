@@ -11,7 +11,7 @@
 import { Component, signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { createRouter, type Params } from "@real-router/core";
-import { describe, beforeEach, afterEach, it, expect } from "vitest";
+import { describe, beforeEach, afterEach, it, expect, vi } from "vitest";
 
 import { RealLink } from "../../src/directives/RealLink";
 import { RealLinkActive } from "../../src/directives/RealLinkActive";
@@ -132,6 +132,8 @@ describe("RealLink / RealLinkActive (AOT)", () => {
 
     expect(anchor.classList.contains("active")).toBe(false);
 
+    const setAttribute = vi.spyOn(anchor, "setAttribute");
+
     // The subscription callback fires synchronously from navigate() — the
     // classList is written directly, no CD pass required.
     await router.navigate("users");
@@ -141,6 +143,8 @@ describe("RealLink / RealLinkActive (AOT)", () => {
     await router.navigate("home");
 
     expect(anchor.classList.contains("active")).toBe(false);
+    // Both flips leave the href as it was, so the anchor is not rewritten.
+    expect(setAttribute).not.toHaveBeenCalled();
   });
 
   it("pure-href refresh: params change with unchanged active flag skips the classList work", async () => {
@@ -161,6 +165,8 @@ describe("RealLink / RealLinkActive (AOT)", () => {
 
     expect(anchor.getAttribute("href")).toBe("/users/1");
 
+    const toggle = vi.spyOn(anchor.classList, "toggle");
+
     // Content-different params re-run the source-creation effect; the fresh
     // source's initial snapshot reports the SAME inactive flag → the
     // `snap === prevActive` early-return branch runs (href refresh only).
@@ -170,6 +176,7 @@ describe("RealLink / RealLinkActive (AOT)", () => {
 
     expect(anchor.getAttribute("href")).toBe("/users/2");
     expect(anchor.classList.contains("active")).toBe(false);
+    expect(toggle).not.toHaveBeenCalled();
   });
 
   it("activeClassName change is applied on the next flip and removes the stale class", async () => {
@@ -243,6 +250,7 @@ describe("RealLink / RealLinkActive (AOT)", () => {
 
     const fixture = mount(TestHost);
     const div = fixture.nativeElement.querySelector("div") as HTMLElement;
+    const toggle = vi.spyOn(div.classList, "toggle");
 
     // Inactive before and after: the effect re-run's initial snapshot equals
     // prevActive → the `snap === this.prevActive` early return executes.
@@ -251,5 +259,6 @@ describe("RealLink / RealLinkActive (AOT)", () => {
     await fixture.whenStable();
 
     expect(div.classList.contains("hl")).toBe(false);
+    expect(toggle).not.toHaveBeenCalled();
   });
 });

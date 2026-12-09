@@ -5,7 +5,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RealLink } from "../../src/directives/RealLink";
 import { RealLinkActive } from "../../src/directives/RealLinkActive";
 import { provideRealRouter } from "../../src/providers";
-import { MB, createStressRouter, takeHeapSnapshot } from "./helpers";
+import {
+  MB,
+  countLiveSubscriptions,
+  createStressRouter,
+  mountInEnvironment,
+  takeHeapSnapshot,
+} from "./helpers";
 
 import type { Router } from "@real-router/core";
 
@@ -53,6 +59,8 @@ describe("RealLink / RealLinkActive directive fanout stress", () => {
       items = Array.from({ length: 100 }, (_, i) => i);
     }
 
+    const live = countLiveSubscriptions(router);
+
     TestBed.configureTestingModule({
       imports: [LinkGrid],
       providers: [provideRealRouter(router)],
@@ -61,10 +69,8 @@ describe("RealLink / RealLinkActive directive fanout stress", () => {
 
     fixture.detectChanges();
 
-    const anchors: NodeListOf<HTMLAnchorElement> =
-      fixture.nativeElement.querySelectorAll("a");
-
-    expect(anchors).toHaveLength(100);
+    // The 100 links share one cached source and its router subscription.
+    expect(live()).toBe(1);
 
     const heapBefore = takeHeapSnapshot();
     const routeNames = Array.from({ length: 20 }, (_, i) => `route${i}`);
@@ -79,16 +85,13 @@ describe("RealLink / RealLinkActive directive fanout stress", () => {
 
     const heapAfter = takeHeapSnapshot();
 
-    // 100 active sources × 100 navs would leak ~MBs if subscribe path
-    // allocated per-emit. The cached `createActiveRouteSource` keeps this
-    // bounded.
-    // THROUGHPUT GUARD. 100 <a realLink> directives stay LIVE across 100 navs;
-    // the cached createActiveRouteSource keeps one shared subscription, so no
-    // per-emit allocation. Measured healthy: ~0 MB (3 runs: -126/-105/-100 KB).
-    // Threshold 2 MB. The 100-anchor count above is the real discriminator.
-    expect(heapAfter - heapBefore).toBeLessThan(2 * MB);
+    // A throughput ceiling, max(8–10× the healthy maximum, 256 KB) over the
+    // whole stress suite (root CLAUDE.md); the count holds the subscription.
+    expect(heapAfter - heapBefore).toBeLessThan(MB / 4);
 
     fixture.destroy();
+
+    expect(live()).toBe(0);
   }, 60_000);
 
   it("(b) 50 mount/unmount cycles with 50 anchors each — applyLinkA11y skip on <a> + clean teardown", () => {
@@ -104,22 +107,14 @@ describe("RealLink / RealLinkActive directive fanout stress", () => {
       items = Array.from({ length: 50 }, (_, i) => i);
     }
 
-    const heapBefore = takeHeapSnapshot();
-
-    for (let cycle = 0; cycle < 50; cycle++) {
-      TestBed.resetTestingModule();
-      TestBed.configureTestingModule({
-        imports: [LinkGrid],
-        providers: [provideRealRouter(router)],
-      });
-      const fixture = TestBed.createComponent(LinkGrid);
-
-      fixture.detectChanges();
-
-      const anchors: NodeListOf<HTMLAnchorElement> =
-        fixture.nativeElement.querySelectorAll("a");
+    const live = countLiveSubscriptions(router);
+    const mountOnce = (): void => {
+      const grid = mountInEnvironment(LinkGrid, [provideRealRouter(router)]);
+      const anchors = grid.element.querySelectorAll("a");
 
       expect(anchors).toHaveLength(50);
+      // The 50 links share one cached source and its router subscription.
+      expect(live()).toBe(1);
 
       // applyLinkA11y is invoked by RealLinkActive, NOT RealLink. RealLink
       // operates on a native <a> so role/tabindex must remain absent here —
@@ -130,19 +125,29 @@ describe("RealLink / RealLinkActive directive fanout stress", () => {
         expect(a.hasAttribute("tabindex")).toBe(false);
       }
 
-      fixture.destroy();
+      grid.destroy();
+    };
+
+    // The warm-up pays the one-time costs of the path, so the reading holds
+    // what the measured cycles keep.
+    for (let cycle = 0; cycle < 10; cycle++) {
+      mountOnce();
     }
 
-    TestBed.resetTestingModule();
+    const heapBefore = takeHeapSnapshot();
+
+    for (let cycle = 0; cycle < 50; cycle++) {
+      mountOnce();
+    }
+
     const heapAfter = takeHeapSnapshot();
 
-    // THROUGHPUT GUARD (GC-masked). 50 mount/unmount cycles × 50 anchors;
-    // resetTestingModule + destroy drops each fixture — a per-cycle directive/
-    // source leak is reclaimed before the snapshot. Measured healthy: ~6.38 MB
-    // (3 runs: 6532/6532/6533 KB). Threshold 22 MB ≈ 3.4× healthy max. Clean
-    // teardown / no a11y cross-contamination verified by the role/tabindex
-    // assertions inside the loop.
-    expect(heapAfter - heapBefore).toBeLessThan(22 * MB);
+    expect(live()).toBe(0);
+    // Catches a RealLink kept after its view is destroyed, as a module-level
+    // list of subscribers keeps one. The line sits between max(3× the healthy
+    // maximum, 256 KB) and a third of the delta with every directive kept,
+    // both over the whole stress suite (root CLAUDE.md).
+    expect(heapAfter - heapBefore).toBeLessThan(4.5 * MB);
   }, 60_000);
 
   it("(c) RealLinkActive on 100 <div> elements — applyLinkA11y stamps role/tabindex, idempotent across CD", () => {
@@ -193,7 +198,7 @@ describe("RealLink / RealLinkActive directive fanout stress", () => {
     fixture.destroy();
   });
 
-  it("(d) Concurrent click handlers — 50 rapid clicks via dispatchEvent, no unhandled rejection", async () => {
+  it("(d) Concurrent click handlers — 50 rapid clicks via dispatchEvent each reach router.navigate", async () => {
     @Component({
       imports: [RealLink],
       template: `
@@ -221,7 +226,8 @@ describe("RealLink / RealLinkActive directive fanout stress", () => {
 
     // Dispatch 50 click events synchronously. Each anchor calls
     // router.navigate("") which rejects (empty routeName → buildPath
-    // throws). RealLink.onClick swallows via `.catch(() => {})`.
+    // throws); the router hands no navigate rejection to the platform as
+    // unhandled.
     for (const a of anchors) {
       const event = new MouseEvent("click", {
         button: 0,
@@ -232,8 +238,7 @@ describe("RealLink / RealLinkActive directive fanout stress", () => {
       a.dispatchEvent(event);
     }
 
-    // Let any pending promises settle: a rejection RealLink fails to swallow
-    // fails the run through vitest's own handler.
+    // Let the rejected navigations settle.
     await new Promise((resolve) => setTimeout(resolve, 50));
 
     // Every click reached router.navigate.
@@ -255,6 +260,8 @@ describe("RealLink / RealLinkActive directive fanout stress", () => {
       items = Array.from({ length: 100 }, (_, i) => i);
     }
 
+    const live = countLiveSubscriptions(router);
+
     TestBed.configureTestingModule({
       imports: [ActiveGrid],
       providers: [provideRealRouter(router)],
@@ -262,6 +269,9 @@ describe("RealLink / RealLinkActive directive fanout stress", () => {
     const fixture = TestBed.createComponent(ActiveGrid);
 
     fixture.detectChanges();
+
+    // The 100 directives share one cached source and its router subscription.
+    expect(live()).toBe(1);
 
     const divs: NodeListOf<HTMLDivElement> =
       fixture.nativeElement.querySelectorAll("div");
@@ -286,12 +296,13 @@ describe("RealLink / RealLinkActive directive fanout stress", () => {
 
     const heapAfter = takeHeapSnapshot();
 
-    // THROUGHPUT GUARD. 100 <div realLinkActive> directives stay LIVE across 50
-    // navs; realLinkActive="" early-returns so no class side-effects accrue.
-    // Measured healthy: ~0 MB (3 runs: -285/-264/-264 KB). Threshold 2 MB. The
-    // className=="" assertions above are the real discriminators.
-    expect(heapAfter - heapBefore).toBeLessThan(2 * MB);
+    expect(live()).toBe(1);
+    // A throughput ceiling, max(8–10× the healthy maximum, 256 KB) over the
+    // whole stress suite (root CLAUDE.md); the count holds the subscription.
+    expect(heapAfter - heapBefore).toBeLessThan(MB / 4);
 
     fixture.destroy();
+
+    expect(live()).toBe(0);
   }, 60_000);
 });

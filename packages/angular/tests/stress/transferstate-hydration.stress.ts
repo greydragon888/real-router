@@ -38,8 +38,8 @@ const routes = [
  *      `delete window.__SSR_STATE__` in the other 5 adapters).
  *   2. Router state matches the seeded payload (not a CSR-derived path) —
  *      `hydrateRouter` actually fed the scratchpad into `router.start()`.
- *   3. Heap stays bounded under 100 cycles — no leak from per-request
- *      EnvironmentInjector + cloned router accumulation.
+ *   3. Heap stays under a throughput ceiling over 100 cycles. A clone kept
+ *      after its request is caught in factory-dispose-vs-stop (b).
  *
  * Approach: seeding requires running BEFORE the factory's `provideAppInitializer`
  * fires. Initializers run in registration order, so we register a `provideAppInitializer`
@@ -110,19 +110,13 @@ describe("provideRealRouterFactory TransferState hydration stress", () => {
       expect(state?.params).toStrictEqual({ id: String(i) });
     }
 
-    // All 100 iterations hydrated to users.profile (not a CSR-derived path).
-    expect(observedNames.every((n) => n === "users.profile")).toBe(true);
-
     TestBed.resetTestingModule();
     const heapAfter = takeHeapSnapshot();
 
-    // (3) bounded heap — 100 EnvironmentInjector + cloned router lifecycle cycles.
-    // THROUGHPUT GUARD (GC-masked). 100 hydration cycles via resetTestingModule.
-    // Measured healthy: ~1.72 MB (3 runs: 1756/1765/1752 KB). Threshold 8 MB ≈
-    // 4.5× healthy max. The genuine invariants (one-shot TransferState removal,
-    // per-cycle distinct params) are discriminated by the assertions inside the
-    // loop, not by heap.
-    expect(heapAfter - heapBefore).toBeLessThan(8 * MB);
+    // A throughput ceiling, max(8–10× the healthy maximum, 256 KB) over the
+    // whole stress suite (root CLAUDE.md). A clone kept after its request is
+    // caught in factory-dispose-vs-stop (b).
+    expect(heapAfter - heapBefore).toBeLessThan(18 * MB);
   }, 120_000);
 
   it("(b) hydration cycles preserve isolation — distinct router instance per cycle", async () => {

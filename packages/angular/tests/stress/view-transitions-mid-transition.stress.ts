@@ -11,7 +11,12 @@ import {
 } from "vitest";
 
 import { provideRealRouter } from "../../src/providers";
-import { MB, createStressRouter, takeHeapSnapshot } from "./helpers";
+import {
+  MB,
+  createStressRouter,
+  mountInEnvironment,
+  takeHeapSnapshot,
+} from "./helpers";
 
 import type { Router } from "@real-router/core";
 
@@ -20,7 +25,7 @@ interface FakeVTInstance {
 }
 
 interface VTStub {
-  startSpy: Mock;
+  startCount: () => number;
   instances: FakeVTInstance[];
   pendingCallbacks: (() => void | Promise<void>)[];
   flushPendingCallback: () => Promise<void>;
@@ -38,7 +43,11 @@ function stubStartViewTransition(): VTStub {
   const instances: FakeVTInstance[] = [];
   const pendingCallbacks: (() => void | Promise<void>)[] = [];
 
-  const startSpy = vi.fn((cb: () => void | Promise<void>) => {
+  let starts = 0;
+  // A plain function, not `vi.fn`: a mock records every call, and the update
+  // callbacks it would keep carry each cycle's router into a heap reading.
+  const start = (cb: () => void | Promise<void>): FakeVTInstance => {
+    starts++;
     pendingCallbacks.push(cb);
 
     const instance: FakeVTInstance = {
@@ -48,7 +57,7 @@ function stubStartViewTransition(): VTStub {
     instances.push(instance);
 
     return instance;
-  });
+  };
 
   const original: unknown = (
     document as Document & { startViewTransition?: unknown }
@@ -56,11 +65,10 @@ function stubStartViewTransition(): VTStub {
 
   (
     document as Document & { startViewTransition?: unknown }
-  ).startViewTransition =
-    startSpy as unknown as Document["startViewTransition"];
+  ).startViewTransition = start as unknown as Document["startViewTransition"];
 
   return {
-    startSpy,
+    startCount: () => starts,
     instances,
     pendingCallbacks,
     async flushPendingCallback() {
@@ -110,7 +118,7 @@ describe("viewTransitions stress — mid-transition router.stop() / destroy", ()
     }
   });
 
-  it("router.stop() while VT callback is pending — no hanging promise, currentVT cleaned", async () => {
+  it("router.stop() while VT callback is pending — the navigation settles and its VT is skipped", async () => {
     TestBed.configureTestingModule({
       imports: [Host],
       providers: [provideRealRouter(router, { viewTransitions: true })],
@@ -124,100 +132,97 @@ describe("viewTransitions stress — mid-transition router.stop() / destroy", ()
     // against `router.stop()` to verify destroy paths don't leak the open VT.
     const nav = router.navigate("route1");
 
-    // Stop the fixture (Angular's DestroyRef fires VT.destroy()) BEFORE the
-    // pending VT callback is invoked. The utility must skip the current VT
-    // and resolve the deferred so the router doesn't hang.
+    // Destroy the fixture and stop the router BEFORE the pending VT callback
+    // is invoked. Stopping aborts the navigation, and the utility skips the
+    // VT it opened for it and resolves the deferred, so nothing hangs.
     fixture.destroy();
     router.stop();
 
     // Even after teardown, flushing the captured callback must not throw —
-    // it's been wired up to a resolver that may have already fired via
-    // skipTransition in the destroy path.
+    // it's wired up to a resolver the abort already fired.
     await stub.flushPendingCallback();
 
     // The original navigate() promise will reject (router stopped). Confirm
     // it settles within the next microtasks rather than hanging the suite.
     await expect(nav).rejects.toBeDefined();
 
-    // The instance was created, and the destroy path called skipTransition
-    // on the currently-open VT (utility's destroy() calls
-    // `currentVT?.skipTransition?.()`).
-    expect(stub.instances.length).toBeGreaterThanOrEqual(1);
-    expect(stub.instances[0].skipTransition).toHaveBeenCalled();
+    // One VT was opened, and the abort skipped it.
+    expect(stub.startCount()).toBe(1);
+    expect(stub.instances[0].skipTransition).toHaveBeenCalledTimes(1);
   }, 30_000);
 
-  it("100 rapid stop/restart cycles around in-flight VT — bounded heap, all destroyed", async () => {
+  it("100 rapid stop/restart cycles around in-flight VT — no destroyed utility opens another VT", async () => {
     const heapBefore = takeHeapSnapshot();
 
     for (let i = 0; i < 100; i++) {
-      router = createStressRouter(10);
-      await router.start("/route0");
+      const cycleRouter = createStressRouter(10);
 
-      TestBed.resetTestingModule();
-      TestBed.configureTestingModule({
-        imports: [Host],
-        providers: [provideRealRouter(router, { viewTransitions: true })],
-      });
-      const fixture = TestBed.createComponent(Host);
+      await cycleRouter.start("/route0");
 
-      fixture.detectChanges();
+      const host = mountInEnvironment(Host, [
+        provideRealRouter(cycleRouter, { viewTransitions: true }),
+      ]);
 
-      // Open a VT, then tear down immediately — exactly the "user navigates
-      // away from a transitioning page" scenario.
-      const nav = router.navigate(`route${(i % 9) + 1}`);
+      // Open a VT, then stop the router under it — exactly the "user
+      // navigates away from a transitioning page" scenario.
+      const nav = cycleRouter.navigate(`route${(i % 9) + 1}`);
 
-      fixture.destroy();
-      router.stop();
+      cycleRouter.stop();
       await stub.flushPendingCallback();
-      // Drain the rejected navigate.
       await nav.catch(() => undefined);
+      // Destroying the environment runs the utility's DestroyRef teardown.
+      host.destroy();
+
+      // A utility still subscribed would open a VT for this navigation, and
+      // its leave would wait for the VT's callback: assert before awaiting.
+      const opened = stub.startCount();
+
+      await cycleRouter.start("/route0");
+
+      const next = cycleRouter.navigate("route9");
+
+      // Past every microtask, the leave phase has run.
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(stub.startCount()).toBe(opened);
+
+      await next;
+      cycleRouter.stop();
     }
 
     const heapAfter = takeHeapSnapshot();
 
-    // THROUGHPUT GUARD (GC-masked). 100 stop/restart cycles, fresh router +
-    // fixture per cycle, both torn down inside the loop — a per-cycle VT/source
-    // leak is reclaimed before the snapshot. Measured healthy: ~8.5 MB (3 runs:
-    // 8697/8693/8702 KB). Threshold 28 MB ≈ 3.2× healthy max. startSpy ≥ 100 +
-    // skipTransition-called assertions below are the real discriminators.
-    expect(heapAfter - heapBefore).toBeLessThan(28 * MB);
-    // Every cycle invoked startViewTransition once, every instance had
-    // skipTransition called (utility's destroy path).
-    expect(stub.startSpy.mock.calls.length).toBeGreaterThanOrEqual(100);
+    // A throughput ceiling, max(8–10× the healthy maximum, 256 KB) over the
+    // whole stress suite (root CLAUDE.md): each cycle drops its router, so
+    // what one keeps is collected before the reading.
+    expect(heapAfter - heapBefore).toBeLessThan(20 * MB);
+    // Every cycle opened one VT, and stopping the router skipped it.
+    expect(stub.startCount()).toBe(100);
 
     for (const instance of stub.instances) {
       expect(instance.skipTransition).toHaveBeenCalled();
     }
   }, 60_000);
 
-  it("destroy after VT callback already fired — no extra skipTransition, no throw", async () => {
+  it("destroy after VT callback already fired — no extra skipTransition", async () => {
     // Flushing the pending callback before destroy mimics "transition
-    // already completed → consumer navigates away". Verifies destroy is
-    // idempotent and does not double-skip on a completed VT.
-    TestBed.configureTestingModule({
-      imports: [Host],
-      providers: [provideRealRouter(router, { viewTransitions: true })],
-    });
-    const fixture = TestBed.createComponent(Host);
-
-    fixture.detectChanges();
-
+    // already completed → consumer navigates away".
+    const host = mountInEnvironment(Host, [
+      provideRealRouter(router, { viewTransitions: true }),
+    ]);
     const nav = router.navigate("route2");
 
     // Let leave subscriber wire up the VT, then flush it (browser invoked
     // updateCallback) so the navigation completes naturally.
     await stub.flushPendingCallback();
-    await nav.catch(() => undefined);
+    await nav;
 
-    // Now navigate to a completed state. Destroy after that.
-    expect(stub.instances.length).toBeGreaterThanOrEqual(1);
+    expect(stub.startCount()).toBe(1);
 
-    fixture.destroy();
+    // Destroying the environment runs the utility's teardown, which skips
+    // only a VT still open.
+    host.destroy();
 
-    // No assertion on skipTransition — VT may have completed cleanly.
-    // The point is: destroy after success doesn't crash and is idempotent.
-    expect(() => {
-      fixture.destroy();
-    }).not.toThrow();
+    expect(stub.instances[0].skipTransition).not.toHaveBeenCalled();
   }, 30_000);
 });

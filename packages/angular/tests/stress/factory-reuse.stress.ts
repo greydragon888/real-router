@@ -4,7 +4,11 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 
 import { injectRoute } from "../../src/functions/injectRoute";
 import { provideRealRouter, ROUTE } from "../../src/providers";
-import { createStressRouter } from "./helpers";
+import {
+  countLiveSubscriptions,
+  createStressRouter,
+  mountInEnvironment,
+} from "./helpers";
 
 import type { RouteSignals } from "../../src/types";
 import type { Router } from "@real-router/core";
@@ -50,30 +54,26 @@ describe("factory reuse (Angular)", () => {
       route = injectRoute();
     }
 
-    const fixtures = [];
+    const live = countLiveSubscriptions(router);
+    // All 100 alive at once, each in an environment of its own provider.
+    const consumers = Array.from({ length: 100 }, () =>
+      mountInEnvironment(Consumer, [provideRealRouter(router)]),
+    );
 
-    for (let i = 0; i < 100; i++) {
-      TestBed.resetTestingModule();
-      TestBed.configureTestingModule({
-        imports: [Consumer],
-        providers: [provideRealRouter(router)],
-      });
-      const fixture = TestBed.createComponent(Consumer);
+    // Each provider's ROUTE source and each consumer's own route source.
+    expect(live()).toBe(200);
 
-      fixture.detectChanges();
-
-      fixtures.push(fixture);
+    for (const consumer of consumers) {
+      consumer.destroy();
     }
 
-    fixtures.forEach((f) => {
-      f.destroy();
-    });
+    expect(live()).toBe(0);
 
     await expect(router.navigate("route5")).resolves.toBeDefined();
     expect(router.getState()?.name).toBe("route5");
   });
 
-  it("ROUTE token factory creates fresh signal on each injection", () => {
+  it("ROUTE token resolves to one instance per injector", () => {
     TestBed.configureTestingModule({
       providers: [provideRealRouter(router)],
     });
@@ -92,7 +92,7 @@ describe("factory reuse (Angular)", () => {
     expect(sameInstance).toBe(true);
   });
 
-  it("router shared across many providers — all signals stay in sync", async () => {
+  it("10 injectRoute consumers of one provider — every signal follows the router", async () => {
     const sharedRouter = router;
 
     TestBed.configureTestingModule({

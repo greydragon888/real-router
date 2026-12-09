@@ -49,10 +49,17 @@ describe("provideRealRouterFactory request-scope stress", () => {
 
   it("(a) 100 sequential request-scoped injectors — each starts a clean router, disposes on tear-down", async () => {
     const heapBefore = takeHeapSnapshot();
-    const seenRouters: Router[] = [];
+    // A WeakSet answers "seen before?" without keeping the clones alive.
+    const seenRouters = new WeakSet<Router>();
+    let previous: Router | undefined;
 
     for (let i = 0; i < 100; i++) {
       TestBed.resetTestingModule();
+
+      // Resetting destroyed the previous request's injector, which disposes
+      // its clone.
+      expect(previous?.isActive() ?? false).toBe(false);
+
       TestBed.configureTestingModule({
         providers: [
           {
@@ -67,29 +74,27 @@ describe("provideRealRouterFactory request-scope stress", () => {
 
       const router = TestBed.inject(ROUTER);
 
-      seenRouters.push(router);
-
       expect(router).not.toBe(baseRouter);
-
       // Distinct router each request.
-      for (let j = 0; j < seenRouters.length - 1; j++) {
-        expect(router).not.toBe(seenRouters[j]);
-      }
+      expect(seenRouters.has(router)).toBe(false);
+
+      seenRouters.add(router);
+      previous = router;
 
       expect(router.getState()?.name).toBe("users.profile");
       expect(router.getState()?.params).toStrictEqual({ id: String(i) });
     }
 
     TestBed.resetTestingModule();
+
+    expect(previous?.isActive()).toBe(false);
+
     const heapAfter = takeHeapSnapshot();
 
-    // THROUGHPUT GUARD. NOTE: seenRouters[] deliberately retains all 100 clones
-    // until after the snapshot (required by the distinct-instance assertions),
-    // so ~100 live routers are counted as healthy. Measured healthy: ~1.90 MB
-    // (3 runs: 1946/1941/1940 KB). Threshold 8 MB ≈ 4.1× healthy max. The
-    // distinct-router + per-request state assertions above are the real
-    // discriminators; this is a loose secondary ceiling.
-    expect(heapAfter - heapBefore).toBeLessThan(8 * MB);
+    // A throughput ceiling, max(8–10× the healthy maximum, 256 KB) over the
+    // whole stress suite (root CLAUDE.md). A clone kept after its request is
+    // caught in factory-dispose-vs-stop (b).
+    expect(heapAfter - heapBefore).toBeLessThan(20 * MB);
   }, 90_000);
 
   it("(b) 100 requests — deps factory is called per request with the matching REQUEST", async () => {

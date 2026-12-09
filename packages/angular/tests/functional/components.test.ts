@@ -13,6 +13,7 @@ import { RouteMatch } from "../../src/directives/RouteMatch";
 import { RouteNotFound } from "../../src/directives/RouteNotFound";
 import { RouteSelf } from "../../src/directives/RouteSelf";
 import { provideRealRouter } from "../../src/providers";
+import { countLiveSubscriptions } from "./helpers";
 
 import type { State } from "@real-router/core";
 
@@ -228,7 +229,7 @@ describe("RouteView component", () => {
     expect(router.getState()?.params.id).toBe("123");
   });
 
-  it("cleans up source subscription on destroy (no updates post-destroy)", async () => {
+  it("releases its router subscription on destroy", () => {
     @Component({
       template: `
         <route-view>
@@ -239,6 +240,8 @@ describe("RouteView component", () => {
     })
     class TestHost {}
 
+    const live = countLiveSubscriptions(router);
+
     TestBed.configureTestingModule({
       imports: [TestHost],
       providers: [provideRealRouter(router)],
@@ -247,24 +250,13 @@ describe("RouteView component", () => {
 
     fixture.detectChanges();
 
-    const view = fixture.debugElement.query(By.directive(RouteView))
-      .componentInstance as RouteView;
+    // JIT leaves `routeNode` at its "" default: the view subscribes the root
+    // node's source, which holds one router subscription.
+    expect(live()).toBe(1);
 
-    const captured = view.activeTemplate();
-
-    // JIT-LIMITED: In JIT mode contentChildren stays empty so activeTemplate()
-    // is always null — the assertion `null === null` is trivially true. The
-    // actual post-destroy no-mutation contract is enforced by:
-    //   • stress/mount-unmount-lifecycle.stress.ts (500 mount/unmount cycles)
-    //   • stress/listener-leak.stress.ts
-    // If subscription cleanup breaks, heap growth surfaces in stress runs, not
-    // here.
     fixture.destroy();
 
-    await router.navigate("users");
-    await router.navigate("home");
-
-    expect(view.activeTemplate()).toBe(captured);
+    expect(live()).toBe(0);
   });
 
   it("activeTemplate computed returns null when matches empty and route active", () => {

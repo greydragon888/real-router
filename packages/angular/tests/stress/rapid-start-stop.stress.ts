@@ -16,19 +16,6 @@ describe("rapid router start/stop cycles (Angular)", () => {
     router = null;
   });
 
-  it("50 start/stop cycles without navigations — no hanging listeners", async () => {
-    router = createStressRouter(5);
-
-    for (let i = 0; i < 50; i++) {
-      await router.start("/route0");
-      router.stop();
-    }
-
-    await router.start("/route0");
-
-    expect(router.getState()?.name).toBe("route0");
-  });
-
   it("start/stop while a component holds a subscription — restart rebinds signal", async () => {
     router = createStressRouter(5);
     await router.start("/route0");

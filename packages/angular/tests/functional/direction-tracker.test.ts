@@ -122,15 +122,24 @@ describe("createDirectionTracker (Angular dom-utils)", () => {
   // Audit gap #5: destroy removes popstate listener.
   it("destroy() clears dataset attribute + removes popstate listener + unsubscribes from router", async () => {
     const router = await makeRouter();
+    const addListener = vi.spyOn(globalThis, "addEventListener");
+    const removeListener = vi.spyOn(globalThis, "removeEventListener");
     const tracker = createDirectionTracker(router);
+    const onPopstate = addListener.mock.calls.find(
+      ([type]) => type === "popstate",
+    )?.[1];
 
+    expect(onPopstate).toBeDefined();
     expect(document.documentElement.dataset.navDirection).toBe("forward");
 
     tracker.destroy();
 
     expect(document.documentElement.dataset.navDirection).toBeUndefined();
+    // A kept popstate listener only flips a flag no leave reads any more, so
+    // the dataset cannot show it; the removal call does.
+    expect(removeListener).toHaveBeenCalledWith("popstate", onPopstate);
 
-    // Post-destroy popstate must NOT touch the dataset (listener removed).
+    // Post-destroy popstate must NOT touch the dataset.
     globalThis.dispatchEvent(new PopStateEvent("popstate"));
 
     expect(document.documentElement.dataset.navDirection).toBeUndefined();

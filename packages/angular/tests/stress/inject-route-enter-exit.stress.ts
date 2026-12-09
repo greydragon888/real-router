@@ -1,11 +1,17 @@
 import { Component, signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { injectRouteEnter } from "../../src/functions/injectRouteEnter";
 import { injectRouteExit } from "../../src/functions/injectRouteExit";
 import { provideRealRouter } from "../../src/providers";
-import { MB, createStressRouter, takeHeapSnapshot } from "./helpers";
+import {
+  MB,
+  countLiveSubscriptions,
+  createStressRouter,
+  mountInEnvironment,
+  takeHeapSnapshot,
+} from "./helpers";
 
 import type { Router } from "@real-router/core";
 
@@ -55,42 +61,35 @@ describe("injectRouteEnter / injectRouteExit stress", () => {
       })();
     }
 
+    const live = countLiveSubscriptions(router, "subscribeLeave");
     const heapBefore = takeHeapSnapshot();
 
     for (let i = 0; i < 200; i++) {
-      TestBed.resetTestingModule();
-      TestBed.configureTestingModule({
-        imports: [GuardedHost],
-        providers: [provideRealRouter(router)],
-      });
-      const fixture = TestBed.createComponent(GuardedHost);
+      const host = mountInEnvironment(GuardedHost, [provideRealRouter(router)]);
 
-      fixture.detectChanges();
+      expect(live()).toBe(1);
 
       const target = `route${i % 30}`;
 
-      // Each cycle issues a navigation — the leave handler runs, awaits
-      // a microtask, returns. Then the fixture is destroyed; the
-      // DestroyRef hook unsubscribes from subscribeLeave. If unsubscribe
-      // leaked, the router would accumulate stale leave subscribers and
-      // the next iteration's navigation would block forever waiting on
-      // dead promises.
+      // Each cycle issues a navigation — the leave handler runs, awaits a
+      // timer, returns. Then the host is destroyed, and its DestroyRef
+      // unsubscribes the handler from subscribeLeave.
       if (router.getState()?.name !== target) {
         await router.navigate(target);
       }
 
-      fixture.destroy();
+      host.destroy();
     }
 
     const heapAfter = takeHeapSnapshot();
 
-    // THROUGHPUT GUARD (GC-masked). 200 mount→navigate→unmount cycles; the
-    // fixture is destroyed each cycle so a per-cycle subscribeLeave-unsubscribe
-    // leak is reclaimed before the snapshot — heap cannot discriminate it. (A
-    // real unsubscribe leak surfaces FUNCTIONALLY: the next nav would block on
-    // dead leave-promises and the test would TIME OUT, not grow heap.) Measured
-    // healthy: ~3.71 MB (3 runs: 3796/3796/3798 KB). Threshold 14 MB ≈ 3.7×.
-    expect(heapAfter - heapBefore).toBeLessThan(14 * MB);
+    // A leave subscription kept after its host unmounts would still resolve
+    // its timer on every navigation, so no navigation hangs on it; the count
+    // shows it.
+    expect(live()).toBe(0);
+    // A throughput ceiling, max(8–10× the healthy maximum, 256 KB) over the
+    // whole stress suite (root CLAUDE.md); the count above holds the release.
+    expect(heapAfter - heapBefore).toBeLessThan(16 * MB);
   }, 60_000);
 
   it("(b) 1000 navigations with stable injectRouteEnter — fires exactly once per nav", async () => {
@@ -139,7 +138,7 @@ describe("injectRouteEnter / injectRouteExit stress", () => {
     fixture.destroy();
   }, 90_000);
 
-  it("(c) rapid navigate cancels — signal.aborted reentrancy is gated", async () => {
+  it("(c) 50 overlapping navigations — each handler runs once, every superseded one sees its signal abort", async () => {
     let handlerCalled = 0;
     let abortObserved = 0;
 
@@ -182,21 +181,15 @@ describe("injectRouteEnter / injectRouteExit stress", () => {
 
     await Promise.allSettled(pending);
 
-    // Handler must have run at least once. Reentrant aborts may have
-    // skipped some handler invocations (the function's pre-check). The
-    // contract: zero crashes, no infinite handler loop.
-    expect(handlerCalled).toBeGreaterThan(0);
-    // Note: abortObserved depends on how aggressively the router cancels
-    // superseded navigations. At least one of the early handlers should
-    // have observed an abort (unless the router serialized them, which
-    // it doesn't). Lock the lower bound at 0 — we're checking that the
-    // function did not crash on abort.
-    expect(abortObserved).toBeGreaterThanOrEqual(0);
+    // Every navigation reaches its leave phase before the next one starts,
+    // and the next one aborts the signal its handler is still awaiting.
+    expect(handlerCalled).toBe(50);
+    expect(abortObserved).toBe(49);
 
     fixture.destroy();
   }, 30_000);
 
-  it("(d) destroy mid-handler-execution — no unhandled rejection, no error log", async () => {
+  it("(d) destroy mid-handler-execution — the navigation completes, nothing is logged, and the handler is gone", async () => {
     let handlerStarted = 0;
     let resolveHandler!: () => void;
 
@@ -213,6 +206,8 @@ describe("injectRouteEnter / injectRouteExit stress", () => {
         return true;
       })();
     }
+
+    const consoleError = vi.spyOn(console, "error");
 
     TestBed.configureTestingModule({
       imports: [MidExecHost],
@@ -240,8 +235,20 @@ describe("injectRouteEnter / injectRouteExit stress", () => {
 
     await nav;
 
-    // No throw, no unhandled rejection. Verify by reaching this line.
-    expect(true).toBe(true);
+    expect(router.getState()?.name).toBe("route5");
+
+    // The next navigation runs no handler: destroy unsubscribed it.
+    const next = router.navigate("route6");
+
+    await Promise.resolve();
+
+    expect(handlerStarted).toBe(1);
+
+    resolveHandler();
+    await next;
+
+    expect(router.getState()?.name).toBe("route6");
+    expect(consoleError).not.toHaveBeenCalled();
   }, 30_000);
 
   it("(e) injectRouteEnter with skipSameRoute=false — fires on same-route param-changing navs", async () => {
@@ -281,7 +288,7 @@ describe("injectRouteEnter / injectRouteExit stress", () => {
       TestBed.tick();
     }
 
-    expect(enterCount).toBeGreaterThanOrEqual(50);
+    expect(enterCount).toBe(100);
 
     fixture.destroy();
   }, 30_000);

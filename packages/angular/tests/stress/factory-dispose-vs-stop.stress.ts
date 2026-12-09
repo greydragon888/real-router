@@ -28,8 +28,8 @@ import type { PluginFactory, Router } from "@real-router/core";
  *      created, started, and disposed, `baseRouter` is still usable and its
  *      own state machine hasn't been touched.
  *
- *   3. **Heap stays bounded.** Disposed routers must be GC'able — heap delta
- *      after 100 cycles should be well under 50MB.
+ *   3. **No clone outlives its request.** A clone kept after its injector is
+ *      destroyed shows in the heap delta of 100 cycles.
  *
  *   4. **Symmetric start ↔ teardown count.** No plugin instance starts without
  *      a matching teardown (would indicate a leaked router) and no teardown
@@ -124,9 +124,7 @@ describe("provideRealRouterFactory dispose vs stop (Angular)", () => {
     expect(baseRouter.getState()?.params).toStrictEqual({ id: "999" });
   }, 90_000);
 
-  it("(b) 100 cycles — heap delta stays well under 50MB", async () => {
-    const heapBefore = takeHeapSnapshot();
-
+  it("(b) 100 cycles — no request clone outlives its injector", async () => {
     const noopFactory: PluginFactory = (router) => {
       const api = getPluginApi(router);
       const unsub = api.addInterceptor("start", async (next, path) =>
@@ -140,7 +138,7 @@ describe("provideRealRouterFactory dispose vs stop (Angular)", () => {
       };
     };
 
-    for (let i = 0; i < 100; i++) {
+    const requestOnce = async (i: number): Promise<void> => {
       TestBed.resetTestingModule();
       TestBed.configureTestingModule({
         providers: [
@@ -157,17 +155,30 @@ describe("provideRealRouterFactory dispose vs stop (Angular)", () => {
 
       await TestBed.inject(ApplicationInitStatus).donePromise;
       TestBed.inject(ROUTER);
+    };
+
+    // The warm-up pays the one-time costs of the path, so the reading holds
+    // when the test runs alone too.
+    for (let i = 0; i < 20; i++) {
+      await requestOnce(i);
+    }
+
+    TestBed.resetTestingModule();
+
+    const heapBefore = takeHeapSnapshot();
+
+    for (let i = 0; i < 100; i++) {
+      await requestOnce(i);
     }
 
     TestBed.resetTestingModule();
     const heapAfter = takeHeapSnapshot();
 
-    // THROUGHPUT GUARD (GC-masked). 100 per-request router-clone cycles, each
-    // disposed via resetTestingModule — a per-cycle leak is reclaimed before the
-    // snapshot. Measured healthy: ~0 MB (3 runs: -38/-42/-44 KB — clones fully
-    // collected). Threshold 4 MB. FIFO start/teardown ordering in test (a) is
-    // the real discriminator for dispose correctness.
-    expect(heapAfter - heapBefore).toBeLessThan(4 * MB);
+    // Catches a request clone kept after its injector is destroyed, as a
+    // registry holding every clone does. The line sits between max(3× the
+    // healthy maximum, 256 KB) and a third of the delta with every clone
+    // kept, both over the whole stress suite (root CLAUDE.md).
+    expect(heapAfter - heapBefore).toBeLessThan(MB / 2);
   }, 90_000);
 
   it("(c) plugin teardown observed via context-namespace claim — claim is released on dispose", async () => {

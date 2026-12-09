@@ -1,10 +1,22 @@
-import { Injector, runInInjectionContext } from "@angular/core";
+import {
+  createComponent,
+  createEnvironmentInjector,
+  EnvironmentInjector,
+  Injector,
+  runInInjectionContext,
+} from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { createRouter } from "@real-router/core";
+import { onTestFinished } from "vitest";
 
 import { provideRealRouter } from "../../src/providers";
 
-import type { Type } from "@angular/core";
+import type {
+  ComponentRef,
+  EnvironmentProviders,
+  Provider,
+  Type,
+} from "@angular/core";
 import type { ComponentFixture } from "@angular/core/testing";
 import type { Route, Router } from "@real-router/core";
 
@@ -53,6 +65,136 @@ export function createFixtureWithRouter<T>(
   });
 
   return TestBed.createComponent(component);
+}
+
+/**
+ * Mounts `component` in an environment of its own under TestBed's root
+ * injector, outside TestBed's module. TestBed keeps every fixture it creates
+ * until the module resets, and a trace of every module it is configured with,
+ * so a loop over `TestBed.createComponent` carries them into a heap reading.
+ * `destroy()` tears down the component, then the environment, which runs the
+ * providers' `DestroyRef` callbacks.
+ */
+export function mountInEnvironment<T>(
+  component: Type<T>,
+  providers: (Provider | EnvironmentProviders)[],
+): { ref: ComponentRef<T>; element: HTMLElement; destroy: () => void } {
+  const environment = createEnvironmentInjector(
+    providers,
+    TestBed.inject(EnvironmentInjector),
+  );
+  const ref = createComponent(component, { environmentInjector: environment });
+
+  ref.changeDetectorRef.detectChanges();
+
+  return {
+    ref,
+    element: ref.location.nativeElement as HTMLElement,
+    destroy: () => {
+      ref.destroy();
+      environment.destroy();
+    },
+  };
+}
+
+/**
+ * Counts the subscriptions `target` holds through its `method`: a call adds
+ * one, the first call of the unsubscribe it returned takes it away. The
+ * wrapper records no calls, so a heap reading in the same test does not carry
+ * what the subscriptions closed over. The method is restored when the test
+ * finishes.
+ */
+export function countLiveSubscriptions(
+  target: object,
+  method: "subscribe" | "subscribeLeave" = "subscribe",
+): () => number {
+  const counted = target as Record<
+    typeof method,
+    (...args: unknown[]) => () => void
+  >;
+  const original = counted[method];
+  const ownMethod = Object.hasOwn(counted, method);
+  let live = 0;
+
+  counted[method] = (...args: unknown[]) => {
+    const unsubscribe = original.apply(counted, args);
+    let active = true;
+
+    live++;
+
+    return () => {
+      if (active) {
+        active = false;
+        live--;
+      }
+
+      unsubscribe();
+    };
+  };
+
+  onTestFinished(() => {
+    if (ownMethod) {
+      counted[method] = original;
+    } else {
+      Reflect.deleteProperty(counted, method);
+    }
+  });
+
+  return () => live;
+}
+
+/**
+ * Counts the listeners of event `type` that `target` holds: an
+ * `addEventListener` of a new listener adds one, its `removeEventListener`
+ * takes it away. Like `countLiveSubscriptions`, it records no calls, and the
+ * two methods are restored when the test finishes.
+ */
+export function countLiveListeners(
+  target: EventTarget,
+  type: string,
+): () => number {
+  const listeners = new Set<unknown>();
+  const patched = target as EventTarget & Record<string, unknown>;
+  const add = target.addEventListener;
+  const remove = target.removeEventListener;
+  const ownAdd = Object.hasOwn(patched, "addEventListener");
+  const ownRemove = Object.hasOwn(patched, "removeEventListener");
+
+  patched.addEventListener = function (
+    this: EventTarget,
+    ...args: Parameters<EventTarget["addEventListener"]>
+  ) {
+    if (args[0] === type) {
+      listeners.add(args[1]);
+    }
+
+    add.apply(this, args);
+  };
+  patched.removeEventListener = function (
+    this: EventTarget,
+    ...args: Parameters<EventTarget["removeEventListener"]>
+  ) {
+    if (args[0] === type) {
+      listeners.delete(args[1]);
+    }
+
+    remove.apply(this, args);
+  };
+
+  onTestFinished(() => {
+    for (const [name, original, own] of [
+      ["addEventListener", add, ownAdd],
+      ["removeEventListener", remove, ownRemove],
+    ] as const) {
+      if (own) {
+        patched[name] = original;
+      } else {
+        Reflect.deleteProperty(patched, name);
+      }
+    }
+  });
+
+  return () => listeners.size;
 }
 
 /**

@@ -19,8 +19,9 @@ import { injectRouter } from "../../src/functions/injectRouter";
 import { injectRouterTransition } from "../../src/functions/injectRouterTransition";
 import { injectRouteUtils } from "../../src/functions/injectRouteUtils";
 import { provideRealRouter } from "../../src/providers";
+import { countLiveSubscriptions } from "./helpers";
 
-import type { Params, Router } from "@real-router/core";
+import type { Params } from "@real-router/core";
 
 const routes = [
   { name: "home", path: "/" },
@@ -30,33 +31,6 @@ const routes = [
     children: [{ name: "profile", path: "/:id" }],
   },
 ];
-
-/**
- * Counts the live router subscriptions: `router.subscribe` adds one, and the
- * first call of the unsubscribe it returned takes it away.
- */
-function countLiveSubscriptions(router: Router): () => number {
-  const subscribe = router.subscribe;
-  let live = 0;
-
-  vi.spyOn(router, "subscribe").mockImplementation((listener) => {
-    const unsubscribe = subscribe(listener);
-    let active = true;
-
-    live++;
-
-    return () => {
-      if (active) {
-        active = false;
-        live--;
-      }
-
-      unsubscribe();
-    };
-  });
-
-  return () => live;
-}
 
 @Component({
   selector: "users-node-consumer",
@@ -205,9 +179,14 @@ describe("inject functions", () => {
         readonly node = injectRouteNode("");
       }
 
+      const live = countLiveSubscriptions(router);
       const fixture = TestBed.createComponent(RouteConsumer);
 
       fixture.detectChanges();
+
+      // The provider's ROUTE source, the sync-commit source of injectRoute and
+      // the node source of injectRouteNode each hold a router subscription.
+      expect(live()).toBe(3);
 
       // In a component context the #1466 sync-commit path is active: a
       // navigation drives the route sources and calls detectChanges() on this
@@ -219,11 +198,11 @@ describe("inject functions", () => {
       );
       expect(fixture.componentInstance.node.routeState()).toBeDefined();
 
-      // Teardown unsubscribes the extra listener + destroys the (cached, no-op)
-      // source; a post-destroy navigation must NOT touch the torn-down view
-      // (would throw on a destroyed ChangeDetectorRef if cleanup were missing).
+      // Teardown releases the component's listeners, the sync-commit ones
+      // included; the ROUTE source belongs to the environment and stays.
       fixture.destroy();
-      await router.navigate("home");
+
+      expect(live()).toBe(1);
     });
   });
 

@@ -75,7 +75,7 @@ describe("concurrent navigation with async guards (Angular)", () => {
     fixture.destroy();
   }, 20_000);
 
-  it("20 interleaved navigations with async guards — signal never stale", async () => {
+  it("20 interleaved navigations with async guards — the signal ends on the router's state", async () => {
     @Component({ template: "" })
     class Consumer {
       route = injectRoute();

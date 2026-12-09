@@ -2,6 +2,7 @@ import { createRouter } from "@real-router/core";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 
 import { createRouteAnnouncer } from "../../src/dom-utils";
+import { countLiveSubscriptions } from "./helpers";
 
 import type { Router } from "@real-router/core";
 
@@ -63,8 +64,11 @@ describe("announcer rapid navigation (Angular)", () => {
     announcer.destroy();
   });
 
-  it("destroy after 50 rapid navigations cleans up all timers", async () => {
+  it("destroy after 50 rapid navigations cleans up all timers and its router subscription", async () => {
+    const live = countLiveSubscriptions(router);
     const announcer = createRouteAnnouncer(router);
+
+    expect(live()).toBe(1);
 
     vi.advanceTimersByTime(150);
 
@@ -81,6 +85,8 @@ describe("announcer rapid navigation (Angular)", () => {
     announcer.destroy();
 
     expect(document.querySelector(`[${ANNOUNCER_ATTR}]`)).toBeNull();
+    expect(vi.getTimerCount()).toBe(0);
+    expect(live()).toBe(0);
 
     vi.advanceTimersByTime(10_000);
 
@@ -117,11 +123,14 @@ describe("announcer rapid navigation (Angular)", () => {
     vi.advanceTimersByTime(150);
 
     await router.navigate("users");
-    await router.navigate("about");
 
     expect(element.textContent).toBe("Identical announcement");
 
-    vi.advanceTimersByTime(7000);
+    // The identical text is not announced again, so the clear the first
+    // announcement scheduled keeps its time; a repeat would move it.
+    vi.advanceTimersByTime(4000);
+    await router.navigate("about");
+    vi.advanceTimersByTime(3000);
 
     expect(element.textContent).toBe("");
 

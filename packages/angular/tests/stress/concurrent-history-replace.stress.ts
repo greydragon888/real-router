@@ -81,7 +81,7 @@ describe("replaceHistoryState mid-transition (Angular)", () => {
     fixture.destroy();
   }, 20_000);
 
-  it("30 interleaved navigations with replace flag — signal never stale", async () => {
+  it("30 interleaved navigations with replace flag — the signal ends on the router's state", async () => {
     @Component({ template: "" })
     class Consumer {
       route = injectRoute();

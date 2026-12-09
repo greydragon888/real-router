@@ -5,7 +5,13 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { injectRoute } from "../../src/functions/injectRoute";
 import { injectRouteNode } from "../../src/functions/injectRouteNode";
 import { provideRealRouter } from "../../src/providers";
-import { createStressRouter, takeHeapSnapshot, MB } from "./helpers";
+import {
+  countLiveSubscriptions,
+  createStressRouter,
+  mountInEnvironment,
+  takeHeapSnapshot,
+  MB,
+} from "./helpers";
 
 import type { Router } from "@real-router/core";
 
@@ -27,6 +33,8 @@ describe("listener leak stress (Angular)", () => {
       route = injectRouteNode("");
     }
 
+    const live = countLiveSubscriptions(router);
+
     TestBed.configureTestingModule({
       imports: [Consumer],
       providers: [provideRealRouter(router)],
@@ -35,52 +43,57 @@ describe("listener leak stress (Angular)", () => {
 
     fixture.detectChanges();
 
-    const heapBefore = takeHeapSnapshot();
+    expect(live()).toBe(1);
+
     const routeNames = Array.from({ length: 20 }, (_, i) => `route${i}`);
+    const navigateRoundRobin = async (navigations: number): Promise<void> => {
+      for (let i = 0; i < navigations; i++) {
+        const target = routeNames[i % routeNames.length];
 
-    for (let i = 0; i < 10_000; i++) {
-      const target = routeNames[i % routeNames.length];
-
-      if (router.getState()?.name !== target) {
-        await router.navigate(target);
+        if (router.getState()?.name !== target) {
+          await router.navigate(target);
+        }
       }
-    }
+    };
+
+    // The warm-up pays the one-time costs of the path, so the reading holds
+    // what the measured navigations keep.
+    await navigateRoundRobin(1000);
+
+    const heapBefore = takeHeapSnapshot();
+
+    await navigateRoundRobin(10_000);
 
     const heapAfter = takeHeapSnapshot();
 
-    // DISCRIMINATING (cap-bounded). The component + its node source stay LIVE
-    // across all 10k navigations, so a per-nav subscription leak accumulates on
-    // the live router and is reachable here. The router's EventEmitter HARD-CAPS
-    // at 10k listeners, so the worst-case subscription leak is bounded: a probe
-    // retaining 9999 router.subscribe() handles measured ~2.27 MB total delta.
-    // Measured HEALTHY over 10k navs: ~0.43-0.44 MB (3 runs: 436/439/442 KB) —
-    // route snapshots are tiny and largely shared, so no per-nav heap growth.
-    // Threshold 2 MB sits ABOVE healthy (≈4.5× max, no flakes — healthy variance
-    // <2%) and BELOW the ~2.27 MB capped subscription leak, so a maxed listener
-    // leak trips it. (An UNCAPPED listener leak throws "Listener limit (10000)
-    // reached" before the snapshot — also a failure.)
-    expect(heapAfter - heapBefore).toBeLessThan(2 * MB);
+    expect(live()).toBe(1);
+    // Catches a consumer that keeps every route it is handed, as a source
+    // bridge pushing each snapshot into a list does. The line sits between
+    // max(3× the healthy maximum, 256 KB) and a third of the delta with the
+    // snapshots kept, both over the whole stress suite (root CLAUDE.md).
+    expect(heapAfter - heapBefore).toBeLessThan(MB / 2);
 
     fixture.destroy();
+
+    expect(live()).toBe(0);
   }, 120_000);
 
-  it("500 inject cycles on fresh TestBed — no listener accumulation", async () => {
+  it("500 inject cycles, each in an environment of its own — no listener accumulation", async () => {
     @Component({ template: "" })
     class Consumer {
       route = injectRoute();
     }
 
+    const live = countLiveSubscriptions(router);
     const heapBefore = takeHeapSnapshot();
 
     for (let i = 0; i < 500; i++) {
-      TestBed.resetTestingModule();
-      TestBed.configureTestingModule({
-        imports: [Consumer],
-        providers: [provideRealRouter(router)],
-      });
-      const fixture = TestBed.createComponent(Consumer);
+      const consumer = mountInEnvironment(Consumer, [
+        provideRealRouter(router),
+      ]);
 
-      fixture.detectChanges();
+      // The provider's ROUTE source and the consumer's sync-commit source.
+      expect(live()).toBe(2);
 
       const target = `route${i % 20}`;
 
@@ -88,20 +101,14 @@ describe("listener leak stress (Angular)", () => {
         await router.navigate(target);
       }
 
-      fixture.destroy();
+      consumer.destroy();
     }
 
     const heapAfter = takeHeapSnapshot();
 
-    // THROUGHPUT GUARD (GC-masked). Each cycle resets the TestBed module and
-    // destroys the fixture, so a per-cycle subscription leak is unreferenced at
-    // snapshot and reclaimed regardless — heap cannot discriminate it (and an
-    // accumulating live listener would hit the 10k EventEmitter cap and throw).
-    // Measured healthy over 500 cycles: ~4.06-4.13 MB (3 runs: 4123/4126/4056
-    // KB) — Angular JIT TestBed churn. Threshold 15 MB ≈ 3.6× healthy max.
-    // Per-cycle teardown correctness is verified by the "no listener
-    // accumulation" behaviour (no cap throw) and by mount-unmount-lifecycle's
-    // DestroyRef test.
-    expect(heapAfter - heapBefore).toBeLessThan(15 * MB);
+    expect(live()).toBe(0);
+    // A throughput ceiling, max(8–10× the healthy maximum, 256 KB) over the
+    // whole stress suite (root CLAUDE.md); the count above holds the release.
+    expect(heapAfter - heapBefore).toBeLessThan(10 * MB);
   }, 60_000);
 });

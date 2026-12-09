@@ -4,7 +4,13 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { injectIsActiveRoute } from "../../src/functions/injectIsActiveRoute";
 import { provideRealRouter } from "../../src/providers";
-import { MB, createStressRouter, takeHeapSnapshot } from "./helpers";
+import {
+  MB,
+  countLiveSubscriptions,
+  createStressRouter,
+  mountInEnvironment,
+  takeHeapSnapshot,
+} from "./helpers";
 
 import type { Router } from "@real-router/core";
 
@@ -26,6 +32,13 @@ import type { Router } from "@real-router/core";
  *   (c) Rapid mount/unmount under 50 navigations → no listener leak,
  *       Signal values transition correctly per consumer.
  */
+function readActive(host: HTMLElement): boolean[] {
+  return Array.from(
+    host.querySelectorAll("div"),
+    (div) => div.textContent.trim() === "true",
+  );
+}
+
 describe("injectIsActiveRoute fanout stress", () => {
   let router: Router;
 
@@ -38,7 +51,7 @@ describe("injectIsActiveRoute fanout stress", () => {
     router.stop();
   });
 
-  it("(a) 100 distinct (routeName, params) consumers in one fixture — bounded heap, all signals readable", () => {
+  it("(a) 100 distinct (routeName, params) consumers in one fixture — one subscription per key, all released", () => {
     @Component({
       template: `
         @for (i of items; track i) {
@@ -61,6 +74,8 @@ describe("injectIsActiveRoute fanout stress", () => {
       }
     }
 
+    const live = countLiveSubscriptions(router);
+
     TestBed.configureTestingModule({
       imports: [FanoutHost],
       providers: [provideRealRouter(router)],
@@ -71,20 +86,21 @@ describe("injectIsActiveRoute fanout stress", () => {
 
     fixture.detectChanges();
 
-    const divs: NodeListOf<HTMLDivElement> =
-      fixture.nativeElement.querySelectorAll("div");
-
-    expect(divs).toHaveLength(100);
-
     const heapAfter = takeHeapSnapshot();
 
-    // THROUGHPUT GUARD. One-shot mount of 100 distinct-param injectIsActiveRoute
-    // consumers, snapshot brackets detectChanges(). All sources held by the LIVE
-    // fixture. Measured healthy: ~0.73 MB (3 runs: 746/746/748 KB). Threshold
-    // 4 MB ≈ 5.4× healthy max. The 100-div count above is the real discriminator.
+    // One cached source per distinct key, each with a router subscription of
+    // its own; the consumers of route0 read `true`.
+    expect(live()).toBe(100);
+    expect(readActive(fixture.nativeElement as HTMLElement)).toStrictEqual(
+      Array.from({ length: 100 }, (_, i) => i % 20 === 0),
+    );
+    // A throughput ceiling on mounting the 100 consumers, max(8–10× the
+    // healthy maximum, 256 KB) over the whole stress suite (root CLAUDE.md).
     expect(heapAfter - heapBefore).toBeLessThan(4 * MB);
 
     fixture.destroy();
+
+    expect(live()).toBe(0);
   });
 
   it("(b) 100 consumers of the SAME (routeName, params) — cached source shared", async () => {
@@ -99,13 +115,15 @@ describe("injectIsActiveRoute fanout stress", () => {
       items = Array.from({ length: 100 }, (_, i) => i);
       private readonly signals = this.items.map(() =>
         // SAME args → cached source reused 100×.
-        injectIsActiveRoute("route5"),
+        injectIsActiveRoute("route5", { id: "5" }),
       );
 
       isActive(i: number): boolean {
         return this.signals[i]();
       }
     }
+
+    const live = countLiveSubscriptions(router);
 
     TestBed.configureTestingModule({
       imports: [SharedHost],
@@ -114,6 +132,8 @@ describe("injectIsActiveRoute fanout stress", () => {
     const fixture = TestBed.createComponent(SharedHost);
 
     fixture.detectChanges();
+
+    expect(live()).toBe(1);
 
     const divs: NodeListOf<HTMLDivElement> =
       fixture.nativeElement.querySelectorAll("div");
@@ -133,9 +153,11 @@ describe("injectIsActiveRoute fanout stress", () => {
     }
 
     fixture.destroy();
+
+    expect(live()).toBe(0);
   }, 30_000);
 
-  it("(c) 50 mount/unmount cycles × 50 consumers each — no leak, signals always consistent", () => {
+  it("(c) 50 mount/unmount cycles × 50 consumers each — every cycle releases its subscriptions, signals read the route", () => {
     @Component({
       template: `
         @for (i of items; track i) {
@@ -154,39 +176,29 @@ describe("injectIsActiveRoute fanout stress", () => {
       }
     }
 
+    const live = countLiveSubscriptions(router);
     const heapBefore = takeHeapSnapshot();
 
     for (let cycle = 0; cycle < 50; cycle++) {
-      TestBed.resetTestingModule();
-      TestBed.configureTestingModule({
-        imports: [CycleHost],
-        providers: [provideRealRouter(router)],
-      });
-      const fixture = TestBed.createComponent(CycleHost);
+      const host = mountInEnvironment(CycleHost, [provideRealRouter(router)]);
 
-      fixture.detectChanges();
+      expect(live()).toBe(50);
+      expect(readActive(host.element)).toStrictEqual(
+        Array.from({ length: 50 }, (_, i) => i % 20 === 0),
+      );
 
-      const divs: NodeListOf<HTMLDivElement> =
-        fixture.nativeElement.querySelectorAll("div");
-
-      expect(divs).toHaveLength(50);
-
-      fixture.destroy();
+      host.destroy();
     }
 
-    TestBed.resetTestingModule();
     const heapAfter = takeHeapSnapshot();
 
-    // THROUGHPUT GUARD (GC-masked). 50 mount/unmount cycles × 50 consumers;
-    // resetTestingModule + destroy drops each fixture, so a per-cycle source
-    // leak is reclaimed before the snapshot — heap cannot discriminate it.
-    // Measured healthy: ~3.75 MB (3 runs: 3839/3825/3835 KB). Threshold 14 MB
-    // ≈ 3.6× healthy max. Per-cycle consistency verified by the div-count
-    // assertions inside the loop and the shared-cache test (b).
+    expect(live()).toBe(0);
+    // A throughput ceiling, max(8–10× the healthy maximum, 256 KB) over the
+    // whole stress suite (root CLAUDE.md); the count above holds the release.
     expect(heapAfter - heapBefore).toBeLessThan(14 * MB);
   }, 60_000);
 
-  it("(d) 100 fanout consumers × 50 navigations — at most one signal is 'true' at a time", async () => {
+  it("(d) 100 fanout consumers × 5 navigations — exactly the consumers of the active route read 'true'", async () => {
     @Component({
       template: `
         @for (i of items; track i) {
@@ -195,8 +207,8 @@ describe("injectIsActiveRoute fanout stress", () => {
       `,
     })
     class FanoutNav {
-      // 20 consumers per routeN (0..4), distinct params keep them in
-      // separate cached sources but all targeting route0..route4.
+      // 20 consumers per routeN (0..4), all on the router's shared name
+      // selector.
       items = Array.from({ length: 100 }, (_, i) => i);
       private readonly signals = this.items.map((i) =>
         injectIsActiveRoute(`route${i % 5}`),
@@ -215,10 +227,9 @@ describe("injectIsActiveRoute fanout stress", () => {
 
     fixture.detectChanges();
 
-    // 50 navigations across route0..route4 in round-robin order. At each
+    // 5 navigations across route0..route4 in round-robin order. At each
     // step, all consumers targeting the active route render 'true', all
-    // others 'false'. We sample 5 navigations to keep the test fast.
-    // Use offset to ensure each iteration moves to a different route
+    // others 'false'. Use offset to ensure each iteration moves to a different route
     // (avoids SAME_STATES error on the first iteration since start was
     // at route0).
     for (let i = 1; i <= 5; i++) {

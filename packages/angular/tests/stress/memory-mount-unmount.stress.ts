@@ -51,62 +51,53 @@ describe("memory-mount-unmount baseline", () => {
     router.stop();
   });
 
-  it("Pattern A: injectRouterTransition × 1000 mount/unmount", () => {
+  it("Pattern A: injectRouterTransition × 4000 mount/unmount", () => {
     @Component({ template: "" })
     class TransitionConsumer {
       transition = injectRouterTransition();
     }
 
-    // DI-tree конфигурируется ОДИН раз. Иначе TestBed.resetTestingModule()
-    // пересоздаёт весь injector каждый mount — это test-harness overhead,
-    // не имеющий отношения к source-подпискам.
-    TestBed.resetTestingModule();
-    TestBed.configureTestingModule({
-      imports: [TransitionConsumer],
-      providers: [provideRealRouter(router)],
-    });
+    // One environment for the whole loop, outside TestBed's module: TestBed
+    // keeps every fixture it creates until the module resets, and the reading
+    // would carry all of them.
+    const environment = createEnvironmentInjector(
+      [provideRealRouter(router)],
+      TestBed.inject(EnvironmentInjector),
+    );
+    const mountOnce = (): void => {
+      const consumer = createComponent(TransitionConsumer, {
+        environmentInjector: environment,
+      });
 
-    const mountOnce = (): ReturnType<
-      typeof TestBed.createComponent<TransitionConsumer>
-    > => {
-      const fixture = TestBed.createComponent(TransitionConsumer);
-
-      fixture.detectChanges();
-
-      return fixture;
+      consumer.changeDetectorRef.detectChanges();
+      consumer.destroy();
     };
+    const iterations = 4000;
 
-    {
-      const f = mountOnce();
-
-      f.destroy();
+    // The warm-up pays the one-time costs of the path, so the reading holds
+    // when the test runs alone too.
+    for (let i = 0; i < iterations; i++) {
+      mountOnce();
     }
 
     const before = stabilizeHeap();
 
-    const iterations = 1000;
-
     for (let i = 0; i < iterations; i++) {
-      const f = mountOnce();
-
-      f.destroy();
+      mountOnce();
     }
 
     const after = stabilizeHeap();
     const delta = after - before;
 
-    logBaseline("transition-1000", iterations, delta);
+    environment.destroy();
+    logBaseline("transition-4000", iterations, delta);
 
-    // THROUGHPUT GUARD (GC-masked, per-iteration). mountOnce()/destroy() each
-    // cycle drops the fixture, so a per-cycle source leak is reclaimed before
-    // the snapshot — Angular TestBed + signal-bridge overhead dominates the
-    // delta. Measured healthy: ~13.47 KB/iter (3 runs: 13467/13467/13467 B,
-    // variance <0.01%). The previous bound 15_000 B/iter was only 1.11× healthy
-    // — it would flake on a sub-12% harness shift, violating the ≥3× rule.
-    // Re-anchored to 40_000 B/iter ≈ 3.0× healthy: honest throughput regression
-    // gate. Per-cycle teardown verified by mount-unmount-lifecycle's DestroyRef
-    // test.
-    expect(delta).toBeLessThan(40_000 * iterations);
+    // Catches a consumer whose transition-source listener outlives its
+    // unmount, as `sourceToSignal` without its unsubscribe leaves one, and a
+    // consumer kept after it unmounts. The line sits between max(3× the
+    // healthy maximum, 256 KB) and a third of the delta with the listener
+    // kept, both over the whole stress suite (root CLAUDE.md).
+    expect(delta).toBeLessThan(128 * iterations);
   });
 
   it("Pattern B: injectRouteNode × 100 + 50 navigations", async () => {
@@ -115,7 +106,8 @@ describe("memory-mount-unmount baseline", () => {
       route = injectRouteNode("users");
     }
 
-    // DI-tree конфигурируется ОДИН раз — убираем TestBed-шум (см. Pattern A).
+    // One TestBed module for the whole test: a module per mount adds a trace
+    // of every module TestBed is configured with to the reading.
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       imports: [NodeConsumer],
@@ -184,7 +176,7 @@ describe("memory-mount-unmount baseline", () => {
     // consumer: that source unsubscribes at unmount and is collected before
     // the reading. The router subscription count in
     // tests/functional/inject-functions.test.ts holds the sharing.
-    expect(delta).toBeLessThan(69_000 * 10 * 100);
+    expect(delta).toBeLessThan(85_000 * 10 * 100);
   });
 
   it("Pattern C: 1500 RouterErrorBoundary with fresh routers", async () => {

@@ -105,43 +105,40 @@ describe("concurrent force-navs stress", () => {
       (o) => o.hashChange === true,
     ).length;
 
-    expect(forceCount).toBeGreaterThanOrEqual(50);
-    expect(hashChangeCount).toBeGreaterThanOrEqual(50);
+    expect(forceCount).toBe(100);
+    expect(hashChangeCount).toBe(100);
 
-    // 100 force-navs through cached-source machinery — bounded heap.
-    // THROUGHPUT GUARD. The router stays LIVE across 100 navigateWithHash calls;
-    // no per-call accumulation (cached source machinery). Measured healthy:
-    // ~0 MB (3 runs: -131/-134/126 KB — GC noise around zero). Threshold 2 MB.
-    // The force/hashChange option counts above are the real discriminators.
-    expect(heapAfter - heapBefore).toBeLessThan(2 * MB);
+    // A throughput ceiling, max(8–10× the healthy maximum, 256 KB) over the
+    // whole stress suite (root CLAUDE.md).
+    expect(heapAfter - heapBefore).toBeLessThan(MB);
   }, 120_000);
 
   it("(b) router.navigate({force:true}) storm — 100 rapid programmatic force-bypass calls", async () => {
     // Tests the raw force-option code path. Each navigate targets the
     // SAME route+params with force:true, which bypasses SAME_STATES that
     // would normally reject the second-and-subsequent identical navs.
+    let commits = 0;
+    const unsubscribe = router.subscribe(() => {
+      commits++;
+    });
     const heapBefore = takeHeapSnapshot();
-    let completedCount = 0;
 
     for (let i = 0; i < 100; i++) {
       // Same route, same params, force:true → bypass SAME_STATES.
       await router.navigate("route0", {}, undefined, { force: true });
-      completedCount += 1;
     }
 
     const heapAfter = takeHeapSnapshot();
 
-    expect(completedCount).toBe(100);
+    unsubscribe();
+
+    // Every forced navigation committed a transition of its own.
+    expect(commits).toBe(100);
     expect(router.getState()?.name).toBe("route0");
 
-    // 100 force-bypassed identical navs → router's transition pipeline
-    // re-runs every time (each emit + state diff + commit). Heap should
-    // stay bounded — no listener accumulation, no transition queue leak.
-    // THROUGHPUT GUARD. 100 force-bypassed identical navs on the LIVE router —
-    // transition pipeline re-runs but nothing accumulates. Measured healthy:
-    // ~0 MB (3 runs: -41/-32/-32 KB). Threshold 2 MB. completedCount + final
-    // state above are the real discriminators.
-    expect(heapAfter - heapBefore).toBeLessThan(2 * MB);
+    // A throughput ceiling, max(8–10× the healthy maximum, 256 KB) over the
+    // whole stress suite (root CLAUDE.md).
+    expect(heapAfter - heapBefore).toBeLessThan(MB / 4);
   }, 60_000);
 
   it("(c) <a realLink> click storm — 50 rapid clicks reach navigate() through onClick", async () => {

@@ -1,12 +1,19 @@
-import { Component, inject, DestroyRef } from "@angular/core";
+import { Component } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
+import { getTransitionSource } from "@real-router/sources";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 
 import { injectRoute } from "../../src/functions/injectRoute";
 import { injectRouteNode } from "../../src/functions/injectRouteNode";
 import { injectRouterTransition } from "../../src/functions/injectRouterTransition";
 import { provideRealRouter } from "../../src/providers";
-import { createStressRouter, takeHeapSnapshot, MB } from "./helpers";
+import {
+  countLiveSubscriptions,
+  createStressRouter,
+  mountInEnvironment,
+  takeHeapSnapshot,
+  MB,
+} from "./helpers";
 
 import type { Router } from "@real-router/core";
 
@@ -22,127 +29,86 @@ describe("mount/unmount subscription lifecycle (Angular)", () => {
     router.stop();
   });
 
-  it("mount/unmount injectRouteNode x200 — no errors, bounded heap", () => {
+  it("mount/unmount injectRouteNode × 200 — every cycle releases its router subscription", () => {
     @Component({ template: "" })
     class NodeConsumer {
       route = injectRouteNode("route0");
     }
 
+    const live = countLiveSubscriptions(router);
     const heapBefore = takeHeapSnapshot();
 
     for (let i = 0; i < 200; i++) {
-      TestBed.resetTestingModule();
-      TestBed.configureTestingModule({
-        imports: [NodeConsumer],
-        providers: [provideRealRouter(router)],
-      });
-      const fixture = TestBed.createComponent(NodeConsumer);
+      const consumer = mountInEnvironment(NodeConsumer, [
+        provideRealRouter(router),
+      ]);
 
-      fixture.detectChanges();
-      fixture.destroy();
+      expect(live()).toBe(1);
+
+      consumer.destroy();
     }
 
     const heapAfter = takeHeapSnapshot();
 
-    // THROUGHPUT GUARD (GC-masked). Each cycle resets the TestBed module and
-    // destroys the fixture, so the per-cycle component + its source listener
-    // are unreferenced at snapshot and reclaimed regardless of whether the
-    // subscription leaked — a heap snapshot cannot discriminate the per-cycle
-    // leak. (A dead listener would accrue in the live cached source's Set, but
-    // that is a few hundred bytes/cycle = KB total, and the source exposes no
-    // public listener count to assert on.) Measured healthy over 200 cycles:
-    // ~9.77-10.00 MB (3 runs: 10003/10002/9999 KB) — dominated by Angular JIT
-    // TestBed compilation churn, not by router state. Threshold 35 MB ≈ 3.5×
-    // healthy max: catches a gross runaway without flaking. Per-cycle teardown
-    // is verified by "DestroyRef.onDestroy fires on every unmount cycle" below.
-    expect(heapAfter - heapBefore).toBeLessThan(35 * MB);
+    expect(live()).toBe(0);
+    // A throughput ceiling, max(8–10× the healthy maximum, 256 KB) over the
+    // whole stress suite (root CLAUDE.md); the count above holds the release.
+    expect(heapAfter - heapBefore).toBeLessThan(14 * MB);
   });
 
-  it("mount/unmount injectRoute x200 — no errors, bounded heap", () => {
+  it("mount/unmount injectRoute × 200 — every cycle releases its router subscriptions", () => {
     @Component({ template: "" })
     class RouteConsumer {
       route = injectRoute();
     }
 
+    const live = countLiveSubscriptions(router);
     const heapBefore = takeHeapSnapshot();
 
     for (let i = 0; i < 200; i++) {
-      TestBed.resetTestingModule();
-      TestBed.configureTestingModule({
-        imports: [RouteConsumer],
-        providers: [provideRealRouter(router)],
-      });
-      const fixture = TestBed.createComponent(RouteConsumer);
+      const consumer = mountInEnvironment(RouteConsumer, [
+        provideRealRouter(router),
+      ]);
 
-      fixture.detectChanges();
-      fixture.destroy();
+      // The provider's ROUTE source and the consumer's sync-commit source.
+      expect(live()).toBe(2);
+
+      consumer.destroy();
     }
 
     const heapAfter = takeHeapSnapshot();
 
-    // THROUGHPUT GUARD (GC-masked) — see the injectRouteNode test above for the
-    // rationale. Measured healthy over 200 cycles: ~7.19-7.21 MB (3 runs:
-    // 7210/7210/7188 KB). Threshold 28 MB ≈ 3.9× healthy max. Per-cycle
-    // teardown verified by "DestroyRef.onDestroy fires on every unmount cycle".
-    expect(heapAfter - heapBefore).toBeLessThan(28 * MB);
+    expect(live()).toBe(0);
+    // A throughput ceiling, max(8–10× the healthy maximum, 256 KB) over the
+    // whole stress suite (root CLAUDE.md); the count above holds the release.
+    expect(heapAfter - heapBefore).toBeLessThan(3.5 * MB);
   });
 
-  it("mount/unmount injectRouterTransition x200 — no errors, bounded heap", () => {
+  it("mount/unmount injectRouterTransition × 200 — every cycle releases its transition subscription", () => {
     @Component({ template: "" })
     class TransitionConsumer {
       transition = injectRouterTransition();
     }
 
+    const live = countLiveSubscriptions(getTransitionSource(router));
     const heapBefore = takeHeapSnapshot();
 
     for (let i = 0; i < 200; i++) {
-      TestBed.resetTestingModule();
-      TestBed.configureTestingModule({
-        imports: [TransitionConsumer],
-        providers: [provideRealRouter(router)],
-      });
-      const fixture = TestBed.createComponent(TransitionConsumer);
+      const consumer = mountInEnvironment(TransitionConsumer, [
+        provideRealRouter(router),
+      ]);
 
-      fixture.detectChanges();
-      fixture.destroy();
+      expect(live()).toBe(1);
+
+      consumer.destroy();
     }
 
     const heapAfter = takeHeapSnapshot();
 
-    // THROUGHPUT GUARD (GC-masked) — see the injectRouteNode test above for the
-    // rationale. Measured healthy over 200 cycles: ~7.16-7.37 MB (3 runs:
-    // 7177/7164/7371 KB). Threshold 28 MB ≈ 3.8× healthy max. Per-cycle
-    // teardown verified by "DestroyRef.onDestroy fires on every unmount cycle".
-    expect(heapAfter - heapBefore).toBeLessThan(28 * MB);
-  });
-
-  it("DestroyRef.onDestroy fires on every unmount cycle", () => {
-    let destroyCount = 0;
-
-    @Component({ template: "" })
-    class DestroyTracked {
-      route = injectRouteNode("route0");
-
-      constructor() {
-        inject(DestroyRef).onDestroy(() => {
-          destroyCount++;
-        });
-      }
-    }
-
-    for (let i = 0; i < 200; i++) {
-      TestBed.resetTestingModule();
-      TestBed.configureTestingModule({
-        imports: [DestroyTracked],
-        providers: [provideRealRouter(router)],
-      });
-      const fixture = TestBed.createComponent(DestroyTracked);
-
-      fixture.detectChanges();
-      fixture.destroy();
-    }
-
-    expect(destroyCount).toBe(200);
+    expect(live()).toBe(0);
+    // A throughput ceiling, max(8–10× the healthy maximum, 256 KB) over the
+    // whole stress suite (root CLAUDE.md); the count above holds the release.
+    expect(heapAfter - heapBefore).toBeLessThan(2 * MB);
   });
 
   it("50 components mount → navigate x10 → unmount → remount → navigate x10", async () => {

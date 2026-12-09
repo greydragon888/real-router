@@ -1,15 +1,37 @@
 import { Component } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { provideRealRouter } from "../../src/providers";
-import { MB, createStressRouter, takeHeapSnapshot } from "./helpers";
+import {
+  MB,
+  countLiveListeners,
+  countLiveSubscriptions,
+  createStressRouter,
+  mountInEnvironment,
+  takeHeapSnapshot,
+} from "./helpers";
 
 import type { Router } from "@real-router/core";
 
 @Component({ template: "" })
 class Host {
   readonly mounted = true;
+}
+
+/**
+ * Runs every animation frame at once, so each navigation's scroll settles
+ * before the next one starts and the next leave captures its position — the
+ * capture is skipped while a frame is pending. jsdom implements no
+ * `scrollTo`.
+ */
+function settleFramesSynchronously(): void {
+  vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback): number => {
+    cb(0);
+
+    return 0;
+  });
+  vi.stubGlobal("scrollTo", () => {});
 }
 
 /**
@@ -22,8 +44,8 @@ class Host {
  * The original audit flagged "quota-related leaks" and "1000 navigations +
  * capture/restore" as the missing scenarios. We verify:
  *
- *   1. 1000 sequential navigations under `mode: "restore"` — bounded heap,
- *      sessionStorage stays within its quota.
+ *   1. 1000 sequential navigations under `mode: "restore"` — sessionStorage
+ *      holds one position per route.
  *   2. Rapid mount/unmount of the provider — each unmount must restore
  *      `history.scrollRestoration` and remove the pagehide listener.
  *   3. pagehide event after destroy — handler is unregistered, no leak.
@@ -43,6 +65,7 @@ describe("scrollRestoration stress — rapid pushState", () => {
 
   afterEach(() => {
     router.stop();
+    vi.unstubAllGlobals();
     try {
       sessionStorage.clear();
     } catch {
@@ -50,7 +73,8 @@ describe("scrollRestoration stress — rapid pushState", () => {
     }
   });
 
-  it("1000 sequential navigations with restore mode — sessionStorage bounded, heap stable", async () => {
+  it("1000 sequential navigations with restore mode — sessionStorage holds one position per route", async () => {
+    settleFramesSynchronously();
     TestBed.configureTestingModule({
       imports: [Host],
       providers: [
@@ -63,7 +87,6 @@ describe("scrollRestoration stress — rapid pushState", () => {
 
     fixture.detectChanges();
 
-    const heapBefore = takeHeapSnapshot();
     const routeNames = Array.from({ length: 50 }, (_, i) => `route${i}`);
 
     for (let i = 0; i < 1000; i++) {
@@ -74,77 +97,52 @@ describe("scrollRestoration stress — rapid pushState", () => {
       }
     }
 
-    const heapAfter = takeHeapSnapshot();
+    // Every leave captured its position, keyed by `name:canonicalParams`, so
+    // the 50 routes leave 50 keys however often they were visited. The map
+    // is bounded by the keys, not by the navigations, which leaves a heap
+    // reading here nothing to discriminate.
+    const parsed = JSON.parse(
+      sessionStorage.getItem("real-router:scroll") ?? "{}",
+    ) as Record<string, number>;
 
-    // THROUGHPUT GUARD. The fixture stays LIVE across all 1000 navigations, so
-    // the scroll-restore capture map (keyed by `name:canonicalParams`) is
-    // reachable here — but it is HARD-CAPPED at the 50 unique routes
-    // (last-write-wins per key), so heap cannot grow unboundedly regardless.
-    // The genuine leak vector (sessionStorage growth) is discriminated by the
-    // size/count assertions below. Measured healthy over 1000 navs: ~0.95 MB
-    // (3 runs: 950/956/950 KB). Threshold 4 MB ≈ 4.2× healthy max.
-    expect(heapAfter - heapBefore).toBeLessThan(4 * MB);
-
-    // sessionStorage holds positions keyed by `name:canonicalParams`. With
-    // 50 unique routes, at most 50 keys + one value each (≈ 1KB total).
-    // Treat missing key as empty (no positions captured = trivially bounded).
-    const stored = sessionStorage.getItem("real-router:scroll") ?? "{}";
-    const parsed = JSON.parse(stored) as Record<string, number>;
-
-    expect(Object.keys(parsed).length).toBeLessThanOrEqual(50);
-    expect(stored.length).toBeLessThan(20 * 1024);
+    expect(Object.keys(parsed)).toHaveLength(50);
 
     fixture.destroy();
   }, 90_000);
 
-  it("100 mount/unmount cycles — pagehide listener does not leak", () => {
+  it("100 mount/unmount cycles — each teardown restores history.scrollRestoration and removes its listeners", () => {
+    // Set explicitly: a utility left alive by an earlier test would keep
+    // "manual", and a restore to it would pass unseen.
+    history.scrollRestoration = "auto";
+
+    const pagehide = countLiveListeners(globalThis, "pagehide");
+    const live = countLiveSubscriptions(router);
     const heapBefore = takeHeapSnapshot();
 
-    // Snapshot original history.scrollRestoration so we can verify the
-    // utility restores it on every TestBed reset. The EnvironmentInjector
-    // (which owns the DestroyRef the utility's destroy() is wired to) is
-    // destroyed by TestBed.resetTestingModule(), not by fixture.destroy().
-    const original = history.scrollRestoration;
-
     for (let i = 0; i < 100; i++) {
-      TestBed.resetTestingModule();
+      const host = mountInEnvironment(Host, [
+        provideRealRouter(router, {
+          scrollRestoration: { mode: "restore" },
+        }),
+      ]);
 
-      // After reset of the previous iteration's EnvironmentInjector, the
-      // utility from the prior iteration restored history.scrollRestoration
-      // to `original`.
-      expect(history.scrollRestoration).toBe(original);
+      expect(history.scrollRestoration).toBe("manual");
+      expect(pagehide()).toBe(1);
+      expect(live()).toBe(1);
 
-      TestBed.configureTestingModule({
-        imports: [Host],
-        providers: [
-          provideRealRouter(router, {
-            scrollRestoration: { mode: "restore" },
-          }),
-        ],
-      });
-      const fixture = TestBed.createComponent(Host);
+      // Destroying the environment runs the utility's DestroyRef teardown.
+      host.destroy();
 
-      fixture.detectChanges();
-      fixture.destroy();
+      expect(history.scrollRestoration).toBe("auto");
     }
-
-    // Final cleanup so post-loop assertions see the restored value.
-    TestBed.resetTestingModule();
-
-    expect(history.scrollRestoration).toBe(original);
 
     const heapAfter = takeHeapSnapshot();
 
-    // THROUGHPUT GUARD (GC-masked). Each cycle resets the TestBed module and
-    // destroys the fixture; the per-cycle scroll-restore utility (subscription
-    // + pagehide listener) is unreferenced at snapshot and reclaimed — heap
-    // cannot discriminate a per-cycle leak. The genuine teardown invariants
-    // (history.scrollRestoration restored, pagehide listener removed) are
-    // discriminated by the `toBe(original)` assertions in the loop above and
-    // the "pagehide after destroy is a no-op" test. Measured healthy over 100
-    // cycles: ~5.13-5.39 MB (3 runs: 5383/5388/5134 KB). Threshold 18 MB ≈ 3.3×
-    // healthy max.
-    expect(heapAfter - heapBefore).toBeLessThan(18 * MB);
+    expect(pagehide()).toBe(0);
+    expect(live()).toBe(0);
+    // A throughput ceiling, max(8–10× the healthy maximum, 256 KB) over the
+    // whole stress suite (root CLAUDE.md); the counts above hold the release.
+    expect(heapAfter - heapBefore).toBeLessThan(6 * MB);
   });
 
   it("pagehide event after destroy is a no-op (no exception, no sessionStorage write)", () => {
@@ -181,10 +179,10 @@ describe("scrollRestoration stress — rapid pushState", () => {
     expect(after).toBe(before);
   });
 
-  it("rapid navigations under mode='top' — no sessionStorage writes (mode 'top' still captures)", async () => {
-    // mode: "top" still subscribes (to capture leave positions for back/
-    // traverse), but on entry it always scrolls to top. We confirm that
-    // 200 navigations do not blow up sessionStorage past its quota.
+  it("200 navigations under mode='top' — leave positions are still stored, one per route", async () => {
+    // mode: "top" scrolls every entry to the top, and still captures each
+    // leave position for back/traverse.
+    settleFramesSynchronously();
     TestBed.configureTestingModule({
       imports: [Host],
       providers: [
@@ -205,9 +203,11 @@ describe("scrollRestoration stress — rapid pushState", () => {
       }
     }
 
-    const stored = sessionStorage.getItem("real-router:scroll") ?? "";
+    const parsed = JSON.parse(
+      sessionStorage.getItem("real-router:scroll") ?? "{}",
+    ) as Record<string, number>;
 
-    expect(stored.length).toBeLessThan(20 * 1024);
+    expect(Object.keys(parsed)).toHaveLength(50);
 
     fixture.destroy();
   }, 60_000);

@@ -1,7 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { createDirectionTracker } from "../../src/dom-utils";
-import { MB, createStressRouter, takeHeapSnapshot } from "./helpers";
+import {
+  MB,
+  countLiveListeners,
+  createStressRouter,
+  takeHeapSnapshot,
+} from "./helpers";
 
 import type { Router } from "@real-router/core";
 
@@ -44,13 +49,18 @@ describe("createDirectionTracker stress (Angular dom-utils)", () => {
   });
 
   it("(b) destroy clears the dataset attribute and removes popstate listener", () => {
+    const popstate = countLiveListeners(globalThis, "popstate");
     const tracker = createDirectionTracker(router);
+
+    expect(popstate()).toBe(1);
 
     expect(document.documentElement.dataset.navDirection).toBe("forward");
 
     tracker.destroy();
 
     expect(document.documentElement.dataset.navDirection).toBeUndefined();
+
+    expect(popstate()).toBe(0);
 
     // Post-destroy popstate must NOT re-stamp the attribute.
     globalThis.dispatchEvent(new PopStateEvent("popstate"));
@@ -121,49 +131,52 @@ describe("createDirectionTracker stress (Angular dom-utils)", () => {
 
     const heapAfter = takeHeapSnapshot();
 
-    // Half the iterations were preceded by popstate → ~50 'back's
-    // (allowing for SAME_STATES skips).
-    expect(backCount).toBeGreaterThanOrEqual(30);
-    expect(forwardCount).toBeGreaterThanOrEqual(30);
-
-    // THROUGHPUT GUARD. `tracker` stays LIVE across 100 navs + 50 popstates but
-    // only toggles a single dataset attribute — nothing accumulates. Measured
-    // healthy: ~0 MB (3 runs: -1/0/-4 KB, i.e. GC reclaims more than is added).
-    // Threshold 2 MB is a small honest ceiling; the back/forward direction
-    // counts above are the real discriminators.
-    expect(heapAfter - heapBefore).toBeLessThan(2 * MB);
+    // A popstate before every second navigation: exactly half read "back".
+    expect(backCount).toBe(50);
+    expect(forwardCount).toBe(50);
+    // A throughput ceiling, max(8–10× the healthy maximum, 256 KB) over the
+    // whole stress suite (root CLAUDE.md).
+    expect(heapAfter - heapBefore).toBeLessThan(MB);
 
     tracker.destroy();
   }, 60_000);
 
-  it("(f) 100 install/destroy cycles — no listener leak (post-cycle popstate is a no-op)", () => {
-    const heapBefore = takeHeapSnapshot();
-
-    for (let i = 0; i < 100; i++) {
+  it("(f) 2000 install/destroy cycles — no listener outlives its tracker", () => {
+    const popstate = countLiveListeners(globalThis, "popstate");
+    const installOnce = (): void => {
       const tracker = createDirectionTracker(router);
 
+      expect(popstate()).toBe(1);
       expect(document.documentElement.dataset.navDirection).toBe("forward");
 
       tracker.destroy();
 
       expect(document.documentElement.dataset.navDirection).toBeUndefined();
+    };
+
+    // The warm-up pays the one-time costs of the path, so the reading holds
+    // what the measured cycles keep.
+    for (let i = 0; i < 200; i++) {
+      installOnce();
+    }
+
+    const heapBefore = takeHeapSnapshot();
+
+    for (let i = 0; i < 2000; i++) {
+      installOnce();
     }
 
     const heapAfter = takeHeapSnapshot();
 
-    // THROUGHPUT GUARD (GC-masked). createDirectionTracker()/destroy() each
-    // cycle drops the tracker, so a per-cycle popstate-listener leak is reclaimed
-    // — heap cannot discriminate it. The genuine teardown invariant (listener
-    // removed) IS discriminated by the post-loop popstate no-op + `dataset
-    // undefined` assertions below. Measured healthy over 100 cycles: ~0.07 MB
-    // (3 runs: 74/73/73 KB). Threshold 2 MB.
-    expect(heapAfter - heapBefore).toBeLessThan(2 * MB);
-
-    // After 100 install/destroy cycles, dispatch popstate one last time —
-    // no listener should be registered, so dataset stays undefined.
-    globalThis.dispatchEvent(new PopStateEvent("popstate"));
-
-    expect(document.documentElement.dataset.navDirection).toBeUndefined();
+    // A popstate listener a destroyed tracker keeps flips a flag no
+    // transition reads, so a popstate after the loop shows nothing; the
+    // count does.
+    expect(popstate()).toBe(0);
+    // Catches a tracker whose transition listeners outlive it, as one that
+    // never unsubscribes leaves them with the router. The line sits between
+    // max(3× the healthy maximum, 256 KB) and a third of the delta with the
+    // listeners kept, both over the whole stress suite (root CLAUDE.md).
+    expect(heapAfter - heapBefore).toBeLessThan(MB / 2);
   });
 
   it("(g) popstate during leave handler — flag captured, next navigation reads 'forward'", async () => {

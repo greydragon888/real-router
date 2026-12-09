@@ -134,7 +134,7 @@ describe("route tree mutation under live subscription (Angular)", () => {
     fixture.destroy();
   });
 
-  it("100 add/remove cycles under active subscription — no listener leak, signal coherent", async () => {
+  it("100 add/remove cycles of an inactive route — its node consumer stays inactive", async () => {
     @Component({ template: "" })
     class Consumer {
       tempSignals = injectRouteNode("temp");
