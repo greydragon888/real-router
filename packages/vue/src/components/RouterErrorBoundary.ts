@@ -23,7 +23,7 @@ export const RouterErrorBoundary = defineComponent({
           error: RouterError,
           toRoute: State | null,
           fromRoute: State | null,
-        ) => void
+        ) => unknown
       >,
       default: undefined,
     },

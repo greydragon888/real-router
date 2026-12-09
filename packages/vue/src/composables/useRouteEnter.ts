@@ -14,7 +14,7 @@ export interface RouteEnterContext {
   previousRoute: State;
 }
 
-export type RouteEnterHandler = (context: RouteEnterContext) => void;
+export type RouteEnterHandler = (context: RouteEnterContext) => unknown;
 
 export interface UseRouteEnterOptions {
   /**
@@ -133,7 +133,6 @@ export function useRouteEnter(
     // A value returned to Vue's hook or watch is reported from a `.catch`,
     // outside the post-flush queue that a rethrow would leave stuck (#3116).
     try {
-      // eslint-disable-next-line @typescript-eslint/no-confusing-void-expression -- the void-typed handler's runtime value is adopted and returned to Vue (#3116)
       return adoptThenable(handler(context));
     } catch (error) {
       // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- preserve the original throw shape of the user's handler

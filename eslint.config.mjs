@@ -1131,8 +1131,8 @@ const blocks = tsEslint.config(
       //  - no-commented-code: NLP heuristic over every comment (~79s, 78-81%)
       //  - deprecation: duplicate of @typescript-eslint/no-deprecated (already
       //    on via strictTypeChecked, ~3.7x cheaper — same S1874 check)
-      //  - assertions-in-tests: duplicate of the (intentionally disabled)
-      //    vitest/expect-expect; chai/sinon-oriented, false-positives under vitest
+      //  - assertions-in-tests: duplicate of vitest/expect-expect (warn in
+      //    tests); chai/sinon-oriented, false-positives under vitest
       //  - no-redundant-assignments: dataflow code-smell, partly covered by ts-eslint
       //  - aws-restricted-ip-admin-access: irrelevant for a client-side router
       "sonarjs/no-commented-code": "off",
