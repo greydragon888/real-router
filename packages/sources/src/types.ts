@@ -11,7 +11,7 @@ export interface RouteNodeSnapshot<P extends Params = Params> {
 }
 
 export interface RouterSource<T> {
-  subscribe: (listener: () => void) => () => void;
+  subscribe: (listener: () => unknown) => () => void;
   getSnapshot: () => T;
   destroy: () => void;
 }

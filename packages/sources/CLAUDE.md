@@ -51,13 +51,13 @@ Framework-agnostic route-window guards shared by every adapter's `useRouteEnter`
 | `RouteEnterContext` / `RouteEnterGate` | `createRouteEnterGate` context (`{ route, previousRoute }`, both non-nullable `State`) + the returned gate closure type |
 | `RouteExitContext` / `UseRouteExitOptions` | `guardLeaveListener` context (`{ route, nextRoute, signal }`) + options (`{ skipSameRoute? }`). Deliberately re-state core `LeaveState`'s shape under the adapter-canonical names so adapters can re-export them verbatim |
 
-All factories return `RouterSource<T>` **except `createActiveNameSelector`**, which returns an `ActiveNameSelector` (see the row above — the `subscribe` accepts a route-name argument and there is no `getSnapshot()`):
+All factories return `RouterSource<T>` **except `createActiveNameSelector`**, which returns an `ActiveNameSelector` (see the row above — the `subscribe` accepts a route-name argument and there is no `getSnapshot()`), and `primeErrorSource`, which returns `void`:
 
 ```typescript
 interface RouterSource<T> {
-  subscribe(listener: () => void): () => void;  // useSyncExternalStore-compatible
-  getSnapshot(): T;                              // current value, synchronous
-  destroy(): void;                               // teardown (no-op for cached sources — see below)
+  subscribe(listener: () => unknown): () => void;  // useSyncExternalStore-compatible
+  getSnapshot(): T;                                 // current value, synchronous
+  destroy(): void;                                  // teardown (no-op for cached sources — see below)
 }
 ```
 
@@ -130,7 +130,7 @@ Framework-agnostic port of Solid's `routeSelector` pattern. One shared `router.s
 
 ```typescript
 interface ActiveNameSelector {
-  subscribe(routeName: string, listener: () => void): () => void;
+  subscribe(routeName: string, listener: () => unknown): () => void;
   isActive(routeName: string): boolean;
   destroy(): void;
 }
@@ -227,7 +227,7 @@ Hash-plugin runtime does not claim the `"url"` namespace → `state.context.url 
 
 ### A listener's failure: a throw and a rejection, one channel (#3117)
 
-`BaseSource.updateSnapshot` and `createActiveNameSelector` call each listener through `notifyIsolated` (`src/internal/notifyIsolated.ts`). A throw, and the rejection of a thenable the listener returns, both go to `rethrowLater` — a `queueMicrotask` re-throw — so the remaining listeners still run. The listener type stays `() => void`, which TypeScript lets an async function satisfy. `tests/functional/listener-thenable-3117.test.ts` pins both sites.
+`BaseSource.updateSnapshot` and `createActiveNameSelector` call each listener through `notifyIsolated` (`src/internal/notifyIsolated.ts`). A throw, and the rejection of a thenable the listener returns, both go to `rethrowLater` — a `queueMicrotask` re-throw — so the remaining listeners still run. Both slots declare the listener `() => unknown` (#3172), so typed lint takes an `async` listener without a report. `tests/functional/listener-thenable-3117.test.ts` pins both sites and both declarations.
 
 ### Partial-registration safety — eager transition / error sources (#1440)
 

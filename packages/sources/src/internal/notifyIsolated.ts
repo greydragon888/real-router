@@ -20,9 +20,8 @@ export function rethrowLater(error: unknown): void {
  * run (#767) and a listener's failure reaches the host through one channel
  * whether it throws or rejects (#3117).
  */
-export function notifyIsolated(listener: () => void): void {
+export function notifyIsolated(listener: () => unknown): void {
   try {
-    // eslint-disable-next-line @typescript-eslint/no-confusing-void-expression -- a listener typed `() => void` can still return a thenable, and its rejection is the listener's failure
     adoptThenable(listener())?.catch(rethrowLater);
   } catch (error) {
     rethrowLater(error);

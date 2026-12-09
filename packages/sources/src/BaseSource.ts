@@ -23,7 +23,7 @@ export class BaseSource<T> {
   #currentSnapshot: T;
   #destroyed = false;
 
-  readonly #listeners = new Set<() => void>();
+  readonly #listeners = new Set<() => unknown>();
   readonly #reconcile: ((current: T) => T) | undefined;
   readonly #onFirstSubscribe: (() => void) | undefined;
   readonly #onLastUnsubscribe: (() => void) | undefined;
@@ -41,7 +41,7 @@ export class BaseSource<T> {
     this.destroy = this.destroy.bind(this);
   }
 
-  subscribe(listener: () => void): () => void {
+  subscribe(listener: () => unknown): () => void {
     if (this.#destroyed) {
       return () => {};
     }

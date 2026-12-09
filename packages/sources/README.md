@@ -55,11 +55,11 @@ Plus utilities: `DEFAULT_ACTIVE_OPTIONS`, `normalizeActiveOptions(opts?)`, `cano
 
 Plus the framework-agnostic route-window guards (#1435) — **not sources** (no `router`, no cache, no subscription): `createRouteEnterGate()` returns a stateful `(route, previousRoute, skipSameRoute) => RouteEnterContext | null` decision closure, and `guardLeaveListener(handler, { skipSameRoute? })` wraps a handler into a core `subscribeLeave` listener. Every adapter's `useRouteEnter` / `useRouteExit` delegates to these so the guard logic lives (and is tested) in one place.
 
-All factories return a `RouterSource<T>` **except `createActiveNameSelector`**, which returns an `ActiveNameSelector` (see Source Factories table above):
+All factories return a `RouterSource<T>` **except `createActiveNameSelector`**, which returns an `ActiveNameSelector` (see Source Factories table above), and `primeErrorSource`, which returns `void`:
 
 ```typescript
 interface RouterSource<T> {
-  subscribe(listener: () => void): () => void; // useSyncExternalStore-compatible
+  subscribe(listener: () => unknown): () => void; // useSyncExternalStore-compatible
   getSnapshot(): T; // current value, synchronous
   destroy(): void; // no-op for cached wrappers; real teardown for create*
 }
@@ -67,11 +67,13 @@ interface RouterSource<T> {
 // createActiveNameSelector is the exception — its `subscribe` accepts a route-name
 // argument and the active-state check lives on `isActive(name)` (no `getSnapshot()`).
 interface ActiveNameSelector {
-  subscribe(routeName: string, listener: () => void): () => void;
+  subscribe(routeName: string, listener: () => unknown): () => void;
   isActive(routeName: string): boolean;
   destroy(): void;
 }
 ```
+
+A listener of either `subscribe` may return a promise: its rejection is re-thrown in a microtask, the way the listener's throw is, and the other listeners still run.
 
 ### Cached vs non-cached factories
 
