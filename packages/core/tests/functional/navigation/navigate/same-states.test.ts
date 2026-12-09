@@ -42,9 +42,9 @@ describe("router.navigate() - same states", () => {
 
       it("should handle same states with different parameter values", async () => {
         // `userId` is the declared PATH param of `profile.user` (`/profile/:userId`),
-        // so it routes to state.params and differentiates the URL (RFC-4 M2 /
-        // #1548). An undeclared key on bare `profile` would land in params but
-        // never reach the path, making every value the same state.
+        // so it is printed into the path and differentiates the URL. An
+        // undeclared key on bare `profile` would land in params but never reach
+        // the path, making every value the same state.
         const state1 = await router.navigate("profile.user", { userId: "123" });
 
         expect(state1?.name).toBe("profile.user");

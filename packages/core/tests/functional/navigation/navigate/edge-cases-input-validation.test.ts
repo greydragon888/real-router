@@ -161,9 +161,9 @@ describe("router.navigate() - edge cases input validation", () => {
       // raw `TypeError: Cannot convert a Symbol value to a string`. The rejection
       // carries NO `code`; it is a native TypeError. (@real-router/validation-plugin
       // rejects it earlier with an actionable message, #934 — this pins the
-      // bare-core asymmetry.) NB: a Symbol in the PARAMS bag no longer reaches
-      // query serialization — as an undeclared key it routes to state.params
-      // untouched (decision 3a) and does NOT throw.
+      // bare-core asymmetry.) NB: a Symbol in the PARAMS bag never reaches
+      // query serialization — an undeclared key stays in state.params,
+      // unprinted, and does NOT throw.
       const sym = Symbol("boundary");
 
       let error: unknown;
