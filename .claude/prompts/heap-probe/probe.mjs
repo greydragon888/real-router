@@ -9,8 +9,11 @@
 // directory for the run and removes after it. `measure` runs the suite N times
 // and prints the guards outside the rule and the census of tests; `mutate`
 // applies each mutant of the battery to `src`, runs the suite, restores the
-// file, checks it against git, and ends with a control run. A battery is a JSON
-// array of `{ "label", "file", "find", "replace" }`; `find` occurs exactly once.
+// files, checks them against git, and ends with a control run. A battery is a
+// JSON array of `{ "label", "file", "find", "replace" }`, or of
+// `{ "label", "edits": [{ "file", "find", "replace" }, …] }` for a mutant that
+// changes more than one place; each `find` occurs exactly once in its file, and
+// the edits apply in order.
 // A mutant can hold one test for the stress config's testTimeout, and the
 // default --timeout leaves room for it.
 // The full tables land in DIR (default: a new directory under the OS temp dir).
@@ -319,31 +322,51 @@ async function mutate(pkg, args, outDir) {
       ),
     );
   for (const m of battery) {
-    const file = resolve(ROOT, m.file);
-    const text = existsSync(file) ? readFileSync(file, "utf8") : "";
-    if (text.split(m.find).length !== 2)
-      fail(`"${m.label}": find must occur exactly once in ${m.file}`);
-    if (
-      spawnSync("git", ["-C", ROOT, "status", "--porcelain", "--", file], {
-        encoding: "utf8",
-      }).stdout.trim() !== ""
-    ) {
-      fail(`"${m.label}": ${m.file} differs from HEAD; mutate a clean tree`);
+    m.edits ??= [{ file: m.file, find: m.find, replace: m.replace }];
+    for (const edit of m.edits) {
+      const file = resolve(ROOT, edit.file);
+      const text = existsSync(file) ? readFileSync(file, "utf8") : "";
+      if (text.split(edit.find).length !== 2)
+        fail(`"${m.label}": find must occur exactly once in ${edit.file}`);
+      if (
+        spawnSync("git", ["-C", ROOT, "status", "--porcelain", "--", file], {
+          encoding: "utf8",
+        }).stdout.trim() !== ""
+      ) {
+        fail(
+          `"${m.label}": ${edit.file} differs from HEAD; mutate a clean tree`,
+        );
+      }
     }
   }
   const results = [];
   let control;
   await withWrapper(pkg, async () => {
     for (const [i, m] of battery.entries()) {
-      const file = resolve(ROOT, m.file);
-      const original = readFileSync(file, "utf8");
-      const restore = () => writeFileSync(file, original);
+      const originals = new Map(
+        m.edits.map((edit) => {
+          const file = resolve(ROOT, edit.file);
+
+          return [file, readFileSync(file, "utf8")];
+        }),
+      );
+      const restore = () => {
+        for (const [file, original] of originals) writeFileSync(file, original);
+      };
       cleanups.push(restore);
       try {
-        writeFileSync(
-          file,
-          original.replace(m.find, () => m.replace),
-        );
+        for (const edit of m.edits) {
+          const file = resolve(ROOT, edit.file);
+          const text = readFileSync(file, "utf8");
+          if (!text.includes(edit.find))
+            fail(
+              `"${m.label}": an earlier edit removed the find of a later one in ${edit.file}`,
+            );
+          writeFileSync(
+            file,
+            text.replace(edit.find, () => edit.replace),
+          );
+        }
         results.push({
           m,
           run: await runSuite(pkg, outDir, `mutant-${i}`, timeoutMs),
@@ -352,12 +375,16 @@ async function mutate(pkg, args, outDir) {
         restore();
         cleanups.splice(cleanups.indexOf(restore), 1);
       }
-      const clean =
-        readFileSync(file, "utf8") === original &&
-        spawnSync("git", ["-C", ROOT, "diff", "--quiet", "--", file]).status ===
-          0;
-      if (!clean)
-        fail(`${m.file} was not restored: stop and restore it from git`);
+      for (const [file, original] of originals) {
+        const clean =
+          readFileSync(file, "utf8") === original &&
+          spawnSync("git", ["-C", ROOT, "diff", "--quiet", "--", file])
+            .status === 0;
+        if (!clean)
+          fail(
+            `${relative(ROOT, file)} was not restored: stop and restore it from git`,
+          );
+      }
     }
     control = await runSuite(pkg, outDir, "control", timeoutMs);
   });
