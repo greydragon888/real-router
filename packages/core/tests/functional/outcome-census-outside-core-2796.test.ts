@@ -17,7 +17,8 @@
 //   `navigateToState`, `navigateToNotFound`, `navigate` or `start` on a router
 //   or a plugin API;
 // - a hook of a plugin (`onStart`, `onStop`, `onTransition*`);
-// - a code check: `errorCodes.`, a `.code` comparison, `instanceof RouterError`;
+// - a code check: `errorCodes.`, a `.code` comparison, `instanceof RouterError`,
+//   a comparison of a `name` with `"AbortError"`;
 // - a rejection handler of a navigation's promise, through a function that
 //   returns one too;
 // - a read of a state's `transition`;
@@ -38,6 +39,10 @@
 // ⚠ A sign reached through a computed member name, or a router handed on under
 // a name the syntax does not know and a type the checker cannot resolve, is
 // out of reach of both halves.
+//
+// ⚠ The census reads the checks a place writes, not the ones it leaves out: a
+// plugin that logs its own abort as an error, because it filters nothing, adds
+// no place.
 
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
@@ -414,6 +419,17 @@ function codeCheckOf(node: ts.Node): string | undefined {
     const other = memberOf(node.left) === "code" ? node.right : node.left;
 
     return `code:.code(${memberOf(other) ?? other.getText()})`;
+  }
+
+  // An abort told by its name, as core's census reads it (#3189).
+  if (
+    isEquality(node) &&
+    [node.left, node.right].some((side) => memberOf(side) === "name") &&
+    [node.left, node.right].some(
+      (side) => ts.isStringLiteralLike(side) && side.text === "AbortError",
+    )
+  ) {
+    return "code:AbortError";
   }
 
   return ts.isPropertyAccessExpression(node) &&
@@ -2480,6 +2496,18 @@ const SPELLINGS = `
       }
     }
   }
+  export function aborted(error: { name: string }): boolean {
+    return error.name === "AbortError";
+  }
+  export function abortedReversed(error: { name: string }): boolean {
+    return "AbortError" !== error["name"];
+  }
+  export function namedOther(error: { name: string }): boolean {
+    return error.name === "TypeError";
+  }
+  export function bareKind(kind: string): boolean {
+    return kind === "AbortError";
+  }
   export function go(router: Router): Promise<State> {
     return router.navigate("a");
   }
@@ -2689,6 +2717,8 @@ describe("the census reads every spelling (#2796)", () => {
       "rejects › code:instanceof RouterError",
       "rejects › code:.code(TRANSITION_CANCELLED)",
       "<module> › code:errorCodes.TRANSITION_CANCELLED",
+      "aborted › code:AbortError",
+      "abortedReversed › code:AbortError",
       "writes › writer:pushState",
       "reads › read:transition",
       "Holder › slot:#flag",
@@ -2699,6 +2729,13 @@ describe("the census reads every spelling (#2796)", () => {
     expect(
       rests.map((rest) => [rest, halves(at("spellings.ts", rest))]),
     ).toStrictEqual(rests.map((rest) => [rest, "typed/syntactic"]));
+    // CONTROL: another name, or the name compared with no `name`, is no code check.
+    expect(
+      [...found.places.keys()].filter(
+        (key) =>
+          key.includes(" › namedOther › ") || key.includes(" › bareKind › "),
+      ),
+    ).toStrictEqual([]);
   });
 
   it("each form of identity, and a place that holds none", () => {

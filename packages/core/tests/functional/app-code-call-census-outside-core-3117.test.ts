@@ -6,8 +6,9 @@
 //
 // The set is what git tracks under `packages/*/src` (core's excluded) and
 // `shared/`, symlinks left out, so a shared file counts once: under the package
-// `SHARED_HOME` names, by that package's tsconfig. A place is found by two
-// hands:
+// `SHARED_HOME` names, by that package's tsconfig. A tracked file there that is
+// not of a type `CODE_EXTENSIONS` lists is of one `NOT_CODE` names. A place is
+// found by two hands:
 // - the type checker: a call whose callee's type is a callable position of what
 //   the application hands the package — read from the types of its export map,
 //   from the surfaces it hands back and from its augmentation of the
@@ -23,18 +24,29 @@
 //
 // Every place carries a verdict in the vocabulary of core's census: what the
 // result walk derives — `consumed`, `awaited`, `returned` — or an
-// `unsupported` reason `RESULT_UNSUPPORTED` gives. A typed value is the
-// checker's own verdict, that the slot's type admits no thenable; under any
-// other reason the walk reaches no holder. A token sample holds the walk's
-// reach: every `adoptThenable` call the syntax finds is one a walk reaches, or
-// adopts a thenable the application hands over inside a value.
+// `unsupported` reason `RESULT_UNSUPPORTED` gives. A `consumed` or `awaited`
+// verdict names the cell its rejection lands in, and every reason but a typed
+// value has a predicate that it applies to the place (`APPLIES`). A typed value
+// is the checker's own verdict, that the slot's type admits no thenable; under
+// any other reason the walk reaches no holder. A held place is called through
+// no signature that returns `void`, and a holder that knows a promise by its
+// shape (`SHAPE_HOLDERS`) takes the adopter's value. A token sample holds the
+// walk's reach: every `adoptThenable` call the syntax finds is one a walk
+// reaches, or adopts a thenable the application hands over inside a value.
 //
 // ⚠ A call in a `.svelte` component's markup — `{@render children()}` — is out
 // of reach of both hands: the token scan reads its scripts alone.
 //
 // ⚠ A value of the application handed on under a declaration `HOPS` takes for
 // the package's own is out of reach of the type checker: the hop's prefix
-// accounts for the call. The token scan and the token sample are what see it.
+// accounts for the call. The token scan sees it under a name `TOKEN_NAMES`
+// lists, and the token sample sees its adoption; a call under another name
+// whose result is dropped is held by nothing.
+//
+// ⚠ A slot a value reaches through a relay of `sources` is typed at the relay:
+// `notifyIsolated` takes `() => unknown`, so a new surface that declares its
+// listener `=> void` and hands it on passes the `void` check. The surfaces of
+// today are pinned by `listener-thenable-3117.test.ts`.
 //
 // ⚠ A default of the same shape as the application's function —
 // `options.serialize ?? JSON.stringify` — reduces the union to the default's
@@ -50,10 +62,12 @@ import { describe, expect, it } from "vitest";
 
 import {
   byText,
+  callsThen,
   census,
   deriveKinds,
   deriveResults,
   endsOf,
+  isAdopted,
   isCall,
   isHeld,
   KindWalker,
@@ -84,9 +98,22 @@ const SHARED_HOME: Readonly<Record<string, string>> = {
 /** The extensions of a file the census reads; a `.svelte` one by its script. */
 const CODE_EXTENSIONS = new Set([".ts", ".tsx", ".svelte"]);
 
+/** What else the roots hold, by extension, and why the census does not read it. */
+const NOT_CODE: Readonly<Record<string, string>> = {
+  ".json":
+    "data, which calls nothing: `shared/package.json` is the workspace entry",
+  ".md": "a document",
+};
+
+/** The files of `unread` whose type `NOT_CODE` does not name. */
+const unnamed = (unread: readonly string[]): string[] =>
+  unread.filter((file) => !Object.hasOwn(NOT_CODE, path.extname(file)));
+
 interface Tracked {
   /** The code files, repo-relative. */
   readonly code: readonly string[];
+  /** The other files under the roots, symlinks aside. */
+  readonly unread: readonly string[];
   /** A package → the shared directories its symlinks point at. */
   readonly links: ReadonlyMap<string, readonly string[]>;
 }
@@ -100,6 +127,7 @@ function tracked(): Tracked {
     .split("\0")
     .filter((line) => line !== "");
   const code: string[] = [];
+  const unread: string[] = [];
   const links = new Map<string, string[]>();
 
   for (const line of lines) {
@@ -119,15 +147,14 @@ function tracked(): Tracked {
         ]);
       }
     } else if (
-      CODE_EXTENSIONS.has(path.extname(file)) &&
-      ((package_ !== undefined && package_ !== "core") ||
-        file.startsWith("shared/"))
+      (package_ !== undefined && package_ !== "core") ||
+      file.startsWith("shared/")
     ) {
-      code.push(file);
+      (CODE_EXTENSIONS.has(path.extname(file)) ? code : unread).push(file);
     }
   }
 
-  return { code, links };
+  return { code, unread, links };
 }
 
 /** The package a file is collected under. */
@@ -581,6 +608,16 @@ const HOLDER_CELLS = new Map<string, string>([
     "consumed:subscribeLeave",
     "packages/core/tests/functional/navigation/navigate/async-leave-listeners.test.ts › async rejection → TRANSITION_ERROR (no guards)",
   ],
+]);
+
+/**
+ * The holders that take a value for a promise by its shape: Vue's `isPromise`
+ * asks for a `then` and a `catch`, so it passes over a thenable without one.
+ */
+const SHAPE_HOLDERS = new Set([
+  "consumed:CreateHook",
+  "consumed:onActivated",
+  "consumed:watch",
 ]);
 
 const PLATFORM_STANDARD = "unsupported:platform-standard";
@@ -1185,6 +1222,88 @@ const RESULT_UNSUPPORTED = new Map<string, string>([
   ],
 ]);
 
+/** The adapters whose handlers follow their framework, for the reason `PLATFORM_STANDARD` gives. */
+const ADAPTERS = ["angular", "preact", "react", "solid", "svelte"];
+
+/** The `browser` option's types, what `Browser` extends, and the views of it the shared code takes. */
+const BROWSER_TYPES = new Set([
+  "Browser",
+  "HistoryBrowser",
+  "LocationSource",
+  "NavigationBrowser",
+  "ReplaceStateBrowser",
+]);
+
+const inPackages = (key: string, packages: readonly string[]): boolean =>
+  packages.some((name) => key.startsWith(`packages/${name}/`));
+
+/**
+ * The files of `files` that import `ink`, read when the census collects:
+ * decision 2 makes `<InkLink>` a place of the class.
+ */
+function inkModules(files: readonly string[]): Set<string> {
+  return new Set(
+    files.filter((file) => {
+      const text = readFileSync(path.join(ROOT, file), "utf8");
+      const sourceFile = ts.createSourceFile(
+        file,
+        file.endsWith(".svelte") ? svelteScript(text) : text,
+        ts.ScriptTarget.Latest,
+        false,
+        file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
+      );
+
+      return sourceFile.statements.some(
+        (statement) =>
+          ts.isImportDeclaration(statement) &&
+          ts.isStringLiteral(statement.moduleSpecifier) &&
+          statement.moduleSpecifier.text === "ink",
+      );
+    }),
+  );
+}
+
+type Applies = ReadonlyMap<
+  string,
+  (key: string, calls: readonly ts.Node[]) => boolean
+>;
+
+/**
+ * Where each unsupported reason applies, read off the place's key and calls;
+ * `ink` holds the modules that import `ink`. A typed value's is the cell that
+ * reads the slot's type.
+ */
+function appliesOf(ink: ReadonlySet<string>): Applies {
+  return new Map([
+    [
+      PLATFORM_STANDARD,
+      (key: string) =>
+        inPackages(key, ADAPTERS) && !ink.has(key.slice(0, key.indexOf(" › "))),
+    ],
+    [
+      RENDER_PROP,
+      (key: string) =>
+        inPackages(key, ["preact", "react"]) &&
+        signOf(key) === "call:RouterErrorBoundaryProps.fallback",
+    ],
+    [
+      CUSTOM_BROWSER,
+      (key: string) =>
+        signOf(key).startsWith("call:") &&
+        signOf(key)
+          .slice("call:".length)
+          .split(" | ")
+          .every((kind) => BROWSER_TYPES.has(kind.split(".", 1)[0] ?? "")),
+    ],
+    [RX_STANDARD, (key: string) => inPackages(key, ["rx"])],
+    [
+      THEN_RETURN,
+      (_key: string, calls: readonly ts.Node[]) =>
+        calls.length > 0 && calls.every((call) => callsThen(call)),
+    ],
+  ]);
+}
+
 /** A consumer that awaits a value → the cell that holds its settle. */
 const AWAITED = new Map<string, string>([
   [
@@ -1198,6 +1317,58 @@ const AWAITED = new Map<string, string>([
   [
     "hydrateRouter",
     "packages/ssr-utils/tests/functional/thenable-deserialize-3117.test.ts › an async deserializer's rejection rejects hydrateRouter with its reason, nothing unhandled",
+  ],
+]);
+
+/**
+ * A consumer that is no holder → the cell that goes red when a rejection it
+ * takes lands anywhere but where the place's synchronous throw lands: logged,
+ * re-thrown, refused or dropped.
+ */
+const CONSUMED = new Map<string, string>([
+  [
+    "consumed:#resolvePreload",
+    "packages/preload-plugin/tests/functional/async-factory-3113.test.ts › $shape leaves no rejection unhandled",
+  ],
+  [
+    "consumed:#runPreload",
+    "packages/preload-plugin/tests/functional/async-factory-3113.test.ts › $shape leaves no rejection unhandled",
+  ],
+  [
+    "consumed:#runSchema",
+    "packages/search-schema-plugin/tests/functional/thenable-answer-3113.test.ts › $shape leaves no rejection unhandled, and its error is logged",
+  ],
+  [
+    "consumed:#validateSingleRouteDefaultSearch",
+    "packages/search-schema-plugin/tests/functional/thenable-answer-3113.test.ts › $shape is a warn, and leaves no rejection unhandled",
+  ],
+  [
+    "consumed:InkLinkImpl",
+    "packages/react/tests/functional/InkLink.test.tsx › logs an async onSelect's rejection as it logs a throw, and still navigates (#3115)",
+  ],
+  [
+    "consumed:assertLoaderAnswer",
+    "packages/ssr-data-plugin/tests/functional/thenable-adoption-3113.test.ts › $shape is refused at the factory's call, as an async factory",
+  ],
+  [
+    "consumed:classifyRscActionResult",
+    "packages/rsc-server-plugin/tests/functional/thenable-adoption-3113.test.ts › $shape is refused as a thenable",
+  ],
+  [
+    "consumed:compileHook",
+    "packages/lifecycle-plugin/tests/functional/async-factory-3113.test.ts › $shape leaves no rejection unhandled",
+  ],
+  [
+    "consumed:invokeUserOnClick",
+    "packages/vue/tests/functional/handler-error-channel.test.ts › $place.name — $failure.name reaches app.config.errorHandler once, named by its owner",
+  ],
+  [
+    "consumed:notifyIsolated",
+    "packages/sources/tests/functional/listener-thenable-3117.test.ts › %s: re-thrown once, siblings notified, nothing unhandled",
+  ],
+  [
+    "consumed:readReturned",
+    "packages/lifecycle-plugin/tests/functional/lifecycle.test.ts › $shape is logged",
   ],
 ]);
 
@@ -1577,6 +1748,30 @@ function admitsThenable(
   );
 }
 
+/**
+ * Whether the type a call returns is `void` once `undefined` is set aside, so
+ * `void | Promise<…>` is not.
+ */
+function returnsVoid(checker: ts.TypeChecker, call: ts.Node): boolean {
+  const signature = isCall(call)
+    ? checker.getResolvedSignature(call)
+    : undefined;
+
+  if (signature === undefined) {
+    return false;
+  }
+
+  const result = signature.getReturnType();
+  const members = (result.isUnion() ? result.types : [result]).filter(
+    (member) => (member.flags & ts.TypeFlags.Undefined) === 0,
+  );
+
+  return (
+    members.length > 0 &&
+    members.every((member) => (member.flags & ts.TypeFlags.Void) !== 0)
+  );
+}
+
 /** The name a callee is called by, parentheses, `!` and casts aside. */
 function calleeName(call: ts.Node): string {
   if (!ts.isCallExpression(call)) {
@@ -1704,7 +1899,10 @@ function missingCells(
 }
 
 describe("the census of the calls into the application's code outside core (#3117)", () => {
-  const { code, links } = tracked();
+  const { code, unread, links } = tracked();
+  const applies = appliesOf(
+    inkModules(code.filter((file) => inPackages(file, ADAPTERS))),
+  );
   const byHome = new Map<string, string[]>();
 
   for (const file of code.filter((name) => !name.endsWith(".svelte"))) {
@@ -1741,7 +1939,14 @@ describe("the census of the calls into the application's code outside core (#311
     ...HOLDER_CELLS.values(),
     ...AWAITED.values(),
     ...TOKEN_CELLS.values(),
+    ...CONSUMED.values(),
   ]);
+
+  it("every file under the roots it does not read is named in `NOT_CODE`", () => {
+    // CONTROL: the census sees the files it lets through.
+    expect(unread).toContain("shared/dom-utils/CLAUDE.md");
+    expect(unnamed(unread)).toStrictEqual([]);
+  });
 
   it("every shared directory is collected under one package that links it", () => {
     const shared = new Set(
@@ -1864,10 +2069,100 @@ describe("the census of the calls into the application's code outside core (#311
     expect(misread).toStrictEqual([]);
   });
 
-  it("every result is in the vocabulary, each kind has members, and a holder or an awaited one names its cell", () => {
+  it("each other unsupported reason applies where it is written", () => {
+    // CONTROL: a plugin's place given an adapter's reason is reported.
+    const planted = [
+      "packages/preload-plugin/src/plugin.ts › #resolvePreload › call:PreloadFnFactory",
+      PLATFORM_STANDARD,
+    ] as const;
+    const misapplied = [...RESULTS, ...TOKEN_PLACES, planted]
+      .filter(
+        ([, verdict]) =>
+          RESULT_UNSUPPORTED.has(verdict) && verdict !== TYPED_VALUE,
+      )
+      .filter(
+        ([key, verdict]) =>
+          !(
+            applies.get(verdict)?.(key, placeOf.get(key)?.calls ?? []) ?? false
+          ),
+      )
+      .map(([key, verdict]) => `${key} => ${verdict}`);
+
+    expect([...applies.keys(), TYPED_VALUE].toSorted(byText)).toStrictEqual(
+      [...RESULT_UNSUPPORTED.keys()].toSorted(byText),
+    );
+    expect(misapplied).toStrictEqual([`${planted[0]} => ${planted[1]}`]);
+  });
+
+  it("a place whose result is held is called through no signature that returns `void`", () => {
+    // CONTROL: a place the `browser` option calls through `=> void`, given a
+    // held verdict, is reported.
+    const planted = [
+      "shared/browser-env/history-position.ts › go › call:HistoryBrowser.go",
+      "consumed:go",
+    ] as const;
+    const voided = [...RESULTS, planted]
+      .filter(([, verdict]) => !RESULT_UNSUPPORTED.has(verdict))
+      .filter(([key]) => {
+        const place = placeOf.get(key);
+
+        return (
+          place?.calls.some((call) => returnsVoid(place.unit.checker, call)) ??
+          false
+        );
+      })
+      .map(([key, verdict]) => `${key} => ${verdict}`);
+
+    expect(voided).toStrictEqual([`${planted[0]} => ${planted[1]}`]);
+  });
+
+  it("a value a holder takes for a promise by its shape is the adopter's", () => {
+    // CONTROL: a place whose value reaches the holder bare is reported.
+    const planted = [
+      "shared/browser-env/history-position.ts › go › call:HistoryBrowser.go",
+      "consumed:watch",
+    ] as const;
+    const shaped = [...RESULTS].filter(([, verdict]) =>
+      endsOf(verdict).some((end) => SHAPE_HOLDERS.has(end)),
+    );
+    const unadopted = [...shaped, planted]
+      .filter(([key]) => {
+        const place = placeOf.get(key);
+
+        return (
+          place?.calls.some(
+            (call) =>
+              !isAdopted(
+                place.unit.checker,
+                call,
+                layoutOf(place.unit.package_),
+              ),
+          ) ?? true
+        );
+      })
+      .map(([key, verdict]) => `${key} => ${verdict}`);
+
+    expect(
+      [...SHAPE_HOLDERS].filter(
+        (holder) => ![...HOLDERS.values()].includes(holder),
+      ),
+    ).toStrictEqual([]);
+    expect(shaped.map(([key]) => key)).toStrictEqual([
+      "packages/vue/src/components/RouterErrorBoundary.ts › setup › call:RouterErrorBoundary.props.onError.type",
+      "packages/vue/src/composables/useRouteEnter.ts › enter › call:RouteEnterHandler",
+    ]);
+    expect(unadopted).toStrictEqual([`${planted[0]} => ${planted[1]}`]);
+  });
+
+  it("every result is in the vocabulary, each kind has members, and a consumer, a holder or an awaited one names its cell", () => {
     const held = [...RESULTS.values()]
       .filter((verdict) => !RESULT_UNSUPPORTED.has(verdict))
       .flatMap((verdict) => endsOf(verdict));
+    const takers = new Set(
+      held.filter(
+        (end) => end.startsWith("consumed:") && !HOLDER_CELLS.has(end),
+      ),
+    );
     const kinds = new Set([
       ...held.map((end) => end.slice(0, end.indexOf(":"))),
       ...[...RESULTS.values()]
@@ -1890,13 +2185,19 @@ describe("the census of the calls into the application's code outside core (#311
     expect([...consumers].toSorted(byText)).toStrictEqual(
       [...AWAITED.keys()].toSorted(byText),
     );
+    expect([...takers].toSorted(byText)).toStrictEqual(
+      [...CONSUMED.keys()].toSorted(byText),
+    );
     expect(
       [...RESULT_UNSUPPORTED.keys()].filter(
         (verdict) => ![...RESULTS.values()].includes(verdict),
       ),
     ).toStrictEqual([]);
     expect(
-      missingCells([...AWAITED.values(), ...HOLDER_CELLS.values()], titles),
+      missingCells(
+        [...AWAITED.values(), ...HOLDER_CELLS.values(), ...CONSUMED.values()],
+        titles,
+      ),
     ).toStrictEqual([]);
   });
 
@@ -2014,21 +2315,29 @@ describe("the census reads what the packages outside core hand the application (
     export declare function watch(source: unknown, callback: () => unknown): void;
     export declare function later(callback: () => unknown): void;
     export declare function useSlots(): { default?: Slot; other?: Unlisted };
+    export declare function adopt(value: unknown): Promise<unknown> | undefined;
   `;
   const TYPES = `
     export type Listener = () => unknown;
     export type Effect = () => void;
+    export type Settle = () => void | Promise<void>;
+    export type Either = () => void | undefined;
+    export type Nothing = () => undefined;
     export type Serialize = (data: unknown) => string;
     export type Load = () => Promise<string>;
     export interface Options {
       readonly onValue: Listener;
       readonly onEffect: Effect;
+      readonly onMaybe?: Effect;
+      readonly onSettle: Settle;
+      readonly onEither: Either;
+      readonly onNothing: Nothing;
       readonly serialize: Serialize;
       readonly load: Load;
     }
   `;
   const VIEW = `
-    import { later, useSlots, watch } from "lib";
+    import { adopt, later, useSlots, watch } from "lib";
     import type { Options } from "./types";
     export class View {
       onDone: (() => void) | undefined;
@@ -2038,10 +2347,15 @@ describe("the census reads what the packages outside core hand the application (
       readonly #options: Options;
       constructor(options: Options) { this.#options = options; }
       watched(): void { watch(1, () => this.#options.onValue()); }
+      adopted(): void { watch(1, () => adopt(this.#options.onValue())); }
       handedOn(): void { later(() => this.#options.onValue()); }
       slotted(): unknown[] { return useSlots().default?.() ?? []; }
       unlisted(): void { useSlots().other?.(); }
       effected(): void { this.#options.onEffect(); }
+      maybe(): void { this.#options.onMaybe?.(); }
+      settled(): void { void this.#options.onSettle(); }
+      either(): void { this.#options.onEither(); }
+      nothing(): void { this.#options.onNothing(); }
       serialized(): string { return this.#options.serialize(1); }
       loaded(): Promise<string> { return this.#options.load(); }
     }
@@ -2069,7 +2383,7 @@ describe("the census reads what the packages outside core hand the application (
     hops: new Set(),
     ban: undefined,
     emitter: "none › none",
-    adopter: "none › none",
+    adopter: "node_modules/lib/index.d.ts › adopt()",
     holders: new Map([["lib/index.d.ts › watch()#1", "consumed:watch"]]),
   };
   const found = census(layout, [...overrides.keys()], new Set(), overrides);
@@ -2088,6 +2402,10 @@ describe("the census reads what the packages outside core hand the application (
     throw new Error("the fixture hands back no View");
   }
 
+  const ink = inkModules([
+    "packages/react/src/components/InkLink.tsx",
+    "packages/react/src/components/Link.tsx",
+  ]);
   const callsIn = (owner: string): ts.Node[] => {
     const calls: ts.Node[] = [];
 
@@ -2139,6 +2457,156 @@ describe("the census reads what the packages outside core hand the application (
     expect(admits("watched", "onValue")).toStrictEqual([true]);
     expect(admits("serialized", "serialize")).toStrictEqual([false]);
     expect(admits("slotted", "default")).toStrictEqual([false]);
+  });
+
+  it("a signature returns `void` when its type is `void` once `undefined` is set aside, and not when a promise joins it", () => {
+    const voids = (owner: string, name: string): boolean[] =>
+      callsIn(owner)
+        .filter((call) => calleeName(call) === name)
+        .map((call) => returnsVoid(checker, call));
+
+    expect(voids("effected", "onEffect")).toStrictEqual([true]);
+    expect(voids("maybe", "onMaybe")).toStrictEqual([true]);
+    expect(voids("either", "onEither")).toStrictEqual([true]);
+    expect(voids("nothing", "onNothing")).toStrictEqual([false]);
+    expect(voids("settled", "onSettle")).toStrictEqual([false]);
+    expect(voids("watched", "onValue")).toStrictEqual([false]);
+    expect(voids("loaded", "load")).toStrictEqual([false]);
+  });
+
+  it("a call is the adopter's when it is the adopter's argument, and not when its value reaches the holder bare", () => {
+    const adopted = (owner: string): boolean[] =>
+      callsIn(owner)
+        .filter((call) => calleeName(call) === "onValue")
+        .map((call) => isAdopted(checker, call, layout));
+
+    expect(adopted("adopted")).toStrictEqual([true]);
+    expect(adopted("watched")).toStrictEqual([false]);
+    expect(results.verdicts.get("view.ts › adopted › call:Listener")).toBe(
+      "consumed:watch",
+    );
+  });
+
+  it("CONTROL — each reason's predicate takes its own kind of place and refuses another's", () => {
+    const reasons = appliesOf(ink);
+    const applies = (
+      reason: string,
+      key: string,
+      calls: readonly ts.Node[] = [],
+    ): boolean => reasons.get(reason)?.(key, calls) ?? false;
+    const thenCalls: ts.Node[] = [];
+
+    walk(
+      ts.createSourceFile(
+        "then.ts",
+        [
+          "value.then(resolve, reject);",
+          "Reflect.apply(then, value, [resolve, reject]);",
+          "Reflect.apply(key, value, []);",
+          "value.catch(reject);",
+        ].join("\n"),
+        ts.ScriptTarget.Latest,
+        true,
+      ),
+      (node) => {
+        if (isCall(node)) {
+          thenCalls.push(node);
+        }
+      },
+    );
+
+    expect(thenCalls.map((call) => callsThen(call))).toStrictEqual([
+      true,
+      true,
+      false,
+      false,
+    ]);
+    expect([...ink]).toStrictEqual([
+      "packages/react/src/components/InkLink.tsx",
+    ]);
+    expect({
+      adapter: applies(
+        PLATFORM_STANDARD,
+        "packages/react/src/components/Link.tsx › handleClick › call:EventHandler.bivarianceHack",
+      ),
+      component: applies(
+        PLATFORM_STANDARD,
+        "packages/svelte/src/components/Link.svelte › handleClick › userOnClick",
+      ),
+      ink: applies(
+        PLATFORM_STANDARD,
+        "packages/react/src/components/InkLink.tsx › InkLinkImpl › call:InkLinkProps.onSelect",
+      ),
+      vue: applies(
+        PLATFORM_STANDARD,
+        "packages/vue/src/components/Link.ts › invokeUserOnClick › call:OnClickHandler",
+      ),
+      plugin: applies(
+        PLATFORM_STANDARD,
+        "packages/preload-plugin/src/plugin.ts › #resolvePreload › call:PreloadFn",
+      ),
+    }).toStrictEqual({
+      adapter: true,
+      component: true,
+      ink: false,
+      vue: false,
+      plugin: false,
+    });
+    expect({
+      fallback: applies(
+        RENDER_PROP,
+        "packages/preact/src/components/RouterErrorBoundary.tsx › RouterErrorBoundary › call:RouterErrorBoundaryProps.fallback",
+      ),
+      solid: applies(
+        RENDER_PROP,
+        "packages/solid/src/components/RouterErrorBoundary.tsx › RouterErrorBoundary › call:RouterErrorBoundaryProps.fallback",
+      ),
+      onError: applies(
+        RENDER_PROP,
+        "packages/react/src/components/RouterErrorBoundary.tsx › RouterErrorBoundary › call:RouterErrorBoundaryProps.onError",
+      ),
+    }).toStrictEqual({ fallback: true, solid: false, onError: false });
+    expect({
+      member: applies(
+        CUSTOM_BROWSER,
+        "shared/browser-env/history-position.ts › go › call:HistoryBrowser.go",
+      ),
+      other: applies(
+        CUSTOM_BROWSER,
+        "shared/dom-utils/scroll-spy.ts › resolveContainer › call:ScrollSpyOptions.scrollContainer",
+      ),
+      protocol: applies(CUSTOM_BROWSER, "shared/x.ts › f › then:then"),
+    }).toStrictEqual({ member: true, other: false, protocol: false });
+    expect({
+      rx: applies(
+        RX_STANDARD,
+        "packages/rx/src/state$.ts › state$ › call:Observer.next",
+      ),
+      sources: applies(
+        RX_STANDARD,
+        "packages/sources/src/index.ts › f › call:Observer.next",
+      ),
+    }).toStrictEqual({ rx: true, sources: false });
+    expect({
+      calls: applies(
+        THEN_RETURN,
+        "x.ts › f › then:then",
+        thenCalls.slice(0, 2),
+      ),
+      other: applies(
+        THEN_RETURN,
+        "x.ts › f › then:Reflect.apply",
+        thenCalls.slice(2, 3),
+      ),
+      none: applies(THEN_RETURN, "x.ts › f › then:then"),
+    }).toStrictEqual({ calls: true, other: false, none: false });
+  });
+
+  it("CONTROL — a file of a type the census neither reads nor names is reported", () => {
+    expect(unnamed(["a/b.mts", "a/c.md", "a/d", "a/e.json"])).toStrictEqual([
+      "a/b.mts",
+      "a/d",
+    ]);
   });
 
   it("a component's script is read by its name, and its markup is not", () => {

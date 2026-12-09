@@ -17641,3 +17641,37 @@ A test that stays green when the behaviour it names breaks is the defect a `[tes
 - Both versions share an order that differs from Vitest's: the cleanup returned by run 1's `beforeEach` runs last, after the final `afterEach`, and the last run's cleanup runs before its `afterEach`. Vitest holds run 1's cleanup itself, and the package calls the last run's in `finally`. None of the 13 property files that pair hooks with `test.prop` returns a cleanup from `beforeEach`.
 - `test:properties` of the 23 packages: 2426 tests pass in each arm, the same tests with the same statuses.
 - `pnpm dedupe --check`, `lint:audit`, the overrides verdict of the root workspace (identical in both arms), `tsc` and ESLint over the property tests of `sources`, `browser-plugin` and `logger-plugin` pass in B. `scripts/codspeed-gate.mjs` answers `skip` for the bump and `RUN` for a commit to `packages/core/src`.
+
+## Class D's censuses hold a new place by what its verdict holds (#3189, 2026-12-09)
+
+### Problem
+
+The censuses of the calls into application code (#3112, #3117) took a verdict, or the reason for an exception, by its name. Each place class #3109 fixed is held by `adoptThenable`, a census verdict or cells of its own; the next place could lose what they keep and leave the census green. Measured on `cc13260d9` by the five arms of the issue's probe, each a mutant the census passed:
+
+- a dropped call of a preload function whose `RESULTS` row gave `unsupported:platform-standard`: a reason other than `typed-value` was taken wherever the walk reached no holder;
+- `notifyIsolated` swallowing a listener's rejection instead of re-throwing it: `consumed:<function>` names the function that takes a rejection, not where the rejection lands, and only the place's own cells went red;
+- lifecycle's filter of its own abort written as a comparison of the error's name with `"AbortError"`: the outcome census outside core read no such comparison, where core's reads it as `code:AbortError`, and only lifecycle's own cells went red;
+- a new vue prop `onReset: (error) => void` whose result went back to `watch` unadopted, which ESLint and `type-check` passed too: outside core nothing held a consumed slot to `unknown`, and Vue's `watch` takes a value for a promise only when it has both `then` and `catch`;
+- a dropped call in a new tracked `.mts` file: the census read `.ts`, `.tsx` and `.svelte`, and passed over any other file in silence.
+
+### Solution
+
+- **`CONSUMED`**, in both censuses: each function a place's rejection is consumed in, and no holder gives, names the cell that goes red when the rejection lands anywhere but where the place's synchronous throw lands. The vocabulary cell pins the consumers by equality and finds each cell by its title. A place that goes through an existing consumer (`#invokeIsolated`, `runCleanup`, the logger's `#invokeCallback`, `notifyIsolated`) adds no row; a new consumer is red until a row names its cell.
+- **`APPLIES`**: a predicate for each `unsupported` reason, asked of every row that gives it. `platform-standard`: a place in react, preact, solid, svelte or angular, outside a module that imports `ink` (decision 2 of 2026-12-07 makes `<InkLink>` a place of the class). `rx-standard`: `packages/rx`. `custom-browser`: a call through the types of the `browser` option. `render-prop`: `RouterErrorBoundaryProps.fallback` in react and preact. `then-return`, in both censuses: a call of `then`, by name or through `Reflect.apply`. `logger-result`: core's `RouterLogger` family. `typed-value` keeps its own cell, which reads the slot's type.
+- **The outcome census outside core reads a comparison of a `name` with `"AbortError"`**, in either order, as `code:AbortError`. No place outside core makes one today.
+- **No held place outside core is called through a signature that returns `void`.** The return type is compared with `void` once `undefined` is set aside, so `void | Promise<…>` stays allowed: lifecycle's `LifecycleHook`, the three `useRouteExit`, `guardLeaveListener`.
+- **A value handed to a holder that takes a promise by its shape is the adopter's** (`SHAPE_HOLDERS`: Vue's `watch`, `CreateHook`, `onActivated`): every call of such a place is `adoptThenable`'s argument. The cell pins the places by equality; today they are `RouterErrorBoundary`'s `onError` and `useRouteEnter`'s handler.
+- **A tracked file under the roots is read or named.** A file whose type `CODE_EXTENSIONS` does not list is named by its type in `NOT_CODE` (`.md`, `.json`), or reported.
+
+Each check has a CONTROL with both arms: a predicate's own kind of place and another's, a `void` return beside `void | undefined`, `void | Promise<void>` and `undefined`, an adopted call beside a bare one, the name compared in either order beside another name and a bare variable. The applies, `void` and shape cells each report a row planted for the purpose, so a reader that reads nothing is red. The modules that import `ink` are read when the census collects, not in a cell (#2818).
+
+### Why
+
+- **A row names the cell that holds it, as an `AWAITED` row does.** Where a consumed rejection lands is behaviour, and the walk reads no handler. Measured: with each consumer's channel swapped — a reporter's report made a no-op, a dropper's `catch` made a `then`, which leaves the rejection unhandled — the cell its row names goes red, for each of the 24 consumers of both censuses.
+- **Arm 2's census run stays green, by design.** A swap at an existing place changes no verdict, so no census can see it; the place's own cell does, and the census now names that cell. What the census holds is the next place: a consumer no row names is red.
+- **Each check is proved by mutants of its data, its predicate and its reader**, with a comment edit as the control that stays green. Three mutants of a package's source — arm 1's dropped call under a borrowed reason, vue's `onClick` slot redeclared `=> void`, `RouterErrorBoundary`'s value handed to `watch` bare — each redden their check's cell alone.
+- **Three facts stay held by nothing**, each written in its census's header:
+  - a value of the application handed on under a declaration `HOPS` takes for the package's own is out of reach of the type checker, and the token scan sees the call only under a name `TOKEN_NAMES` lists;
+  - a plugin that does not filter its own abort at all writes no check the outcome census could read;
+  - a slot relayed through an owner of `sources` is typed at the owner's parameter — `notifyIsolated` takes `() => unknown` — so a new surface that declares its listener `=> void` passes the `void` check; `listener-thenable-3117.test.ts` pins today's surfaces.
+- **`.mts` is named, not read** (exotic, cheap): no `.mts` file is tracked, and the day one is, it is one extension in `CODE_EXTENSIONS` or one line in `NOT_CODE`.

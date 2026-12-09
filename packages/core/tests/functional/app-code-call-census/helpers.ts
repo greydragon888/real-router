@@ -703,6 +703,29 @@ function protocolMember(callee: ts.Expression): string | undefined {
   return PROMISE_NAME.test(host.text) ? `Promise.${member}` : member;
 }
 
+/** A call of `then`: `value.then(…)`, or `Reflect.apply(then, …)` of a `then` read before. */
+export function callsThen(call: ts.Node): boolean {
+  if (!ts.isCallExpression(call)) {
+    return false;
+  }
+
+  const member = protocolMember(call.expression);
+
+  if (member === "then") {
+    return true;
+  }
+
+  const [target] = call.arguments;
+
+  if (member !== "Reflect.apply" || target === undefined) {
+    return false;
+  }
+
+  return ts.isPropertyAccessExpression(target)
+    ? target.name.text === "then"
+    : ts.isIdentifier(target) && target.text === "then";
+}
+
 const hasBody = (declaration: ts.Node): boolean =>
   isFunctionLike(declaration) && declaration.body !== undefined;
 
@@ -1350,6 +1373,29 @@ function outerOf(node: ts.Expression): ts.Expression {
   }
 
   return current;
+}
+
+/** Is `node` the argument `layout.adopter` takes, parentheses and casts aside? */
+export function isAdopted(
+  checker: ts.TypeChecker,
+  node: ts.Node,
+  layout: Layout,
+): boolean {
+  if (!ts.isExpression(node)) {
+    return false;
+  }
+
+  const outer = outerOf(node);
+  const { parent } = outer;
+  const declaration =
+    ts.isCallExpression(parent) && parent.arguments[0] === outer
+      ? checker.getResolvedSignature(parent)?.getDeclaration()
+      : undefined;
+
+  return (
+    declaration !== undefined &&
+    declarationSite(declaration, layout.root) === layout.adopter
+  );
 }
 
 /** What parentheses, `as`, `!` and `satisfies` wrap. */

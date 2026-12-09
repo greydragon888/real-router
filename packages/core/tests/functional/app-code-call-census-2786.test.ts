@@ -23,7 +23,9 @@
 // value through the code, path by path, to the function that holds it, and a
 // path where nothing holds it is red. `RESULTS` gives the vocabulary, and a
 // promise core builds around a held value is followed the same way
-// (`DERIVED`).
+// (`DERIVED`). Each function that consumes a place's rejection is paired with
+// the cell where the rejection lands (`CONSUMED`), and an `unsupported` reason
+// with a predicate that it applies to the place (`APPLIES`).
 //
 // ⚠ A path of the result walk is a path of the statements: an exception a call
 // raises is not one, so a `catch` is entered from an explicit `throw` of its
@@ -41,7 +43,8 @@
 // raises again after it, into a promise of its own, is out of its reach.
 //
 // ⚠ The result walk takes a `catch`, or a `then` with a rejection handler, for
-// a holder: a handler that throws starts a rejection the walk does not see.
+// a holder, and reads no handler: where a handler sends the rejection, or a
+// throw of its own, is the cell's to hold.
 //
 // ⚠ The census follows the TYPE a call resolves to. A value typed as core's
 // own and replaced at run time — a stubbed member of `getInternals(router)` —
@@ -63,6 +66,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   byText,
+  callsThen,
   census,
   CORE,
   deriveResults,
@@ -81,6 +85,7 @@ import {
 import { cellTitlesOf } from "./helpers";
 
 import type { Layout, Window } from "./app-code-call-census/helpers";
+import type * as ts from "typescript";
 
 // ---------------------------------------------------------------------------
 // The ledgers
@@ -726,6 +731,18 @@ const RESULT_UNSUPPORTED = new Map([
   ],
 ]);
 
+/** Where each unsupported result reason applies, read off the place's key and calls (#3189). */
+const APPLIES = new Map<
+  string,
+  (key: string, calls: readonly ts.Node[]) => boolean
+>([
+  [LOGGER_RESULT, (key) => key === "types/router.ts › RouterLogger › family"],
+  [
+    THEN_RESULT,
+    (_key, calls) => calls.length > 0 && calls.every((call) => callsThen(call)),
+  ],
+]);
+
 /** The cell where a rejection awaited there refuses or rejects the navigation, by consumer. */
 const AWAITED = new Map([
   [
@@ -743,6 +760,51 @@ const AWAITED = new Map([
   [
     "settleLeavePromises",
     "functional/navigation/navigate/async-leave-listeners.test.ts › async rejection → TRANSITION_ERROR (no guards)",
+  ],
+]);
+
+const BY_REFUSAL =
+  "functional/thenable-refusal-3111.test.ts › %s: refused as the throw ends the call, nothing unhandled";
+const BY_PARITY =
+  "functional/async-callback-parity-2836.test.ts › $name: a $form failure lands where a synchronous throw does";
+
+/**
+ * A place's consumer → the cell that goes red when a rejection it takes lands
+ * anywhere but where the place's synchronous throw lands: logged, or the call
+ * refused (#3189). A promise core builds around an awaited value (`DERIVED`)
+ * is core's own, and `AWAITED` names the cell of the value it awaits.
+ */
+const CONSUMED = new Map([
+  [
+    "consumed:#invokeCallback",
+    "functional/utils/logger/logger.test.ts › isolates an async callback rejection instead of leaking a Node unhandledRejection (#1161)",
+  ],
+  ["consumed:#invokeIsolated", BY_PARITY],
+  ["consumed:compileGuardFactory", BY_REFUSAL],
+  [
+    "consumed:objectComparisonKey",
+    "functional/thenable-refusal-3111.test.ts › a rejected promise is consumed, and the two values compare by identity",
+  ],
+  ["consumed:refuseAsyncForward", BY_REFUSAL],
+  ["consumed:refuseAsyncInterceptor", BY_REFUSAL],
+  ["consumed:resolveOption", BY_REFUSAL],
+  [
+    "consumed:runChecks",
+    "functional/async-callback-parity-2836.test.ts › $position: a $form check refuses at the call and leaves nothing unhandled",
+  ],
+  ["consumed:runCleanup", BY_PARITY],
+  ["consumed:settleCodec", BY_REFUSAL],
+  [
+    "consumed:settleLeavePromises",
+    "functional/navigation/late-leave-rejection-2797.test.ts › is consumed whichever way the navigation ended",
+  ],
+  [
+    "consumed:validatePlugin",
+    "functional/thenable-adoption-3110.test.ts › an async plugin factory: refused, and its rejection consumed",
+  ],
+  [
+    "consumed:warnWhenRejected",
+    "functional/thenable-adoption-3110.test.ts › $place — $call",
   ],
 ]);
 
@@ -845,16 +907,18 @@ describe("the census of core's calls into the application's code (#2786)", () =>
   const windowsOf = (id: string): Window[] =>
     found.windows.filter((window) => WINDOWS.get(window.key) === id);
   const titles = new Map(
-    [...HELD_BY.values(), ...AWAITED.values()].map((cell) => {
-      const file = path.join(CORE, "tests", cell.split(" › ", 1)[0]);
+    [...HELD_BY.values(), ...AWAITED.values(), ...CONSUMED.values()].map(
+      (cell) => {
+        const file = path.join(CORE, "tests", cell.split(" › ", 1)[0]);
 
-      return [
-        file,
-        existsSync(file)
-          ? cellTitlesOf(readFileSync(file, "utf8"), file.endsWith(".tsx"))
-          : new Set<string>(),
-      ];
-    }),
+        return [
+          file,
+          existsSync(file)
+            ? cellTitlesOf(readFileSync(file, "utf8"), file.endsWith(".tsx"))
+            : new Set<string>(),
+        ];
+      },
+    ),
   );
 
   it("the surfaces are what the export map hands back, and the rest takes no function", () => {
@@ -1034,10 +1098,16 @@ describe("the census of core's calls into the application's code (#2786)", () =>
     ).toStrictEqual([...DERIVED].toSorted(([a], [b]) => byText(a, b)));
   });
 
-  it("every result is in the vocabulary, each kind has members, and an awaited one names its cell (#3112)", () => {
+  it("every result is in the vocabulary, each kind has members, and an awaited one or a place's consumer names its cell (#3112, #3189)", () => {
     const held = [...RESULTS.values(), ...DERIVED.values()]
       .filter((verdict) => !RESULT_UNSUPPORTED.has(verdict))
       .flatMap((verdict) => endsOf(verdict));
+    const takers = new Set(
+      [...RESULTS.values()]
+        .filter((verdict) => !RESULT_UNSUPPORTED.has(verdict))
+        .flatMap((verdict) => endsOf(verdict))
+        .filter((end) => end.startsWith("consumed:")),
+    );
     const kinds = new Set([
       ...held.map((end) => end.slice(0, end.indexOf(":"))),
       ...[...RESULTS.values()]
@@ -1049,13 +1119,15 @@ describe("the census of core's calls into the application's code (#2786)", () =>
         .filter((end) => end.startsWith("awaited:"))
         .map((end) => end.slice("awaited:".length)),
     );
-    const unheld = [...AWAITED.values()].filter((cell) => {
-      const [file, title] = cell.split(" › ", 2);
+    const unheld = [...AWAITED.values(), ...CONSUMED.values()].filter(
+      (cell) => {
+        const [file, title] = cell.split(" › ", 2);
 
-      return !(
-        titles.get(path.join(CORE, "tests", file))?.has(title ?? "") ?? false
-      );
-    });
+        return !(
+          titles.get(path.join(CORE, "tests", file))?.has(title ?? "") ?? false
+        );
+      },
+    );
 
     expect(held.filter((end) => !isHeld(end))).toStrictEqual([]);
     expect([...kinds].toSorted(byText)).toStrictEqual([
@@ -1067,12 +1139,60 @@ describe("the census of core's calls into the application's code (#2786)", () =>
     expect([...consumers].toSorted(byText)).toStrictEqual(
       [...AWAITED.keys()].toSorted(byText),
     );
+    expect([...takers].toSorted(byText)).toStrictEqual(
+      [...CONSUMED.keys()].toSorted(byText),
+    );
     expect(unheld).toStrictEqual([]);
     expect(
       [...RESULT_UNSUPPORTED.keys()].filter(
         (verdict) => ![...RESULTS.values()].includes(verdict),
       ),
     ).toStrictEqual([]);
+  });
+
+  it("each unsupported result reason applies where it is written (#3189)", () => {
+    const callsOf = (key: string): readonly ts.Node[] =>
+      found.places.get(key) ?? found.dispatched.get(key) ?? [];
+    // CONTROL: a place given another place's reason is reported.
+    const planted = [
+      "helpers.ts › objectComparisonKey › then:Reflect.apply",
+      THEN_RESULT,
+    ] as const;
+    const misapplied = [...RESULTS, planted]
+      .filter(([, verdict]) => RESULT_UNSUPPORTED.has(verdict))
+      .filter(
+        ([key, verdict]) =>
+          !(APPLIES.get(verdict)?.(key, callsOf(key)) ?? false),
+      )
+      .map(([key, verdict]) => `${key} => ${verdict}`);
+    const applies = (reason: string, key: string): boolean =>
+      APPLIES.get(reason)?.(key, callsOf(key)) ?? false;
+
+    // CONTROL: each predicate refuses a place of another kind.
+    expect({
+      family: applies(LOGGER_RESULT, "types/router.ts › RouterLogger › family"),
+      callback: applies(
+        LOGGER_RESULT,
+        `${LOGGER} › #invokeCallback › call:LogCallback`,
+      ),
+      settle: applies(
+        THEN_RESULT,
+        "utils/thenable.ts › settleThrough › then:Reflect.apply",
+      ),
+      key: applies(
+        THEN_RESULT,
+        "helpers.ts › objectComparisonKey › then:Reflect.apply",
+      ),
+    }).toStrictEqual({
+      family: true,
+      callback: false,
+      settle: true,
+      key: false,
+    });
+    expect([...APPLIES.keys()].toSorted(byText)).toStrictEqual(
+      [...RESULT_UNSUPPORTED.keys()].toSorted(byText),
+    );
+    expect(misapplied).toStrictEqual([`${planted[0]} => ${planted[1]}`]);
   });
 
   it("each filter of the walk sets a candidate aside, so none is vacuous (#3112)", () => {
