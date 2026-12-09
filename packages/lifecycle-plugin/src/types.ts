@@ -26,7 +26,8 @@ export type LifecycleHook = (
 /**
  * Factory function for creating lifecycle hooks.
  * Receives the router instance and a dependency getter (same pattern as GuardFnFactory).
- * Factory runs at first invocation; the hook it returns is cached per route.
+ * Factory runs at first invocation; the hook it returns is cached per route and
+ * hook until the route leaves the tree or its config names another factory.
  *
  * A throwing factory (e.g. a failing DI init) is isolated exactly like a throwing
  * hook body (#1222) — its error goes to the router's logger, it never swallows

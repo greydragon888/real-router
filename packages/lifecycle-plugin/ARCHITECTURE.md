@@ -84,11 +84,11 @@ compileHook(hookName: "onEnter" | "onStay" | "onLeave" | "onNavigate", routeName
     └── Return compiled hook
 ```
 
-`router`, `getDependency`, `api`, and `compiledHooks` Map are captured once via closure in `createPlugin`. The compiled hook is reused on subsequent navigations as long as the factory reference stays the same.
+`router`, `getDependency`, `api`, and `compiledHooks` Map are captured once via closure in `createPlugin`. The compiled hook is reused on subsequent navigations while its route stays in the tree and the factory reference stays the same.
 
 ### Factory Reference Cache Invalidation
 
-The `compiledHooks` Map stores `{ hook, factory }` pairs. On every `compileHook()` call, the current factory reference from `getRouteConfig()` is compared against the cached `factory` via `===`. If the reference changed (e.g., after `getRoutesApi(router).replace(newRoutes)`), the old compiled hook is discarded and the new factory is compiled. This ensures HMR and dynamic route replacement work without plugin reinstallation.
+The `compiledHooks` Map stores `{ hook, factory }` pairs. On every `compileHook()` call, the current factory reference from `getRouteConfig()` is compared against the cached `factory` via `===`. If the reference changed (e.g., after `getRoutesApi(router).replace(newRoutes)`), the old compiled hook is discarded and the new factory is compiled. This ensures HMR and dynamic route replacement work without plugin reinstallation. A route that leaves the tree — `remove`, a `replace` without it, `clear` — has its entries dropped by the plugin's `subscribeChanges()` handler, so adding it back runs the factory again, even with the same functions.
 
 Cost: one `getRouteConfig()` call per hook a commit consults — a `hasRoute` check and a property lookup on `routeCustomFields`. Reading the config on a cache miss only would keep serving a factory that `getRoutesApi(router).replace()` swapped out.
 
