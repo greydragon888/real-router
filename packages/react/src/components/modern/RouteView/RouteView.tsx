@@ -38,13 +38,10 @@ function RouteViewRoot({
 
   const routeName = route?.name ?? null;
 
-  // Memoize the render walk by its pure inputs. Previously `buildRenderList` ran
-  // on EVERY render because `processMatch` mutated the keepAlive Set inline —
-  // coupling the pure winner/`rendered` computation to a side effect, so a
-  // parent re-render with no route change re-walked every Match and re-diffed
-  // the identical output (preact, whose `buildRenderList` is a 3-arg pure
-  // function, already memoizes here). The Set mutation now lives in the effect
-  // below, so the walk memoizes on `[elements, routeName, nodeName]` too. #1251.
+  // Memoize the render walk by its inputs, as preact's RouteView does. The walk
+  // is pure because `processMatch` does not mutate the keepAlive Set — the
+  // effect below commits the activation (#1251) — so a parent re-render with no
+  // route change reuses the walk instead of re-walking every Match.
   const { rendered, activatedName } = useMemo(() => {
     if (routeName === null) {
       return { rendered: [] as ReactElement[], activatedName: null };

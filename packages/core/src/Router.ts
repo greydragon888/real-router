@@ -930,7 +930,7 @@ export class Router<
     // from an earlier factory is fully operational, while later guards would
     // stay silently unregistered — a fail-open guard bypass. Disposing before
     // the rethrow turns any leaked reference into a ROUTER_DISPOSED-throwing
-    // husk (pre-#1331 such a reference was inert because getInternals threw).
+    // husk.
     try {
       this.#routes.flushPendingGuards();
     } catch (error) {

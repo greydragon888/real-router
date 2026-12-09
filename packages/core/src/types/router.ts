@@ -22,10 +22,8 @@ import type { NavigationOptions } from "./index";
 import type { LimitsConfig } from "./limits";
 import type { QueryParamsMode, QueryParamsOptions } from "./route-node-types";
 
-// Logger types — CANONICAL home. Formerly duplicated here "to avoid dependency"
-// on @real-router/logger (v1 exception registry #16); that package is now folded
-// into @real-router/core (`src/utils/logger`), so this is the single source
-// of the logger contract, shared by core's `RouterLogger`, its config validation,
+// Logger types — CANONICAL home: the single source of the logger contract,
+// shared by core's `RouterLogger` (`src/utils/logger`), its config validation,
 // and any plugin/consumer that reaches the router's logger.
 export type LogLevel = "log" | "warn" | "error";
 

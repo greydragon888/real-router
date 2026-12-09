@@ -337,9 +337,9 @@ function computeTransitionPath(
   }
 
   // ===== FAST PATH 3: Route name not in tree → full reload =====
-  // Ownership is read from the live matcher by `state.name` (RFC-4 M2 / #1548 —
-  // the per-State `stateMetaStore` WeakMap was removed). `getMeta` returns
-  // `undefined` only when the name is not in the tree — a CRUD-removed route.
+  // Ownership is read from the live matcher by `state.name` (RFC-4 M2, #1548):
+  // `getMeta` returns `undefined` only when the name is not in the tree — a
+  // CRUD-removed route.
   const toMetaParams = getMeta(toState.name);
   const fromMetaParams = getMeta(fromState.name);
 
@@ -351,8 +351,7 @@ function computeTransitionPath(
     // (`.includes`). Any state whose name IS still in the tree — every navigate
     // pipeline state, popstate/start, and `canNavigateTo`'s built toState — takes
     // the STANDARD PATH below, which trims the shared ancestor and reverses
-    // correctly. (Pre-#1548 this branch keyed on a missing per-State WeakMap
-    // entry; it now keys on tree membership by name.)
+    // correctly.
     return {
       intersection: EMPTY_INTERSECTION,
       toActivate: nameToIDs(toState.name),

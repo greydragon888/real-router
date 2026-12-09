@@ -1336,11 +1336,10 @@ export class EventBusNamespace {
     fsm.on(routerStates.TRANSITION_STARTED, routerEvents.CANCEL, handleCancel);
     fsm.on(routerStates.LEAVE_APPROVED, routerEvents.CANCEL, handleCancel);
 
-    // The SYSTEM_COMMIT action does BOTH halves — the write and the announce —
-    // so neither happens outside the table. It sits on ONE edge since the
-    // `STARTING` one was removed; kept as a named function rather than inlined
-    // so the registration reads like its `emitNavigate` / `handleCancel`
-    // siblings.
+    // The SYSTEM_COMMIT edge does BOTH halves — its `update` writes and this
+    // action announces — so neither happens outside the table. It sits on ONE
+    // edge, `READY`'s, and stays a named function rather than inlined so the
+    // registration reads like its `emitNavigate` / `handleCancel` siblings.
     const handleSystemCommit = (
       payload: RouterPayloads["SYSTEM_COMMIT"],
     ): void => {

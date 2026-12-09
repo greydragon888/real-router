@@ -253,15 +253,13 @@ function buildActiveRouteSource(
     },
     onFirstSubscribe: () => {
       // Lazy connection (#766): subscribe on the FIRST listener, disconnect on
-      // the LAST (onLastUnsubscribe). Previously this source subscribed eagerly
-      // at construction with a no-op destroy on the cached wrapper, so every
-      // unique cache key held a PERMANENT router subscription that survived all
-      // Link unmounts — a long-lived router with per-item-params Links
-      // accumulated handles until the EventEmitter listener limit (10000)
-      // crashed the render path. The cache entry still lives with the router
-      // (cheap: a closure), but now holds no subscription while it has zero
-      // listeners; the non-cached paths (a non-string name, or unserializable params) likewise
-      // detaches through `disconnect`.
+      // the LAST (onLastUnsubscribe). The cache entry lives with the router
+      // (cheap: a closure) and holds no router subscription while it has zero
+      // listeners, so per-item-params Links that unmount do not pile up handles
+      // toward the listener limit (`limits.maxListeners`), which a long-lived
+      // router would reach on the render path. The non-cached paths (a
+      // non-string name, or unserializable params) likewise detach through
+      // `disconnect`.
       routerUnsubscribe = router.subscribe((next) => {
         const isNewRelated = areRoutesRelated(routeName, next.route.name);
         const isPrevRelated =

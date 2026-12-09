@@ -295,20 +295,17 @@ export interface RouterFSMContext {
    */
   inflight: RouterPayloads["NAVIGATE"] | undefined;
   /**
-   * The committed state, and the one it displaced. Formerly
-   * `StateNamespace.#frozenState` / `#previousState`.
+   * The committed state, and the one it displaced.
    *
-   * The pair moves TOGETHER and never separately: `set()` shifts one into the
-   * other, so splitting them between the machine and a store would smear that
-   * shift across two owners — the exact defect the move exists to remove
-   * (plan §11.A2).
+   * The pair moves TOGETHER and never separately: `commitState` and
+   * `clearCurrent` shift one into the other, so splitting them between the
+   * machine and a store would smear that shift across two owners (plan §11.A2).
    *
    * ⚑ `readonly` is the class guard for "the table owns the committed pair"
    * (#1749), and it is a COMPILE-TIME one: every holder of a
    * `RouterFSMContext` outside this module gets `TS2540` on a write, at the
-   * moment of the edit rather than on the next tier run. It replaced the
-   * second writer — `StateNamespace.clearCommitted`, reachable unguarded from
-   * the published `./validation` subpath — with nothing.
+   * moment of the edit rather than on the next tier run, so the pair's only
+   * writers are the `update`s of this module.
    *
    * The three `update`s below take {@link MutableRouterFSMContext} instead.
    * That is not a hole: TypeScript does not track `readonly` across
@@ -379,10 +376,8 @@ export function createInitialRouterFSMContext(): RouterFSMContext {
  * survive: admitted from inside the band, its FAIL takes
  * `TRANSITION_STARTED/LEAVE_APPROVED --FAIL--> READY`, whose action names the
  * LIVE navigation as the failure and moves the machine out from under it —
- * committed, silently, with no `TRANSITION_SUCCESS` for anyone. That is not
- * hypothetical: `RouterLifecycleNamespace.start` reported its `ROUTE_NOT_FOUND`
- * here until it turned out to be a duplicate of the unwind, and was removed.
- * Tightening this disjunct is NOT the fix if it happens again — a
+ * committed, silently, with no `TRANSITION_SUCCESS` for anyone. Tightening
+ * this disjunct is NOT the fix for such a sender — a
  * `nav !== undefined &&` form can only be covered while such a sender exists,
  * so the guard would live off the very defect it guards against. Check the
  * inventory when adding a `sendFail`; report early refusals through
