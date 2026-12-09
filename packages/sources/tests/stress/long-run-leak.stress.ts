@@ -7,7 +7,13 @@ import {
   createTransitionSource,
 } from "@real-router/sources";
 
-import { createStressRouter, takeHeapSnapshot, forceGC, MB } from "./helpers";
+import {
+  countLiveSubscriptions,
+  createStressRouter,
+  takeHeapSnapshot,
+  forceGC,
+  MB,
+} from "./helpers";
 
 import type { Router } from "@real-router/core";
 
@@ -23,39 +29,46 @@ describe("S8: long-run leak detection (10k cycle navigations)", () => {
     router.stop();
   });
 
-  it("S8.1: 10000 navigations through cached node source — heap stable", async () => {
+  it("S8.1: 10000 navigations through cached node source leave no per-navigation heap", async () => {
     const source = createRouteNodeSource(router, "users");
     const unsub = source.subscribe(() => {});
-
-    forceGC();
-    forceGC();
-    const baseline = takeHeapSnapshot();
-
     const routes = ["users.list", "users.view", "about", "home"];
-
-    for (let i = 0; i < 10_000; i++) {
+    const navigate = async (i: number): Promise<void> => {
       const route = routes[i % routes.length];
 
       await (route === "users.view"
         ? router.navigate(route, { id: String(i) }).catch(() => {})
         : router.navigate(route).catch(() => {}));
+    };
+
+    // The first navigations pay one-time costs (JIT, lazy caches), so they run
+    // before the baseline.
+    for (let i = 0; i < 1000; i++) {
+      await navigate(i);
+    }
+
+    forceGC();
+    forceGC();
+    const baseline = takeHeapSnapshot();
+
+    for (let i = 1000; i < 11_000; i++) {
+      await navigate(i);
     }
 
     forceGC();
     forceGC();
     const after = takeHeapSnapshot();
 
-    // Throughput guard (not a leak discriminator): the node source is cached
-    // and shared, so a broken router-subscription teardown cannot accumulate
-    // here — deleting the cleanup leaves the same single subscription. Measured
-    // healthy delta ≈ 0.5 MB across runs; threshold set ~10× that as an honest
-    // upper bound that still catches gross per-navigation closure growth.
-    expect(after - baseline).toBeLessThan(5 * MB);
+    // Leak guard: the node source is cached and lives as long as the router,
+    // so whatever it kept per navigation stays reachable. The threshold sits in
+    // [max(3× healthy, 256 KB); leak / 3] — the heap-guard rule of the root
+    // CLAUDE.md.
+    expect(after - baseline).toBeLessThan((3 * MB) / 4);
 
     unsub();
   });
 
-  it("S8.2: 10000 mount/unmount cycles on RouteSource — no leaked router subscriptions", async () => {
+  it("S8.2: 10000 mount/unmount cycles on RouteSource, released by unsubscribe or by destroy() in turn — no leaked router subscriptions", async () => {
     forceGC();
     forceGC();
     const baseline = takeHeapSnapshot();
@@ -68,26 +81,29 @@ describe("S8: long-run leak detection (10k cycle navigations)", () => {
         await router.navigate(i % 200 === 0 ? "users.list" : "about");
       }
 
-      unsub();
-      source.destroy();
+      // Either release disconnects the source by itself, so each one carries
+      // half of the cycles: the last unsubscribe on even cycles, destroy() with
+      // the listener still attached on odd ones.
+      if (i % 2 === 0) {
+        unsub();
+      } else {
+        source.destroy();
+      }
     }
 
     forceGC();
     forceGC();
     const after = takeHeapSnapshot();
 
-    // Discriminating leak guard. Each iteration creates a non-cached RouteSource
-    // and immediately unsub()+destroy()s it, leaving nothing referenced — so a
-    // healthy run reclaims everything (measured delta ≈ 0.04–0.06 MB). If the
-    // teardown were broken (router subscription retained), all 10 000 sources
-    // stay live: simulated leak measured ≈ 9.6 MB. Threshold 1 MB sits ~16×
-    // above healthy and ~9× below the leak — fails on the leak, passes healthy.
+    // Leak guard: each cycle's source goes out of scope with it, so one whose
+    // release left its router subscription in place stays reachable from the
+    // router. The threshold sits in [max(3× healthy, 256 KB); leak / 3].
     expect(after - baseline).toBeLessThan(MB);
   });
 });
 
 describe("S9: rapid router.start/stop cycles with live sources", () => {
-  it("S9.1: cached sources survive 200 start/stop cycles without throwing", async () => {
+  it("S9.1: sources live through 50 stop/start cycles — the transition source shows every start", async () => {
     const router = createStressRouter();
 
     await router.start("/");
@@ -96,18 +112,29 @@ describe("S9: rapid router.start/stop cycles with live sources", () => {
     const activeSource = createActiveRouteSource(router, "users.list");
     const transitionSource = createTransitionSource(router);
 
+    let transitions = 0;
+
     nodeSource.subscribe(() => {});
     activeSource.subscribe(() => {});
-    transitionSource.subscribe(() => {});
+    transitionSource.subscribe(() => {
+      transitions++;
+    });
 
     for (let i = 0; i < 50; i++) {
       router.stop();
       await router.start(i % 2 === 0 ? "/users/list" : "/about");
     }
 
-    // Sources still produce valid snapshots after the storm.
-    expect(typeof activeSource.getSnapshot()).toBe("boolean");
-    expect(transitionSource.getSnapshot().isTransitioning).toBe(false);
+    // Each start shows its start, its leave approval and its end. The node and
+    // active sources are not checked against the final state: across stop() +
+    // start() they keep what they showed before the stop (#3167).
+    expect(transitions).toBe(150);
+    expect(transitionSource.getSnapshot()).toStrictEqual({
+      isTransitioning: false,
+      isLeaveApproved: false,
+      toRoute: null,
+      fromRoute: null,
+    });
 
     transitionSource.destroy();
     router.stop();
@@ -117,8 +144,16 @@ describe("S9: rapid router.start/stop cycles with live sources", () => {
 describe("S10: concurrent destroy + subscribe in the same micro-task", () => {
   it("S10.1: 1000 race attempts where destroy and subscribe both run synchronously", () => {
     const router = createStressRouter();
-
+    const live = countLiveSubscriptions(router);
     let surfaced = false;
+
+    // Control: a listener connects a live source through one subscription.
+    const control = createRouteSource(router);
+    const unsubscribeControl = control.subscribe(() => {});
+
+    expect(live()).toBe(1);
+
+    unsubscribeControl();
 
     for (let i = 0; i < 1000; i++) {
       const source = createRouteSource(router);
@@ -136,6 +171,7 @@ describe("S10: concurrent destroy + subscribe in the same micro-task", () => {
       unsub();
     }
 
+    expect(live()).toBe(0);
     expect(surfaced).toBe(false);
 
     router.stop();

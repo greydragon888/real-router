@@ -1,8 +1,15 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 
-import { createRouteNodeSource } from "@real-router/sources";
+import {
+  createActiveNameSelector,
+  createActiveRouteSource,
+  createDismissableError,
+  createRouteNodeSource,
+  getErrorSource,
+  getTransitionSource,
+} from "@real-router/sources";
 
-import { createStressRouter, forceGC, takeHeapSnapshot, MB } from "./helpers";
+import { countAlive, createStressRouter } from "./helpers";
 
 import type { Router } from "@real-router/core";
 
@@ -41,10 +48,12 @@ describe("S7 shouldUpdateCache growth", () => {
     });
   });
 
-  it("S7.2: same nodeName × 500", async () => {
+  it("S7.2: same nodeName × 500 — one shared source", async () => {
     const sources = Array.from({ length: 500 }, () =>
       createRouteNodeSource(router, "users"),
     );
+
+    expect(new Set(sources).size).toBe(1);
 
     const unsubs = sources.map((s) => s.subscribe(() => {}));
 
@@ -64,39 +73,47 @@ describe("S7 shouldUpdateCache growth", () => {
     });
   });
 
-  it("S7.3: router dispose → WeakMap entry eligible for GC", async () => {
-    const baseline = takeHeapSnapshot();
-
-    {
+  it("S7.3: disposed routers are collectable — no per-router source cache keeps one", async () => {
+    const refs: WeakRef<Router>[] = [];
+    const held: Router[] = [];
+    // The router is created inside the call, so this test's own frame keeps
+    // none of them once a call returns.
+    const churnRouter = async (hold: boolean): Promise<void> => {
       const localRouter = createStressRouter();
 
       await localRouter.start("/");
 
-      const sources = Array.from({ length: 50 }, (_, i) =>
-        createRouteNodeSource(localRouter, `dispose_node_${i}`),
-      );
+      // One source of every per-router cache, connected and released.
+      const unsubs = [
+        createRouteNodeSource(localRouter, "users").subscribe(() => {}),
+        createActiveRouteSource(localRouter, "users").subscribe(() => {}),
+        getTransitionSource(localRouter).subscribe(() => {}),
+        getErrorSource(localRouter).subscribe(() => {}),
+        createDismissableError(localRouter).subscribe(() => {}),
+        createActiveNameSelector(localRouter).subscribe("users", () => {}),
+      ];
 
-      const unsubs = sources.map((s) => s.subscribe(() => {}));
+      await localRouter.navigate("users.list");
 
       unsubs.forEach((u) => {
         u();
       });
-      sources.forEach((s) => {
-        s.destroy();
-      });
       localRouter.stop();
       localRouter.dispose();
+      refs.push(new WeakRef(localRouter));
+
+      if (hold) {
+        held.push(localRouter);
+      }
+    };
+
+    for (let i = 0; i < 20; i++) {
+      await churnRouter(i % 4 === 0);
     }
 
-    forceGC();
-    const after = takeHeapSnapshot();
-
-    // Throughput / GC-eligibility guard: after the scoped router is disposed
-    // and dropped, its per-router WeakMap source caches become collectable.
-    // The retained leak (router not GC'd) cannot be deterministically simulated
-    // through a WeakMap, so this is not a strict discriminator. Healthy delta
-    // ≈ 0.09 MB after forceGC; threshold ~10× that as an honest upper bound.
-    expect(after - baseline).toBeLessThan(MB);
+    // Control: a router the test still holds stays alive, so the count sees a
+    // router something keeps.
+    await expect(countAlive(refs)).resolves.toBe(held.length);
   });
 
   it("S7.4: 2 routers × 200 unique nodeNames (caches isolated)", async () => {

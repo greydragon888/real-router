@@ -9,7 +9,12 @@ import {
   createTransitionSource,
 } from "@real-router/sources";
 
-import { createStressRouter, MB, takeHeapSnapshot } from "./helpers";
+import {
+  countLiveSubscriptions,
+  createStressRouter,
+  MB,
+  takeHeapSnapshot,
+} from "./helpers";
 
 import type { Router } from "@real-router/core";
 
@@ -42,6 +47,8 @@ describe("S11.1: destroy() concurrent with router-listener callback", () => {
     // router-subscribe handle is detached).
     const routes = ["users.list", "about", "admin.dashboard", "users.view"];
     let postDestroyFires = 0;
+    let connectedBeforeDestroy = 0;
+    let leftAfterDestroy = 0;
 
     for (let iter = 0; iter < 100; iter++) {
       // Fresh router per iteration so we always start at the boot path and
@@ -50,6 +57,7 @@ describe("S11.1: destroy() concurrent with router-listener callback", () => {
 
       await isolatedRouter.start("/");
 
+      const live = countLiveSubscriptions(isolatedRouter);
       const source = createRouteSource(isolatedRouter);
       const fires: number[] = [0, 0];
 
@@ -61,6 +69,8 @@ describe("S11.1: destroy() concurrent with router-listener callback", () => {
         fires[1]++;
       });
 
+      connectedBeforeDestroy += live();
+
       // First nav — fires listener 1 (which destroys) and possibly listener 2
       // depending on iteration order. Either is legal.
       await isolatedRouter.navigate(
@@ -71,6 +81,8 @@ describe("S11.1: destroy() concurrent with router-listener callback", () => {
       );
 
       const firesAfterFirstNav = [...fires];
+
+      leftAfterDestroy += live();
 
       // Second nav — source.destroyed; nothing should fire.
       await isolatedRouter.navigate(
@@ -88,6 +100,9 @@ describe("S11.1: destroy() concurrent with router-listener callback", () => {
       isolatedRouter.stop();
     }
 
+    // Control: two listeners connect each source through one subscription.
+    expect(connectedBeforeDestroy).toBe(100);
+    expect(leftAfterDestroy).toBe(0);
     expect(postDestroyFires).toBe(0);
   });
 });
@@ -128,10 +143,9 @@ describe("S11.2: createDismissableError error + reset storm", () => {
       expect(versions[i]).toBeGreaterThanOrEqual(versions[i - 1]);
     }
 
-    // Each ROUTE_NOT_FOUND advances version + each reset emits one snapshot.
-    // The listener fires at least once per error event (~500) plus once per
-    // reset (~167 → every 3rd iteration). Lower bound is safe.
-    expect(listenerCalls).toBeGreaterThanOrEqual(500);
+    // Each ROUTE_NOT_FOUND notifies once, and so does each reset: the one on
+    // every third iteration always finds a new error to dismiss.
+    expect(listenerCalls).toBe(500 + Math.ceil(500 / 3));
 
     unsub();
   });
@@ -151,12 +165,15 @@ describe("S11.2: createDismissableError error + reset storm", () => {
 
     await router.navigate("missing").catch(() => {});
 
-    // After the error fires, the listener re-enters via resetError() — this
-    // must not infinite-loop. Total calls: 1 (error event) + 1 (reset emit)
-    // is acceptable; bound the maximum to catch runaway recursion.
-    expect(calls).toBeGreaterThanOrEqual(1);
-    expect(calls).toBeLessThanOrEqual(10);
+    // After the error fires, the listener re-enters via resetError(): one call
+    // for the error, one for the reset, which shows no error and stops there.
+    expect(calls).toBe(2);
     expect(source.getSnapshot().error).toBeNull();
+
+    // A reset with nothing new to dismiss notifies nobody.
+    source.getSnapshot().resetError();
+
+    expect(calls).toBe(2);
 
     unsub();
   });
@@ -222,12 +239,30 @@ describe("S11.3: createActiveNameSelector — N names × M listeners", () => {
       await router.navigate(navTargets[i % navTargets.length], { id: "1" });
     }
 
-    // All listeners on the same name see the same flip count.
-    for (const [, perName] of counters) {
-      const first = perName[0];
+    // The selector is non-strict: a name is active on itself and on its
+    // descendants. A listener hears exactly the flips of that answer along the
+    // visited routes, starting from "home".
+    const activeOn = (name: string, route: string): boolean =>
+      route === name || route.startsWith(`${name}.`);
+    const visited = [
+      "home",
+      ...Array.from(
+        { length: 100 },
+        (_, i) => navTargets[i % navTargets.length],
+      ),
+    ];
+
+    for (const [name, perName] of counters) {
+      let flips = 0;
+
+      for (let i = 1; i < visited.length; i++) {
+        if (activeOn(name, visited[i]) !== activeOn(name, visited[i - 1])) {
+          flips++;
+        }
+      }
 
       for (const c of perName) {
-        expect(c).toBe(first);
+        expect(c).toBe(flips);
       }
     }
 
@@ -280,26 +315,23 @@ describe("S11.3: createActiveNameSelector — N names × M listeners", () => {
     }
   });
 
-  it("heap stability: 5000 subscribe/unsubscribe cycles do not retain memory", () => {
+  it("heap stability: 20 000 subscribe/unsubscribe cycles on distinct names do not retain memory", () => {
     const selector = createActiveNameSelector(router);
     const baseline = takeHeapSnapshot();
 
-    for (let i = 0; i < 5000; i++) {
-      const unsub = selector.subscribe("users", () => {});
+    for (let i = 0; i < 20_000; i++) {
+      const unsub = selector.subscribe(`name${i}`, () => {});
 
       unsub();
     }
 
     const after = takeHeapSnapshot();
 
-    // Throughput guard (not a reliable leak discriminator): the selector caps
-    // at one shared Set for the "users" name, so a missed unsubscribe is bounded
-    // to listeners retained in that single Set rather than unbounded growth.
-    // Each cycle here fully unsubscribes, so healthy delta is dominated by GC
-    // jitter (measured swing roughly ±0.25 MB, often net-negative). The
-    // unsubscribe correctness itself is asserted by the count-based sibling
-    // tests above ("diversified unsubscribe order"); this only bounds churn.
-    // Threshold 0.5 MB sits above the observed noise band.
+    // Leak guard: the selector is cached for the router's lifetime, so a
+    // listener or a name entry an unsubscribe left behind stays reachable, and
+    // distinct names keep every cycle's leftovers apart. The threshold sits in
+    // [max(3× healthy, 256 KB); leak / 3] — the heap-guard rule of the root
+    // CLAUDE.md.
     expect(after - baseline).toBeLessThan(MB / 2);
   });
 });
@@ -316,38 +348,43 @@ describe("S11.4: createActiveRouteSource BigInt fallback — heap stability", ()
     router.stop();
   });
 
-  it("3000 create+destroy cycles with BigInt params do not leak", () => {
+  it("6000 cycles with BigInt params, released by unsubscribe or by destroy() in turn, do not leak", () => {
     const baseline = takeHeapSnapshot();
 
-    for (let i = 0; i < 3000; i++) {
+    for (let i = 0; i < 6000; i++) {
       const source = createActiveRouteSource(router, "users", {
         id: BigInt(i),
       } as unknown as Record<string, string>);
 
-      // Force one subscribe/unsub round-trip per source so the router actually
-      // sees a subscription (and we exercise the onDestroy unwind).
+      // A listener connects the source to the router. Either release
+      // disconnects it by itself, so each one carries half of the cycles: the
+      // last unsubscribe on even cycles, destroy() with the listener still
+      // attached on odd ones.
       const unsub = source.subscribe(() => {});
 
-      unsub();
-      source.destroy();
+      if (i % 2 === 0) {
+        unsub();
+      } else {
+        source.destroy();
+      }
     }
 
     const after = takeHeapSnapshot();
 
-    // Discriminating leak guard. The BigInt key takes the non-cached fallback
-    // path, so each source owns a REAL router subscription with a working
-    // teardown. unsub()+destroy() per iteration leaves nothing referenced →
-    // healthy delta ≈ 0.07 MB. If the teardown were broken (subscription
-    // retained), all 3000 fallback sources stay live: simulated leak measured
-    // ≈ 3 MB. Threshold 0.5 MB sits ~7× above healthy and ~6× below the leak.
+    // Leak guard. The BigInt key takes the non-cached fallback path, so each
+    // source owns a router subscription and goes out of scope with its cycle;
+    // one whose release left that subscription in place stays reachable from
+    // the router. The threshold sits in [max(3× healthy, 256 KB); leak / 3].
     expect(after - baseline).toBeLessThan(MB / 2);
   });
 });
 
 describe("S11.5: TRANSITION_CANCEL during activate-guard (separate from deactivate)", () => {
-  it("cancel while waiting on an ACTIVATE guard → final IDLE, no orphaned snapshot", async () => {
+  it("cancel while waiting on an ACTIVATE guard, by a competing navigation or by its own signal → IDLE, no orphaned snapshot", async () => {
     // Each iteration: navigate to a guarded route; while the activate guard
     // is pending, fire a competing navigation; verify the source ends IDLE.
+    // Then cancel a guarded navigation through its own signal, with nothing
+    // after it: only its TRANSITION_CANCEL can bring the source back to IDLE.
     // The guard uses signal.abort to resolve(true) so cancelled navigations
     // unwind cleanly.
     const router = createStressRouter();
@@ -392,6 +429,30 @@ describe("S11.5: TRANSITION_CANCEL during activate-guard (separate from deactiva
       // Return to "home" so the next iteration's nav to admin.dashboard is a
       // real transition (not SAME_STATES).
       await router.navigate("home");
+
+      const controller = new AbortController();
+      const p3 = router.navigate(
+        "admin.dashboard",
+        {},
+        {},
+        { signal: controller.signal },
+      );
+
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+
+      expect(source.getSnapshot().isLeaveApproved).toBe(true);
+
+      controller.abort();
+      await p3.catch(() => {});
+
+      expect(source.getSnapshot()).toStrictEqual({
+        isTransitioning: false,
+        isLeaveApproved: false,
+        toRoute: null,
+        fromRoute: null,
+      });
     }
 
     expect(source.getSnapshot()).toStrictEqual({

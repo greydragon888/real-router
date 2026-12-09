@@ -128,7 +128,7 @@ describe("S13 canonicalJson pathological inputs", () => {
     }
   });
 
-  it("S13.7: cycle-throw loop does not leak heap (path-Set reclaimed via finally)", () => {
+  it("S13.7: cycle-throw loop does not leak heap (each call's path Set dies with the call)", () => {
     const ITER = 5000;
     const baseline = takeHeapSnapshot();
 
@@ -146,13 +146,13 @@ describe("S13 canonicalJson pathological inputs", () => {
 
     const after = takeHeapSnapshot();
 
-    // Throughput / GC guard. The `Set<object>` is created fresh per
-    // canonicalJson() call (a local), and each iteration's cyclic object is
-    // dropped after the catch — so the objects are reclaimable regardless of
-    // whether the `finally { path.delete() }` runs, which makes the dispose-leak
-    // structurally invisible to a heap snapshot here. Healthy delta is reliably
-    // near-zero / net-negative (≈ -0.02 MB); threshold 0.25 MB is a tight,
-    // honest upper bound on per-call allocation churn over 5k throws.
+    // Leak guard. The `Set<object>` is created fresh per canonicalJson() call
+    // (a local), and each iteration's cyclic object is dropped after the catch,
+    // so the objects are reclaimable whether or not `finally { path.delete() }`
+    // runs. What the reading sees is a path Set that outlives its call with the
+    // cyclic object still in it. The threshold sits in
+    // [max(3× healthy, 256 KB); leak / 3] — the heap-guard rule of the root
+    // CLAUDE.md.
     expect(after - baseline).toBeLessThan(MB / 4);
   });
 });

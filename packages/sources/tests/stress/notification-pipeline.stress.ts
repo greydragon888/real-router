@@ -156,10 +156,13 @@ describe("S8 notification pipeline correctness", () => {
       await router.navigate(cycle[i % 4]);
     }
 
+    // The root changes on every navigation. From "home", each four-step cycle
+    // enters and leaves "users", "admin" and "home" once each, and the node of
+    // a route it neither enters nor leaves stays silent.
     expect(rootCount).toBe(25 * 200);
-    expect(rootCount + usersCount + adminCount + homeCount).toBeLessThanOrEqual(
-      100 * 200,
-    );
+    expect(usersCount).toBe(25 * 2 * 50);
+    expect(adminCount).toBe(25 * 2 * 50);
+    expect(homeCount).toBe(25 * 2 * 50);
 
     rootSources.forEach((s) => {
       s.destroy();

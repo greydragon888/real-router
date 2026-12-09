@@ -75,17 +75,11 @@ describe("S5: Cross-source interaction", () => {
 
     expect(routeCounter.count).toBe(200);
 
-    // Each navigation emits at most 3 transition events that this source
-    // notifies on (TRANSITION_START, TRANSITION_LEAVE_APPROVE,
-    // TRANSITION_SUCCESS). The UPPER bound is the real invariant: a duplicated/
-    // leaked subscription would fire 2× per event and blow past navCount * 3.
-    // (Each of the 50 sources is an independent createTransitionSource, so all
-    // 50 counters land on the same value — here, exactly navCount * 3.)
-    const maxTransitionsPerNav = 3;
-
+    // Each navigation shows its start, its leave approval and its end, to
+    // each of the 50 independent createTransitionSource instances; a duplicated
+    // subscription would double the count.
     transCounters.forEach((c) => {
-      expect(c.count).toBeGreaterThan(0);
-      expect(c.count).toBeLessThanOrEqual(navCount * maxTransitionsPerNav);
+      expect(c.count).toBe(navCount * 3);
     });
 
     nodeSources.forEach((_, i) => {
@@ -96,19 +90,26 @@ describe("S5: Cross-source interaction", () => {
       expect(count).toBe(expected);
     });
 
-    expect(routeSource.getSnapshot().route).toBeDefined();
+    // The storm ends on "home": every source shows the router's final state.
+    const finalState = router.getState();
 
-    nodeSources.forEach((s) => {
-      const snap = s.getSnapshot();
+    expect(finalState?.name).toBe("home");
+    expect(routeSource.getSnapshot().route).toBe(finalState);
 
-      expect(snap).toHaveProperty("route");
-      expect(snap).toHaveProperty("previousRoute");
+    nodeSources.forEach((s, i) => {
+      const name = nodeNames[i % nodeNames.length];
+
+      expect(s.getSnapshot().route).toBe(
+        name === "" || name === "home" ? finalState : undefined,
+      );
     });
-    activeSources.forEach((s) => {
-      expect(typeof s.getSnapshot()).toBe("boolean");
+    activeSources.forEach((s, i) => {
+      expect(s.getSnapshot()).toBe(
+        activeNames[i % activeNames.length] === "home",
+      );
     });
     transitionSources.forEach((s) => {
-      expect(typeof s.getSnapshot().isTransitioning).toBe("boolean");
+      expect(s.getSnapshot().isTransitioning).toBe(false);
     });
 
     routeUnsub();
@@ -269,11 +270,11 @@ describe("S5: Cross-source interaction", () => {
     }
 
     // All counters still received updates — destroy() was a no-op for cached.
+    // The root node changes on every navigation, and the transition source
+    // shows each navigation's start, leave approval and end.
     expect(routeCounters.every((c) => c.count === 10)).toBe(true);
-    expect(nodeCounters.every((c) => c.count > 0)).toBe(true);
-    // For cached active/transition sources, destroy is a no-op so they still
-    // receive events.
-    expect(transCounters.every((c) => c.count > 0)).toBe(true);
+    expect(nodeCounters.every((c) => c.count === 10)).toBe(true);
+    expect(transCounters.every((c) => c.count === 30)).toBe(true);
 
     // activeSources are cached — destroy was no-op, updates still flow.
     // Loop hits "about" 3 times in a cycle [users.list, about, admin.dashboard,
@@ -282,11 +283,15 @@ describe("S5: Cross-source interaction", () => {
     // the SAME cached source, so each of the 10 counters sees the same 5.)
     expect(activeCounters.every((c) => c.count === 5)).toBe(true);
 
-    // createRouteSource still supports destroy() — it's lazy; after destroy
-    // the subscription is gone and counters stop incrementing.
+    // createRouteSource is not cached: its destroy() is a real teardown, and
+    // its counters stop.
     routeSources.forEach((s) => {
       s.destroy();
     });
+
+    await router.navigate("users.list");
+
+    expect(routeCounters.every((c) => c.count === 10)).toBe(true);
 
     routeUnsubs.forEach((u) => {
       u();

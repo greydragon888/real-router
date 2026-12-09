@@ -98,28 +98,36 @@ describe("S7: createErrorSource — error storm", () => {
     }
   });
 
-  it("S7.4: rapid create/destroy of (non-cached) ErrorSource does not leak", async () => {
+  it("S7.4: 2000 create → failed navigation → destroy cycles of a non-cached ErrorSource do not leak", async () => {
     const lifecycle = getLifecycleApi(router);
 
     lifecycle.addActivateGuard("admin.settings", () => () => false);
 
-    const baseline = takeHeapSnapshot();
-
-    for (let cycle = 0; cycle < 100; cycle++) {
+    const cycle = async (): Promise<void> => {
       const source = createErrorSource(router);
 
       await router.navigate("admin.settings").catch(() => {});
       source.destroy();
+    };
+
+    // The first cycles pay one-time costs (JIT, lazy caches), so they run
+    // before the baseline.
+    for (let i = 0; i < 1000; i++) {
+      await cycle();
+    }
+
+    const baseline = takeHeapSnapshot();
+
+    for (let i = 0; i < 2000; i++) {
+      await cycle();
     }
 
     const after = takeHeapSnapshot();
 
-    // Throughput guard (not a clean leak discriminator): per-iteration
-    // navigation churn dominates the heap delta, masking the comparatively tiny
-    // ErrorSource subscription. Skipping destroy() moves the delta by only ~25%
-    // (measured 0.37 MB healthy vs 0.47 MB leak at this N), so heap cannot
-    // cleanly separate the two. Threshold ~10× healthy as an honest upper bound;
-    // the destroy/unsubscribe correctness is exercised directly in S7.1–S7.3.
-    expect(after - baseline).toBeLessThan(4 * MB);
+    // Leak guard: each cycle's source goes out of scope with it, so one whose
+    // destroy() left its listeners on the router stays reachable through them.
+    // The threshold sits in [max(3× healthy, 256 KB); leak / 3] — the
+    // heap-guard rule of the root CLAUDE.md.
+    expect(after - baseline).toBeLessThan(MB / 2);
   });
 });

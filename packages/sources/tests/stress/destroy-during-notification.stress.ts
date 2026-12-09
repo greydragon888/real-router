@@ -66,7 +66,7 @@ describe("S6: destroy() during notification", () => {
     source.destroy();
   });
 
-  it("S6.3: ActiveRouteSource: listener calls destroy() during notification", async () => {
+  it("S6.3: ActiveRouteSource: destroy() called during notification is a no-op — the cached source keeps notifying", async () => {
     const source = createActiveRouteSource(router, "home");
     let callCount = 0;
 
@@ -75,13 +75,12 @@ describe("S6: destroy() during notification", () => {
       source.destroy();
     });
 
-    await router.navigate("about");
-
-    for (let i = 0; i < 49; i++) {
-      await router.navigate(i % 2 === 0 ? "users.list" : "admin.dashboard");
+    // "home" flips on every step between it and "about".
+    for (let i = 0; i < 50; i++) {
+      await router.navigate(i % 2 === 0 ? "about" : "home");
     }
 
-    expect(callCount).toBe(1);
+    expect(callCount).toBe(50);
   });
 
   it("S6.4: TransitionSource: listener calls destroy() during TRANSITION_START", async () => {

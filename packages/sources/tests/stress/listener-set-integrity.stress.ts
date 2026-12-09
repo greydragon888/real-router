@@ -1,10 +1,30 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { describe, it, expect, beforeEach, afterEach } from "vitest";
 
 import { createRouteSource, createRouteNodeSource } from "@real-router/sources";
 
-import { createStressRouter } from "./helpers";
+import {
+  countAlive,
+  countLiveSubscriptions,
+  createStressRouter,
+} from "./helpers";
 
 import type { Router } from "@real-router/core";
+import type { RouterSource } from "@real-router/sources";
+
+// Subscribes a counting listener and returns a weak reference to it. The
+// listener is created here, so the test's own frame never holds it.
+function subscribeCounted(
+  source: RouterSource<unknown>,
+  calls: { count: number },
+): WeakRef<object> {
+  const listener = (): void => {
+    calls.count++;
+  };
+
+  source.subscribe(listener);
+
+  return new WeakRef(listener);
+}
 
 describe("S1: Listener set integrity", () => {
   let router: Router;
@@ -96,7 +116,10 @@ describe("S1: Listener set integrity", () => {
       await router.navigate(i % 2 === 0 ? "users.list" : "about");
     }
 
+    // Added on the first navigation, B fires on that one's iteration or from
+    // the next: 100 or 99 times, and never more.
     expect(bCallCount).toBeGreaterThanOrEqual(99);
+    expect(bCallCount).toBeLessThanOrEqual(100);
   });
 
   it("S1.5: Self-removing listener triggers at most once and causes no errors", async () => {
@@ -116,14 +139,23 @@ describe("S1: Listener set integrity", () => {
     expect(callCount).toBe(1);
   });
 
-  it("S1.6: RouteSource subscribe after destroy returns no-op, listener never called", async () => {
+  it("S1.6: RouteSource subscribe after destroy opens no router subscription, listener never called", async () => {
+    const live = countLiveSubscriptions(router);
     const source = createRouteSource(router);
     let callCount = 0;
 
+    // Control: a listener connects the live source through one subscription.
+    const unsubscribe = source.subscribe(() => {});
+
+    expect(live()).toBe(1);
+
+    unsubscribe();
     source.destroy();
     source.subscribe(() => {
       callCount++;
     });
+
+    expect(live()).toBe(0);
 
     for (let i = 0; i < 200; i++) {
       await router.navigate(i % 2 === 0 ? "users.list" : "about");
@@ -132,13 +164,13 @@ describe("S1: Listener set integrity", () => {
     expect(callCount).toBe(0);
   });
 
-  it("S1.7: destroy() called 500 times is idempotent, listener not called after first destroy", async () => {
+  it("S1.7: destroy() called 500 times is idempotent, listener not called after first destroy and dropped by the source", async () => {
     const source = createRouteSource(router);
-    let callCount = 0;
+    const calls = { count: 0 };
+    const listener = subscribeCounted(source, calls);
 
-    source.subscribe(() => {
-      callCount++;
-    });
+    // Control: a subscribed source holds its listener.
+    await expect(countAlive([listener])).resolves.toBe(1);
 
     for (let i = 0; i < 500; i++) {
       source.destroy();
@@ -146,7 +178,12 @@ describe("S1: Listener set integrity", () => {
 
     await router.navigate("about");
 
-    expect(callCount).toBe(0);
+    expect(calls.count).toBe(0);
+    // The destroyed source is still referenced below, so only its own
+    // listener set could keep the listener alive.
+    await expect(countAlive([listener])).resolves.toBe(0);
+
+    source.destroy();
   });
 
   // Audit-2026-05-16 §7 #3 — subscribe storm at 10× the previous size.
@@ -182,29 +219,30 @@ describe("S1: Listener set integrity", () => {
   });
 
   // Audit-2026-05-16 §7 #12 — snapshot identity preservation under no-op events.
-  it("S1.9: 10 000 idempotent navigations preserve snapshot reference (stabilizeState dedup at scale)", async () => {
+  it("S1.9: 10 000 forced same-route navigations preserve snapshot reference (stabilizeState dedup at scale)", async () => {
     const source = createRouteSource(router);
-    const listener = vi.fn();
-    const unsub = source.subscribe(listener);
+    let calls = 0;
+    const unsub = source.subscribe(() => {
+      calls++;
+    });
 
-    // Land on a stable route first; subsequent identical navigates with the
-    // same params + no reload should be deduped by stabilizeState and produce
-    // no listener notifications (every snapshot reads the same reference).
+    // A forced navigation is announced with fresh State objects. The first one
+    // moves previousRoute from "home" to "admin.dashboard"; from then on the
+    // route and the previous route carry the paths the snapshot holds, so
+    // stabilizeState returns the snapshot's own references.
     await router.navigate("admin.dashboard");
+    await router.navigate("admin.dashboard", {}, {}, { force: true });
 
     const stableSnapshot = source.getSnapshot();
-    const callsAfterFirstNav = listener.mock.calls.length;
+
+    expect(calls).toBe(2);
 
     for (let i = 0; i < 10_000; i++) {
-      // Same route + same params + reload=false → SAME_STATES throws inside
-      // navigate but is swallowed (catch). Either way, no fresh snapshot.
-      await router.navigate("admin.dashboard").catch(() => {});
+      await router.navigate("admin.dashboard", {}, {}, { force: true });
     }
 
-    // Snapshot ref unchanged — stabilizeState short-circuited every emit.
     expect(source.getSnapshot()).toBe(stableSnapshot);
-    // Listener call count unchanged from the post-first-nav baseline.
-    expect(listener).toHaveBeenCalledTimes(callsAfterFirstNav);
+    expect(calls).toBe(2);
 
     unsub();
   });

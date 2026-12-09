@@ -35,6 +35,54 @@ export function formatBytes(bytes: number): string {
 
 export const MB = 1024 * 1024;
 
+/**
+ * Counts the router subscriptions open right now. Wraps `router.subscribe`
+ * without recording its calls, so the count keeps no listener alive.
+ */
+export function countLiveSubscriptions(router: Router): () => number {
+  const subscribe = router.subscribe;
+  let live = 0;
+
+  router.subscribe = (listener) => {
+    const unsubscribe = subscribe(listener);
+    let open = true;
+
+    live++;
+
+    return () => {
+      if (open) {
+        open = false;
+        live--;
+      }
+
+      unsubscribe();
+    };
+  };
+
+  return () => live;
+}
+
+// A `WeakRef` keeps its target alive until the task that created or read it
+// ends, so a collection in the same task cannot clear it.
+async function nextTask(): Promise<void> {
+  await new Promise<void>((resolve) => {
+    setTimeout(resolve, 0);
+  });
+}
+
+/**
+ * Counts the targets of `refs` that a full collection in a new task leaves
+ * alive.
+ */
+export async function countAlive(
+  refs: readonly WeakRef<object>[],
+): Promise<number> {
+  await nextTask();
+  forceGC();
+
+  return refs.filter((ref) => ref.deref() !== undefined).length;
+}
+
 export function createStressRouter(): Router {
   const routes: Route[] = [
     { name: "home", path: "/" },
