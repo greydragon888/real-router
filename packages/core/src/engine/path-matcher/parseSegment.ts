@@ -2,11 +2,10 @@
  * Canonical route-segment tokenizer.
  *
  * The single owner of "where does a name / marker / constraint end" for ONE
- * path segment (post-`/`-split). It replaces the five name-boundary compositions
- * of `PARAM_NAME_PATTERN` currently spread across `buildParamMeta` (L1),
- * `registration` (L2 build + L3 trie), and `route-tree`'s validation gate (L4),
- * so those layers can never disagree on a boundary (the gate↔backstop drift
- * class — #858 / #1050 / #1150 / #1311 / #1149 / #1324).
+ * path segment (post-`/`-split). `buildParamMeta` (L1), `registration` (L2
+ * build + L3 trie) and `route-tree`'s validation gate (L4) all read a segment
+ * through it, so those layers can never disagree on a boundary (the
+ * gate↔backstop drift class — #858 / #1050 / #1150 / #1311 / #1149 / #1324).
  *
  * A single left-to-right `charCodeAt` scan produces either a token tuple or a
  * typed error. Grammar — **3 tokens only** (`static | :param | *splat`); the

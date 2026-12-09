@@ -326,7 +326,7 @@ describe("validateRoutePath (via public validateRoute)", () => {
     describe("Name-less parameter markers (#863)", () => {
       // A `:`/`*` with no name passes every format check above but path-matcher
       // rejects it at `registerTree` (#858) with a non-route-contextual error.
-      // The gate rejects it earlier, derived from the single `PARAM_NAME_PATTERN`.
+      // The gate rejects it earlier, through the same `parseSegment` tokenizer.
       it("should throw for a marker with no parameter name", () => {
         const paths = [
           "/:", // bare colon at root

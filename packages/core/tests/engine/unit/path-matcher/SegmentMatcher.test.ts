@@ -562,12 +562,10 @@ describe("SegmentMatcher", () => {
     });
   });
 
-  // A `:`/`*` marker fused to the END of a param name (`/:y*`, `/:y:`) — the
-  // build/meta name class `[^/?<]+` greedily swallows the trailing marker into
-  // the name (`y*`) while the route-tree gate reads it as name-less and rejects.
-  // parseSegment ends the name before a trailing marker (#1324), so this backstop
-  // now agrees with the gate — the former excluded gate↔backstop divergence is
-  // closed. The trie L3 flip: bare core previously registered this dead route.
+  // A `:`/`*` marker fused to the END of a param name (`/:y*`, `/:y:`).
+  // parseSegment ends the name before a trailing marker and answers
+  // `trailing-marker` (#1324), so this backstop refuses it as the route-tree gate
+  // does, and `buildParamMeta` lists no param for it.
   describe("registerTree — trailing parameter marker rejection (#1324)", () => {
     it("throws on a param name ending in a bare '*' (/:y*)", () => {
       expect(() => {

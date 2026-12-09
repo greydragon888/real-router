@@ -150,7 +150,7 @@ const arbUnbalancedConstraintPath = fc
  * Param paths with a NAME-LESS marker — `:` or `*` immediately followed by a
  * boundary (`/`, `?`, `<`, or end-of-string), i.e. no parameter name. path-matcher
  * rejects these at `registerTree` (#858); `validateRoute` must reject them at the
- * gate too, deriving from the single `PARAM_NAME_PATTERN` grammar (#863).
+ * gate too, through the same `parseSegment` tokenizer (#863).
  */
 const arbEmptyParamPath = fc
   .tuple(
