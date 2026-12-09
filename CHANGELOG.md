@@ -5,6 +5,46 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2026-12-09]
+
+### @real-router/persistent-params-plugin@0.11.0
+
+### Minor Changes
+
+- [#3174](https://github.com/greydragon888/real-router/pull/3174) [`93c3286`](https://github.com/greydragon888/real-router/commit/93c328660efb45aa76310bf49707b35358bdde9f) Thanks [@greydragon888](https://github.com/greydragon888)! - Store what a URL query carries for a tracked param, a bare key and a repeated key included, and refuse no value at navigation time ([#3159](https://github.com/greydragon888/real-router/issues/3159))
+
+  A URL that holds a tracked param bare (`/list?lang`) or twice (`/list?lang=a&lang=b`) made `start()` reject with the plugin's `TypeError`, where the router without the plugin starts, and the same URL typed under `hash-plugin` failed with `Critical error in onPopState`. The same check refused a `null` or an array passed in code — `navigate()` rejected and `buildPath()` threw — and under `browser-plugin`, `hash-plugin` and `memory-plugin` a Back onto an entry recorded with one logged a listener error and published no `state.context.persistentParams`.
+
+  - No value is refused at navigation time: a tracked param's value commits exactly as it does without the plugin. A value the router itself refuses, such as a `Symbol`, fails as it fails there, and the stored value stays.
+  - What a query string carries is stored, and the following navigations carry it: a string, a finite number, a boolean, `null` (a bare key) and an array of them (a repeated key). An array is stored as a frozen copy, and each state the plugin injects it into gets an unfrozen copy of its own.
+  - A value no query string carries — a `Date`, an object, a function, a `bigint`, `NaN`, `±Infinity`, or an array holding `NaN` or `±Infinity` — commits, is not stored, and clears the stored value, as a commit without the param does. Such a value reaches `state.search` from code, from a route's codec or from a `search-schema-plugin` schema that coerces it.
+  - This reverses the rule, in force up to 0.10.0, that a tracked param's value is refused with a `TypeError` unless it is a string, a finite number or a boolean, after a removal as before one. The factory config is unchanged: a default is still a string, a finite number or a boolean.
+
+  **Breaking Change:** a `null`, an array, a `Date` or an object for a tracked param no longer makes `navigate()` reject or `buildPath()` throw the plugin's `TypeError`; an array the router itself refuses, such as one holding a `Date`, still fails with the router's own. `null` is stored and carried into every later navigation, printed as a bare key under the default `nullFormat`; `undefined` still removes. A `Date`, an object, `NaN` or `±Infinity` commits and clears the stored value. Every later `state.search[key]` and `state.context.persistentParams[key]` may hold `null` or an array.
+
+  **Migration:** handle `null` and arrays wherever a tracked param is read — `state.search`, `state.context.persistentParams`, route codecs and guards. To keep them out of the state, validate the query with `search-schema-plugin` registered after this plugin. To persist a date, keep it as text: a route codec that decodes a tracked param into a `Date` clears the stored value when its URL is entered, and a `search-schema-plugin` schema registered after this plugin that coerces it into a `Date` clears it on every commit, a default included.
+
+### @real-router/vue@0.28.0
+
+### Minor Changes
+
+- [#3175](https://github.com/greydragon888/real-router/pull/3175) [`8d2f12d`](https://github.com/greydragon888/real-router/commit/8d2f12d19657f5e8c26000504c8bf6d53b61c66c) Thanks [@greydragon888](https://github.com/greydragon888)! - Type `useRouteEnter`'s handler and `<RouterErrorBoundary>`'s `onError` as returning `unknown` ([#3147](https://github.com/greydragon888/real-router/issues/3147))
+
+  When one of these callbacks returns a promise or another thenable, the adapter adopts it and returns the adopted promise from a Vue hook or `watch` callback, and Vue reports its rejection as it reports a throw. Their types still declared `=> void`, so typed lint reported an `async` handler as a misused promise (`@typescript-eslint/no-misused-promises`). `RouteEnterHandler` and the `onError` prop now declare `=> unknown`, and `RouterErrorBoundaryProps` follows. Every function these slots accepted still fits, and nothing changes at runtime.
+
+  **Breaking Change:** a call of either slot now has the type `unknown`, so code that uses its result as `void` stops compiling. It fails with TS2322 for `(): void => props.onError?.(error, toRoute, fromRoute)`, a function declared `: void` or `: Promise<void>` that returns the call, or a `void` variable the call initialises, and with TS2345 for the call passed to a `void` parameter. A `RouteEnterHandler`, or an `onError` read from `RouterErrorBoundaryProps`, no longer fits a function type that returns `void | Promise<void>`, the shape of `useRouteExit`'s handler. A statement call, and an arrow whose `void` type comes from its context, compile as before.
+
+  **Migration:**
+
+  - Call the slot as a statement, or drop the `: void` annotation.
+  - An `eslint-disable` that silenced a report the old type caused (`no-misused-promises` on an `async` handler, for one) now suppresses nothing. ESLint reports it as unused, which fails a run with `--max-warnings 0`: remove it.
+  - A handler that dropped its promise to quiet the old report (`() => void save()`) still hands the adapter nothing, and the rejection stays unhandled. Return the promise instead: a rejection then reaches Vue's error pipeline, an ancestor's `onErrorCaptured` and then `app.config.errorHandler`.
+
+  Also:
+
+  - With the non-default `ignoreVoidReturningFunctions: true` of `@typescript-eslint/no-confusing-void-expression`, an arrow whose body is a void call (`() => log()`) is now flagged; a block body clears it.
+  - An app that keeps handlers typed `RouteEnterHandler` and calls them itself gets no report for an `async` one any longer: `no-misused-promises` flagged it where it was registered, and `no-floating-promises` does not see a promise in `unknown`. A promise such a call drops stays unhandled.
+
 ## [2026-12-08]
 
 ### @real-router/persistent-params-plugin@0.10.0
