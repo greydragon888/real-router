@@ -178,7 +178,9 @@ export class Router<
   /**
    * Per-instance suppressor for fire-and-forget `start()`. It logs through THIS
    * router's logger (built in the constructor), so it cannot be static (#724).
-   * `start()` hands it only a rejection nothing subscribed to (#2868).
+   * `start()` hands it what `reportUnhandled` reports: a rejection nothing
+   * subscribed to (#2868), or every rejection where that function cannot build
+   * its promise (#3106).
    *
    * Only start: the navigate/navigateToState/navigateToDefault suppressor lives
    * in `NavigationNamespace`, which creates those promises and is therefore the
