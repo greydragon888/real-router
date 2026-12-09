@@ -62,7 +62,7 @@ $ARGUMENTS
 ## Отчёт
 
 - Коммит (SHA после rebase), pre-push (`exit=`), URL PR, URL комментария.
-- Что осталось: `After merge:` — вики: из копии `git -C <wiki> worktree add --detach <scratchpad>/wiki origin/master`, а не из общего чекаута с чужими страницами и коммитами: свои страницы (`git commit -- <pages>`) или `cherry-pick` своего коммита, три чекера (`check-*.mjs`, каждый своим `node`) с `REAL_ROUTER_ROOT=<wt>` после `git -C <wt> switch --detach origin/master`, до его удаления (`check-code.mjs` нужен установленный workspace), `push origin HEAD:master`, затем в общем чекауте — `checkout -- <pages>`, если их дифф равен отправленному, и `merge --ff-only origin/master`; `git worktree remove` после мержа; незапушенные коммиты локального `master`, если есть.
+- Что осталось: `After merge:` — вики: из копии `git -C <wiki> worktree add --detach <scratchpad>/wiki origin/master`, а не из общего чекаута с чужими страницами и коммитами: свои страницы (`git commit -- <pages>`) или `cherry-pick` своего коммита, три чекера (`check-*.mjs`, каждый своим `node`) с `REAL_ROUTER_ROOT=<wt>` после `git -C <wt> switch --detach origin/master`, до его удаления (`check-code.mjs` нужен установленный workspace), `push origin HEAD:master`, затем в общем чекауте — `checkout -- <pages>`, если их дифф равен отправленному, и `merge --ff-only origin/master`; `git worktree remove` и `git branch -D` после мержа — из основного чекаута, после `ExitWorktree` (`keep`); незапушенные коммиты локального `master`, если есть.
 - Журнал самокоррекции: что записано, или «ничего».
 
 ## Самокоррекция скила (журнал кандидатов)
