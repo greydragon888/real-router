@@ -97,7 +97,7 @@ router.addRoute(routes)
 
 The plugin registers after `createRouter()` returns, so routes and dependencies are already in the store. The retrospective pass validates the existing state before the router starts.
 
-This is intentional: users often call `addRoute()` or `setDependency()` before `usePlugin()`. Without retrospective validation, those early calls would bypass all checks. The retrospective pass catches problems that accumulated before the plugin was installed.
+This is intentional: routes and dependencies are often written before `usePlugin()` — at `createRouter()`, or through `getRoutesApi(router).add()` and `getDependenciesApi(router).set()`. Those early writes meet bare core's checks only: core still refuses a dotted name, a duplicate name or a declared query key in `defaultParams`, and the plugin's own checks are skipped. The retrospective pass catches what only the plugin would have refused, accumulated before it was installed.
 
 The pass runs inside a `try/catch`. If any check fails, the router leaves the mark before the error propagates. The router is left in a clean state — no partial validation active.
 
