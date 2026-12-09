@@ -1579,6 +1579,7 @@ describe("comments in src describe the present (CLAUDE.md: No historiography)", 
         svelte: path.join(directory, "c.svelte"),
         string: path.join(directory, "d.ts"),
         pastTense: path.join(directory, "e.ts"),
+        narration: path.join(directory, "f.ts"),
       };
 
       writeFileSync(
@@ -1598,6 +1599,10 @@ describe("comments in src describe the present (CLAUDE.md: No historiography)", 
         files.pastTense,
         "// the first attempt misdescribed the guard\nexport const e = 1;\n",
       );
+      writeFileSync(
+        files.narration,
+        "// the former guard was dead, measured before the fix, and the older wording said so\nexport const f = 1;\n",
+      );
 
       const rows = scan([
         files.ts,
@@ -1605,6 +1610,7 @@ describe("comments in src describe the present (CLAUDE.md: No historiography)", 
         files.svelte,
         files.string,
         files.pastTense,
+        files.narration,
       ]).map((row) => ({
         file: path.basename(row.file),
         form: row.form,
@@ -1627,7 +1633,15 @@ describe("comments in src describe the present (CLAUDE.md: No historiography)", 
         { file: "c.svelte", form: "that stood here", count: 1 },
         { file: "e.ts", form: "misdescribed / overstated", count: 1 },
         { file: "e.ts", form: "the Nth attempt", count: 1 },
+        { file: "f.ts", form: "measured before X", count: 1 },
+        { file: "f.ts", form: "the former X was", count: 1 },
+        { file: "f.ts", form: "the older wording/phrasing/text", count: 1 },
       ]);
+      // The rule stated at the top of this cell: a form in `BANNED` without a
+      // plant fails here instead of going unproven.
+      expect(new Set(rows.map((row) => row.form))).toStrictEqual(
+        new Set(BANNED.map((entry) => entry.form)),
+      );
     } finally {
       rmSync(directory, { recursive: true, force: true });
     }
