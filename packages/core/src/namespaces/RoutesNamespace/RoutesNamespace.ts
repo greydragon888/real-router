@@ -115,8 +115,6 @@ function createRouteState<P extends RouteParams = RouteParams>(
 ): RouteTreeState<P> {
   // The matcher yields ≥1 segment for every successful match, each carrying the
   // cumulative route name as `fullName`, so the last element is always present.
-  // (Formerly `buildNameFromSegments` with a `?? ""` fallback — that branch was
-  // unreachable defensive cruft propped up by a white-box test; inlined here.)
   // eslint-disable-next-line @typescript-eslint/no-non-null-assertion -- matcher invariant: a successful match is never empty
   const resolvedName = name ?? matchResult.segments.at(-1)!.fullName;
 

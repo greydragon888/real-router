@@ -301,7 +301,7 @@ A consumer resolves the interop key to the host's `Symbol.observable` when there
 | sync `throw` from subscribeFn| terminates             | forwarded to `error`, **`closed` stays `false`**   |
 | terminal events              | `error`, `complete`    | **only `complete()` / `unsubscribe()`**            |
 
-Rationale: `state$`/`events$` are **infinite** streams driven by the router's lifetime. If `error` were terminal, a single throwing subscriber would permanently kill the stream for every other consumer — the same failure-isolation argument behind `@real-router/sources` `notify()`. Pinned by `tests/stress/error-cascade.stress.ts` and property invariant 6 (`tests/property/subscription.properties.ts`). Terminal cleanup (`complete`/`unsubscribe`) still runs teardown exactly once (invariant 7).
+Rationale: `state$`/`events$` are **infinite** streams driven by the router's lifetime. If `error` were terminal, a single throwing subscriber would permanently kill the stream for every other consumer — the same failure-isolation argument behind `@real-router/sources`' `notifyIsolated`. Pinned by `tests/stress/error-cascade.stress.ts` and property invariant 6 (`tests/property/subscription.properties.ts`). Terminal cleanup (`complete`/`unsubscribe`) still runs teardown exactly once (invariant 7).
 
 ## Performance Characteristics
 
