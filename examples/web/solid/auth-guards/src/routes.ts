@@ -7,17 +7,17 @@ import type { GuardFnFactory, Route } from "@real-router/core";
 const adminGuard: GuardFnFactory<AppDependencies> = (_router, getDep) => () =>
   can(getDep("abilities"), "manage", "admin");
 
-function settingsDeactivateGuardFn(): Promise<boolean> {
+// A boolean, not a promise: a Back onto a URL no route matches ends in
+// navigateToNotFound(), which cannot wait and reads a promise as a refusal.
+function settingsDeactivateGuardFn(): boolean {
   const hasUnsaved =
     (store.get("settings:unsaved") as boolean | undefined) ?? false;
 
   if (!hasUnsaved) {
-    return Promise.resolve(true);
+    return true;
   }
 
-  return Promise.resolve(
-    globalThis.confirm("You have unsaved changes. Leave anyway?"),
-  );
+  return globalThis.confirm("You have unsaved changes. Leave anyway?");
 }
 
 const settingsDeactivateGuard: GuardFnFactory = () => settingsDeactivateGuardFn;

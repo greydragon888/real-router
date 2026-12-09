@@ -22,14 +22,14 @@ function checkoutGuardFn(
 
 const checkoutGuard: GuardFnFactory = () => checkoutGuardFn;
 
-function editorDeactivateGuardFn(): Promise<boolean> {
+// A boolean, not a promise: a Back onto a URL no route matches ends in
+// navigateToNotFound(), which cannot wait and reads a promise as a refusal.
+function editorDeactivateGuardFn(): boolean {
   if (!editorState.hasUnsaved) {
-    return Promise.resolve(true);
+    return true;
   }
 
-  return Promise.resolve(
-    globalThis.confirm("You have unsaved changes. Leave the editor?"),
-  );
+  return globalThis.confirm("You have unsaved changes. Leave the editor?");
 }
 
 const editorDeactivateGuard: GuardFnFactory = () => editorDeactivateGuardFn;
