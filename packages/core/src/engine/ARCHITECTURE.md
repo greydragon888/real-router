@@ -284,7 +284,7 @@ validateRoutePath(path, routeName, methodName, parentNode?)
 | Tilde under parameterized parent | `"~/admin"` under `"/:id"`      | Ambiguous matching                                                     |
 | Optional modifier                | `"/:id?"`, `"/*rest?"`          | Optionality is expressed with sibling routes (`optional-removed`)      |
 | Regex constraint                 | `"/:id<\d+>"`, `"/a>b"`         | `<`/`>` reserved; validate the value in a guard (`constraint-removed`) |
-| Fused mid-segment marker         | `"/a:b"`, `"/x:id"`             | build extracts a param, the trie compiles a literal — they disagree    |
+| Fused mid-segment marker         | `"/a:b"`, `"/x:id"`             | almost always a typo for `/a/:b`                                       |
 | Duplicate param name             | `"/:id/:id"`, `"/:x/*x"`        | the second binding silently overwrites the first at match              |
 | Non-ASCII static segment         | `"/café"`, `"/меню"`            | match compares statics raw and rejects non-ASCII input — never matches |
 | Malformed query declaration      | `"/a?fil<ter"`                  | a query name carrying `<`/`>` never round-trips                        |

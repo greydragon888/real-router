@@ -527,11 +527,9 @@ describe("SegmentMatcher", () => {
   });
 
   // A `:`/`*` marker fused to a static prefix WITHIN a segment (`/a:b`,
-  // `/users/x:id`, `/a*b`) is extracted as a param by build/meta (unanchored
-  // regex) but the trie compiles the whole segment as a static literal — so
-  // buildPath emits an unmatchable URL while match() rejects it (#1050). The
-  // sibling of the #858 name-less rejection: an ambiguous marker placement the
-  // three parsers cannot agree on, rejected loudly at registerTree.
+  // `/users/x:id`, `/a*b`) is refused at registerTree (#1050): `parseSegment`
+  // answers `fused-marker` for it, and such a segment is almost always a typo
+  // for `/a/:b`. The sibling of the #858 name-less rejection.
   describe("registerTree — fused mid-segment marker rejection (#1050)", () => {
     it("throws on a param ':' fused to a static prefix (/a:b)", () => {
       expect(() => {

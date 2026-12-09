@@ -161,11 +161,10 @@ const arbEmptyParamPath = fc
 
 /**
  * Param paths with a marker FUSED to a static prefix within a segment — `:`/`*`
- * after ≥1 static char, no `/` between (`/a:b`, `/users/x:id`, `/a*b`). build/meta
- * extract it as a param while the trie compiles the segment as a literal, so the
- * route's build and match shapes drift; `validateRoute` must reject it at the gate
- * (path-matcher backstops at `registerTree`), the sibling of the name-less
- * rejection (#1050). Both prefix and name are non-empty so the marker is always
+ * after ≥1 static char, no `/` between (`/a:b`, `/users/x:id`, `/a*b`), which
+ * `parseSegment` answers with `fused-marker`; `validateRoute` must reject it at
+ * the gate (path-matcher backstops at `registerTree`), the sibling of the
+ * name-less rejection (#1050). Both prefix and name are non-empty so the marker is always
  * mid-segment AND name-bearing.
  */
 const arbFusedMarkerPath = fc

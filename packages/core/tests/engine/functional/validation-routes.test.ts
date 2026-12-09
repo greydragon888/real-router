@@ -357,11 +357,11 @@ describe("validateRoutePath (via public validateRoute)", () => {
 
     describe("Fused mid-segment markers (#1050)", () => {
       // A `:`/`*` marker fused to a static prefix WITHIN a segment (`/a:b`,
-      // `/users/x:id`, `/a*b`): build/meta's unanchored regex extracts it as a
-      // param, but the trie honors a marker only at segment start and compiles
-      // the segment as a literal — so buildPath emits an unmatchable URL while
-      // match() rejects it. The gate rejects it (path-matcher backstops at
-      // registerTree), the sibling of the #863 name-less rejection.
+      // `/users/x:id`, `/a*b`) is almost always a typo for `/a/:b`.
+      // `parseSegment`, which the gate, build, meta and the trie all read a
+      // segment through, answers `fused-marker` for it, and the gate rejects it
+      // (path-matcher backstops at registerTree), the sibling of the #863
+      // name-less rejection.
       it("should throw for a marker fused to a static prefix", () => {
         const paths = [
           "/a:b", // colon fused mid-segment

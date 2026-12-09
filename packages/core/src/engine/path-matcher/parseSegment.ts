@@ -111,8 +111,9 @@ export function parseSegment(segment: string): SegmentTokens | SegmentError {
         return { error: "constraint-removed" };
       }
 
-      // A marker glued after a static prefix is extracted as a param by build/meta
-      // but compiled as a static literal by the trie (#1050) — reject it as fused.
+      // A marker glued after a static prefix is refused as fused (#1050): such a
+      // segment is almost always a typo for `a/:b`, and every reader of a segment
+      // asks this tokenizer, so none takes it for a param or for a literal.
       // A marker ENDING the segment (a static ending in `:`/`*` — `/a:`, `/a*`, F2)
       // is NOT fused: caught by `i + 1 < length` being false. Every other following
       // char is fused — including a `?` (`a:?`): that shape never reaches the
