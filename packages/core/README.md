@@ -322,8 +322,8 @@ const routes: Route<{ authService: AuthService }>[] = [
     children: [
       {
         name: "dashboard",
-        path: "/dashboard",
-        defaultParams: { tab: "overview" },
+        path: "/dashboard?tab",
+        defaultSearch: { tab: "overview" }, // query defaults; defaultParams is the path channel
       },
     ],
   },
