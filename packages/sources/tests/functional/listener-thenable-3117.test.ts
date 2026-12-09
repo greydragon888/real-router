@@ -1,9 +1,29 @@
 import { createRouter } from "@real-router/core";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  expectTypeOf,
+  it,
+  vi,
+} from "vitest";
 
 import { createActiveNameSelector, createRouteSource } from "../../src";
 import { captureAsyncRethrows } from "../helpers";
 
+import type {
+  ActiveNameSelector,
+  RouterSource,
+  createActiveRouteSource,
+  createActiveSource,
+  createDismissableError,
+  createErrorSource,
+  createRouteNodeSource,
+  createTransitionSource,
+  getErrorSource,
+  getTransitionSource,
+} from "../../src";
 import type { Router } from "@real-router/core";
 
 const wait = (ms: number): Promise<void> =>
@@ -50,7 +70,7 @@ async function watch(
 
 const failure = new Error("listener failed");
 
-/** What a listener answers; the listener itself is typed `() => void`. */
+/** What a listener answers. */
 const ANSWERS: readonly (readonly [string, () => unknown])[] = [
   ["a rejected native promise", () => Promise.reject(failure)],
   [
@@ -165,5 +185,58 @@ describe("a listener's rejection is re-thrown the way its throw is (#3117)", () 
 
       expect(seen).toStrictEqual({ rethrown: [], scheduled: 0, unhandled: [] });
     });
+  });
+});
+
+// Typed lint reads a slot's declared type:
+// `@typescript-eslint/no-misused-promises` reports an `async` function written
+// into a slot that returns `void`, and both fan-outs above adopt what a listener
+// returns. Each cell compares the whole listener type, of the exported type and
+// of the value every factory returns: a factory whose declared return type
+// leaves the exported type cannot keep a `void` listener, and a slot typed
+// `any` fails too.
+describe("a listener slot whose value sources adopts declares it unknown (#3172)", () => {
+  // eslint-disable-next-line vitest/expect-expect -- `expectTypeOf<>()` asserts at compile time; the declared listener type is a fact about the type, not about a call
+  it("RouterSource takes a listener typed () => unknown", () => {
+    expectTypeOf<RouterSource<unknown>["subscribe"]>()
+      .parameter(0)
+      .toEqualTypeOf<() => unknown>();
+    expectTypeOf<ReturnType<typeof createRouteSource>["subscribe"]>()
+      .parameter(0)
+      .toEqualTypeOf<() => unknown>();
+    expectTypeOf<ReturnType<typeof createRouteNodeSource>["subscribe"]>()
+      .parameter(0)
+      .toEqualTypeOf<() => unknown>();
+    expectTypeOf<ReturnType<typeof createActiveRouteSource>["subscribe"]>()
+      .parameter(0)
+      .toEqualTypeOf<() => unknown>();
+    expectTypeOf<ReturnType<typeof createActiveSource>["subscribe"]>()
+      .parameter(0)
+      .toEqualTypeOf<() => unknown>();
+    expectTypeOf<ReturnType<typeof createTransitionSource>["subscribe"]>()
+      .parameter(0)
+      .toEqualTypeOf<() => unknown>();
+    expectTypeOf<ReturnType<typeof getTransitionSource>["subscribe"]>()
+      .parameter(0)
+      .toEqualTypeOf<() => unknown>();
+    expectTypeOf<ReturnType<typeof createErrorSource>["subscribe"]>()
+      .parameter(0)
+      .toEqualTypeOf<() => unknown>();
+    expectTypeOf<ReturnType<typeof getErrorSource>["subscribe"]>()
+      .parameter(0)
+      .toEqualTypeOf<() => unknown>();
+    expectTypeOf<ReturnType<typeof createDismissableError>["subscribe"]>()
+      .parameter(0)
+      .toEqualTypeOf<() => unknown>();
+  });
+
+  // eslint-disable-next-line vitest/expect-expect -- `expectTypeOf<>()` asserts at compile time; the declared listener type is a fact about the type, not about a call
+  it("ActiveNameSelector takes a listener typed () => unknown", () => {
+    expectTypeOf<ActiveNameSelector["subscribe"]>()
+      .parameter(1)
+      .toEqualTypeOf<() => unknown>();
+    expectTypeOf<ReturnType<typeof createActiveNameSelector>["subscribe"]>()
+      .parameter(1)
+      .toEqualTypeOf<() => unknown>();
   });
 });

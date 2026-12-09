@@ -148,7 +148,7 @@ Consolidates the dismissal state pattern that was duplicated across all 6 adapte
 
 Shared selector providing O(1) active-name checks with ONE `router.subscribe` for any number of distinct `routeName` listeners. Internal state:
 
-- `listenersByName: Map<string, Set<() => void>>` — multi-map of subscribers.
+- `listenersByName: Map<string, Set<() => unknown>>` — multi-map of subscribers.
 - `activeByName: Map<string, boolean>` — cached previous-active diff input.
 
 On each router transition, iterates over subscribed names; for each uses `areRoutesRelated` pre-filter, then diffs `prevActive` vs recomputed `nextActive`, notifies only names whose status actually flipped. Lazy-connected: no router subscription until first listener; disconnects on last.

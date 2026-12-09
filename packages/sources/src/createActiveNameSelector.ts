@@ -11,7 +11,7 @@ export interface ActiveNameSelector {
    * Listener is called only when `isActive(routeName)` for this name transitions.
    * Returns an unsubscribe function.
    */
-  subscribe: (routeName: string, listener: () => void) => () => void;
+  subscribe: (routeName: string, listener: () => unknown) => () => void;
   /**
    * O(1) active check for the given route name (non-strict by default —
    * matches descendants). Uses the shared underlying router subscription.
@@ -54,7 +54,7 @@ export function createActiveNameSelector(router: Router): ActiveNameSelector {
   }
 
   // listeners per-name — re-evaluated on every router transition
-  const listenersByName = new Map<string, Set<() => void>>();
+  const listenersByName = new Map<string, Set<() => unknown>>();
   // cached active state per-name — for diffing before notifying
   const activeByName = new Map<string, boolean>();
 
@@ -88,7 +88,7 @@ export function createActiveNameSelector(router: Router): ActiveNameSelector {
   // wraps this whole call in a per-name `try` too.
   const notifyName = (
     routeName: string,
-    listeners: Set<() => void>,
+    listeners: Set<() => unknown>,
     newRouteName: string,
     previousRouteName: string | undefined,
   ): void => {
@@ -160,7 +160,10 @@ export function createActiveNameSelector(router: Router): ActiveNameSelector {
     unsub?.();
   };
 
-  const subscribe = (routeName: string, listener: () => void): (() => void) => {
+  const subscribe = (
+    routeName: string,
+    listener: () => unknown,
+  ): (() => void) => {
     let listeners = listenersByName.get(routeName);
 
     if (!listeners) {
