@@ -13,7 +13,8 @@ import type { SegmentMatcherOptions } from "../../../../src/engine/path-matcher/
  * - `strictQueryParams` (match): an undeclared query key makes the URL unmatched.
  * - `queryParamsMode: "loose"` (build): undeclared keys pass through; default drops.
  *
- * Plus the basic guarantee that a declared query value survives `build → match`.
+ * Plus the basic guarantee that a declared query value printed as text — the
+ * alphanumeric strings `arbVal` draws — survives `build → match`.
  */
 
 // Route "/search" declaring two query params: q, page.
@@ -109,7 +110,7 @@ describe("Query-parameter properties", () => {
 
   describe("declared query value roundtrip", () => {
     test.prop([arbVal], { numRuns: NUM_RUNS.thorough })(
-      "a declared query param value survives build → match",
+      "a declared string query param value survives build → match",
       (val) => {
         const matcher = queryMatcher();
         const url = matcher.buildPath("search", { q: val });

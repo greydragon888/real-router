@@ -40,7 +40,10 @@ export interface HydrateRouterOptions {
  * Accepts either a JSON string (parsed via `JSON.parse` by default, or
  * `options.deserialize` when provided) or a State-shaped object. Extracts
  * `state.path` and delegates to `router.start(state.path)` — the canonical
- * URL is the source of truth for the router on hydration.
+ * URL is the source of truth for the router on hydration. A `state.search` key
+ * the URL does not show — one a route's `encodeParams` leaves out, or a value
+ * that prints as no key — is therefore not hydrated: the client takes the
+ * route's `defaultSearch` for it, or nothing.
  *
  * The full parsed state (incl. `state.context.<namespace>` payloads) is
  * deposited into this package's one-shot scratchpad before `start()` is

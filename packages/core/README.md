@@ -365,13 +365,14 @@ const routes: Route<{ authService: AuthService }>[] = [
 | Value                        | URL path param (`:id`)                  | URL query param (`?q`)                               | Stored value (`state.params` path · `state.search` query) |
 | ---------------------------- | --------------------------------------- | ---------------------------------------------------- | --------------------------------------------------------- |
 | `undefined`                  | Error — path param is required          | **stripped** — parameter absent from URL             | Key absent (`"q" in state.search` is `false`)             |
-| `null`                       | Same as `undefined`                     | `?q` (key-only, via `nullFormat: "default"`)         | `null`                                                    |
+| `null`                       | Same as `undefined`                     | `?q` (key-only, via `nullFormat: "default"`); no key under `nullFormat: "hidden"` | `null` — under `hidden`, a reload of that URL takes the route's `defaultSearch` for the key, or none |
 | `""` (empty string)          | Empty segment (caller's responsibility) | `?q=` (explicit empty value, distinct from `null`)   | `""`                                                      |
 | `string`                     | Encoded per `urlParamsEncoding`         | `?q=value` (URI-encoded)                             | Unchanged                                                 |
 | `number`                     | `/users/42`                             | `?q=42`                                              | `42` (number, via `numberFormat: "auto"`)                 |
 | `boolean`                    | `/users/true`                           | `?q=true` / `?q=false` (via `booleanFormat: "auto"`) | `true` / `false`                                          |
 | `0`, `false` (falsy-defined) | Coerced to string                       | Preserved (not stripped)                             | Preserved                                                 |
 | `Date`, plain object         | Its JSON text, quotes included          | Its `String()` (`[object Object]` for an object); inside an array, a `TypeError` | The value itself — a reload of that URL reads back a string, so such a value needs a route codec |
+| array                        | Its JSON text                           | As `arrayFormat` prints it (`?q=a&q=b` by default); `[]` prints no key in every format | The array — after `[]`, a reload of that URL takes the route's `defaultSearch` for the key, or none |
 
 **`undefined` is stripped at the core boundary.** This is an explicit public contract, not an implementation detail. Plugins that add `undefined` values via `addInterceptor("forwardState")` also have them scrubbed before URL and state.
 

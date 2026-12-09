@@ -561,7 +561,8 @@ export interface Route<
    * the route does not declare as a query param (`?name`) follows the same
    * `queryParamsMode` rules (loose prints, default/strict drops), and a value
    * the query format prints as no key — `[]`, or `null` under
-   * `nullFormat: "hidden"` — stays in `state.search` with nothing in the URL.
+   * `nullFormat: "hidden"` — stays in `state.search` with nothing in the URL,
+   * and a reload of that URL takes this default for the key.
    */
   defaultSearch?: SearchParams;
 }
