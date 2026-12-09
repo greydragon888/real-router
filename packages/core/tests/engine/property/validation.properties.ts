@@ -10,9 +10,10 @@ import { NUM_RUNS, PARAM_TREE } from "./helpers";
 import type { RouteDefinition } from "../../../src/engine/types";
 
 /**
- * Validates a batch the way `@real-router/validation-plugin` does: shared
- * tracking structures, no existing tree (so only the batch-level name/path
- * duplicate checks run). `validateRoute` recurses into `children`.
+ * Validates a batch the way `@real-router/validation-plugin` judges a
+ * `replaceRoutes` batch: shared tracking structures and no registered route
+ * (the plugin hands an emptied root), so only the batch-level name/path
+ * duplicate checks run. `validateRoute` recurses into `children`.
  */
 function validateBatch(routes: RouteDefinition[]): void {
   const seenNames = new Set<string>();

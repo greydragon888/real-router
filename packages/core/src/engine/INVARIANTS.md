@@ -93,7 +93,7 @@
 | 1   | Batch name duplicate               | Validating a batch where any route name is repeated (even buried mid-list) throws `[…] Duplicate route "<name>" in batch`. Names are unique within a batch.                                                                               |
 | 2   | Batch path duplicate (same parent) | Two routes that share a `path` under the **same** parent level throw `[…] Path "<path>" is already defined`, even when their names differ.                                                                                                |
 | 3   | Path uniqueness is parent-scoped   | The same `path` under **different** parents is **allowed** (no false positive). Duplicate-path detection is keyed by parent, not global. Mutating the keying to ignore the parent breaks this invariant — it is the parent-scoping guard. |
-| 4   | Tree name duplicate                | Validating a route whose name already exists in the supplied existing tree throws `[…] Route "<name>" already exists` (the tree-relative check, used by `addRoute`).                                                                      |
+| 4   | Tree name duplicate                | Validating a route whose name already exists in the supplied existing tree throws `[…] Route "<name>" already exists` (the tree-relative check, which validation-plugin runs on an `addRoute` batch).                                                                      |
 | 5   | All-distinct acceptance            | A batch with all-unique names and all-unique paths passes validation without throwing — the duplicate checks produce no false positives on legitimate route sets.                                                                         |
 
 ## Gate ↔ Backstop Parity

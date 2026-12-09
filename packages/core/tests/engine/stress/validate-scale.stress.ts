@@ -6,10 +6,11 @@ import type { RouteDefinition } from "../../../src/engine/types";
 
 /**
  * Scale guards for `validateRoute`'s batch duplicate detection — the opt-in
- * validation path (`@real-router/validation-plugin` runs it over the FULL route
- * set at registration, and on every `addRoute`). Note `createRouteTree` itself
- * does NOT validate (validation is opt-in), so duplicate detection lives here,
- * not in the build pipeline — these tests target it directly.
+ * validation path (`@real-router/validation-plugin` runs it over the whole new
+ * route set on every `replaceRoutes`, and on every `addRoute`). Note
+ * `createRouteTree` itself does NOT validate (validation is opt-in), so
+ * duplicate detection lives here, not in the build pipeline — these tests
+ * target it directly.
  *
  * Duplicate detection is O(n): names via a `Set`, paths via a
  * `Map<parent, Set<path>>`. No heap assertions (validation allocates only the
@@ -26,8 +27,9 @@ import type { RouteDefinition } from "../../../src/engine/types";
 
 function validateBatch(routes: RouteDefinition[]): Set<string> {
   // Mirrors validation-plugin's batch loop (validators/routes.ts): shared
-  // tracking structures, no existing tree (fresh registration → only the
-  // batch-level Set/Map checks run). Returns `seenNames` so callers can assert
+  // tracking structures and no registered route, as on its `replaceRoutes`
+  // batch, which it judges under an emptied root, so only the batch-level
+  // Set/Map checks run. Returns `seenNames` so callers can assert
   // full-recursion traversal (S5); the S4 duplicate tests ignore the return.
   const seenNames = new Set<string>();
   const seenPathsByParent = new Map<string, Set<string>>();

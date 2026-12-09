@@ -1,8 +1,11 @@
 /**
  * Batch route validation utilities.
  *
- * Provides validation for adding routes with cross-batch duplicate detection.
- * Used by router.addRoute() to ensure atomicity - all routes validated before any modification.
+ * `validateRoute` validates a batch with cross-batch duplicate detection.
+ * `@real-router/validation-plugin` calls it through `@real-router/core/validation`
+ * on an `addRoute` and a `replaceRoutes` batch; core's own registration does not
+ * call it. Core calls two other exports of this file: `validateRouteType` from
+ * `guards.ts` and `assertRouteCodecIsFunction` from `routesStore.ts`.
  */
 
 import { raiser } from "../../RouterError";

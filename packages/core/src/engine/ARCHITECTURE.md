@@ -238,7 +238,7 @@ interface CreateMatcherOptions {
 
 ### validateRoute() — Full Route Validation
 
-Entry point for validating route objects before adding to the tree. Used by core's `addRoute()`.
+Entry point for validating route objects before they join the tree. `@real-router/validation-plugin` calls it, through `@real-router/core/validation`, on an `addRoute` batch and on a `replaceRoutes` batch; core's own registration does not call it.
 
 ```
 validateRoute(route, methodName, rootNode?, parentName?, seenNames?, seenPathsByParent?)
