@@ -881,15 +881,18 @@ export function assertNoDottedNamesInBatch<
 }
 
 /**
- * Rejects two routes that share the same `path` at the same parent level WITHIN
- * a single `add` batch (#955). The matcher resolves a path collision last-wins,
- * so the earlier route stays addressable by name (`has` / `buildPath`) but is
- * unreachable by URL (`matchPath` returns the later route) — a silent shadow.
- * Paths only collide among siblings, so seen paths are tracked per parent
- * fullName. Mirrors validation-plugin's message (route-tree
- * `checkBatchPathDuplicate`) so the no-plugin error matches the with-plugin one.
- * Scoped to the batch (not the existing tree) per #955 — the in-batch case the
- * issue describes.
+ * Rejects two routes that share the same `path` string at the same parent level
+ * WITHIN a single `add` or `replace` batch (#955), with validation-plugin's
+ * message (`checkBatchPathDuplicate` in `engine/validation/route-batch.ts`), so
+ * the no-plugin error matches the with-plugin one. Seen paths are tracked per
+ * parent fullName.
+ *
+ * Any other pair of routes that resolve to one URL — another spelling (`/x`,
+ * `/x/`), a flat route beside a nested one, a route already in the table — is
+ * the matcher's to refuse (`Duplicate route path`, #1153). An index route (`""`,
+ * a query-only path, `"/"` under a parent) is the matcher's exception: the later
+ * one takes the URL, so in bare core two identical index paths in one batch are
+ * refused only here.
  */
 export function assertNoDuplicatePathsInBatch<
   Dependencies extends DefaultDependencies,
@@ -933,8 +936,9 @@ export function assertNoDuplicatePathsInBatch<
  * missing `parent`, a name that collides with an EXISTING route, a name
  * duplicated WITHIN the batch, a reserved "@@"-prefixed name (which would shadow
  * an internal/system route name), and a path duplicated among siblings WITHIN
- * the batch (any of which would otherwise be silently overwritten/shadowed).
- * Throws before any build.
+ * the batch (any of which would otherwise be silently overwritten/shadowed —
+ * for a path, only an index route's: the matcher refuses every other duplicate
+ * path). Throws before any build.
  */
 export function assertAddable<Dependencies extends DefaultDependencies>(
   store: RoutesStore<Dependencies>,
@@ -1642,9 +1646,9 @@ export function createRoutesStore<
   // "@@" names (#954). Without these the constructor silently last-wins a
   // duplicate-name sibling (the first route is dropped → its deep-link 404s)
   // while add/replace throw. `methodName` is "addRoute" so all three entry
-  // points surface the identical bare-core error. (Duplicate PATHS are already
-  // rejected downstream by the path-matcher backstop #1153, so they are not
-  // re-checked here.)
+  // points surface the identical bare-core error. (Duplicate PATHS are not
+  // re-checked here: the path-matcher backstop #1153 refuses them downstream,
+  // except two index routes at one place, where the later takes the URL.)
   // ⚑ `routes` IS core's snapshot: the constructor door guards and copies in one
   // walk (`guardRouteStructure`, #2139) and hands the result down, so there is
   // no second walk of the caller's array here and nothing below reads a

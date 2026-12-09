@@ -566,9 +566,10 @@ function replaceRoutes<
   // Reject the silent-corruption cases `assertAddable` catches for `add`, BEFORE
   // building/swapping, so bare-core parity is symmetric (#1047): within-batch
   // duplicate names (#968), reserved "@@" names (#954), and within-batch
-  // duplicate paths (#955). methodName is "addRoute" to match validation-plugin
-  // (which reports "addRoute" for replace batches too), so the no-plugin error
-  // is identical to the with-plugin one.
+  // duplicate paths (#955) — silent only for an index route, since the matcher
+  // refuses every other duplicate path with its own message. methodName is
+  // "addRoute" to match validation-plugin (which reports "addRoute" for replace
+  // batches too), so the no-plugin error is identical to the with-plugin one.
   assertNoInternalNamesInBatch(batch, "addRoute");
   assertNonEmptyNamesInBatch(batch, "addRoute");
   assertNoDottedNamesInBatch(batch, "addRoute");
