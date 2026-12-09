@@ -7628,6 +7628,8 @@ Preact 11 (currently in beta) restructures the `JSX` namespace: only `JSX.Elemen
 - `syncpack.config.mjs` adds an "Ignore preact peer dependency range" version group. The `sameRange` consistency policy panics on compound `||` ranges, and this peer dep is structurally a one-off.
 - `packages/preact/devDependencies.preact` bumped from `10.25.4` → `10.29.2` so the adapter's own type-check exercises the new import path.
 
+> **Updated (2026-12-09).** The "Ignore preact peer dependency range" group is removed. Measured on syncpack 15.4.0 and 15.5.0: without it, `sameRange` reads the compound peer `>=10.28.0 || ^11.0.0-0` as `SatisfiesSameRangeGroup`, `syncpack lint` passes the tree and `fix --dry-run` writes nothing. The group hid that peer from every check: with it, a peer of `^10.28.0` passed; without it, the ">= ranges" semver group reports it as `SemverRangeMismatch`.
+
 ### Why this bumps the floor
 
 We deliberately do **not** keep `JSX.HTMLAttributes` in the source even though it still works on Preact 10.28+. The whole point of the migration is to write code that compiles on Preact 11 without conditional types — keeping the namespace import would defer the change and leave a v11 footgun. The 10.0–10.27 user is a year+ behind on patches; the cost of asking them to bump is lower than carrying a back-compat shim through every adapter source.

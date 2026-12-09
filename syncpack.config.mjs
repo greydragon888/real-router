@@ -37,8 +37,7 @@ export default {
     {
       // UI frameworks and testing libraries are dev/test-only — they never ship
       // to consumers (published adapters expose them via peerDependency ranges,
-      // governed by the ">= ranges" group above, except the preact adapter's
-      // `preact` peer, which a version group below ignores).
+      // governed by the ">= ranges" group above).
       // Float the PATCH (`~`, not `^` — a minor can carry behavioural change and
       // stays reviewed): a patch then moves the lockfile alone, and Dependabot
       // brings it every week without touching the range
@@ -114,17 +113,6 @@ export default {
       label: "Ignore local package versions",
       packages: ["**"],
       dependencyTypes: ["local"],
-      isIgnored: true,
-    },
-    {
-      // Preact adapter spans Preact 10.28+ and Preact 11 beta — the
-      // compound peer range `>=10.28.0 || ^11.0.0-0` can't be compared
-      // with `sameRange` policy against the `~` ranges the workspace declares
-      // for preact elsewhere.
-      label: "Ignore preact peer dependency range",
-      packages: ["@real-router/preact"],
-      dependencies: ["preact"],
-      dependencyTypes: ["peer"],
       isIgnored: true,
     },
     {
