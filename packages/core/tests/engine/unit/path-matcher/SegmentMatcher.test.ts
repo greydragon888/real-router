@@ -585,8 +585,9 @@ describe("SegmentMatcher", () => {
       }).toThrow(/Trailing parameter marker/);
     });
 
-    // A `?`-suffixed non-marker segment routed through the optional fork tokenizes
-    // as `static`, not a param — a static segment cannot be optional (#1241).
+    // A `?`-suffixed marker-less segment is a modifier with no param name; the
+    // tokenizer refuses it as name-less, since a static segment cannot be
+    // optional (#1241).
     it("throws on a '?'-suffixed static segment (/faq? — not optional, #1241)", () => {
       expect(() => {
         createMatcher([{ name: "r", path: "/faq?" }]);
@@ -594,16 +595,11 @@ describe("SegmentMatcher", () => {
     });
   });
 
-  // Static text fused AFTER a constraint (`/:year<\d+>-archive`, `/:id<\d+>.html`):
-  // meta terminates the name at `<` (name `year`), but build strips `<…>` then
-  // re-extracts greedily (name `year-archive`) — build name ≠ meta name, so the
-  // route compiles to a silent dead route. The mirror of #1050 on the other side
-  // of the param; route-tree's gate backstops with a route-contextual message.
-  // M1 removed regex constraints — any `<`/`>` in a path segment (a former
-  // `<re>` constraint, whatever its position: after a param, fused with a suffix,
-  // filling a static segment, or a stray delimiter) is rejected at registration
-  // with the constraint-removed recipe (the former #1150 fused-suffix / #1311
-  // clean-static / #804 balance cases all collapse into one reject).
+  // The path grammar has no regex constraints: any `<`/`>` in a path segment —
+  // after a param, fused with a suffix (`/:year<\d+>-archive`), filling a static
+  // segment, or a stray delimiter — is rejected at registration with the
+  // constraint-removed recipe, so the #1150 fused-suffix, #1311 clean-static and
+  // #804 balance shapes are one reject.
   describe("registerTree — regex constraints removed (M1)", () => {
     it("throws for any `<...>` regardless of position", () => {
       for (const path of [
@@ -665,10 +661,8 @@ describe("SegmentMatcher", () => {
   });
 
   // Two routes compiling to the SAME trie terminal — flat /a/b vs nested a→b, or
-  // /x vs /x/ — silently shadowed each other (the later's deep link resolved to the
-  // earlier route). A STRONG (full-insertion) terminal write now rejects a second
-  // strong write by a DIFFERENT route; a WEAK (optional-omit) owner is legitimately
-  // displaced, and a same-route revisit is idempotent (#1153).
+  // /x vs /x/ — would shadow each other, so a terminal write rejects a second
+  // write by a DIFFERENT route, and a same-route revisit is idempotent (#1153).
   describe("registerTree — duplicate effective path rejection (#1153)", () => {
     it("throws when a flat and a nested route resolve to the same path", () => {
       expect(() => {

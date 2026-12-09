@@ -15,11 +15,10 @@ import type { SegmentMatcher } from "../../../../src/engine/path-matcher/Segment
  * - **Name-grammar agreement.** Whatever param NAME the match-path grammar
  *   accepts, the build-path grammar accepts identically: `match()` captures the
  *   value under exactly the name `buildPath()` expects, for any name from the
- *   canonical class (`[^/?<]+`, not just `\w`). The old `[^/?<]+` vs `[\w]+`
- *   split made `:my-param` match but `buildPath` throw `Missing required 'my'`.
- * - **Constraint-internal `?` never leaks as query.** A `?` inside a `<...>`
- *   constraint (lazy quantifier, optional group) must never be mistaken for the
- *   query separator — `urlParams`/constraint stay intact, `queryParams` empty.
+ *   canonical class (`[^/?<>]+`, not just `\w`) — `:my-param` included.
+ * - **Removed forms are refused.** A `<re>` constraint, a `?` inside its body
+ *   included, and a `:x?` optional are rejected at registration with their
+ *   recipes, while `/:id?tab` keeps the param and reads the tail as a query.
  */
 
 // Names from the canonical class: start with a letter, then a diverse mix of

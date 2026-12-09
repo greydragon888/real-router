@@ -16,11 +16,11 @@
  *    static prefix ⇒ `fused-marker`; any `<`/`>` (a former constraint) ⇒
  *    `constraint-removed`; a trailing `?` on a marker-less segment ⇒ `name-less`
  *    — the modifier has no param name, #1241 / `/faq?`).
- * 2. name = any char except `<`/`?` (no `/` remains inside a segment); a name
- *    ending in a bare `:`/`*` ⇒ `trailing-marker` (#1324). A *mid* marker stays
- *    a name char — `:a:b` → name `a:b`, preserved.
+ * 2. name = any char except `<`/`>`/`?` (no `/` remains inside a segment); a
+ *    name ending in a bare `:`/`*` ⇒ `trailing-marker` (#1324). A *mid* marker
+ *    stays a name char — `:a:b` → name `a:b`, preserved.
  * 3. empty name ⇒ `name-less` (#858).
- * 4. a `<` after the name (a former `<re>` constraint) ⇒ `constraint-removed`.
+ * 4. a `<`/`>` after the name (a former `<re>` constraint) ⇒ `constraint-removed`.
  * 5. a post-name `?` (a former optional modifier, on `:param` or `*splat`) ⇒
  *    `optional-removed`.
  *
@@ -128,8 +128,8 @@ export function parseSegment(segment: string): SegmentTokens | SegmentError {
     // A trailing `?` is a former optional modifier; on a marker-less segment (no
     // param name) it is a modifier-with-no-name — name-less (#858/#1241, `/faq?`),
     // NOT `optional-removed` (there is no param to route to two siblings). The
-    // backstop rejects it by the SAME rule: `processSegment` asks this tokenizer
-    // for the segment's kind (#1998). Owning the `?` here (not
+    // backstop rejects it by the SAME rule: `registerNode`'s grammar pass asks
+    // this tokenizer about every segment. Owning the `?` here (not
     // only in the marker branch) is what lets the gate and backstop agree on it —
     // otherwise the gate reads `faq?` as a valid static (#1324 §4).
     if (segment.charCodeAt(length - 1) === QUESTION) {

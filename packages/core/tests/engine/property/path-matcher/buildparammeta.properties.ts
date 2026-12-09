@@ -33,7 +33,7 @@ interface Spec {
 }
 
 // Includes a hyphen so the model exercises the #738 name class (`:my-param`)
-// that the param-name grammar (`[^/?<]+`) admits — not just `\w`. The leading
+// that the param-name grammar (`[^/?<>]+`) admits — not just `\w`. The leading
 // char stays `[a-z]` so a name never starts with `-`.
 const arbName = fc.stringMatching(/^[a-z][a-z0-9-]{0,5}$/);
 

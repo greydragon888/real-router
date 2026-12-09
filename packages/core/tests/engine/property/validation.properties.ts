@@ -138,9 +138,9 @@ const arbDoubleSlashPath = arbSafeSegment.map((seg) => `/${seg}//${seg}`);
 const arbTildePath = arbSafeSegment.map((seg) => `~${seg}`);
 
 /**
- * Param paths with an unbalanced constraint delimiter — a stray `<` (no closing
- * `>`) or a stray `>` (no opening `<`). None of these contain a balanced
- * `<...>`, so every generated value must be rejected (#749).
+ * Param paths with a stray `<` (no closing `>`) or a stray `>` (no opening `<`)
+ * after the name — the unbalanced shapes #749 named. Any `<`/`>` in a path
+ * segment is refused with the removed-constraint recipe, balanced or not.
  */
 const arbUnbalancedConstraintPath = fc
   .tuple(arbSafeSegment, fc.constantFrom("<", ">", String.raw`<\d+`, "<[a-z]"))
@@ -173,33 +173,31 @@ const arbFusedMarkerPath = fc
   .map(([prefix, marker, name]) => `/${prefix}${marker}${name}`);
 
 /**
- * Param paths with static text FUSED to a constraint's closing `>` within a
- * segment (`/:id<abc>xyz`, `/:year<abc>-archive`). build strips `<…>` then
- * re-extracts the name greedily and fuses the suffix, so build name ≠ meta name — a
- * silent dead route; `validateRoute` must reject at the gate (path-matcher backstops
- * at `registerTree`, #1150). Body and suffix are non-empty so the `>` is always
- * mid-segment. The mirror of the fused mid-segment marker on the OTHER side (#1150).
+ * Param paths with static text after a `<...>` within a segment
+ * (`/:id<abc>xyz`, `/:year<abc>-archive`) — the fused-suffix shape #1150 named.
+ * `validateRoute` refuses it with the removed-constraint recipe, as it refuses
+ * every `<`/`>` (path-matcher backstops at `registerTree`). Body and suffix are
+ * non-empty so the `>` is always mid-segment.
  */
 const arbFusedConstraintSuffixPath = fc
   .tuple(arbSafeSegment, arbSafeSegment, arbSafeSegment)
   .map(([name, body, suffix]) => `/:${name}<${body}>${suffix}`);
 
 /**
- * Paths with an optional splat `*name?` (`/*path?`). build treats it as a
- * multi-segment splat while the trie's optional fork compiles a single-segment
- * plain param, so the build/match shapes drift; `validateRoute` must reject it
- * (path-matcher backstops at `registerTree`, #1149).
+ * Paths with an optional splat `*name?` (`/*path?`), the shape #1149 named. The
+ * grammar has no optional modifier, so `validateRoute` refuses it with the
+ * removed-optional recipe (path-matcher backstops at `registerTree`).
  */
 const arbOptionalSplatPath = fc
   .stringMatching(/^[a-z]{1,8}$/)
   .map((name) => `/*${name}?`);
 
 /**
- * Paths with an UNCONSTRAINED optional param directly before a splat
- * (`/:v?/*rest`). With no constraint there is no validity signal to disambiguate
- * take-the-optional from let-the-splat-capture, so every multi-segment value has two
- * readings; `validateRoute` must reject it (path-matcher backstops at `registerTree`,
- * #1264). A CONSTRAINED optional→splat is supported and NOT generated here.
+ * Paths with an optional param directly before a splat (`/:v?/*rest`), the
+ * shape #1264 named. The grammar has no optional modifier, so `validateRoute`
+ * refuses it with the removed-optional recipe (path-matcher backstops at
+ * `registerTree`). A constrained one, `/:v<\d+>?/*rest`, is refused too, by the
+ * removed-constraint recipe, and is not generated here.
  */
 const arbUnconstrainedOptBeforeSplatPath = fc
   .tuple(arbSafeSegment, arbSafeSegment)
@@ -244,24 +242,21 @@ const arbMalformedQueryDeclarationPath = fc
   .map(([seg, qname, body]) => `/${seg}?${qname}<${body}`);
 
 /**
- * A `<...>` constraint filling a STATIC segment — no `:`/`*` marker (`/foo<abc>`,
- * `/a<b>`). path-matcher's marker-agnostic strip silently removes it (`/foo<abc>` →
- * `/foo`), reshaping the route; `validateRoute` must reject it (path-matcher backstops
- * at `registerTree`, #1311). The constraint cleanly ENDS its segment, so the
- * fused-suffix check (#1150) does not catch it — this is the residual axis.
+ * A `<...>` filling a STATIC segment — no `:`/`*` marker (`/foo<abc>`, `/a<b>`),
+ * the shape #1311 named. `validateRoute` refuses it with the removed-constraint
+ * recipe, as it refuses every `<`/`>` in a path segment (path-matcher backstops
+ * at `registerTree`).
  */
 const arbConstraintInStaticPath = fc
   .tuple(arbSafeSegment, arbSafeSegment)
   .map(([seg, body]) => `/${seg}<${body}>`);
 
 /**
- * A param whose constraint body is BALANCED and non-empty (so
- * `validateConstraintSyntax` lets it through) yet is NOT a valid regular
- * expression — `<*x>`, `<(>`, `<[>`, `<+>`. `buildParamMeta` throws when it
- * compiles the body to a `RegExp`; the gate must re-throw it as its
- * route-contextual `TypeError` (not leak a bare `[buildParamMeta]` Error). This is
- * the invalid-regex axis path-matcher #1324 closed at `registerTree`, mirrored at
- * the gate — the one malformed class that previously escaped the gate's contract.
+ * A param whose `<...>` body is balanced and non-empty yet is no valid regular
+ * expression — `<*x>`, `<(>`, `<[>`, `<+>`, the invalid-regex shapes #1324
+ * named. Nothing compiles the body: the gate refuses it with the
+ * removed-constraint recipe, its route-contextual `TypeError`, as it refuses
+ * every `<`/`>`.
  */
 const arbInvalidRegexConstraintPath = fc
   .tuple(
@@ -514,7 +509,7 @@ describe("Route Path Validation", () => {
 
   describe("16: constraint removed — a former `<...>` body throws the gate's route-contextual TypeError (M1) (high)", () => {
     test.prop([arbInvalidRegexConstraintPath], { numRuns: NUM_RUNS.fast })(
-      "a `<...>` segment (whatever the former regex body) re-throws as the gate's route-contextual TypeError, carrying the route context",
+      "a `<...>` segment (whatever the former regex body) throws the gate's route-contextual TypeError, carrying the route context",
       (path: string) => {
         // Must be the gate's own error type (TypeError) and carry the route context.
         expect(() => {

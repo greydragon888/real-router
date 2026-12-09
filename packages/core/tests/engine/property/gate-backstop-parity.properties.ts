@@ -111,10 +111,10 @@ const SCANS: readonly ScanClass[] = [
   },
   {
     name: "optional modifier on a marker-less segment (#1241 / #1324 §4)",
-    // a marker-less segment with a trailing `?` — `/faq?` — is an optional with no
-    // param name. The backstop rejects it via its `endsWith("?")` optional fork and
-    // the gate via `findSegmentGrammarError`; both now consume parseSegment's SAME
-    // name-less verdict, so they agree (this was the F1 gate↔backstop drift).
+    // a marker-less segment with a trailing `?` — `/faq?` — is a modifier with no
+    // param name. The backstop rejects it in `registerNode`'s grammar pass and the
+    // gate via `findSegmentGrammarError`; both consume parseSegment's SAME
+    // name-less verdict, so they agree.
     malformed: arbSafeSegment.map((s) => `/${s}?`),
     // the same static without the trailing `?`
     valid: arbSafeSegment.map((s) => `/${s}`),
