@@ -76,6 +76,7 @@
 | 2   | Current overrides persistent | For any key present in both objects, the current value appears in the result, replacing the persistent value.                  |
 | 3   | Undefined removes            | Setting a key to `undefined` in current removes it from the result, even if persistent defines it.                             |
 | 4   | No mutation                  | Neither persistent nor current is mutated by the merge operation. Both objects remain unchanged after the call.                |
+| 5   | Arrays are handed out as copies | Each call hands a persistent array out as an unfrozen copy with equal elements, so the `search` of the state built from the result never holds the snapshot's frozen array (#3159). |
 
 ## Own-Property Extraction
 
@@ -88,22 +89,50 @@
 
 | #   | Invariant                     | Description                                                                                                      |
 | --- | ----------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| 1   | Valid keys accepted           | Any non-empty string without `[\s#%&/=?\\]` passes `validateParamKey` without throwing.                          |
+| 1   | Valid keys accepted           | Any non-empty string without `[\s#%&/=?\\]`, other than `__proto__`, passes `validateParamKey` without throwing.                          |
 | 2   | Invalid keys rejected         | Any string containing at least one character from `[\s#%&/=?\\]` causes `validateParamKey` to throw `TypeError`. |
-| 3   | Primitive values accepted     | `validateParamValue` does not throw for `string`, finite `number`, `boolean`, or `undefined`.                    |
-| 4   | Non-primitive values rejected | `validateParamValue` throws `TypeError` for `null`, arrays, objects, `NaN`, and `±Infinity`.                     |
+| 3   | `__proto__` is the one charset-legal key refused | `validateParamKey("__proto__")` throws `TypeError`, while every other key without `[\s#%&/=?\\]` passes (#1810). |
+
+## Stored Values
+
+| #   | Invariant                                       | Description                                                                                                                                                                      |
+| --- | ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | A query value is stored as an equal value       | `storedValueOf` returns a value equal to a string, a finite number, a boolean, `null` or an array of them — what a query string carries (#3159).                                |
+| 2   | A value no query string carries stores nothing  | `storedValueOf` returns `undefined` for `undefined`, a `Date`, an object, a function, a `bigint`, a `Symbol`, `NaN`, `±Infinity`, or an array holding one of them.               |
+| 3   | An array is stored as a frozen copy             | The array `storedValueOf` returns is frozen and equal to its input, and is not the input itself, so the caller changing its array afterwards changes nothing stored.             |
+| 4   | A primitive is stored as itself                 | A string, a finite number, a boolean or `null` comes back as the same value.                                                                                                     |
+| 5   | Two stored values are equal element by element  | `isSameStoredValue(stored, value)` is true exactly when the two print the same JSON, so a URL parsed again into an equal array keeps the published snapshot.                     |
+
+## Parity with Bare Core
+
+| #   | Invariant                              | Description                                                                                                                                                                                                                                                             |
+| --- | -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | navigate() commits what bare core does | Under every combination of the four query formats, a tracked key's value commits the same path and `search` with the plugin as without it, or fails with the same error, and `buildPath` prints the same href. The next navigation carries the value only when it is stored; a failed navigation keeps the stored value (#3159). |
+| 2   | start() commits what bare core does    | `start()` on the URL bare core prints for a query value commits what bare core commits, and the next navigation carries what that URL parsed to — a bare key and a repeated key included (#3159).                                                                        |
+
+## Primitive Values
+
+| #   | Invariant                                      | Description                                                                 |
+| --- | ---------------------------------------------- | --------------------------------------------------------------------------- |
+| 1   | Strings, integers and booleans are primitives  | `isPrimitiveValue` answers `true` for each of them.                         |
+| 2   | Non-finite numbers are not                     | `NaN`, `Infinity` and `-Infinity` answer `false`.                           |
+| 3   | Other types are not                            | `null`, `undefined`, a function and a `Symbol` answer `false`.              |
+| 4   | Every integer is a primitive                   | Any integer answers `true`.                                                 |
+| 5   | A double is a primitive exactly when finite    | For any double, `isPrimitiveValue` answers `true` exactly when it is finite. |
 
 ## State Context
 
 | #   | Invariant                                              | Description                                                                                                                                                                                                       |
 | --- | ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | state.context.persistentParams reflects stored snapshot | After every successful transition, `state.context.persistentParams` deep-equals the plugin's internal `#persistentParams` snapshot. It contains only the stored values of the tracked params, not route-specific params. |
-| 2   | state.context.persistentParams is a subset of state.search | Every key of `state.context.persistentParams` that holds a value also exists in `state.search` with the same value — the channel the plugin injects into (#1563) and the only one it reads a committed value from (#2939). A committed `UNKNOWN_ROUTE` state is the exception: it carries no channels and publishes the snapshot unchanged (#1676).                                                 |
+| 1   | state.context.persistentParams is the stored snapshot | After every successful transition the plugin's snapshot is published to `state.context.persistentParams`, and it holds the tracked params alone — no route param and no untracked query key. |
+| 2   | state.context.persistentParams is a subset of state.search | Every key of `state.context.persistentParams` that holds a value also exists in `state.search` with an equal value — the channel the plugin injects into (#1563) and the only one it reads a committed value from (#2939). An array is equal element by element: the snapshot holds a frozen copy, the state an array of its own (#3159). A committed `UNKNOWN_ROUTE` state is the exception: it carries no channels and publishes the snapshot unchanged (#1676). |
 
 ## Test Files
 
 | File                                            | Invariants | Category                                                                                    |
 | ----------------------------------------------- | ---------- | ------------------------------------------------------------------------------------------- |
-| `tests/property/persistentParams.properties.ts` | 21         | Persistence, Override, No-Clobber, Scope, Idempotency, Removal, Default Values, Multi-Param, Channel |
-| `tests/property/paramUtils.properties.ts`       | 6          | Merge Semantics, Own-Property Extraction                                                    |
-| `tests/property/validation.properties.ts`       | 4          | Validation                                                                                  |
+| `tests/property/persistentParams.properties.ts` | 25         | Persistence, Override, No-Clobber, Scope, Idempotency, Removal, Default Values, Multi-Param, Channel, Parity with Bare Core, State Context |
+| `tests/property/paramUtils.properties.ts`       | 7          | Merge Semantics, Own-Property Extraction                                                    |
+| `tests/property/storedValue.properties.ts`      | 5          | Stored Values                                                                               |
+| `tests/property/is-primitive-value.properties.ts` | 5        | Primitive Values                                                                            |
+| `tests/property/validation.properties.ts`       | 3          | Validation                                                                                  |

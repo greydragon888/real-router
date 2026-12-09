@@ -16,6 +16,10 @@ import type { PersistentParamsConfig } from "@real-router/persistent-params-plug
  * memory-plugin. A step restores the entry as recorded, the plugin stores what
  * committed, and a tracked key stays tracked whatever made it absent.
  *
+ * The same steps onto an entry recorded with a bare key (`?lang`) or a
+ * repeated key (`?lang=a&lang=b`) restore it, and the plugin stores the value
+ * as the URL carries it (#3159); so does a URL typed under hash-plugin.
+ *
  * navigation-plugin matches the entry's URL again on a traversal, so the
  * `forwardState` seam runs there. Its cells live in its own package, beside the
  * Navigation API mock: `persistent-params-traversal-3158.test.ts`.
@@ -55,6 +59,23 @@ function fired(type: string): Promise<void> {
   });
 }
 
+const HASH_ENGINE: Engine = {
+  plugin: () => hashPluginFactory(),
+  start: (router) => {
+    history.replaceState(null, "", "/#/");
+
+    return router.start();
+  },
+  // A traversal between fragments fires `popstate` and then `hashchange`;
+  // the plugin drops the second, and the step is over once both arrived.
+  go: async (router, delta) => {
+    const step = Promise.all([committed(router), fired("hashchange")]);
+
+    history.go(delta);
+    await step;
+  },
+};
+
 const ENGINES: readonly (readonly [string, Engine])[] = [
   [
     "memory-plugin",
@@ -86,25 +107,7 @@ const ENGINES: readonly (readonly [string, Engine])[] = [
       },
     },
   ],
-  [
-    "hash-plugin",
-    {
-      plugin: () => hashPluginFactory(),
-      start: (router) => {
-        history.replaceState(null, "", "/#/");
-
-        return router.start();
-      },
-      // A traversal between fragments fires `popstate` and then `hashchange`;
-      // the plugin drops the second, and the step is over once both arrived.
-      go: async (router, delta) => {
-        const step = Promise.all([committed(router), fired("hashchange")]);
-
-        history.go(delta);
-        await step;
-      },
-    },
-  ],
+  ["hash-plugin", HASH_ENGINE],
 ];
 
 async function mount(
@@ -195,3 +198,72 @@ describe.each(ENGINES)(
     });
   },
 );
+
+describe.each(ENGINES)(
+  "persistent-params under %s: a step onto an entry recorded with a bare or a repeated key restores and stores it (#3159)",
+  (_engineName, engine) => {
+    let router: Router;
+
+    beforeEach(async () => {
+      router = await mount(engine, ["lang"]);
+    });
+
+    afterEach(() => {
+      router.dispose();
+    });
+
+    it.each([
+      ["a bare key", null, "/list?lang", "/?lang"],
+      ["a repeated key", ["a", "b"], "/list?lang=a&lang=b", "/?lang=a&lang=b"],
+    ])(
+      "a Back onto an entry recorded with %s restores it, and the next navigation carries the key",
+      async (_form, value, path, next) => {
+        await router.navigate("list", {}, { lang: value });
+        await router.navigate("about", {}, { lang: "fr" });
+        await engine.go(router, -1);
+
+        expect(router.getState()?.path).toBe(path);
+        expect(router.getState()?.context.persistentParams).toStrictEqual({
+          lang: value,
+        });
+
+        const after = await router.navigate("home");
+
+        expect(after.path).toBe(next);
+      },
+    );
+  },
+);
+
+describe("persistent-params under hash-plugin: a typed URL with a bare or a repeated key (#3159)", () => {
+  let router: Router;
+
+  beforeEach(async () => {
+    router = await mount(HASH_ENGINE, ["lang"]);
+  });
+
+  afterEach(() => {
+    router.dispose();
+  });
+
+  it.each([
+    ["#/list?lang", "/list?lang", "/about?lang"],
+    ["#/list?lang=a&lang=b", "/list?lang=a&lang=b", "/about?lang=a&lang=b"],
+  ])(
+    "typing %s lands on it, and the next navigation carries the key",
+    async (hash, path, next) => {
+      const settled = fired("hashchange");
+
+      location.hash = hash;
+      await settled;
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(router.getState()?.path).toBe(path);
+      expect(location.hash).toBe(hash);
+
+      const after = await router.navigate("about");
+
+      expect(after.path).toBe(next);
+    },
+  );
+});

@@ -45,6 +45,21 @@ const arbDefinedParams = fc.dictionary(arbKey, arbPrimitive, {
   maxKeys: 5,
 }) as fc.Arbitrary<Readonly<Params>>;
 
+/** A snapshot as the plugin holds one: frozen, with frozen arrays (#3159). */
+const arbFrozenArrayParams = fc
+  .dictionary(
+    arbKey,
+    fc.array(fc.oneof(arbPrimitive, fc.constant(null)), { maxLength: 4 }),
+    { minKeys: 1, maxKeys: 4 },
+  )
+  .map((bag) => {
+    for (const value of Object.values(bag)) {
+      Object.freeze(value);
+    }
+
+    return Object.freeze(bag);
+  });
+
 // =============================================================================
 // Merge Semantics
 // =============================================================================
@@ -99,6 +114,21 @@ describe("merge semantics: mergeParams algebraic properties", () => {
 
       expect(Object.entries(persistent)).toStrictEqual(persistentEntries);
       expect(Object.entries(current)).toStrictEqual(currentEntries);
+    },
+  );
+
+  test.prop([arbFrozenArrayParams], { numRuns: NUM_RUNS })(
+    "each call hands a persistent array out as an unfrozen copy of its own",
+    (persistent) => {
+      const first = mergeParams(persistent, {});
+      const second = mergeParams(persistent, {});
+
+      for (const key of Object.keys(persistent)) {
+        expect(first[key]).toStrictEqual(persistent[key]);
+        expect(first[key]).not.toBe(persistent[key]);
+        expect(first[key]).not.toBe(second[key]);
+        expect(Object.isFrozen(first[key])).toBe(false);
+      }
     },
   );
 });

@@ -5,7 +5,7 @@ import { putField } from "@real-router/core/utils";
 
 import { ERROR_PREFIX } from "./constants";
 import { extractOwnParams, mergeParams } from "./param-utils";
-import { validateParamValue } from "./validation";
+import { isSameStoredValue, storedValueOf } from "./stored-value";
 
 import type { Params, SearchParams, State, Plugin } from "@real-router/core";
 import type { PluginApi } from "@real-router/core/api";
@@ -117,25 +117,15 @@ export class PersistentParamsPlugin {
     const safeParams = extractOwnParams(params);
     const merged = mergeParams(this.#persistentParams, safeSearch);
 
-    // Only the plugin's OWN keys are policed, and only in the query bag, the
-    // channel it stores them in. The query bag is core's channel and
-    // legitimately carries values this plugin does not accept for its keys
-    // (`?a=1&a=2` parses to an array). The path bag is the route's: a path slot
-    // a codec decodes into a `Date` or an object, or app-level data under a key
-    // the route declares nowhere — values bare core carries and this plugin
-    // never stores (#2939). Nothing in it is checked; it is consulted only for
-    // a removal marker, under a name the route holds no path slot for.
-    //
-    // ⚑ `hasOwn` is load-bearing, not a fast path: `safeSearch[key]` on an
-    // ABSENT key reads through to `Object.prototype`, whose every member but
-    // the refused `__proto__` is a function under a trackable name
-    // (`proto-name-refused-1810.test.ts` derives the list). Without the gate,
-    // tracking one of them would refuse every navigation that does not carry
-    // it.
+    // No value is checked here (#3159). The query bag is core's channel, and
+    // whatever it carries for a tracked key — `?a` parses to `null`, `?a=1&a=2`
+    // to an array, and code may pass a `Date` — commits as it does in bare
+    // core; `#onTransitionSuccess` decides what is stored. The path bag is the
+    // route's (#2939): it is consulted only for a removal marker, under a name
+    // the query bag does not carry and the route holds no path slot for.
     for (const key of this.#paramNamesSet) {
-      if (hasOwn(safeSearch, key)) {
-        validateParamValue(key, safeSearch[key]);
-      } else if (
+      if (
+        !hasOwn(safeSearch, key) &&
         hasOwn(safeParams, key) &&
         safeParams[key] === undefined &&
         !this.#api.getUrlParams(routeName).includes(key)
@@ -182,11 +172,15 @@ export class PersistentParamsPlugin {
       // A tracked name in `toState.params` is never that value: while the root
       // declares the name, core's channel guard admits it there only as a path
       // slot of the route (`/orgs/:org`), and the slot's value is the route's
-      // (#2939). The `hasOwn` gate is load-bearing for the reason given in
-      // `#forwardStateSearch`.
-      const value = hasOwn(toState.search, key)
-        ? toState.search[key]
-        : undefined;
+      // (#2939).
+      //
+      // ⚑ The `hasOwn` gate is load-bearing: on a key the state does not
+      // carry, `toState.search[key]` reads through to `Object.prototype`, and
+      // a value an application puts there under a tracked name (#1852) would
+      // be stored as a committed one.
+      const value = storedValueOf(
+        hasOwn(toState.search, key) ? toState.search[key] : undefined,
+      );
       // A key the branch below cleared is absent from the snapshot and still
       // tracked, so its read is gated for the same reason.
       const stored = hasOwn(this.#persistentParams, key)
@@ -200,10 +194,12 @@ export class PersistentParamsPlugin {
         // interceptor strips (search-schema-plugin), or a state committed past
         // the forwardState seam: a history step under browser-, hash- and
         // memory-plugin restores the entry's recorded state through
-        // navigateToState. The stored value follows the committed state and is
-        // cleared HERE, so a rejected/cancelled transition never drops it (#803).
-        // The key stays tracked: a later commit that carries it stores it again
-        // (#3158).
+        // navigateToState. Or it holds a value no query string carries, from
+        // code, a route's codec or a schema that coerces it (#3159). The
+        // stored value follows the committed state and is cleared HERE, so a
+        // rejected/cancelled transition never drops it (#803). The key stays
+        // tracked: a later commit that carries a storable value stores it
+        // again (#3158).
         if (stored !== undefined) {
           newParams ??= { ...this.#persistentParams };
           delete newParams[key];
@@ -212,9 +208,7 @@ export class PersistentParamsPlugin {
         continue;
       }
 
-      validateParamValue(key, value);
-
-      if (stored !== value) {
+      if (!isSameStoredValue(stored, value)) {
         newParams ??= { ...this.#persistentParams };
         // ⚑ `putField` is load-bearing: a cleared key is absent from
         // `{ ...snapshot }`, so a plain `[[Set]]` on it reaches an

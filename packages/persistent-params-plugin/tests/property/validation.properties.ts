@@ -1,7 +1,7 @@
 import { fc, test } from "@fast-check/vitest";
 import { describe, expect } from "vitest";
 
-import { validateParamKey, validateParamValue } from "../../src/validation";
+import { validateParamKey } from "../../src/validation";
 
 // =============================================================================
 // Constants
@@ -69,26 +69,6 @@ const arbInvalidKey = fc
   )
   .map(([prefix, bad, suffix]) => `${prefix}${bad}${suffix}`);
 
-const arbValidValue: fc.Arbitrary<string | number | boolean | undefined> =
-  fc.oneof(
-    fc.string({ maxLength: 50 }),
-    fc.integer({ min: -1_000_000, max: 1_000_000 }),
-    fc.boolean(),
-    fc.constant(undefined),
-  );
-
-const arbInvalidValue: fc.Arbitrary<unknown> = fc.oneof(
-  fc.constant(null),
-  fc.array(fc.anything(), { maxLength: 3 }),
-  fc.dictionary(fc.string({ maxLength: 5 }), fc.string({ maxLength: 5 }), {
-    minKeys: 1,
-    maxKeys: 3,
-  }),
-  fc.constant(Number.NaN),
-  fc.constant(Number.POSITIVE_INFINITY),
-  fc.constant(Number.NEGATIVE_INFINITY),
-);
-
 // =============================================================================
 // validateParamKey
 // =============================================================================
@@ -127,26 +107,4 @@ describe("validation: validateParamKey partition property", () => {
       }).toThrow(TypeError);
     },
   );
-});
-
-// =============================================================================
-// validateParamValue
-// =============================================================================
-
-describe("validation: validateParamValue partition property", () => {
-  test.prop([fc.string({ maxLength: 10 }), arbValidValue], {
-    numRuns: NUM_RUNS,
-  })("primitive values and undefined pass validation", (key, value) => {
-    expect(() => {
-      validateParamValue(key, value);
-    }).not.toThrow();
-  });
-
-  test.prop([fc.string({ maxLength: 10 }), arbInvalidValue], {
-    numRuns: NUM_RUNS,
-  })("non-primitive values throw TypeError", (key, value) => {
-    expect(() => {
-      validateParamValue(key, value);
-    }).toThrow(TypeError);
-  });
 });

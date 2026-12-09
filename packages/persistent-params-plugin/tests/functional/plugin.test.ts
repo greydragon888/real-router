@@ -774,6 +774,23 @@ describe("Persistent params plugin", () => {
           } as unknown as Record<string, string>);
         }).toThrow(/Invalid params configuration/);
       });
+
+      // A navigation stores `null` and arrays (#3159); a default is still a
+      // string, a finite number or a boolean.
+      it.each([
+        ["null", null],
+        ["an array", ["a"]],
+        ["NaN", Number.NaN],
+        ["Infinity", Number.POSITIVE_INFINITY],
+        ["a Date", new Date(0)],
+      ])("should throw on %s as a default value", (_label, value) => {
+        expect(() => {
+          persistentParamsPlugin({ mode: value } as unknown as Record<
+            string,
+            string
+          >);
+        }).toThrow(/Invalid params configuration/);
+      });
     });
 
     describe("Valid Edge Cases", () => {
@@ -791,76 +808,40 @@ describe("Persistent params plugin", () => {
     });
   });
 
-  describe("Type Validation", () => {
-    describe("Invalid Parameter Values", () => {
-      beforeEach(async () => {
-        router.usePlugin(persistentParamsPlugin(["mode"]));
-        await router.start("/");
-      });
-
-      it("should reject objects as parameter values", async () => {
-        await expect(
-          router.navigate(
-            "route1",
-            { id: "1" },
-            { mode: { nested: "object" } as unknown as string },
-          ),
-        ).rejects.toThrow(/must be a primitive value/);
-      });
-
-      it("should reject arrays as parameter values", async () => {
-        await expect(
-          router.navigate(
-            "route1",
-            { id: "1" },
-            { mode: [1, 2, 3] as unknown as string },
-          ),
-        ).rejects.toThrow(/must be a primitive value/);
-      });
-
-      it("should reject functions as parameter values", async () => {
-        await expect(
-          router.navigate(
-            "route1",
-            { id: "1" },
-            { mode: (() => "dev") as unknown as string },
-          ),
-        ).rejects.toThrow(/must be a primitive value/);
-      });
-
-      it("should reject null as parameter value", async () => {
-        await expect(
-          router.navigate(
-            "route1",
-            { id: "1" },
-            { mode: null as unknown as string },
-          ),
-        ).rejects.toThrow(/cannot be null/);
-      });
-
-      it.each([
-        ["null", null, /cannot be null/],
-        ["an array", [1, 2, 3], /must be a primitive value/],
-        ["an object", { nested: "object" }, /must be a primitive value/],
-        ["NaN", Number.NaN, /must be a primitive value/],
-        ["Infinity", Number.POSITIVE_INFINITY, /must be a primitive value/],
-        ["-Infinity", Number.NEGATIVE_INFINITY, /must be a primitive value/],
-      ])(
-        "should still reject %s after the parameter's removal (#3158)",
-        async (_value, value, message) => {
-          await router.navigate("route1", { id: "1" }, { mode: "dev" });
-          await router.navigate("route2", { id: "2" }, { mode: undefined });
-
-          await expect(
-            router.navigate(
-              "route3",
-              { id: "3" },
-              { mode: value as unknown as string },
-            ),
-          ).rejects.toThrow(message);
-        },
-      );
+  describe("Value Types (#3159)", () => {
+    beforeEach(async () => {
+      router.usePlugin(persistentParamsPlugin(["mode"]));
+      await router.start("/");
     });
+
+    // `url-values-3159.test.ts` compares each value with bare core. These cells
+    // hold the same split after a removal, which leaves the key tracked (#3158):
+    // a value the URL carries is stored again, and a value only code passes
+    // commits without being stored.
+    it.each([
+      ["null", null, { mode: null }],
+      ["an array", [1, 2, 3], { mode: [1, 2, 3] }],
+      ["an object", { nested: "object" }, {}],
+      ["a function", () => "dev", {}],
+      ["NaN", Number.NaN, {}],
+      ["Infinity", Number.POSITIVE_INFINITY, {}],
+      ["-Infinity", Number.NEGATIVE_INFINITY, {}],
+    ])(
+      "after the parameter's removal, %s commits and is stored only if the URL carries it",
+      async (_value, value, snapshot) => {
+        await router.navigate("route1", { id: "1" }, { mode: "dev" });
+        await router.navigate("route2", { id: "2" }, { mode: undefined });
+
+        const state = await router.navigate(
+          "route3",
+          { id: "3" },
+          { mode: value as never },
+        );
+
+        expect(state.name).toBe("route3");
+        expect(state.context.persistentParams).toStrictEqual(snapshot);
+      },
+    );
   });
 
   describe("Security", () => {

@@ -14,13 +14,17 @@ persistentParamsPluginFactory({ lang: "en", theme: "light" });
 
 **Accepted container shapes:** an array, or a plain object under EITHER plain prototype — an object literal and one from `Object.create(null)` are both admitted (#2207), which is core's "own enumerable properties only" rule applied here. A `Date`, `Map` or class instance is refused at the factory.
 
-**Allowed value types:** `string`, `number`, `boolean`, `undefined` (to remove).
+**Stored values:** what a query string carries — a `string`, a finite `number`, a `boolean`, `null` (a bare key, `?lang`) and an array of them (a repeated key, `?lang=a&lang=b`). `undefined` removes (#3158). A config default stays a `string`, a finite `number` or a `boolean`.
 
-`null`, arrays, and objects throw `TypeError` at navigation time. `NaN` and `Infinity` are also rejected (via `isPrimitiveValue`, `src/is-primitive-value.ts`). The rule covers a tracked key's value in the query channel: nothing in the path bag is checked, and no key the plugin does not track (#2939).
+**No value is refused at navigation time (#3159).** Whatever the query channel carries for a tracked key commits exactly as in bare core, and `onTransitionSuccess` decides what is stored (`storedValueOf`, `src/stored-value.ts`). A value no query string carries — a `Date`, an object, a function, a `bigint`, `NaN`, `±Infinity`, or an array holding `NaN` or `±Infinity`, which reaches `state.search` from code, from a route's codec or from a `search-schema-plugin` schema that coerces it — commits, is not stored, and clears the stored value as an absent key does. A value bare core refuses (a `Symbol`, an array holding a `Date`) fails as it fails there, and the stored value stays. Nothing in the path bag is read for a value (#2939).
+
+An array is stored as a frozen copy, and every state the plugin injects it into gets an unfrozen copy of its own, as a parsed URL's array is: code that sorts or pushes into `state.search.<key>` changes nothing stored.
+
+⚠ **`null` is a value, not a removal.** `navigate("page", {}, { lang: null })` stores `null`, and every later navigation carries it — a bare `?lang` under the default `nullFormat`; `undefined` removes, as in core.
 
 Empty config (`{}` or `[]`) returns a factory whose plugin registers no interceptor and leaves the root path alone; it still marks the router, so a second registration is refused ("A repeat registration throws the plugin's own error" below).
 
-Validation runs at factory call time (param names) and again at navigation time (the tracked keys' values).
+Validation runs at factory call time only: the container, the param names and the defaults.
 
 **Invalid param name characters:** `= & ? # % / \ ` and whitespace. Validated via regex in `validateParamKey`.
 
@@ -38,13 +42,14 @@ router.buildPath(name, params, search)  →  the SAME seam, on the caller's inte
 onTransitionSuccess(toState)   ← only fires if the transition actually committed
   → reads toState.search alone for each tracked key; a same-named path slot in
     toState.params is the route's value, never the stored one (#2939)
+  → stores what a query string carries; a value no query string carries clears it, as a removal does (#3159)
   → updates #persistentParams snapshot; COMMITS removals (clears the stored value; the key stays tracked, #3158)
   → claim.write(toState, #persistentParams)   ← publishes to state.context.persistentParams
 ```
 
 **One seam, both doors.** `#forwardStateSearch` runs on the navigate path and on `router.buildPath` alike (core #2087), so the query it returns is the one the state carries **and** the one the URL prints. There is no second injection point to keep in step, which is what makes the href a `<Link>` renders the URL a click commits.
 
-- `extractOwnParams` on both bags → `mergeParams` into the query channel, which honors `undefined` as a delete for this transition.
+- `extractOwnParams` on both bags → `mergeParams` into the query channel, which honors `undefined` as a delete for this transition and hands a stored array out as an unfrozen copy.
 - A removal request is honored in **either** channel. In `search` — the canonical form — `mergeParams` applies it directly. A tracked key spelled `undefined` in the path bag is honored too, because core reads a declared query name there as a channel error only when it carries a VALUE. On a route with a path slot under that name, the path-bag `undefined` is the slot's, and the stored value stands (#2939).
 - The snapshot is **not** mutated here: that would drop the param before the deactivation/activation guards run, so a rejected or cancelled transition would lose it (#803). The stored value is cleared in `onTransitionSuccess`.
 
@@ -86,6 +91,14 @@ To stop persisting a key for good, unsubscribe the plugin and register it again 
 
 **The removal is committed in `onTransitionSuccess`, not in the interceptor (#803).** If the removal navigation is rejected by a guard or superseded by a concurrent navigate, it never reaches `onTransitionSuccess`, so the param stays persisted — the stored value is not cleared until the transition actually commits. Within the current transition the param is absent from the built state (`state.search` — the channel it lives in) and from `state.path`, both of which the one seam produces.
 
+### A route codec or a schema that turns a tracked key into a `Date` clears the stored value (#3159)
+
+Only a value a query string can carry is stored. A route whose `decodeParams` turns the tracked key into a `Date` or an object commits that value on a URL entry — `start()`, a typed URL, a popstate without a recorded state, a traversal under navigation-plugin — so the commit clears the stored value, a config default included. A navigation to the route is unaffected: it carries the stored text, which no decoder sees.
+
+A `search-schema-plugin` schema that coerces the key into a `Date` or an object, registered after this plugin (the recommended order below), does the same on every commit, a navigation included: the coerced value is what commits, so nothing is stored, a default included.
+
+Keep a tracked key as the URL text in the codec and in the schema, and convert it where it is read, or decode it under a key the plugin does not track.
+
 ### `setRootPath` throws during `router.dispose()`
 
 Teardown calls `setRootPath(originalRootPath)` to restore the root path. When called from `router.dispose()`, the FSM is already in `DISPOSED` state, so `setRootPath`'s internal `throwIfDisposed()` throws. The teardown wraps only this call in try/catch and swallows the error silently — restoring root path on a destroyed router is a no-op anyway.
@@ -110,7 +123,7 @@ The factory builds one `ReadonlySet` from the config and passes it to every rout
 
 ### `onTransitionSuccess` — secondary sync for injection, PRIMARY for removal
 
-The primary param **injection** happens in the interceptor. `onTransitionSuccess` updates `#persistentParams` to reflect what actually committed. For **removal**, though, it is the primary site (#803): a tracked key that is missing or `undefined` in the committed state (read from `toState.search` alone — a same-named path slot in `toState.params` is the route's value, #2939) is cleared from `#persistentParams` here and stays in `paramNamesSet` (#3158) — covering the explicit `navigate({ key: undefined })` removal (mergeParams dropped it for this transition), a value an outer `search-schema-plugin` strips, and a commit through `navigateToState`, which skips the `forwardState` injection — the path of a history step under browser-, hash- and memory-plugin — with the same branch. A key with no stored value leaves the snapshot as it is, so a commit that changes no value publishes the same frozen object. A cleared key is absent from the snapshot while it stays tracked, so the snapshot is read through `hasOwn` and written through `putField` (#1852).
+The primary param **injection** happens in the interceptor. `onTransitionSuccess` updates `#persistentParams` to reflect what actually committed. For **removal**, though, it is the primary site (#803): a tracked key that is missing or `undefined` in the committed state (read from `toState.search` alone — a same-named path slot in `toState.params` is the route's value, #2939), or that holds a value no query string carries (#3159), is cleared from `#persistentParams` here and stays in `paramNamesSet` (#3158) — covering the explicit `navigate({ key: undefined })` removal (mergeParams dropped it for this transition), a value an outer `search-schema-plugin` strips, and a commit through `navigateToState`, which skips the `forwardState` injection — the path of a history step under browser-, hash- and memory-plugin — with the same branch. A key with no stored value leaves the snapshot as it is, so a commit that changes no value publishes the same frozen object. Two arrays are compared element by element (`isSameStoredValue`), so a URL parsed again into an equal array keeps the snapshot as well. A cleared key is absent from the snapshot while it stays tracked, so the snapshot is read through `hasOwn` and written through `putField` (#1852).
 
 ⚠ **A committed `UNKNOWN_ROUTE` state is exempt (#1676)** — it returns early, publishing the unchanged snapshot and accounting no removal. Core hand-builds the 404 with **both channels empty** (the path matched no route, so no route declares where its keys belong) while keeping the `path` that still carries the query, so absence there is a property of the 404 state, not a request. Without the exemption every channel that commits one would clear the stored values — among them `start()` on an unmatched path, a popstate onto a dead link, a direct `router.navigateToNotFound()`, and `replace()` dropping the active route; the last broke the persistent-params e2e of all six `combined` examples (#1674).
 
@@ -143,7 +156,7 @@ Register this plugin **before** `search-schema-plugin` if you want persistent pa
 >
 > - **Both directions ARE validated (#1564).** `search-schema-plugin` intercepts `forwardState` — the seam both directions pass through — and validates the query channel, `search`, of the state that comes back: the explicit `search` argument, a parsed URL's query, a `forwardTo` hop's `defaultSearch`, and this plugin's injection alike. This plugin injects into `search` (#1563), which is what makes the coverage symmetric; the schema is not handed the params bag (#3154).
 > - **One seam, so one answer.** This plugin injects at `forwardState` and nowhere else; `search-schema-plugin` validates the result of that same seam, and `router.buildPath` runs it (core #2087). A stored value the schema rejects — a number or a boolean once its text is rejected too — therefore reaches neither `state.search` nor the printed URL — pinned by `schema-governs-the-href-1938`, whose CONTROL cell shows an ACCEPTED value still riding through, so the first assertion is not satisfied by a plugin that injects nothing. Route defaults (`defaultSearch`, #802) are the injection channel that stays below the validation seam — `search-schema-plugin`'s CLAUDE.md, "Invalid `defaultSearch` reaches state at runtime".
-> - **A route default is NOT a mitigation.** An injected persistent value is the caller-side value from core's point of view, and every route default (`defaultSearch`, `defaultParams`) merges strictly **under** it — verified: a plugin configured `{ page: "bogus" }` commits `page=bogus` on a route declaring `defaultSearch: { page: "1" }`. What keeps the leak small is the capture rule: persisted values are taken from committed states, and the plugin's own `validateParamValue` rejects non-primitives on the way in.
+> - **A route default is NOT a mitigation.** An injected persistent value is the caller-side value from core's point of view, and every route default (`defaultSearch`, `defaultParams`) merges strictly **under** it — verified: a plugin configured `{ page: "bogus" }` commits `page=bogus` on a route declaring `defaultSearch: { page: "1" }`. What keeps the leak small is the capture rule: persisted values are taken from committed states, and only a value a query string carries is stored (`storedValueOf`).
 
 ## Module Structure
 
@@ -154,11 +167,14 @@ src/
 ├── plugin.ts       — PersistentParamsPlugin class: registers the forwardState interceptor,
 │                     claims "persistentParams" context namespace,
 │                     exposes getPlugin() returning { onTransitionSuccess, teardown }
-├── param-utils.ts  — extractOwnParams (own-keys-only copy), mergeParams (merge logic)
+├── param-utils.ts  — extractOwnParams (own-keys-only copy), mergeParams (merge logic;
+│                     a stored array is handed out as an unfrozen copy)
 ├── is-primitive-value.ts — isPrimitiveValue (string / finite number / boolean; NaN and ±Infinity refused)
+├── stored-value.ts — storedValueOf (what a committed query value stores: a frozen copy
+│                     of an array, undefined for a value no query string carries),
+│                     isSameStoredValue (element-wise for two arrays)
 ├── validation.ts   — validateConfig (factory-time; refuses `__proto__` as a param
-│                     name, #1810), validateParamValue (nav-time),
-│                     isValidParamsConfig, validateParamKey
+│                     name, #1810), isValidParamsConfig, validateParamKey
 ├── types.ts        — PersistentParamsConfig = string[] | Record<string, string|number|boolean>
 ├── constants.ts    — ERROR_PREFIX, LOGGER_CONTEXT
 └── index.ts        — Public exports: persistentParamsPluginFactory, PersistentParamsConfig

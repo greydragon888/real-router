@@ -1,13 +1,18 @@
 import { fc, test } from "@fast-check/vitest";
+import { createRouter } from "@real-router/core";
 import { getLifecycleApi, getPluginApi } from "@real-router/core/api";
 import { describe, expect } from "vitest";
+
+import { persistentParamsPluginFactory } from "@real-router/persistent-params-plugin";
 
 import {
   arbParamName,
   arbParamValue,
+  arbQueryValue,
   arbStateValue,
   arbTwoDifferentParamNames,
   arbTwoDistinctValues,
+  arbUnstorableValue,
   createStartedRouter,
   createStartedRouterWithDefaults,
   createStartedRouterWithSlot,
@@ -16,7 +21,7 @@ import {
   STORED,
 } from "./helpers";
 
-import type { State } from "@real-router/core";
+import type { Route, Router, State } from "@real-router/core";
 
 // =============================================================================
 // Persistence
@@ -640,6 +645,223 @@ describe("channel: persisted values ride the query channel, never the path bag",
       expect(next.context.persistentParams?.[paramName]).toBe(expected);
 
       router.stop();
+    },
+  );
+});
+
+// =============================================================================
+// Parity with bare core (#3159)
+// =============================================================================
+
+const PARITY_ROUTES: Route[] = [
+  { name: "home", path: "/" },
+  { name: "list", path: "/list" },
+  { name: "about", path: "/about" },
+];
+
+/** Every combination of the four query formats. */
+const arbQueryParams = fc.record({
+  arrayFormat: fc.constantFrom("none", "brackets", "index", "comma"),
+  booleanFormat: fc.constantFrom("none", "auto", "empty-true"),
+  nullFormat: fc.constantFrom("default", "hidden"),
+  numberFormat: fc.constantFrom("none", "auto"),
+} as const);
+
+/** A value with whether the plugin stores it: what a query string carries is stored. */
+const arbTaggedValue = fc.oneof(
+  arbQueryValue.map((value) => [value, true] as const),
+  arbUnstorableValue.map((value) => [value, false] as const),
+);
+
+type QueryParamsOptions = NonNullable<
+  NonNullable<Parameters<typeof createRouter>[1]>["queryParams"]
+>;
+
+function parityPair(queryParams: QueryParamsOptions): [Router, Router] {
+  const bare = createRouter(PARITY_ROUTES, { queryParams });
+  const withPlugin = createRouter(PARITY_ROUTES, { queryParams });
+
+  withPlugin.usePlugin(persistentParamsPluginFactory(["lang"]));
+
+  return [bare, withPlugin];
+}
+
+/** A settled navigation, comparable across the two routers. */
+async function outcome(navigation: Promise<State>): Promise<object> {
+  return navigation.then(
+    (state) => ({ path: state.path, search: state.search }),
+    (error: unknown) => {
+      const { name, message } = error as Error;
+
+      return { name, message, code: (error as { code?: unknown }).code };
+    },
+  );
+}
+
+const MISSING = Symbol("missing");
+
+function carried(state: State): unknown {
+  return Object.hasOwn(state.search, "lang") ? state.search.lang : MISSING;
+}
+
+/** A `<Link>` href, or the error building it raised. */
+function href(router: Router, value: unknown): unknown {
+  try {
+    return router.buildPath("about", {}, { lang: value as never });
+  } catch (error) {
+    return { name: (error as Error).name, message: (error as Error).message };
+  }
+}
+
+describe("parity: the plugin commits what bare core commits for a tracked key (#3159)", () => {
+  test.prop([arbQueryParams, arbTaggedValue], { numRuns: NUM_RUNS.async })(
+    "navigate() commits what bare core commits, or fails as it fails, and the next navigation carries the value only if it is stored",
+    async (queryParams, [value, storable]) => {
+      const [bare, router] = parityPair(queryParams);
+
+      await bare.start("/list?lang=en");
+      await router.start("/list?lang=en");
+
+      expect(href(router, value)).toStrictEqual(href(bare, value));
+
+      const expected = await outcome(
+        bare.navigate("list", {}, { lang: value as never }),
+      );
+      const actual = await outcome(
+        router.navigate("list", {}, { lang: value as never }),
+      );
+
+      expect(actual).toStrictEqual(expected);
+
+      const next = await router.navigate("about");
+      let survivor: unknown = MISSING;
+
+      if (!("path" in expected)) {
+        survivor = "en";
+      } else if (storable) {
+        survivor = value;
+      }
+
+      expect(carried(next)).toStrictEqual(survivor);
+
+      bare.stop();
+      router.stop();
+    },
+  );
+
+  test.prop([arbQueryParams, arbQueryValue], { numRuns: NUM_RUNS.async })(
+    "start() on the URL bare core prints for a value commits what bare core commits, and the next navigation carries what it parsed",
+    async (queryParams, value) => {
+      const [bare, router] = parityPair(queryParams);
+      const url = bare.buildPath("list", {}, { lang: value });
+
+      const landed = await bare.start(url);
+      const actual = await outcome(router.start(url));
+
+      expect(actual).toStrictEqual({
+        path: landed.path,
+        search: landed.search,
+      });
+
+      const next = await router.navigate("about");
+
+      expect(carried(next)).toStrictEqual(carried(landed));
+
+      bare.stop();
+      router.stop();
+    },
+  );
+});
+
+// =============================================================================
+// State context
+// =============================================================================
+
+const SESSION_KEYS = ["lang", "theme"];
+
+interface SessionStep {
+  route: string;
+  lang: { value: unknown } | undefined;
+  untracked: boolean;
+}
+
+/**
+ * One navigation of a session. The tracked `lang` gets a value a query string
+ * carries, a value only code passes (a removal among them), or nothing at all;
+ * an untracked key rides along under `queryParamsMode: "loose"`, and the
+ * route's own `id` is fresh every time, so no step is refused as SAME_STATES.
+ */
+const arbSessionStep: fc.Arbitrary<SessionStep> = fc.record({
+  route: fc.constantFrom("routeA", "routeB", "routeC"),
+  lang: fc.option(
+    fc.oneof(arbQueryValue, arbUnstorableValue).map((value) => ({ value })),
+    { nil: undefined },
+  ),
+  untracked: fc.boolean(),
+});
+
+/** Runs a session and hands every committed state to `check`. */
+async function runSession(
+  steps: readonly SessionStep[],
+  check: (state: State) => void,
+): Promise<void> {
+  const router = await createStartedRouter(SESSION_KEYS, "loose");
+
+  for (const step of steps) {
+    const search: Record<string, unknown> = {};
+
+    if (step.lang) {
+      search.lang = step.lang.value;
+    }
+
+    if (step.untracked) {
+      search.other = "x";
+    }
+
+    const state = await router
+      .navigate(step.route, { id: nextId() }, search as never)
+      .catch(() => undefined);
+
+    if (state) {
+      check(state);
+    }
+  }
+
+  router.stop();
+}
+
+describe("state context: state.context.persistentParams is the stored snapshot (#3159)", () => {
+  test.prop([fc.array(arbSessionStep, { minLength: 1, maxLength: 6 })], {
+    numRuns: NUM_RUNS.async,
+  })(
+    "after every commit the snapshot is published and holds the tracked keys alone",
+    async (steps) => {
+      await runSession(steps, (state) => {
+        const published = state.context.persistentParams;
+
+        expect(published).toBeDefined();
+
+        for (const key of Object.keys(published ?? {})) {
+          expect(SESSION_KEYS).toContain(key);
+        }
+      });
+    },
+  );
+
+  test.prop([fc.array(arbSessionStep, { minLength: 1, maxLength: 6 })], {
+    numRuns: NUM_RUNS.async,
+  })(
+    "every value the snapshot holds is in state.search under its key, as an equal value",
+    async (steps) => {
+      await runSession(steps, (state) => {
+        for (const [key, value] of Object.entries(
+          state.context.persistentParams ?? {},
+        )) {
+          if (value !== undefined) {
+            expect(state.search[key]).toStrictEqual(value);
+          }
+        }
+      });
     },
   );
 });

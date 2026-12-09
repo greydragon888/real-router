@@ -243,9 +243,10 @@ describe("#2939 — buildPath ignores a defined value under a tracked name in th
 });
 
 describe("#2939 — a tracked value is read from the query channel's own keys", () => {
-  // `Object.prototype` carries these names as functions, and tracking them is
-  // supported (`validation.ts`): a read not gated by `hasOwn` finds the
-  // function on a navigation that does not carry the key.
+  // `Object.prototype` answers for these names, and tracking them is
+  // supported: a read not gated by `hasOwn` finds the prototype's member on a
+  // navigation that does not carry the key. A function is not a value the
+  // plugin stores (#3159); the last cell puts a string there, which it would.
   it.each(["toString", "valueOf", "constructor", "hasOwnProperty"])(
     "tracking `%s` survives a navigation that does not carry it",
     async (name) => {
@@ -260,6 +261,27 @@ describe("#2939 — a tracked value is read from the query channel's own keys", 
       });
     },
   );
+
+  it("a string an application put on `Object.prototype` under a tracked name is not stored", async () => {
+    const router = makeRouter(["lang"]);
+    let committed: Awaited<ReturnType<Router["navigate"]>> | undefined;
+
+    await router.start("/");
+    Object.defineProperty(Object.prototype, "lang", {
+      value: "de",
+      configurable: true,
+    });
+
+    try {
+      committed = await router.navigate("list");
+    } finally {
+      Reflect.deleteProperty(Object.prototype, "lang");
+    }
+
+    expect(committed.context.persistentParams).toStrictEqual({
+      lang: undefined,
+    });
+  });
 });
 
 describe("#2939 — a path slot named like a tracked key is not persisted", () => {
