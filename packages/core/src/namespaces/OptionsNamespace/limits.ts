@@ -89,14 +89,14 @@ export function createLimits(userLimits: Partial<LimitsConfig> = {}): Limits {
 /**
  * Which limits the caller NAMED, snapshotted beside the values (#1961).
  * `createLimits` owns what each limit IS; this owns which ones the caller set,
- * and a clone needs both. Read once, at construction, for the same reason the
- * values are: the caller's bag stays theirs.
+ * and a clone needs both. Both read core's copy of the caller's bag, taken at
+ * construction, so the snapshot is redundant with that copy — `cloneRouter`'s
+ * comment owns why it is kept and what was measured.
  *
- * ⚠ `objectKeys`, matching `createLimits`' SPREAD, not `Object.hasOwn` over
- * the five known names. The spread skips a non-enumerable own key, so the
- * base does not see one — and a snapshot that did would make the clone
- * stricter than its base. Pinned by "a non-enumerable own limit is invisible
- * to the base AND to the clone".
+ * ⚠ `objectKeys` over that copy. The copy is a spread, so it holds no
+ * non-enumerable key, and `Object.hasOwn` over the five known names would
+ * give the clone the same limits; "a non-enumerable own limit is invisible to
+ * the base AND to the clone" pins the outcome, not this choice.
  *
  * ⚠ FROZEN, for the reason the limits themselves are (#1880): `getCloneState`
  * hands this out BY REFERENCE, so a consumer holding it could move what the

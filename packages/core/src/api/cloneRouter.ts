@@ -255,24 +255,20 @@ export function cloneRouter<
       // a `maxListeners` under the 1000 default, and it needs the plugin
       // installed at all.
       //
-      // ⚠ `limitKeys` — the base's SNAPSHOT of the names the caller passed, not
-      // `Object.keys(options.limits)` (#1961). `options.limits` is the caller's
-      // own object and stays mutable — core freezes only the level it owns
-      // (#1832). Reading it here meant a `delete` after
-      // construction left the base capped and every LATER clone uncapped —
-      // measured, 30 subscriptions accepted against a base that throws at 2.
-      // Under SSR that is a per-request clone with a different listener cap from
-      // its base, i.e. #1880's own shape reopened through the key set.
+      // ⚠ `limitKeys` — the base's SNAPSHOT of the names in core's copy of the
+      // caller's bag (#1961). It is redundant with that copy, and kept
+      // (#3066): `options.limits` is the same frozen copy, so
+      // `Object.keys(options.limits)` here returns the same names. The COPY is
+      // what keeps a `delete` on the caller's bag out of every later clone, and
+      // its spread is what hides a NON-ENUMERABLE own key from the base and the
+      // clone alike. Measured: reading `Object.keys(options.limits)` here, or
+      // walking `sourceLimits` and filtering by `Object.hasOwn(options.limits,
+      // key)`, leaves every functional cell green except the
+      // captured-intrinsics authority, which asks for the captured form of the
+      // call.
       //
-      // The snapshot is taken with `Object.keys`, mirroring `createLimits`'
-      // SPREAD, and that pairing is load-bearing in both directions: the spread
-      // skips a NON-ENUMERABLE own key, so the base does not see one, and a
-      // snapshot taken with `Object.hasOwn` over the five known names would make
-      // the clone stricter than its base. Walking `sourceLimits` and filtering
-      // by presence in the caller's bag has the same defect from the other side
-      // — it finds the materialised default and ships it. Both are pinned.
-      //
-      // Neither read invokes the bag's accessors, so #1880 still holds for the
+      // The substitution's own two reads, `limitKeys` and `sourceLimits`,
+      // invoke no accessor of the caller's bag, so #1880 still holds for the
       // VALUES: they all come from `sourceLimits`, which the base resolved once.
       //
       // ⚠ `Object.hasOwn`, NOT `key in sourceLimits`. `in` walks the prototype

@@ -300,15 +300,16 @@ describe("limits are read once, at construction (#1875 / #1880)", () => {
   });
 
   it("a clone inherits the base's KEY SET, not the caller's current one (#1961)", () => {
-    // ⚑ #1880 snapshotted the VALUES; the KEY SET stayed a live read of the
-    // caller's bag inside `cloneRouter`. Delete a key after construction and the
-    // base keeps its cap while every later clone loses it — under SSR, a
-    // per-request clone enforcing a different listener cap from its base.
+    // ⚑ #1961: a `delete` on the caller's bag after construction must leave the
+    // base and every later clone on one cap — under SSR, a per-request clone
+    // enforcing a different listener cap from its base.
     //
-    // ⚑ Every carrier reproduces since #1832 — core never freezes the caller's
-    // `limits` bag, it copies it. The plain literal is kept
-    // FIRST because it is the shape #1961's own snippet used, and it is the one
-    // that could not reproduce while the freeze still reached down.
+    // ⚑ What holds it is core's copy of the bag: the base's caps, the
+    // `limitKeys` snapshot and `options.limits` are all read from that copy, so
+    // no carrier below reaches the router through a `delete`. The cell pins the
+    // outcome and does not tell the snapshot from `Object.keys(options.limits)`
+    // — measured, both are green (#3066). The plain literal is kept FIRST
+    // because it is the shape #1961's own snippet used.
     class ClassLimits {
       maxListeners = 2;
     }
@@ -388,13 +389,12 @@ describe("limits are read once, at construction (#1875 / #1880)", () => {
   });
 
   it("a non-enumerable own limit is invisible to the base AND to the clone", () => {
-    // ⚑ Pins INVARIANTS #8 against a simplification that passes every other
-    // cell. Rewriting the clone filter as `Object.entries(sourceLimits).filter(
-    // ([k]) => Object.hasOwn(options.limits, k))` is four lines shorter, needs
-    // no cast, and is WRONG: `createLimits`' spread skips a non-enumerable own
-    // key, so the base reports nothing for it — but the inverted filter walks
-    // the RESOLVED bag, finds the materialised default, and ships it. Measured:
-    // the clone reported `maxListeners: 10000` for a base that reported none.
+    // ⚑ Pins INVARIANTS #8's outcome: core's copy of the bag is a spread, so a
+    // non-enumerable own key reaches neither the base nor the clone. It does
+    // not tell the clone's filter from the inverted `Object.entries(
+    // sourceLimits).filter(([k]) => Object.hasOwn(options.limits, k))`, because
+    // `options.limits` is that copy and owns no such key — measured, both are
+    // green (#3066).
     const bag = {};
 
     Object.defineProperty(bag, "maxListeners", {

@@ -104,11 +104,12 @@ function isBag(value: unknown): value is Record<string, unknown> {
  * #2032 defect actually lived.
  *
  * ⚠ **Each slot keeps the read semantics it already had.** `limits` is
- * own-enumerable, matching `createLimits`' spread and `snapshotLimitKeys`' key
- * snapshot — a copy that saw MORE than the spread would make the clone
- * stricter than its base, which is #1961's own divergence. `defaultParams` /
- * `defaultSearch` are own-enumerable too, the rule `packages/core/CLAUDE.md` ›
- * Supported Input Shapes already states for channel bags.
+ * own-enumerable, as a spread of the caller's bag reads it, and both
+ * `createLimits` and `snapshotLimitKeys` read this copy, so the base's caps and
+ * a clone's key set cannot disagree about which keys the caller passed (#1961).
+ * `defaultParams` / `defaultSearch` are own-enumerable too, the rule
+ * `packages/core/CLAUDE.md` › Supported Input Shapes already states for channel
+ * bags.
  *
  * ⚠ **Only what the caller PASSED.** `defaultOptions` supplies the absent slots
  * one frame later, inside `OptionsNamespace`, and those are core's own frozen
