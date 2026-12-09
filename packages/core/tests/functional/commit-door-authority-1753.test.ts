@@ -93,7 +93,8 @@ const COMMIT_PRIMITIVES = new Set([
  *   form turns a legal navigation into `ROUTE_NOT_FOUND`. The same cell arrives
  *   mid-flight — an activate guard may `add()` the shadowing route, which #1755
  *   left ungated after measuring that the committed state is identical either
- *   way and that shadowing resolves last-wins by design — and that issue's own
+ *   way (the static route takes the URL whatever the order of registration,
+ *   engine INVARIANTS.md › Matching #27) — and that issue's own
  *   twelve-cell table scores ownership as misjudging four legal cells, three of
  *   them behind PLAIN doors. This is a plain door.
  * · `matcher.match(path)` — OWNERSHIP, and strictly stronger: a name the
