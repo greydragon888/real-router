@@ -111,8 +111,9 @@ describe("a guard receives a state that satisfies its own type (#1976)", () => {
     const committed = probe(router.getState()!);
 
     // Same keys, same frozen `transition` — and a DIFFERENT value in it. Without
-    // this the two cells above would pass against a pipeline that attached the
-    // real meta early, or against one that committed the default.
+    // this the two cells above would pass against a pipeline that committed the
+    // default meta; one that attached the real meta early already fails them,
+    // since they pin `from: undefined`.
     expect(committed.keys).toBe(seen?.keys);
     expect(committed.from).toBe("h");
     expect(seen?.from).toBeUndefined();
