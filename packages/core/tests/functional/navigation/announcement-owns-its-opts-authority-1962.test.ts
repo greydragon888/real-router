@@ -24,7 +24,7 @@ import { describe, expect, it } from "vitest";
  * - **`payload.opts`** — the FSM payload, whose `opts` is core's frozen record
  *   because the entry door built it above every other read;
  * - **a module constant** named `*_OPTS` — `FROZEN_REPLACE_OPTS`
- *   (`navigateToNotFound`) and `REVALIDATE_OPTS` (`getRoutesApi`), both
+ *   (`navigateToNotFound`) and `REVALIDATE_OPTS` (`constants`), both
  *   `Object.freeze`d literals core authors.
  *
  * Anything else is a caller's bag reaching plugins by reference, and reds here.
@@ -35,8 +35,9 @@ import { describe, expect, it } from "vitest";
  * other half is therefore behavioural, in
  * `options-entry-door-1962` → "freezes the bag on the two SYSTEM_COMMIT arcs
  * too": it exercises both producers and asserts the property rather than the
- * spelling. Neither half is sufficient alone — this one catches a NEW site, that
- * one catches a changed constant.
+ * spelling, and `revalidation-marker-3181` does the same on every arm of
+ * `replace()`'s revalidation. Neither half is sufficient alone — this one
+ * catches a NEW site, the behavioural one a changed constant.
  *
  * ⚠ Addressed by file plus the matched argument text, never by line number: the
  * sites this watches are edited often and a `:NNN` citation rots on the first

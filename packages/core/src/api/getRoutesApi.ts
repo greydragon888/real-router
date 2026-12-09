@@ -1,4 +1,4 @@
-import { errorCodes } from "../constants";
+import { errorCodes, REVALIDATE_OPTS } from "../constants";
 import { nodeToDefinition } from "../engine";
 import { assertTreeChangeListener, guardRouteStructure } from "../guards";
 import {
@@ -44,7 +44,6 @@ import type { RoutesStore } from "../namespaces/RoutesNamespace";
 import type {
   DefaultDependencies,
   ForwardToCallback,
-  NavigationOptions,
   Params,
   ParamsSearch,
   SearchParams,
@@ -83,17 +82,6 @@ const objectKeys = Object.keys;
 // ============================================================================
 // Helpers
 // ============================================================================
-
-/**
- * Opts attached to the `TRANSITION_SUCCESS` emitted by `replace()` when it
- * revalidates the active state (#950). `replace` does not push history, so it
- * is a replace-type success — matching `navigateToNotFound`'s opts for the
- * dropped-route branch.
- */
-const REVALIDATE_OPTS: NavigationOptions = Object.freeze({
-  replace: true,
-  revalidate: true,
-});
 
 /** `removeRoute`'s "removed, but nobody is listening" payload. */
 const EMPTY_SUBTREE: readonly never[] = Object.freeze([]);
@@ -758,11 +746,11 @@ function replaceRoutes<
             // the three fields it needs were computed one statement up and two of
             // them dropped on the floor.
             //
-            // ⚠ `replace` is DERIVED here, not inherited. The vanished arm
-            // reaches `systemCommit` with `FROZEN_REPLACE_OPTS`, so a
-            // revalidation commit is a replace by construction; the copied value
-            // agreed only because `start()` happened to set it, which is the
-            // right answer for the wrong reason.
+            // ⚠ `replace` is DERIVED here, not inherited. Every revalidation
+            // commit announces with `REVALIDATE_OPTS`, the vanished arm's
+            // included, so a revalidation commit is a replace by construction;
+            // the copied value agreed only because `start()` happened to set
+            // it, which is the right answer for the wrong reason.
             // Nothing here freezes, for the reason the survivor arm above
             // states: the commit door copies what it is handed and seals its own
             // (#1792 / #2140). Sealing `getTransitionPath`'s answer would reach

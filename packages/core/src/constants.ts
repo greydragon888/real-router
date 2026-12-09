@@ -6,6 +6,7 @@ import type {
   ErrorCodeToValueMap,
   ErrorCodeKeys,
   ErrorCodeValues,
+  NavigationOptions,
   TransitionMeta,
 } from "./types";
 
@@ -149,6 +150,18 @@ export const EMPTY_SEARCH: Readonly<Record<string, never>> = Object.freeze({});
  * that copies. The gates cost **+2.9 %** / **+3.0 %**.
  */
 export const EMPTY_OPTS: Readonly<Record<string, never>> = Object.freeze({});
+
+/**
+ * The opts of every `TRANSITION_SUCCESS` that `replace()`'s revalidation emits,
+ * whichever arm commits it — the arms that land on `UNKNOWN_ROUTE` included
+ * (#3181). `revalidate: true` tells a plugin's `onTransitionSuccess` that the
+ * commit is a revalidation rather than a navigation (#1201); `replace: true`
+ * because `replace()` pushes no history entry of its own.
+ */
+export const REVALIDATE_OPTS: NavigationOptions = Object.freeze({
+  replace: true,
+  revalidate: true,
+});
 
 const FROZEN_EMPTY_SEGMENTS = Object.freeze({
   deactivated: Object.freeze([]) as unknown as string[],

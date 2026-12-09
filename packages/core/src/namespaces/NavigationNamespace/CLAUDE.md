@@ -56,8 +56,9 @@ is refused, and the guard's own verdict decides. Pinned by
 ⚑ **`replace()`'s revalidation opts out of `canDeactivate` on every arm, and that
 is a RULE rather than two exceptions.** A tree swap is an operation the
 application performed, not a departure the user chose, and there is no "stay"
-branch to offer. The three arms call `revalidateToNotFound`; the departure path
-calls `navigateToNotFound`, so no shared entry takes a flag.
+branch to offer. Both of its exits to `UNKNOWN_ROUTE` — no route matches the
+path, or the path's new owner refuses — call `revalidateToNotFound`; the
+departure path calls `navigateToNotFound`, so no shared entry takes a flag.
 
 **Fire-and-forget safety.** `navigate()`, `navigateToDefault()` and
 `navigateToState()` suppress unhandled rejections for expected errors, so calling
