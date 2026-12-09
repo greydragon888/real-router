@@ -535,8 +535,8 @@ describe("an invalid queryParams format fails with its named error (#1796)", () 
     //
     // ⚠ An earlier revision added "and the only configs that can reach the
     // disagreement are ones a getter deliberately varies". That is false, and
-    // measurably so: since #1832 no options bag is frozen at all, so a plain
-    // WRITE to any of them reaches the divergence with no accessor anywhere. What the snapshot changes is which side wins:
+    // measurably so: since #1832 core freezes no `queryParams` bag the caller
+    // passed, so a plain WRITE to it reaches the divergence with no accessor anywhere. What the snapshot changes is which side wins:
     // before, the late write took effect on the matcher; now the matcher keeps
     // the construction-time value and only `getOptions()` echoes the write.
     //
@@ -1352,7 +1352,8 @@ describe("an invalid queryParams format fails with its named error (#1796)", () 
     // different URL from its base with no error and no warning — while three
     // shipped sentences said a drifting config makes the clone "fail".
     //
-    // ⚑ Any carrier reached it since #1832 — no options bag is frozen — so the
+    // ⚑ Any carrier reached it since #1832 — core freezes no `queryParams` bag
+    // the caller passed — so the
     // null-prototype bag below is one shape of many rather than a requirement.
     // It had to be exotic while the freeze still reached down, which is why
     // #1961's own plain-literal reproduction did not reproduce.
@@ -2125,8 +2126,8 @@ describe("an invalid queryParams format fails with its named error (#1796)", () 
     "BOUNDARY — a %s bag is never frozen, so a plain WRITE splits the two readers",
     (_label, make) => {
       // The measured half of the note on the test above, which asserted it in
-      // prose and tested only the plain-object case. No options bag is frozen
-      // since #1832, so the caller's bag stays writable and a write after
+      // prose and tested only the plain-object case. Core freezes no
+      // `queryParams` bag the caller passed (#1832), so the caller's bag stays writable and a write after
       // construction is ACCEPTED. `getOptions()` hands back that same object and therefore echoes
       // the new value, while the matcher keeps the construction-time snapshot.
       //

@@ -305,8 +305,8 @@ describe("limits are read once, at construction (#1875 / #1880)", () => {
     // base keeps its cap while every later clone loses it — under SSR, a
     // per-request clone enforcing a different listener cap from its base.
     //
-    // ⚑ Every carrier reproduces since #1832 — the options freeze stops at the
-    // level core owns, so no `limits` bag is frozen. The plain literal is kept
+    // ⚑ Every carrier reproduces since #1832 — core never freezes the caller's
+    // `limits` bag, it copies it. The plain literal is kept
     // FIRST because it is the shape #1961's own snippet used, and it is the one
     // that could not reproduce while the freeze still reached down.
     class ClassLimits {

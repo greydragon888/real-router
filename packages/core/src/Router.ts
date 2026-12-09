@@ -107,7 +107,7 @@ const atRouter = raiser("router");
  * Router class with integrated namespace architecture.
  *
  * The facade delegates to namespace classes and one store it owns:
- * - OptionsNamespace: getOptions (immutable)
+ * - OptionsNamespace: getOptions (frozen)
  * - DependenciesStore: the dependency record (`dependenciesStore.ts`) — a
  *   store, not a namespace; `getDependenciesApi` edits it
  * - EventBusNamespace: the FSM and the EventEmitter; subscribe
@@ -800,8 +800,9 @@ export class Router<
         // instance), so getConfig() yields the resolved config a clone inherits
         // — frozen options don't carry `logger`, so cloneRouter reads it here.
         loggerConfig: logger.getConfig(),
-        // Adjacent reason, one field over (#1880): `options.limits` is the
-        // caller's bag, and an accessor on it is re-invoked by the clone's own
+        // Adjacent reason, one field over (#1880): `options.limits` is core's
+        // copy of the caller's bag, and the copy holds the caller's VALUES, so a
+        // `valueOf`-backed limit would be coerced again by the clone's own
         // `createLimits`. These are already numbers. NOT the same mechanism as
         // `loggerConfig` above, though: that is a `getConfig()` call returning a
         // FRESH object per call, while this hands out `#limits` itself. What

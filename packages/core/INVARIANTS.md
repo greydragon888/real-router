@@ -239,9 +239,10 @@ exactly those and pins them at one. Withholding at the internals handle would ta
 the key from the ROUTER rather than from a consumer: `set("__proto__", v)` is a
 supported call whose `has` / `get` have to answer.
 
-⚠ **The level closed is the container a door RETURNS, and no further.** One level
-down are the caller's own objects, handed back by reference under core's one-level
-copy model.
+⚠ **The level closed is the container a door RETURNS, and the bags core adopted
+below it.** The options bags and a route's `defaultParams` / `defaultSearch` are
+core's copies, so the same drop covers them; a dependency value is the caller's
+object, held and handed back by reference, and is not cleaned.
 
 The authority is `handed-out-containers-1957.test.ts`, which measures every
 container-returning door on the swap itself and snapshots each public surface's
@@ -577,15 +578,16 @@ the registry rows and would catch their regression too; the registry rows stay
 because a table of read counts is where a reader looks for one, not because
 they add power.
 
-The hazard is a `toString`- or `valueOf`-backed VALUE, not a getter on the
-top-level options bag — the constructor's rest-spread materialises that one
-once. It does NOT generalise to a NESTED bag: `createLimits` spreads
-`options.limits` again, so a getter there was re-invoked per clone, which is
-why `limits` needed the same treatment.
+The hazard is a `toString`- or `valueOf`-backed VALUE, not a getter on a bag:
+the constructor's rest-spread reads a getter on the top-level options bag once,
+and `adoptOptionBags` one on the `limits` bag, whose copy holds the value it
+returned. A VALUE survives both copies, which is why `limits` needed the same
+treatment: `createLimits` coerces it once, and the clone inherits the numbers.
 
-⚠ The base still reports the object the caller passed. Only the CLONE honours
-the resolved values, so `getOptions().limits` on a base built from an
-accessor-backed bag can still disagree with the cap actually enforced.
+⚠ The base reports core's copy of the bag, and the copy holds the caller's
+VALUES. Only the CLONE carries the resolved numbers, so `getOptions().limits` on
+a base built from a `valueOf`-backed limit can disagree with the cap actually
+enforced.
 
 `queryParams` is deliberately NOT covered: it is re-READ per clone, so the base
 is never poisoned by a drift — but "re-read" is the whole of the guarantee, and
@@ -670,7 +672,7 @@ warning. Both arms are pinned in `query-strategy-formats-1796.test.ts`.
 
 | #   | Invariant        | Description                                                                                                                                    |
 | --- | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | Frozen           | `Object.isFrozen(getOptions()) === true`. The freeze reaches that object and no further — a nested bag is the caller's own and stays writable. |
+| 1   | Frozen           | `Object.isFrozen(getOptions()) === true`. So is each `limits` / `defaultParams` / `defaultSearch` bag the caller passed — core's copy; `queryParams` is the caller's own object and stays writable. |
 | 2   | Cached reference | `getOptions()` returns the same object reference on repeated calls. One allocation per router instance.                                        |
 
 ## pluginApi — matchPath

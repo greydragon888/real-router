@@ -926,13 +926,13 @@ describe("#1957 — no door hands out a container that swaps a merge target", ()
   });
 
   describe("the LEVEL this closes, and the one above it", () => {
-    it("the fix reaches the TOP level of a container and no further", () => {
+    it("the fix reaches a container and the bags core adopted, not a value held by reference", () => {
       // ⚑ The recurring failure this cell exists to prevent is not "the fix is
       // wrong" but "the fix is one level below the hole". So: the level closed
-      // is the container a door RETURNS. One level down are the caller's own
-      // objects, handed back by reference — core's documented one-level copy
-      // model (#1958, `config-aliasing-authority-1958.test.ts`) — and they are
-      // NOT cleaned, measured on four doors at once.
+      // is the container a door RETURNS, and the options and route bags core
+      // adopted below it are core's copies, which the same drop covers. A
+      // dependency value is the caller's object, handed back by reference, and
+      // it is NOT cleaned — all measured below at once.
       //
       // That is the same answer the pass-through carve-outs get, for the same
       // reason: core owns no copy there. Stated here so the boundary is a

@@ -233,10 +233,11 @@ export interface RouterInternals<
     // cloneRouter merges a per-request override (traceId) over this snapshot.
     loggerConfig: LoggerConfig;
     // Resolved limits of the base router (#1880). Same reason as `loggerConfig`
-    // one line up: `options.limits` is the caller's own bag, so a clone built
-    // from it re-invokes an accessor there and can end up with a different cap
-    // than its base. The base already resolved them to numbers; the clone
-    // inherits that rather than re-reading.
+    // one line up: `options.limits` is core's copy of the caller's bag, and the
+    // copy holds the caller's VALUES, so a clone built from it would coerce a
+    // `valueOf`-backed limit again and could end up with a different cap than
+    // its base. The base already resolved them to numbers; the clone inherits
+    // that rather than re-reading.
     limits: Limits;
     // The KEY SET the base was CONSTRUCTED with (#1961). `limits` above carries
     // the resolved VALUES, which is what #1880 needed; the clone also needs to

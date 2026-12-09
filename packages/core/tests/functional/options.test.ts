@@ -65,8 +65,8 @@ describe("core/options", () => {
       }).toThrow(TypeError);
     });
 
-    // 🔴 CRITICAL: Nested objects are also frozen
-    it("freezes the level it owns, and leaves the caller's bags below it alone", () => {
+    // 🔴 CRITICAL: the bags core adopts are frozen too; queryParams is not
+    it("freezes the options and the bags it adopts, and leaves the caller's bags alone", () => {
       // #2171 retired the one-level copy model (#1958 / #1832) for the bags core
       // HOLDS — `defaultParams`, `defaultSearch`, `limits` are adopted at the
       // construction boundary. `queryParams` deliberately stays the caller's

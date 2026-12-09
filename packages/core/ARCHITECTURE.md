@@ -98,7 +98,7 @@ graph TD
 ```
 Router.ts (facade — validates and delegates)
     │
-    ├── OptionsNamespace          — immutable options store (its directory also holds the option adoption, limits and matcher options)
+    ├── OptionsNamespace          — frozen options record (its directory also holds the option adoption, limits and matcher options)
     ├── DependenciesStore         — DI container — a store, not a namespace
     ├── StateNamespace            — makeState(), areStatesEqual(); the committed pair is owned by the FSM context
     ├── RoutesNamespace           — route tree, matchPath(), buildPath(), forwarding
@@ -993,11 +993,15 @@ docblock, and are deliberately not restated.
   them stage ③ and the mode gate are provably identity. ⚠ The two defaults are read
   ABOVE the gate deliberately: they are its route half AND the slow path's first
   input.
-- **Options are frozen at construction — one level, the level core owns**,
-  so `getOptions()` is safe to return directly, and `buildPath` options are cached
-  per router instance. ⚠ The nested bags are the CALLER's objects and core writes
-  to none of them, so a write there is accepted and read live; the census in
-  `options-ownership-1832.test.ts` owns the door list.
+- **Options are frozen at construction**, and so are the `limits`,
+  `defaultParams` and `defaultSearch` bags the caller passed, which core copies
+  one level deep — so `getOptions()` is safe to return directly, and `buildPath`
+  options are cached per router instance. ⚠ What lies below core's copies is the
+  CALLER's — `queryParams`, which core keeps as the caller's object, and a value
+  inside an adopted bag, an array for one — and core writes to none of it, so a
+  write there is accepted: the matcher keeps its construction-time snapshot of
+  `queryParams`, while `navigateToDefault` reads an array inside `defaultSearch`
+  live. The census in `options-ownership-1832.test.ts` owns the door list.
 - Fire-and-forget suppressors are per-router and split by owner, classifying
   through one shared `isExpectedRejection`.
 

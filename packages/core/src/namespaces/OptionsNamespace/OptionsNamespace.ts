@@ -45,9 +45,10 @@ export class OptionsNamespace<
     // it, but that is an allow-listed SUB-bag with a closed key set — a
     // different contract, not a precedent for the parent.)
     // ⚑ The freeze reaches THIS level and no further (#1832). The literal is
-    // core's own — the spread minted it — while everything one level down is
-    // the caller's object under the one-level copy model (#1958), and core
-    // writes to none of it.
+    // core's own — the spread minted it. One level down, the `limits`,
+    // `defaultParams` and `defaultSearch` bags the caller passed arrive here as
+    // `adoptOptionBags`' frozen copies (#2171), and `queryParams` as the
+    // caller's own object (#2323); core writes to none of them.
     //
     // ⚠ A DEEP freeze here would be illusory: deciding depth by asking each
     // nested bag for its `constructor` leaves an array inside a FROZEN bag

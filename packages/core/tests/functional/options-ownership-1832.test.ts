@@ -13,16 +13,16 @@ import {
 import { getInternals } from "../../src/internals";
 
 /**
- * Core borrows the caller's options one level down, so it does not freeze them
- * (#1832).
+ * Core does not freeze an object the caller passed in its options (#1832).
  *
  * `OptionsNamespace` copies the TOP level of the caller's bag into a literal of
- * its own and freezes that. Everything one level down is the caller's object,
- * aliased by reference under the one-level copy model (#1958) — and core writes
- * to none of it.
+ * its own and freezes that. One level down, `limits`, `defaultParams` and
+ * `defaultSearch` are copies core made and froze (#2171), and `queryParams` is
+ * the caller's object (#2323): either way the caller's own object stays as it
+ * was handed in, and core writes to none of it.
  *
  * ⚠ The cells below are about the caller's OWN objects. What `getOptions()`
- * reports for them is the aliasing question #1958 settled, not this one.
+ * holds one level down is `options.test.ts`' question, not this one.
  */
 const ROUTES = [{ name: "u", path: "/u/:id" }];
 
@@ -56,7 +56,7 @@ function shapes(): [string, Record<string, unknown>][] {
   ];
 }
 
-describe("core does not freeze what it borrows (#1832)", () => {
+describe("core does not freeze what the caller passed (#1832)", () => {
   it.each(shapes())("%s the caller passed stays writable", (_label, bag) => {
     const router = createRouter(ROUTES, { defaultParams: bag as never });
 
@@ -89,7 +89,7 @@ describe("core does not freeze what it borrows (#1832)", () => {
     }).not.toThrow();
   });
 
-  it("CONTROL: the level core DOES own is still frozen", () => {
+  it("CONTROL: the options object core returns is still frozen", () => {
     const router = createRouter(ROUTES, { defaultParams: { id: "1" } });
     const opts = getPluginApi(router).getOptions();
 
@@ -147,7 +147,8 @@ describe("core does not freeze what it borrows (#1832)", () => {
 
 /**
  * The rule #1832 settles, applied to every door that takes an object from the
- * caller: core reads it, aliases it, and writes to none of it.
+ * caller: core reads it, keeps it or a copy of its own, and writes to none of
+ * it.
  *
  * ⚠ The census is BEHAVIOURAL, not a scan — a door that freezes through a
  * helper reds it just the same as one that calls `Object.freeze` inline.
