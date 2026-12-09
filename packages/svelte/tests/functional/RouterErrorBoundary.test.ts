@@ -35,7 +35,7 @@ describe("RouterErrorBoundary", () => {
     router.stop();
   });
 
-  describe("useRouterError", () => {
+  describe("getErrorSource through createReactiveSource", () => {
     it("error === null initially", () => {
       let result!: ErrorState;
 
