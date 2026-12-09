@@ -275,7 +275,7 @@ export default [
             {
               group: ["**/src/engine/*", "**/src/engine/**"],
               message:
-                "White-box (facade tier, §5): functional tests must exercise the engine public API via the src/engine barrel (createRouteTree, createMatcher, getSegmentsByName, routeTreeToDefinitions, validateRoute, + public types), not internal src/engine/* paths. A test of an internal pure function belongs in tests/engine/property/ (exempt).",
+                "White-box (facade tier, §5): functional tests must exercise the engine public API via the src/engine barrel (src/engine/index.ts), not internal src/engine/* paths. A test of an internal pure function belongs in tests/engine/property/ (exempt).",
             },
           ],
         },

@@ -55,6 +55,10 @@ Core imports only from the engine **barrel** (`index.ts`):
 | `createMatcher(options?)`                                                                                    | Create a `Matcher` with search-params DI baked in                     |
 | `validateRoute(route, method, …)`                                                                            | Batch route validation with cross-batch duplicate detection           |
 | `buildParamMeta(path)`                                                                                       | The params a path declares; re-exported for the plugin (#2569)        |
+| `printsNoQueryKey(key, value, opts?)`                                                                        | Whether the query build prints no key for a value (#3037)             |
+| `validateRouteType(route, method)`                                                                           | Refuses a definition that is not a plain object or has accessors      |
+| `assertRouteCodecIsFunction(field, codec, routeName, method)`                                                | Refuses a non-function `encodeParams` / `decodeParams`                |
+| `assertRouteNameNotEmpty` / `assertNoDottedRouteName`                                                        | The route-name rules, one predicate each                              |
 | `getSegmentsByName(tree, routeName)`                                                                         | O(1)-per-level lookup of route nodes by dot-notation name             |
 | `routeTreeToDefinitions(tree)` / `nodeToDefinition(node)`                                                    | `RouteTree` → `RouteDefinition[]` (serialization / cloning)           |
 | `DEFAULT_QUERY_PARAMS`                                                                                       | Default query-string options                                          |
@@ -96,7 +100,7 @@ graph LR
 ```
 builder/       — buildTree, computeCaches, createRouteTree (immutable tree construction)
 operations/    — getSegmentsByName, routeTreeToDefinitions / nodeToDefinition
-validation/    — validateRoute (batch) + validateRoutePath (path format gate)
+validation/    — validateRoute (batch), validateRoutePath (path format gate), the definition, codec and route-name asserts
 path-matcher/  — SegmentMatcher, buildParamMeta, parseSegment, registration/ (the segment trie)
 search-params/ — parseQuery / build, encoding strategies (query-string codec)
 createMatcher.ts — Matcher factory (SegmentMatcher + search-params DI seam)

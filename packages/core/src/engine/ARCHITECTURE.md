@@ -25,9 +25,9 @@ engine/
 ├── operations/
 │   ├── query.ts               — getSegmentsByName() — O(1) route lookup
 │   ├── routeTreeToDefinitions.ts — Tree → RouteDefinition[] (for cloneRouter)
-│   └── types.ts               — MatchResult, RouteTreeState, RouteTreeStateMeta, ParamSource
+│   └── types.ts               — MatchResult, RouteTreeState, RouteTreeStateMeta, RouteParams, ParamSource, ParamTypeMap
 ├── validation/
-│   ├── route-batch.ts         — Full route validation with duplicate detection
+│   ├── route-batch.ts         — validateRoute (full validation with duplicate detection), validateRouteType, assertRouteCodecIsFunction
 │   ├── route-name.ts          — The route-name rules, one predicate each
 │   └── routes.ts              — Path format validation
 ├── path-matcher/              — The path-matcher layer: segment-trie URL matching
