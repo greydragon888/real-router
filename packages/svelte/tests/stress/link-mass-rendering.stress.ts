@@ -22,16 +22,23 @@ describe("link-mass-rendering stress tests (Svelte)", () => {
     router.stop();
   });
 
-  it("2.1: 100 Links mount — correct DOM, all links present", async () => {
+  it("2.1: 100 Links mount — each Link points at its route, only the current one is active", async () => {
     const { container, unmount } = renderWithRouter(router, ManyLinks, {
       count: 100,
     });
 
     await tick();
 
-    const links = container.querySelectorAll("a");
+    const links = [...container.querySelectorAll("a")];
 
-    expect(links).toHaveLength(100);
+    expect(links.map((a) => a.getAttribute("href"))).toStrictEqual(
+      Array.from({ length: 100 }, (_, k) => `/route${k}`),
+    );
+    expect(
+      links
+        .filter((a) => a.classList.contains("active"))
+        .map((a) => a.dataset.testid),
+    ).toStrictEqual(["link-0"]);
 
     unmount();
   });
@@ -85,7 +92,7 @@ describe("link-mass-rendering stress tests (Svelte)", () => {
     unmount();
   });
 
-  it("2.4: 100 Links with deep routeParams — correct active state", async () => {
+  it("2.4: 100 Links, two navigations — the active class moves from one Link to the next", async () => {
     const { container, unmount } = renderWithRouter(router, ManyLinks, {
       count: 100,
     });

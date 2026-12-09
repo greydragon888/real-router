@@ -1,5 +1,5 @@
 import { flushSync, tick } from "svelte";
-import { describe, beforeEach, afterEach, it, expect, vi } from "vitest";
+import { describe, beforeEach, afterEach, it, expect } from "vitest";
 
 import { createReactiveSource } from "../../src/createReactiveSource.svelte";
 import ManyConsumers from "./components/ManyConsumers.svelte";
@@ -62,20 +62,20 @@ describe("Stress: long-run leak detection", () => {
     forceGC();
     const afterMain = getHeapUsedBytes();
 
-    // After warmup the steady-state delta over 4500 more navigations should
-    // be small. Any genuine listener leak would push this far higher.
-    expect(afterMain - afterWarmup).toBeLessThan(50 * MB);
+    // Genuine-linear guard: the router and its consumers live through the
+    // run, so a subscription left behind on each read accumulates on the live
+    // sources. The threshold lies inside [max(3× the healthy maximum,
+    // 256 KB); that leak / 3], both measured over the whole stress suite (root
+    // CLAUDE.md).
+    expect(afterMain - afterWarmup).toBeLessThan(0.375 * MB);
 
     unmount();
   });
 
-  // Closes review §7 LOW #6: 5K navigations already prove "no leak", but a
-  // slow super-linear accumulation (e.g. O(n log n) in a cache rebuild) is
-  // invisible at that scale. 10K with TWO checkpoints (at 5K and 10K post-
-  // warmup) lets us assert linearity: delta10k must be at most ≈2.5× delta5k
-  // (the 0.5× slack absorbs GC noise and JIT-deopt jitter). A genuinely
-  // super-linear leak would push delta10k far higher (closer to 4×).
-  it("12.1-extended 10000 navigations with 5K/10K checkpoints — heap stays approximately linear", async () => {
+  // Twice the run of 12.1, read at two checkpoints: the whole run and its
+  // second half each hold their own bound, so growth that only starts late in
+  // a long session is caught too.
+  it("12.1-extended 10000 navigations with 5K/10K checkpoints — neither the run nor its second half grows the heap", async () => {
     const { unmount } = renderWithRouter(router, ManyConsumers, { count: 20 });
 
     flushSync();
@@ -114,38 +114,28 @@ describe("Stress: long-run leak detection", () => {
     forceGC();
     const afterTen = getHeapUsedBytes();
 
-    // Two unconditional bounds prove linearity without conditional expects:
-    //   1) Full 10K-from-warmup delta stays under 100MB (twice the 50MB
-    //      budget that the 5K-only test uses) — pins the proportional
-    //      growth ceiling.
-    //   2) The marginal 5K→10K delta stays under 50MB — same budget as
-    //      the warmup→5K slice. Together these two bounds rule out
-    //      super-linear accumulation: a quadratic leak would blow the
-    //      marginal-slice bound long before the absolute bound.
-    expect(afterTen - afterWarmup).toBeLessThan(100 * MB);
-    expect(afterTen - afterFive).toBeLessThan(50 * MB);
+    // Genuine-linear guards, as in 12.1: a subscription left behind on each
+    // read accumulates on the live sources. Each threshold lies inside
+    // [max(3× the healthy maximum, 256 KB); that leak / 3] for its own
+    // reading, both measured over the whole stress suite (root CLAUDE.md).
+    expect(afterTen - afterWarmup).toBeLessThan(0.625 * MB);
+    expect(afterTen - afterFive).toBeLessThan(0.375 * MB);
 
     unmount();
   });
 
-  // Explicit listener-count leak check. Wraps a RouterSource so every call
-  // to source.subscribe is counted. 10_000 read cycles must balance to zero
-  // subscriptions at the end — otherwise createReactiveSource leaks.
-  it("12.2 10000 subscribe/unsubscribe cycles on createReactiveSource — listener count returns to zero", () => {
-    let activeSubscriptions = 0;
-    let totalSubscribes = 0;
-    let totalUnsubscribes = 0;
+  // createReactiveSource subscribes only from a reactive context: a read
+  // outside one answers from the source and registers nothing, however many
+  // reads there are.
+  it("12.2 10000 reads of createReactiveSource outside a reactive context — no subscription", () => {
+    let subscribes = 0;
 
     const baseSource: RouterSource<number> = {
-      subscribe: vi.fn(() => {
-        activeSubscriptions++;
-        totalSubscribes++;
+      subscribe: () => {
+        subscribes++;
 
-        return () => {
-          activeSubscriptions--;
-          totalUnsubscribes--;
-        };
-      }),
+        return () => {};
+      },
       getSnapshot: () => 0,
       destroy: () => {},
     };
@@ -153,17 +143,9 @@ describe("Stress: long-run leak detection", () => {
     for (let i = 0; i < 10_000; i++) {
       const reactive = createReactiveSource(baseSource);
 
-      // Read .current — under createSubscriber, .current outside a reactive
-      // context does NOT invoke subscribe. This locks the "lazy" contract:
-      // reading .current 10k times with no $effect/$derived context must not
-      // accumulate listeners.
       expect(reactive.current).toBe(0);
     }
 
-    // No reactive context was ever entered, so subscribe should not have been
-    // invoked at all — and activeSubscriptions must be zero regardless.
-    expect(totalSubscribes).toBe(0);
-    expect(totalUnsubscribes).toBe(0);
-    expect(activeSubscriptions).toBe(0);
+    expect(subscribes).toBe(0);
   });
 });

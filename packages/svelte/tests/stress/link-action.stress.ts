@@ -1,3 +1,4 @@
+import { cleanup } from "@testing-library/svelte";
 import { tick } from "svelte";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 
@@ -42,25 +43,41 @@ describe("link-action stress tests (Svelte)", () => {
     unmount();
   });
 
-  it("4.2: mount/unmount 50 createLinkAction × 50 cycles — bounded heap, destroy cleanup", () => {
-    const heapBefore = takeHeapSnapshot();
-
-    for (let cycle = 0; cycle < 50; cycle++) {
+  it("4.2: mount/unmount 50 createLinkAction × 50 cycles — bounded heap, destroy cleanup", async () => {
+    const cycle = async (): Promise<void> => {
       const { unmount } = renderWithRouter(router, ManyLinkActions, {
         count: 50,
       });
 
       unmount();
+      // The testing library holds every container until cleanup(), and the
+      // reading would hold them too.
+      cleanup();
+      // Svelte schedules a microtask per unmount, and each one holds that
+      // cycle's update batch until the queue drains.
+      await Promise.resolve();
+    };
+
+    // The first cycles pay the path's one-off costs, which no later cycle
+    // repeats.
+    for (let i = 0; i < 5; i++) {
+      await cycle();
+    }
+
+    const heapBefore = takeHeapSnapshot();
+
+    for (let cycleIndex = 0; cycleIndex < 50; cycleIndex++) {
+      await cycle();
     }
 
     const heapAfter = takeHeapSnapshot();
 
-    // Throughput guard (GC-masked): 50 createLinkAction elements mounted then
-    // unmounted per cycle, refs dropped — a per-cycle destroy-cleanup leak is
-    // reclaimed by GC and invisible here. Per-cycle a11y/destroy cleanup is
-    // proven functionally by 4.1/4.3/4.4. Threshold = ~8x measured healthy
-    // (~2.99MB over 50 cycles); was 200MB (~67x — extreme theatre).
-    expect(heapAfter - heapBefore).toBeLessThan(25 * MB);
+    // Genuine-linear guard: the router lives across the loop, so a link
+    // delegation that keeps the nodes it registered keeps every cycle's 50
+    // nodes reachable. The threshold lies inside [max(3× the healthy maximum,
+    // 256 KB); that leak / 3], both measured over the whole stress suite (root
+    // CLAUDE.md).
+    expect(heapAfter - heapBefore).toBeLessThan(1.75 * MB);
   });
 
   it("4.3: createLinkAction click navigates correctly after mass mount", async () => {
@@ -95,31 +112,36 @@ describe("link-action stress tests (Svelte)", () => {
     unmount();
   });
 
-  it("4.4: single createLinkAction update 50 times — no crashes", async () => {
-    let errorThrown: unknown = null;
-
-    const { unmount } = renderWithRouter(router, StressLinkAction, {
-      routeName: "route0",
-      testId: "dynamic-action",
-    });
+  it("4.4: one createLinkAction node updated 50 times — a click navigates to the latest params", async () => {
+    const { container, rerender, unmount } = renderWithRouter(
+      router,
+      StressLinkAction,
+      { routeName: "route0", testId: "dynamic-action" },
+    );
 
     await tick();
 
-    try {
-      for (let i = 0; i < 50; i++) {
-        const { unmount: u } = renderWithRouter(router, StressLinkAction, {
-          routeName: `route${(i + 1) % 50}`,
-          testId: `action-iter-${i}`,
-        });
+    const element = container.querySelector<HTMLElement>(
+      "[data-testid='dynamic-action']",
+    );
 
-        await tick();
-        u();
-      }
-    } catch (error) {
-      errorThrown = error;
+    for (let i = 0; i < 50; i++) {
+      await rerender({
+        routeName: `route${(i % 49) + 1}`,
+        testId: "dynamic-action",
+      });
     }
 
-    expect(errorThrown).toBeNull();
+    // The action's update() carried every change: the node was never replaced.
+    expect(container.querySelector("[data-testid='dynamic-action']")).toBe(
+      element,
+    );
+
+    element?.click();
+    await tick();
+
+    // The last update named route<(49 % 49) + 1>.
+    expect(router.getState()?.name).toBe("route1");
 
     unmount();
   });

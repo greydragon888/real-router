@@ -17,11 +17,10 @@ describe("Stress: teardown race", () => {
     router.stop();
   });
 
-  it("11.1 Click 100 Links and immediately unmount — no unhandled rejections, no thrown errors", async () => {
-    // Spy on navigate so we can prove the click handlers actually ran — without
-    // this the cell passes even if NO click fired (an empty set of clicks
-    // trivially produces no rejection for vitest to report). Each of the 8
-    // distinct Links must drive exactly one router.navigate call.
+  it("11.1 Click 8 Links and unmount in the same task — every click reaches router.navigate", async () => {
+    // Each of the 8 distinct Links must drive exactly one router.navigate
+    // call. A rejection none of them catches would still not surface: core
+    // marks every navigate() promise handled (#721).
     const navigateSpy = vi.spyOn(router, "navigate");
 
     const { container, unmount } = renderWithRouter(router, ManyLinks, {
@@ -52,11 +51,14 @@ describe("Stress: teardown race", () => {
     // current-route Link still calls it). A listener-loss or a handler that
     // never wired up would drop the count below 8.
     expect(navigateSpy).toHaveBeenCalledTimes(8);
+    // Without guards each navigation commits inside its click, so the last
+    // Link clicked wins.
+    expect(router.getState()?.name).toBe("route7");
 
     navigateSpy.mockRestore();
   });
 
-  it("11.2 Repeated mount → click → unmount cycle (50 iterations) — bounded by Link.svelte's catch-noop, no leaks", async () => {
+  it("11.2 50 cycles of mount → click → unmount — every click reaches router.navigate", async () => {
     const navigateSpy = vi.spyOn(router, "navigate");
 
     for (let i = 0; i < 50; i++) {
@@ -86,7 +88,7 @@ describe("Stress: teardown race", () => {
   // tearing down. The pending promise must not surface as an unhandled
   // rejection in the adapter — it is caught inside Link / createLinkAction,
   // but programmatic callers also need the router itself to stay consistent.
-  it("11.3 programmatic router.navigate() racing with unmount — no unhandled rejections over 200 cycles", async () => {
+  it("11.3 200 cycles of a programmatic router.navigate() racing an unmount — every navigation commits", async () => {
     for (let i = 0; i < 200; i++) {
       const { unmount } = renderWithRouter(router, ManyLinks, { count: 4 });
 
@@ -103,9 +105,9 @@ describe("Stress: teardown race", () => {
 
       await pending;
       await Promise.resolve();
-    }
 
-    // The router stayed consistent: the last navigation (route7) committed.
-    expect(router.getState()?.name).toBe("route7");
+      // The router follows its own navigation, whatever the tree did.
+      expect(router.getState()?.name).toBe(target);
+    }
   });
 });

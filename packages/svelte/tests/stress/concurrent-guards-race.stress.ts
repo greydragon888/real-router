@@ -13,7 +13,8 @@ import type { RouterTransitionSnapshot } from "@real-router/sources";
  * different durations. Verifies that:
  *  - isTransitioning eventually falls back to false (no stuck transition),
  *  - guard promises from the losing navigation do not corrupt final state,
- *  - useRouterTransition snapshot consumers see a consistent final state.
+ *  - useRouterTransition snapshot consumers see the winner in flight, then
+ *    settle.
  */
 describe("Stress: concurrent async guards race", () => {
   it("guard-A=slow + guard-B=fast dispatched together — isTransitioning settles, last-navigation wins", async () => {
@@ -43,16 +44,11 @@ describe("Stress: concurrent async guards race", () => {
     // Fast guard — resolves on next microtask.
     lifecycle.addActivateGuard("fast", () => () => Promise.resolve(true));
 
-    let snapshot: RouterTransitionSnapshot = {
-      isTransitioning: false,
-      isLeaveApproved: false,
-      toRoute: null,
-      fromRoute: null,
-    };
+    const seen: RouterTransitionSnapshot[] = [];
 
     const { unmount } = renderWithRouter(router, TransitionConsumer, {
       onTransition: (t: RouterTransitionSnapshot) => {
-        snapshot = t;
+        seen.push(t);
       },
     });
 
@@ -79,13 +75,15 @@ describe("Stress: concurrent async guards race", () => {
     await Promise.allSettled([slowPromise, fastPromise]);
     await tick();
 
-    // Invariant: transition must settle.
-    expect(snapshot.isTransitioning).toBe(false);
+    // The consumers saw the winner in flight, then the transition settled.
+    expect(
+      seen.some((t) => t.isTransitioning && t.toRoute?.name === "fast"),
+    ).toBe(true);
+    expect(seen.at(-1)?.isTransitioning).toBe(false);
 
-    // Invariant: final state is either "fast" (last wins, expected) or "home"
-    // (if the fast navigation was itself cancelled by something). It MUST NOT
-    // be "slow" because the slow guard was cancelled before resolving.
-    expect(router.getState()!.name).not.toBe("slow");
+    // The fast navigation cancelled the slow one and its guard allows: last
+    // wins, and the slow guard resolving afterwards changes nothing.
+    expect(router.getState()?.name).toBe("fast");
 
     unmount();
     router.stop();
@@ -122,16 +120,11 @@ describe("Stress: concurrent async guards race", () => {
       return true;
     });
 
-    let snapshot: RouterTransitionSnapshot = {
-      isTransitioning: false,
-      isLeaveApproved: false,
-      toRoute: null,
-      fromRoute: null,
-    };
+    const seen: RouterTransitionSnapshot[] = [];
 
     const { unmount } = renderWithRouter(router, TransitionConsumer, {
       onTransition: (t: RouterTransitionSnapshot) => {
-        snapshot = t;
+        seen.push(t);
       },
     });
 
@@ -152,8 +145,13 @@ describe("Stress: concurrent async guards race", () => {
       await tick();
     }
 
-    expect(snapshot.isTransitioning).toBe(false);
-    expect(["a", "b", "c"]).toContain(router.getState()!.name);
+    // Each navigation cancels the one before it, so the 100th — "a" — is
+    // the one that commits, and the consumers saw it in flight.
+    expect(seen.some((t) => t.isTransitioning && t.toRoute?.name === "a")).toBe(
+      true,
+    );
+    expect(seen.at(-1)?.isTransitioning).toBe(false);
+    expect(router.getState()?.name).toBe("a");
 
     unmount();
     router.stop();

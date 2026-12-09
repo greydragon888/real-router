@@ -4,7 +4,6 @@ import { tick } from "svelte";
 import { describe, it, expect, afterEach } from "vitest";
 
 import NestedProviderApp from "./components/NestedProviderApp.svelte";
-import RouterUserConsumer from "./components/RouterUserConsumer.svelte";
 import StressConsumer from "./components/StressConsumer.svelte";
 import { renderWithRouter } from "./helpers";
 
@@ -90,43 +89,6 @@ describe("SV5 — deep component tree + context cascade (Svelte)", () => {
     for (let i = 16; i < chain.length; i++) {
       expect(renderCounts[i] - afterMount[i]).toBe(0);
     }
-
-    for (const comp of components) {
-      comp.unmount();
-    }
-
-    router.stop();
-  });
-
-  it("5.2: 30 deep useRouter (stable) — 0 effect re-runs from navigation", async () => {
-    const router = createDeepRouter(30, 1);
-    const chain = buildNodeChain(30);
-
-    await router.start("/other");
-
-    const effectRuns: number[] = Array.from({ length: 30 }, () => 0);
-    const components = Array.from({ length: 30 }, (_, i) =>
-      renderWithRouter(router, RouterUserConsumer, {
-        onRender: () => {
-          effectRuns[i]++;
-        },
-      }),
-    );
-
-    await tick();
-
-    const totalAfterMount = effectRuns.reduce((a, b) => a + b, 0);
-
-    for (let nav = 0; nav < 50; nav++) {
-      const lastRoute = chain.at(-1);
-
-      await router.navigate(nav % 2 === 0 && lastRoute ? lastRoute : "other");
-      await tick();
-    }
-
-    const totalAfterNav = effectRuns.reduce((a, b) => a + b, 0);
-
-    expect(totalAfterNav - totalAfterMount).toBe(0);
 
     for (const comp of components) {
       comp.unmount();

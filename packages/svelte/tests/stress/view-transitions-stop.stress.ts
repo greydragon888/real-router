@@ -1,15 +1,11 @@
-// Closes review §7.1 #9 (MED): viewTransitions stress — mid-transition
-// `router.stop()` leaves a pending `document.startViewTransition` callback
-// dangling in real browsers. We can't fully simulate browser-native VT here,
-// but we can hammer the integration: 100+ cycles of (start view transition →
-// stop router → start new router) must not leak listeners, must not crash,
-// and must not accumulate pending callbacks.
-//
-// Risk being closed: pending callback after stop may leak; reaching for the
-// router instance after teardown should be a no-op. The stress validates the
-// lifecycle.destroy() invocation in createViewTransitions teardown.
+// viewTransitions under volume. A mid-transition `router.stop()` leaves a
+// pending `document.startViewTransition` callback in real browsers; here the
+// stub keeps every transition pending until the test resolves it. What must
+// hold: one view transition per navigation while the provider is mounted, a
+// pending one skipped when the provider unmounts, and none from a provider
+// that is gone.
 
-import { render } from "@testing-library/svelte";
+import { cleanup, render } from "@testing-library/svelte";
 import { flushSync } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -20,50 +16,41 @@ import type { Router } from "@real-router/core";
 
 interface PendingTransition {
   resolve: () => void;
-  reject: (err: unknown) => void;
-  skipTransition: ReturnType<typeof vi.fn>;
+  skips: () => number;
 }
 
-function stubStartViewTransition(): {
-  startSpy: ReturnType<typeof vi.fn>;
-  pending: PendingTransition[];
-} {
+// Installs `document.startViewTransition` and records every transition it
+// starts. Plain functions, not vi.fn(): a mock keeps every call's arguments,
+// and the readings would hold them.
+function stubStartViewTransition(): PendingTransition[] {
   const pending: PendingTransition[] = [];
-  const startSpy = vi.fn((cb: () => void | Promise<void>) => {
-    // Capture the callback as a "pending transition" but DON'T resolve it
-    // synchronously — that's the realistic case where the browser is
-    // animating and the consumer calls router.stop().
+  const start = (cb: () => void | Promise<void>): object => {
     let resolveFinish!: () => void;
-    let rejectFinish!: (err: unknown) => void;
-    const finished = new Promise<void>((resolve, reject) => {
+    const finished = new Promise<void>((resolve) => {
       resolveFinish = resolve;
-      rejectFinish = reject;
     });
-    const skipTransition = vi.fn();
-    const transition = {
+    let skips = 0;
+
+    pending.push({ resolve: resolveFinish, skips: () => skips });
+    // Call the inner callback immediately (DOM update phase); `finished` stays
+    // pending, as while the browser animates.
+    void cb();
+
+    return {
       finished,
       ready: Promise.resolve(),
       updateCallbackDone: Promise.resolve(),
-      skipTransition,
+      skipTransition: () => {
+        skips++;
+      },
     };
-
-    pending.push({
-      resolve: resolveFinish,
-      reject: rejectFinish,
-      skipTransition,
-    });
-    // Call the inner callback immediately (DOM update phase).
-    void cb();
-
-    return transition;
-  });
+  };
 
   (
     document as Document & { startViewTransition?: unknown }
-  ).startViewTransition =
-    startSpy as unknown as Document["startViewTransition"];
+  ).startViewTransition = start as unknown as Document["startViewTransition"];
 
-  return { startSpy, pending };
+  return pending;
 }
 
 describe("Stress: viewTransitions + mid-transition router.stop()", () => {
@@ -92,60 +79,69 @@ describe("Stress: viewTransitions + mid-transition router.stop()", () => {
     consoleError.mockRestore();
   });
 
-  it("100 cycles of (navigate → stop mid-transition) — bounded heap, lifecycle survives", async () => {
-    forceGC();
-    const baseline = getHeapUsedBytes();
-
-    for (let i = 0; i < 100; i++) {
-      const { pending } = stubStartViewTransition();
+  it("100 cycles of (navigate → stop mid-transition) — bounded heap, one view transition per navigation", async () => {
+    const cycle = async (): Promise<void> => {
+      const pending = stubStartViewTransition();
       const { unmount } = render(RouterProviderViewTransitionsTest, {
         props: { router, viewTransitions: true },
       });
 
       flushSync();
 
-      // Trigger one navigation → startViewTransition called → pending.
       await router.navigate("route1").catch(() => undefined);
       flushSync();
 
-      // Now stop the router mid-transition. The pending VT callback's
-      // outer `finished` promise is still unresolved at this point — the
-      // browser would resolve it after the animation finishes.
-      router.stop();
+      expect(pending).toHaveLength(1);
 
-      // Synthesize the "real browser" path where the transition eventually
-      // resolves AFTER router.stop(). The createViewTransitions utility's
-      // teardown must have already cleaned up its subscribers — so post-stop
-      // resolution is a no-op on router state.
+      // Stop the router mid-transition, then let the transition finish, as the
+      // browser would after its animation.
+      router.stop();
       pending.forEach((p) => {
         p.resolve();
       });
 
       unmount();
+      // The testing library holds every container until cleanup(), and the
+      // reading would hold them too.
+      cleanup();
 
-      // Restart a fresh router for the next iteration.
       router = createStressRouter(2);
       await router.start("/route0");
 
       Reflect.deleteProperty(document, "startViewTransition");
+      // The utility finishes each transition from a zero-delay timer, which
+      // holds that cycle's router until a task runs.
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    };
+
+    // The first cycles pay the path's one-off costs, which no later cycle
+    // repeats.
+    for (let i = 0; i < 10; i++) {
+      await cycle();
+    }
+
+    forceGC();
+    const baseline = getHeapUsedBytes();
+
+    for (let i = 0; i < 100; i++) {
+      await cycle();
     }
 
     forceGC();
     const finalHeap = getHeapUsedBytes();
 
-    // Throughput guard (GC-masked): each cycle creates a fresh router +
-    // RouterProvider then stops/unmounts, refs dropped — a per-cycle pending-VT
-    // callback leak is reclaimed by GC. The real teardown proof is the
-    // zero-console.error assertion plus the dedicated mid-pending teardown
-    // scenario below (no post-stop resolution errors). Threshold = ~8x measured
-    // healthy (~7.00MB over 100 cycles with 100 fresh routers).
-    expect(finalHeap - baseline).toBeLessThan(60 * MB);
-    // No console errors from leaked subscriptions.
+    // Throughput guard (GC-masked): every cycle drops its router, and with it
+    // whatever a provider left subscribed to that router. The release is held
+    // by the last test of this file and by
+    // tests/functional/RouterProvider.viewTransitions.test.ts. The bound is
+    // max(8–10× the healthy maximum, 256 KB) over the whole stress suite (root
+    // CLAUDE.md).
+    expect(finalHeap - baseline).toBeLessThan(7 * MB);
     expect(consoleError).not.toHaveBeenCalled();
   });
 
-  it("teardown of RouterProvider while VT is pending — no console.error from leaked subscription", async () => {
-    const { pending } = stubStartViewTransition();
+  it("teardown of RouterProvider while VT is pending — skips it, and no later navigation starts one", async () => {
+    const pending = stubStartViewTransition();
 
     const { unmount } = render(RouterProviderViewTransitionsTest, {
       props: { router, viewTransitions: true },
@@ -158,43 +154,80 @@ describe("Stress: viewTransitions + mid-transition router.stop()", () => {
 
     expect(pending).toHaveLength(1);
 
-    // Unmount the provider BEFORE the pending transition resolves.
+    // Unmount the provider BEFORE the pending transition resolves: its
+    // teardown skips the transition it left open.
     unmount();
 
-    // Now resolve the pending callback. The lifecycle.destroy() ran during
-    // unmount, so the utility's internal state is gone — the callback's
-    // resolution must not throw or log.
+    expect(pending[0].skips()).toBe(1);
+
     pending[0].resolve();
 
     await new Promise((resolve) => setTimeout(resolve, 16));
 
-    // No error logs from the post-teardown resolution.
+    await router.navigate("route0").catch(() => undefined);
+
+    expect(router.getState()?.name).toBe("route0");
+    expect(pending).toHaveLength(1);
     expect(consoleError).not.toHaveBeenCalled();
   });
 
-  it("rapid mount/unmount with VT enabled — 100 cycles, bounded heap", async () => {
-    forceGC();
-    const baseline = getHeapUsedBytes();
-
-    for (let i = 0; i < 100; i++) {
-      stubStartViewTransition();
-
+  it("rapid mount/unmount with VT enabled — 100 cycles, bounded heap, nothing left subscribed", async () => {
+    const pending = stubStartViewTransition();
+    const cycle = async (): Promise<void> => {
       const { unmount } = render(RouterProviderViewTransitionsTest, {
         props: { router, viewTransitions: true },
       });
 
       flushSync();
       unmount();
+      // The testing library holds every container until cleanup(), and the
+      // reading would hold them too.
+      cleanup();
+      // Svelte schedules a microtask per unmount, and each one holds that
+      // cycle's update batch until the queue drains.
+      await Promise.resolve();
+    };
 
-      Reflect.deleteProperty(document, "startViewTransition");
+    // The first cycles pay the path's one-off costs, which no later cycle
+    // repeats.
+    for (let i = 0; i < 10; i++) {
+      await cycle();
+    }
+
+    forceGC();
+    const baseline = getHeapUsedBytes();
+
+    for (let i = 0; i < 100; i++) {
+      await cycle();
     }
 
     forceGC();
     const finalHeap = getHeapUsedBytes();
 
-    // Throughput guard (GC-masked): 100 mount→unmount cycles with VT enabled,
-    // refs dropped per cycle. A per-cycle createViewTransitions teardown leak is
-    // reclaimed by GC. Threshold = ~9x measured healthy (~2.37MB).
-    expect(finalHeap - baseline).toBeLessThan(22 * MB);
+    // Throughput guard: the router lives across the loop, but a provider that
+    // keeps its view-transition subscriptions leaves closures too small for the
+    // reading to resolve at this count. The counts below hold the release. The
+    // bound is max(8–10× the healthy maximum, 256 KB) over the whole stress
+    // suite (root CLAUDE.md).
+    expect(finalHeap - baseline).toBeLessThan(0.5 * MB);
+
+    // No provider is mounted, so a navigation starts no view transition: one
+    // left subscribed by any of the 110 unmounted providers would start one.
+    await router.navigate("route1").catch(() => undefined);
+
+    expect(router.getState()?.name).toBe("route1");
+    expect(pending).toHaveLength(0);
+
+    // The control: a mounted provider starts exactly one.
+    const { unmount } = render(RouterProviderViewTransitionsTest, {
+      props: { router, viewTransitions: true },
+    });
+
+    flushSync();
+    await router.navigate("route0").catch(() => undefined);
+
+    expect(pending).toHaveLength(1);
+
+    unmount();
   });
 });

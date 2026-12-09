@@ -9,7 +9,7 @@
 // Stress: 100 rapid navigations with mode="restore"; bounded heap; no
 // uncaught errors; history.scrollRestoration stays "manual" throughout.
 
-import { render } from "@testing-library/svelte";
+import { cleanup, render } from "@testing-library/svelte";
 import { flushSync } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -69,11 +69,10 @@ describe("Stress: scrollRestoration + rapid pushState", () => {
     forceGC();
     const finalHeap = getHeapUsedBytes();
 
-    // Throughput guard (GC-masked): one live RouterProvider over 100 navs; a
-    // per-nav snapshot/listener leak stays in KB and is invisible here. Real
-    // detectors are the history.scrollRestoration==='manual' + zero
-    // console.error assertions below. Threshold = ~10x measured healthy
-    // (~0.66MB).
+    // Throughput guard: one live RouterProvider over 100 navigations, and a
+    // per-navigation closure left on the live router is too small for the
+    // reading to resolve at this count. The bound is max(8–10× the healthy
+    // maximum, 256 KB) over the whole stress suite (root CLAUDE.md).
     expect(finalHeap - baseline).toBeLessThan(7 * MB);
     // history mode must not flip during rapid navigation.
     expect(history.scrollRestoration).toBe("manual");
@@ -81,10 +80,8 @@ describe("Stress: scrollRestoration + rapid pushState", () => {
   });
 
   it("50 mount/unmount cycles with scrollRestoration — bounded heap, mode flips back to 'auto'", async () => {
-    forceGC();
-    const baseline = getHeapUsedBytes();
-
-    for (let i = 0; i < 50; i++) {
+    let i = 0;
+    const cycle = async (): Promise<void> => {
       const { unmount } = render(RouterProviderScrollTest, {
         props: { router, scrollRestoration: { mode: "restore" } },
       });
@@ -98,41 +95,54 @@ describe("Stress: scrollRestoration + rapid pushState", () => {
       flushSync();
       await router.navigate(`route${(i + 1) % 20}`).catch(() => undefined);
       flushSync();
+      i++;
 
       unmount();
+      // The testing library holds every container until cleanup(), and the
+      // reading would hold them too.
+      cleanup();
 
       expect(history.scrollRestoration).toBe("auto");
+    };
+
+    // The first cycles pay the path's one-off costs, which no later cycle
+    // repeats.
+    for (let w = 0; w < 10; w++) {
+      await cycle();
+    }
+
+    forceGC();
+    const baseline = getHeapUsedBytes();
+
+    for (let n = 0; n < 50; n++) {
+      await cycle();
     }
 
     forceGC();
     const finalHeap = getHeapUsedBytes();
 
-    // Throughput guard (GC-masked): 50 mount→nav→unmount cycles, refs dropped.
-    // The per-cycle mode-flip / listener leak is caught by the in-loop
-    // 'manual'↔'auto' assertions, not the heap. Threshold = ~10x measured
-    // healthy (~0.98MB).
-    expect(finalHeap - baseline).toBeLessThan(10 * MB);
+    // Throughput guard: the router lives across the loop, but a utility left
+    // subscribed leaves closures too small for the reading to resolve at this
+    // count. The in-loop mode checks hold the teardown, and so does
+    // tests/functional/RouterProvider.scroll.test.ts. The bound is max(8–10×
+    // the healthy maximum, 256 KB) over the whole stress suite (root
+    // CLAUDE.md).
+    expect(finalHeap - baseline).toBeLessThan(3 * MB);
     expect(consoleError).not.toHaveBeenCalled();
   });
 
-  it("sessionStorage snapshots stay bounded under 100 distinct routes (LRU not implemented, but quota check)", async () => {
-    // The current impl uses sessionStorage to persist snapshots per
-    // its printed location. With 100 distinct routes we don't expect
-    // an LRU eviction (impl doesn't have one), but the storage write should
-    // complete without quota errors. Locking this so a refactor to LRU
-    // doesn't accidentally drop the live route's snapshot.
+  it("100 navigations over 20 routes — one stored position per printed location, the last it was left at", async () => {
     render(RouterProviderScrollTest, {
       props: { router, scrollRestoration: { mode: "restore" } },
     });
     flushSync();
 
-    // Pre-seed scroll position on each route.
     for (let i = 0; i < 100; i++) {
       const target = `route${i % 20}`;
 
       await router.navigate(target).catch(() => undefined);
       flushSync();
-      // Synthesize a scroll-position write via the page-hide capture.
+      // The page scrolls after each navigation; the next one captures it.
       Object.defineProperty(globalThis, "scrollY", {
         value: i * 10,
         writable: true,
@@ -140,6 +150,21 @@ describe("Stress: scrollRestoration + rapid pushState", () => {
       });
     }
 
+    // route<k> is last left on navigation k + 81, which reads the position
+    // set after navigation k + 80; route19, live at the end, was last left
+    // on navigation 80. The store is keyed by location, so 100 navigations
+    // over 20 routes leave 20 entries.
+    const expected: Record<string, number> = {};
+
+    for (let k = 0; k < 19; k++) {
+      expected[`/route${k}`] = (k + 80) * 10;
+    }
+
+    expected["/route19"] = 790;
+
+    expect(
+      JSON.parse(sessionStorage.getItem("real-router:scroll") ?? "{}"),
+    ).toStrictEqual(expected);
     expect(consoleError).not.toHaveBeenCalled();
   });
 });

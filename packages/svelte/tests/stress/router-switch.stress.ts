@@ -8,13 +8,13 @@ import { forceGC, MB, takeHeapSnapshot } from "./helpers";
 
 import type { Router } from "@real-router/core";
 
-// Audit follow-up #2.4 — HMR / test-harness scenario: the same component
-// tree is reused across router identities. The supported pattern is
+// HMR / test-harness scenario: the same component tree is reused across
+// router identities. The supported pattern is
 // `{#key router}<RouterProvider {router}>...</RouterProvider>{/key}`, which
 // destroys the inner subtree on identity change and rebinds child contexts
-// (setContext fires once per script run). This stress test verifies that
-// switching the router N times leaves no straggling subscriptions and
-// keeps the heap bounded.
+// (setContext fires once per script run). Switching the router N times must
+// leave nothing of the routers it left, and the child must follow the router
+// it was given.
 
 function makeRouter(prefix: string): Router {
   return createRouter(
@@ -27,9 +27,17 @@ function makeRouter(prefix: string): Router {
   );
 }
 
+// RouterSwitchHarness renders one `useRouteNode("")` consumer, which prints
+// the route name.
+function childText(container: HTMLElement): string | null | undefined {
+  return container.querySelector("div")?.textContent;
+}
+
 describe("Stress: dynamic router switch in RouterProvider", () => {
-  it("15.1 200 router-prop swaps via {#key router} — no leaks, child stays consistent", async () => {
-    const initial = makeRouter("r0");
+  it("15.1 400 router-prop swaps via {#key router} — no router it left stays reachable, the child follows each one", async () => {
+    // Every router declares the same routes, as a reloaded module does: the
+    // swaps change the router's identity, not the app's route vocabulary.
+    const initial = makeRouter("r");
 
     await initial.start("/");
 
@@ -39,13 +47,15 @@ describe("Stress: dynamic router switch in RouterProvider", () => {
 
     await tick();
 
-    forceGC();
-    const heapBefore = takeHeapSnapshot();
+    let current = initial;
+    let swaps = 0;
+    const swap = async (): Promise<void> => {
+      swaps++;
 
-    const previousRouters: Router[] = [initial];
-
-    for (let i = 1; i <= 200; i++) {
-      const next = makeRouter(`r${i}`);
+      const next = makeRouter("r");
+      // Alternate the target, so a child still reading the router it left
+      // shows the other route.
+      const target = swaps % 2 === 0 ? "r-a" : "r-b";
 
       await next.start("/");
 
@@ -54,30 +64,42 @@ describe("Stress: dynamic router switch in RouterProvider", () => {
       await mounted.rerender({ router: next });
       await tick();
 
-      // Stop the previous router immediately — the {#key} block has already
-      // destroyed any subscriptions that pointed to it. Holding it open
-      // would mask listener leaks behind a still-live router instance.
-      const prev = previousRouters.at(-1);
+      // Stop the previous router once the {#key} block has dropped its
+      // subtree, and keep no reference to it: a router that stays reachable
+      // only through the adapter is what the reading below can see.
+      current.stop();
+      current = next;
 
-      if (prev) {
-        prev.stop();
-      }
+      await next.navigate(target);
+      await tick();
 
-      previousRouters.push(next);
+      expect(childText(mounted.container)).toBe(target);
+    };
+
+    // The first swaps pay the path's one-off costs, which no later swap
+    // repeats.
+    for (let i = 0; i < 100; i++) {
+      await swap();
+    }
+
+    forceGC();
+    const heapBefore = takeHeapSnapshot();
+
+    for (let i = 0; i < 400; i++) {
+      await swap();
     }
 
     forceGC();
     const heapAfter = takeHeapSnapshot();
 
-    // Throughput guard (GC-masked): each {#key} swap destroys the prior subtree
-    // and stops the prior router, refs dropped — a per-swap subscription leak is
-    // reclaimed by GC. The cyclic-state-preservation test (15.2) proves the
-    // swap rebinds correctly. Threshold = ~8x measured healthy (~5.87MB over
-    // 200 swaps).
-    expect(heapAfter - heapBefore).toBeLessThan(48 * MB);
+    // Genuine-linear guard: each swap drops a router, and a per-router cache
+    // keyed strongly keeps every one of them reachable. The threshold lies
+    // inside [max(3× the healthy maximum, 256 KB); that leak / 3], both
+    // measured over the whole stress suite (root CLAUDE.md).
+    expect(heapAfter - heapBefore).toBeLessThan(3 * MB);
 
     mounted.unmount();
-    previousRouters.at(-1)?.stop();
+    current.stop();
   });
 
   it("15.2 cyclic A → B → A swap preserves both routers' independent state", async () => {
@@ -95,22 +117,28 @@ describe("Stress: dynamic router switch in RouterProvider", () => {
     await tick();
 
     expect(routerA.getState()?.name).toBe("a-a");
+    expect(childText(result.container)).toBe("a-a");
 
     await result.rerender({ router: routerB });
     await tick();
+
+    expect(childText(result.container)).toBe("home");
 
     await routerB.navigate("b-b");
     await tick();
 
     expect(routerB.getState()?.name).toBe("b-b");
+    expect(childText(result.container)).toBe("b-b");
 
     // Switching back must not corrupt routerA — its internal state must
-    // still reflect the last navigation it performed before the switch.
+    // still reflect the last navigation it performed before the switch, and
+    // the rebuilt child must read it.
     await result.rerender({ router: routerA });
     await tick();
 
     expect(routerA.getState()?.name).toBe("a-a");
     expect(routerB.getState()?.name).toBe("b-b");
+    expect(childText(result.container)).toBe("a-a");
 
     result.unmount();
     routerA.stop();

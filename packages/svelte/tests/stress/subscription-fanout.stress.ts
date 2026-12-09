@@ -7,6 +7,7 @@ import RouteAndNodeApp from "./components/RouteAndNodeApp.svelte";
 import SameNodeConsumers from "./components/SameNodeConsumers.svelte";
 import {
   createStressRouter,
+  expectedRenders,
   renderWithRouter,
   navigateSequentially,
   roundRobinRoutes,
@@ -26,7 +27,7 @@ describe("subscription-fanout stress tests (Svelte)", () => {
     router.stop();
   });
 
-  it("1.1: 30 useRouteNode on different nodes + 50 navigations — each re-renders when its node is navigated to", async () => {
+  it("1.1: 30 useRouteNode on different nodes + 51 navigations — each re-renders only when its node is entered or left", async () => {
     const renderCounts: number[] = Array.from({ length: 30 }, () => 0);
     const onRenders = renderCounts.map((_, i) => () => {
       renderCounts[i]++;
@@ -39,8 +40,6 @@ describe("subscription-fanout stress tests (Svelte)", () => {
 
     await tick();
 
-    const countsAfterMount = [...renderCounts];
-
     await router.navigate("users.list");
     await tick();
 
@@ -52,11 +51,9 @@ describe("subscription-fanout stress tests (Svelte)", () => {
       sequence.map((name) => ({ name })),
     );
 
-    for (let i = 0; i < 30; i++) {
-      const delta = renderCounts[i] - countsAfterMount[i];
-
-      expect(delta).toBeGreaterThanOrEqual(2);
-    }
+    expect(renderCounts).toStrictEqual(
+      expectedRenders(30, "route0", ["users.list", ...sequence]),
+    );
   });
 
   it("1.2: 15 useRoute + 15 useRouteNode('') consumers + 50 navigations — each re-renders on every navigation", async () => {
@@ -154,39 +151,44 @@ describe("subscription-fanout stress tests (Svelte)", () => {
     unmount();
   });
 
-  it("1.4: mount/unmount 10 components concurrently with navigation — no errors thrown", async () => {
-    let errorThrown: unknown = null;
+  it("1.4: 10 consumers remounted around each of 10 navigations — every mount shows the route the router is on", async () => {
+    // ManyConsumers renders one `useRouteNode("route<k>")` div per k < 10:
+    // the route's name while it is active, "none" otherwise.
+    const shown = (container: HTMLElement): (string | null)[] =>
+      [...container.querySelectorAll("div")].map((div) => div.textContent);
+    const expected = (active: string): string[] =>
+      Array.from({ length: 10 }, (_, k) =>
+        `route${k}` === active ? active : "none",
+      );
 
-    const { unmount } = renderWithRouter(router, ManyConsumers, {
-      count: 10,
-    });
+    const first = renderWithRouter(router, ManyConsumers, { count: 10 });
 
     await tick();
 
-    try {
-      for (let i = 0; i < 10; i++) {
-        unmount();
+    expect(shown(first.container)).toStrictEqual(expected("route0"));
 
-        const result = renderWithRouter(router, ManyConsumers, {
-          count: 10,
-        });
+    first.unmount();
 
-        await router.navigate(`route${(i % 5) + 1}`);
-        await tick();
+    for (let i = 0; i < 10; i++) {
+      const target = `route${(i % 5) + 1}`;
+      const before = renderWithRouter(router, ManyConsumers, { count: 10 });
 
-        result.unmount();
+      await router.navigate(target);
+      await tick();
 
-        const result2 = renderWithRouter(router, ManyConsumers, {
-          count: 10,
-        });
+      // Mounted before the navigation: the consumers follow it.
+      expect(shown(before.container)).toStrictEqual(expected(target));
 
-        await tick();
-        result2.unmount();
-      }
-    } catch (error) {
-      errorThrown = error;
+      before.unmount();
+
+      const after = renderWithRouter(router, ManyConsumers, { count: 10 });
+
+      await tick();
+
+      // Mounted after it: the consumers read it at mount.
+      expect(shown(after.container)).toStrictEqual(expected(target));
+
+      after.unmount();
     }
-
-    expect(errorThrown).toBeNull();
   });
 });

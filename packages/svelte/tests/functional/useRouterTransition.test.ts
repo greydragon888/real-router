@@ -73,6 +73,40 @@ describe("useRouterTransition", () => {
     expect(result.current.isTransitioning).toBe(false);
   });
 
+  it("consumers of one router share one transition snapshot", async () => {
+    const lifecycle = getLifecycleApi(router);
+    let resolveGuard!: (value: boolean) => void;
+
+    lifecycle.addActivateGuard("dashboard", () => () => {
+      return new Promise<boolean>((resolve) => {
+        resolveGuard = resolve;
+      });
+    });
+
+    const captured: TransitionState[] = [];
+
+    for (let i = 0; i < 2; i++) {
+      renderWithRouter(router, TransitionCapture, {
+        onCapture: (r: unknown) => {
+          captured.push(r as TransitionState);
+        },
+      });
+    }
+
+    const navPromise = router.navigate("dashboard");
+
+    await Promise.resolve();
+    flushSync();
+
+    // In flight, so the snapshot is not the shared idle one: a source per
+    // consumer would build an object of its own for the same TRANSITION_START.
+    expect(captured[0].current.isTransitioning).toBe(true);
+    expect(captured[1].current).toBe(captured[0].current);
+
+    resolveGuard(true);
+    await navPromise;
+  });
+
   it("isTransitioning === false upon TRANSITION_SUCCESS", async () => {
     let result!: TransitionState;
 

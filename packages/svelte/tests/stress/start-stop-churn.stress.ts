@@ -1,4 +1,4 @@
-import { render } from "@testing-library/svelte";
+import { cleanup, render } from "@testing-library/svelte";
 import { describe, beforeEach, afterEach, it, expect } from "vitest";
 
 import MountUnmountProbe from "./components/MountUnmountProbe.svelte";
@@ -73,19 +73,29 @@ describe("Stress: start/stop churn (no navigation)", () => {
     };
   }
 
-  it("16.1 mount/unmount RouterProvider × 1000 cycles — leave listeners released, heap stable", () => {
+  it("16.1 mount/unmount RouterProvider × 1000 cycles — leave listeners released, heap stable", async () => {
     const probe = instrumentRouter(router);
 
     const baselineLeave = probe.leaveActive();
 
-    // Warmup — first few mounts allocate WeakMap-backed source caches in
-    // @real-router/sources; we want the steady-state delta, not the warmup.
-    for (let i = 0; i < 50; i++) {
+    const cycle = async (): Promise<void> => {
       const { unmount } = render(MountUnmountProbe, {
         props: { router },
       });
 
       unmount();
+      // The testing library holds every container until cleanup(), and the
+      // reading would hold them too.
+      cleanup();
+      // Svelte schedules a microtask per unmount, and each one holds that
+      // cycle's update batch until the queue drains.
+      await Promise.resolve();
+    };
+
+    // The first cycles pay the path's one-off costs, which no later cycle
+    // repeats.
+    for (let i = 0; i < 50; i++) {
+      await cycle();
     }
 
     forceGC();
@@ -96,11 +106,7 @@ describe("Stress: start/stop churn (no navigation)", () => {
     expect(leaveAfterWarmup).toBe(baselineLeave);
 
     for (let i = 0; i < 1000; i++) {
-      const { unmount } = render(MountUnmountProbe, {
-        props: { router },
-      });
-
-      unmount();
+      await cycle();
     }
 
     forceGC();
@@ -117,13 +123,11 @@ describe("Stress: start/stop churn (no navigation)", () => {
     // must not grow per cycle.
     expect(probe.subscribeActive()).toBe(subscribeAfterWarmup);
 
-    // Throughput guard (GC-masked): 1000 mount→unmount cycles, refs dropped.
-    // The TRUE leave-listener leak detector is the leaveActive()/subscribeActive()
-    // count assertions above (a forgotten onDestroy(off) leaves 1000 dangling
-    // closures — caught by the count, NOT this snapshot). Threshold = ~8.5x
-    // measured healthy (~18.7MB over 1000 cycles); raised from 50MB which sat
-    // only ~2.7x above healthy and risked flaking.
-    expect(heapAfterMain - heapAfterWarmup).toBeLessThan(160 * MB);
+    // Throughput guard: the router lives across the loop, but a forgotten
+    // release leaves a closure too small for the reading to resolve at this
+    // count. The two counts above hold the release. The bound is max(8–10× the
+    // healthy maximum, 256 KB) over the whole stress suite (root CLAUDE.md).
+    expect(heapAfterMain - heapAfterWarmup).toBeLessThan(5 * MB);
 
     probe.restore();
   });

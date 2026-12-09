@@ -368,6 +368,68 @@ describe("createLinkAction", () => {
     expect(router.navigate).not.toHaveBeenCalled();
   });
 
+  it("detaches the delegated document pair when the last node is destroyed, not before (#1253)", () => {
+    // Listeners on `document` that are added and not yet removed, by
+    // identity: the delegation's pair holds `router` for as long as it stays.
+    const live = new Set<string>();
+    const ids = new Map<unknown, number>();
+    const key = (type: string, listener: unknown): string => {
+      if (!ids.has(listener)) {
+        ids.set(listener, ids.size);
+      }
+
+      return `${type}#${ids.get(listener)}`;
+    };
+    const add = vi
+      .spyOn(document, "addEventListener")
+      .mockImplementation(function (this: Document, type, listener, options) {
+        live.add(key(type, listener));
+        EventTarget.prototype.addEventListener.call(
+          this,
+          type,
+          listener,
+          options,
+        );
+      });
+    const remove = vi
+      .spyOn(document, "removeEventListener")
+      .mockImplementation(function (this: Document, type, listener, options) {
+        live.delete(key(type, listener));
+        EventTarget.prototype.removeEventListener.call(
+          this,
+          type,
+          listener,
+          options,
+        );
+      });
+    const pairs = (): string[] =>
+      [...live].filter(
+        (k) => k.startsWith("click#") || k.startsWith("keydown#"),
+      );
+
+    const first = renderWithRouter(router, LinkActionTest, {
+      params: { name: "home" },
+      element: "div",
+    });
+    const second = renderWithRouter(router, LinkActionTest, {
+      params: { name: "one-more-test" },
+      element: "div",
+    });
+
+    expect(pairs()).toHaveLength(2);
+
+    first.unmount();
+
+    expect(pairs()).toHaveLength(2);
+
+    second.unmount();
+
+    expect(pairs()).toHaveLength(0);
+
+    add.mockRestore();
+    remove.mockRestore();
+  });
+
   it("should pass route params to navigate", async () => {
     vi.spyOn(router, "navigate");
 

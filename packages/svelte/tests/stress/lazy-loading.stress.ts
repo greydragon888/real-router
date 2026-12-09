@@ -4,6 +4,7 @@ import { describe, beforeEach, afterEach, it, expect, vi } from "vitest";
 import LazyTest from "../helpers/LazyTest.svelte";
 import MockFallbackComponent from "../helpers/MockFallbackComponent.svelte";
 import MockLoadedComponent from "../helpers/MockLoadedComponent.svelte";
+import LazyStale from "./components/LazyStale.svelte";
 import { createStressRouter, renderWithRouter } from "./helpers";
 
 import type { Router } from "@real-router/core";
@@ -26,71 +27,85 @@ describe("Stress: Lazy.svelte", () => {
     router.stop();
   });
 
-  // Count/spy-based (was a 50MB heap assertion — GC-masked: each Lazy is
-  // mounted then unmounted, its component scope/runes/timers are reclaimed by
-  // GC regardless of whether the `active` cleanup flag ran, so a broken flag is
-  // structurally invisible to a heap snapshot). The TRUE discriminator: if the
-  // `active = false` cleanup leaked, the post-unmount `state = {ready}` write
-  // would hit a destroyed scope and Svelte 5 logs "scope not registered" via
-  // console.error. We assert (a) every loader resolved, (b) zero post-unmount
-  // state writes reached the DOM, (c) zero console.error — all fail if the
-  // cleanup flag is removed.
-  it("9.1 Concurrent mount + immediate unmount of 30 Lazy components — no leaked timers, no setState-after-unmount", async () => {
-    const renders: { unmount: () => void; container: HTMLElement }[] = [];
-    const resolvers: ((value: { default: Component }) => void)[] = [];
-    let resolvedCount = 0;
+  // A Lazy whose loader changes while the first one is pending runs its
+  // effect again; the first run's result must not land on top of the second.
+  // An unmounted Lazy shows nothing whatever it writes, so the swap is where
+  // the `active` flag of each run is observable.
+  it("9.1 30 Lazy components swap their loader mid-flight — a stale result never replaces the current one", async () => {
+    const renders: {
+      container: HTMLElement;
+      unmount: () => void;
+      rerender: (props: Record<string, unknown>) => Promise<void>;
+    }[] = [];
+    const staleResolvers: ((value: { default: Component }) => void)[] = [];
+    const currentResolvers: ((value: { default: Component }) => void)[] = [];
 
     for (let i = 0; i < 30; i++) {
-      const loader: Loader = () =>
+      const stale: Loader = () =>
         new Promise<{ default: Component }>((resolve) => {
-          resolvers.push(resolve);
+          staleResolvers.push(resolve);
         });
 
-      const r = renderWithRouter(router, LazyTest, {
-        router,
-        loader,
-        fallback: MockFallbackComponent,
-      });
-
-      renders.push(r);
+      renders.push(
+        renderWithRouter(router, LazyTest, {
+          router,
+          loader: stale,
+          fallback: MockFallbackComponent,
+        }),
+      );
     }
 
     flushSync();
 
-    // Unmount all before any loader resolves — pending promises must be ignored
-    // (state writes after unmount would throw "scope not registered" in Svelte 5).
     for (const r of renders) {
-      r.unmount();
+      const current: Loader = () =>
+        new Promise<{ default: Component }>((resolve) => {
+          currentResolvers.push(resolve);
+        });
+
+      await r.rerender({
+        router,
+        loader: current,
+        fallback: MockFallbackComponent,
+      });
     }
 
-    // Now resolve every pending loader — the discarded `active` flags should
-    // gate every state assignment.
-    for (const resolve of resolvers) {
+    expect(staleResolvers).toHaveLength(30);
+    expect(currentResolvers).toHaveLength(30);
+
+    // The current loaders resolve first, the stale ones after them.
+    for (const resolve of currentResolvers) {
       resolve({ default: MockLoadedComponent });
-      resolvedCount++;
     }
 
     await Promise.resolve();
     flushSync();
 
-    // Every loader resolved.
-    expect(resolvedCount).toBe(30);
-
-    // No post-unmount state write reached the DOM — every container is empty,
-    // proving the `active` flag gated all 30 deferred resolutions.
-    for (const r of renders) {
-      expect(r.container.querySelector("[data-testid='loaded']")).toBeNull();
+    for (const resolve of staleResolvers) {
+      resolve({ default: LazyStale });
     }
 
-    // A broken cleanup flag would write state on a destroyed scope → Svelte 5
-    // emits console.error. Zero errors proves cleanup ran.
+    for (let i = 0; i < 5; i++) {
+      await Promise.resolve();
+    }
+
+    flushSync();
+
+    for (const r of renders) {
+      expect(
+        r.container.querySelector("[data-testid='loaded']"),
+      ).not.toBeNull();
+      expect(r.container.querySelector("[data-testid='stale']")).toBeNull();
+    }
+
     expect(consoleError).not.toHaveBeenCalled();
+
+    for (const r of renders) {
+      r.unmount();
+    }
   });
 
-  // Count/spy-based (was a 50MB heap assertion — GC-masked for the same reason
-  // as 9.1). Discriminator: 100 resolve→unmount cycles must each reach the
-  // "loaded" state and never log a post-unmount state-write error.
-  it("9.2 100 mount/unmount cycles of a single Lazy — no listener leak, no post-unmount writes", async () => {
+  it("9.2 100 mount → load → unmount cycles — each cycle calls its loader once and shows what it loaded", async () => {
     let loaderCalls = 0;
     let loadedSeen = 0;
 
@@ -120,7 +135,6 @@ describe("Stress: Lazy.svelte", () => {
     // Every cycle invoked the loader and resolved to the loaded component.
     expect(loaderCalls).toBe(100);
     expect(loadedSeen).toBe(100);
-    // No post-unmount state-write errors across 100 cycles.
     expect(consoleError).not.toHaveBeenCalled();
   });
 

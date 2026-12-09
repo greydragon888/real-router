@@ -5,7 +5,7 @@
 //   1. Safari-ready 100ms `pendingText` buffer — rapid navs during the
 //      bootstrap window get coalesced into the last-pending text.
 //   2. Same-text dedup — N navs that resolve to the same announcement
-//      string must not pile up in the DOM or trigger multiple focus events.
+//      string must not announce it again or move focus again.
 //   3. Double-mount collision — `getOrCreateAnnouncer` reuses the single
 //      `data-real-router-announcer` element; mass mount/unmount must not
 //      orphan it.
@@ -13,7 +13,7 @@
 // Stress: hammer all three concurrently across 200+ navigations and 50+
 // mount/unmount cycles, validate bounded heap and no console errors.
 
-import { render } from "@testing-library/svelte";
+import { cleanup, render } from "@testing-library/svelte";
 import { flushSync } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -78,13 +78,12 @@ describe("Stress: announceNavigation rapid navigations", () => {
     forceGC();
     const finalHeap = getHeapUsedBytes();
 
-    // Throughput guard (GC-masked): one live RouterProvider drives 200 navs;
-    // a per-nav listener/closure leak on the live router is ~bytes/closure and
-    // stays in KB at this scale — verified invisible to this snapshot (200
-    // retained subscribe closures moved the delta only ~30KB). The real
-    // per-nav leak detector is the single-announcer-element + zero-console.error
-    // assertions below. Threshold = ~8x measured healthy (~2.17MB).
-    expect(finalHeap - baseline).toBeLessThan(18 * MB);
+    // Throughput guard: one live RouterProvider drives 200 navigations, and a
+    // per-navigation closure left on the live router is too small for the
+    // reading to resolve at this count. The element count below holds the
+    // announcer's single node. The bound is max(8–10× the healthy maximum,
+    // 256 KB) over the whole stress suite (root CLAUDE.md).
+    expect(finalHeap - baseline).toBeLessThan(10 * MB);
     // Single announcer element survives — no per-nav orphans.
     expect(document.querySelectorAll(ANNOUNCER_SEL)).toHaveLength(1);
     expect(consoleError).not.toHaveBeenCalled();
@@ -110,16 +109,15 @@ describe("Stress: announceNavigation rapid navigations", () => {
 
     const text = document.querySelector(ANNOUNCER_SEL)?.textContent ?? "";
 
-    // The text reflects the LAST navigation (last-pending wins).
-    expect(text).toContain("Navigated to");
+    // The text reflects the LAST navigation (last-pending wins): route9, with
+    // no h1 and no document title to take precedence.
+    expect(text).toBe("Navigated to route9");
     expect(consoleError).not.toHaveBeenCalled();
   });
 
   it("50 mount/unmount cycles with announceNavigation — single announcer element, no per-cycle orphans", async () => {
-    forceGC();
-    const baseline = getHeapUsedBytes();
-
-    for (let i = 0; i < 50; i++) {
+    let i = 0;
+    const cycle = async (): Promise<void> => {
       const { unmount } = render(RouterProviderAnnounceTest, {
         props: { router, announceNavigation: true },
       });
@@ -132,56 +130,94 @@ describe("Stress: announceNavigation rapid navigations", () => {
       flushSync();
       await router.navigate(`route${(i + 1) % 10}`).catch(() => undefined);
       flushSync();
+      i++;
 
-      // Single announcer element throughout.
-      expect(
-        document.querySelectorAll(ANNOUNCER_SEL).length,
-      ).toBeLessThanOrEqual(1);
+      // Exactly one announcer element while the provider is mounted.
+      expect(document.querySelectorAll(ANNOUNCER_SEL)).toHaveLength(1);
 
       unmount();
+      // The testing library holds every container until cleanup(), and the
+      // reading would hold them too.
+      cleanup();
 
       // After unmount the announcer is removed (documented "first destroy
       // removes shared element" gotcha — in this stress each mount is the
       // only one alive, so cleanup is unambiguous).
       expect(document.querySelectorAll(ANNOUNCER_SEL)).toHaveLength(0);
+    };
+
+    // The first cycles pay the path's one-off costs, which no later cycle
+    // repeats.
+    for (let w = 0; w < 10; w++) {
+      await cycle();
+    }
+
+    forceGC();
+    const baseline = getHeapUsedBytes();
+
+    for (let n = 0; n < 50; n++) {
+      await cycle();
     }
 
     forceGC();
     const finalHeap = getHeapUsedBytes();
 
-    // Throughput guard (GC-masked): 50 mount→nav→unmount cycles, refs dropped.
-    // The per-cycle announcer-orphan leak is caught by the in-loop
-    // querySelectorAll length checks, not the heap. Threshold = ~9x measured
-    // healthy (~1.46MB).
-    expect(finalHeap - baseline).toBeLessThan(13 * MB);
+    // Throughput guard: the router lives across the loop, but an announcer
+    // left subscribed leaves a closure too small for the reading to resolve at
+    // this count. The in-loop element counts hold the teardown. The bound is
+    // max(8–10× the healthy maximum, 256 KB) over the whole stress suite (root
+    // CLAUDE.md).
+    expect(finalHeap - baseline).toBeLessThan(3.5 * MB);
     expect(consoleError).not.toHaveBeenCalled();
   });
 
-  it("same-text dedup under burst: navigating to the same route 100 times → announcer text stable", async () => {
+  it("same-text dedup under burst: 100 forced navigations to the same route → announced and focused once", async () => {
+    const h1 = document.createElement("h1");
+
+    h1.textContent = "Page";
+    document.body.append(h1);
+
+    let focusCalls = 0;
+    const focus = h1.focus.bind(h1);
+
+    h1.focus = (options?: FocusOptions): void => {
+      focusCalls++;
+      focus(options);
+    };
+
     render(RouterProviderAnnounceTest, {
       props: { router, announceNavigation: true },
     });
     flushSync();
     vi.advanceTimersByTime(100);
 
-    // A first navigation, announced like every navigation after start().
+    // A first navigation, announced like every navigation after start(). Its
+    // text clears 7 s after it is announced.
     await router.navigate("route1").catch(() => undefined);
     flushSync();
 
-    const textAfterWarmup =
-      document.querySelector(ANNOUNCER_SEL)?.textContent ?? "";
+    expect(document.querySelector(ANNOUNCER_SEL)?.textContent).toBe(
+      "Navigated to Page",
+    );
+    expect(focusCalls).toBe(1);
 
-    // Same-route navigations (each resolves to the same announcement text)
-    // must hit the `text === lastAnnouncedText` short-circuit.
+    vi.advanceTimersByTime(6000);
+
+    // Forced navigations commit the same route again, so each one reaches the
+    // announcer with the text it last announced.
     for (let i = 0; i < 100; i++) {
-      await router.navigate("route1").catch(() => undefined);
+      await router
+        .navigate("route1", {}, undefined, { force: true })
+        .catch(() => undefined);
       flushSync();
     }
 
-    // No spurious clear or change.
-    expect(document.querySelector(ANNOUNCER_SEL)?.textContent).toBe(
-      textAfterWarmup,
-    );
+    expect(focusCalls).toBe(1);
+
+    // No re-announcement re-armed the clear: it fires 7 s after the first.
+    vi.advanceTimersByTime(1000);
+
+    expect(document.querySelector(ANNOUNCER_SEL)?.textContent).toBe("");
     expect(consoleError).not.toHaveBeenCalled();
   });
 });

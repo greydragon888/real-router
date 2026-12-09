@@ -4,9 +4,9 @@
 // file pins behavior with `routeOptions={ force: true }`, which bypasses
 // core's SAME_STATES dedup and lets every click reach the navigate path.
 // Risk: rapid-fire same-route force-clicks could pile up transitions —
-// the router's last-wins semantics must still hold, and the click handlers
-// must not leak listeners.
+// the router's last-wins semantics must still hold.
 
+import { cleanup } from "@testing-library/svelte";
 import { flushSync } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -69,17 +69,27 @@ describe("Stress: concurrent Link clicks with force:true", () => {
     // Drain microtasks so any catch handlers settle.
     await new Promise((resolve) => setTimeout(resolve, 16));
 
+    expect(router.getState()?.name).toBe("route1");
     // No console errors / unhandled errors from same-route force navigations.
     expect(consoleError).not.toHaveBeenCalled();
   });
 
-  it("50 mount/click/unmount cycles with force:true — bounded heap, no listener leak", async () => {
-    forceGC();
-    const baseline = getHeapUsedBytes();
+  it("50 mount/click/unmount cycles with force:true — bounded heap, every click reaches router.navigate", async () => {
+    let navigations = 0;
+    const navigate = router.navigate.bind(router);
 
-    for (let i = 0; i < 50; i++) {
+    // A counting wrapper, not vi.spyOn(): a spy keeps every call's arguments
+    // and result, and the reading would hold them.
+    router.navigate = ((...args: Parameters<Router["navigate"]>) => {
+      navigations++;
+
+      return navigate(...args);
+    }) as Router["navigate"];
+
+    let i = 0;
+    const cycle = (): void => {
       const { container, unmount } = renderWithRouter(router, Link, {
-        routeName: `route${i % 5}`,
+        routeName: `route${i++ % 5}`,
         routeOptions: { force: true },
       });
 
@@ -91,9 +101,27 @@ describe("Stress: concurrent Link clicks with force:true", () => {
         new MouseEvent("click", { bubbles: true, cancelable: true }),
       );
 
-      // Synchronously unmount BEFORE the navigation promise settles. Tests
-      // that catch(NOOP) is keeping the loop clean.
+      // Synchronously unmount BEFORE the navigation promise settles.
       unmount();
+      // The testing library holds every container until cleanup(), and the
+      // reading would hold them too.
+      cleanup();
+    };
+
+    // The first cycles pay the path's one-off costs, which no later cycle
+    // repeats.
+    for (let w = 0; w < 10; w++) {
+      cycle();
+    }
+
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    navigations = 0;
+    forceGC();
+    const baseline = getHeapUsedBytes();
+
+    for (let n = 0; n < 50; n++) {
+      cycle();
     }
 
     // Drain microtask queue.
@@ -102,12 +130,17 @@ describe("Stress: concurrent Link clicks with force:true", () => {
     forceGC();
     const finalHeap = getHeapUsedBytes();
 
-    // Throughput guard (GC-masked): 50 mount→click→unmount cycles, refs dropped
-    // per cycle. The per-cycle click-listener leak is reclaimed by GC; the real
-    // detector is the zero-console.error (no unhandled rejections from
-    // catch(NOOP)) assertion. Threshold = ~10x measured healthy (~0.95MB).
-    expect(finalHeap - baseline).toBeLessThan(10 * MB);
+    expect(navigations).toBe(50);
+
+    // Throughput guard: the router lives across the loop, but what a Link
+    // could leave on it per cycle is too small for the reading to resolve at
+    // this count. tests/functional/createReactiveSource.test.ts holds the
+    // release of its active-state subscription. The bound is max(8–10× the
+    // healthy maximum, 256 KB) over the whole stress suite (root CLAUDE.md).
+    expect(finalHeap - baseline).toBeLessThan(1.75 * MB);
     expect(consoleError).not.toHaveBeenCalled();
+
+    router.navigate = navigate;
   });
 
   it("concurrent force-clicks on different Links — every nav reaches router.navigate", async () => {
@@ -145,8 +178,8 @@ describe("Stress: concurrent Link clicks with force:true", () => {
 
     await new Promise((resolve) => setTimeout(resolve, 16));
 
-    // Every click invokes navigate (force: true bypasses dedup at core).
-    expect(navigateSpy.mock.calls.length).toBeGreaterThanOrEqual(30);
+    // Every click invokes navigate once (force: true bypasses dedup at core).
+    expect(navigateSpy).toHaveBeenCalledTimes(30);
     expect(consoleError).not.toHaveBeenCalled();
   });
 
@@ -195,14 +228,9 @@ describe("Stress: concurrent Link clicks with force:true", () => {
 
     await new Promise((resolve) => setTimeout(resolve, 50));
 
-    // The router must NOT be stuck in transition. Last-wins means the
-    // final state should be some `routeN` (any of the 100 — last-wins is
-    // non-deterministic with concurrent dispatch under the microtask
-    // scheduler, but the queue MUST drain).
-    const finalState = router.getState();
-
-    expect(finalState).toBeDefined();
-    expect(finalState!.name).toMatch(/^route\d+$/);
+    // Without guards each navigation commits inside its click, so the last
+    // Link clicked wins.
+    expect(router.getState()?.name).toBe("route99");
 
     // Most important: no console errors from orphaned transitions or
     // unhandled promise rejections from cancelled navigation promises.

@@ -1,11 +1,14 @@
+import { cleanup } from "@testing-library/svelte";
 import { tick } from "svelte";
 import { describe, it, expect, afterEach } from "vitest";
 
 import ManyConsumers from "./components/ManyConsumers.svelte";
+import RouterCachesProbe from "./components/RouterCachesProbe.svelte";
 import SameNodeConsumers from "./components/SameNodeConsumers.svelte";
 import StressConsumer from "./components/StressConsumer.svelte";
 import {
   createStressRouter,
+  expectedRenders,
   renderWithRouter,
   forceGC,
   MB,
@@ -17,7 +20,7 @@ describe("SV6 — shouldUpdateCache growth (Svelte)", () => {
     vi.restoreAllMocks();
   });
 
-  it("6.1: 200 unique useRouteNode(name) — all fire effects, no crash on navigation", async () => {
+  it("6.1: 200 unique useRouteNode(name) — each re-runs only for the navigations that enter or leave it", async () => {
     const router = createStressRouter(200);
 
     await router.start("/route0");
@@ -35,10 +38,6 @@ describe("SV6 — shouldUpdateCache growth (Svelte)", () => {
 
     await tick();
 
-    for (let i = 0; i < 200; i++) {
-      expect(renderCounts[i]).toBeGreaterThan(0);
-    }
-
     await router.navigate("route1");
     await tick();
 
@@ -46,12 +45,15 @@ describe("SV6 — shouldUpdateCache growth (Svelte)", () => {
     await tick();
 
     expect(router.getState()?.name).toBe("route100");
+    expect(renderCounts).toStrictEqual(
+      expectedRenders(200, "route0", ["route1", "route100"]),
+    );
 
     unmount();
     router.stop();
   });
 
-  it("6.2: same nodeName × 100 components — cache hit, consistent state", async () => {
+  it("6.2: same nodeName × 100 components — all show one consistent state", async () => {
     const router = createStressRouter(10);
 
     await router.start("/route0");
@@ -77,11 +79,11 @@ describe("SV6 — shouldUpdateCache growth (Svelte)", () => {
     await router.navigate("route1");
     await tick();
 
-    const textsAfterRoute = new Set(
-      [...container.querySelectorAll("div")].map((d) => d.textContent),
-    );
-
-    expect(textsAfterRoute.size).toBe(1);
+    // The node is inactive on route1. That the 100 consumers share one router
+    // subscription is held by tests/functional/useRouteNode.test.ts.
+    for (const div of container.querySelectorAll("div")) {
+      expect(div.textContent).toBe("none");
+    }
 
     unmount();
     router.stop();
@@ -118,12 +120,13 @@ describe("SV6 — shouldUpdateCache growth (Svelte)", () => {
 
     await tick();
 
-    expect(effectCount).toBeGreaterThan(0);
+    expect(effectCount).toBe(1);
 
     await router2.navigate("route1");
     await tick();
 
-    expect(effectCount).toBeGreaterThan(1);
+    // Leaving route0 is the one change the route0 node sees.
+    expect(effectCount).toBe(2);
 
     unmount2();
     router2.stop();
@@ -167,7 +170,8 @@ describe("SV6 — shouldUpdateCache growth (Svelte)", () => {
     await router1.navigate("route1");
     await tick();
 
-    expect(r1Renders - r1After).toBeGreaterThan(0);
+    // route0 left and route1 entered: two consumers of router1 re-run.
+    expect(r1Renders - r1After).toBe(2);
     expect(r2Renders - r2After).toBe(0);
 
     const r1Before2 = r1Renders;
@@ -176,7 +180,7 @@ describe("SV6 — shouldUpdateCache growth (Svelte)", () => {
     await router2.navigate("route1");
     await tick();
 
-    expect(r2Renders - r2Before2).toBeGreaterThan(0);
+    expect(r2Renders - r2Before2).toBe(2);
     expect(r1Renders - r1Before2).toBe(0);
 
     comp1.unmount();
@@ -185,46 +189,52 @@ describe("SV6 — shouldUpdateCache growth (Svelte)", () => {
     router2.stop();
   });
 
-  // Audit follow-up #2.5 — extends 6.3/6.4 to 100 routers. The
-  // @real-router/sources package keys its source factories
-  // (createRouteSource, createRouteNodeSource, createActiveRouteSource,
-  // getTransitionSource) on `WeakMap<Router, ...>`. After each router is
-  // unmounted + stopped + dropped, a forced GC should reclaim the cache
-  // entry. 100 short-lived router instances must not balloon the heap.
-  it("6.5: 100 router instances mounted+unmounted in sequence — bounded heap, isolated caches", async () => {
-    forceGC();
-    const heapBefore = takeHeapSnapshot();
-
-    for (let i = 0; i < 100; i++) {
+  // @real-router/sources keys its node sources, active-name selector and
+  // transition source on `WeakMap<Router, …>`, and the link action keys its
+  // delegation the same way: once a router is unmounted, stopped and dropped,
+  // nothing of it may stay. RouterCachesProbe touches each of them.
+  it("6.5: 200 router instances mounted+unmounted in sequence — none of them stays reachable", async () => {
+    const cycle = async (): Promise<void> => {
       const router = createStressRouter(5);
 
       await router.start("/route0");
 
-      const { unmount } = renderWithRouter(router, StressConsumer, {
-        nodeName: "route0",
-      });
+      const { unmount } = renderWithRouter(router, RouterCachesProbe);
 
       await tick();
 
-      // One real navigation so the WeakMap-keyed source caches have
-      // recorded a snapshot pair; if the cache leaked across routers the
-      // heap delta after 100 instances would be obvious.
+      // One real navigation, so every source has followed a transition.
       await router.navigate("route1");
       await tick();
 
       unmount();
+      // The testing library holds every container until cleanup(), and the
+      // reading would hold them too.
+      cleanup();
       router.stop();
+    };
+
+    // The first cycles pay the path's one-off costs, which no later cycle
+    // repeats.
+    for (let i = 0; i < 30; i++) {
+      await cycle();
+    }
+
+    forceGC();
+    const heapBefore = takeHeapSnapshot();
+
+    for (let i = 0; i < 200; i++) {
+      await cycle();
     }
 
     forceGC();
     const heapAfter = takeHeapSnapshot();
 
-    // Throughput guard (GC-masked): each of the 100 routers is unmounted +
-    // stopped + dropped per cycle, so its WeakMap-keyed source-cache entry is
-    // GC-reclaimable — a strong-reference leak in @real-router/sources would
-    // grow this, but with refs dropped a healthy run reclaims everything and a
-    // leaked entry only registers if the WeakMap turned into a strong Map.
-    // Threshold = ~10x measured healthy (~0.94MB over 100 routers).
-    expect(heapAfter - heapBefore).toBeLessThan(10 * MB);
+    // Genuine-linear guard: every cycle drops its router, so a per-router
+    // cache keyed strongly — or a document listener the link delegation never
+    // detaches — keeps one router per cycle reachable. The threshold lies
+    // inside [max(3× the healthy maximum, 256 KB); that leak / 3], both
+    // measured over the whole stress suite (root CLAUDE.md).
+    expect(heapAfter - heapBefore).toBeLessThan(1.75 * MB);
   });
 });

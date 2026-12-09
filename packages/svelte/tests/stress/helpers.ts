@@ -92,6 +92,35 @@ export async function navigateSequentially(
   }
 }
 
+// What each `<prefix><k>` consumer of ManyConsumers (k < count) runs after
+// mounting on `start` and navigating through `targets`: once at mount, then
+// once for every navigation that enters or leaves its route.
+export function expectedRenders(
+  count: number,
+  start: string,
+  targets: string[],
+  prefix = "route",
+): number[] {
+  const counts = Array.from({ length: count }, () => 1);
+  let from = start;
+
+  for (const to of targets) {
+    for (const name of [from, to]) {
+      const k = name.startsWith(prefix)
+        ? Number(name.slice(prefix.length))
+        : Number.NaN;
+
+      if (k < count) {
+        counts[k]++;
+      }
+    }
+
+    from = to;
+  }
+
+  return counts;
+}
+
 export function roundRobinRoutes(
   routeNames: string[],
   count: number,

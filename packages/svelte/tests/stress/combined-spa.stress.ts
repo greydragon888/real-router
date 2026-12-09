@@ -7,6 +7,7 @@ import ManyLinks from "./components/ManyLinks.svelte";
 import StressConsumer from "./components/StressConsumer.svelte";
 import {
   createStressRouter,
+  expectedRenders,
   renderWithRouter,
   navigateSequentially,
   roundRobinRoutes,
@@ -17,7 +18,7 @@ describe("combined SPA simulation (Svelte)", () => {
     vi.restoreAllMocks();
   });
 
-  it("8.1: 30 Links + 10 useRouteNode consumers + 100 navigations", async () => {
+  it("8.1: 30 Links + 10 useRouteNode consumers + 100 navigations — each consumer re-renders only for its own route, one Link is active", async () => {
     const routes = Array.from({ length: 30 }, (_, i) => ({
       name: `page${i}`,
       path: `/page${i}`,
@@ -51,22 +52,25 @@ describe("combined SPA simulation (Svelte)", () => {
 
     await tick();
 
-    const sidebarAfterMount = [...sidebarRenders];
+    const targets = Array.from(
+      { length: 100 },
+      (_, nav) => `page${(nav + 1) % 30}`,
+    );
 
-    for (let nav = 0; nav < 100; nav++) {
-      await router.navigate(`page${(nav + 1) % 30}`);
+    for (const target of targets) {
+      await router.navigate(target);
       await tick();
     }
 
-    const links = linkContainer.querySelectorAll("a");
+    expect(sidebarRenders).toStrictEqual(
+      expectedRenders(10, "page0", targets, "page"),
+    );
 
-    expect(links).toHaveLength(30);
+    // The 100th navigation lands on page10, whose Link alone is active.
+    const active = linkContainer.querySelectorAll<HTMLElement>(".active");
 
-    for (let i = 0; i < 10; i++) {
-      expect(sidebarRenders[i] - sidebarAfterMount[i]).toBeGreaterThanOrEqual(
-        2,
-      );
-    }
+    expect(active).toHaveLength(1);
+    expect(active[0].dataset.testid).toBe("link-10");
 
     unmountLinks();
     unmountConsumers();
@@ -103,15 +107,19 @@ describe("combined SPA simulation (Svelte)", () => {
 
     expect(router.getState()?.name).toBe(finalRoute);
 
-    const activeLinks = container.querySelectorAll(".active");
+    // The final route is item2, whose Link alone is active.
+    const activeLinks = container.querySelectorAll<HTMLElement>(".active");
 
-    expect(activeLinks.length).toBeGreaterThanOrEqual(1);
+    expect(activeLinks).toHaveLength(1);
+    expect(activeLinks[0].dataset.testid).toBe(
+      `link-${finalRoute?.slice("item".length)}`,
+    );
 
     unmount();
     router.stop();
   });
 
-  it("8.3: mount → 50 nav → unmount → remount → 50 nav — correct after remount", async () => {
+  it("8.3: mount → 50 nav → unmount → remount → 50 nav — the remounted consumer follows every navigation", async () => {
     const router = createStressRouter(50);
 
     await router.start("/route0");
@@ -132,20 +140,24 @@ describe("combined SPA simulation (Svelte)", () => {
       await tick();
     }
 
-    const countAfterFirst = renderCount;
-
-    expect(countAfterFirst).toBeGreaterThan(0);
+    // The root node consumer runs at mount and on each of the 50
+    // navigations, which never repeat the route they leave.
+    expect(renderCount).toBe(51);
 
     unmount();
 
     renderCount = 0;
 
-    const { unmount: unmount2 } = renderWithRouter(router, StressConsumer, {
-      nodeName: "",
-      onRender: () => {
-        renderCount++;
+    const { container, unmount: unmount2 } = renderWithRouter(
+      router,
+      StressConsumer,
+      {
+        nodeName: "",
+        onRender: () => {
+          renderCount++;
+        },
       },
-    });
+    );
 
     await tick();
 
@@ -154,8 +166,9 @@ describe("combined SPA simulation (Svelte)", () => {
       await tick();
     }
 
-    expect(renderCount).toBeGreaterThan(0);
-    expect(router.getState()?.name).toBeDefined();
+    expect(renderCount).toBe(51);
+    expect(router.getState()?.name).toBe("route2");
+    expect(container.querySelector("div")?.textContent).toBe("route2");
 
     unmount2();
     router.stop();

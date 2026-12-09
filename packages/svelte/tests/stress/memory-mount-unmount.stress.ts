@@ -50,14 +50,23 @@ describe("memory-mount-unmount baseline", () => {
     router.stop();
   });
 
-  it("Pattern A: useRouterTransition × 1000 mount/unmount", () => {
-    const mountOnce = (): ReturnType<typeof renderWithRouter> =>
-      renderWithRouter(router, MemoryTestTransition, {});
+  it("Pattern A: useRouterTransition × 1000 mount/unmount", async () => {
+    const cycle = async (): Promise<void> => {
+      const h = renderWithRouter(router, MemoryTestTransition, {});
 
-    {
-      const w = mountOnce();
+      h.unmount();
+      // The testing library holds every container until cleanup(), and the
+      // reading would hold them too.
+      cleanup();
+      // Svelte schedules a microtask per unmount, and each one holds that
+      // cycle's update batch until the queue drains.
+      await Promise.resolve();
+    };
 
-      w.unmount();
+    // The first cycles pay the path's one-off costs, which no later cycle
+    // repeats.
+    for (let i = 0; i < 50; i++) {
+      await cycle();
     }
 
     const before = stabilizeHeap();
@@ -65,9 +74,7 @@ describe("memory-mount-unmount baseline", () => {
     const iterations = 1000;
 
     for (let i = 0; i < iterations; i++) {
-      const h = mountOnce();
-
-      h.unmount();
+      await cycle();
     }
 
     const after = stabilizeHeap();
@@ -77,7 +84,7 @@ describe("memory-mount-unmount baseline", () => {
 
     // A throughput ceiling on the mount/unmount cycle, max(8–10× the healthy
     // maximum, 256 KB) over the whole stress suite (root CLAUDE.md).
-    expect(delta).toBeLessThan(41_000 * iterations);
+    expect(delta).toBeLessThan(5200 * iterations);
   });
 
   it("Pattern B: useRouteNode × 100 + 50 navigations", async () => {

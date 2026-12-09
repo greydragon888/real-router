@@ -1,19 +1,9 @@
-// Closes review §7 MEDIUM #11: existing scroll-restoration stress only
-// exercises programmatic `router.navigate(...)`. Real users navigate
-// back/forward through `history.back()` / `history.forward()`, which fire
-// `popstate` events — a separate code path in browser-plugin that the
-// scroll-restoration utility must also handle.
-//
-// Risks:
-//   (a) capture-on-leave fires for `navigate(...)` but NOT for popstate →
-//       back-then-forward loses the scroll position the user had on the
-//       intermediate page.
-//   (b) per-navigation listener leak across 50 back/forward cycles →
-//       memory grows without bound.
-//   (c) `history.scrollRestoration` mode flips on each popstate → browser
-//       starts overriding our manual restore.
-//
-// This file pins all three under a 50-cycle back/forward stress.
+// Programmatic `router.navigate(...)` is not the only way in: users navigate
+// back/forward through `history.back()` / `history.forward()`, which reach the
+// router as `popstate` through browser-plugin. With scroll restoration on,
+// every traversal must land on the location the browser shows, and
+// `history.scrollRestoration` must stay "manual" — a flip would hand restoring
+// back to the browser.
 
 import { browserPluginFactory } from "@real-router/browser-plugin";
 import { createRouter } from "@real-router/core";
@@ -26,10 +16,14 @@ import { MB, forceGC, getHeapUsedBytes } from "./helpers";
 
 import type { Router } from "@real-router/core";
 
-// Wait for a popstate-driven navigation to settle. jsdom dispatches popstate
-// synchronously on history.back()/forward(), but the router processes it
-// through the FSM which yields to microtasks.
-async function waitForPopstateSettle(): Promise<void> {
+// jsdom traverses history in a task of its own, and a traversal may land a
+// task later than the one that asked for it. Wait until the URL reaches
+// `path`, then let the router process the popstate on microtasks.
+async function waitForTraversal(path: string): Promise<void> {
+  for (let i = 0; i < 50 && location.pathname !== path; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+
   for (let i = 0; i < 5; i++) {
     await Promise.resolve();
   }
@@ -104,37 +98,32 @@ describe("Stress: scroll restoration + history.back/forward", () => {
     // or restore (on enter); listeners must not accumulate.
     for (let cycle = 0; cycle < 50; cycle++) {
       history.back();
-      await waitForPopstateSettle();
+      await waitForTraversal("/page3");
+
+      expect(location.pathname).toBe("/page3");
+      expect(router.getState()?.path).toBe("/page3");
 
       history.forward();
-      await waitForPopstateSettle();
+      await waitForTraversal("/page4");
+
+      expect(location.pathname).toBe("/page4");
+      expect(router.getState()?.path).toBe("/page4");
     }
 
     forceGC();
     const finalHeap = getHeapUsedBytes();
 
-    // Throughput guard (GC-masked): one live RouterProvider over 50 back/forward
-    // cycles; a per-popstate listener leak stays in KB and is invisible here.
-    // The real detector is the history.scrollRestoration==='manual' + zero
-    // console.error assertions below. Threshold = ~9x measured healthy
-    // (~0.82MB).
-    expect(finalHeap - baseline).toBeLessThan(8 * MB);
+    // Throughput guard: one live RouterProvider over 100 popstate
+    // navigations, and a per-navigation closure left on the live router is too
+    // small for the reading to resolve at this count. The bound is max(8–10×
+    // the healthy maximum, 256 KB) over the whole stress suite (root
+    // CLAUDE.md).
+    expect(finalHeap - baseline).toBeLessThan(10 * MB);
     // Mode must NOT flip back to "auto" mid-session — popstate handlers in
     // browser-plugin must not toggle it.
     expect(history.scrollRestoration).toBe("manual");
     expect(consoleError).not.toHaveBeenCalled();
   });
-
-  // NOTE on history.back/forward + jsdom: jsdom dispatches popstate
-  // synchronously on history.back/forward, but the browser-plugin's
-  // integration of popstate→router-state lookup is not exercised here
-  // because the synthetic router setup doesn't fully wire the popstate
-  // listener into core's transition system without additional plumbing.
-  // What we CAN test under this setup is the resilience of
-  // scrollRestoration + RouterProvider under repeated history operations:
-  // no leaked listeners, no console errors, no stuck history mode.
-  // The fully-integrated popstate→router round-trip is covered by core's
-  // browser-plugin stress tests.
 
   it("rapid 20 back/forward bursts with no settle between — RouterProvider stays stable", async () => {
     render(RouterProviderScrollTest, {
@@ -149,10 +138,8 @@ describe("Stress: scroll restoration + history.back/forward", () => {
       flushSync();
     }
 
-    // Fire 20 history operations without awaiting between. jsdom dispatches
-    // popstate synchronously, but the router queues them through the FSM —
-    // the test is whether the queue drains cleanly without leaks or stuck
-    // transitions.
+    // Fire 20 history operations without awaiting between: jsdom queues each
+    // traversal, and the router processes them one after another.
     for (let i = 0; i < 20; i++) {
       if (i % 2 === 0) {
         history.back();
@@ -170,8 +157,9 @@ describe("Stress: scroll restoration + history.back/forward", () => {
     flushSync();
     await new Promise((resolve) => setTimeout(resolve, 50));
 
-    // Router must have settled — no stuck transition flag.
-    expect(router.getState()).toBeDefined();
+    // Where the burst ends is jsdom's order of traversals; what the router
+    // owes is to settle on the location the browser shows.
+    expect(router.getState()?.path).toBe(location.pathname);
     // history mode must not have flipped under burst — manual override
     // must survive a sequence of synthetic popstate events.
     expect(history.scrollRestoration).toBe("manual");

@@ -79,36 +79,48 @@ describe("SV7 — useRouterTransition stress (Svelte)", () => {
     router.stop();
   });
 
-  it("7.2: 50 concurrent navigations — last wins, isTransitioning finally false", async () => {
+  it("7.2: 50 concurrent navigations — consumers see the last one in flight, and it wins", async () => {
     const router = createStressRouter(50);
+
+    // An async guard on every route, so a navigation stays in flight until a
+    // microtask and the next one supersedes it.
+    const lifecycle = getLifecycleApi(router);
+
+    for (let i = 0; i < 50; i++) {
+      lifecycle.addActivateGuard(
+        `route${i}`,
+        () => () => Promise.resolve(true),
+      );
+    }
 
     await router.start("/route0");
 
-    let snapshot: RouterTransitionSnapshot = {
-      isTransitioning: false,
-      isLeaveApproved: false,
-      toRoute: null,
-      fromRoute: null,
-    };
+    const seen: RouterTransitionSnapshot[] = [];
 
     const { unmount } = renderWithRouter(router, TransitionConsumer, {
       onTransition: (t: RouterTransitionSnapshot) => {
-        snapshot = t;
+        seen.push(t);
       },
     });
 
     await tick();
 
+    const results: Promise<unknown>[] = [];
+
     for (let i = 1; i <= 50; i++) {
-      void router.navigate(`route${i % 50}`);
+      results.push(router.navigate(`route${i % 50}`).catch(() => {}));
     }
 
-    await Promise.resolve();
-    await Promise.resolve();
+    await Promise.allSettled(results);
     await tick();
 
-    expect(snapshot.isTransitioning).toBe(false);
-    expect(router.getState()?.name).toBeDefined();
+    // route0 is the committed state while the burst runs, so the 50th
+    // navigation is refused as SAME_STATES and the 49th is the last in flight.
+    expect(
+      seen.some((t) => t.isTransitioning && t.toRoute?.name === "route49"),
+    ).toBe(true);
+    expect(seen.at(-1)?.isTransitioning).toBe(false);
+    expect(router.getState()?.name).toBe("route49");
 
     unmount();
     router.stop();
@@ -118,6 +130,20 @@ describe("SV7 — useRouterTransition stress (Svelte)", () => {
     const router = createStressRouter(50);
 
     await router.start("/route0");
+
+    // Every navigation below waits for its guard until the test releases it.
+    const lifecycle = getLifecycleApi(router);
+    let release!: (allowed: boolean) => void;
+
+    for (let i = 0; i < 50; i++) {
+      lifecycle.addActivateGuard(
+        `route${i}`,
+        () => () =>
+          new Promise<boolean>((resolve) => {
+            release = resolve;
+          }),
+      );
+    }
 
     const snapshots: RouterTransitionSnapshot[] = Array.from(
       { length: 20 },
@@ -140,14 +166,25 @@ describe("SV7 — useRouterTransition stress (Svelte)", () => {
     await tick();
 
     for (let nav = 0; nav < 50; nav++) {
-      await router.navigate(`route${(nav % 49) + 1}`);
+      const target = `route${(nav % 49) + 1}`;
+      const navigation = router.navigate(target);
+
       await tick();
+
+      // In flight: every consumer sees the same pending target.
+      for (const s of snapshots) {
+        expect(s.isTransitioning).toBe(true);
+        expect(s.toRoute?.name).toBe(target);
+      }
+
+      release(true);
+      await navigation;
+      await tick();
+
+      for (const s of snapshots) {
+        expect(s.isTransitioning).toBe(false);
+      }
     }
-
-    const transitioning = snapshots.map((s) => s.isTransitioning);
-
-    expect(new Set(transitioning).size).toBe(1);
-    expect(transitioning[0]).toBe(false);
 
     for (const comp of components) {
       comp.unmount();
@@ -189,7 +226,11 @@ describe("SV7 — useRouterTransition stress (Svelte)", () => {
 
     for (let i = 0; i < 50; i++) {
       void router.navigate("guarded");
-      await Promise.resolve();
+      await tick();
+
+      // The guarded navigation hangs in flight until the next one cancels it.
+      expect(snapshot.isTransitioning).toBe(true);
+      expect(snapshot.toRoute?.name).toBe("guarded");
 
       await router.navigate(i % 2 === 0 ? "other" : "home");
       await tick();

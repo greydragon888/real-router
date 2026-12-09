@@ -1,18 +1,16 @@
-// Closes review §7.1 #16 (MED): useRouteEnter / useRouteExit dedicated stress.
+// useRouteEnter / useRouteExit under volume.
 //
-// Both composables wrap `router.subscribeLeave` (useRouteExit) or use a
-// `$effect` snapshot of `useRoute()` (useRouteEnter). Risks at high volume:
+// useRouteExit wraps `router.subscribeLeave`; useRouteEnter runs a `$effect`
+// over `useRoute()`. What volume can break:
 //
-//   - useRouteExit: abort race when rapid navigations supersede each other —
-//     the `signal.aborted` guard must short-circuit, no orphan async work.
-//   - useRouteEnter: skip-initial guard + lastHandledRoute dedupe under
-//     rapid same-route navs — must NOT fire on the same handled route twice
-//     in a row.
-//   - Both: subscribe/unsubscribe churn must not leak listeners (heap-bound).
-//   - Both: handler captured at init — swapping the closure must not affect
-//     a subscription already in flight (no per-render re-subscribe overhead).
+//   - useRouteExit: the handler's promise must reach the router, so a
+//     superseded navigation's handler sees its signal aborted and the last one
+//     does not.
+//   - useRouteEnter: the skip-initial and same-route guards under bursts.
+//   - Both: one call per navigation that enters or leaves, and none from a
+//     component that is gone.
 
-import { render } from "@testing-library/svelte";
+import { cleanup, render } from "@testing-library/svelte";
 import { flushSync } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -71,46 +69,67 @@ describe("Stress: useRouteExit", () => {
   });
 
   it("100 mount/unmount cycles — bounded heap, no listener leak", async () => {
-    forceGC();
-    const baseline = getHeapUsedBytes();
-
-    for (let i = 0; i < 100; i++) {
-      const handler = vi.fn();
+    // One counter for every mounted handler: a handler left subscribed by an
+    // unmounted component would count each later navigation again.
+    let calls = 0;
+    const handler = (): void => {
+      calls++;
+    };
+    let i = 0;
+    const cycle = async (): Promise<void> => {
       const { unmount } = render(RouteExitTest, { props: { router, handler } });
 
-      await router.navigate(`route${i % 10}`).catch(() => undefined);
+      await router.navigate(`route${i++ % 10}`).catch(() => undefined);
       flushSync();
 
       unmount();
+      // The testing library holds every container until cleanup(), and the
+      // reading would hold them too.
+      cleanup();
+    };
+
+    // The first cycles pay the path's one-off costs, which no later cycle
+    // repeats. They end on route9.
+    for (let w = 0; w < 20; w++) {
+      await cycle();
+    }
+
+    calls = 0;
+    i = 0;
+    forceGC();
+    const baseline = getHeapUsedBytes();
+
+    for (let n = 0; n < 100; n++) {
+      await cycle();
     }
 
     forceGC();
     const finalHeap = getHeapUsedBytes();
 
-    // Throughput guard (GC-masked): 100 mount→nav→unmount cycles, refs dropped.
-    // A per-cycle subscribeLeave leak is reclaimed by GC; the real cleanup proof
-    // is the handler-called-once-per-transition + zero-console.error tests.
-    // Threshold = ~9x measured healthy (~1.65MB).
-    expect(finalHeap - baseline).toBeLessThan(15 * MB);
+    // From route9, route0…route9 ten times over: each navigation leaves a
+    // route, and only the handler mounted for it runs.
+    expect(calls).toBe(100);
+
+    // Throughput guard: the router lives across the loop, but a forgotten
+    // unsubscribe leaves a listener too small for the reading to resolve at
+    // this count. The count above holds the release, and so does
+    // tests/functional/useRouteExit.test.ts. The bound is max(8–10× the
+    // healthy maximum, 256 KB) over the whole stress suite (root CLAUDE.md).
+    expect(finalHeap - baseline).toBeLessThan(3.5 * MB);
     expect(consoleError).not.toHaveBeenCalled();
   });
 
-  it("async handler under rapid nav: signal.aborted is observable on superseded navs", async () => {
-    // Track which calls saw an aborted signal. The first call's signal
-    // should be aborted by the time the second navigation supersedes it,
-    // but the helper's `if (signal.aborted) return` short-circuit means
-    // most of those will simply not execute the async body. Locks the
-    // "no orphan async work after supersede" contract.
+  it("async handler under rapid nav: a superseded navigation's handler sees its signal aborted", async () => {
+    // The handler's promise blocks each navigation, so every navigate() below
+    // supersedes the one before it while its handler is still running.
     const seenAborted: boolean[] = [];
     const handler = vi.fn(async ({ signal }) => {
-      // Yield once so a fast supersede has a chance to abort.
       await Promise.resolve();
       seenAborted.push(signal.aborted);
     });
 
     render(RouteExitTest, { props: { router, handler } });
 
-    // Fire 30 navigations rapidly without awaiting each one.
     const promises: Promise<unknown>[] = [];
 
     for (let i = 0; i < 30; i++) {
@@ -122,8 +141,16 @@ describe("Stress: useRouteExit", () => {
     await Promise.all(promises);
     flushSync();
 
-    // The promise queue settled — handler may have been called or
-    // short-circuited per the abort guard. In either case, no console.error.
+    // Nothing commits before the burst ends, so the three navigations to
+    // route0 hit SAME_STATES against the committed route0 and reach no handler.
+    // The other 27 each call it once; all but the last are superseded by the
+    // time their handler resumes, and the last one commits.
+    expect(handler).toHaveBeenCalledTimes(27);
+    expect(seenAborted).toStrictEqual([
+      ...Array.from({ length: 26 }, () => true),
+      false,
+    ]);
+    expect(router.getState()?.name).toBe("route9");
     expect(consoleError).not.toHaveBeenCalled();
   });
 });
@@ -167,29 +194,55 @@ describe("Stress: useRouteEnter", () => {
   });
 
   it("100 mount/unmount cycles — bounded heap, no $effect leak", async () => {
-    forceGC();
-    const baseline = getHeapUsedBytes();
-
-    for (let i = 0; i < 100; i++) {
-      const handler = vi.fn();
+    // One counter for every mounted handler: an effect that outlived its
+    // component would count each later navigation again.
+    let calls = 0;
+    const handler = (): void => {
+      calls++;
+    };
+    let i = 0;
+    const cycle = async (): Promise<void> => {
       const { unmount } = render(RouteEnterTest, {
         props: { router, handler },
       });
 
       flushSync();
-      await router.navigate(`route${i % 10}`).catch(() => undefined);
+      await router.navigate(`route${i++ % 10}`).catch(() => undefined);
       flushSync();
       unmount();
+      // The testing library holds every container until cleanup(), and the
+      // reading would hold them too.
+      cleanup();
+    };
+
+    // The first cycles pay the path's one-off costs, which no later cycle
+    // repeats. They end on route9.
+    for (let w = 0; w < 20; w++) {
+      await cycle();
+    }
+
+    calls = 0;
+    i = 0;
+    forceGC();
+    const baseline = getHeapUsedBytes();
+
+    for (let n = 0; n < 100; n++) {
+      await cycle();
     }
 
     forceGC();
     const finalHeap = getHeapUsedBytes();
 
-    // Throughput guard (GC-masked): 100 mount→nav→unmount cycles, refs dropped.
-    // A per-cycle $effect leak is reclaimed by GC; the real proof is the
-    // handler-fires-exactly-100-times + zero-console.error tests. Threshold =
-    // ~10x measured healthy (~0.94MB).
-    expect(finalHeap - baseline).toBeLessThan(10 * MB);
+    // A fresh provider knows no previous route, so a mount fires nothing; the
+    // one navigation of each cycle enters a new route.
+    expect(calls).toBe(100);
+
+    // Throughput guard: the router lives across the loop, but what a cycle
+    // could leave on it is too small for the reading to resolve at this count.
+    // tests/functional/createReactiveSource.test.ts holds the release of the
+    // route subscription. The bound is max(8–10× the healthy maximum, 256 KB)
+    // over the whole stress suite (root CLAUDE.md).
+    expect(finalHeap - baseline).toBeLessThan(1.125 * MB);
     expect(consoleError).not.toHaveBeenCalled();
   });
 
@@ -207,51 +260,72 @@ describe("Stress: useRouteEnter", () => {
 
     handler.mockClear();
 
-    // Now 50 same-route navigations with different query-only params.
-    // Default skipSameRoute=true → handler should NOT fire.
+    // 50 query-only navigations: each commits a new location of route1, so
+    // the effect re-runs on a transition from route1 to route1.
     for (let i = 0; i < 50; i++) {
-      await router.navigate("route1", { q: String(i) }).catch(() => undefined);
+      await router
+        .navigate("route1", {}, { q: String(i) })
+        .catch(() => undefined);
       flushSync();
     }
 
+    expect(router.getState()?.search).toStrictEqual({ q: "49" });
     expect(handler).not.toHaveBeenCalled();
     expect(consoleError).not.toHaveBeenCalled();
   });
 
-  it("50 round-trip mounts with concurrent navs — bounded heap, no double-fire", async () => {
-    forceGC();
-    const baseline = getHeapUsedBytes();
-
+  it("50 round-trip mounts — one call per entry, no double-fire", async () => {
     const handlerCounts: number[] = [];
-
-    for (let i = 0; i < 50; i++) {
-      const handler = vi.fn();
+    let i = 0;
+    const cycle = async (): Promise<void> => {
+      let calls = 0;
       const { unmount } = render(RouteEnterTest, {
-        props: { router, handler },
+        props: {
+          router,
+          handler: () => {
+            calls++;
+          },
+        },
       });
 
       flushSync();
-      await router.navigate(`route${i % 10}`).catch(() => undefined);
-      flushSync();
       await router.navigate(`route${(i + 1) % 10}`).catch(() => undefined);
       flushSync();
+      await router.navigate(`route${i % 10}`).catch(() => undefined);
+      flushSync();
 
-      handlerCounts.push(handler.mock.calls.length);
+      handlerCounts.push(calls);
       unmount();
+      // The testing library holds every container until cleanup(), and the
+      // reading would hold them too.
+      cleanup();
+      i++;
+    };
+
+    // The first cycles pay the path's one-off costs, which no later cycle
+    // repeats. Cycle i goes to route<i + 1> and back to route<i>.
+    for (let w = 0; w < 10; w++) {
+      await cycle();
+    }
+
+    handlerCounts.length = 0;
+    forceGC();
+    const baseline = getHeapUsedBytes();
+
+    for (let n = 0; n < 50; n++) {
+      await cycle();
     }
 
     forceGC();
     const finalHeap = getHeapUsedBytes();
 
-    // Each mount sees up to 2 distinct-route navigations → at most 2 handler calls.
-    handlerCounts.forEach((n) => {
-      expect(n).toBeLessThanOrEqual(2);
-    });
+    // Each mount is followed by two navigations that enter a new route, and
+    // the mount itself fires nothing.
+    expect(handlerCounts).toStrictEqual(Array.from({ length: 50 }, () => 2));
 
-    // Throughput guard (GC-masked): 50 mount→2-nav→unmount cycles, refs dropped.
-    // The no-double-fire proof is the per-cycle handlerCounts ≤ 2 assertion
-    // above. Threshold = ~10x measured healthy (~0.51MB).
-    expect(finalHeap - baseline).toBeLessThan(6 * MB);
+    // Throughput guard, as for the cycles above. The bound is max(8–10× the
+    // healthy maximum, 256 KB) over the whole stress suite (root CLAUDE.md).
+    expect(finalHeap - baseline).toBeLessThan(1 * MB);
     expect(consoleError).not.toHaveBeenCalled();
   });
 });

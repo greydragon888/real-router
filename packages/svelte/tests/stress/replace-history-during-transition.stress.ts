@@ -99,7 +99,7 @@ describe("Stress: replaceHistoryState during pending transition", () => {
     unmount();
   });
 
-  it("13.2 100 cycles of navigate + mid-flight replaceHistoryState — no stuck transitions, no lost params", async () => {
+  it("13.2 100 cycles of navigate + mid-flight replaceHistoryState — every cycle commits its target", async () => {
     const lifecycle = getLifecycleApi(router);
     const pending: ((v: boolean) => void)[] = [];
 
@@ -127,15 +127,22 @@ describe("Stress: replaceHistoryState during pending transition", () => {
     await tick();
 
     const finalStates: (State | undefined)[] = [];
+    const inFlight: (string | undefined)[] = [];
 
     for (let i = 0; i < 100; i++) {
       const target = i % 2 === 0 ? "settings" : "home";
       const navPromise = router.navigate(target).catch(() => {});
 
       await Promise.resolve();
+      await tick();
 
       if (target === "settings") {
-        // Mid-flight URL mutation while the deactivation guard is pending.
+        // The guard holds the navigation in flight, and the consumer sees it.
+        inFlight.push(
+          snapshot.isTransitioning ? snapshot.toRoute?.name : undefined,
+        );
+
+        // Mid-flight URL mutation while the activation guard is pending.
         router.replaceHistoryState("dashboard");
       }
 
@@ -151,12 +158,15 @@ describe("Stress: replaceHistoryState during pending transition", () => {
       finalStates.push(router.getState());
     }
 
-    // Every cycle must have settled to a router state — no stuck
-    // transitions, no undefined leaks.
-    for (const s of finalStates) {
-      expect(s).toBeDefined();
-      expect(["home", "settings"]).toContain(s!.name);
-    }
+    expect(inFlight).toStrictEqual(
+      Array.from({ length: 50 }, () => "settings"),
+    );
+    // Every cycle settled on its own target.
+    expect(finalStates.map((s) => s?.name)).toStrictEqual(
+      Array.from({ length: 100 }, (_, i) =>
+        i % 2 === 0 ? "settings" : "home",
+      ),
+    );
 
     expect(snapshot.isTransitioning).toBe(false);
 
