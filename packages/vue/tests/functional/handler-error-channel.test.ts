@@ -5,7 +5,15 @@
 
 import { getLifecycleApi } from "@real-router/core/api";
 import { flushPromises, mount } from "@vue/test-utils";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  expectTypeOf,
+  it,
+  vi,
+} from "vitest";
 import { KeepAlive, defineComponent, h, onErrorCaptured, ref } from "vue";
 
 import { Link } from "../../src/components/Link";
@@ -16,6 +24,8 @@ import { useRouteEnter } from "../../src/composables/useRouteEnter";
 import { RouterProvider } from "../../src/RouterProvider";
 import { createTestRouterWithADefaultRouter } from "../helpers";
 
+import type { RouterErrorBoundaryProps } from "../../src/components/RouterErrorBoundary";
+import type { RouteEnterHandler } from "../../src/composables/useRouteEnter";
 import type { Router } from "@real-router/core";
 import type { VueWrapper } from "@vue/test-utils";
 import type { Component, ComponentPublicInstance } from "vue";
@@ -762,4 +772,27 @@ describe("useRouteEnter: what the pipeline throws back leaves the app rendering 
       consoleWarn.mockRestore();
     },
   );
+});
+
+// Typed lint reads a slot's declared return type:
+// `@typescript-eslint/no-misused-promises` reports an `async` function written
+// into a slot that returns `void`, and the places above adopt what it returns.
+// Each cell reads both the declaration a handler is written into and the
+// exported type, so a hand-written copy of one cannot drift from the other.
+describe("a slot whose value vue adopts declares it unknown (#3147)", () => {
+  // eslint-disable-next-line vitest/expect-expect -- `expectTypeOf<>()` asserts at compile time; the declared return type is a fact about the type, not about a call
+  it("useRouteEnter's handler returns unknown", () => {
+    expectTypeOf(useRouteEnter).parameter(0).returns.toBeUnknown();
+    expectTypeOf<RouteEnterHandler>().returns.toBeUnknown();
+  });
+
+  // eslint-disable-next-line vitest/expect-expect -- `expectTypeOf<>()` asserts at compile time; the declared return type is a fact about the type, not about a call
+  it("RouterErrorBoundary's onError returns unknown", () => {
+    expectTypeOf<
+      NonNullable<InstanceType<typeof RouterErrorBoundary>["$props"]["onError"]>
+    >().returns.toBeUnknown();
+    expectTypeOf<
+      NonNullable<RouterErrorBoundaryProps["onError"]>
+    >().returns.toBeUnknown();
+  });
 });
