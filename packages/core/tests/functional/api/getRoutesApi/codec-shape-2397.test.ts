@@ -182,7 +182,7 @@ describe("decodeParams / encodeParams are functions at every registration door (
         );
       });
 
-      it("CONTROL — admits an async function, and calls it (#2348 owns its result)", () => {
+      it("CONTROL — admits an async function, and calls it (core refuses the thenable it returns, #3111)", () => {
         // A NATIVE async function: `vi.fn(async …)` is a plain function that
         // returns a promise, and a check on `constructor.name` passes it.
         const calls: ParamsSearch[] = [];
