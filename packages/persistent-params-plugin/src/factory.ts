@@ -54,7 +54,9 @@ function refuseRepeat(router: object): void {
  * Key features:
  * - Automatic persistence of query parameters across navigations
  * - Support for default values
- * - Type-safe (only primitives: string, number, boolean)
+ * - Stores what a URL query carries: a string, a finite number, a boolean,
+ *   `null` (a bare key) or an array of them; a default is a string, a finite
+ *   number or a boolean
  * - Immutable internal state
  * - Protection against prototype pollution
  * - Full teardown support (can be safely unsubscribed)

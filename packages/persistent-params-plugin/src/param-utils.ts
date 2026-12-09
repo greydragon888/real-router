@@ -19,6 +19,7 @@ import type { Params } from "@real-router/core";
  */
 const objectEntries = Object.entries;
 const hasOwn = Object.hasOwn;
+const isArray = Array.isArray;
 
 /**
  * Copies a caller's bag into a fresh object, keeping its OWN keys only.
@@ -82,6 +83,11 @@ export function extractOwnParams(params: Params): Params {
  * IMPORTANT: `current` must be pre-sanitized via `extractOwnParams()` by the
  * caller — this function does not drop inherited keys on its own.
  *
+ * A persistent array is handed out as a copy (#3159): the state built from the
+ * result holds an array of its own, unfrozen, as one a parsed URL gives it. The
+ * snapshot's frozen array reaches a state only through
+ * `state.context.persistentParams`.
+ *
  * ⚠ The WRITE needs no guard of its own: both loops store through `putField`
  * (#1852), so a name the application put on `Object.prototype` cannot
  * intercept them and an own `"__proto__"` lands as ordinary data. What the
@@ -98,7 +104,9 @@ export function mergeParams(
 
   for (const key in persistent) {
     if (hasOwn(persistent, key) && persistent[key] !== undefined) {
-      putField(result, key, persistent[key]);
+      const value = persistent[key];
+
+      putField(result, key, isArray(value) ? [...value] : value);
     }
   }
 

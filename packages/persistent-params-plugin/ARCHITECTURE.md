@@ -26,8 +26,9 @@ persistent-params-plugin/
 │   ├── factory.ts            — persistentParamsPluginFactory (validation, initialParams, paramNamesSet, closure)
 │   ├── plugin.ts             — PersistentParamsPlugin class (interceptor, state updates, teardown)
 │   ├── param-utils.ts        — Pure param utilities (extractOwnParams, mergeParams)
-│   ├── validation.ts         — Config + runtime value validation (validateConfig, validateParamValue)
-│   ├── is-primitive-value.ts — isPrimitiveValue type guard (finite number, string, boolean) for validation.ts
+│   ├── stored-value.ts       — What a committed query value stores (storedValueOf, isSameStoredValue)
+│   ├── validation.ts         — Config validation (validateConfig, isValidParamsConfig, validateParamKey)
+│   ├── is-primitive-value.ts — isPrimitiveValue type guard (finite number, string, boolean) for validation.ts and stored-value.ts
 │   ├── types.ts              — PersistentParamsConfig type
 │   └── constants.ts          — ERROR_PREFIX, LOGGER_CONTEXT
 ```
@@ -39,11 +40,13 @@ index.ts
     └── factory.ts
             ├── plugin.ts
             │       ├── param-utils.ts
-            │       ├── validation.ts
-            │       │       ├── constants.ts
+            │       ├── stored-value.ts
             │       │       └── is-primitive-value.ts
             │       └── constants.ts
-            └── validation.ts
+            ├── validation.ts
+            │       ├── constants.ts
+            │       └── is-primitive-value.ts
+            └── constants.ts
 
 types.ts  ← imported by index.ts (type re-export), factory.ts, validation.ts
 
@@ -203,10 +206,12 @@ router.buildPath(name, params, search?)     ← the same seam, on the caller's i
         │     │         nothing in the path bag is checked
         │     ├── mergeParams(#persistentParams, safeSearch)
         │     │     ├── copy all persistent keys with defined values
+        │     │     │     (a stored array as an unfrozen copy of its own)
         │     │     └── overlay safeSearch (undefined → delete, else overwrite)
-        │     └── for each TRACKED key:
-        │           own in safeSearch?          → validateParamValue(key, safeSearch[key])
-        │           else undefined in safeParams,
+        │     └── for each TRACKED key — no value is checked: the query bag
+        │         commits what it carries, as in bare core:
+        │           absent from safeSearch,
+        │           undefined in safeParams,
         │           and no path slot of the
         │           route holds the name?       → drop ours; a removal spelled in the
         │                                            path bag, which core reads as a
@@ -231,9 +236,12 @@ Transition committed → onTransitionSuccess(toState)
         │          absence below would read as a removal that nobody requested.
         │
         ├── for each key in paramNamesSet:
-        │     value = hasOwn(toState.search, key)   ← the query channel alone: a
-        │             ? toState.search[key]          same-named path slot in
-        │             : undefined                    toState.params is the route's
+        │     value = storedValueOf(                 ← the query channel alone: a
+        │               hasOwn(toState.search, key)    same-named path slot in
+        │                 ? toState.search[key]        toState.params is the route's.
+        │                 : undefined)                 A frozen copy of an array;
+        │                                              undefined for a value no
+        │                                              query string carries
         │
         │     stored = hasOwn(#persistentParams, key)  ← a cleared key is absent
         │              ? #persistentParams[key]          from the snapshot and
@@ -244,14 +252,12 @@ Transition committed → onTransitionSuccess(toState)
         │            #persistentParams without the key. The key stays in
         │            paramNamesSet. Covers explicit navigate({key: undefined})
         │            removals, values an outer search-schema-plugin strips,
-        │            and states committed through navigateToState (a history
-        │            step under browser-, hash- and memory-plugin) with one
-        │            branch.
+        │            states committed through navigateToState (a history
+        │            step under browser-, hash- and memory-plugin), and a
+        │            value no query string carries, with one branch.
         │
-        │     validateParamValue(key, value)
-        │
-        │     value !== stored?
-        │       YES: copy #persistentParams, putField(newParams, key, value)
+        │     isSameStoredValue(stored, value)?   ← element-wise for two arrays
+        │       NO: copy #persistentParams, putField(newParams, key, value)
         │
         ├── if any change: #persistentParams = Object.freeze(newParams)
         │
@@ -332,18 +338,21 @@ During `router.dispose()`, the FSM enters the `DISPOSED` state before plugin tea
 
 Throws `TypeError` with a descriptive message on any violation. The factory never returns a `PluginFactory` if config is invalid.
 
-### Runtime param value validation (per navigation)
+### What a commit stores
 
-`validateParamValue(key, value)` is called inside `#forwardStateSearch` and `#onTransitionSuccess` for each tracked key the query channel carries; nothing in the path bag, and no key the plugin does not track, is checked:
+No value is checked at navigation time: whatever the query channel carries for a tracked key commits as it does in bare core, and `onTransitionSuccess` decides what is stored through `storedValueOf` (`src/stored-value.ts`):
 
-| Value                         | Result                                                      |
-| ----------------------------- | ----------------------------------------------------------- |
-| `undefined`                   | Allowed — flags removal (committed on success)              |
-| `string`, `number`, `boolean` | Allowed                                                     |
-| `null`                        | Throws `TypeError` with "cannot be null" message            |
-| object, array                 | Throws `TypeError` with "must be a primitive value" message |
+| Committed value                                                                 | Stored                                |
+| ------------------------------------------------------------------------------- | ------------------------------------- |
+| absent, `undefined`                                                             | Nothing — the stored value is cleared |
+| `string`, finite `number`, `boolean`                                            | The value                             |
+| `null` — a bare key                                                             | `null`; the URL prints the bare key under the default `nullFormat` |
+| an array of the above — a repeated key                                          | A frozen copy                         |
+| `Date`, object, function, `bigint`, `NaN`, `±Infinity`, or an array holding `NaN` or `±Infinity` | Nothing — the stored value is cleared |
 
-`isPrimitiveValue` (`src/is-primitive-value.ts`) handles the primitive check, including rejection of `NaN` and `Infinity`.
+The last row reaches `state.search` from code, from a route's codec or from a `search-schema-plugin` schema that coerces the value. A value bare core refuses — a `Symbol`, an array holding a `Date` — fails the navigation in core, so no commit reaches the plugin and the stored value stays. `isPrimitiveValue` (`src/is-primitive-value.ts`) answers for a single value, `NaN` and `±Infinity` refused.
+
+A stored array never reaches `state.search`: `mergeParams` injects an unfrozen copy of it per call, and the frozen array reaches a state only as `state.context.persistentParams`.
 
 ## Parameter Removal Semantics
 

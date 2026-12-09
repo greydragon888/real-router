@@ -133,42 +133,6 @@ export function isValidParamsConfig(
 }
 
 /**
- * Validates parameter value before persisting.
- * Throws descriptive TypeError if value is not valid for URL parameters.
- *
- * @param key - Parameter name for error messages
- * @param value - Value to validate
- * @throws {TypeError} If value is null, array, object, or other non-primitive type
- */
-export function validateParamValue(
-  key: string,
-  value: unknown,
-): asserts value is string | number | boolean | undefined {
-  if (value === null) {
-    throw new TypeError(
-      `${ERROR_PREFIX} Parameter "${key}" cannot be null. ` +
-        `Use undefined to remove the parameter from persistence.`,
-    );
-  }
-
-  if (value !== undefined && !isPrimitiveValue(value)) {
-    const actualType = Array.isArray(value) ? "array" : typeof value;
-
-    throw new TypeError(
-      `${ERROR_PREFIX} Parameter "${key}" must be a primitive value ` +
-        `(string, number, or boolean), got ${actualType}. ` +
-        `Objects and arrays are not supported in URL parameters.`,
-    );
-  }
-}
-
-/**
- * Validates the params configuration and throws a descriptive error if invalid.
- *
- * @param params - Configuration to validate
- * @throws {TypeError} If params is not a valid configuration
- */
-/**
  * Names the ONE refusal whose reason the generic message cannot convey (#1810).
  *
  * `"__proto__"` IS a non-empty string, so "Expected array of non-empty strings"

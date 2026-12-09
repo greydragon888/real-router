@@ -763,7 +763,7 @@ describe("consumer census (#2303)", () => {
       "getNavigator.getState()": { src: [], tests: ["name"] },
       "getPluginApi.buildNavigationState()": {
         src: ["name", "params", "path", "search"],
-        tests: ["name", "path"],
+        tests: ["name", "path", "search"],
       },
       "getPluginApi.claimContextNamespace()": {
         src: ["release", "write"],

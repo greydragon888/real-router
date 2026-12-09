@@ -53,7 +53,7 @@ router.usePlugin(persistentParamsPluginFactory({ lang: "en", theme: "light" }));
 | `string[]` | Parameter names, initial values `undefined` | `["lang", "theme"]` |
 | `Record<string, primitive>` | Parameter names with defaults | `{ lang: "en" }` |
 
-**Allowed value types:** `string`, `number`, `boolean`, `undefined` (to remove a param).
+**Stored values:** what a URL query carries — `string`, finite `number`, `boolean`, `null` (a bare key, `?debug`) and arrays of them (`?tag=a&tag=b`). `undefined` removes a param; `null` does not. A value no URL query carries, such as a `Date` or an object, is committed as the router commits it, is not stored, and clears the stored value.
 
 ## Behavior
 

@@ -1105,7 +1105,7 @@
     "packages/persistent-params-plugin/src/plugin.ts": [
       "3664c9d35af1",
       "d7294177f708",
-      "045131c0f9dd",
+      "af9a21086432",
       "c4e234f04401",
       "171b834570c7"
     ],
@@ -2222,6 +2222,7 @@
     ],
     "packages/memory-plugin/CLAUDE.md": [],
     "packages/persistent-params-plugin/CLAUDE.md": [
+      "f5133b87c405",
       "476a0fbed6d4",
       "f71790816016"
     ],

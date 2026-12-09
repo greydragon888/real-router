@@ -8,6 +8,8 @@ import type {
   QueryParamsMode,
   Route,
   Router,
+  SearchParamPrimitive,
+  SearchParamValue,
 } from "@real-router/core";
 import type { PersistentParamsConfig } from "@real-router/persistent-params-plugin";
 
@@ -98,6 +100,51 @@ export const arbStateValue: fc.Arbitrary<ParamValue> = fc.oneof(
 
 /** A stored value no generated slot value equals — `PARAM_VALUES` lacks it. */
 export const STORED = "stored";
+
+/** One value a query string carries for a key (#3159). */
+export const arbQueryPrimitive: fc.Arbitrary<SearchParamPrimitive> = fc.oneof(
+  fc.string({ maxLength: 12 }),
+  fc.double({ noNaN: true, noDefaultInfinity: true }),
+  fc.boolean(),
+  fc.constant(null),
+);
+
+/** A value a query string carries — a primitive or an array of them. The plugin stores it (#3159). */
+export const arbQueryValue: fc.Arbitrary<SearchParamValue> = fc.oneof(
+  arbQueryPrimitive,
+  fc.array(arbQueryPrimitive, { maxLength: 4 }),
+);
+
+/**
+ * A value only code passes for a key, `undefined` (a removal) among them. None
+ * comes back from the URL bare core prints for it as itself, and the plugin
+ * does not store it (#3159).
+ */
+export const arbCodeOnlyValue: fc.Arbitrary<unknown> = fc.oneof(
+  fc.constant(undefined),
+  fc.date(),
+  fc.dictionary(fc.string({ maxLength: 5 }), fc.string({ maxLength: 5 }), {
+    maxKeys: 3,
+  }),
+  fc.func(fc.string()),
+  fc.bigInt(),
+  fc.constant(Symbol("value")),
+  fc.constant(Number.NaN),
+  fc.constant(Number.POSITIVE_INFINITY),
+  fc.constant(Number.NEGATIVE_INFINITY),
+);
+
+/** A code-only value alone, or among query values in an array. */
+export const arbUnstorableValue: fc.Arbitrary<unknown> = fc.oneof(
+  arbCodeOnlyValue,
+  fc
+    .tuple(
+      fc.array(arbQueryPrimitive, { maxLength: 2 }),
+      arbCodeOnlyValue,
+      fc.array(arbQueryPrimitive, { maxLength: 2 }),
+    )
+    .map(([before, value, after]) => [...before, value, ...after]),
+);
 
 // =============================================================================
 // Router Factory Helpers

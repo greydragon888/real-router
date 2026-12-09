@@ -107,6 +107,32 @@ describe("Persistent params inject into the search channel (#1563)", () => {
     router.stop();
   });
 
+  // The params-bag marker stands down for a value the search channel carries:
+  // the value lives there, and the caller's word there wins.
+  it("lets a value in the search channel win over an undefined marker in the params bag", async () => {
+    const router = makeRouter();
+
+    await router.start("/a");
+
+    expect(router.buildPath("a", { lang: undefined }, { lang: "fr" })).toBe(
+      "/a?lang=fr",
+    );
+
+    const landed = await router.navigate(
+      "a",
+      { lang: undefined },
+      { lang: "fr" },
+    );
+
+    expect(landed.path).toBe("/a?lang=fr");
+
+    const next = await router.navigate("b", { id: "7" });
+
+    expect(next.path).toBe("/b/7?lang=fr");
+
+    router.stop();
+  });
+
   it("injects into a buildPath with no search on a route that declares defaultSearch", async () => {
     const router = makeRouter();
 
