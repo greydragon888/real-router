@@ -91,6 +91,70 @@ describe("#721 fire-and-forget — no unhandledRejection leaks", () => {
     expect(leaked).toStrictEqual([]);
   });
 
+  it("a params bag whose getter throws does not leak, and is logged once as an unexpected error", async () => {
+    const thrown = new Error("params getter threw");
+    const params = {};
+
+    Object.defineProperty(params, "id", {
+      enumerable: true,
+      get() {
+        throw thrown;
+      },
+    });
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const leaked = await captureUnhandledRejections(() => {
+      void router.navigate("users.view", params);
+    });
+
+    expect(leaked).toStrictEqual([]);
+    expect(errorSpy).toHaveBeenCalledExactlyOnceWith(
+      "[router] Unexpected navigation error",
+      thrown,
+    );
+
+    errorSpy.mockRestore();
+  });
+
+  it("a caught rejection of that getter is logged once too, as a throwing search or opts getter is", async () => {
+    const thrown = new Error("params getter threw");
+    const params = {};
+
+    Object.defineProperty(params, "id", {
+      enumerable: true,
+      get() {
+        throw thrown;
+      },
+    });
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    await router.navigate("users.view", params).catch(() => undefined);
+
+    expect(errorSpy).toHaveBeenCalledExactlyOnceWith(
+      "[router] Unexpected navigation error",
+      thrown,
+    );
+
+    errorSpy.mockRestore();
+  });
+
+  it("CONTROL — the same navigate() still rejects with the getter's own error for a caller that awaits it", async () => {
+    const thrown = new Error("params getter threw");
+    const params = {};
+
+    Object.defineProperty(params, "id", {
+      enumerable: true,
+      get() {
+        throw thrown;
+      },
+    });
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    await expect(router.navigate("users.view", params)).rejects.toBe(thrown);
+
+    errorSpy.mockRestore();
+  });
+
   it("attaches NO second .catch() to a pre-suppressed cached rejection", async () => {
     // The one property in this file that behaviour cannot express. The cached
     // singletons carry a `.catch()` from module load, so they can never raise an

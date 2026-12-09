@@ -11,6 +11,7 @@ import { RouterError, freezeThrownError, raiser } from "../../RouterError";
 import {
   CACHED_NOT_STARTED_REJECTION,
   CACHED_PRE_BOOT_COMMIT_REJECTION,
+  isAsyncResult,
   isExpectedRejection,
   PRE_SUPPRESSED,
 } from "./constants";
@@ -112,6 +113,16 @@ export class NavigationNamespace {
     return this.#settle(this.#navigateToDefault(opts));
   }
 
+  /**
+   * A rejection the facade raises before it reaches `navigate` — the caller's
+   * params bag throwing as it is read — leaves through `navigate`'s own
+   * checkpoint.
+   */
+  settleRejection(error: unknown): State | Promise<State> {
+    // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- preserve the original throw shape from the caller's own accessor
+    return this.#settle(Promise.reject(error));
+  }
+
   navigateToNotFound(path: string): State {
     this.#notFoundDepth++;
 
@@ -176,22 +187,33 @@ export class NavigationNamespace {
    * public method here is safe to drop on the floor.
    *
    * ONE checkpoint per public method, deliberately — not a `.catch()` at each of
-   * the six return sites. A forgotten site is invisible until it leaks, which is
-   * the bug this replaces; a single choke point cannot be forgotten. And the
+   * its return sites. A forgotten site is invisible until it leaks; a
+   * single choke point cannot be forgotten. And the
    * discriminator is the returned VALUE's identity, not a flag the facade reads
    * afterwards: `PRE_SUPPRESSED` promises already carry a module-load handler, so
    * re-suppressing them buys nothing and costs a derived promise.
    *
-   * A synchronously-returned `State` needs nothing at all — there is no rejection
-   * to suppress, which is precisely what makes `lastSyncResolved` unnecessary:
-   * the TYPE carries what a `lastSyncResolved` flag would announce.
+   * A synchronously-returned `State` passes through: there is no rejection to
+   * suppress, and its caller builds the promise — `Router.#asPromise` with
+   * `Promise.resolve`, `RouterLifecycleNamespace.start` with `await`.
+   *
+   * A promise leaves as the class the global name `Promise` holds at the call,
+   * and the handler goes on what leaves (#3106): `Promise.resolve` hands core's
+   * own promise back by identity when that is already its class, and the
+   * replacement's adoption of it otherwise.
    */
   #settle(result: State | Promise<State>): State | Promise<State> {
-    if (result instanceof Promise && !PRE_SUPPRESSED.has(result)) {
-      result.catch(this.#onSuppressed);
+    if (!isAsyncResult(result)) {
+      return result;
     }
 
-    return result;
+    const promise = Promise.resolve(result);
+
+    if (!PRE_SUPPRESSED.has(promise)) {
+      promise.catch(this.#onSuppressed);
+    }
+
+    return promise;
   }
 
   /**

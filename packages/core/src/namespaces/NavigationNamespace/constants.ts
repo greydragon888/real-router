@@ -125,3 +125,16 @@ export const PRE_SUPPRESSED: ReadonlySet<unknown> = new Set([
   CACHED_SAME_STATES_REJECTION,
   CACHED_PRE_BOOT_COMMIT_REJECTION,
 ]);
+
+/**
+ * Whether a navigation method's result is the promise rather than the `State`.
+ *
+ * Asked of `then`, not of `instanceof Promise`: the global name holds whatever
+ * an application installed, and core's promise may be the engine's or one the
+ * global built (#3106). A `State` is an object core built, with no `then`.
+ */
+export function isAsyncResult(
+  result: State | Promise<State>,
+): result is Promise<State> {
+  return typeof (result as Partial<Promise<State>>).then === "function";
+}

@@ -1,13 +1,27 @@
 // packages/core/src/utils/reportUnhandled.ts
 
+import { IntrinsicPromise } from "./thenable";
+
 /**
  * A promise that records whether anything subscribed to it.
  *
- * Every subscription reaches it through `then`: `.catch`, `.finally` and the
- * `Promise` combinators call it, and so does `await`, which skips `then` only
- * for a promise whose constructor is `Promise` itself.
+ * Its parent is `IntrinsicPromise`, not the global name, so a global `Promise`
+ * an application replaced before core loads — Bluebird, which refuses to be
+ * subclassed, for one — reaches it only where it reaches that constant, as the
+ * constant's docblock names (#3106). Where such a parent refuses this class,
+ * `reportUnhandled` does without it.
+ *
+ * With the engine's `Promise` as the parent, a subscription through its `then`
+ * reaches it: `.catch`, `.finally` and the `Promise` combinators call it, and
+ * so does `await`, which skips `then` only for a promise whose constructor is
+ * the engine's `Promise` itself. `.finally` records on its own as well: a
+ * parent's `finally` need not call `then`, and zone.js's does not.
+ *
+ * ⚠ The engine's own `then` called on it directly — under the native global,
+ * `Promise.prototype.then.call(promise, …)` — passes this `then` by and records
+ * nothing, so a rejection that caller handles is still reported.
  */
-class WatchedPromise<T> extends Promise<T> {
+class WatchedPromise<T> extends IntrinsicPromise<T> {
   #subscribed = false;
 
   // eslint-disable-next-line unicorn/no-thenable -- the subscription is what this class records
@@ -18,6 +32,12 @@ class WatchedPromise<T> extends Promise<T> {
     this.#subscribed = true;
 
     return super.then(onFulfilled, onRejected);
+  }
+
+  override finally(onFinally?: (() => void) | null): Promise<T> {
+    this.#subscribed = true;
+
+    return super.finally(onFinally);
   }
 
   /**
@@ -41,14 +61,27 @@ class WatchedPromise<T> extends Promise<T> {
  * an `await` or a `.catch()` attached before the caller yields always counts.
  *
  * ⚠ A subscription made after the report does not take it back.
+ *
+ * ⚠ Where its parent refuses to be subclassed, `WatchedPromise` cannot be
+ * built: this returns `source` itself and hands `report` every rejection, one
+ * the caller handles included (#3106).
  */
 export function reportUnhandled<T>(
   source: Promise<T>,
   report: (error: unknown) => void,
 ): Promise<T> {
-  const watched = new WatchedPromise<T>((resolve, reject) => {
-    source.then(resolve, reject);
-  });
+  let watched: WatchedPromise<T>;
+
+  // eslint-disable-next-line sonarjs/no-try-promise -- what is caught is the constructor's synchronous throw, a parent that refuses to be subclassed
+  try {
+    watched = new WatchedPromise<T>((resolve, reject) => {
+      source.then(resolve, reject);
+    });
+  } catch {
+    source.then(undefined, report);
+
+    return source;
+  }
 
   watched.reportUnsubscribed(report);
 

@@ -3,11 +3,12 @@
 /**
  * The constructor an `async` function's result names: the platform's
  * `Promise`, which a global `Promise` replaced before core loads, or after,
- * does not reach. A polyfill that rewrites `Promise.prototype.constructor`, or
- * a build that compiles `async` away, does; adoption still settles on its
- * promise.
+ * does not reach. A polyfill that makes a native promise's `constructor`
+ * resolve to its own class, or a build that compiles `async` away, does;
+ * adoption still settles on its promise.
  */
-const IntrinsicPromise = (async () => {})().constructor as PromiseConstructor;
+export const IntrinsicPromise = (async () => {})()
+  .constructor as PromiseConstructor;
 
 type Then = (
   resolve: (value: unknown) => void,

@@ -533,8 +533,11 @@ subscribes before the calling code yields — an `await`, `.then()`, `.catch()`,
 `.finally()` or a `Promise` combinator — owns the error, as with any promise: a
 server that renders it logs it itself, and a `.then()` without a rejection
 handler leaves it to the platform as an unhandled rejection. A subscription made
-after the line was written does not take it back. The navigate family logs every
-rejection core does not expect, caught or not.
+after the line was written does not take it back. Where core cannot subclass the
+promise its own `async` functions build — as in a build that compiles `async`
+away while Bluebird is the global `Promise` when core loads — the logger writes
+every unexpected `start()` rejection, caught or not. The navigate family logs
+every rejection core does not expect, caught or not.
 
 **`UNKNOWN_ROUTE` state shape**:
 `{ name: UNKNOWN_ROUTE, params: {}, search: {}, path: "/the/url", transition }` —
