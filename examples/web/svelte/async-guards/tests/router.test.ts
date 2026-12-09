@@ -1,4 +1,4 @@
-import { createRouter, errorCodes } from "@real-router/core";
+import { createRouter, errorCodes, UNKNOWN_ROUTE } from "@real-router/core";
 import { afterEach, describe, it, expect } from "vitest";
 
 import { cartState } from "../src/cart-state";
@@ -86,6 +86,20 @@ describe("svelte/async-guards — router", () => {
 
       expect(state.name).toBe("home");
       expect(confirmSpy).not.toHaveBeenCalled();
+    });
+
+    it("navigateToNotFound leaves editor when no unsaved changes", async () => {
+      router = createRouter(routes, {
+        defaultRoute: "home",
+        allowNotFound: true,
+      });
+      await router.start("/editor");
+
+      editorState.hasUnsaved = false;
+
+      // A Back onto an unknown URL commits through navigateToNotFound, which
+      // asks the guard without waiting: a promise here would refuse it.
+      expect(router.navigateToNotFound("/missing").name).toBe(UNKNOWN_ROUTE);
     });
   });
 

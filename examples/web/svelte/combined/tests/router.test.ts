@@ -1,4 +1,4 @@
-import { createRouter, errorCodes } from "@real-router/core";
+import { createRouter, errorCodes, UNKNOWN_ROUTE } from "@real-router/core";
 import { getDependenciesApi, getRoutesApi } from "@real-router/core/api";
 import { lifecyclePluginFactory } from "@real-router/lifecycle-plugin";
 import { describe, afterEach, it, expect } from "vitest";
@@ -165,6 +165,20 @@ describe("canDeactivate + shared state — settingsDeactivateGuard", () => {
     const state = await router.navigate("dashboard");
 
     expect(state.name).toBe("dashboard");
+  });
+
+  it("navigateToNotFound leaves settings when nothing is unsaved", async () => {
+    router = createRouter<AppDependencies>(privateRoutes, {
+      defaultRoute: "dashboard",
+      allowNotFound: true,
+    });
+    await router.start("/settings");
+
+    store.set("settings:unsaved", false);
+
+    // A Back onto an unknown URL commits through navigateToNotFound, which
+    // asks the guard without waiting: a promise here would refuse it.
+    expect(router.navigateToNotFound("/missing").name).toBe(UNKNOWN_ROUTE);
   });
 });
 
