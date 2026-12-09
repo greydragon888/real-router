@@ -28,7 +28,7 @@
 import { test, fc } from "@fast-check/vitest";
 import { describe, expect } from "vitest";
 
-import { createRouter } from "@real-router/core";
+import { createRouter, events } from "@real-router/core";
 import {
   getLifecycleApi,
   getPluginApi,
@@ -38,7 +38,7 @@ import {
 import { getInternals } from "../../src/internals";
 import { NUM_RUNS } from "./helpers";
 
-import type { Route } from "@real-router/core";
+import type { Route, State } from "@real-router/core";
 
 const ROUTES: Route[] = [
   { name: "home", path: "/" },
@@ -420,6 +420,138 @@ describe("fromState of the next commit is toState of the previous one", () => {
           expect(cell.previous).toBe(commits[index - 1].to);
         }
       }
+
+      router.dispose();
+    },
+  );
+});
+
+// ---------------------------------------------------------------------------
+// Every listener ends on the committed state (#3192).
+//
+// A listener of `TRANSITION_SUCCESS` may commit — `replace()` revalidates the
+// state it is called on — while the announcement is still being dispatched.
+// Whatever `replace()` calls the listeners make there — short of a listener
+// stopping the router, a throw escaping the dispatch or the bound on deferred
+// announcements — once the navigation settles the last state each of them
+// heard is the state the router holds, by value. The generator
+// varies who commits (a plugin hook, an event listener, a subscriber), which
+// revalidation arm its table takes, and on which announcement it acts, so a
+// listener acting on another's revalidation is in the domain too.
+// ---------------------------------------------------------------------------
+
+type Channel = "hook" | "listener" | "subscriber";
+
+const START_TABLE: Route[] = [
+  { name: "a", path: "/a" },
+  { name: "b", path: "/b?q&r" },
+];
+
+/** Tables by the arm the revalidation of `b`, or of `z`, takes. */
+const TABLES: Record<string, () => Route[]> = {
+  removed: () => [{ name: "a", path: "/a" }],
+  reownedAdmitted: () => [
+    { name: "a", path: "/a" },
+    { name: "z", path: "/b" },
+  ],
+  reownedRefused: () => [
+    { name: "a", path: "/a" },
+    { name: "z", path: "/b", canActivate: () => () => false },
+  ],
+  keptParamsChanged: () => [
+    { name: "a", path: "/a" },
+    { name: "b", path: "/b?q&r", defaultParams: { x: "1" } },
+  ],
+  keptEqual: () => START_TABLE,
+  // Equal by value, and a URL of its own: the query params print in this order.
+  keptPathChanged: () => [
+    { name: "a", path: "/a" },
+    { name: "b", path: "/b?r&q" },
+  ],
+};
+
+const arbActor = fc.record({
+  channel: fc.constantFrom<Channel>("hook", "listener", "subscriber"),
+  table: fc.constantFrom(...Object.keys(TABLES)),
+  on: fc.constantFrom("b", "z", "any"),
+});
+
+describe("Every listener ends on the committed state (#3192)", () => {
+  test.prop([fc.array(arbActor, { minLength: 1, maxLength: 3 })], {
+    numRuns: NUM_RUNS.fast,
+  })(
+    "whatever the listeners commit during the success dispatch",
+    async (actors) => {
+      const router = createRouter(START_TABLE);
+
+      await router.start("/a");
+
+      const last = new Map<string, State>();
+      const listen = (
+        key: string,
+        channel: Channel,
+        act: (state: State) => void,
+      ) => {
+        const hear = (state: State): void => {
+          last.set(key, state);
+          act(state);
+        };
+
+        if (channel === "hook") {
+          router.usePlugin(() => ({ onTransitionSuccess: hear }));
+        } else if (channel === "listener") {
+          getPluginApi(router).addEventListener(
+            events.TRANSITION_SUCCESS,
+            hear,
+          );
+        } else {
+          router.subscribe(({ route }) => {
+            hear(route);
+          });
+        }
+      };
+
+      // The emitter isolates a listener's throw, so a refused replace() is
+      // recorded rather than read as a commit.
+      const refused: string[] = [];
+
+      for (const [index, actor] of actors.entries()) {
+        let acted = false;
+
+        listen(`actor ${index}`, actor.channel, (state) => {
+          if (!acted && (actor.on === "any" || state.name === actor.on)) {
+            acted = true;
+
+            try {
+              getRoutesApi(router).replace(TABLES[actor.table]());
+            } catch (error) {
+              refused.push(`actor ${index}: ${String(error)}`);
+            }
+          }
+        });
+      }
+
+      for (const channel of ["hook", "listener", "subscriber"] as const) {
+        listen(`observer ${channel}`, channel, () => undefined);
+      }
+
+      await router.navigate("b", {}, { q: "1", r: "2" });
+
+      const state = router.getState()!;
+      const disagree = [...last]
+        .filter(
+          ([, heard]) =>
+            heard.path !== state.path ||
+            !router.areStatesEqual(heard, state, false),
+        )
+        .map(([key, heard]) => `${key}: ${heard.name} ${heard.path}`);
+
+      // Every listener heard the outer announcement at least.
+      expect({ heard: last.size, refused, disagree }).toStrictEqual({
+        heard: actors.length + 3,
+        refused: [],
+        disagree: [],
+      });
 
       router.dispose();
     },

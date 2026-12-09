@@ -362,7 +362,13 @@ export class Router<
     // action reads the controller off the navigation it is already carrying
     // (`ctx.inflight.controller`), so the wire from here to
     // `NavigationNamespace` — and the router-level slot it fed — are both gone.
-    this.#eventBus = new EventBusNamespace({ routerFSM, emitter });
+    this.#eventBus = new EventBusNamespace({
+      routerFSM,
+      emitter,
+      areStatesEqual: (state1, state2) =>
+        this.#state.areStatesEqual(state1, state2, false),
+      logger,
+    });
 
     // =========================================================================
     // Register Internals (WeakMap for plugin/infrastructure access)

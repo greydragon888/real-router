@@ -156,7 +156,12 @@ question and stays where it is.
 The revalidation `TRANSITION_SUCCESS` carries a distinguishable `revalidate: true`
 opt on every arm, the two that land on `UNKNOWN_ROUTE` included: the marker names
 the operation, not where it lands (#3181). **This is the one structural mutation
-that emits a transition event.**
+that emits a transition event.** Called from inside a `TRANSITION_SUCCESS`
+dispatch — a plugin's `onTransitionSuccess`, an event listener or a
+`router.subscribe` listener — the revalidation commits there and is announced
+once that dispatch returns, after the outer announcement (INVARIANTS
+"Reentrancy & dispatch" #8, #3192); one equal by value to the announcement
+before it is not announced.
 
 **`clear()` is a teardown primitive, and its atomicity is a different CLASS.**
 
@@ -261,7 +266,7 @@ const unsubscribe = getRoutesApi(router).subscribeChanges((event) => {
 | **`update` filter**                           | Emits only when the patch has a structural field. Guard-only and empty patches are silent                                                                                                                                                                                                                                                                                 |
 | **Fire-and-forget**                           | The handler cannot cancel the mutation, and nothing waits for a promise it returns                                                                                                                                                                                                                                                                                        |
 | **Reentrant tree mutation is banned**         | Any tree mutator called from inside a handler throws `REENTRANT_TREE_MUTATION` synchronously, **before mutating**. The door set is DERIVED — `tree-mutator-guard-authority-1751.test.ts` walks `src` for API members that transitively write a `RoutesStore` field, so a seventh door cannot ship without a guard                                                         |
-| **Errors**                                    | A handler that throws, or returns a promise that rejects, is isolated via `onListenerError`, the rejection once it settles; a runaway listener-driven nested same-event emit is coalesced at the emitter                                                                                                                                                                  |
+| **Errors**                                    | A handler that throws, or returns a promise that rejects, is isolated via `onListenerError`, the rejection once it settles                                                                                                                                                                                                                                                |
 | **Duplicates**                                | Lenient — each call is an independent subscription                                                                                                                                                                                                                                                                                                                        |
 | **Clone isolation**                           | A cloned router has an independent emitter                                                                                                                                                                                                                                                                                                                                |
 | **Scope**                                     | Internal-only channel: `TREE_CHANGED` is not in the public `EventName` union, the `events.*` registry or the `Plugin` interface. By design                                                                                                                                                                                                                                |

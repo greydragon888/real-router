@@ -458,7 +458,8 @@ const mayCommit = (
 /**
  * The pair shift, and the ONLY place it happens for a navigation commit. It
  * runs as an `update`, i.e. after the machine has already decided the
- * transition fires — so "committed" and "announced" cannot come apart.
+ * transition fires — so every commit reaches the action that announces it.
+ * Who hears the announcement, and when, `EventBusNamespace` decides (#3192).
  */
 const commitState = (ctx: MutableRouterFSMContext, state: State): void => {
   ctx.previous = ctx.current;

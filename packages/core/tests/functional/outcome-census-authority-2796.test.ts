@@ -836,6 +836,7 @@ const LEDGER = new Map<string, string>([
   // The machine-owning module.
   [`${EBN} › #refuseSystemCommit › phase:isStarting`, NOT],
   [`${EBN} › #refuseSystemCommit › phase:isTransitioning`, NOT],
+  [`${EBN} › #takeDeferredSuccess › phase:isReady`, NOT],
   [
     `${EBN} › awaitLeaveListeners › call:settleLeavePromises`,
     "identity:own-controller",

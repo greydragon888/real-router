@@ -40,7 +40,8 @@ import type {
 import type { RouterEventMap } from "../../types/internal";
 import type { EventEmitter } from "../../utils/event-emitter";
 import type { FSM } from "../../utils/fsm";
-import type { EventBusOptions, ScopeDecision } from "./types";
+import type { RouterLogger } from "../../utils/logger";
+import type { DeferredSuccess, EventBusOptions, ScopeDecision } from "./types";
 
 /** One binding per door this module refuses behind (#2487). */
 const atSubscribe = raiser("router", "subscribe");
@@ -60,6 +61,13 @@ const freeze = Object.freeze;
  * union — reachable only through `getRoutesApi(router).subscribeChanges()`.
  */
 const TREE_CHANGED = "TREE_CHANGED";
+
+/**
+ * The most deferred `TRANSITION_SUCCESS` announcements one outermost dispatch
+ * makes (#3192) — the bound a listener that changes the state on every
+ * announcement reaches.
+ */
+const MAX_DEFERRED_SUCCESS = 100;
 
 function ensureError(value: unknown): Error {
   return value instanceof Error ? value : new Error(String(value));
@@ -191,7 +199,15 @@ export class EventBusNamespace {
     RouterPayloads
   >;
   readonly #emitter: EventEmitter<RouterEventMap>;
+  readonly #areStatesEqual: (state1: State, state2: State) => boolean;
+  readonly #logger: RouterLogger;
   readonly #leaveListeners: LeaveFn[] = [];
+
+  // The `TRANSITION_SUCCESS` being dispatched, and those committed during its
+  // dispatch, in commit order (#3192) — written by `emitTransitionSuccess` and
+  // its two helpers; `clearAll()` also empties the queue.
+  #announcing: State | undefined;
+  readonly #deferredSuccess: DeferredSuccess[] = [];
 
   // Depth of the synchronous router-dispatch window — elevated while a
   // transition event is being emitted (`emitTransition*`), while `$start` is
@@ -199,18 +215,19 @@ export class EventBusNamespace {
   // while a navigation's controller is aborted (`dispatchAbort`, #2778).
   // `isProcessing()` reads it so the navigation facade can
   // reject a synchronous reentrant navigate() from inside a transition listener
-  // with REENTRANT_NAVIGATION (RFC navigation-cancellation-unification §4). A
-  // counter (not a boolean) tolerates legitimately-nested transition emits. The
-  // ceiling-bounded "allow reentrant navigate, throw RecursionDepthError at
-  // `maxEventDepth`" behaviour (#935/#945) is gone: such a navigate now throws
-  // REENTRANT_NAVIGATION at depth 1, before it can recurse. (The emitter's old
-  // `maxEventDepth` depth-bound is gone too — re-entrant emits are coalesced to a
-  // no-op at the emitter, #1033 — so no event can re-enter its own dispatch.)
+  // with REENTRANT_NAVIGATION at depth 1, before it can recurse (RFC
+  // navigation-cancellation-unification §4). A counter (not a boolean)
+  // tolerates legitimately-nested transition emits. No event re-enters its own
+  // dispatch: the emitter drops a re-entrant emit of the event it is
+  // dispatching (#1033), and `emitTransitionSuccess` announces a success
+  // committed during its own dispatch after it (#3192).
   #dispatchDepth = 0;
 
   constructor(options: EventBusOptions) {
     this.#fsm = options.routerFSM;
     this.#emitter = options.emitter;
+    this.#areStatesEqual = options.areStatesEqual;
+    this.#logger = options.logger;
     this.#setupFSMActions();
   }
 
@@ -281,15 +298,53 @@ export class EventBusNamespace {
     }
   }
 
+  /**
+   * ⚑ A success committed while another is being announced is announced AFTER
+   * it (#3192). Through the public API only `replace()`'s revalidation commits
+   * there — every other committing door refuses inside a transition dispatch —
+   * and the emitter drops a re-entrant emit of the event it is dispatching
+   * (#1033), so announcing it in place would leave every listener on the outer
+   * state while `getState()` holds the revalidated one. The outermost frame
+   * announces what was deferred once its own dispatch returns, in commit order
+   * and still inside the dispatch window, so a listener of it is refused
+   * navigation as any transition listener is.
+   *
+   * A commit equal by value to the announcement before it is not announced, so
+   * a listener that applies the same table again stops; the bound stops one
+   * that changes the state on every announcement.
+   */
   emitTransitionSuccess(
     toState: State,
     fromState?: State,
     opts?: NavigationOptions,
   ): void {
+    if (this.#announcing !== undefined) {
+      this.#deferSuccess(this.#announcing, { toState, fromState, opts });
+
+      return;
+    }
+
     this.#dispatchDepth++;
     try {
+      this.#announcing = toState;
       this.#emitter.emit(events.TRANSITION_SUCCESS, toState, fromState, opts);
+
+      for (
+        let made = 0, next = this.#takeDeferredSuccess(made);
+        next !== undefined;
+        next = this.#takeDeferredSuccess(++made)
+      ) {
+        this.#announcing = next.toState;
+        this.#emitter.emit(
+          events.TRANSITION_SUCCESS,
+          next.toState,
+          next.fromState,
+          next.opts,
+        );
+      }
     } finally {
+      this.#deferredSuccess.length = 0;
+      this.#announcing = undefined;
       this.#dispatchDepth--;
     }
   }
@@ -1005,6 +1060,7 @@ export class EventBusNamespace {
   clearAll(): void {
     this.#emitter.clearAll();
     this.#leaveListeners.length = 0;
+    this.#deferredSuccess.length = 0;
   }
 
   setLimits(limits: { maxListeners: number; warnListeners: number }): void {
@@ -1124,6 +1180,51 @@ export class EventBusNamespace {
     }
 
     return SCOPE_DECIDED_TOKEN;
+  }
+
+  /**
+   * Defers a success committed while `announcing` is being dispatched, unless
+   * listeners will already have heard it (#3192): it equals by value the last
+   * deferred announcement or, with none deferred, the one in flight. `path` is
+   * compared beside the router's state identity, which leaves the URL out.
+   */
+  #deferSuccess(announcing: State, success: DeferredSuccess): void {
+    const deferred = this.#deferredSuccess;
+    const before = deferred.at(-1)?.toState ?? announcing;
+
+    if (
+      before.path === success.toState.path &&
+      this.#areStatesEqual(before, success.toState)
+    ) {
+      return;
+    }
+
+    deferred.push(success);
+  }
+
+  /**
+   * The next deferred success to announce, once `made` deferred announcements
+   * have been made in this dispatch (#3192). Nothing once the router is not
+   * READY — a listener stopped or disposed it — and nothing after
+   * {@link MAX_DEFERRED_SUCCESS}, where the rest is dropped and reported.
+   */
+  #takeDeferredSuccess(made: number): DeferredSuccess | undefined {
+    const deferred = this.#deferredSuccess;
+
+    if (deferred.length === 0 || !this.isReady()) {
+      return undefined;
+    }
+
+    if (made === MAX_DEFERRED_SUCCESS) {
+      this.#logger.error(
+        "router",
+        `TRANSITION_SUCCESS listeners keep committing: after ${MAX_DEFERRED_SUCCESS} deferred announcements in one dispatch, the states committed later are not announced, and listeners hold an earlier state than getState().`,
+      );
+
+      return undefined;
+    }
+
+    return deferred.shift();
   }
 
   /**

@@ -838,26 +838,40 @@ describe("core/routes/replaceRoutes", () => {
       unsub();
     });
 
-    it("coalesces a runaway replace-from-subscribe loop — no recursion, no throw", () => {
-      // A subscribe (TRANSITION_SUCCESS) listener that replaces UNCONDITIONALLY:
-      // each replace revalidates the active state and would re-emit
-      // TRANSITION_SUCCESS (#950), re-entering the listener. The emitter coalesces
-      // that re-entrant SUCCESS emit (#1033) — the listener runs exactly once, no
-      // recursion, no error. (Before #1033 this path was severed by the emitter's
-      // `maxEventDepth` depth bound throwing RecursionDepthError; that machinery
-      // is gone.) The reentrant replace's mutation still commits; only its
-      // redundant nested re-notification is coalesced.
+    it("refuses a replace() from a listener of a top-level replace's announcement, so a runaway loop stops at once", () => {
+      // The announcement of a replace() called outside any dispatch runs inside
+      // that call's revalidation window (#1758), so a listener that replaces
+      // UNCONDITIONALLY is refused on its first nested call: it runs once, and
+      // the refusal is isolated and logged rather than thrown out of the outer
+      // replace(). A listener of a navigation's announcement is not in a window
+      // — its replace() is announced after the dispatch (#3192).
       let depth = 0;
+      let refusal: unknown;
       const unsub = router.subscribe(() => {
         depth += 1;
-        routesApi.replace([{ name: "home", path: "/home" }]);
+
+        try {
+          routesApi.replace([{ name: "home", path: "/home" }]);
+        } catch (error) {
+          refusal = (error as RouterError).code;
+
+          throw error;
+        }
       });
 
       expect(() => {
         routesApi.replace([{ name: "home", path: "/home" }]);
       }).not.toThrow();
 
-      expect(depth).toBe(1); // re-entrant SUCCESS coalesced — listener ran once
+      expect({
+        depth,
+        refusal,
+        logged: errorSpy.mock.calls.length,
+      }).toStrictEqual({
+        depth: 1,
+        refusal: errorCodes.REENTRANT_TREE_MUTATION,
+        logged: 1,
+      });
 
       unsub();
     });
