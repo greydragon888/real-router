@@ -17093,6 +17093,8 @@ The test-helpers block and the `informative-docs` offs of the test and benchmark
 
 ## Dependabot holds `@fast-check/vitest` at 0.5.0 (2026-12-05)
 
+> **Superseded (2026-12-09).** dubzzz/fast-check#7716 was closed unmerged, and dubzzz/fast-check#7762 fixed the bug in 0.6.2. The root takes 0.6.2, and the ignore is gone — see "`@fast-check/vitest` 0.6.2 runs Vitest's hooks in the order of 0.5.0".
+
 **Problem.** `@fast-check/vitest` 0.6.0 replays Vitest's `beforeEach`/`afterEach` hooks through the life-cycle plugins of fast-check (`fc.beforeEach`/`fc.afterEach`), and its `afterEach` plugin returns early on the first run. Vitest's own `afterEach` still runs once, after the property has finished. So run 1's state is never torn down before run 2's `beforeEach`, and the state of the last run is torn down twice. 0.6.1 keeps the same code. The fix, dubzzz/fast-check#7716, is an open pull request. The update to 0.6.1 passes every test, so a grouped Dependabot PR would arrive green.
 
 **Solution.** fast-check moves to 4.11.0 alone, and `@fast-check/vitest` 0.5.0 takes it through its `^3.0.0 || ^4.0.0` range. The root entry of `.github/dependabot.yml` ignores `@fast-check/vitest` 0.6.0 and 0.6.1 by version, so the next release is proposed, and its reviewer checks it for #7716.
@@ -17609,3 +17611,17 @@ A test that stays green when the behaviour it names breaks is the defect a `[tes
 - **One runner, not a recipe.** In seven test-task runs since September the mutation mechanics took 5–30 % of the calls, on top of writing the runner. The runner prints a table of about one to two thousand characters; one runner's output read back in #3112 was 15 thousand.
 - **Checked against known verdicts.** The #2350 and #2383 battery of 2026-09-18, rebuilt on `c985464d4`: five mutants KILLED, a comment-only edit SURVIVED, control green. A mutant that does not parse is ERROR. An anchor found six times, the main checkout, a base with no tests and a timeout are refused. `node --test` output parses too, on `benchmarks-lint-filter`.
 - **Hooks, not `--no-verify`.** The pre-commit already runs the package's tests with their types, ESLint with Prettier and `lint:repo-scans`, so the manual checks go, and a defect it catches does not wait for the pre-push.
+
+## `@fast-check/vitest` 0.6.2 runs Vitest's hooks in the order of 0.5.0 (2026-12-09)
+
+**Problem.** The root entry of `.github/dependabot.yml` ignored `@fast-check/vitest` 0.6.0 and 0.6.1, which skip Vitest's `afterEach` after the first property run ("Dependabot holds `@fast-check/vitest` at 0.5.0"). The fix the ignore waited for, dubzzz/fast-check#7716, was closed unmerged. dubzzz/fast-check#7762 fixed the same bug and shipped in 0.6.2 on 2026-12-08.
+
+**Solution.** The root takes 0.6.2, and the ignore leaves `.github/dependabot.yml`: 0.6.0 and 0.6.1 sit below the pin, so Dependabot proposes neither.
+
+**Why — measured in two worktrees: A on `HEAD` with 0.5.0, B with 0.6.2.**
+
+- Between 0.5.0 and 0.6.2, `lib/vitest-fast-check.js` changes four things. Vitest's hooks are replayed through `fc.beforeEach` plugins instead of the property's `beforeEach` method. `interruptAfterTimeLimit` no longer defaults from `fc.readConfigureGlobal()`. The record form's `decorateRun` passes the plugin context on. The `g` form wraps its predicate in `Promise.resolve`. None of the 226 files that import the package sets `interruptAfterTimeLimit`, calls `configureGlobal`, passes fast-check `plugins` or uses the `g` form. The `.d.ts` exports the same types. fast-check stays at 4.11.0, inside the new range `^4.10.3 || …`.
+- A probe logs the hooks of two nested `describe`s around a `test.prop` of four runs; each `describe` has a `beforeEach` that returns a cleanup and an `afterEach`, and the inner pair is async. A second block logs a `test.fails.prop` that shrinks. A and B print the same sequence, with one live state per run, the shrinking block included. On 0.6.1 the same probe prints `P1 Bo2` with no `afterEach` between them, two live states, and the last `afterEach` twice.
+- Both versions share an order that differs from Vitest's: the cleanup returned by run 1's `beforeEach` runs last, after the final `afterEach`, and the last run's cleanup runs before its `afterEach`. Vitest holds run 1's cleanup itself, and the package calls the last run's in `finally`. None of the 13 property files that pair hooks with `test.prop` returns a cleanup from `beforeEach`.
+- `test:properties` of the 23 packages: 2426 tests pass in each arm, the same tests with the same statuses.
+- `pnpm dedupe --check`, `lint:audit`, the overrides verdict of the root workspace (identical in both arms), `tsc` and ESLint over the property tests of `sources`, `browser-plugin` and `logger-plugin` pass in B. `scripts/codspeed-gate.mjs` answers `skip` for the bump and `RUN` for a commit to `packages/core/src`.

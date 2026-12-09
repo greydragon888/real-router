@@ -159,12 +159,6 @@ updates:
         update-types: ["version-update:semver-major"]
       - dependency-name: "@vitest/ui"
         update-types: ["version-update:semver-major"]
-      # @fast-check/vitest 0.6.0 and 0.6.1 skip Vitest's afterEach after the
-      # first property run and run it once more after the last: run 2 starts
-      # on run 1's live state. Held at 0.5.0 until a release carries
-      # dubzzz/fast-check#7716; the next version is checked for it by hand.
-      - dependency-name: "@fast-check/vitest"
-        versions: ["0.6.0", "0.6.1"]
       # babel 8: babel-preset-solid, @rollup/plugin-babel and the babel 7 plugins
       # of the Solid build peer `@babel/core ^7`, and @babel/preset-typescript 8
       # peers `^8` — a major of either fails the re-resolve. Majors move by hand
