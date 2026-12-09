@@ -7522,6 +7522,14 @@ Angular `provideRealRouterFactory` extends this to all 4 of its pipelines includ
 
 ## Per-route SSR mode + function form: `(state) => SsrMode` (#581)
 
+> **Corrected (2026-12-09, #3109).** The plugin never awaited the resolver:
+> `resolveMode` (`shared/ssr/createSsrLoaderPlugin.ts`) calls it
+> synchronously and refuses a value outside the allowed modes, a promise
+> included (`mode "[object Promise]" is not allowed for route …`), and that
+> promise's rejection is unhandled. The SSR mode resolver is recorded
+> unsupported (`typed-value`) in "The census of the calls into application
+> code outside core, and its first reading".
+
 ### Problem
 
 Mixed-rendering applications need per-route control: marketing pages SSR'd for SEO, dashboards client-rendered to reduce server cost, document detail pages SSR'd when the format is HTML but client-rendered when the format is PDF (no point pre-rendering binary content). The competitive landscape offers three shapes:
@@ -17208,6 +17216,12 @@ plugins: [angular({ tsconfig, disableTypeChecking: true }), aotScope]
 > inspection of a promise sits only there or on a value its package built
 > (`OWN`). See "The plugins and `shared/ssr` adopt what application code
 > returns by core's rule".
+
+> **Updated (2026-12-09, #3109).** Recorded as unsupported, unlike `await`:
+> a native promise whose own `then` is not callable. `adoptThenable` answers
+> `undefined` for it, so a place takes it as a value and its rejection is
+> unhandled; adopting it would take a second path beside the one read of
+> `then`.
 
 ### Problem
 

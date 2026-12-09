@@ -210,7 +210,7 @@ emit(eventName, a?, b?, c?, d?)
    dispatch, inside try / finally:
      • size === 1 → direct call (skip [...set] snapshot)
      • size  > 1  → iterate a [...set] snapshot
-     • each listener in try/catch → onListenerError
+     • each listener in try/catch, the thenable it returns adopted → onListenerError
    finally → #dispatching.delete(eventName)   // self-release
 ```
 
@@ -233,15 +233,15 @@ allocation. This eliminates one array allocation per `emit()` call (~5ns saved).
 
 ```typescript
 switch (argc) {
-  case 0: cb(); break;
-  case 1: cb(a); break;
-  case 2: cb(a, b); break;
-  case 3: cb(a, b, c); break;
-  default: cb(a, b, c, d);
+  case 0: return cb();
+  case 1: return cb(a);
+  case 2: return cb(a, b);
+  case 3: return cb(a, b, c);
+  default: return cb(a, b, c, d);
 }
 ```
 
-Direct calls for 0-4 args by `argc` count — monomorphic call sites, V8 optimizes well. No `Function.prototype.apply` fallback needed (router uses max 3 args for `$$success`).
+Direct calls for 0-4 args by `argc` count — monomorphic call sites, V8 optimizes well. No `Function.prototype.apply` fallback needed (router uses max 3 args for `$$success`). It returns what the listener returned, and `#invokeIsolated` hands that value to `adoptThenable`.
 
 ## Snapshot Iteration
 
@@ -259,8 +259,8 @@ Per-listener isolation with one carve-out for a throwing error hook:
 
 | Level                          | Behavior                                                                                                                                               |
 | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Per-listener `try/catch`       | Each listener call is isolated — one throwing doesn't stop the others; the error is forwarded to `onListenerError`. There is **no re-thrown sentinel** |
-| `onListenerError` callback     | Called once per listener throw with `(eventName, error)`; if absent, the error is silently swallowed                                                    |
+| Per-listener `try/catch` and adoption | Each listener call is isolated — one that throws, or returns a thenable that rejects, doesn't stop the others; the error, or the rejection once it settles, is forwarded to `onListenerError`. There is **no re-thrown sentinel** |
+| `onListenerError` callback     | Called once per listener throw, and once per rejection of a thenable a listener returned, with `(eventName, error)`; if absent, both are swallowed |
 | `onListenerError` itself throws | The throw **propagates and aborts the rest of the snapshot** (subsequent listeners do not run); `emit()`'s `finally` still releases the `#dispatching` guard on this abnormal exit |
 
 ## Limits System

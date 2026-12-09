@@ -103,8 +103,8 @@ export { internalDefect, raiser } from "./RouterError";
  * the rejection where the callback's synchronous throw is reported.
  *
  * Published because a plugin calls application code where core does — hooks,
- * loaders, schemas — and the copies of the rule outside core differ from it
- * and from each other (#3113). What the function reads and answers is stated
- * at the declaration, the copy that ships.
+ * loaders, schemas — and inspects what it returns by this function alone;
+ * `thenable-layout-authority-3110.test.ts` holds that layout. What the
+ * function reads and answers is stated at the declaration, the copy that ships.
  */
 export { adoptThenable } from "./utils/thenable";
