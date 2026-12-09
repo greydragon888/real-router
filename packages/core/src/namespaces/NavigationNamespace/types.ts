@@ -286,8 +286,8 @@ export interface NavigationDependencies {
    * Routed through `RouteLifecycleNamespace.canNavigateTo` with an empty
    * activate list rather than walking the guard Maps here, so there is ONE
    * synchronous guard policy and `navigateToNotFound` cannot drift from
-   * `canNavigateTo` (async guard → `false`, throwing guard → `false` + a
-   * `logger.warn`).
+   * `canNavigateTo`. The docblock of `RouteLifecycleNamespace#checkGuardSync`
+   * states that policy.
    */
   canDeactivateCurrent: (
     deactivated: string[],

@@ -273,6 +273,13 @@ export interface Options<
  */
 export type AnyOptions = Options<never>;
 
+/**
+ * A guard run by a navigation gets that navigation's `signal`, and a promise
+ * it returns is awaited. `canNavigateTo()`, the leave check of
+ * `navigateToNotFound()` and `replace()`'s revalidation of a path that now
+ * matches another route ask synchronously: they call the guard without a
+ * `signal` and cannot wait, so a promise refuses there, whatever it settles to.
+ */
 export type GuardFn = (
   toState: State,
   fromState: State | undefined,

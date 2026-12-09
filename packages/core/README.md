@@ -55,7 +55,7 @@ await router.navigate("users.profile", { id: "123" });
 | -------------------------------------------- | ---------------- | -------------------------------------------------------------------------------------------------------------------------------- |
 | `navigate(name, params?, search?, options?)` | `Promise<State>` | Navigate to a route. Fire-and-forget safe                                                                                        |
 | `navigateToDefault(options?)`                | `Promise<State>` | Navigate to the default route. Fire-and-forget safe                                                                              |
-| `navigateToNotFound(path?)`                  | `State`          | Synchronously set UNKNOWN_ROUTE state. Asks the current route's `canDeactivate` first — throws `CANNOT_DEACTIVATE` if it refuses |
+| `navigateToNotFound(path?)`                  | `State`          | Synchronously set UNKNOWN_ROUTE state. Asks the current route's `canDeactivate` first, the way `canNavigateTo` asks: without a `signal`, and only `true` allows, so a promise refuses — throws `CANNOT_DEACTIVATE` if it refuses |
 | `canNavigateTo(name, params?, search?)`      | `boolean`        | Check if guards allow navigation                                                                                                 |
 
 ```typescript
