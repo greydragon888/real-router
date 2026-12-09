@@ -676,11 +676,11 @@ export class EventBusNamespace {
       // This door is the ONE core State
       // constructor that still spreads the field conditionally, and it is the
       // only one that should — `toState` here is a State its CALLER built, and
-      // the runtime is the only witness of what it actually contains. Three of the other five ATTACH a value core
-      // owns — `pipeline/materialize`'s shared builder, `#copyChannels`,
-      // `navigateToNotFound`; the last two (`getRoutesApi`'s revalidation pair)
-      // COPY whatever the committed state had, absence included, so they carry
-      // this door's answer forward rather than making one.
+      // the runtime is the only witness of what it actually contains. The
+      // other constructors `state-freeze-authority` lists ATTACH a value core
+      // owns, except the survivor arm of `getRoutesApi`'s revalidation: it
+      // COPIES whatever the committed state had, absence included, so it
+      // carries this door's answer forward rather than making one.
       // `state-freeze-authority` exempts this SITE, and reds on a second.
       // ⚠ The cast is the point, not noise: `State.transition` is declared
       // REQUIRED, so by the TYPE this test is dead — and `toState` may be an
