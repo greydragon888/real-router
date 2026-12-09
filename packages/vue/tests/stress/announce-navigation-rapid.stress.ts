@@ -198,11 +198,12 @@ describe("§7.2 #14 — announceNavigation rapid navigations (Vue)", () => {
 
     // RouterProvider's watch cleanup calls `announcer.destroy()`, which
     // removes the announcer node. A post-unmount navigation must NOT
-    // re-create it.
+    // re-create it, nor write to the node it removed.
     await router.navigate("route2").catch(() => {});
     await flushAnnouncerPipeline();
 
     expect(document.querySelector(ANNOUNCER_SELECTOR)).toBeNull();
+    expect(announcer.textContent).toBe(textBefore);
   });
 
   it("14.4: rapid burst across the Safari-ready window — announcer non-empty after the burst (no buffer leak)", async () => {

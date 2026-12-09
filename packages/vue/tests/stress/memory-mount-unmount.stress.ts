@@ -84,14 +84,11 @@ describe("memory-mount-unmount baseline", () => {
 
     logBaseline("transition-1000", iterations, delta);
 
-    // THROUGHPUT GUARD (not a leak gate). The mount→unmount loop drops every
-    // component ref each cycle, so the GC reclaims the churn and the only true
-    // leak (a stale getTransitionSource subscription if onScopeDispose broke)
-    // is ~0.3KB/iter — far below the ~2.6KB/iter healthy churn that dominates
-    // the snapshot, so heap cannot discriminate it (verified: disabling
-    // onScopeDispose moves per-iter 2592B→2878B only). Per-cycle subscription
-    // cleanup is proven by the functional mount/unmount tests instead. Healthy
-    // per-iter measured 2592B (stable <0.1% across 3 runs); guard set to ~8×.
+    // A throughput ceiling, max(8–10× the healthy maximum, 256 KB) over the
+    // whole stress suite (root CLAUDE.md). A listener the transition source
+    // keeps after its consumer unmounts adds too little to this reading to
+    // cross it, and the source is eager, so no router-subscription count sees
+    // it either; tests/functional/useRefFromSource.test.ts counts the release.
     expect(delta).toBeLessThan(21_000 * iterations);
   });
 

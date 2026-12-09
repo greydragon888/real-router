@@ -4,6 +4,7 @@ import { defineAsyncComponent, defineComponent, h, nextTick } from "vue";
 
 import { RouteView } from "../../src/components/RouteView";
 import {
+  countLiveSubscriptions,
   createStressRouter,
   mountWithProvider,
   navigateSequentially,
@@ -123,7 +124,7 @@ describe("V11 — Suspense + lazy components stress (Vue)", () => {
     wrapper.unmount();
   });
 
-  it("11.2: 100 mount/unmount cycles of a lazy <Match> — bounded heap, no listener accumulation", async () => {
+  it("11.2: 100 mount/unmount cycles of a lazy <Match> — bounded heap, no router subscription survives", async () => {
     const lazy = makeAsyncSegment("c");
 
     // Resolve up front so the Suspense boundary settles immediately on each
@@ -136,6 +137,7 @@ describe("V11 — Suspense + lazy components stress (Vue)", () => {
     await nextTick();
     await flushPromises();
 
+    const live = countLiveSubscriptions(router);
     const heapBefore = takeHeapSnapshot();
 
     for (let i = 0; i < 100; i++) {
@@ -166,13 +168,12 @@ describe("V11 — Suspense + lazy components stress (Vue)", () => {
 
     const heapAfter = takeHeapSnapshot();
 
-    // THROUGHPUT GUARD (not a leak gate). Each cycle mounts a fresh wrapper
-    // around a resolved lazy <Match>, then unmounts and drops it — the
-    // suspended scope and its boundary are freed regardless of cleanup, so a
-    // per-cycle leak is GC-masked. Listener cleanup is proven by the functional
-    // RouteView/Suspense tests. Healthy delta measured ~1.15MB (stable <0.2%
-    // across 3 runs); guard set to ~9× (was 50MB ≈ 43× healthy).
-    expect(heapAfter - heapBefore).toBeLessThan(11 * MB);
+    // A throughput ceiling, max(8–10× the healthy maximum, 256 KB) over the
+    // whole stress suite (root CLAUDE.md): each cycle drops its tree, so a
+    // listener it kept is too small for this reading. The count below holds
+    // the release.
+    expect(heapAfter - heapBefore).toBeLessThan(10 * MB);
+    expect(live()).toBe(0);
   });
 
   it("11.3a: nested Suspense fallback chain (3 levels) × 30 rapid navs — fallbacks resolve, no dangling state (§7.2 #17)", async () => {
@@ -180,9 +181,8 @@ describe("V11 — Suspense + lazy components stress (Vue)", () => {
     // Structure under test: a 3-level nest of <RouteView.Match fallback>,
     // each consuming a controllable async component. We rapidly nav between
     // two top-level segments 30 times and assert (a) outermost fallback
-    // never sticks, (b) the inner async components either render or get
-    // swapped on segment change, and (c) heap stays bounded across the
-    // navigation flood.
+    // never sticks and (b) the inner async components either render or get
+    // swapped on segment change.
     const lazyOuter = makeAsyncSegment("outer");
     const lazyMid = makeAsyncSegment("mid");
     const lazyInner = makeAsyncSegment("inner");
@@ -318,13 +318,14 @@ describe("V11 — Suspense + lazy components stress (Vue)", () => {
     wrapper.unmount();
   });
 
-  it("11.3: fallback shows then resolves on a single lazy segment × 50 cycles — bounded heap", async () => {
+  it("11.3: fallback shows then resolves on a single lazy segment × 50 cycles — bounded heap, no router subscription survives", async () => {
     // Per-cycle: mount fresh wrapper with an unresolved lazy segment, navigate
     // into it, assert fallback visible, resolve, assert real content visible,
     // unmount. Stresses the fallback→content swap path that Vue's Suspense
     // takes inside `<RouteView.Match fallback>` without crossing branches
     // mid-resolve (Vue's Suspense unmount-while-pending is unrelated to the
     // router and hits a Vue internal — out of scope here).
+    const live = countLiveSubscriptions(router);
     const heapBefore = takeHeapSnapshot();
 
     for (let i = 0; i < 50; i++) {
@@ -377,12 +378,11 @@ describe("V11 — Suspense + lazy components stress (Vue)", () => {
 
     const heapAfter = takeHeapSnapshot();
 
-    // THROUGHPUT GUARD (not a leak gate). Each of the 50 cycles mounts a fresh
-    // wrapper, drives the fallback→content swap, then unmounts and drops it;
-    // the suspended scope frees regardless of cleanup, so a per-cycle leak is
-    // GC-masked. Swap correctness + cleanup are proven by the functional
-    // assertions inside the loop. Healthy delta measured ~4.0MB (stable <0.4%
-    // across 3 runs); guard set to ~9× (was 50MB ≈ 12× healthy).
-    expect(heapAfter - heapBefore).toBeLessThan(36 * MB);
+    // A throughput ceiling, max(8–10× the healthy maximum, 256 KB) over the
+    // whole stress suite (root CLAUDE.md): each cycle drops its tree, so a
+    // listener it kept is too small for this reading. The assertions inside
+    // the loop hold the swap, the count below the release.
+    expect(heapAfter - heapBefore).toBeLessThan(3.5 * MB);
+    expect(live()).toBe(0);
   });
 });

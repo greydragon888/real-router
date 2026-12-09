@@ -4,6 +4,7 @@ import { defineComponent, h, nextTick } from "vue";
 
 import { useRouteNode } from "../../src/composables/useRouteNode";
 import {
+  countLiveSubscriptions,
   createStressRouter,
   forceGC,
   MB,
@@ -16,7 +17,7 @@ describe("V6 — shouldUpdateCache growth (Vue)", () => {
     vi.restoreAllMocks();
   });
 
-  it("6.1: 200 unique useRouteNode consumers + navigation — all fire effects", async () => {
+  it("6.1: 200 unique useRouteNode consumers + navigation — each renders active only when the router lands on its node", async () => {
     const router = createStressRouter(200);
 
     await router.start("/route0");
@@ -54,7 +55,7 @@ describe("V6 — shouldUpdateCache growth (Vue)", () => {
     await nextTick();
     await flushPromises();
 
-    expect(effectCounts[1]).toBeGreaterThan(0);
+    expect(effectCounts[1]).toBe(1);
 
     // Navigate through several routes — each subscriber fires for its route
     for (let i = 0; i < 10; i++) {
@@ -63,10 +64,19 @@ describe("V6 — shouldUpdateCache growth (Vue)", () => {
       await flushPromises();
     }
 
-    // At least the navigated routes should have fired
-    for (let i = 0; i < 10; i++) {
-      expect(effectCounts[i * 20]).toBeGreaterThan(0);
-    }
+    // route0 at mount and again first in the loop, route1, then route20 to
+    // route180; no other node turned active.
+    const landed = new Set([1, 20, 40, 60, 80, 100, 120, 140, 160, 180]);
+
+    expect(effectCounts).toStrictEqual(
+      effectCounts.map((_, i) => {
+        if (i === 0) {
+          return 2;
+        }
+
+        return landed.has(i) ? 1 : 0;
+      }),
+    );
 
     router.stop();
   });
@@ -99,7 +109,7 @@ describe("V6 — shouldUpdateCache growth (Vue)", () => {
     await nextTick();
     await flushPromises();
 
-    expect(r1Renders).toBeGreaterThan(0);
+    expect(r1Renders).toBe(1);
 
     // Stop and unmount first router
     wrapper1.unmount();
@@ -135,7 +145,8 @@ describe("V6 — shouldUpdateCache growth (Vue)", () => {
     await nextTick();
     await flushPromises();
 
-    expect(r2Renders).toBeGreaterThan(0);
+    // The second router's consumer sees its own navigation once.
+    expect(r2Renders).toBe(1);
 
     router2.stop();
   });
@@ -169,12 +180,18 @@ describe("V6 — shouldUpdateCache growth (Vue)", () => {
       });
     });
 
+    const live = countLiveSubscriptions(router);
+
     mountWithProvider(router, () =>
       subscribers.map((Sub, i) => h(Sub, { key: i })),
     );
 
     await nextTick();
     await flushPromises();
+
+    // The provider's route source and the one cached "users" node source hold
+    // the router; the 100 consumers share that node source.
+    expect(live()).toBe(2);
 
     await router.navigate("users.list");
     await nextTick();
@@ -277,7 +294,7 @@ describe("V6 — shouldUpdateCache growth (Vue)", () => {
     router2.stop();
   });
 
-  it("6.5: createRouterPlugin × 100 apps without onUnmount — bounded heap (no listener accumulation when GC eligible)", async () => {
+  it("6.5: createRouterPlugin × 100 apps without onUnmount — bounded heap", async () => {
     const { createApp, defineComponent, h } = await import("vue");
     const { createRouterPlugin } =
       await import("../../src/createRouterPlugin.js");
@@ -296,8 +313,6 @@ describe("V6 — shouldUpdateCache growth (Vue)", () => {
       );
 
       // Vue 3.3-3.4 compatibility path: no app.onUnmount available.
-      // The router subscription should be cleaned up on app.unmount() via
-      // GC of the router (which the test exercises via router.stop()).
       delete (app as unknown as { onUnmount?: unknown }).onUnmount;
 
       app.use(createRouterPlugin(router));
@@ -313,13 +328,9 @@ describe("V6 — shouldUpdateCache growth (Vue)", () => {
 
     const heapAfter = takeHeapSnapshot();
 
-    // THROUGHPUT GUARD (not a leak gate). Each cycle creates a fresh router +
-    // Vue app, unmounts the app, and stops/drops the router; nothing stays
-    // referenced across cycles, so the GC reclaims it and a missing-cleanup
-    // leak is GC-masked. Per-app subscription cleanup is proven by the
-    // functional createRouterPlugin tests. Healthy delta measured ~6.2MB
-    // (stable <0.2% across 3 runs); guard set to ~9× (was 50MB ≈ 8× — already
-    // close, now anchored to measured healthy rather than a round guess).
+    // A throughput ceiling. Its healthy reading includes every router of the
+    // loop: without app.onUnmount the plugin never releases its v-link stack
+    // entry, which keeps the router (#3166).
     expect(heapAfter - heapBefore).toBeLessThan(56 * MB);
   });
 });

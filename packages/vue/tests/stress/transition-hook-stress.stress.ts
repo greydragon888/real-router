@@ -1,7 +1,7 @@
 import { createRouter, errorCodes } from "@real-router/core";
 import { getLifecycleApi } from "@real-router/core/api";
 import { flushPromises } from "@vue/test-utils";
-import { describe, it, expect, afterEach } from "vitest";
+import { describe, it, expect, afterEach, vi } from "vitest";
 import { defineComponent, h, nextTick } from "vue";
 
 import { useRouterTransition } from "../../src/composables/useRouterTransition";
@@ -116,15 +116,16 @@ describe("V7 — useRouterTransition stress (Vue)", () => {
     await nextTick();
     await flushPromises();
 
+    // The last call goes to route2, away from the route0 the router starts on.
     for (let i = 1; i <= 50; i++) {
-      void router.navigate(`route${i % 50}`);
+      void router.navigate(`route${(i % 49) + 1}`);
     }
 
     await nextTick();
     await flushPromises();
 
     expect(snapshot.isTransitioning).toBe(false);
-    expect(router.getState()?.name).toBeDefined();
+    expect(router.getState()?.name).toBe("route2");
 
     router.stop();
   });
@@ -274,6 +275,8 @@ describe("V7 — useRouterTransition stress (Vue)", () => {
     });
 
     const wrapper = mountWithProvider(router, () => h(Consumer));
+    const warn = vi.spyOn(console, "warn");
+    const error = vi.spyOn(console, "error");
 
     // Pending guard, do NOT await.
     let cancelled: unknown;
@@ -292,6 +295,8 @@ describe("V7 — useRouterTransition stress (Vue)", () => {
     // router; a rejection that escapes fails the run through vitest's own
     // handler.
     expect(cancelled).toMatchObject({ code: errorCodes.TRANSITION_CANCELLED });
+    expect(warn).not.toHaveBeenCalled();
+    expect(error).not.toHaveBeenCalled();
   });
 
   it("7.6: concurrent navigations with mixed-duration async guards — no zombie isTransitioning", async () => {

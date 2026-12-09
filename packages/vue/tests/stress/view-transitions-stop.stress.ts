@@ -19,6 +19,7 @@
  * a controllable stub via `Object.defineProperty`.
  */
 
+import { errorCodes } from "@real-router/core";
 import { mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defineComponent, h } from "vue";
@@ -67,24 +68,38 @@ function stubDelayedVT(): DelayedVTStub {
   };
 }
 
+interface ImmediateVTStub {
+  startSpy: ReturnType<typeof vi.fn>;
+  skipTransitionSpy: ReturnType<typeof vi.fn>;
+}
+
 /**
  * Stubs `startViewTransition` so the updateCallback fires synchronously
  * (the normal fast path).
  */
-function stubImmediateVT(): ReturnType<typeof vi.fn> {
+function stubImmediateVT(): ImmediateVTStub {
   const skipTransitionSpy = vi.fn();
+  const startSpy = vi.fn((cb: () => void | Promise<void>) => {
+    void cb();
+
+    return { skipTransition: skipTransitionSpy };
+  });
 
   Object.defineProperty(document, "startViewTransition", {
-    value: vi.fn((cb: () => void | Promise<void>) => {
-      void cb();
-
-      return { skipTransition: skipTransitionSpy };
-    }),
+    value: startSpy,
     writable: true,
     configurable: true,
   });
 
-  return skipTransitionSpy;
+  return { startSpy, skipTransitionSpy };
+}
+
+/** The code a settled navigation rejected with, or "resolved". */
+function outcomeOf(navigation: Promise<unknown>): Promise<unknown> {
+  return navigation.then(
+    () => "resolved",
+    (error: unknown) => (error as { code?: unknown }).code,
+  );
 }
 
 function mountVTProvider(router: Router): ReturnType<typeof mount> {
@@ -118,7 +133,7 @@ describe("§7.2 #9 — viewTransitions + router.stop() mid-VT (Vue)", () => {
     vi.restoreAllMocks();
   });
 
-  it("9.1: stop() fires before VT updateCallback — skipTransition called, leave resolves (no orphan)", async () => {
+  it("9.1: stop() fires before VT updateCallback — skipTransition called, the navigation settles cancelled", async () => {
     // Delayed stub: `startViewTransition` is called but the browser-side
     // updateCallback has not yet been invoked. This is the worst-case
     // timing: the router is blocked inside the leave Promise waiting for
@@ -137,24 +152,28 @@ describe("§7.2 #9 — viewTransitions + router.stop() mid-VT (Vue)", () => {
     //   resolveLeave()    → outer leave Promise resolves → router unblocks
     router.stop();
 
-    await navPromise.catch(() => {
-      // Navigation rejected after stop — expected.
+    // A navigation that never settled would hold the test to its timeout.
+    await expect(navPromise).rejects.toMatchObject({
+      code: errorCodes.TRANSITION_CANCELLED,
     });
 
     // skipTransition MUST have been called — otherwise the in-flight VT
     // animation keeps running until the browser's 4-second timeout.
-    expect(skipTransitionSpy).toHaveBeenCalled();
+    expect(skipTransitionSpy).toHaveBeenCalledTimes(1);
 
     wrapper.unmount();
   });
 
-  it("9.2: 30 rapid navigate+stop() pairs — no hangs, no unhandled rejections", async () => {
+  it("9.2: 30 rapid navigate+stop() pairs — every navigation settles cancelled, every view transition is skipped", async () => {
     // Immediate-callback stub: simulates the browser calling updateCallback
     // synchronously (fastest resolution path).
-    const skipSpy = stubImmediateVT();
+    const { startSpy, skipTransitionSpy } = stubImmediateVT();
     const CYCLES = 30;
+    const outcomes: unknown[] = [];
+    const skipsBeforeUnmount: number[] = [];
 
     for (let i = 0; i < CYCLES; i++) {
+      const skipsBefore = skipTransitionSpy.mock.calls.length;
       const localRouter = createStressRouter(3);
 
       await localRouter.start("/route0");
@@ -166,52 +185,69 @@ describe("§7.2 #9 — viewTransitions + router.stop() mid-VT (Vue)", () => {
 
       localRouter.stop();
 
-      await nav.catch(() => {
-        // stop() aborts navigation — expected.
-      });
+      // A navigation that never settled would hold the test to its timeout.
+      outcomes.push(await outcomeOf(nav));
+      skipsBeforeUnmount.push(
+        skipTransitionSpy.mock.calls.length - skipsBefore,
+      );
 
       wrapper.unmount();
     }
 
-    // We can't assert exact call count because the immediate stub calls
-    // the callback before stop fires the abort — the success path may
-    // take over. The important invariant is "no throw across 30 cycles".
-    expect(skipSpy.mock.calls.length).toBeGreaterThanOrEqual(0);
+    // stop() lands while each view transition is open: it cancels the
+    // navigation and skips the transition before anything unmounts.
+    expect(outcomes).toStrictEqual(
+      Array.from({ length: CYCLES }, () => errorCodes.TRANSITION_CANCELLED),
+    );
+    expect(startSpy).toHaveBeenCalledTimes(CYCLES);
+    expect(skipsBeforeUnmount).toStrictEqual(
+      Array.from({ length: CYCLES }, () => 1),
+    );
   });
 
-  it("9.3: unmount after stop() calls vt.destroy() — idempotent, no error", async () => {
-    stubImmediateVT();
+  it("9.3: unmount after stop() calls vt.destroy() — no error, later navigations start no view transition", async () => {
+    const { startSpy } = stubImmediateVT();
 
     const wrapper = mountVTProvider(router);
 
     await router.navigate("route1");
+
+    expect(startSpy).toHaveBeenCalledTimes(1);
 
     // Stop the router (may fire abort for any pending leave subscription).
     router.stop();
 
     // Unmount triggers the watch cleanup → vt.destroy() is called.
-    // destroy() calls resolveAndClear() + skipTransition(). Both are
-    // idempotent if already resolved / already called during stop's abort.
     expect(() => {
       wrapper.unmount();
     }).not.toThrow();
+
+    // destroy() detached the integration from the router.
+    await router.start("/route0");
+    await router.navigate("route2");
+
+    expect(startSpy).toHaveBeenCalledTimes(1);
   });
 
-  it("9.4: stop() + unmount after VT completes normally — no throw, no crash", async () => {
-    // destroy() in createViewTransitions defensively calls
-    // currentVT?.skipTransition?.() — correct if the setTimeout(0) that
-    // clears currentVT hasn't fired yet (macrotask timing). The invariant
-    // is "no throw", not a specific call count.
-    stubImmediateVT();
+  it("9.4: stop() + unmount after VT completes normally — no throw, later navigations start no view transition", async () => {
+    const { startSpy } = stubImmediateVT();
 
     const wrapper = mountVTProvider(router);
 
+    // Let the navigation complete, including the task that settles the view
+    // transition: destroy() then runs with no transition in flight.
     await router.navigate("route1");
+    await new Promise((resolve) => setTimeout(resolve, 0));
 
     expect(() => {
       router.stop();
       wrapper.unmount();
     }).not.toThrow();
+
+    await router.start("/route0");
+    await router.navigate("route2");
+
+    expect(startSpy).toHaveBeenCalledTimes(1);
   });
 
   it("9.5: 50 rapid navigations + stop mid-sequence — no zombie promises", async () => {
@@ -224,19 +260,28 @@ describe("§7.2 #9 — viewTransitions + router.stop() mid-VT (Vue)", () => {
     const pendings: Promise<unknown>[] = [];
 
     for (let i = 0; i < 25; i++) {
-      pendings.push(router.navigate(`route${i % 4}`).catch(() => null));
+      pendings.push(outcomeOf(router.navigate(`route${i % 4}`)));
     }
 
     router.stop();
 
     for (let i = 0; i < 25; i++) {
-      pendings.push(router.navigate(`route${i % 4}`).catch(() => null));
+      pendings.push(outcomeOf(router.navigate(`route${i % 4}`)));
     }
 
-    await Promise.all(pendings);
+    // A navigation that never settled would hold the test to its timeout.
+    const outcomes = await Promise.all(pendings);
 
-    // System still alive: no unhandled rejection observed by the await
-    // above, no synchronous throw. The wrapper can be torn down cleanly.
+    // Each navigation to route1..route3 is superseded by the next call, one
+    // to route0 finds the router already there, and stop() turns the rest
+    // away: no navigation is left pending or commits late.
+    expect(outcomes).toStrictEqual([
+      ...Array.from({ length: 25 }, (_, i) =>
+        i % 4 === 0 ? errorCodes.SAME_STATES : errorCodes.TRANSITION_CANCELLED,
+      ),
+      ...Array.from({ length: 25 }, () => errorCodes.ROUTER_NOT_STARTED),
+    ]);
+
     expect(() => {
       wrapper.unmount();
     }).not.toThrow();

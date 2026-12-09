@@ -179,7 +179,9 @@ describe("combined SPA simulation (Vue)", () => {
       await flushPromises();
     }
 
-    expect(progressRenders - afterMount).toBeGreaterThanOrEqual(100);
+    // Each navigation starts and ends a transition inside one call, and Vue
+    // renders the indicator once for it.
+    expect(progressRenders - afterMount).toBe(100);
 
     wrapper.unmount();
     router.stop();
@@ -270,12 +272,12 @@ describe("combined SPA simulation (Vue)", () => {
     const App = defineComponent({
       name: "App",
       setup() {
-        useRouteNode("");
+        const { route } = useRouteNode("");
 
         return () => {
           renderCount++;
 
-          return null;
+          return h("div", route.value?.name ?? "none");
         };
       },
     });
@@ -288,9 +290,9 @@ describe("combined SPA simulation (Vue)", () => {
       await flushPromises();
     }
 
-    const countAfterFirst = renderCount;
-
-    expect(countAfterFirst).toBeGreaterThan(0);
+    // One render at mount, then one per navigation.
+    expect(renderCount).toBe(1 + 50);
+    expect(wrapper.text()).toBe("route1");
 
     wrapper.unmount();
 
@@ -304,8 +306,10 @@ describe("combined SPA simulation (Vue)", () => {
       await flushPromises();
     }
 
-    expect(renderCount).toBeGreaterThan(0);
-    expect(router.getState()?.name).toBeDefined();
+    // The remounted tree follows the navigations as the first one did.
+    expect(renderCount).toBe(1 + 50);
+    expect(wrapper2.text()).toBe("route2");
+    expect(router.getState()?.name).toBe("route2");
 
     wrapper2.unmount();
     router.stop();

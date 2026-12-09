@@ -1,5 +1,6 @@
 import { createRouter } from "@real-router/core";
 import { mount, flushPromises } from "@vue/test-utils";
+import { onTestFinished } from "vitest";
 import { defineComponent, h, nextTick } from "vue";
 
 import { RouterProvider } from "../../src/RouterProvider";
@@ -87,18 +88,23 @@ export function roundRobinRoutes(
 
 /**
  * Creates a render-counting wrapper component.
- * Returns the component and a function to read the count.
+ * Returns the component and functions to read how many times it rendered and
+ * how many instances of it were set up.
  */
 export function createRenderCounter(testId: string): {
   Component: Component;
   getRenderCount: () => number;
+  getMountCount: () => number;
 } {
   let count = 0;
+  let mounts = 0;
 
   const Component = defineComponent({
     name: `RenderCounter-${testId}`,
     setup() {
       const id = testId;
+
+      mounts++;
 
       return () => {
         count++;
@@ -108,7 +114,57 @@ export function createRenderCounter(testId: string): {
     },
   });
 
-  return { Component, getRenderCount: () => count };
+  return {
+    Component,
+    getRenderCount: () => count,
+    getMountCount: () => mounts,
+  };
+}
+
+/**
+ * Counts the subscriptions `target` holds through its `method`: a call adds
+ * one, the first call of the unsubscribe it returned takes it away. The
+ * wrapper records no calls, so a heap reading in the same test does not carry
+ * what the subscriptions closed over. The method is restored when the test
+ * finishes.
+ */
+export function countLiveSubscriptions(
+  target: object,
+  method: "subscribe" | "subscribeLeave" = "subscribe",
+): () => number {
+  const counted = target as Record<
+    typeof method,
+    (...args: unknown[]) => () => void
+  >;
+  const original = counted[method];
+  const ownMethod = Object.hasOwn(counted, method);
+  let live = 0;
+
+  counted[method] = (...args: unknown[]) => {
+    const unsubscribe = original.apply(counted, args);
+    let active = true;
+
+    live++;
+
+    return () => {
+      if (active) {
+        active = false;
+        live--;
+      }
+
+      unsubscribe();
+    };
+  };
+
+  onTestFinished(() => {
+    if (ownMethod) {
+      counted[method] = original;
+    } else {
+      Reflect.deleteProperty(counted, method);
+    }
+  });
+
+  return () => live;
 }
 
 export function forceGC(): void {

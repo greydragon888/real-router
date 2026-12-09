@@ -195,7 +195,8 @@ describe("V5 — deep component tree + context cascade (Vue)", () => {
       await flushPromises();
     }
 
-    expect(leafRenders - afterMount).toBeGreaterThanOrEqual(25 * 50);
+    // Every navigation changes the route, and each leaf renders once for it.
+    expect(leafRenders - afterMount).toBe(25 * 50);
 
     router.stop();
   });

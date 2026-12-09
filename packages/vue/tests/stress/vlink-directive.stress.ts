@@ -1,5 +1,5 @@
 import { flushPromises, mount } from "@vue/test-utils";
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { defineComponent, h, nextTick, withDirectives } from "vue";
 
 import { vLink } from "../../src/directives/vLink";
@@ -97,14 +97,11 @@ describe("v-link directive stress tests (Vue)", () => {
 
     const heapAfter = takeHeapSnapshot();
 
-    // THROUGHPUT GUARD (not a leak gate). Each of the 100 cycles mounts a fresh
-    // App, then unmounts it and drops the ref, so the GC reclaims the 200
-    // directive instances per cycle regardless of whether vLink's WeakMap
-    // cleanup ran — a per-element leak is structurally invisible to a heap
-    // snapshot here (the WeakMap is GC-keyed on the elements, which also die).
-    // WeakMap cleanup correctness is proven by the functional v-link tests.
-    // Healthy delta measured ~2.7MB (stable <1.5% across 3 runs); guard set to
-    // ~9× (was an absurd 200MB ≈ 75× healthy).
+    // Catches handler entries kept past unmount in a map that holds its
+    // elements. The line sits between max(3× the healthy maximum, 256 KB) and a
+    // third of the delta with that leak, both over the whole stress suite (root
+    // CLAUDE.md). Listeners left on a dropped element die with it, so
+    // tests/functional/vLink.test.ts holds the detach.
     expect(heapAfter - heapBefore).toBeLessThan(24 * MB);
   });
 
@@ -135,20 +132,25 @@ describe("v-link directive stress tests (Vue)", () => {
     await nextTick();
     await flushPromises();
 
+    // The binding moves through route1..route49 and ends away from route0,
+    // the route it started on and the one the router shows.
     for (let i = 0; i < 100; i++) {
-      routeIndexRef.current = (i + 1) % 50;
+      routeIndexRef.current = (i % 49) + 1;
       wrapper.vm.$forceUpdate();
       await nextTick();
     }
 
-    // After 100 prop updates the directive still navigates the latest route —
-    // confirms detach/reattach in updated() did not break the click handler.
     const finalRoute = `route${routeIndexRef.current}`;
+    const navigate = vi.spyOn(router, "navigate");
 
     await wrapper.find("[data-testid='dynamic-vlink']").trigger("click");
     await nextTick();
     await flushPromises();
 
+    // One click, one navigation, to the binding's latest route: each update
+    // replaced the handler instead of keeping the old one or adding another.
+    expect(navigate).toHaveBeenCalledTimes(1);
+    expect(navigate.mock.calls[0]?.[0]).toBe(finalRoute);
     expect(router.getState()?.name).toBe(finalRoute);
 
     wrapper.unmount();

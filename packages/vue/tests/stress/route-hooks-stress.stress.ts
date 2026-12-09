@@ -30,7 +30,11 @@ import { defineComponent, h, nextTick } from "vue";
 
 import { useRouteEnter } from "../../src/composables/useRouteEnter";
 import { useRouteExit } from "../../src/composables/useRouteExit";
-import { createStressRouter, mountWithProvider } from "./helpers";
+import {
+  countLiveSubscriptions,
+  createStressRouter,
+  mountWithProvider,
+} from "./helpers";
 
 import type { Router, State } from "@real-router/core";
 
@@ -74,6 +78,8 @@ describe("§7.2 #16 — useRouteEnter / useRouteExit stress (Vue)", () => {
       },
     });
 
+    const leaveLive = countLiveSubscriptions(router, "subscribeLeave");
+
     for (let i = 0; i < 100; i++) {
       const wrapper = mountWithProvider(router, () => [
         h(HostEnter),
@@ -82,6 +88,10 @@ describe("§7.2 #16 — useRouteEnter / useRouteExit stress (Vue)", () => {
 
       wrapper.unmount();
     }
+
+    // Every unmount released its leave subscription. The awake gate keeps a
+    // kept one from firing, so only the count sees it.
+    expect(leaveLive()).toBe(0);
 
     // Reset the counter — fires that happened during navigations triggered
     // BY mount/unmount themselves are not the regression we care about.
@@ -185,6 +195,8 @@ describe("§7.2 #16 — useRouteEnter / useRouteExit stress (Vue)", () => {
       },
     });
 
+    const leaveLive = countLiveSubscriptions(router, "subscribeLeave");
+
     mountWithProvider(router, () => h(Host));
     await flushPromises();
 
@@ -217,14 +229,17 @@ describe("§7.2 #16 — useRouteEnter / useRouteExit stress (Vue)", () => {
     // round-robin pattern, but it cannot be zero unless subscribeLeave
     // is broken.
     expect(totalInvocations).toBeGreaterThan(0);
-    expect(router.getState()?.name).toBeDefined();
+    // Each cycle's second navigation wins; the last one went to route3.
+    expect(router.getState()?.name).toBe("route3");
+    // The races add no leave subscription to the one the host holds.
+    expect(leaveLive()).toBe(1);
   });
 
-  it("16.4: synchronous handler throws — router still commits subsequent navigations", async () => {
-    // Throwing inside useRouteExit's leave handler must not prevent
-    // subsequent navigations from resolving. The router treats the
-    // rejected leave promise as a cancellation for THAT nav, but the
-    // FSM must accept the NEXT one cleanly.
+  it("16.4: synchronous handler throws — each navigation fails with the handler's error, the router commits once the handler is gone", async () => {
+    // A leave handler that throws fails the navigation it leaves for, with
+    // its own error, and the router stays where it was. Nothing is left
+    // pending: the next navigation runs the handler again, and once the
+    // handler's component unmounts a navigation commits.
     let throwCount = 0;
 
     const Host = defineComponent({
@@ -240,30 +255,37 @@ describe("§7.2 #16 — useRouteEnter / useRouteExit stress (Vue)", () => {
       },
     });
 
-    mountWithProvider(router, () => h(Host));
+    const wrapper = mountWithProvider(router, () => h(Host));
+
     await flushPromises();
 
-    // Each iteration: navigate (handler throws) → router rejects → next
-    // navigate (handler throws again with a fresh route as origin).
+    const outcomes: unknown[] = [];
+
     for (let i = 0; i < 50; i++) {
       const target = `route${(i % 14) + 1}`;
 
-      await router.navigate(target).catch(() => null);
+      outcomes.push(
+        await router.navigate(target).then(
+          () => "committed",
+          (error: unknown) => (error as Error).message,
+        ),
+      );
       await nextTick();
       await flushPromises();
     }
 
-    // Lower bound: 1 throw per cross-route nav. We don't pin the exact
-    // count (some navs may be same-route under the round-robin), but
-    // there MUST be throws and the router MUST still be alive.
-    expect(throwCount).toBeGreaterThan(0);
-    expect(router.getState()?.name).toBeDefined();
+    expect(outcomes).toStrictEqual(
+      Array.from({ length: 50 }, (_, i) => `boom-${i + 1}`),
+    );
+    expect(throwCount).toBe(50);
+    expect(router.getState()?.name).toBe("route0");
 
-    // One last clean navigation to assert the FSM is not zombied.
-    await router.navigate("route1").catch(() => null);
-    await flushPromises();
+    wrapper.unmount();
 
-    expect(router.getState()).toBeDefined();
+    await router.navigate("route1");
+
+    expect(router.getState()?.name).toBe("route1");
+    expect(throwCount).toBe(50);
   });
 
   it("16.5: useRouteEnter fires once per cross-route navigation under rapid bursts", async () => {

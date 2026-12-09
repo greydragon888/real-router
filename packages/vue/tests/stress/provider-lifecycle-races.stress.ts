@@ -289,6 +289,9 @@ describe("Provider lifecycle races — stress (Vue)", () => {
 
       const final = mountWithProvider(fresh, () => h("div"));
 
+      // Every disposed router left the v-link stack with its provider.
+      expect(getDirectiveRouter()).toBe(fresh);
+
       await fresh.navigate("route1");
       await nextTick();
       await flushPromises();
@@ -296,6 +299,11 @@ describe("Provider lifecycle races — stress (Vue)", () => {
       expect(fresh.getState()?.name).toBe("route1");
 
       final.unmount();
+
+      expect(() => getDirectiveRouter()).toThrow(
+        /requires a RouterProvider ancestor/,
+      );
+
       fresh.stop();
     });
   });
@@ -386,16 +394,23 @@ describe("Provider lifecycle races — stress (Vue)", () => {
     });
 
     it("out-of-order unmount (release outer first) preserves inner top-of-stack — 30 cycles", async () => {
-      // Pathological order: parent provider unmounts before child. The stack
-      // implementation uses identity-based removal (`lastIndexOf`), so the
-      // outer release must NOT pop the inner router from the top.
+      // Pathological order: the provider pushed first is released while the
+      // one pushed after it stays mounted — two apps on one page, the first
+      // torn down. Inside one tree a parent never unmounts before its child,
+      // so the two providers live in two apps sharing the module-level stack.
+      // The release removes its own router by identity (`lastIndexOf`);
+      // popping the top would drop `inner` instead.
       for (let cycle = 0; cycle < 30; cycle++) {
-        const showOuter = ref(true);
-
-        const Child = defineComponent({
-          directives: { link: vLink },
-          setup() {
-            return () =>
+        const outerApp = mount(
+          defineComponent({
+            setup: () => () =>
+              h(RouterProvider, { router: outer }, { default: () => h("div") }),
+          }),
+        );
+        const innerApp = mount(
+          defineComponent({
+            directives: { link: vLink },
+            setup: () => () =>
               h(
                 RouterProvider,
                 { router: inner },
@@ -406,38 +421,23 @@ describe("Provider lifecycle races — stress (Vue)", () => {
                       [[vLink, { name: "route1" }]],
                     ),
                 },
-              );
-          },
-        });
-        const App = defineComponent({
-          setup() {
-            return () =>
-              showOuter.value
-                ? h(
-                    RouterProvider,
-                    { router: outer },
-                    {
-                      default: () => h(Child),
-                    },
-                  )
-                : h(Child);
-          },
-        });
-        const wrapper = mount(App);
+              ),
+          }),
+        );
 
         await nextTick();
 
         expect(getDirectiveRouter()).toBe(inner);
 
-        // Outer unmounts first; the child re-mounts at the root. The stack
-        // identity-based pop must remove `outer` cleanly without disturbing
-        // `inner`.
-        showOuter.value = false;
-        await nextTick();
+        outerApp.unmount();
 
         expect(getDirectiveRouter()).toBe(inner);
 
-        wrapper.unmount();
+        innerApp.unmount();
+
+        expect(() => getDirectiveRouter()).toThrow(
+          /requires a RouterProvider ancestor/,
+        );
       }
     });
   });

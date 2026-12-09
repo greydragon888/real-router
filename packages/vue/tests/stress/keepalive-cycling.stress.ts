@@ -67,15 +67,17 @@ describe("keepAlive cycling stress tests (Vue)", () => {
       await flushPromises();
     }
 
-    for (let i = 0; i < 10; i++) {
-      expect(counters[i].getRenderCount()).toBeGreaterThan(0);
-    }
+    // Each segment's page was set up once and kept across its ten
+    // deactivations.
+    expect(counters.map((counter) => counter.getMountCount())).toStrictEqual(
+      counters.map(() => 1),
+    );
 
     wrapper.unmount();
     router.stop();
   });
 
-  it("4.2: keepAlive wrapper cache bounded — only 10 wrapper components created for 10 segments", async () => {
+  it("4.2: all 10 keepAlive segments visited, then 50 round-robin navigations — each page set up once", async () => {
     const router = createRouter(
       Array.from({ length: 10 }, (_, i) => ({
         name: `seg${i}`,
@@ -138,15 +140,16 @@ describe("keepAlive cycling stress tests (Vue)", () => {
       await flushPromises();
     }
 
-    for (let i = 0; i < 10; i++) {
-      expect(counters[i].getRenderCount()).toBeGreaterThan(0);
-    }
+    // Each page keeps its instance across its deactivations.
+    expect(counters.map((counter) => counter.getMountCount())).toStrictEqual(
+      counters.map(() => 1),
+    );
 
     wrapper.unmount();
     router.stop();
   });
 
-  it("4.3: 10 keepAlive + 5 non-keepAlive + 200 navigations — both modes work under load", async () => {
+  it("4.3: 10 keepAlive + 5 non-keepAlive segments in sibling RouteViews + 200 navigations — both render, regular pages mount on each activation", async () => {
     const router = createRouter(
       Array.from({ length: 15 }, (_, i) => ({
         name: `seg${i}`,
@@ -229,18 +232,15 @@ describe("keepAlive cycling stress tests (Vue)", () => {
       totalKeepAliveRenders += keepAliveCounters[i].getRenderCount();
     }
 
+    // Rendered, not kept: the keepAlive view renders nothing on seg10..seg14,
+    // and its kept-alive pages mount again after each pass there (#3168).
     expect(totalKeepAliveRenders).toBeGreaterThan(0);
 
-    let totalRegularRenders = 0;
-
-    for (let i = 0; i < 5; i++) {
-      totalRegularRenders += regularCounters[i].getRenderCount();
-    }
-
-    // Regular (non-keepAlive) Match components mount on activation. Across
-    // 200 navs through 15 segments, the regular ones (10..14) activate at
-    // navs 9, 24, 39, ... — at least 13 mounts each → ≥ 13 renders total.
-    expect(totalRegularRenders).toBeGreaterThan(0);
+    // Regular pages mount on each activation: the 200 navigations land on
+    // each of seg10..seg14 13 times.
+    expect(
+      regularCounters.map((counter) => counter.getMountCount()),
+    ).toStrictEqual(regularCounters.map(() => 13));
 
     wrapper.unmount();
     router.stop();

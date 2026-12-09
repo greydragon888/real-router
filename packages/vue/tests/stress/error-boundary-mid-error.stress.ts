@@ -141,10 +141,8 @@ describe("§7.2 #8 — RouterErrorBoundary mount/unmount under active error (Vue
       view.unmount();
     }
 
-    // Lower bound: 1 (initial) + 50 (loop) = 51 fallback renders. Vue's
-    // watcher may double-flush, so we assert the floor only — the
-    // regression we catch is "0 renders after remount".
-    expect(fallbackRenders).toBeGreaterThanOrEqual(51);
+    // One fallback render when the error arrives, then one per remount.
+    expect(fallbackRenders).toBe(1 + 50);
   });
 
   it("8.2: remount after resetError does NOT resurrect the dismissed error", async () => {

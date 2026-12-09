@@ -5,6 +5,7 @@ import { defineComponent, h, ref, nextTick } from "vue";
 import { useRoute } from "../../src/composables/useRoute";
 import { useRouteNode } from "../../src/composables/useRouteNode";
 import {
+  countLiveSubscriptions,
   createStressRouter,
   mountWithProvider,
   navigateSequentially,
@@ -234,7 +235,7 @@ describe("subscription-fanout stress tests (Vue)", () => {
     }
   });
 
-  it("1.4: mount/unmount 10 components concurrently with navigation — no errors thrown", async () => {
+  it("1.4: mount/unmount 10 components concurrently with navigation — hidden consumers keep no router subscription", async () => {
     let errorThrown: unknown = null;
 
     const showRef = ref(true);
@@ -266,6 +267,8 @@ describe("subscription-fanout stress tests (Vue)", () => {
       },
     });
 
+    const live = countLiveSubscriptions(router);
+
     mountWithProvider(router, () => h(Toggle));
 
     try {
@@ -281,5 +284,15 @@ describe("subscription-fanout stress tests (Vue)", () => {
     }
 
     expect(errorThrown).toBeNull();
+
+    // Ten toggles leave the consumers shown: the provider's route source and
+    // one node source per distinct name (route0..route4) hold a subscription.
+    expect(live()).toBe(1 + 5);
+
+    showRef.value = false;
+    await nextTick();
+
+    // Hidden, the node sources lost their last listener and let go.
+    expect(live()).toBe(1);
   });
 });
