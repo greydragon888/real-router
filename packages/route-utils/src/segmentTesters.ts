@@ -212,8 +212,8 @@ const makeSegmentTester = (
  * tester('admin'); // false
  *
  * @example
- * // With State object
- * const state: State = { name: 'users.list', params: {}, path: '/users/list' };
+ * // With a State object, as the router hands one out
+ * const state = await router.navigate('users.list');
  * startsWithSegment(state, 'users'); // true
  *
  * @throws {TypeError} If segment contains invalid characters or is not a string

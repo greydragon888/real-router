@@ -73,7 +73,7 @@ router.buildUrl("users", { id: "123" });
 // => "/app/users/123" (with base "/app")
 
 router.matchUrl("/app/users/123");
-// => { name: "users", params: { id: "123" }, path: "/users/123" }
+// => { name: "users", params: { id: "123" }, search: {}, path: "/users/123" }
 
 // Update URL silently (no transition, no guards)
 router.replaceHistoryState("users", { id: "456" });
