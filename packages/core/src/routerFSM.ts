@@ -407,17 +407,13 @@ const mayFail = (
  * Spelling it out keeps the ask conservative, which is the direction this gate
  * must fail in.
  *
- * ⚑ **The IDENTITY term has no killing test, and since #1719 it cannot have one
- * — the same status `mayFail` above carries, reached the same way.** Its only
- * killer was `commit-ask-snapshot-1649 › refuses the commit when an opts
- * getter supersedes the navigation`, which reached the cell through a read of
- * the caller's `opts` INSIDE the commit: a getter firing there could start a
- * second navigation after the outer one had passed every liveness check. No
- * such read remains, and with it no window in which a payload that is not
- * `ctx.inflight` can arrive at this edge. Measured both ways: before #1719
- * dropping this term reds exactly that one test; after it, nothing. Re-measured
- * 2026-09-08 — dropping it still reds nothing. The tier's SIZE is deliberately
- * not quoted: it is not what the statement rests on, and it goes stale weekly.
+ * ⚑ **The IDENTITY term has no killing test, and it cannot have one:**
+ * `completeTransition` reads no field of the caller's `opts` (#1719), so no
+ * getter can start a second navigation after the outer one passes its last
+ * liveness check, and the ⛔ below shows that no other carrier opens that
+ * window. Measured 2026-09-08: dropping the term reds nothing. The tier's SIZE
+ * is deliberately not quoted: it is not what the statement rests on, and it
+ * goes stale weekly.
  *
  * ⛔ **Not a coverage gap to close with a test — no test can reach it without
  * changing production code first.** Reaching it needs a second navigation parked

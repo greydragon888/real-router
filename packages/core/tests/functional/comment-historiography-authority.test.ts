@@ -324,6 +324,18 @@ const BANNED: readonly { readonly form: string; readonly re: RegExp }[] = [
     re: /\b(?:until|Until|UNTIL) #\d+/g,
   },
   {
+    // The sibling above, which `CLAUDE.md` bans by name beside it. A bare
+    // issue reference next to a statement of what holds is fine; `before`
+    // dates the sentence to a change instead.
+    //
+    // ⚠ No exclusion, calibrated as the sibling's is. Measured on the scan
+    // set: two hits, both narrating a change, none forward-looking ("must
+    // land before #123"). The three spellings are the sibling's, for the same
+    // reasons.
+    form: "before #NNNN",
+    re: /\b(?:before|Before|BEFORE) #\d+/g,
+  },
+  {
     // ⚠ The PREPOSITION carries it, not the verb. `measured` alone is ordinary
     // and desirable — this repository asks for measurements — so the form is the
     // one that DATES a measurement to before a change, which `CLAUDE.md` bans by
@@ -784,14 +796,14 @@ for (const file of [...scannedFiles(), ...testTreeFiles()]) {
 }
 
 /**
- * The sites that remain: NONE — for the six phrases below. The assertion is the
- * strongest form that fact can take: `toStrictEqual([])` reds on the first
- * comment that spells one of them.
+ * The sites that remain: NONE — for every phrase `BANNED` names. The assertion
+ * is the strongest form that fact can take: `toStrictEqual([])` reds on the
+ * first comment that spells one of them.
  *
- * ⚠ Empty is a state, not a property. This table is a FLOOR under six named
- * phrases, and the header's second ⚠ owns what it cannot reach; a comment can
- * narrate a change without any of them. Adding a row back is retreat, not
- * bookkeeping.
+ * ⚠ Empty is a state, not a property. This table is a FLOOR under the phrases
+ * `BANNED` names, and the header's second ⚠ owns what it cannot reach; a
+ * comment can narrate a change without any of them. Adding a row back is
+ * retreat, not bookkeeping.
  */
 const BASELINE: readonly Row[] = [];
 
@@ -1028,11 +1040,6 @@ const NARRATION_BASELINE: readonly Row[] = [
   {
     file: "packages/core/src/Router.ts",
     form: "was/were + state",
-    count: 1,
-  },
-  {
-    file: "packages/core/src/routerFSM.ts",
-    form: "had + participle",
     count: 1,
   },
   {
@@ -1581,7 +1588,7 @@ describe("comments in src describe the present (CLAUDE.md: No historiography)", 
 
       writeFileSync(
         files.ts,
-        "// it used to carry the flag, and nothing read it until #1234\nexport const a = 1;\n",
+        "// it used to carry the flag, and nothing read it until #1234\n// Before #1200 nobody set it\nexport const a = 1;\n",
       );
       writeFileSync(
         files.tsx,
@@ -1610,6 +1617,7 @@ describe("comments in src describe the present (CLAUDE.md: No historiography)", 
       }));
 
       expect(rows).toStrictEqual([
+        { file: "a.ts", form: "before #NNNN", count: 1 },
         { file: "a.ts", form: "until #NNNN", count: 1 },
         { file: "a.ts", form: "used to", count: 1 },
         { file: "b.tsx", form: "an earlier/previous/first revision", count: 1 },

@@ -525,10 +525,7 @@ export function slotsShallowEqual(
  *
  * The whole matrix is pinned black-box in
  * `tests/functional/error/helpers.test.ts` ("state immutability across every
- * producer"), mutationally validated against all four sites. Before #1599 two of
- * them were unguarded: deleting the `canonicalize` freeze left the entire suite
- * green, and the mode gate's freeze was reachable only under a non-`loose` mode
- * with one key dropped AND one admitted.
+ * producer").
  *
  * @internal
  */
