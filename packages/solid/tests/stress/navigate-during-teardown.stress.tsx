@@ -1,16 +1,16 @@
 import { render } from "@solidjs/testing-library";
-import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { describe, it, expect, beforeEach, afterEach } from "vitest";
 
 import { RouterProvider, useRouteNode, Link } from "@real-router/solid";
 
-import { createStressRouter } from "./helpers";
+import { countLiveSubscriptions, createStressRouter } from "./helpers";
 
 import type { Router } from "@real-router/core";
 import type { JSX } from "solid-js";
 
 // Scenario S2 from audit section 7.2: a navigation fires concurrently with
-// component teardown. Verifies no "setState after dispose" warnings and no
-// zombie updates leaking past onCleanup boundaries.
+// component teardown. A teardown that races a navigation must still release
+// every router subscription, so no update reaches a disposed tree.
 describe("T1 — navigate during teardown", () => {
   let router: Router;
 
@@ -34,12 +34,8 @@ describe("T1 — navigate during teardown", () => {
     );
   }
 
-  it("T1 — navigate fires during unmount — no zombie setState warnings", async () => {
-    const consoleError = vi
-      .spyOn(console, "error")
-      .mockImplementation(() => {});
-    const consoleWarn = vi.spyOn(console, "warn").mockImplementation(() => {});
-
+  it("T1 — navigate fires during unmount — every subscription is released", async () => {
+    const live = countLiveSubscriptions(router);
     const { unmount } = render(() => (
       <RouterProvider router={router}>
         {Array.from({ length: 20 }, (_, i) => (
@@ -48,23 +44,20 @@ describe("T1 — navigate during teardown", () => {
       </RouterProvider>
     ));
 
+    // The provider's route source and one cached node source per name.
+    expect(live()).toBe(11);
+
     const navPromise = router.navigate("route5");
 
     unmount();
 
-    await navPromise.catch(() => {});
+    expect(live()).toBe(0);
 
+    await navPromise.catch(() => {});
     await router.navigate("route7").catch(() => {});
 
-    expect(consoleError).not.toHaveBeenCalledWith(
-      expect.stringContaining("setState"),
-    );
-    expect(consoleWarn).not.toHaveBeenCalledWith(
-      expect.stringContaining("dispose"),
-    );
-
-    consoleError.mockRestore();
-    consoleWarn.mockRestore();
+    expect(live()).toBe(0);
+    expect(router.getState()?.name).toBe("route7");
   });
 
   // audit-2026-05-17 §7 P2 #2 — promote T1 from 1-iter check to 100-iter
@@ -72,11 +65,10 @@ describe("T1 — navigate during teardown", () => {
   // race"; this variant exercises 100 mount + navigate + unmount cycles
   // to surface any per-cycle leak (e.g. a per-iteration subscriber that
   // teardown forgets to drop).
-  it("T1.2 — 100 mount + navigate + unmount cycles — no console errors, no zombie state", async () => {
-    const consoleError = vi
-      .spyOn(console, "error")
-      .mockImplementation(() => {});
-    const consoleWarn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  it("T1.2 — 100 mount + navigate + unmount cycles — every cycle releases its subscriptions", async () => {
+    const live = countLiveSubscriptions(router);
+    const mounted: number[] = [];
+    const released: number[] = [];
 
     for (let i = 0; i < 100; i++) {
       const { unmount } = render(() => (
@@ -86,6 +78,8 @@ describe("T1 — navigate during teardown", () => {
         </RouterProvider>
       ));
 
+      mounted.push(live());
+
       const target = `route${i % 50}`;
       const navPromise = router.navigate(target);
 
@@ -93,25 +87,17 @@ describe("T1 — navigate during teardown", () => {
       // teardown" path that should still drain cleanly.
       unmount();
       await navPromise.catch(() => {});
+
+      released.push(live());
     }
 
-    // No "setState after dispose" / "dispose during render" leaks across
-    // the 100 cycles. A regression that left a single subscriber dangling
-    // per iteration would emit at least one such warning during the
-    // final post-burst navigation.
-    expect(consoleError).not.toHaveBeenCalledWith(
-      expect.stringContaining("setState"),
-    );
-    expect(consoleWarn).not.toHaveBeenCalledWith(
-      expect.stringContaining("dispose"),
-    );
+    // The provider's route source and the two consumers' node sources.
+    expect(mounted).toStrictEqual(Array.from({ length: 100 }, () => 3));
+    expect(released).toStrictEqual(Array.from({ length: 100 }, () => 0));
 
     // Sanity: router still responds after the burst.
     await router.navigate("route3").catch(() => {});
 
     expect(router.getState()?.name).toBe("route3");
-
-    consoleError.mockRestore();
-    consoleWarn.mockRestore();
   }, 60_000);
 });

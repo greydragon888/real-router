@@ -5,7 +5,7 @@ import { describe, it, expect, vi } from "vitest";
 
 import { Link, RouterProvider } from "@real-router/solid";
 
-import { takeHeapSnapshot, MB, forceGC } from "./helpers";
+import { takeHeapSnapshot, KB, forceGC } from "./helpers";
 
 import type { RouterError } from "@real-router/core";
 
@@ -148,7 +148,7 @@ describe("S12 — removeRoute mid-session (Solid)", () => {
   // Note: jsdom + browser-plugin is the Solid test environment, but the
   // route-not-found rejection path is plugin-agnostic — it surfaces from
   // core's transition pipeline before any URL-level work happens.
-  it("12.4: stress — 200 traverse-style navigations to a removed route, FSM + heap stable", async () => {
+  it("12.4: stress — 200 traverse-style navigations to a removed route, FSM stable, heap within its throughput ceiling", async () => {
     const router = createRouter(
       [
         { name: "home", path: "/" },
@@ -220,11 +220,9 @@ describe("S12 — removeRoute mid-session (Solid)", () => {
     const heapAfter = takeHeapSnapshot();
     const delta = heapAfter - heapBefore;
 
-    // 200 rejected promises + transition error events × FSM bookkeeping
-    // should not accumulate measurable heap. 10MB is a generous budget;
-    // a real leak (e.g. uncollected rejection handlers or stale error
-    // snapshots) would blow well past this.
-    expect(delta).toBeLessThan(10 * MB);
+    // Throughput guard, not a leak detector: the ceiling is
+    // max(8–10× the healthy delta, 256 KB).
+    expect(delta).toBeLessThan(256 * KB);
 
     consoleError.mockRestore();
     router.stop();

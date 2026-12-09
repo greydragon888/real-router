@@ -136,7 +136,7 @@ describe("S7 — useRouterTransition stress (Solid)", () => {
     await Promise.resolve();
 
     expect(snapshot.isTransitioning).toBe(false);
-    expect(router.getState()?.name).toBeDefined();
+    expect(router.getState()?.name).toBe("route0");
 
     router.stop();
   });
@@ -186,7 +186,7 @@ describe("S7 — useRouterTransition stress (Solid)", () => {
     router.stop();
   });
 
-  it("7.4: navigate + cancel pattern × 50 — isTransitioning never stuck", async () => {
+  it("7.4: navigate + cancel pattern × 50 — isTransitioning never stuck, whether a navigation or a stop cancels", async () => {
     const router = createRouter(
       [
         { name: "home", path: "/" },
@@ -219,15 +219,31 @@ describe("S7 — useRouterTransition stress (Solid)", () => {
       </RouterProvider>
     ));
 
+    const inFlight: boolean[] = [];
+    const afterCancel: boolean[] = [];
+
     for (let i = 0; i < 50; i++) {
       void router.navigate("guarded");
       await Promise.resolve();
 
-      await router.navigate(i % 2 === 0 ? "other" : "home");
+      inFlight.push(snapshot.isTransitioning);
 
-      expect(snapshot.isTransitioning).toBe(false);
+      if (i % 2 === 0) {
+        // A navigation cancels the guarded one and succeeds.
+        await router.navigate(
+          router.getState()?.name === "other" ? "home" : "other",
+        );
+        afterCancel.push(snapshot.isTransitioning);
+      } else {
+        // A stop cancels it, and nothing succeeds after it.
+        router.stop();
+        afterCancel.push(snapshot.isTransitioning);
+        await router.start("/");
+      }
     }
 
+    expect(inFlight).toStrictEqual(Array.from({ length: 50 }, () => true));
+    expect(afterCancel).toStrictEqual(Array.from({ length: 50 }, () => false));
     expect(snapshot.isTransitioning).toBe(false);
 
     router.stop();

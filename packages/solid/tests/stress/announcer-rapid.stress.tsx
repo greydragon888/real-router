@@ -28,7 +28,7 @@ describe("A1 — announceNavigation rapid navigations (§7.2 #14)", () => {
     document.title = "";
   });
 
-  it("A1.1: 200 navigations within Safari-ready window — only last announced, heap stable", async () => {
+  it("A1.1: 200 navigations within Safari-ready window — only last announced, heap within its throughput ceiling", async () => {
     vi.useFakeTimers();
     vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
       cb(0);
@@ -77,16 +77,18 @@ describe("A1 — announceNavigation rapid navigations (§7.2 #14)", () => {
     // Open the gate — Safari-ready timeout fires, flushes pendingText ONCE.
     vi.advanceTimersByTime(100);
 
-    // Exactly one announcement landed and it contains "Navigated to".
-    expect(announcer?.textContent).toContain("Navigated to");
+    // The flush carries the last pending text: the last of the 200
+    // targets is route8. The page has no <h1> and no title, so the text
+    // names the route.
+    expect(announcer?.textContent).toBe("Navigated to route8");
 
     forceGC();
 
     const heapAfter = takeHeapSnapshot();
 
-    // Subscriber/listener leak guard: 200 navs through one announcer
-    // should stay under 15MB even with jsdom overhead.
-    expect(heapAfter - heapBefore).toBeLessThan(15 * MB);
+    // Throughput guard, not a leak detector: the ceiling is
+    // max(8–10× the healthy delta, 256 KB).
+    expect(heapAfter - heapBefore).toBeLessThan(3 * MB);
 
     router.stop();
   }, 60_000);

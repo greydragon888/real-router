@@ -268,12 +268,13 @@ describe("store-granularity stress tests", () => {
       await router.navigate(`route${nav % 10}`);
     }
 
-    for (let i = 0; i < 10; i++) {
-      const delta = nodeEffectCounts[i] - countsAfterMount[i];
+    // Each node is entered 5 times and left after each entry, except
+    // route9, where the burst ends.
+    const deltas = nodeEffectCounts.map(
+      (count, i) => count - countsAfterMount[i],
+    );
 
-      expect(delta).toBeGreaterThanOrEqual(4);
-      expect(delta).toBeLessThanOrEqual(15);
-    }
+    expect(deltas).toStrictEqual([10, 10, 10, 10, 10, 10, 10, 10, 10, 9]);
   });
 
   // §7.2 audit scenario G2 — `createStoreFromSource` granularity at
@@ -286,7 +287,7 @@ describe("store-granularity stress tests", () => {
   //   2. Effect-count grows linearly with NAVIGATIONS, not quadratically
   //      with consumers (no spurious re-runs from N stores × N navs).
   //   3. Heap stays bounded — no retained reconcile-internal proxies.
-  it("S6.1: 1500-nav burst — 20 store consumers × granular reads — heap bounded + linear effect-count", async () => {
+  it("S6.1: 1500-nav burst — 20 store consumers × granular reads — each effect runs exactly when its value changes", async () => {
     const NAVS = 1500;
     const CONSUMERS = 20;
 
@@ -354,24 +355,16 @@ describe("store-granularity stress tests", () => {
     const nameReadDelta = nameReadCount - nameReadAfterMount;
     const paramsReadDelta = paramsReadCount - paramsReadAfterMount;
 
-    // Sanity: effects fired throughout the burst (not stuck).
-    expect(nameReadDelta).toBeGreaterThan(0);
-    expect(paramsReadDelta).toBeGreaterThan(0);
+    // Every navigation changes the name. `id` changes twice in every three
+    // navigations: set on users.view, cleared on the route after it.
+    expect(nameReadDelta).toBe(NAVS * (CONSUMERS / 2));
+    expect(paramsReadDelta).toBe(((NAVS * 2) / 3) * (CONSUMERS / 2));
 
-    // Linear bound: NAVS navigations × CONSUMERS/2 probes per side.
-    // Each side could in the worst case run once per nav per consumer →
-    // NAVS * (CONSUMERS / 2) re-runs. Generous upper bound: 2× that
-    // (Solid scheduler may double-flush in edge cases). Anything beyond
-    // signals quadratic blow-up.
-    const upperBound = 2 * NAVS * (CONSUMERS / 2);
-
-    expect(nameReadDelta).toBeLessThan(upperBound);
-    expect(paramsReadDelta).toBeLessThan(upperBound);
-
-    // Heap budget: 1500 reconcile passes × 20 stores. 40MB cap — actual
-    // dominated by Solid store-proxy internals; a real reconcile leak
-    // (retained per-emit diff structures) would blow far past this.
-    expect(heapAfter - heapBefore).toBeLessThan(40 * MB);
+    // Genuine heap guard: the router outlives the burst, so a store bridge
+    // that kept each snapshot it reconciled would keep it reachable. The
+    // threshold sits between max(3× the healthy delta, 256 KB) and a third
+    // of the delta with that retention added.
+    expect(heapAfter - heapBefore).toBeLessThan(4.5 * MB);
 
     router.stop();
   }, 120_000);

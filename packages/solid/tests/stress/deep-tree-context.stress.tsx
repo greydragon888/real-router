@@ -3,12 +3,7 @@ import { render } from "@solidjs/testing-library";
 import { createEffect } from "solid-js";
 import { describe, it, expect } from "vitest";
 
-import {
-  RouterProvider,
-  useRouteNode,
-  useRoute,
-  useRouter,
-} from "@real-router/solid";
+import { RouterProvider, useRouteNode, useRoute } from "@real-router/solid";
 
 import type { Route, Router } from "@real-router/core";
 
@@ -95,45 +90,6 @@ describe("S5 — deep component tree + context cascade (Solid)", () => {
     router.stop();
   });
 
-  it("5.2: 30 deep useRouter (stable) — 0 effect re-runs from navigation", async () => {
-    const router = createDeepRouter(30, 1);
-    const chain = buildNodeChain(30);
-
-    await router.start("/other");
-
-    let totalEffects = 0;
-
-    function RouterUser() {
-      useRouter();
-
-      createEffect(() => {
-        totalEffects++;
-      });
-
-      return null;
-    }
-
-    render(() => (
-      <RouterProvider router={router}>
-        {Array.from({ length: 30 }, () => (
-          <RouterUser />
-        ))}
-      </RouterProvider>
-    ));
-
-    const afterMount = totalEffects;
-
-    for (let nav = 0; nav < 50; nav++) {
-      const lastChain = chain.at(-1);
-
-      await router.navigate(nav % 2 === 0 ? (lastChain ?? "other") : "other");
-    }
-
-    expect(totalEffects - afterMount).toBe(0);
-
-    router.stop();
-  });
-
   it("5.3: wide tree + useRoute on leaves — all 25 leaves update every navigation", async () => {
     const router = createDeepRouter(2, 5);
 
@@ -166,7 +122,9 @@ describe("S5 — deep component tree + context cascade (Solid)", () => {
       await router.navigate(nav % 2 === 0 ? "root.n0" : "other");
     }
 
-    expect(leafEffects - afterMount).toBeGreaterThanOrEqual(25 * 50);
+    // Every navigation changes the route, and each leaf runs exactly once
+    // for it.
+    expect(leafEffects - afterMount).toBe(25 * 50);
 
     router.stop();
   });

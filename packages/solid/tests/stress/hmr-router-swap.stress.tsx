@@ -1,10 +1,16 @@
-import { render } from "@solidjs/testing-library";
+import { cleanup, render } from "@solidjs/testing-library";
 import { createSignal, Show } from "solid-js";
 import { describe, it, expect } from "vitest";
 
 import { RouterProvider, useRouteNode } from "@real-router/solid";
 
-import { createStressRouter, takeHeapSnapshot, MB, forceGC } from "./helpers";
+import {
+  countAlive,
+  countLiveSubscriptions,
+  createStressRouter,
+  takeSettledHeapSnapshot,
+  MB,
+} from "./helpers";
 
 import type { Router } from "@real-router/core";
 
@@ -18,11 +24,10 @@ import type { Router } from "@real-router/core";
  * Provider subtree and mount a fresh one against the new router.
  *
  * The contract under test:
- *   - 200 router swaps via `<Show keyed>` produce a heap delta below the
- *     budget (no listener/source/closure retention against the *outgoing*
- *     routers).
- *   - The most recently mounted Provider's source cache is the only one
- *     surviving — old routers are released to GC.
+ *   - Every outgoing router is released to GC once `<Show keyed>` disposes
+ *     its subtree (HMR1.1).
+ *   - Every outgoing router keeps no subscription, and the current one keeps
+ *     exactly the subtree's (HMR1.2).
  *
  * The leak this test guards against: a per-router source factory that
  * keeps a strong reference to the router via a long-lived closure (e.g. a
@@ -33,12 +38,12 @@ import type { Router } from "@real-router/core";
  */
 
 describe("HMR1 — router prop swap stress (audit-2026-05-17 §7 P0)", () => {
-  it("HMR1.1 — 200 router swaps via <Show keyed> — heap stable", async () => {
+  it("HMR1.1 — 200 router swaps via <Show keyed> — every outgoing router is released, heap within its throughput ceiling", async () => {
     const [router, setRouter] = createSignal<Router>(createStressRouter(3));
 
     await router().start("/route0");
 
-    const { unmount } = render(() => (
+    render(() => (
       <Show keyed when={router()}>
         {(r) => (
           <RouterProvider router={r}>
@@ -48,13 +53,15 @@ describe("HMR1 — router prop swap stress (audit-2026-05-17 §7 P0)", () => {
       </Show>
     ));
 
-    const heapBefore = takeHeapSnapshot();
+    const heapBefore = await takeSettledHeapSnapshot();
+    const outgoing: WeakRef<Router>[] = [];
 
     for (let i = 0; i < 200; i++) {
       // Stop the outgoing router synchronously so its subscribers
       // unwind before the swap, mirroring Vite HMR's typical
       // dispose path (consumer's `if (import.meta.hot) hot.dispose(...)`).
       router().stop();
+      outgoing.push(new WeakRef(router()));
 
       const next = createStressRouter(3);
 
@@ -67,28 +74,39 @@ describe("HMR1 — router prop swap stress (audit-2026-05-17 §7 P0)", () => {
       await next.navigate("users.list");
     }
 
-    unmount();
+    const heapAfter = await takeSettledHeapSnapshot();
+
+    // The current router stays mounted; the outgoing ones are referenced by
+    // nothing but these WeakRefs.
+    await expect(countAlive(outgoing)).resolves.toBe(0);
+
+    // Throughput guard, not a leak detector: the count above holds the
+    // release. The ceiling is max(8–10× the healthy delta, 256 KB).
+    expect(heapAfter - heapBefore).toBeLessThan(10 * MB);
+
+    cleanup();
     router().stop();
-    forceGC();
-
-    const heapAfter = takeHeapSnapshot();
-
-    // 200 HMR cycles: budget is generous — a real leak shows as
-    // ~100KB-1MB per cycle (×200 = 20-200 MB).
-    expect(heapAfter - heapBefore).toBeLessThan(50 * MB);
   }, 120_000);
 
-  it("HMR1.2 — 50 swaps + active navigation between swaps — no listener accumulation on outgoing routers", async () => {
-    // After each swap, the previous router must have ZERO live subscribers
-    // (its subtree disposed, source caches released via WeakMap GC).
-    // Without that, every HMR cycle leaks one source per consumer.
-    const routers: Router[] = [createStressRouter(3)];
+  it("HMR1.2 — 50 swaps + active navigation between swaps — no subscription left on outgoing routers", async () => {
+    // After each swap, the previous router must have ZERO live subscribers:
+    // `router.stop()` does not remove them, so this hinges on `<Show keyed>`
+    // disposing the subtree.
+    const subscriptions = new Map<Router, () => number>();
+    const make = (): Router => {
+      const router = createStressRouter(3);
 
-    await routers[0].start("/route0");
+      subscriptions.set(router, countLiveSubscriptions(router));
 
-    const [current, setCurrent] = createSignal<Router>(routers[0]);
+      return router;
+    };
+    const first = make();
 
-    const { unmount } = render(() => (
+    await first.start("/route0");
+
+    const [current, setCurrent] = createSignal<Router>(first);
+
+    render(() => (
       <Show keyed when={current()}>
         {(r) => (
           <RouterProvider router={r}>
@@ -100,41 +118,32 @@ describe("HMR1 — router prop swap stress (audit-2026-05-17 §7 P0)", () => {
       </Show>
     ));
 
+    const outgoingCounts: number[] = [];
+    const currentCounts: number[] = [];
+
     for (let i = 0; i < 50; i++) {
       const prev = current();
 
       prev.stop();
 
-      const next = createStressRouter(3);
+      const next = make();
 
       await next.start("/route0");
-      routers.push(next);
       setCurrent(next);
 
       await next.navigate("users.list");
+
+      outgoingCounts.push(subscriptions.get(prev)!());
+      currentCounts.push(subscriptions.get(next)!());
     }
 
-    unmount();
+    expect(outgoingCounts).toStrictEqual(Array.from({ length: 50 }, () => 0));
+    // The provider's route source and the one cached "users" node source
+    // the three consumers share.
+    expect(currentCounts).toStrictEqual(Array.from({ length: 50 }, () => 2));
+
+    cleanup();
     current().stop();
-    forceGC();
-
-    // We cannot probe the source-cache WeakMap directly — but we CAN
-    // assert the outgoing routers' subscriber count returns to zero.
-    // `router.stop()` does not by itself empty external subscribers,
-    // so this hinges on `<Show keyed>` actually disposing the subtree.
-    //
-    // The accessor `router.subscribe.length` would be misleading
-    // (function arity); we observe indirectly by confirming heap delta
-    // stays bounded — a per-router subscriber leak across 50 rounds × 3
-    // consumers would balloon retained closures into the 10-50 MB range.
-    const heapBefore = takeHeapSnapshot();
-
-    forceGC();
-
-    const heapAfter = takeHeapSnapshot();
-
-    // Steady-state after GC: the cache should be at most one router's worth.
-    expect(Math.abs(heapAfter - heapBefore)).toBeLessThan(10 * MB);
   }, 120_000);
 });
 

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@solidjs/testing-library";
+import { fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
 import { describe, it, expect } from "vitest";
 
 import { Link, RouterProvider } from "@real-router/solid";
@@ -22,7 +22,7 @@ import { createStressRouter, takeHeapSnapshot, forceGC, MB } from "./helpers";
  * suppress.
  */
 describe("L1 — concurrent Link clicks with force:true (§7.2 #13)", () => {
-  it("L1.1: 300 same-route force clicks — FSM stable, heap bounded", async () => {
+  it("L1.1: 300 same-route force clicks — FSM stable, heap within its throughput ceiling", async () => {
     const router = createStressRouter(3);
 
     await router.start("/route0");
@@ -68,20 +68,22 @@ describe("L1 — concurrent Link clicks with force:true (§7.2 #13)", () => {
 
     // FSM still consistent: state is the force-target.
     expect(router.getState()?.name).toBe("route1");
+    expect(link).toHaveClass("active");
 
     // Router still navigable to a sibling — proves the FSM wasn't locked.
     await router.navigate("route2");
 
     expect(router.getState()?.name).toBe("route2");
+    expect(link).not.toHaveClass("active");
 
-    // Heap budget: 300 navigation promises + transition events;
-    // 15MB is generous, a real listener leak would dwarf it.
-    expect(heapAfter - heapBefore).toBeLessThan(15 * MB);
+    // Throughput guard, not a leak detector: the ceiling is
+    // max(8–10× the healthy delta, 256 KB).
+    expect(heapAfter - heapBefore).toBeLessThan(5 * MB);
 
     router.stop();
   }, 60_000);
 
-  it("L1.2: 200 cross-route force clicks across 5 Links — all complete cleanly", async () => {
+  it("L1.2: 200 cross-route force clicks across 5 Links — the last click wins", async () => {
     const router = createStressRouter(5);
 
     await router.start("/route0");
@@ -138,11 +140,13 @@ describe("L1 — concurrent Link clicks with force:true (§7.2 #13)", () => {
       await Promise.resolve();
     }
 
-    // Final state must be a real route (any of 0..4) — never undefined.
-    const finalState = router.getState();
+    // The last click wins: it lands on route4, and only its Link is active.
+    await waitFor(() => {
+      expect(router.getState()?.name).toBe("route4");
+    });
 
-    expect(finalState).toBeDefined();
-    expect(finalState?.name).toMatch(/^route[0-4]$/);
+    expect(links[4]).toHaveClass("active");
+    expect(document.querySelectorAll(".active")).toHaveLength(1);
 
     router.stop();
   }, 60_000);

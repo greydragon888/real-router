@@ -3,8 +3,14 @@ import { describe, it, expect } from "vitest";
 
 import { RouterProvider, useRoute } from "@real-router/solid";
 
-import { createStressRouter, takeHeapSnapshot, forceGC, MB } from "./helpers";
+import {
+  countAlive,
+  createStressRouter,
+  takeSettledHeapSnapshot,
+  MB,
+} from "./helpers";
 
+import type { Router } from "@real-router/core";
 import type { JSX } from "solid-js";
 
 /**
@@ -21,7 +27,8 @@ import type { JSX } from "solid-js";
  * Stress dimensions:
  *   1. 100 cycles of (stop + try-mount) — each throw must be the expected
  *      runtime error, not a TypeError / nullref / spurious wrapped error.
- *   2. Heap stable — no orphaned context bindings from failed mounts.
+ *   2. A failed mount keeps nothing of its router: every router is
+ *      collectable once the test drops it.
  *   3. Routers in the stopped state remain dispose-safe afterwards.
  */
 function Consumer(): JSX.Element {
@@ -31,13 +38,16 @@ function Consumer(): JSX.Element {
 }
 
 describe("UR1 — useRoute throws on stopped router (§7.3 #21)", () => {
-  it("UR1.1: 100 cycles of render-after-stop — every mount throws cleanly", async () => {
-    const heapBefore = takeHeapSnapshot();
+  it("UR1.1: 100 cycles of render-after-stop — every mount throws cleanly, no router is kept", async () => {
+    const heapBefore = await takeSettledHeapSnapshot();
+    const refs: WeakRef<Router>[] = [];
     let observedThrows = 0;
     let unexpectedThrowMessages = 0;
 
     for (let i = 0; i < 100; i++) {
       const router = createStressRouter(2);
+
+      refs.push(new WeakRef(router));
 
       await router.start("/route0");
 
@@ -72,14 +82,13 @@ describe("UR1 — useRoute throws on stopped router (§7.3 #21)", () => {
     expect(observedThrows).toBe(100);
     expect(unexpectedThrowMessages).toBe(0);
 
-    forceGC();
+    const heapAfter = await takeSettledHeapSnapshot();
 
-    const heapAfter = takeHeapSnapshot();
+    await expect(countAlive(refs)).resolves.toBe(0);
 
-    // 100 failed mounts × disposed routers should leave no residual heap.
-    // A leak (e.g. provider context retained on error path) would inflate
-    // beyond this budget.
-    expect(heapAfter - heapBefore).toBeLessThan(15 * MB);
+    // Throughput guard, not a leak detector: the count above holds the
+    // release. The ceiling is max(8–10× the healthy delta, 256 KB).
+    expect(heapAfter - heapBefore).toBeLessThan(12 * MB);
   }, 60_000);
 
   it("UR1.2: alternating start/stop with mount attempts — throw vs success match router state", async () => {

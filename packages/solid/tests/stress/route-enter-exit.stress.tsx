@@ -1,4 +1,5 @@
-import { render, waitFor } from "@solidjs/testing-library";
+import { cleanup, render } from "@solidjs/testing-library";
+import { createSignal, Show } from "solid-js";
 import { describe, it, expect, vi } from "vitest";
 
 import {
@@ -7,20 +8,24 @@ import {
   useRouteExit,
 } from "@real-router/solid";
 
-import { createStressRouter, takeHeapSnapshot, forceGC, MB } from "./helpers";
+import {
+  countLiveSubscriptions,
+  createStressRouter,
+  takeHeapSnapshot,
+  forceGC,
+  MB,
+} from "./helpers";
 
 import type { JSX } from "solid-js";
 
 /**
- * §7.2 audit scenario #16 — `useRouteEnter`/`useRouteExit` под stress.
+ * §7.2 audit scenario #16 — `useRouteEnter`/`useRouteExit` under stress.
  *
- * Both hooks wrap router events with universal guards: abort + same-route
- * skip + latest-handler ref. Under 100+ rapid navigations, the guards
- * must:
- *   1. Fire the handler on every cross-route nav (no missed events).
- *   2. SKIP the handler on same-route navs (skipSameRoute: true default).
- *   3. Honor the AbortSignal — handler cleanup runs on cancellation.
- *   4. Not leak subscribeLeave listeners across the burst.
+ * Both hooks wrap router events with the shared guards of
+ * `@real-router/sources`. Under 100+ rapid navigations they must:
+ *   1. Fire the handler on every cross-route navigation.
+ *   2. Skip it on same-route navigations (`skipSameRoute` defaults to true).
+ *   3. Release their `subscribeLeave` listener on unmount.
  */
 function ProbeEnterExit(props: {
   readonly onEnter: () => void;
@@ -33,7 +38,7 @@ function ProbeEnterExit(props: {
 }
 
 describe("E1 — useRouteEnter/useRouteExit under stress (§7.2 #16)", () => {
-  it("E1.1: 150 cross-route navigations — enter+exit fire on each, no leak", async () => {
+  it("E1.1: 150 cross-route navigations — enter+exit fire on each, heap within its throughput ceiling", async () => {
     const router = createStressRouter(20);
 
     await router.start("/route0");
@@ -58,7 +63,6 @@ describe("E1 — useRouteEnter/useRouteExit under stress (§7.2 #16)", () => {
     }
 
     forceGC();
-
     const heapAfter = takeHeapSnapshot();
 
     // Both handlers must have fired exactly ITERATIONS times (no missed
@@ -67,8 +71,9 @@ describe("E1 — useRouteEnter/useRouteExit under stress (§7.2 #16)", () => {
     expect(enterSpy).toHaveBeenCalledTimes(ITERATIONS);
     expect(exitSpy).toHaveBeenCalledTimes(ITERATIONS);
 
-    // Heap budget: 150 navs × 2 hooks → listener churn should be GC'd.
-    expect(heapAfter - heapBefore).toBeLessThan(15 * MB);
+    // Throughput guard, not a leak detector: the spies record every call by
+    // design. The ceiling is max(8–10× the healthy delta, 256 KB).
+    expect(heapAfter - heapBefore).toBeLessThan(3.5 * MB);
 
     router.stop();
   }, 60_000);
@@ -77,11 +82,6 @@ describe("E1 — useRouteEnter/useRouteExit under stress (§7.2 #16)", () => {
     const router = createStressRouter(5);
 
     await router.start("/route0");
-
-    // Land on a route with params and re-navigate to it with `force: true`:
-    // core refuses an unforced navigation to the path it shows as
-    // SAME_STATES. `skipSameRoute` compares route names only, so the hooks
-    // skip these navigations whatever their params.
     await router.navigate("users.view", { id: "1" });
 
     const enterSpy = vi.fn();
@@ -93,159 +93,108 @@ describe("E1 — useRouteEnter/useRouteExit under stress (§7.2 #16)", () => {
       </RouterProvider>
     ));
 
-    // 100 forced same-route navigations — every transition is real
-    // (force: true bypasses SAME_STATES), but the route name is unchanged,
-    // so the hooks must skip via their internal guard. The
-    // very first transition after mount may still fire once for
-    // `useRouteEnter` (the hook's createEffect runs on mount-driven
-    // `useRoute()` resolution); subsequent ones are guarded out.
+    // Each navigation changes the params, so the route snapshot changes and
+    // both guards decide on it; only the route name stays the same. A
+    // provider mounted after the last navigation has no previous route, so
+    // the mount itself fires nothing.
     for (let i = 0; i < 100; i++) {
-      await router.navigate("users.view", { id: "1" }, undefined, {
-        force: true,
-      });
+      await router.navigate("users.view", { id: String(i + 2) });
     }
 
-    // skipSameRoute default = true → at most ONE fire (the initial
-    // post-mount tick); the other 99 must be guarded. A 100× fire would
-    // mean the guard is broken — that's the regression this catches.
-    expect(enterSpy.mock.calls.length).toBeLessThanOrEqual(1);
-    expect(exitSpy.mock.calls.length).toBeLessThanOrEqual(1);
+    expect(enterSpy).toHaveBeenCalledTimes(0);
+    expect(exitSpy).toHaveBeenCalledTimes(0);
 
     router.stop();
   }, 60_000);
 
-  it("E1.3: 100 mount/unmount cycles — no listener leak in subscribeLeave queue", async () => {
+  it("E1.3: 1000 mount/unmount cycles — every unmount releases the leave listener, bounded heap", async () => {
     const router = createStressRouter(5);
 
     await router.start("/route0");
 
     const enterSpy = vi.fn();
     const exitSpy = vi.fn();
-
-    // Probe the internal subscribeLeave bookkeeping by spying. Each mount
-    // should call `subscribeLeave` exactly once; each unmount should
-    // unsubscribe. After 100 cycles, the active listener count must be 0
-    // (proxied here as: a final cross-route nav fires neither spy).
-    const subscribeLeaveSpy = vi.spyOn(router, "subscribeLeave");
-
-    const heapBefore = takeHeapSnapshot();
-
-    for (let i = 0; i < 100; i++) {
-      const { unmount } = render(() => (
+    const leaveListeners = countLiveSubscriptions(router, "subscribeLeave");
+    const cycle = (): void => {
+      render(() => (
         <RouterProvider router={router}>
           <ProbeEnterExit onEnter={enterSpy} onExit={exitSpy} />
         </RouterProvider>
       ));
 
-      unmount();
+      expect(leaveListeners()).toBe(1);
+
+      cleanup();
+
+      expect(leaveListeners()).toBe(0);
+    };
+
+    // Warm-up: the path's one-off costs land before the first reading.
+    // `cleanup()` disposes each cycle: Testing Library holds every container
+    // until it runs.
+    for (let i = 0; i < 1000; i++) {
+      cycle();
     }
 
-    forceGC();
+    const heapBefore = takeHeapSnapshot();
 
-    // subscribeLeave was called exactly 100 times (once per mount).
-    expect(subscribeLeaveSpy).toHaveBeenCalledTimes(100);
+    for (let i = 0; i < 1000; i++) {
+      cycle();
+    }
 
-    // After all components unmounted, no hooks remain. A navigation now
-    // must NOT trigger the spies (proves unsubscribe ran for every mount).
-    enterSpy.mockClear();
-    exitSpy.mockClear();
+    const heapAfter = takeHeapSnapshot();
 
+    // After all components unmounted, a cross-route navigation reaches
+    // neither handler.
     await router.navigate("route1");
 
     expect(enterSpy).toHaveBeenCalledTimes(0);
     expect(exitSpy).toHaveBeenCalledTimes(0);
 
-    const heapAfter = takeHeapSnapshot();
+    // Genuine heap guard: the router outlives the loop, and the threshold
+    // sits between max(3× the healthy delta, 256 KB) and a third of the
+    // delta with the signal bridge's unsubscribe removed.
+    expect(heapAfter - heapBefore).toBeLessThan(1 * MB);
 
-    expect(heapAfter - heapBefore).toBeLessThan(15 * MB);
-
-    subscribeLeaveSpy.mockRestore();
     router.stop();
   }, 60_000);
 });
 
 // §7.2 audit scenario G12 — useRouteEnter remount race.
 //
-// useRouteEnter's first-fire-on-mount logic: when a real navigation has
-// occurred prior (`route.transition.from` is set) AND the hook hasn't
-// already handled this specific route ref. The local `lastHandledRoute`
-// guard resets on remount, so:
-//
-//   navigate(A→B), component mounts → fires for B (transition.from=A)
-//   ... component unmounts ...
-//   component remounts WITHOUT any new navigation → fires AGAIN for B
-//
-// This is a documented hazard for analytics consumers (a remount is
-// not a "real" navigation). The test below pins the current behaviour:
-// remount DOES re-fire. A future fix that adds a router-level dedupe
-// (e.g. transition.from + transition.to compound key in WeakMap) would
-// surface as a test diff with intent.
+// Each `useRouteEnter` call owns a fresh enter gate, so a component that
+// remounts under a provider that has seen a navigation fires its handler
+// again for the same route: a remount reads as an entry. This is a
+// documented hazard for analytics consumers; the test pins it.
 describe("E2 — useRouteEnter remount race (§7.2 G12)", () => {
   it("E2.1: remount after navigation re-fires handler — N remounts → N handler calls", async () => {
     const router = createStressRouter(5);
 
     await router.start("/route0");
 
-    // First REAL navigation so `route.transition.from` is set.
+    const enterSpy = vi.fn();
+    const [shown, setShown] = createSignal(false);
+
+    render(() => (
+      <RouterProvider router={router}>
+        <Show when={shown()}>
+          <ProbeEnterExit onEnter={enterSpy} onExit={() => undefined} />
+        </Show>
+      </RouterProvider>
+    ));
+
+    // A real navigation, so the provider's snapshot carries `previousRoute`
+    // and the route a `transition.from`.
     await router.navigate("route1");
 
-    const enterSpy = vi.fn();
-
-    // Mount + unmount × 30 cycles WITHOUT any new navigation.
-    // Each mount sees the same `transition.from=route0, transition.to=route1`
-    // state, and lastHandledRoute resets per hook instance — so the
-    // handler fires once per remount IF the effect activation observes
-    // the state with `transition.from` already set.
     const ITERATIONS = 30;
-    let firesPerMount = 0;
 
     for (let i = 0; i < ITERATIONS; i++) {
-      const enterSpyLocal = vi.fn();
-      const { unmount } = render(() => (
-        <RouterProvider router={router}>
-          <ProbeEnterExit onEnter={enterSpyLocal} onExit={() => undefined} />
-        </RouterProvider>
-      ));
-
-      // Wait for the createEffect inside useRouteEnter to flush. Solid
-      // schedules effects on a microtask after mount; without an explicit
-      // wait the unmount below would tear them down before they fire.
-      await waitFor(() => {
-        // No assertion — just give Solid's scheduler a chance to drain.
-      });
-
-      enterSpy.mock.calls.push(...enterSpyLocal.mock.calls);
-
-      if (i === 0) {
-        firesPerMount = enterSpyLocal.mock.calls.length;
-      }
-
-      unmount();
+      setShown(true);
+      setShown(false);
     }
 
-    // Pin observed behaviour. Two possibilities depending on Solid's
-    // scheduler:
-    //   - If the effect runs once per mount BEFORE waitFor returns,
-    //     enterSpy.mock.calls.length === ITERATIONS × firesPerMount.
-    //   - If `transition.from` semantics suppress remount-fires (handler
-    //     guards see same `route` ref via lastHandledRoute === route),
-    //     count is 0.
-    // Whichever holds, document it deterministically: the assertion below
-    // captures the actual count and locks it for regression detection.
-    //
-    // Current observed result is captured in firesPerMount * ITERATIONS;
-    // if the implementation changes, the test will fail with a diff
-    // showing the new ratio.
-    expect(enterSpy).toHaveBeenCalledTimes(firesPerMount * ITERATIONS);
-
-    // The behaviour-relevant question for the gotcha: does remount ALONE
-    // (without a new navigation) re-fire the handler? Documented answer
-    // for the current implementation:
-    //   - firesPerMount === 1 → YES, remount re-fires (analytics doubles)
-    //   - firesPerMount === 0 → NO, remount alone does not fire
-    // Either way the audit's claim is now regression-locked.
-    expect(firesPerMount).toBeGreaterThanOrEqual(0);
-    expect(firesPerMount).toBeLessThanOrEqual(1);
+    expect(enterSpy).toHaveBeenCalledTimes(ITERATIONS);
 
     router.stop();
   }, 60_000);

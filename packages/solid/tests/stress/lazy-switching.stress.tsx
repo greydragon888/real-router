@@ -81,33 +81,26 @@ describe("S8 — RouteView lazy switching (Solid)", () => {
       });
     }
 
-    // 20 switches starting from users. Pattern: users → admin → users → ... → admin.
-    // After an even-indexed switch (i=0,2,...) we end on admin — users was disposed.
-    // After an odd-indexed switch we end on users — admin was disposed.
-    // Totals: 10 admin disposals + 10 users disposals (+ 1 initial users disposal on first switch).
-    expect(usersDisposed).toBeGreaterThanOrEqual(SWITCHES / 2);
-    expect(adminDisposed).toBeGreaterThanOrEqual(SWITCHES / 2);
+    // 20 switches starting from users: users → admin → users → … → users.
+    // An even-indexed switch (i=0,2,…) leaves users, an odd-indexed one
+    // leaves admin, so each page is disposed exactly once per exit.
+    expect(usersDisposed).toBe(SWITCHES / 2);
+    expect(adminDisposed).toBe(SWITCHES / 2);
 
     router.stop();
   });
 
-  it("8.3 — 50 rapid switches with pending chunks — no resource leak, every chunk eventually mounts (audit-2026-05-17 §7 P1 #6)", async () => {
-    // Audit-7 P1 #6: when `<Suspense>` boundary unmounts while a
-    // `lazy()` chunk is still pending, the resource subscription must
-    // be cleanly released — a leaked resource keeps the unresolved
-    // promise referenced and prevents GC of the route subtree.
-    //
-    // This test mounts two lazy routes whose chunk promises stay
-    // pending throughout a 50-iteration switch storm, then resolves
-    // them all at the end. Every onCleanup must fire as expected
-    // and the still-mounted route must render its chunk once resolved.
+  it("8.3 — 50 rapid switches with pending chunks — each chunk loads once, the active route mounts its chunk once resolved (audit-2026-05-17 §7 P1 #6)", async () => {
+    // Audit-7 P1 #6: a `<Suspense>` boundary that unmounts while a `lazy()`
+    // chunk is still pending must not break the route that mounts it
+    // later. Two lazy routes keep their chunk promises pending through a
+    // 50-iteration switch storm, then resolve at the end: only the active
+    // route shows its chunk.
     const router = createStressRouter(0);
 
     await router.start("/users/list");
 
     const unresolvedChunks: ((m: { default: () => unknown }) => void)[] = [];
-    let usersDisposed = 0;
-    let adminDisposed = 0;
 
     const LazyUsers = lazy(
       () =>
@@ -133,13 +126,17 @@ describe("S8 — RouteView lazy switching (Solid)", () => {
             segment="users"
             fallback={<div data-testid="load-users">load-users</div>}
           >
-            <LazyUsers />
+            <section data-testid="users-slot">
+              <LazyUsers />
+            </section>
           </RouteView.Match>
           <RouteView.Match
             segment="admin"
             fallback={<div data-testid="load-admin">load-admin</div>}
           >
-            <LazyAdmin />
+            <section data-testid="admin-slot">
+              <LazyAdmin />
+            </section>
           </RouteView.Match>
         </RouteView>
       </RouterProvider>
@@ -147,55 +144,36 @@ describe("S8 — RouteView lazy switching (Solid)", () => {
 
     // 50 rapid switches WITHOUT resolving any chunk — fallback flips
     // between load-users and load-admin. The Suspense boundary in
-    // each `<RouteView.Match>` un/re-mounts on every nav; a resource
-    // leak shows as growth in the pending-promise array OR as an
-    // exception during cleanup.
+    // each `<RouteView.Match>` un/re-mounts on every nav.
     for (let i = 0; i < 50; i++) {
       const target = i % 2 === 0 ? "admin.dashboard" : "users.list";
 
       await router.navigate(target);
     }
 
-    // The Suspense boundary re-mounts and Solid pushes a fresh
-    // resolver onto `unresolvedChunks` per switch — that's expected
-    // (one per `lazy()` invocation that the Solid runtime saw).
-    // What matters is no THROW happened during the storm.
-    expect(unresolvedChunks.length).toBeGreaterThan(0);
+    // `lazy()` starts its loader once per component, however many times
+    // the boundary remounts.
+    expect(unresolvedChunks).toHaveLength(2);
+    expect(screen.getByTestId("load-users")).toBeInTheDocument();
 
-    // Now resolve all chunks — the currently-active route must
-    // render its module without errors. The previously-active
-    // route's chunks resolve into disposed Suspense boundaries —
-    // Solid's runtime discards the result silently.
+    // Resolve both chunks. The admin chunk resolves into a route that is
+    // no longer shown.
     for (const r of unresolvedChunks) {
       r({
-        default: function () {
-          onCleanup(() => {
-            const at = router.getState()?.name;
-
-            if (at?.startsWith("users")) {
-              usersDisposed++;
-            } else if (at?.startsWith("admin")) {
-              adminDisposed++;
-            }
-          });
-
-          return <div data-testid="resolved">resolved</div>;
-        },
+        default: () => <div data-testid="resolved">resolved</div>,
       });
     }
 
-    // Let the resolved module mount on the currently-active route.
+    // The last switch lands on users.
     await waitFor(() => {
-      expect(screen.getByTestId("resolved")).toBeInTheDocument();
+      expect(screen.getByTestId("users-slot").textContent).toBe("resolved");
     });
 
-    router.stop();
+    expect(screen.getAllByTestId("resolved")).toHaveLength(1);
+    expect(screen.queryByTestId("admin-slot")).toBeNull();
+    expect(screen.queryByTestId("load-users")).toBeNull();
 
-    // Cleanup count is not strictly determined (depends on how many
-    // resolve callbacks the active boundary swallows), but the test
-    // must not throw under the 50-switch burst — that's the
-    // primary contract.
-    expect(usersDisposed + adminDisposed).toBeGreaterThanOrEqual(0);
+    router.stop();
   }, 60_000);
 
   it("8.2: Suspense fallback clears after lazy chunk resolves", async () => {

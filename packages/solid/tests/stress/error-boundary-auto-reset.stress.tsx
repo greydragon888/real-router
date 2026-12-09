@@ -1,10 +1,16 @@
 import { createRouter, errorCodes } from "@real-router/core";
-import { render, screen, waitFor } from "@solidjs/testing-library";
+import { createDismissableError } from "@real-router/sources";
+import { cleanup, render, screen, waitFor } from "@solidjs/testing-library";
 import { describe, it, expect, vi } from "vitest";
 
 import { RouterErrorBoundary, RouterProvider } from "@real-router/solid";
 
-import { takeHeapSnapshot, forceGC, MB } from "./helpers";
+import {
+  countLiveSubscriptions,
+  takeHeapSnapshot,
+  forceGC,
+  MB,
+} from "./helpers";
 
 import type { Route } from "@real-router/core";
 import type { JSX } from "solid-js";
@@ -31,7 +37,7 @@ import type { JSX } from "solid-js";
  * behavior and dismissal-version bookkeeping.
  */
 describe("EBR1 — RouterErrorBoundary auto-reset stress (§7.3 #25)", () => {
-  it("EBR1.1: 100 error → success cycles — fallback toggles cleanly, no leak", async () => {
+  it("EBR1.1: 100 error → success cycles — fallback toggles cleanly, heap within its throughput ceiling", async () => {
     const routes: Route[] = [
       { name: "home", path: "/" },
       { name: "users", path: "/users" },
@@ -104,22 +110,22 @@ describe("EBR1 — RouterErrorBoundary auto-reset stress (§7.3 #25)", () => {
 
     const heapAfter = takeHeapSnapshot();
 
-    // 100 error→success cycles × subscribe-dismiss-reset bookkeeping.
-    // 20MB budget — a leak in dismissedVersion / subscriber list would
-    // grow O(cycles) and blow past this.
-    expect(heapAfter - heapBefore).toBeLessThan(20 * MB);
+    // Throughput guard, not a leak detector: the boundary stays mounted, and
+    // EBR1.4 counts what an unmount releases. The ceiling is
+    // max(8–10× the healthy delta, 256 KB).
+    expect(heapAfter - heapBefore).toBeLessThan(9 * MB);
 
     consoleError.mockRestore();
     router.stop();
   }, 60_000);
 
-  it("EBR1.2: alternating error → SAME_STATES error → success — boundary handles non-monotonic error versions", async () => {
-    // A second variation: between error and success, fire ANOTHER error
-    // of a different code (here SAME_STATES on the success target).
-    // The boundary must observe the version monotonicity and not get
-    // stuck in a stale dismissed state.
+  it("EBR1.2: alternating error → SAME_STATES error → success — boundary reports each error, then resets", async () => {
+    // Between error and success, fire ANOTHER error of a different code
+    // (SAME_STATES on the current route). The boundary must report each
+    // newer error and reset on the success that follows.
     const routes: Route[] = [
       { name: "home", path: "/" },
+      { name: "users", path: "/users" },
       {
         name: "guarded",
         path: "/guarded",
@@ -130,9 +136,14 @@ describe("EBR1 — RouterErrorBoundary auto-reset stress (§7.3 #25)", () => {
 
     await router.start("/");
 
+    const reported: string[] = [];
+
     render(() => (
       <RouterProvider router={router}>
         <RouterErrorBoundary
+          onError={(error) => {
+            reported.push(error.code);
+          }}
           fallback={(error): JSX.Element => (
             <div data-testid="fallback">{error.code}</div>
           )}
@@ -155,21 +166,27 @@ describe("EBR1 — RouterErrorBoundary auto-reset stress (§7.3 #25)", () => {
       );
     });
 
-    // Round 2: SAME_STATES — same-route nav on /home rejects. The
-    // dismissable error source's version increments; the fallback should
-    // update to show the new error code (or stay on the CANNOT_ACTIVATE,
-    // depending on dismissedVersion semantics — locking actual behavior).
+    // Round 2: SAME_STATES — same-route nav on /home rejects.
     await router.navigate("home").catch(() => {});
 
-    // Round 3: success — boundary auto-resets.
+    // Round 3: the guard again.
     await router.navigate("guarded").catch(() => {});
-    await router.navigate("home").catch(() => {});
 
-    // The exact sequence may leave fallback visible (if last nav errored)
-    // or hidden (if a success landed). Probe both states deterministically.
-    const finalRouteName = router.getState()?.name;
+    expect(reported).toStrictEqual([
+      errorCodes.CANNOT_ACTIVATE,
+      errorCodes.SAME_STATES,
+      errorCodes.CANNOT_ACTIVATE,
+    ]);
+    expect(screen.getByTestId("fallback")).toBeInTheDocument();
 
-    expect(finalRouteName).toBe("home");
+    // Round 4: success — boundary auto-resets.
+    await router.navigate("users");
+
+    await waitFor(() => {
+      expect(screen.queryByTestId("fallback")).not.toBeInTheDocument();
+    });
+
+    expect(screen.getByTestId("children")).toBeInTheDocument();
 
     consoleError.mockRestore();
     router.stop();
@@ -253,7 +270,7 @@ describe("EBR1 — RouterErrorBoundary auto-reset stress (§7.3 #25)", () => {
     router.stop();
   });
 
-  it("EBR1.4: 50 mount/error/unmount cycles — no onError leak per cycle", async () => {
+  it("EBR1.4: 50 mount/error/unmount cycles — no onError leak per cycle, every unmount releases both subscriptions", async () => {
     const consoleError = vi
       .spyOn(console, "error")
       .mockImplementation(() => undefined);
@@ -271,7 +288,15 @@ describe("EBR1 — RouterErrorBoundary auto-reset stress (§7.3 #25)", () => {
 
     await router.start("/home");
 
-    const onErrorSpy = vi.fn();
+    // A counter, not a spy: a spy keeps every error it receives.
+    let onErrorCalls = 0;
+    const onError = (): void => {
+      onErrorCalls++;
+    };
+    const routerSubscriptions = countLiveSubscriptions(router);
+    const errorListeners = countLiveSubscriptions(
+      createDismissableError(router),
+    );
     const heapBefore = takeHeapSnapshot();
     const ITERATIONS = 50;
 
@@ -287,10 +312,10 @@ describe("EBR1 — RouterErrorBoundary auto-reset stress (§7.3 #25)", () => {
       // Alternate between home and other to guarantee cross-route nav.
       const safe = i % 2 === 0 ? "other" : "home";
 
-      const { unmount } = render(() => (
+      render(() => (
         <RouterProvider router={router}>
           <RouterErrorBoundary
-            onError={onErrorSpy}
+            onError={onError}
             fallback={(err) => <div data-testid="fallback">{err.code}</div>}
           >
             <div data-testid="children">app</div>
@@ -298,13 +323,22 @@ describe("EBR1 — RouterErrorBoundary auto-reset stress (§7.3 #25)", () => {
         </RouterProvider>
       ));
 
+      // The provider's route source, the boundary's error source.
+      expect(routerSubscriptions()).toBe(1);
+      expect(errorListeners()).toBe(1);
+
       // Mid-cycle error.
       await router.navigate("guarded").catch(() => undefined);
 
       // Snapshot call count BEFORE unmount.
-      const callsBeforeUnmount = onErrorSpy.mock.calls.length;
+      const callsBeforeUnmount = onErrorCalls;
 
-      unmount();
+      // `cleanup()` disposes the tree and drops Testing Library's hold on
+      // the container.
+      cleanup();
+
+      expect(routerSubscriptions()).toBe(0);
+      expect(errorListeners()).toBe(0);
 
       // Late error AFTER unmount — Solid's onCleanup MUST have released
       // the subscription. If a zombie effect fires onError now, the call
@@ -314,7 +348,7 @@ describe("EBR1 — RouterErrorBoundary auto-reset stress (§7.3 #25)", () => {
       await Promise.resolve();
       await Promise.resolve();
 
-      const callsAfterLateError = onErrorSpy.mock.calls.length;
+      const callsAfterLateError = onErrorCalls;
 
       if (callsAfterLateError !== callsBeforeUnmount) {
         zombieDetected = true;
@@ -334,12 +368,14 @@ describe("EBR1 — RouterErrorBoundary auto-reset stress (§7.3 #25)", () => {
     // spy.
     expect(zombieDetected).toBe(false);
 
-    // Sanity: spy fired SOMEWHERE across the cycles (otherwise the test
-    // would trivially pass even if onError was wired to null).
-    expect(onErrorSpy.mock.calls.length).toBeGreaterThan(0);
+    // Control arm: each mount reports its own error exactly once. The
+    // success that ends a cycle clears the error, so the next mount starts
+    // without one.
+    expect(onErrorCalls).toBe(ITERATIONS);
 
-    // Heap bounded: 50 mount/unmount cycles → < 20 MB growth.
-    expect(heapAfter - heapBefore).toBeLessThan(20 * MB);
+    // Throughput guard, not a leak detector: the subscription counts above
+    // hold the release. The ceiling is max(8–10× the healthy delta, 256 KB).
+    expect(heapAfter - heapBefore).toBeLessThan(2 * MB);
 
     consoleError.mockRestore();
     router.stop();

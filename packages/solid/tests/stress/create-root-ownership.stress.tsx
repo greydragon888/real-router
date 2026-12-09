@@ -3,7 +3,7 @@ import { describe, it, expect, vi } from "vitest";
 
 import { createSignalFromSource } from "../../src/createSignalFromSource";
 import { createStoreFromSource } from "../../src/createStoreFromSource";
-import { createStressRouter, forceGC, takeHeapSnapshot, MB } from "./helpers";
+import { forceGC, takeHeapSnapshot, KB, MB } from "./helpers";
 
 import type { RouterSource } from "@real-router/sources";
 
@@ -75,10 +75,10 @@ describe("CR1 — createRoot ownership cleanup (§7.2 #17)", () => {
 
     const heapAfter = takeHeapSnapshot();
 
-    // 1000 owner/dispose cycles must leave no residual heap accumulation.
-    // 10MB budget is generous — a leak (e.g. orphaned listener closures)
-    // would dwarf it.
-    expect(heapAfter - heapBefore).toBeLessThan(10 * MB);
+    // Throughput guard, not a leak detector: the listener count above holds
+    // the release contract. The ceiling is max(8–10× the healthy delta,
+    // 256 KB).
+    expect(heapAfter - heapBefore).toBeLessThan(1.25 * MB);
   }, 60_000);
 
   it("CR1.2: 1000 createRoot/dispose cycles with store bridge — listener count returns to 0", () => {
@@ -107,7 +107,8 @@ describe("CR1 — createRoot ownership cleanup (§7.2 #17)", () => {
 
     const heapAfter = takeHeapSnapshot();
 
-    expect(heapAfter - heapBefore).toBeLessThan(10 * MB);
+    // Throughput guard, like CR1.1's.
+    expect(heapAfter - heapBefore).toBeLessThan(256 * KB);
   }, 60_000);
 
   it("CR1.3: nested createRoot inside parent — inner dispose does NOT poison outer owner", () => {
@@ -169,23 +170,5 @@ describe("CR1 — createRoot ownership cleanup (§7.2 #17)", () => {
     dispose();
 
     expect(listenerCount()).toBe(0);
-  });
-});
-
-// Lightweight smoke probe that the stress harness wires createStressRouter
-// correctly with createRoot — sanity guard against env regressions.
-describe("CR2 — createRoot smoke (sanity)", () => {
-  it("CR2.1: createRoot with a router can be disposed cleanly", async () => {
-    const router = createStressRouter(2);
-
-    await router.start("/route0");
-
-    const dispose = createRoot((d) => d);
-
-    dispose();
-
-    router.stop();
-
-    expect(true).toBe(true);
   });
 });

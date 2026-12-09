@@ -1,10 +1,15 @@
 import { errorCodes } from "@real-router/core";
-import { render } from "@solidjs/testing-library";
+import { cleanup, render } from "@solidjs/testing-library";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 import { RouterProvider, useRoute } from "@real-router/solid";
 
-import { createStressRouter, forceGC, MB, takeHeapSnapshot } from "./helpers";
+import {
+  countLiveSubscriptions,
+  createStressRouter,
+  MB,
+  takeHeapSnapshot,
+} from "./helpers";
 
 import type { RouterError } from "@real-router/core";
 import type { JSX } from "solid-js";
@@ -66,12 +71,12 @@ describe("MP1 — multiple RouterProvider on one router (§7.2 G18)", () => {
     vi.unstubAllGlobals();
   });
 
-  it("MP1.1: two sibling providers on same router → both subscribe (no dedupe)", async () => {
+  it("MP1.1: two sibling providers on same router → both subscribe (no dedupe), both release", async () => {
     const router = createStressRouter(5);
 
     await router.start("/route0");
 
-    const subscribeSpy = vi.spyOn(router, "subscribe");
+    const live = countLiveSubscriptions(router);
 
     render(() => (
       <>
@@ -84,13 +89,13 @@ describe("MP1 — multiple RouterProvider on one router (§7.2 G18)", () => {
       </>
     ));
 
-    // RouterProvider's createRouteSource calls subscribe ONCE per mount.
-    // Two providers → at least 2 subscriptions (may be more with internal
-    // helper subscriptions; bound only the lower number to keep the test
-    // robust against unrelated source-cache refactors).
-    expect(subscribeSpy.mock.calls.length).toBeGreaterThanOrEqual(2);
+    // RouterProvider's createRouteSource subscribes ONCE per mount.
+    expect(live()).toBe(2);
 
-    subscribeSpy.mockRestore();
+    cleanup();
+
+    expect(live()).toBe(0);
+
     router.stop();
   });
 
@@ -130,7 +135,7 @@ describe("MP1 — multiple RouterProvider on one router (§7.2 G18)", () => {
 
     await router.start("/route0");
 
-    const subscribeSpy = vi.spyOn(router, "subscribe");
+    const live = countLiveSubscriptions(router);
 
     render(() => (
       <>
@@ -154,33 +159,34 @@ describe("MP1 — multiple RouterProvider on one router (§7.2 G18)", () => {
       "[data-real-router-announcer]",
     );
 
-    // Dedupe at the DOM level: at most one aria-live node.
-    expect(announcers.length).toBeLessThanOrEqual(1);
+    // Dedupe at the DOM level: one aria-live node.
+    expect(announcers).toHaveLength(1);
 
-    // But NOT at the subscription level: each provider subscribed
-    // independently (this IS the duplication consumers see in screen-
-    // reader output).
-    expect(subscribeSpy.mock.calls.length).toBeGreaterThanOrEqual(2);
+    // But NOT at the subscription level: each provider subscribed its
+    // route source and its announcer independently (this IS the
+    // duplication consumers see in screen-reader output).
+    expect(live()).toBe(4);
 
-    // Cleanup announcer DOM so subsequent tests don't see leftovers.
-    for (const element of announcers) {
-      element.remove();
-    }
+    cleanup();
 
-    subscribeSpy.mockRestore();
+    // The last announcer to go removes the shared node.
+    expect(live()).toBe(0);
+    expect(
+      document.querySelectorAll("[data-real-router-announcer]"),
+    ).toHaveLength(0);
+
     router.stop();
   });
 
-  it("MP1.4: 50 mount/unmount cycles of two sibling providers — bounded heap", async () => {
+  it("MP1.4: 200 mount/unmount cycles of two sibling providers — every unmount releases both subscriptions, bounded heap", async () => {
     const router = createStressRouter(10);
 
     await router.start("/route0");
 
-    const heapBefore = takeHeapSnapshot();
-    const ITERATIONS = 50;
-
-    for (let i = 0; i < ITERATIONS; i++) {
-      const { unmount } = render(() => (
+    const live = countLiveSubscriptions(router);
+    let cycles = 0;
+    const cycle = async (): Promise<void> => {
+      render(() => (
         <>
           <RouterProvider router={router}>
             <RouteProbe id="A" />
@@ -191,21 +197,38 @@ describe("MP1 — multiple RouterProvider on one router (§7.2 G18)", () => {
         </>
       ));
 
+      expect(live()).toBe(2);
+
       // Alternate between two routes to guarantee cross-route navs
       // (no SAME_STATES rejections from staying on the same route).
-      const target = `route${i % 2 === 0 ? 1 : 2}`;
+      const target = `route${cycles % 2 === 0 ? 1 : 2}`;
 
+      cycles++;
       await router.navigate(target).catch(swallowSameStates);
-      unmount();
+
+      // `cleanup()` disposes the tree and drops Testing Library's hold on
+      // the container.
+      cleanup();
+
+      expect(live()).toBe(0);
+    };
+
+    // Warm-up: the path's one-off costs land before the first reading.
+    for (let i = 0; i < 50; i++) {
+      await cycle();
     }
 
-    forceGC();
+    const heapBefore = takeHeapSnapshot();
+
+    for (let i = 0; i < 200; i++) {
+      await cycle();
+    }
+
     const heapAfter = takeHeapSnapshot();
 
-    // Two providers per iteration × 50 iterations = 100 provider
-    // lifetimes. Heap must not grow unboundedly — each cleanup releases
-    // both subscriptions.
-    expect(heapAfter - heapBefore).toBeLessThan(20 * MB);
+    // Throughput guard, not a leak detector: the subscription count holds
+    // the release. The ceiling is max(8–10× the healthy delta, 256 KB).
+    expect(heapAfter - heapBefore).toBeLessThan(3 * MB);
 
     router.stop();
   }, 60_000);

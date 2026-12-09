@@ -69,10 +69,17 @@ describe("R8 — combined SPA simulation", () => {
     }
 
     expect(router.getState()?.name).toBe(`page${200 % 5}`);
+    expect(screen.getByTestId("page0")).toBeInTheDocument();
+    expect(screen.queryByTestId("page4")).toBeNull();
+    expect(document.querySelectorAll("nav a.active")).toHaveLength(6);
 
-    for (let i = 5; i < 10; i++) {
-      expect(sidebarEffects[i]).toBeGreaterThanOrEqual(200);
-    }
+    // A root subscriber runs once at mount and once per navigation. A page
+    // node runs once at mount and once per entry or exit: each page is
+    // entered 40 times and left 40 times.
+    expect(sidebarEffects).toStrictEqual([
+      ...Array.from({ length: 5 }, () => 81),
+      ...Array.from({ length: 5 }, () => 201),
+    ]);
 
     router.stop();
   });
@@ -116,12 +123,14 @@ describe("R8 — combined SPA simulation", () => {
       await router.navigate(`item${(nav % 49) + 1}`);
     }
 
-    expect(progressEffects - afterMount).toBeGreaterThanOrEqual(100);
+    // Each navigation changes the transition snapshot three times: start,
+    // leave approval, and the end that returns it to idle.
+    expect(progressEffects - afterMount).toBe(300);
 
     router.stop();
   });
 
-  it("8.3: mount -> 50 nav -> unmount -> remount -> 50 nav — correct after remount", async () => {
+  it("8.3: mount -> 50 nav -> unmount -> remount -> 50 nav — each mount runs once per navigation and shows the route", async () => {
     const router = createStressRouter(50);
 
     await router.start("/route0");
@@ -149,26 +158,27 @@ describe("R8 — combined SPA simulation", () => {
       await router.navigate(`route${(i % 49) + 1}`);
     }
 
-    const countAfterFirst = effectCount;
-
-    expect(countAfterFirst).toBeGreaterThan(0);
+    // Once at mount, once per navigation.
+    expect(effectCount).toBe(51);
 
     unmount();
 
     effectCount = 0;
 
-    const { unmount: unmount2 } = render(() => (
+    const { container, unmount: unmount2 } = render(() => (
       <RouterProvider router={router}>
         <App />
       </RouterProvider>
     ));
 
+    expect(container.textContent).toBe("route1");
+
     for (let i = 0; i < 50; i++) {
       await router.navigate(`route${((i + 1) % 49) + 1}`);
     }
 
-    expect(effectCount).toBeGreaterThan(0);
-    expect(router.getState()?.name).toBeDefined();
+    expect(effectCount).toBe(51);
+    expect(container.textContent).toBe("route2");
 
     unmount2();
     router.stop();

@@ -1,11 +1,17 @@
 import { browserPluginFactory } from "@real-router/browser-plugin";
 import { fireEvent, render, screen } from "@solidjs/testing-library";
-import { Show } from "solid-js";
+import { createSignal, Show } from "solid-js";
 import { describe, it, expect } from "vitest";
 
 import { Link, RouterProvider } from "@real-router/solid";
 
-import { createStressRouter, takeHeapSnapshot, forceGC, MB } from "./helpers";
+import {
+  countLiveSubscriptions,
+  createStressRouter,
+  takeHeapSnapshot,
+  forceGC,
+  MB,
+} from "./helpers";
 
 /**
  * §7.3 audit scenario #20 — `<Link hash>` rapid hash changes (#532).
@@ -24,7 +30,7 @@ import { createStressRouter, takeHeapSnapshot, forceGC, MB } from "./helpers";
  * mashes through them quickly.
  */
 describe("LH1 — Link hash rapid changes (§7.3 #20, #532)", () => {
-  it("LH1.1: 200 hash-only clicks across 4 tab Links — every nav lands, no leak", async () => {
+  it("LH1.1: 200 hash-only clicks across 4 tab Links — every nav lands, the last tab is the only active one", async () => {
     const router = createStressRouter(2);
 
     // browser-plugin populates `state.context.url.hash` — required for
@@ -81,8 +87,11 @@ describe("LH1 — Link hash rapid changes (§7.3 #20, #532)", () => {
       router.getState()?.context as { url?: { hash?: string } } | undefined
     )?.url?.hash;
 
-    expect(expectedHashes).toContain(finalHash);
     expect(finalHash).toBe(expectedHashes[(CLICKS - 1) % 4]);
+
+    // Hash-aware active state: only the tab of the last click is active.
+    expect(tabs[(CLICKS - 1) % 4]).toHaveClass("active");
+    expect(document.querySelectorAll(".active")).toHaveLength(1);
 
     // Router still navigable to a sibling route — proves FSM not locked
     // by 200 force-flagged same-route hash navs.
@@ -94,15 +103,15 @@ describe("LH1 — Link hash rapid changes (§7.3 #20, #532)", () => {
 
     const heapAfter = takeHeapSnapshot();
 
-    // Heap budget: 200 hash-only navs through navigateWithHash. The
-    // force=true path bypasses SAME_STATES, so each click is a real
-    // transition with subscriber notifications. 20MB cap.
-    expect(heapAfter - heapBefore).toBeLessThan(20 * MB);
+    // Throughput guard, not a leak detector: every click pushes a history
+    // entry jsdom keeps. The ceiling is max(8–10× the healthy delta,
+    // 256 KB).
+    expect(heapAfter - heapBefore).toBeLessThan(9 * MB);
 
     router.stop();
   }, 60_000);
 
-  it("LH1.2: 150 rapid setSignal-driven hash flips on a single Link — href + active state stable", async () => {
+  it("LH1.2: 150 rapid hash navigations past a hash Link — href stays captured, active state follows the hash", async () => {
     const router = createStressRouter(2);
 
     // browser-plugin populates `state.context.url.hash` — required for
@@ -144,15 +153,29 @@ describe("LH1 — Link hash rapid changes (§7.3 #20, #532)", () => {
 
     // Link href is captured at init (hash="initial") and not reactive
     // to the navigation hash changes — locks the slow-path gotcha.
-    const href = screen.getByTestId("link").getAttribute("href");
+    const link = screen.getByTestId("link");
 
-    expect(href).toContain("#initial");
+    expect(link.getAttribute("href")).toContain("#initial");
 
     forceGC();
 
     const heapAfter = takeHeapSnapshot();
 
-    expect(heapAfter - heapBefore).toBeLessThan(15 * MB);
+    // The route matches, the hash does not.
+    expect(link).not.toHaveClass("active");
+
+    // Control arm: the Link's own hash makes it active.
+    await router.navigate("route0", {}, undefined, {
+      hash: "initial",
+      force: true,
+      hashChange: true,
+    });
+
+    expect(link).toHaveClass("active");
+
+    // Throughput guard, not a leak detector: the ceiling is
+    // max(8–10× the healthy delta, 256 KB).
+    expect(heapAfter - heapBefore).toBeLessThan(1 * MB);
 
     router.stop();
   }, 60_000);
@@ -172,28 +195,21 @@ describe("LH1 — Link hash rapid changes (§7.3 #20, #532)", () => {
   // createActiveRouteSource grows linearly without bound — WeakMap
   // releases the router reference on GC, but the inner Map never evicts
   // a key. This stress test pins the actual heap behaviour.
-  it("LH2 — dynamic Link hash via <Show keyed> + 100 flips → bounded heap", async () => {
+  it("LH2 — dynamic Link hash via <Show keyed> + 100 flips → each remount releases its source, heap within its throughput ceiling", async () => {
     const router = createStressRouter(5);
 
     await router.start("/route0");
 
-    let setHash: ((h: string) => void) | undefined;
-    let currentHash = "tab0";
-    const hashAccessor = (): string => currentHash;
+    const live = countLiveSubscriptions(router);
 
-    // Drive remounts by toggling a top-level boolean key in `<Show keyed>`.
-    // Each toggle forces Solid to throw away the inner subtree and create
+    // Each new hash forces Solid to throw away the inner subtree and create
     // a fresh `<Link>` — which on the slow path allocates a new
     // createActiveRouteSource cache entry keyed by `(name, params, search, opts)`.
-    const setHashCallback = (h: string): void => {
-      currentHash = h;
-    };
-
-    setHash = setHashCallback;
+    const [hash, setHash] = createSignal("tab0");
 
     render(() => (
       <RouterProvider router={router}>
-        <Show keyed when={hashAccessor()}>
+        <Show keyed when={hash()}>
           {(hash) => (
             <Link
               routeName="route0"
@@ -210,23 +226,33 @@ describe("LH1 — Link hash rapid changes (§7.3 #20, #532)", () => {
 
     const heapBefore = takeHeapSnapshot();
     const ITERATIONS = 100;
+    const counts: number[] = [];
 
-    for (let i = 0; i < ITERATIONS; i++) {
+    for (let i = 1; i <= ITERATIONS; i++) {
       // Unique hash each iteration → unique cache entry.
       setHash(`tab${i}`);
-      // Force Solid to flush the Show keyed remount.
-      await Promise.resolve();
+      counts.push(live());
     }
 
     forceGC();
     const heapAfter = takeHeapSnapshot();
 
-    // Heap budget: 100 unique cache entries × ~few KB each. Should be
-    // bounded — actual growth depends on Solid + createActiveRouteSource
-    // internal Map sizing. 20 MB is a generous ceiling that catches an
-    // exponential leak (e.g. listeners not detached on Link unmount)
-    // without flagging the expected linear cache growth.
-    expect(heapAfter - heapBefore).toBeLessThan(20 * MB);
+    // The provider's route source and the mounted Link's active source: a
+    // remount releases the source of the Link it replaces.
+    expect(counts).toStrictEqual(Array.from({ length: ITERATIONS }, () => 2));
+
+    const link = screen.getByTestId("link");
+
+    expect(link.textContent).toBe(`Tab tab${ITERATIONS}`);
+    expect(link.getAttribute("href")).toContain(`#tab${ITERATIONS}`);
+    // Without a URL plugin the state carries no hash, and a non-empty
+    // `hash` never matches.
+    expect(link).not.toHaveClass("active");
+
+    // Throughput guard, not a leak detector: the source cache keeps an entry
+    // per hash by design. The ceiling is max(8–10× the healthy delta,
+    // 256 KB).
+    expect(heapAfter - heapBefore).toBeLessThan(2.5 * MB);
 
     router.stop();
   }, 60_000);

@@ -21,10 +21,10 @@ import { createStressRouter, forceGC, takeHeapSnapshot, MB } from "./helpers";
  * #22 — createSelector O(1) correctness:
  *   `RouterProvider` builds a `createSelector`-backed routeSelector for the
  *   fast-path active route detection. With 200+ Links and 1000+ navs, the
- *   selector should only notify the 2 Links involved (prev-active + new-active)
- *   per nav. We lock the perf budget — total wall time over 1000 navs against
- *   200 Links must stay under a generous threshold; a regression to O(N)
- *   would blow it.
+ *   selector should only notify the Links of the two routes a navigation
+ *   touches (prev-active + new-active). A counter on each Link's
+ *   `routeName` getter holds it; the wall time stays as a catastrophe
+ *   guard.
  */
 describe("LSP1 — Link slow-path init-capture (§7.3 #19)", () => {
   it("LSP1.1: 150 navs with reactive parent routeName on slow-path Link — active class DOES NOT update", async () => {
@@ -92,21 +92,34 @@ describe("LSP1 — Link slow-path init-capture (§7.3 #19)", () => {
 });
 
 describe("LSP2 — createSelector O(1) under 200 Links × 1000 navs (§7.3 #22)", () => {
-  it("LSP2.1: 200 fast-path Links + 1000 navs — wall time within O(N) budget", async () => {
+  it("LSP2.1: 200 fast-path Links + 1000 navs — each navigation re-evaluates only the Links of the two routes it touches", async () => {
     const router = createStressRouter(30);
 
     await router.start("/route0");
 
     const N_LINKS = 200;
     const LINK_INDICES = Array.from({ length: N_LINKS }, (_, i) => i);
+    const nameOf = (i: number): string => `route${i % 30}`;
+    const linksNamed = (name: string): number =>
+      LINK_INDICES.filter((i) => nameOf(i) === name).length;
+    let reads = 0;
 
-    // 200 Links with the FAST path (no activeStrict/custom params/hash).
-    // Routes 0..29 exist, so links 30..199 are "no-match" — they still
-    // subscribe through the selector but never light up.
+    // 200 Links with the FAST path (no activeStrict/custom params/hash),
+    // six or seven per route name. A fast-path Link reads its name each
+    // time its active state is re-evaluated; the getter counts the reads.
     render(() => (
       <RouterProvider router={router}>
         {LINK_INDICES.map((i) => (
-          <Link routeName={`route${i % 30}`} data-testid={`l-${i}`}>
+          <Link
+            {...{
+              get routeName() {
+                reads++;
+
+                return nameOf(i);
+              },
+            }}
+            data-testid={`l-${i}`}
+          >
             L{i}
           </Link>
         ))}
@@ -119,12 +132,19 @@ describe("LSP2 — createSelector O(1) under 200 Links × 1000 navs (§7.3 #22)"
 
     const heapBefore = takeHeapSnapshot();
     const ITERATIONS = 1000;
+    let expectedReads = 0;
+
+    reads = 0;
+
     const start = performance.now();
 
     for (let i = 0; i < ITERATIONS; i++) {
+      const from = router.getState()!.name;
       const target = `route${(i + 1) % 30}`;
 
       await router.navigate(target);
+
+      expectedReads += linksNamed(from) + linksNamed(target);
     }
 
     const elapsed = performance.now() - start;
@@ -133,16 +153,20 @@ describe("LSP2 — createSelector O(1) under 200 Links × 1000 navs (§7.3 #22)"
 
     const heapAfter = takeHeapSnapshot();
 
-    // Budget: 200 Links × 1000 navs with O(1) selector dispatch.
-    // Real-world headroom on CI is ~10-20ms per nav. Cap at 60s wall
-    // (60ms per nav average) — an O(N_Links) regression would push
-    // wall time well past 120s.
+    // The selector notifies only the keys whose answer flips: the Links
+    // of the route left and of the route entered.
+    expect(reads).toBe(expectedReads);
+    expect(screen.getByTestId("l-10")).toHaveClass("active");
+    expect(document.querySelectorAll(".active")).toHaveLength(
+      linksNamed("route10"),
+    );
+
+    // Catastrophe guard: a margin of ~100× over the healthy wall time.
     expect(elapsed).toBeLessThan(60_000);
 
-    // Heap budget: 200 Links + 1000 transitions through the selector
-    // should not retain incremental state. 30MB cap (jsdom DOM overhead
-    // is the dominant term, not the router internals).
-    expect(heapAfter - heapBefore).toBeLessThan(30 * MB);
+    // Throughput guard, not a leak detector: the ceiling is
+    // max(8–10× the healthy delta, 256 KB).
+    expect(heapAfter - heapBefore).toBeLessThan(3 * MB);
 
     router.stop();
   }, 120_000);

@@ -1,9 +1,15 @@
-import { render } from "@solidjs/testing-library";
+import { cleanup, render } from "@solidjs/testing-library";
 import { afterEach, describe, it, expect, vi } from "vitest";
 
 import { RouterProvider } from "@real-router/solid";
 
-import { createStressRouter, takeHeapSnapshot, forceGC, MB } from "./helpers";
+import {
+  countLiveSubscriptions,
+  createStressRouter,
+  takeHeapSnapshot,
+  forceGC,
+  MB,
+} from "./helpers";
 
 const ANNOUNCER_SEL = "[data-real-router-announcer]";
 
@@ -25,8 +31,8 @@ const ANNOUNCER_SEL = "[data-real-router-announcer]";
  *
  * What this stress locks:
  *   1. No unhandled error / nullref in the rAF queue drainage.
- *   2. Final announcer textContent matches the LAST nav target.
- *   3. Heap stable — rAF callbacks do not retain large snapshot chains.
+ *   2. Final announcer textContent names the LAST nav target.
+ *   3. Heap within a throughput ceiling after the queue drains.
  */
 describe("AR1 — route-announcer double-rAF race (§7.3 #24)", () => {
   afterEach(() => {
@@ -36,7 +42,7 @@ describe("AR1 — route-announcer double-rAF race (§7.3 #24)", () => {
     document.title = "";
   });
 
-  it("AR1.1: 1000 navigations through a queued rAF — final announcement is the latest, no leak", async () => {
+  it("AR1.1: 1000 navigations through a queued rAF — final announcement is the latest, heap within its throughput ceiling", async () => {
     vi.useFakeTimers();
 
     // rAF queues — we drain manually at the end to simulate "navigate
@@ -76,12 +82,14 @@ describe("AR1 — route-announcer double-rAF race (§7.3 #24)", () => {
 
     // Burst: 1000 navigations with NO rAF drainage in between.
     let prevIdx = 0;
+    let lastTarget = "";
 
     for (let i = 0; i < ITERATIONS; i++) {
       // Map index to non-repeating route — avoid SAME_STATES rejections.
       const target = `route${((prevIdx + 1) % 49) + 1}`;
 
       prevIdx = ((prevIdx + 1) % 49) + 1;
+      lastTarget = target;
       await router.navigate(target);
     }
 
@@ -102,23 +110,23 @@ describe("AR1 — route-announcer double-rAF race (§7.3 #24)", () => {
       }
     }
 
-    // The announcer's lastAnnouncedText must match the LAST navigation
-    // target (or at least contain "Navigated to"). Under double-rAF
-    // backpressure, the latest queued snapshot wins.
-    expect(announcer?.textContent).toContain("Navigated to");
+    // Under double-rAF backpressure, the latest queued snapshot wins. The
+    // page has no <h1> and no title, so the text names the route.
+    expect(announcer?.textContent).toBe(`Navigated to ${lastTarget}`);
 
     forceGC();
 
     const heapAfter = takeHeapSnapshot();
 
-    // Heap budget: 1000 backed-up rAF closures + the same number of
-    // route snapshots. Even with closure retention, 30MB is generous.
-    expect(heapAfter - heapBefore).toBeLessThan(30 * MB);
+    // Throughput guard, not a leak detector: the reading follows the drain,
+    // which releases the queued callbacks. The ceiling is
+    // max(8–10× the healthy delta, 256 KB).
+    expect(heapAfter - heapBefore).toBeLessThan(8 * MB);
 
     router.stop();
   }, 120_000);
 
-  it("AR1.2: 500 navs WITH sync rAF — every nav resolves promptly, no listener leak", async () => {
+  it("AR1.2: 500 navs WITH sync rAF — every nav resolves promptly, unmount releases the announcer's subscription", async () => {
     // Counterpart of AR1.1: rAF fires synchronously, so every nav fully
     // settles its double-rAF path before the next nav. The contrast
     // proves that the announcer is correct under BOTH conditions.
@@ -133,11 +141,16 @@ describe("AR1 — route-announcer double-rAF race (§7.3 #24)", () => {
 
     await router.start("/route0");
 
+    const live = countLiveSubscriptions(router);
+
     render(() => (
       <RouterProvider router={router} announceNavigation>
         <div />
       </RouterProvider>
     ));
+
+    // The provider's route source and the announcer.
+    expect(live()).toBe(2);
 
     const announcer = document.querySelector(ANNOUNCER_SEL);
 
@@ -152,13 +165,20 @@ describe("AR1 — route-announcer double-rAF race (§7.3 #24)", () => {
       await router.navigate(`route${idx}`);
     }
 
-    expect(announcer?.textContent).toContain("Navigated to");
+    // The last of the 500 targets is route6.
+    expect(announcer?.textContent).toBe("Navigated to route6");
 
     forceGC();
 
     const heapAfter = takeHeapSnapshot();
 
-    expect(heapAfter - heapBefore).toBeLessThan(20 * MB);
+    // Throughput guard, not a leak detector: the ceiling is
+    // max(8–10× the healthy delta, 256 KB).
+    expect(heapAfter - heapBefore).toBeLessThan(0.9 * MB);
+
+    cleanup();
+
+    expect(live()).toBe(0);
 
     router.stop();
   }, 120_000);

@@ -4,7 +4,7 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 
 import { RouterProvider, useRoute, useRouteNode } from "@real-router/solid";
 
-import { createStressRouter, takeHeapSnapshot, MB } from "./helpers";
+import { createStressRouter, takeHeapSnapshot, KB } from "./helpers";
 
 import type { Router } from "@real-router/core";
 
@@ -58,14 +58,18 @@ describe("L1 — long-lived subscription through 10000 navigations", () => {
       </RouterProvider>
     ));
 
+    // Warm-up: the path's one-off costs land before the first reading.
+    for (let i = 0; i < 2000; i++) {
+      await router.navigate(`route${(i % 2) + 1}`);
+    }
+
     const rootAfterMount = rootEffectCount;
     const nodeAfterMount = nodeEffectCount;
 
     const heapBefore = takeHeapSnapshot();
 
-    // Alternate between route1 and route2 — starting route is route0, so the
-    // very first navigate() must target a different route to avoid
-    // SAME_STATES.
+    // Alternate between route1 and route2: the warm-up ends on route2, so the
+    // first navigation here goes elsewhere and is not refused as SAME_STATES.
     for (let i = 0; i < 10_000; i++) {
       await router.navigate(`route${(i % 2) + 1}`);
     }
@@ -79,7 +83,10 @@ describe("L1 — long-lived subscription through 10000 navigations", () => {
     // not touch the users subtree.
     expect(nodeEffectCount - nodeAfterMount).toBe(0);
 
-    // Bounded heap. With listener arrays that don't leak, growth stays small.
-    expect(heapAfter - heapBefore).toBeLessThan(50 * MB);
+    // Genuine heap guard: the subscribers outlive the burst, so a bridge that
+    // kept each snapshot it delivered would keep it reachable. The threshold
+    // sits between max(3× the healthy delta, 256 KB) and a third of the delta
+    // with that retention added.
+    expect(heapAfter - heapBefore).toBeLessThan(768 * KB);
   }, 120_000);
 });

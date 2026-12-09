@@ -128,8 +128,7 @@ describe("link-mass-rendering stress tests", () => {
     expect(document.querySelectorAll(".active")).toHaveLength(1);
   });
 
-  it("2.5: 20 Links with dynamic routeName changing 100 times — correct final active state, no crashes", () => {
-    let errorThrown: unknown = null;
+  it("2.5: 20 Links with dynamic routeName changing 95 times — the active class follows the name", () => {
     const [routeIndex, setRouteIndex] = createSignal(0);
 
     render(() => (
@@ -158,16 +157,15 @@ describe("link-mass-rendering stress tests", () => {
 
     const changeButton = screen.getByTestId("change");
 
-    try {
-      for (let i = 0; i < 100; i++) {
-        changeButton.click();
-      }
-    } catch (error) {
-      errorThrown = error;
+    for (let i = 0; i < 95; i++) {
+      changeButton.click();
     }
 
-    expect(errorThrown).toBeNull();
-
-    expect(screen.getByTestId("link-0")).toHaveClass("active");
+    // routeIndex is 45, so link-5 names route0, the active route, and
+    // link-0 names route45. A Link that read its name once would still
+    // show link-0 as active.
+    expect(screen.getByTestId("link-5")).toHaveClass("active");
+    expect(screen.getByTestId("link-0")).not.toHaveClass("active");
+    expect(document.querySelectorAll(".active")).toHaveLength(1);
   });
 });

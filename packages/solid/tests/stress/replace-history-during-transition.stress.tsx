@@ -3,7 +3,7 @@ import { createRouter } from "@real-router/core";
 import { getLifecycleApi } from "@real-router/core/api";
 import { render } from "@solidjs/testing-library";
 import { createEffect } from "solid-js";
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 
 import { RouterProvider, useRouterTransition } from "@real-router/solid";
 
@@ -196,18 +196,17 @@ describe("S11 — replaceHistoryState during active transition (Solid)", () => {
 
     await Promise.resolve();
 
-    const t0 = performance.now();
+    const replaceState = vi.spyOn(history, "replaceState");
 
     for (let i = 0; i < 100; i++) {
       router.replaceHistoryState(`r${i}`);
     }
 
-    const elapsed = performance.now() - t0;
+    // One history write per replace: the burst does no work that grows
+    // with its length.
+    expect(replaceState).toHaveBeenCalledTimes(100);
 
-    // 100 replaces complete in well under 1 second — locks the "no
-    // accidental O(n²) regression" baseline. (Realistic execution is
-    // ~5-20ms on jsdom.)
-    expect(elapsed).toBeLessThan(1000);
+    replaceState.mockRestore();
 
     // URL reflects the LAST replace right now (the transition is
     // still pending). r99 is the last in the burst.

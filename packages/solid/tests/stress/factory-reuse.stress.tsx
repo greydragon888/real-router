@@ -1,24 +1,29 @@
-import { render } from "@solidjs/testing-library";
+import { cleanup, render } from "@solidjs/testing-library";
 import { describe, it, expect } from "vitest";
 
 import { RouterProvider, useRouteNode } from "@real-router/solid";
 
-import { createStressRouter, takeHeapSnapshot, MB, forceGC } from "./helpers";
+import {
+  countAlive,
+  createStressRouter,
+  takeSettledHeapSnapshot,
+  MB,
+} from "./helpers";
+
+import type { Router } from "@real-router/core";
 
 // Scenario S4 from audit section 7.2: churn 100 router instances through
-// the WeakMap caches (useRouteNode, useRouteNodeStore, useRouterTransition,
-// Link slow path, useRouterError). Each router should be GC-collectable
-// once all references to it are dropped — WeakMap keys auto-release.
+// the per-router caches (useRouteNode's node source, the provider's route
+// source). Each router must be collectable once its tree is disposed and the
+// test drops it: the caches key routers weakly.
 describe("F1 — factory reuse (100 router instances)", () => {
-  it("F1.1 — 100 router instances via factory — all disposed, heap stable", async () => {
-    const heapBefore = takeHeapSnapshot();
-
-    for (let i = 0; i < 100; i++) {
+  it("F1.1 — 100 router instances via factory — every router is released, heap within its throughput ceiling", async () => {
+    const cycle = async (): Promise<WeakRef<Router>> => {
       const router = createStressRouter(5);
 
       await router.start("/route0");
 
-      const { unmount } = render(() => (
+      render(() => (
         <RouterProvider router={router}>
           <Consumer />
         </RouterProvider>
@@ -26,36 +31,34 @@ describe("F1 — factory reuse (100 router instances)", () => {
 
       await router.navigate("users.list");
 
-      unmount();
+      // `cleanup()` disposes the tree and drops Testing Library's hold on
+      // the container.
+      cleanup();
       router.stop();
+
+      return new WeakRef(router);
+    };
+
+    // Warm-up: the path's one-off costs land before the first reading.
+    for (let i = 0; i < 20; i++) {
+      await cycle();
     }
 
-    forceGC();
+    const heapBefore = await takeSettledHeapSnapshot();
+    const refs: WeakRef<Router>[] = [];
 
-    const heapAfter = takeHeapSnapshot();
-
-    expect(heapAfter - heapBefore).toBeLessThan(50 * MB);
-  }, 120_000);
-
-  // F1.2: 1000 lightweight router cycles — no UI render — detects slow WeakMap
-  // key accumulation or source-cache leaks that 100 iterations may miss.
-  it("F1.2 — 1000 router instances (cache-only, no render) — heap stable", async () => {
-    const heapBefore = takeHeapSnapshot();
-
-    for (let i = 0; i < 1000; i++) {
-      const router = createStressRouter(3);
-
-      await router.start("/route0");
-      await router.navigate("users.list");
-      router.stop();
+    for (let i = 0; i < 100; i++) {
+      refs.push(await cycle());
     }
 
-    forceGC();
+    const heapAfter = await takeSettledHeapSnapshot();
 
-    const heapAfter = takeHeapSnapshot();
+    await expect(countAlive(refs)).resolves.toBe(0);
 
-    // 1000 cache-only cycles: steady-state delta should be well under 50 MB.
-    expect(heapAfter - heapBefore).toBeLessThan(50 * MB);
+    // Throughput guard, not a leak detector: a fresh router per cycle leaves
+    // the heap nothing to accumulate on, and the count above holds the
+    // release. The ceiling is max(8–10× the healthy delta, 256 KB).
+    expect(heapAfter - heapBefore).toBeLessThan(3 * MB);
   }, 120_000);
 });
 

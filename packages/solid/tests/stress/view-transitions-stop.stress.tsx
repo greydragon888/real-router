@@ -1,9 +1,40 @@
-import { render } from "@solidjs/testing-library";
-import { describe, it, expect, vi } from "vitest";
+import { cleanup, render } from "@solidjs/testing-library";
+import { describe, it, expect } from "vitest";
 
 import { RouterProvider } from "@real-router/solid";
 
-import { createStressRouter, forceGC, takeHeapSnapshot, MB } from "./helpers";
+import {
+  countLiveSubscriptions,
+  createStressRouter,
+  forceGC,
+  takeHeapSnapshot,
+  takeSettledHeapSnapshot,
+  KB,
+  MB,
+} from "./helpers";
+
+// Installs a `document.startViewTransition` that runs the consumer callback
+// synchronously, so the DOM updates, and resolves no `ready`/`finished`
+// promise; its no-op `skipTransition` handle lets the cleanup paths fire.
+// Starts reach `onStart` rather than a spy, which would keep every callback it
+// receives.
+function installViewTransitionStub(onStart: () => void): void {
+  const startViewTransition = (
+    cb: () => void | Promise<void>,
+  ): { skipTransition: () => void } => {
+    onStart();
+    void cb();
+
+    return {
+      skipTransition: () => undefined,
+    };
+  };
+
+  (
+    document as Document & { startViewTransition?: unknown }
+  ).startViewTransition =
+    startViewTransition as unknown as Document["startViewTransition"];
+}
 
 /**
  * §7.2 audit scenario #9 — `viewTransitions + mid-transition router.stop()`.
@@ -18,10 +49,11 @@ import { createStressRouter, forceGC, takeHeapSnapshot, MB } from "./helpers";
  * Test approach: stub `document.startViewTransition` so the transition
  * callback (which `createViewTransitions` schedules via `router.subscribeLeave`)
  * is captured but NEVER resolves naturally. Then `router.stop()` mid-flight
- * and ensure cleanup runs without unhandled rejections.
+ * and ensure cleanup runs without unhandled rejections and releases the
+ * transition's leave and success listeners.
  */
 describe("V1 — viewTransitions + mid-transition router.stop() (§7.2 #9)", () => {
-  it("V1.1: 100 mount + nav + stop cycles with stubbed VT — no leaks, no unhandled rejects", async () => {
+  it("V1.1: 100 mount + nav + stop cycles with stubbed VT — every unmount releases the transition's listeners, no unhandled rejects", async () => {
     // Capture unhandled rejections to assert cleanly at the end. If
     // `subscribeLeave` listeners leak across `router.stop()`, the resolve
     // chain emits a rejection that this handler catches.
@@ -33,36 +65,29 @@ describe("V1 — viewTransitions + mid-transition router.stop() (§7.2 #9)", () 
 
     process.on("unhandledRejection", onUnhandled);
 
-    const startSpy = vi.fn(
-      (cb: () => void | Promise<void>): { skipTransition: () => void } => {
-        // Run the consumer callback synchronously so DOM is updated, but
-        // do NOT resolve a finished-promise — the consumer-supplied
-        // `ready`/`finished` promises stay pending. Our stub returns a
-        // skipTransition handle that's a no-op so cleanup paths fire.
-        void cb();
+    let started = 0;
 
-        return { skipTransition: vi.fn() };
-      },
-    );
+    installViewTransitionStub(() => {
+      started++;
+    });
 
-    (
-      document as Document & { startViewTransition?: unknown }
-    ).startViewTransition =
-      startSpy as unknown as Document["startViewTransition"];
-
-    const heapBefore = takeHeapSnapshot();
-    const ITERATIONS = 100;
-
-    for (let i = 0; i < ITERATIONS; i++) {
+    const mounted: number[][] = [];
+    const released: number[][] = [];
+    const cycle = async (): Promise<void> => {
       const router = createStressRouter(3);
 
       await router.start("/route0");
 
-      const { unmount } = render(() => (
+      const leaveListeners = countLiveSubscriptions(router, "subscribeLeave");
+      const routerSubscriptions = countLiveSubscriptions(router);
+
+      render(() => (
         <RouterProvider router={router} viewTransitions>
           <div />
         </RouterProvider>
       ));
+
+      mounted.push([leaveListeners(), routerSubscriptions()]);
 
       // Start a navigation that will trigger a view-transition wrapper.
       // We do NOT await — the promise is intentionally racing with stop().
@@ -73,29 +98,54 @@ describe("V1 — viewTransitions + mid-transition router.stop() (§7.2 #9)", () 
       // microtask boundary.
       router.stop();
 
-      // Await the rejection so the unhandled-rejection observer can fire.
       // The navigation was interrupted by stop() — surfacing the error is
       // expected; what we lock is "rejection is caught, not orphaned".
       await navPromise.catch(() => {});
 
-      unmount();
+      // `cleanup()` disposes the tree and drops Testing Library's hold on
+      // the container.
+      cleanup();
+
+      released.push([leaveListeners(), routerSubscriptions()]);
+    };
+
+    // Warm-up: the path's one-off costs land before the first reading.
+    for (let i = 0; i < 20; i++) {
+      await cycle();
     }
 
-    // Let any deferred microtasks / GC settle.
-    await Promise.resolve();
-    await Promise.resolve();
-    forceGC();
+    // Settled readings: the counters refer to each cycle's router by WeakRef.
+    const heapBefore = await takeSettledHeapSnapshot();
+    const ITERATIONS = 100;
 
-    const heapAfter = takeHeapSnapshot();
+    for (let i = 0; i < ITERATIONS; i++) {
+      await cycle();
+    }
+
+    const heapAfter = await takeSettledHeapSnapshot();
 
     process.off("unhandledRejection", onUnhandled);
 
     // No unhandled rejections leaked out of the stop()/cleanup cycle.
     expect(unhandled).toStrictEqual([]);
 
-    // Heap budget: 100 routers + DOM nodes + 1 VT subscribe-leave handle
-    // each, all expected to be GC-collectable. Generous 30MB cap.
-    expect(heapAfter - heapBefore).toBeLessThan(30 * MB);
+    const cycles = 20 + ITERATIONS;
+
+    // Control arm: every cycle started its view transition before the stop.
+    expect(started).toBe(cycles);
+
+    // Mounted: the transition's leave listener; the provider's route
+    // source and the transition's success listener.
+
+    expect(mounted).toStrictEqual(Array.from({ length: cycles }, () => [1, 2]));
+    expect(released).toStrictEqual(
+      Array.from({ length: cycles }, () => [0, 0]),
+    );
+
+    // Throughput guard, not a leak detector: a fresh router per cycle leaves
+    // the heap nothing to accumulate on, and the counts above hold the
+    // release. The ceiling is max(8–10× the healthy delta, 256 KB).
+    expect(heapAfter - heapBefore).toBeLessThan(5 * MB);
 
     (
       document as Document & { startViewTransition?: unknown }
@@ -108,45 +158,30 @@ describe("V1 — viewTransitions + mid-transition router.stop() (§7.2 #9)", () 
   // must NOT accumulate `subscribeLeave` handlers per navigation; the
   // helper installs exactly ONE handler at provider mount and reuses it
   // for every nav. Locks that contract under stress.
-  it("V1.2 — 100 rapid VTs on a single provider — subscribeLeave count stable, no leaks", async () => {
-    const startSpy = vi.fn(
-      (cb: () => void | Promise<void>): { skipTransition: () => void } => {
-        void cb();
+  it("V1.2 — 100 rapid VTs on a single provider — one subscribeLeave handler throughout, released on unmount", async () => {
+    let started = 0;
 
-        return {
-          skipTransition: vi.fn(),
-        };
-      },
-    );
-
-    (
-      document as Document & { startViewTransition?: unknown }
-    ).startViewTransition =
-      startSpy as unknown as Document["startViewTransition"];
+    installViewTransitionStub(() => {
+      started++;
+    });
 
     const router = createStressRouter(20);
 
     await router.start("/route0");
 
-    const subscribeLeaveSpy = vi.spyOn(router, "subscribeLeave");
+    const leaveListeners = countLiveSubscriptions(router, "subscribeLeave");
 
-    const { unmount } = render(() => (
+    render(() => (
       <RouterProvider router={router} viewTransitions>
         <div />
       </RouterProvider>
     ));
 
-    // After provider mount, subscribeLeave must have been called exactly
-    // once. (Any other call here would inflate per-nav before the loop
-    // even starts.) NB: this is a tighter assertion than the heap one
-    // because it locks the install-once contract.
-    const installCount = subscribeLeaveSpy.mock.calls.length;
-
-    expect(installCount).toBeGreaterThanOrEqual(1);
+    // The provider installs exactly one leave handler at mount.
+    expect(leaveListeners()).toBe(1);
 
     const heapBefore = takeHeapSnapshot();
-
-    let actualNavCount = 0;
+    const counts: number[] = [];
 
     for (let i = 0; i < 100; i++) {
       // Pick a different route from the current one — SAME_STATES would
@@ -155,35 +190,31 @@ describe("V1 — viewTransitions + mid-transition router.stop() (§7.2 #9)", () 
       const candidate = `route${i % 19}`;
       const target = candidate === current ? `route${(i + 1) % 19}` : candidate;
 
-      try {
-        await router.navigate(target);
-        actualNavCount++;
-      } catch {
-        // Defensive: any rejection (SAME_STATES, cancelled by next iter)
-        // must not abort the burst — keep going.
-      }
+      await router.navigate(target);
+      counts.push(leaveListeners());
     }
 
-    // subscribeLeave was NOT called per-navigation — the install count
-    // is identical to what it was right after mount. A regression that
-    // moved subscribeLeave into the leave-callback (e.g. for re-arming
-    // after every nav) would inflate this count to ~100.
-    expect(subscribeLeaveSpy).toHaveBeenCalledTimes(installCount);
-
-    // VT fired exactly once per successful navigation, no extras from
-    // leaked listeners. (Skipped navs from SAME_STATES recovery don't
-    // call startViewTransition.)
-    expect(startSpy).toHaveBeenCalledTimes(actualNavCount);
-
-    unmount();
-    router.stop();
     forceGC();
 
     const heapAfter = takeHeapSnapshot();
 
-    // Per-iteration cost: 1 navigation + 1 VT callback. Heap budget is
-    // generous (most stays in the cached snapshot graph).
-    expect(heapAfter - heapBefore).toBeLessThan(20 * MB);
+    // The handler is not re-installed per navigation. A regression that
+    // re-armed it after every nav would grow this count.
+    expect(counts).toStrictEqual(Array.from({ length: 100 }, () => 1));
+
+    // VT fired exactly once per navigation, no extras from leaked
+    // listeners.
+    expect(started).toBe(100);
+
+    // Throughput guard, not a leak detector: the ceiling is
+    // max(8–10× the healthy delta, 256 KB).
+    expect(heapAfter - heapBefore).toBeLessThan(512 * KB);
+
+    cleanup();
+
+    expect(leaveListeners()).toBe(0);
+
+    router.stop();
 
     (
       document as Document & { startViewTransition?: unknown }

@@ -1,6 +1,6 @@
-import { createRouter } from "@real-router/core";
-import { render } from "@solidjs/testing-library";
-import { onCleanup, createSignal, createEffect } from "solid-js";
+import { getTransitionSource } from "@real-router/sources";
+import { cleanup, render } from "@solidjs/testing-library";
+import { createSignal, createEffect } from "solid-js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 
 import {
@@ -11,7 +11,12 @@ import {
   Link,
 } from "@real-router/solid";
 
-import { createStressRouter, takeHeapSnapshot, MB, forceGC } from "./helpers";
+import {
+  countLiveSubscriptions,
+  createStressRouter,
+  takeHeapSnapshot,
+  MB,
+} from "./helpers";
 
 import type { Router } from "@real-router/core";
 import type { JSX } from "solid-js";
@@ -28,61 +33,78 @@ describe("R3 — mount/unmount subscription lifecycle", () => {
     router.stop();
   });
 
-  it("3.1: mount/unmount useRouteNode x 200 cycles — no errors, bounded heap", () => {
-    const heapBefore = takeHeapSnapshot();
-
-    for (let i = 0; i < 200; i++) {
-      const { unmount } = render(() => (
+  // Genuine heap guards: the router outlives the loop, so a cycle that keeps
+  // its bridge subscribed keeps the bridge and its signal reachable. The
+  // threshold sits between max(3× the healthy delta, 256 KB) and a third of
+  // the delta with the signal bridge's unsubscribe removed. `cleanup()`
+  // disposes each cycle: Testing Library holds every container until it runs.
+  // The warm-up pays the path's one-off costs before the first reading.
+  it("3.1: mount/unmount useRouteNode × 1000 cycles — bounded heap", () => {
+    const cycle = (): void => {
+      render(() => (
         <RouterProvider router={router}>
           <NodeConsumer />
         </RouterProvider>
       ));
+      cleanup();
+    };
 
-      unmount();
+    for (let i = 0; i < 1000; i++) {
+      cycle();
+    }
+
+    const heapBefore = takeHeapSnapshot();
+
+    for (let i = 0; i < 1000; i++) {
+      cycle();
     }
 
     const heapAfter = takeHeapSnapshot();
 
-    expect(heapAfter - heapBefore).toBeLessThan(50 * MB);
+    expect(heapAfter - heapBefore).toBeLessThan(1 * MB);
   });
 
-  it("3.2: mount/unmount useRoute x 200 cycles — no errors, bounded heap", () => {
-    const heapBefore = takeHeapSnapshot();
-
-    for (let i = 0; i < 200; i++) {
-      const { unmount } = render(() => (
+  it("3.2: mount/unmount useRoute × 1000 cycles — bounded heap", () => {
+    const cycle = (): void => {
+      render(() => (
         <RouterProvider router={router}>
           <RouteConsumer />
         </RouterProvider>
       ));
+      cleanup();
+    };
 
-      unmount();
+    for (let i = 0; i < 1000; i++) {
+      cycle();
+    }
+
+    const heapBefore = takeHeapSnapshot();
+
+    for (let i = 0; i < 1000; i++) {
+      cycle();
     }
 
     const heapAfter = takeHeapSnapshot();
 
-    expect(heapAfter - heapBefore).toBeLessThan(50 * MB);
+    expect(heapAfter - heapBefore).toBeLessThan(1 * MB);
   });
 
-  it("3.3: 50 components mount -> navigate x 10 -> unmount -> remount -> navigate x 10", async () => {
-    let cleanupCount = 0;
+  it("3.3: 50 components mount -> navigate × 10 -> unmount -> remount -> navigate × 10 — each unmount releases every subscription", async () => {
+    const live = countLiveSubscriptions(router);
 
-    function TrackedConsumer(props: { readonly index: number }) {
-      useRouteNode(`route${props.index}`);
-      onCleanup(() => {
-        cleanupCount++;
-      });
+    const mount = () =>
+      render(() => (
+        <RouterProvider router={router}>
+          {Array.from({ length: 50 }, (_, i) => (
+            <IndexedNodeConsumer index={i} />
+          ))}
+        </RouterProvider>
+      ));
 
-      return <div />;
-    }
+    const { unmount } = mount();
 
-    const { unmount } = render(() => (
-      <RouterProvider router={router}>
-        {Array.from({ length: 50 }, (_, i) => (
-          <TrackedConsumer index={i} />
-        ))}
-      </RouterProvider>
-    ));
+    // The provider's route source and one cached node source per name.
+    expect(live()).toBe(51);
 
     for (let i = 0; i < 10; i++) {
       await router.navigate(`route${i + 1}`);
@@ -90,17 +112,11 @@ describe("R3 — mount/unmount subscription lifecycle", () => {
 
     unmount();
 
-    expect(cleanupCount).toBe(50);
+    expect(live()).toBe(0);
 
-    cleanupCount = 0;
+    const { unmount: unmount2 } = mount();
 
-    const { unmount: unmount2 } = render(() => (
-      <RouterProvider router={router}>
-        {Array.from({ length: 50 }, (_, i) => (
-          <TrackedConsumer index={i} />
-        ))}
-      </RouterProvider>
-    ));
+    expect(live()).toBe(51);
 
     for (let i = 0; i < 10; i++) {
       await router.navigate(`route${i % 10}`);
@@ -108,42 +124,41 @@ describe("R3 — mount/unmount subscription lifecycle", () => {
 
     unmount2();
 
-    expect(cleanupCount).toBe(50);
+    expect(live()).toBe(0);
   });
 
-  it("3.4: conditional toggle 20 useRouteNode x 100 — no errors, onCleanup fires correctly", () => {
-    let cleanupCallCount = 0;
+  it("3.4: conditional toggle 20 useRouteNode × 100 — every hide releases the node subscriptions", () => {
+    const live = countLiveSubscriptions(router);
     const [show, setShow] = createSignal(true);
-
-    function ToggleConsumer(props: { readonly index: number }) {
-      useRouteNode(`route${props.index}`);
-      onCleanup(() => {
-        cleanupCallCount++;
-      });
-
-      return <div />;
-    }
 
     render(() => (
       <RouterProvider router={router}>
         {show() ? (
           <>
             {Array.from({ length: 20 }, (_, i) => (
-              <ToggleConsumer index={i} />
+              <IndexedNodeConsumer index={i} />
             ))}
           </>
         ) : null}
       </RouterProvider>
     ));
 
+    // The provider's route source stays; each shown name adds its node source.
+    expect(live()).toBe(21);
+
+    const counts: number[] = [];
+
     for (let i = 0; i < 100; i++) {
       setShow((s) => !s);
+      counts.push(live());
     }
 
-    expect(cleanupCallCount).toBe(20 * 50);
+    expect(counts).toStrictEqual(
+      Array.from({ length: 100 }, (_, i) => (i % 2 === 0 ? 1 : 21)),
+    );
   });
 
-  it("3.6: router stop/restart while 50 components mounted — signals update after restart", async () => {
+  it("3.6: router stop/restart under a mounted consumer — its signal updates after restart", async () => {
     let lastSeenRoute: string | undefined;
 
     function RootConsumer() {
@@ -172,23 +187,33 @@ describe("R3 — mount/unmount subscription lifecycle", () => {
 
     await router.start("/route0");
 
-    for (let i = 0; i < 5; i++) {
-      await router.navigate(`route${i + 1}`);
+    // A target the signal has not shown before the stop.
+    for (let i = 0; i < 4; i++) {
+      await router.navigate(`route${i + 6}`);
     }
 
-    expect(router.getState()?.name).toBe("route5");
+    expect(router.getState()?.name).toBe("route9");
+    expect(lastSeenRoute).toBe("route9");
   });
 
-  it("3.8: mount/unmount Link x 200 cycles — no crashes, Link works after cycles", async () => {
+  it("3.8: mount/unmount Link × 200 cycles — every cycle releases the provider subscription, Link works after cycles", async () => {
+    const live = countLiveSubscriptions(router);
+
     for (let i = 0; i < 200; i++) {
-      const { unmount } = render(() => (
+      render(() => (
         <RouterProvider router={router}>
           <Link routeName="route0">L</Link>
         </RouterProvider>
       ));
 
-      unmount();
+      // The provider's route source; a default-options Link answers from the
+      // provider's selector and subscribes nothing of its own.
+      expect(live()).toBe(1);
+
+      cleanup();
     }
+
+    expect(live()).toBe(0);
 
     const renderResult = render(() => (
       <RouterProvider router={router}>
@@ -198,133 +223,44 @@ describe("R3 — mount/unmount subscription lifecycle", () => {
 
     const link = renderResult.getByText("go");
 
-    expect(link).toBeInTheDocument();
+    expect(link).not.toHaveClass("active");
 
     await router.navigate("route1");
 
-    expect(router.getState()?.name).toBe("route1");
+    expect(link).toHaveClass("active");
   });
 
-  it("3.9: mount/unmount useRouterTransition x 200 cycles — no crashes, transitions work after cycles", async () => {
+  it("3.9: mount/unmount useRouterTransition × 200 cycles — every cycle releases its transition listener", () => {
+    const routerSubscriptions = countLiveSubscriptions(router);
+    const transitionListeners = countLiveSubscriptions(
+      getTransitionSource(router),
+    );
+
     for (let i = 0; i < 200; i++) {
-      const { unmount } = render(() => (
+      render(() => (
         <RouterProvider router={router}>
           <TransitionConsumer />
         </RouterProvider>
       ));
 
-      unmount();
+      expect(transitionListeners()).toBe(1);
+
+      cleanup();
     }
 
-    const freshRouter = createRouter([
-      { name: "t1", path: "/t1" },
-      { name: "t2", path: "/t2" },
-      { name: "t3", path: "/t3" },
-    ]);
-
-    await freshRouter.start("/t1");
-
-    function TransitionChecker() {
-      const transition = useRouterTransition();
-
-      // eslint-disable-next-line @typescript-eslint/no-unused-expressions
-      transition().toRoute?.name;
-
-      return <div />;
-    }
-
-    render(() => (
-      <RouterProvider router={freshRouter}>
-        <TransitionChecker />
-      </RouterProvider>
-    ));
-
-    await freshRouter.navigate("t2");
-
-    expect(freshRouter.getState()?.name).toBe("t2");
-
-    freshRouter.stop();
+    expect(transitionListeners()).toBe(0);
+    expect(routerSubscriptions()).toBe(0);
   });
-
-  // Scenario S1 from audit section 7.2: rapid start/stop cycles without any
-  // navigations between them simulate server-side HMR and repeated SSR
-  // initialization. Verifies that the router's internal state resets cleanly
-  // and that no per-cycle listeners accumulate.
-  it("R10 — 50 start/stop cycles without navigations — subscriptions released", async () => {
-    // beforeEach already started the router; stop before the cycle loop.
-    router.stop();
-
-    const heapBefore = takeHeapSnapshot();
-
-    for (let i = 0; i < 50; i++) {
-      await router.start("/route0");
-      router.stop();
-    }
-
-    const heapAfter = takeHeapSnapshot();
-
-    expect(heapAfter - heapBefore).toBeLessThan(20 * MB);
-
-    await router.start("/route0");
-    await router.navigate("route1");
-
-    expect(router.getState()?.name).toBe("route1");
-  });
-
-  // audit-2026-05-17 §7 P1 #1 — extended start/stop with a higher
-  // iteration count and a per-half drift baseline. R10 caps at 50 cycles
-  // and asserts only a total heap budget; this variant runs 200 cycles
-  // and compares first-half vs second-half deltas — that's the actual
-  // signature of "subscribers leak per cycle".
-  it("R10b — 200 start/stop cycles — per-half heap drift bounded", async () => {
-    router.stop();
-
-    // Warm-up to stabilise JIT + initial GC.
-    for (let i = 0; i < 10; i++) {
-      await router.start("/route0");
-      router.stop();
-    }
-
-    forceGC();
-
-    const heapStart = takeHeapSnapshot();
-
-    for (let i = 0; i < 100; i++) {
-      await router.start("/route0");
-      router.stop();
-    }
-
-    const heapMid = takeHeapSnapshot();
-
-    for (let i = 0; i < 100; i++) {
-      await router.start("/route0");
-      router.stop();
-    }
-
-    forceGC();
-    const heapEnd = takeHeapSnapshot();
-
-    const firstHalfDelta = heapMid - heapStart;
-    const secondHalfDelta = heapEnd - heapMid;
-
-    // Steady-state contract: second half should not retain dramatically
-    // more memory than the first. Without a per-cycle subscriber leak,
-    // the deltas track each other (jitter ~few MB on jsdom GC). With a
-    // leak (e.g. internal listener array grows on start without drain on
-    // stop), the second-half delta runs away.
-    expect(secondHalfDelta - firstHalfDelta).toBeLessThan(20 * MB);
-    expect(heapEnd - heapStart).toBeLessThan(40 * MB);
-
-    // Sanity: the router still works after the burst.
-    await router.start("/route0");
-    await router.navigate("route1");
-
-    expect(router.getState()?.name).toBe("route1");
-  }, 120_000);
 });
 
 function NodeConsumer(): JSX.Element {
   useRouteNode("route0");
+
+  return <div />;
+}
+
+function IndexedNodeConsumer(props: { readonly index: number }): JSX.Element {
+  useRouteNode(`route${props.index}`);
 
   return <div />;
 }

@@ -5,6 +5,7 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { RouterProvider, useRouteNode, useRoute } from "@real-router/solid";
 
 import {
+  countLiveSubscriptions,
   createStressRouter,
   navigateSequentially,
   roundRobinRoutes,
@@ -58,11 +59,19 @@ describe("subscription-fanout stress tests", () => {
       sequence.map((name) => ({ name })),
     );
 
-    for (let i = 0; i < 30; i++) {
-      const delta = signalReadCounts[i] - countsAfterMount[i];
+    // A node runs once per entry and once per exit. The burst enters
+    // route0–route9 four times and route10–route29 three times, and ends
+    // on route9; route0 is also left by the first navigation.
+    const deltas = signalReadCounts.map(
+      (count, i) => count - countsAfterMount[i],
+    );
 
-      expect(delta).toBeGreaterThanOrEqual(2);
-    }
+    expect(deltas).toStrictEqual([
+      9,
+      ...Array.from({ length: 8 }, () => 8),
+      7,
+      ...Array.from({ length: 20 }, () => 6),
+    ]);
   });
 
   it("1.2: 20 useRoute + 30 useRouteNode('') consumers + 100 navigations — all signals update", async () => {
@@ -178,8 +187,8 @@ describe("subscription-fanout stress tests", () => {
     expect(effectsAfterOutside).toBe(50);
   });
 
-  it("1.4: mount/unmount 10 components concurrently with navigation — no errors, cleanup fires", async () => {
-    let errorThrown: unknown = null;
+  it("1.4: mount/unmount 10 components concurrently with navigation — each hide releases the node subscriptions", async () => {
+    const live = countLiveSubscriptions(router);
     let cleanupCount = 0;
     const [show, setShow] = createSignal(true);
 
@@ -202,20 +211,25 @@ describe("subscription-fanout stress tests", () => {
       </RouterProvider>
     ));
 
-    try {
-      for (let i = 0; i < 10; i++) {
-        setShow((s) => !s);
-        await router.navigate(`route${(i % 5) + 1}`);
-      }
-    } catch (error) {
-      errorThrown = error;
+    const counts: number[] = [];
+
+    for (let i = 0; i < 10; i++) {
+      setShow((s) => !s);
+      counts.push(live());
+      await router.navigate(`route${(i % 5) + 1}`);
     }
 
-    expect(errorThrown).toBeNull();
-    expect(cleanupCount).toBeGreaterThan(0);
+    // Hidden: the provider's route source. Shown: plus the five cached
+    // node sources the ten components share.
+    expect(counts).toStrictEqual(
+      Array.from({ length: 10 }, (_, i) => (i % 2 === 0 ? 1 : 6)),
+    );
+    // Five hides of ten components.
+    expect(cleanupCount).toBe(50);
   });
 
-  it("1.5: 50 components subscribe, navigate 50 times, then unmount — all cleanups fire", async () => {
+  it("1.5: 50 components subscribe, navigate 50 times, then unmount — every subscription is released", async () => {
+    const live = countLiveSubscriptions(router);
     let cleanupCount = 0;
 
     function CleanupSubscriber(props: { readonly index: number }) {
@@ -235,6 +249,9 @@ describe("subscription-fanout stress tests", () => {
       </RouterProvider>
     ));
 
+    // The provider's route source and one node source per name.
+    expect(live()).toBe(51);
+
     for (let i = 0; i < 50; i++) {
       await router.navigate(`route${(i % 49) + 1}`);
     }
@@ -242,5 +259,6 @@ describe("subscription-fanout stress tests", () => {
     unmount();
 
     expect(cleanupCount).toBe(50);
+    expect(live()).toBe(0);
   });
 });

@@ -3,7 +3,14 @@ import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 
 import { RouterProvider } from "@real-router/solid";
 
-import { createStressRouter, takeHeapSnapshot, forceGC, MB } from "./helpers";
+import {
+  countLiveListeners,
+  countLiveSubscriptions,
+  createStressRouter,
+  takeHeapSnapshot,
+  forceGC,
+  MB,
+} from "./helpers";
 
 /**
  * §7.2 audit scenario #10 — `scrollRestoration + rapid pushState`.
@@ -59,7 +66,7 @@ describe("S1 — scrollRestoration + rapid pushState (§7.2 #10)", () => {
     history.scrollRestoration = "auto";
   });
 
-  it("S1.1: 200 rapid navigations with scrollRestoration — no listener/storage leak", async () => {
+  it("S1.1: 200 rapid navigations with scrollRestoration — one write per location, unmount releases every listener", async () => {
     // Synchronous rAF — simulates instant layout commit so scroll-write
     // attempts fire deterministically during the stress loop.
     vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
@@ -72,14 +79,21 @@ describe("S1 — scrollRestoration + rapid pushState (§7.2 #10)", () => {
 
     await router.start("/route0");
 
+    const routerSubscriptions = countLiveSubscriptions(router);
+    const pagehideListeners = countLiveListeners(globalThis, "pagehide");
+    const popstateListeners = countLiveListeners(globalThis, "popstate");
     const { unmount } = render(() => (
       <RouterProvider router={router} scrollRestoration={{ mode: "restore" }}>
         <div />
       </RouterProvider>
     ));
 
-    // Track write count to ensure it grows linearly (no exponential listener
-    // buildup). Spied on the mock global installed in `beforeEach`.
+    // The provider's route source and the scroll restoration.
+    expect(routerSubscriptions()).toBe(2);
+    expect(pagehideListeners()).toBe(1);
+    expect(popstateListeners()).toBe(1);
+
+    // Spied on the mock global installed in `beforeEach`.
     const setItemSpy = vi.spyOn(sessionStorage, "setItem");
 
     const heapBefore = takeHeapSnapshot();
@@ -96,22 +110,22 @@ describe("S1 — scrollRestoration + rapid pushState (§7.2 #10)", () => {
     const heapAfter = takeHeapSnapshot();
     const heapDelta = heapAfter - heapBefore;
 
-    // Expectations:
-    //   1. setItem was called per navigation (not per rAF, not per render-pass).
-    //      Cap upper bound at 4× iterations: capture-on-leave + restore-on-arrive
-    //      could legitimately fire twice; anything beyond 4× indicates a leak.
-    expect(setItemSpy.mock.calls.length).toBeLessThan(ITERATIONS * 4);
+    // Each of the 19 routes is left at scroll position 0, and a position
+    // equal to the stored one is not written again.
+    expect(setItemSpy).toHaveBeenCalledTimes(19);
 
-    //   2. Heap stays bounded. 200 navigations writing scroll positions to
-    //      sessionStorage should not exceed 20MB — actual growth in jsdom
-    //      is dominated by Storage internals, not the scrollRestoration
-    //      utility. A real rAF leak (e.g. recursive scheduling) would blow
-    //      far past this.
-    expect(heapDelta).toBeLessThan(20 * MB);
+    // Throughput guard, not a leak detector: the ceiling is
+    // max(8–10× the healthy delta, 256 KB).
+    expect(heapDelta).toBeLessThan(3 * MB);
 
     setItemSpy.mockRestore();
 
     unmount();
+
+    expect(routerSubscriptions()).toBe(0);
+    expect(pagehideListeners()).toBe(0);
+    expect(popstateListeners()).toBe(0);
+
     router.stop();
   }, 60_000);
 
@@ -132,9 +146,7 @@ describe("S1 — scrollRestoration + rapid pushState (§7.2 #10)", () => {
       return 0;
     });
 
-    const addEventListenerSpy = vi.spyOn(globalThis, "addEventListener");
-    const removeEventListenerSpy = vi.spyOn(globalThis, "removeEventListener");
-
+    const pagehideListeners = countLiveListeners(globalThis, "pagehide");
     const ITERATIONS = 20;
     const cleanupHandles: (() => void)[] = [];
 
@@ -156,42 +168,19 @@ describe("S1 — scrollRestoration + rapid pushState (§7.2 #10)", () => {
       cleanupHandles.push(unmount);
     }
 
-    // Count "pagehide" registrations across all iterations.
-    const pagehideAdds = addEventListenerSpy.mock.calls.filter(
-      ([type]) => type === "pagehide",
-    ).length;
-    const pagehideRemoves = removeEventListenerSpy.mock.calls.filter(
-      ([type]) => type === "pagehide",
-    ).length;
-
-    // Document the leak: adds outpace removes when stop() is called
-    // without unmount. This is the captured behaviour — a future fix
-    // that ties listener cleanup to router lifecycle (instead of only
-    // provider unmount) would close the gap and flip this assertion.
-    expect(pagehideAdds).toBeGreaterThanOrEqual(ITERATIONS);
-    // Removes happen only on `unmount`; since none have been called yet,
-    // we expect 0 removes at this point.
-    expect(pagehideRemoves).toBe(0);
+    // Document the leak: one pagehide listener per provider stays while
+    // the providers stay mounted. This is the captured behaviour — a
+    // future fix that ties listener cleanup to router lifecycle (instead
+    // of only provider unmount) would flip this assertion.
+    expect(pagehideListeners()).toBe(ITERATIONS);
 
     // Now cleanup all providers — listeners should drain.
     for (const unmount of cleanupHandles) {
       unmount();
     }
 
-    forceGC();
-
-    const pagehideRemovesAfterCleanup =
-      removeEventListenerSpy.mock.calls.filter(
-        ([type]) => type === "pagehide",
-      ).length;
-
-    // After unmount, every pagehide listener must be released. If the
-    // unmount path leaks (component disposed but listener stuck), this
-    // assertion catches it.
-    expect(pagehideRemovesAfterCleanup).toBeGreaterThanOrEqual(ITERATIONS);
-
-    addEventListenerSpy.mockRestore();
-    removeEventListenerSpy.mockRestore();
+    // After unmount, every pagehide listener must be released.
+    expect(pagehideListeners()).toBe(0);
   }, 60_000);
 
   // audit-2026-05-17 §7 P1 #4 — rapid back/forward via popstate. The

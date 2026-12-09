@@ -229,9 +229,9 @@ describe("UD1 — useDeferred race navigate ↔ Await resolve (§7.2 G10)", () =
     forceGC();
     const heapAfter = takeHeapSnapshot();
 
-    // 50 deferred promises × 2 (stale + fresh per cycle). Bounded — no
-    // retained resource snapshots.
-    expect(heapAfter - heapBefore).toBeLessThan(20 * MB);
+    // Throughput guard, not a leak detector: the test keeps every deferred
+    // pair it creates. The ceiling is max(8–10× the healthy delta, 256 KB).
+    expect(heapAfter - heapBefore).toBeLessThan(1.5 * MB);
 
     consoleError.mockRestore();
     router.stop();

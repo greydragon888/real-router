@@ -1,10 +1,19 @@
 import { createRouteNodeSource } from "@real-router/sources";
-import { renderHook } from "@solidjs/testing-library";
+import {
+  cleanup as cleanupMounted,
+  renderHook,
+} from "@solidjs/testing-library";
 import { describe, it, expect } from "vitest";
 
 import { RouterProvider, useRouteNode } from "@real-router/solid";
 
-import { createStressRouter, forceGC, MB, takeHeapSnapshot } from "./helpers";
+import {
+  countLiveSubscriptions,
+  createStressRouter,
+  forceGC,
+  MB,
+  takeHeapSnapshot,
+} from "./helpers";
 
 import type { JSX } from "solid-js";
 
@@ -25,12 +34,15 @@ import type { JSX } from "solid-js";
  */
 
 describe("LSR1 — createSignalFromSource lazy reconnect race (§7.2 G1)", () => {
-  it("LSR1.1: 150 mount→unmount→remount cycles on cached lazy source — accessor always fresh", async () => {
+  it("LSR1.1: 150 mount→unmount→remount cycles on cached lazy source — accessor always fresh, every unmount releases the subscription", async () => {
     const router = createStressRouter(10);
 
     await router.start("/route0");
     await router.navigate("users.list");
 
+    const nodeListeners = countLiveSubscriptions(
+      createRouteNodeSource(router, "users"),
+    );
     const ITERATIONS = 150;
     const heapBefore = takeHeapSnapshot();
     const observed: (string | undefined)[] = [];
@@ -44,7 +56,12 @@ describe("LSR1 — createSignalFromSource lazy reconnect race (§7.2 G1)", () =>
       });
 
       observed.push(result().route?.name);
+
+      expect(nodeListeners()).toBe(1);
+
       cleanup();
+
+      expect(nodeListeners()).toBe(0);
 
       // Mid-cycle navigation — source's snapshot changes while NO
       // listener is subscribed (cached source goes lazy).
@@ -70,6 +87,11 @@ describe("LSR1 — createSignalFromSource lazy reconnect race (§7.2 G1)", () =>
       observed.push(result2().route?.name);
 
       cleanup2();
+      // The hook's own cleanup disposes it; Testing Library still holds the
+      // mount until its `cleanup()` runs.
+      cleanupMounted();
+
+      expect(nodeListeners()).toBe(0);
     }
 
     forceGC();
@@ -78,10 +100,9 @@ describe("LSR1 — createSignalFromSource lazy reconnect race (§7.2 G1)", () =>
     // All observed values are defined (no stale undefined leak).
     expect(observed.every((name) => name !== undefined)).toBe(true);
 
-    // Heap budget: 150 mount/unmount/mount/unmount cycles on a single
-    // cached source. Bounded at 20MB — a regression that retains
-    // disposed bridges would blow past this.
-    expect(heapAfter - heapBefore).toBeLessThan(20 * MB);
+    // Throughput guard, not a leak detector: the listener count above holds
+    // the release. The ceiling is max(8–10× the healthy delta, 256 KB).
+    expect(heapAfter - heapBefore).toBeLessThan(6 * MB);
 
     router.stop();
   }, 60_000);
