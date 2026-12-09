@@ -1,3 +1,4 @@
+import { errorCodes } from "@real-router/core";
 import { getLifecycleApi } from "@real-router/core/api";
 import {
   describe,
@@ -15,7 +16,7 @@ import {
   expectedStressError,
   makePopstateState,
   waitForTransitions,
-  roundRobinStates,
+  stormStates,
   noop,
 } from "./helpers";
 
@@ -23,11 +24,6 @@ import type { Router, Unsubscribe } from "@real-router/core";
 
 let router: Router;
 let unsubscribe: Unsubscribe;
-
-const stateTargets = [
-  { name: "users.view", params: { id: "1" }, path: "/users/view/1" },
-  { name: "users.list", params: {}, path: "/users/list" },
-];
 
 describe("B1 — Popstate Storm", () => {
   beforeAll(() => {
@@ -64,17 +60,20 @@ describe("B1 — Popstate Storm", () => {
       transitions.push(route.name);
     });
 
-    const states = roundRobinStates(50, stateTargets);
-    const lastRouteName = stateTargets[(50 - 1) % stateTargets.length].name;
-
-    for (const s of states) {
+    for (const s of stormStates(50)) {
       dispatchPopstate(s);
     }
 
     await waitForTransitions();
 
-    expect(router.getState()?.name).toBe(lastRouteName);
-    expect(transitions.length).toBeLessThan(50);
+    // The first event commits; the rest queue behind it, and the queue keeps
+    // only the last one, whose `id` no other event carries.
+    expect(router.getState()).toMatchObject({
+      name: "users.view",
+      params: { id: "49" },
+      path: "/users/view/49",
+    });
+    expect(transitions).toStrictEqual(["users.list", "users.view"]);
   });
 
   it("1.2 — 50 popstate events with 100ms async guards: only first and last transition", async () => {
@@ -103,17 +102,14 @@ describe("B1 — Popstate Storm", () => {
       transitions.push(route.name);
     });
 
-    const states = roundRobinStates(50, stateTargets);
-    const lastRouteName = stateTargets[(50 - 1) % stateTargets.length].name;
-
-    for (const s of states) {
+    for (const s of stormStates(50)) {
       dispatchPopstate(s);
     }
 
     await waitForTransitions(500);
 
-    expect(transitions).toHaveLength(2);
-    expect(transitions.at(-1)).toBe(lastRouteName);
+    expect(transitions).toStrictEqual(["users.list", "users.view"]);
+    expect(router.getState()?.params).toStrictEqual({ id: "49" });
   });
 
   it("1.3 — 200 alternating popstate events: final state correct, not stuck", async () => {
@@ -126,16 +122,16 @@ describe("B1 — Popstate Storm", () => {
 
     await router.start();
 
-    const states = roundRobinStates(200, stateTargets);
-    const lastRouteName = stateTargets[(200 - 1) % stateTargets.length].name;
-
-    for (const s of states) {
+    for (const s of stormStates(200)) {
       dispatchPopstate(s);
     }
 
     await waitForTransitions(200);
 
-    expect(router.getState()?.name).toBe(lastRouteName);
+    expect(router.getState()).toMatchObject({
+      name: "users.view",
+      params: { id: "199" },
+    });
     expect(router.isActive()).toBe(true);
 
     await router.navigate("home").catch(expectedStressError);
@@ -214,12 +210,13 @@ describe("B1 — Popstate Storm", () => {
 
     router.usePlugin(() => ({ onTransitionError: errorHook }));
 
-    globalThis.history.replaceState({}, "", "/nonexistent");
-
     const navigateDefaultSpy = vi.spyOn(router, "navigateToDefault");
     const replaceStateSpy = vi.spyOn(browser, "replaceState");
 
+    // Each event lands on the unmatched URL: a rollback restores the router's
+    // URL, so the loop writes the unmatched entry again before each event.
     for (let i = 0; i < 50; i++) {
+      globalThis.history.replaceState({}, "", "/nonexistent");
       dispatchPopstate(null);
     }
 
@@ -228,9 +225,15 @@ describe("B1 — Popstate Storm", () => {
     // No silent fallback
     expect(navigateDefaultSpy).not.toHaveBeenCalled();
 
-    // Every popstate produced a ROUTE_NOT_FOUND error + URL rollback
-    expect(errorHook).toHaveBeenCalled();
-    expect(replaceStateSpy).toHaveBeenCalled();
+    // Every popstate produced a ROUTE_NOT_FOUND error + URL rollback: the
+    // strict branch awaits nothing, so no event queues behind another.
+    expect(
+      errorHook.mock.calls.map((call) => (call[2] as { code?: string }).code),
+    ).toStrictEqual(
+      Array.from({ length: 50 }, () => errorCodes.ROUTE_NOT_FOUND),
+    );
+    expect(replaceStateSpy).toHaveBeenCalledTimes(50);
+    expect(globalThis.location.pathname).toBe(initialState.path);
 
     // Router state is pinned to what it was before the storm — no drift
     expect(router.getState()).toStrictEqual(initialState);

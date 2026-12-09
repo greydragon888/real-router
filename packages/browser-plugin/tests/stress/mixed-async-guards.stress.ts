@@ -11,7 +11,7 @@ import {
 
 import {
   createStressRouter,
-  expectedStressError,
+  makePopstateState,
   noop,
   waitForTransitions,
 } from "./helpers";
@@ -24,11 +24,14 @@ import {
  * `isTransitioning` flag in `createPopstateHandler` has to switch cleanly
  * regardless of which guard's promise settles first. This file blends
  * three timing classes — sync (~0 ms), fast (10 ms), slow (200 ms) —
- * across the available routes and pushes 200 navigations through them.
+ * across the available routes and sends 200 popstate events through them
+ * in waves, so a wave lands while a sync, a fast or a slow transition runs,
+ * or none.
  *
- * Invariant: the router never wedges (`isTransitioning` permanently true,
- * subsequent navigations dropped) and converges to one of the dispatched
- * routes. Settled `console.error` count must remain zero.
+ * Invariant: the handler never wedges (`isTransitioning` permanently true,
+ * later events dropped) and lands the last event of the storm — an event
+ * queued behind a transition replays when that transition ends. Settled
+ * `console.error` count must remain zero.
  */
 describe("B7.5 — mixed sync/async guard timings", () => {
   beforeAll(() => {
@@ -43,9 +46,31 @@ describe("B7.5 — mixed sync/async guard timings", () => {
     (console.warn as unknown as { mockRestore?: () => void }).mockRestore?.();
   });
 
-  it("converges and never wedges with mixed sync / fast / slow guards", async () => {
+  /**
+   * Event `i` of the storm: 10% sync `home`, 10% slow `users.view` — the last
+   * of every ten, with its own `id` — and 80% fast `users.list`.
+   */
+  function stateFor(i: number): Record<string, unknown> {
+    const r = i % 10;
+
+    if (r === 0) {
+      return makePopstateState("home", {}, "/home");
+    }
+
+    if (r === 9) {
+      return makePopstateState(
+        "users.view",
+        { id: String(i) },
+        `/users/view/${i}`,
+      );
+    }
+
+    return makePopstateState("users.list", {}, "/users/list");
+  }
+
+  it("lands the last popstate and never wedges with mixed sync / fast / slow guards", async () => {
     const errorSpy = vi.spyOn(console, "error").mockImplementation(noop);
-    const { router } = createStressRouter();
+    const { router, dispatchPopstate } = createStressRouter();
 
     try {
       const lifecycle = getLifecycleApi(router);
@@ -64,7 +89,7 @@ describe("B7.5 — mixed sync/async guard timings", () => {
           }),
       );
 
-      // Slow async (~200 ms) — only fired ~10% of the time
+      // Slow async (~200 ms)
       lifecycle.addActivateGuard(
         "users.view",
         () => () =>
@@ -77,39 +102,31 @@ describe("B7.5 — mixed sync/async guard timings", () => {
 
       await router.start();
 
-      // 80% fast, 10% slow, 10% sync — 200 nav total.
-      const navTargets: { name: string; params?: Record<string, string> }[] =
-        [];
-
-      for (let i = 0; i < 200; i++) {
-        const r = i % 10;
-
-        if (r === 0) {
-          navTargets.push({ name: "home" });
-        } else if (r === 1) {
-          navTargets.push({ name: "users.view", params: { id: String(i) } });
-        } else {
-          navTargets.push({ name: "users.list" });
+      // 200 events in 20 waves of 10.
+      for (let wave = 0; wave < 20; wave++) {
+        for (let j = 0; j < 10; j++) {
+          dispatchPopstate(stateFor(wave * 10 + j));
         }
+
+        await waitForTransitions(5);
       }
 
-      const promises = navTargets.map((target) =>
-        router
-          .navigate(target.name, target.params ?? {})
-          .catch(expectedStressError),
+      // Event 199 is the only one carrying its `id`.
+      await vi.waitFor(
+        () => {
+          expect(router.getState()).toMatchObject({
+            name: "users.view",
+            params: { id: "199" },
+          });
+        },
+        { timeout: 3000 },
       );
 
-      await Promise.allSettled(promises);
-      // Slow guard takes 200ms; allow the slowest possible still-in-flight
-      // navigate to settle plus a small margin.
-      await waitForTransitions(400);
+      // The handler did NOT wedge: a fresh popstate still lands.
+      dispatchPopstate(makePopstateState("home", {}, "/home"));
+      await waitForTransitions(10);
 
-      // The router did NOT wedge: a fresh navigation goes through.
-      await router.navigate("home").catch(expectedStressError);
-
-      const finalName = router.getState()?.name ?? "";
-
-      expect(["home", "users.list", "users.view"]).toContain(finalName);
+      expect(router.getState()?.name).toBe("home");
 
       // No silent crashes inside the popstate handler / claim writes.
       expect(errorSpy).not.toHaveBeenCalled();

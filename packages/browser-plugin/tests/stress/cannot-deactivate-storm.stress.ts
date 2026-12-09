@@ -1,4 +1,4 @@
-import { getLifecycleApi } from "@real-router/core/api";
+import { getLifecycleApi, getRoutesApi } from "@real-router/core/api";
 import {
   describe,
   it,
@@ -64,28 +64,33 @@ describe("B4 — Cannot Deactivate Storm", () => {
   it("4.2 — alternating allow/block guard × 50 popstate: no stuck transitions", async () => {
     let counter = 0;
 
-    getLifecycleApi(router).addDeactivateGuard(
-      "users.list",
-      () => () => counter++ % 2 === 0,
-    );
+    // The route definition's guard: it survives the leave, where an external
+    // one (`addDeactivateGuard`) is dropped after its first allowed departure.
+    getRoutesApi(router).update("users.list", {
+      canDeactivate: () => () => counter++ % 2 === 0,
+    });
 
     router.subscribe(noop);
 
+    // One event per task, so each reaches the guard on its own instead of
+    // queueing behind the first.
     for (let i = 0; i < 50; i++) {
       const targetName = i % 2 === 0 ? "home" : "users.list";
       const path = i % 2 === 0 ? "/home" : "/users/list";
       const popState = makePopstateState(targetName, {}, path);
 
       dispatchPopstate(popState);
+      await waitForTransitions(0);
     }
 
-    await waitForTransitions();
-
-    expect(router.getState()).toBeDefined();
-    expect(counter).toBeGreaterThan(0);
+    // Every 4 events: home (allowed) → users.list → home (blocked) →
+    // users.list (same state); the guard runs on each departure from
+    // users.list — 2 per 4 events, plus the allowed one of events 48–49.
+    expect(counter).toBe(25);
+    expect(router.getState()?.name).toBe("users.list");
   });
 
-  it("4.3 — async guard (TypeError) × 50 popstate: recoverFromCriticalError calls replaceState", async () => {
+  it("4.3 — a throwing leave listener (TypeError) × 50 popstate: recoverFromCriticalError calls replaceState once per processed event", async () => {
     const replaceStateSpy = vi.spyOn(browser, "replaceState");
 
     // ⚑ A REAL failure, not a stubbed door: a leave listener that throws makes
@@ -101,7 +106,8 @@ describe("B4 — Cannot Deactivate Storm", () => {
 
     await waitForTransitions();
 
-    expect(replaceStateSpy).toHaveBeenCalled();
+    // The first event and the last, which the queue keeps, each roll back.
+    expect(replaceStateSpy).toHaveBeenCalledTimes(2);
   });
 
   it("4.4 — critical error in recovery × 20: console.error logged, no unhandled exceptions", async () => {
@@ -128,10 +134,16 @@ describe("B4 — Cannot Deactivate Storm", () => {
 
     await waitForTransitions();
 
-    expect(consoleSpy).toHaveBeenCalledWith(
-      expect.stringContaining("Failed to recover"),
-      expect.any(Error),
+    // The first event and the last, which the queue keeps, each fail to
+    // recover.
+    const failedRecoveries = consoleSpy.mock.calls.filter(
+      ([message, error]) =>
+        typeof message === "string" &&
+        message.includes("Failed to recover") &&
+        error instanceof Error,
     );
+
+    expect(failedRecoveries).toHaveLength(2);
 
     consoleSpy.mockRestore();
   });

@@ -85,13 +85,16 @@ describe("B6: Corrupted popstate state storm", () => {
 
     await waitForTransitions();
 
-    expect(router.getState()?.name).toBeDefined();
+    // The first (valid) event commits users.list and writes its URL; the last,
+    // corrupted, event — the one the queue keeps — resolves that URL.
+    expect(router.getState()?.name).toBe("users.list");
+    expect(globalThis.location.pathname).toBe("/users/list");
 
     router.stop();
     unsubscribe();
   });
 
-  it("B6.4: 50 popstate with prototype-polluted state — isStateStrict rejects, no prototype pollution", async () => {
+  it("B6.4: 50 popstate with a custom-prototype state and a numeric name — isStateStrict rejects, URL fallback resolves home", async () => {
     const { router, unsubscribe } = createStressRouter();
 
     globalThis.history.replaceState({}, "", "/home");
@@ -111,7 +114,6 @@ describe("B6: Corrupted popstate state storm", () => {
     await waitForTransitions();
 
     expect(router.getState()?.name).toBe("home");
-    expect(Object.prototype).not.toHaveProperty("malicious");
 
     router.stop();
     unsubscribe();

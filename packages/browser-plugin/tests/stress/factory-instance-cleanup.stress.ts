@@ -105,11 +105,11 @@ describe("B7.4 — factory pool: 100 routers, all disposed", () => {
         ([type]) => type === "popstate",
       ).length;
 
-      // Net-zero invariant: every listener that was added was removed.
-      // (Equality, not >=, would be too strict — `createPopstateLifecycle`
-      // intentionally re-registers per onStart, so adds/removes both grow.)
-      expect(popstateAdds).toBeGreaterThan(0);
-      expect(popstateRemoves).toBeGreaterThanOrEqual(popstateAdds);
+      // Net-zero invariant: every listener that was added was removed. Each
+      // start adds one; each later start removes its predecessor's (last-wins),
+      // and the last router's teardown removes its own.
+      expect(popstateAdds).toBe(100);
+      expect(popstateRemoves).toBe(100);
     } finally {
       addSpy.mockRestore();
       removeSpy.mockRestore();

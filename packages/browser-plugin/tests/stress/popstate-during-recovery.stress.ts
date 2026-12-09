@@ -32,7 +32,7 @@ import {
  * Invariants:
  *   1. Router state stays pinned to the pre-rejection value.
  *   2. No crash, no `console.error` beyond the documented recovery log.
- *   3. A fresh navigation after the storm still succeeds.
+ *   3. A fresh popstate after the storm still reaches the guard.
  */
 describe("B7.7 — popstate during CANNOT_DEACTIVATE recovery", () => {
   beforeAll(() => {
@@ -84,18 +84,17 @@ describe("B7.7 — popstate during CANNOT_DEACTIVATE recovery", () => {
       // State must stay pinned on users.list — no guard bypass, no leak.
       expect(router.getState()).toStrictEqual(pinnedState);
 
-      // Recovery must have written to replaceState at least once per
-      // rejected transition.
-      expect(replaceStateSpy).toHaveBeenCalled();
+      // Recovery writes replaceState once per rejected transition: the first
+      // event's, and the last one's, which the queue keeps.
+      expect(replaceStateSpy).toHaveBeenCalledTimes(2);
 
-      // Fresh navigation still works — no wedged `isTransitioning` flag.
-      // users.list is still blocked by the guard, so navigate to a
-      // sibling that reactivates the same branch without deactivating
-      // users.list's parent.
-      await router.navigate("users.view", { id: "42" }).catch(() => {
-        // guard may still reject — we do not assert success, only the
-        // fact that the promise settles (no permanent wedge).
-      });
+      // No wedged `isTransitioning` flag: a fresh popstate still reaches the
+      // guard, which rejects it, and its recovery writes once more.
+      dispatchPopstate(makePopstateState("home", {}, "/home"));
+      await waitForTransitions();
+
+      expect(replaceStateSpy).toHaveBeenCalledTimes(3);
+      expect(router.getState()).toStrictEqual(pinnedState);
 
       // Plugin-specific critical logs (`Critical error in onPopState` /
       // `Failed to recover`) must NOT fire — CANNOT_DEACTIVATE is a

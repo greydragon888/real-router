@@ -11,29 +11,24 @@ import {
 import { createStressRouter, noop } from "./helpers";
 
 /**
- * B7.8 — heap stability across 10 000 buildUrl() calls
+ * B7.8 — heap stability across 30 000 buildUrl() calls
  *
  * `router.buildUrl(name, params)` is invoked on every render pass of
  * every `<Link>` component in every framework adapter. Lists of 1k+
- * links (dashboards, tables) call it in tight loops. Even a single
- * extra closure allocation per call becomes visible at that scale.
+ * links (dashboards, tables) call it in tight loops, so whatever a call
+ * keeps grows with the app's uptime.
  *
  * This test burns 30 000 buildUrl calls with varied inputs, forces GC
- * before/after, and asserts the heap delta stays within a tuned
- * ceiling. Primarily catches:
- *   - closure reallocation per call (a regression in plugin-utils)
- *   - accidental memoization leaks (Map that grows unboundedly)
- *   - Symbol/WeakMap churn inside `buildPath`
+ * before/after, and asserts the heap delta stays under a ceiling. It
+ * catches what a call RETAINS — a memoization Map that grows unboundedly,
+ * or each result kept. An allocation the call drops is collected before
+ * the second snapshot, so a heap delta cannot see it.
  *
- * Discrimination (measured at N = 30 000, `--expose-gc`, jsdom fork):
- *   - healthy delta:  ~0.11 MiB (flat — buildUrl retains nothing per call)
- *   - simulated leak: ~3.24 MiB (retain every result string in a sink array,
- *     i.e. an unbounded per-call cache that never evicts)
- *   - chosen threshold: 1.0 MiB → 8.6x above healthy, 3.24x below the leak.
- *     Both margins are >=3x, so the test fails on a growing cache and stays
- *     green on the healthy path. Anchored to measured healthy, NOT a round
- *     guess — the old 20 MiB ceiling sat ~6x ABOVE even the leak signal and
- *     would have passed a fully-broken unbounded cache.
+ * Genuine-linear heap guard: the router stays live, so what a call keeps
+ * is reachable at the second snapshot. The threshold sits between
+ * max(3× the healthy delta, 256 KB) and a third of the delta the smaller
+ * of the two leaks above adds; the commit that set it records the measured
+ * values.
  */
 describe("B7.8 — heap stability across 30 000 buildUrl calls", () => {
   beforeAll(() => {
@@ -50,7 +45,9 @@ describe("B7.8 — heap stability across 30 000 buildUrl calls", () => {
     (console.error as unknown as { mockRestore?: () => void }).mockRestore?.();
   });
 
-  it("heapUsed delta stays within a generous threshold", async ({ skip }) => {
+  it("heapUsed delta stays below what a per-call retention adds", async ({
+    skip,
+  }) => {
     // `globalThis.gc` is exposed by --expose-gc (the stress runner enables it
     // via execArgv in vitest.config.stress.mts; normal runs lack it). `skip()`
     // reports this as skipped instead of a silent pass; the following `return`
@@ -89,8 +86,8 @@ describe("B7.8 — heap stability across 30 000 buildUrl calls", () => {
 
       const deltaMB = (heapAfter - heapBefore) / (1024 * 1024);
 
-      // measured healthy ~0.11 MiB, simulated unbounded-cache leak ~3.24 MiB.
-      expect(deltaMB).toBeLessThan(1);
+      // The file header states the rule this threshold follows.
+      expect(deltaMB).toBeLessThan(0.4);
     } finally {
       router.stop();
     }

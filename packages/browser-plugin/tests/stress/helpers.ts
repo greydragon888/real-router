@@ -60,23 +60,25 @@ export const routeConfig = [
   { name: "index", path: "/" },
 ];
 
-export interface StressRouterResult {
-  router: Router;
+export interface CountingBrowser {
   browser: Browser;
-  dispatchPopstate: (state: Record<string, unknown> | null) => void;
-  unsubscribe: Unsubscribe;
+  /** Popstate listeners registered through `browser` and not yet removed. */
+  livePopstateListeners: () => number;
 }
 
-export function createStressRouter(options?: {
-  forceDeactivate?: boolean;
-  base?: string;
-  allowNotFound?: boolean;
-  defaultRoute?: string;
-}): StressRouterResult {
+/**
+ * The window's History API behind a `Browser` that counts the popstate
+ * listeners registered through it. The plugin registers its listener through
+ * the `Browser` it is given, so the count is the plugin's own.
+ */
+export function createCountingBrowser(
+  context = "browser-plugin",
+): CountingBrowser {
   const safeBrowser = createSafeBrowser(
     () => globalThis.location.pathname + globalThis.location.search,
-    "browser-plugin",
+    context,
   );
+  let live = 0;
 
   const browser: Browser = {
     ...safeBrowser,
@@ -86,7 +88,36 @@ export function createStressRouter(options?: {
     replaceState: (state: unknown, url: string) => {
       safeBrowser.replaceState(state, url);
     },
+    addPopstateListener: (fn) => {
+      const remove = safeBrowser.addPopstateListener(fn);
+
+      live++;
+
+      return () => {
+        live--;
+        remove();
+      };
+    },
   };
+
+  return { browser, livePopstateListeners: () => live };
+}
+
+export interface StressRouterResult {
+  router: Router;
+  browser: Browser;
+  dispatchPopstate: (state: Record<string, unknown> | null) => void;
+  unsubscribe: Unsubscribe;
+  livePopstateListeners: () => number;
+}
+
+export function createStressRouter(options?: {
+  forceDeactivate?: boolean;
+  base?: string;
+  allowNotFound?: boolean;
+  defaultRoute?: string;
+}): StressRouterResult {
+  const { browser, livePopstateListeners } = createCountingBrowser();
 
   const router = createRouter(routeConfig, {
     defaultRoute: options?.defaultRoute ?? "home",
@@ -107,7 +138,13 @@ export function createStressRouter(options?: {
     globalThis.dispatchEvent(new PopStateEvent("popstate", { state }));
   };
 
-  return { router, browser, dispatchPopstate, unsubscribe };
+  return {
+    router,
+    browser,
+    dispatchPopstate,
+    unsubscribe,
+    livePopstateListeners,
+  };
 }
 
 export function makePopstateState(
@@ -124,15 +161,15 @@ export async function waitForTransitions(ms = 50): Promise<void> {
   });
 }
 
-export function roundRobinStates(
-  count: number,
-  states: { name: string; params: Record<string, string>; path: string }[],
-): (Record<string, unknown> | null)[] {
-  return Array.from<Record<string, unknown> | null>({ length: count }).map(
-    (_, i) => {
-      const s = states[i % states.length];
-
-      return makePopstateState(s.name, s.params, s.path);
-    },
+/**
+ * `count` popstate states alternating `users.list` and `users.view`, each
+ * `users.view` with its own `id`: for an even `count` the last state differs
+ * from every other, so a replay of any event but the last shows in the result.
+ */
+export function stormStates(count: number): Record<string, unknown>[] {
+  return Array.from({ length: count }, (_, i) =>
+    i % 2 === 0
+      ? makePopstateState("users.list", {}, "/users/list")
+      : makePopstateState("users.view", { id: String(i) }, `/users/view/${i}`),
   );
 }

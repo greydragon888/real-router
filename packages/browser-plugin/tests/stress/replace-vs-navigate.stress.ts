@@ -24,8 +24,9 @@ import {
  * two writes hit `history.state` is decided by JS microtask scheduling.
  *
  * The invariant we care about: whichever write lands LAST wins, and
- * `history.state` is always one of the two competing states (never
- * stale, never `null`, never a torn merge of the two).
+ * `history.state` is that write's record whole — the record and the URL
+ * beside it describe one state (never stale, never `null`, never a torn
+ * merge of the two).
  */
 describe("B7.2 — replaceHistoryState vs navigate race", () => {
   beforeAll(() => {
@@ -42,18 +43,16 @@ describe("B7.2 — replaceHistoryState vs navigate race", () => {
     (console.error as unknown as { mockRestore?: () => void }).mockRestore?.();
   });
 
-  it("history.state always references one of the two contenders, never tears", async () => {
-    const { router, browser } = createStressRouter();
+  it("history.state ends as the last write's whole record, in agreement with the URL", async () => {
+    const { router } = createStressRouter();
 
     try {
       await router.start();
 
-      const acceptableNames = new Set<string>(["users.list", "home"]);
-
       // 200 paired writes: navigate("users.list") interleaved with
-      // replaceHistoryState("home"). Both targets are valid routes so a
-      // landing on either is fine — what's NOT fine is `history.state`
-      // becoming undefined or having a `name` that wasn't dispatched.
+      // replaceHistoryState("home"). The first navigate commits; every later
+      // one is SAME_STATES and writes nothing, so the last write is the last
+      // replaceHistoryState.
       const navPromises: Promise<unknown>[] = [];
 
       for (let i = 0; i < 200; i++) {
@@ -61,34 +60,23 @@ describe("B7.2 — replaceHistoryState vs navigate race", () => {
           router.navigate("users.list").catch(expectedStressError),
         );
         // replaceHistoryState is synchronous — this is the race.
-        try {
-          router.replaceHistoryState("home");
-        } catch {
-          // Allowed only when the router transitioned mid-call to a state
-          // where buildNavigationState fails — extremely rare; do not let it kill
-          // the test.
-        }
+        router.replaceHistoryState("home");
       }
 
       await Promise.allSettled(navPromises);
       await waitForTransitions(20);
 
-      // After the dust settles, replaceHistoryState/onTransitionSuccess
-      // both wrote the current entry's `history.state`, so the last write
-      // wins.
-      // Touch `browser.getLocation()` to ensure the cached browser is alive.
-      browser.getLocation();
-      const finalHistoryState = globalThis.history.state;
+      expect(globalThis.history.state).toMatchObject({
+        name: "home",
+        params: {},
+        search: {},
+        path: "/home",
+      });
+      expect(globalThis.location.pathname).toBe("/home");
 
-      expect(finalHistoryState).not.toBeNull();
-      expect(typeof finalHistoryState.name).toBe("string");
-      expect(acceptableNames.has(finalHistoryState.name)).toBe(true);
-
-      // The router state itself must also be one of the two — no torn
-      // intermediate state should leak through.
-      const routerName = router.getState()?.name ?? "";
-
-      expect(acceptableNames.has(routerName)).toBe(true);
+      // replaceHistoryState writes the URL only: the router stays where the
+      // navigate took it.
+      expect(router.getState()?.name).toBe("users.list");
     } finally {
       router.stop();
     }

@@ -1,4 +1,4 @@
-import { RouterError } from "@real-router/core";
+import { getLifecycleApi } from "@real-router/core/api";
 import {
   describe,
   it,
@@ -9,22 +9,12 @@ import {
   vi,
 } from "vitest";
 
-import { createStressRouter, noop, waitForTransitions } from "./helpers";
-
-/**
- * RouterError codes that are legitimate outcomes of tearing the plugin down
- * mid-flight (navigation superseded / router stopped / same-state dedup /
- * corrupted-route). Any OTHER rejection reason — a non-RouterError, or a
- * RouterError with an unexpected code such as a context-namespace / plugin /
- * listener error — indicates that a late `onTransitionSuccess` touched a
- * released claim or a torn-down browser handle. Those must NOT be swallowed.
- */
-const TEARDOWN_SAFE_CODES = new Set<string>([
-  "SAME_STATES",
-  "TRANSITION_CANCELLED",
-  "ROUTE_NOT_FOUND",
-  "ROUTER_NOT_STARTED",
-]);
+import {
+  createStressRouter,
+  makePopstateState,
+  noop,
+  waitForTransitions,
+} from "./helpers";
 
 describe("B7.1: teardown in the middle of in-flight navigation", () => {
   beforeAll(() => {
@@ -39,78 +29,44 @@ describe("B7.1: teardown in the middle of in-flight navigation", () => {
     (console.warn as unknown as { mockRestore?: () => void }).mockRestore?.();
   });
 
-  it("B7.1: unsubscribe mid-transition does not log to console.error or crash", async () => {
+  it("B7.1: teardown mid-traversal — the traversal in flight lands, the 49 events queued behind it do not replay", async () => {
     const errorSpy = vi.spyOn(console, "error").mockImplementation(noop);
-    const { router, unsubscribe } = createStressRouter();
+    const { router, dispatchPopstate, unsubscribe } = createStressRouter();
 
     try {
       await router.start();
 
-      // Fire off 50 navigations and tear the plugin down after the first one resolves.
-      // Any onTransitionSuccess that lands after `unsubscribe()` must not attempt
-      // `#claim.write` on a released namespace — such a call would surface as a
-      // console.error (thrown inside core, swallowed up the stack).
-      // Capture each navigate's settled outcome (status + rejection reason) so
-      // we can inspect WHAT happened, not just whether console.error fired. A
-      // teardown-access bug (a late onTransitionSuccess writing to a released
-      // `#claim` namespace or touching a torn-down browser handle) can surface
-      // either as a console.error OR as a rejected navigate promise — the old
-      // test's `.catch` swallowed the latter entirely.
-      const navPromises: Promise<PromiseSettledResult<unknown>>[] = [];
+      // Holds the first traversal open, so the teardown finds the rest of the
+      // storm queued behind it.
+      getLifecycleApi(router).addActivateGuard(
+        "users.view",
+        () => () =>
+          new Promise<boolean>((resolve) => {
+            setTimeout(() => {
+              resolve(true);
+            }, 20);
+          }),
+      );
 
-      for (let i = 0; i < 50; i++) {
-        navPromises.push(
-          router.navigate(i % 2 === 0 ? "users.list" : "home").then(
-            (value): PromiseSettledResult<unknown> => ({
-              status: "fulfilled",
-              value,
-            }),
-            (error: unknown): PromiseSettledResult<unknown> => ({
-              status: "rejected",
-              reason: error,
-            }),
-          ),
-        );
+      dispatchPopstate(
+        makePopstateState("users.view", { id: "1" }, "/users/view/1"),
+      );
 
-        if (i === 25) {
-          unsubscribe();
-        }
+      for (let i = 0; i < 49; i++) {
+        dispatchPopstate(makePopstateState("users.list", {}, "/users/list"));
       }
 
-      const outcomes = await Promise.all(navPromises);
+      unsubscribe();
 
-      await waitForTransitions(10);
+      await waitForTransitions();
 
-      // (1) No core-level error logged (late write to released claim throws
-      // inside core and is swallowed up the stack → console.error).
+      // The router outlives the plugin, so the traversal in flight commits;
+      // the queued `users.list` would replay after it.
+      expect(router.getState()).toMatchObject({
+        name: "users.view",
+        params: { id: "1" },
+      });
       expect(errorSpy).not.toHaveBeenCalled();
-
-      // (2) Any navigate that rejected must have done so for a legitimate
-      // teardown reason (cancelled / not-started / same-state / route-not-found),
-      // never a non-RouterError nor an unexpected RouterError code (e.g.
-      // CONTEXT_NAMESPACE_*/PLUGIN_*/LISTENER) that would betray a
-      // released-namespace or torn-down-handle access.
-      const teardownAccessErrors = outcomes
-        .filter((o) => o.status === "rejected")
-        .map((o) => o.reason)
-        .filter(
-          (reason) =>
-            !(reason instanceof RouterError) ||
-            !TEARDOWN_SAFE_CODES.has(reason.code),
-        );
-
-      expect(teardownAccessErrors).toStrictEqual([]);
-
-      // (3) In the healthy case every fired navigate settles as fulfilled — the
-      // plugin's onTransitionSuccess ran to completion (claim writes + URL sync)
-      // for each one without throwing back into the navigate promise. A teardown
-      // handler that throws (released-claim access) would flip some of these to
-      // rejected, shrinking the fulfilled count below 50.
-      const fulfilledCount = outcomes.filter(
-        (o) => o.status === "fulfilled",
-      ).length;
-
-      expect(fulfilledCount).toBe(50);
     } finally {
       router.stop();
       errorSpy.mockRestore();

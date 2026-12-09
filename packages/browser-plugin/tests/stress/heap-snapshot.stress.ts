@@ -18,28 +18,24 @@ import {
 /**
  * B7.3 — 40 000 navigation cycles + heap snapshot
  *
- * Listener leaks, context-claim accumulation, and unfreed router
- * extensions are invisible until the app runs for hours. This test
- * compresses that timeline into one process: it forces a GC, snapshots
- * `process.memoryUsage().heapUsed`, runs 40 000 navigations, forces GC
- * again, and re-snapshots.
+ * Guards what the plugin keeps per navigation — a listener registered on
+ * each one, or each committed state held — which stays invisible until the
+ * app runs for hours. This test compresses that timeline into one process:
+ * it forces a GC, snapshots `process.memoryUsage().heapUsed`, runs 40 000
+ * navigations, forces GC again, and re-snapshots.
  *
  * Navigations use `{ replace: true }` ON PURPOSE. With `pushState`, jsdom
- * retains every entry in its session history, so the "healthy" delta grew
- * O(N) (~16 MiB at 40K) and entirely swamped any real per-navigation router
- * leak — no absolute threshold could discriminate (healthy and leak were
- * within ~1.4x). `replace: true` keeps jsdom's history at one entry, so the
+ * retains every entry in its session history, so the healthy delta grows
+ * O(N) and swamps a per-navigation router leak — no absolute threshold can
+ * discriminate. `replace: true` keeps jsdom's history at one entry, so the
  * baseline goes FLAT in N and the only O(N) growth left is a genuine router
- * leak (listener/claim accumulation on the live router).
+ * leak.
  *
- * Discrimination (measured at N = 40 000, replace mode, `--expose-gc`, fork):
- *   - healthy delta:  ~0.85 MiB (flat in N — router retains nothing per nav)
- *   - simulated leak: ~23.2 MiB (retain every resolved State in a sink array,
- *     i.e. a claim/extension never released)
- *   - chosen threshold: 5.0 MiB → 5.9x above healthy, 4.6x below the leak.
- *     Both margins are >=3x. The old 50 MiB ceiling sat ~2x ABOVE even the
- *     leak signal AND below the inflated push-mode healthy floor — it was
- *     pure theatre, passing on a real leak.
+ * Genuine-linear heap guard: the router stays live through the loop, so
+ * what a leak keeps is reachable at the second snapshot. The threshold sits
+ * between max(3× the healthy delta, 256 KB) and a third of the delta the
+ * smaller of the two leaks above adds; the commit that set it records the
+ * measured values.
  *
  * Requires `--expose-gc` (already enabled in `vitest.config.stress.mts`
  * via `execArgv`).
@@ -59,7 +55,9 @@ describe("B7.3 — heap stability across 40 000 navigations", () => {
     (console.error as unknown as { mockRestore?: () => void }).mockRestore?.();
   });
 
-  it("heapUsed delta stays within a generous threshold", async ({ skip }) => {
+  it("heapUsed delta stays below what a per-navigation leak adds", async ({
+    skip,
+  }) => {
     // `globalThis.gc` is exposed by `--expose-gc` (see vitest.config.stress
     // execArgv). Outside the stress runner it is absent — `skip()` reports this
     // as skipped instead of a silent pass; the following `return` both stops
@@ -112,8 +110,8 @@ describe("B7.3 — heap stability across 40 000 navigations", () => {
 
       const deltaMB = (heapAfter - heapBefore) / (1024 * 1024);
 
-      // measured healthy ~0.85 MiB (flat in N), simulated per-nav leak ~23 MiB.
-      expect(deltaMB).toBeLessThan(5);
+      // The file header states the rule this threshold follows.
+      expect(deltaMB).toBeLessThan(2);
     } finally {
       router.stop();
     }
