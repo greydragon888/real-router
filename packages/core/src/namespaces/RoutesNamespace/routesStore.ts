@@ -766,12 +766,9 @@ const INTERNAL_ROUTE_PREFIX = "@@";
  * internal / system names such as UNKNOWN_ROUTE (`"@@router/UNKNOWN_ROUTE"`).
  * Mutating such a name would let a real URL `matchPath` to a state with
  * `name === UNKNOWN_ROUTE`, silently conflating a genuine route with "not
- * found". This always-on guard protected all four mutators (#238) until the
- * the validation extraction (#359) demoted it to the opt-in
- * validation-plugin; only `add` was restored (#954), so `remove`/`update`
- * regained it via this helper (#1047). Mirrors validation-plugin's
- * `throwIfInternalRoute` message so the no-plugin error matches the with-plugin
- * one.
+ * found". The comment opening its body names the doors that run it. Mirrors
+ * validation-plugin's `throwIfInternalRoute` message so the no-plugin error
+ * matches the with-plugin one.
  */
 export function assertNoInternalRouteName(
   name: unknown,
