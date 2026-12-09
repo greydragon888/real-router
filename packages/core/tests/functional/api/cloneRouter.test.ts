@@ -114,7 +114,7 @@ describe("cloneRouter()", () => {
 
   it("re-runs plugin factories against the fully-copied config on the clone (#1176)", () => {
     const base = createRouter([
-      { name: "user", path: "/users/:id", defaultParams: { page: "1" } },
+      { name: "user", path: "/users/:id?page", defaultSearch: { page: "1" } },
     ]);
 
     // The factory snapshots what it can observe about the config at execution
@@ -123,7 +123,7 @@ describe("cloneRouter()", () => {
     // i.e. the clone's factory must NOT observe an empty-config window (#1176:
     // cloneRouter copies config BEFORE re-running plugin factories, fixed by
     // #1338). A regression here would silently blind init-scanning plugins on
-    // every clone (empty defaultParams/decoders/forwardMap).
+    // every clone (empty defaultParams/defaultSearch/decoders/forwardMap).
     const snapshots: string[] = [];
 
     base.usePlugin((router) => {
@@ -132,16 +132,14 @@ describe("cloneRouter()", () => {
       return {};
     });
 
-    // Base factory sees the config. `page` fills no path slot of the route, so
-    // it is not printed into the URL — the factory's snapshot is the path
-    // alone. Both snapshots must be EQUAL, i.e. the clone's factory must not
-    // observe an empty-config window (#1176).
-    expect(snapshots).toStrictEqual(["/users/1"]);
+    // The default is printed into the query, so the snapshot shows whether the
+    // factory saw the config: `?page=1` with it, a bare `/users/1` without.
+    expect(snapshots).toStrictEqual(["/users/1?page=1"]);
 
     cloneRouter(base);
 
-    // The clone re-ran the factory against the SAME full config — not "/users/1".
-    expect(snapshots).toStrictEqual(["/users/1", "/users/1"]);
+    // The clone re-ran the factory against the SAME full config.
+    expect(snapshots).toStrictEqual(["/users/1?page=1", "/users/1?page=1"]);
   });
 
   // cloneRouter re-registers DEFINITION guards (from route config) with
