@@ -10,16 +10,15 @@
  *
  * `forceDeactivate: false` — browser back/forward consults `canDeactivate`
  * guards, exactly like `router.navigate()` does. A deliberate bypass stays
- * available per plugin via `forceDeactivate: true`.
+ * available per plugin via `forceDeactivate: true`, for a navigation that lands
+ * on a route. One that lands on no route under `allowNotFound: true` commits
+ * through `navigateToNotFound`, which takes no options and asks the guard, so
+ * under `true` the two halves of one Back press still answer differently; a
+ * catch-all route in place of `allowNotFound` takes the bypass there.
  *
- * The value lives in one place because the three copies it replaces had already
- * drifted, and the drift reached users: #524 flipped the default in
- * `navigation-plugin` alone, on the stated premise that confirm-on-back already
- * worked under `browser-plugin` — measured false in #1645, where the guard was
- * called ZERO times on a matched back/forward. Since #1643 the not-found arm of
- * the SAME gesture did consult the guard, so one option gave the two halves of
- * one Back press opposite answers. The option's type has always been shared
- * (`PopstateTransitionOptions.forceDeactivate`); now its value is too (#1651).
+ * The value lives in one place because "does Back honour `canDeactivate`?" is
+ * one product decision for every URL-owning plugin (#1645, #1651), as the
+ * option's type is one (`PopstateTransitionOptions.forceDeactivate`).
  */
 export const sharedUrlPluginDefaults = {
   forceDeactivate: false,

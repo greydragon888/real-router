@@ -44,7 +44,7 @@ router.usePlugin(
 | Option            | Type      | Default | Description                                                            |
 | ----------------- | --------- | ------- | ---------------------------------------------------------------------- |
 | `base`            | `string`  | `""`    | Base path for all routes (e.g., `"/app"` → URLs start with `/app/...`) |
-| `forceDeactivate` | `boolean` | `false` | If `true`, browser back/forward skip `canDeactivate` guards. Default `false` respects guards — matches `hash-plugin` and `navigation-plugin` (#524/#1645) |
+| `forceDeactivate` | `boolean` | `false` | If `true`, a browser back/forward that lands on a route skips `canDeactivate` guards; one that lands on no route under `allowNotFound: true` still asks them (see [Form Protection](#form-protection)). Default `false` respects guards — matches `hash-plugin` and `navigation-plugin` (#524/#1645) |
 
 > **Hash routing?** Use [`@real-router/hash-plugin`](https://www.npmjs.com/package/@real-router/hash-plugin) instead.
 
@@ -139,6 +139,15 @@ lifecycle.addDeactivateGuard(
     return !hasUnsavedChanges(); // false blocks back/forward
   },
 );
+```
+
+`forceDeactivate: true` covers a back/forward that lands on a route. One that lands on a URL no route matches, under `allowNotFound: true`, goes through `navigateToNotFound`, which takes no options and still asks the guard, so a refusing guard keeps the user on the page there. A catch-all route in place of `allowNotFound: true` makes such a URL land on a route, and the option covers it:
+
+```typescript
+const router = createRouter([
+  ...routes,
+  { name: "notFound", path: "/*rest" }, // what no other route matches
+]);
 ```
 
 ## SSR Support

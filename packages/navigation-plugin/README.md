@@ -56,7 +56,7 @@ router.usePlugin(
 | Option            | Type      | Default | Description                                                                                                            |
 | ----------------- | --------- | ------- | ---------------------------------------------------------------------------------------------------------------------- |
 | `base`            | `string`  | `""`    | Base path for all routes (e.g., `"/app"` → URLs start with `/app/...`)                                                 |
-| `forceDeactivate` | `boolean` | `false` | If `true`, a navigation the router did not start — back/forward, a link or `location.assign()` to a route, another script's `history.pushState()` — skips `canDeactivate` guards. Default `false` respects guards — matches browser-plugin on back/forward. |
+| `forceDeactivate` | `boolean` | `false` | If `true`, a navigation the router did not start that lands on a route — back/forward, a link or `location.assign()`, another script's `history.pushState()` — skips `canDeactivate` guards; one that lands on no route under `allowNotFound: true` still asks them (see [Form Protection](#form-protection)). Default `false` respects guards — matches browser-plugin on back/forward. |
 
 ## Router Extensions
 
@@ -287,6 +287,8 @@ lifecycle.addDeactivateGuard(
   },
 );
 ```
+
+`forceDeactivate: true` covers a navigation that lands on a route. One that lands on a URL no route matches, under `allowNotFound: true` — a Back onto an entry whose route has left the table, another script's `history.pushState()` — goes through `navigateToNotFound`, which takes no options and still asks the guard. A catch-all route such as `/*rest` in place of `allowNotFound: true` makes such a URL land on a route, and the option covers it. The catch-all also keeps every URL inside the application: a link or `location.assign()` to a URL no other route matches becomes a router transition instead of a page load (see [Links, Forms and Downloads](#links-forms-and-downloads)).
 
 A refused back/forward takes the browser back to the page it started from, and leaves history as it was: the page the user tried to reach is still one Back (or Forward) away. A refused link to a route leaves its own entry one step ahead of the page, until the next link followed from there replaces it. A page the router refuses to enter — an authenticated one after logout — stays in history and turns Back away each time.
 

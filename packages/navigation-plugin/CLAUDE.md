@@ -6,7 +6,7 @@
 
 ```typescript
 navigationPluginFactory({
-  forceDeactivate: false, // default: false — run canDeactivate on every navigation the router did not start (back/forward, links, other scripts' pushState). Set true to bypass.
+  forceDeactivate: false, // default: false — run canDeactivate on every navigation the router did not start (back/forward, links, other scripts' pushState). Set true to bypass (a navigation onto no route still asks).
   base: "/app", // default: "" — base path for all routes
 });
 ```

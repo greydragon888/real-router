@@ -8,7 +8,7 @@
 hashPluginFactory({
   hashPrefix: "!", // default: "" — prefix after # (e.g., "!" → #!/path)
   base: "", // default: "" — base path before hash (e.g., "/app" → /app#!/path)
-  forceDeactivate: false, // default: false — run canDeactivate on back/forward. Set true to bypass
+  forceDeactivate: false, // default: false — run canDeactivate on back/forward. Set true to bypass (a back/forward onto no route still asks)
 });
 ```
 

@@ -6,7 +6,7 @@
 
 ```typescript
 browserPluginFactory({
-  forceDeactivate: false, // default: false — run canDeactivate on back/forward. Set true to bypass
+  forceDeactivate: false, // default: false — run canDeactivate on back/forward. Set true to bypass (a back/forward onto no route still asks)
   base: "/app", // default: "" — base path for all routes
 });
 ```

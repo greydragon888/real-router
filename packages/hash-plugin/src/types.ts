@@ -20,7 +20,9 @@ export interface HashPluginOptions {
   base?: string;
 
   /**
-   * Bypass canDeactivate guards on browser back/forward.
+   * Bypass canDeactivate guards on a browser back/forward that lands on a route.
+   * One that lands on no route under `allowNotFound: true` still asks them:
+   * `navigateToNotFound` takes no options.
    *
    * @default false
    */

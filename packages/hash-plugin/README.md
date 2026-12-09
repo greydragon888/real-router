@@ -40,7 +40,7 @@ await router.start(); // reads hash from browser location
 | ----------------- | --------- | ------- | ----------------------------------------------------- |
 | `hashPrefix`      | `string`  | `""`    | Prefix after `#` (e.g., `"!"` → `#!/path`)            |
 | `base`            | `string`  | `""`    | Base path before hash (e.g., `"/app"` → `/app#/path`) |
-| `forceDeactivate` | `boolean` | `false` | If `true`, back/forward skip `canDeactivate` guards. Default `false` respects guards (#524/#1645) |
+| `forceDeactivate` | `boolean` | `false` | If `true`, a back/forward that lands on a route skips `canDeactivate` guards; one that lands on no route under `allowNotFound: true` still asks them (see [Form Protection](#form-protection)). Default `false` respects guards (#524/#1645) |
 
 ```typescript
 router.usePlugin(hashPluginFactory({ hashPrefix: "!", base: "/app" }));
@@ -93,6 +93,15 @@ lifecycle.addDeactivateGuard(
     return !hasUnsavedChanges(); // false blocks back/forward
   },
 );
+```
+
+`forceDeactivate: true` covers a back/forward that lands on a route. One that lands on a URL no route matches, under `allowNotFound: true`, goes through `navigateToNotFound`, which takes no options and still asks the guard, so a refusing guard keeps the user on the page there. A catch-all route in place of `allowNotFound: true` makes such a URL land on a route, and the option covers it:
+
+```typescript
+const router = createRouter([
+  ...routes,
+  { name: "notFound", path: "/*rest" }, // what no other route matches
+]);
 ```
 
 ## Limitations
