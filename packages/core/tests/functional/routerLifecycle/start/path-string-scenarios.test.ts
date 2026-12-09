@@ -474,10 +474,13 @@ describe("router.start() - path string scenarios", () => {
       // It "passed" only because `expect.fail()`'s own AssertionError was caught by
       // its own catch. In reality the guard NEVER runs: this router defaults to
       // `allowNotFound: true`, so an unmatched path is committed via
-      // `navigateToNotFound()`, which bypasses the guard pipeline entirely
-      // (see core CLAUDE.md "navigateToNotFound() bypasses both"). start()
-      // therefore RESOLVES to UNKNOWN_ROUTE regardless of the guard. (A real
-      // guard-blocked start rejection is covered in state-object-scenarios'
+      // `navigateToNotFound()`, which runs no activation guard — nothing is
+      // activated at UNKNOWN_ROUTE — and at start() has no route whose
+      // canDeactivate it would ask (NavigationNamespace CLAUDE.md,
+      // "navigateToNotFound() bypasses the pipeline, but not the machine and
+      // not the guards"). start() therefore RESOLVES to UNKNOWN_ROUTE
+      // regardless of the guard. (A real guard-blocked start rejection is
+      // covered in state-object-scenarios'
       // "emit TRANSITION_ERROR on router start error" block, using a real route.)
       const invalidPath = "/nonexistent/route";
 
