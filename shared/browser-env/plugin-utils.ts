@@ -50,9 +50,11 @@ export function createStartInterceptor(
 // Shared `buildUrl` extension for browser-plugin and navigation-plugin.
 // Composes the resolving URL door + base prefixing + tri-state hash (#532) into
 // the single function the plugins register via `api.extendRouter({ buildUrl })`.
-// ⚑ The door is `buildNavigationState`, the same one `createReplaceHistoryState`
-// below takes and for the same reason — it resolves `forwardTo` and both
-// channels in one call (#1585 / #1574).
+// ⚑ The door is `forwardState` + `buildPathResolved`: the chain
+// `buildNavigationState` resolves — `forwardTo` and both channels (#1585 /
+// #1574) — without its undeclared-key report, which a URL built for rendering
+// must not raise. `createReplaceHistoryState` below writes a state, and takes
+// `buildNavigationState` itself.
 /** One frozen bag for the optional-slot default below, minted once. */
 const NO_PARAMS: Params = Object.freeze({});
 
@@ -90,10 +92,8 @@ export function createPluginBuildUrl(
     // seam. What differs is `reportUndeclaredParamKey`, which the committing
     // door opts into and a URL built for rendering must not raise: the advice
     // is about a state you are about to persist (#2248 / #1581).
-    // No `??` fallback, because there is nothing left to fall back FROM: the
-    // old shape needed one because `buildNavigationState` answers `undefined`
-    // for an unknown route, and this pair throws for one instead — the same
-    // outcome the fallback reached, since `buildPath` throws there too.
+    // No `??` fallback: `buildNavigationState` answers `undefined` for an
+    // unknown route, while this pair throws for one, as `buildPath` does.
     // `?? NO_PARAMS` rather than a literal: the slot is optional here while
     // `forwardState` declares it required, and a fresh `{}` per call would mint
     // a throwaway object on every `<Link>` render (#1589).
