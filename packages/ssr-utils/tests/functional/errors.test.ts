@@ -398,6 +398,38 @@ describe("withTimeout (#598)", () => {
     }
   });
 
+  it("an earlier call that settles in time leaves a later call's deadline running", async () => {
+    vi.useFakeTimers();
+    try {
+      const early = withTimeout("early", 10_000, () => Promise.resolve("ok"));
+      // Created after `early`: a timer shared between calls would hold this
+      // call's when `early` settles and clears it.
+      const late = withTimeout(
+        "late",
+        50,
+        () =>
+          new Promise<never>((_, reject) => {
+            setTimeout(() => {
+              reject(new Error("late-loader-rejection"));
+            }, 100);
+          }),
+      );
+      const settled = Promise.allSettled([early, late]);
+
+      await vi.advanceTimersByTimeAsync(100);
+
+      const [earlyResult, lateResult] = await settled;
+
+      expect(earlyResult).toStrictEqual({ status: "fulfilled", value: "ok" });
+      expect(lateResult).toMatchObject({
+        status: "rejected",
+        reason: expect.any(LoaderTimeout),
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("does not produce unhandledRejection when the loader settles late", async () => {
     const unhandled: unknown[] = [];
     const onUnhandled = (err: unknown) => unhandled.push(err);
