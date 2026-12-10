@@ -14,7 +14,7 @@
  *    that callers can safely close over the ref.
  *
  * 2. **Cache self-heal on tree replacement** — if the router's tree
- *    changes (e.g. `getRoutesApi(router).addRoutes(...)`), the next
+ *    changes (e.g. `getRoutesApi(router).add(...)`), the next
  *    `useRouteUtils()` call returns a FRESH `RouteUtils` derived from
  *    the new tree. The cache's two-level key (`router + tree`) detects
  *    the tree-ref change and recomputes.

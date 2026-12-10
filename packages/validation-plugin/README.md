@@ -162,7 +162,7 @@ Errors this plugin raises itself use a `[router.METHOD]` prefix, so you can imme
 **Error types:**
 
 - `TypeError` — wrong argument type or shape (`navigate(42)`)
-- `ReferenceError` — resource not found (`getDependency("missing")`, `updateRoute("nonexistent", ...)`)
+- `ReferenceError` — resource not found (`getDependency("missing")`, `getRoutesApi(router).update("nonexistent", ...)`)
 - `RangeError` — limit exceeded (`usePlugin()` past `maxPlugins`, `addActivateGuard()` past `maxLifecycleHandlers`)
 
 Retrospective validation errors use `[validation-plugin]` prefix instead, since no specific method was called:

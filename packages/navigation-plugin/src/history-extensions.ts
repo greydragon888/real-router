@@ -48,7 +48,7 @@ export function resolveEntryToMatchedState(
  * Converts a NavigationHistoryEntry to a State via URL matching.
  * Uses URL matching (not entry.getState()) because:
  * - Entries before plugin init have no state
- * - Entries after router.replace(routes) may have stale state
+ * - Entries after getRoutesApi(router).replace(routes) may have stale state
  * - Entries from other SPAs on the same origin have foreign state
  */
 export function entryToState(

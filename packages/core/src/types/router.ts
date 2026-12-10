@@ -598,7 +598,7 @@ export type ReadonlyRoute<
 > = ReadonlyDeep<Route<Dependencies>>;
 
 /**
- * Configuration update options for `updateRoute()`.
+ * Configuration update options for `getRoutesApi(router).update()`.
  *
  * All properties are optional. For every field, `null` removes the
  * configuration, `undefined` (or omission) leaves it untouched, and any other

@@ -700,7 +700,7 @@ Search params are **preserved** — `extractPathFromAbsoluteUrl` returns `pathna
 **Why URL matching instead of `entry.getState()`?**
 
 - Entries before plugin init have no state
-- Entries after `router.replace(routes)` may have stale state
+- Entries after `getRoutesApi(router).replace(routes)` may have stale state
 - Entries from other SPAs on the same origin have foreign state
 
 **Why `safeParseUrl` instead of raw `new URL()`?** The Navigation API spec
