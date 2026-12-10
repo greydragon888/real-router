@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [2026-12-10]
 
+### @real-router/core@0.183.0
+
+### Minor Changes
+
+- [#3212](https://github.com/greydragon888/real-router/pull/3212) [`bef327f`](https://github.com/greydragon888/real-router/commit/bef327ffd08571e1fd623259764ce218be9a5a18) Thanks [@greydragon888](https://github.com/greydragon888)! - Add `isAsyncFunction` to `@real-router/core/validation`: whether a route callback is async ([#2398](https://github.com/greydragon888/real-router/issues/2398))
+
+  - `isAsyncFunction(fn)` takes a function. It answers `true` when the function's constructor is named `AsyncFunction` — an `async` function, arrow or method, bound or not — or when its source names `__awaiter`, as TypeScript output below ES2017 does, a synchronous function with an `async` one inside included. Any other function answers `false`, an async generator too.
+  - It reads the source through `Function.prototype.toString` as it stood when core loaded: a function's own `toString` is not called, and neither is a replacement of `Function.prototype.toString` made later.
+  - Core refuses an async `forwardTo` by it, and `@real-router/validation-plugin` asks it of the codecs, `forwardTo` and the guard factories, so the plugin's checks follow core's rule rather than a copy of it.
+
+### @real-router/validation-plugin@0.45.1
+
+### Patch Changes
+
+- [#3212](https://github.com/greydragon888/real-router/pull/3212) [`bef327f`](https://github.com/greydragon888/real-router/commit/bef327ffd08571e1fd623259764ce218be9a5a18) Thanks [@greydragon888](https://github.com/greydragon888)! - The async checks call core's `isAsyncFunction` ([#2398](https://github.com/greydragon888/real-router/issues/2398))
+
+  - The checks that refuse an async `decodeParams`, `encodeParams` or `forwardTo` at `add` and `replace`, the checks of `update`, which judge `canActivate` and `canDeactivate` as well, and the codec check of the pass at `usePlugin` call `isAsyncFunction`, which `@real-router/core/validation` now exports and core's own `forwardTo` check calls. The plugin keeps no copy of the rule.
+  - Which callbacks are refused, and with which message, does not change.
+
+- Updated dependencies [[`bef327f`](https://github.com/greydragon888/real-router/commit/bef327ffd08571e1fd623259764ce218be9a5a18)]:
+  - @real-router/core@0.183.0
+
+
 ### @real-router/core@0.182.0
 
 ### Minor Changes
