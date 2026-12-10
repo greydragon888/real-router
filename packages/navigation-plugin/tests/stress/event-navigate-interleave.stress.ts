@@ -31,15 +31,11 @@ describe("N3 — Navigate Event/Router Interleave Stress", () => {
 
     await waitForTransitions();
 
-    const finalState = router.getState();
-
-    expect(finalState).toBeDefined();
-
-    const currentUrl = new URL(mockNav.currentUrl);
-
-    expect(currentUrl.pathname).toMatch(/^\//);
+    // The router.navigate calls after the first meet the state it committed
+    // (SAME_STATES), and the last event is the navigation nothing aborts.
+    expect(router.getState()?.path).toBe("/users/view/99");
     // State ↔ URL consistency: router state path must match browser URL pathname
-    expect(currentUrl.pathname).toBe(finalState!.path);
+    expect(new URL(mockNav.currentUrl).pathname).toBe("/users/view/99");
   });
 
   it("3.2 — router.navigate then navigate event: 100 pairs", async () => {
@@ -50,16 +46,11 @@ describe("N3 — Navigate Event/Router Interleave Stress", () => {
 
     await waitForTransitions();
 
-    const finalState = router.getState();
-
-    expect(finalState).toBeDefined();
-    // Route name must be non-empty (not a typeof tautology)
-    expect(finalState!.name.length).toBeGreaterThan(0);
+    // The last navigate event, to /home, is the one no later call supersedes.
+    expect(router.getState()?.name).toBe("home");
 
     // State ↔ URL consistency
-    const finalUrl = new URL(mockNav.currentUrl);
-
-    expect(finalUrl.pathname).toBe(finalState!.path);
+    expect(new URL(mockNav.currentUrl).pathname).toBe("/home");
   });
 
   it("3.3 — alternating event/navigate × 50: state consistent", async () => {
@@ -75,12 +66,8 @@ describe("N3 — Navigate Event/Router Interleave Stress", () => {
     const finalState = router.getState();
 
     expect(finalState).toBeDefined();
-
-    const currentUrl = new URL(mockNav.currentUrl);
-
-    expect(currentUrl.pathname).toMatch(/^\//);
     // State ↔ URL consistency
-    expect(currentUrl.pathname).toBe(finalState!.path);
+    expect(new URL(mockNav.currentUrl).pathname).toBe(finalState!.path);
   });
 
   it("3.4 — fire-and-forget concurrent: no unhandled rejections", async () => {
@@ -103,12 +90,9 @@ describe("N3 — Navigate Event/Router Interleave Stress", () => {
 
     await waitForTransitions();
 
-    const state = router.getState();
-
-    expect(state).toBeDefined();
-    // The final state must be one of the routes that actually fired during the
-    // storm — not just any non-empty name. A corrupted final state (a route
-    // never navigated to, or a stale carry-over) would fail this.
-    expect(firedRoutes).toContain(state!.name);
+    // The storm's last call and last event both go to /home.
+    expect(router.getState()?.name).toBe("home");
+    expect(firedRoutes.at(-1)).toBe("home");
+    expect(new URL(mockNav.currentUrl).pathname).toBe("/home");
   });
 });

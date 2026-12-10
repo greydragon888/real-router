@@ -68,7 +68,7 @@ describe("N11: traverseToLast with stale/removed routes", () => {
     router.stop();
   });
 
-  it("N11.2: 20 cycles of navigate → replaceRoutes → traverseToLast — no crash", async () => {
+  it("N11.2: 20 cycles of navigate → replaceRoutes → traverseToLast — each call refuses the entry whose route is gone", async () => {
     const mockNav = new MockNavigation("http://localhost/");
     const browser = createMockNavigationBrowser(mockNav);
 
@@ -91,7 +91,6 @@ describe("N11: traverseToLast with stale/removed routes", () => {
     await router.start();
 
     const routesApi = getRoutesApi(router);
-    let errors = 0;
 
     for (let i = 0; i < 20; i++) {
       // Add extra route, navigate to it, then remove it
@@ -102,15 +101,13 @@ describe("N11: traverseToLast with stale/removed routes", () => {
       // Remove extra route
       routesApi.replace(baseRoutes);
 
-      // traverseToLast should throw — entry URL exists but route is gone
-      try {
-        await router.traverseToLast("extra");
-      } catch {
-        errors++;
-      }
+      // The entry URL exists but its route is gone: the call refuses it, as
+      // it refuses a route with no entry, rather than failing on it.
+      await expect(router.traverseToLast("extra")).rejects.toThrow(
+        'No history entry for route "extra"',
+      );
     }
 
-    expect(errors).toBe(20);
     expect(router.getState()!.name).toBe("home");
 
     router.stop();

@@ -4,15 +4,15 @@ import { describe, it, expect, vi, beforeAll, afterAll } from "vitest";
 import { navigationPluginFactory } from "@real-router/navigation-plugin";
 
 import { MockNavigation } from "../helpers/mockNavigation";
-import { createMockNavigationBrowser } from "../helpers/testUtils";
 import {
+  createCountingBrowser,
   createStressRouter,
   waitForTransitions,
   noop,
   routeConfig,
 } from "./helpers";
 
-import type { Router } from "@real-router/core";
+import type { Router, Unsubscribe } from "@real-router/core";
 
 describe("N5: Navigation plugin lifecycle churn", () => {
   beforeAll(() => {
@@ -25,210 +25,192 @@ describe("N5: Navigation plugin lifecycle churn", () => {
     (console.error as unknown as { mockRestore?: () => void }).mockRestore?.();
   });
 
-  it("N5.1: 100 start/stop cycles — 0 active navigate listeners after final stop", async () => {
+  it("N5.2: 50 cycles: start → navigate×5 → stop — each start lands on the URL the cycle before left, each stop leaves the router's URL", async () => {
     const { router, mockNav, unsubscribe } = createStressRouter();
-
-    for (let i = 0; i < 100; i++) {
-      await router.start();
-      router.stop();
-    }
-
-    const stateAfterStop = router.getState();
-    const navigateSpy = vi.spyOn(router, "navigate");
-
-    mockNav.navigate("http://localhost/home");
-    await waitForTransitions();
-
-    expect(navigateSpy).not.toHaveBeenCalled();
-    expect(router.getState()).toStrictEqual(stateAfterStop);
-
-    unsubscribe();
-  });
-
-  it("N5.2: 50 cycles: start → navigate×5 → stop — state correct before each stop", async () => {
-    const { router, unsubscribe } = createStressRouter();
-
-    let stateBeforeLastStop: string | undefined;
 
     for (let i = 0; i < 50; i++) {
       await router.start();
-      await router.navigate("home").catch(noop);
-      await router.navigate("users.list").catch(noop);
-      await router.navigate("home").catch(noop);
-      await router.navigate("users.list").catch(noop);
-      await router.navigate("home").catch(noop);
 
-      stateBeforeLastStop = router.getState()?.name;
+      // The browser stands where the cycle before stopped: on /home.
+      expect(router.getState()?.path).toBe(i === 0 ? "/" : "/home");
+
+      await router.navigate("users.list");
+      await router.navigate("home");
+      await router.navigate("users.list");
+      await router.navigate("home");
+      await router.navigate("users.view", { id: String(i) });
+      await router.navigate("home");
+
+      expect(router.getState()?.name).toBe("home");
+      expect(new URL(mockNav.currentUrl).pathname).toBe("/home");
+
       router.stop();
     }
 
-    expect(stateBeforeLastStop).toBe("home");
     expect(router.isActive()).toBe(false);
 
     unsubscribe();
   });
 
-  it("N5.3: HMR simulation — shared factory reused 100× — no listeners fire after all stopped", async () => {
+  it("N5.3: HMR simulation — 100 generations from a shared factory, each started before the previous one stops — one listener, on the newest router", async () => {
     const mockNav = new MockNavigation("http://localhost/");
-    const browser = createMockNavigationBrowser(mockNav);
-
+    const { browser, liveNavigateListeners } = createCountingBrowser(mockNav);
     const factory = navigationPluginFactory(
       { forceDeactivate: true, base: "" },
       browser,
     );
-
-    let lastRouter: Router | undefined;
-
-    for (let i = 0; i < 100; i++) {
-      const r = createRouter(routeConfig, {
+    const createGeneration = (): {
+      router: Router;
+      unsubscribe: Unsubscribe;
+    } => {
+      const router = createRouter(routeConfig, {
         defaultRoute: "home",
         allowNotFound: true,
       });
 
-      r.usePlugin(factory);
-      await r.start();
-      await r.navigate("users.list").catch(noop);
-      r.stop();
+      return { router, unsubscribe: router.usePlugin(factory) };
+    };
 
-      lastRouter = r;
+    let previous = createGeneration();
+
+    await previous.router.start();
+
+    for (let i = 0; i < 100; i++) {
+      const next = createGeneration();
+
+      // A hot update starts the new module's router before it disposes of the
+      // old one, whose stop() and teardown then run with its plugin in place.
+      await next.router.start();
+      previous.router.stop();
+      previous.unsubscribe();
+
+      expect(liveNavigateListeners()).toBe(1);
+
+      const path = i % 2 === 0 ? "/users/list" : "/home";
+
+      await mockNav.navigate(`http://localhost${path}`).finished;
+
+      expect(next.router.getState()?.path).toBe(path);
+
+      previous = next;
     }
 
-    const stateBeforeNavigate = lastRouter!.getState();
+    previous.router.stop();
+    previous.unsubscribe();
 
-    mockNav.navigate("http://localhost/home");
-    await waitForTransitions();
-
-    expect(lastRouter!.getState()).toStrictEqual(stateBeforeNavigate);
+    expect(liveNavigateListeners()).toBe(0);
   });
 
-  it("N5.6: 100 routers from shared factory — WeakRef probe + fresh-router integrity check", async () => {
-    // Each router holds plugin state (handlers, claim, extensions). After
-    // `router.stop()` + `unsub()`, the router object must be unreachable
-    // from the factory's shared state — otherwise the factory would leak
-    // one router per HMR cycle.
-    //
-    // Strategy:
-    // 1. Create 100 routers, dispose each, drop local references.
-    // 2. Record WeakRef for each — if `--expose-gc` is available, nudge GC
-    //    and report how many got collected (observational, not asserted
-    //    for test stability across environments).
-    // 3. Regardless of GC, verify a fresh router added AFTER the 100
-    //    disposals has exactly one subscription callback firing on a
-    //    browser navigate event — proving no stale listeners leaked from
-    //    any of the 100 disposed routers.
+  it("N5.6: 100 routers from a shared factory, disposed by stop() or by teardown alone — no navigate listener outlives its router", async () => {
     const mockNav = new MockNavigation("http://localhost/");
-    const browser = createMockNavigationBrowser(mockNav);
-
+    const { browser, liveNavigateListeners } = createCountingBrowser(mockNav);
     const factory = navigationPluginFactory(
       { forceDeactivate: true, base: "" },
       browser,
     );
-
-    const weakRefs: WeakRef<Router>[] = [];
+    // Both release paths, in turn: stop() before the teardown, and the
+    // teardown of a started router, which runs no onStop.
+    const disposals = [
+      (router: Router, unsubscribe: Unsubscribe): void => {
+        router.stop();
+        unsubscribe();
+      },
+      (router: Router, unsubscribe: Unsubscribe): void => {
+        unsubscribe();
+        router.stop();
+      },
+    ];
 
     for (let i = 0; i < 100; i++) {
-      let r: Router | undefined = createRouter(routeConfig, {
+      const router = createRouter(routeConfig, {
         defaultRoute: "home",
         allowNotFound: true,
       });
+      const unsubscribe = router.usePlugin(factory);
 
-      const unsub = r.usePlugin(factory);
+      // Each router starts on the URL the one before it left.
+      await router.start();
+      await router.navigate(i % 2 === 0 ? "users.list" : "home");
 
-      await r.start();
-      await r.navigate("users.list").catch(noop);
-      r.stop();
-      unsub();
+      // Control arm: the count sees the router's listener while it is live.
+      expect(liveNavigateListeners()).toBe(1);
 
-      weakRefs.push(new WeakRef(r));
+      disposals[i % 2](router, unsubscribe);
 
-      // Drop the strong reference so GC can reclaim it.
-      r = undefined;
+      expect(liveNavigateListeners()).toBe(0);
     }
 
-    // Best-effort GC nudge — observational only. Node's GC under
-    // --expose-gc is deterministic enough to clear most WeakRefs, but we
-    // don't assert a specific count since it varies across environments.
-    const gcFn = (globalThis as { gc?: () => void }).gc;
-
-    gcFn?.();
-    await new Promise((resolve) => setTimeout(resolve, 10));
-    gcFn?.();
-
-    const collectedCount = weakRefs.filter(
-      (ref) => ref.deref() === undefined,
-    ).length;
-
-    // Sanity: WeakRef machinery is reachable (regardless of gc availability).
-    expect(collectedCount).toBeGreaterThanOrEqual(0);
-    expect(collectedCount).toBeLessThanOrEqual(100);
-
-    // The REAL leak check — functional, not memory-based. A fresh router
-    // must see exactly one subscription fire for a navigate event. Any
-    // leaked listener from the 100 disposed routers would fire the spy too.
+    // A router started after the 100 gets one listener, and an event commits
+    // on it once.
     const fresh = createRouter(routeConfig, {
       defaultRoute: "home",
       allowNotFound: true,
     });
-    const unsub = fresh.usePlugin(factory);
+    const unsubscribe = fresh.usePlugin(factory);
 
     await fresh.start();
 
-    const navSpy = vi.fn();
+    expect(liveNavigateListeners()).toBe(1);
 
-    fresh.subscribe(navSpy);
+    const commits = vi.fn();
 
-    mockNav.navigate("http://localhost/home");
-    await waitForTransitions();
+    fresh.subscribe(commits);
 
-    expect(navSpy.mock.calls.length).toBeLessThanOrEqual(1);
+    await mockNav.navigate("http://localhost/users/list").finished;
+
+    expect(commits).toHaveBeenCalledTimes(1);
+    expect(fresh.getState()?.name).toBe("users.list");
 
     fresh.stop();
-    unsub();
+    unsubscribe();
   });
 
-  it("N5.4: start → navigate storm → stop → start → clean navigate — no carryover", async () => {
+  it("N5.4: refused pushes → stop → start → clean navigate — no navigation record carries over", async () => {
     const { router, mockNav, unsubscribe } = createStressRouter();
 
     await router.start();
+    await router.navigate("users.list");
 
+    // History-backed modals: pushes of the URL the router shows. Core refuses
+    // each with SAME_STATES before a transition starts, so the record its
+    // handler staged reaches no transition — `#stage` puts the slot back, and
+    // `onStart` drops a staged record besides.
     for (let i = 0; i < 10; i++) {
-      mockNav.navigate("http://localhost/users/list");
+      mockNav.historyPushState("http://localhost/users/list");
     }
 
     await waitForTransitions();
     router.stop();
 
     await router.start();
+
+    // The restart derives its own metadata: a start replaces the entry.
+    expect(router.getState()?.context.navigation?.navigationType).toBe(
+      "replace",
+    );
 
     mockNav.navigate("http://localhost/home");
     await waitForTransitions();
 
     expect(router.getState()?.name).toBe("home");
+    expect(router.getState()?.context.navigation?.navigationType).toBe("push");
 
     router.stop();
     unsubscribe();
   });
 
-  it("N5.5: 50 cycles — create + plugin + start + navigate + dispose — no crashes", async () => {
-    let completed = 0;
-
+  it("N5.5: 50 cycles — create + plugin + start + navigate + dispose — each router lands on the route, at its URL", async () => {
     for (let i = 0; i < 50; i++) {
-      const { router, unsubscribe } = createStressRouter();
+      const { router, mockNav, unsubscribe } = createStressRouter();
 
       await router.start();
-      await router.navigate("users.list").catch(noop);
+      await router.navigate("users.list");
 
-      // Per-cycle correctness: each fresh router must actually reach the
-      // navigated route before teardown — a loop counter alone proves nothing
-      // about whether navigation worked.
       expect(router.getState()?.name).toBe("users.list");
+      expect(new URL(mockNav.currentUrl).pathname).toBe("/users/list");
 
       router.stop();
       unsubscribe();
-
-      completed++;
     }
-
-    expect(completed).toBe(50);
   });
 });

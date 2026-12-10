@@ -519,6 +519,17 @@ describe("Navigation Plugin — Lifecycle", () => {
 
       expect(removeListenerSpy).toHaveBeenCalledTimes(1);
     });
+
+    it("unsubscribe removes the start interceptor: a start() without a path is refused again", async () => {
+      unsubscribe = router.usePlugin(navigationPluginFactory({}, browser));
+      unsubscribe();
+
+      // Nothing supplies the browser's location to a path-less start() once
+      // the plugin is gone, and core refuses it.
+      await expect(
+        Promise.resolve().then(() => router.start()),
+      ).rejects.toThrow("path must be a string");
+    });
   });
 
   describe("replaceHistoryState", () => {

@@ -152,5 +152,10 @@ describe("N2 — Entry Accumulation", () => {
       initialKeys,
     );
     expect(router.getState()).toStrictEqual(initialState);
+    // The last call's URL and state are the ones the entry holds.
+    expect(new URL(mockNav.currentUrl).pathname).toBe("/users/list");
+    expect(mockNav.currentEntry?.getState()).toMatchObject({
+      name: "users.list",
+    });
   });
 });

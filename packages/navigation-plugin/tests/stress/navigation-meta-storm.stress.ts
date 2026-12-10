@@ -124,7 +124,12 @@ describe("N8: Navigation meta storm", () => {
           replace: true,
         });
       } else {
-        return await router.navigate(name, params, undefined, { reload: true });
+        // A reload of the state the router shows: its path is the current one.
+        const current = router.getState()!;
+
+        return await router.navigate(current.name, current.params, undefined, {
+          reload: true,
+        });
       }
     } catch {
       return undefined;
@@ -137,7 +142,7 @@ describe("N8: Navigation meta storm", () => {
     } else if (type === 1) {
       expect(meta.navigationType).toBe("replace");
     } else {
-      expect(["push", "reload"]).toContain(meta.navigationType);
+      expect(meta.navigationType).toBe("reload");
     }
   }
 });

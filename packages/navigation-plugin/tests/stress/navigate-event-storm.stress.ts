@@ -37,7 +37,7 @@ describe("N1 — Navigate Event Storm", () => {
     vi.restoreAllMocks();
   });
 
-  it("1.1 — 50 rapid navigate events: each processed sequentially, final state = last event", async () => {
+  it("1.1 — 50 rapid navigate events: each aborts the one before it, and only the last commits", async () => {
     const result = createStressRouter();
 
     router = result.router;
@@ -47,34 +47,30 @@ describe("N1 — Navigate Event Storm", () => {
 
     await router.start();
 
-    const transitions: string[] = [];
+    const commits: string[] = [];
 
     router.subscribe(({ route }) => {
-      transitions.push(route.name);
+      commits.push(route.path);
     });
 
-    const lastRouteName = stateTargets[(50 - 1) % stateTargets.length].name;
-
-    for (let i = 0; i < 50; i++) {
-      const target = stateTargets[i % stateTargets.length];
-
-      mockNav.navigate(`http://localhost${target.path}`);
+    // The storm alternates two routes and ends on a third, so the last
+    // event's target is one no other event carries.
+    for (let i = 0; i < 49; i++) {
+      mockNav.navigate(`http://localhost${stateTargets[i % 2].path}`);
     }
+
+    mockNav.navigate("http://localhost/home");
 
     await waitForTransitions();
 
-    expect(router.getState()?.name).toBe(lastRouteName);
-    // Navigation API aborts previous navigations via intercept() — in the
-    // optimistic-sync path most events complete synchronously before the next
-    // arrives, so 1..50 transitions are all valid. The invariant we assert
-    // is: the *last* state is always the last event's target, and the
-    // subscribe count never exceeds one per event.
-    expect(transitions.at(-1)).toBe(lastRouteName);
-    expect(transitions.length).toBeGreaterThanOrEqual(1);
-    expect(transitions.length).toBeLessThanOrEqual(50);
+    // A navigation the next one aborted before its handler ran reaches the
+    // router with an aborted signal, which commits nothing.
+    expect(commits).toStrictEqual(["/home"]);
+    expect(router.getState()?.name).toBe("home");
+    expect(new URL(mockNav.currentUrl).pathname).toBe("/home");
   });
 
-  it("1.2 — 50 navigate events with 100ms async guards: all eventually processed", async () => {
+  it("1.2 — 50 navigate events held by 100ms async guards: the last one commits", async () => {
     const result = createStressRouter();
 
     router = result.router;
@@ -94,21 +90,20 @@ describe("N1 — Navigate Event Storm", () => {
     getLifecycleApi(router).addActivateGuard("users.view", slowGuard);
     getLifecycleApi(router).addActivateGuard("users.list", slowGuard);
 
-    const lastRouteName = stateTargets[(50 - 1) % stateTargets.length].name;
-
-    for (let i = 0; i < 50; i++) {
-      const target = stateTargets[i % stateTargets.length];
-
-      mockNav.navigate(`http://localhost${target.path}`);
+    // Every event lands on a held route; the last one's target is unique.
+    for (let i = 0; i < 49; i++) {
+      mockNav.navigate(`http://localhost${stateTargets[i % 2].path}`);
     }
+
+    mockNav.navigate("http://localhost/users/view/2");
 
     await waitForTransitions(500);
 
-    expect(router.getState()?.name).toBe(lastRouteName);
-    expect(router.isActive()).toBe(true);
+    expect(router.getState()?.path).toBe("/users/view/2");
+    expect(new URL(mockNav.currentUrl).pathname).toBe("/users/view/2");
   });
 
-  it("1.3 — 200 alternating navigate events: final state correct, not stuck", async () => {
+  it("1.3 — 200 alternating navigate events: the last one commits, not stuck", async () => {
     const result = createStressRouter();
 
     router = result.router;
@@ -118,22 +113,21 @@ describe("N1 — Navigate Event Storm", () => {
 
     await router.start();
 
-    const lastRouteName = stateTargets[(200 - 1) % stateTargets.length].name;
-
-    for (let i = 0; i < 200; i++) {
-      const target = stateTargets[i % stateTargets.length];
-
-      mockNav.navigate(`http://localhost${target.path}`);
+    for (let i = 0; i < 199; i++) {
+      mockNav.navigate(`http://localhost${stateTargets[i % 2].path}`);
     }
+
+    mockNav.navigate("http://localhost/home");
 
     await waitForTransitions(200);
 
-    expect(router.getState()?.name).toBe(lastRouteName);
-    expect(router.isActive()).toBe(true);
-
-    await router.navigate("home").catch(noop);
-
     expect(router.getState()?.name).toBe("home");
+    expect(new URL(mockNav.currentUrl).pathname).toBe("/home");
+
+    await router.navigate("users.list");
+
+    expect(router.getState()?.name).toBe("users.list");
+    expect(new URL(mockNav.currentUrl).pathname).toBe("/users/list");
   });
 
   it("1.4 — 50 same-document navigations to an unknown URL with allowNotFound=true", async () => {
@@ -156,7 +150,9 @@ describe("N1 — Navigate Event Storm", () => {
 
     await waitForTransitions();
 
-    expect(spy).toHaveBeenCalled();
+    // navigateToNotFound() takes no signal, so each push lands, superseded
+    // or not.
+    expect(spy).toHaveBeenCalledTimes(50);
 
     // The router must actually land on the UNKNOWN_ROUTE state — not stay
     // stuck on the previous route or end up undefined. The spy alone proves
@@ -167,7 +163,7 @@ describe("N1 — Navigate Event Storm", () => {
     expect(finalState!.name).toBe(UNKNOWN_ROUTE);
   });
 
-  it("1.5 — 50 same-route navigate events: handled gracefully", async () => {
+  it("1.5 — 50 same-route navigate events: SAME_STATES keeps the state, and the next navigation derives its own metadata", async () => {
     const result = createStressRouter();
 
     router = result.router;
@@ -186,8 +182,18 @@ describe("N1 — Navigate Event Storm", () => {
 
     await waitForTransitions();
 
-    expect(router.getState()?.name).toBe("home");
     expect(router.getState()).toStrictEqual(stateBefore);
+
+    // Core refuses each of them before a transition starts, so the record
+    // its handler staged reaches no later transition.
+    await router.navigate("users.list");
+
+    expect(router.getState()?.context.navigation).toStrictEqual({
+      navigationType: "push",
+      userInitiated: false,
+      direction: "forward",
+      sourceElement: null,
+    });
   });
 
   it("1.6 — 50 same-document navigate events, allowNotFound=false: no silent fallback, errors surface, state pinned (#483)", async () => {
@@ -219,7 +225,7 @@ describe("N1 — Navigate Event Storm", () => {
     expect(navigateDefaultSpy).not.toHaveBeenCalled();
 
     // Every navigate event produced a ROUTE_NOT_FOUND error hook invocation
-    expect(errorHook).toHaveBeenCalled();
+    expect(errorHook).toHaveBeenCalledTimes(50);
 
     // Router state pinned to initial, and the browser back on its entry:
     // each refused push inherits the origin of the one it cancelled (#2740).

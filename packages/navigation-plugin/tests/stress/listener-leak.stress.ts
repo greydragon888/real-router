@@ -4,8 +4,8 @@ import { describe, it, expect, vi, beforeAll, afterAll } from "vitest";
 import { navigationPluginFactory } from "@real-router/navigation-plugin";
 
 import { MockNavigation } from "../helpers/mockNavigation";
-import { createMockNavigationBrowser } from "../helpers/testUtils";
 import {
+  createCountingBrowser,
   createStressRouter,
   noop,
   routeConfig,
@@ -24,19 +24,12 @@ describe("N12: Listener leak detection", () => {
   });
 
   it("N12.1: 10000 navigate cycles — only 1 active navigate listener", async () => {
-    const { router, mockNav, browser, unsubscribe } = createStressRouter();
-
-    const addListenerSpy = vi.spyOn(browser, "addNavigateListener");
-
-    addListenerSpy.mockImplementation((fn) => {
-      mockNav.addEventListener("navigate", fn);
-
-      return () => {
-        mockNav.removeEventListener("navigate", fn);
-      };
-    });
+    const { router, unsubscribe, liveNavigateListeners } = createStressRouter();
 
     await router.start();
+
+    // Control arm: the count sees the listener `onStart` registers.
+    expect(liveNavigateListeners()).toBe(1);
 
     for (let i = 0; i < 10_000; i++) {
       await (i % 2 === 0
@@ -44,33 +37,32 @@ describe("N12: Listener leak detection", () => {
         : router.navigate("home"));
     }
 
-    // After 10K navigations, addNavigateListener should have been called
-    // exactly once (from onStart) — navigations don't add new listeners
-    expect(addListenerSpy).toHaveBeenCalledTimes(1);
+    expect(liveNavigateListeners()).toBe(1);
 
     router.stop();
     unsubscribe();
   });
 
   it("N12.2: 100 start/stop cycles — no listener accumulation", async () => {
-    const { router, browser, unsubscribe } = createStressRouter();
-
-    const addListenerSpy = vi.spyOn(browser, "addNavigateListener");
+    const { router, unsubscribe, liveNavigateListeners } = createStressRouter();
 
     for (let i = 0; i < 100; i++) {
       await router.start();
-      router.stop();
-    }
 
-    // Each start adds 1 listener, each stop removes 1
-    // addNavigateListener called 100 times (once per start)
-    expect(addListenerSpy).toHaveBeenCalledTimes(100);
+      // Control arm: the count sees the plugin's listener while it is live.
+      expect(liveNavigateListeners()).toBe(1);
+
+      router.stop();
+
+      expect(liveNavigateListeners()).toBe(0);
+    }
 
     unsubscribe();
   });
 
   /**
-   * N12.3 — Factory pool: concurrently-live routers (last-wins navigate) — #758.
+   * N12.3 — Factory pool: concurrently-live routers (last-wins navigate) — #758,
+   * and a stop or a teardown of a router that no longer owns the listener (#1213).
    *
    * `NavigationSharedState` is allocated once per `navigationPluginFactory(...)`
    * call and shared across every router that consumes that factory. Each
@@ -78,13 +70,12 @@ describe("N12: Listener leak detection", () => {
    * installing its own (a single global `window.navigation`), so when two
    * routers from the same factory are live at the same time only the
    * LAST-started one receives `navigate` events; the earlier one silently
-   * desyncs. This is documented design (invariant E4). N12.1/N12.2 assert
-   * net-zero listeners but never check which router an event reaches — this
-   * locks the last-wins contract.
+   * desyncs (invariant E4). The earlier router's `stop()` leaves the later
+   * one's listener in place, and the later router's teardown removes its own.
    */
   it("N12.3: factory pool — only the last concurrently-live router receives navigate events", async () => {
     const mockNav = new MockNavigation("http://localhost/");
-    const browser = createMockNavigationBrowser(mockNav);
+    const { browser, liveNavigateListeners } = createCountingBrowser(mockNav);
     const factory = navigationPluginFactory({}, browser);
 
     const r1 = createRouter(routeConfig, {
@@ -102,6 +93,8 @@ describe("N12: Listener leak detection", () => {
     // r2.start() removes r1's navigate listener and installs its own (last-wins).
     await r2.start();
 
+    expect(liveNavigateListeners()).toBe(1);
+
     const r1Before = r1.getState()?.name;
 
     // A user-initiated navigate (untagged — not PLUGIN_SYNC_INFO).
@@ -113,9 +106,63 @@ describe("N12: Listener leak detection", () => {
     expect(r2.getState()?.params).toMatchObject({ id: "5" });
     expect(r1.getState()?.name).toBe(r1Before);
 
-    unsub1();
+    // r1's stop runs with its plugin still registered, and r2 owns the slot.
     r1.stop();
+
+    expect(liveNavigateListeners()).toBe(1);
+
+    mockNav.navigate("http://localhost/users/list");
+    await waitForTransitions();
+
+    expect(r2.getState()?.name).toBe("users.list");
+
+    unsub1();
+    // r2 is started and owns the slot: its teardown removes the listener.
     unsub2();
+
+    expect(liveNavigateListeners()).toBe(0);
+
     r2.stop();
+  });
+
+  it("N12.4: 200 same-URL navigate events the router refuses — no router listener outlives its navigation", async () => {
+    const leakWarnings: string[] = [];
+    const mockNav = new MockNavigation("http://localhost/");
+    const { browser } = createCountingBrowser(mockNav);
+    const router = createRouter(routeConfig, {
+      defaultRoute: "home",
+      allowNotFound: true,
+      // Below the storm's length: one listener left behind per event crosses
+      // it, and the router's own listeners stay under it.
+      limits: { warnListeners: 100 },
+      logger: {
+        level: "warn-error",
+        callback: (level, _context, message) => {
+          if (level === "warn" && message.includes("possible memory leak")) {
+            leakWarnings.push(message);
+          }
+        },
+      },
+    });
+    const unsubscribe = router.usePlugin(
+      navigationPluginFactory({ forceDeactivate: true, base: "" }, browser),
+    );
+
+    await router.start();
+    await router.navigate("users.list");
+
+    // The handler watches four router events while each navigation it takes
+    // runs. Core refuses a same-URL navigation with SAME_STATES before a
+    // transition starts, so the handler's own stop() is what ends that watch;
+    // a watch left behind per event reaches the listener warning.
+    for (let i = 0; i < 200; i++) {
+      await mockNav.navigate("http://localhost/users/list").finished;
+    }
+
+    expect(leakWarnings).toStrictEqual([]);
+    expect(router.getState()?.name).toBe("users.list");
+
+    router.stop();
+    unsubscribe();
   });
 });

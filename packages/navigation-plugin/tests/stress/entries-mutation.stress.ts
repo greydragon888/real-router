@@ -8,7 +8,7 @@ import {
   vi,
 } from "vitest";
 
-import { createStressRouter, waitForTransitions, noop } from "./helpers";
+import { createStressRouter, noop } from "./helpers";
 
 import type { Router, Unsubscribe } from "@real-router/core";
 
@@ -40,9 +40,12 @@ describe("N15 — entries() array mutation safety", () => {
     await router.navigate("users.list");
     await router.navigate("users.view", { id: "1" });
 
-    // Snapshot the browser's entries array to watch for in-place mutation.
+    // Every extension reads the one array the browser hands out here, so an
+    // in-place mutation by any of them shows in it.
     const snapshot = result.browser.entries();
     const snapshotCopy = [...snapshot];
+
+    result.browser.entries = () => snapshot;
 
     // Drive plugin-level extensions that traverse entries.
     router.hasVisited("users.list");
@@ -53,8 +56,6 @@ describe("N15 — entries() array mutation safety", () => {
     router.canGoBack();
     router.canGoForward();
     router.canGoBackTo("users.list");
-
-    await waitForTransitions();
 
     expect(snapshot).toHaveLength(snapshotCopy.length);
 

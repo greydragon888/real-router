@@ -42,19 +42,19 @@ describe("N10: replaceHistoryState during active transition", () => {
 
       await waitForTransitions();
 
-      // State must be consistent — name matches a known route
-      const state = router.getState();
-
-      expect(state).toBeDefined();
-      expect(["home", "users.list", "index"]).toContain(state!.name);
+      // The replace write aborts the event's navigation, so the router stays
+      // on `target`, at the URL the replace wrote.
+      expect(router.getState()?.name).toBe(target);
+      expect(new URL(mockNav.currentUrl).pathname).toBe(
+        router.buildPath(target),
+      );
     }
 
     expect(replaceThrew).toBe(0);
 
-    // Entries should not grow unbounded
-    const entries = mockNav.entries();
-
-    expect(entries.length).toBeLessThan(200);
+    // Each cycle pushes the navigate's entry and the event's, and the replace
+    // rewrites the event's: 1 + 2 × 50.
+    expect(mockNav.entries()).toHaveLength(101);
 
     router.stop();
     unsubscribe();

@@ -1,4 +1,4 @@
-import { getLifecycleApi } from "@real-router/core/api";
+import { getLifecycleApi, getRoutesApi } from "@real-router/core/api";
 import {
   describe,
   it,
@@ -43,7 +43,7 @@ describe("N4 — Cannot Deactivate Storm", () => {
     vi.restoreAllMocks();
   });
 
-  it("4.1 — 50 navigate events blocked by canDeactivate=false: router state unchanged", async () => {
+  it("4.1 — 50 navigate events blocked by canDeactivate=false: router state unchanged, the browser back on its entry", async () => {
     getLifecycleApi(router).addDeactivateGuard("users.list", () => () => false);
 
     for (let i = 0; i < 50; i++) {
@@ -53,32 +53,38 @@ describe("N4 — Cannot Deactivate Storm", () => {
     await waitForTransitions();
 
     expect(router.getState()?.name).toBe("users.list");
+    // Each refused push inherits the origin of the one it cancelled, so the
+    // browser returns to the entry the router stands on (#2740).
+    expect(new URL(mockNav.currentUrl).pathname).toBe("/users/list");
   });
 
-  it("4.2 — alternating allow/block guard × 50: no stuck transitions", async () => {
+  it("4.2 — alternating allow/block guard × 50: each navigation ends where its guard decided", async () => {
     let counter = 0;
 
-    getLifecycleApi(router).addDeactivateGuard(
-      "users.list",
-      () => () => counter++ % 2 === 0,
-    );
+    // The route definition's guard: it survives the leave, where an external
+    // one (`addDeactivateGuard`) is dropped after its first allowed departure.
+    getRoutesApi(router).update("users.list", {
+      canDeactivate: () => () => counter++ % 2 === 0,
+    });
 
-    router.subscribe(noop);
-
+    // One event at a time, so each reaches the guard on its own instead of
+    // being aborted by the next.
     for (let i = 0; i < 50; i++) {
-      mockNav.navigate("http://localhost/home");
+      const path = i % 2 === 0 ? "/home" : "/users/list";
+
+      await mockNav.navigate(`http://localhost${path}`).finished.catch(noop);
+
+      // A refused departure returns the browser to the router's entry.
+      expect(new URL(mockNav.currentUrl).pathname).toBe(
+        router.getState()?.path,
+      );
     }
 
-    await waitForTransitions();
-
-    expect(router.getState()).toBeDefined();
-    // At least one navigate event reached the guard — MockNavigation may
-    // deduplicate identical consecutive events (same URL), but the counter
-    // must move. Upper bound is the event count.
-    expect(counter).toBeGreaterThan(0);
-    expect(counter).toBeLessThanOrEqual(50);
-    // Router state must not have been corrupted by the storm.
-    expect(["home", "users.list"]).toContain(router.getState()?.name);
+    // Every 4 events: home (allowed) → users.list → home (blocked) →
+    // users.list (same state); the guard runs on each departure from
+    // users.list — 2 per 4 events, plus the allowed one of events 48–49.
+    expect(counter).toBe(25);
+    expect(router.getState()?.name).toBe("users.list");
   });
 
   it("4.3 — 50 navigate events with TypeError: error recovery takes the URL back", async () => {

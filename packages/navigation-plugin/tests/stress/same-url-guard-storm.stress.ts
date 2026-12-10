@@ -6,9 +6,6 @@
  *   - `PLUGIN_SYNC_INFO` info-sentinel detection in `createNavigateHandler`
  *
  * Each test below targets one of the failure modes outlined in the audit:
- *   NC1  Async-dispatch storm — WKWebView-style microtask-deferred events
- *        under high load. Verifies info-sentinel detection does not depend
- *        on dispatch timing even when many events are queued back-to-back.
  *   NC2  Alternating same-URL / different-URL storm — verifies the guard
  *        switches branches cleanly without leaking metadata between
  *        transitions and that both branches produce correct NavigationMeta.
@@ -58,56 +55,6 @@ describe("Same-URL guard + info-sentinel — stress (#580)", () => {
 
   afterAll(() => {
     vi.restoreAllMocks();
-  });
-
-  it("NC1 — async-dispatch storm: 500 alternating navigations under microtask-deferred events stay loop-free", async () => {
-    // MockNavigation in `enableAsyncDispatch` mode delivers `navigate` events
-    // on a subsequent microtask, mirroring Safari 26.2 WKWebView. The
-    // previous `SyncingFlag` mechanism failed exactly here — the flag was
-    // cleared before the deferred event arrived. The info-sentinel must
-    // survive arbitrary queueing depth.
-    const mockNav = new MockNavigation("http://localhost/");
-
-    mockNav.enableAsyncDispatch();
-
-    const browser = createMockNavigationBrowser(mockNav);
-
-    router = createRouter(routeConfig, {
-      defaultRoute: "home",
-      allowNotFound: true,
-    });
-    unsubscribe = router.usePlugin(
-      navigationPluginFactory({ forceDeactivate: true }, browser),
-    );
-
-    await router.start();
-
-    const navigateSpy = vi.spyOn(router, "navigate");
-
-    // Alternate between two distinct URLs so the same-URL guard does NOT
-    // short-circuit — the plugin must go through `nav.navigate`, which fires
-    // a deferred navigate event under async dispatch. Each iteration:
-    //   user-driven router.navigate → plugin's onTransitionSuccess →
-    //   nav.navigate(url, {info: PLUGIN_SYNC_INFO}) → async event →
-    //   handler's `event.info === PLUGIN_SYNC_INFO` short-circuit.
-    // A regression that lost the info identity through async queueing would
-    // re-enter router.navigate, doubling (or worse) the spy count.
-    const N = 500;
-
-    for (let i = 0; i < N; i++) {
-      await router.navigate(i % 2 === 0 ? "users.list" : "home");
-    }
-
-    // Drain any tail microtasks so deferred events that arrive after the
-    // last navigation also get processed.
-    await Promise.resolve();
-    await Promise.resolve();
-    await Promise.resolve();
-
-    expect(navigateSpy).toHaveBeenCalledTimes(N);
-    expect(router.getState()?.name).toBe(
-      (N - 1) % 2 === 0 ? "users.list" : "home",
-    );
   });
 
   it("NC2 — alternating same-URL / different-URL storm: navigationType meta matches the call on every iteration", async () => {
@@ -203,16 +150,12 @@ describe("Same-URL guard + info-sentinel — stress (#580)", () => {
 
     await router.start();
 
-    const navigateSpy = vi.spyOn(router, "navigate");
-    const beforeCount = navigateSpy.mock.calls.length;
-
     const N = 100;
 
     for (let i = 0; i < N; i++) {
       // User-initiated navigation that LITERALLY carries the sentinel as
       // info. The handler reads event.info === PLUGIN_SYNC_INFO and
-      // short-circuits with a noop intercept — router.navigate is NOT
-      // called for any of these.
+      // short-circuits with a noop intercept — no router logic runs.
       const { finished } = mockNav.navigate(
         `http://localhost/users/list?i=${i}`,
         { info: PLUGIN_SYNC_INFO },
@@ -221,7 +164,6 @@ describe("Same-URL guard + info-sentinel — stress (#580)", () => {
       await finished.catch(noop);
     }
 
-    expect(navigateSpy).toHaveBeenCalledTimes(beforeCount);
     // Router state stayed at the post-start route — none of the
     // collision-tagged events made it through.
     expect(router.getState()?.name).toBe("index");

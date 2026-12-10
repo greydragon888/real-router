@@ -32,9 +32,6 @@ describe("N21 — Hash storm", () => {
     mockNav.reset("http://localhost/home");
     await router.start();
 
-    let prevHash = "";
-    let hashChangedCount = 0;
-
     for (let i = 0; i < 1000; i++) {
       const target = `section${i}`;
 
@@ -46,50 +43,45 @@ describe("N21 — Hash storm", () => {
         state?.context as { url?: { hash: string; hashChanged: boolean } }
       ).url;
 
-      expect(url).toBeDefined();
-      expect(url!.hash).toBe(target);
-
-      // Each iteration uses a fresh `section${i}` hash → always different from
-      // the previous one, so hashChanged must be true on every step.
-      expect(target).not.toBe(prevHash);
-      expect(url!.hashChanged).toBe(true);
-
-      hashChangedCount++;
-
-      prevHash = target;
+      // Each iteration uses a fresh `section${i}` hash, so hashChanged is
+      // true on every step.
+      expect(url).toStrictEqual({ hash: target, hashChanged: true });
     }
-
-    // Sanity: every iteration changed the hash, so hashChanged must have
-    // been observed 1000 times — a regression that always set it to `false`
-    // (e.g. via a stale `publishedPrevHash` snapshot) would fail here.
-    expect(hashChangedCount).toBe(1000);
 
     router.stop();
     unsubscribe();
   });
 
-  it("N21.2: 500 alternating hash navigations — hashChanged toggles correctly", async () => {
-    // Pins the comparison-against-published-prev-hash invariant: when we
-    // alternate between two hashes, hashChanged must be `true` on every step
-    // (because the previous published hash never equals the new one).
+  it("N21.2: 300 navigations cycling a path change, a path-and-hash change and a hash-only change — hashChanged follows the published hash", async () => {
+    // hashChanged compares the committed hash with the one the previous
+    // state published, whatever changed with it: a path change that keeps
+    // the fragment publishes false, a path change to another fragment and a
+    // fragment-only change publish true.
     const { router, mockNav, unsubscribe } = createStressRouter();
 
-    mockNav.reset("http://localhost/home");
+    mockNav.reset("http://localhost/home#a");
     await router.start();
 
-    for (let i = 0; i < 500; i++) {
-      const target = i % 2 === 0 ? "a" : "b";
+    const cycle = [
+      { url: "/users/list#a", hash: "a", hashChanged: false },
+      { url: "/home#b", hash: "b", hashChanged: true },
+      { url: "/home#a", hash: "a", hashChanged: true },
+    ] as const;
 
-      await mockNav.navigate(`http://localhost/home#${target}`).finished;
-      await waitForTransitions(0);
+    for (let i = 0; i < 300; i++) {
+      const step = cycle[i % cycle.length];
 
-      const state = router.getState();
+      await mockNav.navigate(`http://localhost${step.url}`).finished;
+
       const url = (
-        state?.context as { url?: { hash: string; hashChanged: boolean } }
-      ).url;
+        router.getState()?.context as
+          { url?: { hash: string; hashChanged: boolean } } | undefined
+      )?.url;
 
-      expect(url!.hash).toBe(target);
-      expect(url!.hashChanged).toBe(true);
+      expect(url).toStrictEqual({
+        hash: step.hash,
+        hashChanged: step.hashChanged,
+      });
     }
 
     router.stop();
@@ -106,10 +98,12 @@ describe("N21 — Hash storm", () => {
     // router's URL, so its resync writes nothing). After 100 such
     // rejections the router must still be on the original hash, with
     // `state.context.url` unchanged from the initial transition.
-    const { router, mockNav, unsubscribe } = createStressRouter();
+    const { router, mockNav, browser, unsubscribe } = createStressRouter();
 
     mockNav.reset("http://localhost/home#stuck");
     await router.start();
+
+    const writes = vi.spyOn(browser, "navigate");
 
     const initialUrlCtx = (
       router.getState()?.context as {
@@ -132,6 +126,9 @@ describe("N21 — Hash storm", () => {
     // Hash must still be "stuck"; state name unchanged; no crash log.
     expect(finalState?.name).toBe("home");
     expect(finalUrl!.hash).toBe("stuck");
+    // The entry stands at the router's URL already: no resync is written.
+    expect(writes).not.toHaveBeenCalled();
+    expect(mockNav.currentUrl).toBe("http://localhost/home#stuck");
 
     router.stop();
     unsubscribe();

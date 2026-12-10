@@ -1,4 +1,4 @@
-import { errorCodes } from "@real-router/core";
+import { UNKNOWN_ROUTE, errorCodes } from "@real-router/core";
 import { getLifecycleApi } from "@real-router/core/api";
 import {
   describe,
@@ -49,36 +49,42 @@ describe("N13 — concurrent traverseToLast", () => {
     vi.restoreAllMocks();
   });
 
-  it("N13.1: two concurrent traverseToLast calls do not leave router in an invalid state", async () => {
+  it("N13.1: two concurrent traverseToLast calls — the second supersedes the held first, and the browser lands on the second's entry", async () => {
     const result = createStressRouter();
 
     router = result.router;
     unsubscribe = result.unsubscribe;
+
+    const { mockNav } = result;
 
     await router.start();
     await router.navigate("users.list");
     await router.navigate("users.view", { id: "1" });
     await router.navigate("home");
     await router.navigate("users.view", { id: "2" });
+    holdTraverseTarget();
 
+    // Entries: index, users.list, users.view/1, home, users.view/2 (current).
     const a = router
       .traverseToLast("users.list")
       .catch((error: unknown) => error);
-    const b = router
-      .traverseToLast("users.view")
-      .catch((error: unknown) => error);
+    // The last users.view entry other than the page shown: users.view/1.
+    const b = router.traverseToLast("users.view");
 
-    await Promise.allSettled([a, b]);
+    await expect(b).resolves.toMatchObject({
+      name: "users.view",
+      params: { id: "1" },
+    });
+    await expect(a).resolves.toMatchObject({
+      code: errorCodes.TRANSITION_CANCELLED,
+    });
+
     await waitForTransitions();
 
-    const finalState = router.getState();
-
-    expect(finalState).toBeDefined();
-    expect(["users.list", "users.view", "home"]).toContain(finalState?.name);
-
-    // canGoBack / canGoForward are booleans — index not corrupted by the race.
-    expect(typeof router.canGoBack()).toBe("boolean");
-    expect(typeof router.canGoForward()).toBe("boolean");
+    expect(router.getState()?.path).toBe("/users/view/1");
+    expect(mockNav.entries()).toHaveLength(5);
+    expect(mockNav.currentEntry?.index).toBe(2);
+    expect(new URL(mockNav.currentUrl).pathname).toBe("/users/view/1");
   });
 
   it("N13.2: traverseToLast vs concurrent router.navigate — the traverse record does not leak across transitions", async () => {
@@ -124,18 +130,14 @@ describe("N13 — concurrent traverseToLast", () => {
         code: errorCodes.TRANSITION_CANCELLED,
       });
 
-      const state = router.getState();
-      const url = mockNav.currentUrl;
-
-      expect(state).toBeDefined();
-
       // Consistency invariant: the URL in the browser history must match the
       // router's current state. If the traverse record leaked, the browser
-      // would be on the traverseTo target while the router thinks it's on
-      // the navigate target (or vice versa).
-      const expectedPath = state!.path;
-
-      expect(url).toContain(expectedPath);
+      // would be on the traverseTo target while the router is on the
+      // navigate target.
+      expect(router.getState()?.path).toBe(`/users/view/race-${cycle}`);
+      expect(new URL(mockNav.currentUrl).pathname).toBe(
+        `/users/view/race-${cycle}`,
+      );
 
       // Reset to a deep history for the next race. Races may leave the
       // router on any of the target routes, so catch SAME_STATES.
@@ -151,13 +153,11 @@ describe("N13 — concurrent traverseToLast", () => {
     expect(router.getState()?.name).toBe("home");
   });
 
-  it("N13.3: router.navigate supersedes pending traverseToLast — no stale key leaks into a later transition", async () => {
-    // Verifies that if a traverse is superseded before its onTransitionSuccess,
-    // its record — the entry to traverse to — does NOT leak into a transition
-    // that succeeds afterwards: the superseding one, nor the one after it. A
-    // superseded transition's record is filed under its own toState.context,
-    // which no later state carries, so no later success finds it — not even
-    // after a throw at the traverse site.
+  it("N13.3: a not-found commit supersedes a pending traverseToLast — the traverse's entry reaches no write", async () => {
+    // navigateToNotFound() commits without starting a transition, so the
+    // plugin's success hook hears no start for it: it must not take the
+    // record of the traverse it superseded — the entry to traverse to —
+    // nor may a later navigation (#2754).
     const result = createStressRouter();
 
     router = result.router;
@@ -171,39 +171,30 @@ describe("N13 — concurrent traverseToLast", () => {
     await router.navigate("users.view", { id: "1" });
     holdTraverseTarget();
 
-    const navigateSpy = vi.spyOn(browser, "navigate");
     const traverseSpy = vi.spyOn(browser, "traverseTo");
-
-    // Fire traverseToLast without awaiting — it stages its record
-    // synchronously and starts the navigation, which the guard holds.
     const traverseP = router
       .traverseToLast("users.list")
       .catch((error: unknown) => error);
 
-    // Immediately supersede with a different navigation.
-    const supersedeP = router
-      .navigate("users.view", { id: "2" })
-      .catch((error: unknown) => error);
+    router.navigateToNotFound("/missing");
 
-    await Promise.allSettled([traverseP, supersedeP]);
+    await expect(traverseP).resolves.toMatchObject({
+      code: errorCodes.TRANSITION_CANCELLED,
+    });
+
     await waitForTransitions();
 
-    // The superseding navigation lands the browser on its own URL.
-    expect(router.getState()?.path).toBe("/users/view/2");
-    expect(mockNav.currentUrl).toContain("/users/view/2");
-
-    // A fresh programmatic navigate goes through browser.navigate — never
-    // browser.traverseTo with a stale key.
-    navigateSpy.mockClear();
-    await router.navigate("home");
-
-    // Router reached "home" via a push (normal flow), NOT via a traverseTo
-    // call using a leftover key from the cancelled traverseToLast.
-    expect(router.getState()?.name).toBe("home");
-    expect(navigateSpy).toHaveBeenCalled();
+    expect(router.getState()?.name).toBe(UNKNOWN_ROUTE);
+    // A not-found commit keeps the URL the browser shows.
+    expect(new URL(mockNav.currentUrl).pathname).toBe("/users/view/1");
     expect(traverseSpy).not.toHaveBeenCalled();
 
-    navigateSpy.mockRestore();
-    traverseSpy.mockRestore();
+    const navigateSpy = vi.spyOn(browser, "navigate");
+
+    await router.navigate("home");
+
+    expect(router.getState()?.name).toBe("home");
+    expect(navigateSpy).toHaveBeenCalledTimes(1);
+    expect(traverseSpy).not.toHaveBeenCalled();
   });
 });

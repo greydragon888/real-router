@@ -23,11 +23,50 @@ export const routeConfig = [
   { name: "index", path: "/" },
 ];
 
+export interface CountingBrowser {
+  browser: NavigationBrowser;
+  /** Navigate listeners registered through `browser` and not yet removed. */
+  liveNavigateListeners: () => number;
+}
+
+/**
+ * The test `NavigationBrowser` over `mockNav`, counting the navigate listeners
+ * registered through it. The plugin registers its listener through the
+ * browser it is given, so the count is the plugin's own; a remover counts
+ * once, however often it is called.
+ */
+export function createCountingBrowser(
+  mockNav: MockNavigation,
+): CountingBrowser {
+  const browser = createMockNavigationBrowser(mockNav);
+  const register = browser.addNavigateListener;
+  let live = 0;
+
+  browser.addNavigateListener = (fn) => {
+    const remove = register(fn);
+    let removed = false;
+
+    live++;
+
+    return () => {
+      if (!removed) {
+        removed = true;
+        live--;
+      }
+
+      remove();
+    };
+  };
+
+  return { browser, liveNavigateListeners: () => live };
+}
+
 export interface StressRouterResult {
   router: Router;
   mockNav: MockNavigation;
   browser: NavigationBrowser;
   unsubscribe: Unsubscribe;
+  liveNavigateListeners: () => number;
 }
 
 export function createStressRouter(options?: {
@@ -38,7 +77,7 @@ export function createStressRouter(options?: {
   routes?: Route[];
 }): StressRouterResult {
   const mockNav = new MockNavigation("http://localhost/");
-  const browser = createMockNavigationBrowser(mockNav);
+  const { browser, liveNavigateListeners } = createCountingBrowser(mockNav);
 
   const router = createRouter(options?.routes ?? routeConfig, {
     defaultRoute: options?.defaultRoute ?? "home",
@@ -55,7 +94,7 @@ export function createStressRouter(options?: {
     ),
   );
 
-  return { router, mockNav, browser, unsubscribe };
+  return { router, mockNav, browser, unsubscribe, liveNavigateListeners };
 }
 
 export async function waitForTransitions(ms = 50): Promise<void> {

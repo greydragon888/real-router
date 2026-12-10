@@ -55,11 +55,9 @@ describe("N18 — base-prefix rapid succession", () => {
 
     await waitForTransitions();
 
-    const state = router.getState();
-
-    expect(state).toBeDefined();
-    // State.path must be the unprefixed route path — base is stripped.
-    expect(state?.path).not.toContain("/app");
-    expect(["/users/list", "/users/view/1", "/home"]).toContain(state?.path);
+    // State.path is the unprefixed route path — base is stripped — of the
+    // last event, the navigation nothing aborts: targets[49 % 4].
+    expect(router.getState()?.path).toBe("/users/view/1");
+    expect(new URL(mockNav.currentUrl).pathname).toBe("/app/users/view/1");
   });
 });

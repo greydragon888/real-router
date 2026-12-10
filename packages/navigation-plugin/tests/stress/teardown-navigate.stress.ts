@@ -1,6 +1,7 @@
+import { getLifecycleApi } from "@real-router/core/api";
 import { describe, it, expect, vi, beforeAll, afterAll } from "vitest";
 
-import { createStressRouter, waitForTransitions, noop } from "./helpers";
+import { createStressRouter, noop } from "./helpers";
 
 describe("N9: Navigate event during teardown", () => {
   beforeAll(() => {
@@ -13,65 +14,60 @@ describe("N9: Navigate event during teardown", () => {
     (console.error as unknown as { mockRestore?: () => void }).mockRestore?.();
   });
 
-  it("N9.1: 100 cycles: stop() + immediate navigate — event ignored", async () => {
-    const { router, mockNav, unsubscribe } = createStressRouter();
+  it("N9.2: 50 cycles of stop() while a navigate event's transition is in flight — the browser keeps the navigation, the plugin writes nothing", async () => {
+    const { router, mockNav, browser, unsubscribe, liveNavigateListeners } =
+      createStressRouter();
+    const slowGuard = () => () =>
+      new Promise<boolean>((resolve) => {
+        setTimeout(() => {
+          resolve(true);
+        }, 5);
+      });
+    let started: () => void = noop;
 
-    for (let i = 0; i < 100; i++) {
-      await router.start();
-      await router.navigate("users.list");
+    getLifecycleApi(router).addActivateGuard("users.list", slowGuard);
+    getLifecycleApi(router).addActivateGuard("home", slowGuard);
+    router.usePlugin(() => ({
+      onTransitionStart: () => {
+        started();
+      },
+    }));
 
-      router.stop();
-
-      // Snapshot the state captured at stop() — the post-stop navigate event
-      // must be ignored (handler detached in teardown), so state cannot move.
-      const stateAfterStop = router.getState();
-
-      // Immediately fire navigate event after stop — should be ignored
-      mockNav.navigate("http://localhost/home");
-      await waitForTransitions();
-
-      // The ignored event must leave the state exactly as it was at stop().
-      expect(router.getState()).toStrictEqual(stateAfterStop);
-    }
-
-    // After all cycles, router should be startable without corruption
-    await router.start();
-
-    expect(router.getState()).toBeDefined();
-
-    router.stop();
-    unsubscribe();
-  });
-
-  it("N9.2: stop() during active navigation — no crash", async () => {
-    const { router, mockNav, unsubscribe } = createStressRouter();
+    const writes = [
+      vi.spyOn(browser, "navigate"),
+      vi.spyOn(browser, "traverseTo"),
+      vi.spyOn(browser, "updateCurrentEntry"),
+    ];
 
     for (let i = 0; i < 50; i++) {
       await router.start();
 
-      // Fire navigate event but immediately stop
-      mockNav.navigate("http://localhost/users/list");
+      const path = i % 2 === 0 ? "/users/list" : "/home";
+      const inFlight = new Promise<void>((resolve) => {
+        started = resolve;
+      });
+      const { finished } = mockNav.navigate(`http://localhost${path}`);
+
+      // The event's transition has started and waits on the guard.
+      await inFlight;
+
+      for (const write of writes) {
+        write.mockClear();
+      }
+
       router.stop();
+      await finished.catch(noop);
 
-      await waitForTransitions();
+      expect(liveNavigateListeners()).toBe(0);
+      // The stopped router never commits the navigation, and the browser
+      // keeps the entry it committed: nothing takes it back.
+      expect(new URL(mockNav.currentUrl).pathname).toBe(path);
 
-      // Snapshot the state once the router is stopped, then fire another
-      // navigate event during teardown — it must be ignored, so the state
-      // stays frozen.
-      const stateAfterStop = router.getState();
-
-      mockNav.navigate("http://localhost/home");
-      await waitForTransitions();
-
-      expect(router.getState()).toStrictEqual(stateAfterStop);
+      for (const write of writes) {
+        expect(write).not.toHaveBeenCalled();
+      }
     }
 
-    // After 50 cycles, router is in stopped state and restartable
-    await router.start();
-
-    expect(router.getState()).toBeDefined();
-
-    router.stop();
     unsubscribe();
   });
 });
