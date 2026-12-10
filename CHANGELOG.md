@@ -7,6 +7,82 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [2026-12-10]
 
+### @real-router/solid@0.28.0
+
+### Minor Changes
+
+- [#3214](https://github.com/greydragon888/real-router/pull/3214) [`de90d87`](https://github.com/greydragon888/real-router/commit/de90d87cba9dbe3a82403eeedca51eeabf2e8ddf) Thanks [@greydragon888](https://github.com/greydragon888)! - Answer `routeSelector(name)` with `router.isActiveRoute`, so a `<Link>` to a route that declares `forwardTo` is lit on the page the forward lands on ([#2947](https://github.com/greydragon888/real-router/issues/2947))
+
+  **Breaking Change:** `RouterContext`'s `routeSelector(name)`, the active check of a default-props `<Link>`, no longer compares route names.
+
+  - `RouterProvider` builds it over the shared `createActiveNameSelector` of `@real-router/sources`. A link to a forwarding route is lit on the page the forward lands on and dark once the user leaves it; a link with no params to a route with `defaultParams`, or to a route whose path declares a param with no default, is lit only where core says so.
+  - `routeSelector("")` is `false` in every router state and asks core nothing; it was `true` before the first `start()`.
+  - With `@real-router/validation-plugin`, `routeSelector(name)` throws for a name the plugin's `isActiveRoute` check refuses (a malformed or non-string name) while the router has a state, as the slow path already did in every state. A name a link reads before `start()` is held without asking core, and each navigation re-throws the refusal asynchronously.
+  - Each `RouterProvider` holds three router subscriptions instead of one: the shared selector, one per router; its route source; and a listener that delivers answers on an emission the route source does not pass on.
+  - Wrap route subtrees in an `ErrorBoundary`: when a computation throws in the batch that writes the route, Solid drops the rest of that batch, and later navigations do not re-run the link classes it dropped. The released provider re-ran a dropped link class at its next flip.
+
+  **Migration:** a link with no params to a param route is lit only where core says. To keep a menu item lit on every page of such a route, point it at the parent route, which is lit on every page under it when it declares no params of its own. Code that reads `routeSelector("")` before `start()` gets `false`.
+
+### Patch Changes
+
+- Updated dependencies [[`de90d87`](https://github.com/greydragon888/real-router/commit/de90d87cba9dbe3a82403eeedca51eeabf2e8ddf)]:
+  - @real-router/sources@0.19.0
+
+### @real-router/sources@0.19.0
+
+### Minor Changes
+
+- [#3214](https://github.com/greydragon888/real-router/pull/3214) [`de90d87`](https://github.com/greydragon888/real-router/commit/de90d87cba9dbe3a82403eeedca51eeabf2e8ddf) Thanks [@greydragon888](https://github.com/greydragon888)! - Answer a link's active state with `router.isActiveRoute`, so a link to a route that declares `forwardTo` is lit on the page the forward lands on ([#2947](https://github.com/greydragon888/real-router/issues/2947))
+
+  **Breaking Change:** the active state of a default-options `<Link>` is no longer a comparison of route names, and `createActiveRouteSource` no longer skips navigations between routes its name is not related to.
+
+  - `createActiveNameSelector`, behind the default-options `<Link>` of React, Preact, Vue, Svelte and Angular, asks `router.isActiveRoute(name)` once per subscribed name on every navigation and notifies a name only when its answer changes. A link to a forwarding route (a target, a callback, a forward out of the route's own subtree) is lit on the page the forward lands on and dark once the user leaves it.
+  - Core compares params as well: a link with no params to a route with `defaultParams` is lit only where the current params equal those defaults, and a link with no params to a route whose path declares a param with no default (`users.view` at `/users/:id`) is dark on `/users/123`. Both were lit by name.
+  - `createActiveRouteSource` asks core on every navigation, so its answer follows a forward too.
+  - `isActive(name)` answers a subscribed name from the answer it holds and asks core for any other name. While the router has no state the selector does not ask core, so a dynamic `forwardTo` does not run for it before `start()` or after `stop()`.
+  - With `@real-router/validation-plugin`, a name its `isActiveRoute` check refuses (a malformed or non-string name) throws from `createActiveNameSelector().subscribe` while the router has a state, before the name is registered, as `createActiveRouteSource` and `router.isActiveRoute` already did in every state. A name subscribed before `start()` is registered without asking core, and each navigation re-throws the refusal asynchronously.
+  - A `createActiveNameSelector().subscribe` the router refuses at its listener limit (`limits.maxListeners`) throws and leaves nothing behind: the refused listener is never called, and the selector disconnects once its last consumer leaves. The selector registered the name before it connected, so a refused listener was called once the selector connected for another name, and the selector stayed connected after every later consumer left.
+  - Every navigation costs at most one `router.isActiveRoute` call per subscribed name and per connected `createActiveRouteSource`. For a route whose `forwardTo` is a callback, a call runs the callback whenever the route is not active without the forward.
+  - `@real-router/route-utils` is no longer a dependency.
+
+  **Migration:** a link with no params to a param route is lit only where core says. To keep a menu item lit on every page of such a route, point its active check at the parent route, which is lit on every page under it when it declares no params of its own; a link with params is lit on the page it points at.
+
+### @real-router/angular@0.25.3
+
+### Patch Changes
+
+- Updated dependencies [[`de90d87`](https://github.com/greydragon888/real-router/commit/de90d87cba9dbe3a82403eeedca51eeabf2e8ddf)]:
+  - @real-router/sources@0.19.0
+
+### @real-router/preact@0.25.3
+
+### Patch Changes
+
+- Updated dependencies [[`de90d87`](https://github.com/greydragon888/real-router/commit/de90d87cba9dbe3a82403eeedca51eeabf2e8ddf)]:
+  - @real-router/sources@0.19.0
+
+### @real-router/react@0.39.2
+
+### Patch Changes
+
+- Updated dependencies [[`de90d87`](https://github.com/greydragon888/real-router/commit/de90d87cba9dbe3a82403eeedca51eeabf2e8ddf)]:
+  - @real-router/sources@0.19.0
+
+### @real-router/svelte@0.25.3
+
+### Patch Changes
+
+- Updated dependencies [[`de90d87`](https://github.com/greydragon888/real-router/commit/de90d87cba9dbe3a82403eeedca51eeabf2e8ddf)]:
+  - @real-router/sources@0.19.0
+
+### @real-router/vue@0.28.2
+
+### Patch Changes
+
+- Updated dependencies [[`de90d87`](https://github.com/greydragon888/real-router/commit/de90d87cba9dbe3a82403eeedca51eeabf2e8ddf)]:
+  - @real-router/sources@0.19.0
+
+
 ### @real-router/core@0.183.0
 
 ### Minor Changes
