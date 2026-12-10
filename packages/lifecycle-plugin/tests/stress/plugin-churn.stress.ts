@@ -127,6 +127,50 @@ describe("Lifecycle Plugin Churn", () => {
     await expect(countAlive(refs)).resolves.toBe(0);
   });
 
+  // Guards the slot of onEnter's controller: leaving the route empties it, so
+  // the plugin keeps neither the aborted controller nor the listeners a hook
+  // hung on its signal, though the route entered next runs no onEnter to
+  // refill the slot.
+  it("100 trips from a route with onEnter to one without: each trip's signal aborts and is released with its listeners", async () => {
+    const resources: WeakRef<object>[] = [];
+    let closed = 0;
+
+    const router = createRouter(
+      [
+        { name: "home", path: "/" },
+        {
+          name: "feed",
+          path: "/feed",
+          // The resource is made in the hook, so no frame of the test holds it.
+          onEnter: () => (_toState, _fromState, signal) => {
+            const resource = { open: true };
+
+            signal.addEventListener("abort", () => {
+              resource.open = false;
+              closed++;
+            });
+            resources.push(new WeakRef(resource));
+          },
+        },
+      ],
+      { defaultRoute: "home" },
+    );
+
+    router.usePlugin(lifecyclePluginFactory());
+    await router.start("/");
+
+    for (let i = 0; i < 100; i++) {
+      await router.navigate("feed");
+      await router.navigate("home");
+    }
+
+    // Each trip back home aborted its signal, and the plugin keeps none.
+    expect(closed).toBe(100);
+    await expect(countAlive(resources)).resolves.toBe(0);
+
+    router.dispose();
+  });
+
   it("a repeat registration on one router is refused: hooks fire once per navigation (#2974)", async () => {
     const enterCallsA: number[] = [];
     const enterCallsB: number[] = [];

@@ -2415,5 +2415,36 @@ describe("@real-router/lifecycle-plugin", () => {
       // Hook removed — no further calls.
       expect(hook).toHaveBeenCalledTimes(1);
     });
+
+    it("a hook update removes leaves the cache: the same factory restored compiles again", async () => {
+      // The cache would hand back the hook compiled from this factory, so only
+      // a dropped entry runs it again. The navigation between the two updates
+      // is the one that finds the factory missing.
+      const factory = vi.fn<LifecycleHookFactory>(() => () => undefined);
+
+      router = createRouter(
+        [
+          { name: "home", path: "/" },
+          { name: "target", path: "/target", onNavigate: factory },
+        ],
+        { defaultRoute: "home" },
+      );
+      router.usePlugin(lifecyclePluginFactory());
+      const routesApi = getRoutesApi(router);
+
+      await router.start("/");
+      await router.navigate("target");
+
+      expect(factory).toHaveBeenCalledTimes(1);
+
+      routesApi.update("target", { onNavigate: null });
+      await router.navigate("home");
+      await router.navigate("target");
+      routesApi.update("target", { onNavigate: factory });
+      await router.navigate("home");
+      await router.navigate("target");
+
+      expect(factory).toHaveBeenCalledTimes(2);
+    });
   });
 });
