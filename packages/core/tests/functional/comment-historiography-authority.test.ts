@@ -348,6 +348,20 @@ const BANNED: readonly { readonly form: string; readonly re: RegExp }[] = [
     re: /\b(?:pre|Pre|PRE)-#\d+/g,
   },
   {
+    // The `before #NNNN` sibling, facing the other way: `since #NNNN` dates
+    // the sentence to the change it follows. A bare reference beside the
+    // statement — `(#NNNN)` — points at the same record without the date.
+    //
+    // ⚠ No exclusion, calibrated as the siblings' are. Measured on the scan
+    // set when the form was added: thirty hits, two of them with the number
+    // on the next line of a `//` run, and the change that added the form
+    // rewrote them. The one that read as "because" (`since #1706 makes it
+    // born`) credited a change rather than the code too, so it calls for no
+    // exclusion. The three spellings are the siblings'.
+    form: "since #NNNN",
+    re: /\b(?:since|Since|SINCE) #\d+/g,
+  },
+  {
     // ⚠ The PREPOSITION carries it, not the verb. `measured` alone is ordinary
     // and desirable — this repository asks for measurements — so the form is the
     // one that DATES a measurement to before a change, which `CLAUDE.md` bans by
@@ -977,7 +991,7 @@ const NARRATION_BASELINE: readonly Row[] = [
   {
     file: "packages/core/src/api/getRoutesApi.ts",
     form: "was/were + state",
-    count: 3,
+    count: 2,
   },
   {
     file: "packages/core/src/channels/defaults.ts",
@@ -1596,7 +1610,7 @@ describe("comments in src describe the present (CLAUDE.md: No historiography)", 
 
       writeFileSync(
         files.ts,
-        "// it used to carry the flag, and nothing read it until #1234\n// Before #1200 nobody set it\n// Pre-#1100 it threw\nexport const a = 1;\n",
+        "// it used to carry the flag, and nothing read it until #1234\n// Before #1200 nobody set it\n// Pre-#1100 it threw\n// Since #1300 it is frozen\nexport const a = 1;\n",
       );
       writeFileSync(
         files.tsx,
@@ -1632,6 +1646,7 @@ describe("comments in src describe the present (CLAUDE.md: No historiography)", 
       expect(rows).toStrictEqual([
         { file: "a.ts", form: "before #NNNN", count: 1 },
         { file: "a.ts", form: "pre-#NNNN", count: 1 },
+        { file: "a.ts", form: "since #NNNN", count: 1 },
         { file: "a.ts", form: "until #NNNN", count: 1 },
         { file: "a.ts", form: "used to", count: 1 },
         { file: "b.tsx", form: "an earlier/previous/first revision", count: 1 },

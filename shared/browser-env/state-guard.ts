@@ -405,12 +405,13 @@ export function isStateStrict<P extends Params = Params>(
   // ⚑ EVERY read below is a call into code this plugin does not own (#1837).
   // The subject is `history.state`: a previous page, another script, or an
   // entry written by an older version of the app can put an accessor on it, or
-  // hand over a `get`-trapping Proxy. `isParams` has wrapped its own walk since
-  // #1052 for this reason; the guard's own five reads had no boundary.
+  // hand over a `get`-trapping Proxy. `isParams` wraps its own walk for this
+  // reason (#1052), and the `try` below gives the guard's own five reads the
+  // same boundary.
   //
-  // ⚠ Including `params` — the issue that reported this said `isParams` covered
-  // it. Measured: it cannot. The getter fires on the property READ inside
-  // `isRequiredFields`, before `isParams` is entered, so all five escaped alike.
+  // ⚠ Including `params`, which `isParams` does not cover: the getter fires on
+  // the property READ inside `isRequiredFields`, before `isParams` is entered,
+  // so all five reads need the boundary alike.
   //
   // A payload the guard cannot READ is not restorable, so the verdict is the
   // same `false` any other malformed entry gets, and `onPopState` takes the

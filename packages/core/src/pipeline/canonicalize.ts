@@ -47,10 +47,10 @@ export interface CanonicalizeOptions {
    * SEPARATE channels — stage ② was deleted (#1548), so the resolving form
    * REFUSES a mis-channelled bag while the literal form does not look HERE.
    *
-   * ⚠ That is about this function, not about the door. Since #1927 every door
-   * that PUBLISHES a State — `navigate`, `makeState`, `buildNavigationState`,
+   * ⚠ That is about this function, not about the door. Every door that
+   * PUBLISHES a State — `navigate`, `makeState`, `buildNavigationState`,
    * `matchPath` — checks the canonical bag it is about to ship, literal form or
-   * not. The two that do not are `buildPath` (returns a string) and
+   * not (#1927). The two that do not are `buildPath` (returns a string) and
    * `isActiveRoute` (returns a boolean): nothing ships, and #1572 / #1581 record
    * that the render-path predicates are deliberately not instrumented.
    * Either way nothing is moved: a caller who rides a declared query key in the
@@ -266,8 +266,8 @@ export function canonicalize(
   // nothing survives its walk, a fresh unfrozen object otherwise.
   //
   // What makes the arm correct is the OWNER, not a freeze here: `materialize`
-  // freezes `params` at the publication boundary (#1598), and since #1928 it is
-  // the only owner, so this arm and the merged one both leave the freeze to it.
+  // freezes `params` at the publication boundary (#1598) and is its only owner
+  // (#1928), so this arm and the merged one both leave the freeze to it.
   // `query` is the asymmetric one — `EMPTY_SEARCH` is the shared frozen
   // singleton here, and `mergeQueryChannel` freezes on the other arm, because
   // that split is perf-gated rather than required (see `mergeQueryChannel`).
@@ -341,8 +341,8 @@ export function canonicalize(
   // per channel (not as one `{ params, search }` bag from a combined `defaults()`
   // accessor) so the merge itself allocates nothing on the zero-defaults hot
   // path — the `Canonical` literal below is this function's only allocation.
-  // (`MaterializeOptions` is dissolved into a positional `path` since #1976, so
-  // `materialize`'s call site adds no second bag and the count stays one.)
+  // (`materialize` takes `path` positionally rather than in an options bag
+  // (#1976), so its call site adds no second bag and the count stays one.)
   // In the LITERAL form no seam runs, so nothing has enforced #1570's rule that
   // a default is never applied to a slot the caller already filled — in EITHER
   // bag. Apply it here: the query default and a caller's params-twin land in

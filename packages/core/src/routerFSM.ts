@@ -72,7 +72,7 @@ export type RouterEvent = (typeof routerEvents)[keyof typeof routerEvents];
  * is still there when they run), and `COMPLETE`, whose action must read its own
  * payload because its `update` — `commitNavigation` — clears `inflight` first.
  *
- * ⚑ **OPENING it is the `NAVIGATE` action's job since #1724, so the field is
+ * ⚑ **OPENING it is the `NAVIGATE` action's job (#1724), so the field is
  * written from inside the machine at both ends of the lifetime.** Opening it
  * from the pipeline leaves one site the machine cannot own: a navigation whose
  * `NAVIGATE` the table REFUSES would have a bridge standing and no edge to
@@ -223,10 +223,10 @@ export interface RouterPayloads {
     error?: unknown;
   };
   /**
-   * No `toState`: since #1671 the ACTION reads it off the context instead. The
+   * No `toState`: the ACTION reads it off the context instead (#1671). The
    * two CANCEL edges are declared inside the transition band only, and
-   * `inflight` is no longer cleared on the way out, so the value the action
-   * needs is still there when it runs.
+   * `inflight` is not cleared on the way out, so the value the action needs is
+   * still there when it runs.
    */
   CANCEL: { fromState?: State | undefined; reason?: unknown };
   SYSTEM_COMMIT: {
@@ -268,9 +268,9 @@ export interface RouterFSMContext {
    * because those edges' ACTIONS are the readers and an `update` runs first.
    * So after a cancelled or failed navigation the last plan lingers here until
    * the next `beginNavigation` overwrites it: ONE slot, never a growing set.
-   * That slot now holds a plan rather than a `State`, i.e. it also keeps the
-   * caller's `opts` (with any external `AbortSignal`), the guard maps and —
-   * since #1684 — the navigation's OWN `AbortController` reachable until the
+   * That slot holds a plan rather than a `State`, i.e. it also keeps the
+   * caller's `opts` (with any external `AbortSignal`), the guard maps and the
+   * navigation's OWN `AbortController` (#1684) reachable until the
    * next navigation. Bounded and accepted on every count: a navigation that got
    * a controller at all has had it aborted by the time either of these two edges
    * is taken (a cancellation from inside the announce lands here with none —
@@ -669,14 +669,14 @@ const routerTransitions: TransitionTable<
     // "`start()` with `allowNotFound` commits its 404 while still STARTING" is
     // false against this code — `RouterLifecycleNamespace.start` calls
     // `completeStart()`, which sends STARTED and leaves STARTING, BEFORE
-    // `navigateToNotFound`, an order standing since #123 (2026-02-20). "A
+    // `navigateToNotFound` (#123). "A
     // `replace()` inside an async start interceptor commits" is false too — the
     // revalidation commits only when a state IS committed, which means start
     // finished. Both arcs trace through `READY --SYSTEM_COMMIT--> READY`, no
     // test traverses a STARTING edge, and an edge here would be dead.
     //
     // Consequence worth knowing: a system commit attempted from STARTING is
-    // now LOUD. `systemCommit()` asks `canSend` first and THROWS, so an arc
+    // LOUD. `systemCommit()` asks `canSend` first and THROWS, so an arc
     // nobody has named surfaces instead of silently not committing.
     //
     // ⚠ The code is `ROUTER_NOT_STARTED`, not `ROUTER_DISPOSED`. The gate is

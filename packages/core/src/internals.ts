@@ -113,7 +113,7 @@ export interface RouterInternals<
    * ⚑ For the VALIDATION layer, and it is the only reason this door exists.
    * `@real-router/validation-plugin` derefs these at install, takes its own
    * snapshot, and reports once if the application mutates a bag afterwards —
-   * because since #2171 such a mutation reaches nothing and says nothing.
+   * because such a mutation reaches nothing and says nothing (#2171).
    *
    * ⚠ An entry may deref to `undefined`, and that is the correct answer rather
    * than a failure: the application dropped its bag, so there is no mutation left

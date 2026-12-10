@@ -495,7 +495,7 @@ export class RoutesNamespace<
     search?: SearchParams,
   ): string {
     // ⚑ `params` is REQUIRED, and its net lives one layer up. The href door is
-    // the only caller, and since #2087 it runs the `forwardState` seam first —
+    // the only caller, and it runs the `forwardState` seam first (#2087) —
     // so the bag reaching here has already passed that seam's own
     // `?? EMPTY_PARAMS`. A second default here would be an unreachable branch.
     if (route === constants.UNKNOWN_ROUTE) {

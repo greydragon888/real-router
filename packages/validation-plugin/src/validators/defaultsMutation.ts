@@ -56,8 +56,8 @@ const moved = (bag: object, before: Snapshot): boolean => {
 /**
  * Reports, once, that a defaults bag was mutated after `createRouter()`.
  *
- * ⚑ **The failure this exists for is silence.** Since #2171 core copies these
- * bags at construction, so an application that mutates one afterwards keeps
+ * ⚑ **The failure this exists for is silence.** Core copies these bags at
+ * construction (#2171), so an application that mutates one afterwards keeps
  * running and simply stops having any effect — no throw, no warning, no type
  * error. Core cannot speak here: it is the layer that degrades, and this is the
  * layer that reports (`packages/core/CLAUDE.md` › Supported Input Shapes).

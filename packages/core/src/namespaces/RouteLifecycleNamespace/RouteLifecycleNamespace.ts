@@ -56,7 +56,7 @@ const CHANNELS = {
 /**
  * Puts a slot back the way it was: re-seat the previous entry, or delete the
  * slot when there was none. Used for the factory Map and its compiled twin
- * alike — since #1649 the two are one unit and roll back together, so the
+ * alike — the two are one unit and roll back together (#1649), so the
  * symmetry is the point rather than a coincidence (#963).
  */
 function restoreSlot<T>(
@@ -394,9 +394,9 @@ export class RouteLifecycleNamespace<
    * that keeps clearing correct (and stays robust if the compiled slot were ever
    * out of sync). For a definition-only slot, the compiled function is dropped.
    *
-   * ⚑ Since #1649 the re-derivation READS the surviving external guard's stored
-   * compiled form instead of invoking its factory, which is what stopped this
-   * method from running application code mid-`replace()` (the #1627 site).
+   * ⚑ The re-derivation READS the surviving external guard's stored compiled
+   * form instead of invoking its factory (#1649), so this method runs no
+   * application code mid-`replace()` (the #1627 site).
    */
   clearDefinitionGuards(): void {
     for (const name of this.#definitionActivateFactories.keys()) {

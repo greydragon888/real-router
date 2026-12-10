@@ -1279,11 +1279,10 @@ export class Router<
     // key throws here — the channel guard itself does NOT, it catches its own
     // read) all sit on this one call. The
     // predicate is documented TOTAL — it answers, it never throws (INVARIANTS
-    // canNavigateTo #5, #725) — and its sibling `isActiveRoute` has wrapped the
-    // very same primitive since #1573 (`isActiveRoute`'s own `try` around the
-    // NAMESPACE `forwardState`, not the seam). Leaving
-    // this one bare made the two render-path predicates disagree about what a
-    // throwing resolution means.
+    // canNavigateTo #5, #725) — and its sibling `isActiveRoute` wraps the very
+    // same primitive (#1573: `isActiveRoute`'s own `try` around the NAMESPACE
+    // `forwardState`, not the seam). Left bare, this one would make the two
+    // render-path predicates disagree about what a throwing resolution means.
     //
     // A separate `try` rather than widening the one below: that one is SILENT by
     // design (an unbuildable path is a normal "unreachable with this input"
@@ -1700,8 +1699,8 @@ export class Router<
    * below, the 404 consultation at `isCommittingNotFound`):
    *
    * - **Dispatch** (`isProcessing`) — a transition-event listener, mid-emit
-   *   (RFC navigation-cancellation-unification §4) — and, since #1647, a
-   *   `$start` listener too: a plugin's `onStart` runs on a READY machine that
+   *   (RFC navigation-cancellation-unification §4) — and a `$start` listener
+   *   too (#1647): a plugin's `onStart` runs on a READY machine that
    *   still owes the boot's commit, so a navigation from there would run to
    *   completion and the boot would overwrite it. Counting the `$start` emit
    *   puts that window under this rule rather than a predicate of its own. So

@@ -29,7 +29,7 @@ const atRouter = raiser("router");
 const freeze = Object.freeze;
 const hasOwn = Object.hasOwn;
 // ⚑ Captured for the same reason as its two siblings above, and it matters more
-// here than for either: since #1854 this is the OWN-NESS gate for both channels,
+// here than for either: this is the OWN-NESS gate for both channels (#1854),
 // so an application that re-points `Object.keys` after boot would be re-pointing
 // the guard itself. The dependency door reads through a capture too, held by
 // `ingestDependencies` in `guards.ts` — `dependenciesStore` delegates to it and
@@ -134,9 +134,9 @@ export function mergeDefined<T extends Record<string, unknown>>(
     // ⚠ UNREACHABLE from every current caller, and kept anyway. `defaultValue`
     // reaches this loop from exactly three places — `mergeOwnChannel` and the
     // two `forwardState` hops in `RoutesNamespace` — and all three read it out
-    // of `store.config.defaultParams` / `.defaultSearch`, which since #2172 hold
-    // core-minted copies that `copyOwnData` already stripped. Measured by
-    // coverage rather than argued: the suite does not reach this line.
+    // of `store.config.defaultParams` / `.defaultSearch`, which hold core-minted
+    // copies that `copyOwnData` already stripped (#2172). Measured by coverage
+    // rather than argued: the suite does not reach this line.
     //
     // ⚑ It is defence in depth at a boundary, not dead code, and the
     // distinction is the dependency: what makes it unreachable is a guarantee

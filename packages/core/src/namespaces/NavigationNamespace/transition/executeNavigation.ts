@@ -293,8 +293,8 @@ function beginTransition( // NOSONAR -- S107: see the note on flat parameters ab
   // navigation the table never adopted (BORN DEAD — a `stop()` from a
   // `forwardState` interceptor leaves the machine in IDLE), and one whose own
   // announce moved the machine (9 of the tier's 16 arrivals). Neither changes
-  // the OUTCOME, so what the check removes is WORK — and since #1706 that work
-  // is an ALLOCATION, not a walk: `CANCEL` records `cancelReason`,
+  // the OUTCOME, so what the check removes is WORK — an ALLOCATION, not a walk
+  // (#1706): `CANCEL` records `cancelReason`,
   // `openController` is born aborted from it, and the one-term `runStep` fence
   // refuses. Measured with the seam neutered on the guard arc, external abort
   // from `onTransitionStart`: 1 controller, guards `[]` — against 0 and `[]`
@@ -863,13 +863,13 @@ function handleNoGuardsLeave(
   // below does not depend on the replay in `openController` having worked.
   //
   // ⚠ No BEHAVIOUR test holds this line — a cancel from inside the announce
-  // reaches a controller opened afterwards too, since #1706 makes it born
-  // aborted, so deleting the open reds no behaviour test at all. **The coverage
-  // gate holds it**: this is the only site that opens twice, so without it
-  // `openController`'s idempotence arm (the `existing !== undefined` early
-  // return) is unreachable and the 100 % thresholds fail. Measure BRANCHES,
-  // not just red tests,
-  // before calling it redundant. The GATE around it is load-bearing separately:
+  // reaches a controller opened afterwards too, because that controller is
+  // born aborted (#1706), so deleting the open reds no behaviour test at all.
+  // **The coverage gate holds it**: this is the only site that opens twice,
+  // so without it `openController`'s idempotence arm (the
+  // `existing !== undefined` early return) is unreachable and the 100 %
+  // thresholds fail. Measure BRANCHES, not just red tests, before calling it
+  // redundant. The GATE around it is load-bearing separately:
   // cut A allocates nothing, and this is where that is decided
   // (`controller-allocation`, `guards-off-path`).
   if (deps.hasLeaveListeners()) {
@@ -881,8 +881,8 @@ function handleNoGuardsLeave(
   if (deps.hasLeaveListeners()) {
     // Reuse the one the announce may already have aborted. This allocates only
     // for a listener REGISTERED from inside the announce, which the gate above
-    // could not have counted — and since #1706 that late allocation is no
-    // longer a hole either: `openController` replays a `cancelReason` the
+    // could not have counted — and that late allocation is not a hole either
+    // (#1706): `openController` replays a `cancelReason` the
     // announce recorded, so such a listener is handed an already-aborted signal
     // like every other one.
     const controller = openController(plan);

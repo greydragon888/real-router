@@ -239,7 +239,7 @@ function forwardedHref<Dependencies extends DefaultDependencies>(
 /**
  * Every enumerated forwarding leaf lands on a URL the manifest produced (#2256).
  *
- * Since #2250 an href RESOLVES the chain, while this function prints the LITERAL
+ * An href RESOLVES the chain (#2250), while this function prints the LITERAL
  * form — the one that answers about the route it was NAMED (INVARIANTS #8). So an
  * entry supplied for a forwarding source writes a file at the SOURCE's URL while
  * every `<Link>` to it names the TARGET's, which nothing produced — a silent 404

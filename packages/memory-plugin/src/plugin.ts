@@ -51,7 +51,7 @@ export class MemoryPlugin {
   readonly #maxHistory: number;
   // Stored entries are full State snapshots (#561). Snapshot semantics for
   // back/forward replay: api.navigateToState commits the stored State's values
-  // (both channels are re-copied and frozen by that door since #1792),
+  // (both channels are re-copied and frozen by that door, #1792),
   // immune to post-recording route mutations (routes.update / routes.replace
   // changing defaultParams or meta) and to non-idempotent dynamic
   // forwardFn / `forwardState` interceptors. Activation guards still run at

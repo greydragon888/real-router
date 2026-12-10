@@ -531,7 +531,7 @@ function commitRevalidated<
   // guard factories (`compileArtifactGuards` → `compileFactory`, which is
   // `factory(router, getDependency)`), the `TREE_CHANGED` handlers, the route's
   // own `decodeParams` invoked by the revalidating `matchPath`, and the new
-  // route's activation guards consulted since #1201. ⚠ A fix's scope is not the
+  // route's activation guards it consults (#1201). ⚠ A fix's scope is not the
   // window's scope, and reading one for the other is what makes the question
   // above look unnecessary (#1753). ⚑ "At least four" on purpose: an
   // enumeration passed off as exhaustive is the failure this very ⚠ names, and
@@ -773,14 +773,13 @@ function replaceRoutes<
 
             commitRevalidated(ctx, nextState, currentState);
           } else {
-            // The REVALIDATION door, and its reason CHANGED with #1652: it is no
-            // longer "the question was already put above" (it no longer is) but
-            // the same rule as the consult itself — revalidation does not consult
-            // deactivate guards. Calling the departure door here would let the
-            // fallback throw CANNOT_DEACTIVATE out of a route-CRUD call, which is
-            // the shape #1643 deliberately kept for user-initiated departures
-            // only. Since #1981 that is a different FUNCTION rather than a flag,
-            // so the two cannot be confused at the call site.
+            // The REVALIDATION door, for the rule the consult itself follows:
+            // revalidation does not consult deactivate guards (#1652). Calling
+            // the departure door here would let the fallback throw
+            // CANNOT_DEACTIVATE out of a route-CRUD call, which is the shape
+            // #1643 keeps for user-initiated departures only. The two doors are
+            // different FUNCTIONS rather than one taking a flag (#1981), so they
+            // cannot be confused at the call site.
             ctx.revalidateToNotFound(currentState.path);
           }
         }

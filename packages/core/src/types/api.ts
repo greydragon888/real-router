@@ -750,9 +750,9 @@ export interface PluginApi {
    * frozen array that describes the old declaration — it does not throw, empty
    * or warn. Call the door again after a tree change, or do not hold it.
    *
-   * ⚑ An unknown name costs nothing to ask: since #2347 that arm answers the
-   * shared frozen empty WITHOUT a cache write, so a caller-controlled name
-   * cannot grow the registry.
+   * ⚑ An unknown name costs nothing to ask: that arm answers the shared frozen
+   * empty WITHOUT a cache write (#2347), so a caller-controlled name cannot
+   * grow the registry.
    */
   getDeclaredQueryNames: (name: string) => readonly string[];
 

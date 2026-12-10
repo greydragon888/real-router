@@ -307,12 +307,10 @@ export function buildHref(
     // printer prints the target. The door choice belongs here rather than one
     // layer down.
     //
-    // ⚠ **The `??` is not reached by a name the table does not hold, and the
-    // claim that it was described a door this arm stopped calling.** That read
-    // `buildNavigationState`, which answers `undefined` for an unknown route;
-    // since #2265 the resolving door is `forwardState`, which ANSWERS for one
-    // (measured — it does not validate the name), leaving the printer to throw.
-    // `packages/react/INVARIANTS.md` row 3 still holds — `Both throw →
+    // ⚠ **The `??` is not reached by a name the table does not hold.** The
+    // resolving door is `forwardState` (#2265), which ANSWERS for an unknown
+    // route (measured — it does not validate the name), leaving the printer to
+    // throw. `packages/react/INVARIANTS.md` row 3 holds — `Both throw →
     // undefined + console.error` — but it is reached by both printers throwing,
     // not by a `undefined` the `??` absorbs. What the `??` IS load-bearing for
     // is the two cases below.

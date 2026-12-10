@@ -45,8 +45,8 @@ function createRouterError(methodName: string, message: string): TypeError {
  * opens a door at the ROOT, which is an ancestor like any other:
  * `setRootPath("/app/:x")` + a route `/:x/e` throws, `setRootPath("/app/*x")` +
  * the same route registers. Nothing is bound twice in any of them (the dropped
- * splat binds nothing), and since #1975 the surviving `:x` takes the param
- * encoder, so they round-trip instead of needing a refusal.
+ * splat binds nothing), and the surviving `:x` takes the param encoder
+ * (#1975), so they round-trip instead of needing a refusal.
  * Extracted so `validateRoutePath` stays within the cognitive-complexity budget.
  */
 function validateUniqueParamNames(

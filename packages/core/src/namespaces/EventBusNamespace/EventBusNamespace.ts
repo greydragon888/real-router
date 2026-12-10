@@ -726,10 +726,10 @@ export class EventBusNamespace {
       // the empty answer the paragraph above is about — the rule
       // `adoptForeignBag` states for its own guard, applied to the test that
       // decides whether this slot is written at all.
-      // ⚠ `materialize` is NOT a precedent for this shape: since #1976 the
-      // pipeline attaches `transition` at construction on both its terminals.
+      // ⚠ `materialize` is NOT a precedent for this shape: the pipeline
+      // attaches `transition` at construction on both its terminals (#1976).
       // This door is the ONE core State
-      // constructor that still spreads the field conditionally, and it is the
+      // constructor that spreads the field conditionally, and it is the
       // only one that should — `toState` here is a State its CALLER built, and
       // the runtime is the only witness of what it actually contains. The
       // other constructors `state-freeze-authority` lists ATTACH a value core

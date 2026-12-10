@@ -162,16 +162,16 @@ export function createDependenciesStore<
 
   // ⚑ `Object.keys`, and read ONCE (#1816 / #1823 / #1799).
   //
-  // The walk is THE SAME ONE the judge uses — literally the same loop since
-  // #1861, not merely the same spelling — and that is the point:
-  // an intermediate draft walked `for…in` and filtered with `Object.hasOwn`,
-  // which enumerates the same set for a plain object but NOT for a Proxy —
-  // `for…in` asks `ownKeys` plus the chain, `hasOwn` asks the
-  // `getOwnPropertyDescriptor` trap, and a bag that answers those two
-  // differently gets a key past the copy loop that the guard never judged.
-  // Measured: a forbidden getter reached the store and ran. Walking `ownKeys`
-  // once leaves nothing for the two halves to disagree about. It is also
-  // faster — measured −18 % at one key and −25 % at twenty.
+  // The walk is THE SAME ONE the judge uses — literally the same loop
+  // (#1861), not merely the same spelling — and that is the point: a
+  // `for…in` walk filtered with `Object.hasOwn` enumerates the same set for a
+  // plain object but NOT for a Proxy — `for…in` asks `ownKeys` plus the
+  // chain, `hasOwn` asks the `getOwnPropertyDescriptor` trap, and a bag that
+  // answers those two differently gets a key past the copy loop that the
+  // guard never judged. Measured on such a walk: a forbidden getter reaches
+  // the store and runs. Walking `ownKeys` once leaves nothing for the two
+  // halves to disagree about. It is also faster — measured −18 % at one key
+  // and −25 % at twenty.
   //
   // Read ONCE: reading each key twice — the `!== undefined` test and the value
   // stored — admits a key on one value and STORES another. Neither shape needs
