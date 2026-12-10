@@ -75,27 +75,53 @@ describe("RX3: events$() listener fan-out", () => {
     }
   });
 
-  it("3.3: rapid subscribe/unsubscribe events$() × 200 produces no errors", async () => {
+  it("3.3: rapid subscribe/unsubscribe events$() × 200 under maxListeners: 5 → no registration refused", async () => {
+    // The cap turns a listener left behind into an error: the router refuses
+    // the registration that would exceed it, and the refusal reaches `error`.
+    const slots = 5;
     const ownRouter = createRouter(
       [
         { name: "home", path: "/" },
         { name: "about", path: "/about" },
       ],
-      { defaultRoute: "home" },
+      {
+        defaultRoute: "home",
+        limits: { maxListeners: slots, warnListeners: 0 },
+      },
     );
+    const errors: unknown[] = [];
+    const onError = (error: unknown) => {
+      errors.push(error);
+    };
 
     await ownRouter.start("/");
-
-    let errorCount = 0;
 
     for (let i = 0; i < 200; i++) {
       const sub = events$(ownRouter).subscribe({
         next: () => {},
-        error: () => {
-          errorCount++;
-        },
+        error: onError,
       });
 
+      sub.unsubscribe();
+    }
+
+    expect(errors).toStrictEqual([]);
+
+    // Control: the cap counts these listeners — `slots` live subscriptions are
+    // admitted, and the next one is refused.
+    const live = Array.from({ length: slots }, () =>
+      events$(ownRouter).subscribe({ error: onError }),
+    );
+
+    expect(errors).toStrictEqual([]);
+
+    events$(ownRouter).subscribe({ error: onError });
+
+    expect(errors).toMatchObject([
+      { message: expect.stringMatching(/Listener limit \(5\) reached/) },
+    ]);
+
+    for (const sub of live) {
       sub.unsubscribe();
     }
 
@@ -107,7 +133,6 @@ describe("RX3: events$() listener fan-out", () => {
     await ownRouter.navigate("about");
     postSub.unsubscribe();
 
-    expect(errorCount).toStrictEqual(0);
     expect(
       postEvents.filter((event) => event.type === "TRANSITION_SUCCESS"),
     ).toHaveLength(1);
@@ -186,6 +211,13 @@ describe("RX3: events$() listener fan-out", () => {
   });
 
   it("3.6: 50 events$() over 20 stop/start/navigate cycles with no leaked listeners", async () => {
+    // The cap equals the subscriber count, so the slots come back only if every
+    // unsubscribe released each listener its subscription registered.
+    router = createStressRouter(10, {
+      maxListeners: 50,
+      warnListeners: 0,
+    }).router;
+
     await router.start("/route0");
 
     const stopCounts: number[] = Array.from({ length: 50 }, () => 0);
@@ -241,6 +273,29 @@ describe("RX3: events$() listener fan-out", () => {
       expect(stopCounts[i]).toStrictEqual(20);
       expect(startCounts[i]).toStrictEqual(20);
       expect(successCounts[i]).toStrictEqual(120);
+    }
+
+    // The closed gate keeps the counts above unchanged even with a listener
+    // left behind; the cap sees it. Fifty subscriptions are admitted again,
+    // and the next one is refused — the control that the cap counts them.
+    const refusals: unknown[] = [];
+    const onError = (error: unknown) => {
+      refusals.push(error);
+    };
+    const again = Array.from({ length: 50 }, () =>
+      events$(router).subscribe({ error: onError }),
+    );
+
+    expect(refusals).toStrictEqual([]);
+
+    events$(router).subscribe({ error: onError });
+
+    expect(refusals).toMatchObject([
+      { message: expect.stringMatching(/Listener limit \(50\) reached/) },
+    ]);
+
+    for (const sub of again) {
+      sub.unsubscribe();
     }
   });
 });

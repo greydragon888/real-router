@@ -10,6 +10,8 @@ export function createControllableSource<T>(): {
   emit: (value: T) => void;
   complete: () => void;
   error: (err: unknown) => void;
+  /** Subscriptions the source still holds: a teardown that never ran leaves its observer here. */
+  observerCount: () => number;
 } {
   const observers: Observer<T>[] = [];
 
@@ -31,6 +33,7 @@ export function createControllableSource<T>(): {
   // copies its observer list before emitting for this exact reason.
   return {
     observable,
+    observerCount: () => observers.length,
     emit: (value: T) => {
       const snapshot = [...observers];
 
@@ -55,7 +58,10 @@ export function createControllableSource<T>(): {
   };
 }
 
-export function createStressRouter(routeCount = 10): {
+export function createStressRouter(
+  routeCount = 10,
+  limits?: NonNullable<Parameters<typeof createRouter>[1]>["limits"],
+): {
   router: Router;
   routes: string[];
 } {
@@ -64,7 +70,12 @@ export function createStressRouter(routeCount = 10): {
     path: `/route${i}`,
   }));
 
-  const router = createRouter(routes, { defaultRoute: "route0" });
+  const router = createRouter(
+    routes,
+    limits === undefined
+      ? { defaultRoute: "route0" }
+      : { defaultRoute: "route0", limits },
+  );
 
   return { router, routes: routes.map((r) => r.name) };
 }
