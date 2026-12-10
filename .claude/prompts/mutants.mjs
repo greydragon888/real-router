@@ -25,8 +25,11 @@
 // an anchor that is not unique, a red base, a tree that changed).
 //
 // The table goes to stdout; each run's full output to DIR (default: a new
-// directory under the OS temp dir). Run it from a linked worktree: it refuses
-// the main checkout, which other sessions share.
+// directory under the OS temp dir). The table's header names HEAD and the blob
+// (`git hash-object`) of each file the battery edits or the command names, by
+// its real path: the log holds for a commit with the same blobs of those files.
+// Run it from a linked worktree: it refuses the main checkout, which other
+// sessions share.
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
@@ -37,10 +40,12 @@ import {
   openSync,
   closeSync,
   readFileSync,
+  realpathSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { isAbsolute, join, resolve } from "node:path";
+import { isAbsolute, join, relative, resolve } from "node:path";
 
 const restoreList = [];
 let activeChild;
@@ -234,7 +239,23 @@ function run(logName) {
 }
 
 const before = fingerprint();
-console.log(`root ${root}\ncommand ${command.join(" ")}\nlogs ${out}`);
+const top = realpathSync(root);
+const named = command
+  .filter((a) => !a.startsWith("-") && existsSync(a) && statSync(a).isFile())
+  .map((a) => resolve(a));
+const files = [...new Set([...originals.keys(), ...named].map((f) => realpathSync(f)))].filter(
+  (f) => !relative(top, f).startsWith(".."),
+);
+const blobs = git("hash-object", "--", ...files).split("\n");
+console.log(
+  [
+    `root ${root}`,
+    `head ${git("rev-parse", "HEAD")}`,
+    `command ${command.join(" ")}`,
+    `logs ${out}`,
+    ...files.map((f, i) => `blob ${blobs[i]} ${relative(top, f)}`),
+  ].join("\n"),
+);
 
 const base = await run("00-base.log");
 if (base.verdict !== "SURVIVED" || base.total === 0) {
