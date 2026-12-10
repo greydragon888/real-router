@@ -71,7 +71,7 @@ describe("createActiveRouteSources", () => {
     expect(source.getSnapshot()).toBe(false);
   });
 
-  it("areRoutesRelated filter: listener NOT called for unrelated navigations", async () => {
+  it("asks core on a navigation its name is not related to, and notifies only a changed answer (#2947)", async () => {
     const source = createActiveRouteSource(router, "users");
     const spy = vi.spyOn(router, "isActiveRoute");
     const listener = vi.fn();
@@ -81,15 +81,36 @@ describe("createActiveRouteSources", () => {
     // Ignore the reconcile-on-subscribe isActiveRoute call (#766 lazy connect).
     spy.mockClear();
 
-    // Navigate home → admin (unrelated to users)
+    // home → admin: neither route is related to `users` by name, and a link to
+    // a forwarding route can still flip on such a navigation, so core is asked.
     await router.navigate("admin");
 
-    // isActiveRoute should NOT be called inside subscriber (filtered by areRoutesRelated)
-    expect(spy).not.toHaveBeenCalled();
-    // Subscriber should also receive zero notifications — the early-return
-    // path skips updateSnapshot entirely.
+    expect(spy).toHaveBeenCalledTimes(1);
+    // The answer did not change, so nothing is announced.
     expect(listener).not.toHaveBeenCalled();
     expect(source.getSnapshot()).toBe(false);
+  });
+
+  it('a connected source for "" is not asked again on a navigation (#2947)', async () => {
+    // Core answers "" with a constant false and a warning per call.
+    const source = createActiveRouteSource(router, "");
+    // Control: a connected source for a name is asked on the same navigation.
+    const control = createActiveRouteSource(router, "admin");
+    const spy = vi.spyOn(router, "isActiveRoute");
+    const listener = vi.fn();
+    const askedFor = (name: string): number =>
+      spy.mock.calls.filter(([asked]) => asked === name).length;
+
+    source.subscribe(listener);
+    control.subscribe(() => {});
+    await router.navigate("admin");
+
+    expect({
+      asked: askedFor(""),
+      control: askedFor("admin") > 0,
+      notified: listener.mock.calls.length,
+      active: source.getSnapshot(),
+    }).toStrictEqual({ asked: 0, control: true, notified: 0, active: false });
   });
 
   it("strict=false: ancestor match (users active when on users.view)", async () => {
@@ -190,9 +211,8 @@ describe("createActiveRouteSources", () => {
 
     source.subscribe(listener);
 
-    // Navigate users → users.view: users is still active (strict=false)
-    // areRoutesRelated("users", "users.view") is true → enters subscriber
-    // isActiveRoute("users") still returns true → Object.is(true, true) → no update
+    // Navigate users → users.view: users is still active (strict=false), so
+    // isActiveRoute("users") answers true again → Object.is(true, true) → no update
     await router.navigate("users.view", { id: "1" });
 
     expect(listener).not.toHaveBeenCalled();
@@ -208,8 +228,7 @@ describe("createActiveRouteSources", () => {
 
     source.subscribe(listener);
 
-    // Navigate home → users: admin not involved → areRoutesRelated filter fires
-    // Even if we somehow enter subscriber, isActiveRoute("admin") is still false
+    // Navigate home → users: isActiveRoute("admin") answers false again
     await router.navigate("users");
 
     // admin is still false, listener should not be called
@@ -217,10 +236,8 @@ describe("createActiveRouteSources", () => {
   });
 
   it("boolean dedup: listener NOT called when navigation is related but boolean unchanged", async () => {
-    // Same-subtree navigation that hits the related-route fast-path AND
-    // exercises the Object.is dedup: both source and target are inside the
-    // users subtree, so areRoutesRelated returns true; isActiveRoute("users")
-    // returns true on both sides → updateSnapshot skipped.
+    // Same-subtree navigation with only a param changed: isActiveRoute("users")
+    // returns true on both sides → updateSnapshot skipped (Object.is dedup).
     await router.navigate("users.view", { id: "1" });
 
     const source = createActiveRouteSource(router, "users");
@@ -266,9 +283,8 @@ describe("createActiveRouteSources", () => {
     expect(source.getSnapshot()).toBe(beforeDestroy);
   });
 
-  it("previousRoute is undefined on first navigation: isPrevRelated is falsy", async () => {
+  it("a source subscribed before start() turns on with the start navigation (previousRoute undefined)", async () => {
     // Create source BEFORE starting — so the first nav event has previousRoute=undefined
-    // This tests: isPrevRelated = undefined && areRoutesRelated(...) → undefined (falsy)
     const freshRouter = createRouter([
       { name: "home", path: "/" },
       { name: "admin", path: "/admin" },
@@ -280,10 +296,7 @@ describe("createActiveRouteSources", () => {
 
     source.subscribe(listener);
 
-    // Start at home — fires next = { route: home-state, previousRoute: undefined }
-    // isNewRelated = areRoutesRelated("home", "home") = true → enters subscriber
-    // isPrevRelated = undefined && ... = undefined (falsy) → tests short-circuit branch
-    // !isNewRelated && !isPrevRelated = false → doesn't return early
+    // Start at home — fires next = { route: home-state, previousRoute: undefined };
     // isActiveRoute("home") = true → updates source from false to true
     await freshRouter.start("/");
 
@@ -439,7 +452,7 @@ describe("createActiveRouteSources", () => {
       r.stop();
     });
 
-    it("flips on same-route hash change (hashFlip via context.url.hashChanged)", async () => {
+    it("flips on a same-route hash change: every emission re-reads the fragment", async () => {
       const r = makeRouterWithUrlContext("profile");
 
       await r.start("/settings");
@@ -490,8 +503,8 @@ describe("createActiveRouteSources", () => {
 
       expect(source.getSnapshot()).toBe(true);
 
-      // Navigate to ensure subscribe path runs with hash === undefined —
-      // exercises the early hashFlip short-circuit branch.
+      // The router listener runs with `hash === undefined`: the fragment is not
+      // compared, only the route.
       await r.navigate("home").catch(() => {});
 
       expect(source.getSnapshot()).toBe(false);
@@ -517,18 +530,16 @@ describe("createActiveRouteSources", () => {
         },
       );
 
-      // Lazy: subscribe so the handler runs on navigation and exercises the
-      // hashFlip branch with a missing state.context.url (#766).
+      // Lazy: subscribe so the router listener runs on each navigation and
+      // reads the fragment from a missing state.context.url (#766).
       source.subscribe(() => {});
 
       // No URL plugin → state.context.url undefined → readContextHash returns ""
       // → does not equal "billing" → not active.
       expect(source.getSnapshot()).toBe(false);
 
-      // Navigate with hash-aware source on a no-plugin router exercises the
-      // hashFlip branch where `hash !== undefined` but state.context.url is
-      // missing — `?? false` short-circuits hashFlip to false. Combined with
-      // route-match this still re-evaluates correctly.
+      // With `hash !== undefined` and no state.context.url, every navigation
+      // reads the fragment as "": the source stays false on the route as off it.
       await r.navigate("home").catch(() => {});
 
       expect(source.getSnapshot()).toBe(false);

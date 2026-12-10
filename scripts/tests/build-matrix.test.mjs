@@ -344,21 +344,18 @@ test("routing: touchesCore overrides leaf even for a tiny affected set", () => {
 });
 
 test("routing: route-utils fanout (intermediate amplifier) → sharded despite ≤ K", () => {
-  // Empirically measured (isolated route-utils source edit, turbo 2.10.0):
-  // affected = route-utils + sources + 6 adapters = 8, no core layer.
-  // 8 ≤ K(10), so the COUNT alone would route to leaf — but route-utils/sources
-  // are intermediate fanout amplifiers (every change invalidates all 6 HEAVY
-  // adapters), so the monolith would serialize the whole adapter cohort (~15m
+  // Measured (`turbo ls --filter=...@real-router/route-utils`, turbo 2.11):
+  // route-utils + 6 adapters = 7 once `router-benchmarks` is filtered out, no
+  // core layer. 7 ≤ K(10), so the COUNT alone would route to leaf — but
+  // route-utils/sources are intermediate fanout amplifiers (every change
+  // invalidates all 6 HEAVY adapters), so the monolith would serialize the
+  // whole adapter cohort (~15m
   // observed on a sources-only PR, #1017). `touchesAdapterShared` forces the
   // sharded path regardless of count, restoring the design doc's §3 intent
   // (route-utils → sharded with the adapter shards) that the K=5→K=10
   // recalibration had inverted.
-  const routeUtilsFanout = [
-    ...ADAPTERS,
-    "@real-router/route-utils",
-    "@real-router/sources",
-  ];
-  assert.equal(routeUtilsFanout.length, 8);
+  const routeUtilsFanout = [...ADAPTERS, "@real-router/route-utils"];
+  assert.equal(routeUtilsFanout.length, 7);
   assert.equal(buildPlan(routeUtilsFanout, realDirOf).mode, "sharded");
 });
 

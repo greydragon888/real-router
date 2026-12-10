@@ -952,8 +952,8 @@ export class RoutesNamespace<
     }
 
     // O(1) gate: only a route that actually forwards can have a second arm.
-    // Every `<Link>` in six adapters runs this predicate on every render, so a
-    // non-forwarding route must not pay for the arm at all.
+    // The `<Link>`s of six adapters run this predicate on every navigation, once
+    // per name they show, so a non-forwarding route must not pay for the arm.
     //
     // TREE-WIDE first, per-route second (#1595). The two maps below are
     // `Object.create(null)` dictionaries — V8 keeps those in dictionary mode

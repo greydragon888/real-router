@@ -235,34 +235,29 @@ describe("S11.3: createActiveNameSelector — N names × M listeners", () => {
       "home",
     ];
 
+    // The selector answers what `router.isActiveRoute(name)` answers (#2947).
+    // A listener hears exactly the flips of that answer along the walk.
+    const answers = new Map(
+      names.map((name) => [name, router.isActiveRoute(name)]),
+    );
+    const flips = new Map(names.map((name) => [name, 0]));
+
     for (let i = 0; i < 100; i++) {
       await router.navigate(navTargets[i % navTargets.length], { id: "1" });
-    }
 
-    // The selector is non-strict: a name is active on itself and on its
-    // descendants. A listener hears exactly the flips of that answer along the
-    // visited routes, starting from "home".
-    const activeOn = (name: string, route: string): boolean =>
-      route === name || route.startsWith(`${name}.`);
-    const visited = [
-      "home",
-      ...Array.from(
-        { length: 100 },
-        (_, i) => navTargets[i % navTargets.length],
-      ),
-    ];
+      for (const name of names) {
+        const answer = router.isActiveRoute(name);
 
-    for (const [name, perName] of counters) {
-      let flips = 0;
-
-      for (let i = 1; i < visited.length; i++) {
-        if (activeOn(name, visited[i]) !== activeOn(name, visited[i - 1])) {
-          flips++;
+        if (answer !== answers.get(name)) {
+          answers.set(name, answer);
+          flips.set(name, (flips.get(name) ?? 0) + 1);
         }
       }
+    }
 
+    for (const [name, perName] of counters) {
       for (const c of perName) {
-        expect(c).toBe(flips);
+        expect(c).toBe(flips.get(name));
       }
     }
 

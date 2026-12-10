@@ -192,7 +192,8 @@ const SPELLED_ALIKE: [
   ],
 ];
 
-// The slow path — the fast name-only selector never reaches `isActiveRoute`.
+// A slow-path link's options: with them `createActiveSource` builds this
+// source rather than reuse the shared selector.
 const OPTS = { ignoreQueryParams: false };
 
 describe("active-route source cache key: an object value (#2905)", () => {

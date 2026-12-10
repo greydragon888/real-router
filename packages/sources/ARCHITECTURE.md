@@ -13,7 +13,7 @@ src/
 ├── createTransitionSource.ts    — Transition lifecycle + cached getTransitionSource wrapper
 ├── createErrorSource.ts         — Error lifecycle + cached getErrorSource wrapper
 ├── createDismissableError.ts    — Derived source: getErrorSource wrapped with dismissedVersion state
-├── createActiveNameSelector.ts  — Shared O(1) active-name selector (Solid-style routeSelector port)
+├── createActiveNameSelector.ts  — Shared active-name selector: one router subscription for any number of names
 ├── createRouteEnterGate.ts      — Route-enter guard gate: stateful decision closure (not a source)
 ├── guardLeaveListener.ts        — Route-exit guard HOF: subscribeLeave-listener wrapper (not a source)
 ├── canonicalJson.ts             — Cache keys for active-route: the bag's keys sorted, each value spelled as core compares it
@@ -101,13 +101,13 @@ The predicate is created once per source instance — safe, because `createRoute
 
 ```
 Router event
-  → pre-filter: areRoutesRelated (new/prev route) OR hashFlip
+  → a source for "" stops here (core answers "" with a constant false)
   → isActiveRoute check (+ state.context.url.hash equality when opts.hash is set)
   → Object.is dedup guard
   → listener notification
 ```
 
-`areRoutesRelated` is a cheap string comparison that skips the `isActiveRoute` call entirely when the navigated route is unrelated to the tracked route. Hash-aware sources (`opts.hash` set) add a third pre-filter branch — `hashFlip` — that passes the filter on a same-path, different-hash transition (`state.context.url.hashChanged`), which the route comparison alone would miss.
+Every router event asks core. A route that declares `forwardTo` or `defaultParams` changes the answer on navigations between routes the tracked name is not related to, so no comparison of route names decides when the call can be skipped. A same-path, different-hash transition is a router event like any other, so a hash-aware source needs no trigger of its own.
 
 ## Internal Modules
 
@@ -146,20 +146,19 @@ Consolidates the dismissal state pattern that was duplicated across all 6 adapte
 
 ### `createActiveNameSelector`
 
-Shared selector providing O(1) active-name checks with ONE `router.subscribe` for any number of distinct `routeName` listeners. Internal state:
+Shared selector: ONE `router.subscribe` for any number of distinct `routeName` listeners. Internal state:
 
 - `listenersByName: Map<string, Set<() => unknown>>` — multi-map of subscribers.
-- `activeByName: Map<string, boolean>` — cached previous-active diff input.
+- `activeByName: Map<string, boolean>` — the answer each subscribed name holds, the diff input.
 
-On each router transition, iterates over subscribed names; for each uses `areRoutesRelated` pre-filter, then diffs `prevActive` vs recomputed `nextActive`, notifies only names whose status actually flipped. Lazy-connected: no router subscription until first listener; disconnects on last.
+A name's answer is `verdict(name)`: `false` while the router has no state, `true` for the root name `""` (core answers `""` with `false` and a warning, so it is not asked), otherwise `router.isActiveRoute(name)`. `subscribe` takes the answer before it registers the name, so a name `isActiveRoute` throws for leaves nothing registered. On each router transition the selector asks again for every subscribed name and notifies only the names whose answer flipped. `isActive(name)` answers a subscribed name from `activeByName` and any other name through `verdict`. Lazy-connected: no router subscription until the first listener; disconnects on the last.
 
-Framework-agnostic port of the `routeSelector` pattern from `@real-router/solid`'s `RouterProvider`. `createActiveSource` resolves a default-options link through it, and every adapter except Solid routes its active state through `createActiveSource`; Solid's `Link` uses the `createSelector` its `RouterProvider` builds.
+`createActiveSource` resolves a default-options link through it, and every adapter except Solid routes its active state through `createActiveSource`; Solid's `RouterProvider` builds its `routeSelector` on it.
 
 ## Dependencies
 
 | Dependency                 | Type    | Purpose                                                                                                          |
 | -------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------- |
-| `@real-router/route-utils` | runtime | `areRoutesRelated` for active-route filtering                                                                    |
 | `@real-router/core`        | peer    | `events` constants, `getPluginApi` for `createTransitionSource` / `createErrorSource` event subscriptions, plus type re-exports (`Router`, `State`, `Params`, `SubscribeState` — there is no standalone `@real-router/types` package) |
 
 ## Performance Characteristics

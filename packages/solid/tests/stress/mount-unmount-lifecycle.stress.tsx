@@ -103,8 +103,10 @@ describe("R3 — mount/unmount subscription lifecycle", () => {
 
     const { unmount } = mount();
 
-    // The provider's route source and one cached node source per name.
-    expect(live()).toBe(51);
+    // The provider's three — the shared active-name selector it holds from
+    // mount, its route source and its delivery listener — and one cached node
+    // source per name.
+    expect(live()).toBe(53);
 
     for (let i = 0; i < 10; i++) {
       await router.navigate(`route${i + 1}`);
@@ -116,7 +118,7 @@ describe("R3 — mount/unmount subscription lifecycle", () => {
 
     const { unmount: unmount2 } = mount();
 
-    expect(live()).toBe(51);
+    expect(live()).toBe(53);
 
     for (let i = 0; i < 10; i++) {
       await router.navigate(`route${i % 10}`);
@@ -143,8 +145,8 @@ describe("R3 — mount/unmount subscription lifecycle", () => {
       </RouterProvider>
     ));
 
-    // The provider's route source stays; each shown name adds its node source.
-    expect(live()).toBe(21);
+    // The provider's three stay; each shown name adds its node source.
+    expect(live()).toBe(23);
 
     const counts: number[] = [];
 
@@ -154,7 +156,7 @@ describe("R3 — mount/unmount subscription lifecycle", () => {
     }
 
     expect(counts).toStrictEqual(
-      Array.from({ length: 100 }, (_, i) => (i % 2 === 0 ? 1 : 21)),
+      Array.from({ length: 100 }, (_, i) => (i % 2 === 0 ? 3 : 23)),
     );
   });
 
@@ -196,7 +198,7 @@ describe("R3 — mount/unmount subscription lifecycle", () => {
     expect(lastSeenRoute).toBe("route9");
   });
 
-  it("3.8: mount/unmount Link × 200 cycles — every cycle releases the provider subscription, Link works after cycles", async () => {
+  it("3.8: mount/unmount Link × 200 cycles — every cycle releases the provider's subscriptions, Link works after cycles", async () => {
     const live = countLiveSubscriptions(router);
 
     for (let i = 0; i < 200; i++) {
@@ -206,9 +208,11 @@ describe("R3 — mount/unmount subscription lifecycle", () => {
         </RouterProvider>
       ));
 
-      // The provider's route source; a default-options Link answers from the
-      // provider's selector and subscribes nothing of its own.
-      expect(live()).toBe(1);
+      // The provider's three: the shared active-name selector it holds from
+      // mount, which the default-options Link's name also subscribes through
+      // the provider's routeSelector, its route source and its delivery
+      // listener. The Link subscribes nothing of its own.
+      expect(live()).toBe(3);
 
       cleanup();
     }

@@ -741,7 +741,7 @@
       "52a2c03c0d90",
       "aa5b1571fb7b",
       "e4648d9d2afd",
-      "08b7e94a92fc",
+      "147fb31e8cf6",
       "14a84db7e7e8",
       "9a54480f0202",
       "abedb0a343b5",
@@ -1162,6 +1162,12 @@
       "1a9864dfed80",
       "d7294177f708"
     ],
+    "packages/solid/src/createRouteSelector.ts": [
+      "2449c43534f8",
+      "aee41286fae3",
+      "19cd0604bf0c",
+      "3f01c7fca642"
+    ],
     "packages/solid/src/directives/link.tsx": [
       "0a6bb5985d07"
     ],
@@ -1180,7 +1186,7 @@
       "61b3a5102254"
     ],
     "packages/sources/src/createActiveSource.ts": [
-      "c5f4d754107c"
+      "b770b571c5ab"
     ],
     "packages/ssr-data-plugin/src/invalidate.ts": [
       "5e76baa8d95f",
@@ -2118,7 +2124,7 @@
       "401bebc3e86e",
       "8da0051899ff",
       "659847a23e0a",
-      "195f0da0337b",
+      "ec33eb0bfe53",
       "72a6459d8782",
       "b23389955cf2",
       "3171ae86e2db",

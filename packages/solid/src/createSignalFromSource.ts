@@ -4,7 +4,7 @@ import type { RouterSource } from "@real-router/sources";
 import type { Accessor } from "solid-js";
 
 export function createSignalFromSource<T>(
-  source: RouterSource<T>,
+  source: Pick<RouterSource<T>, "getSnapshot" | "subscribe">,
 ): Accessor<T> {
   // Mini-sprint E.5 (audit-5 §4.2 #7) — defensive init-phase snapshot
   // reads. A throwing `getSnapshot()` during construction would

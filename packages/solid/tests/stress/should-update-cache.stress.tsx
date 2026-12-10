@@ -81,9 +81,10 @@ describe("S6 — shouldUpdateCache growth (Solid)", () => {
       </RouterProvider>
     ));
 
-    // The provider's route source and the ONE cached "users" node source
-    // all 100 components share.
-    expect(live()).toBe(2);
+    // The provider's three — the shared active-name selector it holds from
+    // mount, its route source and its delivery listener — and the ONE cached
+    // "users" node source all 100 components share.
+    expect(live()).toBe(4);
 
     await router.navigate("users.list");
 

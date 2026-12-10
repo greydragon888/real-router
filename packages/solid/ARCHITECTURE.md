@@ -7,7 +7,7 @@
 ```
 @real-router/solid
 ├── @real-router/core         # peer — Router instance, Navigator, State types
-├── @real-router/sources      # Subscription layer (createRouteSource, createRouteNodeSource, createActiveRouteSource, getTransitionSource, createDismissableError)
+├── @real-router/sources      # Subscription layer (createRouteSource, createRouteNodeSource, createActiveRouteSource, createActiveNameSelector, getTransitionSource, createDismissableError)
 └── @real-router/route-utils  # Route tree queries: `getRouteUtils(router)` returns a `RouteUtils` instance whose methods (`getChain`, `getSiblings`, …) walk the route tree
 ```
 
@@ -130,11 +130,11 @@ RouterProvider
 
 **Why two contexts, not three:**
 
-Solid's fine-grained reactivity makes a separate `NavigatorContext` unnecessary. The navigator is a stable value derived from the router at provider initialization — it doesn't need its own context because reading it never triggers reactive tracking. Both `router` and `navigator` live together in `RouterContext` as a plain object, along with `routeSelector` — a `createSelector`-backed predicate that powers Link's fast-path (O(1) active-route detection).
+Solid's fine-grained reactivity makes a separate `NavigatorContext` unnecessary. The navigator is a stable value derived from the router at provider initialization — it doesn't need its own context because reading it never triggers reactive tracking. Both `router` and `navigator` live together in `RouterContext` as a plain object, along with `routeSelector` — the predicate that powers Link's fast path, built over the shared `createActiveNameSelector` (see Active Route Detection below).
 
 | Context         | Value                                                                                | Reactive?                                                                                       | Consumers                                                                               |
 | --------------- | ------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| `RouterContext` | `{ router: Router, navigator: Navigator, routeSelector: (name: string) => boolean }` | No — stable object reference; `routeSelector` internally tracks reactively via `createSelector` | `useRouter`, `useNavigator`, `useRouteUtils`, `useRouterTransition`, `Link` (fast path) |
+| `RouterContext` | `{ router: Router, navigator: Navigator, routeSelector: (name: string) => boolean }` | No — stable object reference; a `routeSelector` read inside a tracking scope tracks that name's answer | `useRouter`, `useNavigator`, `useRouteUtils`, `useRouterTransition`, `Link` (fast path) |
 | `RouteContext`  | `Accessor<RouteState>`                                                               | Yes — signal updates on navigation                                                              | `useRoute`                                                                              |
 
 ## Subscription Patterns
@@ -160,16 +160,17 @@ RouterProvider                — createRouteSource(router)                    �
 
 ### Per-Router Source Cache (in @real-router/sources)
 
-All caches live inside `@real-router/sources` — no local WeakMaps in this adapter. N consumers of `useRouteNode("users")` on the same router share ONE source — one router subscription, not N.
+All source caches live inside `@real-router/sources`; the adapter's own caches are `useRouteUtils`'s per-router `WeakMap` and `RouteView`'s module-scoped candidate `Map`. N consumers of `useRouteNode("users")` on the same router share ONE source — one router subscription, not N.
 
 | Hook / Component          | Source factory                                         | Cache key                                                        |
 | ------------------------- | ------------------------------------------------------ | ---------------------------------------------------------------- |
-| `useRoute()`              | `createRouteSource(router)`                            | `(router)` — shared root snapshot                                |
-| `useRouteStore()`         | `createRouteSource(router)`                            | `(router)` — same shared root, wrapped via store bridge          |
+| `useRoute()`              | `createRouteSource(router)`                            | not cached — one per `RouterProvider`, read through `RouteContext` |
+| `useRouteStore()`         | `createRouteSource(router)`                            | not cached — a fresh source per call, wrapped via store bridge   |
 | `useRouteNode(name)`      | `createRouteNodeSource(router, nodeName)`              | `(router, nodeName)`                                             |
 | `useRouteNodeStore(name)` | `createRouteNodeSource(router, nodeName)`              | `(router, nodeName)`                                             |
 | `useRouterTransition()`   | `getTransitionSource(router)`                          | `(router)`                                                       |
 | `RouterErrorBoundary`     | `createDismissableError(router)`                       | `(router)` — integrated dismissal state                          |
+| Link (fast path)          | `createActiveNameSelector(router)`                     | `(router)` — shared by every provider and adapter of the router  |
 | Link (slow path)          | `createActiveRouteSource(router, name, params, search, opts)`  | `(router, name, canonicalJson(params), canonicalJson(search), strict, ignoreQueryParams)` — the bag's key order ignored |
 
 Routers are WeakMap keys, so per-router state is released automatically when the router is GC'd — no explicit teardown needed. Lazy sources disconnect from the router when their last listener unsubscribes; a read made while they have no listener answers from the router, and their first subscribe catches up and notifies a change, so signals never observe stale values. `createSignalFromSource`'s re-read after subscribe is a defensive no-op for them.
@@ -226,11 +227,11 @@ Solid's fine-grained reactivity eliminates most of the optimization work needed 
 
 The main performance primitive is `createSignalFromSource`: it creates a signal that only updates when the underlying source emits, and Solid's scheduler batches DOM updates automatically.
 
-### O(1) Active Route Detection
+### Active Route Detection
 
-`RouterProvider` creates a `createSelector` based on the current route name with prefix-based matching. `Link` components use this shared selector instead of per-link subscriptions. On navigation, `createSelector` notifies only the previously-active and newly-active links (2 updates instead of n).
+`RouterProvider` builds `routeSelector` with `createRouteSelector` over the shared `createActiveNameSelector`. A `Link` on the fast path reads `routeSelector(name)`, which answers `router.isActiveRoute(name)` — a link to a route that declares `forwardTo` is lit on the page the forward lands on — and `false` for `""`. On each navigation the selector asks core once per name a link holds and notifies only the names whose answer flipped. How long a name is held, and in which Solid batch the answers reach their readers, is the `createRouteSelector` docblock. The provider holds three router subscriptions: the selector, its route source and a listener that delivers answers on an emission the route source does not pass on.
 
-Links with `activeStrict: true`, custom `routeParams`, a `routeSearch` value, a `to` descriptor, or `ignoreQueryParams: false` fall back to per-link `createActiveRouteSource` subscriptions since the selector only handles the default case (non-strict prefix matching, no params/search comparison).
+Links with `activeStrict: true`, custom `routeParams`, a `routeSearch` value, a `to` descriptor, a `hash`, or `ignoreQueryParams: false` fall back to per-link `createActiveRouteSource` subscriptions, since the selector asks core with the name alone (non-strict, no params, query or hash).
 
 ### Store-Based Granular Route State
 

@@ -70,24 +70,6 @@ function nodeRouteOf(
     : undefined;
 }
 
-// `createActiveSource` answers default options from the name selector, whose
-// rule is the route name or a descendant — not `isActiveRoute`, which also
-// asks for the route's required params.
-function takesNameSelector({ routeName, options }: RowArgs): boolean {
-  return (
-    routeName !== "" &&
-    options.strict !== true &&
-    options.ignoreQueryParams !== false &&
-    options.hash === undefined
-  );
-}
-
-function isNameActive(router: Router, routeName: string): boolean {
-  const name = router.getState()?.name;
-
-  return name === routeName || (name?.startsWith(`${routeName}.`) ?? false);
-}
-
 function isActiveNow(router: Router, { routeName, options }: RowArgs): boolean {
   return (
     router.isActiveRoute(
@@ -153,7 +135,8 @@ const LAZY: Readonly<Record<string, LazyRow>> = {
     isCurrent: (router, snapshot, args) =>
       snapshot === isActiveNow(router, args),
     hasPreviousRoute: false,
-    takesEveryAnnouncement: () => false,
+    // Its router listener asks core on every announcement (#2947).
+    takesEveryAnnouncement: () => true,
   },
   // Default options take the name-selector branch, any other the
   // createActiveRouteSource one: the generated options reach both.
@@ -169,13 +152,12 @@ const LAZY: Readonly<Record<string, LazyRow>> = {
         options.ignoreQueryParams ?? true,
         options.hash,
       ),
+    // Both branches answer what `isActiveRoute` answers (#2947), and both ask
+    // on every announcement.
     isCurrent: (router, snapshot, args) =>
-      snapshot ===
-      (takesNameSelector(args)
-        ? isNameActive(router, args.routeName)
-        : isActiveNow(router, args)),
+      snapshot === isActiveNow(router, args),
     hasPreviousRoute: false,
-    takesEveryAnnouncement: () => false,
+    takesEveryAnnouncement: () => true,
   },
   createDismissableError: {
     make: (router) => api.createDismissableError(router),

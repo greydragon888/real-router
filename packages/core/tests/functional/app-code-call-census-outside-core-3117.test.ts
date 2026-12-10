@@ -395,6 +395,7 @@ const HOPS = new Map<string, string>([
   ],
   ["packages/solid/src/RouterProvider.tsx › mountFeature()", OWN],
   ["packages/solid/src/context.ts", OWN],
+  ["packages/solid/src/createRouteSelector.ts › Reader", OWN],
   ["packages/sources/src", OWN],
   ["packages/ssr-data-plugin/src/server.ts › bootstrapForwarder()", OWN],
   ["packages/ssr-data-plugin/src/server.ts › buildSettlePromises()", OWN],
@@ -1471,6 +1472,7 @@ const DIFFERENCE = {
   typeOnly: [] as string[],
   // A function of the package's own, under a name an application's shares.
   tokenOnly: [
+    "packages/solid/src/createRouteSelector.ts › subscribe › listener",
     "packages/solid/src/RouterProvider.tsx › mountFeature › factory",
     "packages/vue/src/RouterProvider.ts › watchToggleableUtility › factory",
     "shared/browser-env/popstate-handler.ts › onHashchange › handler",

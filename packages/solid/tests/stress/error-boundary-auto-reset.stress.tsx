@@ -270,7 +270,7 @@ describe("EBR1 — RouterErrorBoundary auto-reset stress (§7.3 #25)", () => {
     router.stop();
   });
 
-  it("EBR1.4: 50 mount/error/unmount cycles — no onError leak per cycle, every unmount releases both subscriptions", async () => {
+  it("EBR1.4: 50 mount/error/unmount cycles — no onError leak per cycle, every unmount releases the provider's and the boundary's subscriptions", async () => {
     const consoleError = vi
       .spyOn(console, "error")
       .mockImplementation(() => undefined);
@@ -323,8 +323,10 @@ describe("EBR1 — RouterErrorBoundary auto-reset stress (§7.3 #25)", () => {
         </RouterProvider>
       ));
 
-      // The provider's route source, the boundary's error source.
-      expect(routerSubscriptions()).toBe(1);
+      // The provider's three router subscriptions — the shared active-name
+      // selector it holds from mount, its route source and its delivery
+      // listener — and the boundary's error source.
+      expect(routerSubscriptions()).toBe(3);
       expect(errorListeners()).toBe(1);
 
       // Mid-cycle error.

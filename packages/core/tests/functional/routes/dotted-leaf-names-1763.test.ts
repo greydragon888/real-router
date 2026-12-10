@@ -15,12 +15,12 @@ import { getRoutesApi } from "@real-router/core/api";
  *
  * Why it is refused rather than tolerated-and-corrected: a dotted LEAF is a
  * standalone node whose name merely LOOKS like a path through the tree, and
- * five predicates across four packages read that resemblance as ancestry —
- * `isActiveRoute` (#1763), `remove()`'s config purge (#1757), and the `add` /
- * `buildPath` halves of #1194. Two of the five (`route-utils`'s exported
- * `areRoutesRelated`, `solid`'s `isRouteActive`) take names only and have no
- * tree to consult, so no local fix can reach them. Refusing to create the shape
- * makes all five correct by construction.
+ * predicates in core and beyond it read that resemblance as ancestry —
+ * `isActiveRoute` (#1763), `remove()`'s config purge (#1757), the `add` /
+ * `buildPath` halves of #1194, and `route-utils`'s exported `areRoutesRelated`,
+ * which takes names only and has no tree to consult, so no local fix can reach
+ * it. Refusing to create the shape makes every one of them correct by
+ * construction.
  */
 describe("a dotted route name is refused at registration (#1763)", () => {
   const MESSAGE = /cannot contain dots/;

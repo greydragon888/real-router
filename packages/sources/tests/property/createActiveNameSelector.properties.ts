@@ -4,13 +4,18 @@ import { afterEach, beforeEach, describe, expect, vi } from "vitest";
 
 import { createActiveNameSelector } from "../../src";
 import {
+  arbForwardingLinkName,
+  arbForwardingNavigationSeq,
   arbNavigationSeq,
   arbRouteName,
+  createStartedForwardingRouter,
   createStartedRouter,
   executeNavigations,
+  navigateAllowingSameState,
   NUM_RUNS,
 } from "./helpers";
 
+import type { NavigationAction } from "./helpers";
 import type { Router } from "@real-router/core";
 
 // Restrict to names the selector can meaningfully observe (i.e., present in
@@ -27,19 +32,12 @@ const arbWatchedName = fc.constantFrom(
 );
 
 /**
- * Mirrors the selector's internal `isActiveNonStrict` — the only semantics
- * the selector promises (non-strict, params-ignored, no query-string match).
- * Using this as the oracle keeps the test aligned with the implementation
- * rather than with `router.isActiveRoute`, which also compares params.
+ * The selector answers every non-empty name with `router.isActiveRoute(name)`
+ * (#2947), so core is the oracle: a param route the link names without params,
+ * a forward and a default all decide the answer, not the route names.
  */
 function oracleIsActive(router: Router, routeName: string): boolean {
-  const current = router.getState();
-
-  if (!current) {
-    return false;
-  }
-
-  return current.name === routeName || current.name.startsWith(`${routeName}.`);
+  return router.isActiveRoute(routeName);
 }
 
 describe("createActiveNameSelector — invariants", () => {
@@ -57,55 +55,84 @@ describe("createActiveNameSelector — invariants", () => {
     },
   );
 
-  test.prop([arbWatchedName, arbNavigationSeq], {
-    numRuns: NUM_RUNS.standard,
-  })(
-    "isActive(name) is consistent with router.isActiveRoute (non-strict)",
-    async (name, navigations) => {
-      const router = await createStartedRouter();
-      const selector = createActiveNameSelector(router);
-      const unsub = selector.subscribe(name, () => {});
-
-      await executeNavigations(router, navigations).catch(() => undefined);
-
-      expect(selector.isActive(name)).toBe(oracleIsActive(router, name));
-
-      unsub();
-      router.stop();
+  // On the forwarding tree a name's answer flips on navigations that neither
+  // enter nor leave its subtree (#2947).
+  const domains: readonly {
+    readonly label: string;
+    readonly start: () => Promise<Router>;
+    readonly names: fc.Arbitrary<string>;
+    readonly navigations: fc.Arbitrary<NavigationAction[]>;
+  }[] = [
+    {
+      label: "named tree",
+      start: createStartedRouter,
+      names: arbWatchedName,
+      navigations: arbNavigationSeq,
     },
-  );
+    {
+      label: "forwarding tree",
+      start: createStartedForwardingRouter,
+      names: arbForwardingLinkName,
+      navigations: arbForwardingNavigationSeq,
+    },
+  ];
 
-  test.prop([arbWatchedName, arbNavigationSeq], {
-    numRuns: NUM_RUNS.standard,
-  })(
-    "listener fires only when active state for the specific name flips",
-    async (name, navigations) => {
-      const router = await createStartedRouter();
-      const selector = createActiveNameSelector(router);
-      const listener = vi.fn();
-      const unsub = selector.subscribe(name, listener);
+  for (const domain of domains) {
+    test.prop([domain.names, domain.navigations], {
+      numRuns: NUM_RUNS.standard,
+    })(
+      `isActive(name) answers router.isActiveRoute(name) after every navigation — ${domain.label}`,
+      async (name, navigations) => {
+        const router = await domain.start();
+        const selector = createActiveNameSelector(router);
+        const unsub = selector.subscribe(name, () => {});
+        const mismatches: string[] = [];
 
-      let prev = selector.isActive(name);
-      let expectedFlips = 0;
+        for (const nav of navigations) {
+          await navigateAllowingSameState(router, nav);
 
-      for (const nav of navigations) {
-        await router
-          .navigate(nav.name, nav.params, nav.search)
-          .catch(() => undefined);
-        const next = oracleIsActive(router, name);
-
-        if (next !== prev) {
-          expectedFlips++;
-          prev = next;
+          if (selector.isActive(name) !== oracleIsActive(router, name)) {
+            mismatches.push(router.getState()?.path ?? "(no state)");
+          }
         }
-      }
 
-      expect(listener).toHaveBeenCalledTimes(expectedFlips);
+        expect(mismatches).toStrictEqual([]);
 
-      unsub();
-      router.stop();
-    },
-  );
+        unsub();
+        router.stop();
+      },
+    );
+
+    test.prop([domain.names, domain.navigations], {
+      numRuns: NUM_RUNS.standard,
+    })(
+      `listener fires only when the answer for the specific name flips — ${domain.label}`,
+      async (name, navigations) => {
+        const router = await domain.start();
+        const selector = createActiveNameSelector(router);
+        const listener = vi.fn();
+        const unsub = selector.subscribe(name, listener);
+
+        let prev = selector.isActive(name);
+        let expectedFlips = 0;
+
+        for (const nav of navigations) {
+          await navigateAllowingSameState(router, nav);
+          const next = oracleIsActive(router, name);
+
+          if (next !== prev) {
+            expectedFlips++;
+            prev = next;
+          }
+        }
+
+        expect(listener).toHaveBeenCalledTimes(expectedFlips);
+
+        unsub();
+        router.stop();
+      },
+    );
+  }
 
   test.prop([arbWatchedName, arbWatchedName, arbNavigationSeq], {
     numRuns: NUM_RUNS.standard,
@@ -404,9 +431,10 @@ describe("createActiveNameSelector — subscription sharing (audit §6 HIGH)", (
 
       await router.navigate(navTarget).catch(() => undefined);
 
-      // No `.subscribe()` was called — exercises the fallback branch in
-      // `isActive` that consults `router.getState()` directly because the
-      // `activeByName` cache is empty.
+      // No `.subscribe()` was called, so `isActive` has no cached answer and
+      // asks core. This tree has no forwards and no defaults, and a navigation
+      // without params never lands on a param route's page, so on every page
+      // this reaches core's answer is the name relation below.
       const current = router.getState();
 
       if (current) {

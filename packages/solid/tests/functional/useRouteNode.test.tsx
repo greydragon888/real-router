@@ -448,10 +448,11 @@ describe("useRouteNode", () => {
       const subscribeSpy = vi.spyOn(router, "subscribe");
 
       // 3 distinct nodes × 2 consumers each → cache produces 3 sources,
-      // each backed by a router subscription. Strict equality: 1 (provider)
-      // + 3 (one cached source per distinct node name) = 4 total. The
-      // previous `≤ 4` would silently absorb a regression up to 6
-      // (one subscribe per useRouteNode call) (#P0.4 audit).
+      // each backed by a router subscription. Strict equality: 3 (the
+      // provider's own — the shared active-name selector it holds from
+      // mount, its route source and its delivery listener) + 3 (one cached
+      // source per distinct node name) = 6 total. One subscribe per
+      // useRouteNode call would make it 9 (#P0.4 audit).
       render(() => (
         <RouterProvider router={router}>
           <RouteNodeProbe name="users" />
@@ -463,7 +464,7 @@ describe("useRouteNode", () => {
         </RouterProvider>
       ));
 
-      expect(subscribeSpy).toHaveBeenCalledTimes(4);
+      expect(subscribeSpy).toHaveBeenCalledTimes(6);
     });
   });
 

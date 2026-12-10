@@ -88,8 +88,10 @@ describe("S1 — scrollRestoration + rapid pushState (§7.2 #10)", () => {
       </RouterProvider>
     ));
 
-    // The provider's route source and the scroll restoration.
-    expect(routerSubscriptions()).toBe(2);
+    // The provider's three — the shared active-name selector it holds from
+    // mount, its route source and its delivery listener — and the scroll
+    // restoration.
+    expect(routerSubscriptions()).toBe(4);
     expect(pagehideListeners()).toBe(1);
     expect(popstateListeners()).toBe(1);
 

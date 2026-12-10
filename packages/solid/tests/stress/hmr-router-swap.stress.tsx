@@ -138,9 +138,10 @@ describe("HMR1 — router prop swap stress (audit-2026-05-17 §7 P0)", () => {
     }
 
     expect(outgoingCounts).toStrictEqual(Array.from({ length: 50 }, () => 0));
-    // The provider's route source and the one cached "users" node source
-    // the three consumers share.
-    expect(currentCounts).toStrictEqual(Array.from({ length: 50 }, () => 2));
+    // The provider's three — the shared active-name selector it holds from
+    // mount, its route source and its delivery listener — and the one cached
+    // "users" node source the three consumers share.
+    expect(currentCounts).toStrictEqual(Array.from({ length: 50 }, () => 4));
 
     cleanup();
     current().stop();

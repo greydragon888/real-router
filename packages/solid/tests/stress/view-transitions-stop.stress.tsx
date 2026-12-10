@@ -134,10 +134,11 @@ describe("V1 — viewTransitions + mid-transition router.stop() (§7.2 #9)", () 
     // Control arm: every cycle started its view transition before the stop.
     expect(started).toBe(cycles);
 
-    // Mounted: the transition's leave listener; the provider's route
-    // source and the transition's success listener.
+    // Mounted: the transition's leave listener; the provider's three — the
+    // shared active-name selector it holds from mount, its route source and
+    // its delivery listener — and the transition's success listener.
 
-    expect(mounted).toStrictEqual(Array.from({ length: cycles }, () => [1, 2]));
+    expect(mounted).toStrictEqual(Array.from({ length: cycles }, () => [1, 4]));
     expect(released).toStrictEqual(
       Array.from({ length: cycles }, () => [0, 0]),
     );

@@ -26,7 +26,7 @@ import type { Route, Router } from "@real-router/core";
  * ⚠ **The active arm stays LITERAL and this file pins that it does.** Measured:
  * after the click `isActiveRoute("old", …)` answers `true` about the route the
  * caller named, which is what keeps the link highlighted. Resolving it too would
- * re-open #1978.
+ * re-open #1978. The link's class is pinned in `../forward-active-2947.test.tsx`.
  */
 const ROUTES: readonly Route[] = [
   { name: "home", path: "/home" },

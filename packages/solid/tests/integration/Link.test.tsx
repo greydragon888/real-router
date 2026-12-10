@@ -348,22 +348,16 @@ describe("Link - Integration Tests", () => {
     });
   });
 
-  // Sprint C.3 — UI-level lock for the empty-routeName sentinel
-  // (audit-4 LOW recommendation #2 + CLAUDE.md Gotcha #16). PBT in
-  // routerProvider.properties.ts already lock the `isRouteActive("","")`
-  // helper answer; this integration test exercises the full Link →
-  // RouterProvider → routeSelector pipeline so a regression in any
-  // layer (selector wrapping, sentinel value change, Link-side
-  // short-circuit) becomes visible at the UI boundary.
+  // UI-level lock for an empty routeName: Invariant 3 of
+  // routerProvider.properties.ts holds `routeSelector("")`; this exercises the
+  // full Link → RouterProvider → routeSelector pipeline, so a regression in
+  // any layer becomes visible at the UI boundary.
   describe("Empty routeName is inactive in every router state (#1427)", () => {
-    // An empty routeName is a misuse (matches no route). Before #1427 the Link
-    // fast path went through the routeSelector, whose unstarted sentinel
-    // (`route?.name ?? ""`) made `isRouteActive("", "") === true` — the Link lit
-    // up before `router.start()`. The fast-path accessor answers an empty name
-    // itself, without asking the selector, so the Link tracks the canonical
-    // `router.isActiveRoute("") === false` in EVERY state.
+    // An empty routeName is a misuse (matches no route). The fast-path accessor
+    // answers an empty name itself, without asking the selector, so the Link
+    // tracks the canonical `router.isActiveRoute("") === false` in EVERY state.
     it("Link routeName='' is INACTIVE before router.start()", () => {
-      // Stop the router so it has no active route (the sentinel state).
+      // Stop the router so it has no state.
       router.stop();
 
       render(

@@ -992,8 +992,8 @@ describe("buildHref — Property Tests (Solid)", () => {
   });
 
   describe("Invariant 14: empty routeName behaviour (Sprint B.1 — audit-6 Stage-2 #5)", () => {
-    // `<Link routeName="">` is documented as misuse (CLAUDE.md
-    // gotcha #16 — sentinel always-active in unstarted state). But
+    // `<Link routeName="">` is documented as misuse (CLAUDE.md "Empty
+    // `routeName` Link is inactive in every router state"). But
     // raw `buildHref(router, "", {})` is still legitimate via custom
     // plugins. Pin the answer: it dispatches to the same buildUrl/
     // buildPath path with the literal empty string — no special

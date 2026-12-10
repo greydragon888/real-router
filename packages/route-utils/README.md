@@ -115,7 +115,6 @@ Full documentation: [Wiki — route-utils](https://github.com/greydragon888/real
 |---------|-------------|
 | [@real-router/core](https://www.npmjs.com/package/@real-router/core) | Core router |
 | [@real-router/react](https://www.npmjs.com/package/@real-router/react) | React integration (`useRouteUtils` hook) |
-| [@real-router/sources](https://www.npmjs.com/package/@real-router/sources) | Subscription layer (uses route-utils internally) |
 
 ## Contributing
 

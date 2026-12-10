@@ -108,7 +108,6 @@ graph TD
 
     LP -.->|peer| CORE
 
-    SOURCES -->|dep| ROUTEUTILS
     SOURCES -.->|peer| CORE
 
     REACT -.->|peer| CORE

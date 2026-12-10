@@ -78,11 +78,13 @@ describe("RouterProvider component", () => {
       wrapper,
     });
 
-    expect(router.subscribe).toHaveBeenCalledTimes(1);
+    // The shared active-name selector the provider holds from mount, its
+    // route source and its delivery listener.
+    expect(router.subscribe).toHaveBeenCalledTimes(3);
 
     cleanup();
 
-    expect(unsubscribe).toHaveBeenCalledTimes(1);
+    expect(unsubscribe).toHaveBeenCalledTimes(3);
   });
 
   it("should provide navigator via RouterContext", async () => {

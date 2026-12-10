@@ -1,25 +1,16 @@
 # @real-router/solid — Invariants
 
-Invariants verified by property-based tests in `tests/property/`. Test count: **152 PBT** across 11 files (as of audit follow-up rounds 4-22 in `2026-05-17`).
+Invariants verified by property-based tests in `tests/property/`.
 
-## isRouteActive (RouterProvider selector)
+## routeSelector (RouterProvider)
 
-`tests/property/routerProvider.properties.ts`
+`tests/property/routerProvider.properties.ts` — reads go through `RouterContext`, as a `<Link>` reads them.
 
 | # | Invariant | Why it must hold |
 |---|-----------|-----------------|
-| 1 | **Exact match** — `isRouteActive("X", "X") === true` | A link's own route must always be considered active |
-| 2 | **Ancestor match** — `isRouteActive("parent", "parent.child") === true` | Parent links stay active when a child route is current (breadcrumb/nav highlighting) |
-| 3 | **Non-ancestor prefix** — `isRouteActive("users", "users2") === false` | String prefix without dot boundary must NOT be treated as ancestor |
-| 4 | **Reverse NOT true** — `isRouteActive("parent.child", "parent") === false` | A child link must NOT be active when only the parent is current |
-| 5 | **Self-match** — `isRouteActive(name, name) === true` for any name | Redundant with #1 but tested with random dotted names for robustness |
-| 6 | **Transitivity** — chain `a → a.b → a.b.c` ⇒ a active for a.b.c | Lattice structure of ancestor-relation; required for multi-level breadcrumb highlighting |
-| 7 | **Empty link / empty current — sentinel coverage** (3 tests) — `("", non-empty)` → false, `(non-empty, "")` → false, `("", "")` → true (Object.is fast-path) | Locks the sentinel contract that RouterProvider relies on (`?? ""` for unstarted router) |
-| 8 | **Sharper anti-symmetry** — for any a≠b, `isRouteActive(a, b)` ⇒ `¬isRouteActive(b, a)` | No two distinct names can be each other's ancestor; stronger than the constructed-pair check in #4 |
-| 8a | **Long-string length stress** — reflexivity + anti-symmetry hold at ≥256-char strings | No quadratic perf collapse on user-pasted long route names |
-| 8b | **Negative-domain — invalid route names do not throw** — `isRouteActive(invalid, valid)` returns boolean, never throws | Validation rejects malformed names at register-time, but the helper must defensively handle weird inputs (`""`, `"."`, `".leading"`, `"a..b"`, etc.) |
-
-**§5.1 edge-case pin-tests** (5 explicit `it()` tests in the same file): `("", "")` → true, `("", "home")` → false, `("", ".")` → true (documented quirk), `("users", "users.")` → true, `("users.", "users.x")` → false. Locks observed behaviour on every "weird" input documented in the audit.
+| 1 | **Answers core** — a tracked `routeSelector(name)` read equals `router.isActiveRoute(name)` after every navigation, on a tree where `forwardTo` (a target, a callback) and `defaultParams` decide the answer | A fast-path `<Link>` shows what core answers: a link to a forwarding route is lit on the page the forward lands on |
+| 2 | **Re-runs on flips only** — a computation reading a name re-runs once per change of core's answer for it, and on no other navigation | A link's class is rewritten only when its own answer changes |
+| 3 | **`""` is false** — `routeSelector("")` is `false`, tracked or not, before and after `start()`, and core is not asked for it | Core answers `""` with `false` and a warning; a `<Link routeName="">` is inactive in every router state |
 
 ## isSegmentMatch (RouteView helper)
 
@@ -35,7 +26,6 @@ Invariants verified by property-based tests in `tests/property/`. Test count: **
 | 6 | **Empty `routeName` (first arg) is never a match** against any non-empty segment | Both exact (`""` !== segment) and non-exact (`startsWithSegment` guards empty) branches return false |
 | 7 | **Empty `fullSegmentName` (second arg) is never a match** against any non-empty name | Symmetric defensive answer; helper never expected to receive empty `fullSegmentName` in production |
 | 8 | **Monotonicity exact→non-exact** — `isSegmentMatch(a, b, true) === true ⇒ isSegmentMatch(a, b, false) === true` | Relaxing the predicate cannot reject what strict accepts. Regression guard against inverted `exact` branch |
-| 9 | **Cross-function consistency with isRouteActive** — `isSegmentMatch(routeName, segment, false) ⇔ isRouteActive(segment, routeName)` | Both functions decide "active in current state" but in different code paths. If they diverge, Link can show active while RouteView fails to render |
 
 ## collectElements (RouteView helper)
 

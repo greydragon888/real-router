@@ -44,8 +44,10 @@ describe("T1 — navigate during teardown", () => {
       </RouterProvider>
     ));
 
-    // The provider's route source and one cached node source per name.
-    expect(live()).toBe(11);
+    // The provider's three — the shared active-name selector it holds from
+    // mount, which the Links' names also subscribe, its route source and its
+    // delivery listener — and one cached node source per name.
+    expect(live()).toBe(13);
 
     const navPromise = router.navigate("route5");
 
@@ -91,8 +93,10 @@ describe("T1 — navigate during teardown", () => {
       released.push(live());
     }
 
-    // The provider's route source and the two consumers' node sources.
-    expect(mounted).toStrictEqual(Array.from({ length: 100 }, () => 3));
+    // The provider's three — the shared active-name selector it holds from
+    // mount, which the Links' names also subscribe, its route source and its
+    // delivery listener — and the two consumers' node sources.
+    expect(mounted).toStrictEqual(Array.from({ length: 100 }, () => 5));
     expect(released).toStrictEqual(Array.from({ length: 100 }, () => 0));
 
     // Sanity: router still responds after the burst.

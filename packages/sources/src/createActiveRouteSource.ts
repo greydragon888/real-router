@@ -1,5 +1,3 @@
-import { areRoutesRelated } from "@real-router/route-utils";
-
 import { BaseSource } from "./BaseSource";
 import { canonicalJson } from "./canonicalJson.js";
 import { noopDestroy } from "./internal/noopDestroy.js";
@@ -260,43 +258,25 @@ function buildActiveRouteSource(
       // router would reach on the render path. The non-cached paths (a
       // non-string name, or unserializable params) likewise detach through
       // `disconnect`.
-      routerUnsubscribe = router.subscribe((next) => {
-        const isNewRelated = areRoutesRelated(routeName, next.route.name);
-        const isPrevRelated =
-          next.previousRoute &&
-          areRoutesRelated(routeName, next.previousRoute.name);
-
-        // Hash-aware sources also flip on same-path-different-hash transitions.
-        // The route comparison alone misses these (route is identical), but the
-        // hash claim updated, so we must re-evaluate. Detect via the
-        // `hashChanged` flag published by URL plugins.
-        const hashFlip =
-          hash !== undefined &&
-          ((
-            next.route.context as
-              { url?: { hashChanged?: boolean } } | undefined
-          )?.url?.hashChanged ??
-            false);
-
-        if (!isNewRelated && !isPrevRelated && !hashFlip) {
+      routerUnsubscribe = router.subscribe(() => {
+        // Core answers `""` with a constant `false` and a warning, so a source
+        // for it is not asked again on a transition.
+        if (routeName === "") {
           return;
         }
 
-        // If new route is not related, we know the route is inactive —
-        // avoid calling isActiveRoute for the optimization. (Hash check would
-        // also fail without route-match, so this short-circuit holds for
-        // hash-aware sources too.)
-        const newValue =
-          isNewRelated &&
-          computeActive(
-            router,
-            routeName,
-            params,
-            search,
-            strict,
-            ignoreQueryParams,
-            hash,
-          );
+        // Asked on every transition (#2947): `isActiveRoute` lights a link to a
+        // forwarding route on the page it lands on, a route its name is not
+        // related to, and the hash claim moves on a same-route transition.
+        const newValue = computeActive(
+          router,
+          routeName,
+          params,
+          search,
+          strict,
+          ignoreQueryParams,
+          hash,
+        );
 
         if (!Object.is(source.getSnapshot(), newValue)) {
           source.updateSnapshot(newValue);
