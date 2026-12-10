@@ -418,9 +418,9 @@ Signal-first approach. No `rxjs` or `@angular/core/rxjs-interop` dependencies.
 
 `createRouteAnnouncer` filters out route names starting with `@@` (used internally by core for synthetic states like `UNKNOWN_ROUTE`). The announcer falls back to `document.title` or `location.pathname` when the route name is internal.
 
-### `buildHref` falls back through `buildUrl` → `buildPath`
+### `buildHref` falls back through `buildUrl` → the resolved path → `buildPath`
 
-`router.buildUrl` is added by `@real-router/browser-plugin` and includes the search/hash. Without the plugin, `buildHref` uses `router.buildPath` (path only). Routes that don't exist in the tree return `undefined` and emit a `console.error`. **Empty `routeName=""` also triggers this error path** — `router.buildPath("")` throws, the catch returns `undefined`, and `console.error` is logged. Consumers of `<a realLink>` without a `routeName` input will see this during dev — suppress with default input or guard in host.
+`router.buildUrl` is added by a URL plugin (`browser-plugin`, `hash-plugin` or `navigation-plugin`) and adds the base and the hash. Without one, `buildHref` resolves the route through `forwardState` and prints it with `buildPathResolved`, so a `forwardTo` source's href is its target's path; `router.buildPath` is asked only when that resolution throws. Routes that don't exist in the tree return `undefined` and emit a `console.error`. **Empty `routeName=""` also triggers this error path** — `router.buildPath("")` throws, the catch returns `undefined`, and `console.error` is logged. Consumers of `<a realLink>` without a `routeName` input will see this during dev — suppress with default input or guard in host.
 
 ### `[realLink hash]` Input (#532)
 

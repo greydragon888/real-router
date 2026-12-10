@@ -212,7 +212,7 @@ All source caches live in `@real-router/sources` — no local WeakMaps in this a
 Link (.svelte)
 ├── useRouter() — router instance from getContext (never reactive)
 ├── useIsActiveRoute(...) — { current: boolean } for active CSS
-├── $derived(router.buildUrl() || router.buildPath()) — reactive href
+├── $derived(buildHref(…)) — reactive href: router.buildUrl() with a URL plugin, else forwardState + buildPathResolved
 ├── $derived(...) — reactive class string concat
 └── onclick (lowercase) → router.navigate(...).catch(() => {})
     └── {@render children?.()}
