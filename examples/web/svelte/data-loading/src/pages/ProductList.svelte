@@ -38,8 +38,8 @@
   <div>
     <h1>Products</h1>
     <p>
-      Data loaded via <code>loadData</code> in route config + data-loader
-      plugin.
+      Data loaded by the route's <code>onEnter</code> hook, and fetched ahead
+      by its <code>preload</code> when you hover the link.
     </p>
     {#each products as product (product.id)}
       <div class="card">
