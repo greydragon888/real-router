@@ -32,8 +32,9 @@ router.navigate(name, params, search, opts)
 On error at any step: `emitTransitionError()` → `Plugin.onTransitionError()` → the
 promise rejects with a `RouterError`.
 
-**Cached error fast paths.** `SAME_STATES`, `ROUTER_NOT_STARTED` and
-`ROUTE_NOT_FOUND` return pre-allocated rejections. ⚑ **Every `RouterError` core
+**Cached error fast paths.** `SAME_STATES` and `ROUTER_NOT_STARTED` return
+pre-allocated rejections, frozen because every router returns the same ones.
+⚑ **Every `RouterError` core
 throws is frozen at the throw**, and so are the ones raised by the three doors
 outside core (`usePlugin` after start, an unmatched popstate, a Navigation API
 rollback); the primitive is published as `freezeThrownError` on

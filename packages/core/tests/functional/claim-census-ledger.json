@@ -459,6 +459,7 @@
       "25d7fcacd30e"
     ],
     "packages/core/src/namespaces/NavigationNamespace/constants.ts": [
+      "9aec083ac2f4",
       "72d86959bf50"
     ],
     "packages/core/src/namespaces/NavigationNamespace/NavigationNamespace.ts": [
@@ -568,10 +569,11 @@
       "33af7dd438b7"
     ],
     "packages/core/src/namespaces/OptionsNamespace/constants.ts": [
+      "c0d1f89bd4aa",
       "8bcab15572fe",
       "78c64fb3f7f7",
       "7b4ec67a239f",
-      "32d0ccd79f27",
+      "0498f9a93961",
       "a4b23d6a4749"
     ],
     "packages/core/src/namespaces/OptionsNamespace/limits.ts": [
@@ -2030,7 +2032,7 @@
       "23913a7b9fa6",
       "7c6261b0c557",
       "57fc47834d43",
-      "83f7e42ee5d4",
+      "45c13a7fb317",
       "63407d02f37d"
     ],
     "packages/core/CLAUDE.md": [
@@ -2180,7 +2182,7 @@
       "46ed6a9d3b1d"
     ],
     "packages/core/src/namespaces/NavigationNamespace/CLAUDE.md": [
-      "e1c2879acb90",
+      "2deeaba0aa3e",
       "727251bdafcd",
       "7e8df41b98e4",
       "8b9f3e8fac10",

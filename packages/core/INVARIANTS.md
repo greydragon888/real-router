@@ -677,7 +677,7 @@ router uses.
 
 | #   | Invariant        | Description                                                                                                                                    |
 | --- | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | Frozen           | `Object.isFrozen(getOptions()) === true`. So is each `limits` / `defaultParams` / `defaultSearch` bag the caller passed — core's copy; `queryParams` is the caller's own object and stays writable. |
+| 1   | Frozen           | `Object.isFrozen(getOptions()) === true`. So is each `limits` / `defaultParams` / `defaultSearch` bag the caller passed — core's copy — and each default core fills an absent slot with, which `options.test.ts` derives from this door; `queryParams` the caller passed is the caller's own object and stays writable. |
 | 2   | Cached reference | `getOptions()` returns the same object reference on repeated calls. One allocation per router instance.                                        |
 
 ## pluginApi — matchPath

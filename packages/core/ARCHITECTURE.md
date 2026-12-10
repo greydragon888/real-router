@@ -1005,7 +1005,9 @@ docblock, and are deliberately not restated.
   input.
 - **Options are frozen at construction**, and so are the `limits`,
   `defaultParams` and `defaultSearch` bags the caller passed, which core copies
-  one level deep — so `getOptions()` is safe to return directly, and `buildPath`
+  one level deep, and the defaults core fills an absent slot with, which every
+  router built without that slot shares — so `getOptions()` is safe to return
+  directly, and `buildPath`
   options are cached per router instance. ⚠ What lies below core's copies is the
   CALLER's — `queryParams`, which core keeps as the caller's object, and a value
   inside an adopted bag, an array for one — and core writes to none of it, so a

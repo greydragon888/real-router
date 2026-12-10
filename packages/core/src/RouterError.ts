@@ -532,10 +532,12 @@ const atSetAdditionalFields = raiser("RouterError", "setAdditionalFields");
 /**
  * A defect a caller cannot provoke. Unbracketed on purpose: there is no door to
  * name, and a marker is greppable where a bare sentence is not (#1845).
+ *
+ * Frozen, because `/utils` exports this one object to every consumer (#2837).
  */
-export const internalDefect: InternalDefect = {
+export const internalDefect: InternalDefect = freeze<InternalDefect>({
   plain: (strings, ...values) =>
     new Error(
       `Internal error (please report): ${interpolate(strings, values)}`,
     ),
-};
+});

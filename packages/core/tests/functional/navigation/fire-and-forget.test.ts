@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { errorCodes } from "@real-router/core";
-import { getLifecycleApi } from "@real-router/core/api";
+import { getLifecycleApi, getPluginApi } from "@real-router/core/api";
 
 import { captureUnhandledRejections, createTestRouter } from "../../helpers";
 
@@ -165,34 +165,31 @@ describe("#721 fire-and-forget — no unhandledRejection leaks", () => {
     //
     // Counted through the public API, without reaching into core. The singleton
     // is stable across calls (pinned by the identity block below), so the first
-    // navigate hands out the very object the second one will reuse — an own
-    // `catch` property on it shadows the prototype method for that ONE object,
-    // leaving the global prototype untouched.
+    // navigate hands out the very object the second one will reuse, and the
+    // receivers of `Promise.prototype.catch` during that second call are
+    // recorded, as the next cell does. The singleton is frozen (#2837), so an
+    // own `catch` cannot be installed on it instead.
     const cached = router.navigate("home"); // SAME_STATES → the cached singleton
-    const passThrough = cached.catch.bind(cached);
-    let attached = 0;
-
-    // `void`: defineProperty returns its target, which here is a Promise
-    void Object.defineProperty(cached, "catch", {
-      configurable: true,
-      value: (...args: Parameters<typeof passThrough>) => {
-        attached += 1;
-
-        return passThrough(...args);
-      },
-    });
+    const original = Promise.prototype.catch;
+    const receivers: unknown[] = [];
+    let second: Promise<unknown>;
 
     try {
-      const second = router.navigate("home");
+      Promise.prototype.catch = new Proxy(original, {
+        apply(target, thisArg, args: Parameters<typeof original>) {
+          receivers.push(thisArg);
 
-      void second; // the object we already hold; asserted on below and awaited
+          return Reflect.apply(target, thisArg, args);
+        },
+      });
 
-      expect(second).toBe(cached); // same singleton back
+      second = router.navigate("home");
     } finally {
-      Reflect.deleteProperty(cached, "catch");
+      Promise.prototype.catch = original;
     }
 
-    expect(attached).toBe(0);
+    expect(second).toBe(cached); // same singleton back
+    expect(receivers.filter((seen) => seen === cached)).toHaveLength(0);
 
     await expect(cached).rejects.toMatchObject({
       code: errorCodes.SAME_STATES,
@@ -412,5 +409,50 @@ describe("cached-rejection identity (#1184 — zero-alloc fast path)", () => {
     expect(Object.isFrozen(error1)).toBe(true);
 
     router.stop();
+  });
+
+  // The cells above pin that ONE promise comes back; this one pins what that
+  // costs a writer (#2837). Every router of the process returns the same
+  // promise, so a property written onto one is read off every other — a `then`
+  // installed there answers every later `.catch()`.
+  it("the cached rejections are frozen, since every router returns the same one", async () => {
+    const reach = async () => {
+      const router = createTestRouter();
+      const notStarted = router.navigate("users");
+      let preBoot: Promise<unknown> | undefined;
+
+      getPluginApi(router).addInterceptor("start", async (next, path) => {
+        preBoot = router.navigate("users");
+
+        return next(path);
+      });
+      await router.start("/home");
+
+      const sameStates = router.navigate("home");
+
+      router.stop();
+
+      return { notStarted, preBoot, sameStates };
+    };
+
+    const first = await reach();
+    const second = await reach();
+    const promises = [first.notStarted, first.preBoot, first.sameStates];
+
+    // CONTROL: three distinct singletons, each shared with the second router —
+    // the pre-boot one by its own sentence, not the plain not-started one.
+    expect(new Set(promises).size).toBe(3);
+    expect([
+      second.notStarted,
+      second.preBoot,
+      second.sameStates,
+    ]).toStrictEqual(promises);
+    await expect(first.preBoot).rejects.toThrow(
+      "cannot commit before the start navigation",
+    );
+
+    expect(
+      promises.filter((promise) => !Object.isFrozen(promise)),
+    ).toHaveLength(0);
   });
 });

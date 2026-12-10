@@ -1,7 +1,6 @@
 // packages/core/src/namespaces/OptionsNamespace/adoption.ts
 
 import { copyOwnData } from "../../helpers";
-import { defaultOptions } from "./constants";
 
 import type { AdoptedOrigins, DefaultDependencies, Options } from "../../types";
 
@@ -20,21 +19,14 @@ const freeze = Object.freeze;
  * - a CALLBACK is not a container, so there is nothing for a mutation to detach;
  * - a FROZEN bag cannot move — which is what keeps a clone out, since
  *   `cloneRouter` constructs from the base's frozen copies, and which also admits
- *   a caller bag the application froze itself;
- * - core's own `defaultOptions` value is a process-wide singleton, and it reaches
- *   a clone's constructor through the RESOLVED options — so without this test a
- *   clone takes a reference to the shared `defaultSearch` literal, once per
- *   request under SSR.
+ *   a caller bag the application froze itself. Core's own `defaultOptions`
+ *   bags are frozen too (#2837), so the same test keeps out the value a clone of
+ *   a router that set neither slot receives through the RESOLVED options.
  *
- * `options-ownership-1832` pins all three.
+ * `options-ownership-1832` pins both.
  */
 function isWatchableBag(value: unknown): value is object {
-  return (
-    isBag(value) &&
-    !Object.isFrozen(value) &&
-    value !== defaultOptions.defaultParams &&
-    value !== defaultOptions.defaultSearch
-  );
+  return isBag(value) && !Object.isFrozen(value);
 }
 
 /**
