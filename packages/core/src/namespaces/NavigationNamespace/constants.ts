@@ -90,10 +90,11 @@ CACHED_PRE_BOOT_COMMIT_REJECTION.catch(() => {}); // NOSONAR
  * caller's own no-op as an internal fault. It costs nothing on the navigation
  * side — `navigate()` cannot produce that code.
  *
- * SHARED, which is why it is here and not in the namespace: `Router.start()`
- * classifies its own failures by the same policy (`#onSuppressedStartError`).
+ * Read by `isExpectedRejection` alone: the function, not the set, is what
+ * core's nets share and `@real-router/core/utils` publishes (#3196).
+ * `expected-rejection-layout-authority-3196.test.ts` holds that layout.
  */
-export const SUPPRESSED_ERROR_CODES: ReadonlySet<string> = new Set([
+const SUPPRESSED_ERROR_CODES: ReadonlySet<string> = new Set([
   errorCodes.SAME_STATES,
   errorCodes.TRANSITION_CANCELLED,
   errorCodes.ROUTER_NOT_STARTED,
@@ -103,7 +104,16 @@ export const SUPPRESSED_ERROR_CODES: ReadonlySet<string> = new Set([
   errorCodes.ROUTER_ALREADY_STARTED,
 ]);
 
-/** Module-level, so classifying allocates nothing per navigate()/start(). */
+/**
+ * Whether core treats `error` as an expected, caller-owned outcome rather than
+ * a fault: a `RouterError` of this copy of core whose code is one of them — a
+ * cancelled navigation, a guard's refusal, the state already current, and
+ * others. Core's nets do not log such a rejection; a package that classifies a
+ * rejection of its own asks this function rather than comparing codes.
+ *
+ * ⚠ A `RouterError` from another copy of core answers `false`, and so does an
+ * object that only carries a matching `code`.
+ */
 export function isExpectedRejection(error: unknown): boolean {
   return error instanceof RouterError && SUPPRESSED_ERROR_CODES.has(error.code);
 }

@@ -805,7 +805,6 @@ const LEDGER = new Map<string, string>([
     "Router.ts › #unwindFailedStart › send:sendStop",
     EQ_UNWIND, // row 20
   ],
-  ["Router.ts › constructor › call:isExpectedRejection", NOT],
   ["Router.ts › systemCommit › gate:systemCommit", NOT],
   ["Router.ts › dispose › phase:isReady", SLOT], // row 9
   ["Router.ts › dispose › phase:isTransitioning", SLOT], // row 9
@@ -1001,6 +1000,12 @@ const LEDGER = new Map<string, string>([
   [`${LIFECYCLE} › start › call:isMissingRoute`, N5], // row 22
   [`${LIFECYCLE} › start › phase:isIdle`, N1], // row 21
   [`${LIFECYCLE} › start › send:completeStart`, N1], // row 21
+
+  // `start()`'s net, which `@real-router/core/utils` publishes (#3196).
+  [
+    "utils/reportUnhandled.ts › reportUnawaited › call:isExpectedRejection",
+    NOT,
+  ],
 
   // Predicates handed on through the wiring.
   ["wiring/wireNamespaces.ts › isIdle › phase:isIdle", NOT],

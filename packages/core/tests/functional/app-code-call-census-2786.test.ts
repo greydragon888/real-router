@@ -338,7 +338,7 @@ const HOPS = new Map([
   ],
   [
     "utils/reportUnhandled.ts › WatchedPromise.reportUnsubscribed()",
-    "its reporter is the suppressor `Router` builds",
+    "its reporter is the one `reportUnawaited` builds",
   ],
   [
     "wiring/wireNamespaces.ts › GetDependency",

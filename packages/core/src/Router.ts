@@ -49,10 +49,7 @@ import {
   RoutesNamespace,
   StateNamespace,
 } from "./namespaces";
-import {
-  isAsyncResult,
-  isExpectedRejection,
-} from "./namespaces/NavigationNamespace/constants";
+import { isAsyncResult } from "./namespaces/NavigationNamespace/constants";
 import {
   adoptOptionBags,
   weakOrigins,
@@ -69,7 +66,7 @@ import { createRouterFSM } from "./routerFSM";
 import { getTransitionPath } from "./transitionPath";
 import { EventEmitter } from "./utils/event-emitter";
 import { RouterLogger } from "./utils/logger";
-import { reportUnhandled } from "./utils/reportUnhandled";
+import { reportUnawaited } from "./utils/reportUnhandled";
 import { adoptThenable } from "./utils/thenable";
 import { wireNamespaces } from "./wiring";
 
@@ -102,6 +99,9 @@ const atNavigateToNotFound = raiser("router", "navigateToNotFound");
 
 const atStart = raiser("router", "start");
 const atRouter = raiser("router");
+
+/** The channel of `start()`'s checkpoint: the door's own (#931). */
+const START_CONTEXT = "router.start";
 
 /**
  * Router class with integrated namespace architecture.
@@ -176,25 +176,6 @@ export class Router<
   readonly #logger: RouterLogger;
 
   /**
-   * Per-instance suppressor for fire-and-forget `start()`. It logs through THIS
-   * router's logger (built in the constructor), so it cannot be static (#724).
-   * `start()` hands it what `reportUnhandled` reports: a rejection nothing
-   * subscribed to (#2868), or every rejection where that function cannot build
-   * its promise (#3106).
-   *
-   * Only start: the navigate/navigateToState/navigateToDefault suppressor lives
-   * in `NavigationNamespace`, which creates those promises and is therefore the
-   * only layer that knows which of them are already pre-suppressed. Start has
-   * its own because it suppresses a promise the FACADE builds
-   * (`internalStart.then(…, #unwindFailedStart)`), and because start failures
-   * log under their own channel, "router.start" (#931): a start interceptor
-   * throwing a plain Error after next() committed (#763), or a cryptic path
-   * TypeError, neither a suppressed RouterError. Both classify through ONE
-   * shared policy, `isExpectedRejection`.
-   */
-  readonly #onSuppressedStartError: (error: unknown) => void;
-
-  /**
    * The `start` seam's interceptor chain, which `#runStart` runs after the
    * facade's checks. `getInternals(this).start` is the facade itself, so that
    * member takes those checks too (#2786). `unknown`, because an
@@ -247,16 +228,6 @@ export class Router<
     const logger = new RouterLogger(normalizedLogger);
 
     this.#logger = logger;
-
-    // Per-instance fire-and-forget suppressor (see the field declaration): it
-    // logs through THIS router's logger, so it is built here, not static.
-    this.#onSuppressedStartError = (error: unknown): void => {
-      if (isExpectedRejection(error)) {
-        return;
-      }
-
-      logger.error("router.start", "Unexpected start error", error);
-    };
 
     // =========================================================================
     // Validate inputs before creating namespaces
@@ -1115,17 +1086,19 @@ export class Router<
    * `#runStart` passes through it, so the promise `start()` returns never
    * reaches the platform as an unhandled rejection (#1605).
    *
-   * ⚠ Unlike `#settle`, it logs only a rejection nothing subscribed to through
-   * the returned promise's `then` or `finally` (#2868): a caller that subscribes
-   * before the rejection is reported — an `await` or a `.catch()` at the call
-   * site — owns the error, and this checkpoint logs nothing for it. Where
-   * `reportUnhandled` cannot build its promise, it logs every rejection it does
-   * not expect; that function's docblock names where.
+   * The checkpoint is `reportUnawaited`, the function `@real-router/core/utils`
+   * publishes, so a package that hands out a promise of its own gives it this
+   * policy without a copy (#3196).
+   *
+   * ⚠ Unlike `#settle`, it logs only a rejection nothing subscribed to (#2868);
+   * `reportUnawaited`'s docblock owns what counts as a subscription.
    */
   start(startPath: string): Promise<State> {
-    return reportUnhandled(
+    return reportUnawaited(
       this.#runStart(startPath),
-      this.#onSuppressedStartError,
+      this.#logger,
+      START_CONTEXT,
+      "Unexpected start error",
     );
   }
 

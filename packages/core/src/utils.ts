@@ -107,3 +107,24 @@ export { internalDefect, raiser } from "./RouterError";
  * function reads and answers is stated at the declaration, the copy that ships.
  */
 export { adoptThenable } from "./utils/thenable";
+
+/**
+ * **UNAWAITED (#3196)** — a promise handed to the application is either awaited
+ * or dropped, and a dropped rejection core does not expect is a fault someone
+ * has to see. The rule: the promise never reaches the platform as unhandled,
+ * and its rejection is logged only when nothing subscribed to it.
+ *
+ * Published because a package hands out promises of its own — its refusals, an
+ * `async` body — and a copy of `start()`'s net is how the policy drifts from
+ * core's. `start()` calls this function; what counts as a subscription, and
+ * which promises it must not wrap, is stated at the declaration.
+ */
+export { reportUnawaited } from "./utils/reportUnhandled";
+
+/**
+ * **EXPECTED (#3196)** — one answer to "is this rejection a fault?", which every
+ * net of core asks. Published as a function, not as the codes it reads: a
+ * package composes its own "expected" from it rather than copying a list, and
+ * the code set stays core's to change.
+ */
+export { isExpectedRejection } from "./namespaces/NavigationNamespace/constants";

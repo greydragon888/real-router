@@ -988,6 +988,8 @@ describe("door total (#2303)", () => {
     HttpStatusSink: "round-trip — `createHttpStatusSink()` mints it",
     Router: "round-trip — the instance core built, handed back",
     RouteTree: "round-trip — the tree core built",
+    RouterLogger:
+      "round-trip — `PluginApi.logger`, handed to `reportUnawaited`",
     InterceptableMethodMap: "callback — `InterceptorFn`",
     CheckPositionMap: "callback — `CheckFn`",
     DiagnosticEventMap: "callback — a diagnostic handler",
