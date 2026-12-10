@@ -1,3 +1,5 @@
+import { runInNewContext } from "node:vm";
+
 import { fc, test } from "@fast-check/vitest";
 import { describe, expect } from "vitest";
 
@@ -47,8 +49,10 @@ describe("Params structural properties (DAGs, cycles, depth)", () => {
 
   // INV 29: a diamond chain (each level references the next twice) of arbitrary
   // depth stays valid and validates in linear time — the done-set prevents the
-  // O(2^depth) re-walk an on-path-only check would incur (a regression hangs the
-  // run). The stress suite owns the timing; this owns the boolean across depths.
+  // O(2^depth) re-walk an on-path-only check would incur. The stress suite owns
+  // the timing; this owns the boolean across depths. The re-walk never returns,
+  // and `test:stress` runs after this tier, so the call runs under the watchdog of
+  // `node:vm`, which fails it instead of hanging the run.
   test.prop([fc.integer({ min: 1, max: 300 })], { numRuns: 1000 })(
     "accepts a diamond chain of arbitrary depth (no exponential blow-up)",
     (depth) => {
@@ -58,7 +62,10 @@ describe("Params structural properties (DAGs, cycles, depth)", () => {
         node = { a: node, b: node };
       }
 
-      expect(isParams(node)).toBe(true);
+      expect(
+        // eslint-disable-next-line sonarjs/code-eval -- a constant script: its timeout is what interrupts synchronous code
+        runInNewContext("isParams(node)", { isParams, node }, { timeout: 100 }),
+      ).toBe(true);
     },
   );
 
