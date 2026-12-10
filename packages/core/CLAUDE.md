@@ -38,6 +38,10 @@ Eleven, and the criterion for another is **(a)** silent corruption or **(b)** a
 deferred crash in a user-facing API. (The count is written as a cardinal, not an
 ordinal naming "the next one": an ordinal adds a second edit to every addition.)
 
+The wiki's [validation-plugin § 6](https://github.com/greydragon888/real-router/wiki/validation-plugin#6-core-invariant-guards)
+describes the same members for users, so a guard added or removed here is added
+or removed there too.
+
 - **`subscribe(listener)`** — `typeof listener === "function"`, so a non-function
   cannot reach the emitter and crash on the next navigation. `subscribeLeave`
   validates the same way, without the `@real-router/rx` hint.
