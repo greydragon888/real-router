@@ -19,6 +19,10 @@
       "reads": "every package's src except core's, plus shared/ — and the cells its verdicts name in their tests"
     },
     {
+      "file": "packages/core/tests/functional/async-predicate-census-2398.test.ts",
+      "reads": "every package's src, plus shared/"
+    },
+    {
       "file": "packages/core/tests/functional/captured-intrinsics-authority-1971.test.ts",
       "reads": "every package's src, plus shared/"
     },

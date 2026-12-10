@@ -191,7 +191,8 @@ on, and a second registration on one throws
 
 **`@real-router/core/validation` is the plugin's ONLY door to the engine.** It
 re-exports `validateRoute`, the path reader `buildParamMeta`, the query rule
-`printsNoQueryKey` and the `Matcher` / `RouteTree` types, so the plugin never
+`printsNoQueryKey`, the async-callback rule `isAsyncFunction` and the
+`Matcher` / `RouteTree` types, so the plugin never
 imports `src/engine` directly. A guard test in the plugin blocks a `route-tree`
 import. `@real-router/ssr-utils` reads `printsNoQueryKey` through the same
 subpath.

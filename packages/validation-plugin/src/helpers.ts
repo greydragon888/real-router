@@ -23,27 +23,6 @@ export const CORE_LIMIT_DEFAULTS: Readonly<LimitsConfig> = Object.freeze({
   maxLifecycleHandlers: 200,
 });
 
-/**
- * The async-shape checks read a function's source through this intrinsic:
- * called on the function, it skips the function's own `toString`, which is
- * application code, and captured at module load, it skips a replacement of
- * `Function.prototype.toString` made after (#3113) — as core's
- * `assertForwardToShape` reads a `forwardTo` (#3111).
- */
-const functionToString = Function.prototype.toString;
-
-/**
- * Whether a function is async: a native one, or one a compiler transpiled to
- * the `__awaiter` helper. The caller has checked that `fn` is a function.
- */
-// eslint-disable-next-line @typescript-eslint/no-unsafe-function-type -- needs constructor.name access
-export function isAsyncFunction(fn: Function): boolean {
-  return (
-    (fn as { constructor: { name: string } }).constructor.name ===
-      "AsyncFunction" || functionToString.call(fn).includes("__awaiter")
-  );
-}
-
 export function computeThresholds(limit: number): {
   warn: number;
   error: number;

@@ -1,6 +1,6 @@
 # engine (`core/src/engine`)
 
-The router's **routing engine** — a self-contained, zero-external-dependency subsystem of `@real-router/core` (#1510). The route-tree facade lives at this directory's root; `path-matcher` (segment-trie URL matching) and `search-params` (query-string parse/build) are internal **layers** under `path-matcher/` and `search-params/`. Not a package — it has no `package.json` and is bundled into core at build time; `@real-router/validation-plugin` reaches `validateRoute`, `buildParamMeta` and `printsNoQueryKey` through core's `@real-router/core/validation` subpath, and `@real-router/ssr-utils` reaches `printsNoQueryKey` the same way, never reaching in here directly (#1301; a plugin-level test refuses an import that reaches core other than through its `exports`).
+The router's **routing engine** — a self-contained, zero-external-dependency subsystem of `@real-router/core` (#1510). The route-tree facade lives at this directory's root; `path-matcher` (segment-trie URL matching) and `search-params` (query-string parse/build) are internal **layers** under `path-matcher/` and `search-params/`. Not a package — it has no `package.json` and is bundled into core at build time; `@real-router/validation-plugin` reaches `validateRoute`, `buildParamMeta`, `printsNoQueryKey` and `isAsyncFunction` through core's `@real-router/core/validation` subpath, and `@real-router/ssr-utils` reaches `printsNoQueryKey` the same way, never reaching in here directly (#1301; a plugin-level test refuses an import that reaches core other than through its `exports`).
 
 Core's `eslint.config.mjs` enforces the layer boundary (path-matcher must not import search-params — the DI seam) and three white-box test tiers (facade / path-matcher layer / search-params layer, §5); with the 100% coverage gate they are the engine's guards. Tests live in `packages/core/tests/engine/`; the two inner layers' rules are in this directory's `INVARIANTS.md` ("Path-Matcher Layer", "Search-Params Layer").
 
@@ -21,6 +21,7 @@ The rest of this file documents the **route-tree facade layer** (the src root �
 | `printsNoQueryKey(key, value, opts?)` | Whether the query build prints no key for `key` holding `value` (re-exported from `search-params`); on `@real-router/core/validation` for the plugin's codec diagnostic and `ssr-utils`' `getStaticPaths` (#3037) |
 | `validateRouteType(route, method)`    | Refuses a route definition that is not a plain object or that carries accessors; `guardRouteStructure` (`src/guards.ts`) calls it too |
 | `assertRouteCodecIsFunction(field, codec, routeName, method)` | Refuses a non-function `encodeParams` / `decodeParams`; `validateRoute` and bare-core registration each decide what counts as absent |
+| `isAsyncFunction(fn)`                 | Whether a route callback is async, native or transpiled to `__awaiter`; core's `forwardTo` check calls it, and it is re-exported on `@real-router/core/validation` for the plugin's async checks (#2398) |
 | `assertRouteNameNotEmpty` / `assertNoDottedRouteName` | The route-name rules, one named predicate each (`validation/route-name.ts`); `validateRoute` and bare-core registration both call them |
 
 ### Types
@@ -76,7 +77,7 @@ builder/computeCaches.ts    -- cache computation + Object.freeze
 operations/query.ts         -- getSegmentsByName
 operations/routeTreeToDefinitions.ts -- routeTreeToDefinitions, nodeToDefinition
 createMatcher.ts            -- createMatcher factory (SegmentMatcher + search-params DI)
-validation/route-batch.ts   -- validateRoute (batch validation with duplicate detection), validateRouteType, assertRouteCodecIsFunction
+validation/route-batch.ts   -- validateRoute (batch validation with duplicate detection), validateRouteType, assertRouteCodecIsFunction, isAsyncFunction
 validation/route-name.ts    -- assertRouteNameNotEmpty, assertNoDottedRouteName (the route-name rules, one owner each)
 validation/routes.ts        -- validateRoutePath (path format validation)
 builder/types.ts            -- RouteDefinition, RouteTree (re-exported via types.ts)

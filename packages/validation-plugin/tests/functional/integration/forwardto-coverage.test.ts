@@ -28,49 +28,7 @@ describe("validateRouteProperties — direct calls (covers lines unreachable via
     }).toThrow(TypeError);
   });
 
-  it("async decodeParams throws TypeError", () => {
-    const asyncDecode = async (p: Record<string, string>) => p;
-
-    expect(() => {
-      validateRouteProperties(
-        {
-          name: "test",
-          path: "/test/:id",
-          decodeParams: asyncDecode as unknown as never,
-        },
-        "test",
-      );
-    }).toThrow(TypeError);
-  });
-
-  it("async encodeParams throws TypeError", () => {
-    const asyncEncode = async (p: Record<string, unknown>) =>
-      p as Record<string, string>;
-
-    expect(() => {
-      validateRouteProperties(
-        {
-          name: "test",
-          path: "/test/:id",
-          encodeParams: asyncEncode as unknown as never,
-        },
-        "test",
-      );
-    }).toThrow(TypeError);
-  });
-
-  it("async forwardTo callback throws TypeError", () => {
-    const asyncForward = async () => "home";
-
-    expect(() => {
-      validateRouteProperties(
-        { name: "test", path: "/test", forwardTo: asyncForward as never },
-        "test",
-      );
-    }).toThrow(TypeError);
-  });
-
-  it("sync forwardTo function does NOT throw — covers FALSE branch of isNativeAsync check", () => {
+  it("a forwardTo function passes the type check", () => {
     const syncForward = () => "home";
 
     expect(() => {

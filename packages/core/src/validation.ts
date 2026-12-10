@@ -46,4 +46,9 @@ export { buildParamMeta } from "./engine";
 // value in `search` as absence; a copy in each would drift from the build.
 export { printsNoQueryKey } from "./engine";
 
+// Whether a route callback is async, by the rule core refuses an async
+// `forwardTo` by. The plugin asks it of the codecs, `forwardTo` and the guard
+// factories, and a copy would drift from core's (#2398).
+export { isAsyncFunction } from "./engine";
+
 export type { Matcher, RouteTree } from "./engine";

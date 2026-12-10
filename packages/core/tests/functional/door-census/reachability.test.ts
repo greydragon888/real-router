@@ -275,6 +275,7 @@ describe("reachability census (#2303)", () => {
         "areParamValuesEqual",
         "buildParamMeta",
         "findMisChanneledKey",
+        "isAsyncFunction",
         "printsNoQueryKey",
         "validateRoute",
       ],
