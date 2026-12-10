@@ -81,10 +81,11 @@ const routes: Route[] = [
     name: "users",
     path: "/users",
     canActivate: authGuard,
-    // A hook is a factory: it runs once and returns the function
-    // that runs on each navigation to the route. The signal aborts
-    // when the next navigation commits; a returned load's failure
-    // reaches the router's logger.
+    // A hook is a factory: the plugin runs it once and keeps the
+    // function it returns, which runs on each navigation to the
+    // route, until the route leaves the tree or its config names
+    // another factory. The signal aborts when the next navigation
+    // commits; a returned load's failure reaches the router's logger.
     onNavigate: () => (toState, _fromState, signal) =>
       store.users.load(toState.search, { signal }),
     children: [
