@@ -380,22 +380,25 @@ export class RouterLogger {
       const result = this.#config.callback(level, context, message, ...args);
 
       adoptThenable(result)?.catch((error: unknown) => {
-        this.#reportError("[router] Error in async callback:", error);
+        reportToHostConsole("[router] Error in async callback:", error);
       });
     } catch (error) {
       // Fallback error reporting if the callback throws synchronously
-      this.#reportError("[router] Error in callback:", error);
+      reportToHostConsole("[router] Error in callback:", error);
     } finally {
       this.#inCallback = false;
     }
   }
+}
 
-  // Report a callback error via console.error directly — never call the logger
-  // (would recurse). Shared by the sync-throw catch and the async-rejection
-  // `.catch` (#1161). Console-safety guard mirrors #writeToConsole.
-  #reportError(message: string, error: unknown): void {
-    if (typeof console !== "undefined" && typeof console.error === "function") {
-      console.error(message, error);
-    }
+/**
+ * The host console's `error`, where the host has one, for a line no logger can
+ * carry: a callback failure of this logger (#1161) — never through the logger,
+ * which would recurse — and a report `reportUnawaited` could not deliver. Core
+ * reads the console in this module alone (`env-read-census.test.mjs`).
+ */
+export function reportToHostConsole(message: string, ...args: unknown[]): void {
+  if (typeof console !== "undefined" && typeof console.error === "function") {
+    console.error(message, ...args);
   }
 }

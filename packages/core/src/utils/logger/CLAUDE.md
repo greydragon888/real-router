@@ -14,6 +14,7 @@ instance.
 | Export | Kind | Description |
 |--------|------|-------------|
 | `RouterLogger` | Class | Per-router logger — `new RouterLogger(config?)` (no singleton); `index.ts` exports only this |
+| `reportToHostConsole` | Function (`RouterLogger.ts`) | The host console's `error`, where the host has one: this logger's callback failures, and a report `reportUnawaited` could not deliver. Core reads the console in this module alone — `scripts/tests/env-read-census.test.mjs` holds it |
 | `LOG_LEVELS` | Constant (`constants.ts`) | Numeric severity mapping: `{ log: 0, warn: 1, error: 2 }` |
 | `LEVEL_CONFIGS` | Constant (`constants.ts`) | Threshold mapping: `{ all: 0, "warn-error": 1, "error-only": 2, none: 3 }` |
 | `LogLevel` / `LogLevelConfig` / `LogCallback` / `LoggerConfig` | Types (`core/src/types/router.ts`) | The logger contract lives in core's own types and is re-exported by `@real-router/core` |
@@ -33,7 +34,7 @@ instance.
 
 ```
 core/src/utils/logger/
-├── RouterLogger.ts  -- RouterLogger class (per-router instance; NO singleton)
+├── RouterLogger.ts  -- RouterLogger class (per-router instance; NO singleton), reportToHostConsole
 ├── constants.ts     -- LOG_LEVELS, LEVEL_CONFIGS numeric mappings
 └── index.ts         -- exports { RouterLogger }
 ```
@@ -41,7 +42,7 @@ core/src/utils/logger/
 ## Gotchas
 
 - **Per-router instance (no singleton)** -- each router builds its own `RouterLogger` from `options.logger` in the constructor and stores it on `RouterInternals.logger`; `configure()` affects only that instance, so config never leaks across routers (#724). Reached via `getInternals(router).logger`
-- **Callback errors are swallowed — synchronous throws AND async rejections** -- a synchronous `throw` is caught and reported as `[router] Error in callback:`; an async callback whose returned Promise rejects is isolated too (`[router] Error in async callback:`), so it is **not** leaked as a Node `unhandledRejection` — process-fatal under the default `--unhandled-rejections=throw` (#1161). Both report via `console.error` directly (avoids recursive logger calls), mirroring core's `subscribe` isolation (#944)
+- **Callback errors are swallowed — synchronous throws AND async rejections** -- a synchronous `throw` is caught and reported as `[router] Error in callback:`; an async callback whose returned Promise rejects is isolated too (`[router] Error in async callback:`), so it is **not** leaked as a Node `unhandledRejection` — process-fatal under the default `--unhandled-rejections=throw` (#1161). Both report through `reportToHostConsole`, which calls `console.error` directly (avoids recursive logger calls), mirroring core's `subscribe` isolation (#944)
 - **Re-entrant callbacks are a safe no-op** -- if `callback` calls `logger.*`, an `#inCallback` re-entrancy guard skips the nested callback invocation (the nested message still reaches the console once). Without it the call would recurse ~5.9k deep to a swallowed `RangeError` (#791)
 - **The callback cannot navigate the router that logs** -- `Router.#assertNotReentrant` asks `isInCallback()` first and throws `REENTRANT_NAVIGATION` for a navigation or a restart started from the callback; a deferred one runs (#2786). Core `INVARIANTS.md` "Reentrancy & dispatch" row 5
 - **`callbackIgnoresLevel`** -- when true, callback receives ALL messages even if console output is filtered; when false (default), callback follows the same threshold as console

@@ -1,6 +1,7 @@
 // packages/core/src/utils/reportUnhandled.ts
 
 import { isExpectedRejection } from "../namespaces/NavigationNamespace/constants";
+import { reportToHostConsole } from "./logger/RouterLogger";
 import { IntrinsicPromise } from "./thenable";
 
 import type { RouterLogger } from "../types";
@@ -125,12 +126,7 @@ export function reportUnawaited<T>(
         logger.error(context, message, error);
       }
     } catch (reportError: unknown) {
-      if (
-        typeof console !== "undefined" &&
-        typeof console.error === "function"
-      ) {
-        console.error(`[${context}] ${message}`, error, reportError);
-      }
+      reportToHostConsole(`[${context}] ${message}`, error, reportError);
     }
   });
 }
