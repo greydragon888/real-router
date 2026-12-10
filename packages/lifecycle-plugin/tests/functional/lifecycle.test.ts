@@ -2271,47 +2271,85 @@ describe("@real-router/lifecycle-plugin", () => {
   });
 
   describe("tree mutation cleanup (TREE_CHANGED)", () => {
-    it("cleans compiled hooks on remove/replace/clear without breaking dispatch", async () => {
-      const onEnter = vi.fn();
+    it("a route that leaves the tree by remove, replace or clear compiles its hook again when it returns", async () => {
+      let compiles = 0;
+      // One factory reference throughout: the cache would hand back the hook
+      // compiled from it, so only an eviction runs the factory again.
+      const onEnter: LifecycleHookFactory = () => {
+        compiles++;
 
-      router = createRouter(
-        [
-          { name: "home", path: "/" },
-          { name: "about", path: "/about", onEnter: () => onEnter },
-          { name: "temp", path: "/temp", onEnter: () => vi.fn() },
-        ],
-        { defaultRoute: "home" },
-      );
+        return () => undefined;
+      };
+      const home = { name: "home", path: "/" };
+      const returning = { name: "returning", path: "/returning", onEnter };
 
-      const unsubscribe = router.usePlugin(lifecyclePluginFactory());
+      router = createRouter([home, returning], { defaultRoute: "home" });
+      router.usePlugin(lifecyclePluginFactory());
       const routesApi = getRoutesApi(router);
 
       await router.start("/");
+      await router.navigate("returning");
+      await router.navigate("home");
+
+      expect(compiles).toBe(1);
 
       // add / update: the no-op fall-through branches of the handler.
       routesApi.add({ name: "added", path: "/added" });
-      routesApi.update("home", { defaultParams: { a: "1" } });
+      routesApi.update("added", { defaultParams: { a: "1" } });
+      routesApi.remove("returning");
+      routesApi.add(returning);
+      await router.navigate("returning");
+      await router.navigate("home");
 
-      // remove: drops temp's compiled-hook entries (removedSubtree loop).
-      routesApi.remove("temp");
+      expect(compiles).toBe(2);
 
-      // hooks still dispatch correctly after the churn (regression guard).
-      await router.navigate("about");
+      routesApi.replace([home]);
+      routesApi.add(returning);
+      await router.navigate("returning");
+      await router.navigate("home");
 
-      expect(onEnter).toHaveBeenCalledTimes(1);
+      expect(compiles).toBe(3);
 
-      // replace removing "about"/"added": exercises the replace removal loop.
-      routesApi.replace([{ name: "home", path: "/" }]);
-
-      // clear: empties the whole compiled-hook map. #1612 — clear() is a
-      // teardown primitive, so the router is stopped first.
+      // clear() is a teardown primitive, so the router is stopped first (#1612).
       router.stop();
       routesApi.clear();
+      routesApi.add([home, returning]);
+      await router.start("/");
+      await router.navigate("returning");
 
-      // teardown: removes the TREE_CHANGED subscription.
-      expect(() => {
-        unsubscribe();
-      }).not.toThrow();
+      expect(compiles).toBe(4);
+    });
+
+    it("teardown removes the plugin's TREE_CHANGED subscription", () => {
+      const log = recordingLogger();
+
+      // `warnListeners: 1` warns when an event gains its second listener, once
+      // until the event's last listener leaves.
+      router = createRouter([{ name: "home", path: "/" }], {
+        defaultRoute: "home",
+        limits: { warnListeners: 1 },
+        logger: log.logger,
+      });
+      const treeWarnings = (): number =>
+        log.callback.mock.calls.filter(
+          ([level, , message]) =>
+            level === "warn" && message.includes('"TREE_CHANGED"'),
+        ).length;
+
+      for (let i = 0; i < 3; i++) {
+        router.usePlugin(lifecyclePluginFactory())();
+      }
+
+      expect(treeWarnings()).toBe(0);
+
+      // Control: beside a registered plugin's subscription, a second one warns.
+      const unsubscribe = router.usePlugin(lifecyclePluginFactory());
+      const removeOwn = getRoutesApi(router).subscribeChanges(() => undefined);
+
+      expect(treeWarnings()).toBe(1);
+
+      removeOwn();
+      unsubscribe();
     });
   });
 
@@ -2376,6 +2414,37 @@ describe("@real-router/lifecycle-plugin", () => {
 
       // Hook removed — no further calls.
       expect(hook).toHaveBeenCalledTimes(1);
+    });
+
+    it("a hook update removes leaves the cache: the same factory restored compiles again", async () => {
+      // The cache would hand back the hook compiled from this factory, so only
+      // a dropped entry runs it again. The navigation between the two updates
+      // is the one that finds the factory missing.
+      const factory = vi.fn<LifecycleHookFactory>(() => () => undefined);
+
+      router = createRouter(
+        [
+          { name: "home", path: "/" },
+          { name: "target", path: "/target", onNavigate: factory },
+        ],
+        { defaultRoute: "home" },
+      );
+      router.usePlugin(lifecyclePluginFactory());
+      const routesApi = getRoutesApi(router);
+
+      await router.start("/");
+      await router.navigate("target");
+
+      expect(factory).toHaveBeenCalledTimes(1);
+
+      routesApi.update("target", { onNavigate: null });
+      await router.navigate("home");
+      await router.navigate("target");
+      routesApi.update("target", { onNavigate: factory });
+      await router.navigate("home");
+      await router.navigate("target");
+
+      expect(factory).toHaveBeenCalledTimes(2);
     });
   });
 });

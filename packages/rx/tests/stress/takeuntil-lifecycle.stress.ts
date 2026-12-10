@@ -24,6 +24,14 @@ describe("RX5: takeUntil dual-subscription lifecycle", () => {
       return sub;
     });
 
+    // Control: each takeUntil holds one subscription on its source and one on
+    // its notifier.
+    for (const { source, notifier } of pairs) {
+      expect([source.observerCount(), notifier.observerCount()]).toStrictEqual([
+        1, 1,
+      ]);
+    }
+
     for (const { notifier } of pairs) {
       notifier.emit();
     }
@@ -32,6 +40,12 @@ describe("RX5: takeUntil dual-subscription lifecycle", () => {
 
     for (const sub of subscriptions) {
       expect(sub.closed).toStrictEqual(true);
+    }
+
+    for (const { source, notifier } of pairs) {
+      expect([source.observerCount(), notifier.observerCount()]).toStrictEqual([
+        0, 0,
+      ]);
     }
   });
 

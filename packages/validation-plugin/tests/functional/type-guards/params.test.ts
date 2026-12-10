@@ -443,13 +443,13 @@ describe("Params Type Guards", () => {
     });
 
     describe("Deep nesting — no stack overflow (#901)", () => {
-      // The native recursion limit is ~2.4k frames on this platform; these use
-      // depths ~40x beyond it. A recursive validator throws
-      // `RangeError: Maximum call stack size exceeded` here, breaking the
-      // documented boolean contract. An iterative validator returns the correct
-      // boolean at any depth. The structures below are otherwise plain and fully
-      // serializable, so the *correct* answer is `true` (object/array chains) or
-      // `false` (invalid leaf / cycle) — never a throw.
+      // A recursive validator overflows the native call stack long before this
+      // depth; an iterative one returns the correct boolean at any depth. The
+      // structures below are otherwise plain and fully serializable, so the
+      // *correct* answer is `true` (object/array chains) or `false` (invalid
+      // leaf / cycle) — never a throw. `isParams` turns an overflow's
+      // `RangeError` into `false`, so each `false` test first checks the same
+      // chain with a valid end.
       const DEEP = 100_000;
 
       const deepObjectChain = (depth: number, leaf: unknown): unknown => {
@@ -483,6 +483,7 @@ describe("Params Type Guards", () => {
       it("rejects a 100k-deep chain terminating in a function (returns false, does not throw)", () => {
         const noop = (): void => {};
 
+        expect(isParams(deepObjectChain(DEEP, { leaf: 1 }))).toBe(true);
         expect(isParams(deepObjectChain(DEEP, { leaf: noop }))).toBe(false);
       });
 
@@ -496,6 +497,8 @@ describe("Params Type Guards", () => {
           current.child = next;
           current = next;
         }
+
+        expect(isParams(root)).toBe(true);
 
         current.back = root;
 

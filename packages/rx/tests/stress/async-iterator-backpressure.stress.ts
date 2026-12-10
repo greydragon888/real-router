@@ -155,23 +155,24 @@ describe("RX6: Symbol.asyncIterator backpressure", () => {
   });
 
   it("6.5: 50 iterators + complete mid-stream → all 50 iterators finish cleanly", async () => {
-    const { observable, emit, complete } = createControllableSource<number>();
-    const receivedCounts: number[] = [];
-    let finishedCount = 0;
+    const { observable, emit, complete, observerCount } =
+      createControllableSource<number>();
+    const yielded: number[][] = [];
 
     const allDone = Promise.all(
       Array.from({ length: 50 }, async () => {
-        let count = 0;
+        const values: number[] = [];
 
-        // eslint-disable-next-line sonarjs/no-unused-vars
-        for await (const _value of observable) {
-          count++;
+        for await (const value of observable) {
+          values.push(value);
         }
 
-        receivedCounts.push(count);
-        finishedCount++;
+        yielded.push(values);
       }),
     );
+
+    // Control: each iterator holds one subscription while it waits.
+    expect(observerCount()).toBe(50);
 
     emit(1);
     emit(2);
@@ -180,15 +181,10 @@ describe("RX6: Symbol.asyncIterator backpressure", () => {
 
     await allDone;
 
-    expect(finishedCount).toStrictEqual(50);
-
-    for (const count of receivedCounts) {
-      // Liveness: no iterator is starved. Upper bound catches duplicate delivery —
-      // only two values are emitted before complete(), so a count above 2 means a
-      // value was re-yielded (latest-wins collapses them to a single yield here).
-      expect(count).toBeGreaterThanOrEqual(1);
-      expect(count).toBeLessThanOrEqual(2);
-    }
+    // Both values arrive before any iterator resumes, so latest-wins yields
+    // only the second; a starved, re-yielding or buffering iterator differs.
+    expect(yielded).toStrictEqual(Array.from({ length: 50 }, () => [2]));
+    expect(observerCount()).toBe(0);
   });
 
   it("6.7: 50 iterators over a value + synchronous complete → every iterator yields the terminal value", async () => {

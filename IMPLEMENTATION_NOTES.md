@@ -8708,6 +8708,8 @@ Pilot on `core` proved parity + two non-obvious facts:
 
 > **Refuted in part (2026-10-12).** "Dependabot does not apply pnpm `overrides`" does not hold: its security PRs #2647 and #2648 proposed `devalue` 6.0.2, the major that the open override floor `>=5.9.2` admitted above svelte's `^5.9.2` — the entry "devalue takes the 5.9 patch, and node-forge's advisory is allowlisted" has the case. The halt stands: a security job that cannot reach a fixed version errors, and repeated errors stop every npm update. The rule this entry set — ignore every dependency an override manages — does not: an ignore fails its own way (`all_versions_ignored`, 2026-09-29), and each `ignore` in `.github/dependabot.yml` is a decision about its own advisory.
 
+> **Updated (2026-12-10).** The `js-yaml` override and both of its ignores are gone: js-yaml's parents resolve a fixed 4.x on their own ranges. The examples keep their `undici` and `piscina` ignores for the parents that hold them — see "Overrides stay only where the resolution needs them".
+
 ### Problem
 
 Dependabot stopped opening **any** npm PRs for ~2 weeks (only the `github-actions` ecosystem kept working — e.g. `actions/cache 5→6`), while `pnpm outdated` showed 30+ available bumps (angular, tanstack, preact, svelte, rollup, eslint plugins, …). The Dependabot update-log (`/network/updates`) showed every npm job **errored**, culminating in a repository-level auto-pause:
@@ -13337,6 +13339,8 @@ Two edges outside their range are the entry's purpose, and their comments say so
 
 > **Updated (2026-10-08).** The `yaml@2` pins of both files are gone ("The `yaml@2` overrides are dropped").
 
+> **Updated (2026-12-10).** The `ajv@8`, `picomatch@4` and `postcss` entries this one raised are gone: without them every parent resolves a release no advisory covers — see "Overrides stay only where the resolution needs them".
+
 **Problem.** An override outranks semver, and four values sat below a range some parent declares, each holding that parent on an older release:
 
 - `ajv@8: ~8.18.0` under the exact 8.20.0 of `@angular-devkit/core` and, in the root, the `~8.20.0` of `@stryker-mutator/core`.
@@ -15476,6 +15480,8 @@ Not measured: whether 12.9.0, which moves an optional peer to the version alread
 > **Updated (2026-12-04).** `scripts/tests/overrides-against-pnpm.test.mjs` has pnpm write the lockfiles of those rules. Each rule is a workspace whose packages a registry on 127.0.0.1 serves as packuments alone; `pnpm install --lockfile-only` resolves it under the scalar settings of the root `pnpm-workspace.yaml`, and the model judges the lockfile pnpm wrote. Each key carries a version of its own, so a pnpm that picks another key than the model fails a cell on the commit that pins it, and no later pin needs the probes by hand of the banner above. The headers of `overrides.mjs` and `check-overrides.test.mjs` name the test instead of a version. Eight cells, 20 installs, about a second of pnpm; the file runs in place with the guards, since the cache key of the tooling task names no pnpm version. It does not see which of two keys with equal values applies, nor an empty specifier under a key without a range, a form the check refuses either way. Mutants of the model, each restored from a copy, fail it: the later of two tied keys winning, the later of two disjoint ones, a key without a parent winning, a key without a range winning, a parent's range ignored, a ranged key matching an empty specifier, a project's peer unread, a split at any `>`; and a fixture whose overrides pnpm never sees fails all eight cells.
 
 > **Updated (2026-12-04).** The model follows pnpm 12.26.0, which reads an empty specifier as `*` and picks the narrower of two nested keys, and the cells of `overrides-against-pnpm.test.mjs` follow it: ten, three of which fail under 12.16.1 — see "pnpm 12.26.0, which drops the optional peers nothing provides".
+
+> **Updated (2026-12-10).** "Dead" cannot retire a floor: a caret range admits releases below any floor, so a floor reads as alive while one such parent remains. Resolving each workspace without each key, and asking only whether an affected release enters, found 40 of the 56 keys holding none off the tree, and they are gone — see "Overrides stay only where the resolution needs them".
 
 **Problem.** Nothing read the `overrides` of the three workspaces but `pnpm install`, and `lint:audit` judges only the result (#2646). Each class the issue names had happened and was found by hand: an entry nothing needs, a floor below the version a parent declares, an entry wider than its edge. The issue judged "still needed" by resolving without the entry, and since pnpm 12.7.0 removing an override re-resolves its targets ("pnpm 12.11.2, and each lockfile deduplicated by it"). That verdict moved with npm: on 12.11.2, `postcss` in all three workspaces and `rollup` in the examples read as needed only because newer releases had appeared, 8.5.29 and 4.63.6.
 
@@ -17719,6 +17725,54 @@ A promise a package hands the application kept core's unhandled-rejection policy
 - **A net over a promise of the `navigate` family logs its rejection twice**: `[router] Unexpected navigation error`, then the net's own line, for that promise and for an `async` body that awaits it. The declaration says to hand such a promise out as it is.
 - **Phase 5 sees what vitest cannot.** Under vitest both entries resolve to `src`. On the packed build the phase is green; with the CJS chunk of the net given its own copy of the chunk that declares `RouterError`, it fails with `require: a RouterError of an expected code answered false`.
 - **Bundle size, by size-limit 14 on the branch's build against master's post-merge report:** `/utils` 1578 → 2091 B, over its 1.6 kB limit; the root entry +106 B; `/api` +56 B; `/validation` −10 B. Of `/utils`' growth, 151 B is `RouterLogger.ts`, which the sink brought into the chunk `/utils` shares with the root entry: a net that read the console itself measured 1940 B. In an application `/utils` shares its chunks with the root entry, so the root entry's growth is what an application pays.
+
+## Overrides stay only where the resolution needs them (2026-12-10)
+
+**Problem.** `lint:overrides` failed the grouped Dependabot pull requests of 9 December in all three workspaces (#3184, #3185, #3187) on `postcss: '>=8.5.33'`: "below" the `^8.5.34` that vite 8.4.1 declares. The floor had risen six times since 27 September — to 8.5.26, 8.5.28, 8.5.29, 8.5.30, 8.5.32 and 8.5.33 — each time because vite or `@vue/compiler-sfc` raised its minimum, and neither of them admits a release below 8.5.23, where GHSA-fxqj-rqcc-2cmp is fixed. The rule "dead" judges an entry by the ranges it rewrites. A caret range admits releases below any floor, so no floor reads as dead while one such parent remains, and "below" moves the floor with every parent that raises its minimum. Whether an entry holds anything off the tree is a question about the resolution, which no check asks.
+
+**What was measured.** Each of the 56 keys was removed alone from a copy of its workspace at `origin/master` — the manifests of its importers, its `pnpm-workspace.yaml`, its lockfile and its `.pnpmfile.mjs` — and `pnpm install --lockfile-only` resolved the copy again. pnpm 12.26 resolves an override's targets anew when the override goes; the control: without `qs`, the root takes the exact 6.15.1 that `typed-rest-client` pins. Each release a removal added was asked of api.osv.dev and of GitHub's advisory database, the one Dependency Review reads. "Overrides are judged against the ranges their parents declare" refused to judge by resolving without the entry, since that verdict moved with npm: it read any change of the lockfile, a newer release among them, as need. This one asks only whether an affected release enters.
+
+- 13 removals added an affected release.
+- 35 changed no resolved version: the lockfile differed by the removed header line, and in seven of them by peer ranges the key had rewritten.
+- 8 changed the tree with no affected release: a newer patch of postcss, js-yaml or joi, a second `@types/node` in the examples, and, in the examples, the majors their parents declare for `@electron/universal` and `jake`.
+
+Removing every candidate at once caught a pair that single removals miss: `@electron/universal` 2.0.3 declares `minimatch ^9.0.3`, and with both `@electron/universal` and `minimatch@9` gone the examples take minimatch 9.0.9, which carries GHSA-g3hv-75wg-m249 and GHSA-c859-jr93-m5j4. `@electron/universal` stays.
+
+**Solution.** 40 keys go, with their comments:
+
+- the root (12): `vite-plugin-solid>@babel/core`, `minimatch@9`, `ajv@6`, `ajv@8`, `brace-expansion@5`, `picomatch@2`, `picomatch@4`, `yaml@1`, `esbuild`, `fast-uri`, `postcss`, `js-yaml`;
+- the examples (20): the same twelve, and `ejs>jake`, `http-proxy-agent`, `undici@6`, `undici@7`, `path-to-regexp`, `@xmldom/xmldom`, `tmp`, `joi`;
+- cross-router-bench (8): `vite-plugin-solid>@babel/core`, `minimatch@10`, `ajv@8`, `picomatch@4`, `fast-uri`, `postcss`, `unplugin>esbuild`, `vite>esbuild`.
+
+16 stay. Without each, the tree holds an affected release:
+
+| Key | Workspaces | Without it |
+| --- | --- | --- |
+| `@angular/build>vite` | all three | the vite 8.3.0 that `@angular/build` pins exactly: GHSA-587h-7wmj-h5pm (High) and five more, fixed in 8.3.3 |
+| `tar@7` | examples | tar 7.5.24, with 22 advisories fixed only in tar 8 |
+| `css-what@6` | examples | css-what 6.2.2, with three fixed only in 8.1.0 |
+| `minimatch@10` | root, examples | minimatch 10.2.6: GHSA-g3hv-75wg-m249 and GHSA-c859-jr93-m5j4, fixed in 11.0.1 and 11.0.8 |
+| `glob@13` | root, examples | glob 13.0.7: GHSA-c6wh-w8c3-cv3g and GHSA-qxr8-q827-836c, fixed in 14.0.6 |
+| `@electron/asar`, `temp>rimraf` | examples | glob 7.2.3, under asar 3 and rimraf 2: GHSA-c6wh-w8c3-cv3g |
+| `@electron/universal` | examples | the minimatch 9.0.9 of the pair above |
+| `qs` | root | the exact 6.15.1 of `typed-rest-client`, with four advisories |
+| `@sonar/scan>node-forge` | root | the exact 1.4.3 of `@sonar/scan`: GHSA-w73w-hhm4-q25p |
+| `@types/node` | root, examples | held by decision ("@types/node Override"); without it the examples gain a second copy, 24.19.4, and the root changes only the peer ranges its lockfile records |
+
+What else changes:
+
+- `minimatch@10` is `~11.0.8` in the root and the examples: `~11.0.3` admitted 11.0.3 to 11.0.7, which carry GHSA-c859-jr93-m5j4. Both lockfiles hold 11.0.10.
+- The comments of the keys that stay say what holds today. `@angular/build>vite` and its three accepted findings name 8.3.0's advisories, where they called it a dedupe pin and no security floor. The electron-builder trio names glob 7 and minimatch 9, where it named minimatch 3 and 5, which carry neither minimatch advisory: both start at 7.0.0. `qs` names GHSA-q8mj-m7cp-5q26. The minimatch and glob comment leaves out GHSA-3g3m-2fjr-6pw4, which glob 13.0.7 fixes too.
+- `.github/dependabot.yml` drops its two `js-yaml` ignores, whose comment named the override: js-yaml's parents resolve a fixed 4.x on their own ranges, so a security update reaches a fix. The examples keep `undici` and `piscina`, and their comment says what holds them now: node-gyp declares undici `^6.25.0`, and `@angular/build` pins piscina 5.3.2.
+
+⛔ **The brace-expansion lines cannot be collapsed onto 5.** This lived only in the removed comment. brace-expansion 1.x and 2.x export the function itself (`module.exports = expandTop`), and 5.x's CommonJS build a named `expand` with no default. Every consumer of the older lines is a minimatch that calls what `require('brace-expansion')` returns, so an override that moves an older line onto 5 hands it an object and breaks glob matching across the tooling. An advisory on the older lines takes a pin per line, each on its own patch, with an exact value: an open value on an `@N` key can resolve across majors. The examples hold 2.1.8 again, under the minimatch 5.1.9 that filelist 1.0.6 brings for jake 10.
+
+**Why — measured.**
+
+- With all 40 removed at once, per workspace: the root moves js-yaml 4.3.2 → 4.3.3 and postcss 8.5.33 → 8.5.34; the examples move the same two, joi 18.3.1 → 18.3.2, and, where `ejs>jake` held jake 13.0.3 and filelist 2.0.2, take jake 10.9.4, filelist 1.0.6, minimatch 5.1.9, brace-expansion 2.1.8 and balanced-match 1.0.2; the bench resolves no version differently. Each added release is clean in both databases, and osv-scanner with `scripts/osv-scanner.toml` finds no issue in the three lockfiles.
+- The installs of this change wrote the same versions. `lint:overrides` ("16 key(s) in 3 workspace(s) break no rule; 3 finding(s) accepted"), `lint:audit`, `lint:dedupe`, `lint:deps` and both groups of `scripts/tests` pass.
+- The bench needs a `pnpm dedupe` after the removal: `install` keeps, in the bench's `packages:` records, the peer ranges the removed keys had rewritten, and dedupe writes the declared ones back; no version moves. The root and the examples are dedupe-stable after `install`.
+- A regression is still caught: `lint:audit` runs in pre-push and CI, and Dependency Review on every pull request. An entry is added when the resolution without it holds an affected release, and goes when it no longer does; the overrides check reads ranges and cannot tell which.
 
 ## `RoutesApi.get` reports the codec the application registered (#2348, 2026-12-10)
 

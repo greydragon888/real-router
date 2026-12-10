@@ -34,12 +34,14 @@ describe("Rapid Lifecycle Hook Invocation", () => {
   });
 
   it("200 navigations: onEnter fires for each route change", async () => {
+    // Each hook records its own route, so a hook run for another route than
+    // the one entered changes the sequence, not only its length.
     const enterCalls: string[] = [];
-    const onEnterHome: LifecycleHook = (toState) => {
-      enterCalls.push(toState.name);
+    const onEnterHome: LifecycleHook = () => {
+      enterCalls.push("home");
     };
-    const onEnterAbout: LifecycleHook = (toState) => {
-      enterCalls.push(toState.name);
+    const onEnterAbout: LifecycleHook = () => {
+      enterCalls.push("about");
     };
 
     router = createRouter(
@@ -59,18 +61,25 @@ describe("Rapid Lifecycle Hook Invocation", () => {
       await router.navigate(target);
     }
 
-    // 1 for initial start + 200 navigations
-    expect(enterCalls).toHaveLength(201);
+    // The start enters home, then the navigations alternate about and home.
+    expect(enterCalls).toStrictEqual([
+      "home",
+      ...Array.from({ length: 200 }, (_, i) =>
+        i % 2 === 0 ? "about" : "home",
+      ),
+    ]);
     expect(router.getState()?.name).toBe("home");
   });
 
   it("200 navigations: onLeave fires for each route departure", async () => {
+    // Each hook records its own route: the onLeave of the route entered
+    // instead of the one left changes the sequence, not its length.
     const leaveCalls: string[] = [];
-    const onLeaveHome: LifecycleHook = (_toState, fromState) => {
-      leaveCalls.push(fromState!.name);
+    const onLeaveHome: LifecycleHook = () => {
+      leaveCalls.push("home");
     };
-    const onLeaveAbout: LifecycleHook = (_toState, fromState) => {
-      leaveCalls.push(fromState!.name);
+    const onLeaveAbout: LifecycleHook = () => {
+      leaveCalls.push("about");
     };
 
     router = createRouter(
@@ -90,8 +99,11 @@ describe("Rapid Lifecycle Hook Invocation", () => {
       await router.navigate(target);
     }
 
-    // onLeave fires for each of the 200 navigations (not on initial start)
-    expect(leaveCalls).toHaveLength(200);
+    // Each navigation leaves the route the one before it entered; the start
+    // leaves nothing.
+    expect(leaveCalls).toStrictEqual(
+      Array.from({ length: 200 }, (_, i) => (i % 2 === 0 ? "home" : "about")),
+    );
   });
 
   it("200 same-route navigations with param changes: onStay fires each time", async () => {

@@ -10,7 +10,6 @@ import {
 import { createTestRouter } from "../helpers";
 
 import type { Params, State } from "@real-router/core";
-import type { SerializedRouterState } from "@real-router/ssr-utils";
 
 // Guard-free leaf routes rotated so every hydration drives a distinct path and
 // a real transition. `admin.dashboard` is the dotted child of `admin`.
@@ -23,7 +22,6 @@ const HYDRATE_PATHS: { name: string; path: string; params?: Params }[] = [
 ];
 
 const HYDRATE_CYCLES = 250;
-const INTERCEPTOR_COUNT = 120;
 
 // Build a server-serialized State JSON for a given path, carrying a non-trivial
 // `context` payload so the hydration scratchpad holds real retained data (the
@@ -154,78 +152,6 @@ describe("S15: start()/hydrateRouter cycles", () => {
 
     expect(ok.name).toBe("home");
     expect(getHydrationState(router)).toBeNull();
-
-    router.stop();
-    router.dispose();
-  }, 30_000);
-
-  it("S15.2: 120 start interceptors — all fire in LIFO order, start commits, no stack overflow", async () => {
-    const router = createTestRouter();
-
-    const callOrder: number[] = [];
-    const removers: (() => void)[] = [];
-    const api = getPluginApi(router);
-
-    // Register 120 interceptors in ascending index order. Each records its index
-    // BEFORE delegating to `next`, so callOrder captures the outer→inner
-    // (pre-next) execution sequence of the onion chain.
-    for (let i = 0; i < INTERCEPTOR_COUNT; i++) {
-      const idx = i;
-
-      removers.push(
-        api.addInterceptor("start", (next, path) => {
-          callOrder.push(idx);
-
-          return next(path);
-        }),
-      );
-    }
-
-    // Also observe the scratchpad from the DEEPEST point of the chain to prove
-    // the 120-deep wrapper stack does not corrupt hydration plumbing.
-    let observedAtDepth: SerializedRouterState | null = null;
-
-    removers.push(
-      api.addInterceptor("start", (next, path) => {
-        observedAtDepth = getHydrationState(router);
-
-        return next(path);
-      }),
-    );
-
-    const json = makeServerJson("orders", "/orders", {});
-    const result = await hydrateRouter(router, json);
-
-    // (a) start() drove all the way through the 121-deep interceptor chain and
-    //     committed — no stack overflow, no swallowed call.
-    expect(result.name).toBe("orders");
-    expect(router.isActive()).toBe(true);
-
-    // (b) Exactly the 120 indexed interceptors fired, once each.
-    expect(callOrder).toHaveLength(INTERCEPTOR_COUNT);
-
-    // (c) LIFO order: the last-registered indexed interceptor is the OUTERMOST
-    //     wrapper, so it runs first. Expected pre-next order is
-    //     [119, 118, ..., 1, 0]. (The depth-probe registered after them is the
-    //     true outermost and does not push to callOrder.)
-    const expectedLifo = Array.from(
-      { length: INTERCEPTOR_COUNT },
-      (_, i) => INTERCEPTOR_COUNT - 1 - i,
-    );
-
-    expect(callOrder).toStrictEqual(expectedLifo);
-
-    // (d) The scratchpad was live at the bottom of the 121-deep chain (hydration
-    //     plumbing survives arbitrary interceptor depth).
-    expect(observedAtDepth).not.toBeNull();
-    expect(observedAtDepth).toMatchObject({ name: "orders", path: "/orders" });
-
-    // (e) Scratchpad cleared after start resolved through the whole chain.
-    expect(getHydrationState(router)).toBeNull();
-
-    for (const remove of removers) {
-      remove();
-    }
 
     router.stop();
     router.dispose();

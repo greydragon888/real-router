@@ -6,12 +6,16 @@ import { createControllableSource, emitBurst } from "./helpers";
 import type { Subscription } from "../../src";
 
 describe("RX1: Subscribe/unsubscribe storm", () => {
-  it("1.1: 500 × subscribe → emit 1 value → unsubscribe", () => {
-    const { observable, emit } = createControllableSource<number>();
+  it("1.1: 500 × subscribe → emit 1 value → unsubscribe → no observer left behind", () => {
+    const { observable, emit, observerCount } =
+      createControllableSource<number>();
     let receivedCount = 0;
 
     for (let i = 0; i < 500; i++) {
       const sub = observable.subscribe({ next: () => receivedCount++ });
+
+      // One live observer: an earlier subscription left behind adds to it.
+      expect(observerCount()).toBe(1);
 
       emit(i);
       sub.unsubscribe();
@@ -20,6 +24,7 @@ describe("RX1: Subscribe/unsubscribe storm", () => {
     }
 
     expect(receivedCount).toBe(500);
+    expect(observerCount()).toBe(0);
   });
 
   it("1.2: 500 × subscribe → unsubscribe without emit", () => {
@@ -42,8 +47,9 @@ describe("RX1: Subscribe/unsubscribe storm", () => {
     expect(teardownCount).toBe(500);
   });
 
-  it("1.3: 200 concurrent subscriptions → emit 100 values → unsubscribe all", () => {
-    const { observable, emit } = createControllableSource<number>();
+  it("1.3: 200 concurrent subscriptions → emit 100 values → unsubscribe all → no observer left behind", () => {
+    const { observable, emit, observerCount } =
+      createControllableSource<number>();
     const counts: number[] = [];
     const subscriptions: Subscription[] = [];
 
@@ -58,6 +64,8 @@ describe("RX1: Subscribe/unsubscribe storm", () => {
 
     emitBurst(emit, values);
 
+    expect(observerCount()).toBe(200);
+
     for (const sub of subscriptions) {
       sub.unsubscribe();
     }
@@ -65,14 +73,18 @@ describe("RX1: Subscribe/unsubscribe storm", () => {
     for (const count of counts) {
       expect(count).toBe(100);
     }
+
+    expect(observerCount()).toBe(0);
   });
 
-  it("1.4: 500 × subscribe → immediate unsubscribe (no emit)", () => {
-    const { observable } = createControllableSource<number>();
+  it("1.4: 500 × subscribe → immediate unsubscribe (no emit) → no observer left behind", () => {
+    const { observable, observerCount } = createControllableSource<number>();
     const subscriptions: Subscription[] = [];
 
     for (let i = 0; i < 500; i++) {
       const sub = observable.subscribe({ next: () => {} });
+
+      expect(observerCount()).toBe(1);
 
       sub.unsubscribe();
       subscriptions.push(sub);
@@ -81,6 +93,8 @@ describe("RX1: Subscribe/unsubscribe storm", () => {
     for (const sub of subscriptions) {
       expect(sub.closed).toBe(true);
     }
+
+    expect(observerCount()).toBe(0);
   });
 
   it("1.5: 200 × subscribe with AbortSignal → abort()", () => {
@@ -106,8 +120,9 @@ describe("RX1: Subscribe/unsubscribe storm", () => {
     }
   });
 
-  it("1.6: Re-subscription × 250 on one observable", () => {
-    const { observable, emit } = createControllableSource<number>();
+  it("1.6: Re-subscription × 250 on one observable → each subscription gets only its own values, none stays subscribed", () => {
+    const { observable, emit, observerCount } =
+      createControllableSource<number>();
     const allValues: number[][] = [];
 
     for (let i = 0; i < 250; i++) {
@@ -121,6 +136,8 @@ describe("RX1: Subscribe/unsubscribe storm", () => {
 
       const sub2 = observable.subscribe({ next: (v) => values.push(v) });
 
+      expect(observerCount()).toBe(1);
+
       emit(i + 2);
       sub2.unsubscribe();
     }
@@ -128,6 +145,8 @@ describe("RX1: Subscribe/unsubscribe storm", () => {
     for (let i = 0; i < 250; i++) {
       expect(allValues[i]).toStrictEqual([i, i + 1, i + 2]);
     }
+
+    expect(observerCount()).toBe(0);
   });
 
   it("1.7: Reentrant unsubscribe from next callback × 200", () => {

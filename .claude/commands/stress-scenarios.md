@@ -200,8 +200,8 @@ $ARGUMENTS
 | Архетип                      | Абьюз-паттерн · триггер                                                                 | Дискриминация · эталон                                                                                                                   |
 | ---------------------------- | --------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
 | exponential-fork memoization | K последовательных optional → O(2^K) без memo; триггер — fork-расширение                | wallclock-ceiling ~500ms (~500× healthy, ~15× ниже broken) + correctness                                                                 |
-| ReDoS sentinel               | adversarial near-limit **FAIL-кейс** (полный скан); триггер — `RegExp` на недоверенном  | ceiling ~1000× healthy; мутация = уязвимый regex виснет; `validation-plugin/route-name-redos`                                            |
-| done-set linear traversal    | 1k-level diamond (2^1000 unfolded vs 1001 nodes); триггер — обход с разделяемыми узлами | < 800ms + correctness; `validation-plugin/serializable-scale` S3                                                                         |
+| ReDoS sentinel               | adversarial near-limit **FAIL-кейс** (полный скан); триггер — `RegExp` на недоверенном  | ceiling ~1000× healthy под таймаутом (§4.3): уязвимый regex не возвращается; `validation-plugin/route-name-redos`                        |
+| done-set linear traversal    | 1k-level diamond (2^1000 unfolded vs 1001 nodes); триггер — обход с разделяемыми узлами | < 800ms под таймаутом (§4.3) + correctness; `validation-plugin/serializable-scale` S3                                                    |
 | anti-quadratic membership    | `Set.has` O(1) vs `array.includes` O(n); 50k declared×input; триггер — членство в цикле | ceiling 300–500ms (20–33× healthy, 7.5× ниже broken); `core/engine/path-matcher/pathological-input` strict, `core/engine/validate-scale` |
 | backtracking-at-scale        | splat-fallback 50k; триггер — backtracking-ветка                                        | per-op correctness (`rest===remainder`, не `startsWith`) + per-op ceiling; `core/engine/path-matcher/splat-backtrack`                    |
 
@@ -255,7 +255,7 @@ $ARGUMENTS
 
 ### 4.3 Напиши тест
 
-Используй helper-примитивы пакета (НЕ изобретай): `forceGC`, `takeHeapSnapshot`, `formatBytes`, `MB`, `measureTime(Async)`, `createStressRouter`, `createFlatRoutes`/`createParamRoutes`/`createDeepRouteTree`, `noopPluginFactory`/`fullPluginFactory` (см. `<pkg>/tests/stress/helpers.ts`). Для чистых модулей helper'ов часто нет — `performance.now()` + sampled-every-Kth + крупные генераторы входа (как стресс-тесты движка в `packages/core/tests/engine/stress/` и `packages/validation-plugin/tests/stress/serializable-scale.stress.ts`). Заголовок теста — правдивый: что за абьюз, какой инвариант, какой класс дискриминации.
+Используй helper-примитивы пакета (НЕ изобретай): `forceGC`, `takeHeapSnapshot`, `formatBytes`, `MB`, `measureTime(Async)`, `createStressRouter`, `createFlatRoutes`/`createParamRoutes`/`createDeepRouteTree`, `noopPluginFactory`/`fullPluginFactory` (см. `<pkg>/tests/stress/helpers.ts`). Для чистых модулей helper'ов часто нет — `performance.now()` + sampled-every-Kth + крупные генераторы входа (как стресс-тесты движка в `packages/core/tests/engine/stress/`). Синхронный вызов, который при регрессии не возвращается (regex с бэктрекингом, экспоненциальный обход), — под таймаутом `node:vm` (`withinDeadline` в `packages/validation-plugin/tests/stress/deadline.ts`): `testTimeout` синхронный код не прерывает, и сьют виснет вместо падения. Заголовок теста — правдивый: что за абьюз, какой инвариант, какой класс дискриминации.
 
 ### 4.4 Мутационно провалидируй (протокол `/audit-stress`)
 

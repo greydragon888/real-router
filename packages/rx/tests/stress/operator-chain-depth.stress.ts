@@ -99,7 +99,8 @@ describe("RX2: Operator chain depth", () => {
   });
 
   it("2.4: pipe(9 operators) → subscribe → emit 100 → unsubscribe → teardown propagated through all 9 levels", () => {
-    const { observable, emit } = createControllableSource<number>();
+    const { observable, emit, observerCount } =
+      createControllableSource<number>();
     const received: number[] = [];
     const piped = observable.pipe(
       map((x) => x + 1),
@@ -119,10 +120,15 @@ describe("RX2: Operator chain depth", () => {
     }
 
     expect(received).toHaveLength(100);
+    // Control: the chain holds one subscription at the source while it lives.
+    expect(observerCount()).toBe(1);
 
     sub.unsubscribe();
 
     expect(sub.closed).toStrictEqual(true);
+    // A level whose teardown keeps its upstream leaves the source subscribed;
+    // the delivery check below cannot see that — the closed gate drops the values.
+    expect(observerCount()).toBe(0);
 
     for (let i = 100; i < 200; i++) {
       emit(i);
@@ -166,21 +172,25 @@ describe("RX2: Operator chain depth", () => {
     expect(chainedValues).toStrictEqual(singleValues);
   });
 
-  it("2.6: distinctUntilChanged retained last reference — 200 subscribe/emit/unsubscribe cycles verify correct values", () => {
-    for (let i = 0; i < 200; i++) {
-      const { observable, emit } = createControllableSource<{
-        data: number[];
-      }>();
-      const received: { data: number[] }[] = [];
-      const pipeline = observable.pipe(distinctUntilChanged());
-      const sub = pipeline.subscribe((v) => received.push(v));
-      const largeObject = { data: Array.from({ length: 100 }, () => i) };
+  it("2.6: distinctUntilChanged retained last reference — 200 subscribe/emit/unsubscribe cycles on one pipeline: no subscription inherits the previous one's last value", () => {
+    const { observable, emit } = createControllableSource<{
+      data: number[];
+    }>();
+    // One pipeline for every cycle, and the same value in each: a `last` that
+    // outlives its subscription suppresses the next subscription's first value.
+    const pipeline = observable.pipe(distinctUntilChanged());
+    const largeObject = { data: Array.from({ length: 100 }, (_, k) => k) };
 
+    for (let i = 0; i < 200; i++) {
+      const received: { data: number[] }[] = [];
+      const sub = pipeline.subscribe((v) => received.push(v));
+
+      emit(largeObject);
       emit(largeObject);
       sub.unsubscribe();
 
-      expect(received).toHaveLength(1);
-      expect(received[0].data[0]).toStrictEqual(i);
+      // The repeat inside one subscription is the duplicate the operator drops.
+      expect(received).toStrictEqual([largeObject]);
     }
   });
 });

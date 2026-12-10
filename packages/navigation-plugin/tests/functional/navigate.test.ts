@@ -174,32 +174,17 @@ describe("Navigation Plugin — Navigate", () => {
       expect(router.getState()!.name).toBe("index");
     });
 
-    it("skips events when router is not active", async () => {
-      expect(router.getState()!.name).toBe("index");
-
-      const navigateSpy = vi.spyOn(router, "navigate");
-
+    it("after stop() the browser performs a navigation it starts: nothing intercepts it", () => {
       router.stop();
 
       mockNav.navigate("http://localhost/users/list");
-      await new Promise((resolve) => setTimeout(resolve, 0));
 
-      // After stop(), the handler's early-return (router.isActive()=false)
-      // must prevent any re-entry into router.navigate — no matter what
-      // the downstream navigate event tries to do.
-      expect(navigateSpy).not.toHaveBeenCalled();
-    });
-
-    it("router.navigate() calls router exactly once (onTransitionSuccess navigate event short-circuited via event.info === PLUGIN_SYNC_INFO)", async () => {
-      const navigateSpy = vi.spyOn(router, "navigate");
-
-      await router.navigate("users.list");
-
-      // Exactly one user-initiated navigation — the navigate-event loop
-      // fired by onTransitionSuccess carries info=PLUGIN_SYNC_INFO and is
-      // short-circuited by the handler before re-entering router.navigate.
-      expect(navigateSpy).toHaveBeenCalledTimes(1);
-      expect(navigateSpy.mock.calls[0][0]).toBe("users.list");
+      // The stopped router's listener is gone, and the handler takes no
+      // event for an inactive router: the browser loads the URL as a new
+      // document.
+      expect(mockNav.crossDocumentNavigations).toStrictEqual([
+        "http://localhost/users/list",
+      ]);
     });
   });
 
@@ -250,17 +235,13 @@ describe("Navigation Plugin — Navigate", () => {
       expect(router.getState()?.name).toBe("users.list");
     });
 
-    it("no infinite loop: router → browser navigate → handler skipped (event.info === PLUGIN_SYNC_INFO)", async () => {
-      const navigateSpy = vi.spyOn(router, "navigate");
+    it("router.navigate() commits once: the navigate event of its own write starts no second transition", async () => {
       const subscribeSpy = vi.fn();
 
       router.subscribe(subscribeSpy);
 
       await router.navigate("users.list");
 
-      // Exactly one user-initiated navigation AND one subscriber fire —
-      // the re-entrant navigate event from onTransitionSuccess must be gated.
-      expect(navigateSpy).toHaveBeenCalledTimes(1);
       expect(subscribeSpy).toHaveBeenCalledTimes(1);
       expect(router.getState()?.name).toBe("users.list");
     });
@@ -650,21 +631,23 @@ describe("createNavigateHandler — direct", () => {
   });
 });
 
-describe("Async navigate-event delivery (#580)", () => {
-  // Safari 26.2 WKWebView delivers navigate events on a subsequent microtask,
-  // not synchronously inside `nav.navigate(...)`. The previous `SyncingFlag`
-  // mechanism set a boolean inside a `try/finally` around the call, so by
-  // the time the event arrived the flag was already `false` and the handler
-  // treated the plugin's own write as a user-initiated navigation,
-  // re-issuing `router.navigate(...)` and triggering a render-loop on
-  // macOS 26.2 Tauri releases. The identity-based `event.info ===
-  // PLUGIN_SYNC_INFO` detection does not depend on dispatch timing and
-  // survives the WKWebView quirk.
+describe("Late navigate-event delivery (#580)", () => {
+  // Safari 26.2 WKWebView delivers navigate events on a later task, after
+  // `nav.navigate(...)` has returned. The handler tells the plugin's own
+  // writes by `event.info === PLUGIN_SYNC_INFO`, which travels with the
+  // event: a flag raised around the write would be lowered by the time the
+  // event arrives, and the handler would take the write for a navigation
+  // the browser started.
 
   let router: Router;
   let mockNav: MockNavigation;
   let browser: NavigationBrowser;
   let unsub: Unsubscribe | undefined;
+
+  const nextTask = (): Promise<void> =>
+    new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
 
   beforeEach(() => {
     mockNav = new MockNavigation("http://localhost/");
@@ -683,40 +666,39 @@ describe("Async navigate-event delivery (#580)", () => {
     vi.clearAllMocks();
   });
 
-  it("does not loop when navigate events arrive on a subsequent microtask", async () => {
+  it("a navigation the browser starts reaches the router when its event arrives late", async () => {
     await router.start();
-    const navigateSpy = vi.spyOn(router, "navigate");
 
-    // Trigger an actual nav.navigate call (different URL bypasses the
-    // same-URL guard so we exercise the navigate event dispatch path).
-    await router.navigate("users.list");
+    mockNav.navigate("http://localhost/users/list");
 
-    // Drain microtasks twice — `enableAsyncDispatch` queues each navigate
-    // event via queueMicrotask; if the plugin's handler missed the info
-    // check it would call api.navigateToState which triggers another
-    // browser.navigate, which queues another event, ad infinitum.
-    await Promise.resolve();
-    await Promise.resolve();
+    expect(router.getState()?.name).toBe("index");
 
-    expect(navigateSpy).toHaveBeenCalledTimes(1);
-    expect(navigateSpy.mock.calls[0][0]).toBe("users.list");
+    await nextTask();
+
     expect(router.getState()?.name).toBe("users.list");
   });
 
-  it("subscribers fire exactly once per navigation under async dispatch", async () => {
+  it("the late events of the plugin's own writes start no transition: two navigations commit twice", async () => {
     await router.start();
-    const subscribeSpy = vi.fn();
 
-    router.subscribe(subscribeSpy);
+    const commits: string[] = [];
 
+    router.subscribe(({ route }) => {
+      commits.push(route.path);
+    });
+
+    // Both commit before the event of the first write arrives.
     await router.navigate("users.list");
-    await Promise.resolve();
-    await Promise.resolve();
+    await router.navigate("home");
 
-    // Exactly one user-driven transition → exactly one subscriber fire.
-    // A loop would manifest as repeated subscribe calls.
-    expect(subscribeSpy).toHaveBeenCalledTimes(1);
-    expect(router.getState()?.name).toBe("users.list");
+    // A late event taken for a navigation the browser started would send the
+    // router back to its URL, and the event of that write forward again.
+    await nextTask();
+    await nextTask();
+    await nextTask();
+
+    expect(commits).toStrictEqual(["/users/list", "/home"]);
+    expect(new URL(mockNav.currentUrl).pathname).toBe("/home");
   });
 });
 

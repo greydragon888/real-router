@@ -21,27 +21,22 @@ peerDependencyRules:
     'vite-plugin-solid>@testing-library/jest-dom': '8'
 overrides:
   '@types/node': $@types/node
-  # Bound to <8 for the SOLID CHAIN ONLY: an open upper bound lets `pnpm dedupe`
-  # (the pre-commit hook auto-dedupes) pull @babel/core 8 into a chain that cannot
-  # run it. Lift when vite-plugin-solid supports babel 8. Why the entry is scoped to
-  # the consumer rather than global is recorded in the root pnpm-workspace.yaml.
-  'vite-plugin-solid>@babel/core': '>=7.29.6 <8'
-  # Fixed in minimatch 11.0.1 and in glob 14.0.2 and 14.0.6 alone; the root
+  # Fixed in minimatch 11.0.1 and 11.0.8 and in glob 14.0.6 alone; the root
   # pnpm-workspace.yaml names the advisories and says why these two reach above
   # what their parents declare.
-  minimatch@9: ~11.0.3
-  minimatch@10: ~11.0.3
+  minimatch@10: ~11.0.8
   glob@13: ~14.0.6
-  # The older minimatch lines cannot follow: 3 and 5 export the function itself and
-  # 11 a named one, as brace-expansion's lines below. These four entries take them
-  # out of electron-builder's tree instead, one level above each edge. 4.x and 3.x
+  # These three lift electron-builder's tree off glob 7 and minimatch 9.
+  # @electron/asar 3 and temp's rimraf 2 depend on glob 7, which carries
+  # GHSA-c6wh-w8c3-cv3g, fixed in glob 14.0.6 alone. @electron/universal 2
+  # declares minimatch ^9.0.3, which `minimatch@10` does not reach, and 9.x
+  # carries the advisories minimatch fixes in 11 alone. asar 4 and universal 3
   # are ESM-only, and app-builder-lib reaches both through a dynamic import;
-  # electron-winstaller requires asar, which Node 26 loads. dir-compare goes with
-  # @electron/universal 2. jake serves only the ejs CLI, which nothing here runs.
-  # temp calls `rimraf.sync` on the path electron-winstaller takes.
+  # electron-winstaller requires asar, which Node 26 loads. temp calls
+  # `rimraf.sync` on the path electron-winstaller takes. Drop an entry when the
+  # release its parent declares is clean.
   '@electron/asar': ~4.3.1
   '@electron/universal': ~3.0.6
-  'ejs>jake': ~13.0.3
   'temp>rimraf': ~6.1.3
   # Every tar 7 release carries advisories fixed only in tar 8, and 8.0.2 is
   # the first release api.osv.dev answers clean. Both parents still ask for 7:
@@ -60,102 +55,16 @@ overrides:
   # it, which 8 keeps; 8 is ESM-only, and css-select's CommonJS build loads it
   # through `require(esm)` on Node 26. Drop when no parent asks for css-what 6.
   css-what@6: '>=8.1.0 <9'
-  ajv@6: ~6.14.0
-  # At the version @angular-devkit/core pins exactly (8.20.0); every other
-  # parent's range admits it.
-  ajv@8: ~8.20.0
-  http-proxy-agent: 7.0.2
-  # undici, split by major: every parent here takes it as a dependency, not as a
-  # peer, so a floor per line holds — 7.30.1 on @electron/get's 7.x and
-  # 6.29.1 on node-gyp's 6.x, each the release that fixes that line's
-  # advisories, GHSA-xjj6-f33q-929c among them. 8.x has no floor: jsdom, its one
-  # parent, declares ^8.12.3, above 8.12.2, the release that fixes that line.
-  undici@6: '>=6.29.1 <7'
-  undici@7: '>=7.30.1 <8'
-  path-to-regexp: '>=8.4.0'
-  # ReDoS in brace-expansion (GHSA-3jxr-9vmj-r5cp, High). One major line, @5, is in the tree via
-  # minimatch 11 — pinned to its patched release. EXACT (not '>=') because the
-  # '@N' selector value can't be an open range without risking a cross-major jump (a '>=1.1.16' on
-  # the @1-selected dep could resolve up to 5.x). Bump each line when its next patch lands.
-  #
-  # ⚠ A SECOND ReDoS landed on the same package (GHSA-mh99-v99m-4gvg, High, 2026-07) and for a
-  # while had a fix on the @5 line only — see the dated note below for how that resolved.
-  #
-  # ⛔ Collapsing all three onto 5.0.8 is NOT the fix, and this is measured rather than assumed:
-  # v1 and v2 both end in `module.exports = expandTop` (the function IS the export), while 5.x's
-  # CJS build emits `exports.expand = expand` — a NAMED export with no default. Every consumer of
-  # the older lines is `minimatch` doing
-  # `require('brace-expansion')` and calling the result, so the override would hand it an object
-  # and break glob matching across the tooling — which is why each line is pinned separately
-  # rather than collapsed onto @5.
-  #
-  # GHSA-mh99-v99m-4gvg (ReDoS #2, High) used to have no 1.x/2.x fix, so the surviving @1/@2
-  # instances were allowlisted in `scripts/osv-scanner.toml` + `codeql.yml`. That changed on
-  # 2026-08-01: OSV now answers CLEAN for 1.1.17 and 2.1.3 (both were still affected when this
-  # was last checked on 07-30 — a version bump alone proved nothing, so it was re-queried per
-  # version before acting). Both lines are pinned to those releases and BOTH allowlist entries
-  # are gone, exactly as their own removal condition prescribed.
-  #
-  # 2026-08-04: a THIRD ReDoS (GHSA-rgw5-rvv9-x895, High) landed on all three lines at once and
-  # invalidated yesterday's pins — 1.1.17, 2.1.3 and 5.0.8 are each affected. Unlike ReDoS #2 this
-  # one shipped a fix per line on day one (1.1.18 / 2.1.4 / 5.0.9), so all three pins move together
-  # and no allowlist is needed. The split-by-major structure above is what made that a three-line
-  # edit; keep it.
-  #
-  # 2026-09-30: three more (GHSA-6j4f-fj2g-mc7p and GHSA-qhr7-859c-m2p7, High; GHSA-q2hr-2g5m-vwhr,
-  # Medium) affect 1.1.18, 2.1.4 and 5.0.9. The last fix on each line is 1.1.21 / 2.1.7 / 5.0.12,
-  # and api.osv.dev answers clean for each of those versions, queried one by one.
-  #
-  # 2026-10-31: minimatch 11 is the one minimatch in the tree, and it depends on @5 alone, so the
-  # pins of the older lines are gone. The ⛔ above holds again the day an older minimatch returns.
-  brace-expansion@5: 5.0.12
-  picomatch@2: 2.3.2
-  # At the version @angular-devkit/core and @angular/build pin exactly (4.0.7);
-  # every other parent's range admits it.
-  picomatch@4: 4.0.7
-  yaml@1: 1.10.3
-  esbuild: '>=0.28.2'
   # @angular/build depends on an exact vite of its own; this collapses that
   # edge onto the exact vite the example manifests declare, so the tree holds
-  # one vite. Scoped to that edge rather than global, for the reason the root
-  # pnpm-workspace.yaml gives under its `vite` entry, which also says why the
+  # one vite, and not the one @angular/build pins, whose advisories the root
+  # pnpm-workspace.yaml describes under its `vite` entry. Scoped to that edge
+  # rather than global, for the reason given there, which also says why the
   # overrides check accepts it narrowing no range. Its floor is the vite
   # @angular/build pins.
   '@angular/build>vite': '>=8.3.0 <9'
-  # Floor for the fast-uri advisories fixed in 3.1.8 and 3.1.9, GHSA-hrr3-gc8f-f4qj
-  # and GHSA-w74x-v6f9-j3xg among them. Transitive via `ajv`, which declares `^3.0.1`.
-  fast-uri: '>=3.1.9 <4'
-  # @xmldom/xmldom < 0.8.15 (GHSA-6gmq-8vp8-gcm6, Medium). Its one parent is `plist`, pulled
-  # by electron-builder for the desktop EXAMPLES — not in any published @real-router/* package,
-  # and it parses our own Info.plist rather than untrusted input. Same-line patch, so a floor
-  # rather than an allowlist entry.
-  # Bounded `<0.9` deliberately: on a 0.x line the minor IS the major, and an open floor
-  # jumps `plist` onto 0.9 — an unvetted parser change for a bump whose fix is same-line.
-  '@xmldom/xmldom': '>=0.8.15 <0.9'
-  # postcss < 8.5.23 (GHSA-fxqj-rqcc-2cmp, Medium). Every parent is build- or lint-time:
-  # vite, @angular/build, @vue/compiler-sfc, beasties, postcss-scss / -safe-parser /
-  # -load-config, eslint-plugin-svelte, svelte-eslint-parser. Not in any published
-  # @real-router/* package. Single 8.x line, patch-level fix, so a floor is enough. It sits at
-  # 8.5.33, the minimum vite declares from 8.4.0 on (`^8.5.33`), the root's floor: an
-  # override outranks semver, so a lower floor can keep a parent on an older release. Drop
-  # when the toolchain pulls >=8.5.23 on its own.
-  postcss: '>=8.5.33'
-  tmp: '>=0.2.6'
-  # js-yaml 4.x — GHSA-5p4m-2wfm-xmqj (High, quadratic CPU in `!!omap`, fixed 4.3.1)
-  # and GHSA-2883-xcg3-v3hh (High, 7.5, fixed 4.3.2). Every parent is part of
-  # electron-builder (app-builder-lib, builder-util, dmg-builder) and parses OUR OWN
-  # yaml for the desktop examples, never a published @real-router/* package and never
-  # untrusted input — but both fixes are same-line patches, so there is no reason to allowlist.
-  # Bounded `<5` deliberately: 5.x is a separate major these consumers don't declare, and an
-  # open floor would let dedupe jump the whole tree onto it. Drop when the tooling pulls >=4.3.2.
-  js-yaml: '>=4.3.2 <5'
-  # joi < 18.3.1 — GHSA-gg4h-3hg2-grpc and GHSA-6w3j-5fw6-r9vr (both Low, 3.7),
-  # fixed in 18.2.4 and 18.2.5, and GHSA-4528-x5fx-h6hg (High), fixed in 18.3.1,
-  # so one floor at 18.3.1 clears all three.
-  # Its only consumer is `wait-on`, which the example e2e suites use to block on a
-  # dev server — dev tooling, never a published @real-router/* package. Unbounded
-  # above like the other 18.x floors here: joi is on a stable major.
-  joi: '>=18.3.1'
+  # An entry stays only while the tree resolves to an affected release without
+  # it, as in the root pnpm-workspace.yaml.
 updateNotifier: false
 saveExact: true
 # ⚠ `ignore` keeps pnpm-lock.yaml ONE YAML document: GitHub's dependency graph

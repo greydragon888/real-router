@@ -10,18 +10,17 @@ import { measureTimeAsync } from "./helpers";
  * enumerator). It walks the route tree collecting leaf route names, then
  * `buildPath`s each — run at build time over a project's full route set.
  *
- * SKEPTICAL HYPOTHESIS (not behavior-pinning): `getLeafRouteNames` accumulates
- * a subtree's leaves with `result.push(...getLeafRouteNames(child))` — a SPREAD
- * whose argument count equals the number of leaves in that subtree. V8 caps
- * spread/apply arguments (~124k on Node 24, measured); past that, `push(...big)`
+ * Accumulating a subtree's leaves with `push(...spread)` passes one argument
+ * per leaf, and V8 caps spread/apply arguments: past the cap, `push(...big)`
  * throws `RangeError: Maximum call stack size exceeded` — a cryptic failure that
  * reads like infinite recursion, not "too many routes". A large content site
- * (many static leaf routes under one section) can cross that line.
+ * (many static leaf routes under one section) can cross that line, so
+ * `getStaticPaths` accumulates into one shared array instead.
  *
- * Discrimination: a single intermediate node with > the spread limit of static
- * leaf children. Correct code enumerates all of them; the spread regression
- * throws. Plus a no-drop count + order check and a catastrophe-only timing
- * ceiling (enumeration is O(leaves) by construction).
+ * Discrimination: a single intermediate node with more static leaf children
+ * than the cap — a spread accumulation throws. Plus a no-drop count + order
+ * check and a catastrophe-only timing ceiling, which an enumeration quadratic
+ * in the leaf count crosses.
  */
 describe("S28. getStaticPaths leaf enumeration at scale", () => {
   // Above the measured ~124,395 spread-argument limit, with margin, so the
@@ -44,11 +43,12 @@ describe("S28. getStaticPaths leaf enumeration at scale", () => {
     expect(paths[0]).toBe("/g/p0");
     expect(paths.at(-1)).toBe(`/g/p${LEAVES - 1}`);
 
-    // Catastrophe-only ceiling (linear enumeration + buildPath per leaf).
+    // Catastrophe-only ceiling: at least 100× the healthy enumeration, and at
+    // most a third of one quadratic in the leaf count.
     expect(
       durationMs,
       `enumerated ${paths.length} paths in ${durationMs.toFixed(0)}ms`,
-    ).toBeLessThan(10_000);
+    ).toBeLessThan(15_000);
 
     router.dispose();
   });

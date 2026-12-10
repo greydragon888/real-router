@@ -11,9 +11,31 @@ import {
 
 import { lifecyclePluginFactory } from "../../src";
 
+import type { LifecycleHookFactory } from "../../src";
 import type { Router } from "@real-router/core";
 
+type HookName = "onEnter" | "onStay" | "onLeave" | "onNavigate";
+
 const noop = (): void => undefined;
+
+/** All four hooks of a route, each recording its name in `calls` when it runs. */
+function recordingHooks(
+  calls: HookName[],
+): Record<HookName, LifecycleHookFactory> {
+  const record =
+    (hook: HookName): LifecycleHookFactory =>
+    () =>
+    () => {
+      calls.push(hook);
+    };
+
+  return {
+    onEnter: record("onEnter"),
+    onStay: record("onStay"),
+    onLeave: record("onLeave"),
+    onNavigate: record("onNavigate"),
+  };
+}
 
 let router: Router;
 
@@ -32,8 +54,7 @@ describe("Nested Route Hooks Under Stress", () => {
   });
 
   it("100 navigations across nested routes: only leaf hooks fire", async () => {
-    const parentEnter = vi.fn();
-    const parentLeave = vi.fn();
+    const parentCalls: HookName[] = [];
     const childEnter = vi.fn();
     const childLeave = vi.fn();
 
@@ -43,8 +64,7 @@ describe("Nested Route Hooks Under Stress", () => {
         {
           name: "users",
           path: "/users",
-          onEnter: () => parentEnter,
-          onLeave: () => parentLeave,
+          ...recordingHooks(parentCalls),
           children: [
             {
               name: "view",
@@ -67,9 +87,8 @@ describe("Nested Route Hooks Under Stress", () => {
       await router.navigate("home");
     }
 
-    // Parent hooks should never fire (only leaf route hooks fire)
-    expect(parentEnter).not.toHaveBeenCalled();
-    expect(parentLeave).not.toHaveBeenCalled();
+    // None of the parent's four hooks fires: only the leaf's do.
+    expect(parentCalls).toStrictEqual([]);
 
     // Child hooks fire 100 times each
     expect(childEnter).toHaveBeenCalledTimes(100);
@@ -77,6 +96,7 @@ describe("Nested Route Hooks Under Stress", () => {
   });
 
   it("100 sibling navigations under same parent: leave/enter fire for leaf only", async () => {
+    const parentCalls: HookName[] = [];
     const viewEnter = vi.fn();
     const viewLeave = vi.fn();
     const listEnter = vi.fn();
@@ -88,6 +108,7 @@ describe("Nested Route Hooks Under Stress", () => {
         {
           name: "users",
           path: "/users",
+          ...recordingHooks(parentCalls),
           children: [
             {
               name: "view",
@@ -118,6 +139,8 @@ describe("Nested Route Hooks Under Stress", () => {
       await router.navigate("users.view", { id: String(i) });
     }
 
+    expect(parentCalls).toStrictEqual([]);
+
     // Each cycle: leave view, enter list, leave list, enter view = 2 enters + 2 leaves per route
     expect(viewEnter).toHaveBeenCalledTimes(100);
     expect(viewLeave).toHaveBeenCalledTimes(100);
@@ -126,7 +149,7 @@ describe("Nested Route Hooks Under Stress", () => {
   });
 
   it("200 same-route param changes on nested route: onStay fires, parent hooks do not", async () => {
-    const parentStay = vi.fn();
+    const parentCalls: HookName[] = [];
     const childStay = vi.fn();
 
     router = createRouter(
@@ -135,7 +158,7 @@ describe("Nested Route Hooks Under Stress", () => {
         {
           name: "users",
           path: "/users",
-          onStay: () => parentStay,
+          ...recordingHooks(parentCalls),
           children: [{ name: "view", path: "/:id", onStay: () => childStay }],
         },
       ],
@@ -150,7 +173,7 @@ describe("Nested Route Hooks Under Stress", () => {
       await router.navigate("users.view", { id: String(i) });
     }
 
-    expect(parentStay).not.toHaveBeenCalled();
+    expect(parentCalls).toStrictEqual([]);
     expect(childStay).toHaveBeenCalledTimes(200);
     expect(router.getState()?.params).toStrictEqual({ id: "200" });
   });

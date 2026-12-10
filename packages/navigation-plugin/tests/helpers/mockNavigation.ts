@@ -834,27 +834,33 @@ export class MockNavigation implements Navigation {
   }
 
   private _dispatch(event: MockNavigateEvent): void {
-    const listeners = this._listeners.get("navigate");
+    if (this._asyncDispatch) {
+      // Safari 26.2 WKWebView (#580): the event arrives on a later task, to
+      // the listeners registered then, after the navigation has committed. A
+      // listener that intercepts it still has its handlers run.
+      setTimeout(() => {
+        for (const fn of this._listeners.get("navigate") ?? []) {
+          fn(event);
+        }
 
-    if (!listeners) {
+        if (event._wasIntercepted) {
+          void event._runHandlers().then(
+            () => {
+              event._finish();
+            },
+            () => {
+              event._abort();
+            },
+          );
+        }
+      }, 0);
+
       return;
     }
 
-    if (this._asyncDispatch) {
-      // Mirror Safari 26.2 WKWebView behaviour observed in #580: navigate
-      // events fire on a subsequent microtask, not synchronously inside
-      // `nav.navigate(...)`. Tests that opt into this mode prove the
-      // plugin's detection path does not depend on synchronous dispatch.
-      // Snapshot listeners to avoid races if the set mutates between now
-      // and the microtask running.
-      const snapshot = [...listeners];
+    const listeners = this._listeners.get("navigate");
 
-      queueMicrotask(() => {
-        for (const fn of snapshot) {
-          fn(event);
-        }
-      });
-
+    if (!listeners) {
       return;
     }
 
@@ -926,14 +932,14 @@ export class MockNavigation implements Navigation {
   }
 
   /**
-   * Opt in to asynchronous navigate-event dispatch — the listener fires on
-   * the next microtask after `nav.navigate(...)` returns, mirroring Safari
-   * 26.2 WKWebView behaviour observed in #580. Used to verify the plugin's
-   * detection of plugin-originated events is identity-based on `event.info`
-   * and does NOT depend on synchronous-fire timing (the previous
-   * `SyncingFlag` mechanism implicitly required sync dispatch and broke
-   * under WKWebView). Not compatible with `enableStrictIntercept()`: the
-   * sync intercept check would run before the async listener fires.
+   * Opt in to late navigate-event delivery — the event arrives on a later
+   * task, after `nav.navigate(...)` has returned and the navigation has
+   * committed, as in Safari 26.2 WKWebView (#580); a listener that intercepts
+   * it has its handlers run. Used to verify the plugin tells its own
+   * navigations by `event.info`, not by when an event arrives: a flag raised
+   * around the call is lowered by then. Not compatible with
+   * `enableStrictIntercept()`: the sync intercept check would run before the
+   * late listener fires.
    */
   enableAsyncDispatch(): void {
     this._asyncDispatch = true;

@@ -27,13 +27,13 @@ describe("Stale registry leak budget", () => {
     vi.restoreAllMocks();
   });
 
-  it("10000 invalidate→navigate cycles: the per-router registry never accumulates", async () => {
-    // Each iteration: invalidate() records a mark in the per-router
-    // registry, then the navigate's leave handler runs the loader and its
-    // commit clears the flag. After every cycle the namespace should not
-    // be stale. A latent bug — e.g. a registry that accumulated marks
-    // faster than they were cleared — would surface as a stale namespace
-    // even after a successful navigation.
+  it("10000 invalidate→navigate cycles: each commit clears the flag, and no refresh record outlives its state", async () => {
+    // Each iteration: invalidate() records a mark, the navigate's leave
+    // handler runs the loader and records the refresh against the new
+    // state's context, and the commit clears the flag. The record must hold
+    // the context weakly, or a long-lived router keeps one context per
+    // refresh. The WeakRef is taken inside `refresh()` so this frame holds
+    // no context, and gc runs in a new task.
     const loaders: DataLoaderFactoryMap = {
       "users.profile":
         () =>
@@ -45,39 +45,57 @@ describe("Stale registry leak budget", () => {
     router.usePlugin(ssrDataPluginFactory(loaders));
     await router.start("/users/seed");
 
-    const sampledFlags: { i: number; stale: boolean }[] = [];
-
-    for (let i = 0; i < 10_000; i++) {
+    const refresh = async (i: number): Promise<WeakRef<object>> => {
       invalidate(router, "data");
 
       // Same-route reload — guarantees the leave handler fires and the
       // loader writes data, so the commit carries a refresh (the only
       // branch that clears the stale flag).
-      await router.navigate("users.profile", { id: `i${i}` }, undefined, {
-        reload: true,
-      });
+      const state = await router.navigate(
+        "users.profile",
+        { id: `i${i}` },
+        undefined,
+        { reload: true },
+      );
 
-      // Sample every 1000th iteration into an array, then assert once
-      // outside the loop. Vitest's `no-conditional-expect` rule
-      // requires assertions be unconditional — folding the spot-check
-      // into a captured projection satisfies that without losing the
-      // signal (a regression that re-arms the flag would land on at
-      // least one sampled point).
+      return new WeakRef(state.context);
+    };
+    const sampledFlags: { i: number; stale: boolean }[] = [];
+    const sampledContexts: WeakRef<object>[] = [];
+
+    for (let i = 0; i < 10_000; i++) {
+      const context = await refresh(i);
+
+      // Sample every 1000th iteration, then assert once outside the loop:
+      // Vitest's `no-conditional-expect` rule requires unconditional
+      // assertions, and a regression that re-arms the flag would land on
+      // at least one sampled point.
       if (i % 1000 === 0) {
         sampledFlags.push({
           i,
           stale: staleMark(router, "data") !== undefined,
         });
+        sampledContexts.push(context);
       }
     }
 
     expect(sampledFlags.every(({ stale }) => !stale)).toBe(true);
     expect(staleMark(router, "data")).toBeUndefined();
 
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
+    globalThis.gc?.();
+
+    // The router left every sampled state long ago.
+    expect(
+      sampledContexts.filter((ref) => ref.deref() !== undefined),
+    ).toHaveLength(0);
+
     router.stop();
   });
 
-  it("1000 markStale → clearStaleMark cycles: the registry never accumulates", async () => {
+  it("1000 markStale → clearStaleMark cycles: a clear with the latest mark leaves the namespace clean", async () => {
     // Lower-level loop that exercises the staleRegistry primitives
     // without going through the navigation pipeline — the assertion is
     // about correctness, not perf: after every cycle the namespace must

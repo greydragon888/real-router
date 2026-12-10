@@ -4,26 +4,9 @@ packages:
   - "benchmarks"
 overrides:
   '@types/node': $@types/node
-  # Bound to <8 for the SOLID CHAIN ONLY: an open upper bound lets `pnpm dedupe`
-  # (the pre-commit hook auto-dedupes) pull @babel/core 8 into a chain that cannot
-  # run it. Lift when vite-plugin-solid supports babel 8.
-  #
-  # ⚠ This entry once also carried a vite bound, on the grounds that
-  # vite-plugin-solid broke on vite 8. That half is gone — measured on 2026-09-10,
-  # the plugin builds and passes its 480 tests on vite 8.2.2. The babel half below
-  # is a SEPARATE axis and still holds.
-  #
-  # ⚠ Scoped to the consumer rather than global since 2026-09-06. Unscoped, this
-  # entry also pinned Stryker: @stryker-mutator/instrumenter 10 declares
-  # `@babel/core: ~8.0.0`, got 7.29.7 from here, and every run died inside
-  # @babel/generator@8 with `Cannot read properties of undefined (reading 'length')`
-  # — a babel-7 core driving a babel-8 generator. The solid chain does not need the
-  # global reach: `packages/solid` pins `@babel/core` at an exact 7.29.7, and
-  # vite-plugin-solid (`^7.23.3`), babel-preset-solid and @rollup/plugin-babel (peer
-  # `^7.0.0`) all declare carets that semver cannot resolve to 8 anyway.
-  'vite-plugin-solid>@babel/core': '>=7.29.6 <8'
   # Floor for GHSA-4mjr-xmp4-gh2g + GHSA-x5fp-wj9c-mxmx (both Medium, fixed in
-  # 6.16.0) and GHSA-6pq8-jhm2-2vcw (Medium, fixed in 6.16.1).
+  # 6.16.0), GHSA-6pq8-jhm2-2vcw (Medium, fixed in 6.16.1) and
+  # GHSA-q8mj-m7cp-5q26 (Medium, fixed in 6.15.2).
   # Parents are @gitbeaker and typed-rest-client — CI tooling, never a published
   # @real-router/* package. typed-rest-client pins an exact 6.15.1, an affected
   # release, so this floor overrides that pin on purpose.
@@ -34,98 +17,37 @@ overrides:
   # an exact 1.4.0 through 5.0.2 and 1.4.3 in 5.1.0, so this overrides that pin
   # on purpose. Drop it when @sonar/scan pins 1.4.4 or later.
   '@sonar/scan>node-forge': ~1.4.4
-  # GHSA-g3hv-75wg-m249 and GHSA-3g3m-2fjr-6pw4 are fixed in minimatch 11.0.1 and
-  # glob 14.0.2 alone, a major above what the parents declare, and
-  # GHSA-qxr8-q827-836c in glob 14.0.6 alone. minimatch 11 removes
-  # `makeRe`: of every parent in the three workspaces only eslint-plugin-import-x
-  # below 4.19 reads it, which is why the eslint.config.mjs of a workspace that
-  # holds such a release loads that plugin's CJS entry. Bounded by `~`: an open floor would let dedupe take the next major. Drop an entry when
-  # its parents declare the fix.
-  minimatch@9: ~11.0.3
-  minimatch@10: ~11.0.3
+  # minimatch 10 carries GHSA-g3hv-75wg-m249 and GHSA-c859-jr93-m5j4, fixed in
+  # 11.0.1 and 11.0.8 alone, and glob 13 carries GHSA-c6wh-w8c3-cv3g and
+  # GHSA-qxr8-q827-836c, fixed in 14.0.6 alone: each a major above what the
+  # parents declare. minimatch 11 removes `makeRe`: of every parent in the three
+  # workspaces only eslint-plugin-import-x below 4.19 reads it, which is why the
+  # eslint.config.mjs of a workspace that holds such a release loads that
+  # plugin's CJS entry. Bounded by `~`: an open floor would let dedupe take the
+  # next major. Drop an entry when its parents declare the fix.
+  minimatch@10: ~11.0.8
   glob@13: ~14.0.6
-  ajv@6: ~6.14.0
-  # At the version @angular-devkit/core pins exactly (8.20.0); every other
-  # parent's range admits it.
-  ajv@8: ~8.20.0
-  # undici has no entry here. danger 14 declares it both as a dependency and as
-  # an optional peer, and with no provider in the root pnpm installs it as
-  # danger's own dependency, a 7.x. jsdom 31 takes 8.x on its own range.
-  #
-  # ReDoS in brace-expansion (GHSA-3jxr-9vmj-r5cp, High). One major line, @5, is in the tree via
-  # minimatch 11 — pinned to its patched release. EXACT (not '>=') because the
-  # '@N' selector value can't be an open range without risking a cross-major jump (a '>=1.1.16' on
-  # the @1-selected dep could resolve up to 5.x). Bump each line when its next patch lands.
-  #
-  # ⚠ A SECOND ReDoS landed on the same package (GHSA-mh99-v99m-4gvg, High, 2026-07) and for a
-  # while had a fix on the @5 line only — see the dated note below for how that resolved.
-  #
-  # ⛔ Collapsing all three onto 5.0.8 is NOT the fix, and this is measured rather than assumed:
-  # v1 and v2 both end in `module.exports = expandTop` (the function IS the export), while 5.x's
-  # CJS build emits `exports.expand = expand` — a NAMED export with no default. Every consumer of
-  # the older lines is `minimatch` doing
-  # `require('brace-expansion')` and calling the result, so the override would hand it an object
-  # and break glob matching across the tooling — which is why each line is pinned separately
-  # rather than collapsed onto @5.
-  #
-  # GHSA-mh99-v99m-4gvg (ReDoS #2, High) used to have no 1.x/2.x fix, so the surviving @1/@2
-  # instances were allowlisted in `scripts/osv-scanner.toml` + `codeql.yml`. That changed on
-  # 2026-08-01: OSV now answers CLEAN for 1.1.17 and 2.1.3 (both were still affected when this
-  # was last checked on 07-30 — a version bump alone proved nothing, so it was re-queried per
-  # version before acting). Both lines are pinned to those releases and BOTH allowlist entries
-  # are gone, exactly as their own removal condition prescribed.
-  #
-  # 2026-08-04: a THIRD ReDoS (GHSA-rgw5-rvv9-x895, High) landed on all three lines at once and
-  # invalidated yesterday's pins — 1.1.17, 2.1.3 and 5.0.8 are each affected. Unlike ReDoS #2 this
-  # one shipped a fix per line on day one (1.1.18 / 2.1.4 / 5.0.9), so all three pins move together
-  # and no allowlist is needed. The split-by-major structure above is what made that a three-line
-  # edit; keep it.
-  #
-  # 2026-09-30: three more (GHSA-6j4f-fj2g-mc7p and GHSA-qhr7-859c-m2p7, High; GHSA-q2hr-2g5m-vwhr,
-  # Medium) affect 1.1.18, 2.1.4 and 5.0.9. The last fix on each line is 1.1.21 / 2.1.7 / 5.0.12,
-  # and api.osv.dev answers clean for each of those versions, queried one by one.
-  #
-  # 2026-10-31: minimatch 11 is the one minimatch in the tree, and it depends on @5 alone, so the
-  # pins of the older lines are gone. The ⛔ above holds again the day an older minimatch returns.
-  brace-expansion@5: 5.0.12
-  picomatch@2: 2.3.2
-  # 4.0.7 is the highest minimum a parent declares (`^4.0.7`: @changesets/config,
-  # knip, tsdown, vite) and the version @angular-devkit/core and @angular/build pin
-  # exactly; any lower value holds those parents below their range.
-  picomatch@4: 4.0.7
-  yaml@1: 1.10.3
-  esbuild: '>=0.28.2'
-  # @angular/build depends on an exact vite of its own; this collapses that
-  # edge onto the exact vite `benchmarks/package.json` pins, so the tree holds
-  # one vite. A DEDUPE pin, not a security floor: it narrows no range, and
-  # `scripts/overrides-accepted.json` accepts the "dead" finding the overrides
-  # check reports for it. Its floor is the vite @angular/build pins; the ceiling
-  # keeps it inside the major @angular/build declares.
+  # @angular/build depends on an exact vite of its own, 8.3.0, which carries
+  # advisories fixed in 8.3.3; this collapses that edge onto the exact vite
+  # `benchmarks/package.json` pins, so the tree holds one vite, and not 8.3.0.
+  # It narrows no range, so the overrides check reports it "dead", and
+  # `scripts/overrides-accepted.json` accepts that finding. Its floor is the
+  # vite @angular/build pins; the ceiling keeps it inside the major
+  # @angular/build declares.
   # ⚠ Scoped to that edge, not global. An override that reaches a direct
   # dependency becomes its recorded specifier: a raised pin then installs
   # nothing, with the install green and the lockfile untouched, and
   # `pnpm update --no-save` rewrites the specifier into a lockfile that
   # `install --frozen-lockfile` refuses.
   '@angular/build>vite': '>=8.3.0 <9'
-  # Floor for the fast-uri advisories fixed in 3.1.8 and 3.1.9, GHSA-hrr3-gc8f-f4qj
-  # and GHSA-w74x-v6f9-j3xg among them. Transitive via `ajv`, which declares `^3.0.1`.
-  fast-uri: '>=3.1.9 <4'
-  # postcss < 8.5.23 (GHSA-fxqj-rqcc-2cmp, Medium). Every parent is build- or lint-time:
-  # vite, @angular/build, ng-packagr, @vue/compiler-sfc, beasties, postcss-scss /
-  # -safe-parser / -load-config, eslint-plugin-svelte, svelte-eslint-parser. Not in any published
-  # @real-router/* package. Single 8.x line, patch-level fix, so a floor is enough. It sits at
-  # 8.5.33, the minimum vite declares from 8.4.0 on (`^8.5.33`): an override outranks
-  # semver, so a lower floor can keep a parent on an older release. Drop when the toolchain
-  # pulls >=8.5.23 on its own.
-  postcss: '>=8.5.33'
-  # js-yaml 4.x — GHSA-5p4m-2wfm-xmqj (High, quadratic CPU in `!!omap`, fixed 4.3.1)
-  # and GHSA-2883-xcg3-v3hh (High, 7.5, fixed 4.3.2). Every parent is dev/build
-  # tooling that parses OUR OWN yaml (cosmiconfig, for @commitlint/load), never a
-  # published @real-router/* package and never untrusted input — but both fixes
-  # are same-line patches, so there is no reason to allowlist.
-  # Bounded `<5` deliberately: 5.x is a separate major these consumers don't declare, and an
-  # open floor would let dedupe jump the whole tree onto it. Drop when the tooling pulls >=4.3.2.
-  js-yaml: '>=4.3.2 <5'
+  # An entry stays only while the tree resolves to an affected release without
+  # it: a floor that every parent's own range already clears holds nothing, and
+  # the overrides check still reads it as alive while any parent's range admits
+  # a release below it.
+  #
+  # undici has no entry here. danger 14 declares it both as a dependency and as
+  # an optional peer, and with no provider in the root pnpm installs it as
+  # danger's own dependency, a 7.x. jsdom 31 takes 8.x on its own range.
 # --- pnpm settings (migrated from .npmrc during the pnpm 11 upgrade) ---
 updateNotifier: false
 saveExact: true
