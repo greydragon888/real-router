@@ -1,5 +1,12 @@
 # @real-router/react
 
+## 0.39.2
+
+### Patch Changes
+
+- Updated dependencies [[`de90d87`](https://github.com/greydragon888/real-router/commit/de90d87cba9dbe3a82403eeedca51eeabf2e8ddf)]:
+  - @real-router/sources@0.19.0
+
 ## 0.39.1
 
 ### Patch Changes

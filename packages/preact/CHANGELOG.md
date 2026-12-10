@@ -1,5 +1,12 @@
 # @real-router/preact
 
+## 0.25.3
+
+### Patch Changes
+
+- Updated dependencies [[`de90d87`](https://github.com/greydragon888/real-router/commit/de90d87cba9dbe3a82403eeedca51eeabf2e8ddf)]:
+  - @real-router/sources@0.19.0
+
 ## 0.25.2
 
 ### Patch Changes
