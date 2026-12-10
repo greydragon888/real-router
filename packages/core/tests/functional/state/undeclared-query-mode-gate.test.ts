@@ -8,8 +8,10 @@ import type { QueryParamsMode, Router } from "@real-router/core";
 /**
  * The mode gate (#1575), phase 0b-4.
  *
- * One rule for all three modes: **a key the active `queryParamsMode` does not
- * PRINT does not enter the canonical query channel — from either direction.**
+ * One rule: **a key the active `queryParamsMode` does not PRINT does not enter
+ * the canonical query channel — from either direction.** `loose` skips the
+ * gate, since its build prints undeclared keys too — except a key named like a
+ * path slot, which `loose` admits and never prints (#2892).
  *
  * The rule is about key NAMES. Without it, `default` and `strict` would publish
  * a state whose own `path` contradicts its own `search`: the URL build prints
@@ -17,7 +19,8 @@ import type { QueryParamsMode, Router } from "@real-router/core";
  * undeclared key in. It does not buy
  * `keys(state.search) ⊆ keys(matchPath(state.path).search)` for every value — a
  * value the query format prints as no key stays in `state.search` with nothing
- * in `state.path` — so the containment cell below draws scalars.
+ * in `state.path` — so the containment cell below draws scalars, on a route
+ * with no path slot.
  *
  * It is a DROP, not a move: the key does not fall back into `state.params`.
  * Re-channelling it there is what would keep #1553's ambiguity alive.
@@ -44,7 +47,7 @@ describe("undeclared query key — the queryParamsMode gate (#1575)", () => {
     router.stop();
   });
 
-  describe("loose — undeclared is printed, so it is admitted", () => {
+  describe("loose — the gate is skipped, so an undeclared key is admitted", () => {
     beforeEach(() => {
       router = mk("loose");
     });

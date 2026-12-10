@@ -571,9 +571,9 @@ describe("core/routes/routePath/matchPath", () => {
         "/search?q=test&limit=10",
       );
 
-      // `loose` PRINTS undeclared keys, so admitting them keeps `search` and
-      // `path` in step. Without this arm the assertion above would pass for a
-      // gate that dropped undeclared keys unconditionally.
+      // `loose` PRINTS these undeclared keys, so admitting them keeps
+      // `search` and `path` in step. Without this arm the assertion above
+      // would pass for a gate that dropped undeclared keys unconditionally.
       expect(state?.search?.q).toBe("test");
       expect(state?.search?.limit).toBe(10);
       expect(state?.path).toBe("/search?q=test&limit=10");
