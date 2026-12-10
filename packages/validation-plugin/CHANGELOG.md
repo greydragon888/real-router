@@ -1,5 +1,17 @@
 # @real-router/validation-plugin
 
+## 0.45.1
+
+### Patch Changes
+
+- [#3212](https://github.com/greydragon888/real-router/pull/3212) [`bef327f`](https://github.com/greydragon888/real-router/commit/bef327ffd08571e1fd623259764ce218be9a5a18) Thanks [@greydragon888](https://github.com/greydragon888)! - The async checks call core's `isAsyncFunction` ([#2398](https://github.com/greydragon888/real-router/issues/2398))
+
+  - The checks that refuse an async `decodeParams`, `encodeParams` or `forwardTo` at `add` and `replace`, the checks of `update`, which judge `canActivate` and `canDeactivate` as well, and the codec check of the pass at `usePlugin` call `isAsyncFunction`, which `@real-router/core/validation` now exports and core's own `forwardTo` check calls. The plugin keeps no copy of the rule.
+  - Which callbacks are refused, and with which message, does not change.
+
+- Updated dependencies [[`bef327f`](https://github.com/greydragon888/real-router/commit/bef327ffd08571e1fd623259764ce218be9a5a18)]:
+  - @real-router/core@0.183.0
+
 ## 0.45.0
 
 ### Minor Changes
