@@ -7,6 +7,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [2026-12-10]
 
+### @real-router/core@0.182.0
+
+### Minor Changes
+
+- [#3210](https://github.com/greydragon888/real-router/pull/3210) [`4c96d07`](https://github.com/greydragon888/real-router/commit/4c96d0715dd99c819b5ba100b18b81571fab30fe) Thanks [@greydragon888](https://github.com/greydragon888)! - `getRoutesApi(router).get(name)` and the `subscribeChanges` payloads hand back the codec the application registered, not the router's wrapper ([#2348](https://github.com/greydragon888/real-router/issues/2348))
+
+  - `get()`, a clone's `get()` and the routes of the `add`, `replace`, `remove` and `clear` payloads carry the `decodeParams` / `encodeParams` function you registered; `update`'s `patch` already did. The router keeps calling the codec through its wrapper — the channels stay when a codec answers nothing, and a thenable answer is refused ([#3111](https://github.com/greydragon888/real-router/issues/3111)) — and the `CODEC_ROUND_TRIP` diagnostic still hands its listener that wrapper.
+  - A codec read from `get()` or a payload and called directly is your function: an async one returns its promise, and one that answers nothing returns `undefined`.
+
+  **BREAKING CHANGE:** `@real-router/validation-plugin` reads routes through `get()`, so its retrospective pass at `usePlugin` now judges the codec you registered. An async codec registered before `usePlugin` is refused, as `add`, `replace` and `update` refuse it once the plugin is installed — and so is a synchronous codec whose own source names `__awaiter` (TypeScript output below ES2017 with an `async` function inside the codec). Compile such a codec for ES2017 or later, or move the async work out of it.
+
+### @real-router/validation-plugin@0.45.0
+
+### Minor Changes
+
+- [#3210](https://github.com/greydragon888/real-router/pull/3210) [`4c96d07`](https://github.com/greydragon888/real-router/commit/4c96d0715dd99c819b5ba100b18b81571fab30fe) Thanks [@greydragon888](https://github.com/greydragon888)! - The retrospective pass refuses an async `decodeParams` / `encodeParams` registered before `usePlugin` ([#2348](https://github.com/greydragon888/real-router/issues/2348))
+
+  - A codec registered before the plugin is installed — at `createRouter`, or by `add`, `replace`, `update` or `cloneRouter` — is judged by its own source: an async one throws `[validation-plugin] Route "<name>" decoder cannot be async` (or `encoder`) at `usePlugin`, as `add`, `replace` and `update` refuse it once the plugin is installed.
+  - The pass no longer checks that a codec or a `forwardTo` callback is a function, or that a `forwardTo` callback is synchronous: core refuses both at every registration door ([#2394](https://github.com/greydragon888/real-router/issues/2394), [#2397](https://github.com/greydragon888/real-router/issues/2397), [#3111](https://github.com/greydragon888/real-router/issues/3111)). A `forwardTo` callback made to look async after registration is no longer refused at `usePlugin`.
+
+  **BREAKING CHANGE:** a synchronous codec whose own source names `__awaiter` — TypeScript output below ES2017 with an `async` function inside the codec — is now refused at `usePlugin` too, as `add` with the plugin installed refused it already. Compile such a codec for ES2017 or later, or move the async work out of it.
+
+### Patch Changes
+
+- Updated dependencies [[`4c96d07`](https://github.com/greydragon888/real-router/commit/4c96d0715dd99c819b5ba100b18b81571fab30fe)]:
+  - @real-router/core@0.182.0
+
+
 ### @real-router/core@0.181.0
 
 ### Minor Changes
