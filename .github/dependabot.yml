@@ -92,15 +92,13 @@ updates:
       - "dependencies"
       - "automated"
     ignore:
-      # Transitive deps whose advisories an `overrides` entry in
-      # pnpm-workspace.yaml resolves; `lint:audit` checks the result. Each entry
-      # here is a decision about its own advisory, not a copy of the overrides.
-      # Dependabot can apply an override — a security PR has proposed the major
-      # an open override floor admitted — and a security job that cannot reach a
-      # fixed version errors; repeated errors halt every npm update. An ignore
-      # fails its own way: the security job for an ignored dep can end in
-      # `all_versions_ignored`.
-      - dependency-name: "js-yaml" # override in pnpm-workspace.yaml
+      # Each entry here is a decision about its own dependency, not a copy of
+      # the overrides in pnpm-workspace.yaml. Dependabot can apply an override —
+      # a security PR has proposed the major an open override floor admitted —
+      # and a security job that cannot reach a fixed version errors; repeated
+      # errors halt every npm update. An ignore fails its own way: the security
+      # job for an ignored dep can end in `all_versions_ignored`.
+      #
       # undici is no dependency of the root: danger installs a 7.x of its own,
       # and jsdom takes 8.x on its own range. Each parent's range moves its
       # copy; Dependabot would offer 8.x to both.
@@ -243,12 +241,13 @@ updates:
       - "dependencies"
       - "automated"
     ignore:
-      # Transitive deps whose advisories an `overrides` entry in
-      # examples/pnpm-workspace.yaml resolves — each a decision about its own
+      # Transitive deps no override holds, each a decision about its own
       # advisory, as in the root block, which names both ways it can fail.
+      # node-gyp declares undici ^6.25.0 and @angular/build pins piscina
+      # exactly, so a fixed release outside those ranges is beyond a security
+      # job's reach.
       - dependency-name: "undici"
       - dependency-name: "piscina"
-      - dependency-name: "js-yaml"
       # Held to the Node.js runtime major and to the TypeScript major the lint
       # toolchain supports, as in the root block.
       - dependency-name: "@types/node"
