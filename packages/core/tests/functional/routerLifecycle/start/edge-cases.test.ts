@@ -136,14 +136,14 @@ describe("router.start() - edge cases", () => {
     });
   });
 
-  // Navigating to a route NAME that does not exist rejects with ROUTE_NOT_FOUND
-  // when allowNotFound is disabled; the router stays active on its current state.
+  // Navigating to a route NAME that does not exist rejects with ROUTE_NOT_FOUND,
+  // under either allowNotFound — the option decides what an unmatched URL
+  // commits; the router stays active on its current state.
   // (Collapsed from two duplicate tests — "missing path field" and "missing
   // params field" — that shared the identical body `navigate("invalid.route")`
   // and neither constructed the field its title named. See #1189.)
   describe("unknown route name (allowNotFound: false)", () => {
     beforeEach(async () => {
-      // Disable fallback to UNKNOWN_ROUTE to get ROUTE_NOT_FOUND errors
       router = createTestRouter({ allowNotFound: false });
       await router.start("/home");
     });

@@ -17,11 +17,13 @@ describe("S10: back() targeting an entry whose route was removed mid-session", (
     (console.error as unknown as { mockRestore?: () => void }).mockRestore?.();
   });
 
-  it("S10.1: back() to a removed route reverts #index via .catch() — no crash", async () => {
+  it("S10.1: the refused back() leaves the stack on the entry the router shows, so a push in the same tick lands after it", async () => {
     const router = createRouter(
       [
         { name: "a", path: "/a" },
         { name: "b", path: "/b" },
+        { name: "c", path: "/c" },
+        { name: "d", path: "/d" },
       ],
       { defaultRoute: "a" },
     );
@@ -30,29 +32,28 @@ describe("S10: back() targeting an entry whose route was removed mid-session", (
     try {
       await router.start("/a");
       await router.navigate("b");
+      await router.navigate("c"); // [a, b, c], the router shows c
 
-      // Remove route "b" while the history still points to it.
-      getRoutesApi(router).replace([{ name: "a", path: "/a" }]);
+      getRoutesApi(router).remove("b");
 
-      // Should not throw; router state remains coherent; #index reverts.
-      expect(() => {
-        router.back();
-      }).not.toThrow();
+      // Refused with ROUTE_NOT_FOUND before its navigation starts.
+      router.back();
 
+      expect(router.canGoForward()).toBe(false);
+
+      // Started in the same tick, before the refusal settles: a stack that
+      // stood on b would truncate c away.
+      await router.navigate("d");
+
+      expect(router.getState()?.context.memory).toStrictEqual({
+        direction: "navigate",
+        historyIndex: 3,
+      });
+
+      router.back();
       await settle();
 
-      // History was [a, b], index=1. back() fires navigate("a") with params
-      // captured at push time. The concrete landing depends on how core's
-      // routes.replace() revalidates the current state — we don't assert the
-      // name here. What we DO assert: router still has a valid state, and
-      // context.memory.historyIndex is in range [0..1] (2-entry history, or
-      // 1 if revalidation collapsed it).
-      const memory = router.getState()?.context.memory as
-        { historyIndex: number } | undefined;
-
-      expect(memory).toBeDefined();
-      expect(memory!.historyIndex).toBeGreaterThanOrEqual(0);
-      expect(memory!.historyIndex).toBeLessThanOrEqual(1);
+      expect(router.getState()?.name).toBe("c");
     } finally {
       router.stop();
       unsubscribe();

@@ -170,7 +170,7 @@ All source caches live in `@real-router/sources` — no local WeakMaps in this a
 Link (defineComponent + h('a'))
 ├── useRouter() — router instance from inject (never reactive)
 ├── watch([7 active-state props]) → createActiveSource(...) — ShallowRef<boolean> for active CSS
-├── computed(() => router.buildUrl() || router.buildPath()) — reactive href
+├── computed(() => buildHref(…)) — reactive href: router.buildUrl() with a URL plugin, else forwardState + buildPathResolved
 ├── computed(() => ...) — reactive class string concat
 └── onClick → attrs.onClick (a throw or rejection → Vue's handleError) → router.navigate(...).catch(() => {})
 

@@ -13,8 +13,6 @@ import { hashPluginFactory } from "@real-router/hash-plugin";
 
 import { createStressRouter, noop, routeConfig } from "./helpers";
 
-import type { Unsubscribe } from "@real-router/core";
-
 describe("Hash Prefix Switching Under Load", () => {
   beforeAll(() => {
     vi.spyOn(console, "warn").mockImplementation(noop);
@@ -30,7 +28,7 @@ describe("Hash Prefix Switching Under Load", () => {
     (console.error as unknown as { mockRestore?: () => void }).mockRestore?.();
   });
 
-  it("50 cycles with hashPrefix '!': all URLs use #!/ format", async () => {
+  it("50 cycles with hashPrefix '!': each URL is #!/ and the navigation's path", async () => {
     const { router, browser, unsubscribe } = createStressRouter({
       hashPrefix: "!",
     });
@@ -42,14 +40,14 @@ describe("Hash Prefix Switching Under Load", () => {
     for (let i = 0; i < 50; i++) {
       const name = i % 2 === 0 ? "home" : "users.list";
 
-      await router.navigate(name).catch(noop);
+      await router.navigate(name);
     }
 
-    expect(pushStateSpy).toHaveBeenCalledTimes(50);
-
-    for (const [, url] of pushStateSpy.mock.calls) {
-      expect(url).toMatch(/^#!/);
-    }
+    expect(pushStateSpy.mock.calls.map(([, url]) => url)).toStrictEqual(
+      Array.from({ length: 50 }, (_, i) =>
+        i % 2 === 0 ? "#!/home" : "#!/users/list",
+      ),
+    );
 
     router.stop();
     unsubscribe();
@@ -57,16 +55,8 @@ describe("Hash Prefix Switching Under Load", () => {
 
   it("20 router instances with different prefixes: each produces correct URL format", async () => {
     const prefixes = ["", "!", "~", ".", "@"];
-    let completed = 0;
 
     for (const prefix of prefixes) {
-      // Escape the prefix for the regex assertion (".", etc. are regex-special).
-      const escapedPrefix = prefix.replaceAll(
-        /[.*+?^${}()|[\]\\]/g,
-        String.raw`\$&`,
-      );
-      const expectedHashFormat = new RegExp(`^#${escapedPrefix}/`);
-
       for (let i = 0; i < 4; i++) {
         const { router, browser, unsubscribe } = createStressRouter({
           hashPrefix: prefix,
@@ -80,26 +70,21 @@ describe("Hash Prefix Switching Under Load", () => {
 
         const pushStateSpy = vi.spyOn(browser, "pushState");
 
-        await router.navigate("users.list").catch(noop);
+        await router.navigate("users.list");
 
         expect(router.getState()?.name).toBe("users.list");
 
-        // The navigation must have pushed exactly one URL, in the expected
-        // #<prefix>/ format for this router's prefix.
-        expect(pushStateSpy).toHaveBeenCalledTimes(1);
-
-        for (const [, url] of pushStateSpy.mock.calls) {
-          expect(url).toMatch(expectedHashFormat);
-        }
+        // The navigation pushes exactly one URL: this router's prefix and
+        // the navigation's path.
+        expect(pushStateSpy.mock.calls.map(([, url]) => url)).toStrictEqual([
+          `#${prefix}/users/list`,
+        ]);
 
         pushStateSpy.mockRestore();
         router.stop();
         unsubscribe();
-        completed++;
       }
     }
-
-    expect(completed).toBe(20);
   });
 
   it("100 navigate with base + hashPrefix combo: URLs always formatted correctly", async () => {
@@ -113,14 +98,12 @@ describe("Hash Prefix Switching Under Load", () => {
     const pushStateSpy = vi.spyOn(browser, "pushState");
 
     for (let i = 0; i < 100; i++) {
-      await router.navigate("users.view", { id: String(i) }).catch(noop);
+      await router.navigate("users.view", { id: String(i) });
     }
 
-    expect(pushStateSpy).toHaveBeenCalledTimes(100);
-
-    for (const [, url] of pushStateSpy.mock.calls) {
-      expect(url).toMatch(/^\/app#!/);
-    }
+    expect(pushStateSpy.mock.calls.map(([, url]) => url)).toStrictEqual(
+      Array.from({ length: 100 }, (_, i) => `/app#!/users/view/${i}`),
+    );
 
     expect(router.getState()?.params).toStrictEqual({ id: "99" });
 
@@ -128,12 +111,11 @@ describe("Hash Prefix Switching Under Load", () => {
     unsubscribe();
   });
 
-  it("rapid factory creation with different prefixes: 50 factories, no leaks or errors", async () => {
+  it("rapid factory creation with different prefixes: 50 factories, each writes its own URL, no listener leaks", async () => {
     const addSpy = vi.spyOn(globalThis, "addEventListener");
     const removeSpy = vi.spyOn(globalThis, "removeEventListener");
-
-    const unsubscribes: Unsubscribe[] = [];
-    let completed = 0;
+    const count = (calls: readonly (readonly unknown[])[], type: string) =>
+      calls.filter(([event]) => event === type).length;
 
     for (let i = 0; i < 50; i++) {
       const prefixes = ["!", "", "~"];
@@ -142,29 +124,25 @@ describe("Hash Prefix Switching Under Load", () => {
       const unsub = router.usePlugin(hashPluginFactory({ hashPrefix: prefix }));
 
       await router.start("/home");
-      await router.navigate("users.list").catch(noop);
+      await router.navigate("users.list");
 
       expect(router.getState()?.name).toBe("users.list");
+      expect(globalThis.location.hash).toBe(`#${prefix}/users/list`);
 
-      router.stop();
-      unsub();
-      unsubscribes.push(unsub);
-      completed++;
+      // Each release path alone, in turns: stop() on even cycles, disposing
+      // the plugin of a running router on odd ones.
+      if (i % 2 === 0) {
+        router.stop();
+      } else {
+        unsub();
+      }
     }
 
-    expect(completed).toBe(50);
-
-    // Listener balance: every popstate listener added across the 50 factories
-    // must have been removed on teardown (no leaked browser listeners).
-    const added = addSpy.mock.calls.filter(
-      ([event]) => event === "popstate",
-    ).length;
-    const removed = removeSpy.mock.calls.filter(
-      ([event]) => event === "popstate",
-    ).length;
-
-    expect(added).toBe(50);
-    expect(removed).toBe(added);
+    // Listener balance: every listener the 50 factories added is removed.
+    expect(count(addSpy.mock.calls, "popstate")).toBe(50);
+    expect(count(addSpy.mock.calls, "hashchange")).toBe(50);
+    expect(count(removeSpy.mock.calls, "popstate")).toBe(50);
+    expect(count(removeSpy.mock.calls, "hashchange")).toBe(50);
 
     addSpy.mockRestore();
     removeSpy.mockRestore();

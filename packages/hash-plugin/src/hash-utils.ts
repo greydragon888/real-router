@@ -50,9 +50,9 @@ export function hashUrlToPath(url: string, prefixRegex: RegExp | null): string {
  * would be duplicated (see `url.test.ts` — "well-formed path (no double '?')").
  *
  * Used by the `createSafeBrowser` `getLocation` callback both in the
- * production factory and in functional/stress test helpers. Extracting
- * here keeps the production path and test mocks aligned; a regression in
- * this logic previously slipped between the two.
+ * production factory and in functional/stress test helpers, so the
+ * production path and the test mocks run one function and cannot drift
+ * apart.
  */
 export function buildHashLocation(
   hash: string,

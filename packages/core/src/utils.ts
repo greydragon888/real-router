@@ -39,10 +39,9 @@
  * place. `putField` asks the chain once and pays only
  * where it answers.
  *
- * ⚠ Not the same subpath as the retired `@real-router/core/utils` (#1543). That
- * one held SSR helpers and was removed BECAUSE its content was SSR-specific and
- * belonged in `@real-router/ssr-utils` — a reason that does not transfer: this
- * content is core's own discipline, applied inside core first.
+ * ⚠ No SSR helper belongs here: SSR-specific content lives in
+ * `@real-router/ssr-utils` (#1543). This subpath holds core's own discipline,
+ * applied inside core first.
  *
  * ⚠ **Nothing written in THIS file reaches a consumer.** A re-export's docblock
  * is not emitted — `dist/esm/utils.d.mts` is the re-export lines and nothing

@@ -1,4 +1,5 @@
 import { createRouter } from "@real-router/core";
+import { getLifecycleApi } from "@real-router/core/api";
 import {
   describe,
   it,
@@ -11,21 +12,16 @@ import {
 
 import { hashPluginFactory } from "@real-router/hash-plugin";
 
-import { createSafeBrowser, safelyEncodePath } from "../../src/browser-env";
+import { createSafeBrowser } from "../../src/browser-env";
+import { buildHashLocation, createHashPrefixRegex } from "../../src/hash-utils";
 import {
-  buildHashLocation,
-  createHashPrefixRegex,
-  extractHashPath,
-} from "../../src/hash-utils";
-import {
+  createCountingBrowser,
   createStressRouter,
   makePopstateState,
   waitForTransitions,
   noop,
   routeConfig,
 } from "./helpers";
-
-import type { Router } from "@real-router/core";
 
 describe("Hash Plugin Lifecycle Churn", () => {
   beforeAll(() => {
@@ -42,123 +38,130 @@ describe("Hash Plugin Lifecycle Churn", () => {
     (console.error as unknown as { mockRestore?: () => void }).mockRestore?.();
   });
 
-  it("100 start/stop cycles: 0 active popstate listeners after final stop", async () => {
-    const { router, dispatchPopstate, unsubscribe } = createStressRouter();
+  it("100 start/stop cycles: one popstate and one hashchange listener while started, none after each stop", async () => {
+    const { router, unsubscribe, liveListeners } = createStressRouter();
 
     for (let i = 0; i < 100; i++) {
       await router.start();
+
+      // Control arm: the count sees the plugin's listeners while it runs.
+      expect(liveListeners()).toStrictEqual({ popstate: 1, hashchange: 1 });
+
       router.stop();
+
+      expect(liveListeners()).toStrictEqual({ popstate: 0, hashchange: 0 });
     }
-
-    const stateAfterStop = router.getState();
-    const navigateSpy = vi.spyOn(router, "navigate");
-
-    dispatchPopstate(makePopstateState("home", {}, "/home"));
-    await waitForTransitions();
-
-    expect(navigateSpy).not.toHaveBeenCalled();
-    expect(router.getState()).toStrictEqual(stateAfterStop);
 
     unsubscribe();
   });
 
-  it("50 cycles: start -> navigate x5 -> stop: state correct before each stop", async () => {
+  it("50 cycles: start -> navigate x5 -> stop: each start reads the URL, state and URL agree before each stop", async () => {
     const { router, unsubscribe } = createStressRouter();
 
-    let stateBeforeLastStop: string | undefined;
-
     for (let i = 0; i < 50; i++) {
+      // Neither the default route nor where the previous cycle ended.
+      globalThis.history.replaceState({}, "", "/#/users/list");
       await router.start();
-      await router.navigate("home").catch(noop);
-      await router.navigate("users.list").catch(noop);
-      await router.navigate("home").catch(noop);
-      await router.navigate("users.list").catch(noop);
-      await router.navigate("home").catch(noop);
 
-      stateBeforeLastStop = router.getState()?.name;
+      expect(router.getState()?.name).toBe("users.list");
+
+      await router.navigate("home");
+      await router.navigate("users.list");
+      await router.navigate("home");
+      await router.navigate("users.list");
+      await router.navigate("home");
+
+      expect(router.getState()?.name).toBe("home");
+      expect(globalThis.location.hash).toBe("#/home");
+
       router.stop();
     }
 
-    expect(stateBeforeLastStop).toBe("home");
     expect(router.isActive()).toBe(false);
 
     unsubscribe();
   });
 
-  it("HMR simulation: shared factory reused 20x with hash plugin", async () => {
-    const prefixRegex = createHashPrefixRegex("");
-    const safeBrowser = createSafeBrowser(() => {
-      const hashPath = safelyEncodePath(
-        extractHashPath(globalThis.location.hash, prefixRegex),
-      );
-
-      return hashPath.includes("?")
-        ? hashPath
-        : hashPath + globalThis.location.search;
-    }, "hash-plugin");
-
-    const factory = hashPluginFactory({}, safeBrowser);
-
-    let lastRouter: Router | undefined;
+  it("HMR simulation: shared factory reused 20x: one listener of each kind while a router runs, none after each stop", async () => {
+    const { browser, liveListeners } = createCountingBrowser();
+    const factory = hashPluginFactory({}, browser);
 
     for (let i = 0; i < 20; i++) {
+      globalThis.history.replaceState({}, "", "/");
+
       const r = createRouter(routeConfig, { defaultRoute: "home" });
 
       r.usePlugin(factory);
       await r.start();
-      await r.navigate("users.list").catch(noop);
+      await r.navigate("users.list");
+
+      // Control arm: the count sees the plugin's listeners while it runs.
+      expect(liveListeners()).toStrictEqual({ popstate: 1, hashchange: 1 });
+
       r.stop();
 
-      lastRouter = r;
+      expect(liveListeners()).toStrictEqual({ popstate: 0, hashchange: 0 });
     }
-
-    const stateBeforePopstate = lastRouter!.getState();
-
-    globalThis.dispatchEvent(
-      new PopStateEvent("popstate", {
-        state: makePopstateState("home", {}, "/home"),
-      }),
-    );
-    await waitForTransitions();
-
-    expect(lastRouter!.getState()).toStrictEqual(stateBeforePopstate);
   });
 
-  it("50 full create+plugin+start+navigate+dispose cycles: no crashes", async () => {
-    let completed = 0;
-
+  it("50 full create+plugin+start+navigate+dispose cycles: each cycle writes its URL, disposing the plugin releases its listeners", async () => {
     for (let i = 0; i < 50; i++) {
-      const { router, unsubscribe } = createStressRouter();
+      globalThis.history.replaceState({}, "", "/");
+
+      const { router, unsubscribe, liveListeners } = createStressRouter();
 
       await router.start();
-      await router.navigate("users.list").catch(noop);
-      router.stop();
+      await router.navigate("users.list");
+
+      expect(liveListeners()).toStrictEqual({ popstate: 1, hashchange: 1 });
+      expect(globalThis.location.hash).toBe("#/users/list");
+
+      // Disposed while the router runs, so the teardown alone releases them.
       unsubscribe();
 
-      completed++;
-    }
+      expect(liveListeners()).toStrictEqual({ popstate: 0, hashchange: 0 });
 
-    expect(completed).toBe(50);
+      router.stop();
+    }
   });
 
-  it("start -> popstate storm x10 -> stop -> start -> clean popstate: no deferred carryover", async () => {
+  it("start -> popstate storm x10 in flight -> stop -> start -> clean popstate: the queued event does not carry over", async () => {
     const { router, dispatchPopstate, unsubscribe } = createStressRouter();
 
     await router.start();
+
+    // Holds the storm's first transition open, so stop() finds the other
+    // nine queued behind it.
+    getLifecycleApi(router).addActivateGuard(
+      "users.list",
+      () => () =>
+        new Promise<boolean>((resolve) => {
+          setTimeout(() => {
+            resolve(true);
+          }, 20);
+        }),
+    );
 
     for (let i = 0; i < 10; i++) {
       dispatchPopstate(makePopstateState("users.list", {}, "/users/list"));
     }
 
-    await waitForTransitions();
     router.stop();
-
     await router.start();
+
+    const commits: string[] = [];
+
+    router.subscribe(({ route }) => {
+      commits.push(route.name);
+    });
+
+    // The stopped transition settles here; a kept queue would replay now.
+    await waitForTransitions();
 
     dispatchPopstate(makePopstateState("home", {}, "/home"));
     await waitForTransitions();
 
-    expect(router.getState()?.name).toBe("home");
+    expect(commits).toStrictEqual(["home"]);
 
     router.stop();
     unsubscribe();

@@ -153,7 +153,7 @@ The glob `web/*/*/*` in `examples/pnpm-workspace.yaml` registers subgrouped pack
 - Layout imported from `../../shared/Layout` (same rule)
 - No CSS frameworks — shared `styles.css` only
 - No external state managers — shared microstore (`store.ts`)
-- Data loading via route config `loadData` + plugin, NOT `useEffect`/`onMount`
+- Data loading from route config through a plugin — the `data-loading` examples use lifecycle-plugin hooks and `preload` — NOT `useEffect`/`onMount`
 
 ## Writing E2E Tests
 

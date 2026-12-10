@@ -178,7 +178,8 @@ describe("router.navigate() - unknown route", () => {
     });
 
     it("should handle blocked transitions from existing route when allowNotFound disabled", async () => {
-      // Test without allowNotFound to see normal ROUTE_NOT_FOUND behavior
+      // A name no route has rejects with ROUTE_NOT_FOUND under either
+      // allowNotFound; this cell runs the strict router.
       const strictRouter = createRouter(
         [
           { name: "profile", path: "/profile" },

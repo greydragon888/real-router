@@ -414,10 +414,10 @@ describe("determinism: repeated buildUrl calls produce identical output", () => 
 });
 
 // =============================================================================
-// Path suffix: buildUrl ends with buildPath
+// Path suffix: buildUrl ends with buildPath on a route without forwardTo
 // =============================================================================
 
-describe("path suffix: buildUrl always ends with buildPath", () => {
+describe("path suffix: buildUrl ends with buildPath on a route without forwardTo", () => {
   test.prop([arbBase, arbHashPrefix, arbSimpleRouteName, arbParamValue], {
     numRuns: NUM_RUNS.standard,
   })(

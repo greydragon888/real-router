@@ -51,18 +51,16 @@ const VALID_OPTION_VALUES = {
 // `Record` is what makes a missing key TS2741 and an extra key TS2353.
 //
 // ⚑ The VALUES are absent on purpose, and this is the whole of #2307. Core
-// refuses an unknown format BY NAME at construction (`requireStrategy`, #1318,
-// hoisted to matcher construction by #1819) and prints
+// refuses an unknown format BY NAME at matcher construction (`requireStrategy`,
+// #1318, #1819) and prints
 // `[router] Invalid "queryParams.<key>"` — the prefix and the field
 // path deliberately copied from this module, so a reader lands on the same
 // option. ⚠ The TAIL is core's own (`— expected "a" | "b"` against this
 // module's `. Must be one of: "a", "b"`), which is as far as the agreement
-// goes. #1819 states the intent in
-// `engine/search-params/strategies/index.ts`: "the hoist makes the plugin's
-// message unreachable for these four fields". This plugin's only door into
-// `validateOptions` is the retrospective pass at `usePlugin`, which runs AFTER
-// `createRouter`, and `setOption` was removed in #63 — so a bogus format never
-// arrives here, and a value list kept for one would be unreachable (#2307).
+// goes. This plugin's only door into `validateOptions` is the retrospective
+// pass at `usePlugin`, which runs AFTER `createRouter`, and a router has no
+// `setOption` — so a bogus format never arrives here, and a value list kept
+// for one would be unreachable (#2307).
 const KNOWN_QUERY_PARAMS: Record<keyof QueryParamsOptions, true> = {
   arrayFormat: true,
   booleanFormat: true,

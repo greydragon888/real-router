@@ -14,7 +14,7 @@ import {
   createStressRouter,
   makePopstateState,
   waitForTransitions,
-  roundRobinStates,
+  stormStates,
   noop,
 } from "./helpers";
 
@@ -22,11 +22,6 @@ import type { Router, Unsubscribe } from "@real-router/core";
 
 let router: Router;
 let unsubscribe: Unsubscribe;
-
-const stateTargets = [
-  { name: "users.view", params: { id: "1" }, path: "/users/view/1" },
-  { name: "users.list", params: {}, path: "/users/list" },
-];
 
 describe("Popstate Storm (Hash)", () => {
   beforeAll(() => {
@@ -57,27 +52,25 @@ describe("Popstate Storm (Hash)", () => {
 
     await router.start();
 
-    const transitions: string[] = [];
+    const commits: string[] = [];
 
     router.subscribe(({ route }) => {
-      transitions.push(route.name);
+      commits.push(route.path);
     });
 
-    const states = roundRobinStates(50, stateTargets);
-    const lastRouteName = stateTargets[(50 - 1) % stateTargets.length].name;
-
-    for (const s of states) {
+    for (const s of stormStates(50)) {
       dispatchPopstate(s);
     }
 
     await waitForTransitions();
 
-    expect(router.getState()?.name).toBe(lastRouteName);
-    // Deferred-popstate dedup: intermediate events are dropped. Expect the
-    // first processed event + a handful of flushed deferred ones, never close
-    // to the full 50.
-    expect(transitions.length).toBeGreaterThanOrEqual(1);
-    expect(transitions.length).toBeLessThanOrEqual(5);
+    // The first event runs; the 49 behind it queue, and only the last of them
+    // replays.
+    expect(commits).toStrictEqual(["/users/list", "/users/view/49"]);
+    expect(router.getState()).toMatchObject({
+      name: "users.view",
+      params: { id: "49" },
+    });
   });
 
   it("50 popstate events with 100ms async guards: only first and last transition", async () => {
@@ -100,23 +93,19 @@ describe("Popstate Storm (Hash)", () => {
     getLifecycleApi(router).addActivateGuard("users.view", slowGuard);
     getLifecycleApi(router).addActivateGuard("users.list", slowGuard);
 
-    const transitions: string[] = [];
+    const commits: string[] = [];
 
     router.subscribe(({ route }) => {
-      transitions.push(route.name);
+      commits.push(route.path);
     });
 
-    const states = roundRobinStates(50, stateTargets);
-    const lastRouteName = stateTargets[(50 - 1) % stateTargets.length].name;
-
-    for (const s of states) {
+    for (const s of stormStates(50)) {
       dispatchPopstate(s);
     }
 
     await waitForTransitions(500);
 
-    expect(transitions).toHaveLength(2);
-    expect(transitions.at(-1)).toBe(lastRouteName);
+    expect(commits).toStrictEqual(["/users/list", "/users/view/49"]);
   });
 
   it("200 alternating popstate events: final state correct, not stuck", async () => {
@@ -129,19 +118,20 @@ describe("Popstate Storm (Hash)", () => {
 
     await router.start();
 
-    const states = roundRobinStates(200, stateTargets);
-    const lastRouteName = stateTargets[(200 - 1) % stateTargets.length].name;
-
-    for (const s of states) {
+    for (const s of stormStates(200)) {
       dispatchPopstate(s);
     }
 
     await waitForTransitions(200);
 
-    expect(router.getState()?.name).toBe(lastRouteName);
-    expect(router.isActive()).toBe(true);
+    expect(router.getState()).toMatchObject({
+      name: "users.view",
+      params: { id: "199" },
+    });
 
-    await router.navigate("home").catch(noop);
+    // Not stuck: the handler takes the next popstate.
+    dispatchPopstate(makePopstateState("home", {}, "/home"));
+    await waitForTransitions();
 
     expect(router.getState()?.name).toBe("home");
   });
@@ -187,10 +177,15 @@ describe("Popstate Storm (Hash)", () => {
     const { dispatchPopstate } = result;
 
     await router.start();
-    await router.navigate("home").catch(noop);
+    await router.navigate("home");
 
     const homeState = makePopstateState("home", {}, "/home");
     const stateBefore = router.getState();
+    const commits: string[] = [];
+
+    router.subscribe(({ route }) => {
+      commits.push(route.name);
+    });
 
     for (let i = 0; i < 50; i++) {
       dispatchPopstate(homeState);
@@ -198,7 +193,8 @@ describe("Popstate Storm (Hash)", () => {
 
     await waitForTransitions();
 
-    expect(router.getState()?.name).toBe("home");
-    expect(router.getState()).toStrictEqual(stateBefore);
+    // Every event resolves to the committed state, so none commits.
+    expect(commits).toStrictEqual([]);
+    expect(router.getState()).toBe(stateBefore);
   });
 });

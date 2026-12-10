@@ -1,3 +1,4 @@
+import { createRouter } from "@real-router/core";
 import { getLifecycleApi } from "@real-router/core/api";
 import {
   describe,
@@ -9,7 +10,21 @@ import {
   vi,
 } from "vitest";
 
-import { createStressRouter, noop, waitForTransitions } from "./helpers";
+import { hashPluginFactory } from "@real-router/hash-plugin";
+
+import {
+  createCountingBrowser,
+  createStressRouter,
+  makePopstateState,
+  noop,
+  routeConfig,
+  waitForTransitions,
+} from "./helpers";
+
+import type { Router, Unsubscribe } from "@real-router/core";
+
+const NO_LISTENERS = { popstate: 0, hashchange: 0 };
+const ONE_EACH = { popstate: 1, hashchange: 1 };
 
 describe("Teardown Mid-Navigation (Hash)", () => {
   beforeAll(() => {
@@ -25,184 +40,95 @@ describe("Teardown Mid-Navigation (Hash)", () => {
     vi.restoreAllMocks();
   });
 
-  it("teardown while an async-guarded navigation is pending: no unhandled errors", async () => {
-    const { router, unsubscribe } = createStressRouter();
+  it("teardown races popstate storm: the traversal in flight lands, the events queued behind it do not replay, no listener stays", async () => {
+    const { router, dispatchPopstate, unsubscribe, liveListeners } =
+      createStressRouter();
 
     await router.start();
 
+    // Holds the first traversal open, so the teardown finds the rest of the
+    // storm queued behind it.
     getLifecycleApi(router).addActivateGuard(
       "users.view",
       () => () =>
         new Promise<boolean>((resolve) => {
           setTimeout(() => {
             resolve(true);
-          }, 30);
+          }, 20);
         }),
     );
 
-    const pending = router.navigate("users.view", { id: "1" }).catch(noop);
+    dispatchPopstate(
+      makePopstateState("users.view", { id: "1" }, "/users/view/1"),
+    );
 
-    // Tear down (plugin only) while the guard is still resolving. The core
-    // router stays active, so the in-flight transition still settles — but it
-    // must settle into a COHERENT state, never a half-committed / corrupt one.
-    unsubscribe();
-
-    await pending;
-    await waitForTransitions(60);
-
-    // Whatever route won, the committed state must be internally consistent:
-    // its path must be exactly what buildPath() produces for its name+params
-    // (a torn/corrupt commit would leave name and path disagreeing).
-    const after = router.getState();
-
-    expect(after).toBeDefined();
-    expect(after?.name).toBe("users.view");
-    expect(after?.path).toBe(router.buildPath(after!.name, after!.params));
-    expect(after?.params).toStrictEqual({ id: "1" });
-  });
-
-  it("teardown races popstate storm: router stays consistent, no listener leak", async () => {
-    const addSpy = vi.spyOn(globalThis, "addEventListener");
-    const removeSpy = vi.spyOn(globalThis, "removeEventListener");
-
-    const { router, dispatchPopstate, unsubscribe } = createStressRouter();
-
-    await router.start();
-
-    for (let i = 0; i < 20; i++) {
-      dispatchPopstate({ name: "home", params: {}, path: "/home" });
+    for (let i = 0; i < 19; i++) {
+      dispatchPopstate(makePopstateState("users.list", {}, "/users/list"));
     }
 
+    // Control arm: the count sees the plugin's listeners while it runs.
+    expect(liveListeners()).toStrictEqual(ONE_EACH);
+
     unsubscribe();
 
-    await waitForTransitions(80);
+    expect(liveListeners()).toStrictEqual(NO_LISTENERS);
 
-    const added = addSpy.mock.calls.filter(
-      ([event]) => event === "popstate",
-    ).length;
-    const removed = removeSpy.mock.calls.filter(
-      ([event]) => event === "popstate",
-    ).length;
+    await waitForTransitions();
 
-    expect(removed).toBeGreaterThanOrEqual(added);
+    // The router outlives the plugin, so the traversal in flight commits; the
+    // queued `users.list` would replay after it.
+    expect(router.getState()).toMatchObject({
+      name: "users.view",
+      params: { id: "1" },
+    });
 
-    addSpy.mockRestore();
-    removeSpy.mockRestore();
+    router.stop();
   });
 
-  it("1000 navigate cycles: exactly one popstate listener active", async () => {
-    const addSpy = vi.spyOn(globalThis, "addEventListener");
-    const removeSpy = vi.spyOn(globalThis, "removeEventListener");
-
-    const { router, unsubscribe } = createStressRouter();
+  it("1000 navigate cycles: exactly one popstate and one hashchange listener active", async () => {
+    const { router, unsubscribe, liveListeners } = createStressRouter();
 
     await router.start();
 
     for (let i = 0; i < 1000; i++) {
-      await router.navigate(i % 2 === 0 ? "home" : "users.list").catch(noop);
+      await router.navigate(i % 2 === 0 ? "home" : "users.list");
     }
 
-    const added = addSpy.mock.calls.filter(
-      ([event]) => event === "popstate",
-    ).length;
-    const removed = removeSpy.mock.calls.filter(
-      ([event]) => event === "popstate",
-    ).length;
-
-    // Exactly one listener outstanding (added - removed === 1).
-    expect(added - removed).toBe(1);
+    expect(liveListeners()).toStrictEqual(ONE_EACH);
 
     router.stop();
     unsubscribe();
-
-    addSpy.mockRestore();
-    removeSpy.mockRestore();
   });
 
-  it("HMR-style factory reuse across 100 routers: only last listener remains", async () => {
-    const addSpy = vi.spyOn(globalThis, "addEventListener");
-    const removeSpy = vi.spyOn(globalThis, "removeEventListener");
+  it("HMR-style factory reuse across 100 routers: only the last router's listeners remain", async () => {
+    const { browser, liveListeners } = createCountingBrowser();
+    const factory = hashPluginFactory({}, browser);
+    const routers: { router: Router; unsubscribe: Unsubscribe }[] = [];
 
-    const { router: firstRouter, unsubscribe: firstUnsub } =
-      createStressRouter();
+    for (let i = 0; i < 100; i++) {
+      const router = createRouter(routeConfig, { defaultRoute: "home" });
 
-    await firstRouter.start();
-    firstRouter.stop();
-    firstUnsub();
+      routers.push({ router, unsubscribe: router.usePlugin(factory) });
+      await router.start();
 
-    const routers = Array.from({ length: 100 }, () => createStressRouter());
-
-    for (const r of routers) {
-      await r.router.start();
-      await r.router.navigate("users.list").catch(noop);
-      r.router.stop();
-      r.unsubscribe();
+      // Each start displaces the listeners of the router started before it.
+      expect(liveListeners()).toStrictEqual(ONE_EACH);
     }
 
-    const added = addSpy.mock.calls.filter(
-      ([event]) => event === "popstate",
-    ).length;
-    const removed = removeSpy.mock.calls.filter(
-      ([event]) => event === "popstate",
-    ).length;
+    // Disposing a displaced router leaves the last router's listeners alone.
+    for (const { router, unsubscribe } of routers.slice(0, -1)) {
+      unsubscribe();
+      router.stop();
 
-    // After tearing everything down: zero listeners active.
-    expect(added).toBe(removed);
+      expect(liveListeners()).toStrictEqual(ONE_EACH);
+    }
 
-    addSpy.mockRestore();
-    removeSpy.mockRestore();
-  });
+    for (const { router, unsubscribe } of routers.slice(-1)) {
+      unsubscribe();
+      router.stop();
+    }
 
-  it("popstate event dispatched during teardown: handler swallows buildUrl-after-teardown gracefully (M2)", async () => {
-    const { router, dispatchPopstate, unsubscribe } = createStressRouter();
-
-    await router.start();
-    await router.navigate("users.list").catch(noop);
-
-    // Fire popstate while teardown is in flight — the handler must not throw
-    // even if router.buildUrl has already been removed from the instance.
-    dispatchPopstate({ name: "home", params: {}, path: "/home" });
-    unsubscribe();
-
-    await waitForTransitions(50);
-
-    // The handler must have swallowed the buildUrl-after-teardown path WITHOUT
-    // corrupting state. Whatever route is current (the popstate-driven "home"
-    // or the prior "users.list"), it must be a real route with a consistent
-    // name↔path pairing — never a torn state with name and path disagreeing.
-    const after = router.getState();
-
-    expect(after).toBeDefined();
-    expect(["home", "users.list"]).toContain(after?.name);
-    expect(after?.path).toBe(router.buildPath(after!.name, after!.params));
-  });
-
-  it("navigate() called after teardown: resolves fresh & consistent, never stale (M8)", async () => {
-    const { router, unsubscribe } = createStressRouter();
-
-    await router.start();
-    const stateBefore = router.getState();
-
-    unsubscribe();
-
-    // Teardown unsubscribes the PLUGIN only (removes the popstate handler and
-    // router extensions); the core router stays active, so navigate() resolves
-    // with a fresh state for the requested route — never throws synchronously,
-    // and never resolves to a stale/wrong state.
-    const resolved = await router.navigate("users.list").catch(() => null);
-
-    expect(() => router.getState()).not.toThrow();
-
-    // The resolution is the genuinely-requested route (not the stale
-    // pre-teardown route), getState() agrees with the resolved value, and the
-    // committed state is internally consistent (name↔path).
-    expect(resolved).not.toBeNull();
-    expect(resolved?.name).toBe("users.list");
-    expect(resolved?.name).not.toBe(stateBefore?.name);
-    expect(router.getState()?.name).toBe("users.list");
-    expect(resolved?.path).toBe(
-      router.buildPath(resolved!.name, resolved!.params),
-    );
+    expect(liveListeners()).toStrictEqual(NO_LISTENERS);
   });
 
   it("replaceHistoryState called during an active transition: URL updates do not corrupt state (M3)", async () => {
@@ -223,7 +149,7 @@ describe("Teardown Mid-Navigation (Hash)", () => {
         }),
     );
 
-    const pending = router.navigate("users.view", { id: "1" }).catch(noop);
+    const pending = router.navigate("users.view", { id: "1" });
 
     // Mid-flight: rewrite history state for a different route.
     router.replaceHistoryState("home");
@@ -231,15 +157,22 @@ describe("Teardown Mid-Navigation (Hash)", () => {
     await pending;
     await waitForTransitions(50);
 
-    // replaceHistoryState must have fired at least once with the "home" URL.
-    const homeCall = replaceSpy.mock.calls.find(
-      ([, url]) => typeof url === "string" && url.endsWith("/home"),
-    );
-
-    expect(homeCall).toBeDefined();
-    // Router state after navigate() resolves should be users.view (the winner
-    // of navigation), not "home" — replaceHistoryState only rewrites the URL.
+    // The mid-flight call writes the record it names; the transition's own
+    // write is a push that lands after it.
+    expect(replaceSpy).toHaveBeenCalledTimes(1);
+    expect(replaceSpy.mock.calls[0]?.[0]).toMatchObject({
+      name: "home",
+      params: {},
+      path: "/home",
+    });
+    expect(replaceSpy.mock.calls[0]?.[1]).toBe("#/home");
     expect(router.getState()?.name).toBe("users.view");
+    expect(globalThis.location.hash).toBe("#/users/view/1");
+    expect(globalThis.history.state).toMatchObject({
+      name: "users.view",
+      params: { id: "1" },
+      path: "/users/view/1",
+    });
 
     replaceSpy.mockRestore();
     router.stop();

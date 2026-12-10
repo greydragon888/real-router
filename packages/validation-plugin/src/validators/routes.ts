@@ -469,7 +469,7 @@ export function validateShouldUpdateNodeArgs(
  * @param tree - The tree of the table the batch joins
  * @param lookup - Existence and path slots of that table's routes
  * @param forwardMap - That table's ONE-HOP forward map
- * @param parentName - Optional parent route fullName for nesting via addRoute({ parent })
+ * @param parentName - Optional parent route fullName for nesting via `add(routes, { parent })`
  */
 export function validateRoutes<Dependencies extends DefaultDependencies>(
   routes: Route<Dependencies>[],

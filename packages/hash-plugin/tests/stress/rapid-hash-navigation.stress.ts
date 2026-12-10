@@ -35,7 +35,7 @@ describe("Rapid Hash Navigation", () => {
     vi.restoreAllMocks();
   });
 
-  it("200 sequential navigate() calls: final state correct", async () => {
+  it("200 sequential navigate() calls: final state correct, the URL and history.state agree with it", async () => {
     const result = createStressRouter();
 
     router = result.router;
@@ -46,10 +46,15 @@ describe("Rapid Hash Navigation", () => {
     for (let i = 0; i < 200; i++) {
       const name = i % 2 === 0 ? "home" : "users.list";
 
-      await router.navigate(name).catch(noop);
+      await router.navigate(name);
     }
 
     expect(router.getState()?.name).toBe("users.list");
+    expect(globalThis.location.hash).toBe("#/users/list");
+    expect(globalThis.history.state).toMatchObject({
+      name: "users.list",
+      path: "/users/list",
+    });
   });
 
   it("200 navigate() calls: pushState called for each", async () => {
@@ -67,10 +72,15 @@ describe("Rapid Hash Navigation", () => {
     for (let i = 0; i < 200; i++) {
       const name = i % 2 === 0 ? "home" : "users.list";
 
-      await router.navigate(name).catch(noop);
+      await router.navigate(name);
     }
 
-    expect(pushStateSpy).toHaveBeenCalledTimes(200);
+    // One push per navigation, each with that navigation's URL.
+    expect(pushStateSpy.mock.calls.map(([, url]) => url)).toStrictEqual(
+      Array.from({ length: 200 }, (_, i) =>
+        i % 2 === 0 ? "#/home" : "#/users/list",
+      ),
+    );
   });
 
   it("200 navigate with replace: replaceState called for each", async () => {
@@ -88,10 +98,14 @@ describe("Rapid Hash Navigation", () => {
     for (let i = 0; i < 200; i++) {
       const name = i % 2 === 0 ? "home" : "users.list";
 
-      await router.navigate(name, {}, undefined, { replace: true }).catch(noop);
+      await router.navigate(name, {}, undefined, { replace: true });
     }
 
-    expect(replaceStateSpy).toHaveBeenCalledTimes(200);
+    expect(replaceStateSpy.mock.calls.map(([, url]) => url)).toStrictEqual(
+      Array.from({ length: 200 }, (_, i) =>
+        i % 2 === 0 ? "#/home" : "#/users/list",
+      ),
+    );
     expect(router.getState()?.name).toBe("users.list");
   });
 
@@ -108,20 +122,18 @@ describe("Rapid Hash Navigation", () => {
     const pushStateSpy = vi.spyOn(browser, "pushState");
 
     for (let i = 0; i < 100; i++) {
-      await router.navigate("users.view", { id: String(i) }).catch(noop);
+      await router.navigate("users.view", { id: String(i) });
     }
 
-    expect(pushStateSpy).toHaveBeenCalledTimes(100);
-
-    for (const [, url] of pushStateSpy.mock.calls) {
-      expect(url).toMatch(/^#\//);
-    }
+    expect(pushStateSpy.mock.calls.map(([, url]) => url)).toStrictEqual(
+      Array.from({ length: 100 }, (_, i) => `#/users/view/${i}`),
+    );
 
     expect(router.getState()?.name).toBe("users.view");
     expect(router.getState()?.params).toStrictEqual({ id: "99" });
   });
 
-  it("100 replaceHistoryState calls: state unchanged, URL updated", async () => {
+  it("100 replaceHistoryState calls: state unchanged, each call writes the record and URL it names", async () => {
     const result = createStressRouter();
 
     router = result.router;
@@ -140,8 +152,18 @@ describe("Rapid Hash Navigation", () => {
       router.replaceHistoryState(name);
     }
 
-    expect(replaceStateSpy).toHaveBeenCalledTimes(100);
-    expect(router.getState()).toStrictEqual(initialState);
+    expect(replaceStateSpy.mock.calls.map(([, url]) => url)).toStrictEqual(
+      Array.from({ length: 100 }, (_, i) =>
+        i % 2 === 0 ? "#/home" : "#/users/list",
+      ),
+    );
+    expect(globalThis.location.hash).toBe("#/users/list");
+    expect(globalThis.history.state).toMatchObject({
+      name: "users.list",
+      params: {},
+      path: "/users/list",
+    });
+    expect(router.getState()).toBe(initialState);
   });
 
   it("100 navigate with base path: all URLs prefixed correctly", async () => {
@@ -159,13 +181,13 @@ describe("Rapid Hash Navigation", () => {
     for (let i = 0; i < 100; i++) {
       const name = i % 2 === 0 ? "home" : "users.list";
 
-      await router.navigate(name).catch(noop);
+      await router.navigate(name);
     }
 
-    expect(pushStateSpy).toHaveBeenCalledTimes(100);
-
-    for (const [, url] of pushStateSpy.mock.calls) {
-      expect(url).toMatch(/^\/app#\//);
-    }
+    expect(pushStateSpy.mock.calls.map(([, url]) => url)).toStrictEqual(
+      Array.from({ length: 100 }, (_, i) =>
+        i % 2 === 0 ? "/app#/home" : "/app#/users/list",
+      ),
+    );
   });
 });

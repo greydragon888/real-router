@@ -106,13 +106,11 @@ export function injectRouteEnter(
       // `untracked`: scope this effect's dependencies to `routeState()` alone.
       // Angular's `effect()` tracks signals read inside a synchronously-called
       // function, so WITHOUT this a handler-read signal changing (no navigation)
-      // would re-run the effect and — pre-#1435 — re-fire the enter handler (a
-      // spurious re-fire vs the "fire once per nav-driven mount" contract). With
-      // the dispatch untracked the effect re-runs only on real navigations (a
-      // fresh `route` reference each time), so the handler fires once per mount —
-      // Angular parity with the other five adapters (empirically confirmed
-      // 2026-07-17). A small beneficial BEHAVIOR change, not behavior-neutral
-      // (hence the `minor` bump).
+      // would re-run the effect on the same `route`, and only the gate's dedupe
+      // arm would keep the enter handler from firing again. With the dispatch
+      // untracked the effect re-runs only on real navigations (a fresh `route`
+      // reference each time), so the handler fires once per mount — Angular
+      // parity with the other five adapters (empirically confirmed 2026-07-17).
       untracked(() => {
         handler(context);
       });

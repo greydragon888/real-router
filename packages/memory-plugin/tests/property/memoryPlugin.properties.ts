@@ -272,7 +272,7 @@ describe("Push counting invariants", () => {
     ],
     { numRuns: NUM_RUNS.async },
   )(
-    "pure pushes: historyIndex = min(pushCount, maxHistory - 1)",
+    "pure pushes: historyIndex = min(successfulPushes, maxHistory - 1)",
     async (maxHistory: number, routes) => {
       const router = await createTestRouter(maxHistory);
 
@@ -303,7 +303,7 @@ describe("Push counting invariants", () => {
   test.prop([fc.array(arbRouteWithParams, { minLength: 1, maxLength: 20 })], {
     numRuns: NUM_RUNS.async,
   })(
-    "maxHistoryLength=0 never caps: historyIndex = pushCount",
+    "maxHistoryLength=0 never caps: historyIndex = successfulPushes",
     async (routes) => {
       const router = await createTestRouter(0);
 
@@ -609,7 +609,7 @@ describe("Consistency counting invariant", () => {
     ],
     { numRuns: NUM_RUNS.async },
   )(
-    "after pure pushes, backN() terminates in exactly min(pushCount, effectiveMax - 1) steps",
+    "after pure pushes, backN() terminates in exactly min(successfulPushes, effectiveMax - 1) steps",
     async (maxHistory: number, routes) => {
       const router = await createTestRouter(maxHistory);
 

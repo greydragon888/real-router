@@ -180,7 +180,7 @@ Routers are WeakMap keys, so per-router state is released automatically when the
 Link (no memo — Solid components run once)
 ├── useRouter() — router + navigator from context
 ├── createSignalFromSource(createActiveRouteSource(...)) — reactive active state
-├── createMemo(() => router.buildUrl() || router.buildPath()) — reactive href
+├── createMemo(() => buildHref(…)) — reactive href: router.buildUrl() with a URL plugin, else forwardState + buildPathResolved
 ├── createMemo(() => ...) — reactive class via classList pattern
 └── onClick → router.navigate(...).catch(() => {})
 

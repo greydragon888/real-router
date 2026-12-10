@@ -225,26 +225,50 @@ TypeScript augmentation is type-level only. The actual methods are registered in
 
 ```typescript
 // plugin.ts, constructor
-const urlPrefix = `${options.base}#${options.hashPrefix}`;
+this.#urlPrefix = `${options.base}#${options.hashPrefix}`;
+
 const pluginBuildUrl = (
   route: string,
   params?: Params,
   search?: SearchParams,
-) => urlPrefix + router.buildPath(route, params, search);
+  opts?: { hash?: string },
+) => {
+  if (opts?.hash !== undefined) {
+    warnHashIgnored();
+  }
+
+  const forwarded = api.forwardState(route, params ?? NO_PARAMS, search);
+  const path = api.buildPathResolved(
+    forwarded.name,
+    forwarded.params,
+    forwarded.search,
+  );
+
+  return this.#urlPrefix + path;
+};
+
+const replaceHistoryStateImpl = createReplaceHistoryState(
+  api,
+  browser,
+  (path) => this.#urlPrefix + path, // the resolved state's path, prefixed
+  false, // preserveHash: the hash is the route
+);
 
 this.#removeExtensions = api.extendRouter({
-  buildUrl: pluginBuildUrl, // pre-computed urlPrefix + buildNavigationState().path
-  matchUrl: (url: string) => {
-    const path = hashUrlToPath(url, prefixRegex);
-    return path ? api.matchPath(path) : undefined;
+  buildUrl: pluginBuildUrl,
+  matchUrl: (url: string) =>
+    api.matchPath(hashUrlToPath(url, prefixRegex)) ?? undefined,
+  replaceHistoryState: (name, params, search, opts) => {
+    if (opts?.hash !== undefined) {
+      warnHashIgnored();
+    }
+
+    replaceHistoryStateImpl(name, params, search);
   },
-  replaceHistoryState: createReplaceHistoryState(
-    api,
-    browser,
-    pluginBuildUrl,
-  ),
 });
 ```
+
+`buildUrl` prints the URL a click on the route lands on: `api.forwardState` applies the route's `forwardTo` and the `forwardState` interceptors, and `api.buildPathResolved` prints the result without running them again. So on a `forwardTo` source `buildUrl` prints the target's hash URL, while `router.buildPath` prints the source's own path. It asks `forwardState` rather than `buildNavigationState`, which resolves the same but also reports undeclared param keys, and a URL built for rendering commits nothing.
 
 `createReplaceHistoryState` from `browser-env` creates the `replaceHistoryState` method — it resolves the target **and both channels** via `api.buildNavigationState` (the caller's `search` goes in, the resolved `params`/`search` come out), then writes that state as the record and builds the URL from it, both via `browser.replaceState`. Taking the query from the resolved state rather than the raw argument is what keeps a `forwardTo` hop's `defaultSearch` in `history.state` — and the URL is built from the same resolved triple, so the two halves of one `replaceState` call cannot describe different states. The record is the resolved state VERBATIM; there is no `api.makeState` re-make, because the resolved state already carries its path.
 
@@ -330,8 +354,8 @@ router.navigate(name, params, search, opts)
         │     (browser already restored the identical entry)
         │     └── yes → no write (avoids a redundant Blink history event)
         │
-        ├── url = router.buildUrl(toState.name, toState.params)   [only when writing]
-        │         └── pre-computed urlPrefix + router.buildPath()
+        ├── url = urlPrefix + toState.path   [only when writing]
+        │         └── the committed path, not a rebuild: UNKNOWN_ROUTE keeps the path it was given
         │
         └── updateBrowserState(toState, url, shouldReplace, browser)
                   │
@@ -563,7 +587,7 @@ hashPrefix = "!"
 base = ""
 
 buildUrl("users.profile", { id: "123" })
-  → buildNavigationState().path = "/users/123"   // resolves forwardTo
+  → forwardState + buildPathResolved = "/users/123"   // resolves forwardTo
   → urlPrefix + "/users/123" = "#!/users/123"   (urlPrefix = "" + "#" + "!" = "#!")
 
 extractHashPath("#!/users/123", prefixRegex)   (prefixRegex = /^#\!/)
@@ -591,7 +615,7 @@ buildUrl("users.profile", { id: "123" })
 | Optimization                           | Location      | Effect                                                 |
 | -------------------------------------- | ------------- | ------------------------------------------------------ |
 | `createHashPrefixRegex` (pre-computed) | `factory.ts`  | RegExp compiled once at factory creation, not per call |
-| Pre-computed `urlPrefix`               | `plugin.ts`   | `buildUrl` is simple string concatenation              |
+| Pre-computed `urlPrefix`               | `plugin.ts`   | each URL takes its prefix by one concatenation         |
 | `isTransitioning` flag                 | `browser-env` | Blocks concurrent popstate processing without a queue  |
 | Last-write-wins for deferred events    | `browser-env` | Intermediate states are skipped without accumulation   |
 | `historyState` as a subset of State    | `browser-env` | Less data stored in `history.state`                    |

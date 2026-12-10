@@ -22,10 +22,8 @@ import type { NavigationOptions } from "./index";
 import type { LimitsConfig } from "./limits";
 import type { QueryParamsMode, QueryParamsOptions } from "./route-node-types";
 
-// Logger types — CANONICAL home. Formerly duplicated here "to avoid dependency"
-// on @real-router/logger (v1 exception registry #16); that package is now folded
-// into @real-router/core (`src/utils/logger`), so this is the single source
-// of the logger contract, shared by core's `RouterLogger`, its config validation,
+// Logger types — CANONICAL home: the single source of the logger contract,
+// shared by core's `RouterLogger` (`src/utils/logger`), its config validation,
 // and any plugin/consumer that reaches the router's logger.
 export type LogLevel = "log" | "warn" | "error";
 
@@ -224,8 +222,11 @@ export interface Options<
   queryParams?: QueryParamsOptions;
 
   /**
-   * Allow matching routes that don't exist.
-   * When true, unknown routes navigate without error.
+   * What a URL no route matches commits. When true, `start()` on such a path
+   * commits `UNKNOWN_ROUTE` at it, and so do the URL plugins for an unmatched
+   * URL they handle. When false, `start()` rejects with `ROUTE_NOT_FOUND`, and
+   * the URL plugins raise it as a transition error. A `navigate()` to a name
+   * no route has rejects with `ROUTE_NOT_FOUND` either way.
    *
    * @default true
    */
@@ -559,8 +560,9 @@ export interface Route<
    * the query-channel twin of {@link defaultParams}. Merged into `state.search`
    * and printed into the URL query string as a runtime `search` value is. A key
    * the route does not declare as a query param (`?name`) follows the same
-   * `queryParamsMode` rules (loose prints, default/strict drops), and a value
-   * the query format prints as no key — `[]`, or `null` under
+   * `queryParamsMode` rules: default/strict drop it, and loose prints it unless
+   * it is named like a path slot — then it stays in `state.search` unprinted
+   * (#2892). A value the query format prints as no key — `[]`, or `null` under
    * `nullFormat: "hidden"` — stays in `state.search` with nothing in the URL,
    * and a reload of that URL takes this default for the key.
    */
@@ -599,7 +601,7 @@ export type ReadonlyRoute<
 > = ReadonlyDeep<Route<Dependencies>>;
 
 /**
- * Configuration update options for `updateRoute()`.
+ * Configuration update options for `getRoutesApi(router).update()`.
  *
  * All properties are optional. For every field, `null` removes the
  * configuration, `undefined` (or omission) leaves it untouched, and any other

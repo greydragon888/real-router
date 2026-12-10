@@ -269,7 +269,7 @@ describe("router.start() - path string scenarios", () => {
       }
     });
 
-    it("should not attempt defaultRoute when navigating to unknown route", async () => {
+    it("should not attempt defaultRoute when starting on an unmatched path", async () => {
       router = createTestRouter({ allowNotFound: true, defaultRoute: "home" });
 
       const invalidPath = "/non/existent/path";
@@ -467,7 +467,7 @@ describe("router.start() - path string scenarios", () => {
       expect(state?.name).toBe("orders.view");
     });
 
-    it("ignores an activate guard on UNKNOWN_ROUTE — navigateToNotFound bypasses the guard pipeline", async () => {
+    it("ignores an activate guard on UNKNOWN_ROUTE — navigateToNotFound runs no activation guard", async () => {
       // FINDING (#13): the original test was named "should throw error when
       // transition fails", added a throwing activate guard on UNKNOWN_ROUTE, and
       // asserted via `try { await start(); expect.fail() } catch (e) { expect(e).toBeDefined() }`.

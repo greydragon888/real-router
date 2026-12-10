@@ -7,7 +7,7 @@ import { createStressRouter, noop, settle } from "./helpers";
 
 import type { Route } from "@real-router/core";
 
-describe("S12: navigate() in flight + replace navigate() overlap", () => {
+describe("S15: navigate() in flight + replace navigate() overlap", () => {
   beforeAll(() => {
     vi.spyOn(console, "warn").mockImplementation(noop);
     vi.spyOn(console, "error").mockImplementation(noop);
@@ -18,7 +18,7 @@ describe("S12: navigate() in flight + replace navigate() overlap", () => {
     (console.error as unknown as { mockRestore?: () => void }).mockRestore?.();
   });
 
-  it("S12.1: navigate(A-async-guard) then navigate(B, replace:true) — second supersedes first", async () => {
+  it("S15.1: navigate(A-async-guard) then navigate(B, replace:true) — second supersedes first", async () => {
     // Async guard forces a real overlap — core's sync-optimistic fast path
     // would otherwise complete the first navigate before the second starts.
     const routes: Route[] = [
@@ -82,56 +82,32 @@ describe("S12: navigate() in flight + replace navigate() overlap", () => {
     }
   });
 
-  it("S12.2: 50 alternating navigate + replace — history size stays bounded by pushes", async () => {
+  it("S15.2: 50 navigate and replace calls in turn — each replace overwrites the entry its push made", async () => {
     const { router, unsubscribe } = createStressRouter({ maxHistoryLength: 0 });
 
     try {
       await router.start("/");
 
-      let pushCount = 1; // includes "home" from start()
       const promises: Promise<unknown>[] = [];
 
       for (let i = 0; i < 50; i++) {
-        const p =
+        promises.push(
           i % 2 === 0
-            ? router
-                .navigate("user", { id: String(i) })
-                .then(() => (pushCount += 1))
-                .catch((error: unknown) => {
-                  if (
-                    (error as { code?: string }).code !== "TRANSITION_CANCELLED"
-                  ) {
-                    throw error;
-                  }
-                })
-            : router
-                .navigate("settings", {}, undefined, { replace: true })
-                .catch((error: unknown) => {
-                  if (
-                    (error as { code?: string }).code !== "TRANSITION_CANCELLED"
-                  ) {
-                    throw error;
-                  }
-                });
-
-        promises.push(p);
+            ? router.navigate("user", { id: String(i) })
+            : router.navigate("settings", {}, undefined, { replace: true }),
+        );
       }
 
-      await Promise.allSettled(promises);
+      await Promise.all(promises);
       await settle();
 
-      // Router must still be responsive — canGoBack must match the
-      // live `#index > 0` invariant rather than just "returns a boolean".
-      const memory = router.getState()?.context.memory as
-        { historyIndex: number } | undefined;
-
-      expect(memory).toBeDefined();
-      expect(router.canGoBack()).toBe((memory?.historyIndex ?? -1) > 0);
-
-      // historyIndex must be non-negative and ≤ pushCount (pushCount is upper
-      // bound — replace doesn't grow the stack, cancelled navigations don't either).
-      expect(memory?.historyIndex).toBeGreaterThanOrEqual(0);
-      expect(memory?.historyIndex).toBeLessThanOrEqual(pushCount);
+      // Start's entry and 25 pushes; the replaces add none.
+      expect(router.getState()?.context.memory).toStrictEqual({
+        direction: "navigate",
+        historyIndex: 25,
+      });
+      expect(router.canGoBack()).toBe(true);
+      expect(router.canGoForward()).toBe(false);
     } finally {
       router.stop();
       unsubscribe();

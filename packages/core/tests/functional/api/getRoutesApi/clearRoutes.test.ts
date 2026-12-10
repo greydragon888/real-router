@@ -421,11 +421,10 @@ describe("core/routes/clearRoutes", () => {
       expect(getPluginApi(router).matchPath("/users/list")).toBeUndefined();
     });
 
-    it("should return cancel function when navigating to non-existent route", async () => {
+    it("should return a promise that rejects when navigating after clear()", async () => {
       routesApi.clear();
 
-      // Navigation to non-existent route returns cancel function (noop)
-      // This is current behavior - navigate returns cancel function when route not found
+      // navigate() returns a promise on every path; here it rejects.
       const result = router.navigate("home");
 
       expect(result).toBeInstanceOf(Promise);

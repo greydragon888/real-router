@@ -159,7 +159,7 @@ RouterProvider                  — createRouteSource(router) (per-provider inst
 Link (memo + areLinkPropsEqual)
 ├── useRouter() — router instance from context (never re-renders)
 ├── useIsActiveRoute() — subscription for active/inactive CSS (internal, cached source)
-├── href = router.buildUrl() || router.buildPath()
+├── href = buildHref(): router.buildUrl() with a URL plugin, else forwardState + buildPathResolved
 └── onClick → void router.navigate(...)   # fire-and-forget
 
 RouterErrorBoundary

@@ -87,7 +87,7 @@ router.usePlugin(validationPlugin())
     └── return { teardown() { remove the registrations; INSTALLED.delete(router) } }
 
 
-router.addRoute(routes)
+getRoutesApi(router).add(routes)
     │
     └── core: runChecks(ctx.checks, POSITION["addRoute:batch"], …)
                                     └── the check registered there: checkRouteBatch(…, "addRoute", …)

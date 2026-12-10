@@ -202,15 +202,23 @@ TypeScript augmentation is type-level only. The actual methods are registered in
 
 ```typescript
 // factory.ts — createBrowserPlugin
+// forwardState() -> buildPathResolved() -> buildUrl(path, base)
+const pluginBuildUrl = createPluginBuildUrl(router, options.base);
+
+const replaceHistoryStateImpl = createReplaceHistoryState(
+  api,
+  browser,
+  (path) => buildUrl(path, options.base), // the resolved state's path, prefixed
+);
+
 const removeExtensions = api.extendRouter({
-  buildUrl: pluginBuildUrl, // forwardState() -> buildPath() + buildUrl(path, base)
+  buildUrl: pluginBuildUrl,
   matchUrl: (url: string) =>
     api.matchPath(urlToPath(url, options.base)) ?? undefined,
-  replaceHistoryState: createReplaceHistoryState(
-    api,
-    browser,
-    pluginBuildUrl,
-  ),
+  replaceHistoryState: (...args) => {
+    replaceHistoryStateImpl(...args);
+    syncHashFromBrowser(); // replaceState fires no hashchange
+  },
 });
 ```
 

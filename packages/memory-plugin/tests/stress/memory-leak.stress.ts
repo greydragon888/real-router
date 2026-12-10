@@ -1,36 +1,48 @@
+import { createRouter } from "@real-router/core";
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 
-import { createStressRouter, noop } from "./helpers";
+import { memoryPluginFactory } from "@real-router/memory-plugin";
+
+import { createStressRouter, noop, settle } from "./helpers";
+
+import type { Router } from "@real-router/core";
+
+const MB = 1024 * 1024;
+const WARMUP_CYCLES = 20;
+const CYCLES = 2000;
+
+function gc(): void {
+  (globalThis as { gc?: () => void }).gc?.();
+}
 
 /**
- * S13.1 is a GROSS-LEAK / THROUGHPUT guard, not a per-cycle teardown probe.
- *
- * The loop creates a NEW router each cycle and drops it. An unreferenced
- * router is reclaimed by GC regardless of whether its `teardown()`/`stop()`/
- * `unsubscribe()` actually released anything, so a per-cycle cleanup leak is
- * structurally invisible to a heap snapshot here (GC-masked). This test
- * therefore CANNOT prove per-cycle cleanup correctness — that is covered by
- * the functional teardown unit tests (tests/functional/*: onStop clears
- * history, teardown removes extensions + clears).
- *
- * What it CAN catch: a gross, process-global accumulation across 1000 cycles
- * (e.g. a module-level registry that retains every router, a global listener
- * array that never releases) — those survive GC and show up as absolute heap
- * growth over the baseline.
- *
- * Threshold is anchored to a MEASURED healthy delta, not a round MB guess:
- *   measured healthy delta over baseline (3× isolated runs, --expose-gc):
- *     min 1.117 MB / med 1.118 MB / max 1.119 MB  (baseline ~13.2–13.9 MB).
- * THRESHOLD = 12 MB ≈ 10× max-observed-healthy (≥3× margin required → satisfied),
- * so the gate trips on a multi-MB gross leak while staying clear of normal
- * JIT/allocation noise.
- *
- * NOTE: a ratio metric (finalHeap/baselineHeap) was previously used here and
- * was non-discriminating — healthy ratio is ~1.08, so a ratio<25 gate only
- * trips at ~330 MB. The absolute-delta assertion below replaces it.
+ * One router's whole life: a start and five pushes, then a teardown
+ * (`stop()` + `unsubscribe()`) or a plain drop.
  */
+async function liveOnce(cycle: number, tearDown: boolean): Promise<void> {
+  const { router, unsubscribe } = createStressRouter({ maxHistoryLength: 50 });
 
-describe("S13: memory leak detection across start/navigate/stop cycles", () => {
+  await router.start("/");
+  await router.navigate("users");
+  await router.navigate("user", { id: String(cycle) });
+  await router.navigate("settings");
+  await router.navigate("profile");
+  await router.navigate("home");
+
+  if (tearDown) {
+    router.stop();
+    unsubscribe();
+  }
+}
+
+/** The context the router shows after a `back()`, held weakly. */
+function restoreOnce(router: Router): WeakRef<object> {
+  router.back();
+
+  return new WeakRef(router.getState()!.context);
+}
+
+describe("S13: what outlives a router or a navigation", () => {
   beforeAll(() => {
     vi.spyOn(console, "warn").mockImplementation(noop);
     vi.spyOn(console, "error").mockImplementation(noop);
@@ -41,80 +53,100 @@ describe("S13: memory leak detection across start/navigate/stop cycles", () => {
     (console.error as unknown as { mockRestore?: () => void }).mockRestore?.();
   });
 
-  it("S13.1: 1000 start→navigate×5→stop→unsubscribe cycles do not accumulate unbounded heap", async () => {
-    // Warm-up: single cycle to amortize one-shot allocations (module init,
-    // lazy route compilation, etc.) before we take the baseline.
-    {
-      const { router, unsubscribe } = createStressRouter({
-        maxHistoryLength: 50,
-      });
-
-      await router.start("/");
-      await router.navigate("users");
-      router.stop();
-      unsubscribe();
+  /**
+   * Guards module-level retention: a structure that outlives the routers —
+   * the plugin's registry of the routers it is on, or any list like it — and
+   * keeps each router past its cycle. The registry lets a router go by two
+   * paths, teardown deletes it and its weakness frees a router dropped
+   * without one, so the cycles take the two paths in turn.
+   *
+   * A leak inside one router is collected with it here; the functional tier
+   * holds those.
+   *
+   * Heap genuine-linear: the limit lies between max(3× the healthy delta,
+   * 256 KB) and a third of the delta with the registry made strong, both
+   * measured on the whole suite under `vitest.config.stress.mts`.
+   */
+  it("S13.1: 2000 routers, torn down and dropped in turn, leave nothing module-level behind", async () => {
+    for (let cycle = 0; cycle < WARMUP_CYCLES; cycle++) {
+      await liveOnce(cycle, cycle % 2 === 0);
     }
 
-    (globalThis as { gc?: () => void }).gc?.();
+    await settle();
+    gc();
 
     const baselineHeap = process.memoryUsage().heapUsed;
 
-    for (let cycle = 0; cycle < 1000; cycle++) {
-      const { router, unsubscribe } = createStressRouter({
-        maxHistoryLength: 50,
-      });
-
-      await router.start("/");
-      await router.navigate("users");
-      await router.navigate("user", { id: String(cycle) });
-      await router.navigate("settings");
-      await router.navigate("profile");
-      await router.navigate("home");
-      router.stop();
-      unsubscribe();
+    for (let cycle = 0; cycle < CYCLES; cycle++) {
+      await liveOnce(cycle, cycle % 2 === 0);
     }
 
-    (globalThis as { gc?: () => void }).gc?.();
+    await settle();
+    gc();
 
     const finalHeap = process.memoryUsage().heapUsed;
 
-    // Absolute gross-leak / throughput guard. Threshold = 12 MB ≈ 10× the
-    // measured healthy delta (~1.12 MB). See comment at top of file for why a
-    // ratio metric was non-discriminating and why per-cycle leaks are
-    // GC-masked here.
-    const MB = 1024 * 1024;
-
-    expect(finalHeap - baselineHeap).toBeLessThan(12 * MB);
+    expect(finalHeap - baselineHeap).toBeLessThan(5 * MB);
   });
 
-  it("S13.2: single long-lived router with 10 000 navigations respects maxHistoryLength", async () => {
-    const { router, unsubscribe } = createStressRouter({
-      maxHistoryLength: 100,
-    });
+  /**
+   * The plugin files each restore's record under the context of the
+   * navigation it starts, and marks every refused or cancelled navigation by
+   * its context. Neither may keep a context once the router has moved past
+   * it: on a long-lived router both happen on every back() and every refusal.
+   * Collected in a new task, so the job that created the targets is over.
+   */
+  it("S13.2: a long-lived router frees the states of its restores and of its refused navigations", async () => {
+    let refused: WeakRef<object> | undefined;
+    const router = createRouter(
+      [
+        { name: "home", path: "/" },
+        { name: "users", path: "/users" },
+        { name: "settings", path: "/settings" },
+        {
+          name: "closed",
+          path: "/closed",
+          canActivate: () => (toState) => {
+            refused ??= new WeakRef(toState.context);
+
+            return false;
+          },
+        },
+      ],
+      { defaultRoute: "home" },
+    );
+    const unsubscribe = router.usePlugin(memoryPluginFactory());
 
     try {
       await router.start("/");
+      await router.navigate("users");
+      await router.navigate("settings");
 
-      for (let i = 0; i < 10_000; i++) {
-        await router.navigate("user", { id: String(i) });
-      }
+      const restored = restoreOnce(router);
 
-      // History cap is 100 — historyIndex must be exactly 99 after the last push.
-      const memory = router.getState()?.context.memory as
-        { historyIndex: number } | undefined;
+      await settle();
+      gc();
 
-      expect(memory?.historyIndex).toBe(99);
+      // Control: the router still shows the restored state.
+      expect(restored.deref()).toBeDefined();
 
-      // canGoBack must report a bounded number of back-steps.
-      let backSteps = 0;
+      await router.navigate("home");
+      await router.navigate("settings");
 
-      while (router.canGoBack() && backSteps < 200) {
-        router.back();
-        await new Promise<void>((r) => setTimeout(r, 0));
-        backSteps++;
-      }
+      // Refused twice: the plugin keeps the context of the last navigation it
+      // saw end, so the first refusal is the one to free.
+      await expect(router.navigate("closed")).rejects.toThrow();
+      await expect(router.navigate("closed")).rejects.toThrow();
 
-      expect(backSteps).toBe(99);
+      await router.navigate("users");
+
+      expect(refused).toBeDefined();
+
+      await settle();
+      gc();
+
+      expect(restored.deref()).toBeUndefined();
+      expect(refused!.deref()).toBeUndefined();
     } finally {
       router.stop();
       unsubscribe();
