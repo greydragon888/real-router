@@ -13,10 +13,14 @@ import type { Options } from "../../types";
 // the dependency map now, and a callback typed against `object` does not flow
 // into an `Options<Deps>`. `satisfies` keeps the check while letting the
 // inferred (callback-free) literal types stay assignable to any instantiation.
+//
+// ⚑ Every object member is frozen (#2837): one instance per slot fills that slot
+// for every router built without it, and core hands it out by reference —
+// `getOptions()` for one. `options.test.ts` derives the set from that door.
 export const defaultOptions = {
   defaultRoute: "",
-  defaultParams: {},
-  defaultSearch: {},
+  defaultParams: Object.freeze({}),
+  defaultSearch: Object.freeze({}),
   trailingSlash: "preserve",
   caseSensitive: true,
   queryParamsMode: "loose",
@@ -57,7 +61,7 @@ export const defaultOptions = {
  * ⚠ `satisfies` binds each member to the published union, so a typo here fails
  * to compile — it does NOT make the list exhaustive. A member added to the union
  * and not here would compile and silently stop being accepted;
- * `option-enum-authority-1831.test.ts` derives the unions from the type and owns
+ * `type-mirror-authority.test.ts` derives the unions from the type and owns
  * that half.
  */
 export const TRAILING_SLASH_MODES = [

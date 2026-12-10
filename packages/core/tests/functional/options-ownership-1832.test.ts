@@ -284,12 +284,10 @@ describe("CLASS GUARD: a door does not freeze what the caller handed in", () => 
     });
 
     it("a clone of a router that set NEITHER slot records nothing either", () => {
-      // ⚠ The arm the cell below does not reach, and it is a different exclusion.
-      // When the caller passes no bag, the RESOLVED options carry core's own
-      // `defaultOptions` value — a process-wide singleton, and unfrozen — so the
-      // freeze test lets it through and only the identity test keeps it out.
-      // Without this cell that test survives mutation: measured, removing it left
-      // the whole suite green.
+      // ⚠ When the caller passes no bag, the RESOLVED options carry core's own
+      // `defaultOptions` value — one object per slot for the whole process — and
+      // only its freeze (#2837) keeps it out of the record. The cell below
+      // reaches the `defaultSearch` half alone: its base sets `defaultParams`.
       const base = createRouter(ROUTES as never, {});
 
       try {

@@ -12,8 +12,11 @@
 // ⚠ TWO LAYERS, because neither alone is enough and they fail differently.
 //
 // The RUNTIME layer asks the real question — `Object.isFrozen` on what a
-// consumer actually holds — but it can only see the three records the package
-// exports. It is the layer that would catch a freeze defeated somewhere other
+// consumer actually holds — but it can only see the objects the published
+// subpaths export, wherever their module declares them (#2837 found
+// `internalDefect` on `/utils`, outside this file's source scan). Its set is
+// derived from the four namespaces, not listed. It is the layer that would
+// catch a freeze defeated somewhere other
 // than the declaration.
 //
 // The SOURCE layer covers every object-literal export the derivation below
@@ -34,7 +37,10 @@ import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { constants, errorCodes, events } from "@real-router/core";
+import * as root from "@real-router/core";
+import * as api from "@real-router/core/api";
+import * as utils from "@real-router/core/utils";
+import * as validation from "@real-router/core/validation";
 
 const SOURCE = readFileSync(
   path.resolve(__dirname, "../../src/constants.ts"),
@@ -70,12 +76,26 @@ const objectLiterals = declarations.filter(
   ({ head }) => head.startsWith("{") || head.startsWith("Object.freeze("),
 );
 
-/** The records a consumer can actually reach, for the runtime layer. */
-const EXPORTED_RECORDS: readonly (readonly [string, object])[] = [
-  ["constants", constants],
-  ["errorCodes", errorCodes],
-  ["events", events],
-];
+/**
+ * The objects a consumer can actually import, for the runtime layer: every
+ * object-valued export of the four published subpaths. Functions and classes
+ * are not records, so they are not this guard's business.
+ */
+const EXPORTED_RECORDS: readonly (readonly [string, object])[] = Object.entries(
+  {
+    "@real-router/core": root,
+    "@real-router/core/api": api,
+    "@real-router/core/utils": utils,
+    "@real-router/core/validation": validation,
+  },
+).flatMap(([subpath, namespace]) =>
+  Object.entries(namespace)
+    .filter(
+      (entry): entry is [string, object] =>
+        typeof entry[1] === "object" && entry[1] !== null,
+    )
+    .map(([name, value]) => [`${subpath} ${name}`, value] as const),
+);
 
 describe("constants.ts freeze authority (#1959)", () => {
   it("finds the module's object-literal exports", () => {
@@ -105,13 +125,22 @@ describe("constants.ts freeze authority (#1959)", () => {
     },
   );
 
-  it("carries every record the package exports", () => {
+  it("finds the records the subpaths export", () => {
     // Counted outside the `each` below, per `table-vacuity-authority`: an
     // `it.each` over an empty table registers no cells and still exits green.
-    expect(EXPORTED_RECORDS).toHaveLength(3);
+    // The named members are the positive control on the derivation.
+    expect(EXPORTED_RECORDS.length).toBeGreaterThanOrEqual(4);
+    expect(EXPORTED_RECORDS.map(([name]) => name)).toStrictEqual(
+      expect.arrayContaining([
+        "@real-router/core constants",
+        "@real-router/core errorCodes",
+        "@real-router/core events",
+        "@real-router/core/utils internalDefect",
+      ]),
+    );
   });
 
-  // The three the package actually hands to a consumer, asked the real question.
+  // What the package actually hands to a consumer, asked the real question.
   it.each(EXPORTED_RECORDS)(
     "runtime: the exported %s is frozen",
     (_name, value) => {

@@ -555,7 +555,9 @@ These are deliberately designed constraints. Violating them will break the syste
 - **Router options are core's, one level down** — the object `getOptions()`
   returns is frozen at construction, and so are the `limits`, `defaultParams` and
   `defaultSearch` bags the caller passed: core copies each one level deep and
-  freezes the copy, so a nested value inside one stays the caller's.
+  freezes the copy, so a nested value inside one stays the caller's. The
+  defaults core fills an absent slot with are frozen too, since every router
+  built without that slot shares them.
   `queryParams` stays the caller's object, so that
   `@real-router/validation-plugin` can report an unknown key in it; the router
   reads a snapshot of it taken at construction.
@@ -638,7 +640,7 @@ These are deliberately designed constraints. Violating them will break the syste
 
 ### Error Handling
 
-All navigation errors are `RouterError` instances with typed `code` from `errorCodes`. Common rejections (`SAME_STATES`, `ROUTER_NOT_STARTED`, `ROUTE_NOT_FOUND`) return **pre-allocated** `Promise.reject()` instances — zero allocation per rejection.
+All navigation errors are `RouterError` instances with typed `code` from `errorCodes`. Common rejections (`SAME_STATES`, `ROUTER_NOT_STARTED`) return **pre-allocated** `Promise.reject()` instances — zero allocation per rejection. Every router returns the same ones, so each promise is frozen, as its error is.
 
 ### Testing Strategy
 

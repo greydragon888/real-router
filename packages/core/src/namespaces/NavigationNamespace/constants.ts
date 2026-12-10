@@ -71,6 +71,14 @@ CACHED_NOT_STARTED_REJECTION.catch(() => {}); // NOSONAR -- intentional suppress
 CACHED_SAME_STATES_REJECTION.catch(() => {}); // NOSONAR
 CACHED_PRE_BOOT_COMMIT_REJECTION.catch(() => {}); // NOSONAR
 
+// Frozen for the reason the errors are: every router returns these same three
+// promises, so a property written onto one is read off all of them (#2837).
+// ⚠ AFTER the suppression above, not before: zone.js keeps a promise's state in
+// own properties and rewrites them when the first handler attaches.
+Object.freeze(CACHED_NOT_STARTED_REJECTION);
+Object.freeze(CACHED_SAME_STATES_REJECTION);
+Object.freeze(CACHED_PRE_BOOT_COMMIT_REJECTION);
+
 // =============================================================================
 // Fire-and-forget suppression policy (#721) — shared, not per-caller
 // =============================================================================

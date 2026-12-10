@@ -16,6 +16,52 @@ import type { Router, Options } from "@real-router/core";
 
 let router: Router;
 
+/**
+ * Writes into the `slot` of a router built without it, then navigates another
+ * such router to its default (#2837). Returns what each cell asserts, so the
+ * assertions stay inline in the cells.
+ */
+async function writeIntoAbsentSlot(slot: "defaultParams" | "defaultSearch") {
+  const routes = [
+    { name: "home", path: "/home" },
+    { name: "other", path: "/other" },
+  ];
+  const writer = createRouter(routes);
+  const other = createRouter(routes, { defaultRoute: "home" });
+  const bag = getPluginApi(writer).getOptions()[slot] as Record<
+    string,
+    unknown
+  >;
+  // The CONTROL, taken before the write: the bag is an object, and it is the
+  // one the other router reads. Without it a write into a bag the other router
+  // never reads would pass the outcome check below by construction.
+  const read = {
+    kind: typeof bag,
+    sharedWithOther: getPluginApi(other).getOptions()[slot] === bag,
+  };
+  // The write is outside any `expect`, so the outcome below is measured even
+  // where nothing asserts the refusal.
+  let refused: unknown;
+
+  try {
+    bag.tab = "x";
+  } catch (error) {
+    refused = error;
+  }
+
+  try {
+    await other.start("/other");
+    const { path, params, search } = await other.navigateToDefault();
+
+    return { read, refused, landed: { path, params, search } };
+  } finally {
+    // A write that lands must not outlive the cell that measured it.
+    Reflect.deleteProperty(bag, "tab");
+    writer.stop();
+    other.stop();
+  }
+}
+
 describe("core/options", () => {
   beforeEach(() => {
     router = createTestRouter();
@@ -102,6 +148,54 @@ describe("core/options", () => {
       expect(Object.isFrozen(defaultParams)).toBe(false);
 
       customRouter.stop();
+    });
+
+    // An ABSENT slot is filled with core's own default, which every router built
+    // without that slot shares (#2837). A write into it is refused as a write
+    // into an adopted bag is, so it cannot move another router's default.
+    // Two STANDALONE cells, for the reason the `queryParams` format cells below
+    // give: a list can be emptied without a cell going red.
+    it("a write into an absent defaultParams is refused and moves no router's default", async () => {
+      const { read, refused, landed } =
+        await writeIntoAbsentSlot("defaultParams");
+
+      expect(read).toStrictEqual({ kind: "object", sharedWithOther: true });
+      expect(refused).toBeInstanceOf(TypeError);
+      expect(landed).toStrictEqual({ path: "/home", params: {}, search: {} });
+    });
+
+    it("a write into an absent defaultSearch is refused and moves no router's default", async () => {
+      const { read, refused, landed } =
+        await writeIntoAbsentSlot("defaultSearch");
+
+      expect(read).toStrictEqual({ kind: "object", sharedWithOther: true });
+      expect(refused).toBeInstanceOf(TypeError);
+      expect(landed).toStrictEqual({ path: "/home", params: {}, search: {} });
+    });
+
+    // CLASS GUARD (#2837): the set is what the door hands back, not a list, so a
+    // plain-object default added later is judged too. `Object.isFrozen` asks
+    // about the object alone: a frozen `Map`, or a bag holding an array, passes
+    // while its contents still move.
+    it("a router built without options hands back only frozen objects", () => {
+      const plainRouter = createRouter([{ name: "test", path: "/test" }]);
+      const opts = getPluginApi(plainRouter).getOptions();
+      const objects = Object.entries(opts).filter(
+        ([, value]) => typeof value === "object" && value !== null,
+      );
+
+      expect(objects.map(([name]) => name)).toStrictEqual(
+        expect.arrayContaining([
+          "defaultParams",
+          "defaultSearch",
+          "queryParams",
+        ]),
+      );
+      expect(
+        objects.filter(([, value]) => !Object.isFrozen(value)).map(([n]) => n),
+      ).toStrictEqual([]);
+
+      plainRouter.stop();
     });
 
     // ⚑ Why the freeze stops at core's own level (#1832): while it DID reach
