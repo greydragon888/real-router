@@ -38,7 +38,7 @@ shared/
 | Tool / runtime  | Version                                          | Source of truth (actualize from here)                                                          |
 | --------------- | ------------------------------------------------ | ---------------------------------------------------------------------------------------------- |
 | Node.js         | 26                                               | **`.nvmrc`** — notes below the table                                                           |
-| npm             | 11.20                                            | bundled with Node 26 — notes below the table                                                   |
+| npm             | 11.21                                            | bundled with Node 26 — notes below the table                                                   |
 | pnpm            | 12.26                                            | `packageManager` field, root `package.json` — notes below the table                            |
 | TypeScript      | 6.0                                              | root `devDependencies` (pinned exact, `save-exact`)                                            |
 | Vitest          | 5.1                                              | root `devDependencies`                                                                         |

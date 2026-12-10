@@ -15983,6 +15983,8 @@ Two kinds of ignored paths under `.claude/` stay visible to knip, none of them c
 
 > **Updated (2026-10-30).** The strict date parse is in (the banner of this date on "`allow-ghsas` is generated from `scripts/osv-scanner.toml`, which a TOML parser reads"). `node --test scripts/tests/osv-allowlist.test.mjs` then passes 22 of 22 on 26.13.0; on the official 24.22.2 it passes 10 of 22 without a flag and 22 of 22 with `--harmony-temporal`.
 
+> **Updated (2026-12-10).** The dev machine runs 26.15.0, and the census of `fixture-isolation.test.mjs` classifies `fs.mkstemp`, which 26.14.0 adds — see "Node 26.14 adds `fs.mkstemp`, and the dev machine moves to 26.15".
+
 **Problem.** CI and the dev machine ran Node 24, which entered maintenance on 2026-10-20; 26 became LTS on 2026-10-28 (Node's release schedule). No package declares `engines`, and the tsdown bundles target es2022, so the move is about what runs on the host: the test suites, the hooks and `scripts/`. One planned change needs 26 itself: the strict date parse of `scripts/osv-allowlist.mjs` (RFC-3 §10 item 34) reads `Temporal`, which 26 has by default and 24 only behind `--harmony-temporal`.
 
 **Solution.**
@@ -17307,8 +17309,6 @@ Each place takes the answer through `adoptThenable` and refuses a thenable in th
 - **What it costs.** One `then` read on an object or function answer per place, none on a primitive, none on the function a guard factory returns; a `then` getter that throws ends the call as the callback's own throw does, and a thenable that is not a native promise has its `then` called inside the call, before the refusal. The seam with no interceptor registered reads nothing. The time is not measured.
 - **Recorded as unsupported.** A thenable that reaches core other than as a callback's answer: a static option value — TypeScript rejects it too, and core calls nothing there — a getter or a proxy trap, a value nested in the answer, a platform coercion (among them `toJSON` in `objectComparisonKey`'s JSON arm, a query value's ToPrimitive, `String()` in a message). A codec wrapper `getRoutesApi` hands out and an application installs on another route reads `then` twice, and its refusal names the route it came from. `assertForwardToShape` still reads `constructor.name` through the function and judges a wrapper by its own source, so a plain function wrapping a transpiled `async` `forwardTo` passes registration and is refused at its first call. A `Function.prototype.call` replaced after load decides that check as well, since the captured intrinsic is called through it; such a callback, too, is refused at its first call.
 
-> **Superseded in part (2026-12-10).** `getRoutesApi` hands out the codec the application registered, not the wrapper ("`RoutesApi.get` reports the codec the application registered"). The `CODEC_ROUND_TRIP` diagnostic still hands out the wrapper, so a wrapper taken from there and installed on another route still names the route it came from.
-
 ## Core's census of its calls into application code reads what becomes of each result (#3112, 2026-12-07)
 
 ### Problem
@@ -17773,6 +17773,21 @@ What else changes:
 - The installs of this change wrote the same versions. `lint:overrides` ("16 key(s) in 3 workspace(s) break no rule; 3 finding(s) accepted"), `lint:audit`, `lint:dedupe`, `lint:deps` and both groups of `scripts/tests` pass.
 - The bench needs a `pnpm dedupe` after the removal: `install` keeps, in the bench's `packages:` records, the peer ranges the removed keys had rewritten, and dedupe writes the declared ones back; no version moves. The root and the examples are dedupe-stable after `install`.
 - A regression is still caught: `lint:audit` runs in pre-push and CI, and Dependency Review on every pull request. An entry is added when the resolution without it holds an affected release, and goes when it no longer does; the overrides check reads ranges and cannot tell which.
+
+## Node 26.14 adds `fs.mkstemp`, and the dev machine moves to 26.15 (2026-12-10)
+
+**Problem.** `Repo Lints` failed #3204, a Dependabot bump of `astral-sh/setup-uv` that changes one line of `ci.yml`, in `node:scripts-tooling`: the cell "control: every function node:fs exports is classified" of `fixture-isolation.test.mjs` listed `mkstemp` and `mkstempSync`, which Node 26.14.0 adds (2026-11-30). The job's runner resolved `.nvmrc`, which names the major alone, to the 26.14.0 its image caches; the `Repo Lints` jobs of #3207 and #3187, minutes later, got 26.13.1. The check ran in #3204 alone: a Dependabot pull request for a package takes the `dependabot-pr` context, which skips `node:scripts-tooling`, and one for a GitHub Action does not, since it changes the workflows those tests read. The dev machine ran 26.13.0, which has no `fs.mkstemp`, so no hook met it first.
+
+**Solution.**
+
+- `mkstemp` joins the write families at its prefix, argument 0 — `node:fs` exports it as `mkstemp` and `mkstempSync`, and `node:fs/promises` as `mkstemp` — and `PASS_THROUGH`, since the `path` of what it returns starts where its prefix does, as the `path` of `mkdtempDisposableSync`'s result does. Two cells hold the entries: `mkstempSync` under the checkout is found, and a write to the file it made is placed under `os.tmpdir()`. Without the family entry three cells fail; without the `PASS_THROUGH` entries, the second.
+- The dev machine runs Node 26.15.0 with npm 11.21.3, by `brew unpin node && brew upgrade node && brew pin node`, and the toolchain table of `CLAUDE.md` says npm 11.21.
+
+**Why.**
+
+- The census fails on a function it has not classified by design: an unclassified function is a write the trace cannot see. It stopped the move to Node 26 at `openAsBlobSync` the same way ("Node 26 is the runtime").
+- CI's minor floats with the runner image, so a new `node:fs` function turns a pull request red with no change of its own, on some runners and not on others while an image rolls out. A dev machine on the newest 26.x meets such a function no later than CI. The move re-runs nothing by itself: turbo's hash carries no Node version, and on 26.15.0 `@real-router/core#test` replays a result recorded on 26.13.0 until the task's inputs change.
+- ⚠ `brew upgrade node` upgrades the libraries node links too, and `llhttp` 9.5.0 ships `libllhttp.9.5.dylib` where 9.4 shipped `libllhttp.9.4.dylib`: the old keg no longer starts. A process that starts from its path fails until its parent restarts, as the `tsserver` of a language server begun before the upgrade would: it is spawned from the keg's path rather than from `/opt/homebrew/bin/node`.
 
 ## `RoutesApi.get` reports the codec the application registered (#2348, 2026-12-10)
 

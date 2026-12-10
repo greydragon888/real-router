@@ -52,6 +52,7 @@ const FAMILIES = {
   mkdir: [0],
   mkdtemp: [0],
   mkdtempDisposable: [0],
+  mkstemp: [0],
   rm: [0],
   rmdir: [0],
   unlink: [0],
@@ -150,6 +151,8 @@ const PASS_THROUGH = new Set([
   "mkdtemp",
   "mkdtempSync",
   "mkdtempDisposableSync",
+  "mkstemp",
+  "mkstempSync",
 ]);
 
 /** Where several candidates meet, the one that matters most wins. */
@@ -325,7 +328,7 @@ export function writesIn(source) {
     }
     if (ts.isPropertyAccessExpression(node)) {
       if (ts.isMetaProperty(node.expression)) return "checkout";
-      // A URL's or a disposable directory's own path.
+      // A URL's, a disposable directory's or a temporary file's own path.
       if (["path", "pathname", "href"].includes(node.name.text)) {
         return startOf(node.expression, visiting);
       }
@@ -501,6 +504,7 @@ const CHECKOUT = [
     'mkdtempDisposableSync(join(ROOT, "fx-"));',
     ["mkdtempDisposableSync:checkout"],
   ],
+  ['mkstempSync(join(ROOT, "fx-"));', ["mkstempSync:checkout"]],
   [
     [
       "rmdirSync",
@@ -618,6 +622,10 @@ const ELSEWHERE = [
   [
     'const d = mkdtempDisposableSync(join(tmpdir(), "d-"));\nwriteFileSync(join(d.path, "a"), "");',
     ["mkdtempDisposableSync:tmp", "writeFileSync:tmp"],
+  ],
+  [
+    'const f = mkstempSync(join(tmpdir(), "s-"));\nwriteFileSync(f.path, "");',
+    ["mkstempSync:tmp", "writeFileSync:tmp"],
   ],
   [
     'let cwd = ROOT;\ncwd = mkdtempSync(join(tmpdir(), "p-"));\nwriteFileSync(join(cwd, "a"), "");',
