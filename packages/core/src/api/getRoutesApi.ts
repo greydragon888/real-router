@@ -30,6 +30,7 @@ import {
   commitRouteUpdate,
   commitTreeChanges,
   compileArtifactGuards,
+  registeredCodec,
   resetStore,
 } from "../namespaces/RoutesNamespace/routesStore";
 import { raiser } from "../RouterError";
@@ -177,11 +178,11 @@ function assignRouteConfig<
   }
 
   if (lookupName in config.decoders) {
-    route.decodeParams = config.decoders[lookupName];
+    route.decodeParams = registeredCodec(config.decoders[lookupName]);
   }
 
   if (lookupName in config.encoders) {
-    route.encodeParams = config.encoders[lookupName];
+    route.encodeParams = registeredCodec(config.encoders[lookupName]);
   }
 
   const [canDeactivateFactories, canActivateFactories] = factories;

@@ -119,16 +119,10 @@ describe("validationPlugin", () => {
       expect(() => r.usePlugin(validationPlugin())).toThrow(RangeError);
     });
 
-    // NOTE (#967): the former "retrospective catches an async forwardTo" test was
-    // removed — its scenario is now unreachable. It injected an async forwardTo
-    // via `update()` WITHOUT the plugin (relying on core silently accepting it),
-    // then registered the plugin to let the retrospective pass flag it. Core now
-    // rejects an async `forwardTo` at construct/add/update (#967), and the only
-    // other async-checked callbacks (`decode`/`encodeParams`) are stored wrapped
-    // in a sync function, so no async callback can survive into a route's stored
-    // config for the retrospective pass to catch. The throw branches of
-    // `guardNoAsyncCallbacks` remain covered by the add-with-plugin path and the
-    // direct `validators.test.ts` unit test.
+    // An async `forwardTo` never reaches the retrospective pass: core refuses
+    // one at every registration door (#967, #3111). An async codec does, and
+    // `retrospective-async-codec-2348.test.ts` holds the pass's refusal on
+    // every path that leads to it.
   });
 
   describe("validation enabled after registration", () => {
