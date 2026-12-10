@@ -269,7 +269,7 @@ describe("router.start() - path string scenarios", () => {
       }
     });
 
-    it("should not attempt defaultRoute when navigating to unknown route", async () => {
+    it("should not attempt defaultRoute when starting on an unmatched path", async () => {
       router = createTestRouter({ allowNotFound: true, defaultRoute: "home" });
 
       const invalidPath = "/non/existent/path";

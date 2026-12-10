@@ -9,7 +9,7 @@ Demonstrates runtime route tree replacement for authentication, role-based acces
 - `canActivate` guard reading abilities from DI via `getDep("abilities")`
 - `canDeactivate` guard with `window.confirm` for unsaved changes (Settings page)
 - `forwardTo: "dashboard"` — redirects `/` to `/dashboard` when logged in
-- `allowNotFound: true` — shows 404 when navigating to a removed route after logout
+- `allowNotFound: true` — shows 404 for a URL no route of the current tree matches, `/dashboard` after logout among them
 
 ## Structure
 

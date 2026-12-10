@@ -222,8 +222,11 @@ export interface Options<
   queryParams?: QueryParamsOptions;
 
   /**
-   * Allow matching routes that don't exist.
-   * When true, unknown routes navigate without error.
+   * What a URL no route matches commits. When true, `start()` on such a path
+   * commits `UNKNOWN_ROUTE` at it, and so do the URL plugins for an unmatched
+   * URL they handle. When false, `start()` rejects with `ROUTE_NOT_FOUND`, and
+   * the URL plugins raise it as a transition error. A `navigate()` to a name
+   * no route has rejects with `ROUTE_NOT_FOUND` either way.
    *
    * @default true
    */

@@ -141,7 +141,7 @@ describe("RouteView - Integration Tests", () => {
       notFoundRouter.stop();
     });
 
-    it("should render NotFound when navigating to unknown route", async () => {
+    it("should render NotFound when the router starts on an unmatched path", async () => {
       await notFoundRouter.start("/non-existent");
 
       render(() => (
