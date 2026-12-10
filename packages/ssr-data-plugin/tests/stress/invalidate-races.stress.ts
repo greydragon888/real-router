@@ -6,6 +6,14 @@ import { invalidate, ssrDataPluginFactory } from "../../src";
 
 const noop = (): void => undefined;
 
+/** A loader whose n-th call, as `counter.calls` counts them, resolves `{ v: n }`. */
+const countingLoader =
+  (counter: { calls: number }) => (): Promise<{ v: number }> => {
+    counter.calls += 1;
+
+    return Promise.resolve({ v: counter.calls });
+  };
+
 const routes = [
   { name: "home", path: "/" },
   {
@@ -28,21 +36,18 @@ describe("invalidate() race conditions", () => {
     vi.restoreAllMocks();
   });
 
-  it("100 iterations of navigate-during-teardown: subscribeLeave race does not crash", async () => {
-    // Race contract: invalidate(...) marks the namespace stale, the next
-    // navigate triggers the leave handler which awaits the loader, and
-    // unsubscribe() removes the listener. If teardown lands while the
-    // handler is mid-await, the post-await `claim.write` could land on
-    // a released claim. The handler must either complete cleanly or fail
-    // in a way the navigate() promise can settle — never crash the loop.
-    //
-    // Symmetric to rsc-server-plugin/tests/stress/rsc-stress.stress.ts.
+  it("100 teardowns while the leave handler awaits its loader: the navigation commits without the torn-down plugin's data", async () => {
+    // invalidate() marks the namespace stale, so the navigation's leave
+    // handler awaits the refresh loader; teardown lands in that await. The
+    // handler resumes with its claims released, so its write is inert and
+    // the navigation commits with no `data`. A teardown that kept the data
+    // claim would publish the late result onto the committed state.
     const base = createRouter(routes, { defaultRoute: "home" });
-    let crashes = 0;
-    let releaseSlowLoader: (() => void) | undefined;
 
     for (let i = 0; i < 100; i++) {
       const clone = cloneRouter(base);
+      let refreshCalls = 0;
+      let releaseSlowLoader: (() => void) | undefined;
       const slowPromise = new Promise<{ v: number }>((resolve) => {
         releaseSlowLoader = (): void => {
           resolve({ v: i });
@@ -52,131 +57,102 @@ describe("invalidate() race conditions", () => {
       const unsub = clone.usePlugin(
         ssrDataPluginFactory({
           home: () => () => Promise.resolve({ page: "home" }),
-          "users.profile": () => () => slowPromise,
+          "users.profile": () => () => {
+            refreshCalls += 1;
+
+            return slowPromise;
+          },
         }),
       );
 
-      try {
-        await clone.start("/"); // home — primes the leave-handler path
+      await clone.start("/"); // home — primes the leave-handler path
 
-        invalidate(clone, "data");
-        const navPromise = clone.navigate("users.profile", {
-          id: String(i),
-        });
+      invalidate(clone, "data");
+      const navPromise = clone.navigate("users.profile", {
+        id: String(i),
+      });
 
-        // Yield enough microtasks to land inside `await loader(…)` of the
-        // leave handler.
-        await Promise.resolve();
-        await Promise.resolve();
-        await Promise.resolve();
+      // The leave dispatch is synchronous, so the handler already awaits.
+      expect(refreshCalls).toBe(1);
 
-        // Tear down WHILE the handler is awaiting the loader. The handler
-        // continues to completion; its post-await `claim.write` may throw
-        // if core enforces release strictly, in which case navPromise
-        // rejects — that's allowed, just not a process crash.
-        unsub();
-        releaseSlowLoader?.();
+      unsub();
+      releaseSlowLoader?.();
 
-        await Promise.allSettled([navPromise]);
-      } catch {
-        crashes++;
-      } finally {
-        clone.dispose();
-      }
+      const state = await navPromise;
+
+      expect(state.name).toBe("users.profile");
+      expect(state.params).toStrictEqual({ id: String(i) });
+      expect(state.context.data).toBeUndefined();
+
+      clone.dispose();
     }
-
-    expect(crashes).toBe(0);
   });
 
-  it("200 concurrent navigations after invalidate(): flag survives cancellations until one write succeeds", async () => {
-    // Concurrency contract documented in data-loader.test.ts §"preserves
-    // the flag when navigation is cancelled mid-loader": when the FSM
-    // cancels an in-flight navigation, the leave handler's post-await
-    // `signal.aborted` check skips the write AND preserves the flag.
-    // Under N concurrent navigations on the same router, the loader can
-    // be invoked anywhere from 1 to N times (each cancel preserves the
-    // flag for the next nav to consume), but exactly one write succeeds
-    // — the one whose loader completes without cancellation.
-    //
-    // What we can assert without flake under FSM cancellation:
-    //   - At least one navigation succeeds.
-    //   - At least one loader call happened (flag was consumed, not
-    //     silently dropped).
-    //   - At most N loader calls happened (no infinite loop / leak).
-    //   - The successful navigation's state.context.data reflects the
-    //     loader's last successful return value.
+  it("200 navigations after invalidate(), each cancelled after its loader ran: the flag survives until a refresh commits", async () => {
+    // A cancelled navigation skips its write and must leave the flag set.
+    // The burst ends on `home`, which has no entry, so no navigation in it
+    // commits a refresh: the flag must survive all 199 cancellations. Each
+    // navigate() reaches its leave dispatch synchronously (no guards), so
+    // every `users.profile` navigation runs its loader before the next call
+    // cancels it.
     const router = createRouter(routes, { defaultRoute: "home" });
-    let loaderCalls = 0;
-    const loader = vi.fn().mockImplementation(() => {
-      loaderCalls += 1;
+    const counter = { calls: 0 };
 
-      return Promise.resolve({ v: loaderCalls });
-    });
+    router.usePlugin(
+      ssrDataPluginFactory({ "users.profile": () => countingLoader(counter) }),
+    );
 
-    router.usePlugin(ssrDataPluginFactory({ "users.profile": () => loader }));
-
-    await router.start("/users/42"); // primes — flag-clear baseline
-    loader.mockClear();
-    loaderCalls = 0;
+    await router.start("/users/42");
+    counter.calls = 0;
 
     invalidate(router, "data");
 
-    const results = await Promise.allSettled(
-      Array.from({ length: 200 }, () =>
+    const results = await Promise.allSettled([
+      ...Array.from({ length: 199 }, () =>
         router.navigate("users.profile", { id: "42" }, undefined, {
           reload: true,
         }),
       ),
-    );
+      router.navigate("home"),
+    ]);
 
-    const fulfilled = results.filter((r) => r.status === "fulfilled").length;
+    expect(results.map(({ status }) => status)).toStrictEqual([
+      ...Array.from({ length: 199 }, () => "rejected"),
+      "fulfilled",
+    ]);
+    expect(counter.calls).toBe(199);
+    // No cancelled loader wrote onto the committed state.
+    expect(router.getState()?.context.data).toBeUndefined();
 
-    // Exactly ONE navigation wins. Core's transition pipeline serialises
-    // concurrent navigations to the same route (newer aborts older), so of
-    // 200 racing navigate({ reload: true }) calls precisely one reaches
-    // TRANSITION_SUCCESS — the rest reject as cancelled. This is the core
-    // serialisation contract and is deterministic regardless of how many
-    // loaders ran; `> 0` admitted the broken state where several writes
-    // landed (a serialisation bug). Pin it to 1.
-    expect(fulfilled).toBe(1);
+    // The flag survived, so the next navigation to the loader route refreshes…
+    const refreshed = await router.navigate("users.profile", { id: "42" });
 
-    // Loader-call count: each cancelled nav preserves the stale flag for
-    // the next, so in practice all 200 leave handlers invoke the loader
-    // (measured 200/200 across 30 trials). But a scheduler that aborts an
-    // older nav BEFORE its leave handler peeks the flag could legitimately
-    // skip a call, so the documented contract is 1..N. Keep a SAFE lower
-    // bound (≥1: the flag was consumed, not silently dropped) and the hard
-    // upper bound (≤200: no infinite re-run / leak).
-    expect(loaderCalls).toBeGreaterThanOrEqual(1);
-    expect(loaderCalls).toBeLessThanOrEqual(200);
+    expect(counter.calls).toBe(200);
+    expect(refreshed.context.data).toStrictEqual({ v: 200 });
 
-    // Strong final-state invariant: the winning navigation's data is the
-    // LAST loader return value (the survivor is the newest nav, holding the
-    // highest counter). `{ v: loaderCalls }` ties the committed state to the
-    // most recent loader call — a stale-write bug (an older loader clobbering
-    // the winner) would surface here as v < loaderCalls.
-    expect(router.getState()?.context.data).toStrictEqual({ v: loaderCalls });
+    // …and its commit consumed the flag.
+    await router.navigate("home");
+    await router.navigate("users.profile", { id: "42" });
+
+    expect(counter.calls).toBe(200);
 
     router.stop();
   });
 
-  it("100 iterations of repeated invalidate() between two navigations: collapses to single re-run", async () => {
-    // N invalidate() calls between navigations must collapse to a single
-    // re-run: a namespace holds one mark at a time, however many marks it
-    // took. Stress-grade version of the unit test that does this 3 times.
+  it("100 invalidate() calls before a navigation: they collapse into one re-run, and the next navigation runs none", async () => {
+    // A namespace holds one mark at a time, however many marks it took: the
+    // first navigation refreshes once and its commit clears the flag. A
+    // registry that queued a re-run per mark would refresh again on the
+    // second navigation.
     const router = createRouter(routes, { defaultRoute: "home" });
-    let loaderCalls = 0;
-    const loader = vi.fn().mockImplementation(() => {
-      loaderCalls += 1;
+    const counter = { calls: 0 };
 
-      return Promise.resolve({ v: loaderCalls });
-    });
-
-    router.usePlugin(ssrDataPluginFactory({ "users.profile": () => loader }));
+    router.usePlugin(
+      ssrDataPluginFactory({ "users.profile": () => countingLoader(counter) }),
+    );
 
     await router.start("/users/42");
-    loader.mockClear();
-    loaderCalls = 0;
+    counter.calls = 0;
 
     for (let i = 0; i < 100; i++) {
       invalidate(router, "data");
@@ -186,7 +162,13 @@ describe("invalidate() race conditions", () => {
       reload: true,
     });
 
-    expect(loaderCalls).toBe(1);
+    expect(counter.calls).toBe(1);
+
+    await router.navigate("users.profile", { id: "42" }, undefined, {
+      reload: true,
+    });
+
+    expect(counter.calls).toBe(1);
 
     router.stop();
   });

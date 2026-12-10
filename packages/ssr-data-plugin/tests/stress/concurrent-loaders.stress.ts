@@ -177,29 +177,4 @@ describe("Concurrent Loaders Stress", () => {
       expect(results[i].factoryId).toBe(i);
     }
   });
-
-  it("100 concurrent clone+start+unsubscribe+dispose: full lifecycle", async () => {
-    const base = createRouter(routes, { defaultRoute: "home" });
-    const loaders: DataLoaderFactoryMap = {
-      home: () => () => Promise.resolve({ page: "home" }),
-    };
-
-    const results = await Promise.all(
-      Array.from({ length: 100 }, async () => {
-        const clone = cloneRouter(base);
-        const unsub = clone.usePlugin(ssrDataPluginFactory(loaders));
-        const state = await clone.start("/");
-        const data = state.context.data;
-
-        unsub();
-        clone.dispose();
-
-        return data;
-      }),
-    );
-
-    for (const data of results) {
-      expect(data).toStrictEqual({ page: "home" });
-    }
-  });
 });

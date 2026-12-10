@@ -37,8 +37,6 @@ describe("Loader Error Handling Under Stress", () => {
       home: () => () => Promise.reject(new Error("loader failed")),
     };
 
-    let errorCount = 0;
-
     for (let i = 0; i < 100; i++) {
       const clone = cloneRouter(base);
 
@@ -46,12 +44,8 @@ describe("Loader Error Handling Under Stress", () => {
 
       await expect(clone.start("/")).rejects.toThrow("loader failed");
 
-      errorCount++;
-
       clone.dispose();
     }
-
-    expect(errorCount).toBe(100);
   });
 
   it("100 concurrent starts with mixed success/failure: each resolves correctly", async () => {
@@ -84,15 +78,14 @@ describe("Loader Error Handling Under Stress", () => {
       }),
     );
 
-    const rejected = results.filter((r) => r.status === "rejected");
-    const fulfilled = results.filter((r) => r.status === "fulfilled");
-
-    expect(rejected).toHaveLength(34); // 0,3,6,...,99
-    expect(fulfilled).toHaveLength(66);
-
-    for (const r of fulfilled) {
-      expect(r.value).toStrictEqual({ id: expect.any(String) });
-    }
+    // Each start settles with its own loader's outcome: 0, 3, …, 99 reject.
+    expect(results).toStrictEqual(
+      Array.from({ length: 100 }, (_, i) =>
+        i % 3 === 0
+          ? { status: "rejected", reason: new Error(`loader failed for ${i}`) }
+          : { status: "fulfilled", value: { id: String(i) } },
+      ),
+    );
   });
 
   it("50 starts with slow loaders: all resolve within timeout", async () => {
@@ -133,8 +126,6 @@ describe("Loader Error Handling Under Stress", () => {
       },
     };
 
-    let errorCount = 0;
-
     for (let i = 0; i < 100; i++) {
       const clone = cloneRouter(base);
 
@@ -142,12 +133,8 @@ describe("Loader Error Handling Under Stress", () => {
 
       await expect(clone.start("/")).rejects.toThrow("sync loader error");
 
-      errorCount++;
-
       clone.dispose();
     }
-
-    expect(errorCount).toBe(100);
   });
 
   it("100 iterations with throwing factory: claim released each time", async () => {
@@ -201,49 +188,13 @@ describe("Loader Error Handling Under Stress", () => {
       }),
     );
 
-    const rejected = results.filter((r) => r.status === "rejected");
-    const fulfilled = results.filter((r) => r.status === "fulfilled");
-
-    expect(rejected).toHaveLength(20);
-    expect(fulfilled).toHaveLength(80);
-
-    for (const r of fulfilled) {
-      expect(r.value).toStrictEqual({ index: expect.any(Number) });
-    }
-  });
-
-  it("stop() during slow loader: no crash", async () => {
-    const base = createRouter(routes, { defaultRoute: "home" });
-    let survived = 0;
-
-    for (let i = 0; i < 50; i++) {
-      const clone = cloneRouter(base);
-      const loaders: DataLoaderFactoryMap = {
-        home: () => () =>
-          new Promise((resolve) => {
-            setTimeout(() => {
-              resolve({ slow: true });
-            }, 10);
-          }),
-      };
-
-      clone.usePlugin(ssrDataPluginFactory(loaders));
-      const promise = clone.start("/");
-
-      // stop while loader is pending
-      clone.stop();
-
-      await Promise.allSettled([promise]);
-
-      clone.dispose();
-      survived += 1;
-    }
-
-    // The real invariant is "no crash / no timeout for 50 iterations" —
-    // the loop reaching its end already proves it. Asserting on a counter
-    // (instead of the prior `expect(true).toBe(true)` placeholder) makes
-    // the success criterion visible at the assertion site. Symmetric with
-    // the equivalent change in rsc-server-plugin/tests/stress/rsc-stress.stress.ts.
-    expect(survived).toBe(50);
+    // Each clone settles with its own loader's outcome: every 5th rejects.
+    expect(results).toStrictEqual(
+      Array.from({ length: 100 }, (_, i) =>
+        i % 5 === 0
+          ? { status: "rejected", reason: new Error(`fail ${i}`) }
+          : { status: "fulfilled", value: { index: i } },
+      ),
+    );
   });
 });

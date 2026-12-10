@@ -1270,11 +1270,6 @@ const MEASUREMENT_BASELINE: readonly Row[] = [
     count: 3,
   },
   {
-    file: "packages/ssr-data-plugin/tests/stress/invalidate-races.stress.ts",
-    form: "N/M",
-    count: 1,
-  },
-  {
     file: "packages/svelte/tests/property/helpers.ts",
     form: "N/M",
     count: 3,

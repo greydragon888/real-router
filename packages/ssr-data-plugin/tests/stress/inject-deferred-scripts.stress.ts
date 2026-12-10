@@ -38,6 +38,37 @@ async function drain(stream: ReadableStream<Uint8Array>): Promise<string> {
 }
 
 /**
+ * An upstream that sends one chunk and stays open, as a render stream does
+ * while it waits on a suspended boundary: only a cancel ends it.
+ */
+function makeOpenHtmlStream(
+  chunk: string,
+  onCancel: () => void,
+): ReadableStream<Uint8Array> {
+  return new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode(chunk));
+    },
+    cancel() {
+      onCancel();
+    },
+  });
+}
+
+/** The settle scripts in `output`, each as `key:value` or `key:error`, sorted. */
+function settledKeys(output: string): string[] {
+  return [...output.matchAll(/__rrDefer(Error)?__\("(\w+)"/g)]
+    .map(
+      ([call, , key]) =>
+        `${key}:${call.startsWith("__rrDeferError__") ? "error" : "value"}`,
+    )
+    .toSorted((a, b) => a.localeCompare(b));
+}
+
+/** What a drained stream over `buildMixedDeferred(seed, false)` settles. */
+const MIXED_SETTLED = ["eagerReject:error", "fast:value", "slowOk:value"];
+
+/**
  * Settle a long-poll-style deferred map: fast resolve, slow resolve, eager
  * reject. The mix exercises the `Promise.allSettled` close-condition under
  * realistic skew (fast script lands before slow, error script lands at
@@ -89,18 +120,18 @@ describe("injectDeferredScripts stress", () => {
     vi.restoreAllMocks();
   });
 
-  it("500 concurrent defer() flows with mixed resolution + mid-stream cancel: no crashes, no unhandled rejections", async () => {
-    // Hammer the injectDeferredScripts pipeline with 500 parallel streams
-    // each carrying a fast/slow/reject/never mix. Half are drained to
-    // completion; the other half are cancelled mid-stream to exercise the
-    // upstream-reader.cancel() + late-resolver branches. The contract:
-    //   • no thrown error escapes the stream (we drain to a string),
-    //   • cancelled streams settle without hang or unhandled rejection,
-    //   • every drained stream's HTML appears verbatim somewhere in the
-    //     output (forwarding is lossless).
+  it("500 concurrent streams with mixed resolution + mid-stream cancel: each drained stream carries every settle script, each cancel reaches its upstream", async () => {
+    // Half the streams are drained to completion; the other half are
+    // cancelled after their first chunk while their upstream is still open.
+    // A drained stream carries its HTML and one settle script per deferred
+    // key — a value or an error — and a cancel reaches the upstream.
     const seenUnhandled: unknown[] = [];
     const trackUnhandled = (reason: unknown): void => {
       seenUnhandled.push(reason);
+    };
+    let upstreamCancels = 0;
+    const countCancel = (): void => {
+      upstreamCancels += 1;
     };
 
     process.on("unhandledRejection", trackUnhandled);
@@ -108,85 +139,66 @@ describe("injectDeferredScripts stress", () => {
     try {
       const results = await Promise.all(
         Array.from({ length: 500 }, async (_, i) => {
-          const willCancel = i % 2 === 1;
-          const html = makeHtmlStream([
-            `<html><body data-i="${i}">`,
-            `chunk-${i}`,
-            `</body></html>`,
-          ]);
-          // Only cancelled streams carry a never-settles promise; drained
-          // streams have to land on a fully-settling deferred map for
-          // `Promise.allSettled` to close their controller.
-          const stream = injectDeferredScripts(
-            html,
-            buildMixedDeferred(i, willCancel),
-            { bootstrap: false },
-          );
+          if (i % 2 === 0) {
+            const output = await drain(
+              injectDeferredScripts(
+                makeHtmlStream([
+                  `<html><body data-i="${i}">`,
+                  `chunk-${i}`,
+                  `</body></html>`,
+                ]),
+                buildMixedDeferred(i, false),
+                { bootstrap: false },
+              ),
+            );
 
-          if (!willCancel) {
-            return drain(stream);
+            return {
+              tagged: output.includes(`data-i="${i}"`),
+              settled: settledKeys(output),
+            };
           }
 
-          const reader = stream.getReader();
+          // Only a cancelled stream carries a never-settles promise: a
+          // drained one closes once its whole deferred map has settled.
+          const reader = injectDeferredScripts(
+            makeOpenHtmlStream(`<html><body data-i="${i}">`, countCancel),
+            buildMixedDeferred(i, true),
+            { bootstrap: false },
+          ).getReader();
 
-          // Read a single chunk, then cancel — exercises the
-          // upstream-reader.cancel() branch in the `cancel` handler.
           await reader.read();
           await reader.cancel("test-abort");
-
-          // Releasing the lock before stream cancellation completes is the
-          // norm under React's flush pattern.
-          try {
-            reader.releaseLock();
-          } catch {
-            // already released by cancel — fine
-          }
 
           return "cancelled";
         }),
       );
 
-      // Sanity check: drained iterations carry their numeric tag.
-      for (let i = 0; i < 500; i += 2) {
-        expect(results[i]).toContain(`data-i="${i}"`);
-      }
-      // Cancelled iterations resolved as the sentinel — no hang.
-      for (let i = 1; i < 500; i += 2) {
-        expect(results[i]).toBe("cancelled");
-      }
+      expect(results).toStrictEqual(
+        Array.from({ length: 500 }, (_, i) =>
+          i % 2 === 0 ? { tagged: true, settled: MIXED_SETTLED } : "cancelled",
+        ),
+      );
+      expect(upstreamCancels).toBe(250);
 
       // Settle pending microtasks so any unhandledRejection has a chance
       // to fire before the assertion.
       await new Promise((r) => setTimeout(r, 20));
 
-      // The "never-settles" promise per iteration must NOT leak as an
-      // unhandled rejection (it's pending, not rejected). The eager
-      // reject promise IS rejected but we attached a sibling .catch and
-      // the stream's settle handler also observes it — neither path
-      // should propagate to the process tracker.
+      // The never-settles promise is pending, not rejected, and the eager
+      // reject carries its own `.catch`: nothing reaches the tracker.
       expect(seenUnhandled).toStrictEqual([]);
     } finally {
       process.off("unhandledRejection", trackUnhandled);
     }
   });
 
-  it("500 concurrent streams with random upstream HTML errors: no double-releaseLock, no unhandled rejections", async () => {
+  it("500 concurrent streams with random upstream HTML errors: each error fails its own stream only, no unhandled rejections", async () => {
     // Functional `server.test.ts` covers the single-stream
-    // upstream-HTML-throws path. This stress amplifies the surface to
-    // expose the race between two cleanup branches in `server.ts`:
-    //
-    //   1. The `forwardResult.error` branch — `controller.error(err)`
-    //      called from the forward loop when `upstreamReader.read()`
-    //      rejects.
-    //   2. The `cancel(reason)` callback — `upstreamReader.cancel()`
-    //      called when the consumer cancels the wrapped stream.
-    //
-    // Both reach `releaseLock()` on the same reader. Under parallelism,
-    // one stream's error completion can interleave with another's
-    // cancellation; the implementation wraps these in `try/catch`
-    // (`server.ts`) so the second `releaseLock()` is a no-op
-    // rather than a TypeError. This stress confirms the cleanup is
-    // crash-free under load and produces zero unhandled rejections.
+    // upstream-HTML-throws path. Here a third of the upstreams error
+    // mid-stream, a third are cancelled by the consumer and a third drain,
+    // all interleaved: an upstream error fails its own wrapped stream with
+    // that error, and a drained neighbour still carries its HTML and every
+    // settle script.
     const seenUnhandled: unknown[] = [];
     const trackUnhandled = (reason: unknown): void => {
       seenUnhandled.push(reason);
@@ -228,50 +240,45 @@ describe("injectDeferredScripts stress", () => {
           );
 
           if (mode === 1) {
-            // Consumer cancels mid-stream — exercises `cancel(reason)`
-            // and its `releaseLock()` path in tandem with mode-0
-            // siblings hitting their `releaseLock()` paths.
             const reader = stream.getReader();
 
             await reader.read();
             await reader.cancel("consumer-abort");
-            try {
-              reader.releaseLock();
-            } catch {
-              // already released by cancel() — expected
-            }
 
-            return "cancelled" as const;
+            return "cancelled";
           }
 
           try {
-            const out = await drain(stream);
+            const output = await drain(stream);
 
-            return mode === 0 ? "upstream-error" : out;
+            return {
+              tagged: output.includes(`data-i="${i}"`),
+              settled: settledKeys(output),
+            };
           } catch (error) {
-            return mode === 0
-              ? "upstream-error"
-              : `unexpected:${String(error)}`;
+            return `error:${(error as Error).message}`;
           }
         }),
       );
 
-      // Each outcome is one of three sentinel shapes; none must be
-      // `unexpected:...` (which would indicate a non-mode-0 stream
-      // crashed with an error other than the upstream-boom).
-      const unexpected = outcomes.filter(
-        (o) => typeof o === "string" && o.startsWith("unexpected:"),
+      expect(outcomes).toStrictEqual(
+        Array.from(
+          { length: 500 },
+          (_, i) =>
+            [
+              `error:upstream-boom-${i}`,
+              "cancelled",
+              { tagged: true, settled: MIXED_SETTLED },
+            ][i % 3],
+        ),
       );
-
-      expect(unexpected).toStrictEqual([]);
 
       // Settle pending microtasks so any unhandledRejection has time to
       // fire before assertion.
       await new Promise((r) => setTimeout(r, 30));
 
-      // No double-releaseLock, no late-rejection leak. The eager-reject
-      // promise in `buildMixedDeferred` is sibling-caught, so it should
-      // not reach `unhandledRejection` either.
+      // The eager-reject promise in `buildMixedDeferred` carries its own
+      // `.catch`, so nothing reaches the tracker.
       expect(seenUnhandled).toStrictEqual([]);
     } finally {
       process.off("unhandledRejection", trackUnhandled);
