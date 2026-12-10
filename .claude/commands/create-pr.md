@@ -20,7 +20,7 @@ $ARGUMENTS
    - `MERGED` — прошлый PR ветки слит, новый можно. Squash не переносит её коммиты в `master` по SHA: в `git log origin/master..HEAD` должны остаться только новые, лишние снимает `git rebase --onto origin/master <последний слитый коммит>`. `CLOSED` — спроси, открыть новый или переоткрыть прежний.
 5. **Проверь, не ушёл ли `origin/master` с базы ветки**: `git fetch origin && git merge-tree --write-tree --name-only origin/master HEAD`; ушёл ли — `git merge-base --is-ancestor origin/master HEAD` (код 1 — ушёл). Ушёл — в теле PR перемерь всё, что цитирует `master` как базу.
    - Ветки ещё нет на remote — `git rebase origin/master`, и без конфликта: force-push не понадобится, а PR родится на свежей базе. `master` принёс новый `pnpm-lock.yaml` — `pnpm install` до тестов и хуков.
-   - Ветка уже на remote и конфликтует — влей `master` (или сообщи пользователю).
+   - Ветка уже на remote и конфликтует — `git merge --no-ff origin/master` (глобальный `merge.ff=only` отказывает простому merge) или сообщи пользователю.
    - ⚠ **`IMPLEMENTATION_NOTES.md` и `claim-census-ledger.json` конфликтуют у параллельных PR по устройству:** обе стороны дописывают запись в конец заметок и хеши в одну и ту же запись ledger'а. Заметки — склей обе записи, запись `master` первой. Ledger — возьми сторону `master` целиком (при rebase это `--ours`, при merge — `--theirs`), руками удали записи файлов, которые ветка переименовала, и перезапиши только СВОИ файлы: `node scripts/claim-census.mjs --update <файлы> --yes`. Затем сверь с `master`: добавились ровно хеши твоих claim'ов, остальные записи не изменились. Тот же `--update` по чужим файлам молча внёс бы в ledger claim'ы, которых никто не читал.
 
 ## Фаза 1 — Сбор номеров решённых задач (из трёх источников)
