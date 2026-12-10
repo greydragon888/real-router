@@ -3370,6 +3370,67 @@ describe("SegmentMatcher", () => {
       ).toBe("/users/42?extra=value&another=one");
     });
 
+    // The cell above is the single-bag form: with no `search`, the query half
+    // comes from `params`, whose path-slot names the path already printed. An
+    // explicit `search` is the query channel alone, so loose prints all of it,
+    // a key named like the `:id` slot included (#2892).
+    it("should print an explicit search bag whole in loose mode, a key named like a path slot included", () => {
+      const matcher = createTestMatcher();
+
+      const usersNode = createInputNode({
+        name: "users",
+        path: "/users/:id",
+        fullName: "users",
+      });
+
+      const rootNode = createInputNode({
+        name: "",
+        path: "",
+        fullName: "",
+        children: new Map([["users", usersNode]]),
+      });
+
+      matcher.registerTree(rootNode);
+
+      expect(
+        matcher.buildPath(
+          "users",
+          { id: "42" },
+          { id: "7", extra: "value" },
+          { queryParamsMode: "loose" },
+        ),
+      ).toBe("/users/42?id=7&extra=value");
+    });
+
+    // The single-bag form spelled as one object handed in as both bags: that
+    // bag printed the path, so loose prints only its other keys. An
+    // `encodeParams` returning one object for both channels reaches this
+    // through `RoutesNamespace.buildPath`.
+    it("should skip the path slots of one bag passed as both params and search in loose mode", () => {
+      const matcher = createTestMatcher();
+
+      const usersNode = createInputNode({
+        name: "users",
+        path: "/users/:id",
+        fullName: "users",
+      });
+
+      const rootNode = createInputNode({
+        name: "",
+        path: "",
+        fullName: "",
+        children: new Map([["users", usersNode]]),
+      });
+
+      matcher.registerTree(rootNode);
+
+      const bag = { id: "42", extra: "value" };
+
+      expect(
+        matcher.buildPath("users", bag, bag, { queryParamsMode: "loose" }),
+      ).toBe("/users/42?extra=value");
+    });
+
     it("should not add undeclared params in default mode", () => {
       const matcher = createTestMatcher();
 

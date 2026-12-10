@@ -20,15 +20,23 @@ import { describe, expect, it } from "vitest";
  *
  * A set is vacuity-capable when its `each` argument is either:
  *
- * - an **inline array literal**, which nothing outside the call can reference,
- *   let alone count; or
+ * - an **inline array literal**, bare or under `as`, `satisfies` or `<T>`, which
+ *   nothing outside the call can reference, let alone count; or
  * - a **named identifier with no length assertion in the same file** — countable,
- *   uncounted.
+ *   uncounted. The assertion is found by NAME, so two tables sharing one name in
+ *   one file share one count.
+ *
+ * The walk reads the `.ts` files under `tests/`, and in them `it` / `describe` /
+ * `test` `.each` called on an array literal or a name. `.for`, a modified chain
+ * (`it.concurrent.each`), a tagged template table and a derived argument
+ * (`T.filter(…)`) are outside it.
  *
  * ⚑ **This is a RATCHET, and the exact set is what makes it one.** A new
  * vacuity-capable table reds it: the author must either add a count or record
- * the row. Removing one reds it too, and that is deliberate — a
- * `toBeLessThanOrEqual(32)` would develop slack with the first fix, and slack of
+ * the row. An inline table's row names only its file, so an inline table that
+ * replaces another in the same file leaves the list as it was. Removing one reds it too, and that
+ * is deliberate — a
+ * `toBeLessThanOrEqual(N)` would develop slack with the first fix, and slack of
  * exactly one row is the defect that let a relation be deleted in silence from
  * `type-mirror-authority` earlier the same day.
  *
@@ -48,6 +56,89 @@ function byteOrder(left: string, right: string): number {
   return left < right ? -1 : 1;
 }
 
+/**
+ * `as`, `satisfies` and `<T>` change a table's type, not whether anything
+ * outside the call can count it, so the walk reads through each of them.
+ */
+function unwrapAssertions(node: ts.Expression): ts.Expression {
+  let inner = node;
+
+  while (
+    ts.isAsExpression(inner) ||
+    ts.isSatisfiesExpression(inner) ||
+    ts.isTypeAssertionExpression(inner)
+  ) {
+    inner = inner.expression;
+  }
+
+  return inner;
+}
+
+/**
+ * One file's `each` tables: an inline literal or an uncounted name is `found`,
+ * a counted name is `counted`. Each entry names the file and, for a name, the
+ * name.
+ */
+function classify(
+  relativePath: string,
+  text: string,
+): { found: string[]; counted: string[] } {
+  const found: string[] = [];
+  const counted: string[] = [];
+  const source = ts.createSourceFile(
+    relativePath,
+    text,
+    ts.ScriptTarget.Latest,
+    /* setParentNodes */ true,
+    ts.ScriptKind.TS,
+  );
+
+  /**
+   * A length assertion on `name`, anywhere in the same file, within one
+   * statement: a matcher past the next `;` belongs to another `expect`.
+   */
+  const isCounted = (name: string): boolean =>
+    new RegExp(
+      String.raw`expect\(\s*${name}\b[^;]{0,80}?(toHaveLength|\.length)`,
+    ).test(text) ||
+    new RegExp(
+      String.raw`expect\(\s*Object\.(keys|values|entries)\(\s*${name}\b`,
+    ).test(text);
+
+  const walk = (node: ts.Node): void => {
+    if (
+      ts.isCallExpression(node) &&
+      ts.isPropertyAccessExpression(node.expression) &&
+      node.expression.name.text === "each" &&
+      ["it", "describe", "test"].includes(
+        node.expression.expression.getText(source),
+      )
+    ) {
+      const argument = node.arguments.at(0);
+      const table =
+        argument === undefined ? undefined : unwrapAssertions(argument);
+
+      if (table && ts.isArrayLiteralExpression(table)) {
+        found.push(`${relativePath} · <inline>`);
+      } else if (table && ts.isIdentifier(table)) {
+        const entry = `${relativePath} · ${table.text}`;
+
+        if (isCounted(table.text)) {
+          counted.push(entry);
+        } else {
+          found.push(entry);
+        }
+      }
+    }
+
+    ts.forEachChild(node, walk);
+  };
+
+  walk(source);
+
+  return { found, counted };
+}
+
 describe("table-driven cell sets that can register zero cells", () => {
   const TESTS = path.resolve(__dirname, "..");
 
@@ -58,53 +149,13 @@ describe("table-driven cell sets that can register zero cells", () => {
     const found: string[] = [];
 
     for (const file of globSync(`${TESTS}/**/*.ts`)) {
-      const text = readFileSync(file, "utf8");
-      const source = ts.createSourceFile(
-        file,
-        text,
-        ts.ScriptTarget.Latest,
-        /* setParentNodes */ true,
-        ts.ScriptKind.TS,
+      const result = classify(
+        path.relative(TESTS, file),
+        readFileSync(file, "utf8"),
       );
-      const relativePath = path.relative(TESTS, file);
 
-      /** A length assertion on `name`, anywhere in the same file. */
-      const isCounted = (name: string): boolean =>
-        new RegExp(
-          String.raw`expect\(\s*${name}[\s\S]{0,80}?(toHaveLength|\.length)`,
-        ).test(text) ||
-        new RegExp(
-          String.raw`expect\(\s*Object\.(keys|values|entries)\(\s*${name}`,
-        ).test(text);
-
-      const walk = (node: ts.Node): void => {
-        if (
-          ts.isCallExpression(node) &&
-          ts.isPropertyAccessExpression(node.expression) &&
-          node.expression.name.text === "each" &&
-          ["it", "describe", "test"].includes(
-            node.expression.expression.getText(source),
-          )
-        ) {
-          const table = node.arguments[0];
-
-          if (table && ts.isArrayLiteralExpression(table)) {
-            found.push(`${relativePath} · <inline>`);
-          } else if (table && ts.isIdentifier(table)) {
-            const entry = `${relativePath} · ${table.text}`;
-
-            if (isCounted(table.text)) {
-              counted.push(entry);
-            } else {
-              found.push(entry);
-            }
-          }
-        }
-
-        ts.forEachChild(node, walk);
-      };
-
-      walk(source);
+      found.push(...result.found);
+      counted.push(...result.counted);
     }
 
     // Byte order, so the frozen list below reads the same on any locale.
@@ -121,8 +172,11 @@ describe("table-driven cell sets that can register zero cells", () => {
     expect(backlog).toStrictEqual([
       "engine/property/gate-backstop-parity.properties.ts · SCANS",
       "engine/unit/path-matcher/SegmentMatcher.test.ts · <inline>",
+      "engine/unit/path-matcher/SegmentMatcher.test.ts · <inline>",
+      "engine/unit/path-matcher/SegmentMatcher.test.ts · <inline>",
       "engine/unit/path-matcher/buildParamMeta.test.ts · <inline>",
       "engine/unit/path-matcher/buildParamMeta.test.ts · <inline>",
+      "functional/api/getRoutesApi/guard-factory-records-1801.test.ts · <inline>",
       "functional/api/getRoutesApi/guard-factory-records-1801.test.ts · <inline>",
       "functional/api/getRoutesApi/guard-factory-records-1801.test.ts · <inline>",
       "functional/api/getRoutesApi/guard-factory-records-1801.test.ts · <inline>",
@@ -135,6 +189,7 @@ describe("table-driven cell sets that can register zero cells", () => {
       "functional/navigation/born-dead-navigation-1648.test.ts · SOURCES",
       "functional/navigation/bridge-implies-suspendable-1705.test.ts · CELLS",
       "functional/navigation/cancellability-scope-1716.test.ts · ARCS",
+      "functional/navigation/cancellation-stops-the-guard-walk-1687.test.ts · <inline>",
       "functional/navigation/cancellation-stops-the-guard-walk-1687.test.ts · POINTS",
       "functional/navigation/controller-ownership-1684.test.ts · ARCS",
       "functional/navigation/entry-abort-boundary.test.ts · <inline>",
@@ -143,10 +198,15 @@ describe("table-driven cell sets that can register zero cells", () => {
       "functional/navigation/navigateToNotFound.test.ts · <inline>",
       "functional/navigation/pre-commit-refusal-1644.test.ts · <inline>",
       "functional/navigation/pre-start-window-1610.test.ts · cases",
+      "functional/plugin-channels-2388.test.ts · <inline>",
+      "functional/plugin-channels-2388.test.ts · <inline>",
+      "functional/render-path-channels-2388.test.ts · <inline>",
+      "functional/routerLifecycle/start/boot-window-degrades-1750.test.ts · <inline>",
       "functional/routerLifecycle/start/boundary-gaps.test.ts · <inline>",
       "functional/routerLifecycle/start/boundary-gaps.test.ts · <inline>",
       "functional/routes/matchPath.test.ts · <inline>",
       "functional/state/producer-agreement-phase2.test.ts · <inline>",
+      "functional/state/root-declared-query-channel.test.ts · <inline>",
       "functional/transitionPath.test.ts · <inline>",
       "functional/utils/fsm/fsm.test.ts · <inline>",
       "functional/utils/fsm/fsm.test.ts · <inline>",
@@ -171,4 +231,72 @@ describe("table-driven cell sets that can register zero cells", () => {
     // can stop being one.
     expect(counted.length).toBeGreaterThan(100);
   });
+
+  // Each arm of `classify` is held on a source of its own: the tree need not
+  // hold an instance of every spelling, and an arm no input reaches holds
+  // nothing.
+  const INLINE_SPELLINGS = [
+    "[1] as const",
+    "[1] as const satisfies readonly number[]",
+    "<const>[1]",
+    "[1] as unknown as number[]",
+  ] as const;
+
+  /** Lines that count `T`, one for each arm of the count regex. */
+  const COUNTS = [
+    "expect(T).toHaveLength(1);",
+    "expect(Object.keys(T)).toHaveLength(1);",
+  ] as const;
+
+  /** Lines that do not count `T`, each a shape the count regex could take for one. */
+  const NOT_A_COUNT = [
+    "expect(T).toBeDefined();\nexpect(U).toHaveLength(1);",
+    "expect(T_ROWS).toHaveLength(1);",
+    "expect(Object.keys(T_ROWS)).toHaveLength(1);",
+  ] as const;
+
+  it("the synthetic tables are the size the cells below draw on", () => {
+    expect(INLINE_SPELLINGS).toHaveLength(4);
+    expect(COUNTS).toHaveLength(2);
+    expect(NOT_A_COUNT).toHaveLength(3);
+  });
+
+  it.each(INLINE_SPELLINGS)(
+    "an inline table spelled `%s` is reported",
+    (spelling) => {
+      expect(
+        classify("x.test.ts", `it.each(${spelling})("cell", () => {});`).found,
+      ).toStrictEqual(["x.test.ts · <inline>"]);
+    },
+  );
+
+  it.each(COUNTS)("a name counted by %j is counted", (line) => {
+    expect(
+      classify(
+        "x.test.ts",
+        `const T = [1];\n${line}\nit.each(T)("cell", () => {});`,
+      ),
+    ).toStrictEqual({ found: [], counted: ["x.test.ts · T"] });
+  });
+
+  it("a derived argument is outside the walk", () => {
+    expect(
+      classify(
+        "x.test.ts",
+        'const T = [1];\nit.each(T.filter(Boolean))("cell", () => {});',
+      ),
+    ).toStrictEqual({ found: [], counted: [] });
+  });
+
+  it.each(NOT_A_COUNT)(
+    "a name whose only nearby count line is %j is reported",
+    (line) => {
+      expect(
+        classify(
+          "x.test.ts",
+          `const T = [1];\n${line}\nit.each(T)("cell", () => {});`,
+        ),
+      ).toStrictEqual({ found: ["x.test.ts · T"], counted: [] });
+    },
+  );
 });

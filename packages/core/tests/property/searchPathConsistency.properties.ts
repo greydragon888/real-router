@@ -35,8 +35,8 @@ import type { Route, Router, SearchParamValue, State } from "@real-router/core";
  * another. (`buildPath`'s own default merge joined them in #1578 — block 8; the
  * measured map below records what each block actually kills.)
  *
- * DISCRIMINATING POWER — re-measured on the nav-pipeline milestone (five
- * independent mutations, each applied and reverted; the previous map was written
+ * DISCRIMINATING POWER — re-measured on the nav-pipeline milestone (independent
+ * mutations, each applied and reverted; the previous map was written
  * before `navigate` moved onto `src/pipeline` and two of its four claims no
  * longer held). What each mutation actually kills:
  *
@@ -48,6 +48,7 @@ import type { Route, Router, SearchParamValue, State } from "@real-router/core";
  *  | `makeState` stops merging `defaultSearch`                   | 3, 5       |
  *  | `buildPath` stops merging `defaultSearch`                   | 8          |
  *  | `buildPath` skips its defaults when `search` is `undefined` | 8          |
+ *  | a `loose` build skips a `search` key named like a path slot | 6          |
  *
  *  - blocks 1, 2 AND 6 (both navigate forms) now guard ONE builder — the
  *    pipeline's ⑤a. Block 2 used to sit with block 3: before the milestone the
@@ -142,6 +143,17 @@ const arbSearch = fc.record(
 
 const arbId = fc.stringMatching(/^[a-zA-Z0-9_-]{1,10}$/);
 const arbRefSearch = fc.record({ ref: arbVal }, { requiredKeys: [] });
+
+/**
+ * The query bag of `item` (`/item/:id?ref`), any subset present: `ref` is
+ * declared, `id` is not and is named like the route's `:id` path slot (#2892),
+ * and `extra` is declared nowhere. This router runs `loose`, which prints all
+ * three.
+ */
+const arbItemSearch = fc.record(
+  { ref: arbVal, id: arbVal, extra: arbVal },
+  { requiredKeys: [] },
+);
 
 /** The declared query the URL string carries, decoded to strings. */
 function urlQuery(path: string): Record<string, string> {
@@ -294,23 +306,75 @@ describe("core/state — search ↔ path consistency (#1548/#1549)", () => {
   );
 
   // 6. mixed path-param + query-default route — the two channels stay independent
-  //    and each stays in step with the URL.
-  test.prop([arbId, arbRefSearch], { numRuns: NUM_RUNS.standard })(
-    "item(:id?ref): path param and query default each stay in step with the URL",
-    async (id, refSearch) => {
-      const state = await router.navigate("item", { id }, refSearch, {
+  //    and each stays in step with the URL, from both directions. The query bag
+  //    may carry `id`, which the route uses for its path slot and does not
+  //    declare: the URL prints it from the query channel, and the slot keeps
+  //    its own value (#2892).
+  test.prop([arbId, arbItemSearch], { numRuns: NUM_RUNS.standard })(
+    "item(:id?ref): path param, query default and a query key named like the slot each stay in step with the URL",
+    async (id, itemSearch) => {
+      const state = await router.navigate("item", { id }, itemSearch, {
         reload: true,
       });
+      // Every key drawn reaches the URL, `ref` filled by its default when the
+      // draw has none.
+      const drawnKeys = new Set(Object.keys({ ref: "home", ...itemSearch }));
 
-      // Path param lives in state.params, never leaks into the query.
+      // Path param lives in state.params and never leaks into the query: an
+      // `id` the URL's query carries is the caller's query value.
       expect(state.params).toStrictEqual({ id });
-      expect(urlQuery(state.path)).not.toHaveProperty("id");
+      expect(urlQuery(state.path).id).toBe(
+        itemSearch.id === undefined ? undefined : String(itemSearch.id),
+      );
 
       // ref: explicit wins over the default; absent → default "home". Either way
       // state.search and state.path agree.
       assertSearchMatchesPath(state);
+
+      expect(new Set(Object.keys(urlQuery(state.path)))).toStrictEqual(
+        drawnKeys,
+      );
+
+      // The URL direction: the same query parsed off a URL and printed back.
+      const query = new URLSearchParams(
+        Object.entries(itemSearch).map(([key, value]) => [key, String(value)]),
+      ).toString();
+      // An empty draw leaves a bare `?`, which parses as no query.
+      const matched = pluginApi.matchPath(`/item/${id}?${query}`);
+
+      expect(matched).toBeDefined();
+      expect(matched!.params).toStrictEqual({ id });
+
+      // `assertSearchMatchesPath` compares two halves of one state; the key
+      // list ties them to the draw, so a key the parse drops is seen.
+      assertSearchMatchesPath(matched!);
+
+      expect(new Set(Object.keys(urlQuery(matched!.path)))).toStrictEqual(
+        drawnKeys,
+      );
     },
   );
+
+  // Block 6 holds #2892 only while its draw carries `id` and `id` is a path
+  // slot of `item` that `item` does not declare with `?`: a declared `?id`
+  // prints in every mode, and a key named like no slot prints whether or not
+  // a build skips slot names.
+  test("block 6's route and draw keep `id` a query key named like `item`'s slot", () => {
+    expect(pluginApi.getUrlParams("item")).toStrictEqual(["id"]);
+    // Under `default` an undeclared key is dropped and a declared one printed.
+    expect(
+      createRouter(ROUTES, { queryParamsMode: "default" }).buildPath(
+        "item",
+        { id: "z" },
+        { id: "q" },
+      ),
+    ).toBe("/item/z?ref=home");
+    expect(
+      fc
+        .sample(arbItemSearch, { numRuns: 100, seed: 1 })
+        .some((draw) => draw.id !== undefined),
+    ).toBe(true);
+  });
 
   // 7. A decoder owns BOTH channels of its own route and must write each into
   //    its own slot. Spelled correctly, the injected key reaches state.search

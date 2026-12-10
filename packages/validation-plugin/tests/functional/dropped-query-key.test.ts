@@ -9,13 +9,12 @@ import type { QueryParamsMode, Router } from "@real-router/core";
 /**
  * The mode gate's opt-in diagnostic (#1575).
  *
- * Core's gate is always-on and SILENT: under `default` / `strict` a query key
- * the mode will not print is dropped, so `state.search` carries no key NAME
- * `state.path` cannot show. `loose` drops nothing, and there an undeclared key
- * named like a path slot enters `state.search` without being printed (#2892).
- * The drop is correct, but invisible — and the two ways to hit it (an
- * undeclared caller key, a `defaultSearch` for an undeclared key) look nothing
- * alike from outside. This plugin is what makes them visible.
+ * Core's gate is always-on and SILENT: a query key the active `queryParamsMode`
+ * will not print is dropped, so the mode never leaves a key NAME in
+ * `state.search` that it keeps out of `state.path`. The drop is correct, but
+ * invisible — and the two ways to hit it (an undeclared caller key, a
+ * `defaultSearch` for an undeclared key) look nothing alike from outside. This
+ * plugin is what makes them visible.
  *
  * Warn, never throw: `queryParamsMode` is a serialization option, not an error
  * policy (RFC §4.7).

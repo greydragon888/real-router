@@ -631,20 +631,47 @@ describe("getStaticPaths — the query channel (#1580)", () => {
     );
 
     it("inspects no value of a key the URL carries", async () => {
-      // `Array.isArray` throws on a revoked proxy. The URL carries `id`
-      // through its path slot, so the check never asks what the `search`
-      // twin is.
-      const { proxy, revoke } = Proxy.revocable<string[]>([], {});
+      // A look into the entry's value — a read, an `in`, a key listing —
+      // lands in `reads`; `printsNoQueryKey` catches a throw, so only a
+      // record shows that it ran. The route's encoder prints `q` from a value
+      // of its own, so the URL carries `q` and the check never asks what the
+      // entry's value is.
+      const reads: PropertyKey[] = [];
+      const proxy = new Proxy<string[]>([], {
+        get(target, key, receiver) {
+          reads.push(key);
 
-      revoke();
+          return Reflect.get(target, key, receiver);
+        },
+        has(target, key) {
+          reads.push(key);
 
-      const router = makeRouter([{ name: "user", path: "/u/:id" }]);
+          return Reflect.has(target, key);
+        },
+        ownKeys(target) {
+          reads.push("ownKeys");
 
-      const paths = await getStaticPaths(router, {
-        user: async () => [{ params: { id: "x" }, search: { id: proxy } }],
+          return Reflect.ownKeys(target);
+        },
       });
 
-      expect(paths).toStrictEqual(["/u/x"]);
+      const router = makeRouter([
+        {
+          name: "list",
+          path: "/list?q",
+          encodeParams: ({ params, search }) => ({
+            params,
+            search: { ...search, q: "x" },
+          }),
+        },
+      ]);
+
+      const paths = await getStaticPaths(router, {
+        list: async () => [{ search: { q: proxy } }],
+      });
+
+      expect(paths).toStrictEqual(["/list?q=x"]);
+      expect(reads).toStrictEqual([]);
 
       router.dispose();
     });

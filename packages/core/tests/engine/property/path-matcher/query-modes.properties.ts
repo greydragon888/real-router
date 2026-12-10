@@ -11,8 +11,7 @@ import type { SegmentMatcherOptions } from "../../../../src/engine/path-matcher/
  *
  * The matcher exposes two query knobs that were only example-tested:
  * - `strictQueryParams` (match): an undeclared query key makes the URL unmatched.
- * - `queryParamsMode: "loose"` (build): undeclared keys pass through, but a key
- *   named like a path slot does not (#2892); default drops.
+ * - `queryParamsMode: "loose"` (build): undeclared keys pass through; default drops.
  *
  * Plus the basic guarantee that a declared query value printed as text — the
  * alphanumeric strings `arbVal` draws — survives `build → match`.
