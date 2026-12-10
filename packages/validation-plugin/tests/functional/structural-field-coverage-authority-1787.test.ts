@@ -14,10 +14,9 @@ import { validationPlugin } from "@real-router/validation-plugin";
  * while the caller's own value is sitting in the store, inspectable.
  *
  * ⚠ "Unreachable" is DERIVED, never asserted from a list. Core drops a falsy
- * structural field before anything is stored, and a codec slot holds core's
- * own function, never the caller's — so the value this plugin would have to
- * judge does not exist by the time it installs, because it installs through
- * `usePlugin`, i.e. after construction.
+ * structural field before anything is stored, so the value this plugin would
+ * have to judge does not exist by the time it installs, because it installs
+ * through `usePlugin`, i.e. after construction.
  */
 describe("structural-field coverage, classified per cell (#1787)", () => {
   const FIELDS = [
@@ -163,8 +162,7 @@ describe("structural-field coverage, classified per cell (#1787)", () => {
    * adopted the route-config bags (#2172), and identity was an accurate proxy
    * only while the store held the caller's literal. A frozen copy with the same
    * own entries is judged exactly as well — what makes a cell unreachable is
-   * the value being GONE: a falsy structural field never reaches the store,
-   * and a codec slot holds core's closure instead of the caller's function.
+   * the value being GONE: a falsy structural field never reaches the store.
    *
    * ⚠ One level, matching the adoption's own depth. A deeper walk here would
    * assert something core does not promise.
@@ -235,19 +233,21 @@ describe("structural-field coverage, classified per cell (#1787)", () => {
     expect(typeValid.canActivate(false)).toBe(false);
   });
 
-  it("CONTROL — the two mechanisms that make a cell unreachable are real", () => {
+  it("CONTROL — the mechanism that makes a cell unreachable is real", () => {
     // A falsy structural field never reaches the store …
     expect(inspectable("defaultSearch", 0)).toBe(false);
 
-    // … a codec slot holds core's closure, not the caller's function — the SAME
-    // function is judgeable in the slot that stores it as given …
+    // … a function that arrives is judgeable whichever slot holds it: a codec
+    // slot hands back the caller's function, as a `forwardTo` slot does
+    // (#2348) …
     const callback = (value: unknown): unknown => value;
 
-    expect(inspectable("decodeParams", callback)).toBe(false);
+    expect(inspectable("decodeParams", callback)).toBe(true);
+    expect(inspectable("encodeParams", callback)).toBe(true);
     expect(inspectable("forwardTo", callback)).toBe(true);
 
-    // … a guard slot is one of those: it hands back the caller's factory, so a
-    // guard cell is out of reach only when its value never arrived …
+    // … a guard slot as well: it hands back the caller's factory, so a guard
+    // cell is out of reach only when its value never arrived …
     expect(inspectable("canActivate", () => () => true)).toBe(true);
     expect(inspectable("canActivate", 0)).toBe(false);
 

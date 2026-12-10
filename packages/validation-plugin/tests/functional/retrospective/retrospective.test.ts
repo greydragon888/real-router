@@ -207,17 +207,6 @@ describe("validateRoutePropertiesStore", () => {
     }).not.toThrow();
   });
 
-  it("throws when decoder is not a function", () => {
-    const routes = [routeWith("decodeParams", "not-a-function")];
-
-    expect(() => {
-      validateRoutePropertiesStore(routes);
-    }).toThrow(TypeError);
-    expect(() => {
-      validateRoutePropertiesStore(routes);
-    }).toThrow(/decoder must be a function/);
-  });
-
   it("throws when async decoder is detected", () => {
     const routes = [routeWith("decodeParams", async () => ({}))];
 
@@ -237,17 +226,6 @@ describe("validateRoutePropertiesStore", () => {
         })),
       ]);
     }).not.toThrow();
-  });
-
-  it("throws when encoder is not a function", () => {
-    const routes = [routeWith("encodeParams", 42)];
-
-    expect(() => {
-      validateRoutePropertiesStore(routes);
-    }).toThrow(TypeError);
-    expect(() => {
-      validateRoutePropertiesStore(routes);
-    }).toThrow(/encoder must be a function/);
   });
 
   it("throws when async encoder is detected", () => {
@@ -292,37 +270,6 @@ describe("validateRoutePropertiesStore", () => {
     expect(() => {
       validateRoutePropertiesStore([
         routeWith("defaultParams", { tab: "overview" }),
-      ]);
-    }).not.toThrow();
-  });
-
-  it("throws when a non-string forwardTo is not a function", () => {
-    const routes = [routeWith("forwardTo", 42)];
-
-    expect(() => {
-      validateRoutePropertiesStore(routes);
-    }).toThrow(TypeError);
-    expect(() => {
-      validateRoutePropertiesStore(routes);
-    }).toThrow(/forwardTo callback must be a function/);
-  });
-
-  it("throws when async forwardTo callback is detected", () => {
-    const routes = [routeWith("forwardTo", async () => "target")];
-
-    expect(() => {
-      validateRoutePropertiesStore(routes);
-    }).toThrow(TypeError);
-    expect(() => {
-      validateRoutePropertiesStore(routes);
-    }).toThrow(/cannot be async/);
-  });
-
-  it("passes with a valid sync forwardTo callback and with a string forwardTo", () => {
-    expect(() => {
-      validateRoutePropertiesStore([
-        routeWith("forwardTo", () => "target"),
-        routeWith("forwardTo", "target", "other"),
       ]);
     }).not.toThrow();
   });

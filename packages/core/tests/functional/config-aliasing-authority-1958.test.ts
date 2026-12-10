@@ -8,13 +8,12 @@
 //   instead of corrupting router config and the caller's literal at the same
 //   time, which is what it did until #2172.
 //
-// ⚠ THE MODEL HAS EXACTLY THREE EXCEPTIONS, and each is pinned below:
-//   • FUNCTIONS pass through by identity — `canActivate`, `forwardTo`. A function
-//     is called, not enumerated; there is nothing to copy and no write to catch.
-//   • `encodeParams` / `decodeParams` are WRAPPED at registration, so a door
-//     hands back core's closure and not the caller's function — except
-//     `update`'s `patch`, which is assembled from the patch rather than from the
-//     store and therefore hands back the raw one.
+// ⚠ THE MODEL HAS EXACTLY TWO EXCEPTIONS, and each is pinned below:
+//   • FUNCTIONS pass through by identity — `canActivate`, `forwardTo`, and the
+//     codecs `encodeParams` / `decodeParams`. A function is called, not
+//     enumerated; there is nothing to copy and no write to catch. The router
+//     calls a codec through a wrapper of its own, and every door still reports
+//     the caller's function (#2348).
 //   • custom fields are absent from `get()` entirely; `getRouteConfig` is the
 //     only door that carries them, and that record is FROZEN rather than copied
 //     (#2172) — core mints it, so there is no caller object to avoid freezing,
@@ -96,11 +95,12 @@ describe("route-config aliasing authority (#1958)", () => {
       // every row reads `false` and a door that returned `undefined` for
       // everything would pass.
       { bag: GUARD, name: "canActivate", passThrough: true },
-      // A function core WRAPS: neither adopted nor passed through.
-      { bag: ENCODER, name: "encodeParams", passThrough: false },
+      // A codec: the router calls it through a wrapper of its own, and the door
+      // still reports the caller's function (#2348).
+      { bag: ENCODER, name: "encodeParams", passThrough: true },
     ] as const;
 
-    it("carries the adopted slots, the pass-through one and the wrapped one", () => {
+    it("carries the adopted slots and the pass-through ones", () => {
       // Counted outside the `each` (`table-vacuity-authority`), and asserted to
       // contain BOTH polarities — a table that lost its `false` row would still
       // register cells and still pass.
@@ -312,7 +312,11 @@ describe("route-config aliasing authority (#1958)", () => {
         event = next as unknown as Record<string, unknown>;
       });
 
-      api.update("user", { defaultParams: PATH_BAG, encodeParams: ENCODER });
+      // A function other than the one `build()` registered, so `get()` below
+      // tells an `update` that stored it from one that left the route alone.
+      const encoder = (channels: ParamsSearch): ParamsSearch => channels;
+
+      api.update("user", { defaultParams: PATH_BAG, encodeParams: encoder });
       unsubscribe();
 
       const patch = event?.patch as {
@@ -330,10 +334,10 @@ describe("route-config aliasing authority (#1958)", () => {
       expect(Object.isFrozen(patch.defaultParams)).toBe(true);
       expect(patch.defaultParams).not.toBe(PATH_BAG);
       expect(patch.defaultParams).toStrictEqual(PATH_BAG);
-      // The exception the store's wrapper creates: `get()` reports the wrapper,
-      // `patch` the caller's own function, for one and the same route.
-      expect(patch.encodeParams).toBe(ENCODER);
-      expect(getRoutesApi(router).get("user")!.encodeParams).not.toBe(ENCODER);
+      // `get()` and `patch` report the same function for one route: the
+      // caller's own, not the wrapper the router calls it through (#2348).
+      expect(patch.encodeParams).toBe(encoder);
+      expect(getRoutesApi(router).get("user")!.encodeParams).toBe(encoder);
     });
   });
 
@@ -465,54 +469,62 @@ describe("route-config aliasing authority (#1958)", () => {
      * elsewhere; both are route-carrying, so the pattern admits either. Matching
      * one would have gone SILENT — measured, this cell read 0 fields after the
      * rename, which is why it is a count and not a boolean.
+     *
+     * ⚠ A field is named by its interface too: `added` and `removed` are each
+     * declared twice, and a lookup by the bare name finds the first declaration
+     * both times, so it reads one docblock twice and the other one never.
      */
     const routeFields = [
       ...TREE_CHANGED_SOURCE.matchAll(
         /^ {2}readonly (\w+): readonly (?:Readonly)?Route<\w+>\[\];/gm,
       ),
-    ].map(([, name]) => name);
+    ].map(({ 1: name, index: declaration }) => {
+      const owner = /export interface (\w+)/.exec(
+        TREE_CHANGED_SOURCE.slice(
+          TREE_CHANGED_SOURCE.lastIndexOf("export interface ", declaration),
+        ),
+      )?.[1];
+
+      return { declaration, field: `${owner}.${name}` };
+    });
 
     it("finds every route-carrying payload field by shape", () => {
       // Five route ARRAYS across the union; `patch` is asserted on its own
       // above because it is not one.
       expect(routeFields.length).toBeGreaterThanOrEqual(5);
-      expect(routeFields).toContain("removedSubtree");
+
+      const fields = routeFields.map(({ field }) => field);
+
+      expect(new Set(fields).size).toBe(fields.length);
+      expect(fields).toContain("TreeChangedRemove.removedSubtree");
+      expect(fields).toContain("TreeChangedReplace.added");
     });
 
-    it.each(routeFields)("%s is documented against the model", (field) => {
-      // Same widened spelling as the scan above — the read side says
-      // `ReadonlyRoute` (#1963). A literal lookup returns -1 and silently slices
-      // the WRONG docblock, which is a green cell about someone else's comment.
-      const declaration = TREE_CHANGED_SOURCE.search(
-        new RegExp(`readonly ${field}: readonly (?:Readonly)?Route<`),
-      );
+    it.each(routeFields)(
+      "$field is documented against the model",
+      ({ declaration }) => {
+        // ⚠ No character window. This used to slice back a fixed 1600 chars and
+        // then take the last `/**` inside it — which silently returns a BLANK block
+        // as soon as a docblock grows past the window, and a blank block fails on
+        // the wrong assertion: `expected ' ' to contain '#1958'` reads as a missing
+        // reference rather than as a slice that never reached the comment.
+        // Measured when #2172 lengthened `added`'s docblock. Searching backwards
+        // from the declaration has no constant to outgrow.
+        const opening = TREE_CHANGED_SOURCE.lastIndexOf("/**", declaration);
 
-      expect(
-        declaration,
-        "the field's declaration is findable",
-      ).toBeGreaterThan(-1);
+        expect(opening, "the field's docblock is findable").toBeGreaterThan(-1);
 
-      // ⚠ No character window. This used to slice back a fixed 1600 chars and
-      // then take the last `/**` inside it — which silently returns a BLANK block
-      // as soon as a docblock grows past the window, and a blank block fails on
-      // the wrong assertion: `expected ' ' to contain '#1958'` reads as a missing
-      // reference rather than as a slice that never reached the comment.
-      // Measured when #2172 lengthened `added`'s docblock. Searching backwards
-      // from the declaration has no constant to outgrow.
-      const opening = TREE_CHANGED_SOURCE.lastIndexOf("/**", declaration);
+        const block = TREE_CHANGED_SOURCE.slice(opening, declaration);
 
-      expect(opening, "the field's docblock is findable").toBeGreaterThan(-1);
-
-      const block = TREE_CHANGED_SOURCE.slice(opening, declaration);
-
-      // A POSITIVE requirement, not a banned substring. The first revision
-      // asserted `not.toContain("deep-cloned")`, which let "deep cloned",
-      // "deepCloned" and "structuredClone'd" through — and reded on the correct
-      // sentence "the payload is NOT deep-cloned". Requiring the reference
-      // cannot be satisfied by a claim that contradicts it.
-      expect(block).toContain("#1958");
-      expect(block).toContain("Read-only");
-    });
+        // A POSITIVE requirement, not a banned substring. The first revision
+        // asserted `not.toContain("deep-cloned")`, which let "deep cloned",
+        // "deepCloned" and "structuredClone'd" through — and reded on the correct
+        // sentence "the payload is NOT deep-cloned". Requiring the reference
+        // cannot be satisfied by a claim that contradicts it.
+        expect(block).toContain("#1958");
+        expect(block).toContain("Read-only");
+      },
+    );
 
     it("no payload field is described as cloned", () => {
       // Kept as a second, narrower layer: the positive requirement above is

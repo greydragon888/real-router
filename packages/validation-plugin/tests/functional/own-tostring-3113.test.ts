@@ -10,11 +10,11 @@
  * through one batch check — `guardNoAsyncCallbacks` in `routes.ts` for every
  * slot, then `validateForwardToProperty` in `forwardTo.ts` for `forwardTo`;
  * `usePlugin` after `createRouter` — the retrospective `assertNotAsync`,
- * reached with an application function by `forwardTo` alone, since
- * `RoutesApi.get` reports a codec as core's wrapper; `update` —
- * `assertNotAsync` in `routes.ts`. A disguised `forwardTo` the plugin let
- * through meets core's own refusal, so a cell that wants the plugin's text
- * tells the two apart.
+ * reached by both codecs, which `RoutesApi.get` reports as the application
+ * registered them (#2348), and by no `forwardTo`, which core refuses at
+ * `createRouter` first; `update` — `assertNotAsync` in `routes.ts`. A
+ * disguised `forwardTo` the plugin let through meets core's own refusal, so a
+ * cell that wants the plugin's text tells the two apart.
  */
 
 import { createRouter } from "@real-router/core";
@@ -126,6 +126,16 @@ const DOORS: readonly Door[] = [
       '[router.addRoute] forwardTo callback cannot be async for route "r"',
   },
   {
+    door: "usePlugin after createRouter, encodeParams",
+    register: (callback) => {
+      withPlugin([
+        { name: "home", path: "/" },
+        { name: "r", path: "/r", encodeParams: callback as never },
+      ]);
+    },
+    refusal: '[validation-plugin] Route "r" encoder cannot be async',
+  },
+  {
     door: "usePlugin after createRouter, forwardTo",
     register: (callback) => {
       withPlugin([
@@ -187,17 +197,23 @@ const REFUSING = DOORS.filter(
 );
 
 describe("a callback's source is read by the intrinsic, not its own toString (#3113)", () => {
-  it("CONTROL — eight doors refuse, and one is left to core", () => {
+  it("CONTROL — nine doors refuse, and one is left to core", () => {
     expect(REFUSING.map(({ door }) => door)).toStrictEqual([
       "add, encodeParams",
       "add, forwardTo",
       "replace, encodeParams",
       "replace, forwardTo",
+      "usePlugin after createRouter, encodeParams",
       "update, encodeParams",
       "update, forwardTo",
       "update, canActivate",
       "update, canDeactivate",
     ]);
+    expect(
+      DOORS.filter(({ refusal }) => refusal === undefined).map(
+        ({ door }) => door,
+      ),
+    ).toStrictEqual(["usePlugin after createRouter, forwardTo"]);
   });
 
   it.each(DOORS)(

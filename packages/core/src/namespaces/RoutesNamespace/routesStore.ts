@@ -400,6 +400,33 @@ export function assertForwardToShape(
 }
 
 /**
+ * The codec the application registered, keyed by the wrapper the store calls
+ * it through (#2348). `RoutesApi.get` and the routes of the `subscribeChanges`
+ * payloads read the codec back through {@link registeredCodec}, so a reader
+ * judging a route judges the function the application wrote. The router's own
+ * calls keep the wrapper, with its fallback and its refusal of a thenable
+ * answer, and so does the `CODEC_ROUND_TRIP` diagnostic, whose listener calls
+ * the codecs as the router does.
+ *
+ * ⚑ Each write of an entry of `config.decoders` / `config.encoders` stores a
+ * wrapper and records it in the next statement, and a door that hands a codec
+ * out reads the entry through {@link registeredCodec};
+ * `registered-codec-census-2348.test.ts` derives the references that name a
+ * map from `src` and pins the writes and the reads that take a wrapper out.
+ *
+ * The maps' other writers copy entries between configs, delete entries or swap
+ * in a whole map, so they store no wrapper the record lacks;
+ * `registered-codec-2348.test.ts` holds `add` and `cloneRouter`, the doors
+ * that copy a config.
+ */
+const registeredCodecs = new WeakMap<object, unknown>();
+
+/** The codec the application registered behind one of the store's wrappers. */
+export function registeredCodec<Codec extends object>(wrapper: Codec): Codec {
+  return registeredCodecs.get(wrapper) as Codec;
+}
+
+/**
  * A codec's answer, refused when it is a thenable (#3111). The promise is
  * consumed and its reason dropped, and the refusal leaves the door that called
  * the codec as the codec's own throw would.
@@ -565,12 +592,14 @@ function registerSingleRouteHandlers<Dependencies extends DefaultDependencies>(
     config.decoders[fullName] = (channels: UrlChannels): ParamsSearch =>
       // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- runtime fallback if a user-provided decoder violates its `{ params, search }` return type
       settleCodec(decode(channels), "decodeParams", fullName) ?? channels;
+    registeredCodecs.set(config.decoders[fullName], decode);
   }
 
   if (encode) {
     config.encoders[fullName] = (channels: ParamsSearch): ParamsSearch =>
       // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- runtime fallback if a user-provided encoder violates its `{ params, search }` return type
       settleCodec(encode(channels), "encodeParams", fullName) ?? channels;
+    registeredCodecs.set(config.encoders[fullName], encode);
   }
 
   // ⚑ ADOPTED, not aliased (#2172). Three doors hand this value straight back
@@ -1576,6 +1605,7 @@ function commitScalarConfig<
       store.config.decoders[name] = (channels: UrlChannels): ParamsSearch =>
         // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- runtime fallback if user-provided decoder violates its `{ params, search }` return type
         settleCodec(decoder(channels), "decodeParams", name) ?? channels;
+      registeredCodecs.set(store.config.decoders[name], decoder);
     }
   }
 
@@ -1588,6 +1618,7 @@ function commitScalarConfig<
       store.config.encoders[name] = (channels: ParamsSearch): ParamsSearch =>
         // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- runtime fallback if user-provided encoder violates its `{ params, search }` return type
         settleCodec(encoder(channels), "encodeParams", name) ?? channels;
+      registeredCodecs.set(store.config.encoders[name], encoder);
     }
   }
 }

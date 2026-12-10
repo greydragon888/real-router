@@ -215,10 +215,11 @@ export type DiagnosticEventMap = {
   /**
    * A committing producer — `navigate`, `navigateToDefault` or
    * `buildNavigationState` — built `state` on a route with a codec (#2905),
-   * and printed its URL. `codec` carries the route's two codecs, one of them
-   * `undefined` when the route declares only the other; `pathSlots` are the
-   * path slot names the route's URL prints, the root's included. Not raised
-   * for a route with neither.
+   * and printed its URL. `codec` carries the functions the router calls the
+   * route's two codecs through, one of them `undefined` when the route
+   * declares only the other — not the functions `RoutesApi.get` reports
+   * (#2348); `pathSlots` are the path slot names the route's URL prints, the
+   * root's included. Not raised for a route with neither.
    */
   CODEC_ROUND_TRIP: [
     state: State,
@@ -986,16 +987,16 @@ export interface RoutesApi<
    * route.defaultParams.locale = "de"; // TypeError; routing is unchanged
    * ```
    *
-   * ⚑ The guard FACTORIES are the exception and stay the caller's own functions
-   * — a function is not snapshotted, so whatever it closes over is still the
-   * caller's.
+   * ⚑ The guard FACTORIES, a `forwardTo` callback and the codecs are the
+   * exception and stay the caller's own functions — a function is not
+   * snapshotted, so whatever it closes over is still the caller's. The router
+   * calls a codec through a wrapper of its own, and `get()` reports the
+   * function registered behind it (#2348).
    *
    * To change a default, go through `update()`: it replaces the SLOT, which is
    * also what de-aliases it from a `cloneRouter` clone (#1958).
    *
-   * ⚠ Two slots do not follow the rule. `encodeParams` / `decodeParams` come back
-   * as the store's WRAPPER, never the caller's function; and custom fields are not
-   * here at all — `get(n).myField` is `undefined` while
+   * ⚠ Custom fields are not here at all — `get(n).myField` is `undefined` while
    * {@link PluginApi.getRouteConfig} returns it. The two doors are complementary
    * views of one route, not a subset and a superset.
    */

@@ -146,7 +146,7 @@ If the retrospective pass fails, the plugin rolls back cleanly. The router is le
 | Navigation    | `navigate` args, `navigateToDefault` args, `NavigationOptions` shape, `params` validation (navigate, buildPath, canNavigateTo), `start` path validation, a `defaultParams` / `defaultSearch` bag mutated after `createRouter()` |
 | State         | `makeState` args, `areStatesEqual` args                                                                                                                                                      |
 | Event bus     | Listener count vs `maxListeners` — a `warn` at 20 % and an `error` at 50 % on `subscribe`, `addEventListener` and a plugin's hooks                                                          |
-| Retrospective | Existing route tree integrity, `forwardTo` consistency, decoder/encoder types, resolved limit values, limits consistency, static `defaultRoute` resolves to a registered route         |
+| Retrospective | Existing route tree integrity, `forwardTo` consistency, async decoders/encoders, resolved limit values, limits consistency, static `defaultRoute` resolves to a registered route         |
 
 ## Error Messages
 

@@ -39,17 +39,21 @@ const objectKeys = Object.keys;
  */
 
 /**
- * A route as `RoutesApi.get` reports it, with the fields this pass judges typed
- * `unknown` — the pass exists to catch values the declared type rules out.
+ * A route as `RoutesApi.get` reports it, with the default bags typed `unknown` —
+ * the pass exists to catch values the declared type rules out.
+ *
+ * ⚠ The codecs are typed as functions because `get()` reports nothing else:
+ * core refuses a truthy codec that is not a function at every registration
+ * door (#2397), drops a falsy one (#1797), and reports the function the
+ * application registered (#2348).
  */
 interface RouteFacts {
   name: string;
   path: string;
-  forwardTo?: unknown;
   defaultParams?: unknown;
   defaultSearch?: unknown;
-  decodeParams?: unknown;
-  encodeParams?: unknown;
+  decodeParams?: (channels: never) => unknown;
+  encodeParams?: (channels: never) => unknown;
   children?: readonly RouteFacts[];
 }
 
@@ -74,11 +78,11 @@ function walkRoutes(
 }
 
 /** One slot of every route, in walk order, skipping routes that leave it unset. */
-function collectSlot(
+function collectSlot<Value>(
   routes: readonly RouteFacts[],
-  pick: (route: RouteFacts) => unknown,
-): [string, unknown][] {
-  const entries: [string, unknown][] = [];
+  pick: (route: RouteFacts) => Value | undefined,
+): [string, Value][] {
+  const entries: [string, Value][] = [];
 
   walkRoutes(routes, (route, fullName) => {
     const value = pick(route);
@@ -118,7 +122,7 @@ function resolveForwardChainWithPrefix(
  * Asserts that a function value is not async (native or transpiled), as
  * {@link isAsyncFunction} reads it.
  */
-// eslint-disable-next-line @typescript-eslint/no-unsafe-function-type -- the caller has narrowed the value to a function
+// eslint-disable-next-line @typescript-eslint/no-unsafe-function-type -- `RouteFacts` types every codec as a function
 function assertNotAsync(fn: Function, label: string, routeName: string): void {
   if (isAsyncFunction(fn)) {
     throw atValidationPlugin.type`Route "${routeName}" ${label} cannot be async`;
@@ -223,40 +227,30 @@ function assertPlainBagSlot(
 }
 
 /**
- * Validates route properties for every registered route.
- * Checks decoder/encoder types, defaultParams structure, and async forwardTo callbacks.
+ * Validates route properties for every registered route: the codecs are
+ * synchronous, and the default bags are plain objects.
  * Adapted from: validateRouteProperties() in forwardToValidation.ts
  *
+ * ⚠ A `forwardTo` callback is not judged here: core refuses an async one at
+ * every registration door, `createRouter` included, and a `forwardTo` that is
+ * neither a route name nor a function (#2394, #3111).
+ *
  * @param routes - Every top-level route, nested, as `RoutesApi.get` reports it
- * @throws {TypeError} If any registered decoder/encoder is not a valid sync function
- * @throws {TypeError} If any defaultParams is not a plain object
- * @throws {TypeError} If any forwardTo callback is async
+ * @throws {TypeError} If any decoder/encoder is async
+ * @throws {TypeError} If any defaultParams or defaultSearch is not a plain object
  */
 export function validateRoutePropertiesStore(
   routes: readonly RouteFacts[],
 ): void {
   const decoders = collectSlot(routes, (route) => route.decodeParams);
   const encoders = collectSlot(routes, (route) => route.encodeParams);
-  // A string `forwardTo` is a target name, judged by the forward-map checks.
-  const forwardCallbacks = collectSlot(routes, (route) =>
-    typeof route.forwardTo === "string" ? undefined : route.forwardTo,
-  );
 
-  // Validate decoders — must be non-async functions (sync required for matchPath/buildPath)
+  // The codecs must be synchronous: matchPath / buildPath read their answer at once.
   for (const [routeName, decoder] of decoders) {
-    if (typeof decoder !== "function") {
-      throw atValidationPlugin.type`validateRoutePropertiesStore: route "${routeName}" decoder must be a function, got ${typeof decoder}`;
-    }
-
     assertNotAsync(decoder, "decoder", routeName);
   }
 
-  // Validate encoders — must be non-async functions (sync required for matchPath/buildPath)
   for (const [routeName, encoder] of encoders) {
-    if (typeof encoder !== "function") {
-      throw atValidationPlugin.type`validateRoutePropertiesStore: route "${routeName}" encoder must be a function, got ${typeof encoder}`;
-    }
-
     assertNotAsync(encoder, "encoder", routeName);
   }
 
@@ -272,15 +266,6 @@ export function validateRoutePropertiesStore(
     collectSlot(routes, (route) => route.defaultSearch),
     "defaultSearch",
   );
-
-  // Validate forwardTo function callbacks — must be non-async functions
-  for (const [routeName, callback] of forwardCallbacks) {
-    if (typeof callback !== "function") {
-      throw atValidationPlugin.type`validateRoutePropertiesStore: route "${routeName}" forwardTo callback must be a function, got ${typeof callback}`;
-    }
-
-    assertNotAsync(callback, "forwardTo callback", routeName);
-  }
 }
 
 // =============================================================================

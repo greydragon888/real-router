@@ -57,12 +57,13 @@ export interface TreeChangedAdd<
    * A write there throws rather than landing. A value nested inside a bag — an
    * array in `defaultSearch` — is still the caller's.
    *
-   * ⚠ The GUARD slots and custom-field VALUES still pass the caller's objects
-   * through, and for two different reasons: a guard is a function, called
-   * rather than enumerated; custom-field values are arbitrary application data
-   * — schemas, factories, class instances — and plugins key caches on their
-   * identity. `getRouteConfig`'s record AROUND them is frozen, so a key cannot
-   * be injected into it, but what the values point at is still shared.
+   * ⚠ The GUARD, CODEC and `forwardTo` callback slots and custom-field VALUES
+   * still pass the caller's objects through, and for two different reasons: a
+   * guard, a codec or a `forwardTo` callback is a function, called rather than
+   * enumerated; custom-field values are arbitrary application data — schemas,
+   * factories, class instances — and plugins key caches on their identity.
+   * `getRouteConfig`'s record AROUND them is frozen, so a key cannot be
+   * injected into it, but what the values point at is still shared.
    *
    * Core neither deep-freezes (that would freeze the caller's own input) nor
    * deep-clones (config carries circular references and class instances), so
@@ -72,9 +73,8 @@ export interface TreeChangedAdd<
    * hatch: `{ ...someCustomField }` leaves `someCustomField.nested` shared. Copy
    * deeply, or do not write.
    *
-   * ⚠ `encodeParams` / `decodeParams` are the one slot that does NOT pass the
-   * caller's object through: the store wraps them at registration, so a payload
-   * hands back core's wrapper.
+   * ⚠ The router calls `encodeParams` / `decodeParams` through a wrapper of its
+   * own, and a payload hands back the function registered behind it (#2348).
    */
   readonly added: readonly ReadonlyRoute<Dependencies>[];
   /** Parent route name when added via `add(routes, { parent })`. */
@@ -106,12 +106,9 @@ export interface TreeChangedUpdate<
   /**
    * Structural fields only.
    *
-   * ⚠ Read-only, shaped like {@link TreeChangedAdd.added} with one difference that
-   * matters: the envelope is rebuilt by core, but `patch.encodeParams` /
-   * `patch.decodeParams` are the caller's RAW functions. This is the only door
-   * assembled from the patch rather than from the store, so it alone escapes the
-   * store's codec wrapper — `patch.encodeParams !== get(name).encodeParams` for
-   * one and the same route (#1958).
+   * ⚠ Read-only, shaped like {@link TreeChangedAdd.added}: the envelope is
+   * rebuilt by core, and `patch.encodeParams` / `patch.decodeParams` are the
+   * caller's functions, as `get(name)` reports them (#1958 / #2348).
    */
   readonly patch: Readonly<TreeStructuralPatch<Dependencies>>;
 }
@@ -130,9 +127,9 @@ export interface TreeChangedReplace<
   /**
    * FLAT by all names (including descendants) present after but not before.
    *
-   * ⚠ Read-only — see {@link TreeChangedAdd.added}. These routes are still in the
-   * table, so a write that lands — into a value nested inside a bag — changes
-   * what the router resolves on the very next navigation.
+   * ⚠ Read-only — see {@link TreeChangedAdd.added} (#1958). These routes are
+   * still in the table, so a write that lands — into a value nested inside a
+   * bag — changes what the router resolves on the very next navigation.
    */
   readonly added: readonly ReadonlyRoute<Dependencies>[];
 }

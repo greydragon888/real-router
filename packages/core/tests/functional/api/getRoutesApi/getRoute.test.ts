@@ -137,7 +137,7 @@ describe("core/routes/routeTree/getRoute", () => {
 
       const route = routesApi.get("gr-items");
 
-      // Verify decoder function works correctly (may be wrapped)
+      // Verify decoder function works correctly
       expect(route?.decodeParams).toBeDefined();
       expect(
         route?.decodeParams?.({ params: { id: "42" }, search: {} }),
@@ -227,7 +227,7 @@ describe("core/routes/routeTree/getRoute", () => {
       expect(route?.path).toBe("/gr-full/:id");
       expect(route?.forwardTo).toBe("gr-dest");
       expect(route?.defaultParams).toStrictEqual({ page: 1 });
-      // Verify functions work correctly (they may be wrapped)
+      // Verify functions work correctly
       expect(route?.decodeParams).toBeDefined();
       expect(
         route?.decodeParams?.({ params: { id: "42" }, search: {} }),
