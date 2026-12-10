@@ -10,8 +10,8 @@ import type { QueryParamsMode, Router } from "@real-router/core";
  *
  * One rule: **a key the active `queryParamsMode` does not PRINT does not enter
  * the canonical query channel — from either direction.** `loose` skips the
- * gate, since its build prints undeclared keys too — except a key named like a
- * path slot, which `loose` admits and never prints (#2892).
+ * gate, since its build prints every key of the query channel, a key named
+ * like a path slot included (#2892).
  *
  * The rule is about key NAMES. Without it, `default` and `strict` would publish
  * a state whose own `path` contradicts its own `search`: the URL build prints
@@ -19,8 +19,7 @@ import type { QueryParamsMode, Router } from "@real-router/core";
  * undeclared key in. It does not buy
  * `keys(state.search) ⊆ keys(matchPath(state.path).search)` for every value — a
  * value the query format prints as no key stays in `state.search` with nothing
- * in `state.path` — so the containment cell below draws scalars, on a route
- * with no path slot.
+ * in `state.path` — so the containment cell below draws scalars.
  *
  * It is a DROP, not a move: the key does not fall back into `state.params`.
  * Re-channelling it there is what would keep #1553's ambiguity alive.
@@ -34,6 +33,13 @@ const ROUTES = [
   { name: "dead", path: "/dead", defaultSearch: { und: "U" } },
   // The #843/#1549 carve-out: `id` owns a PATH slot AND is declared with `?`.
   { name: "coll", path: "/items/:id?id" },
+  // A path slot on the parent and one on the child, and no `?` declaration: a
+  // query key named like either slot is undeclared (#2892).
+  {
+    name: "shop",
+    path: "/shop/:cat",
+    children: [{ name: "item", path: "/item/:sku" }],
+  },
 ];
 
 function mk(mode: QueryParamsMode): Router {
@@ -41,6 +47,42 @@ function mk(mode: QueryParamsMode): Router {
 }
 
 let router: Router;
+
+/** The two modes that gate. */
+const GATING_MODES = ["default", "strict"] as const;
+
+/** A query key named like a path slot of `shop.item` (#2892). */
+const SLOT_TWINS = [
+  ["cat", "the parent's"],
+  ["sku", "the route's own"],
+] as const;
+
+/**
+ * Mode, route, path bag, query bag, and the keys the mode keeps of it. The last
+ * row is #2892: a query key named like a path slot of the route, in the one
+ * mode that keeps it.
+ */
+const CONTAINMENT_ROWS = [
+  ["loose", "dec", {}, { a: "1", foo: "2" }, ["a", "foo"]],
+  ["default", "dec", {}, { a: "1", foo: "2" }, ["a"]],
+  [
+    "loose",
+    "shop.item",
+    { cat: "a", sku: "y" },
+    { cat: "c", foo: "2" },
+    ["cat", "foo"],
+  ],
+] as const;
+
+// `each([])` registers no cells and reads as green, so the tables are named and
+// counted here (`table-vacuity-authority.test.ts`).
+describe("the tables this file draws its cells from", () => {
+  it("hold every row", () => {
+    expect(GATING_MODES).toHaveLength(2);
+    expect(SLOT_TWINS).toHaveLength(2);
+    expect(CONTAINMENT_ROWS).toHaveLength(3);
+  });
+});
 
 describe("undeclared query key — the queryParamsMode gate (#1575)", () => {
   afterEach(() => {
@@ -75,9 +117,98 @@ describe("undeclared query key — the queryParamsMode gate (#1575)", () => {
       expect(state.search).toStrictEqual({ und: "U" });
       expect(state.path).toBe("/dead?und=U");
     });
+
+    // #2892. The query channel is a bag of its own, so a key in it that shares
+    // a name with a path slot is a query key like any other: `loose` prints it,
+    // and the slot keeps its own value. `extra`, named like nothing, rides
+    // along as the control.
+    describe("a query key named like a path slot is printed (#2892)", () => {
+      it.each(SLOT_TWINS)(
+        "prints `%s`, named like %s path slot, on the intent direction",
+        async (key) => {
+          await router.start("/h");
+
+          const state = await router.navigate(
+            "shop.item",
+            { cat: "a", sku: "y" },
+            { [key]: "q", extra: "2" },
+          );
+
+          expect(state.path).toBe(`/shop/a/item/y?${key}=q&extra=2`);
+          expect(state.search).toStrictEqual({ [key]: "q", extra: "2" });
+          expect(state.params).toStrictEqual({ cat: "a", sku: "y" });
+        },
+      );
+
+      it.each(SLOT_TWINS)(
+        "keeps `%s`, named like %s path slot, in the path it rebuilds from a URL",
+        (key) => {
+          const state = getPluginApi(router).matchPath(
+            `/shop/a/item/x?${key}=q&extra=1`,
+          );
+
+          expect(state?.path).toBe(`/shop/a/item/x?${key}=q&extra=1`);
+          expect(state?.search).toStrictEqual({ [key]: "q", extra: 1 });
+          expect(state?.params).toStrictEqual({ cat: "a", sku: "x" });
+        },
+      );
+
+      it("prints it into the href router.buildPath renders", () => {
+        expect(
+          router.buildPath("shop.item", { cat: "a", sku: "x" }, { cat: "c" }),
+        ).toBe("/shop/a/item/x?cat=c");
+      });
+
+      // On a route with a codec, `RoutesNamespace.buildPath` hands the matcher
+      // the codec's `search`, a branch the cells above never take.
+      it("prints it through a route codec that returns both channels", () => {
+        router = createRouter(
+          [
+            {
+              name: "coded",
+              path: "/coded/:id",
+              encodeParams: ({ params, search }) => ({ params, search }),
+            },
+          ],
+          { queryParamsMode: "loose" },
+        );
+
+        expect(
+          router.buildPath("coded", { id: "1" }, { id: "x", extra: "2" }),
+        ).toBe("/coded/1?id=x&extra=2");
+      });
+
+      it("prints a key named like a ROOT path slot", async () => {
+        getPluginApi(router).setRootPath("/app/:tenant");
+
+        const state = await router.start("/app/t1/h?tenant=t2");
+
+        expect(state.path).toBe("/app/t1/h?tenant=t2");
+        expect(state.search).toStrictEqual({ tenant: "t2" });
+        expect(state.params).toStrictEqual({ tenant: "t1" });
+      });
+
+      it("navigates to a new value of it rather than refusing SAME_STATES", async () => {
+        await router.start("/h");
+        await router.navigate(
+          "shop.item",
+          { cat: "a", sku: "y" },
+          { cat: "c" },
+        );
+
+        const state = await router.navigate(
+          "shop.item",
+          { cat: "a", sku: "y" },
+          { cat: "d" },
+        );
+
+        expect(state.path).toBe("/shop/a/item/y?cat=d");
+        expect(state.search).toStrictEqual({ cat: "d" });
+      });
+    });
   });
 
-  describe.each(["default", "strict"] as const)(
+  describe.each(GATING_MODES)(
     "%s — undeclared is not printed, so it is dropped",
     (mode) => {
       beforeEach(() => {
@@ -133,6 +264,22 @@ describe("undeclared query key — the queryParamsMode gate (#1575)", () => {
         expect(state.search).toStrictEqual({});
         expect(state.path).toBe("/dead");
       });
+
+      // CONTROL for #2892: what `loose` prints, this mode drops. A name shared
+      // with a path slot does not make an undeclared key printed.
+      it("drops a key named like a path slot, as any undeclared key", async () => {
+        await router.start("/h");
+
+        const state = await router.navigate(
+          "shop.item",
+          { cat: "a", sku: "y" },
+          { cat: "c" },
+        );
+
+        expect(state.search).toStrictEqual({});
+        expect(state.path).toBe("/shop/a/item/y");
+        expect(state.params).toStrictEqual({ cat: "a", sku: "y" });
+      });
     },
   );
 
@@ -170,16 +317,17 @@ describe("undeclared query key — the queryParamsMode gate (#1575)", () => {
   });
 
   describe("the containment the gate buys on scalar values", () => {
-    it.each(["loose", "default"] as const)(
-      "keys(state.search) ⊆ keys(matchPath(state.path).search) — %s",
-      async (mode) => {
+    it.each(CONTAINMENT_ROWS)(
+      "keys(state.search) ⊆ keys(matchPath(state.path).search) — %s, %s",
+      async (mode, name, params, search, kept) => {
         router = mk(mode);
         await router.start("/h");
 
-        const state = await router.navigate("dec", {}, { a: "1", foo: "2" });
+        const state = await router.navigate(name, params, search);
         const reparsed = getPluginApi(router).matchPath(state.path);
 
         expect(reparsed).toBeDefined();
+        expect(new Set(Object.keys(state.search))).toStrictEqual(new Set(kept));
         expect(
           Object.keys(state.search).every((k) => k in reparsed!.search),
         ).toBe(true);
@@ -399,7 +547,7 @@ describe("undeclared query key — the queryParamsMode gate (#1575)", () => {
   // slots — which answers a DIFFERENT question: not "will it print?" but "which
   // channel owns it?". For a collision those answers differ, and only the gate
   // wants the first one.
-  describe.each(["default", "strict"] as const)(
+  describe.each(GATING_MODES)(
     "%s — a path-slot collision still reaches the query channel",
     (mode) => {
       beforeEach(() => {

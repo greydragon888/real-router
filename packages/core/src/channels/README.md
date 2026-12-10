@@ -32,9 +32,7 @@ Everything below documents this subsystem for **core contributors**.
 | `modeGate` | `modeGate.ts` | **FIXES** and never reports | The pipeline's single terminal             |
 
 Only `guard` is a guard. `modeGate` is deliberately **not** one: it normalises rather than
-detects, so under `default` / `strict` a query key the mode will not print never enters
-`state.search`. `loose` skips it, and there an undeclared key named like a path slot enters
-without being printed (#2892).
+detects, so a query key the active `queryParamsMode` will not print never enters `state.search`.
 
 ## The rule, in one line each
 

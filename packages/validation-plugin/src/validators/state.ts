@@ -98,12 +98,10 @@ export function validateAreStatesEqualArgs(
 /**
  * The mode gate's opt-in diagnostic (#1575).
  *
- * Under `default` / `strict` core DROPS a query key the mode will not print —
- * always-on and silent, so `state.search` carries no key NAME `state.path`
- * cannot show. `loose` drops nothing, and there an undeclared key named like a
- * path slot enters `state.search` without being printed (#2892). The drop is
- * correct but invisible, and the two ways to hit it look nothing alike from the
- * outside:
+ * Core DROPS a query key the active `queryParamsMode` will not print — always-on
+ * and silent, so the mode never leaves a key NAME in `state.search` that it
+ * keeps out of `state.path`. The drop is correct but invisible, and the two ways
+ * to hit it look nothing alike from the outside:
  *
  * - a caller passing a key the route never declared with `?name`;
  * - a `defaultSearch` entry for such a key, which is simply DEAD CONFIG under

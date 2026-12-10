@@ -88,11 +88,11 @@ index.ts     — the barrel core imports
 The channel guard **detects and never moves**; the mode gate **fixes and never
 reports**.
 
-One rule, both directions: _a key the active mode does not PRINT does not enter
-the canonical query channel._ `default` and `strict` hold it through the gate.
-`loose` skips the gate because its build prints undeclared keys too — except a
-key named like a path slot, which enters and is never printed (#2892). The rule
-is about key NAMES. `keys(state.search) ⊆ keys(matchPath(state.path).search)`
+One rule, all three `queryParamsMode` values, both directions: _a key the active
+mode does not PRINT does not enter the canonical query channel._ `default` and
+`strict` hold it through the gate. `loose` skips the gate because its build
+prints undeclared keys too, one named like a path slot included (#2892). The
+rule is about key NAMES. `keys(state.search) ⊆ keys(matchPath(state.path).search)`
 does not follow from it: a key a route's `encodeParams` leaves out, and a value
 the query format prints as no key, stay in `state.search` with nothing in
 `state.path`. `INVARIANTS.md` makeState #6 names them.

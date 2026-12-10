@@ -532,6 +532,10 @@ describe("#2388 — usePlugin on the channels", () => {
       },
     );
 
+    it("the table above draws its three rows", () => {
+      expect(ROWS).toHaveLength(3);
+    });
+
     it("an earlier factory of the batch that disposes the router: the next does not run, and the earlier one is torn down", () => {
       const router = createRouter([]);
       const teardown = vi.fn();

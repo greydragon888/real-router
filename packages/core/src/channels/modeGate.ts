@@ -22,8 +22,6 @@ const freeze = Object.freeze;
  *
  * Under `loose` the build prints undeclared keys too, so the whole bag is
  * admitted and the caller skips this entirely (`admitsUndeclaredQuery()`).
- * The premise has an exception, which `INVARIANTS.md` canonicalize #6 names
- * (#2892).
  * Under `default` / `strict` the build prints declared names only — so an
  * undeclared key that survived into `state.search` here could never appear in
  * `state.path`, and the two channels of one state would disagree. Filtering at

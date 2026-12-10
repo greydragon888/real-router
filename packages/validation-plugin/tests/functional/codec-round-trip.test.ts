@@ -2577,6 +2577,34 @@ describe("validation-plugin — codec round-trip diagnostic (#2905)", () => {
       router.stop();
     });
 
+    it("a query key named like the route's path slot, which loose prints (#2892)", async () => {
+      // The router runs `loose`, the default: it prints the query channel
+      // whole, so a reload gives the key back and the inverse pair loses
+      // nothing.
+      const { router, warnings } = await started(ROUTES);
+
+      const state = await router.navigate("product", { id: 42 }, { id: "x" });
+
+      expect(state.path).toBe("/product/42?id=x");
+      expect(reloadOf(router, state).search).toStrictEqual({ id: "x" });
+      expect(warnings).toStrictEqual([]);
+
+      // The control: a key the `list` decoder drops is reported on this
+      // router, so the silence above is not a dead diagnostic.
+      await router.navigate("list", {}, { page: 2, sort: "name" });
+
+      expect(warnings).toStrictEqual([
+        [
+          "router",
+          expect.stringContaining(
+            `Route "list": its codec drops "sort" from state.search`,
+          ),
+        ],
+      ]);
+
+      router.stop();
+    });
+
     it("a path slot read as the string a URL holds", async () => {
       const { router, warnings } = await started(ROUTES);
 

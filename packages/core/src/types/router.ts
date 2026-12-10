@@ -559,9 +559,9 @@ export interface Route<
    * the query-channel twin of {@link defaultParams}. Merged into `state.search`
    * and printed into the URL query string as a runtime `search` value is. A key
    * the route does not declare as a query param (`?name`) follows the same
-   * `queryParamsMode` rules: default/strict drop it, and loose prints it unless
-   * it is named like a path slot — then it stays in `state.search` unprinted
-   * (#2892). A value the query format prints as no key — `[]`, or `null` under
+   * `queryParamsMode` rules: default/strict drop it, and loose prints it, a key
+   * named like a path slot included (#2892). A value the query format prints
+   * as no key — `[]`, or `null` under
    * `nullFormat: "hidden"` — stays in `state.search` with nothing in the URL,
    * and a reload of that URL takes this default for the key.
    */

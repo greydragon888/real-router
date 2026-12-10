@@ -4,6 +4,7 @@ import { DECODING_METHODS, ENCODING_METHODS } from "./encoding";
 import { createSegmentNode, normalizeTrailingSlash } from "./pathUtils";
 import { validatePercentEncoding } from "./percentEncoding";
 import { registerNode } from "./registration";
+import { EMPTY_STRING_SET } from "./registration/context";
 
 import type {
   BuildPathOptions,
@@ -392,10 +393,14 @@ export class SegmentMatcher {
     // caller reaches that arm — `RoutesNamespace.buildPath` requires `search`
     // and the `matchPath` rebuild passes `canonical.query` — so it serves only
     // a caller of the matcher itself, such as the engine's tests.
+    const queryBag = search ?? params;
     const queryString = this.#buildQueryStringForBuild(
       route,
-      search ?? params,
+      queryBag,
       options?.queryParamsMode,
+      // The names this bag already gave the path: its path slots when the bag
+      // IS `params`, none when it is a `search` of its own (#2892).
+      queryBag === params ? route.buildParamNamesSet : EMPTY_STRING_SET,
     );
 
     return finalPath + (queryString ? `?${queryString}` : "");
@@ -519,6 +524,7 @@ export class SegmentMatcher {
     route: CompiledRoute,
     params: Record<string, unknown> | undefined,
     queryParamsMode: BuildPathOptions["queryParamsMode"],
+    printedInPath: ReadonlySet<string>,
   ): string {
     if (!params) {
       return "";
@@ -566,10 +572,14 @@ export class SegmentMatcher {
       // distinguishable in general (#1854 measures where), so an engine that
       // carries both invites the next reader to assume the one in front of them
       // is safe because its neighbour is.
+      //
+      // A name the path already printed from this same bag is skipped, so the
+      // single-bag form never echoes a path param. A key named like a path slot
+      // in a `search` of its own is a query key, and `loose` prints it (#2892).
       for (const paramKey of objectKeys(params)) {
         if (
           route.declaredQueryParamsSet.has(paramKey) ||
-          route.buildParamNamesSet.has(paramKey)
+          printedInPath.has(paramKey)
         ) {
           continue;
         }
