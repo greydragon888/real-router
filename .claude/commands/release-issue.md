@@ -37,7 +37,7 @@ $ARGUMENTS
 
 ## Шаг 2 — Свежая база
 
-1. `git -C <wt> fetch origin`; есть ли ветка на remote — `git -C <wt> ls-remote --heads origin <branch>`.
+1. `git -C <wt> fetch origin`; есть ли ветка на remote — `git -C <wt> ls-remote --heads origin <branch>`. До rebase — `node <основной чекаут>/.claude/prompts/work-gate.mjs --release <wt>`: те же файлы в работе другой задачи — спроси владельца; коммиты `master` в файлах ветки после её базы прочитай, и если они меняют то, на что опирается фикс, после rebase повтори на этих местах атаку Фазы 4.5 `/bugfix`.
 2. Ветки на remote нет, а `git -C <wt> merge-base --is-ancestor origin/master HEAD` отвечает кодом 1 — `git -C <wt> rebase origin/master`. Конфликт — по `/create-pr` Фаза 0 п. 5 или сообщи и остановись. `master` принёс новый `pnpm-lock.yaml` — `pnpm install --frozen-lockfile` в worktree до хуков.
 3. Ветка уже на remote — не перебазируй: понадобился бы force-push. Расхождение с `master` решает `/create-pr`.
 

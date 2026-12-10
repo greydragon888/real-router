@@ -17675,3 +17675,23 @@ Each check has a CONTROL with both arms: a predicate's own kind of place and ano
   - a plugin that does not filter its own abort at all writes no check the outcome census could read;
   - a slot relayed through an owner of `sources` is typed at the owner's parameter — `notifyIsolated` takes `() => unknown` — so a new surface that declares its listener `=> void` passes the `void` check; `listener-thenable-3117.test.ts` pins today's surfaces.
 - **`.mts` is named, not read** (exotic, cheap): no `.mts` file is tracked, and the day one is, it is one extension in `CODE_EXTENSIONS` or one line in `NOT_CODE`.
+
+## A task waits for related work in progress: the queue gate (2026-12-10)
+
+### Problem
+
+Of 169 solving runs from 2026-09-07 to 2026-12-10, 58 (34 %) ran while a related task was being solved — a fix file in common, or one issue citing the other — and 65 (38 %) with a package in common instead of a file. Over the whole tracker, 88 issue pairs had the later issue filed while the earlier was in work, citing it, and rewriting its fresh fix afterwards. A native `blocked-by` stopped `/bugfix` and `/test-gap`; nothing looked at work in progress, and `/enhance`, `/doc-batch`, `/implement-rfc` and `/perf-optimize` read no blocker.
+
+### Solution
+
+- `.claude/prompts/work-gate.mjs` answers for issue N. An open native blocker refuses. The owner decides when N shares a package or shared dir with work in progress — a worktree of another open task, judged by its changed files and its issue, or an open pull request that is not Dependabot's — or when the two issues cite each other.
+- A `PreToolUse` hook in the owner's user settings runs it on `git worktree add` of a branch `<N>-<slug>` (filtered by `"if": "Bash(git *)"`) and on `EnterWorktree` with such a `name`: `deny` on a blocker, `ask` on related work. The permission prompt is the owner's answer, and auto mode does not decide it. A refusal is queued with `gh issue edit N --add-blocked-by M`.
+- `/doc-batch` and `/test-gap` open no task branch and run `--issue N` at their start. `/release-issue` runs `--release <wt>` before its rebase: the same files in other work, and the commits that landed in the branch's files since its base.
+- The script also lists the commits in the issue's files since it was filed, and names the worktrees of closed tasks without counting them.
+
+### Why
+
+- **At the worktree:** every code task opens one through `.claude/prompts/worktree.md`, and a hook keeps working when a compaction drops a skill's text; `/enhance` had no room left under its 20 000-character ceiling.
+- **By package, at the start:** the files of a fix are known only after RED, and on the same runs the package test stops 38 % of them against 34 % for files.
+- **Queued by `blocked-by`:** `/bugfix` and `/test-gap` already stop on an open blocker, and an issue leaves `is:blocked` when its blocker closes.
+- **The hook in user settings:** the project's `.claude/settings.json` is gitignored here, so a worktree has no copy of it. The script is tracked, so the rules are versioned with the skills that cite it.
