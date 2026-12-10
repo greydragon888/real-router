@@ -266,6 +266,39 @@ try {
 ⚠ Read `then` once. A second read is a second question to application code, and
 a `then` that answers it differently is judged on one value and run on another.
 
+### Net for a promise handed out (`@real-router/core/utils`)
+
+For **plugin authors**. A promise a plugin hands the application — its own
+refusal, the result of an `async` body — is either awaited or dropped. Dropped,
+its rejection reaches the platform as `unhandledRejection`, or nobody sees it.
+`start()` takes its own promise by one policy, and a plugin takes the same one
+from the function `start()` calls:
+
+```typescript
+import { getPluginApi } from "@real-router/core/api";
+import { reportUnawaited } from "@real-router/core/utils";
+
+const { logger } = getPluginApi(router);
+
+function load(): Promise<void> {
+  return reportUnawaited(
+    loadAll(),
+    logger,
+    "my-plugin",
+    "Unexpected load error",
+  );
+}
+```
+
+| Function                                             | Purpose                                                                                                                                                                                                                                                    |
+| ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `reportUnawaited(promise, logger, context, message)` | A promise that settles as `promise` does and never reaches the platform as unhandled. A rejection core does not expect goes to `logger.error(context, message, error)` only when nothing subscribed to the promise returned before the calling code yields |
+| `isExpectedRejection(error)`                         | `true` for a `RouterError` of this copy of core whose code is an expected, caller-owned outcome — a cancelled navigation, a guard's refusal, the state already current, and others. A net logs nothing for such a rejection                                |
+
+⚠ Not for a promise of core's `navigate` family, nor for one that rejects with
+its rejection: core logs that rejection whether or not anything catches it, so a
+second net logs it twice. Hand that promise out as it is.
+
 ### `getNavigator(router)` (main entry)
 
 Frozen read-only subset of router methods for view layers. Pre-bound, safe to destructure. Imported from `@real-router/core`, not `/api`.

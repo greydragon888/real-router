@@ -458,6 +458,9 @@
     "packages/core/src/namespaces/EventBusNamespace/types.ts": [
       "25d7fcacd30e"
     ],
+    "packages/core/src/namespaces/NavigationNamespace/constants.ts": [
+      "72d86959bf50"
+    ],
     "packages/core/src/namespaces/NavigationNamespace/NavigationNamespace.ts": [
       "a9a70c07699b",
       "70a2ab6371cb",
@@ -854,7 +857,7 @@
       "55ee42b254e7",
       "59c67f294b86",
       "2622bb8b9f3c",
-      "d661566416ed",
+      "2898c2f2fa4a",
       "f8e3a3338f7a",
       "1a875978da67",
       "1a7b997090ed",
@@ -1062,7 +1065,9 @@
     "packages/core/src/utils/reportUnhandled.ts": [
       "4ac24a6dc6e5",
       "e38952b3859c",
-      "4f3d27ea1545"
+      "4f3d27ea1545",
+      "243e50aee722",
+      "56513e46e84b"
     ],
     "packages/core/src/validation.ts": [
       "ece5ab3c5e8f"
@@ -2017,7 +2022,7 @@
       "7c6261b0c557",
       "57fc47834d43",
       "83f7e42ee5d4",
-      "f059952d1102"
+      "63407d02f37d"
     ],
     "packages/core/CLAUDE.md": [
       "7a2d1382b7c6",
@@ -2136,6 +2141,7 @@
     ],
     "packages/core/README.md": [
       "fbbcbbba2543",
+      "b74c8b6fbe4b",
       "a871e986236e"
     ],
     "packages/core/src/channels/CLAUDE.md": [

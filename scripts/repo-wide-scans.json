@@ -63,6 +63,10 @@
       "reads": "every plugin's factory and options, React's provider, and shared/dom-utils"
     },
     {
+      "file": "packages/core/tests/functional/expected-rejection-layout-authority-3196.test.ts",
+      "reads": "every package's src, its Svelte components included, plus shared/"
+    },
+    {
       "file": "packages/core/tests/functional/line-anchor-authority.test.ts",
       "reads": "every tracked source and Markdown file in the repository"
     },

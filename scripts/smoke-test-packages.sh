@@ -3,7 +3,8 @@ set -euo pipefail
 
 # Smoke test: pack all public packages, install from tarballs into
 # an isolated temp project, verify that every export resolves, and check the
-# loader errors of @real-router/ssr-utils in its builds and copies.
+# loader errors of @real-router/ssr-utils in its builds and copies and core's
+# `isExpectedRejection` in its builds.
 #
 # Catches:
 # - Private packages leaking into dependencies (#413)
@@ -11,6 +12,8 @@ set -euo pipefail
 # - Broken export paths, missing dist files
 # - Loader errors of @real-router/ssr-utils that go wrong in its builds and
 #   copies or behind the SSR plugins' `./errors` (Phase 4)
+# - `isExpectedRejection` of @real-router/core/utils that does not recognise
+#   the RouterError of its own build's root entry (Phase 5)
 #
 # Usage: bash scripts/smoke-test-packages.sh
 
@@ -286,5 +289,55 @@ if ! (cd "$PROJECT_DIR" && CHECK="$REPO_ROOT/scripts/loader-error-identity.mjs" 
 "); then
   echo ""
   echo "Smoke test FAILED — the loader errors of ssr-utils failed Phase 4"
+  exit 1
+fi
+
+echo ""
+echo "=== Phase 5: isExpectedRejection of @real-router/core/utils in its builds ==="
+
+# `isExpectedRejection` asks `instanceof RouterError`, so it recognises core's
+# refusals only where `./utils` and the root entry share one class. A vitest
+# run resolves both to `src` and cannot see two; this phase loads the packed
+# builds. The RouterError of the other build is the CONTROL: it answers false,
+# which shows the check can fail.
+if ! (cd "$PROJECT_DIR" && node --input-type=module -e "
+  import { createRequire } from 'node:module';
+
+  const require = createRequire(process.cwd() + '/');
+  const builds = {
+    import: {
+      core: await import('@real-router/core'),
+      utils: await import('@real-router/core/utils'),
+    },
+    require: {
+      core: require('@real-router/core'),
+      utils: require('@real-router/core/utils'),
+    },
+  };
+  const failures = [];
+  for (const [build, { core, utils }] of Object.entries(builds)) {
+    const other = build === 'import' ? builds.require.core : builds.import.core;
+    const cases = [
+      ['a RouterError of an expected code', new core.RouterError(core.errorCodes.TRANSITION_CANCELLED), true],
+      ['a RouterError of another code', new core.RouterError(core.errorCodes.TRANSITION_ERR), false],
+      ['a RouterError of the other build (CONTROL)', new other.RouterError(other.errorCodes.TRANSITION_CANCELLED), false],
+    ];
+    for (const [what, error, expected] of cases) {
+      const answer = utils.isExpectedRejection(error);
+      if (answer !== expected) {
+        failures.push(build + ': ' + what + ' answered ' + answer);
+      }
+    }
+  }
+  for (const failure of failures) {
+    console.log('  FAIL: ' + failure);
+  }
+  if (failures.length > 0) {
+    process.exit(1);
+  }
+  console.log('  2 builds: ./utils recognises the RouterError of its own build alone');
+"); then
+  echo ""
+  echo "Smoke test FAILED — isExpectedRejection of core failed Phase 5"
   exit 1
 fi

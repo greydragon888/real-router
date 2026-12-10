@@ -1,6 +1,10 @@
 // packages/core/src/utils/reportUnhandled.ts
 
+import { isExpectedRejection } from "../namespaces/NavigationNamespace/constants";
+import { reportToHostConsole } from "./logger/RouterLogger";
 import { IntrinsicPromise } from "./thenable";
+
+import type { RouterLogger } from "../types";
 
 /**
  * A promise that records whether anything subscribed to it.
@@ -66,7 +70,7 @@ class WatchedPromise<T> extends IntrinsicPromise<T> {
  * built: this returns `source` itself and hands `report` every rejection, one
  * the caller handles included (#3106).
  */
-export function reportUnhandled<T>(
+function reportUnhandled<T>(
   source: Promise<T>,
   report: (error: unknown) => void,
 ): Promise<T> {
@@ -86,4 +90,43 @@ export function reportUnhandled<T>(
   watched.reportUnsubscribed(report);
 
   return watched;
+}
+
+/**
+ * `start()`'s net, for a promise a package hands the application. The promise
+ * returned settles as `source` does and never reaches the platform as an
+ * unhandled rejection. A rejection `isExpectedRejection` does not name goes to
+ * `logger.error(context, message, error)` only when nothing subscribed to the
+ * promise returned by then: an `await`, `.then()`, `.catch()` or `.finally()`
+ * attached before the calling code yields always counts, and that caller owns
+ * the rejection.
+ *
+ * Pass the logger `PluginApi.logger` hands you. A report that throws — the
+ * logger's `error`, or a rejection whose prototype cannot be read — goes to
+ * `console.error` with the rejection and the throw.
+ *
+ * ⚠ Not for a promise of core's `navigate` family, nor for one that rejects
+ * with its rejection, as an `async` function awaiting it does: core logs that
+ * rejection whether or not anything catches it, so a second net logs it twice.
+ * Hand that promise out as it is.
+ *
+ * ⚠ Where `IntrinsicPromise` is a class that refuses to be subclassed — its
+ * docblock names what can put one there (#3106) — the net logs every
+ * rejection it does not expect, a handled one included.
+ */
+export function reportUnawaited<T>(
+  source: Promise<T>,
+  logger: Pick<RouterLogger, "error">,
+  context: string,
+  message: string,
+): Promise<T> {
+  return reportUnhandled(source, (error: unknown): void => {
+    try {
+      if (!isExpectedRejection(error)) {
+        logger.error(context, message, error);
+      }
+    } catch (reportError: unknown) {
+      reportToHostConsole(`[${context}] ${message}`, error, reportError);
+    }
+  });
 }
