@@ -1,15 +1,14 @@
 /**
- * The plugin's async-label checks read a callback's source through
- * `Function.prototype.toString` captured at module load (#3113, class #3109),
- * as core's `assertForwardToShape` does (#3111). A callback's own `toString`
- * is application code: called, a `toString` answering a promise made the
- * check fail with an incidental `TypeError` and left the promise without a
- * handler, and a `toString` answering any text decided the verdict.
+ * The plugin's async-label checks ask core's `isAsyncFunction` (#2398), which
+ * reads a callback's source through `Function.prototype.toString` captured at
+ * module load (#3111, #3113, class #3109). A callback's own `toString` is
+ * application code: called, a `toString` answering a promise made the check
+ * fail with an incidental `TypeError` and left the promise without a handler,
+ * and a `toString` answering any text decided the verdict.
  *
  * Each door reaches the read from a check of its own: `add` and `replace`,
- * through one batch check — `guardNoAsyncCallbacks` in `routes.ts` for every
- * slot, then `validateForwardToProperty` in `forwardTo.ts` for `forwardTo`;
- * `usePlugin` after `createRouter` — the retrospective `assertNotAsync`,
+ * through one batch check — `guardNoAsyncCallbacks` in `routes.ts`, for every
+ * slot; `usePlugin` after `createRouter` — the retrospective `assertNotAsync`,
  * reached by both codecs, which `RoutesApi.get` reports as the application
  * registered them (#2348), and by no `forwardTo`, which core refuses at
  * `createRouter` first; `update` — `assertNotAsync` in `routes.ts`. A

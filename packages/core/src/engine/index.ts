@@ -55,6 +55,7 @@ export {
 
 export {
   assertRouteCodecIsFunction,
+  isAsyncFunction,
   validateRoute,
   validateRouteType,
 } from "./validation/route-batch";

@@ -9,11 +9,8 @@ src/
 │                               retrospective pass, check and kind registrations,
 │                               teardown
 ├── helpers.ts                — CORE_LIMIT_DEFAULTS (the plugin's single mirror of core's
-│                               DEFAULT_LIMITS), the warn/error threshold arithmetic
-│                               every resource counter shares, and isAsyncFunction, the
-│                               async-shape check routes.ts, forwardTo.ts and
-│                               retrospective.ts share: it reads a function's source
-│                               through Function.prototype.toString captured at load
+│                               DEFAULT_LIMITS) and the warn/error threshold arithmetic
+│                               every resource counter shares
 ├── type-guards/
 │   ├── index.ts              — the barrel validators/ and validationPlugin.ts import from
 │   ├── guards/               — is* guards: primitives, params, navigation, routes, state
@@ -27,7 +24,7 @@ src/
     │                           shouldUpdateNode, addRoute, removeRoute, updateRoute,
     │                           forwardTo param compat + cycle detection, internal prefix guard
     ├── forwardTo.ts          — forwardTo helpers: target existence, param compatibility,
-    │                           async callback detection (used by routes.ts)
+    │                           the property shapes of a batch route (used by routes.ts)
     ├── options.ts            — OptionsNamespace: limits object shape, individual limit values
     ├── dependencies.ts       — getDependenciesApi + the store: name format, setDependency args,
     │                           full object structure, getter rejection

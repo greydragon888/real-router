@@ -7,6 +7,7 @@ import {
   assertRouteNameNotEmpty,
   createMatcher,
   createRouteTree,
+  isAsyncFunction,
   routeTreeToDefinitions,
 } from "../../engine";
 import { assertRouteNameIsString } from "../../guards";
@@ -88,13 +89,6 @@ const objectKeys = Object.keys;
  */
 const defineProperty = Object.defineProperty;
 const fromEntries = Object.fromEntries;
-/**
- * The async-shape check reads a `forwardTo` function's source through this
- * intrinsic: called on the function, it skips the function's own `toString`,
- * which is application code, and captured at module load, it skips a
- * replacement of `Function.prototype.toString` made after (#3111).
- */
-const functionToString = Function.prototype.toString;
 // =============================================================================
 // Interfaces
 // =============================================================================
@@ -387,14 +381,7 @@ export function assertForwardToShape(
     return;
   }
 
-  const isNativeAsync =
-    (forwardTo as { constructor: { name: string } }).constructor.name ===
-    "AsyncFunction";
-  const isTranspiledAsync = functionToString
-    .call(forwardTo)
-    .includes("__awaiter");
-
-  if (isNativeAsync || isTranspiledAsync) {
+  if (isAsyncFunction(forwardTo)) {
     throw atRouter.type`forwardTo callback cannot be async for route "${fullName}". Async functions break matchPath/buildPath.`;
   }
 }

@@ -4,7 +4,6 @@ import { resolveForwardChain } from "@real-router/core";
 import { internalDefect, raiser, putField } from "@real-router/core/utils";
 import { buildParamMeta } from "@real-router/core/validation";
 
-import { isAsyncFunction } from "../helpers";
 import { getTypeDescription } from "../type-guards";
 
 import type { Route, DefaultDependencies } from "@real-router/core";
@@ -63,20 +62,18 @@ export function nameInTable<Name>(
     : name;
 }
 
+/**
+ * Refuses a `forwardTo` that is neither a route name nor a function, as `update`
+ * does (#1787). An async callback does not reach it: `guardNoAsyncCallbacks`
+ * refuses one first at both batch positions.
+ */
 function validateForwardToProperty(forwardTo: unknown, fullName: string): void {
   if (forwardTo === undefined) {
     return;
   }
 
-  // ⚑ The TYPE, not only the async-ness (#1787). Without it a number reaches the
-  // async branch's `typeof` test, fails it, and leaves the function — measured,
-  // and the reason this door admitted what `update` refuses.
   if (typeof forwardTo !== "string" && typeof forwardTo !== "function") {
     throw atAddRoute.type`forwardTo must be a string or function for route "${fullName}", got ${getTypeDescription(forwardTo)}`;
-  }
-
-  if (typeof forwardTo === "function" && isAsyncFunction(forwardTo)) {
-    throw atAddRoute.type`forwardTo callback cannot be async for route "${fullName}". Async functions break matchPath/buildPath.`;
   }
 }
 
@@ -121,24 +118,6 @@ export function validateRouteProperties<
   // which may legally be a callback — the two slots spell the same name and the
   // predicate must not be shared (#1787).
   assertPlainBag(route.defaultSearch, "defaultSearch", fullName);
-
-  // A codec that is not a function is `validateRoute`'s to refuse; reading its
-  // `constructor` here would throw first on one that has none.
-  const { decodeParams, encodeParams } = route;
-
-  if (
-    typeof decodeParams === "function" &&
-    decodeParams.constructor.name === "AsyncFunction"
-  ) {
-    throw atAddRoute.type`decodeParams cannot be async for route "${fullName}". Async functions break matchPath/buildPath.`;
-  }
-
-  if (
-    typeof encodeParams === "function" &&
-    encodeParams.constructor.name === "AsyncFunction"
-  ) {
-    throw atAddRoute.type`encodeParams cannot be async for route "${fullName}". Async functions break matchPath/buildPath.`;
-  }
 
   validateForwardToProperty(route.forwardTo, fullName);
 

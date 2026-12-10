@@ -27,7 +27,7 @@ engine/
 │   ├── routeTreeToDefinitions.ts — Tree → RouteDefinition[] (for cloneRouter)
 │   └── types.ts               — MatchResult, RouteTreeState, RouteTreeStateMeta, RouteParams, ParamSource, ParamTypeMap
 ├── validation/
-│   ├── route-batch.ts         — validateRoute (full validation with duplicate detection), validateRouteType, assertRouteCodecIsFunction
+│   ├── route-batch.ts         — validateRoute (full validation with duplicate detection), validateRouteType, assertRouteCodecIsFunction, isAsyncFunction
 │   ├── route-name.ts          — The route-name rules, one predicate each
 │   └── routes.ts              — Path format validation
 ├── path-matcher/              — The path-matcher layer: segment-trie URL matching
@@ -347,6 +347,7 @@ graph TD
         VR[validateRoute]
         BPM2[buildParamMeta]
         PNQ[printsNoQueryKey]
+        IAF[isAsyncFunction]
         RTD[routeTreeToDefinitions]
         NTD[nodeToDefinition]
     end
@@ -357,6 +358,8 @@ graph TD
     VAL -->|re-exports| VR
     VAL -->|re-exports| BPM2
     VAL -->|re-exports| PNQ
+    VAL -->|re-exports| IAF
+    RS -->|calls| IAF
     RN -->|delegates to| CM
     CR -->|converts| RTD
     GR -->|converts| NTD

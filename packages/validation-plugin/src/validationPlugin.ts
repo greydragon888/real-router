@@ -417,8 +417,9 @@ export function validationPlugin<
       validateAddRouteArgs(batch, parentName);
 
       // ⚠ Read HERE, not at the door: the walk and the argument checks above
-      // run application code (a route function's own `toString`), and a table
-      // read before it can be one the router no longer holds.
+      // run application code (an accessor a route function carries as its
+      // `constructor`), and a table read before it can be one the router no
+      // longer holds.
       const table = readTable();
 
       validateRoutes(

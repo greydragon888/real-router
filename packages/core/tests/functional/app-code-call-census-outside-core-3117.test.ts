@@ -518,10 +518,6 @@ const OWN_PROTOCOL = new Map<string, string>([
     NAVIGATIONS,
   ],
   [
-    "packages/validation-plugin/src/helpers.ts › isAsyncFunction › then:call",
-    INTRINSIC,
-  ],
-  [
     "packages/validation-plugin/src/type-guards/guards/params.ts › visitContainer › then:call",
     INTRINSIC,
   ],

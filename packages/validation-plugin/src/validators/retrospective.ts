@@ -2,8 +2,7 @@
 
 import { resolveForwardChain as coreResolveForwardChain } from "@real-router/core";
 import { raiser } from "@real-router/core/utils";
-
-import { isAsyncFunction } from "../helpers";
+import { isAsyncFunction } from "@real-router/core/validation";
 
 import type { RouteLookup } from "./forwardTo";
 import type { LimitsConfig } from "@real-router/core";

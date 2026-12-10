@@ -414,8 +414,8 @@ const OWN_PROTOCOL = new Map([
     "the promise `adoptThenable` returns",
   ],
   [
-    `${RS} › assertForwardToShape › then:call`,
-    "`Function.prototype.toString` called on a `forwardTo` function",
+    "engine/validation/route-batch.ts › isAsyncFunction › then:call",
+    "`Function.prototype.toString` called on a route callback",
   ],
   [`${RS} › settleCodec › then:catch`, "the promise `adoptThenable` returns"],
   [

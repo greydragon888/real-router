@@ -4,8 +4,9 @@
  * `validateRoute` validates a batch with cross-batch duplicate detection.
  * `@real-router/validation-plugin` calls it through `@real-router/core/validation`
  * on an `addRoute` and a `replaceRoutes` batch; core's own registration does not
- * call it. Core calls two other exports of this file: `validateRouteType` from
- * `guards.ts` and `assertRouteCodecIsFunction` from `routesStore.ts`.
+ * call it. Core calls the other exports: `validateRouteType` from `guards.ts`,
+ * and `assertRouteCodecIsFunction` and `isAsyncFunction` from `routesStore.ts`.
+ * The plugin reaches `isAsyncFunction` through the same subpath.
  */
 
 import { raiser } from "../../RouterError";
@@ -160,6 +161,30 @@ export function assertRouteCodecIsFunction(
 
     throw at.type`Route "${routeName}" ${field} must be a function`;
   }
+}
+
+/**
+ * Reads a callback's source without calling its own `toString`, which is
+ * application code; captured at module load, it skips a replacement of
+ * `Function.prototype.toString` made after (#3111, #3113).
+ */
+const functionToString = Function.prototype.toString;
+
+/**
+ * Whether a route callback is async: a native `async` function, or one a
+ * compiler transpiled to the `__awaiter` helper. The caller has checked that
+ * `fn` is a function.
+ *
+ * Core refuses an async `forwardTo` by it, and `@real-router/validation-plugin`
+ * asks it of the codecs, `forwardTo` and the guard factories through
+ * `@real-router/core/validation` (#2398).
+ */
+// eslint-disable-next-line @typescript-eslint/no-unsafe-function-type -- reads `constructor.name`
+export function isAsyncFunction(fn: Function): boolean {
+  return (
+    (fn as { constructor: { name: string } }).constructor.name ===
+      "AsyncFunction" || functionToString.call(fn).includes("__awaiter")
+  );
 }
 
 /** {@link assertRouteCodecIsFunction} on a codec the definition provides. */

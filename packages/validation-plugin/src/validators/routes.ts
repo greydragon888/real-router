@@ -8,10 +8,10 @@ import { resolveForwardChain } from "@real-router/core";
 import { raiser } from "@real-router/core/utils";
 import {
   findMisChanneledKey,
+  isAsyncFunction,
   validateRoute,
 } from "@real-router/core/validation";
 
-import { isAsyncFunction } from "../helpers";
 import {
   isString,
   validateRouteName,

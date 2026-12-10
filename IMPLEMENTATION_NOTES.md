@@ -17440,6 +17440,8 @@ compiledHooks.set(key, { hook, factory });
 
 validation-plugin's checks that read a callback's source share one `isAsyncFunction` in `helpers.ts`, which reads the source through `Function.prototype.toString` captured at module load, as core's `assertForwardToShape` does (#3111). `ignoreRejection` is a one-line local in each file that needs it: `@real-router/core/utils` publishes the adoption function only (owner decision 3 of 2026-12-07, #3109). The baseline of `thenable-layout-authority-3110.test.ts` is drained: an inspection of a promise sits only in `adoptThenable` or on a value its package built (`OWN`).
 
+> **Superseded in part (2026-12-10).** The plugin keeps no copy of the async test. Its checks call core's `isAsyncFunction`, which `@real-router/core/validation` publishes and core's `forwardTo` check calls too, and `async-predicate-census-2398.test.ts` refuses a literal naming `AsyncFunction` or `__awaiter` outside it, in the `.ts` and `.tsx` files of every package's `src` and of `shared/` (#2398).
+
 ### Why
 
 - **One rule, owned by core (requirement 1 of #3109).** Each copy outside core failed on an input of its own, as the Problem lists, but lifecycle's `readReturned`: it already read `then` once and called it through `Reflect.apply`, and it goes through `adoptThenable` so that the rule has one owner.
