@@ -307,7 +307,7 @@ this.#removeExtensions = api.extendRouter({
   replaceHistoryState: createReplaceHistoryState(
     api,
     browser,
-    pluginBuildUrl,
+    (path) => buildUrl(path, options.base), // the resolved state's path, prefixed
   ),
   peekBack: () => peekBack(browser, api, options.base),
   peekForward: () => peekForward(browser, api, options.base),

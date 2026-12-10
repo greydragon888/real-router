@@ -82,7 +82,7 @@
 
 | #   | Invariant                               | Description                                                                                                                                                                                  |
 | --- | --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | `buildUrl` ends with `buildPath`        | `buildUrl(name, params).endsWith(buildPath(name, params))` holds for any base/hashPrefix. Confirms the plugin only prepends `${base}#${hashPrefix}` and never rewrites the underlying path. |
+| 1   | `buildUrl` ends with `buildPath` on a route the table does not forward | `buildUrl(name, params).endsWith(buildPath(name, params))` holds for any base/hashPrefix when the route table gives `name` no `forwardTo`. The plugin prepends `${base}#${hashPrefix}` to the path it builds and never rewrites that path. On a `forwardTo` source the two differ: `buildUrl` prints the target's path and `buildPath` the source's own (#2250). |
 
 ## Leading-slash Safety
 
