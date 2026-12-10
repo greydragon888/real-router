@@ -51,7 +51,7 @@ export async function run(): Promise<void> {
   // active route name and params are unchanged, only the query flips, so the
   // RouteView subtree and param subscribers stay put while the five
   // `routeSearch` <Link>s recompute active (the `ignoreQueryParams: false`
-  // slow-path `createActiveRouteSource`, not the name-only fast selector).
+  // slow-path `createActiveRouteSource`, not the shared fast selector).
   {
     const app = await mountTestApp(newContainer(), "/search?tab=t0");
     const tabs = ["t1", "t0"] as const;

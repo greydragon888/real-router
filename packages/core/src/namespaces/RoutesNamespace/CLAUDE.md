@@ -104,10 +104,10 @@ ADDRESSED — `get` / `update` / `remove` / `navigate` / `isActiveRoute` /
 the same `/view`), so the refusal buys correctness without retiring a capability.
 
 **What it buys is structural.** A dotted LEAF is a standalone node whose name
-merely LOOKS like a path through the tree, and predicates across four packages
-read that resemblance as ancestry. Two of them take names ONLY and have no tree to
-consult, so no local fix could ever reach them. Refusing to CREATE the shape makes
-every reader correct by construction.
+merely LOOKS like a path through the tree, and predicates in core and beyond it
+read that resemblance as ancestry. `route-utils`'s exported `areRoutesRelated`
+takes names ONLY and has no tree to consult, so no local fix could ever reach it.
+Refusing to CREATE the shape makes every reader correct by construction.
 
 #Atomic Route Replacement: replace()
 

@@ -1,4 +1,5 @@
 import { createRouter } from "@real-router/core";
+import { getRoutesApi } from "@real-router/core/api";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -573,11 +574,12 @@ describe("lazy sources — a read before the first subscribe (#2909)", () => {
     });
   });
 
-  // A connected source shows what its router listener took, and that listener
-  // drops some announcements. The read after a disconnect answers from the
-  // router, as a source created then would.
+  // A connected source shows what its router listener took, and some changes
+  // reach the router with no announcement — `stop()`, a route-tree change. The
+  // read after a disconnect answers from the router, as a source created then
+  // would.
   describe("a change the connected source did not take", () => {
-    it("createActiveRouteSource: a forwardTo alias reads inactive once the router left its target", async () => {
+    it("createActiveRouteSource: a forwardTo changed while connected is in the read after its last listener left", async () => {
       const instance = createRouter([
         { name: "home", path: "/", forwardTo: "cars" },
         { name: "cars", path: "/cars" },
@@ -585,20 +587,21 @@ describe("lazy sources — a read before the first subscribe (#2909)", () => {
       ]);
 
       router = instance;
-      await instance.start("/");
+      await instance.start("/contacts");
 
       const source = createActiveRouteSource(instance, "home");
       const unsubscribe = source.subscribe(() => {});
 
-      await instance.navigate("contacts");
+      // `update` moves no state and announces nothing.
+      getRoutesApi(instance).update("home", { forwardTo: "contacts" });
 
       const connected = source.getSnapshot();
 
       unsubscribe();
 
-      expect(connected).toBe(true);
-      expect(instance.isActiveRoute("home")).toBe(false);
-      expect(source.getSnapshot()).toBe(false);
+      expect(connected).toBe(false);
+      expect(instance.isActiveRoute("home")).toBe(true);
+      expect(source.getSnapshot()).toBe(true);
     });
 
     // `stop()` announces nothing, so a connected source keeps its flag; the

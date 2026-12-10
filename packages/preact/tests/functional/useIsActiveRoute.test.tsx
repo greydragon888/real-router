@@ -101,34 +101,45 @@ describe("useIsActiveRoute", () => {
     expect(result.current).toBe(false);
   });
 
-  it("should skip unrelated route updates", async () => {
-    let checkCount = 0;
-    const originalIsActive = router.isActiveRoute.bind(router);
-
-    vi.spyOn(router, "isActiveRoute").mockImplementation((...args) => {
-      checkCount++;
-
-      return originalIsActive(...args);
-    });
+  it("asks core on every navigation and re-renders only on a changed answer (#2947)", async () => {
+    // A link to a forwarding route can flip on a navigation between routes its
+    // name is not related to, so the source asks core each time; an unchanged
+    // answer reaches no listener.
+    const isActiveRouteSpy = vi.spyOn(router, "isActiveRoute");
+    let hookRuns = 0;
 
     const { result } = renderHook(
-      () => useIsActiveRoute("users.view", { id: "123" }),
+      () => {
+        hookRuns++;
+
+        return useIsActiveRoute("users.view", { id: "123" });
+      },
       { wrapper: (props) => wrapper({ ...props, router }) },
     );
 
-    // Baseline: captured after the first render so we know the spy fired at
-    // least once during mount. An unrelated navigation must not increase it.
-    const checksAfterInitialRender = checkCount;
+    const step = async (target: string) => {
+      const askedBefore = isActiveRouteSpy.mock.calls.length;
+      const runsBefore = hookRuns;
 
-    expect(checksAfterInitialRender).toBeGreaterThan(0);
+      await act(async () => {
+        await router.navigate(target);
+      });
 
-    await act(async () => {
-      await router.navigate("home");
-      await Promise.resolve();
+      return {
+        asked: isActiveRouteSpy.mock.calls.length - askedBefore,
+        rerendered: hookRuns > runsBefore,
+        active: result.current,
+      };
+    };
+
+    // users.view → home flips the answer; home → about leaves it false.
+    expect({
+      leaving: await step("home"),
+      unrelated: await step("about"),
+    }).toStrictEqual({
+      leaving: { asked: 1, rerendered: true, active: false },
+      unrelated: { asked: 1, rerendered: false, active: false },
     });
-
-    expect(checkCount).toBe(checksAfterInitialRender);
-    expect(result.current).toBe(false);
   });
 
   describe("Optimization and parameters", () => {

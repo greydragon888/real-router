@@ -66,8 +66,8 @@ describe("createActiveSource", () => {
     spy.mockRestore();
   });
 
-  it("fast path is non-strict (descendant match) and name-only", () => {
-    // "users" is not active at "/" — the fast path reflects that by name.
+  it("fast path answers core: an unrelated route is not active", () => {
+    // "users" is not active at "/" — the fast path answers as core does.
     const source = createActiveSource(
       router,
       "users",
@@ -151,7 +151,7 @@ describe("createActiveSource", () => {
     spy.mockRestore();
   });
 
-  it("routeSearch → slow path (name-only selector is search-blind, #1548)", () => {
+  it("routeSearch → slow path (the selector asks core with no search, #1548)", () => {
     // A query channel forces the slow path exactly as a custom hash does — the
     // per-router name selector can't answer a query-scoped active check.
     createActiveSource(
@@ -235,11 +235,11 @@ describe("createActiveSource", () => {
     spy.mockRestore();
   });
 
-  it("paramless link to a param route is name-only active while a param instance is active (#1416)", async () => {
-    // A paramless `createActiveSource(router, "users.view")` takes the FAST path
-    // (name-only). While `users.view` is active with a concrete `{ id }`, the
-    // selector reports `isActive("users.view") === true` by NAME — it ignores the
-    // params. Every adapter Link is name-only for a paramless link.
+  it("paramless link to a param route answers as core while a param instance is active (#1416, #2947)", async () => {
+    // A paramless `createActiveSource(router, "users.view")` takes the FAST path,
+    // and the selector answers what `router.isActiveRoute` answers. Core reads
+    // the link as the route with no params: `users.view` declares `:id` with no
+    // default, so on `/users/5` the link is not the page it points at.
     await router.navigate("users.view", { id: "5" });
 
     const source = createActiveSource(
@@ -252,7 +252,10 @@ describe("createActiveSource", () => {
       undefined,
     );
 
-    expect(source.getSnapshot()).toBe(true);
+    expect([
+      source.getSnapshot(),
+      router.isActiveRoute("users.view"),
+    ]).toStrictEqual([false, false]);
   });
 
   it("fast-path source updates on navigation (reactive)", async () => {

@@ -230,7 +230,25 @@ describe("useIsActiveRoute", () => {
     // behaviour: exact + descendant matches, inactive names, and reactive
     // updates on navigation. (beforeEach started the router at /users/123 →
     // current route "users.view".)
-    it("exact name match is active", () => {
+    it("exact name match is active", async () => {
+      await router.navigate("users.list");
+
+      let result!: { readonly current: boolean };
+
+      renderWithRouter(router, ActiveRouteCapture, {
+        routeName: "users.list",
+        onCapture: (r: { readonly current: boolean }) => {
+          result = r;
+        },
+      });
+
+      expect(result.current).toBe(true);
+    });
+
+    // The fast path answers what `router.isActiveRoute` answers (#2947): a
+    // paramless link names `users.view` with no `:id`, and the route declares
+    // no default, so on `/users/123` the link is not the page it points at.
+    it("a paramless link to the param route the router shows answers as core", () => {
       let result!: { readonly current: boolean };
 
       renderWithRouter(router, ActiveRouteCapture, {
@@ -240,7 +258,10 @@ describe("useIsActiveRoute", () => {
         },
       });
 
-      expect(result.current).toBe(true);
+      expect([
+        result.current,
+        router.isActiveRoute("users.view"),
+      ]).toStrictEqual([false, false]);
     });
 
     it("ancestor name is active (non-strict descendant match)", () => {

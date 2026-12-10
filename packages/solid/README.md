@@ -123,7 +123,7 @@ Two Solid contexts are exported for building custom hooks or deeply nested integ
 
 | Context         | Value type                                                            | Description                                                                                                 |
 | --------------- | --------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `RouterContext` | `RouterContextValue \| null` — `{ router, navigator, routeSelector }` | Stable references. `routeSelector(name)` is the O(1) `createSelector`-backed active check used by `<Link>`. |
+| `RouterContext` | `RouterContextValue \| null` — `{ router, navigator, routeSelector }` | Stable references. `routeSelector(name)` is the active check of a `<Link>` with default props: it answers `router.isActiveRoute(name)`, and all such links share one router subscription. |
 | `RouteContext`  | `Accessor<RouteState> \| null`                                        | Reactive signal. Updates on every navigation. Consumed by `useRoute()`.                                     |
 
 ```tsx

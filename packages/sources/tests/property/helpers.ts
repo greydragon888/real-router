@@ -1,5 +1,5 @@
 import { fc } from "@fast-check/vitest";
-import { createRouter } from "@real-router/core";
+import { createRouter, errorCodes } from "@real-router/core";
 import { getLifecycleApi } from "@real-router/core/api";
 
 import type { RouterTransitionSnapshot } from "../../src/types.js";
@@ -166,7 +166,110 @@ export const arbActiveOptions: fc.Arbitrary<{
   .tuple(arbActiveOptionsBase, arbHashOption)
   .map(([base, hash]) => (hash === undefined ? base : { ...base, hash }));
 
+// Without a URL plugin a non-empty fragment pins a source and its oracle to
+// false, so a property that must see the answer flip draws "" or no fragment.
+export const arbActiveOptionsWithoutFragment: typeof arbActiveOptions =
+  arbActiveOptions.map(({ hash, ...options }) =>
+    hash === undefined ? options : { ...options, hash: "" },
+  );
+
 export const arbDestroyCount = fc.integer({ min: 1, max: 5 });
+
+// =============================================================================
+// Forwarding Fixture (#2947)
+// =============================================================================
+
+/**
+ * A tree where a link's active answer is not a comparison of route names:
+ * forwards outside the link's subtree, to a sibling, through a second hop and
+ * by a callback, a forward that carries `defaultParams`, `defaultParams` with
+ * no forward, and a path param with no default.
+ */
+export const FORWARDING_ROUTES: Route[] = [
+  { name: "home", path: "/", forwardTo: "dashboard" },
+  {
+    name: "dashboard",
+    path: "/dashboard",
+    children: [{ name: "stats", path: "/stats" }],
+  },
+  { name: "settings", path: "/settings" },
+  {
+    name: "users",
+    path: "/users",
+    forwardTo: "users.list",
+    children: [
+      { name: "list", path: "/list" },
+      { name: "view", path: "/:id" },
+      { name: "old", path: "/old", forwardTo: "users.list" },
+    ],
+  },
+  { name: "chainA", path: "/a", forwardTo: "chainB" },
+  { name: "chainB", path: "/b", forwardTo: "dashboard.stats" },
+  { name: "landing", path: "/landing", forwardTo: () => "settings" },
+  { name: "items", path: "/items/:id" },
+  {
+    name: "latest",
+    path: "/latest",
+    forwardTo: "items",
+    defaultParams: { id: "1" },
+  },
+  { name: "page", path: "/page/:id", defaultParams: { id: "1" } },
+];
+
+/** The names a link on the forwarding fixture carries. */
+export const FORWARDING_LINK_NAMES = [
+  "home",
+  "dashboard",
+  "dashboard.stats",
+  "settings",
+  "users",
+  "users.list",
+  "users.view",
+  "users.old",
+  "chainA",
+  "chainB",
+  "landing",
+  "items",
+  "latest",
+  "page",
+] as const;
+
+const FORWARDING_NAVIGATIONS: readonly NavigationAction[] = [
+  { name: "home", params: {}, search: {} },
+  { name: "dashboard", params: {}, search: {} },
+  { name: "dashboard.stats", params: {}, search: {} },
+  { name: "settings", params: {}, search: {} },
+  { name: "users", params: {}, search: {} },
+  { name: "users.view", params: { id: "5" }, search: {} },
+  { name: "users.old", params: {}, search: {} },
+  { name: "chainA", params: {}, search: {} },
+  { name: "landing", params: {}, search: {} },
+  { name: "items", params: { id: "1" }, search: {} },
+  { name: "items", params: { id: "7" }, search: {} },
+  { name: "latest", params: {}, search: {} },
+  { name: "page", params: { id: "1" }, search: {} },
+  { name: "page", params: { id: "7" }, search: {} },
+];
+
+export const arbForwardingLinkName = fc.constantFrom(...FORWARDING_LINK_NAMES);
+
+// A link without params, or with an `id` the fixture's defaults do or do not hold.
+export const arbForwardingLinkParams: fc.Arbitrary<Params | undefined> =
+  fc.constantFrom(undefined, { id: "1" }, { id: "7" });
+
+export const arbForwardingNavigationSeq: fc.Arbitrary<NavigationAction[]> =
+  fc.array(fc.constantFrom(...FORWARDING_NAVIGATIONS), {
+    minLength: 1,
+    maxLength: 12,
+  });
+
+export async function createStartedForwardingRouter(): Promise<Router> {
+  const router = createRouter(FORWARDING_ROUTES);
+
+  await router.start("/settings");
+
+  return router;
+}
 
 // =============================================================================
 // Router Factory Helpers
@@ -213,6 +316,25 @@ export async function executeNavigations(
 ): Promise<void> {
   for (const nav of navigations) {
     await router.navigate(nav.name, nav.params, nav.search);
+  }
+}
+
+/**
+ * Navigates and swallows only `SAME_STATES`, which a generated sequence hits by
+ * repeating the page it is on. Any other refusal means the fixture and the
+ * sequence disagree — a renamed route would otherwise freeze the router and
+ * leave the property comparing one state over and over — so it is thrown.
+ */
+export async function navigateAllowingSameState(
+  router: Router,
+  nav: NavigationAction,
+): Promise<void> {
+  try {
+    await router.navigate(nav.name, nav.params, nav.search);
+  } catch (error) {
+    if ((error as { code?: unknown }).code !== errorCodes.SAME_STATES) {
+      throw error;
+    }
   }
 }
 

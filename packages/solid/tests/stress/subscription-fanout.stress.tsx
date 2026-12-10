@@ -219,10 +219,11 @@ describe("subscription-fanout stress tests", () => {
       await router.navigate(`route${(i % 5) + 1}`);
     }
 
-    // Hidden: the provider's route source. Shown: plus the five cached
-    // node sources the ten components share.
+    // Hidden: the provider's three — the shared active-name selector it holds
+    // from mount, its route source and its delivery listener. Shown: plus the
+    // five cached node sources the ten components share.
     expect(counts).toStrictEqual(
-      Array.from({ length: 10 }, (_, i) => (i % 2 === 0 ? 1 : 6)),
+      Array.from({ length: 10 }, (_, i) => (i % 2 === 0 ? 3 : 8)),
     );
     // Five hides of ten components.
     expect(cleanupCount).toBe(50);
@@ -249,8 +250,10 @@ describe("subscription-fanout stress tests", () => {
       </RouterProvider>
     ));
 
-    // The provider's route source and one node source per name.
-    expect(live()).toBe(51);
+    // The provider's three — the shared active-name selector it holds from
+    // mount, its route source and its delivery listener — and one node source
+    // per name.
+    expect(live()).toBe(53);
 
     for (let i = 0; i < 50; i++) {
       await router.navigate(`route${(i % 49) + 1}`);

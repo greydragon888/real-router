@@ -71,7 +71,7 @@ describe("MP1 — multiple RouterProvider on one router (§7.2 G18)", () => {
     vi.unstubAllGlobals();
   });
 
-  it("MP1.1: two sibling providers on same router → both subscribe (no dedupe), both release", async () => {
+  it("MP1.1: two sibling providers on same router → each subscribes its own, they share the selector, all release", async () => {
     const router = createStressRouter(5);
 
     await router.start("/route0");
@@ -89,8 +89,9 @@ describe("MP1 — multiple RouterProvider on one router (§7.2 G18)", () => {
       </>
     ));
 
-    // RouterProvider's createRouteSource subscribes ONCE per mount.
-    expect(live()).toBe(2);
+    // Each provider subscribes its route source and its delivery listener;
+    // the active-name selector both hold is one per router.
+    expect(live()).toBe(5);
 
     cleanup();
 
@@ -163,9 +164,10 @@ describe("MP1 — multiple RouterProvider on one router (§7.2 G18)", () => {
     expect(announcers).toHaveLength(1);
 
     // But NOT at the subscription level: each provider subscribed its
-    // route source and its announcer independently (this IS the
-    // duplication consumers see in screen-reader output).
-    expect(live()).toBe(4);
+    // route source, its delivery listener and its announcer independently
+    // (this IS the duplication consumers see in screen-reader output); the
+    // active-name selector both hold is one per router.
+    expect(live()).toBe(7);
 
     cleanup();
 
@@ -178,7 +180,7 @@ describe("MP1 — multiple RouterProvider on one router (§7.2 G18)", () => {
     router.stop();
   });
 
-  it("MP1.4: 200 mount/unmount cycles of two sibling providers — every unmount releases both subscriptions, bounded heap", async () => {
+  it("MP1.4: 200 mount/unmount cycles of two sibling providers — every unmount releases all their subscriptions, bounded heap", async () => {
     const router = createStressRouter(10);
 
     await router.start("/route0");
@@ -197,7 +199,8 @@ describe("MP1 — multiple RouterProvider on one router (§7.2 G18)", () => {
         </>
       ));
 
-      expect(live()).toBe(2);
+      // Two route sources, two delivery listeners, one shared selector.
+      expect(live()).toBe(5);
 
       // Alternate between two routes to guarantee cross-route navs
       // (no SAME_STATES rejections from staying on the same route).

@@ -31,7 +31,6 @@ import {
   materializeWinner,
   pickWinner,
 } from "../../src/components/RouteView/helpers";
-import { isRouteActive } from "../../src/RouterProvider";
 import { NUM_RUNS, arbAlphaSegmentName, arbDottedName } from "./helpers";
 
 import type { RouteViewMarker } from "../../src/components/RouteView/components";
@@ -189,27 +188,6 @@ describe("isSegmentMatch — Property Tests (Solid RouteView)", () => {
         if (isSegmentMatch(a, b, true)) {
           expect(isSegmentMatch(a, b, false)).toBe(true);
         }
-      },
-    );
-  });
-
-  describe("Invariant 9: Cross-function consistency with isRouteActive (§6.4 №5, §6.5 №1)", () => {
-    // Two production functions decide "is this segment/link active in the
-    // current route" in different code paths:
-    //   - `isRouteActive(linkRouteName, currentRouteName)` in RouterProvider
-    //     drives the Link fast-path createSelector.
-    //   - `isSegmentMatch(routeName, fullSegmentName, false)` in RouteView
-    //     decides whether a `<Match segment>` child should render.
-    // If they diverge, a Link can show "active" while the corresponding
-    // RouteView block fails to render (or vice-versa). One of the worst-
-    // diagnosable classes of bug in the adapter — this property locks the
-    // equivalence and removes the entire class.
-    test.prop([arbDottedName, arbDottedName], { numRuns: NUM_RUNS.standard })(
-      "isSegmentMatch(routeName, segment, false) ⇔ isRouteActive(segment, routeName)",
-      (routeName, segment) => {
-        expect(isSegmentMatch(routeName, segment, false)).toBe(
-          isRouteActive(segment, routeName),
-        );
       },
     );
   });

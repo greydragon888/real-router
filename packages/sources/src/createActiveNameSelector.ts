@@ -1,5 +1,3 @@
-import { areRoutesRelated } from "@real-router/route-utils";
-
 import { noopDestroy } from "./internal/noopDestroy.js";
 import { notifyIsolated, rethrowLater } from "./internal/notifyIsolated.js";
 
@@ -13,8 +11,10 @@ export interface ActiveNameSelector {
    */
   subscribe: (routeName: string, listener: () => unknown) => () => void;
   /**
-   * O(1) active check for the given route name (non-strict by default —
-   * matches descendants). Uses the shared underlying router subscription.
+   * `router.isActiveRoute(routeName)` for the router's current state; `""` is
+   * `true` whenever the router has a state. A subscribed name reads the answer
+   * cached when it was registered or at the latest transition since; any other
+   * name is answered on the spot.
    */
   isActive: (routeName: string) => boolean;
   /** No-op on the cached wrapper. */
@@ -24,9 +24,9 @@ export interface ActiveNameSelector {
 const selectorCache = new WeakMap<Router, ActiveNameSelector>();
 
 /**
- * Per-router cached selector providing O(1) active-route checks with one
- * shared router subscription for any number of distinct `routeName`
- * consumers.
+ * Per-router cached selector: one shared router subscription serves any number
+ * of distinct `routeName` consumers, and each transition asks
+ * `router.isActiveRoute` once per subscribed name (#2947).
  *
  * **When to use:** framework `Link` components that need an active boolean
  * without custom `params` / `activeStrict` / `ignoreQueryParams` — e.g. the
@@ -39,12 +39,9 @@ const selectorCache = new WeakMap<Router, ActiveNameSelector>();
  * or `ignoreQueryParams: false`. Fall back to `createActiveRouteSource` —
  * its cache handles the full argument surface.
  *
- * Based on the `routeSelector` pattern pioneered by `@real-router/solid`'s
- * `RouterProvider` (`createSelector` + `areRoutesRelated`). This helper
- * ports it to framework-agnostic API so Vue / React / Preact / Svelte /
- * Angular Link components can adopt the same fast path.
- *
- * @see Solid reference implementation — `packages/solid/src/RouterProvider.tsx`
+ * Vue / React / Preact / Svelte / Angular reach it through
+ * `createActiveSource`; Solid's `RouterProvider` builds its `routeSelector` on
+ * it (`packages/solid/src/createRouteSelector.ts`).
  */
 export function createActiveNameSelector(router: Router): ActiveNameSelector {
   const cached = selectorCache.get(router);
@@ -60,58 +57,42 @@ export function createActiveNameSelector(router: Router): ActiveNameSelector {
 
   let routerUnsubscribe: (() => void) | null = null;
 
-  const isActiveNonStrict = (routeName: string): boolean => {
-    const current = router.getState();
-
-    if (!current) {
+  // Core answers every non-empty name (#2947): `isActiveRoute` lights a link
+  // to a forwarding route on the page it lands on and builds the target with
+  // the route's defaults, so no comparison of route names can stand in for it.
+  const verdict = (routeName: string): boolean => {
+    if (!router.getState()) {
       return false;
     }
 
     // Empty string represents the root of the name hierarchy — every named
-    // route is its descendant. Without this short-circuit, `current.name`
-    // would have to equal `""` or start with `"."` (both impossible for
-    // valid route names), breaking symmetry with `createRouteNodeSource("")`
-    // which is always-active when a route is current.
+    // route is its descendant, symmetric with `createRouteNodeSource("")`,
+    // which is always-active when a route is current. Core answers `""` with
+    // `false` and a warning, so it is not asked.
     if (routeName === "") {
       return true;
     }
 
-    return (
-      current.name === routeName || current.name.startsWith(`${routeName}.`)
-    );
+    return router.isActiveRoute(routeName);
   };
 
   // Diffs and notifies a single route name on a router transition. Extracted
   // from the subscribe callback so the fan-out loop stays a trivial
-  // isolate-per-name shell (#1478) — the recompute below (`areRoutesRelated` /
-  // `isActiveNonStrict`) runs OUTSIDE the per-listener `try`, so the caller
-  // wraps this whole call in a per-name `try` too.
+  // isolate-per-name shell (#1478) — the recompute below (`verdict`) runs
+  // OUTSIDE the per-listener `try`, so the caller wraps this whole call in a
+  // per-name `try` too.
+  //
+  // Every name is asked on every transition: a link to a forwarding route
+  // turns on and off on navigations between routes its name is not related
+  // to (#2947).
   const notifyName = (
     routeName: string,
     listeners: Set<() => unknown>,
-    newRouteName: string,
-    previousRouteName: string | undefined,
   ): void => {
-    // Cheap pre-filter: if neither new nor previous route is related to this
-    // name, its active state cannot have changed. Empty routeName is the
-    // implicit root — every route is its descendant, so the filter would
-    // falsely exclude it (`areRoutesRelated` doesn't treat `""` specially).
-    // Skip the filter for the root.
-    if (routeName !== "") {
-      const isNewRelated = areRoutesRelated(routeName, newRouteName);
-      const isPrevRelated =
-        previousRouteName !== undefined &&
-        areRoutesRelated(routeName, previousRouteName);
-
-      if (!isNewRelated && !isPrevRelated) {
-        return;
-      }
-    }
-
     // activeByName always has an entry for names present in listenersByName —
     // subscribe() seeds it, and we only iterate over listenersByName.
     const prevActive = activeByName.get(routeName) === true;
-    const nextActive = isActiveNonStrict(routeName);
+    const nextActive = verdict(routeName);
 
     if (prevActive === nextActive) {
       return;
@@ -130,22 +111,18 @@ export function createActiveNameSelector(router: Router): ActiveNameSelector {
   };
 
   const connect = (): void => {
-    routerUnsubscribe = router.subscribe((next) => {
-      const newRouteName = next.route.name;
-      const previousRouteName = next.previousRoute?.name;
-
+    routerUnsubscribe = router.subscribe(() => {
       for (const [routeName, listeners] of listenersByName) {
         // Per-name exception isolation (#1478): `notifyName`'s recompute runs
         // OUTSIDE its per-listener `try`. A throw from it for one name would
         // unwind this shared subscribe callback, skipping every later name's
         // diff/notify and leaving their `activeByName` stale — structurally the
-        // #767 failure mode one level up. Safe by construction today (`getState`
-        // is a frozen-field read; the rest is pure string ops with no user code
-        // in the path), but a future param-aware / predicate recompute could
-        // throw here; isolate it the same way, re-throwing asynchronously so a
-        // genuine bug still surfaces.
+        // #767 failure mode one level up. `router.isActiveRoute` runs the
+        // checks registered at `isActiveRoute:entry`, which may refuse a name;
+        // isolate it the same way, re-throwing asynchronously so the refusal
+        // still surfaces.
         try {
-          notifyName(routeName, listeners, newRouteName, previousRouteName);
+          notifyName(routeName, listeners);
         } catch (error) {
           rethrowLater(error);
         }
@@ -167,16 +144,24 @@ export function createActiveNameSelector(router: Router): ActiveNameSelector {
     let listeners = listenersByName.get(routeName);
 
     if (!listeners) {
+      // Asked BEFORE the name is registered: a name core refuses throws here
+      // and leaves no entry behind, rather than an empty one every later
+      // transition asks again.
+      const active = verdict(routeName);
+
+      // Connected BEFORE the name is registered: a subscription the router
+      // refuses (its listener limit) throws here and leaves no entry behind,
+      // so a registered name always has a connected selector to answer it.
+      if (!routerUnsubscribe) {
+        connect();
+      }
+
       listeners = new Set();
       listenersByName.set(routeName, listeners);
-      activeByName.set(routeName, isActiveNonStrict(routeName));
+      activeByName.set(routeName, active);
     }
 
     listeners.add(listener);
-
-    if (!routerUnsubscribe) {
-      connect();
-    }
 
     let unsubscribed = false;
 
@@ -219,7 +204,7 @@ export function createActiveNameSelector(router: Router): ActiveNameSelector {
     }
 
     // Not subscribed — compute on demand.
-    return isActiveNonStrict(routeName);
+    return verdict(routeName);
   };
 
   const selector: ActiveNameSelector = {

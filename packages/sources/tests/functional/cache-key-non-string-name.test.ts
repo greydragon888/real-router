@@ -18,7 +18,8 @@ import { createActiveRouteSource } from "../../src";
  */
 const ROUTES = [{ name: "users", path: "/users" }];
 
-// The slow path — the fast name-only selector never reaches `isActiveRoute`.
+// A slow-path link's options: with them `createActiveSource` builds this
+// source rather than reuse the shared selector.
 const OPTS = { ignoreQueryParams: false };
 
 describe("active-route source cache key (#1881 follow-up)", () => {

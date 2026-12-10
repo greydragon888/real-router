@@ -28,7 +28,7 @@ export const NUM_RUNS = {
  *
  * Intentionally excludes `.` — the dot is the route-name separator, so an
  * arbitrary that emits dots inside a segment would break `parent.child`
- * construction patterns used by `isRouteActive` / `isSegmentMatch` tests.
+ * construction patterns used by the `isSegmentMatch` tests.
  */
 export const arbSegmentName: fc.Arbitrary<string> = fc.stringMatching(
   /^[A-Za-z0-9_-]{1,10}$/,
@@ -48,28 +48,6 @@ export const arbAlphaSegmentName: fc.Arbitrary<string> =
 export const arbDottedName: fc.Arbitrary<string> = fc
   .array(arbSegmentName, { minLength: 1, maxLength: 4 })
   .map((segments) => segments.join("."));
-
-/**
- * §2.3 audit follow-up — invalid / hostile route names.
- *
- * `arbDottedName` only emits well-formed names. Real implementations of
- * `isRouteActive` / `isSegmentMatch` must not crash on malformed input —
- * leading/trailing dots, doubled dots, empty strings, dot-only — even
- * though such names never reach production (validation rejects them).
- * This covers the negative domain so a refactor that adds `.split(".")`
- * indexing or similar fragile parsing is caught.
- */
-export const arbInvalidDottedName: fc.Arbitrary<string> = fc.constantFrom(
-  "",
-  ".",
-  "..",
-  ".leading",
-  "trailing.",
-  "a..b",
-  "..a..",
-  ".a.b.",
-  "a...b...c",
-);
 
 /**
  * Known route names for testing with realistic values.

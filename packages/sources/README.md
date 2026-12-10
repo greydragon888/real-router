@@ -49,7 +49,7 @@ const unsubscribe = source.subscribe(() => {
 | `getErrorSource(router)`                                | same as above                                            | **per-router** — recommended for integrations |
 | `primeErrorSource(router)`                              | `void` (side-effect only)                                | eagerly create+subscribe `getErrorSource` if the router is registered, else a safe no-op — adapters call it at `RouterProvider` mount so a boundary mounting after an error still sees it (#778) |
 | `createDismissableError(router)`                        | `RouterSource<{ error, toRoute, fromRoute, version, resetError }>` | **per-router** — dismissal-aware error source for RouterErrorBoundary-style UIs |
-| `createActiveNameSelector(router)`                      | `ActiveNameSelector` (selector API — `subscribe(name, listener)` / `isActive(name)` / `destroy`; **not** a `RouterSource<T>` — no `getSnapshot()`) | **per-router** — O(1) active-name checker for Link fast-path |
+| `createActiveNameSelector(router)`                      | `ActiveNameSelector` (selector API — `subscribe(name, listener)` / `isActive(name)` / `destroy`; **not** a `RouterSource<T>` — no `getSnapshot()`) | **per-router** — one router subscription for every name, Link fast-path |
 
 Plus utilities: `DEFAULT_ACTIVE_OPTIONS`, `normalizeActiveOptions(opts?)`, `canonicalJson(value)`, and the `ActiveNameSelector` type.
 

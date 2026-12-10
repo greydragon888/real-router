@@ -4,12 +4,18 @@ import { describe, expect, vi } from "vitest";
 import { createActiveRouteSource } from "../../src";
 import {
   arbActiveOptions,
+  arbActiveOptionsWithoutFragment,
   arbDestroyCount,
+  arbForwardingLinkName,
+  arbForwardingLinkParams,
+  arbForwardingNavigationSeq,
   arbNavigationSeq,
   arbRouteName,
+  createStartedForwardingRouter,
   createStartedRouter,
   executeNavigations,
   expectedActive,
+  navigateAllowingSameState,
   NUM_RUNS,
   channelsForRoute,
   paramsForRoute,
@@ -242,11 +248,11 @@ describe("boolean tracking", () => {
   );
 });
 
-describe("areRoutesRelated filter", () => {
+describe("router listener (#2947)", () => {
   test.prop([arbRouteName, arbNavigationSeq, arbActiveOptions], {
     numRuns: NUM_RUNS.standard,
   })(
-    "filter is transparent: snapshot matches oracle after every navigation",
+    "snapshot matches oracle after every navigation — named tree",
     async (routeName, navigations, options) => {
       const router = await createStartedRouter();
       const params = paramsForRoute(routeName);
@@ -288,8 +294,72 @@ describe("areRoutesRelated filter", () => {
     },
   );
 
+  // A forward or a default decides the answer here, so it flips on
+  // navigations that neither enter nor leave the link's subtree.
+  test.prop(
+    [
+      arbForwardingLinkName,
+      arbForwardingLinkParams,
+      arbForwardingNavigationSeq,
+      arbActiveOptionsWithoutFragment,
+    ],
+    { numRuns: NUM_RUNS.standard },
+  )(
+    "snapshot matches oracle after every navigation, and the listener hears each flip — forwarding tree",
+    async (routeName, params, navigations, options) => {
+      const router = await createStartedForwardingRouter();
+      const strict = options.strict ?? false;
+      const ignoreQueryParams = options.ignoreQueryParams ?? true;
+      const answer = (): boolean =>
+        expectedActive(
+          router,
+          routeName,
+          params,
+          undefined,
+          strict,
+          ignoreQueryParams,
+          options.hash,
+        );
+
+      const source = createActiveRouteSource(
+        router,
+        routeName,
+        params,
+        undefined,
+        options,
+      );
+      const listener = vi.fn();
+
+      source.subscribe(listener);
+
+      let previous = answer();
+      let flips = 0;
+      const mismatches: string[] = [];
+
+      for (const nav of navigations) {
+        await navigateAllowingSameState(router, nav);
+
+        const next = answer();
+
+        if (next !== previous) {
+          flips++;
+          previous = next;
+        }
+        if (source.getSnapshot() !== next) {
+          mismatches.push(router.getState()?.path ?? "(no state)");
+        }
+      }
+
+      expect(mismatches).toStrictEqual([]);
+      expect(listener).toHaveBeenCalledTimes(flips);
+
+      source.destroy();
+      router.stop();
+    },
+  );
+
   test.prop([fc.integer({ min: 1, max: 5 })], { numRuns: NUM_RUNS.standard })(
-    "listener not called for navigations between unrelated routes",
+    "listener not called while the answer stays the same",
     async (navCount) => {
       const router = await createStartedRouter();
 

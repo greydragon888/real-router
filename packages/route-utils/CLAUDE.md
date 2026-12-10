@@ -1,6 +1,6 @@
 # route-utils
 
-Cached read-only query API for route tree structure. **Published** to npm — consumed by `@real-router/sources` (the `areRoutesRelated` pre-filter in `createActiveRouteSource` / `createActiveNameSelector`) and **all six framework adapters** (`@real-router/angular` · `preact` · `react` · `solid` · `svelte` · `vue` — `useRouteUtils`/`injectRouteUtils` + RouteView helpers), plus usable standalone. **Not** consumed by `@real-router/core`. A breaking change to `SegmentTestFunction` therefore ripples through the published surface of six adapters + sources, not "core internals."
+Cached read-only query API for route tree structure. **Published** to npm — consumed by **all six framework adapters** (`@real-router/angular` · `preact` · `react` · `solid` · `svelte` · `vue` — `useRouteUtils`/`injectRouteUtils` + RouteView helpers), plus usable standalone. **Not** consumed by `@real-router/core`. A breaking change to `SegmentTestFunction` therefore ripples through the published surface of six adapters, not "core internals."
 
 ## Exports
 

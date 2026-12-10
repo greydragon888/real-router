@@ -17,7 +17,7 @@
 | `getErrorSource(router)` | Navigation error — **per-router cached**, safe for adapters |
 | `primeErrorSource(router)` | **Side-effect only** (returns `void`) — eagerly create+subscribe `getErrorSource` IF the router is registered, else no-op. Adapters' `RouterProvider` call it at mount so a boundary mounting after an error still sees it (#778), without crashing on a router-like with no internals (test stub / `Object.create` clone). `getErrorSource` stays strict (throws); this is the don't-crash-the-Provider wrapper. |
 | `createDismissableError(router)` | Dismissable error wrapper over `getErrorSource` — **per-router cached**, snapshot includes `resetError` |
-| `createActiveNameSelector(router)` | O(1) active-name checker — **per-router cached** shared selector (Link fast-path) |
+| `createActiveNameSelector(router)` | Shared active-name selector — **per-router cached**, one router subscription for every name (Link fast-path) |
 | `createActiveSource(router, routeName, params, search, strict, ignoreQueryParams, hash)` | `<Link>` active-state `RouterSource<boolean>`: with default options (non-empty name, no `params` / `search`, non-strict, query-ignoring, no `hash`) it reuses `createActiveNameSelector`, otherwise it returns a `createActiveRouteSource`; React, Preact, Vue, Svelte and Angular call it, Solid keeps its own fast/slow decision |
 
 ### Options & utilities
@@ -126,7 +126,7 @@ if (snapshot.error) fallback(snapshot.error, snapshot.resetError);
 
 ## createActiveNameSelector
 
-Framework-agnostic port of Solid's `routeSelector` pattern. One shared `router.subscribe` handle for any number of distinct `routeName` consumers — `N` Links with different names produce ONE router subscription, not N.
+Shared per-router active-name selector. One shared `router.subscribe` handle for any number of distinct `routeName` consumers — `N` Links with different names produce ONE router subscription, not N.
 
 ```typescript
 interface ActiveNameSelector {
@@ -136,13 +136,13 @@ interface ActiveNameSelector {
 }
 ```
 
-**When to use:** `Link` components with default options (no custom params / `activeStrict: false` / `ignoreQueryParams: true` / no `opts.hash`). Fast-path for the common navigation-link case.
+**When to use:** `Link` components with default options (a non-empty name, no params, no search, `activeStrict: false`, `ignoreQueryParams: true`, no hash). Fast-path for the common navigation-link case.
 
-**When NOT to use:** custom params, strict matching, `ignoreQueryParams: false`, or hash-aware matching — use `createActiveRouteSource` instead (its cache handles the full argument surface).
+**When NOT to use:** custom params or search, strict matching, `ignoreQueryParams: false`, or hash-aware matching — use `createActiveRouteSource` instead (its cache handles the full argument surface).
 
-Only notifies a listener when the `routeName`-specific active status actually flips (internal prev/next diff). Non-strict matching (descendants included).
+On every transition it asks `router.isActiveRoute(name)` once per subscribed name and notifies a name's listeners only when that answer flips (internal prev/next diff), so a link to a route that declares `forwardTo` follows the forward (#2947). `isActive(name)` answers a subscribed name from that cache and asks core for any other. `""` answers `true` while the router has a state. With no state core is not asked: a name answers `false`, except one subscribed before `stop()`, which keeps the answer of the latest transition. When `router.isActiveRoute` throws for a name (the validation-plugin's checks), `subscribe` throws before the name is registered; before `start()` core is not asked, so such a name is registered and each transition re-throws the refusal asynchronously.
 
-**Per-router cached.** Every framework adapter now resolves default-options `Link` active state through this selector — Svelte (#1101), Angular (#1104), React (#1248), Preact (#1249), Vue (#1416) — while Solid `RouterProvider` uses an inline `createSelector` equivalent of the same pattern. The slow path via `createActiveRouteSource` is reserved for the full argument surface (custom params, strict, `ignoreQueryParams: false`, hash-aware). Migration is a Link-component-level concern — see the [Adapter Guide / "When to migrate a Link component to the fast path"](https://github.com/greydragon888/real-router/wiki/sources-adapter-guide#when-to-migrate-a-link-component-to-the-fast-path) for the recipe and cost-comparison table. `destroy()` is a no-op.
+**Per-router cached.** Every framework adapter resolves default-options `Link` active state through this selector — Svelte (#1101), Angular (#1104), React (#1248), Preact (#1249) and Vue (#1416) through `createActiveSource`, Solid through the `routeSelector` its `RouterProvider` builds over it (`createRouteSelector`). The slow path via `createActiveRouteSource` is reserved for the full argument surface (custom params or search, strict, `ignoreQueryParams: false`, hash-aware). Migration is a Link-component-level concern — see the [Adapter Guide / "When to migrate a Link component to the fast path"](https://github.com/greydragon888/real-router/wiki/sources-adapter-guide#when-to-migrate-a-link-component-to-the-fast-path) for the recipe and cost-comparison table. `destroy()` is a no-op.
 
 ## Lazy vs Eager Subscription
 
@@ -217,7 +217,7 @@ Use `createTransitionSource` / `createErrorSource` (non-cached) if you need work
 
 `stabilizeState` compares `state.context.url.hash` in addition to `path`. Without this, `useRoute()` consumers (and any source built atop `createRouteSource` / `createRouteNodeSource`) saw the same reference on a same-path-different-hash transition — tab-style UIs (`/settings#profile` → `/settings#billing`) would not re-render.
 
-`createActiveRouteSource` accepts `opts.hash`; the canonical cache key includes it, so tab-link sources are isolated per-hash variant. The subscribe path re-evaluates active status when `state.context.url.hashChanged === true` — without this signal, route-level comparison alone misses same-path hash flips.
+`createActiveRouteSource` accepts `opts.hash`; the canonical cache key includes it, so tab-link sources are isolated per-hash variant. Its router listener asks core on every transition, so a same-path hash flip is evaluated like any other transition.
 
 Hash-plugin runtime does not claim the `"url"` namespace → `state.context.url === undefined`. The source collapses the missing namespace to `""` (`readContextHash(...) ?? ""`), so under hash-plugin a **non-empty** `opts.hash` always returns `false`, while `opts.hash === ""` still matches an active route ("no namespace" reads as "no fragment", #532). Sources without `opts.hash` are unaffected.
 
@@ -231,7 +231,9 @@ Hash-plugin runtime does not claim the `"url"` namespace → `state.context.url 
 
 ### Partial-registration safety — eager transition / error sources (#1440)
 
-`createTransitionSource` (5 listeners) and `createErrorSource` (2) register their router-event listeners **one-by-one inside a `try`**. If `api.addEventListener` throws mid-registration — the emitter rejects a duplicate listener (`EventEmitter` throws) or hits its `maxListeners` cap — the `catch` unwinds the already-registered listeners and rethrows, so a half-wired source never leaks live listeners that pin the router. `unsubs` is declared **before** the `BaseSource` so its `onDestroy` closure always closes over an initialized binding (a never-assigned `unsubs` would strand the source in the TDZ, undestroyable). Mirrors `@real-router/rx`'s `events$`. The lazy single-listener factories (`createRouteSource` / `createRouteNodeSource` / `createActiveRouteSource` / `createActiveNameSelector`) register exactly one listener, so they have no partial-registration window.
+`createTransitionSource` (5 listeners) and `createErrorSource` (2) register their router-event listeners **one-by-one inside a `try`**. If `api.addEventListener` throws mid-registration — the emitter rejects a duplicate listener (`EventEmitter` throws) or hits its `maxListeners` cap — the `catch` unwinds the already-registered listeners and rethrows, so a half-wired source never leaks live listeners that pin the router. `unsubs` is declared **before** the `BaseSource` so its `onDestroy` closure always closes over an initialized binding (a never-assigned `unsubs` would strand the source in the TDZ, undestroyable). Mirrors `@real-router/rx`'s `events$`. The lazy single-listener factories built on `BaseSource` (`createRouteSource` / `createRouteNodeSource` / `createActiveRouteSource`) register exactly one listener, and a first subscribe that throws is undone (see "BaseSource subscribe order"), so they have no partial-registration window.
+
+`createActiveNameSelector` has no partial-registration window either. For a new name `subscribe` asks core, then connects, then registers the name and its listener, so a name core refuses throws before the selector connects, and a subscription the router refuses (its listener limit) throws before the name is registered. The two cells "…leaves nothing behind" in `tests/unit/createActiveNameSelector.test.ts` hold both.
 
 ## Module Structure
 
@@ -245,7 +247,7 @@ src/
 ├── createTransitionSource.ts    — eager transition snapshot + cached getTransitionSource
 ├── createErrorSource.ts         — eager error snapshot + cached getErrorSource
 ├── createDismissableError.ts    — derived source: getErrorSource + dismissedVersion state
-├── createActiveNameSelector.ts  — shared O(1) active-name selector (Link fast-path)
+├── createActiveNameSelector.ts  — shared active-name selector (Link fast-path)
 ├── createRouteEnterGate.ts      — route-enter guard gate (stateful decision closure, #1435)
 ├── guardLeaveListener.ts        — route-exit guard HOF (subscribeLeave listener wrapper, #1435)
 ├── canonicalJson.ts             — cache keys: the bag's keys sorted, each value spelled as core compares it

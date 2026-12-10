@@ -50,16 +50,14 @@ export function Link<P extends Params = Params>(
   const ctx = useRequiredRouterContext("Link");
   const router = ctx.router;
 
-  // Hash-aware active state (#532). `routeSelector` (the O(1) shared selector)
-  // doesn't know about hash — when `hash` prop is set, fall back to the slow
-  // path so the source's hash comparison kicks in. Tab-style UI is opt-in via
-  // the prop, so the fast path stays open for the typical Link case.
+  // Hash-aware active state (#532). `routeSelector` asks core without a hash —
+  // when `hash` prop is set, fall back to the slow path so the source's hash
+  // comparison kicks in. Tab-style UI is opt-in via the prop, so the fast path
+  // stays open for the typical Link case.
   //
-  // §8.1 audit fix: read `props.routeParams === undefined` directly instead of
-  // `local.routeParams === EMPTY_PARAMS`. The latter went through `mergeProps`
-  // proxy and relied on a hidden contract (mergeProps preserves the default
-  // sentinel identity when consumer omits the field). The new check is
-  // explicit: "fast path kicks in when consumer did not supply routeParams".
+  // `props.routeParams === undefined` is read directly: `local.routeParams` is
+  // the `mergeProps` `EMPTY_PARAMS` default, so the fast path opens only when
+  // the consumer did not supply `routeParams`.
   const useFastPath =
     local.to === undefined &&
     local.hash === undefined &&
@@ -67,7 +65,7 @@ export function Link<P extends Params = Params>(
     local.ignoreQueryParams &&
     props.routeParams === undefined &&
     // A `routeSearch` (or a `to` descriptor) link forces the slow path (RFC-4 M2,
-    // #1548) — the name-only routeSelector is query-blind, exactly like `hash`.
+    // #1548) — the routeSelector asks core with no search, exactly like `hash`.
     props.routeSearch === undefined;
 
   const buildActiveOptions = () => {
@@ -100,11 +98,10 @@ export function Link<P extends Params = Params>(
 
   const isActive = useFastPath
     ? () => {
-        // An empty or absent name matches no route (#1427). It is answered here,
-        // where the name is read on every change, rather than asked of the
-        // routeSelector, whose unstarted sentinel (`route?.name ?? ""`) makes
-        // `isRouteActive("", "") === true`; so the Link agrees with
-        // `router.isActiveRoute("") === false` in every router state.
+        // An empty or absent name matches no route (#1427), as
+        // `router.isActiveRoute("")` answers in every router state. It is
+        // answered here, where the name is read on every change, so an absent
+        // name from a JS caller never reaches the routeSelector.
         const name = local.routeName;
 
         if (!name) {

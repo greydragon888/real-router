@@ -1,31 +1,11 @@
 import { createRouter } from "@real-router/core";
+import { getPluginApi } from "@real-router/core/api";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 import { createActiveNameSelector } from "../../src";
 import { captureAsyncRethrows } from "../helpers";
 
 import type { Router } from "@real-router/core";
-
-// #1478: the per-name recompute (`areRoutesRelated` / `isActiveNonStrict`) cannot
-// throw with the real pure-string impl, so the latent-seam guard is verified by
-// injecting the throw it must isolate — `areRoutesRelated` throws for the
-// synthetic name "__throws__", simulating a future param-aware / predicate
-// recompute that CAN throw. All other names delegate to the real impl, so every
-// other test is unaffected.
-vi.mock(import("@real-router/route-utils"), async (importOriginal) => {
-  const actual = await importOriginal();
-
-  return {
-    ...actual,
-    areRoutesRelated(route1: string, route2: string): boolean {
-      if (route1 === "__throws__") {
-        throw new Error("recompute boom");
-      }
-
-      return actual.areRoutesRelated(route1, route2);
-    },
-  };
-});
 
 describe("createActiveNameSelector", () => {
   let router: Router;
@@ -162,13 +142,21 @@ describe("createActiveNameSelector", () => {
     const rethrown = captureAsyncRethrows();
 
     try {
-      // "__throws__" (mocked `areRoutesRelated` throws for it) is iterated FIRST;
-      // the real name "home" flips on the same navigation and is iterated LATER.
-      // The per-name recompute runs OUTSIDE the per-listener `try`, so without
-      // per-name isolation the throw unwinds the shared subscribe callback and
-      // skips "home" — structurally the #767 failure mode one level up (#1478).
+      // "__throws__" is iterated FIRST; the real name "home" flips on the same
+      // navigation and is iterated LATER. The recompute is `router.isActiveRoute`,
+      // which runs the checks at `isActiveRoute:entry`: one added after the
+      // subscription refuses "__throws__" on the next transition. The recompute
+      // runs OUTSIDE the per-listener `try`, so without per-name isolation the
+      // throw unwinds the shared subscribe callback and skips "home" —
+      // structurally the #767 failure mode one level up (#1478).
       selector.subscribe("__throws__", () => {});
       selector.subscribe("home", laterNameSurvivor);
+
+      getPluginApi(router).addCheck("isActiveRoute:entry", (name) => {
+        if (name === "__throws__") {
+          throw new Error("recompute boom");
+        }
+      });
 
       // home → users.list: "home" flips true → false (would notify the survivor).
       await router.navigate("users.list");
@@ -229,6 +217,226 @@ describe("createActiveNameSelector", () => {
     unsubAdmin();
 
     subscribeSpy.mockRestore();
+  });
+
+  it("a navigation asks core once per subscribed name, not per listener (#2947)", async () => {
+    const selector = createActiveNameSelector(router);
+    const unsubs = [
+      selector.subscribe("users", () => {}),
+      selector.subscribe("users", () => {}),
+      selector.subscribe("admin", () => {}),
+    ];
+    const spy = vi.spyOn(router, "isActiveRoute");
+
+    // `admin` is related to neither `home` nor `users.list`, and is asked all
+    // the same; `home`, subscribed by nobody, is not asked at all.
+    await router.navigate("users.list");
+
+    expect(
+      spy.mock.calls
+        .map(([name]) => name)
+        .toSorted((a, b) => a.localeCompare(b)),
+    ).toStrictEqual(["admin", "users"]);
+
+    spy.mockRestore();
+
+    for (const unsub of unsubs) {
+      unsub();
+    }
+  });
+
+  it("isActive() answers a subscribed name from its cache, asking core nothing (#2947)", () => {
+    const selector = createActiveNameSelector(router);
+    const unsubs = [
+      selector.subscribe("home", () => {}),
+      selector.subscribe("admin", () => {}),
+    ];
+    const spy = vi.spyOn(router, "isActiveRoute");
+    const answers = [
+      selector.isActive("home"),
+      selector.isActive("admin"),
+      selector.isActive("home"),
+    ];
+    const askedForSubscribed = spy.mock.calls.length;
+
+    // Control: a name nobody subscribed is asked on every read.
+    selector.isActive("users");
+    selector.isActive("users");
+
+    expect({
+      answers,
+      askedForSubscribed,
+      askedForUnsubscribed: spy.mock.calls.length - askedForSubscribed,
+    }).toStrictEqual({
+      answers: [true, false, true],
+      askedForSubscribed: 0,
+      askedForUnsubscribed: 2,
+    });
+
+    spy.mockRestore();
+
+    for (const unsub of unsubs) {
+      unsub();
+    }
+  });
+
+  it("a name core refuses throws at subscribe() and leaves nothing behind (#2947)", async () => {
+    const originalSubscribe = router.subscribe.bind(router);
+    let connected = 0;
+    let disconnected = 0;
+
+    vi.spyOn(router, "subscribe").mockImplementation((listener) => {
+      const unsubscribe = originalSubscribe(listener);
+
+      connected++;
+
+      return () => {
+        disconnected++;
+        unsubscribe();
+      };
+    });
+
+    const selector = createActiveNameSelector(router);
+    const usersListener = vi.fn();
+    const rethrown = captureAsyncRethrows();
+
+    try {
+      getPluginApi(router).addCheck("isActiveRoute:entry", (name) => {
+        if (name === "__refused__") {
+          throw new Error("refused");
+        }
+      });
+
+      expect(() => selector.subscribe("__refused__", () => {})).toThrow(
+        "refused",
+      );
+
+      // The refused name opens no router subscription either.
+      const connectedByRefusal = connected;
+      const unsubscribe = selector.subscribe("users", usersListener);
+
+      // home → users.list flips "users"; a leftover "__refused__" entry would
+      // be asked again here and re-thrown.
+      await router.navigate("users.list");
+      await rethrown.flush();
+      unsubscribe();
+
+      expect({
+        notified: usersListener.mock.calls.length,
+        rethrown: rethrown.errors.length,
+        connectedByRefusal,
+        disconnected,
+      }).toStrictEqual({
+        notified: 1,
+        rethrown: 0,
+        connectedByRefusal: 0,
+        disconnected: 1,
+      });
+    } finally {
+      rethrown.restore();
+    }
+  });
+
+  it("a subscription the router refuses at its listener limit throws and leaves nothing behind (#2947)", async () => {
+    const limited = createRouter(
+      [
+        { name: "home", path: "/" },
+        { name: "users", path: "/users" },
+        { name: "admin", path: "/admin" },
+      ],
+      { limits: { maxListeners: 1 } },
+    );
+
+    await limited.start("/");
+
+    // The filler takes the event's only slot, so the selector's connect is
+    // refused. It subscribes before the counter, which sees the selector's
+    // subscriptions only.
+    const releaseFiller = limited.subscribe(() => {});
+    const originalSubscribe = limited.subscribe.bind(limited);
+    let live = 0;
+
+    vi.spyOn(limited, "subscribe").mockImplementation((listener) => {
+      const unsubscribe = originalSubscribe(listener);
+      let open = true;
+
+      live++;
+
+      return () => {
+        if (open) {
+          open = false;
+          live--;
+        }
+
+        unsubscribe();
+      };
+    });
+
+    const selector = createActiveNameSelector(limited);
+    const refused = vi.fn();
+
+    expect(() => selector.subscribe("users", refused)).toThrow(
+      /Listener limit \(1\) reached/,
+    );
+
+    releaseFiller();
+
+    // Another name connects the selector through the freed slot.
+    const unsubscribe = selector.subscribe("admin", () => {});
+
+    // home → users flips "users": a leftover "users" entry would be notified
+    // here, and would keep the selector connected after "admin" leaves.
+    await limited.navigate("users");
+    unsubscribe();
+
+    expect({ notified: refused.mock.calls.length, live }).toStrictEqual({
+      notified: 0,
+      live: 0,
+    });
+
+    limited.stop();
+  });
+
+  it("asks core nothing while the router has no state, so a dynamic forwardTo does not run there (#2947)", async () => {
+    const forwardTo = vi.fn(() => "dashboard");
+    const freshRouter = createRouter([
+      { name: "landing", path: "/landing", forwardTo },
+      { name: "dashboard", path: "/dashboard" },
+    ]);
+    const selector = createActiveNameSelector(freshRouter);
+    const spy = vi.spyOn(freshRouter, "isActiveRoute");
+    const unsubscribe = selector.subscribe("landing", () => {});
+    const beforeStart = {
+      subscribed: selector.isActive("landing"),
+      unsubscribed: selector.isActive("dashboard"),
+      root: selector.isActive(""),
+      asked: spy.mock.calls.length,
+      forwarded: forwardTo.mock.calls.length,
+    };
+
+    // Control: once started, the same name is asked and the callback runs.
+    await freshRouter.start("/dashboard");
+
+    expect({
+      beforeStart,
+      afterStart: selector.isActive("landing"),
+      askedAfterStart: spy.mock.calls.length > 0,
+      forwardedAfterStart: forwardTo.mock.calls.length > 0,
+    }).toStrictEqual({
+      beforeStart: {
+        subscribed: false,
+        unsubscribed: false,
+        root: false,
+        asked: 0,
+        forwarded: 0,
+      },
+      afterStart: true,
+      askedAfterStart: true,
+      forwardedAfterStart: true,
+    });
+
+    unsubscribe();
+    freshRouter.stop();
   });
 
   it("unsubscribe last listener disconnects from router", () => {
@@ -292,9 +500,8 @@ describe("createActiveNameSelector", () => {
 
     const unsub = selector.subscribe("users", listener);
 
-    // users.list → users (parent): "users" active in both (non-strict).
-    // areRoutesRelated("users", "users") = true, so pre-filter passes,
-    // but prevActive === nextActive → no notification.
+    // users.list → users (parent): "users" active in both (non-strict), so
+    // prevActive === nextActive → no notification.
     await router.navigate("users");
 
     expect(listener).not.toHaveBeenCalled();
@@ -388,7 +595,7 @@ describe("createActiveNameSelector", () => {
       const selector = createActiveNameSelector(freshRouter);
       const listener = vi.fn();
 
-      // selector.subscribe seeds active state immediately via isActiveNonStrict.
+      // subscribe() records the name's answer at registration.
       // Before start: isActive('') = false.
       const unsub = selector.subscribe("", listener);
 

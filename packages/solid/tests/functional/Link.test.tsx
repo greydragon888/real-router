@@ -122,15 +122,13 @@ describe("Link component", () => {
 
     it("empty routeName is inactive on an unstarted router — agrees with router.isActiveRoute('') (#1427)", () => {
       // #1427 — an empty routeName is a misuse (matches no route); the canonical
-      // answer is router.isActiveRoute("") === false. Solid's Link fast path went
-      // through the routeSelector, whose unstarted sentinel (route?.name ?? "")
-      // makes isRouteActive("", "") === true → a misused empty-name Link lit up
-      // before router.start(). The fast-path accessor answers an empty name
-      // itself — false, as router.isActiveRoute("") does — without asking the selector.
+      // answer is router.isActiveRoute("") === false. The fast-path accessor
+      // answers an empty name itself — false, as router.isActiveRoute("") does —
+      // without asking the selector.
       const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
       const unstarted = createTestRouterWithADefaultRouter();
 
-      // NOT started — no active route → the sentinel coerces the current name to "".
+      // NOT started — the router has no state.
       expect(unstarted.isActiveRoute("")).toBe(false);
 
       render(() => (
@@ -801,7 +799,7 @@ describe("Link component", () => {
   //   active class. Workaround: remount the Link (e.g. via conditional render).
   it("slow-path props are captured at init — dynamic activeStrict change has no effect", async () => {
     // Pass routeParams={{}} (new object !== EMPTY_PARAMS singleton) to force
-    // slow path. Without this, Link uses fast path via createSelector.
+    // slow path. Without this, Link uses fast path via the routeSelector.
     const slowPathParams = {};
     const [strict, setStrict] = createSignal(false);
     const [showLink, setShowLink] = createSignal(true);

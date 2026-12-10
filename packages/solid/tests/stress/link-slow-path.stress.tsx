@@ -8,7 +8,7 @@ import { createStressRouter, forceGC, takeHeapSnapshot, MB } from "./helpers";
 
 /**
  * §7.3 audit scenarios #19 + #22 — Link slow-path init-capture stress
- * + createSelector O(1) correctness under high Link count.
+ * + routeSelector re-evaluation count under high Link count.
  *
  * #19 — Link Props Captured at Init (Slow Path) gotcha:
  *   When `activeStrict=true` / `ignoreQueryParams=false` / custom
@@ -18,9 +18,10 @@ import { createStressRouter, forceGC, takeHeapSnapshot, MB } from "./helpers";
  *   100+ navigations with a dynamically-changing parent-supplied routeName
  *   must NOT update the slow-path active class.
  *
- * #22 — createSelector O(1) correctness:
- *   `RouterProvider` builds a `createSelector`-backed routeSelector for the
- *   fast-path active route detection. With 200+ Links and 1000+ navs, the
+ * #22 — routeSelector re-evaluation count:
+ *   `RouterProvider` builds its routeSelector over the shared
+ *   `createActiveNameSelector`, which notifies a name only when core's answer
+ *   for it flips. With 200+ Links and 1000+ navs, the
  *   selector should only notify the Links of the two routes a navigation
  *   touches (prev-active + new-active). A counter on each Link's
  *   `routeName` getter holds it; the wall time stays as a catastrophe
@@ -91,7 +92,7 @@ describe("LSP1 — Link slow-path init-capture (§7.3 #19)", () => {
   }, 60_000);
 });
 
-describe("LSP2 — createSelector O(1) under 200 Links × 1000 navs (§7.3 #22)", () => {
+describe("LSP2 — routeSelector re-evaluates O(1) Links under 200 Links × 1000 navs (§7.3 #22)", () => {
   it("LSP2.1: 200 fast-path Links + 1000 navs — each navigation re-evaluates only the Links of the two routes it touches", async () => {
     const router = createStressRouter(30);
 
@@ -172,7 +173,7 @@ describe("LSP2 — createSelector O(1) under 200 Links × 1000 navs (§7.3 #22)"
   }, 120_000);
 });
 
-// §7.2 audit scenario G16 — createSelector under concurrent navigate
+// §7.2 audit scenario G16 — routeSelector under concurrent navigate
 // via Promise.all. Sequential navs are covered by LSP2; this section
 // stress-tests the "Promise.all(N navs)" pattern where earlier navs
 // get cancelled by later ones (TRANSITION_CANCELLED). Locks: only the

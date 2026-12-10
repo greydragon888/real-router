@@ -149,8 +149,9 @@ describe("AR1 — route-announcer double-rAF race (§7.3 #24)", () => {
       </RouterProvider>
     ));
 
-    // The provider's route source and the announcer.
-    expect(live()).toBe(2);
+    // The provider's three — the shared active-name selector it holds from
+    // mount, its route source and its delivery listener — and the announcer.
+    expect(live()).toBe(4);
 
     const announcer = document.querySelector(ANNOUNCER_SEL);
 

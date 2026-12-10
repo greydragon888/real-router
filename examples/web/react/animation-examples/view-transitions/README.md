@@ -98,7 +98,7 @@ The wiring lives directly in `App.tsx` — no separate `Products.tsx` shell comp
 </RouteView.Match>
 ```
 
-Side benefit of dot-notation (`products.detail`): sidebar `<Link routeName="products" activeStrict={false}>` stays active on both `/products` and `/products/:id` via real-router's `areRoutesRelated("products", "products.detail") === true`. Flat siblings (`products`, `productDetail`) would lose this.
+Side benefit of dot-notation (`products.detail`): sidebar `<Link routeName="products" activeStrict={false}>` stays active on both `/products` and `/products/:id` because a non-strict `router.isActiveRoute("products")` holds on every descendant of `products`. Flat siblings (`products`, `productDetail`) would lose this.
 
 ## Scope gating
 

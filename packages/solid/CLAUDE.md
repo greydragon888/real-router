@@ -85,6 +85,7 @@ src/
 │   ├── direction-tracker.ts    # createDirectionTracker (back/forward annotation)
 │   └── index.ts                # barrel
 ├── RouterProvider.tsx
+├── createRouteSelector.ts      # RouterProvider's route signal + routeSelector over createActiveNameSelector
 ├── context.ts
 ├── createSignalFromSource.ts   # Signal bridge (createSignal + onCleanup)
 ├── createStoreFromSource.ts    # Store bridge (createStore + reconcile)
@@ -115,10 +116,10 @@ dist/
 
 **Dual Context Pattern:**
 
-- `RouterContext` - `{ router, navigator, routeSelector }` (all stable, never reactive). `routeSelector(routeName)` is the `createSelector`-backed O(1) active-route test consumed by Link's fast path.
+- `RouterContext` - `{ router, navigator, routeSelector }` (all stable, never reactive). `routeSelector(routeName)` is the active-route test consumed by Link's fast path: it answers `router.isActiveRoute(routeName)` through the shared `createActiveNameSelector` (see "Link active state: `routeSelector`" below).
 - `RouteContext` - `Accessor<RouteState>` (reactive signal, updates on every navigation)
 
-**Subscription Layer:** Hooks use `@real-router/sources` (`createRouteSource`, `createRouteNodeSource`, `createActiveRouteSource`, `getTransitionSource`, `createDismissableError`) via `createSignalFromSource` (createSignal + onCleanup) or `createStoreFromSource` (createStore + reconcile).
+**Subscription Layer:** Hooks use `@real-router/sources` (`createRouteSource`, `createRouteNodeSource`, `createActiveRouteSource`, `getTransitionSource`, `createDismissableError`) via `createSignalFromSource` (createSignal + onCleanup) or `createStoreFromSource` (createStore + reconcile). `RouterProvider` builds its route signal and `routeSelector` with `createRouteSelector`, over `createRouteSource` and `createActiveNameSelector`.
 
 ## Hooks
 
@@ -500,10 +501,9 @@ canonical answer is `router.isActiveRoute("") === false`, and the Link honors it
 in **every** state, however the empty name arrives: `""` at mount, no name at all
 (only a JS caller can — the types require `routeName` or `to`), or a name unset to
 `""` or `undefined` after mount. The fast-path accessor (`components/Link.tsx`)
-reads the name on every change and answers an empty one itself, as `false`,
-rather than ask the `routeSelector`, whose unstarted sentinel
-(`routeSignal().route?.name ?? ""`) would make `isRouteActive("", "") === true`
-and light the Link up before `router.start()`.
+reads the name on every change and answers an empty or absent one itself, as
+`false`, so an absent name never reaches the `routeSelector`; `routeSelector("")`
+answers `false` as well (Invariant 3 of `tests/property/routerProvider.properties.ts`).
 
 ```tsx
 // A misused empty-name Link is never active (tracks router.isActiveRoute("")):
@@ -513,21 +513,33 @@ and light the Link up before `router.start()`.
 <Link routeName="home" activeClassName="active">Home</Link>
 ```
 
-The `isRouteActive` helper itself is **unchanged** — `isRouteActive("", "")` still
-returns `true` (its edge cases stay property-locked in
-`tests/property/routerProvider.properties.ts`, whose Invariant 7 pins only the
-non-empty arms). The guard lives at the Link level, in the fast-path accessor.
 Locked by `tests/functional/Link.test.tsx` (unstarted: `""` at mount, no name, a
 name unset after mount) + `tests/integration/Link.test.tsx` (inactive before
 **and** after start).
+
+### Link active state: `routeSelector` (#2947)
+
+`RouterProvider` builds `routeSelector` with `createRouteSelector`
+(`src/createRouteSelector.ts`) over the shared `createActiveNameSelector` of
+`@real-router/sources`. It answers what `router.isActiveRoute(name)` answers — a
+link to a route that declares `forwardTo` is lit on the page the forward lands
+on — and `false` for `""`. The answers are written in the Solid batch that
+writes the `useRoute()` signal, so link classes are written before the effects
+that read `useRoute()` re-run (`tests/functional/routeSelector-2947.test.tsx`).
+
+A provider holds three router subscriptions: the shared selector, held on `""`
+from its creation; its route source; and a listener that delivers the answers
+on an emission the route source does not pass on. The `createRouteSelector`
+docblock names what this does not cover — among them, a computation that throws
+in that batch with no `ErrorBoundary` above it leaves link classes stale.
 
 ### Link Props Are Captured at Init (Slow Path)
 
 Solid components run once. Link's slow-path `isActive` subscription (`createActiveRouteSource`) captures `routeName`, `routeParams`, `activeStrict`, `ignoreQueryParams` at init time — they are **not reactive**. If the parent dynamically changes these props, the active class won't update.
 
-The fast path (`createSelector`) IS reactive for `routeName` because `local.routeName` is read inside the accessor each time.
+The fast path (`routeSelector`) IS reactive for `routeName` because `local.routeName` is read inside the accessor each time.
 
-**Slow path is used when:** `activeStrict=true`, `ignoreQueryParams=false`, custom `routeParams`, a `routeSearch` value, a `to` descriptor, or `hash !== undefined` (#532, #1548) — the shared `routeSelector` is name-only and query-blind, so a `routeSearch`/`to` link needs the slow path exactly like a custom `hash`.
+**Slow path is used when:** `activeStrict=true`, `ignoreQueryParams=false`, custom `routeParams`, a `routeSearch` value, a `to` descriptor, or `hash !== undefined` (#532, #1548) — the shared `routeSelector` asks core with the name alone (no params, no query, no hash), so a `routeSearch`/`to` link needs the slow path exactly like a custom `hash`.
 
 The `useFastPath` decision itself is also captured at init — changing `activeStrict`/`ignoreQueryParams`/`routeParams`/`routeSearch`/`hash` mid-session does NOT switch fast↔slow path. The Link stays on whichever path it chose on first render. In particular, if `hash` flips from `undefined` to a value (or vice versa) mid-session, the path decision does not flip — workaround: force remount via `<Show keyed when={...}>` (see example below).
 
@@ -631,12 +643,13 @@ All **source** caches live inside `@real-router/sources`. The adapter keeps two 
 | `useRouteNodeStore(name)` | cached `createRouteNodeSource(router, nodeName)`                                                                                                                                                                                   |
 | `useRouterTransition()`   | cached `getTransitionSource(router)`                                                                                                                                                                                               |
 | `RouterErrorBoundary`     | cached `createDismissableError(router)` — shared error source with integrated dismissal state                                                                                                                                      |
+| Link (fast path)          | cached `createActiveNameSelector(router)`, read through `RouterContext`'s `routeSelector` — one selector per router, shared with every provider and every other adapter's links on that router                                   |
 | Link (slow path)          | cached `createActiveRouteSource(router, name, params, search, opts)` — params/search hashed via `canonicalJson` (the bag's key order ignored)                                                                                             |
 
 > **`useRoute()` vs `useRouteStore()` sharing.** `useRoute()` is shared
 > per-`RouterProvider`: the Provider builds one `createRouteSource` and hands the
 > same accessor to every `useRoute()` consumer through `RouteContext` — one
-> router subscription for the whole tree. `useRouteStore()` is **not** shared:
+> route-source subscription for the whole tree. `useRouteStore()` is **not** shared:
 > it calls `createRouteSource(router)` itself on every invocation (the factory
 > is non-cached by design), so N store consumers create **N** sources → N router
 > subscriptions and N reconcile passes per navigation. The lifecycle is still
@@ -673,6 +686,6 @@ See also: [Solid Integration — Server-Side Rendering](https://github.com/greyd
 - `useRouteNode` uses cached `createRouteNodeSource` from `@real-router/sources` — one router subscription per `(router, nodeName)` shared across all consumers
 - No `memo()` needed — Solid components run once, signals handle granular updates
 - No params stabilization needed — `createActiveRouteSource` hashes params via `canonicalJson` (the bag's key order ignored)
-- `Link` uses `createSelector` from `RouterProvider` for O(1) active route detection (only 2 links update per navigation instead of n). Falls back to cached per-(router, key) `createActiveRouteSource` under the slow-path conditions listed in "Link Props Are Captured at Init (Slow Path)".
+- `Link`'s fast path reads `RouterProvider`'s `routeSelector`: one router subscription for every name, one `router.isActiveRoute` call per held name per navigation, and only the links whose answer changed re-run. Falls back to cached per-(router, key) `createActiveRouteSource` under the slow-path conditions listed in "Link Props Are Captured at Init (Slow Path)".
 - Source caches live in `@real-router/sources` and are auto-evicted on router GC; the adapter's own caches are `useRouteUtils`'s per-router `WeakMap` (also released with the router) and `RouteView`'s module-scoped candidate `Map` (bounded by the number of route names)
 - `EMPTY_PARAMS` and `EMPTY_OPTIONS` frozen singletons avoid allocation for default props

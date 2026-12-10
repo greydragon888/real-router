@@ -1479,6 +1479,12 @@ const LEDGER: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   "packages/solid/src/components/Link.tsx": {
     "handleClick › reject:navigateWithHash (swallowed)": NO,
   },
+  "packages/solid/src/createRouteSelector.ts": {
+    "createRouteSelector › sign:subscribe": NO,
+    "createRouteSelector › slot:marked": NO,
+    "createRouteSelector › slot:readersByName": NO,
+    "routeSelector › slot:entry": NO,
+  },
   "packages/solid/src/directives/link.tsx": {
     "handleClick › reject:navigate (swallowed)": NO,
     "handleClick › sign:navigate": NO,

@@ -104,26 +104,45 @@ describe("useIsActiveRoute", () => {
     expect(result.current).toBe(false); // Exact match required
   });
 
-  it("should skip unrelated route updates", async () => {
-    // Call-count coupling here is intentional: isActiveRoute NOT being called
-    // for unrelated route changes IS the optimization invariant under test.
+  it("asks core on every navigation and re-renders only on a changed answer (#2947)", async () => {
+    // A link to a forwarding route can flip on a navigation between routes its
+    // name is not related to, so the source asks core each time; an unchanged
+    // answer reaches no listener.
     const isActiveRouteSpy = vi.spyOn(router, "isActiveRoute");
+    let hookRuns = 0;
 
     const { result } = renderHook(
-      () => useIsActiveRoute("users.view", { id: "123" }),
+      () => {
+        hookRuns++;
+
+        return useIsActiveRoute("users.view", { id: "123" });
+      },
       { wrapper: (props) => wrapper({ ...props, router }) },
     );
 
-    const callsBefore = isActiveRouteSpy.mock.calls.length;
+    const step = async (target: string) => {
+      const askedBefore = isActiveRouteSpy.mock.calls.length;
+      const runsBefore = hookRuns;
 
-    await act(async () => {
-      await router.navigate("home");
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await act(async () => {
+        await router.navigate(target);
+      });
+
+      return {
+        asked: isActiveRouteSpy.mock.calls.length - askedBefore,
+        rerendered: hookRuns > runsBefore,
+        active: result.current,
+      };
+    };
+
+    // users.view → home flips the answer; home → about leaves it false.
+    expect({
+      leaving: await step("home"),
+      unrelated: await step("about"),
+    }).toStrictEqual({
+      leaving: { asked: 1, rerendered: true, active: false },
+      unrelated: { asked: 1, rerendered: false, active: false },
     });
-
-    // No additional isActiveRoute calls after navigating to an unrelated route.
-    expect(isActiveRouteSpy).toHaveBeenCalledTimes(callsBefore);
-    expect(result.current).toBe(false);
   });
 
   describe("Optimization and parameters", () => {

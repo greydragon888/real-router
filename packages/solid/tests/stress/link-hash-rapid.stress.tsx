@@ -237,9 +237,11 @@ describe("LH1 — Link hash rapid changes (§7.3 #20, #532)", () => {
     forceGC();
     const heapAfter = takeHeapSnapshot();
 
-    // The provider's route source and the mounted Link's active source: a
-    // remount releases the source of the Link it replaces.
-    expect(counts).toStrictEqual(Array.from({ length: ITERATIONS }, () => 2));
+    // The provider's three — the shared active-name selector it holds from
+    // mount, its route source and its delivery listener — and the mounted
+    // Link's active source: a remount releases the source of the Link it
+    // replaces.
+    expect(counts).toStrictEqual(Array.from({ length: ITERATIONS }, () => 4));
 
     const link = screen.getByTestId("link");
 

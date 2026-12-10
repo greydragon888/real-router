@@ -1,327 +1,256 @@
 // packages/solid/tests/property/routerProvider.properties.ts
 
 /**
- * Property-based tests for isRouteActive from Solid RouterProvider.
- *
- * Tests the production function directly via internal export.
+ * Property-based tests for the `routeSelector` that `RouterProvider` puts in
+ * `RouterContext`, read through the context as a consumer reads it.
  *
  * Invariants:
- * 1. Exact match: isRouteActive("users", "users") === true
- * 2. Ancestor match: isRouteActive("users", "users.list") === true
- * 3. Non-ancestor prefix: isRouteActive("users", "users2") === false (no dot boundary)
- * 4. Reverse NOT true: isRouteActive("users.list", "users") === false (child does not match parent)
- * 5. Self-match: isRouteActive(name, name) === true for any name
- * 6. Transitivity (§6.4 №1): chain `a → a.b → a.b.c` ⇒ a active for a.b.c
- * 7. Empty link / empty current (§6.4 №3): both edges with explicit answers
- * 8. Sharper anti-symmetry (§6.4 №2): if a≠b and isRouteActive(a, b) → false reverse
+ * 1. A tracked read answers `router.isActiveRoute(name)` after every
+ *    navigation, on a tree where forwards and defaults decide the answer
+ *    (#2947).
+ * 2. A computation reading a name re-runs once per flip of core's answer for
+ *    it, and on no other navigation.
+ * 3. `routeSelector("")` is false, tracked or not, before and after start, and
+ *    core is not asked for it.
  */
 
 import { fc, test } from "@fast-check/vitest";
-import { describe, expect } from "vitest";
-
-import { isRouteActive } from "../../src/RouterProvider";
+import { createRouter, errorCodes } from "@real-router/core";
 import {
-  NUM_RUNS,
-  arbDottedName,
-  arbInvalidDottedName,
-  arbLongString,
-  arbSegmentName,
-} from "./helpers";
+  createComponent,
+  createRenderEffect,
+  createRoot,
+  useContext,
+} from "solid-js";
+import { describe, expect, vi } from "vitest";
 
-// =============================================================================
-// Tests
-// =============================================================================
+import { RouterContext, RouterProvider } from "@real-router/solid";
 
-describe("isRouteActive — Property Tests (Solid RouterProvider)", () => {
-  describe("Invariant 1: Exact match", () => {
-    test.prop([arbDottedName], { numRuns: NUM_RUNS.elevated })(
-      'isRouteActive("X", "X") === true',
-      (name) => {
-        expect(isRouteActive(name, name)).toBe(true);
-      },
-    );
-  });
+import { NUM_RUNS } from "./helpers";
 
-  describe("Invariant 2: Ancestor match — parent is active for child route", () => {
-    test.prop([arbSegmentName, arbSegmentName], { numRuns: NUM_RUNS.elevated })(
-      'isRouteActive("parent", "parent.child") === true',
-      (parent, child) => {
-        const currentRoute = `${parent}.${child}`;
+import type { Params, Route, Router } from "@real-router/core";
+import type { RouterContextValue } from "@real-router/solid";
 
-        expect(isRouteActive(parent, currentRoute)).toBe(true);
-      },
-    );
-  });
+type RouteSelector = RouterContextValue["routeSelector"];
 
-  describe("Invariant 3: Non-ancestor prefix — no dot boundary means no match", () => {
-    test.prop([arbSegmentName, fc.stringMatching(/^[a-z0-9]{1,5}$/)], {
-      numRuns: NUM_RUNS.elevated,
-    })(
-      'isRouteActive("users", "users<suffix>") === false when suffix has no dot',
-      (base, suffix) => {
-        // "users" + "2" = "users2" — NOT a child, should be false
-        const currentRoute = `${base}${suffix}`;
+const ROUTES: Route[] = [
+  { name: "home", path: "/", forwardTo: "dashboard" },
+  {
+    name: "dashboard",
+    path: "/dashboard",
+    children: [{ name: "stats", path: "/stats" }],
+  },
+  { name: "settings", path: "/settings" },
+  {
+    name: "users",
+    path: "/users",
+    forwardTo: "users.list",
+    children: [
+      { name: "list", path: "/list" },
+      { name: "view", path: "/:id" },
+    ],
+  },
+  { name: "landing", path: "/landing", forwardTo: () => "settings" },
+  { name: "page", path: "/page/:id", defaultParams: { id: "1" } },
+];
 
-        // Only test when currentRoute !== base (not an exact match)
-        fc.pre(currentRoute !== base);
+const LINK_NAMES = [
+  "home",
+  "dashboard",
+  "dashboard.stats",
+  "settings",
+  "users",
+  "users.list",
+  "users.view",
+  "landing",
+  "page",
+] as const;
 
-        expect(isRouteActive(base, currentRoute)).toBe(false);
-      },
-    );
-  });
+const NAVIGATIONS: readonly { name: string; params: Params }[] = [
+  { name: "home", params: {} },
+  { name: "dashboard", params: {} },
+  { name: "dashboard.stats", params: {} },
+  { name: "settings", params: {} },
+  { name: "users", params: {} },
+  { name: "users.view", params: { id: "5" } },
+  { name: "landing", params: {} },
+  { name: "page", params: { id: "1" } },
+  { name: "page", params: { id: "7" } },
+];
 
-  describe("Invariant 4: Reverse NOT true — child does not match parent", () => {
-    test.prop([arbSegmentName, arbSegmentName], { numRuns: NUM_RUNS.elevated })(
-      'isRouteActive("parent.child", "parent") === false',
-      (parent, child) => {
-        const linkRoute = `${parent}.${child}`;
+const arbLinkNames = fc.uniqueArray(fc.constantFrom(...LINK_NAMES), {
+  minLength: 1,
+  maxLength: 3,
+});
 
-        expect(isRouteActive(linkRoute, parent)).toBe(false);
-      },
-    );
-  });
+const arbNavigations = fc.array(fc.constantFrom(...NAVIGATIONS), {
+  minLength: 1,
+  maxLength: 10,
+});
 
-  describe("Invariant 5: Self-match — any name matches itself", () => {
-    test.prop([arbDottedName], { numRuns: NUM_RUNS.elevated })(
-      "isRouteActive(name, name) === true for any dotted name",
-      (name) => {
-        expect(isRouteActive(name, name)).toBe(true);
-      },
-    );
-  });
+async function startedRouter(): Promise<Router> {
+  const router = createRouter(ROUTES);
 
-  describe("Invariant 6: Transitivity — chain ancestor relation (§6.4 №1)", () => {
-    // The ancestor relation is the backbone of breadcrumb/navigation
-    // highlighting. If `<Link routeName="users">` is active on
-    // `users.list.item`, it MUST also be active on `users.list` and on
-    // `users.list.item.detail` — the chain must hold. A regression that
-    // breaks transitivity (e.g. an over-eager memoization) silently breaks
-    // multi-level UIs. Direct PBT for the 3-link chain.
-    test.prop([arbSegmentName, arbSegmentName, arbSegmentName], {
-      numRuns: NUM_RUNS.elevated,
-    })("isRouteActive(a, a.b.c) === true for any a, b, c", (a, b, c) => {
-      const grandchild = `${a}.${b}.${c}`;
+  await router.start("/settings");
 
-      // The relation is direct (a is a prefix with dot boundary in a.b.c)
-      // and via the chain (a → a.b → a.b.c). Both must agree.
-      expect(isRouteActive(a, grandchild)).toBe(true);
-      expect(isRouteActive(`${a}.${b}`, grandchild)).toBe(true);
-      expect(isRouteActive(a, `${a}.${b}`)).toBe(true);
-    });
-  });
+  return router;
+}
 
-  describe("Invariant 7: Empty link / empty current — sentinel coverage (§6.4 №3)", () => {
-    // `RouterProvider.tsx` uses `?? ""` as the unstarted-router sentinel.
-    // The semantic claim: no real route name should ever match an empty
-    // linkRouteName as an ancestor (only as exact `===`), and no link
-    // should be active when the current route name is empty.
-    test.prop([arbDottedName], { numRuns: NUM_RUNS.elevated })(
-      'isRouteActive("", currentRoute) === false for non-empty current',
-      (currentRoute) => {
-        // currentRoute is non-empty (arbDottedName produces ≥1 segment).
-        // The implementation returns `currentRoute === "" || currentRoute.startsWith(".")`
-        // — neither holds for any realistic route name, so this asserts the
-        // sentinel contract.
-        fc.pre(currentRoute.length > 0);
-        fc.pre(!currentRoute.startsWith("."));
-
-        expect(isRouteActive("", currentRoute)).toBe(false);
-      },
-    );
-
-    test.prop([arbDottedName], { numRuns: NUM_RUNS.elevated })(
-      'isRouteActive(linkRoute, "") === false — unstarted router activates no Link',
-      (linkRoute) => {
-        // Mirror of the sentinel: when the router has no current route
-        // (RouterProvider.tsx coerces undefined → ""), no Link should
-        // appear active. Implementation: "" === linkRoute is false for any
-        // non-empty linkRoute; "".startsWith(`${linkRoute}.`) is false.
-        fc.pre(linkRoute.length > 0);
-
-        expect(isRouteActive(linkRoute, "")).toBe(false);
-      },
-    );
-
-    test('exact-empty edge: isRouteActive("", "") === true', () => {
-      // Documented quirk: empty === empty in the first branch of the OR.
-      // Not a bug — the sentinel never reaches the helper with both args
-      // empty in production (only `routeSelector(linkRouteName)` is called,
-      // and Link must declare a non-empty routeName). Locked as a pinned
-      // baseline so a future strict-equality refactor stays consistent.
-      expect(isRouteActive("", "")).toBe(true);
-    });
-  });
-
-  describe("Invariant 8a: Long-string length stress (§2.3 audit)", () => {
-    // Most fc arbitraries cap at maxLength=24; real-world consumers can pass
-    // arbitrarily long route names (e.g. namespaced 4-level segments from
-    // generated SaaS apps). The helper must not OOM, not have quadratic
-    // perf in length, and must give the right answer.
-    test.prop([arbLongString], { numRuns: NUM_RUNS.standard })(
-      "self-match holds even for ≥256-char strings",
-      (longName) => {
-        // Long random strings may contain dots, control chars, etc. — the
-        // helper still must satisfy reflexivity.
-        expect(isRouteActive(longName, longName)).toBe(true);
-      },
-    );
-
-    test.prop([arbLongString, arbLongString], { numRuns: NUM_RUNS.standard })(
-      "anti-symmetry holds at ≥256-char scale",
-      (a, b) => {
-        fc.pre(a !== b);
-
-        if (isRouteActive(a, b)) {
-          expect(isRouteActive(b, a)).toBe(false);
-        }
-      },
-    );
-  });
-
-  describe("Invariant 8b: Negative-domain — invalid route names do not throw (§2.3 audit)", () => {
-    // Validation rejects malformed route names at register time, so the
-    // helper never sees them in production. But: a refactor that adds
-    // `.split(".")` indexing or regex with capture groups could crash on
-    // doubled dots. Lock the no-throw contract.
-    test.prop([arbInvalidDottedName, arbInvalidDottedName], {
-      numRuns: NUM_RUNS.standard,
-    })(
-      "isRouteActive(invalid, invalid) does not throw — returns a boolean",
-      (a, b) => {
-        let result: boolean | undefined;
-
-        expect(() => {
-          result = isRouteActive(a, b);
-        }).not.toThrow();
-
-        expect(typeof result).toBe("boolean");
-      },
-    );
-
-    test.prop([arbInvalidDottedName, arbDottedName], {
-      numRuns: NUM_RUNS.standard,
-    })(
-      "isRouteActive(invalid, valid) does not throw — returns a boolean",
-      (invalid, valid) => {
-        let result: boolean | undefined;
-
-        expect(() => {
-          result = isRouteActive(invalid, valid);
-        }).not.toThrow();
-
-        expect(typeof result).toBe("boolean");
-      },
-    );
-  });
-
-  describe("Invariant 8: Sharper anti-symmetry — directed ancestor relation (§6.4 №2)", () => {
-    // Existing Invariant 4 verifies only the constructed `parent.child` case.
-    // The sharper claim: for ANY pair a ≠ b, if isRouteActive(a, b) is true
-    // then isRouteActive(b, a) must be false — anti-symmetric (no two
-    // distinct names can be each other's ancestor).
-    test.prop([arbDottedName, arbDottedName], { numRuns: NUM_RUNS.elevated })(
-      "a ≠ b ∧ isRouteActive(a, b) ⇒ ¬isRouteActive(b, a)",
-      (a, b) => {
-        fc.pre(a !== b);
-
-        if (isRouteActive(a, b)) {
-          expect(isRouteActive(b, a)).toBe(false);
-        }
-      },
-    );
-  });
-
-  // §5.1 edge-case pin-tests — every "weird" input documented in the audit
-  // is locked to the OBSERVED runtime answer (collected via `node -e`). The
-  // contract is: helper never throws, always returns boolean, returns the
-  // exact value the audit captured. A refactor that changes any of these
-  // answers — even for inputs that production validation would reject —
-  // surfaces here BEFORE production hits the changed branch via an unusual
-  // codepath (a custom plugin, a malformed cookie state, etc.).
-  describe("§5.1 edge-case pin-tests — exact behaviour on weird inputs", () => {
-    test('isRouteActive("", "") === true (Object.is fast-path branch)', () => {
-      // Two empty strings hit the equality branch; sentinel in
-      // `RouterProvider.tsx`'s `?? ""` prevents this combo from leaking
-      // to a real Link, but the helper itself answers true. Lock it.
-      expect(isRouteActive("", "")).toBe(true);
-    });
-
-    test('isRouteActive("", "home") === false (empty link cannot match any non-empty current)', () => {
-      // Sentinel relies on this: when the router has no current route, the
-      // selector compares "" against actual link routeNames — must always
-      // be false. (Note: it would be `true` ONLY if currentRoute started
-      // with ".", which arbDottedName never produces — see Inv 7 PBT.)
-      expect(isRouteActive("", "home")).toBe(false);
-    });
-
-    test('isRouteActive("", ".") === true (documented quirk — dot-only currentRoute)', () => {
-      // Quirky: `"".startsWith("." + ".")` is `false`, but `".".startsWith(".")`
-      // is `true` — so the OR resolves to true via the second branch
-      // (`currentRouteName.startsWith(`${linkRouteName}.`)` → `".".startsWith(".")`).
-      // Never reached in production (route names never start with `.`),
-      // pinned for completeness so a refactor that "fixes" this answer
-      // explains its reasoning in the test diff.
-      expect(isRouteActive("", ".")).toBe(true);
-    });
-
-    test('isRouteActive("users", "users.") === true (trailing dot — validation-rejected)', () => {
-      // `"users.".startsWith("users.")` → true. Route names with trailing
-      // dots are validation-rejected, so this is a defensive answer for
-      // misuse via raw helper invocation.
-      expect(isRouteActive("users", "users.")).toBe(true);
-    });
-
-    test('isRouteActive("users.", "users.x") === false (trailing dot in linkRoute → doubled-dot prefix)', () => {
-      // `"users.x".startsWith("users..")` → false. Reverse of the previous
-      // case: trailing dot on linkRouteName fails the dot-boundary check.
-      expect(isRouteActive("users.", "users.x")).toBe(false);
-    });
-  });
-
-  describe("Invariant 9: Sentinel defense — explicit edge cases for hostile real route names (Mini-sprint F.3 — audit-6 Stage-2 #19)", () => {
-    // Invariant 7 already PBT-locks the contract `isRouteActive("",
-    // currentRoute) === false` for `arbDottedName`-generated names.
-    // Audit-6 Stage-2 #19 asks for a STRONGER lock — explicit
-    // adversarial route names that a focused generator might miss:
-    // single-char names, deep dotted chains, names with hyphens/
-    // digits/underscores and unusual character classes. None of
-    // these should activate a sentinel-empty Link.
-    const HOSTILE_NAMES = [
-      "x",
-      "0",
-      "a-b-c-d",
-      "users.posts.comments.0.author.profile",
-      "USERS",
-      "users_list",
-      "-",
-      "_",
-    ];
-
-    for (const hostile of HOSTILE_NAMES) {
-      test(`sentinel safe: isRouteActive("", "${hostile}") === false`, () => {
-        // Lock per-case (8 assertions) so a regression that special-
-        // cased ANY of these falls out immediately rather than blending
-        // into a PBT counterexample.
-        expect(isRouteActive("", hostile)).toBe(false);
-      });
+/**
+ * Swallows only `SAME_STATES`, which a generated sequence hits by repeating the
+ * page it is on; any other refusal means the fixture and the sequence disagree,
+ * and is thrown rather than left to freeze the router.
+ */
+async function navigateAllowingSameState(
+  router: Router,
+  nav: (typeof NAVIGATIONS)[number],
+): Promise<void> {
+  try {
+    await router.navigate(nav.name, nav.params);
+  } catch (error) {
+    if ((error as { code?: unknown }).code !== errorCodes.SAME_STATES) {
+      throw error;
     }
+  }
+}
 
-    test("sentinel safe — wide-fuzz PBT: ANY non-empty currentRoute (not starting with `.`) NEVER activates Link with empty linkRouteName", () => {
-      // Stronger fc generator than Invariant 7's `arbDottedName`: any
-      // non-empty string that does NOT start with `.` (the only
-      // strings that COULD match `currentRoute.startsWith("..")` are
-      // `.`-prefixed). 500 runs over the whole string domain.
-      fc.assert(
-        fc.property(
-          fc
-            .string({ minLength: 1, maxLength: 64 })
-            .filter((s) => !s.startsWith(".")),
-          (currentRoute) => {
-            expect(isRouteActive("", currentRoute)).toBe(false);
-          },
-        ),
-        { numRuns: 500 },
-      );
+/**
+ * Mounts a `RouterProvider` for `router` — no DOM: its tree is context
+ * providers only — and runs `track` in one render effect per name inside it.
+ * Returns the provider's `routeSelector`, for reads outside any effect.
+ */
+function mountProvider(
+  router: Router,
+  names: readonly string[],
+  track: (routeSelector: RouteSelector, name: string) => void,
+): { routeSelector: RouteSelector; dispose: () => void } {
+  const holder: { context?: RouterContextValue | null } = {};
+
+  const dispose = createRoot((disposeRoot) => {
+    createComponent(RouterProvider, {
+      router,
+      get children() {
+        return createComponent(() => {
+          const context = useContext(RouterContext);
+
+          holder.context = context;
+
+          for (const name of names) {
+            createRenderEffect(() => {
+              if (context) {
+                track(context.routeSelector, name);
+              }
+            });
+          }
+
+          return null;
+        }, {});
+      },
     });
+
+    return disposeRoot;
   });
+
+  const { context } = holder;
+
+  if (!context) {
+    throw new Error("RouterContext was not provided");
+  }
+
+  return { routeSelector: context.routeSelector, dispose };
+}
+
+describe("routeSelector — Property Tests (Solid RouterProvider)", () => {
+  test.prop([arbLinkNames, arbNavigations], { numRuns: NUM_RUNS.elevated })(
+    "Invariants 1–2: a tracked read answers core after every navigation and re-runs on each flip only",
+    async (names, navigations) => {
+      const router = await startedRouter();
+      const lastRead = new Map<string, boolean>();
+      let runs = 0;
+
+      const { dispose } = mountProvider(
+        router,
+        names,
+        (routeSelector, name) => {
+          runs++;
+          lastRead.set(name, routeSelector(name));
+        },
+      );
+
+      const answers = new Map(
+        names.map((name) => [name, router.isActiveRoute(name)]),
+      );
+      let flips = 0;
+      const stale: string[] = [];
+
+      for (const nav of navigations) {
+        await navigateAllowingSameState(router, nav);
+
+        for (const name of names) {
+          const answer = router.isActiveRoute(name);
+
+          if (answer !== answers.get(name)) {
+            flips++;
+            answers.set(name, answer);
+          }
+          if (lastRead.get(name) !== answer) {
+            stale.push(`${name} on ${router.getState()?.path ?? "-"}`);
+          }
+        }
+      }
+
+      expect(stale).toStrictEqual([]);
+      expect(runs).toBe(names.length + flips);
+
+      dispose();
+      router.stop();
+    },
+  );
+
+  test.prop([arbNavigations], { numRuns: NUM_RUNS.standard })(
+    'Invariant 3: routeSelector("") is false, tracked or not, before and after start, and core is not asked for it',
+    async (navigations) => {
+      const router = createRouter(ROUTES);
+      const asked = vi.spyOn(router, "isActiveRoute");
+      const reads: boolean[] = [];
+
+      const { routeSelector, dispose } = mountProvider(
+        router,
+        [""],
+        (select, name) => {
+          reads.push(select(name));
+        },
+      );
+
+      reads.push(routeSelector(""));
+
+      await router.start("/settings");
+
+      for (const nav of navigations) {
+        await navigateAllowingSameState(router, nav);
+        reads.push(routeSelector(""));
+      }
+
+      // Control: the spy sees the reads that do reach core.
+      const control = routeSelector("settings");
+
+      expect({
+        reads: reads.length,
+        lit: reads.filter(Boolean).length,
+        askedForEmpty: asked.mock.calls.filter(([name]) => name === "").length,
+        askedForControl: asked.mock.calls.some(([name]) => name === "settings"),
+        control,
+      }).toStrictEqual({
+        // The effect's one run, the read before start, one per navigation.
+        reads: navigations.length + 2,
+        lit: 0,
+        askedForEmpty: 0,
+        askedForControl: true,
+        control: router.isActiveRoute("settings"),
+      });
+
+      dispose();
+      router.stop();
+    },
+  );
 });
