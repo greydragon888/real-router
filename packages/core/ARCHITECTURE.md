@@ -739,6 +739,15 @@ from an `abort` listener of a navigation's signal while core cancels that
 navigation or settles its synchronous failure: those aborts are counted
 dispatches too. Deferred navigation is allowed.
 
+A `replace()` from inside a `TRANSITION_SUCCESS` listener commits its
+revalidation there, and the event bus announces it once that dispatch returns:
+every listener, the caller included, hears the navigation's state and then the
+revalidated one, in commit order. A commit equal by value to the announcement
+before it is not announced. Past `MAX_DEFERRED_SUCCESS` deferred announcements
+in one dispatch, the states committed later are not announced, and the logger
+reports it. Nothing deferred is announced once a listener stops the router or a
+throw escapes the dispatch.
+
 **`navigateToNotFound()` bypasses plugins and ACTIVATION guards** — plugins see
 only `onTransitionSuccess`, and there is nothing to activate at `UNKNOWN_ROUTE`.
 

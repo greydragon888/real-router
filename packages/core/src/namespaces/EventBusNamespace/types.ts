@@ -6,13 +6,30 @@ import type {
   RouterPayloads,
   RouterState,
 } from "../../routerFSM";
+import type { NavigationOptions, State } from "../../types";
 import type { RouterEventMap } from "../../types/internal";
 import type { EventEmitter } from "../../utils/event-emitter";
 import type { FSM } from "../../utils/fsm";
+import type { RouterLogger } from "../../utils/logger";
 
 export interface EventBusOptions {
   routerFSM: FSM<RouterState, RouterEvent, RouterFSMContext, RouterPayloads>;
   emitter: EventEmitter<RouterEventMap>;
+  /**
+   * The router's state identity — `StateNamespace.areStatesEqual(…, false)`:
+   * the route name, the whole `params` bag and `search`. With `path`, it decides
+   * whether a deferred `TRANSITION_SUCCESS` repeats the announcement before it
+   * (#3192).
+   */
+  areStatesEqual: (state1: State, state2: State) => boolean;
+  logger: RouterLogger;
+}
+
+/** A `TRANSITION_SUCCESS` committed while one was being dispatched (#3192). */
+export interface DeferredSuccess {
+  readonly toState: State;
+  readonly fromState: State | undefined;
+  readonly opts: NavigationOptions | undefined;
 }
 
 declare const SCOPE_DECIDED: unique symbol;

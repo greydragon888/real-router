@@ -51,6 +51,9 @@ function byteOrder(left: string, right: string): number {
 describe("table-driven cell sets that can register zero cells", () => {
   const TESTS = path.resolve(__dirname, "..");
 
+  /** The named tables a length assertion counts — what `scan` leaves out. */
+  const counted: string[] = [];
+
   function scan(): string[] {
     const found: string[] = [];
 
@@ -87,12 +90,14 @@ describe("table-driven cell sets that can register zero cells", () => {
 
           if (table && ts.isArrayLiteralExpression(table)) {
             found.push(`${relativePath} · <inline>`);
-          } else if (
-            table &&
-            ts.isIdentifier(table) &&
-            !isCounted(table.text)
-          ) {
-            found.push(`${relativePath} · ${table.text}`);
+          } else if (table && ts.isIdentifier(table)) {
+            const entry = `${relativePath} · ${table.text}`;
+
+            if (isCounted(table.text)) {
+              counted.push(entry);
+            } else {
+              found.push(entry);
+            }
           }
         }
 
@@ -161,10 +166,9 @@ describe("table-driven cell sets that can register zero cells", () => {
 
     expect(files.length).toBeGreaterThan(200);
 
-    // This file's own tables are counted, and so is `hostile-bags-battery`'s —
-    // proof the exclusion works rather than the regexes never matching.
-    expect(backlog).not.toContain(
-      "functional/hostile-bags-battery.test.ts · CONTAINER_SHAPES",
-    );
+    // The tree's counted tables are recognised — proof the exclusion works
+    // rather than the regexes never matching. Derived, so no table named here
+    // can stop being one.
+    expect(counted.length).toBeGreaterThan(100);
   });
 });
