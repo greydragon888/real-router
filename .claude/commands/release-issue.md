@@ -26,6 +26,7 @@ $ARGUMENTS
 - Ветка `master` или дифф — инфраструктура по правилу CLAUDE.md («Infrastructure tasks go straight to `master`»): PR ему не место. Владелец просил выпуск в `master` — шаг 1 с файлами поимённо, `lint:security` и пуш только своих коммитов: если `git log origin/master..<sha>` показывает чужие, коммит делается в worktree, отсоединённом на `origin/master`, и пушится оттуда `git push origin HEAD:master`; чужие уходят только по слову владельца. Затем вики своими страницами и шаг 5; не просил — предложи этот порядок и остановись.
 - Дифф трогает `packages/*/src` или `shared/<dir>`, а `.changeset/*.md` в ветке нет — сначала `/changeset` (Skill): `changeset-check.yml` откажет PR без него.
 - PR ветки уже `OPEN` — `/create-pr` в шаге 4 второго не создаст и предложит обновить тело.
+- Отчёт вызвавшей команды выносит остаток — сиблинг, пакет, плечо, «отложено» — в задачу без слова владельца: остановись. Остаток покрывается в ветке (`/bugfix` Фаза 2.5), вынести его может только владелец.
 
 ## Шаг 1 — Коммит
 
@@ -36,7 +37,7 @@ $ARGUMENTS
 
 ## Шаг 2 — Свежая база
 
-1. `git -C <wt> fetch origin`; есть ли ветка на remote — `git -C <wt> ls-remote --heads origin <branch>`.
+1. `git -C <wt> fetch origin`; есть ли ветка на remote — `git -C <wt> ls-remote --heads origin <branch>`. До rebase — `node <основной чекаут>/.claude/prompts/work-gate.mjs --release <wt>`: те же файлы в работе другой задачи — спроси владельца; коммиты `master` в файлах ветки после её базы прочитай, и если они меняют то, на что опирается фикс, после rebase повтори на этих местах атаку Фазы 4.5 `/bugfix`.
 2. Ветки на remote нет, а `git -C <wt> merge-base --is-ancestor origin/master HEAD` отвечает кодом 1 — `git -C <wt> rebase origin/master`. Конфликт — по `/create-pr` Фаза 0 п. 5 или сообщи и остановись. `master` принёс новый `pnpm-lock.yaml` — `pnpm install --frozen-lockfile` в worktree до хуков.
 3. Ветка уже на remote — не перебазируй: понадобился бы force-push. Расхождение с `master` решает `/create-pr`.
 
