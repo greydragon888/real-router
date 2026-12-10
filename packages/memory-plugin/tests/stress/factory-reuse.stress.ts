@@ -5,6 +5,8 @@ import { memoryPluginFactory } from "@real-router/memory-plugin";
 
 import { ROUTES, noop } from "./helpers";
 
+import type { Router } from "@real-router/core";
+
 describe("S6: factory reuse across many routers", () => {
   beforeAll(() => {
     vi.spyOn(console, "warn").mockImplementation(noop);
@@ -18,29 +20,36 @@ describe("S6: factory reuse across many routers", () => {
 
   it("S6.1: 100 routers sharing one factory each keep independent history", async () => {
     const factory = memoryPluginFactory({ maxHistoryLength: 5 });
-
-    const cleanups: (() => void)[] = [];
+    const routers: { router: Router; unsubscribe: () => void }[] = [];
 
     try {
       for (let i = 0; i < 100; i++) {
         const router = createRouter(ROUTES, { defaultRoute: "home" });
-        const unsubscribe = router.usePlugin(factory);
 
-        await router.start("/");
-        await router.navigate("user", { id: String(i) });
+        routers.push({ router, unsubscribe: router.usePlugin(factory) });
+        await router.start(`/users/${i}`);
+      }
 
-        // Each router observes its own state, not a shared one.
+      // Every router pushes once all have started, so a stack the routers
+      // shared would hold the others' entries under each one's own.
+      for (const { router } of routers) {
+        await router.navigate("settings");
+      }
+
+      for (const [i, { router }] of routers.entries()) {
+        router.back();
+
         expect(router.getState()?.params.id).toBe(String(i));
-        expect(router.canGoBack()).toBe(true);
-
-        cleanups.push(() => {
-          router.stop();
-          unsubscribe();
+        expect(router.getState()?.context.memory).toStrictEqual({
+          direction: "back",
+          historyIndex: 0,
         });
+        expect(router.canGoForward()).toBe(true);
       }
     } finally {
-      for (const cleanup of cleanups) {
-        cleanup();
+      for (const { router, unsubscribe } of routers) {
+        router.stop();
+        unsubscribe();
       }
     }
   });

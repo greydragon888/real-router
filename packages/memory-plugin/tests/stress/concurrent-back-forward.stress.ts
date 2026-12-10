@@ -2,7 +2,16 @@ import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 
 import { createStressRouter, noop, settle } from "./helpers";
 
-describe("S4: concurrent back()/forward()", () => {
+import type { MemoryDirection } from "@real-router/memory-plugin";
+
+/** Where a `go(delta)` leaves the stack: nothing past either end or for zero. */
+function goModel(index: number, delta: number, length: number): number {
+  const next = index + delta;
+
+  return delta !== 0 && next >= 0 && next < length ? next : index;
+}
+
+describe("S4: back()/forward()/go() storms against both ends of the stack", () => {
   beforeAll(() => {
     vi.spyOn(console, "warn").mockImplementation(noop);
     vi.spyOn(console, "error").mockImplementation(noop);
@@ -13,52 +22,53 @@ describe("S4: concurrent back()/forward()", () => {
     (console.error as unknown as { mockRestore?: () => void }).mockRestore?.();
   });
 
-  it("S4.1: 100 interleaved back()/forward() calls leave index in valid range", async () => {
+  it("S4.1: 100 back()/forward() calls that run into both ends land where the stack model says", async () => {
     const { router } = createStressRouter();
+    const names = ["home", "users", "user", "settings", "profile"];
 
     await router.start("/");
-
-    // Build history: home → users → user/1 → settings → profile (5 entries)
     await router.navigate("users");
     await router.navigate("user", { id: "1" });
     await router.navigate("settings");
     await router.navigate("profile");
 
+    let index = names.length - 1;
+    let direction: MemoryDirection = "navigate";
+
     for (let i = 0; i < 100; i++) {
-      if (i % 2 === 0) {
-        router.back();
-      } else {
+      // Forward-heavy first, into the newest entry; back-heavy then, into the oldest.
+      const forward = i < 50 ? i % 3 !== 2 : i % 3 === 2;
+      const delta = forward ? 1 : -1;
+      const next = goModel(index, delta, names.length);
+
+      if (forward) {
         router.forward();
+      } else {
+        router.back();
+      }
+
+      if (next !== index) {
+        direction = forward ? "forward" : "back";
+        index = next;
       }
     }
 
-    // Let every scheduled navigation settle.
-    await settle();
     await settle();
 
-    // History has 5 entries; final index must be valid (0..4). We can't predict
-    // the exact landing slot under concurrent back/forward because core cancels
-    // in-flight navigations — but the index MUST be a valid position, and from
-    // any valid position in a 5-entry history at least one of back/forward is
-    // possible.
-    const finalName = router.getState()?.name;
-
-    expect(["home", "users", "user", "settings", "profile"]).toContain(
-      finalName ?? "",
-    );
-    expect(router.canGoBack() || router.canGoForward()).toBe(true);
-
-    const memory = router.getState()?.context.memory as
-      { historyIndex: number } | undefined;
-
-    expect(memory?.historyIndex).toBeGreaterThanOrEqual(0);
-    expect(memory?.historyIndex).toBeLessThanOrEqual(4);
+    expect(router.getState()?.name).toBe(names[index]);
+    expect(router.getState()?.context.memory).toStrictEqual({
+      direction,
+      historyIndex: index,
+    });
+    expect(router.canGoBack()).toBe(index > 0);
+    expect(router.canGoForward()).toBe(index < names.length - 1);
 
     router.stop();
   });
 
-  it("S4.2: rapid go(+/-N) does not crash and leaves index in valid range", async () => {
+  it("S4.2: go(±N) past either end is a no-op — 202 calls land where the stack model says", async () => {
     const { router } = createStressRouter();
+    const paths = ["/", ...Array.from({ length: 10 }, (_, i) => `/users/${i}`)];
 
     await router.start("/");
 
@@ -66,20 +76,34 @@ describe("S4: concurrent back()/forward()", () => {
       await router.navigate("user", { id: String(i) });
     }
 
-    // History has 11 entries after 10 pushes (start adds "home"). max index = 10.
-    expect(() => {
-      for (let i = 0; i < 200; i++) {
-        router.go((i % 7) - 3);
+    // One step past the newest entry, down to the oldest, then a storm whose
+    // first steps reach below it.
+    const deltas = [
+      1,
+      -(paths.length - 1),
+      ...Array.from({ length: 200 }, (_, i) => (i % 7) - 3),
+    ];
+    let index = paths.length - 1;
+    let direction: MemoryDirection = "navigate";
+
+    for (const delta of deltas) {
+      const next = goModel(index, delta, paths.length);
+
+      router.go(delta);
+
+      if (next !== index) {
+        direction = next > index ? "forward" : "back";
+        index = next;
       }
-    }).not.toThrow();
+    }
 
     await settle();
 
-    const memory = router.getState()?.context.memory as
-      { historyIndex: number } | undefined;
-
-    expect(memory?.historyIndex).toBeGreaterThanOrEqual(0);
-    expect(memory?.historyIndex).toBeLessThanOrEqual(10);
+    expect(router.getState()?.path).toBe(paths[index]);
+    expect(router.getState()?.context.memory).toStrictEqual({
+      direction,
+      historyIndex: index,
+    });
 
     router.stop();
   });

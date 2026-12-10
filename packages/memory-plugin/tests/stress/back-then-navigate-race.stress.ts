@@ -69,40 +69,41 @@ describe("S11: back() in flight + immediate navigate() race", () => {
     }
   });
 
-  it("S11.2: 20 interleaved back() + navigate() cycles never take a navigate for a restore", async () => {
+  it("S11.2: 20 back() + navigate() pairs in one tick record every navigate as a navigate, never as the restore", async () => {
     const { router, unsubscribe } = createStressRouter();
-    const ignoredCodes = new Set(["TRANSITION_CANCELLED", "SAME_STATES"]);
 
     try {
       await router.start("/");
       await router.navigate("users");
       await router.navigate("user", { id: "1" });
-      await router.navigate("settings");
+      await router.navigate("settings"); // [home, users, user 1, settings]; the router shows settings
+
+      let index = 3;
+      let length = 4;
 
       for (let i = 0; i < 20; i++) {
+        const replace = i % 2 === 1;
+
+        // The back() lands at once; the navigate starts in the same tick, to
+        // an entry no back() can land on.
         router.back();
-        // Alternate targets so we don't hit SAME_STATES on every iteration.
-        const target = i % 2 === 0 ? "profile" : "settings";
+        index = Math.max(index - 1, 0);
 
-        await router
-          .navigate(target, {}, undefined, { replace: true })
-          .catch((error: unknown) => {
-            const code = (error as { code?: string }).code;
+        await router.navigate("user", { id: String(100 + i) }, undefined, {
+          replace,
+        });
 
-            if (code === undefined || !ignoredCodes.has(code)) {
-              throw error;
-            }
-          });
+        if (!replace) {
+          index += 1;
+          length = index + 1;
+        }
+
+        expect(router.getState()?.context.memory).toStrictEqual({
+          direction: "navigate",
+          historyIndex: index,
+        });
+        expect(router.canGoForward()).toBe(index < length - 1);
       }
-
-      await settle();
-
-      // Router must remain responsive — a navigate taken for a restore would
-      // have had its onTransitionSuccess silently skip recording. Drive one more explicit push and verify it landed.
-      await router.navigate("users");
-
-      expect(router.getState()?.name).toBe("users");
-      expect(router.canGoBack()).toBe(true);
     } finally {
       router.stop();
       unsubscribe();

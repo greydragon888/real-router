@@ -5,9 +5,13 @@ import { memoryPluginFactory } from "@real-router/memory-plugin";
 
 import { noop, settle } from "./helpers";
 
-import type { Route } from "@real-router/core";
+import type { GuardFnFactory, Route } from "@real-router/core";
 
-describe("S9: generation-guard under concurrent async-guard pressure", () => {
+function wait(ms: number): Promise<void> {
+  return new Promise<void>((resolve) => setTimeout(resolve, ms));
+}
+
+describe("S9: back() storms over async guards", () => {
   beforeAll(() => {
     vi.spyOn(console, "warn").mockImplementation(noop);
     vi.spyOn(console, "error").mockImplementation(noop);
@@ -18,49 +22,18 @@ describe("S9: generation-guard under concurrent async-guard pressure", () => {
     (console.error as unknown as { mockRestore?: () => void }).mockRestore?.();
   });
 
-  it("S9.1: 10 parallel back() calls with 100ms async guards — final index is valid, no orphan reverts", async () => {
+  it("S9.1: 10 back() calls over 100ms async guards walk to the oldest entry, one step each", async () => {
     let activations = 0;
+    const slowGuard: GuardFnFactory = () => () => {
+      activations++;
+
+      return wait(100).then(() => true);
+    };
     const routes: Route[] = [
       { name: "home", path: "/" },
-      {
-        name: "a",
-        path: "/a",
-        canActivate: () => () => {
-          activations++;
-
-          return new Promise<boolean>((r) =>
-            setTimeout(() => {
-              r(true);
-            }, 100),
-          );
-        },
-      },
-      {
-        name: "b",
-        path: "/b",
-        canActivate: () => () => {
-          activations++;
-
-          return new Promise<boolean>((r) =>
-            setTimeout(() => {
-              r(true);
-            }, 100),
-          );
-        },
-      },
-      {
-        name: "c",
-        path: "/c",
-        canActivate: () => () => {
-          activations++;
-
-          return new Promise<boolean>((r) =>
-            setTimeout(() => {
-              r(true);
-            }, 100),
-          );
-        },
-      },
+      { name: "a", path: "/a", canActivate: slowGuard },
+      { name: "b", path: "/b", canActivate: slowGuard },
+      { name: "c", path: "/c", canActivate: slowGuard },
     ];
 
     const router = createRouter(routes, { defaultRoute: "home" });
@@ -72,55 +45,38 @@ describe("S9: generation-guard under concurrent async-guard pressure", () => {
     await router.navigate("b");
     await router.navigate("c");
 
-    // Fire 10 back() calls rapidly — each bumps generation and sets optimistic index.
-    // The generation-guard must ensure that superseded .catch handlers do not
-    // revert #index of the latest #go.
+    // Each back() counts from the entry the restore in flight moves to: the
+    // first three go to b and a — held by their guards and superseded — and
+    // to home, which commits at once; the other seven find no older entry.
     for (let i = 0; i < 10; i++) {
       router.back();
     }
 
-    // Wait for every scheduled navigation to settle (100ms guards + slack).
-    await new Promise<void>((r) => setTimeout(r, 600));
+    await wait(600);
     await settle();
 
-    // After the storm, the router must be in a valid state from the route set.
-    const name = router.getState()?.name;
-
-    expect(["home", "a", "b", "c"]).toContain(name);
-
-    // 4 entries total ⇒ final index must support at least one of back/forward.
-    expect(router.canGoBack() || router.canGoForward()).toBe(true);
-
-    const memory = router.getState()?.context.memory as
-      { historyIndex: number } | undefined;
-
-    expect(memory?.historyIndex).toBeGreaterThanOrEqual(0);
-    expect(memory?.historyIndex).toBeLessThanOrEqual(3);
-
-    // At most 10 guards could have been activated (one per back()), but due to
-    // TRANSITION_CANCELLED early termination, fewer is expected. Must be >0
-    // because the generation guard ensures at least the latest survives.
-    expect(activations).toBeGreaterThan(0);
-    expect(activations).toBeLessThanOrEqual(10);
+    expect(router.getState()?.name).toBe("home");
+    expect(router.getState()?.context.memory).toStrictEqual({
+      direction: "back",
+      historyIndex: 0,
+    });
+    expect(router.canGoBack()).toBe(false);
+    expect(router.canGoForward()).toBe(true);
+    // Three pushes, then the held restores to b and a.
+    expect(activations).toBe(5);
 
     unsubscribe();
   });
 
-  it("S9.2: async-blocked back() does not desync canGoBack across supersessions", async () => {
-    // "b" blocks ONLY on the upcoming back() storm, not on the initial pushes.
-    let blockB = false;
+  it("S9.2: a back() its async guard refuses, then one superseded on the shown path — the stack follows the router", async () => {
+    let allowB = true;
     const routes: Route[] = [
       { name: "home", path: "/" },
       { name: "a", path: "/a" },
       {
         name: "b",
         path: "/b",
-        canActivate: () => () =>
-          new Promise<boolean>((r) =>
-            setTimeout(() => {
-              r(!blockB);
-            }, 80),
-          ),
+        canActivate: () => () => wait(80).then(() => allowB),
       },
     ];
 
@@ -129,31 +85,41 @@ describe("S9: generation-guard under concurrent async-guard pressure", () => {
 
     await router.start("/");
     await router.navigate("a");
-    await router.navigate("b"); // passes: blockB === false
-    await router.navigate("a"); // history: [home, a, b, a], index=3
+    await router.navigate("b");
+    await router.navigate("a"); // [home, a, b, a], the router shows index 3
 
-    blockB = true;
+    // A refused back() stops moving the stack once its navigation is refused.
+    allowB = false;
+    router.back(); // → b, held by its guard
 
-    // Two back()s interleaved: the first targets "b" (will be blocked by the
-    // 80ms guard), the second supersedes it before its .catch fires.
-    router.back(); // → b (will be blocked)
-    router.back(); // → a (supersedes)
+    // Control: while held, the stack stands on b.
+    expect(router.canGoForward()).toBe(true);
 
-    await new Promise<void>((r) => setTimeout(r, 200));
+    await wait(200);
+
+    expect(router.getState()?.context.memory).toStrictEqual({
+      direction: "navigate",
+      historyIndex: 3,
+    });
+    expect(router.canGoBack()).toBe(true);
+    expect(router.canGoForward()).toBe(false);
+
+    // A held back() superseded by a back() onto the path the router shows:
+    // the second is restored with `force` and lands; the first never does.
+    allowB = true;
+    router.back(); // → b, held by its guard, which would allow it
+    router.back(); // → a at index 1, the router's own path
+
+    await wait(200);
     await settle();
 
-    const name = router.getState()?.name;
-
-    // History was [home, a, b, a], index=3 (at "a"). After two back()s, one of
-    // which was blocked by the "b" guard, the second (to "a" at index=1)
-    // superseded the first — so final state must be "a" with index in [0..3].
-    expect(["home", "a", "b"]).toContain(name);
-
-    const memory = router.getState()?.context.memory as
-      { historyIndex: number } | undefined;
-
-    expect(memory?.historyIndex).toBeGreaterThanOrEqual(0);
-    expect(memory?.historyIndex).toBeLessThanOrEqual(3);
+    expect(router.getState()?.name).toBe("a");
+    expect(router.getState()?.context.memory).toStrictEqual({
+      direction: "back",
+      historyIndex: 1,
+    });
+    expect(router.canGoBack()).toBe(true);
+    expect(router.canGoForward()).toBe(true);
 
     unsubscribe();
   });

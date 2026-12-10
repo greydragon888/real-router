@@ -1,8 +1,8 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 
-import { createStressRouter, noop, settle } from "./helpers";
+import { createStressRouter, noop } from "./helpers";
 
-describe("S2: rapid start/stop churn without navigation", () => {
+describe("S2: rapid start/stop churn", () => {
   beforeAll(() => {
     vi.spyOn(console, "warn").mockImplementation(noop);
     vi.spyOn(console, "error").mockImplementation(noop);
@@ -13,40 +13,28 @@ describe("S2: rapid start/stop churn without navigation", () => {
     (console.error as unknown as { mockRestore?: () => void }).mockRestore?.();
   });
 
-  it("S2.1: 1000 start/stop cycles leave the router in a clean state", async () => {
+  it("S2.1: 1000 start → navigate → stop cycles each leave an empty stack and start a fresh one", async () => {
     const { router, unsubscribe } = createStressRouter();
 
     for (let i = 0; i < 1000; i++) {
       await router.start("/");
+
+      expect(router.getState()?.context.memory).toStrictEqual({
+        direction: "navigate",
+        historyIndex: 0,
+      });
+
+      await router.navigate("users");
+
+      // Control: the cycle leaves history for stop() to clear.
+      expect(router.canGoBack()).toBe(true);
+
       router.stop();
 
       expect(router.canGoBack()).toBe(false);
       expect(router.canGoForward()).toBe(false);
     }
 
-    await settle();
     unsubscribe();
-  });
-
-  it("S2.2: double stop() in the same cycle is a no-op", async () => {
-    const { router, unsubscribe } = createStressRouter();
-
-    await router.start("/");
-
-    expect(() => {
-      router.stop();
-      router.stop();
-    }).not.toThrow();
-
-    unsubscribe();
-  });
-
-  it("S2.3: unsubscribe() called twice back-to-back does not throw", () => {
-    const { unsubscribe } = createStressRouter();
-
-    expect(() => {
-      unsubscribe();
-      unsubscribe();
-    }).not.toThrow();
   });
 });

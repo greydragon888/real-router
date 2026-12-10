@@ -3,14 +3,10 @@ import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 
 import { createStressRouter, noop, settle } from "./helpers";
 
-// #1235 — the async-guard residual of #807 (#1234). #807's stress (S11) only
-// covered the SYNC same-tick race; the residual lives in the async-`canActivate`
-// window: the restore `navigateToState` is in flight (guard pending) and a
-// concurrent `navigate()` cancels it and commits first. Timing-based flag
-// consumption then swallows that navigate as a phantom history-restore. This
-// stress interleaves the async race many times and asserts the stack never
-// wedges (a navigate taken for a restore → pushes silently skipped) nor
-// desyncs (`#index` reverted out of bounds by the cancelled #go's `.catch`).
+// The async-guard window of the race S11 runs in one tick (#1234, #1235): a
+// restore whose `canActivate` is still pending, and a `navigate()` that
+// cancels it and commits first. That commit is the navigate's — a new entry
+// after the one the restore moves to — never the restore's.
 describe("S12: async-guard back()/go() in flight + concurrent navigate() race (#1234 / #1235)", () => {
   beforeAll(() => {
     vi.spyOn(console, "warn").mockImplementation(noop);
@@ -66,13 +62,14 @@ describe("S12: async-guard back()/go() in flight + concurrent navigate() race (#
     }
   });
 
-  it("S12.2: 40 interleaved async-guard back()/go(-2) + navigate() cycles keep the stack unwedged and in bounds", async () => {
+  it("S12.2: 40 async-guard back()/go(-2) + navigate() cycles record every committed navigate as the newest entry", async () => {
     const { router, unsubscribe } = createStressRouter();
-    const ignored = new Set([
-      "TRANSITION_CANCELLED",
-      "SAME_STATES",
-      "ROUTE_NOT_FOUND",
-    ]);
+    const ignored = new Set(["TRANSITION_CANCELLED", "SAME_STATES"]);
+    const commits: {
+      target: string;
+      direction: string | undefined;
+      canGoForward: boolean;
+    }[] = [];
 
     try {
       await router.start("/");
@@ -102,40 +99,41 @@ describe("S12: async-guard back()/go() in flight + concurrent navigate() race (#
 
         const target = targets[i % targets.length];
         const params = target === "user" ? { id: String(i) } : {};
+        const committed = await router.navigate(target, params).then(
+          () => true,
+          (error: unknown) => {
+            const code = (error as { code?: string }).code;
 
-        await router.navigate(target, params).catch((error: unknown) => {
-          const code = (error as { code?: string }).code;
+            if (code === undefined || !ignored.has(code)) {
+              throw error;
+            }
 
-          if (code === undefined || !ignored.has(code)) {
-            throw error;
-          }
-        });
+            return false;
+          },
+        );
+
+        if (committed) {
+          commits.push({
+            target,
+            direction: router.getState()?.context.memory?.direction,
+            canGoForward: router.canGoForward(),
+          });
+        }
 
         await settle();
-
-        // Invariant per cycle: #index stays in bounds (a real historyIndex ≥ 0),
-        // never reverted past the array by the cancelled #go's .catch.
-        const mem = (
-          router.getState()?.context as
-            { memory?: { historyIndex: number } } | undefined
-        )?.memory;
-
-        expect(typeof mem?.historyIndex).toBe("number");
-        expect(mem?.historyIndex).toBeGreaterThanOrEqual(0);
       }
 
-      // Final invariant: a plain navigate records normally — the flag never
-      // leaked to a stuck `true` (which would silently skip the push).
-      await router.navigate("home");
-
-      const finalMem = (
-        router.getState()?.context as
-          { memory?: { direction: string; historyIndex: number } } | undefined
-      )?.memory;
-
-      expect(router.getState()?.name).toBe("home");
-      expect(finalMem?.direction).toBe("navigate");
-      expect(finalMem?.historyIndex).toBeGreaterThanOrEqual(0);
+      expect(commits).toStrictEqual(
+        commits.map(({ target }) => ({
+          target,
+          direction: "navigate",
+          canGoForward: false,
+        })),
+      );
+      // Control: each "user" navigate carries an id of its own, so all ten commit.
+      expect(commits.filter(({ target }) => target === "user")).toHaveLength(
+        10,
+      );
     } finally {
       router.stop();
       unsubscribe();
