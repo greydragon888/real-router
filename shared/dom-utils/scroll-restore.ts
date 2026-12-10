@@ -100,13 +100,14 @@ export function createScrollRestoration(
     }
 
     // ⚑ A PROTOTYPE-LESS record, and here that is the cheap fix rather than the
-    // expensive one (#1852). The key is `${route}:${json}`, so both the
-    // skip-same-value READ and the write below consult a chain under a name the
-    // page never chose; with no chain there is nothing to consult. Core pays for
-    // the same guarantee with `putField` because its bags are read on every
-    // render and V8 keeps a prototype-less object in dictionary mode — this one
-    // is a small per-mount cache read a few times per navigation, so the tax is
-    // expected to be negligible and no primitive needs importing.
+    // expensive one (#1852). The key is the location `keyOf` returns,
+    // `state.path`, so both the skip-same-value READ and the write below
+    // consult a chain under a name the page never chose; with no chain there
+    // is nothing to consult. Core pays for the same guarantee with `putField`
+    // because its bags are read on every render and V8 keeps a prototype-less
+    // object in dictionary mode — this one is a small per-mount cache read a
+    // few times per navigation, so the tax is expected to be negligible and no
+    // primitive needs importing.
     //
     // ⚠ "Expected", not measured, and the word is chosen: nothing benches this
     // cache. Its sibling in `putField`'s docblock is the reason to be careful —
