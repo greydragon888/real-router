@@ -8,14 +8,16 @@
 //     or MB;
 //   {kind: "test"} — after each test: whether it read the heap
 //     (process.memoryUsage), read the real clock (performance.now / Date.now
-//     outside fake timers), drove fake timers, how many assertions it made and
-//     how many numeric guards it recorded.
+//     outside fake timers), drove fake timers, how many assertions it made,
+//     how many numeric guards it recorded, and how long it ran on the real
+//     clock, its hooks included (`ms`) — a test that ran out its testTimeout
+//     shows there even when the run is killed before Vitest reports it.
 // It reads Vitest internals (chai assertions, expect.getState); `probe.mjs`
 // refuses a run whose heap tests recorded no guard, which is how a change in
 // them shows.
 import { appendFileSync } from "node:fs";
 
-import { afterEach, chai, expect, vi } from "vitest";
+import { afterEach, beforeEach, chai, expect, vi } from "vitest";
 
 const out = process.env.HEAP_PROBE_OUT;
 
@@ -166,6 +168,14 @@ for (const matcher of ["toBeLessThan", "toBeLessThanOrEqual"]) {
   );
 }
 
+// Timed with `performanceNow`, the bound original: fake timers replace
+// `performance.now` while they run.
+let startedAt = 0;
+
+beforeEach(() => {
+  startedAt = performanceNow();
+});
+
 afterEach(() => {
   const test = current() ?? "?";
 
@@ -174,6 +184,7 @@ afterEach(() => {
     test,
     assertions: expect.getState().assertionCalls,
     guards: guards.get(test) ?? 0,
+    ms: Math.round(performanceNow() - startedAt),
     ...(marks.get(test) ?? { heap: false, clock: false, fake: false }),
   });
 });

@@ -17,8 +17,14 @@
 // package instead of the stress config — its functional or property tier, or
 // the tier of another package that tests the mutated code — with coverage off.
 // A mutant can hold one test for the config's testTimeout, and the default
-// --timeout leaves room for it. A run that vitest fails on unhandled errors
-// prints their count and the tests they came after.
+// --timeout leaves room for it. A run killed at --timeout prints HUNG with the
+// count of tests that had already run out their testTimeout: the tests of one
+// file run one after another, so a mutant that stalls several of them
+// outlasts the budget without hanging, and none means a hang. A run that
+// vitest fails on unhandled errors prints their count and the tests they came
+// after. `mutate` ends with the tests no mutant failed — a test the battery
+// never moved is one to read; the stress config prints their names, every
+// config writes them to DIR/never-failed.txt.
 // The full tables land in DIR (default: a new directory under the OS temp dir).
 import { spawn, spawnSync } from "node:child_process";
 import {
@@ -140,6 +146,7 @@ function runSuite(pkg, outDir, tag, timeoutMs) {
         guards: records.filter((r) => r.kind === "guard" && r.file),
         tests: records.filter((r) => r.kind === "test"),
         failed: results.filter((r) => r.status === "failed").map(testName),
+        names: results.map(testName),
         total: results.length,
         unhandled: Number(
           /Vitest caught (\d+) unhandled error/.exec(output)?.[1] ?? 0,
@@ -331,6 +338,9 @@ async function mutate(pkg, args, outDir, config) {
   const testTimeout = /testTimeout:\s*([\d_]+)/.exec(
     readFileSync(join(pkg, config), "utf8"),
   );
+  const testTimeoutMs = testTimeout
+    ? Number(testTimeout[1].replaceAll("_", ""))
+    : 60_000;
   const timeoutMs =
     1000 *
     Number(
@@ -340,10 +350,18 @@ async function mutate(pkg, args, outDir, config) {
         (healthy
           ? Math.max(60, 3 * median(healthy.runs.map((r) => r.wall)))
           : 180) +
-          (testTimeout ? Number(testTimeout[1].replaceAll("_", "")) : 60_000) /
-            1000,
+          testTimeoutMs / 1000,
       ),
     );
+  // `ms` comes from setup.ts and includes the test's hooks, so a test that ran
+  // out its testTimeout records at least that much.
+  const hungNote = (run) => {
+    const outOfTime = run.tests.filter((t) => t.ms >= testTimeoutMs).length;
+
+    return outOfTime > 0
+      ? `${outOfTime} test(s) had run out the ${testTimeoutMs / 1000} s testTimeout: timeouts in a queue, not a hang — rerun with a larger --timeout`
+      : "no test had run out its testTimeout: a hang";
+  };
   for (const m of battery) {
     m.edits ??= [{ file: m.file, find: m.find, replace: m.replace }];
     for (const edit of m.edits) {
@@ -424,7 +442,7 @@ async function mutate(pkg, args, outDir, config) {
     );
   for (const { m, run } of results) {
     lines.push(
-      `mutant "${m.label}": ${run.hung ? `HUNG, killed after ${timeoutMs / 1000} s` : `rc=${run.rc}, failed ${run.failed.length}/${run.total}${unhandledNote(run)}`}, wall ${run.wall.toFixed(1)} s`,
+      `mutant "${m.label}": ${run.hung ? `HUNG, killed after ${timeoutMs / 1000} s; ${hungNote(run)}` : `rc=${run.rc}, failed ${run.failed.length}/${run.total}${unhandledNote(run)}`}, wall ${run.wall.toFixed(1)} s`,
     );
     if (run.unhandled)
       lines.push(
@@ -466,6 +484,21 @@ async function mutate(pkg, args, outDir, config) {
     for (const t of newlyFailed)
       lines.push(`  failed without a guard value: ${t}`);
   }
+  // A hung run has no report, so which tests it failed is unknown.
+  const counted = results.filter(({ run }) => !run.hung);
+  const everFailed = new Set(counted.flatMap(({ run }) => run.failed));
+  const neverFailed = control.names.filter(
+    (t) => !everFailed.has(t) && !control.failed.includes(t),
+  );
+  const uncounted = results.length - counted.length;
+  writeFileSync(
+    join(outDir, "never-failed.txt"),
+    neverFailed.map((t) => `${t}\n`).join(""),
+  );
+  lines.push(
+    `never failed by a mutant: ${neverFailed.length} of ${control.total}${uncounted > 0 ? ` (${uncounted} hung mutant(s) not counted)` : ""}${config === STRESS ? "" : `, listed in ${join(outDir, "never-failed.txt")}`}`,
+    ...(config === STRESS ? neverFailed.map((t) => `  ${t}`) : []),
+  );
   writeFileSync(join(outDir, "mutate.txt"), `${lines.join("\n")}\n`);
   console.log(lines.join("\n"));
 }
