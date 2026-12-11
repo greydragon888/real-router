@@ -5,6 +5,30 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2026-12-11]
+
+### @real-router/ssr-data-plugin@0.9.0
+
+### Minor Changes
+
+- [#3220](https://github.com/greydragon888/real-router/pull/3220) [`4725d46`](https://github.com/greydragon888/real-router/commit/4725d46471e3bdf845ed562315ddc469fdd56de6) Thanks [@greydragon888](https://github.com/greydragon888)! - Report a hydration payload the plugin does not use ([#2911](https://github.com/greydragon888/real-router/issues/2911))
+
+  During `hydrateRouter`, a payload that names another route, whose `params` or `search` disagree with what its `path` commits, that carries no `context`, or whose `context` carries no `data` falls through to the route's loader, and `start()` waits for it. The plugin now says so before the loader runs: one `warn` on the router's logger, under the `ssr-data-plugin` context, naming the route and every reason. Its argument carries the payload's and the committed state's `name`, `params` and `search`.
+
+  **Breaking Change:** the fall-through is no longer silent, as the wiki documented it. What decides it is unchanged: the same payloads are reused, and the same ones run the loader.
+
+  **Migration:** the router's `logger` options decide where the warning goes. `level: "error-only"` drops it; a `callback` with `callbackIgnoresLevel: true` receives it at any level. A loader that answers `undefined` ships no `data`, because JSON drops the key, so the client runs it again and warns on every hydration: answer `null` for "nothing", and the client reuses it.
+
+### @real-router/rsc-server-plugin@0.7.0
+
+### Minor Changes
+
+- [#3220](https://github.com/greydragon888/real-router/pull/3220) [`4725d46`](https://github.com/greydragon888/real-router/commit/4725d46471e3bdf845ed562315ddc469fdd56de6) Thanks [@greydragon888](https://github.com/greydragon888)! - Report a hydration payload the plugin does not use ([#2911](https://github.com/greydragon888/real-router/issues/2911))
+
+  During `hydrateRouter`, a payload that names another route, whose `params` or `search` disagree with what its `path` commits, that carries no `context`, or whose `context` carries no `rsc` falls through to the route's loader, and `start()` waits for it. The plugin now says so before the loader runs: one `warn` on the router's logger, under the `rsc-server-plugin` context, naming the route and every reason. Its argument carries the payload's and the committed state's `name`, `params` and `search`.
+
+  Under the recommended `serializeRouterState(state, { excludeContext: ["rsc"] })` the client has no `rsc` to reuse, so register this plugin on the server only: registered on the client as well, it runs the route's loader during hydration and now warns.
+
 ## [2026-12-10]
 
 ### @real-router/core@0.185.0
