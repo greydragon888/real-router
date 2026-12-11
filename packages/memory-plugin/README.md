@@ -39,73 +39,19 @@ router.forward(); // navigate to users/2
 router.go(-2); // navigate to home
 ```
 
-## Options
-
-```typescript
-router.usePlugin(
-  memoryPluginFactory({
-    maxHistoryLength: 50, // Keep at most 50 entries
-  }),
-);
-```
-
-| Option             | Type     | Default | Description                                                   |
-| ------------------ | -------- | ------- | ------------------------------------------------------------- |
-| `maxHistoryLength` | `number` | `1000`  | Maximum entries. `0` = unlimited, negative throws `TypeError` |
-
-## Router Extensions
-
-The plugin extends the router instance with five methods via [`extendRouter()`](https://github.com/greydragon888/real-router/wiki/plugin-architecture):
-
-| Method           | Returns   | Description                                                     |
-| ---------------- | --------- | --------------------------------------------------------------- |
-| `back()`         | `void`    | Navigate to the previous history entry                          |
-| `forward()`      | `void`    | Navigate to the next history entry                              |
-| `go(delta)`      | `void`    | Navigate by `delta` steps (negative = back, positive = forward) |
-| `canGoBack()`    | `boolean` | `true` if there is a previous entry                             |
-| `canGoForward()` | `boolean` | `true` if there is a next entry                                 |
-
-All navigation methods are fire-and-forget (`void`). To detect completion, subscribe to state changes before calling.
-
-```typescript
-router.subscribe(({ route }) => {
-  console.log("navigated to", route.name);
-});
-
-router.back();
-```
-
-Guards can block back/forward navigation. If a guard rejects, the history index stays unchanged and `canGoBack()`/`canGoForward()` continue to reflect the actual position.
-
-## Use Cases
-
-### React Native / non-browser environments
-
-No `window.history` required. Drop in `memoryPluginFactory()` and get full back/forward support anywhere JavaScript runs.
-
-### Testing and benchmarks
-
-Deterministic navigation without browser globals. Start the router at any path, navigate programmatically, assert state.
-
-```typescript
-const router = createRouter(routes);
-router.usePlugin(memoryPluginFactory());
-await router.start("/");
-
-await router.navigate("dashboard");
-expect(router.canGoBack()).toBe(true);
-
-router.back();
-// wait for state change, then assert
-```
-
-### SSR navigation simulation
-
-Simulate multi-step user flows on the server without a browser environment.
-
 ## Documentation
 
-Full documentation: [Wiki — memory-plugin](https://github.com/greydragon888/real-router/wiki/memory-plugin)
+The API reference lives on the wiki: [memory-plugin](https://github.com/greydragon888/real-router/wiki/memory-plugin).
+
+| Topic | Wiki section |
+| ----- | ------------ |
+| `maxHistoryLength` and its validation | [Configuration Options](https://github.com/greydragon888/real-router/wiki/memory-plugin#3-configuration-options) |
+| `back()`, `forward()`, `go()`, `canGoBack()`, `canGoForward()` | [Router Extensions](https://github.com/greydragon888/real-router/wiki/memory-plugin#5-router-extensions) |
+| Guards that block a back or forward step | [Guard Interaction](https://github.com/greydragon888/real-router/wiki/memory-plugin#guard-interaction) |
+| Push, replace, forward truncation, trimming | [History Management](https://github.com/greydragon888/real-router/wiki/memory-plugin#6-history-management) |
+| React Native, testing and benchmark setups | [Usage Examples](https://github.com/greydragon888/real-router/wiki/memory-plugin#7-usage-examples) |
+| `state.context.memory` | [State Context](https://github.com/greydragon888/real-router/wiki/memory-plugin#7a-state-context-statecontextmemory) |
+| Memory, browser and hash plugins side by side | [Comparison with Other Plugins](https://github.com/greydragon888/real-router/wiki/memory-plugin#8-comparison-with-other-plugins) |
 
 ## Related Packages
 
