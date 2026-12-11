@@ -38,11 +38,11 @@ When adding packages or features, keep these root files in sync:
 - **See Also** must link to every package's CLAUDE.md
 - **Non-Obvious Conventions** — only things that are hard to guess from code alone
 
-### Package-level docs (per adapter)
+### Package-level docs (per package)
 
 - **ARCHITECTURE.md** — Source Structure diagram, key design decisions, data flow
 - **CLAUDE.md** — Exports table, composables/hooks table, gotchas
-- **README.md** — Quick Start, API tables, code examples per feature
+- **README.md** — a landing; the package's wiki pages are its single API reference. It keeps one paragraph on what the package is, install with its peer dependencies, one short Quick Start (`lint:doc-code` compiles its fences), a table of links into the wiki pages, its badges, related packages and license. An option table, an API section or an example per feature goes on the wiki page, not here
 
 ### Wiki (separate repo: `real-router.wiki/`)
 

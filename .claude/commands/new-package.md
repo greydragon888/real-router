@@ -23,7 +23,7 @@ $ARGUMENTS
 ### Documentation (mandatory for every package)
 
 - `CLAUDE.md` — Exports table, module structure diagram, gotchas section
-- `README.md` — Quick Start, API reference tables, code examples per feature
+- `README.md` — a landing into the package's wiki page: what the package is, install, one short Quick Start, links into the wiki (`.claude/rules/docs.md`, "Package-level docs")
 - `ARCHITECTURE.md` — Source Structure diagram, key design decisions, data flow
 
 ### Tests
@@ -56,7 +56,7 @@ $ARGUMENTS
 
 ### Wiki (separate repo: `real-router.wiki/`)
 
-- Create dedicated page for the new package (API, examples, configuration)
+- Create dedicated page for the new package (API, examples, configuration) — the package's API reference; its README links here
 - Update `_Sidebar.md` — add link to the new page
 - Update existing pages affected by the new package (e.g., `Route.md` if new route config fields, `plugin-architecture.md` if new plugin pattern)
 
