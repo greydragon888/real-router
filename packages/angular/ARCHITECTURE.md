@@ -263,7 +263,7 @@ Same subscription pattern as `RealLink` (constructor `effect()` + `subscribeSour
 
 - FESM2022 bundles — flat ESM, no CommonJS output
 - Partial compilation artifacts — linked at application build time by the consumer's Angular compiler
-- No Zone.js dependency — signal-first, compatible with `provideExperimentalZonelessChangeDetection()`
+- No Zone.js dependency — signal-first, compatible with `provideZonelessChangeDetection()`
 
 **dom-utils symlink:** `src/dom-utils/` is a symlink to `shared/dom-utils/`, and ng-packagr compiles through it. The artifact is the one a copy of the same sources produces.
 
