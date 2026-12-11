@@ -653,10 +653,11 @@ changelogs, 51 on the same tree, 29 under `examples/`, 15 elsewhere under
 `packages/` and seven in the root docs, each resolving today. Nor a README's
 in-page link.
 
-⚠ **A README edit pushed straight to `master` meets the check at the next daily
-run, not before it.** The `paths` reach a README edit only in a pull request, so
-before such a push the check is run by hand, from the wiki checkout with
-`REAL_ROUTER_ROOT` set.
+⚠ **A README edit pushed straight to `master` is not checked when it lands.**
+`wiki-checkers.yml` has no `push` trigger, and its `paths` reach a README edit
+only in a pull request, so the edit meets the check at the next scheduled run,
+wiki edit or dispatch. Before such a push the check is run by hand, from the
+wiki checkout with `REAL_ROUTER_ROOT` set.
 
 ## A step inserted above a trailing `env:` block re-parents it, and nothing saw that (#2472, 2026-09-21)
 
