@@ -481,7 +481,7 @@ describe("Search schema plugin — the query channel is what gets validated (#15
       router.usePlugin(
         searchSchemaPlugin({
           mode: "production",
-          // The idiom of the README: spread what it is handed, mend the rest.
+          // The idiom of the wiki page: spread what it is handed, mend the rest.
           onError: (_route, params) => {
             handed.push({ ...params });
 

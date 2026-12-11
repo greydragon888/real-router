@@ -154,10 +154,11 @@ describe("Search schema plugin", () => {
     // Composition-order lock (#801). A raw `forwardState` interceptor stands in
     // for persistent-params-plugin (same "inject on top of next()" shape), so the
     // lock stays inside this package with no cross-plugin dependency. It pins the
-    // strip-vs-leak asymmetry the CLAUDE.md / README "Composition order" sections
-    // describe: an INVALID value injected by an EARLIER interceptor (schema
-    // outermost → recommended order) is stripped; one injected by a LATER
-    // interceptor (schema innermost → alternative order) leaks past validation.
+    // strip-vs-leak asymmetry the CLAUDE.md "Composition order" section and the
+    // wiki's "Interaction with Other Plugins" describe: an INVALID value injected
+    // by an EARLIER interceptor (schema outermost → recommended order) is
+    // stripped; one injected by a LATER interceptor (schema innermost →
+    // alternative order) leaks past validation.
     it("STRIPS an invalid value injected by an EARLIER interceptor (schema outermost — recommended)", async () => {
       router = createRouter(
         [
@@ -479,7 +480,7 @@ describe("Search schema plugin", () => {
   // reaches state and the URL at runtime. These tests PIN that documented
   // limitation deliberately — a tripwire: if core ever starts stripping invalid
   // defaults (e.g. a single-merge-point refactor), they fail and flag that the
-  // README / wiki / CLAUDE contract must be revisited.
+  // wiki / CLAUDE contract must be revisited.
   describe("Documented limitation: invalid defaultSearch reaches state (#802)", () => {
     /** `page` must be a positive number when present; no defaults, no coercion. */
     function positivePageSchema() {

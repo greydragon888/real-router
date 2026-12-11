@@ -150,7 +150,7 @@ router.usePlugin(persistentParamsPluginFactory({ page: 1 }));
 // this plugin injects AFTER the schema ran → persistent params bypass validation
 ```
 
-Register this plugin **before** `search-schema-plugin` if you want persistent params validated by the schema (the safer default); register it after only when they must deliberately skip validation. This is a pure ordering choice — no code change, LIFO is working as documented. (`search-schema-plugin`'s CLAUDE.md and README carry the mirror note. #801)
+Register this plugin **before** `search-schema-plugin` if you want persistent params validated by the schema (the safer default); register it after only when they must deliberately skip validation. This is a pure ordering choice — no code change, LIFO is working as documented. (`search-schema-plugin`'s CLAUDE.md and wiki page carry the mirror note. #801)
 
 > **The order decides validation, on both directions and on the href.** (#1231, #1563, #1564, #2087)
 >
