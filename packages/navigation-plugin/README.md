@@ -160,7 +160,7 @@ router.navigate("settings"); // preserve current
 // In subscribers
 router.subscribe(({ route }) => {
   console.log(route.context.url?.hash); // "profile"
-  console.log(route.context.url?.hashChanged); // true on hash-only nav
+  console.log(route.context.url?.hashChanged); // true when the fragment changed
 });
 ```
 
