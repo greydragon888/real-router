@@ -12,6 +12,16 @@ import {
   getRoutesApi,
 } from "@real-router/core/api";
 
+import {
+  augmentations,
+  byReach,
+  COMPONENTS,
+  strongest,
+  traceProps,
+} from "./helpers";
+
+import type { Reach, Seeds } from "./helpers";
+
 /**
  * How many doors there are — the one question the six sibling censuses cannot
  * answer separately, because each pins a SET and the number is their sum
@@ -27,9 +37,9 @@ import {
  * ⚑ Three boundary decisions are made here rather than measured, and each one
  * changes the number:
  *
- * - **Six adapters count as one `Link`.** The nine router-owned props are
- *   identical in all six, so they are one door in six implementations; counting
- *   per adapter would report 54.
+ * - **One component counts once, however many adapters implement it.** A prop
+ *   is a door of `Link` when the trace carries it to the router in any of the
+ *   six; counting per adapter would multiply every door by its implementations.
  * - **The provider is counted from React's declaration.** Angular's is a
  *   different door — it takes `plugins` and `deps` and BUILDS a router where
  *   the other five are handed one — and its three construction props are
@@ -55,10 +65,37 @@ describe("door total (#2303)", () => {
       ts.ScriptKind.TS,
     );
 
-  const membersOf = (o: object): string[] => [
-    ...Object.getOwnPropertyNames(o),
-    ...Object.getOwnPropertySymbols(o).map(String),
-  ];
+  /**
+   * A member that holds a primitive no one can write takes nothing and hands
+   * every reader the same value. The router's brand is one: core stamps `true`
+   * on the instance and reads it back to recognise it. A frozen surface's
+   * members cannot be written either, and they stay members: each is a method
+   * or an object a consumer reaches into.
+   */
+  const isConstant = (o: object, key: PropertyKey): boolean => {
+    const descriptor = Object.getOwnPropertyDescriptor(o, key);
+    const value: unknown = descriptor?.value;
+
+    return (
+      descriptor?.writable === false &&
+      typeof value !== "function" &&
+      (value === null || typeof value !== "object")
+    );
+  };
+
+  /** Constants `membersOf` left out, qualified as the buckets qualify a door. */
+  const constants: string[] = [];
+
+  const membersOf = (o: object, owner: string): string[] =>
+    Reflect.ownKeys(o).flatMap((key) => {
+      if (isConstant(o, key)) {
+        constants.push(`${owner}.${String(key)}`);
+
+        return [];
+      }
+
+      return [String(key)];
+    });
 
   /** Named members of one interface, wherever it is declared among `files`. */
   function fieldsOf(files: string[], name: string): string[] {
@@ -122,44 +159,81 @@ describe("door total (#2303)", () => {
     "RealRouterOptions",
     "LinkActionParams",
     "LinkDirectiveValue",
-    "RouteViewProps",
-    "InkLinkProps",
-    "InkRouterProviderProps",
     "StaticPathEntry",
-    // platform adapters an application may IMPLEMENT and hand over
-    "Browser",
+    // an observer an application fills member by member — all three optional
     "Observer",
     // the request `createRequestScope` serves: its `signal` becomes the
     // clone's `abortSignal` and the stop of the request router
     "RequestLike",
   ]);
 
-  /** The declaration of a shape, found rather than named. */
-  function shapeFields(name: string): string[] {
-    for (const relative of [
-      ...globSync("packages/*/src/**/*.ts", { cwd: ROOT }),
-      ...globSync("shared/*/**/*.ts", { cwd: ROOT }),
-    ]) {
-      for (const st of parse(path.join(ROOT, relative)).statements) {
-        if (ts.isInterfaceDeclaration(st) && st.name.text === name) {
-          return st.members
-            .filter((m) => m.name !== undefined && ts.isIdentifier(m.name))
-            .map((m) => (m.name as ts.Identifier).text);
-        }
+  /** Shape name → every file of the tree that declares it at top level, sorted. */
+  function treeIndex(): Map<string, string[]> {
+    const index = new Map<string, string[]>();
 
-        if (
-          ts.isTypeAliasDeclaration(st) &&
-          st.name.text === name &&
-          ts.isTypeLiteralNode(st.type)
-        ) {
-          return st.type.members
-            .filter((m) => m.name !== undefined && ts.isIdentifier(m.name))
-            .map((m) => (m.name as ts.Identifier).text);
+    for (const relative of [
+      ...new Set([
+        ...globSync("packages/*/src/**/*.ts", { cwd: ROOT }),
+        ...globSync("shared/*/**/*.ts", { cwd: ROOT }),
+      ]),
+    ].toSorted((a, b) => a.localeCompare(b))) {
+      for (const st of parse(path.join(ROOT, relative)).statements) {
+        if (ts.isInterfaceDeclaration(st) || ts.isTypeAliasDeclaration(st)) {
+          const files = index.get(st.name.text) ?? [];
+
+          files.push(path.join(ROOT, relative));
+          index.set(st.name.text, files);
         }
       }
     }
 
-    return [];
+    return index;
+  }
+
+  /**
+   * The fields of a shape, found rather than named.
+   *
+   * ⚑ A name declared more than once is read from every declaration a manifest
+   * publishes — six adapters' `UseRouteEnterOptions` are one door — and from
+   * the whole tree only when none is published. A first match would follow the
+   * order the glob walks the tree: core declares an `Options` of the query
+   * engine beside the router's, and only the router's is published.
+   *
+   * ⚠ A bag that extends another type fails here: its lexical members would
+   * leave out what it inherits, and the count would be short in silence.
+   */
+  function shapeFields(name: string): string[] {
+    const files = compiled.published.get(name) ?? TREE.get(name) ?? [];
+
+    return [
+      ...new Set(
+        files.flatMap((file) =>
+          parse(file).statements.flatMap((st) => ownFields(file, st, name)),
+        ),
+      ),
+    ];
+  }
+
+  const namedMembers = (members: ts.NodeArray<ts.TypeElement>): string[] =>
+    members.flatMap((m) =>
+      m.name !== undefined && ts.isIdentifier(m.name) ? [m.name.text] : [],
+    );
+
+  /** The fields one declaration of `name` writes itself. */
+  function ownFields(file: string, st: ts.Statement, name: string): string[] {
+    if (ts.isInterfaceDeclaration(st) && st.name.text === name) {
+      if (st.heritageClauses !== undefined) {
+        throw new Error(`${file}: bag ${name} extends another type`);
+      }
+
+      return namedMembers(st.members);
+    }
+
+    return ts.isTypeAliasDeclaration(st) &&
+      st.name.text === name &&
+      ts.isTypeLiteralNode(st.type)
+      ? namedMembers(st.type.members)
+      : [];
   }
 
   const FACTORIES: Record<string, string> = {
@@ -179,95 +253,114 @@ describe("door total (#2303)", () => {
   };
 
   /**
-   * The `Link` props that belong to the ROUTER, derived rather than listed.
-   *
-   * ⚑ Angular declares them as directive inputs and is the only adapter
-   * without a host-platform prop among them, so its input set IS the
-   * router-owned set. Taking it as the source and checking every other adapter
-   * declares each one replaces a hand-written list with a derivation plus a
-   * cross-check — a copy of a sibling's result is the shape this census exists
-   * to refuse.
-   */
-  function linkProps(): string[] {
-    const file = path.join(ROOT, "packages/angular/src/directives/RealLink.ts");
-    const sf = parse(file);
-    const names: string[] = [];
-
-    const walk = (node: ts.Node): void => {
-      if (
-        ts.isPropertyDeclaration(node) &&
-        ts.isIdentifier(node.name) &&
-        node.initializer !== undefined &&
-        ts.isCallExpression(node.initializer) &&
-        node.initializer.expression.getText(sf).split(".", 1)[0] === "input"
-      ) {
-        names.push(node.name.text);
-      }
-
-      ts.forEachChild(node, walk);
-    };
-
-    walk(sf);
-
-    return names.toSorted((a, b) => a.localeCompare(b));
-  }
-
-  /**
-   * Fields a plugin merges into one of core's bags by module augmentation.
+   * What plugins merge into core's interfaces by `declare module`, by target.
    *
    * ⚑ Core declares ten fields on `Route` and carries an index signature so
    * plugins add their own; those additions are doors an application fills and
    * core cannot refuse, and counting only what core declares hides every one of
-   * them. Derived from the `declare module` blocks rather than listed, because
-   * the list is exactly what goes stale when a plugin grows a field.
+   * them. The same holds for the methods a plugin adds to `Router`. Derived
+   * from the `declare module` blocks rather than listed, because the list is
+   * exactly what goes stale when a plugin grows a field.
    */
-  function collectAugmented(body: ts.ModuleBlock, out: string[]): void {
-    for (const st of body.statements) {
-      if (!ts.isInterfaceDeclaration(st) || !CORE_BAGS.has(st.name.text)) {
-        continue;
-      }
+  const AUGMENTED = augmentations(
+    ROOT,
+    globSync("packages/*/src/**/*.ts", { cwd: ROOT }),
+  );
 
-      for (const m of st.members) {
-        if (m.name !== undefined && ts.isIdentifier(m.name)) {
-          out.push(`${st.name.text}.${m.name.text}`);
-        }
+  /**
+   * Each component's props, traced in every implementation it has.
+   *
+   * ⚑ One component counts once: a prop is a door when ANY implementation
+   * carries it to the router. Adapters may spell one prop two ways — Svelte
+   * writes the click handler as the DOM does, `onclick` — so a door is labelled
+   * by the spelling most implementations use.
+   */
+  function traceComponent(
+    implementations: readonly (readonly [string, Seeds])[],
+  ): Record<Reach, string[]> {
+    const spellings = new Map<string, Map<string, number>>();
+    const reaches = new Map<string, Set<Reach>>();
+
+    for (const [relative, seeds] of implementations) {
+      for (const [prop, reach] of Object.entries(
+        traceProps(path.join(ROOT, relative), seeds),
+      )) {
+        const key = prop.toLowerCase();
+        const spelled = spellings.get(key) ?? new Map<string, number>();
+
+        spelled.set(prop, (spelled.get(prop) ?? 0) + 1);
+        spellings.set(key, spelled);
+        reaches.set(key, (reaches.get(key) ?? new Set()).add(reach));
       }
     }
+
+    const label = (key: string): string =>
+      [...(spellings.get(key) ?? [])].toSorted(
+        ([a, n], [b, m]) => m - n || a.localeCompare(b),
+      )[0][0];
+    const verdicts: Record<string, Reach> = {};
+
+    for (const [key, seen] of reaches) {
+      verdicts[label(key)] = strongest(seen);
+    }
+
+    return byReach(verdicts);
   }
 
-  function augmentedFields(): string[] {
-    const out: string[] = [];
+  function factoryParams(): string[] {
+    return Object.entries(FACTORIES).flatMap(([factory, relative]) => {
+      const sf = parse(path.join(ROOT, "packages", relative));
 
-    for (const relative of globSync("packages/*/src/**/*.ts", { cwd: ROOT })) {
-      if (relative.startsWith("packages/core/")) {
+      return sf.statements.flatMap((st) =>
+        ts.isFunctionDeclaration(st) && st.name?.text === factory
+          ? st.parameters.map((p) => `${factory}.${p.name.getText(sf)}`)
+          : [],
+      );
+    });
+  }
+
+  /**
+   * A plugin's method on `Router` is a door the facade read off a bare router
+   * cannot show, so each surface a plugin augments gets a bucket of its own.
+   * One that redeclares a member core already has adds an overload, not a
+   * door, and is left to the facade; the overloads are returned.
+   */
+  function surfaceAugmentations(
+    facade: readonly string[],
+    buckets: Record<string, string[]>,
+  ): string[] {
+    const overloads: string[] = [];
+
+    for (const [target, members] of Object.entries(AUGMENTED)) {
+      if (WHY_NOT[target] !== "surface") {
         continue;
       }
 
-      const sf = parse(path.join(ROOT, relative));
+      // ⚠ Anti-vacuum: a surface with no live object to subtract would count
+      // the members core already owns a second time.
+      if (target !== "Router") {
+        throw new Error(`no live surface to subtract for ${target}`);
+      }
 
-      const walk = (node: ts.Node): void => {
-        if (
-          ts.isModuleDeclaration(node) &&
-          ts.isStringLiteral(node.name) &&
-          node.name.text.startsWith("@real-router/core") &&
-          node.body !== undefined &&
-          ts.isModuleBlock(node.body)
-        ) {
-          collectAugmented(node.body, out);
+      buckets[`plugin augmentations: ${target}`] = members.flatMap((m) => {
+        if (facade.includes(m)) {
+          overloads.push(`${target}.${m}`);
+
+          return [];
         }
 
-        ts.forEachChild(node, walk);
-      };
-
-      walk(sf);
+        return [`${target}.${m}`];
+      });
     }
 
-    return [...new Set(out)];
+    return overloads;
   }
 
   function census(inline: Record<string, string[]>): {
     buckets: Record<string, string[]>;
     union: Set<string>;
+    overloads: string[];
+    traced: Record<string, Record<Reach, string[]>>;
   } {
     const router = createRouter([{ name: "u", path: "/u/:id?tab" }]);
     const buckets: Record<string, string[]> = {};
@@ -283,65 +376,50 @@ describe("door total (#2303)", () => {
     };
 
     buckets["surface members"] = Object.entries(surfaces).flatMap(([s, o]) =>
-      membersOf(o).map((m) => `${s}.${m}`),
+      membersOf(o, s).map((m) => `${s}.${m}`),
     );
 
-    buckets["Router facade"] = [
+    const facade = [
       ...new Set([
-        ...membersOf(router as unknown as object),
-        ...membersOf(Object.getPrototypeOf(router) as object),
+        ...membersOf(router as unknown as object, "Router"),
+        ...membersOf(Object.getPrototypeOf(router) as object, "Router"),
       ]),
-    ]
-      .filter((m) => m !== "constructor")
-      .map((m) => `Router.${m}`);
+    ].filter((m) => m !== "constructor");
+
+    buckets["Router facade"] = facade.map((m) => `Router.${m}`);
 
     for (const bag of CORE_BAGS) {
       buckets[`bag: ${bag}`] = shapeFields(bag).map((f) => `${bag}.${f}`);
     }
 
-    const params: string[] = [];
-
-    for (const [factory, relative] of Object.entries(FACTORIES)) {
-      const sf = parse(path.join(ROOT, "packages", relative));
-
-      for (const st of sf.statements) {
-        if (ts.isFunctionDeclaration(st) && st.name?.text === factory) {
-          for (const p of st.parameters) {
-            params.push(`${factory}.${p.name.getText(sf)}`);
-          }
-        }
-      }
-    }
-
-    buckets["plugin factory params"] = params;
+    buckets["plugin factory params"] = factoryParams();
 
     for (const [key, fields] of Object.entries(inline)) {
       buckets[`inline bag: ${key}`] = fields;
     }
 
-    buckets["plugin augmentations"] = augmentedFields();
+    buckets["plugin augmentations"] = Object.entries(AUGMENTED)
+      .filter(([target]) => CORE_BAGS.has(target))
+      .flatMap(([target, members]) => members.map((m) => `${target}.${m}`));
 
-    buckets["Link props"] = linkProps().map((p) => `Link.${p}`);
+    const overloads = surfaceAugmentations(facade, buckets);
 
-    // ⚠ React's declaration by PATH, not by `shapeFields`: five adapters
-    // declare `RouteProviderProps`, and a search of the tree would return
-    // whichever it met first. The cell below is what makes taking React's
-    // sound.
-    buckets["provider props"] = fieldsOf(
-      [path.join(ROOT, "packages/react/src/RouterProvider.tsx")],
-      "RouteProviderProps",
-    ).map((p) => `RouterProvider.${p}`);
+    const traced: Record<string, Record<Reach, string[]>> = {};
+
+    for (const [component, implementations] of Object.entries(COMPONENTS)) {
+      traced[component] = traceComponent(implementations);
+      buckets[`props: ${component}`] = traced[component].door.map(
+        (p) => `${component}.${p}`,
+      );
+    }
 
     return {
       buckets,
       union: new Set(Object.values(buckets).flat()),
+      overloads,
+      traced,
     };
   }
-
-  // The file's one program build — `checkerShapes` states what it costs.
-  const compiled = checkerShapes();
-  const { buckets, union } = census(compiled.inline);
-  const sum = Object.values(buckets).reduce((a, b) => a + b.length, 0);
 
   /**
    * Why a symbol that COULD hold doors does not contribute one.
@@ -396,9 +474,12 @@ describe("door total (#2303)", () => {
     MemoryContext: "output",
     NavigationMeta: "output",
     RscPayload: "output",
-    // The platform adapter an application MAY implement and hand to a factory.
+    // The platform adapters an application MAY implement and hand to a factory.
     // The parameter slot is the door and is counted; the interface is the
-    // contract core calls back on, which is the returns axis, not this one.
+    // contract the plugin calls back on, which is the returns axis, not this
+    // one. A required method is what makes a shape a contract — the cell
+    // "a shape with a required method is a contract" holds the rule.
+    Browser: "handed-in contract",
     NavigationBrowser: "handed-in contract",
     // A function an application attaches to a route — counted as the augmented
     // `Route.preload` slot, not twice as its own type.
@@ -433,8 +514,11 @@ describe("door total (#2303)", () => {
     // Handed out by core or by `@real-router/sources`, counted as live members.
     RouterSource: "surface",
     RouteTree: "surface",
-    // Already counted, under the name the census uses for it.
-    LinkProps: "counted as the `Link props` bucket",
+    // A component's props: counted by trace, as the `props: <component>` bucket.
+    InkLinkProps: "component props",
+    InkRouterProviderProps: "component props",
+    LinkProps: "component props",
+    RouteViewProps: "component props",
     RealRouterFactoryOptions:
       "Angular's provider — a different door, excluded by decision above",
     // Frozen constant objects a package publishes for reading, not filling.
@@ -791,6 +875,11 @@ describe("door total (#2303)", () => {
    * ⚠ Recorded for EVERY name rather than for the verdicts it can refute: the
    * cell that filters is what knows them, so this walk carries no dependency on
    * a table declared below it.
+   *
+   * ⚠ Where the name sits in the declaration never reaches a verdict: a name
+   * inside a callback the application is handed reads as one it fills.
+   * IMPLEMENTATION_NOTES "The door census derives its verdicts" records why no
+   * excuse hides a door today.
    */
   function noteParameter(
     label: string,
@@ -846,10 +935,75 @@ describe("door total (#2303)", () => {
     }
   }
 
+  /** Inside a `declare module` block — a member merged in from outside. */
+  function inAugmentation(node: ts.Node): boolean {
+    for (let n = node.parent; !ts.isSourceFile(n); n = n.parent) {
+      if (ts.isModuleDeclaration(n) && ts.isStringLiteral(n.name)) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  type ShapeDeclaration = ts.InterfaceDeclaration | ts.TypeAliasDeclaration;
+
+  /** What a shape's members are, inherited ones included, as the checker sees them. */
+  interface Members {
+    readonly members: string[];
+    /** Members not marked optional whose type is a function in every branch. */
+    readonly required: string[];
+  }
+
+  function membersOfShape(
+    checker: ts.TypeChecker,
+    declarations: readonly ShapeDeclaration[],
+  ): Members {
+    const members = new Set<string>();
+    const required = new Set<string>();
+
+    for (const declaration of declarations) {
+      const symbol = checker.getSymbolAtLocation(declaration.name);
+
+      if (symbol === undefined) {
+        continue;
+      }
+
+      for (const property of checker.getPropertiesOfType(
+        checker.getDeclaredTypeOfSymbol(symbol),
+      )) {
+        const type = checker.getNonNullableType(
+          checker.getTypeOfSymbolAtLocation(property, declaration),
+        );
+        const branches = type.isUnion() ? type.types : [type];
+
+        members.add(property.getName());
+
+        // ⚑ A field that takes a value OR a callback — `Options.defaultRoute` —
+        // is not a method: the application may fill it with data.
+        if (
+          (property.flags & ts.SymbolFlags.Optional) === 0 &&
+          branches.every((b) => b.getCallSignatures().length > 0)
+        ) {
+          required.add(property.getName());
+        }
+      }
+    }
+
+    const sorted = (s: Set<string>): string[] =>
+      [...s].toSorted((a, b) => a.localeCompare(b));
+
+    return { members: sorted(members), required: sorted(required) };
+  }
+
   function checkerShapes(): {
     shapes: Set<string>;
     inline: Record<string, string[]>;
     accepts: Record<string, string[]>;
+    /** Shape name → the files that declare the published symbol of that name. */
+    published: Map<string, string[]>;
+    /** Every bag and every handed-in contract, as the checker sees it. */
+    kinds: Record<string, Members>;
   } {
     const inline: Record<string, string[]> = {};
     const accepts: Record<string, string[]> = {};
@@ -875,13 +1029,19 @@ describe("door total (#2303)", () => {
       ts.sys.readFile,
     );
     const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, ROOT);
-    const program = ts.createProgram(entries, {
-      ...parsed.options,
-      noEmit: true,
-      skipLibCheck: true,
-    });
+    const shapeNames = [
+      ...CORE_BAGS,
+      ...Object.keys(WHY_NOT).filter((n) =>
+        WHY_NOT[n].startsWith("handed-in contract"),
+      ),
+    ];
+    const program = ts.createProgram(
+      [...entries, ...shapeNames.flatMap((name) => TREE.get(name) ?? [])],
+      { ...parsed.options, noEmit: true, skipLibCheck: true },
+    );
     const checker = program.getTypeChecker();
     const out = new Set<string>();
+    const publishedDeclarations = new Map<string, Set<ShapeDeclaration>>();
 
     for (const entry of entries) {
       const sf = program.getSourceFile(entry);
@@ -894,10 +1054,93 @@ describe("door total (#2303)", () => {
       for (const exported of checker.getExportsOfModule(moduleSymbol)) {
         noteExport(checker, exported, out, inline);
         noteAccepted(checker, exported, accepts);
+        notePublished(checker, exported, publishedDeclarations);
       }
     }
 
-    return { shapes: out, inline, accepts };
+    const published = new Map(
+      [...publishedDeclarations].map(
+        ([name, declarations]): [string, string[]] => [
+          name,
+          [
+            ...new Set(
+              [...declarations].map((d) => d.getSourceFile().fileName),
+            ),
+          ].toSorted((a, b) => a.localeCompare(b)),
+        ],
+      ),
+    );
+
+    return {
+      shapes: out,
+      inline,
+      accepts,
+      published,
+      kinds: shapeKinds(program, shapeNames, publishedDeclarations),
+    };
+  }
+
+  /** The interfaces and aliases an export names, merged-in members aside. */
+  function notePublished(
+    checker: ts.TypeChecker,
+    exported: ts.Symbol,
+    held: Map<string, Set<ShapeDeclaration>>,
+  ): void {
+    const symbol =
+      exported.flags & ts.SymbolFlags.Alias
+        ? checker.getAliasedSymbol(exported)
+        : exported;
+
+    for (const declaration of symbol.declarations ?? []) {
+      if (
+        (ts.isInterfaceDeclaration(declaration) ||
+          ts.isTypeAliasDeclaration(declaration)) &&
+        !inAugmentation(declaration)
+      ) {
+        held.set(
+          declaration.name.text,
+          (held.get(declaration.name.text) ?? new Set()).add(declaration),
+        );
+      }
+    }
+  }
+
+  /** Every bag and every handed-in contract, as the checker sees it. */
+  function shapeKinds(
+    program: ts.Program,
+    names: readonly string[],
+    published: Map<string, Set<ShapeDeclaration>>,
+  ): Record<string, Members> {
+    // An unpublished shape — `shared/dom-utils`' options — is read from the
+    // files of the tree that declare it, which are roots of the program.
+    const treeDeclarations = (name: string): ShapeDeclaration[] =>
+      (TREE.get(name) ?? []).flatMap(
+        (file) =>
+          program
+            .getSourceFile(file)
+            ?.statements.filter(
+              (st): st is ShapeDeclaration =>
+                (ts.isInterfaceDeclaration(st) ||
+                  ts.isTypeAliasDeclaration(st)) &&
+                st.name.text === name,
+            ) ?? [],
+      );
+
+    const kinds: Record<string, Members> = {};
+
+    for (const name of names) {
+      const declarations = [...(published.get(name) ?? treeDeclarations(name))];
+
+      // ⚠ Anti-vacuum: a shape the checker cannot find would read as one with
+      // no required method — a bag by default.
+      if (declarations.length === 0) {
+        throw new Error(`no declaration found for ${name}`);
+      }
+
+      kinds[name] = membersOfShape(program.getTypeChecker(), declarations);
+    }
+
+    return kinds;
   }
 
   /**
@@ -998,11 +1241,20 @@ describe("door total (#2303)", () => {
     PreloadTarget: "callback — `PreloadFn`",
     RouterError: "callback — `onError`, `fallback`, `Plugin.onTransitionError`",
     StandardSchemaV1Issue: "callback — `SearchSchemaPluginOptions.onError`",
+    Browser:
+      "handed-in contract — the slots `browserPluginFactory.browser` and `hashPluginFactory.browser` are counted",
     NavigationBrowser:
       "handed-in contract — the slot `navigationPluginFactory.browser` is counted",
     RealRouterFactoryOptions:
       "excluded by decision — Angular builds a router rather than being handed one",
   };
+
+  // One parse of the tree, and the file's one program build —
+  // `checkerShapes` states what it costs.
+  const TREE = treeIndex();
+  const compiled = checkerShapes();
+  const { buckets, union, overloads, traced } = census(compiled.inline);
+  const sum = Object.values(buckets).reduce((a, b) => a + b.length, 0);
 
   it("no verdict of NOT-a-door is refuted by a signature that accepts one", () => {
     const { accepts } = compiled;
@@ -1033,8 +1285,8 @@ describe("door total (#2303)", () => {
   });
 
   it("counting the provider from one adapter loses nothing", () => {
-    // ⚑ The total takes React's declaration, and that is only sound if no
-    // sibling declares a router-owned prop React lacks. Two siblings declare
+    // ⚑ The total traces React's provider alone, and that is only sound if no
+    // sibling declares a prop React lacks. Two siblings declare
     // theirs as an interface and are checked here against React's set.
     //
     // ⚠ Vue's is a `defineComponent` props literal and Svelte's is a `$props()`
@@ -1075,6 +1327,183 @@ describe("door total (#2303)", () => {
     expect(beyond).toStrictEqual({});
   });
 
+  it("a fixed constant on a surface is no door", () => {
+    // ⚑ The router's brand takes no value and hands out `true` to every
+    // reader; the census reads it off the live object and leaves it out.
+    expect(constants).toStrictEqual(["Router.Symbol(real-router.router)"]);
+
+    // Controls, one per term of the rule.
+    const probe = Object.defineProperties(
+      {},
+      {
+        fixed: { value: true, writable: false },
+        method: { value: () => true, writable: false },
+        object: { value: {}, writable: false },
+        open: { value: true, writable: true },
+      },
+    );
+
+    expect(
+      Reflect.ownKeys(probe).filter((key) => isConstant(probe, key)),
+    ).toStrictEqual(["fixed"]);
+  });
+
+  it("every interface a plugin augments is counted or classified", () => {
+    // ⚑ A bag's merged fields are `plugin augmentations`; a surface's merged
+    // methods get a bucket of their own; anything else carries a verdict, so
+    // a plugin that starts augmenting a new interface reds here.
+    expect(
+      Object.fromEntries(
+        Object.keys(AUGMENTED).map((target) => [
+          target,
+          CORE_BAGS.has(target) ? "bag" : (WHY_NOT[target] ?? "unclassified"),
+        ]),
+      ),
+    ).toStrictEqual({
+      NavigationOptions: "bag",
+      Route: "bag",
+      RouteConfigUpdate: "bag",
+      Router: "surface",
+      StateContext: "open-record",
+    });
+
+    // `browser-plugin`, `hash-plugin` and `navigation-plugin` redeclare
+    // `start` with an optional path: an overload of core's own member.
+    expect(overloads).toStrictEqual(["Router.start"]);
+  });
+
+  it("a shape with a required method is a contract, and one without is a bag", () => {
+    // ⚑ A required method — a member not marked optional whose type is a
+    // function — makes a shape a contract the application implements whole,
+    // and its one door is the slot that takes it. A shape whose methods are
+    // all optional is filled member by member, and each member is a door.
+    const misfiled = Object.entries(compiled.kinds)
+      .filter(
+        ([name, { required }]) => CORE_BAGS.has(name) === required.length > 0,
+      )
+      .map(([name, { required }]) => `${name}: ${required.join(", ")}`)
+      .toSorted((a, b) => a.localeCompare(b));
+
+    expect(misfiled).toStrictEqual([]);
+
+    // Positive controls, one per side of the rule: `Plugin`'s methods are all
+    // optional, and `Options.defaultRoute` takes a value or a callback.
+    expect(compiled.kinds.Plugin.members.length).toBeGreaterThan(5);
+    expect(compiled.kinds.Plugin.required).toStrictEqual([]);
+    expect(compiled.kinds.Options.members).toContain("defaultRoute");
+    expect(compiled.kinds.Options.required).toStrictEqual([]);
+  });
+
+  it("each contract's members, inherited ones included", () => {
+    // ⚑ A member added to a contract moves no count, and an optional one breaks
+    // no implementation, so the list is pinned: a change fails here until it is
+    // made on purpose. Seven of `Browser`'s eight are declared on
+    // `HistoryBrowser`, which it extends.
+    expect(
+      Object.fromEntries(
+        Object.entries(compiled.kinds)
+          .filter(([name]) => !CORE_BAGS.has(name))
+          .map(([name, { members }]) => [name, members]),
+      ),
+    ).toStrictEqual({
+      Browser: [
+        "addHashChangeListener",
+        "addPopstateListener",
+        "getHash",
+        "getLocation",
+        "getState",
+        "go",
+        "pushState",
+        "replaceState",
+      ],
+      NavigationBrowser: [
+        "addNavigateListener",
+        "currentEntry",
+        "entries",
+        "getActivationType",
+        "getHash",
+        "getLocation",
+        "navigate",
+        "replaceState",
+        "traverseTo",
+        "updateCurrentEntry",
+      ],
+    });
+  });
+
+  it("each component's props, by where the trace takes them", () => {
+    // ⚑ A door reaches a router call or a decision about one, in any
+    // implementation; render plumbing reaches only the renderer; a site would
+    // reach core only as an untouched argument of a router method, and its
+    // crossing is that method's. `door-census/application` pins the `Link`
+    // trace per adapter.
+    expect(traced).toStrictEqual({
+      // The colours and the inversion pick what Ink renders; `id` and
+      // `autoFocus` go to Ink's focus manager; `onSelect` is called and the
+      // navigation goes ahead whatever it does.
+      InkLink: {
+        door: [
+          "activeStrict",
+          "ignoreQueryParams",
+          "routeName",
+          "routeOptions",
+          "routeParams",
+          "routeSearch",
+        ],
+        plumbing: [
+          "activeColor",
+          "activeInverse",
+          "autoFocus",
+          "children",
+          "color",
+          "focusColor",
+          "focusInverse",
+          "id",
+          "inverse",
+          "onSelect",
+        ],
+        site: [],
+      },
+      InkRouterProvider: { door: ["router"], plumbing: ["children"], site: [] },
+      // The click handler and `target` decide whether the router navigates;
+      // the class names feed `buildActiveClassName`, which only renders.
+      Link: {
+        door: [
+          "activeStrict",
+          "hash",
+          "ignoreQueryParams",
+          "onClick",
+          "routeName",
+          "routeOptions",
+          "routeParams",
+          "routeSearch",
+          "target",
+          "to",
+        ],
+        plumbing: ["activeClassName", "children", "class", "className"],
+        site: [],
+      },
+      // `nodeName` reaches `router.shouldUpdateNode` through `useRouteNode`;
+      // Vue hands `keepAlive` to its `KeepAlive`.
+      RouteView: {
+        door: ["nodeName"],
+        plumbing: ["children", "keepAlive"],
+        site: [],
+      },
+      RouterProvider: {
+        door: [
+          "announceNavigation",
+          "router",
+          "scrollRestoration",
+          "scrollSpy",
+          "viewTransitions",
+        ],
+        plumbing: ["children"],
+        site: [],
+      },
+    });
+  });
+
   it("every bucket reaches its source — anti-vacuum", () => {
     // ⚠ A derivation that matched nothing would leave a bucket empty and the
     // total merely smaller, which reads like a door being removed rather than
@@ -1100,16 +1529,12 @@ describe("door total (#2303)", () => {
         Object.entries(buckets).map(([label, names]) => [label, names.length]),
       ),
     ).toStrictEqual({
-      "Link props": 9,
-      "Router facade": 19,
+      "Router facade": 18,
       "bag: ActiveRouteSourceOptions": 3,
-      "bag: Browser": 1,
       "bag: BrowserPluginOptions": 2,
       "bag: HashPluginOptions": 3,
       "bag: HydrateRouterOptions": 1,
       "bag: InjectDeferredScriptsOptions": 3,
-      "bag: InkLinkProps": 16,
-      "bag: InkRouterProviderProps": 2,
       "bag: LimitsConfig": 5,
       "bag: LinkActionParams": 3,
       "bag: LinkDirectiveValue": 3,
@@ -1130,7 +1555,6 @@ describe("door total (#2303)", () => {
       "bag: Route": 10,
       "bag: RouteAnnouncerOptions": 2,
       "bag: RouteConfigUpdate": 7,
-      "bag: RouteViewProps": 2,
       "bag: RscActionResult": 2,
       "bag: ScrollRestorationOptions": 5,
       "bag: ScrollSpyOptions": 3,
@@ -1146,7 +1570,12 @@ describe("door total (#2303)", () => {
       "inline bag: withTimeout(options)": 1,
       "plugin augmentations": 15,
       "plugin factory params": 14,
-      "provider props": 6,
+      "plugin augmentations: Router": 17,
+      "props: InkLink": 6,
+      "props: InkRouterProvider": 1,
+      "props: Link": 10,
+      "props: RouteView": 1,
+      "props: RouterProvider": 5,
       "surface members": 52,
     });
   });
@@ -1154,6 +1583,6 @@ describe("door total (#2303)", () => {
   it("the total", () => {
     // ⚠ The bucket table above is what a reader diffs; this line exists so the
     // headline is a test rather than a sentence somebody wrote down once.
-    expect(union.size).toBe(261);
+    expect(union.size).toBe(264);
   });
 });

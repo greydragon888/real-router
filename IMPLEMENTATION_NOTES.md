@@ -17874,3 +17874,40 @@ router.usePlugin(validationPlugin());
 - **A caller of a handed-out codec now calls the application's function.** An async one returns its promise where core's `TypeError` was thrown, and one that answers nothing returns `undefined` where the channels came back. No shipped package calls a codec read from `get()` or a payload (`rg` over `packages/*/src`, `shared` and `examples`); the tests and wiki pages that call one call a codec that answers, so they read what they read before. The changelog lines of 0.108.0 ("every door reports core's closure", `patch.encodeParams !== get(name).encodeParams`) and 0.176.0 ("`getRoutesApi(router).get(name).decodeParams` throws") no longer hold.
 - **The pass's refusal reaches five more paths, and its false positive with it.** A synchronous codec whose own source names `__awaiter` — TypeScript output below ES2017 with a nested `async` literal — is refused at `usePlugin` too, as `add` with the plugin refused it already, and so is a codec with an own `constructor` named `AsyncFunction`. The predicate is #2398's. So do the raw errors of a codec the predicate cannot read: a function with a null prototype throws `Cannot read properties of undefined (reading 'name')` at `usePlugin`, and a `Proxy` whose trap throws lets the trap's error out.
 - **Recorded as unsupported**, measured on `15e784536` and on the fix alike. Route CRUD run from a guard factory that `add`, `replace` or `update` compiles: an `update` from `add`'s factory is announced and then lost, because `add` swaps in a config it copied before the factory ran; `replace.removed` reports the codec from before an `update` that `replace`'s factory made; a route an `update` removed from its own factory, added again without a codec, reports the codec that `update` wrote; and a `usePlugin` from such a factory installs the plugin after its pass read the table the batch replaces, so the batch's async codec stays on a router with the plugin installed. An `update` patch whose codec is a getter answering a different function on each read is judged by the plugin on one read and stored by core from another, and a `cloneRouter` of that router now refuses the stored codec.
+
+## The door census derives its verdicts (#2343, #2342, 2026-12-11)
+
+### Problem
+
+The door census (`packages/core/tests/functional/door-census/`) derived every set and declared the verdict on it, so a wrong declaration moved the total with it, in both directions. Measured on `01fc2ea4f` with the probe of #2343:
+
+- `collectAugmented` kept an augmented interface only when `CORE_BAGS` named it, and `CORE_BAGS` does not name `Router`: seventeen methods five plugins add to `Router` sat in no bucket.
+- A component's props were counted by declaration. `target` and the `<Link>` click handler decide whether the router navigates and sat in no bucket; fourteen counted fields reach no router call — `children` of two providers, ten fields of `InkLinkProps`, `RouteViewProps.keepAlive`, and the router's brand symbol, a constant on the instance.
+- `Browser`, six of whose eight methods are required, was counted as a bag, and `shapeFields` read its lexical members: one of eight.
+- `shapeFields` took the first declaration the glob met. Four adapters declare `RouteViewProps`, and core declares an `Options` of the query engine beside the router's.
+
+### Solution
+
+- **A component prop is traced, not read off its declaration.** `door-census/helpers.ts` follows each prop inside its component file — through locals, class fields, assignments and Vue's `watch` tuple — into a router call (a call on the router, a call or JSX element handed it, a hook that reads it from context) or into a decision about one (the condition of an `if` or `?:` that holds a router call, or that returns before one later in the same function). A prop that reaches either is a door; one that reaches only the renderer is render plumbing; one that reaches core only as an untouched argument of a router method would be a site. `COMPONENTS` names the files; `application.test.ts` pins the `Link` trace per adapter, and its control cell traces a component written for it, one prop per form.
+- `total.test.ts` counts a component once, as `props: <component>`: a prop is a door when any implementation carries it to the router.
+- **What plugins merge into a surface is counted.** Every `declare module` target is a bag, a surface or classified; a surface's merged members get a bucket of their own, less the ones core already has (`start`, an overload).
+- **A required method makes a shape a contract** (owner decision). A member not marked optional whose type is a function in every branch; a field that takes a value or a callback is not one. The census asks the checker for each bag and each handed-in contract and fails one filed against the rule; each contract's members, inherited ones included, are pinned. `Browser` moves to the contracts.
+- `shapeFields` reads every published declaration of a name, the tree's only when none is published, and fails on a bag that extends another type.
+- A member that holds a primitive no one can write is no door; the brand is the one there is.
+- The riders: `core-config` floors its shipped half on its own and ties the `Route` fields filled beyond core's to the ones plugins declare; `readme.test.ts` checks `repo-scan-authority-2241` like every other authority it names.
+
+The total moves from 261 to 264.
+
+### Why
+
+- **One trace answers #2342 and item 2 of #2343** (owner decision, 2026-12-11). Per adapter, no `<Link>` prop is a site: no `<Link>` calls a router method itself, and every router call it makes goes through a helper handed the router.
+- **`activeClassName` is render plumbing, by the rule the owner applied to `InkLink.activeColor`.** It reaches only `buildActiveClassName`, which renders; so do `className` and `class`.
+
+### Measured
+
+A battery of 48 mutants (`.claude/prompts/mutants.mjs`, the whole `door-census` directory, 76 tests) met its expectations. Each step of the trace — the context hooks, both forms of a router reference, a JSX element handed the router, each arm of a decision, each way a value is carried, the site rule, the seed readers — reddens its row of the control cell or a pinned trace; `isConstant` without its object term drops `getPluginApi.logger`, an object member of a frozen surface, from the count. On the tree: a method a plugin adds to `Router`, a member added to `NavigationBrowser` and one added to `HistoryBrowser`, an interface a plugin starts to augment, `target` taken off React's click guard, `InkLink`'s `onSelect` made to decide, a `Route` field a plugin declares and nothing fills, `Browser` filed among the bags, `Plugin` filed as a contract and the `src` glob of `core-config` matching nothing each redden a cell. Three stay green on purpose: a bag that extends another type with the refusal removed, the `src` glob emptied with its floors lowered, and the README filter restored — it dropped a name whose file exists. Six of them, run on `master` `659f23e1e`, all stay green there: a method added to `Router`, `target` off the guard, `onSelect` deciding, a `HistoryBrowser` member, the `src` glob emptied, and `Observer.next` made required.
+
+### Limits
+
+- **`ACCEPTED_ANYWAY` cannot tell where a name sits** (#2343 item 11). `noteParameter` records every capitalised name in a parameter's declaration text, so a name inside a callback the application is handed reads as one it fills: with `PreloadFn` rewritten so `PreloadTarget` occurs only there, every cell of `total.test.ts` stays green. On `01fc2ea4f` each signature that accepts an excused name is a callback the application writes, a function it hands a core-built value back to, or the factory its excuse names, so no excuse hides a door.
+- The trace keys a local by its name, not its binding, and reads a Svelte component's script only; a default the component writes is read where a destructuring writes it.

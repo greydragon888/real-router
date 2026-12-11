@@ -86,9 +86,9 @@ describe("the door-census README (#2303)", () => {
     // makes the hand-off checkable: a renamed or deleted authority turns the
     // paragraph into a dead pointer, and #2130 established that an exemption
     // naming a test must be conditioned on that test existing.
-    const named = [...README.matchAll(/`([a-z][\w-]*-(?:authority|\d{4}))`/g)]
-      .map((m) => m[1])
-      .filter((n) => n !== "repo-scan-authority-2241");
+    const named = [
+      ...README.matchAll(/`([a-z][\w-]*-(?:authority|\d{4}))`/g),
+    ].map((m) => m[1]);
 
     expect(named.length).toBeGreaterThan(12);
 

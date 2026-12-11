@@ -20,8 +20,8 @@ being written.
 
 ⚠ The SEEDS are not derived, and saying otherwise would overstate the
 construction. Which interface to open, which file a factory is declared in,
-which nine `Link` props belong to the router: those are written by hand, in
-constant tables at the top of each file. What protects them is the anti-vacuum
+which files implement a component: those are written by hand, in constant
+tables at the top of each file and in `helpers.ts`. What protects them is the anti-vacuum
 below — a seed that stops resolving empties its bucket, and an empty bucket
 fails rather than shrinking a number quietly.
 
@@ -34,7 +34,7 @@ fails rather than shrinking a number quietly.
 | `consumers.test.ts`    | Who actually REACHES for a member? Three call idioms, what a shipped consumer reads one level down, and — separately — which factories shipped code CALLS, so an empty member row reads as handed-on rather than unwanted. A second, typed census asks the compiler what each receiver IS, so the idiom a surface arrives by stops deciding whether its reach is seen — clause (a) of the `PluginApi` membership rule — and the difference between the two walks is asserted rather than described. |
 | `membership.test.ts`   | Could an application NAME the types a handed-out member's signature uses? Clause (b) of the rule that admits a member to `PluginApi`: every type a member references is published by a subpath, is a type parameter, or is TypeScript's own. `RouterInternals` is the counter-example it pins.                                                                                                                                                                                                      |
 | `core-config.test.ts`  | What does an application FILL on core? Config fields keyed on the argument position of a known core door, so a plugin's augmentation of `Route` is visible.                                                                                                                                                                                                                                                                                                                                         |
-| `application.test.ts`  | The same question for everything that is not core: plugin factory signatures, the `Link` surface of six adapters, and the provider door in the five shapes they declare it.                                                                                                                                                                                                                                                                                                                         |
+| `application.test.ts`  | The same question for everything that is not core: plugin factory signatures, the `Link` surface of six adapters with each prop traced per adapter, and the provider door in the five shapes they declare it.                                                                                                                                                                                                                                                                                       |
 | `returns.test.ts`      | What does core take BACK? The functions an application supplies, their declared returns, and where core distrusts one.                                                                                                                                                                                                                                                                                                                                                                              |
 | `total.test.ts`        | HOW MANY doors there are — the one question the others cannot answer separately, since each pins a set and the number is their sum. It also holds the completeness ratchet: every exported interface in core's types and every plugin factory in the tree must be classified, so a seed that is missing reds instead of shrinking the count in silence.                                                                                                                                             |
 | `readme.test.ts`       | Does THIS FILE still describe the folder? The table against the directory, the repo-wide claim against the registry, and every authority and artefact it points a reader to against the tree.                                                                                                                                                                                                                                                                                                       |
@@ -71,10 +71,10 @@ fails rather than shrinking a number quietly.
   no longer exists, fails the same cell: it would keep a real omission looking
   accounted for.
 - **A list inside the census is the census failing at its own job.** Where a
-  set could be written out, it is derived instead: the router-owned `Link`
-  props come from Angular's directive inputs, and the fields plugins merge into
-  core's bags come from their `declare module` blocks — not from a copy of what
-  a sibling test already pins.
+  set could be written out, it is derived instead: a component's doors come
+  from tracing each prop it names, and what plugins merge into core's bags and
+  into `Router` comes from their `declare module` blocks — not from a copy of
+  what a sibling test already pins.
 - **A total is a union, never a sum.** Every name the count touches is
   qualified by its owner, and `total` asserts the union is exactly as large as
   its buckets before it asserts the number. A door drifting into two buckets
@@ -125,5 +125,11 @@ verdicts merge, the controls do not, and one module-scope failure takes every
 cell with it instead of one file's worth. The census indexes doors; it does not
 index their guards.
 
-Render plumbing is deliberately out: a `nodeName`, a snippet, a `fallback` or an
-`onError` does not carry application data into routing state.
+A component prop is a door when its value reaches a router call or a decision
+about one: `nodeName` reaches `router.shouldUpdateNode`, and a `<Link>` click
+handler decides whether the router navigates at all. A prop that reaches only
+the renderer is render plumbing and stays out — a class name, a colour, a
+snippet. A prop that reaches core only as an untouched argument of a router
+method would be a site, since the crossing is that method's. `helpers.ts`
+applies the rule to every implementation of a counted component; it is a module
+the tests share rather than a test, so the table above does not list it.

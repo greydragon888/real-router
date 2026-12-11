@@ -4,6 +4,8 @@ import path from "node:path";
 import * as ts from "typescript";
 import { describe, expect, it } from "vitest";
 
+import { augmentations } from "./helpers";
+
 /**
  * The CONFIGURATION doors: fields an application hands core, derived from the
  * call sites that fill them (#2303).
@@ -80,6 +82,8 @@ describe("config-door census (#2303)", () => {
     filled: Record<string, Record<Bucket, Set<string>>>;
     files: number;
     calls: number;
+    /** What the scan reached in each bucket, so no half can go empty unseen. */
+    reach: Record<Bucket, { files: number; calls: number }>;
   } {
     const files = [
       ...globSync("packages/*/src/**/*.{ts,tsx}", { cwd: ROOT }),
@@ -90,6 +94,11 @@ describe("config-door census (#2303)", () => {
 
     const filled: Record<string, Record<Bucket, Set<string>>> = {};
     let calls = 0;
+    const reach: Record<Bucket, { files: number; calls: number }> = {
+      src: { files: 0, calls: 0 },
+      tests: { files: 0, calls: 0 },
+      examples: { files: 0, calls: 0 },
+    };
 
     const bucketOf = (filePath: string): Bucket => {
       if (filePath.startsWith("examples/")) {
@@ -110,6 +119,8 @@ describe("config-door census (#2303)", () => {
 
     for (const relativePath of files) {
       const text = readFileSync(path.join(ROOT, relativePath), "utf8");
+
+      reach[bucketOf(relativePath)].files += 1;
 
       if (Object.keys(POSITIONS).every((c) => !text.includes(c))) {
         continue;
@@ -177,6 +188,7 @@ describe("config-door census (#2303)", () => {
 
           if (map) {
             calls += 1;
+            reach[bucketOf(relativePath)].calls += 1;
 
             for (const [index, type] of Object.entries(map)) {
               const argument = node.arguments[Number(index)];
@@ -194,10 +206,10 @@ describe("config-door census (#2303)", () => {
       walk(sf);
     }
 
-    return { filled, files: files.length, calls };
+    return { filled, files: files.length, calls, reach };
   }
 
-  const { filled, files, calls } = scan();
+  const { filled, files, calls, reach } = scan();
 
   const sorted = (s: Set<string>): string[] => [...s].toSorted(byName);
   const all = (type: string): string[] => {
@@ -215,6 +227,11 @@ describe("config-door census (#2303)", () => {
     // membership cell green, including the plugin-extension cell below.
     expect(files).toBeGreaterThan(1500);
     expect(calls).toBeGreaterThan(1000);
+    // ⚠ The shipped half on its own: tests and examples clear the two floors
+    // above without it, and "no shipped code outside core constructs a router"
+    // asserts that half is EMPTY — a scan that lost it would pass both.
+    expect(reach.src.files).toBeGreaterThan(300);
+    expect(reach.src.calls).toBeGreaterThan(50);
     // ⚠ Not a COUNT of Route's fields — `route-key-authority-1738` owns that.
     // This only proves the declaration side of the comparison below is non-empty.
     expect(declaredFields("Route").length).toBeGreaterThan(5);
@@ -224,16 +241,16 @@ describe("config-door census (#2303)", () => {
     const declared = declaredFields("Route");
     const extra = all("Route").filter((f) => !declared.includes(f));
 
-    // ⚑ These six are the measurable form of the index signature on `Route`:
-    // config doors that core never declared and cannot refuse.
-    expect(extra).toStrictEqual([
-      "onEnter",
-      "onLeave",
-      "onNavigate",
-      "onStay",
-      "preload",
-      "searchSchema",
-    ]);
+    // ⚑ The measurable form of the index signature on `Route`: config doors
+    // that core never declared and cannot refuse. They are exactly the fields
+    // plugins merge into `Route` by `declare module` — a field filled that no
+    // plugin declares, or one declared that nothing fills, reds here.
+    const declaredByPlugins =
+      augmentations(ROOT, globSync("packages/*/src/**/*.ts", { cwd: ROOT }))
+        .Route ?? [];
+
+    expect(declaredByPlugins.length).toBeGreaterThan(0);
+    expect(extra).toStrictEqual(declaredByPlugins);
 
     // Every declared field is filled somewhere — an unfilled one would be a
     // capability nothing exercises.

@@ -4,6 +4,10 @@ import path from "node:path";
 import * as ts from "typescript";
 import { describe, expect, it } from "vitest";
 
+import { byReach, COMPONENTS, traceProps } from "./helpers";
+
+import type { Reach } from "./helpers";
+
 /**
  * The doors an application reaches that are NOT on core (#2303).
  *
@@ -486,7 +490,7 @@ describe("application-door census (#2303)", () => {
     ]),
   );
 
-  it("Link offers the same nine router-owned props in every adapter", () => {
+  it("Link declares the same nine props in every adapter", () => {
     let shared = LINK[ADAPTERS[0]].props;
 
     for (const adapter of ADAPTERS.slice(1)) {
@@ -495,8 +499,9 @@ describe("application-door census (#2303)", () => {
 
     // ⚑ Six adapters, five declaration shapes — an interface, a type alias
     // intersected with a union of two mutually exclusive forms, and a class of
-    // signal inputs. The nine names below are what survives all of them, and
-    // they are the door: everything else on the list is the host platform.
+    // signal inputs. The nine names below are what survives all of them. Which
+    // of a Link's props are doors is the trace's verdict, below — not this
+    // list's.
     expect(shared.toSorted(byName)).toStrictEqual([
       "activeClassName",
       "activeStrict",
@@ -635,49 +640,201 @@ describe("application-door census (#2303)", () => {
     });
   });
 
-  it("what differs between adapters is the host platform, not the router", () => {
-    const shared = new Set([
-      "activeClassName",
-      "activeStrict",
-      "hash",
-      "ignoreQueryParams",
-      "routeName",
-      "routeOptions",
-      "routeParams",
-      "routeSearch",
-      "to",
-    ]);
+  /** Each adapter's Link, traced: the props it names, by where each one goes. */
+  const TRACE: Record<string, Record<Reach, string[]>> = Object.fromEntries(
+    COMPONENTS.Link.map(([relative, seeds]) => [
+      relative.split("/", 2)[1],
+      byReach(traceProps(path.join(ROOT, relative), seeds)),
+    ]),
+  );
 
-    const extra: Record<string, { props: string[]; opaque: string[] }> =
-      Object.fromEntries(
-        ADAPTERS.map((a) => [
-          a,
-          {
-            props: LINK[a].props.filter((p) => !shared.has(p)),
-            opaque: LINK[a].opaque,
-          },
-        ]),
-      );
-
-    // ⚠ `target` is on five of the six and absent from Angular, which takes it
-    // as an ordinary attribute on the host anchor rather than a directive
-    // input. That is why the shared set above is nine rather than ten.
-    expect(extra).toStrictEqual({
-      angular: { props: [], opaque: [] },
+  it("each Link prop, traced in each adapter to the router call or the decision it reaches", () => {
+    // ⚑ A door reaches a router call or a decision about one: the click
+    // handler runs first and a `preventDefault()` in it stops the navigation,
+    // and a `target` other than `_self` hands the click to the browser. The
+    // class names reach only `buildActiveClassName`, which renders. No Link
+    // calls a router method itself — every router call it makes goes through
+    // a helper handed the router — so no adapter has a site.
+    //
+    // ⚠ Per adapter, because the six need not agree. Angular reads `target`
+    // off its host anchor and Vue reads the click handler from `attrs`, so
+    // neither names them as a prop.
+    expect(TRACE).toStrictEqual({
+      angular: {
+        door: [
+          "activeStrict",
+          "hash",
+          "ignoreQueryParams",
+          "routeName",
+          "routeOptions",
+          "routeParams",
+          "routeSearch",
+          "to",
+        ],
+        plumbing: ["activeClassName"],
+        site: [],
+      },
       preact: {
-        props: ["className", "target"],
-        opaque: ["HTMLAnchorElement", "HTMLAttributes"],
+        door: [
+          "activeStrict",
+          "hash",
+          "ignoreQueryParams",
+          "onClick",
+          "routeName",
+          "routeOptions",
+          "routeParams",
+          "routeSearch",
+          "target",
+          "to",
+        ],
+        plumbing: ["activeClassName", "children", "className"],
+        site: [],
       },
       react: {
-        props: ["onClick", "onMouseOver", "target"],
-        opaque: ["HTMLAnchorElement"],
+        door: [
+          "activeStrict",
+          "hash",
+          "ignoreQueryParams",
+          "onClick",
+          "routeName",
+          "routeOptions",
+          "routeParams",
+          "routeSearch",
+          "target",
+          "to",
+        ],
+        plumbing: ["activeClassName", "children", "className"],
+        site: [],
       },
-      solid: { props: ["onClick", "target"], opaque: ["HTMLAnchorElement"] },
+      solid: {
+        door: [
+          "activeStrict",
+          "hash",
+          "ignoreQueryParams",
+          "onClick",
+          "routeName",
+          "routeOptions",
+          "routeParams",
+          "routeSearch",
+          "target",
+          "to",
+        ],
+        plumbing: ["activeClassName", "children", "class"],
+        site: [],
+      },
       svelte: {
-        props: ["children", "class", "onclick", "target"],
-        opaque: [],
+        door: [
+          "activeStrict",
+          "hash",
+          "ignoreQueryParams",
+          "onclick",
+          "routeName",
+          "routeOptions",
+          "routeParams",
+          "routeSearch",
+          "target",
+          "to",
+        ],
+        plumbing: ["activeClassName", "children", "class"],
+        site: [],
       },
-      vue: { props: ["class", "target"], opaque: [] },
+      vue: {
+        door: [
+          "activeStrict",
+          "hash",
+          "ignoreQueryParams",
+          "routeName",
+          "routeOptions",
+          "routeParams",
+          "routeSearch",
+          "target",
+          "to",
+        ],
+        plumbing: ["activeClassName", "class"],
+        site: [],
+      },
+    });
+  });
+
+  it("CONTROL — the trace, on a component written for it, one prop per form", () => {
+    // ⚑ Each form by which a value reaches the router has a prop of its own
+    // here, and each over-reach the trace refuses has one too, so a step of
+    // the trace that stops working moves exactly its row.
+    const component = [
+      "const C = ({ direct, defaulted = 1, viaLocal, viaField, viaAssign,",
+      "             viaTuple, guard, early, cond, viaJsx, viaHook, paint,",
+      "             late, scoped }) => {",
+      "  const router = useRouter();",
+      "  const local = viaLocal;",
+      "  router.navigate(direct, local);",
+      "  router.navigate(defaulted);",
+      "  class K { field = viaField; go() { buildHref(router, this.field); } }",
+      "  let assigned;",
+      "  assigned = viaAssign;",
+      "  buildHref(router, assigned);",
+      "  watch(() => [viaTuple], ([tuple]) => buildHref(router, tuple));",
+      '  if (guard) { buildHref(router, ""); }',
+      '  const handle = () => { if (early) { return; } buildHref(router, ""); };',
+      '  const chosen = cond ? buildHref(router, "") : "";',
+      "  const element = <Core router={router} value={viaJsx} />;",
+      "  useRouteNode(viaHook);",
+      '  const before = () => { buildHref(router, ""); if (late) { return; } };',
+      "  const render = () => { if (scoped) { return 1; } return 2; };",
+      '  const elsewhere = () => buildHref(router, "");',
+      "  const className = buildActiveClassName(paint);",
+      "};",
+    ].join("\n");
+
+    expect(
+      byReach(traceProps("control.tsx", { kind: "destructure" }, component)),
+    ).toStrictEqual({
+      door: [
+        "cond",
+        "defaulted",
+        "early",
+        "guard",
+        "viaAssign",
+        "viaField",
+        "viaHook",
+        "viaJsx",
+        "viaLocal",
+        "viaTuple",
+      ],
+      plumbing: ["late", "paint", "scoped"],
+      site: ["direct"],
+    });
+  });
+
+  it("a prop a Link declares and never names goes to the host untouched", () => {
+    const untraced = Object.fromEntries(
+      ADAPTERS.map((a) => {
+        const named = new Set(Object.values(TRACE[a]).flat());
+
+        return [a, LINK[a].props.filter((p) => !named.has(p))];
+      }),
+    );
+
+    // ⚑ React declares `onMouseOver` and spreads it onto the anchor.
+    expect(untraced).toStrictEqual({
+      angular: [],
+      preact: [],
+      react: ["onMouseOver"],
+      solid: [],
+      svelte: [],
+      vue: [],
+    });
+
+    // ⚠ And where the declaration walk stopped: each name is the host
+    // element's attribute surface, which the component spreads into.
+    expect(
+      Object.fromEntries(ADAPTERS.map((a) => [a, LINK[a].opaque])),
+    ).toStrictEqual({
+      angular: [],
+      preact: ["HTMLAnchorElement", "HTMLAttributes"],
+      react: ["HTMLAnchorElement"],
+      solid: ["HTMLAnchorElement"],
+      svelte: [],
+      vue: [],
     });
   });
 });
