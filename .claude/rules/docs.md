@@ -42,7 +42,7 @@ When adding packages or features, keep these root files in sync:
 
 - **ARCHITECTURE.md** — Source Structure diagram, key design decisions, data flow
 - **CLAUDE.md** — Exports table, composables/hooks table, gotchas
-- **README.md** — a landing; the package's wiki pages are its single API reference. It keeps one paragraph on what the package is, install with its peer dependencies, one short Quick Start (`lint:doc-code` compiles its fences), a table of links into the wiki pages, its badges, related packages and license. An option table, an API section or an example per feature goes on the wiki page, not here
+- **README.md** — a landing; the package's wiki pages are its single API reference. It keeps one paragraph on what the package is, install with its peer dependencies, one short Quick Start (`lint:doc-code` compiles its TypeScript fences), a table of links into the wiki pages, its badges, related packages and license. An option table, an API section or an example per feature goes on the wiki page, not here
 
 ### Wiki (separate repo: `real-router.wiki/`)
 
