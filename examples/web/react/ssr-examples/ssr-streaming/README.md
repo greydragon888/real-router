@@ -1,6 +1,6 @@
 # SSR Streaming React Example
 
-> Real-Router with React 19 streaming SSR — `renderToReadableStream` + `<Suspense>` + `defer()` formal API — and the standard critical/deferred wire-format used by SvelteKit `streamed`, Remix/RR7 `defer()`, and TanStack Start `defer()`.
+> Real-Router with React 19 streaming SSR — `renderToReadableStream` + `<Suspense>` + `defer()` formal API — and the standard critical/deferred split: SvelteKit and React Router stream the promises a `load()` / `loader` returns unawaited, TanStack Start wraps them in `defer()`.
 
 ## What This Demonstrates
 
@@ -200,7 +200,7 @@ The contract Real-Router commits to:
 
 | Solution | Streaming primitive | Wire format |
 |---|---|---|
-| React Router v7 | React 19 streams + `defer()` wrapper | bespoke `<Await resolve={…}>` |
+| React Router | React 19 streams + unawaited promises in `loader` | bespoke `turbo-stream` shape |
 | SvelteKit | unawaited promises in `load()` | bespoke streamed shape |
 | TanStack Start | React 19 streams + `defer()` wrapper | bespoke wire bundling |
 | Real-Router | React 19 streams + `defer()` formal API | NDJSON `__rrDefer__("key", json)` — same shape across 6 adapters |
