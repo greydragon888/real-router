@@ -260,7 +260,7 @@ src/
 
 ## See Also
 
-- [README.md](README.md) — Quick start and usage examples
+- [README.md](README.md) — Quick start and the links into the wiki
 - [ARCHITECTURE.md](ARCHITECTURE.md) — Design decisions, cache strategy, data flow
 - [INVARIANTS.md](INVARIANTS.md) — Property-based invariants
 - [packages/core/CLAUDE.md](../core/CLAUDE.md) — Core router architecture
