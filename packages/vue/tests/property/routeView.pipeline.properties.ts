@@ -640,7 +640,7 @@ describe("RouteView pipeline — Property Tests (Vue)", () => {
   // value verbatim (by identity) to the caller — no wrapping, no coercion, no
   // shape conversion. A regression that normalises (e.g., wraps a VNode in a
   // thunk) breaks the consumer-facing Suspense contract documented in
-  // CLAUDE.md / README.
+  // CLAUDE.md and on the wiki's Vue-Integration page.
   describe("Invariant 14: fallback prop forwarded by identity", () => {
     test("VNode fallback passes through by reference", () => {
       const fb = h("div", { "data-marker": "spinner" });
