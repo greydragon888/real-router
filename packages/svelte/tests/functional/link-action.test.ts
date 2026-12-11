@@ -868,9 +868,9 @@ describe("createLinkAction", () => {
   // would reject, but `as` casts could bypass it), the property is
   // silently ignored — the action calls `router.navigate(name, params, undefined, options)`
   // without ever consulting a `hash` field. Documented as a known asymmetry
-  // with `<Link hash>` in README/CLAUDE.md; locked here against accidental
-  // future "we should support hash here too" refactors that would diverge
-  // from `<Link>` semantics.
+  // with `<Link hash>` on the wiki's Svelte-Integration page; locked here
+  // against accidental future "we should support hash here too" refactors
+  // that would diverge from `<Link>` semantics.
   it("hash field on params bag → ignored (action does NOT call navigateWithHash)", async () => {
     vi.spyOn(router, "navigate");
 
