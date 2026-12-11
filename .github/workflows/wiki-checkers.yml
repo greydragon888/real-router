@@ -9,6 +9,10 @@
 # `scripts/doc-code.mjs`. So drift arrives from either side, and a rename in the
 # monorepo makes a page wrong with nobody touching the wiki.
 #
+# The tracker is a third side. A page links an issue only while it is open,
+# beside the limitation it tracks, and `check-links.mjs` asks the GitHub API
+# about each one it links: closing the issue makes the page wrong too.
+#
 # **The pull request is where the drift is CAUSED, so that is where the report
 # goes.** The author of a rename has the context and can update the page in a
 # minute; a tracking issue the next morning reaches them cold, after the merge.
@@ -81,6 +85,9 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
+      # `check-links.mjs` reads the state of each issue a page links. Every
+      # permission this block leaves out is `none`.
+      issues: read
       # Only for the advisory comment below; the checkers write nothing.
       pull-requests: write
     steps:
@@ -152,6 +159,9 @@ jobs:
           echo "rc=$rc" >> "$GITHUB_OUTPUT"
         env:
           REAL_ROUTER_ROOT: ${{ github.workspace }}
+          # Without a token `check-links.mjs` still runs, and its summary line
+          # says the state of the linked issues went unchecked.
+          GH_TOKEN: ${{ github.token }}
 
       # The report goes to the author who caused it, while the change is in hand.
       # ⚠ Same-repo pull requests only: a fork's token cannot write a comment, and
@@ -242,13 +252,13 @@ jobs:
             const title = '🔴 Wiki checkers failing';
             const body = [
               marker,
-              'A **Wiki checkers** run failed — a page quotes something the code no longer prints, a link no longer resolves, or a code example no longer compiles.',
+              'A **Wiki checkers** run failed — a page quotes something the code no longer prints, a link no longer resolves, a code example no longer compiles, or a page links an issue that is no longer open.',
               '',
               `- Run: ${runUrl}`,
               `- Commit: ${context.sha}`,
               `- Trigger: ${context.eventName}`,
               '',
-              'The fix belongs in whichever repository the drift came from: a renamed message is fixed in the wiki page, a wrong link in whichever side moved, an example in the page or in its backlog (`node check-code.mjs --update`).',
+              'The fix belongs in whichever repository the drift came from: a renamed message is fixed in the wiki page, a wrong link in whichever side moved, an example in the page or in its backlog (`node check-code.mjs --update`), and a link to a closed issue in the page, whose paragraph then says what holds.',
               '',
               '_Auto-filed by `wiki-checkers.yml`. This comment updates on each subsequent failure; close the issue once green._',
             ].join('\n');

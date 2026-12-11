@@ -660,6 +660,62 @@ only in a pull request, so the edit meets the check at the next scheduled run,
 wiki edit or dispatch. Before such a push the check is run by hand, from the
 wiki checkout with `REAL_ROUTER_ROOT` set.
 
+**A wiki page links an open issue, and nothing else of the tracker's
+(2026-12-11).**
+
+**Problem.** The pages cited the issues their fixes closed: on 2026-12-11, 107
+references to issues and pull requests in the prose of 38 pages, five more in
+the code of their examples, twelve citations of `RFC-4 M2`, and a net gain of
+65 references in the prose since 2026-09-21, most of it from fix runs that
+cited the issue they closed. A reference to a closed issue is
+history. It ages with the code while nobody re-reads it, and the sentence that
+carries one tends to tell the story of the fix ("since #1904 it is already
+clean", "before that fix") instead of what holds. Three of the 107 linked an
+open issue.
+
+**Solution.** A page keeps one kind of reference: a link to an open issue,
+beside the limitation that issue tracks. Wiki `5face25` cut the rest, and
+check 7 of `check-links.mjs` (wiki `5da0a3e`) holds the rule. Offline it reads
+every page, the code of its examples included, and reports a bare `#123`, a
+link to a pull request, an `RFC-N` of this project and an RFC with no number;
+a standard such as `RFC 3986` keeps its number and passes. In code a bare
+number counts from four digits, since `#666` there is a CSS colour. With a
+token from `GH_TOKEN`, `GITHUB_TOKEN` or
+`gh auth token` it asks the GitHub API about each issue a page links, and
+reports a closed one, a pull request behind an issues URL and a number that
+does not exist. `wiki-checkers.yml` hands the step `github.token` and grants
+the job `issues: read`: a job that names its permissions gets `none` for every
+permission it leaves out.
+
+**Why the state, and not only the form.** A form rule lets a page keep a link
+to an issue that closed after the page was written, which is how most of the
+stock became history. With the state checked, the close itself is the drift:
+the next scheduled run fails, and the tracking issue points at the page.
+
+**Why a run without a token passes.** A checkout without credentials still
+checks the form, and its summary line says how many linked issues went
+unchecked, so a run that skipped the state does not read as one that checked
+it. GitHub's errors are reported the same way.
+
+**The first reading is absorbed.** After `5face25`: 125 pages, two linked
+issues, no finding. Controls on a planted page give twelve findings: a bare
+number in prose, in a code span and in a fence comment, a pull request link,
+`RFC-4` in prose and in code, "a future RFC", a closed issue linked, raw and in
+a code comment, `#99999`, and a pull request behind an issues URL; `RFC 3986`,
+`RFC-3986`, `RFC 9110`, an open issue, `#666` in a span and in code, `&#1234;`
+and `changesets#2090` pass. Without a token the seven offline findings remain,
+and a bad token is reported as GitHub's 401. The checker before the change
+reports none of them.
+
+**What it does not judge.** History with no reference in it, such as "no
+longer", "used to", or the version that shipped a fix: no check holds it, and
+`/wiki-sync` scans a page for its common words and reads the rest. A
+three-digit bare number in code (`#496`) passes, as a colour does. An issue that a pull request closes
+is still open while the pull request runs, so the page that links it fails
+the first scheduled run after the merge, not the pull request. Until the page
+is fixed, the advisory comment of every pull request that runs the job
+carries the finding too, as it carries any drift already on `master`.
+
 ## A step inserted above a trailing `env:` block re-parents it, and nothing saw that (#2472, 2026-09-21)
 
 > **Updated (2026-10-07).** The scan is no longer stdlib-only, and a step the step detector does not read no longer passes unjudged: the `yaml` parser checks each step's `run:` against what the line scan read (the entry "The env scan refuses a `run:` the line scan does not read in full").
