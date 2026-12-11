@@ -111,4 +111,5 @@ Not consumed by `@real-router/core` itself, and not merged into
 No platform-specific imports (`window`, `document`, Node built-ins) appear in
 any module — `createRequestScope` reads only the `signal` of its `request`
 argument — a Web `Request`'s, or a Node `IncomingMessage`'s on the Node
-versions the README names — rather than importing `node:http` types.
+versions the wiki's `createRequestScope` section names — rather than importing
+`node:http` types.
