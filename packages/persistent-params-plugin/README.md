@@ -23,11 +23,11 @@ import { persistentParamsPluginFactory } from "@real-router/persistent-params-pl
 
 const router = createRouter(routes);
 
-// Array — values set on first navigation
+// lang and theme start unset; a navigation that carries one stores it
 router.usePlugin(persistentParamsPluginFactory(["lang", "theme"]));
 
-// Object — with default values
-router.usePlugin(persistentParamsPluginFactory({ lang: "en", theme: "light" }));
+// or, with defaults — one registration per router:
+// router.usePlugin(persistentParamsPluginFactory({ lang: "en", theme: "light" }));
 ```
 
 ## Documentation
