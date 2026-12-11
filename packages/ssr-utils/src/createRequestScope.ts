@@ -62,17 +62,18 @@ function isAbortSignal(value: unknown): value is AbortSignal {
  * ## When the request closes
  *
  * A request is closed when its `signal` aborts, and only then: the scope stops
- * `scope.router`, and a `start()` in progress rejects with `CANCELLED`. This
- * package's README says when a `start()` begun after the close rejects too,
- * and what a server entry does about it.
+ * `scope.router`, and a `start()` in progress rejects with `CANCELLED`. The
+ * wiki's `ssr-utils` page (`createRequestScope`, "When the request closes")
+ * says when a `start()` begun after the close rejects too, and what a server
+ * entry does about it.
  *
  * ⚠ A Node request's `req.signal` aborts only when the client goes away from
  * Node 24.20.0 on the 24 line and 26.7.0 on the 26 line.
  *
  * On 24.16–24.19 and 26.1–26.6 it also aborts once the request message
  * completes normally. On 26.0, before 24.16 and on Node 22 a request has no
- * `signal`. This package's README says what that does to the scope and what to
- * pass there.
+ * `signal`. The same section of the wiki says what that does to the scope and
+ * what to pass there.
  *
  * ## `await using` compatibility
  *

@@ -15,8 +15,8 @@ import type { Router } from "@real-router/core";
  * @remarks
  * ⚠ `error` does not close this stream, while an RxJS chain wrapped around it
  * does close on `error`. Both halves of that asymmetry, and what a consumer
- * does about it, are set out under "Divergence from TC39 / RxJS" in the package
- * README (#775).
+ * does about it, are set out under "Divergence from TC39 / RxJS" in the
+ * `observable(router)` section of the wiki's `rx-package` page (#775).
  *
  * @param router - Router instance to observe
  * @returns RxObservable that emits state changes
