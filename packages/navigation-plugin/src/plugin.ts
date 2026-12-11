@@ -1,4 +1,5 @@
 import { UNKNOWN_ROUTE } from "@real-router/core";
+import { reportUnawaited } from "@real-router/core/utils";
 
 import {
   shouldReplaceHistory,
@@ -12,6 +13,7 @@ import {
   safeParseUrl,
   decodeHashFragment,
 } from "./browser-env";
+import { LOGGER_CONTEXT } from "./constants";
 import {
   peekBack,
   peekForward,
@@ -228,63 +230,75 @@ export class NavigationPlugin {
     });
   }
 
-  async traverseToLast(routeName: string): Promise<State> {
-    const entries = this.#browser.entries();
-    const currentKey = this.#browser.currentEntry?.key;
-    const candidate = findLastEntryForRoute(
-      entries,
-      routeName,
-      this.#api,
-      this.#options.base,
-      currentKey,
-      this.#router.getState()?.path,
-    );
+  /**
+   * Hands back the promise `api.navigateToState()` returns as it is, so a call
+   * nobody awaits keeps core's policy for a navigation's promise (#2848): an
+   * `async` body would hand back a promise of its own, without it.
+   *
+   * A throw before that promise exists — a refusal of the plugin's own, or of
+   * what it calls, `navigateToState`'s synchronous ones included — leaves as a
+   * rejection through `reportUnawaited`, `start()`'s policy, and never as a
+   * synchronous throw. `traverse-to-last-unawaited-2848.test.ts` holds both.
+   */
+  traverseToLast(routeName: string): Promise<State> {
+    try {
+      const entries = this.#browser.entries();
+      const currentKey = this.#browser.currentEntry?.key;
+      const candidate = findLastEntryForRoute(
+        entries,
+        routeName,
+        this.#api,
+        this.#options.base,
+        currentKey,
+        this.#router.getState()?.path,
+      );
 
-    // resolveEntryToMatchedState throws for missing entry, null url, or
-    // unmatched url — same three error branches the old inline checks
-    // produced. Extracted so the error paths can be unit-tested directly
-    // without namespace-level vi.spyOn gymnastics.
-    const { entry, entryUrl, matchedState } = resolveEntryToMatchedState(
-      candidate,
-      routeName,
-      this.#api,
-      this.#options.base,
-    );
+      const { entry, entryUrl, matchedState } = resolveEntryToMatchedState(
+        candidate,
+        routeName,
+        this.#api,
+        this.#options.base,
+      );
 
-    const currentEntry = this.#browser.currentEntry;
+      const currentEntry = this.#browser.currentEntry;
 
-    if (!currentEntry) {
-      // Invariant violation: traverseToLast is only callable after
-      // router.start(), which guarantees a current entry. A null here means
-      // the plugin was stopped mid-call or the browser abstraction is
-      // broken — either way, silently picking direction "forward" from a
-      // fallback `-1` would mask the bug. Fail loudly instead.
-      throw new Error(
-        `[navigation-plugin] Cannot determine direction for traverseToLast("${routeName}"): browser.currentEntry is null. The plugin must be started before calling traverseToLast.`,
+      if (!currentEntry) {
+        // Without a current entry there is no index to take the direction
+        // from: a fallback `-1` would read every entry as "forward" and hide
+        // a broken browser, so the call refuses.
+        throw new Error(
+          `[navigation-plugin] Cannot determine direction for traverseToLast("${routeName}"): browser.currentEntry is null. The plugin must be started before calling traverseToLast.`,
+        );
+      }
+
+      const record: NavigationRecord = {
+        meta: {
+          navigationType: "traverse",
+          userInitiated: false,
+          direction: entry.index > currentEntry.index ? "forward" : "back",
+          sourceElement: null,
+        },
+        // The destination entry's fragment, which onTransitionSuccess publishes
+        // in state.context.url — as navigate-handler passes navOptions.hash for
+        // a browser-initiated navigation.
+        traverse: { key: entry.key, hash: extractHashFromEntryUrl(entryUrl) },
+      };
+
+      // The state the entry's URL matches, committed as is — the state a
+      // browser traversal onto that entry commits (#3051). The browser is about
+      // to traverse to that very entry, and the matched path keeps its query
+      // (#1586) and a trailing slash `trailingSlash: "preserve"` keeps, which a
+      // navigation rebuilding the path from the route drops.
+      return this.#stage(record, () => this.#api.navigateToState(matchedState));
+    } catch (error: unknown) {
+      return reportUnawaited(
+        // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- the value the body threw, handed to the caller unchanged
+        Promise.reject(error),
+        this.#api.logger,
+        LOGGER_CONTEXT,
+        "Unexpected traverseToLast error",
       );
     }
-
-    const record: NavigationRecord = {
-      meta: {
-        navigationType: "traverse",
-        userInitiated: false,
-        direction: entry.index > currentEntry.index ? "forward" : "back",
-        sourceElement: null,
-      },
-      // The destination entry's fragment, which onTransitionSuccess publishes
-      // in state.context.url — as navigate-handler passes navOptions.hash for
-      // a browser-initiated navigation.
-      traverse: { key: entry.key, hash: extractHashFromEntryUrl(entryUrl) },
-    };
-
-    // The state the entry's URL matches, committed as is — the state a browser
-    // traversal onto that entry commits (#3051). The browser is about to
-    // traverse to that very entry, and the matched path keeps its query (#1586)
-    // and a trailing slash `trailingSlash: "preserve"` keeps, which a
-    // navigation rebuilding the path from the route drops.
-    return await this.#stage(record, () =>
-      this.#api.navigateToState(matchedState),
-    );
   }
 
   getPlugin(): Plugin {

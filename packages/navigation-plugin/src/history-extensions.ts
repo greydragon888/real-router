@@ -7,13 +7,9 @@ import type { PluginApi } from "@real-router/core/api";
 /**
  * Validates a candidate history entry for `traverseToLast(routeName)` and
  * returns both the entry (now known non-null) and the matched router state.
- * Extracted from `NavigationPlugin` so the three error branches (missing
- * entry, null url, unmatched url) can be tested directly without vi.spyOn
- * on module namespaces — the star-import spy pattern is fragile under ESM
- * and was working by accident in history-extensions.test.ts.
  *
- * Throws a descriptive Error on any failure; the caller (NavigationPlugin)
- * propagates it as the rejection of `traverseToLast`.
+ * Throws a descriptive Error for a missing entry, an entry without a URL and
+ * a URL no route matches; `traverseToLast` hands it back as its rejection.
  */
 export function resolveEntryToMatchedState(
   entry: NavigationHistoryEntry | undefined,
@@ -50,6 +46,9 @@ export function resolveEntryToMatchedState(
  * - Entries before plugin init have no state
  * - Entries after getRoutesApi(router).replace(routes) may have stale state
  * - Entries from other SPAs on the same origin have foreign state
+ *
+ * A throw of `matchPath` — a route codec that refuses the URL — reaches the
+ * caller: making `matchPath` total on its input belongs to core (#3017).
  */
 export function entryToState(
   entry: NavigationHistoryEntry | undefined,
