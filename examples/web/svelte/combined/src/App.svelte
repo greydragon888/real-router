@@ -70,7 +70,8 @@
 
 <!-- announceNavigation accepts RouteAnnouncerOptions to customize the
      screen-reader announcement text — here a custom getAnnouncementText
-     overrides the default "Navigated to <route.name>". `prefix` is the other
+     replaces the default: "Navigated to " plus the first of the page's
+     <h1>, document.title, the route name and the path. `prefix` is the other
      option. See the wiki's Accessibility page (Customizing the Announcement
      Text). -->
 <RouterProvider
