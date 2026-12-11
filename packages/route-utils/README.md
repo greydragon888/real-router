@@ -42,72 +42,17 @@ utils.isDescendantOf("users.profile", "users");    // true
 startsWithSegment("users.profile", "users");       // true
 ```
 
-## RouteUtils
-
-Pre-computes all route tree data in the constructor. Subsequent lookups are O(1) Map reads.
-
-| Method | Returns | Description |
-|--------|---------|-------------|
-| `getChain(name)` | `readonly string[] \| undefined` | Ancestor chain (e.g., `["users", "users.profile", "users.profile.edit"]`) |
-| `getSiblings(name)` | `readonly string[] \| undefined` | Sibling routes (excluding itself) |
-| `isDescendantOf(child, parent)` | `boolean` | O(k) string prefix check |
-
-### `getRouteUtils(root): RouteUtils`
-
-WeakMap-cached factory — same tree reference returns the same instance:
-
-```typescript
-const utils1 = getRouteUtils(tree);
-const utils2 = getRouteUtils(tree);
-utils1 === utils2; // true
-```
-
-## Segment Testers
-
-Standalone functions for testing dot-separated route name segments. Each supports direct, curried, and `State` object calling patterns.
-
-| Function | Description |
-|----------|-------------|
-| `startsWithSegment(route, segment?)` | Route starts with segment (dot-bounded) |
-| `endsWithSegment(route, segment?)` | Route ends with segment |
-| `includesSegment(route, segment?)` | Route includes segment anywhere (contiguous) |
-| `areRoutesRelated(route1, route2)` | Routes are same, parent-child, or child-parent |
-
-```typescript
-startsWithSegment("users.list", "users");         // true
-startsWithSegment("users2.list", "users");         // false (dot boundary)
-endsWithSegment("users.profile.edit", "edit");     // true
-includesSegment("a.b.c.d", "b.c");                // true
-areRoutesRelated("users", "users.profile");        // true
-
-// Curried form — first arg is route, returns tester for segments
-const tester = startsWithSegment("users.list");
-tester("users");                                   // true
-```
-
-> The segment testers are **standalone exports only**. `RouteUtils` carries no
-> static facade: a static field is a reference, so it would retain every tester
-> for anyone importing the class — which every adapter's `useRouteUtils` does.
-
-### Input Validation
-
-- **Max length**: 10,000 characters (`RangeError`)
-- **Allowed characters**: `a-z`, `A-Z`, `0-9`, `.`, `-`, `_` (`TypeError`)
-- **Empty / null segment**: a **direct** call (`f(name, segment)`) returns `false` (no error); a **curried** tester applied to `null` / `undefined` (`f(name)(null)`) throws `TypeError` — the two call forms differ (`segmentTesters.ts`; see ARCHITECTURE "Validation Pipeline")
-
-## Performance
-
-| Operation | Complexity | Notes |
-|-----------|------------|-------|
-| Construction | O(n) | Single DFS, n = number of routes |
-| `getChain` / `getSiblings` | O(1) | Frozen cached arrays |
-| `isDescendantOf` | O(k) | String prefix check |
-| `getRouteUtils` (cache hit) | O(1) | WeakMap lookup |
-| Segment testers | O(k) | Regex test, cached |
-
 ## Documentation
 
-Full documentation: [Wiki — route-utils](https://github.com/greydragon888/real-router/wiki/route-utils)
+The API reference lives on the wiki: [route-utils](https://github.com/greydragon888/real-router/wiki/route-utils).
+
+| Topic | Wiki section |
+| ----- | ------------ |
+| `getChain`, `getSiblings`, `isDescendantOf` | [`RouteUtils`](https://github.com/greydragon888/real-router/wiki/route-utils#routeutils) |
+| The cached factory | [`getRouteUtils(root)`](https://github.com/greydragon888/real-router/wiki/route-utils#getrouteutilsroot) |
+| Segment testers: direct, curried and `State` forms | [`startsWithSegment`](https://github.com/greydragon888/real-router/wiki/route-utils#startswithsegmentroute-segment), [`endsWithSegment`](https://github.com/greydragon888/real-router/wiki/route-utils#endswithsegmentroute-segment), [`includesSegment`](https://github.com/greydragon888/real-router/wiki/route-utils#includessegmentroute-segment), [`areRoutesRelated`](https://github.com/greydragon888/real-router/wiki/route-utils#areroutesrelatedroute1-route2) |
+| Allowed characters, length limit, `null` and empty segments | [Segment Validation](https://github.com/greydragon888/real-router/wiki/route-utils#segment-validation) |
+| Breadcrumbs, menu active state, curried testers | [Usage Examples](https://github.com/greydragon888/real-router/wiki/route-utils#usage-examples) |
 
 ## Related Packages
 
