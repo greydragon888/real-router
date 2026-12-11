@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [2026-12-11]
 
+### @real-router/navigation-plugin@0.20.1
+
+### Patch Changes
+
+- [#3228](https://github.com/greydragon888/real-router/pull/3228) [`9603dc5`](https://github.com/greydragon888/real-router/commit/9603dc5b719eee40e562ca9af670a56054d7cb59) Thanks [@greydragon888](https://github.com/greydragon888)! - An unawaited `router.traverseToLast()` no longer leaves an unhandled rejection ([#2848](https://github.com/greydragon888/real-router/issues/2848))
+
+  `traverseToLast()` hands back the promise of the navigation it starts, so core's policy for that promise applies: a guard's refusal, a cancel and a router that has not started no longer leave an unhandled rejection, and an unexpected navigation error is logged once by the router and leaves none either.
+
+  - A refusal raised before the navigation starts — among them `No history entry for route "<name>"`, a browser with no current entry and `REENTRANT_NAVIGATION` from a router listener — still rejects the promise, and nothing is thrown synchronously. Where it left an unhandled rejection, the router's logger now reports it once under `navigation-plugin` as `Unexpected traverseToLast error` when nothing handles it. A refusal handled before the calling code yields is not reported: attach a `.catch()` where a missing entry is an ordinary outcome. "No history entry" stays a plain `Error`.
+
+
 ### @real-router/ssr-data-plugin@0.9.0
 
 ### Minor Changes
