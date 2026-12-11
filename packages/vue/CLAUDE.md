@@ -100,12 +100,14 @@ dist/
 │   ├── index.mjs
 │   ├── index.d.mts
 │   ├── ssr.mjs
-│   └── ssr.d.mts
+│   ├── ssr.d.mts
+│   └── <module>-<hash>.mjs
 └── cjs/
     ├── index.js
     ├── index.d.ts
     ├── ssr.js
-    └── ssr.d.ts
+    ├── ssr.d.ts
+    └── <module>-<hash>.js
 ```
 
 ## Architecture

@@ -34,12 +34,13 @@ dist/
 │   ├── index.d.mts
 │   ├── ssr.mjs
 │   ├── ssr.d.mts
-│   └── useRoute-*.mjs       # Shared chunk hoisted by tsdown
+│   └── <module>-<hash>.mjs  # Shared chunk hoisted by tsdown
 └── cjs/
     ├── index.js
     ├── index.d.ts
     ├── ssr.js
-    └── ssr.d.ts
+    ├── ssr.d.ts
+    └── <module>-<hash>.js
 ```
 
 ## Source Structure
