@@ -374,18 +374,19 @@ This document lists all invariants that must hold in `@real-router/navigation-pl
 ### B12. traverseToLast Error Handling
 **Category:** History Extensions  
 **Testable:** Example-based + PBT  
-**Description:** `traverseToLast()` must throw if no matching entry exists.
+**Description:** `traverseToLast()` must reject if no matching entry exists.
 
 **Precondition:**
 - History: `[home, users.list]`
 - Call `await router.traverseToLast("checkout")`
 
 **Postcondition:**
-- Throws `Error` with message containing "No history entry for route"
+- Rejects with an `Error`, not a `RouterError`, whose message contains "No history entry for route"; nothing is thrown synchronously
 - Router state is unchanged
-- No record is staged: the throw comes before `traverseToLast()` stages one
+- No record is staged: the refusal comes before `traverseToLast()` stages one
+- Left unhandled, the refusal is reported once by the router's logger (`Unexpected traverseToLast error`) and is not an unhandled rejection; one handled before the calling code yields is not reported
 
-**Test:** `tests/property/history-model.properties.ts` (`TraverseToLastCommand`) asserts the rejection and that neither the browser's entry nor `getState().path` moves, under random sequences.
+**Test:** `tests/property/history-model.properties.ts` (`TraverseToLastCommand`) asserts the rejection and that neither the browser's entry nor `getState().path` moves, under random sequences. `tests/functional/traverse-to-last-unawaited-2848.test.ts` holds the type of the rejection, the report of an unhandled refusal and the silence of a handled one.
 
 **Why it matters:** Prevents silent failures when trying to traverse to non-existent routes.
 

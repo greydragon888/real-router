@@ -17911,3 +17911,22 @@ A battery of 48 mutants (`.claude/prompts/mutants.mjs`, the whole `door-census` 
 
 - **`ACCEPTED_ANYWAY` cannot tell where a name sits** (#2343 item 11). `noteParameter` records every capitalised name in a parameter's declaration text, so a name inside a callback the application is handed reads as one it fills: with `PreloadFn` rewritten so `PreloadTarget` occurs only there, every cell of `total.test.ts` stays green. On `01fc2ea4f` each signature that accepts an excused name is a callback the application writes, a function it hands a core-built value back to, or the factory its excuse names, so no excuse hides a door.
 - The trace keys a local by its name, not its binding, and reads a Svelte component's script only; a default the component writes is read where a destructuring writes it.
+
+## `traverseToLast` hands back core's promise (#2848, 2026-12-11)
+
+### Problem
+
+`router.traverseToLast()` was `async` and awaited the promise `api.navigateToState()` returned, so it handed the application a promise of its own, without the policy core puts on a navigation's promise (class D′, #3195). A call nobody awaited — a "← Back to the list" button — left an unhandled rejection where `void router.navigate()` leaves nothing: a guard's refusal, a cancel, a router that has not started. An unexpected error got core's line and an unhandled rejection. The plugin's own refusals — no history entry for the route among them — were unhandled too.
+
+### Solution
+
+`traverseToLast` is not `async`. It returns what `#stage` returns — the promise `navigateToState` returned, by identity — and its whole body is under one `try`. The `catch` returns `reportUnawaited(Promise.reject(error), api.logger, LOGGER_CONTEXT, "Unexpected traverseToLast error")`, `start()`'s net from `@real-router/core/utils` (#3196).
+
+### Why — what was measured
+
+- **Identity, not a net over the navigation's promise.** `#settle` logs an unexpected rejection whether it is caught or not, so a net over that promise reports it twice: the mutant fails the cell where a leave listener rejects. A promise derived from it (`.then`) loses the policy: 8 cells of `tests/functional` fail.
+- **One `try` over the whole body.** The lookup's throws — a route codec that refuses an entry the lookup reads among them —, the check at `navigateToState:entry` and `REENTRANT_NAVIGATION` from a router listener all leave as a rejection: a `try` that leaves out the lookup fails 28 cells of `tests/functional`, one that leaves out `#stage` fails 6, `pending-traverse-retired-1802.test.ts` among them.
+- **`start()`'s policy for the plugin's own refusals** (owner decision 2 of #3195): one line when nothing handles the refusal, none when the caller handles it before yielding. "No history entry" stays a plain `Error`.
+- **What changed besides.** The navigation path settles one microtask earlier, as `router.navigate()` does. The plugin's own refusals settle later — `.catch` at the second hop, `await` at the third — and come as a `WatchedPromise`. On a router that has not started, the call hands out core's frozen cached rejection, the object `router.navigate()` returns.
+- **A codec's throw on an entry is not caught in `entryToState`.** An entry whose URL a route's `decodeParams` refuses makes each history extension that reaches it throw, as before, and the `traverseToLast` lookup rejects with that error through the net. A catch there, like the one `printedPagePath` has for the page, was written in this change and taken out by the owner (2026-12-11): the history extensions are doors of the class "`matchPath` is total on its input", and the owner's decision (c) of #3017 puts one boundary in core and leaves the doors untouched. With the catch put back, both cells of the `REFUSALS` row "a route codec refuses an entry the lookup reads" fail.
+- **Measured on the fix:** rolling the whole fix back turns 17 cells of `tests/functional` red, all of them in `traverse-to-last-unawaited-2848.test.ts`.

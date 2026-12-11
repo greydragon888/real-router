@@ -32,6 +32,7 @@ All navigation methods return `Promise<State>`:
 
 - `router.start(path?)` — path made optional via `createStartInterceptor` which injects `browser.getLocation()` when no path given
 - `api.navigateToState()` — what the navigate handler calls for a matched URL, inside `withRecovery`, and what `traverseToLast()` calls for the entry it reaches
+- `router.traverseToLast()` — hands back the promise `api.navigateToState()` returns as it is, so once the navigation starts, a call nobody awaits leaves what `router.navigate()` leaves. Anything thrown before that promise exists — among them no entry of the route, a browser without a current entry, a synchronous refusal of `navigateToState` — rejects through `reportUnawaited` (`@real-router/core/utils`): one `Unexpected traverseToLast error` line unless the caller handles it before yielding, never an unhandled rejection or a synchronous throw. `tests/functional/traverse-to-last-unawaited-2848.test.ts` owns the tables (#2848)
 - `router.navigateToNotFound(path?)` — called when `allowNotFound: true` and a navigate event that stays in this document has a URL no route matches (synchronous, returns `State`)
 - `allowNotFound: false` + an unmatched URL that stays in this document — the plugin emits `$$error` with `ROUTE_NOT_FOUND` via `api.emitTransitionError()`, takes the browser back to the entry the navigation started from, and throws in the `event.intercept()` handler (#2740). No silent `navigateToDefault()` fallback (see #483)
 
@@ -262,7 +263,9 @@ The event shows a write by what it lacks: a write that changes the fragment alon
 
 ### History Extensions Use URL Matching (Not entry.getState())
 
-`peekBack`/`peekForward`/`hasVisited`/`getVisitedRoutes`/`canGoBackTo` use URL matching to resolve `NavigationHistoryEntry` → `State`. They do NOT read `entry.getState()`. Reason: entries before plugin init have no state; entries may be stale after route reconfiguration; entries from other SPAs have foreign state.
+`peekBack`/`peekForward`/`hasVisited`/`getVisitedRoutes`/`getRouteVisitCount`/`canGoBackTo` and the `traverseToLast` lookup use URL matching to resolve `NavigationHistoryEntry` → `State`. They do NOT read `entry.getState()`. Reason: entries before plugin init have no state; entries may be stale after route reconfiguration; entries from other SPAs have foreign state.
+
+An entry whose matching throws — a route's `decodeParams` that refuses its URL — makes each of them that reaches it throw, and `traverseToLast` rejects with that error: making `matchPath` total on its input belongs to core (#3017).
 
 ### Explicit `replace: false` on first navigation → push
 

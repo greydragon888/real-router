@@ -718,6 +718,8 @@ URL matching is always authoritative — it reflects the current route config.
 
 `traverseToLast(routeName)` finds the last history entry matching the route that is not the page the router shows: it skips the current entry, and every entry of that page. The page's path is matched and printed as each entry's URL is — `matchPath`, then `forwardState` and `buildPathResolved` — and an entry whose state prints the same path is of the page, whatever trailing slash either URL keeps. A page that cannot be read so — no route matches its path, or reading it throws — keeps its own path. It stages a record — `navigationType: "traverse"` metadata, the entry's key and its fragment — for the `api.navigateToState()` call that commits the state the entry's URL matches, the state a Back onto that entry commits. On `onTransitionSuccess` of the transition that call starts, the plugin calls `browser.traverseTo(key)` instead of `browser.navigate()`.
 
+The call hands back the promise `api.navigateToState()` returns as it is, so once the navigation starts, a call nobody awaits leaves what `router.navigate()` leaves. Its body runs inside one `try`: anything thrown before that promise exists — among them no entry of the route, a browser without a current entry, a synchronous refusal of `navigateToState` — rejects through `reportUnawaited` from `@real-router/core/utils`, which logs it once unless the caller handles it before yielding.
+
 ## NavigationSharedState
 
 ```typescript

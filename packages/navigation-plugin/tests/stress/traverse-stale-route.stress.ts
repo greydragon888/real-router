@@ -19,7 +19,7 @@ describe("N11: traverseToLast with stale/removed routes", () => {
     (console.error as unknown as { mockRestore?: () => void }).mockRestore?.();
   });
 
-  it("N11.1: traverseToLast throws after route removed via replaceRoutes", async () => {
+  it("N11.1: traverseToLast rejects after route removed via replaceRoutes", async () => {
     const mockNav = new MockNavigation("http://localhost/");
     const browser = createMockNavigationBrowser(mockNav);
 
@@ -57,7 +57,7 @@ describe("N11: traverseToLast with stale/removed routes", () => {
       { name: "index", path: "/" },
     ]);
 
-    // traverseToLast should throw — entryToState can't match the removed route
+    // traverseToLast rejects — entryToState can't match the removed route
     await expect(router.traverseToLast("users.list")).rejects.toThrow(
       "No history entry for route",
     );

@@ -299,7 +299,7 @@ describe("Navigation Plugin — History Extensions", () => {
       expect(state.params).toStrictEqual({ id: "1" });
     });
 
-    it("throws when no entry matches the route name", async () => {
+    it("rejects when no entry matches the route name", async () => {
       await router.start();
 
       await expect(router.traverseToLast("users.view")).rejects.toThrow(
@@ -307,7 +307,7 @@ describe("Navigation Plugin — History Extensions", () => {
       );
     });
 
-    it("throws when only matching entry is current entry", async () => {
+    it("rejects when only matching entry is current entry", async () => {
       await router.start();
       await router.navigate("users.list");
 
@@ -389,7 +389,7 @@ describe("Navigation Plugin — History Extensions", () => {
       expect(url!.hash).toBe("anchor");
     });
 
-    it("throws invariant-error when browser.currentEntry becomes null mid-call", async () => {
+    it("rejects with the invariant error when browser.currentEntry becomes null mid-call", async () => {
       // Invariant violation scenario: entries() returns valid history but
       // currentEntry is null. The plugin previously silently defaulted
       // currentIndex to -1 (picking direction "forward"); after the #524 /
@@ -423,7 +423,7 @@ describe("Navigation Plugin — History Extensions", () => {
       );
     });
 
-    it("throws when entry URL no longer matches routes (stale route with strict queryParamsMode)", async () => {
+    it("rejects when entry URL no longer matches routes (stale route with strict queryParamsMode)", async () => {
       router.stop();
       unsubscribe?.();
 
