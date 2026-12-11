@@ -6,7 +6,7 @@
 
 ```
 src/
-├── RouteUtils.ts       — Main class: eager pre-computation + static facade
+├── RouteUtils.ts       — Main class: eager pre-computation; no static tester
 ├── getRouteUtils.ts    — WeakMap-cached factory function
 ├── segmentTesters.ts   — makeSegmentTester factory + startsWithSegment/endsWithSegment/includesSegment
 ├── routeRelation.ts    — areRoutesRelated (pure string comparison)
@@ -17,7 +17,7 @@ src/
 tests/
 └── functional/
     ├── RouteUtils.test.ts       — RouteUtils class + getRouteUtils factory
-    └── segmentTesters.test.ts   — All segment testers + areRoutesRelated + static facade
+    └── segmentTesters.test.ts   — All segment testers + areRoutesRelated + the absent static facade
 ```
 
 ## Two Concerns, One Package
@@ -39,7 +39,7 @@ Stateless regex-based functions for testing route name segments. Depends only on
 - `startsWithSegment`, `endsWithSegment`, `includesSegment` — regex testers
 - `areRoutesRelated` — pure string comparison (`===` or `.startsWith` with dot boundary)
 
-`RouteUtils` class bridges both via **static readonly facade** properties that delegate to standalone functions.
+The testers are standalone exports only. `RouteUtils` carries no static field for them: a static field is a reference, so importing the class would retain every tester, and every adapter's `useRouteUtils` imports it (`RouteUtils.ts` docblock; `segmentTesters.test.ts` pins the absence).
 
 ---
 
@@ -85,8 +85,6 @@ An absolute **path** (e.g., `~/modal`) overrides the parent path at the URL leve
 
 - `getSiblings("users.modal")` → `["users.list", "users.view"]` — the **parent's** `nonAbsoluteChildren`, **not** the root's (`["users", "admin"]`)
 - `getChain("users.modal")` → `["users", "users.modal"]` — the chain goes through the parent
-
-The code (`RouteUtils.ts`: absolute children inherit the **parent** node's `nonAbsoluteChildren`) is correct; only this doc over-generalized the top-level special case (parent = root).
 
 ---
 
