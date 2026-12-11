@@ -13,11 +13,10 @@ npm install @real-router/preact @real-router/core
 `@real-router/core` is the entry-point dependency the API revolves around;
 `@real-router/route-utils` and `@real-router/sources` are pulled in automatically
 as transitive deps (used internally by `useRouteUtils` / hook subscriptions).
-Add `@real-router/browser-plugin` (or `hash-plugin` / `navigation-plugin` /
-`memory-plugin`) when you need History API integration — the Quick Start below
-uses it.
+Add `@real-router/browser-plugin` (or `hash-plugin` / `navigation-plugin`) when
+you need History API integration — the Quick Start below uses it.
 
-**Peer dependencies:** `@real-router/core`, and `preact` >= 10.28.0 (Preact 10) or ^11.0.0-0 (Preact 11 beta and later). The adapter imports DOM types (`HTMLAttributes`, `TargetedMouseEvent`) from the top-level `preact` namespace introduced in 10.28; Preact 11's JSX-namespace restructure preserves the same imports.
+**Peer dependencies:** `@real-router/core`, and `preact` >= 10.28.0 (Preact 10) or ^11.0.0-0 (Preact 11 beta and later). The adapter imports DOM types (`HTMLAttributes`, `TargetedMouseEvent`) from the top-level `preact` namespace, which preact exports since 10.27.2; Preact 11's JSX-namespace restructure preserves the same imports.
 
 ## Quick Start
 

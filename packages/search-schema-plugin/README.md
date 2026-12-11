@@ -55,7 +55,7 @@ The API reference lives on the wiki: [search-schema-plugin](https://github.com/g
 | A rejected number or boolean is tried as text | [Numbers and booleans are tried as text](https://github.com/greydragon888/real-router/wiki/search-schema-plugin#numbers-and-booleans-are-tried-as-text) |
 | Rejected params: the report, the repair, `onError` | [Error Recovery](https://github.com/greydragon888/real-router/wiki/search-schema-plugin#8-error-recovery) |
 | Unknown params | [`strict` Mode](https://github.com/greydragon888/real-router/wiki/search-schema-plugin#9-strict-mode) |
-| `defaultSearch` and its dev-time check | [`defaultSearch` Integration](https://github.com/greydragon888/real-router/wiki/search-schema-plugin#10-defaultsearch-integration) |
+| `defaultSearch` and its dev-time check | [`defaultSearch` Integration](https://github.com/greydragon888/real-router/wiki/search-schema-plugin#10-defaultsearch-integration), [Dev-Time Validation](https://github.com/greydragon888/real-router/wiki/search-schema-plugin#11-dev-time-validation) |
 | Routes added or replaced at runtime | [Dynamic Routes](https://github.com/greydragon888/real-router/wiki/search-schema-plugin#12-dynamic-routes) |
 | Order with `persistent-params-plugin` | [Interaction with Other Plugins](https://github.com/greydragon888/real-router/wiki/search-schema-plugin#13-interaction-with-other-plugins) |
 | `searchSchema` on the `Route` type | [Module Augmentation](https://github.com/greydragon888/real-router/wiki/search-schema-plugin#15-module-augmentation) |

@@ -53,7 +53,8 @@ The API reference lives on the wiki: [lifecycle-plugin](https://github.com/greyd
 | Cancelling a superseded load | [Cancelling work: `signal`](https://github.com/greydragon888/real-router/wiki/lifecycle-plugin#cancelling-work-signal) |
 | Which hook for which work | [Which hook for which work](https://github.com/greydragon888/real-router/wiki/lifecycle-plugin#which-hook-for-which-work) |
 | A failing hook or load and the router's logger | [Error Handling](https://github.com/greydragon888/real-router/wiki/lifecycle-plugin#error-handling) |
-| Parent segments, tree mutations, redirects | [Behavior](https://github.com/greydragon888/real-router/wiki/lifecycle-plugin#6-behavior) |
+| Parent segments, redirects | [Behavior](https://github.com/greydragon888/real-router/wiki/lifecycle-plugin#6-behavior) |
+| `onLeave` for a route removed or replaced | [Cleanup](https://github.com/greydragon888/real-router/wiki/lifecycle-plugin#cleanup) |
 | Order with URL plugins | [Registration Order](https://github.com/greydragon888/real-router/wiki/lifecycle-plugin#registration-order) |
 | Examples | [Usage Examples](https://github.com/greydragon888/real-router/wiki/lifecycle-plugin#8-usage-examples) |
 | Loading on the server, one registration for both entries | [Server-Side Rendering](https://github.com/greydragon888/real-router/wiki/lifecycle-plugin#9-server-side-rendering) |

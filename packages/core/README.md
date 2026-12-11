@@ -13,7 +13,7 @@ This is the core package of the [Real-Router](https://github.com/greydragon888/r
 ## Installation
 
 ```bash
-npm install @real-router/core
+npm install @real-router/core @real-router/browser-plugin
 ```
 
 ## Quick Start

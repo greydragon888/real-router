@@ -54,9 +54,11 @@ import {
   RealLink,
 } from "@real-router/angular";
 
+import { UsersLayoutComponent } from "./users-layout.component";
+
 @Component({
   selector: "app-root",
-  imports: [RouteView, RouteMatch, RouteNotFound, RealLink],
+  imports: [RouteView, RouteMatch, RouteNotFound, RealLink, UsersLayoutComponent],
   template: `
     <nav>
       <a realLink routeName="home">Home</a>

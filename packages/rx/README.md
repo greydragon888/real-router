@@ -51,7 +51,7 @@ The API reference lives on the wiki: [rx](https://github.com/greydragon888/real-
 | Package | Description |
 |---------|-------------|
 | [@real-router/core](https://www.npmjs.com/package/@real-router/core) | Core router (required peer dependency) |
-| [@real-router/sources](https://www.npmjs.com/package/@real-router/sources) | `useSyncExternalStore`-based alternative |
+| [@real-router/sources](https://www.npmjs.com/package/@real-router/sources) | Subscription layer for adapter authors |
 | [@real-router/react](https://www.npmjs.com/package/@real-router/react) | React integration |
 
 ## Contributing
