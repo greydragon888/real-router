@@ -59,6 +59,7 @@ $ARGUMENTS
 - Create dedicated page for the new package (API, examples, configuration) — the package's API reference; its README links here
 - Update `_Sidebar.md` — add link to the new page
 - Update existing pages affected by the new package (e.g., `Route.md` if new route config fields, `plugin-architecture.md` if new plugin pattern)
+- What a page holds, the commit, the checkers and the release: `.claude/prompts/wiki.md`
 
 ## Гейты
 
