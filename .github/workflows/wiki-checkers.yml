@@ -19,9 +19,9 @@
 # The report is a PR comment rather than a check result, and the job stays green on
 # a finding — deliberately, because a wiki finding cannot be ANSWERED in a monorepo
 # pull request: the wiki is a separate repository with no pull requests, and the
-# page documents `master`, so it is usually correct to fix it once this merges
-# rather than before. A check is not put at an address
-# where it cannot be answered; a comment at that address is not a check.
+# page documents the npm release, so it is usually correct to fix it once this
+# merges rather than before. A check is not put at an address where it cannot be
+# answered; a comment at that address is not a check.
 #
 # On `schedule` and `gollum` the same finding DOES fail the job, because there the
 # report has no author to reach and the tracking issue is the only signal.
@@ -184,7 +184,7 @@ jobs:
               '',
               findings.trim(),
               '',
-              'The page documents `master`, so the usual order is: merge this, then fix the page.',
+              'The page documents the npm release, so the usual order is: merge this, fix the page, and push the fix once the release is out.',
               'A finding on a `README.md` line is a link of this branch: fix it here.',
               'Run `node check-links.mjs` / `node check-messages.mjs` / `node check-code.mjs` in the wiki checkout with',
               '`REAL_ROUTER_ROOT` pointing at the monorepo to confirm.',

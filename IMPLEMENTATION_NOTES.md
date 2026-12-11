@@ -356,6 +356,10 @@ repository with no pull requests, and the page documents `master`, so the usual
 order is merge-then-fix), which is why #2450's precedent rules out a required check
 at that address but not a comment at it.
 
+**Since 2026-12-12 the page documents the npm release, not `master`.** The
+order is still merge-then-fix; the fix is pushed once the release that carries
+its code is out (`.claude/prompts/wiki.md`, «Выпуск»).
+
 ⚠ **The same finding fails the job on every event except a pull request**, because
 only there does it have an author to reach; the issue is filed on `schedule` and
 `gollum` alone, so a manual dispatch fails visibly and files nothing.
