@@ -60,7 +60,7 @@ src/
 │   ├── useRouteUtils.ts        # RouteUtils from route tree (never reactive)
 │   ├── useRouterTransition.ts  # Transition lifecycle ShallowRef (isTransitioning, toRoute, fromRoute)
 │   ├── useRouteExit.ts         # Wrap subscribeLeave with abort + same-route guards (handler captured in setup())
-│   ├── useRouteEnter.ts        # Fire at a navigation-driven mount (onMounted / onActivated) and on later landings (post-flush watch)
+│   ├── useRouteEnter.ts        # Fire at mount (onMounted / onActivated) and on later landings (post-flush watch)
 │   └── useDeferred.ts          # /ssr — reads state.context.ssrDataDeferred[key]
 ├── components/
 │   ├── Link.ts                 # defineComponent + h('a'), computed href/class, hash-aware active state

@@ -89,7 +89,7 @@ click /about
 
 `src/route-animation.ts` (~130 LOC). Two parts:
 
-1. **Entry** via `injectRouteEnter` from `@real-router/angular`. Fires once on nav-driven mount (skip-initial built in). Adds the entry class, attaches an `animationend` listener filtered to events whose target is the host itself, removes the class when the host's animation finishes.
+1. **Entry** via `injectRouteEnter` from `@real-router/angular`. Fires at the page's mount and on each later navigation while it stays mounted (skip-initial built in). Adds the entry class, attaches an `animationend` listener filtered to events whose target is the host itself, removes the class when the host's animation finishes.
 2. **Exit** via `injectRouteExit` from `@real-router/angular`. Returns a Promise the router awaits. Uses `Element.getAnimations()` + `.finished` (scoped to the element) plus `getBoundingClientRect()` to force style flush so the animation is actually registered before we wait on it. Same-route skip via `skipSameRoute` option. `cleanup` explicitly calls `animation.cancel()` on each registered animation — without this, Angular's microtask-batched commit leaves the canceled forwards animation visible to `getAnimations()` into the next entry frame.
 
 ## Angular pattern

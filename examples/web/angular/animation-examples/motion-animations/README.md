@@ -22,7 +22,7 @@ Pick `motion-animations/` if you want library-free, declarative page-level entry
 ## What it covers
 
 - **Page-level fade + slide** via `.leaving` / `.entering` CSS classes on the page wrapper. The wrapper is mounted once at `transition-host` init and never unmounts; only its inner `<route-view>` re-renders when the router commits.
-- **Skip-initial entry** — the wrapper starts in the no-class default ("active") state. `injectRouteEnter` only fires on nav-driven mount (`route.transition.from` is set), so the very first load shows content without an animation.
+- **Skip-initial entry** — the wrapper starts in the no-class default ("active") state. `injectRouteEnter` fires only for a navigation (`route.transition.from` is set), so the very first load shows content without an animation.
 - **Skip-same-route / abort-safety** — same router invariants as the other three examples; `injectRouteExit` from `@real-router/angular` handles abort + same-route. `injectRouteEnter` shares the same `skipSameRoute` default.
 
 ## Differences from motion-react

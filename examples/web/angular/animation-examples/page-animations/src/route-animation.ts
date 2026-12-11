@@ -26,7 +26,7 @@ export interface RouteAnimationOptions {
  *   - `injectRouteExit` — wraps `subscribeLeave` with abort pre-check
  *     and same-route skip. The handler can return a Promise; the router
  *     blocks until it resolves.
- *   - `injectRouteEnter` — fires once on nav-driven mount via
+ *   - `injectRouteEnter` — fires at creation and on each later navigation via
  *     `injectRoute()` + `effect()`. Skip-initial is built in: the
  *     handler does not fire on first-load mount (no `previousRoute`).
  *

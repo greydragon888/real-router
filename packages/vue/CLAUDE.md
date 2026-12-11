@@ -49,7 +49,7 @@ src/
 │   ├── useRouteUtils.ts
 │   ├── useRouterTransition.ts    # Uses cached getTransitionSource
 │   ├── useRouteExit.ts           # Wraps subscribeLeave with abort + same-route guards
-│   ├── useRouteEnter.ts          # Fires at a navigation-driven mount (onMounted / onActivated) and on later landings (post-flush watch)
+│   ├── useRouteEnter.ts          # Fires at mount (onMounted / onActivated) and on later landings (post-flush watch)
 │   └── useDeferred.ts            # /ssr — reads state.context.ssrDataDeferred[key]
 ├── components/                 # Components
 │   ├── Link.ts
@@ -133,7 +133,7 @@ A fourth `@internal` key — `HTTP_STATUS_KEY` (provider/inject pair behind `<Ht
 | `useRouteUtils()`                  | `RouteUtils`                                                                                                                                                           | Never                                   |
 | `useRouterTransition()`            | `ShallowRef<RouterTransitionSnapshot>` — includes `isLeaveApproved` field                                                                                              | On transition start/end                 |
 | `useRouteExit(handler, options?)`  | `void` — wraps `router.subscribeLeave` with abort + same-route guards (handler captured in `setup()`)                                                                  | Never (subscription is stable)          |
-| `useRouteEnter(handler, options?)` | `void` — fires when a navigation mounts the component (`onMounted` / `onActivated`), then on later navigations while it stays shown (a post-flush `watch` over `useRoute()`; handler captured in `setup()`) | Never (hooks and watchers are owned by the setup scope) |
+| `useRouteEnter(handler, options?)` | `void` — fires at mount (`onMounted` / `onActivated`), then on later navigations while it stays shown (a post-flush `watch` over `useRoute()`; handler captured in `setup()`) | Never (hooks and watchers are owned by the setup scope) |
 
 ## Exports
 
@@ -150,7 +150,7 @@ A fourth `@internal` key — `HTTP_STATUS_KEY` (provider/inject pair behind `<Ht
 | `useRouteUtils()`                                                                          | Composable   | Get route tree utilities                                                 |
 | `useRouterTransition()`                                                                    | Composable   | Subscribe to transition state                                            |
 | `useRouteExit(handler, options?)`                                                          | Composable   | Wraps `router.subscribeLeave` with abort + same-route guards             |
-| `useRouteEnter(handler, options?)`                                                         | Composable   | Fires on a navigation-driven mount and on later landings — `onMounted` / `onActivated` + a post-flush `watch` |
+| `useRouteEnter(handler, options?)`                                                         | Composable   | Fires at mount and on later landings — `onMounted` / `onActivated` + a post-flush `watch` |
 | `vLink`                                                                                    | Directive    | Low-level navigation directive (`v-link`)                                |
 | `createRouterPlugin`                                                                       | Factory      | Vue Plugin for `app.use()` installation                                  |
 | `createDirectionTracker` / `DirectionTracker`                                              | Function / Type | Optional back/forward annotation utility (#2587); install before `usePlugin(browserPlugin)` |

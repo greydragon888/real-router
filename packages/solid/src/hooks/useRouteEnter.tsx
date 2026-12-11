@@ -24,8 +24,9 @@ export interface UseRouteEnterOptions {
 }
 
 /**
- * Fire `handler` once when the component mounts as a result of a
- * navigation. Mirror of `useRouteExit` for the entry side.
+ * Fire `handler` at mount, for the navigation that brought the route the
+ * router shows, and again for each navigation that lands while the
+ * component stays mounted. Mirror of `useRouteExit` for the entry side.
  *
  * What this hook covers that an ad-hoc `createEffect` + `useRoute()`
  * doesn't:

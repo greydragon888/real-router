@@ -89,7 +89,7 @@ click /about
 
 `src/use-route-animation.ts` (~120 LOC). Two parts:
 
-1. **Entry** via `useRouteEnter` from `@real-router/solid`. Fires once on nav-driven mount (skip-initial built in). Adds the entry class, attaches an `animationend` listener filtered to events whose target is the wrapper itself, removes the class when the wrapper's animation finishes.
+1. **Entry** via `useRouteEnter` from `@real-router/solid`. Fires at the page's mount and on each later navigation while it stays mounted (skip-initial built in). Adds the entry class, attaches an `animationend` listener filtered to events whose target is the wrapper itself, removes the class when the wrapper's animation finishes.
 2. **Exit** via `useRouteExit` from `@real-router/solid`. Returns a Promise the router awaits. Uses `Element.getAnimations()` + `.finished` (scoped to the element) plus `getBoundingClientRect()` to force style flush so the animation is actually registered before we wait on it. Same-route skip via `skipSameRoute` option.
 
 ## Solid pattern

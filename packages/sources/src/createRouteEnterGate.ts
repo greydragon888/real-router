@@ -1,8 +1,8 @@
 import type { State } from "@real-router/core";
 
 /**
- * Context handed to a route-enter handler once a navigation-driven mount is
- * confirmed. `previousRoute` is **non-nullable** — the gate is the sole bridge
+ * Context handed to a route-enter handler for a navigation the gate lets
+ * through. `previousRoute` is **non-nullable** — the gate is the sole bridge
  * from the nullable route snapshot (`{ route?, previousRoute? }`) to this
  * non-nullable contract (#1218).
  */

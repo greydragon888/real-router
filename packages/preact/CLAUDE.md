@@ -59,7 +59,7 @@ src/
 │   ├── useRouteUtils.tsx       # RouteUtils from route tree (never re-renders)
 │   ├── useRouterTransition.tsx # Transition lifecycle (cached getTransitionSource)
 │   ├── useRouteExit.tsx        # Wraps subscribeLeave with abort + same-route guards + handler ref
-│   ├── useRouteEnter.tsx       # Fires on nav-driven mount via useRoute() snapshot + transition.from
+│   ├── useRouteEnter.tsx       # Fires at mount and on later navigations via useRoute() snapshot + transition.from
 │   └── useDeferred.tsx         # /ssr — reads state.context.ssrDataDeferred[key] (ssr-data-plugin)
 ├── components/
 │   ├── Link.tsx
@@ -146,7 +146,7 @@ dist/
 | `useRouteUtils()`                  | Get RouteUtils instance                                                                                                                                         | Never                                                                                                      |
 | `useRouterTransition()`            | Track transition lifecycle — `{ isTransitioning, isLeaveApproved, toRoute, fromRoute }`                                                                         | On transition start/end                                                                                    |
 | `useRouteExit(handler, options?)`  | Subscribe to `router.subscribeLeave` with `signal.aborted` pre-check, same-route skip and stable handler-ref. Returns `void`.                                   | Never (subscription stable across renders)                                                                 |
-| `useRouteEnter(handler, options?)` | Fire `handler` once when component mounts as a result of a navigation; uses `useRoute()` snapshot + `route.transition.from` for skip-initial / skip-same-route. | Every navigation (host component reads `useRoute()`); handler ref + subscription are stable across renders |
+| `useRouteEnter(handler, options?)` | Fire `handler` at mount and on each later navigation while mounted; uses `useRoute()` snapshot + `route.transition.from` for skip-initial / skip-same-route. | Every navigation (host component reads `useRoute()`); handler ref + subscription are stable across renders |
 
 ## Differences from React Adapter
 

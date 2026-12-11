@@ -61,7 +61,7 @@ src/                            # Main entry — client API
 │   ├── injectRouterTransition.ts  # Transition lifecycle Signal (isTransitioning, toRoute, fromRoute)
 │   ├── injectIsActiveRoute.ts  # Active state Signal
 │   ├── injectRouteExit.ts      # Wrap subscribeLeave with abort + same-route guards (cleanup via DestroyRef)
-│   ├── injectRouteEnter.ts     # Fire on nav-driven mount via injectRoute() + effect() + transition.from
+│   ├── injectRouteEnter.ts     # Fire at mount and on later navigations via injectRoute() + effect() + transition.from
 │   ├── injectOrThrow.ts        # Internal helper — non-null inject() wrapper
 │   └── index.ts
 ├── internal/                   # Internal helpers (not re-exported from src/index.ts)
@@ -232,7 +232,7 @@ Opt-in via `provideRealRouter(router, { viewTransitions: true })`. Same wiring p
 `injectRouteExit(handler, options?)` and `injectRouteEnter(handler, options?)` mirror the React `useRouteExit` / `useRouteEnter` API in idiomatic Angular form (must be called inside an injection context).
 
 - **`injectRouteExit`** wraps `router.subscribeLeave` with the universal guards: reentrant abort pre-check, same-route skip default. Cleanup is bound to the injection context's `DestroyRef`. Handler can return a `Promise` — the router awaits it before committing the new state, giving router-coordinated exit timing for animations or auto-save scenarios.
-- **`injectRouteEnter`** fires once when the component is created as a result of a navigation. Skip-initial via `route.transition.from` (undefined on the very first state); skip-same-route via `transition.from === route.name`. Reads from `injectRoute()` inside `effect()`; the effect is owned by the active context's `DestroyRef`.
+- **`injectRouteEnter`** runs its handler at creation and on each landing until the component is destroyed. Skip-initial via `route.transition.from` (undefined on the very first state); skip-same-route via `transition.from === route.name`. Reads from `injectRoute()` inside `effect()`; the effect is owned by the active context's `DestroyRef`.
 
 **Handler-reactivity caveat:** `inject*` functions run **once** during component construction; the handler is captured at injection time and is NOT swapped between change-detection cycles. The common pattern is to pass a class method (or arrow-property) — its identity is stable. To vary behavior over time, read signals **inside** the handler body. This contrasts with React/Preact, where the hook keeps a `handlerRef` updated on every render.
 

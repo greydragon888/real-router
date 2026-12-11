@@ -86,7 +86,7 @@ src/
 │   ├── useRouteUtils.svelte.ts
 │   ├── useRouterTransition.svelte.ts
 │   ├── useRouteExit.svelte.ts            # Wrap subscribeLeave with abort + same-route guards (handler captured at init)
-│   ├── useRouteEnter.svelte.ts           # Fire on nav-driven mount via $effect + route.transition.from
+│   ├── useRouteEnter.svelte.ts           # Fire at mount and on later navigations via $effect + route.transition.from
 │   └── useDeferred.svelte.ts             # /ssr — reads state.context.ssrDataDeferred[key]
 ├── actions/
 │   └── link.svelte.ts                    # createLinkAction factory (use:link directive)

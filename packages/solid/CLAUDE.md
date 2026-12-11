@@ -54,7 +54,7 @@ src/
 │   ├── useRouteUtils.tsx
 │   ├── useRouterTransition.tsx   # Uses cached getTransitionSource
 │   ├── useRouteExit.tsx          # Wraps subscribeLeave with abort + same-route guards
-│   ├── useRouteEnter.tsx         # Fires on nav-driven mount via createEffect + transition.from
+│   ├── useRouteEnter.tsx         # Fires at mount and on later navigations via createEffect + transition.from
 │   └── useDeferred.tsx           # /ssr — reads state.context.ssrDataDeferred[key] (ssr-data-plugin)
 ├── components/                 # Components (main + /ssr)
 │   ├── Link.tsx
@@ -134,7 +134,7 @@ dist/
 | `useRouteStore()`                  | `RouteState` (store)                                                                                                        | Granular — per-property              |
 | `useRouteNodeStore(name)`          | `RouteState` (store)                                                                                                        | Granular — per-property, node-scoped |
 | `useRouteExit(handler, options?)`  | `void` — wraps `router.subscribeLeave` with abort + same-route guards (handler captured at hook call)                       | Never (subscription is stable)       |
-| `useRouteEnter(handler, options?)` | `void` — fires once on nav-driven mount via `useRoute()` accessor + `route.transition.from` (handler captured at hook call) | Never (effect is fine-grained)       |
+| `useRouteEnter(handler, options?)` | `void` — fires at mount and on each later navigation while mounted, via `useRoute()` accessor + `route.transition.from` (handler captured at hook call) | Never (effect is fine-grained)       |
 
 ## Exports
 
@@ -152,7 +152,7 @@ dist/
 | `useRouterTransition()`            | Hook      | Subscribe to transition state                                                                                                                                                                                                                                            |
 | `useRouteStore()`                  | Hook      | Store-based granular route state                                                                                                                                                                                                                                         |
 | `useRouteNodeStore(name)`          | Hook      | Store-based granular node-scoped state                                                                                                                                                                                                                                   |
-| `useRouteEnter(handler, options?)` | Hook      | Fires once on nav-driven mount via `createEffect` + `transition.from`                                                                                                                                                                                                    |
+| `useRouteEnter(handler, options?)` | Hook      | Fires at mount and on each later navigation via `createEffect` + `transition.from`                                                                                                                                                                                                    |
 | `useRouteExit(handler, options?)`  | Hook      | Wraps `router.subscribeLeave` with abort + same-route guards                                                                                                                                                                                                             |
 | `link`                             | Directive | Low-level navigation directive (`use:link`)                                                                                                                                                                                                                              |
 | `RouterContext`                    | Context   | Solid context carrying `RouterContextValue` (`{ router, navigator, routeSelector }`). Prefer `useRouter` / `useNavigator` for read-only access — consume `RouterContext` directly only for advanced composition (custom hook bridges, testing, multi-provider wrappers). |

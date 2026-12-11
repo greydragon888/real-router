@@ -24,8 +24,9 @@ export interface UseRouteEnterOptions {
 }
 
 /**
- * Fire `handler` once when the component is created as a result of a
- * navigation. Mirror of `injectRouteExit` for the entry side.
+ * Fire `handler` when the component is created, for the navigation that
+ * brought the route the router shows, and again for each navigation that
+ * lands while it lives. Mirror of `injectRouteExit` for the entry side.
  *
  * What this function covers that an ad-hoc `effect()` + `injectRoute()`
  * doesn't:
@@ -109,7 +110,7 @@ export function injectRouteEnter(
       // would re-run the effect on the same `route`, and only the gate's dedupe
       // arm would keep the enter handler from firing again. With the dispatch
       // untracked the effect re-runs only on real navigations (a fresh `route`
-      // reference each time), so the handler fires once per mount — Angular
+      // reference each time), so the handler fires once per navigation — Angular
       // parity with the other five adapters (empirically confirmed 2026-07-17).
       untracked(() => {
         handler(context);

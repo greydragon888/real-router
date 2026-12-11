@@ -69,7 +69,7 @@ src/
 │   ├── useRouteUtils.tsx       # RouteUtils from route tree (never reactive)
 │   ├── useRouterTransition.tsx # Transition lifecycle (cached getTransitionSource)
 │   ├── useRouteExit.tsx        # Wrap subscribeLeave with abort + same-route guards (handler captured at hook call)
-│   ├── useRouteEnter.tsx       # Fire on nav-driven mount via useRoute() accessor + route.transition.from
+│   ├── useRouteEnter.tsx       # Fire at mount and on later navigations via useRoute() accessor + route.transition.from
 │   └── useDeferred.tsx         # /ssr — reads state.context.ssrDataDeferred[key] (ssr-data-plugin)
 └── components/
     ├── Link.tsx                # Reactive link with classList-based active state

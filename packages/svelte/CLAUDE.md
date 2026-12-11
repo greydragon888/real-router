@@ -50,7 +50,7 @@ src/
 │   ├── useRouteUtils.svelte.ts
 │   ├── useRouterTransition.svelte.ts
 │   ├── useRouteExit.svelte.ts            # Wraps subscribeLeave with abort + same-route guards
-│   ├── useRouteEnter.svelte.ts           # Fires on nav-driven mount via $effect + transition.from
+│   ├── useRouteEnter.svelte.ts           # Fires at mount and on later navigations via $effect + transition.from
 │   └── useDeferred.svelte.ts             # /ssr — reads state.context.ssrDataDeferred[key]
 ├── components/                           # Svelte components (.svelte) — 10 total (4 client + 6 SSR)
 │   ├── Link.svelte
@@ -134,7 +134,7 @@ dist/
 | `useRouterTransition()`            | `{ current: RouterTransitionSnapshot }` — includes `isLeaveApproved` field                       | `.current` changes on transition start/end     |
 | `useIsActiveRoute()`               | `{ current: boolean }`                                                                           | **INTERNAL ONLY**                              |
 | `useRouteExit(handler, options?)`  | `void` — wraps `router.subscribeLeave` with abort + same-route guards (handler captured at init) | Never (subscription is stable)                 |
-| `useRouteEnter(handler, options?)` | `void` — fires once on nav-driven mount via `useRoute()` + `$effect` (handler captured at init)  | Never (effect runs on `route.current` changes) |
+| `useRouteEnter(handler, options?)` | `void` — fires at mount and on each later navigation while mounted, via `useRoute()` + `$effect` (handler captured at init)  | Never (effect runs on `route.current` changes) |
 
 ## Exports
 
@@ -152,7 +152,7 @@ dist/
 | `useRouteUtils()`                                                | Composable | Get route tree utilities                                     |
 | `useRouterTransition()`                                          | Composable | Subscribe to transition state                                |
 | `useRouteExit(handler, options?)`                                | Composable | Subscribe to `subscribeLeave` with abort + same-route guards |
-| `useRouteEnter(handler, options?)`                               | Composable | Fire once on nav-driven mount via `$effect`                  |
+| `useRouteEnter(handler, options?)`                               | Composable | Fire at mount and on each later navigation via `$effect`                  |
 | `createLinkAction`                                               | Factory    | Create navigation action (`use:link`)                        |
 | `createDirectionTracker` / `DirectionTracker`                    | Function / Type | Optional back/forward annotation utility (#2587); install before `usePlugin(browserPlugin)` |
 | `ROUTER_KEY`, `NAVIGATOR_KEY`, `ROUTE_KEY`                       | Constants  | Svelte context keys (re-exported for advanced patterns)      |

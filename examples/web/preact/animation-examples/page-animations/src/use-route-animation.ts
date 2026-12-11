@@ -26,7 +26,7 @@ interface UseRouteAnimationOptions {
  *   - `useRouteExit` — wraps `subscribeLeave` with abort pre-check,
  *     same-route skip, and latest-handler ref. The handler can return
  *     a Promise; the router blocks until it resolves.
- *   - `useRouteEnter` — fires once on nav-driven mount. Skip-initial
+ *   - `useRouteEnter` — fires at mount and on each later navigation. Skip-initial
  *     is built in: the handler does not fire on first-load mount (no
  *     `previousRoute`).
  *

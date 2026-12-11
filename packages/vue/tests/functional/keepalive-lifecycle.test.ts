@@ -19,8 +19,8 @@ import type { Router } from "@real-router/core";
 //
 // Decision A (strict mount): a deactivated page fires neither enter nor exit;
 // reactivation does NOT re-fire enter (a kept-alive page is never unmounted, so
-// waking it is not a mount — matches the "fires once when the component mounts"
-// contract). Native onActivated covers the "re-run on show" niche.
+// waking it is not a mount: a page that has been awake does not fire for the
+// navigation that wakes it). Native onActivated covers the "re-run on show" niche.
 describe("useRouteEnter / useRouteExit under <KeepAlive> (#1221)", () => {
   let router: Router;
 
