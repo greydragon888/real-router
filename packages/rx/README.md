@@ -32,79 +32,19 @@ state$(router)
   });
 ```
 
-## Streams
-
-| Factory | Returns | Description |
-|---------|---------|-------------|
-| `state$(router, options?)` | `RxObservable<{ route, previousRoute }>` | Router state changes |
-| `events$(router)` | `RxObservable<RouterEvent>` | All router events (start, stop, transition, error, cancel) |
-| `observable(router)` | `RxObservable<SubscribeState>` | TC39-style Observable wrapper for RxJS interop |
-
-`state$` accepts `{ signal: AbortSignal }` for automatic unsubscription.
-
-## Operators
-
-| Operator | Description |
-|----------|-------------|
-| `map(project)` | Transform emitted values |
-| `filter(predicate)` | Filter values by predicate |
-| `debounceTime(ms)` | Emit only the last value after a delay |
-| `distinctUntilChanged(cmp?)` | Skip consecutive duplicates |
-| `takeUntil(notifier)` | Complete when notifier emits |
-
-All operators are composable via `.pipe()`:
-
-```typescript
-state$(router).pipe(
-  filter(({ route }) => route.name.startsWith("admin")),
-  debounceTime(100),
-).subscribe(({ route }) => {
-  analytics.trackPage(route.name);
-});
-```
-
-## Event Filtering
-
-```typescript
-import { events$, filter } from "@real-router/rx";
-
-events$(router)
-  .pipe(filter((e) => e.type === "TRANSITION_ERROR"))
-  .subscribe(({ error }) => {
-    errorTracker.capture(error);
-  });
-```
-
-## RxJS Interop
-
-`observable()` returns a **TC39-style** Observable — pass it to RxJS `from()`:
-
-```typescript
-import { from } from "rxjs";
-import { debounceTime } from "rxjs/operators";
-import { observable } from "@real-router/rx";
-
-from(observable(router))
-  .pipe(debounceTime(100))
-  .subscribe(({ route }) => {
-    console.log("Route:", route.name);
-  });
-```
-
-The interop member is declared under the `"@@observable"` string and aliased onto `Symbol.observable` when the host defines one. A consumer picks the host's symbol if there is one and the string otherwise, which is what RxJS `from()` does. `Symbol.observable` is not a well-known symbol — a host has one only if something polyfilled it, so on a bare host only the string spelling exists.
-
-> **Divergence from TC39 / RxJS — `error` is non-terminal.** Unlike the TC39 proposal and RxJS (where `error` is a terminal event that triggers cleanup), this library keeps the subscription open after `error()`: values keep flowing, multiple errors are each forwarded, and `closed` stays `false`. Only `complete()` and `unsubscribe()` are terminal. This is intentional — `state$`/`events$` are infinite router streams, so a single throwing subscriber must not permanently kill the stream.
->
-> ⚠ An RxJS chain over the same stream disagrees: `from(observable(router))` **does** end on `error`, because that is RxJS's own `Subscriber` contract and not something this library can change. The stream behind it keeps going, so an ended chain is no evidence that it stopped — resubscribe, or use RxJS `catchError` / `retry`, to keep receiving.
-
 ## Documentation
 
-Full documentation: [Wiki — rx](https://github.com/greydragon888/real-router/wiki/rx-package)
+The API reference lives on the wiki: [rx](https://github.com/greydragon888/real-router/wiki/rx-package).
 
-- [API Reference](https://github.com/greydragon888/real-router/wiki/rx-package#api-reference)
-- [Operators](https://github.com/greydragon888/real-router/wiki/rx-package#operators)
-- [Async Iteration](https://github.com/greydragon888/real-router/wiki/rx-package#async-iteration)
-- [Migration Guide](https://github.com/greydragon888/real-router/wiki/rx-package#migration-guide)
+| Topic | Wiki section |
+| ----- | ------------ |
+| `state$`, `events$`, `observable`, `RxObservable` | [API Reference](https://github.com/greydragon888/real-router/wiki/rx-package#api-reference) |
+| `map`, `filter`, `debounceTime`, `distinctUntilChanged`, `takeUntil` | [Operators](https://github.com/greydragon888/real-router/wiki/rx-package#operators) |
+| Chaining operators with `.pipe()` | [Pipe Composition](https://github.com/greydragon888/real-router/wiki/rx-package#pipe-composition) |
+| `for await` over a stream | [Async Iteration](https://github.com/greydragon888/real-router/wiki/rx-package#async-iteration) |
+| `error` keeps the stream open, unlike TC39 and RxJS | [`observable(router)`](https://github.com/greydragon888/real-router/wiki/rx-package#observablerouter) |
+| Event filtering and RxJS `from()` | [Usage Examples](https://github.com/greydragon888/real-router/wiki/rx-package#usage-examples) |
+| Moving off `Symbol.observable` | [Migration Guide](https://github.com/greydragon888/real-router/wiki/rx-package#migration-guide) |
 
 ## Related Packages
 
