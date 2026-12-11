@@ -8,8 +8,9 @@ export function Home(): React.ReactElement {
         Demonstrates React 19 streaming SSR with{" "}
         <code>renderToReadableStream</code>, <code>&lt;Suspense&gt;</code>{" "}
         boundaries, and <code>use(promise)</code> for deferred data — wired
-        through <code>@real-router/ssr-data-plugin</code> with{" "}
-        <strong>zero router-specific streaming API</strong>.
+        through <code>@real-router/ssr-data-plugin</code>, with{" "}
+        <code>defer()</code>, <code>&lt;Await&gt;</code> and{" "}
+        <code>&lt;Streamed&gt;</code> as the only router-specific streaming API.
       </p>
       <p>
         <Link routeName="products.list" data-testid="nav-products">
