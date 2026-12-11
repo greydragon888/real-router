@@ -71,7 +71,8 @@
 <!-- announceNavigation accepts RouteAnnouncerOptions to customize the
      screen-reader announcement text — here a custom getAnnouncementText
      overrides the default "Navigated to <route.name>". `prefix` is the other
-     option. See the @real-router/svelte README (announceNavigation prop). -->
+     option. See the wiki's Accessibility page (Customizing the Announcement
+     Text). -->
 <RouterProvider
   {router}
   announceNavigation={{
