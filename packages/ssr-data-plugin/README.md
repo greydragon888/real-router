@@ -186,6 +186,8 @@ When the application uses `hydrateRouter()` from `@real-router/ssr-utils`, the p
 
 A value whose type the serializer changes does not agree: JSON gives a codec's `Date` back as its ISO string, so such a route reuses the server's data only with a serializer pair that revives it — `serialize` on `serializeRouterState`, the matching `deserialize` on `hydrateRouter`, such as devalue's. See [The payload must describe the state it hydrates](https://github.com/greydragon888/real-router/wiki/ssr-data-plugin#the-payload-must-describe-the-state-it-hydrates).
 
+When the plugin does not use the payload — it names another route, its `params` or `search` disagree, it carries no `context`, or its `context` carries no `data` — the loader runs, and `start()` waits for it. The plugin says so first: one `warn` on the router's logger, under the `ssr-data-plugin` context, names the route and every reason, and the router's `logger` options decide where it goes. JSON drops a key whose value is `undefined`, so a loader that answers `undefined` ships no `data`: answer `null` for "nothing", and the client reuses it.
+
 ```typescript
 // Server: state.context.data populated by the loader, serialized into HTML
 const html = `<script>window.__SSR_STATE__=${serializeRouterState(state)}</script>`;

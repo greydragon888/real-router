@@ -23,6 +23,7 @@
 - `router.subscribeLeave(...)` — registers a leave listener that writes the `ssrRscMode` marker on every navigation after `start()` to a route with an entry, and re-runs the loader while the `invalidate(router, "rsc")` stale flag is set (CSR revalidation channel)
 - `claim.write(state, node)` — writes the loader result to the state's context
 - `claim.release()` — releases each namespace claim on teardown
+- `api.logger.warn(...)` — reports a hydration payload the plugin does not use, before the loader it falls through to runs
 - Plugin hooks (`onTransitionSuccess`, `teardown`) — `onTransitionSuccess` clears the `invalidate()` stale flag when the committed state carries a refresh; `teardown` removes the interceptor and the leave listener and releases both claims
 
 ## Package Structure
@@ -38,7 +39,7 @@ rsc-server-plugin/
 │   ├── getSsrRscMode.ts    — getSsrRscMode(state): runtime-guarded reader of state.context.ssrRscMode
 │   ├── types.ts            — RscLoaderFn, RscLoaderFnFactory, RscLoaderFactoryMap, RscActionResult, RscPayload
 │   ├── errors.ts           — Re-export of LoaderRedirect / LoaderNotFound / LoaderTimeout / withTimeout from @real-router/ssr-utils (subpath: /errors)
-│   ├── constants.ts        — ERROR_PREFIX, ALLOWED_RSC_MODES (single source of truth shared by factory/validation/getter)
+│   ├── constants.ts        — LOGGER_CONTEXT, ERROR_PREFIX, ALLOWED_RSC_MODES (single source of truth shared by factory/validation/getter)
 │   └── shared-ssr/         — symlink → shared/ssr/ (factory, validator, stale registry)
 ```
 
@@ -47,7 +48,7 @@ rsc-server-plugin/
 ```
 index.ts
     ├── factory.ts
-    │       ├── constants.ts (ERROR_PREFIX, ALLOWED_RSC_MODES)
+    │       ├── constants.ts (ERROR_PREFIX, ALLOWED_RSC_MODES, LOGGER_CONTEXT)
     │       ├── shared-ssr/createLoadersValidator.ts (inlined validateLoaders binding)
     │       ├── shared-ssr/createSsrLoaderPlugin.ts
     │       │       ├── shared-ssr/staleRegistry.ts (staleMark + clearStaleMark)
@@ -306,6 +307,7 @@ if (state.context.rsc) {
 
 const ssrJson = serializeRouterState(state, { excludeContext: ["rsc"] });
                                                     ← client hydration JSON, "rsc" stripped
+                                                    ← nothing for the client to reuse: the plugin is registered on the server only
 
 router.dispose();
                                                     ← teardown: removes the interceptor + leave listener, releases both claims

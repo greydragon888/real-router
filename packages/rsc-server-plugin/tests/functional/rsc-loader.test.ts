@@ -615,6 +615,9 @@ describe("@real-router/rsc-server-plugin", () => {
       // it survives JSON round-trip. This isolates the post-hydration skip
       // behaviour from React's own serialization concerns.
       const serverPayload = { kind: "ServerProfile", id: "42" };
+      const consoleWarn = vi
+        .spyOn(console, "warn")
+        .mockImplementation(() => undefined);
 
       router.usePlugin(
         rscServerPluginFactory({
@@ -632,18 +635,22 @@ describe("@real-router/rsc-server-plugin", () => {
 
       expect(loader).not.toHaveBeenCalled();
       expect(state.context.rsc).toStrictEqual(serverPayload);
+      expect(consoleWarn).not.toHaveBeenCalled();
     });
 
-    it("runs loader when hydrated context excludes rsc (typical SSR config)", async () => {
+    it("runs the loader, and reports it, when the payload excludes rsc (#2911)", async () => {
       const loader = vi.fn().mockResolvedValue(node("ClientProfile"));
+      const consoleWarn = vi
+        .spyOn(console, "warn")
+        .mockImplementation(() => undefined);
 
       router.usePlugin(
         rscServerPluginFactory({ "users.profile": () => loader }),
       );
 
-      // Server uses excludeContext: ["rsc"] to strip the ReactNode payload —
-      // the rsc namespace is absent from hydrationState.context, so the client
-      // runs its loader as today.
+      // `excludeContext: ["rsc"]` strips the ReactNode payload, so the client
+      // has no server value to reuse: its loader runs, and the plugin says so.
+      // Under that serialization the plugin belongs on the server only.
       const fullState = buildServerState({
         context: { rsc: node("WontTravel"), data: { other: "stuff" } },
       });
@@ -655,6 +662,10 @@ describe("@real-router/rsc-server-plugin", () => {
 
       expect(loader).toHaveBeenCalledTimes(1);
       expect(state.context.rsc).toStrictEqual(node("ClientProfile"));
+      expect(consoleWarn).toHaveBeenCalledExactlyOnceWith(
+        '[rsc-server-plugin] hydrateRouter: the payload is not used for route "users.profile" — its context carries no "rsc". The loader runs, and start() waits for it.',
+        expect.any(Object),
+      );
     });
 
     it("runs loader for a different route on subsequent start()", async () => {

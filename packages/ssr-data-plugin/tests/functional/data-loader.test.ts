@@ -15,6 +15,7 @@ import {
   ensureRegistryPromise,
 } from "../../src/shared-ssr/deferRegistryClient";
 import { getDeferBootstrapScript } from "../../src/shared-ssr/deferWireFormat";
+import { MISS, PLUGIN_CONTEXT, missWarning } from "../helpers";
 
 import type { DataLoaderFactoryMap, SsrMode } from "../../src";
 import type { Router, State } from "@real-router/core";
@@ -514,6 +515,9 @@ describe("@real-router/ssr-data-plugin", () => {
 
     it("runs loader when hydrated state has no `data` namespace", async () => {
       const loader = vi.fn().mockResolvedValue({ from: "client" });
+      const consoleWarn = vi
+        .spyOn(console, "warn")
+        .mockImplementation(() => undefined);
 
       router.usePlugin(ssrDataPluginFactory({ "users.profile": () => loader }));
 
@@ -522,10 +526,17 @@ describe("@real-router/ssr-data-plugin", () => {
 
       expect(loader).toHaveBeenCalledTimes(1);
       expect(state.context.data).toStrictEqual({ from: "client" });
+      expect(consoleWarn).toHaveBeenCalledExactlyOnceWith(
+        `[${PLUGIN_CONTEXT}] ${missWarning("users.profile", [MISS.data])}`,
+        expect.any(Object),
+      );
     });
 
     it("runs loader when hydrated state is for a different route", async () => {
       const loader = vi.fn().mockResolvedValue({ from: "client" });
+      const consoleWarn = vi
+        .spyOn(console, "warn")
+        .mockImplementation(() => undefined);
 
       router.usePlugin(ssrDataPluginFactory({ "users.profile": () => loader }));
 
@@ -542,6 +553,10 @@ describe("@real-router/ssr-data-plugin", () => {
 
       expect(loader).toHaveBeenCalledTimes(1);
       expect(state.context.data).toStrictEqual({ from: "client" });
+      expect(consoleWarn).toHaveBeenCalledExactlyOnceWith(
+        `[${PLUGIN_CONTEXT}] ${missWarning("users.profile", [MISS.route("home")])}`,
+        expect.any(Object),
+      );
     });
 
     it("runs loader on subsequent start() after a hydration cycle", async () => {
@@ -587,6 +602,9 @@ describe("@real-router/ssr-data-plugin", () => {
 
     it("runs the loader instead of crashing when the hydration source has no context (#762)", async () => {
       const loader = vi.fn().mockResolvedValue({ from: "client" });
+      const consoleWarn = vi
+        .spyOn(console, "warn")
+        .mockImplementation(() => undefined);
 
       router.usePlugin(ssrDataPluginFactory({ "users.profile": () => loader }));
 
@@ -608,6 +626,10 @@ describe("@real-router/ssr-data-plugin", () => {
       // No context → treat as "no hydrated data" → run the loader gracefully.
       expect(loader).toHaveBeenCalledTimes(1);
       expect(state.context.data).toStrictEqual({ from: "client" });
+      expect(consoleWarn).toHaveBeenCalledExactlyOnceWith(
+        `[${PLUGIN_CONTEXT}] ${missWarning("users.profile", [MISS.context])}`,
+        expect.any(Object),
+      );
     });
   });
 
@@ -2025,6 +2047,7 @@ describe("@real-router/ssr-data-plugin", () => {
             deferredNamespace: "ssrDataDeferred",
             // missing deferredKeysNamespace
             errorPrefix: "[test]",
+            loggerContext: "test",
             registered: new WeakSet(),
           },
         ),
@@ -2039,6 +2062,7 @@ describe("@real-router/ssr-data-plugin", () => {
             deferredKeysNamespace: "ssrDataDeferredKeys",
             // missing deferredNamespace
             errorPrefix: "[test]",
+            loggerContext: "test",
             registered: new WeakSet(),
           },
         ),

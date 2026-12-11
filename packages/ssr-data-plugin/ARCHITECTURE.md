@@ -15,6 +15,7 @@
 - `router.subscribeLeave(...)` — registers a leave listener that writes the `ssrDataMode` marker on every navigation after `start()` to a route with an entry, and re-runs the loader while the `invalidate(router, "data")` stale flag is set (CSR revalidation channel)
 - `claim.write(state, data)` — writes loader result + mode marker + deferred payload to the state's context
 - `claim.release()` — releases each namespace claim on teardown
+- `api.logger.warn(...)` — reports a hydration payload the plugin does not use, before the loader it falls through to runs
 - Plugin hooks (`onTransitionSuccess`, `teardown`) — `onTransitionSuccess` clears the stale flag when the committed state carries a refresh; `teardown` removes interceptor + leave listener and releases all four claims
 
 ## Package Structure
@@ -29,7 +30,7 @@ ssr-data-plugin/
 │   ├── server.ts           — injectDeferredScripts + getDeferBootstrapScript + Serializer type: streaming wire-format helpers (subpath: /server)
 │   ├── errors.ts           — Re-export of LoaderRedirect / LoaderNotFound / LoaderTimeout / withTimeout from @real-router/ssr-utils (subpath: /errors)
 │   ├── types.ts            — DataLoaderFn, DataLoaderFnFactory, DataLoaderFactoryMap, DataRouteEntry, SsrLoaderContext, SsrMode
-│   ├── constants.ts        — ERROR_PREFIX (LOGGER_CONTEXT — internal)
+│   ├── constants.ts        — LOGGER_CONTEXT and ERROR_PREFIX (internal)
 │   └── shared-ssr/         — symlink → shared/ssr/ (createSsrLoaderPlugin, createLoadersValidator, defer, deferRegistryClient, deferWireFormat, staleRegistry, types)
 ```
 
@@ -38,7 +39,7 @@ ssr-data-plugin/
 ```
 index.ts
     ├── factory.ts
-    │       ├── constants.ts (ERROR_PREFIX)
+    │       ├── constants.ts (ERROR_PREFIX, LOGGER_CONTEXT)
     │       ├── shared-ssr/createLoadersValidator.ts (inlined validateLoaders binding)
     │       ├── shared-ssr/createSsrLoaderPlugin.ts
     │       │       ├── shared-ssr/staleRegistry.ts (staleMark + clearStaleMark)
@@ -108,7 +109,7 @@ ssrDataPluginFactory(loaders)                ← factory.ts
                 │               └── typeof check on each returned loader
                 │   catch: release every claim acquired so far + rethrow
                 ├── removeStartInterceptor = api.addInterceptor("start", ...)
-                │       └── scratchpad-hit OR await loader → write critical/mode/deferred/keys
+                │       └── scratchpad-hit OR (warn on a hydration miss) await loader → write critical/mode/deferred/keys
                 ├── removeLeaveListener = router.subscribeLeave(...)
                 │       └── write mode → peek staleMark → await loader → write critical/deferred/keys → record the refresh in refreshes
                 ├── registered.add(router)
@@ -152,6 +153,9 @@ router.start(url)
         │           from `ssrDataDeferredKeys` via ensureRegistryPromise(key)
         │           (registry-backed promises that settle as
         │           `<script>__rrDefer__(...)</script>` lands)
+        │   hydrating, but the payload is not used, and the entry has a loader?
+        │       └── api.logger.warn(LOGGER_CONTEXT, the route + every reason,
+        │           { payload, committed }) — then the loader below runs
         │
         ├── data = await entry.loader({ params: state.params, search: state.search })
         │

@@ -150,7 +150,7 @@ src/
 ├── types.ts       — DataLoaderFn, DataLoaderFnFactory, DataLoaderFactoryMap, DataRouteEntry, SsrLoaderContext, SsrMode (public-facing types)
 ├── errors.ts      — Re-export from @real-router/ssr-utils (LoaderRedirect, LoaderNotFound, LoaderTimeout, withTimeout)
 ├── server.ts      — Server-side wire-format helpers: injectDeferredScripts, getDeferBootstrapScript, Serializer (#610). Subpath: @real-router/ssr-data-plugin/server.
-├── constants.ts   — ERROR_PREFIX (LOGGER_CONTEXT — internal)
+├── constants.ts   — LOGGER_CONTEXT (the plugin's logger context) and ERROR_PREFIX — internal, not exported by index.ts
 ├── index.ts       — Public exports + module augmentation (@real-router/core/types for StateContext, including ssrDataDeferred / ssrDataDeferredKeys)
 └── shared-ssr/    — symlink → shared/ssr/ (createSsrLoaderPlugin, createLoadersValidator, defer, deferRegistryClient, deferWireFormat, staleRegistry, types)
 ```
@@ -375,9 +375,14 @@ produced (#2060). Each value compares by core's `areParamValuesEqual`, the rule
 its key (#2918). A payload assembled by hand can disagree — `hydrateRouter`'s
 object source is declared `{ path: string }` and widened by a cast — and so can
 an object value, under the condition below. A payload that names another state
-is not this state's answer, so the loader runs. Silent, like a missing
-`context`: a throw here would land POST-COMMIT, the shape #1835 removed one
-branch over.
+is not this state's answer, so the loader runs, and the plugin says so first
+(#2911): one `warn` on the router's logger, under `ssr-data-plugin`, names the
+route and every reason the payload went unused — another route, `params` or
+`search` that disagree, no `context`, no `data` — and hands the payload's and
+the committed state's `name`, `params` and `search` as its argument. The
+router's `logger` options decide where it goes. Not a throw: a throw here would
+land POST-COMMIT, the shape #1835 removed one branch over.
+`hydration-miss-warning-2911.test.ts` holds the cells.
 
 ⚠ **Contract, because no check can enforce it.** The comparison catches a
 payload that gives itself away. It cannot catch one whose envelope is
@@ -406,8 +411,8 @@ plugin that contributes to a channel on the CLIENT only (e.g.
 `persistent-params-plugin` registered in the browser bundle and not on the
 server) makes the client commit `?lang=en` where the server shipped a bare
 path. The payload then does not describe the committed state, and the loader
-runs once at boot. That app already disagrees with its own server about the
-URL; the extra fetch is the symptom, not a new fault.
+runs once at boot, with the warning above. That app already disagrees with its
+own server about the URL; the extra fetch is the symptom, not a new fault.
 
 ### Hydration scratchpad: presence wins (`{ data: undefined }` skips the loader)
 

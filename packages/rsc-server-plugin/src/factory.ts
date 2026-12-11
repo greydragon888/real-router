@@ -1,4 +1,4 @@
-import { ALLOWED_RSC_MODES, ERROR_PREFIX } from "./constants";
+import { ALLOWED_RSC_MODES, ERROR_PREFIX, LOGGER_CONTEXT } from "./constants";
 import { createLoadersValidator, createSsrLoaderPlugin } from "./shared-ssr";
 
 import type { RscLoaderFactoryMap } from "./types";
@@ -57,6 +57,7 @@ export function rscServerPluginFactory<
     namespace: "rsc",
     modeNamespace: "ssrRscMode",
     errorPrefix: ERROR_PREFIX,
+    loggerContext: LOGGER_CONTEXT,
     allowedModes: ALLOWED_RSC_MODES,
     registered: REGISTERED,
   });
