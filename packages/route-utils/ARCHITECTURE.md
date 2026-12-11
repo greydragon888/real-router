@@ -1,6 +1,6 @@
 # @real-router/route-utils
 
-> Pre-computed route tree queries + regex-based segment testing
+> Pre-computed route tree queries + dot-bounded segment testing
 
 ## File Structure
 
@@ -15,9 +15,12 @@ src/
 └── index.ts            — Public exports
 
 tests/
-└── functional/
-    ├── RouteUtils.test.ts       — RouteUtils class + getRouteUtils factory
-    └── segmentTesters.test.ts   — All segment testers + areRoutesRelated + the absent static facade
+├── functional/
+│   ├── RouteUtils.test.ts       — RouteUtils class + getRouteUtils factory
+│   └── segmentTesters.test.ts   — All segment testers + areRoutesRelated + the absent static facade
+└── property/
+    ├── routeUtils.properties.ts
+    └── segmentTesters.regex-equivalence.properties.ts — the flat testers answer as the regex patterns do
 ```
 
 ## Two Concerns, One Package
@@ -34,9 +37,9 @@ Instance methods that query pre-computed route tree data. Accepts any object mat
 
 ### 2. Segment Testing (standalone functions)
 
-Stateless regex-based functions for testing route name segments. Depends only on `@real-router/core` (peer), for the `State` type.
+Plain string comparisons bounded by the dot separator, with no tree lookup. Depends only on `@real-router/core` (peer), for the `State` type.
 
-- `startsWithSegment`, `endsWithSegment`, `includesSegment` — regex testers
+- `startsWithSegment`, `endsWithSegment`, `includesSegment` — prefix, suffix and occurrence testers
 - `areRoutesRelated` — pure string comparison (`===` or `.startsWith` with dot boundary)
 
 The testers are standalone exports only. `RouteUtils` carries no static field for them: a static field is a reference, so importing the class would retain every tester, and every adapter's `useRouteUtils` imports it (`RouteUtils.ts` docblock; `segmentTesters.test.ts` pins the absence).
@@ -92,17 +95,17 @@ An absolute **path** (e.g., `~/modal`) overrides the parent path at the URL leve
 
 ### Factory Pattern
 
-`makeSegmentTester(start, end)` produces all three testers with different regex anchors:
+`makeSegmentTester(matches)` produces all three testers from a boundary predicate. No RegExp is built for a segment:
 
 ```
-startsWithSegment  →  start: ^            end: (?:\.|$)
-endsWithSegment    →  start: (?:^|\.)    end: $
-includesSegment    →  start: (?:^|\.)    end: (?:\.|$)
+startsWithSegment  →  matchesStart     a prefix, followed by a dot or the end
+endsWithSegment    →  matchesEnd       a suffix, preceded by a dot or the start
+includesSegment    →  matchesAnywhere  some occurrence with a dot or an edge on both sides
 ```
 
-Input segments are escaped via `escapeRegExp()` before regex construction — prevents regex injection through user-provided segment strings.
+Each predicate answers what the pattern `^seg(?:\.|$)`, `(?:^|\.)seg$` or `(?:^|\.)seg(?:\.|$)` over the escaped segment answers; `segmentTesters.regex-equivalence.properties.ts` holds that (INVARIANTS "Implementation Equivalence").
 
-Each tester produced by the factory has its own `regexCache: Map<string, RegExp>` — compiled regexes are cached per segment string.
+Each tester produced by the factory has its own `validatedSegments: Set<string>` — a segment that passed the length and character checks is not checked again.
 
 ### Calling Patterns
 
@@ -128,15 +131,15 @@ Direct form   f(route, segment):
   segment === null → false
     → invalidName → false            (BEFORE the segment-type guard)
     → segment type check → segment empty → false
-    → buildRegex: length (≤ 10,000) → character (SAFE_SEGMENT_PATTERN) → compile + cache
+    → validateSegment: length (≤ 10,000) → character (SAFE_SEGMENT_PATTERN), once per segment → match
 
 Curried form  f(route)(segment):
   segment type check → segment empty → false
     → invalidName → false            (AFTER the segment-type guard)
-    → buildRegex: length (≤ 10,000) → character (SAFE_SEGMENT_PATTERN) → compile + cache
+    → validateSegment: length (≤ 10,000) → character (SAFE_SEGMENT_PATTERN), once per segment → match
 ```
 
-Validation is split: name/segment type-empty-null checks happen in the returned function, length/character checks happen in `buildRegex`. The route-name check is computed once as `invalidName` but is **deferred** — it never short-circuits before the currying branch, so the single-arg form always returns a tester function. The two forms check `invalidName` at **different points**: the **direct** form checks it *before* the segment-type guard (so `f("", 42)` returns `false`, never a `TypeError`), while the **curried** form checks it *after* (so `f("")(42)` throws `TypeError`). Deliberate consequence: with an invalid route name, **both** forms skip the length/character validation of a string segment, so direct/curried equivalence for **string** segments holds exactly (INVARIANTS Inv 5).
+Validation is split: name/segment type-empty-null checks happen in the returned function, length/character checks happen in `validateSegment`. The route-name check is computed once as `invalidName` but is **deferred** — it never short-circuits before the currying branch, so the single-arg form always returns a tester function. The two forms check `invalidName` at **different points**: the **direct** form checks it *before* the segment-type guard (so `f("", 42)` returns `false`, never a `TypeError`), while the **curried** form checks it *after* (so `f("")(42)` throws `TypeError`). Deliberate consequence: with an invalid route name, **both** forms skip the length/character validation of a string segment, so direct/curried equivalence for **string** segments holds exactly (INVARIANTS Inv 5).
 
 ---
 
@@ -158,10 +161,10 @@ const cache = new WeakMap<RouteTreeNode, RouteUtils>();
 - **`#siblingsCache`:** `Map<string, readonly string[]>` — populated once in constructor
 - **Lookup cost:** Single `Map.get()` — O(1) amortized
 
-### Regex Cache (segment testers)
+### Validated-Segment Cache (segment testers)
 
-- **Per-tester:** Each of the three testers has its own `Map<string, RegExp>`
-- **Key:** segment string
+- **Per-tester:** Each of the three testers has its own `Set<string>` of segments that passed validation
+- **Key:** segment string; an invalid segment is never added, so it throws on every call
 - **Lifecycle:** Module-level — lives for the entire application lifetime
 - **No eviction:** Segment strings are finite in practice (route names), so unbounded cache is acceptable
 
@@ -187,8 +190,9 @@ const cache = new WeakMap<RouteTreeNode, RouteUtils>();
 | `isDescendantOf`              | O(k)       | String prefix check, k = name length       |
 | `getRouteUtils` (cache hit)   | O(1)       | WeakMap.get()                              |
 | `getRouteUtils` (cache miss)  | O(n)       | Construction + WeakMap.set()               |
-| Segment tester (cached regex) | O(k)       | Regex test, k = name length                |
-| Segment tester (cold regex)   | O(k)       | Regex compile + test                       |
+| `startsWithSegment` / `endsWithSegment` | O(k) | one `startsWith` / `endsWith` and a boundary check, k = segment length |
+| `includesSegment`             | O(m·k) worst case | `indexOf` from each occurrence until one is dot-bounded, m = name length |
+| A tester's first sight of a segment | + O(k) | the length and character checks, once per segment |
 
 ---
 

@@ -399,8 +399,8 @@ describe("segmentTesters", () => {
       // Both should return same result
       expect(result1).toBe(result2);
 
-      // But each call creates new RegExp (no shared state)
-      // This is intentional - stateless design
+      // Each call computes its answer; a tester remembers only which segments
+      // passed validation, never a result.
     });
 
     it("should handle large valid segments efficiently", () => {
@@ -545,11 +545,12 @@ describe("segmentTesters", () => {
     );
 
     // The curried guard (`if (invalidName) return false`) must SHORT-CIRCUIT —
-    // without it the body falls through to `buildRegex(segment).test(name)`, and
-    // RegExp.test string-coerces the broken name, so a segment equal to that
-    // coercion (`"undefined"` for name `undefined`, `"42"` for name `42`) would
-    // match. This reds the mutant the #769 shape-only assertions above survive:
-    // `curried("users")` never matches `"undefined"`/`"42"` either way (#1209).
+    // without it the body falls through to `matches(name, segment)`, which calls
+    // `startsWith` / `endsWith` / `indexOf` on the broken name and throws where
+    // the overload promises `false`, so the cell above reds as well. These
+    // segments are the names' string coercions (`"undefined"`, `"42"`), so this
+    // cell also reds a matcher that coerces the name, as `RegExp.test` does,
+    // which the cell above, testing `"users"`, does not (#1209).
     it.each(testers)(
       "%s: curried tester never matches the string-coerced invalid name",
       (_name, tester) => {
