@@ -3,6 +3,7 @@ import { hydrateRouter, serializeRouterState } from "@real-router/ssr-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ssrDataPluginFactory } from "../../../src";
+import { MISS, missWarning, recordingLogger } from "../../helpers";
 
 import type { Route, Router, SearchParams } from "@real-router/core";
 import type { ParamsSearch } from "@real-router/core/types";
@@ -192,10 +193,13 @@ const MISMATCHES: {
   readonly name: string;
   /** Route whose loader must run; defaults to the param-bearing one. */
   readonly route?: string;
+  /** The reason the warning gives for the payload going unused (#2911). */
+  readonly miss: string;
   readonly build: () => Promise<Payload>;
 }[] = [
   {
     name: "params name another id",
+    miss: MISS.params,
     build: async () => ({
       ...(await serverPayload("/users/42", "STALE")),
       path: "/users/7",
@@ -203,6 +207,7 @@ const MISMATCHES: {
   },
   {
     name: "a search value differs",
+    miss: MISS.search,
     build: async () => ({
       ...(await serverPayload("/users/42?tab=1", "STALE")),
       path: "/users/42?tab=9",
@@ -210,6 +215,7 @@ const MISMATCHES: {
   },
   {
     name: "an array element differs",
+    miss: MISS.search,
     build: async () => ({
       ...(await serverPayload("/users/42?tag=a&tag=b", "STALE")),
       path: "/users/42?tag=a&tag=c",
@@ -217,6 +223,7 @@ const MISMATCHES: {
   },
   {
     name: "an array is shorter",
+    miss: MISS.search,
     build: async () => ({
       ...(await serverPayload("/users/42?tag=a", "STALE")),
       path: "/users/42?tag=a&tag=b",
@@ -224,6 +231,7 @@ const MISMATCHES: {
   },
   {
     name: "the payload carries a key the state has not",
+    miss: MISS.search,
     build: async () => ({
       ...(await serverPayload("/users/42?tab=1&tag=a", "STALE")),
       path: "/users/42?tab=1",
@@ -231,6 +239,7 @@ const MISMATCHES: {
   },
   {
     name: "a key is spelled differently",
+    miss: MISS.search,
     build: async () => {
       const payload = await serverPayload("/users/42?tab=1", "STALE");
 
@@ -239,6 +248,7 @@ const MISMATCHES: {
   },
   {
     name: "a channel is a primitive",
+    miss: MISS.params,
     build: async () => ({
       ...(await serverPayload("/users/42", "STALE")),
       params: "id=42",
@@ -246,6 +256,7 @@ const MISMATCHES: {
   },
   {
     name: "a channel is an array",
+    miss: MISS.params,
     build: async () => ({
       ...(await serverPayload("/users/42", "STALE")),
       params: [],
@@ -253,6 +264,7 @@ const MISMATCHES: {
   },
   {
     name: "a channel is null while the route declares one",
+    miss: MISS.params,
     build: async () => ({
       ...(await serverPayload("/users/42", "STALE")),
       params: null,
@@ -265,6 +277,7 @@ const MISMATCHES: {
     // bag is empty and `Object.keys([])` is empty too, so without the term an
     // empty array would AGREE with a route that declares nothing.
     name: "an empty array stands in for a route that declares no channel",
+    miss: MISS.params,
     route: "users.list",
     build: async () => ({
       ...(await serverPayload("/users/", "STALE")),
@@ -277,6 +290,7 @@ const MISMATCHES: {
     // comparison that walks the committed `["a", "b"]` by index lets `"ab"`
     // agree with it.
     name: "a string impersonates the repeated-key array it indexes like",
+    miss: MISS.search,
     build: async () => ({
       ...(await serverPayload("/users/42?tag=a&tag=b", "STALE")),
       search: { tag: "ab" },
@@ -286,6 +300,7 @@ const MISMATCHES: {
     // ⚑ Pins the length equality: a walk bounded by the committed side's
     // length alone stops at the prefix a LONGER payload shares with it.
     name: "an array is longer than the one the state committed",
+    miss: MISS.search,
     build: async () => ({
       ...(await serverPayload("/users/42?tag=a&tag=b", "STALE")),
       search: { tag: ["a", "b", "c"] },
@@ -297,6 +312,7 @@ const MISMATCHES: {
     // scalar. Pins that the values are not compared by their JSON text, which
     // is the same for the `Date` and for its string.
     name: "a Date a codec decodes comes back from JSON as its string",
+    miss: MISS.search,
     route: "events",
     build: () => serverPayload(DAY_PATH, "STALE"),
   },
@@ -305,6 +321,7 @@ const MISMATCHES: {
     // has no key for it and compares it by identity, while the client decodes
     // its own. Its JSON text is `{}` on both sides.
     name: "a Set a codec decodes has no key, even revived by its pair",
+    miss: MISS.search,
     route: "tagged",
     build: () => serverPayload("/tagged?tags=a,b", "STALE", REVIVING_WIRE),
   },
@@ -317,6 +334,7 @@ const MISMATCHES: {
     // behind `enumerable: false`, satisfies both — the counts agree at one and
     // that test vouches for a key the count refused to see.
     name: "a channel conceals its matching key behind enumerable: false",
+    miss: MISS.search,
     build: async () => {
       const payload = await serverPayload("/users/42?tab=1", "STALE");
       const search: Record<string, unknown> = { other: "x" };
@@ -334,6 +352,7 @@ const MISMATCHES: {
     // array above: `Object.keys("")` is empty, so a primitive whose key count
     // happens to match would otherwise agree.
     name: "an empty string stands in for a route that declares no channel",
+    miss: MISS.params,
     route: "users.list",
     build: async () => ({
       ...(await serverPayload("/users/", "STALE")),
@@ -347,6 +366,7 @@ const MISMATCHES: {
     // no inherited key. Without it the inherited `id` answers for the
     // committed one.
     name: "the payload inherits the key it is missing",
+    miss: MISS.params,
     build: async () => {
       const payload = await serverPayload("/users/42", "STALE");
 
@@ -413,10 +433,17 @@ const AGREEMENTS: {
 ];
 
 let router: Router;
+let warnings: () => string[];
 
 describe("the hydration scratchpad is keyed by state, not route name (#2060)", () => {
   beforeEach(() => {
-    router = createRouter(routes, { defaultRoute: "home" });
+    const recording = recordingLogger();
+
+    warnings = recording.warnings;
+    router = createRouter(routes, {
+      defaultRoute: "home",
+      logger: recording.logger,
+    });
   });
 
   afterEach(() => {
@@ -425,7 +452,7 @@ describe("the hydration scratchpad is keyed by state, not route name (#2060)", (
 
   it.each(MISMATCHES)(
     "$name → the loader runs instead of serving the payload",
-    async ({ route, build }) => {
+    async ({ route, build, miss }) => {
       const loader = vi.fn(() => "FRESH");
 
       router.usePlugin(
@@ -439,6 +466,9 @@ describe("the hydration scratchpad is keyed by state, not route name (#2060)", (
 
       expect(loader).toHaveBeenCalledTimes(1);
       expect(state.context.data).toBe("FRESH");
+      expect(warnings()).toStrictEqual([
+        missWarning(route ?? "users.profile", [miss]),
+      ]);
     },
   );
 
@@ -458,6 +488,7 @@ describe("the hydration scratchpad is keyed by state, not route name (#2060)", (
 
       expect(loader).not.toHaveBeenCalled();
       expect(state.context.data).toBe("FROM-SERVER");
+      expect(warnings()).toStrictEqual([]);
     },
   );
 
@@ -523,5 +554,8 @@ describe("the hydration scratchpad is keyed by state, not route name (#2060)", (
 
     expect(loader).toHaveBeenCalledTimes(1);
     expect(state.context.data).toBe("FRESH");
+    expect(warnings()).toStrictEqual([
+      missWarning("users.list", [MISS.route("users.profile")]),
+    ]);
   });
 });

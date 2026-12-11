@@ -1,4 +1,4 @@
-import { ERROR_PREFIX } from "./constants";
+import { ERROR_PREFIX, LOGGER_CONTEXT } from "./constants";
 import { createLoadersValidator, createSsrLoaderPlugin } from "./shared-ssr";
 
 import type { DataLoaderFactoryMap } from "./types";
@@ -26,6 +26,7 @@ export function ssrDataPluginFactory<
     deferredNamespace: "ssrDataDeferred",
     deferredKeysNamespace: "ssrDataDeferredKeys",
     errorPrefix: ERROR_PREFIX,
+    loggerContext: LOGGER_CONTEXT,
     registered: REGISTERED,
   });
 }

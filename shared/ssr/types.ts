@@ -103,6 +103,8 @@ export interface SsrLoaderPluginConfig {
   namespace: string;
   modeNamespace: string;
   errorPrefix: string;
+  /** The context the plugin's messages carry on the router's logger. */
+  loggerContext: string;
   /**
    * The routers the plugin is registered on, one set per creator. A
    * registration on a router in it throws before it registers anything.

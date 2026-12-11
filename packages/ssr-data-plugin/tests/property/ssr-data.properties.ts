@@ -1,6 +1,7 @@
 import { fc, test } from "@fast-check/vitest";
 import { createRouter } from "@real-router/core";
 import { getPluginApi, cloneRouter } from "@real-router/core/api";
+import { hydrateRouter } from "@real-router/ssr-utils";
 
 import {
   defer,
@@ -1303,4 +1304,103 @@ describe("formatSettleScript + getDeferBootstrapScript: HTML safety", () => {
     expect(body).not.toMatch(/<\/script/i);
     expect(body).not.toMatch(RAW_LINE_TERMINATOR_REGEX);
   });
+});
+
+// =============================================================================
+// Hydration report (#2911): the payload is never replaced in silence
+// =============================================================================
+
+/** Stands for a field the payload leaves out. */
+const ABSENT = Symbol("absent");
+
+/**
+ * A payload field that describes the committed state three times in four, so
+ * that a payload agreeing on all four fields — the reuse side of the property —
+ * is drawn about a third of the time rather than almost never.
+ */
+const arbField = (
+  agrees: unknown,
+  others: readonly unknown[],
+): fc.Arbitrary<unknown> =>
+  fc.oneof(
+    { arbitrary: fc.constant(agrees), weight: 3 },
+    { arbitrary: fc.constantFrom(...others), weight: 1 },
+  );
+
+const arbHydrationShape = fc.record({
+  name: arbField("users.profile", ["users.list", "home", 42, ABSENT]),
+  // `"same"` and `"other"` stand for the id the path commits and another.
+  params: arbField("same", ["other", null, [], "x", ABSENT]),
+  search: arbField({}, [{ extra: "1" }, [], "x", ABSENT]),
+  context: arbField({ data: "FROM-SERVER" }, [
+    { data: undefined },
+    { ssrDataMode: "full" },
+    {},
+    [],
+    null,
+    "x",
+    ABSENT,
+  ]),
+});
+
+describe("hydration report: the loader replaces the payload only out loud (#2911)", () => {
+  test.prop([arbParamValue, arbHydrationShape], {
+    numRuns: NUM_RUNS.thorough,
+  })(
+    "a hydrating start() runs the loader exactly when it logs one warning",
+    async (id, shape) => {
+      let loaderCalls = 0;
+      const warnings: string[] = [];
+      const router = createRouter(ROUTES, {
+        logger: {
+          level: "none",
+          callbackIgnoresLevel: true,
+          callback: (level, context, message) => {
+            if (level === "warn" && context === "ssr-data-plugin") {
+              warnings.push(message);
+            }
+          },
+        },
+      });
+
+      router.usePlugin(
+        ssrDataPluginFactory({
+          "users.profile": () => () => {
+            loaderCalls++;
+
+            return "FRESH";
+          },
+        }),
+      );
+
+      const payload: Record<string, unknown> = { path: `/users/${id}` };
+      const standIns: Record<string, unknown> = {
+        same: { id },
+        other: { id: `${id}-other` },
+      };
+
+      for (const [key, value] of Object.entries(shape)) {
+        if (value !== ABSENT) {
+          payload[key] =
+            typeof value === "string" && Object.hasOwn(standIns, value)
+              ? standIns[value]
+              : value;
+        }
+      }
+
+      await hydrateRouter(router, payload as { path: string });
+
+      expect(loaderCalls).toBeLessThanOrEqual(1);
+      expect(warnings).toHaveLength(loaderCalls);
+      expect(
+        warnings.every((message) =>
+          message.startsWith(
+            'hydrateRouter: the payload is not used for route "users.profile" — ',
+          ),
+        ),
+      ).toBe(true);
+
+      router.stop();
+    },
+  );
 });

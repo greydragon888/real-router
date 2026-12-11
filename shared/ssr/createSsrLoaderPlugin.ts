@@ -258,6 +258,92 @@ function channelAgrees(
   );
 }
 
+/**
+ * The four fields of a hydration payload the plugin reads, each read once, so
+ * that the value deciding reuse is the one written and the one reported.
+ *
+ * ⚠ Typed `unknown`, and the widening is load-bearing. The scratchpad's
+ * declared type is a CAST — `hydrateRouter` widens a `{ path: string }`
+ * object-source into `SerializedRouterState` (#762) — so what arrives is
+ * whatever the payload carried.
+ */
+interface HydrationPayload {
+  readonly name: unknown;
+  readonly params: unknown;
+  readonly search: unknown;
+  readonly context: unknown;
+}
+
+/**
+ * Why the hydration payload does not answer for the state being committed —
+ * empty when it does, and only then is it used. Each entry is one reason, in
+ * the words the warning prints (#2911).
+ *
+ * ⚑ The payload must describe the state being COMMITTED, not merely name its
+ * route (#2060). `hydrateRouter` starts the router at the payload's `path`, so
+ * a payload whose own `params` / `search` disagree with the result of matching
+ * that path describes a different state and is not this route's answer.
+ *
+ * ⚠ This closes the half a payload gives away, and only that half. A payload
+ * whose envelope is self-consistent while its `context` was built for another
+ * state — a server caching payloads by route name — is structurally
+ * indistinguishable here: the disagreement lives entirely in opaque data. That
+ * residual is a CONTRACT, stated in each plugin's CLAUDE.md: build the payload
+ * for the state you hydrate.
+ *
+ * ⚠ The contract holds a condition for an object value, which `channelAgrees`
+ * states: a value whose type the serializer changes, a `Date` under JSON,
+ * agrees only under a pair that revives it.
+ */
+function hydrationMisses(
+  payload: HydrationPayload,
+  state: State,
+  namespace: string,
+): string[] {
+  const { name, context } = payload;
+
+  // A payload built for another route answers for nothing on this one, so the
+  // rest of it is not asked about.
+  if (name !== state.name) {
+    return [
+      typeof name === "string"
+        ? `it names route "${name}"`
+        : "it names no route",
+    ];
+  }
+
+  const misses: string[] = [];
+
+  if (!channelAgrees(payload.params, state.params)) {
+    misses.push("its params differ from the ones its path commits");
+  }
+
+  if (!channelAgrees(payload.search, state.search)) {
+    misses.push("its search differs from the one its path commits");
+  }
+
+  // ⚑ A non-null OBJECT — the whole class, not `undefined` alone (#762,
+  // #1835). `null` is what a server emits for "no context", and `Object.hasOwn`
+  // throws on it, in an interceptor that runs POST-COMMIT: a throw there leaves
+  // the router active over a half-populated context while `hydrateRouter`
+  // rejects.
+  if (typeof context !== "object" || context === null) {
+    misses.push("it carries no context");
+  } else if (!hasOwn(context, namespace)) {
+    // ⚑ `Object.hasOwn`, not `in` (#1838). The context arrives from
+    // `JSON.parse`, so its prototype is `Object.prototype`, and the namespace
+    // is a developer-chosen string: `"toString" in context` is true, and its
+    // value is a FUNCTION a plugin with that namespace would read as the
+    // server's answer.
+    //
+    // "Scratchpad presence wins": an own `undefined` still counts as the
+    // server's answer. `hasOwn` keeps it exactly; `!== undefined` would not.
+    misses.push(`its context carries no "${namespace}"`);
+  }
+
+  return misses;
+}
+
 function rejectMode(
   value: unknown,
   allowed: readonly SsrMode[],
@@ -553,73 +639,60 @@ export function createSsrLoaderPlugin<
           return state;
         }
 
+        const { loader } = entry;
         const hydrationState = getHydrationState(router);
 
-        // ⚠ Read through an `unknown` view, and the widening is load-bearing.
-        // The declared type promises a present object; that type is a CAST —
-        // `hydrateRouter` widens a `{ path: string }` object-source into
-        // `SerializedRouterState` (#762) — so what arrives is whatever the
-        // payload carried. Typed as declared, the two checks below read as "no
-        // overlap" to the linter, which is precisely the type this distrusts.
-        const hydrated: unknown = hydrationState?.context;
+        if (hydrationState !== null) {
+          const payload: HydrationPayload = {
+            name: hydrationState.name,
+            params: hydrationState.params,
+            search: hydrationState.search,
+            context: hydrationState.context,
+          };
+          const misses = hydrationMisses(payload, state, config.namespace);
 
-        if (
-          hydrationState !== null &&
-          hydrationState.name === state.name &&
-          // ⚑ The payload must describe the state being COMMITTED, not merely
-          // name its route (#2060). `hydrateRouter` starts the router at
-          // `parsed.path`, so a payload whose own `params` / `search` disagree
-          // with the result of matching that path describes a different state
-          // and is not this route's answer.
-          //
-          // ⚠ This closes the half a payload gives away, and only that half. A
-          // payload whose envelope is self-consistent while its `context` was
-          // built for another state — a server caching payloads by route name
-          // — is structurally indistinguishable here: the disagreement lives
-          // entirely in opaque data. That residual is a CONTRACT, stated in
-          // each plugin's CLAUDE.md: build the payload for the state you
-          // hydrate.
-          //
-          // ⚠ The contract holds a condition for an object value, which
-          // `channelAgrees` states: a value whose type the serializer changes,
-          // a `Date` under JSON, agrees only under a pair that revives it.
-          //
-          // Silent on a mismatch, like a missing `context`: the loader runs. A
-          // throw would land POST-COMMIT, the shape #1835 removed one branch
-          // over.
-          channelAgrees(hydrationState.params, state.params) &&
-          channelAgrees(hydrationState.search, state.search) &&
-          // ⚑ A non-null OBJECT — the whole class, not `undefined` alone
-          // (#762, #1835). `null` is what a server emits for "no context", and
-          // `Object.hasOwn` throws on it. This interceptor runs POST-COMMIT, so
-          // a throw here leaves the router active over a half-populated context
-          // while `hydrateRouter` rejects. Nothing that is not an object carries
-          // a namespace for us, so everything else falls through to the loader —
-          // the answer a missing context gets.
-          typeof hydrated === "object" &&
-          hydrated !== null &&
-          // ⚑ `Object.hasOwn`, not `in` (#1838). The context arrives from
-          // `JSON.parse`, so its prototype is `Object.prototype`, and the
-          // namespace is a developer-chosen string core accepts as long as it is
-          // non-empty. Measured on a parsed context: `"toString" in context` is
-          // true, `hasOwn` is false, and the value is a FUNCTION — a plugin with
-          // that namespace would read the native method as the server's answer.
-          //
-          // The documented rule is "scratchpad presence wins" — an own
-          // `undefined` still counts as the server's answer and still skips the
-          // loader. `hasOwn` keeps it exactly; `!== undefined` would not.
-          hasOwn(hydrated, config.namespace)
-        ) {
-          const context = hydrated as Record<string, unknown>;
+          if (misses.length === 0) {
+            const context = payload.context as Record<string, unknown>;
 
-          dataClaim.write(state, context[config.namespace]);
-          reconstructDeferredFromHydration(state, context);
-        } else if (entry.loader !== undefined) {
+            dataClaim.write(state, context[config.namespace]);
+            reconstructDeferredFromHydration(state, context);
+
+            return state;
+          }
+
+          // A payload the plugin does not use falls through to the loader
+          // rather than throwing: a throw would land POST-COMMIT, the shape
+          // #1835 removed one branch over. An entry without a loader replaces
+          // nothing, so it has nothing to report.
+          //
+          // ⚑ The warning comes BEFORE the loader runs, so a loader that never
+          // settles is explained (#2911).
+          if (loader !== undefined) {
+            api.logger.warn(
+              config.loggerContext,
+              `hydrateRouter: the payload is not used for route "${state.name}" — ${misses.join("; ")}. The loader runs, and start() waits for it.`,
+              {
+                payload: {
+                  name: payload.name,
+                  params: payload.params,
+                  search: payload.search,
+                },
+                committed: {
+                  name: state.name,
+                  params: state.params,
+                  search: state.search,
+                },
+              },
+            );
+          }
+        }
+
+        if (loader !== undefined) {
           // Two-channel loader target (RFC-4 M2 / #1548): path in `params`,
           // query in `search`.
           writeLoaderResult(
             state,
-            await entry.loader({ params: state.params, search: state.search }),
+            await loader({ params: state.params, search: state.search }),
           );
         }
 

@@ -48,6 +48,7 @@ function rscServerPluginFactoryProxy(
     namespace: "rsc",
     modeNamespace: "ssrRscMode",
     errorPrefix: "[rsc-proxy]",
+    loggerContext: "rsc-proxy",
     allowedModes: ["full", "client-only"],
     registered: new WeakSet(),
   });

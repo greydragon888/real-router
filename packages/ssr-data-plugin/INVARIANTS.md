@@ -136,9 +136,15 @@
 | --- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | 1   | `invalidate(childA, "data")` never triggers childB's loader on the next nav      | The stale registry is `WeakMap<Router, Map<string, number>>` — per-router isolation comes free from the WeakMap key identity. Two clones from the same base router prove the invariant end-to-end through `subscribeLeave`. |
 
+## Hydration report (#2911)
+
+| #   | Invariant                                                            | Description |
+| --- | -------------------------------------------------------------------- | ----------- |
+| 1   | The loader runs on a hydrating `start()` exactly when it is reported | For a payload whose `name`, `params`, `search` and `context` are each absent or drawn from shapes that agree and shapes that do not, the route's loader runs at most once, and the plugin logs exactly as many `warn`s as the loader ran, each naming the committed route. Whatever decides reuse, the server's answer is never replaced in silence. |
+
 ## Test Files
 
 | File                                         | Invariants | Category                                                                            |
 | -------------------------------------------- | ---------- | ----------------------------------------------------------------------------------- |
 | `tests/functional/data-loader.test.ts`       | 3          | getDependency integration, no caching, factory compilation error (Teardown Inv 3) |
-| `tests/property/ssr-data.properties.ts`      | 57         | Validation, loader invocation, loader arguments, data retrieval, prototype safety, teardown (+ Inv 3 PBT), isolation, factory invocation, SSR mode (×4), `escapeForScript` (×8), `defer()` / `isDeferred` (×9), stale registry (×6), `getSsrDataMode` (×4), `invalidate` cloneRouter isolation (×1), `validateLoaders` (×6), `formatSettleScript`/`getDeferBootstrapScript` (×5) |
+| `tests/property/ssr-data.properties.ts`      | 58         | Validation, loader invocation, loader arguments, data retrieval, prototype safety, teardown (+ Inv 3 PBT), isolation, factory invocation, SSR mode (×4), `escapeForScript` (×8), `defer()` / `isDeferred` (×9), stale registry (×6), `getSsrDataMode` (×4), `invalidate` cloneRouter isolation (×1), `validateLoaders` (×6), `formatSettleScript`/`getDeferBootstrapScript` (×5), hydration report (×1) |

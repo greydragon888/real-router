@@ -119,14 +119,16 @@ Validation at factory time: rejects `null`, non-objects, entries that are neithe
 > payload → the scratchpad's own-key check (`Object.hasOwn`) is false → the loader **re-runs** on the
 > client (validated: `clientLoaderCalls === 1`). So with the recommended
 > `excludeContext`, do **not** register this plugin on the client — there is no
-> server value to reuse and the loader would run again. The skip is real only for
+> server value to reuse, and the loader would run again and say so (#2911): one
+> `warn` on the router's logger, under `rsc-server-plugin`, naming the route and
+> the reason, `its context carries no "rsc"`. The skip is real only for
 > Variant-B in-memory handoff. See "Post-hydration loader skip" in the README.
 >
 > The skip is also keyed by the committed STATE, not by its route name (#2060):
 > the payload's `name`, `params` and `search` must agree with what matching its
-> `path` produced, or the loader runs. Each value compares by core's
-> `areParamValuesEqual`, so an object a codec decodes compares by its key
-> (#2918). Under the Variant-B handoff the payload is the server's own `State`,
+> `path` produced, or the loader runs, with the same warning. Each value
+> compares by core's `areParamValuesEqual`, so an object a codec decodes
+> compares by its key (#2918). Under the Variant-B handoff the payload is the server's own `State`,
 > so this holds by construction for every value but an object core has no key
 > for, such as a `Set`: core compares that one by identity, and the client
 > decodes its own. ⚠ A payload that crossed a serializer agrees on an object
@@ -167,7 +169,7 @@ src/
 ├── invalidate.ts       — invalidate(router, "rsc"): typed wrapper over markStale for CSR revalidation
 ├── types.ts            — RscLoaderFn, RscLoaderFnFactory, RscLoaderFactoryMap, RscActionResult, RscPayload (public-facing types)
 ├── errors.ts           — Re-export from @real-router/ssr-utils (LoaderRedirect, LoaderNotFound, LoaderTimeout, withTimeout)
-├── constants.ts        — ERROR_PREFIX (logger context, internal) + ALLOWED_RSC_MODES (single source of truth for factory / validator / read-side guard)
+├── constants.ts        — LOGGER_CONTEXT + ERROR_PREFIX (internal) + ALLOWED_RSC_MODES (single source of truth for factory / validator / read-side guard)
 ├── index.ts            — Public exports + module augmentation on @real-router/core/types (StateContext: rsc, rscAction, ssrRscMode — three namespaces total)
 └── shared-ssr/         — symlink → shared/ssr/ (createSsrLoaderPlugin, createLoadersValidator, staleRegistry)
 ```

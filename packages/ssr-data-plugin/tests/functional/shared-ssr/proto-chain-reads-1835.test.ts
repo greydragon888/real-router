@@ -20,6 +20,7 @@ import { hydrateRouter } from "@real-router/ssr-utils";
 import { describe, afterEach, it, expect } from "vitest";
 
 import { ssrDataPluginFactory } from "../../../src";
+import { MISS, missWarning, recordingLogger } from "../../helpers";
 
 const routes = [{ name: "profile", path: "/users/:id" }];
 
@@ -166,38 +167,46 @@ describe("a non-object hydration context falls through (#1835)", () => {
   // throws today — from a POST-COMMIT interceptor, which leaves the router
   // active with a half-populated context while `hydrateRouter` rejects.
   it.each([
-    ["null", "null"],
-    ["a string", '"x"'],
-    ["a number", "42"],
-    ["a boolean", "true"],
-    ["an array", '["a"]'],
-  ])("%s context runs the loader instead of throwing", async (_label, json) => {
-    let loaderCalls = 0;
+    ["null", "null", MISS.context],
+    ["a string", '"x"', MISS.context],
+    ["a number", "42", MISS.context],
+    ["a boolean", "true", MISS.context],
+    // An array is an object: it reaches the own-key check and has no `data`.
+    ["an array", '["a"]', MISS.data],
+  ])(
+    "%s context runs the loader instead of throwing",
+    async (_label, json, miss) => {
+      let loaderCalls = 0;
+      const { logger, warnings } = recordingLogger();
 
-    const router = createRouter(routes);
+      const router = createRouter(routes, { logger });
 
-    router.usePlugin(
-      ssrDataPluginFactory({
-        profile: () => async () => {
-          loaderCalls += 1;
+      router.usePlugin(
+        ssrDataPluginFactory({
+          profile: () => async () => {
+            loaderCalls += 1;
 
-          return "REAL";
-        },
-      }),
-    );
+            return "REAL";
+          },
+        }),
+      );
 
-    await expect(
-      hydrateRouter(router, hydrationSource(json)),
-    ).resolves.toBeDefined();
+      await expect(
+        hydrateRouter(router, hydrationSource(json)),
+      ).resolves.toBeDefined();
 
-    expect(loaderCalls).toBe(1);
-    expect(router.getState()?.context.data).toBe("REAL");
-  });
+      expect(loaderCalls).toBe(1);
+      expect(router.getState()?.context.data).toBe("REAL");
+      // The fall-through is reported (#2911).
+      expect(warnings()).toStrictEqual([missWarning("profile", [miss])]);
+    },
+  );
 
   it("CONTROL — an own key in a real object context still wins", async () => {
     let loaderCalls = 0;
+    const { logger, warnings } = recordingLogger();
 
-    const router = createRouter(routes);
+    const router = createRouter(routes, { logger });
 
     router.usePlugin(
       ssrDataPluginFactory({
@@ -212,6 +221,7 @@ describe("a non-object hydration context falls through (#1835)", () => {
 
     expect(loaderCalls).toBe(0);
     expect(router.getState()?.context.data).toBe("server");
+    expect(warnings()).toStrictEqual([]);
   });
 });
 
