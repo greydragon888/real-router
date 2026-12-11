@@ -15,7 +15,7 @@ npm install @real-router/preload-plugin
 
 **Peer dependency:** `@real-router/core`
 
-**Runtime dependency:** `@real-router/browser-plugin` must be registered (provides `matchUrl` for URL → route resolution).
+**Needs a URL plugin:** `@real-router/browser-plugin`, `@real-router/hash-plugin` or `@real-router/navigation-plugin`. The plugin resolves a link's URL with the `router.matchUrl` that plugin adds.
 
 ## Quick Start
 
@@ -86,7 +86,7 @@ The API reference lives on the wiki: [preload-plugin](https://github.com/greydra
 | Package                                                                                      | Description                            |
 | -------------------------------------------------------------------------------------------- | -------------------------------------- |
 | [@real-router/core](https://www.npmjs.com/package/@real-router/core)                         | Core router (required peer dependency) |
-| [@real-router/browser-plugin](https://www.npmjs.com/package/@real-router/browser-plugin)     | Browser plugin (provides `matchUrl`)   |
+| [@real-router/browser-plugin](https://www.npmjs.com/package/@real-router/browser-plugin)     | One of the URL plugins that provide `matchUrl` |
 | [@real-router/lifecycle-plugin](https://www.npmjs.com/package/@real-router/lifecycle-plugin) | Route-level lifecycle hooks            |
 
 ## Contributing

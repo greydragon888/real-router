@@ -45,7 +45,7 @@ DOM event (mouseover / touchstart)
     │
     ├── networkAware && isSlowConnection()? → skip
     │
-    ├── router.matchUrl?.(href) → State | undefined (duck-typed from browser-plugin)
+    ├── router.matchUrl?.(href) → State | undefined (duck-typed from the URL plugin)
     │
     ├── api.getRouteConfig(state.name)?.preload → factory reference
     │   ├── no factory → delete stale cache entry, return
@@ -83,10 +83,10 @@ No error thrown — fail-open design consistent with `delay: 0` behavior (fires 
 
 ## Why Duck-Type for matchUrl
 
-`matchUrl` is provided by `@real-router/browser-plugin`. Rather than declaring a hard dependency, the plugin uses optional chaining (`router.matchUrl?.(href)`). This:
+`matchUrl` is provided by the installed URL plugin — `@real-router/browser-plugin`, `@real-router/hash-plugin` or `@real-router/navigation-plugin`. Rather than declaring a hard dependency on one, the plugin uses optional chaining (`router.matchUrl?.(href)`). This:
 
-- Avoids installing browser-plugin in SSR-only environments
-- Allows use with future URL-resolving plugins
+- Avoids installing a URL plugin in SSR-only environments
+- Works with any plugin that adds `matchUrl`
 - Degrades gracefully (preloads simply never fire without matchUrl)
 
 ## Why No Adapter Changes
