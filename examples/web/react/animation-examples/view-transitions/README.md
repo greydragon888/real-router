@@ -34,7 +34,7 @@ pnpm test:e2e
 
 - Chromium 111+
 - Safari 18+ (Sep 2024)
-- Firefox 147+ (Nov 2025)
+- Firefox 144+ (Oct 2025)
 
 Without support, the utility is a no-op — routes still swap, just without animation.
 

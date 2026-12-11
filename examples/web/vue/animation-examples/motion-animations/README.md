@@ -14,7 +14,7 @@ This is the fourth first-class animation example in the monorepo, alongside `vie
 | URL ↔ UI sync                        | Locked              | Locked                        | Locked                            | Locked                             |
 | Cross-route hero morph               | Free (matching VT names) | Manual WAAPI (~110 LOC, `useHeroMorph`) | Out of scope (cross-page state) | **Not built in** — `<Transition>` is per-element |
 | List FLIP                            | Free                | Manual WAAPI (~230 LOC, `useListFlip`) | Local FLIP via `useListFlip` view-local composable | Available via `<TransitionGroup>` (in-list only, not cross-route) |
-| Browser support                      | Chromium 111+ / Safari 18+ / Firefox 147+ | Every browser with WAAPI | Every browser with CSS animations | Every browser with CSS transitions |
+| Browser support                      | Chromium 111+ / Safari 18+ / Firefox 144+ | Every browser with WAAPI | Every browser with CSS animations | Every browser with CSS transitions |
 | External dependencies                | None                | None                          | None                              | None — Vue's `<Transition>` is a language feature |
 
 Pick `motion-animations/` if you want library-free, declarative page-level entry / exit animations using Vue's first-class transition component. **Different from motion-react**: Vue does not ship `layoutId` (cross-component hero morph) or `layout` (automatic list reorder). For those scenarios in Vue, use `route-animations/`'s manual WAAPI composables.

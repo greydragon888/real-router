@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 // Recipe must NOT depend on document.startViewTransition. Stripping it from
-// the page (simulating Firefox 145- or any browser without VT) must leave
+// the page (simulating Firefox 143- or any browser without VT) must leave
 // navigation and animation behaviour identical to the supported case.
 test.describe("Cross-browser without View Transitions API", () => {
   test("animations run normally with document.startViewTransition undefined", async ({

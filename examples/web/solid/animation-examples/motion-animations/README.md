@@ -14,7 +14,7 @@ This is the fourth first-class animation example in the monorepo, alongside `vie
 | URL ↔ UI sync                        | Locked              | Locked                        | Locked                            | Locked                             |
 | Cross-route hero morph               | Free (matching VT names) | Manual WAAPI (~110 LOC, `useHeroMorph`) | Out of scope (cross-page state) | **Not built in** — Motion One does not ship `layoutId` |
 | List FLIP                            | Free                | Manual WAAPI (~230 LOC, `useListFlip`) | Local FLIP via `useListFlip` view-local hook | **Not built in** — Motion One does not ship `layout` |
-| Browser support                      | Chromium 111+ / Safari 18+ / Firefox 147+ | Every browser with WAAPI | Every browser with CSS animations | Every browser with WAAPI          |
+| Browser support                      | Chromium 111+ / Safari 18+ / Firefox 144+ | Every browser with WAAPI | Every browser with CSS animations | Every browser with WAAPI          |
 | External dependencies                | None                | None                          | None                              | `solid-motionone` (~30 KB min+gzip with Motion One) |
 
 Pick `motion-animations/` if you want library-driven, declarative page-level entry / exit animations and prefer a small dependency over hand-rolled CSS keyframes. **Different from motion-react**: Motion One does not bundle `layoutId` (cross-component hero morph) or `<motion.li layout>` (automatic list reorder). For those scenarios in Solid, use `route-animations/`'s manual WAAPI hooks (`useHeroMorph`, `useListFlip`).

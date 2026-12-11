@@ -25,7 +25,7 @@ export function About(): JSX.Element {
         Browser-driven via the <code>document.startViewTransition</code> API.
         Pixel-level snapshots of old and new DOM, automatic FLIP for named
         regions, automatic crossfade for everything else. Smallest code, biggest
-        browser support gap (Firefox 145- has no API). Hero morphs and
+        browser support gap (Firefox 143- has no API). Hero morphs and
         persistent-shell crossfades come free.
       </p>
 

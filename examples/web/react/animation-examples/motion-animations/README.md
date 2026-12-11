@@ -14,7 +14,7 @@ This is the fourth first-class animation example in the monorepo, alongside `vie
 | URL ↔ UI sync                        | Locked              | Locked                        | Locked                            | Locked                             |
 | Cross-route hero morph               | Free (matching VT names) | Closure state in policy   | Needs shared state                | **Free** (`layoutId` prop)         |
 | List FLIP                            | Free                | Implemented (≈80 LOC)         | Out of scope                      | **Free** (`<motion.li layout>`)    |
-| Browser support                      | Chromium 111+ / Safari 18+ / Firefox 147+ | Every browser with WAAPI | Every browser with CSS animations | Every browser with WAAPI          |
+| Browser support                      | Chromium 111+ / Safari 18+ / Firefox 144+ | Every browser with WAAPI | Every browser with CSS animations | Every browser with WAAPI          |
 | External dependencies                | None                | None                          | None                              | `motion` (~50 KB min+gzip)         |
 | Smallest code for hero morph         | ~3 lines CSS        | ~40 LOC policy                | Out of scope                      | 2 props (`layoutId` × 2)           |
 

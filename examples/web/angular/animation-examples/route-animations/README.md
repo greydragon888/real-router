@@ -8,7 +8,7 @@ Demonstrates route animations via CSS `@keyframes` + an async `subscribeLeave` l
 | ------------------------------------- | ---------------------------------------------- | ------------------------------------------------ | ----------------------------------- | ---------------------------------- |
 | Mechanism                             | `document.startViewTransition()` + VT pseudos  | `subscribeLeave` returns Promise + `@keyframes`  | Per-page `installRouteAnimation` factory   | Signal-driven CSS classes via `injectRouteExit` |
 | Router coordination                   | Promise blocks pipeline                        | Promise blocks pipeline                          | Promise blocks pipeline             | Promise blocks pipeline (via `getAnimations() + .finished`) |
-| Browser support                       | Chromium 111+, Safari 18+, Firefox 147+        | All browsers with CSS animations                 | All browsers with CSS animations    | All browsers with CSS animations   |
+| Browser support                       | Chromium 111+, Safari 18+, Firefox 144+        | All browsers with CSS animations                 | All browsers with CSS animations    | All browsers with CSS animations   |
 | Exit / entry timing                   | Always parallel crossfade                      | Sequential by default (router blocks on Promise) | Sequential per page                 | Sequential (router awaits leave Promise) |
 | Per-route customisation               | Free via `view-transition-name` per scope      | Free via `data-route-anim` attribute             | Per-page class names                | Single page-level animation        |
 | Hero morph (FLIP between routes)      | Free via matching `view-transition-name` pairs | Manual via `getBoundingClientRect` + WAAPI       | Out of scope (cross-page state)     | **Not built in** — page wrapper is per-element |
@@ -18,7 +18,7 @@ Demonstrates route animations via CSS `@keyframes` + an async `subscribeLeave` l
 | External dependency                   | None                                           | None                                             | None                                | None — pure Angular signals + CSS  |
 | Code size                             | ~30 LOC utility + ~120 LOC policy              | ~30 LOC helper + ~380 LOC across three factories | ~120 LOC factory + per-page binding | ~110 LOC TransitionHost + ~50 LOC CSS |
 
-Pick `route-animations/` if you need Firefox 145- support, custom timing per route, full router coordination (URL + UI in lock-step), and the most control over choreography. The other three trade some of that for simpler code or library ergonomics.
+Pick `route-animations/` if you need Firefox 143- support, custom timing per route, full router coordination (URL + UI in lock-step), and the most control over choreography. The other three trade some of that for simpler code or library ergonomics.
 
 ## What it covers
 

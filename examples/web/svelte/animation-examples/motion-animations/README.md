@@ -14,7 +14,7 @@ This is the fourth first-class animation example in the monorepo, alongside `vie
 | URL ↔ UI sync                        | Locked              | Locked                        | Locked                            | Locked                             |
 | Cross-route hero morph               | Free (matching VT names) | Manual WAAPI (~110 LOC, `useHeroMorph`) | Out of scope (cross-page state) | **Not built in** — Svelte transitions are per-element |
 | List FLIP                            | Free                | Manual WAAPI (~230 LOC, `useListFlip`) | Local FLIP via `useListFlip` view-local hook | **Not built in** — same reason |
-| Browser support                      | Chromium 111+ / Safari 18+ / Firefox 147+ | Every browser with WAAPI | Every browser with CSS animations | Every browser with WAAPI          |
+| Browser support                      | Chromium 111+ / Safari 18+ / Firefox 144+ | Every browser with WAAPI | Every browser with CSS animations | Every browser with WAAPI          |
 | External dependencies                | None                | None                          | None                              | None — Svelte's transitions are language features |
 
 Pick `motion-animations/` if you want library-free, declarative page-level entry / exit animations using Svelte's first-class transition directives. **Different from motion-react**: Svelte does not bundle `layoutId` (cross-component hero morph) or `layout` (automatic list reorder). For those scenarios in Svelte, use `route-animations/`'s manual WAAPI composables.

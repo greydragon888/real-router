@@ -57,7 +57,7 @@
     <li>
       <strong>Feature fallback</strong>: the utility auto-detects
       <code>document.startViewTransition</code>. Supported in Chromium 111+,
-      Safari 18+, and Firefox 147+ — older browsers silently skip animations.
+      Safari 18+, and Firefox 144+ — older browsers silently skip animations.
     </li>
   </ol>
 

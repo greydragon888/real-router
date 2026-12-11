@@ -73,7 +73,7 @@ export function About(): JSX.Element {
           <code>view-transitions/</code>.
         </li>
         <li>
-          Need Firefox 145- support, custom timing per route, full hero/list
+          Need Firefox 143- support, custom timing per route, full hero/list
           FLIP control with router-coordinated URL+UI sync, no rendering
           suppression? Use this recipe.
         </li>

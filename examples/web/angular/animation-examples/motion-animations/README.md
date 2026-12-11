@@ -14,7 +14,7 @@ This is the fourth first-class animation example in the monorepo, alongside `vie
 | URL ↔ UI sync                        | Locked              | Locked                        | Locked                            | Locked                             |
 | Cross-route hero morph               | Free (matching VT names) | Manual WAAPI (~110 LOC, `installHeroMorph`) | Out of scope (cross-page state) | **Not built in** — page wrapper is per-element |
 | List FLIP                            | Free                | Manual WAAPI (~230 LOC, `installListFlip`) | Local FLIP via `installListFlip` view-local factory | Out of scope (use `route-animations/` or `page-animations/`) |
-| Browser support                      | Chromium 111+ / Safari 18+ / Firefox 147+ | Every browser with WAAPI | Every browser with CSS animations | Every browser with CSS animations |
+| Browser support                      | Chromium 111+ / Safari 18+ / Firefox 144+ | Every browser with WAAPI | Every browser with CSS animations | Every browser with CSS animations |
 | External dependencies                | None                | None                          | None                              | None — pure Angular signals + CSS |
 
 Pick `motion-animations/` if you want library-free, declarative page-level entry / exit animations using a single signal-bound class state. **Different from motion-react**: Angular has no built-in `layoutId` (cross-component hero morph) or `layout` (automatic list reorder). For those scenarios in Angular, use `route-animations/`'s manual WAAPI factories.
