@@ -8,16 +8,6 @@
 
 > Development logging plugin for [Real-Router](https://github.com/greydragon888/real-router). Transition timing, parameter diffs, Performance API marks, and log grouping.
 
-```
-[logger-plugin] Router started
-▼ Router transition
-  [logger-plugin] Transition: home → users.profile {from: {...}, to: {...}}
-  [logger-plugin]  params Changed: { id: "123" → "456" }
-  [logger-plugin]  search Added: {"sort":"name"}
-  [logger-plugin] Leave approved {to: {...}, from: {...}}
-  [logger-plugin] Transition success (1.23ms) {to: {...}, from: {...}}
-```
-
 ## Installation
 
 ```bash
@@ -36,77 +26,18 @@ const router = createRouter(routes);
 router.usePlugin(loggerPluginFactory());
 ```
 
-## Options
-
-| Option | Type | Default | Description |
-|--------|------|---------|-------------|
-| `level` | `"all" \| "transitions" \| "errors" \| "none"` | `"all"` | What to log |
-| `showTiming` | `boolean` | `true` | Transition execution time (adaptive ms/μs) |
-| `showParamsDiff` | `boolean` | `true` | Show param changes on same-route navigation |
-| `usePerformanceMarks` | `boolean` | `false` | Create Performance API marks for DevTools |
-| `context` | `string` | `"logger-plugin"` | Log prefix (useful for multiple routers) |
-
-### Log Levels
-
-| Level | Lifecycle (start/stop) | Transitions | Warnings (cancel) | Errors |
-|-------|:-----:|:-----------:|:-------:|:------:|
-| `"all"` | Yes | Yes | Yes | Yes |
-| `"transitions"` | — | Yes | Yes | Yes |
-| `"errors"` | — | — | — | Yes |
-| `"none"` | — | — | — | — |
-
-### Usage Examples
-
-```typescript
-// Multiple routers — distinguish by context
-router.usePlugin(loggerPluginFactory({ context: "main-router" }));
-
-// Performance profiling
-router.usePlugin(loggerPluginFactory({ usePerformanceMarks: true }));
-
-// Errors only (staging/production)
-router.usePlugin(loggerPluginFactory({ level: "errors" }));
-```
-
-## Features
-
-### Adaptive Timing
-
-```
-[logger-plugin] Transition success (15ms)       // normal
-[logger-plugin] Transition success (27.29μs)    // fast (<0.1ms)
-```
-
-### Parameter Diff
-
-Logs added, changed, and removed params when navigating within the same route. The path
-(`params`) and query (`search`) channels are diffed independently and printed on labelled
-lines, so a query-only change (e.g. pagination) still shows under `search` even when
-`params` is unchanged (RFC-4 M2):
-
-```
-[logger-plugin]  params Changed: { id: "123" → "456" }
-[logger-plugin]  search Added: {"sort":"name"}
-```
-
-### Performance API
-
-With `usePerformanceMarks: true`, creates marks visible in DevTools Performance tab:
-
-```
-router:transition-start:{from}→{to}
-router:leave-approved:{from}→{to}
-router:transition-end:{from}→{to}
-router:transition:{from}→{to}              (measure)
-router:lifetime                             (measure: start → stop)
-```
-
 ## Documentation
 
-Full documentation: [Wiki — logger-plugin](https://github.com/greydragon888/real-router/wiki/logger-plugin)
+The API reference lives on the wiki: [logger-plugin](https://github.com/greydragon888/real-router/wiki/logger-plugin).
 
-- [Configuration Options](https://github.com/greydragon888/real-router/wiki/logger-plugin#3-configuration-options)
-- [Performance Marks](https://github.com/greydragon888/real-router/wiki/logger-plugin#10-performance-marks-and-measures)
+| Topic | Wiki section |
+| ----- | ------------ |
+| Options and log levels | [Configuration Options](https://github.com/greydragon888/real-router/wiki/logger-plugin#3-configuration-options) |
+| What each hook logs and marks | [Lifecycle Hooks](https://github.com/greydragon888/real-router/wiki/logger-plugin#4-lifecycle-hooks) |
+| Timing format, params diff, edge cases | [Behavior](https://github.com/greydragon888/real-router/wiki/logger-plugin#8-behavior) |
+| Production use and limits | [Limitations and Known Issues](https://github.com/greydragon888/real-router/wiki/logger-plugin#9-limitations-and-known-issues) |
+| Performance API marks and measures | [Performance Marks and Measures](https://github.com/greydragon888/real-router/wiki/logger-plugin#10-performance-marks-and-measures) |
+| Examples with their console output | [Usage Examples](https://github.com/greydragon888/real-router/wiki/logger-plugin#11-usage-examples) |
 
 ## Related Packages
 
