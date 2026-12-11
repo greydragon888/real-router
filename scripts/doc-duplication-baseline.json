@@ -1,5 +1,4 @@
 {
-  "d11555d84927": "packages/angular/src/dom-utils/scroll-spy.ts:5 -> packages/angular/README.md (56%)",
   "7db7db8fccd4": "packages/angular/src/functions/injectRouteEnter.ts:26 -> packages/angular/ARCHITECTURE.md (100%)",
   "5fc13233c653": "packages/angular/src/functions/injectRouteEnter.ts:26 -> packages/angular/CLAUDE.md (93%)",
   "05efa0cda5e0": "packages/angular/src/functions/injectRouteEnter.ts:26 -> packages/angular/CLAUDE.md (100%)",
@@ -13,7 +12,6 @@
   "aa407d9dbace": "packages/angular/src/ssr/components/HttpStatusCode.ts:7 -> packages/angular/CLAUDE.md (92%)",
   "c5ae8a6cc89a": "packages/angular/src/ssr/components/HttpStatusCode.ts:7 -> packages/angular/CLAUDE.md (100%)",
   "0f36e2e4a704": "packages/angular/src/ssr/components/HttpStatusCode.ts:7 -> packages/angular/CLAUDE.md (100%)",
-  "5d234dc92599": "packages/angular/src/ssr/functions/injectDeferred.ts:17 -> packages/angular/README.md (67%)",
   "d2dc0d32e536": "packages/core/src/api/cloneRouter.ts:54 -> packages/core/ARCHITECTURE.md (63%)",
   "15931b9cdfb7": "packages/core/src/api/cloneRouter.ts:54 -> packages/core/ARCHITECTURE.md (63%)",
   "b106fed0ba18": "packages/core/src/channels/modeGate.ts:19 -> packages/core/INVARIANTS.md (58%)",
