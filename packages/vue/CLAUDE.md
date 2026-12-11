@@ -568,12 +568,13 @@ In a template:
 
 ```vue
 <script setup>
-import { defineAsyncComponent } from "vue";
+import { defineAsyncComponent, h } from "vue";
+import Spinner from "./Spinner.vue";
 const LazyDashboard = defineAsyncComponent(() => import("./Dashboard.vue"));
 </script>
 
 <RouteView nodeName="">
-  <RouteView.Match segment="dashboard" :fallback="SpinnerComponent">
+  <RouteView.Match segment="dashboard" :fallback="() => h(Spinner)">
     <LazyDashboard />
   </RouteView.Match>
 </RouteView>
