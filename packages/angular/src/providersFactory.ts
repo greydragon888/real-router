@@ -227,9 +227,9 @@ export function provideRealRouterFactory<
     //   2. **Server / SSG** — TransferState empty; run the regular
     //      `router.start(path)`. After it resolves, write the serialized
     //      state back into TransferState so the matching client run lands
-    //      in branch 1. Angular's `TransferState` infrastructure
-    //      (provided by `provideClientHydration()`) carries this blob to
-    //      the client as a `<script id="ng-state">` payload.
+    //      in branch 1. `provideServerRendering()` writes TransferState into
+    //      the page as a `<script id="ng-state">` payload, and the client's
+    //      `TransferState` reads it when it is created.
     //
     //   3. **Pure CSR** — TransferState empty (never populated by a server
     //      pass), and `inject(REQUEST, { optional: true })` returns null.

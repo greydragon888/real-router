@@ -116,13 +116,13 @@ Server-resolved router state survives the bootstrap hand-off without re-running 
 1. **Server pass.** `provideAppInitializer` callback in `provideRealRouterFactory`:
    - `await router.start(path)` resolves with the SSR-rendered state.
    - `request !== null` (Angular SSR runtime supplies `REQUEST`) → write `serializeRouterState(state)` to `TransferState` under the internal key `@real-router/angular:ssrState`.
-   - `provideServerRendering()` + `provideClientHydration()` (registered standard for Angular SSR apps) embed `TransferState` contents as `<script id="ng-state" type="application/json">…</script>` in the response body.
+   - `provideServerRendering()` embeds `TransferState` contents as `<script id="ng-state" type="application/json">…</script>` in the response body; the client's `TransferState` reads the script when it is created, with or without `provideClientHydration()`.
 2. **Client pass.** Same `provideAppInitializer` callback runs on the client during bootstrap:
    - `transferState.get(ROUTER_STATE_KEY, null)` returns the server-seeded JSON string.
    - Calls `hydrateRouter(router, ssrJson)` instead of `router.start(path)`.
    - `hydrateRouter` deposits the parsed state into `@real-router/ssr-utils`' one-shot scratchpad (#596) before invoking `router.start(state.path)`.
    - `ssr-data-plugin`'s start interceptor reads the scratchpad and reuses the server-resolved `state.context.data` — **the loader is skipped**.
-3. **Pure CSR** (no `provideClientHydration()` / no `REQUEST`) — `transferState.get(...)` returns null → fall back to `router.start(path)`.
+3. **Pure CSR** (no server-rendered page, so no `ng-state` script, and no `REQUEST`) — `transferState.get(...)` returns null → fall back to `router.start(path)`.
 
 ### Verification
 

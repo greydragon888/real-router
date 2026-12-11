@@ -563,7 +563,7 @@ Both APIs ship in parallel; choose one for the entire application (mixing them o
 
 `provideRealRouterFactory` automatically bridges Angular's `TransferState` to the cross-adapter hydration scratchpad established by #596:
 
-- **Server pass** — after `await router.start(path)` resolves, the resulting state is serialized via `serializeRouterState(state)` and written to `TransferState` under the internal key `@real-router/angular:ssrState`. Angular's standard SSR pipeline embeds the entry as `<script id="ng-state" type="application/json">…</script>` in the response body (requires `provideServerRendering()` on server + `provideClientHydration()` on client — already standard for Angular SSR apps).
+- **Server pass** — after `await router.start(path)` resolves, the resulting state is serialized via `serializeRouterState(state)` and written to `TransferState` under the internal key `@real-router/angular:ssrState`. Angular's standard SSR pipeline embeds the entry as `<script id="ng-state" type="application/json">…</script>` in the response body: `provideServerRendering()` writes it, and on the client `TransferState` reads it when it is created, with or without `provideClientHydration()`.
 - **Client pass** — the same `provideAppInitializer` callback reads `TransferState`, finds the seeded JSON, and calls `hydrateRouter(router, ssrJson)` instead of `router.start(path)`. `hydrateRouter` deposits the parsed state into a one-shot scratchpad `@real-router/ssr-utils` owns, and `ssr-data-plugin`'s start interceptor reads it through `getHydrationState(router)` — reusing the server-resolved `state.context.data` without re-invoking the loader on first paint.
 - **Pure CSR** (no TransferState seed, `REQUEST` null) — falls back to `router.start(path)` with no write.
 

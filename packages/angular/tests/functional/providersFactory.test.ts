@@ -695,9 +695,9 @@ describe("provideRealRouterFactory", () => {
     // → loader skip on first paint) is verified end-to-end in
     // examples/web/angular/ssr-examples/ssr/e2e — the full Angular SSR
     // pipeline (server pass populating ng-state, client pass restoring it,
-    // hydrateRouter consuming the scratchpad) requires `provideClientHydration()`
-    // + a real `@angular/ssr` runtime that TestBed's bare module doesn't
-    // emulate faithfully. The functional contract of this provider is:
+    // hydrateRouter consuming the scratchpad) requires a real server render —
+    // `provideServerRendering()` writes ng-state — that TestBed's bare module
+    // doesn't emulate faithfully. The functional contract of this provider is:
     // 1) writes serialized state on the server, 2) falls back to start() on
     // pure CSR — both covered below.
 
