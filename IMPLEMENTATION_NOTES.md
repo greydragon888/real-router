@@ -17930,3 +17930,25 @@ A battery of 48 mutants (`.claude/prompts/mutants.mjs`, the whole `door-census` 
 - **What changed besides.** The navigation path settles one microtask earlier, as `router.navigate()` does. The plugin's own refusals settle later — `.catch` at the second hop, `await` at the third — and come as a `WatchedPromise`. On a router that has not started, the call hands out core's frozen cached rejection, the object `router.navigate()` returns.
 - **A codec's throw on an entry is not caught in `entryToState`.** An entry whose URL a route's `decodeParams` refuses makes each history extension that reaches it throw, as before, and the `traverseToLast` lookup rejects with that error through the net. A catch there, like the one `printedPagePath` has for the page, was written in this change and taken out by the owner (2026-12-11): the history extensions are doors of the class "`matchPath` is total on its input", and the owner's decision (c) of #3017 puts one boundary in core and leaves the doors untouched. With the catch put back, both cells of the `REFUSALS` row "a route codec refuses an entry the lookup reads" fail.
 - **Measured on the fix:** rolling the whole fix back turns 17 cells of `tests/functional` red, all of them in `traverse-to-last-unawaited-2848.test.ts`.
+
+## A test holds the shape of a package README (#3226, 2026-12-11)
+
+### Problem
+
+A package README is a landing (#3065): its wiki pages hold the API reference, and the README keeps install, a short Quick Start and a table of links into the wiki. A rule held that shape (`.claude/rules/docs.md`, "Package-level docs") and no gate did. Measured on `f031137a9` with the probe of #3226: a `## Configuration` section with an options table, an example that compiles and a link to a real wiki heading, appended to logger-plugin's README, passes `lint:doc-code`, `lint:doc-dup`, `lint:claims`, `lint:prose` and the wiki's `check-links.mjs`.
+
+### Solution
+
+`scripts/tests/readme-landing-shape.test.mjs` reads the README of every package and holds its shape: the six `##` sections in their order, each once, Contributing the only one a README may leave out; no heading but the title and those six; one table in Documentation and one in Related Packages, none elsewhere; code blocks in Quick Start and, as shell, in Installation. The READMEs it reads are pinned to the package READMEs git tracks. It runs in the `guards` group of `scripts/scripts-tests.mjs`, so in pre-push and Repo Lints.
+
+### Why
+
+The docs research behind #3066 builds no new tool for the docs: extending `lint:doc-code` to the internal docs found mostly markup and few facts. This check is the owner's exception (2026-12-11), on the ground check 6 of `check-links.mjs` was added on: it reads structure, not prose, and its first reading on the tree it lands on is no finding.
+
+### Measured
+
+A battery of 62 mutants (`.claude/prompts/mutants.mjs`, 25 tests) met its expectations. Each term of the walk reddens every cell that reports its form; the reader read empty, one README dropped, git listing none, and both sides empty each redden the tree's cell, the last only through its non-empty floor. On logger-plugin's README the forms of #3226 — a section the landing does not have, a table in Quick Start, a second table in Documentation — and the 23 READMEs of `f240a7762` redden it too.
+
+### Limits
+
+The check reads `#` headings, fenced code blocks and pipe tables. Options written as a paragraph or a list inside a section pass it, as do a setext heading and an HTML table: the rule holds those.
