@@ -29,8 +29,9 @@
 Every router you know maps URLs to **components**. Real-Router maps URLs to **data**.
 
 ```
-React Router:     URL  →  <Component />             (router decides what to render)
-Vue Router:       URL  →  component: View           (router decides what to render)
+React Router:     URL  →  <Component />             (router decides the view)
+Vue Router:       URL  →  component: View           (router decides the view)
+TanStack Router:  URL  →  component + loader + head (router decides view + data)
 Real-Router:      URL  →  { name, params, search }  (you decide what to do)
 ```
 
@@ -38,7 +39,7 @@ Real-Router:      URL  →  { name, params, search }  (you decide what to do)
 
 This is not a minor API difference — it's a fundamentally different architecture.\
 The router is a **lifecycle manager**, not a data layer.\
-It tells you when transitions happen; what to do with that — render a page, load data, set a title, track analytics, or ignore it entirely — is your decision.
+It tells you when transitions happen; what to do with that — render a page, load data, track analytics, or ignore it entirely — is your decision.
 
 > Built from scratch with TypeScript-first design. Independent project inspired by [router5](https://github.com/router5/router5)'s declarative philosophy, not a fork.
 
@@ -46,14 +47,14 @@ It tells you when transitions happen; what to do with that — render a page, lo
 
 ## Why Real-Router?
 
-Your routing logic lives in one place — route config plus a plugin or two.
+Your routing logic lives in one place — route config plus the plugins you choose.
 Adding a page means adding a config entry; changing auth means touching one module.
 
 ### One-Way Data Flow in UI
 
-Other routers push data fetching into components — `useParams()` + `useEffect()` + `fetch()` is imperative boilerplate that every page repeats.
+React Router and TanStack Router own data loading: each route runs a `loader`, and the router hands its result to the page — TanStack Router caches it as well.
 
-Real-Router inverts this: routing state arrives as external data, plugins handle data loading, titles, analytics outside the component tree.
+Real-Router makes loading a plugin you choose: routing state arrives as external data, and plugins handle data loading and analytics outside the component tree.
 Components just render what they receive.
 
 ### Declarative Route Config
@@ -63,13 +64,13 @@ One config object declares everything — routing, access control, data loading,
 Compare where routing logic lives across routers:
 
 ```
-React Router v7:   guards in loaders, meta in page files — one route module per file
-Vue Router v4:     guards in beforeEach(), data in components, titles wired manually
-TanStack Router:   beforeLoad + loader + head per route file, scattered across file tree
-Real-Router:       guards + data + titles + any router related logic in one config object → generic plugins
+React Router v8:   guards in middleware, meta in route modules, one per file
+Vue Router v5:     guards in beforeEach(), data in components
+TanStack Router:   beforeLoad + loader + head, scattered over route files
+Real-Router:       guards + data + routing logic in one config → generic plugins
 ```
 
-With [`@real-router/lifecycle-plugin`](packages/lifecycle-plugin), data loading, titles, and cleanup live next to the route they belong to — no wrapper components, no HOCs, no scattered `useEffect` in pages:
+With [`@real-router/lifecycle-plugin`](packages/lifecycle-plugin), data loading and cleanup live next to the route they belong to — no wrapper components, no HOCs, no scattered `useEffect` in pages:
 
 ```typescript
 import { createRouter } from "@real-router/core";
@@ -92,11 +93,8 @@ const routes: Route[] = [
       {
         name: "profile",
         path: "/:id",
-        onNavigate: () => (toState, _fromState, signal) => {
-          document.title = `User ${toState.params.id}`;
-
-          return store.users.loadOne(toState.params.id, { signal });
-        },
+        onNavigate: () => (toState, _fromState, signal) =>
+          store.users.loadOne(toState.params.id, { signal }),
       },
     ],
   },
@@ -109,32 +107,35 @@ router.usePlugin(lifecyclePluginFactory());
 
 One config, one place. Adding a new page = one config entry. See [Recipes](https://github.com/greydragon888/real-router/wiki/recipes) for full examples.
 
-#### Writing your own plugin when lifecycle-plugin isn't enough
+#### Writing your own plugin
 
-For custom transition phases, cross-route coordination, or domain-specific concerns, you can write a generic plugin that reads your own fields from route config:
+When no shipped plugin covers a concern — a custom transition phase, cross-route coordination, analytics — write a generic plugin that reads your own fields from route config:
 
 ```typescript
 import { getPluginApi } from "@real-router/core/api";
-import type { PluginFactory, Route, State } from "@real-router/core";
+import type { PluginFactory, Route } from "@real-router/core";
 
-type LoadData = (state: State, api: Api) => Promise<unknown>;
-
-const loadUsers: LoadData = (state, api) => api.getUsers(state.search);
+interface Analytics {
+  page(name: string): void;
+}
 
 const routes: Route[] = [
-  { name: "users", path: "/users", loadData: loadUsers }, // custom field → your plugin
+  // custom field → your plugin
+  { name: "users", path: "/users", analyticsPage: "Users" },
 ];
 
-const dataPlugin: PluginFactory<{ api: Api }> = (router, getDep) => {
+const pageViews: PluginFactory<{ analytics: Analytics }> = (router, getDep) => {
   const { getRouteConfig } = getPluginApi(router);
 
   return {
     onTransitionSuccess: (toState) => {
-      // A custom field reads back as `unknown` — the plugin names the type it expects.
-      const loadData = getRouteConfig(toState.name)?.loadData as
-        LoadData | undefined;
+      // A custom field reads back as `unknown` — the plugin names its type.
+      const page = getRouteConfig(toState.name)?.analyticsPage as
+        string | undefined;
 
-      loadData?.(toState, getDep("api"));
+      if (page) {
+        getDep("analytics").page(page);
+      }
     },
   };
 };
@@ -170,7 +171,7 @@ async function logout() {
 }
 ```
 
-In URL→Component routers, private routes exist in the tree regardless of auth state — something must match them and decide to redirect. Real-Router takes a different path: when the user isn't authenticated, private routes aren't in the tree at all. Nothing to match, nothing to mount. An entire class of auth-related edge cases disappears by construction.
+Routers that declare the whole tree up front keep private routes in it regardless of auth state — something must match them and decide to redirect. Real-Router takes a different path: when the user isn't authenticated, private routes aren't in the tree at all. Nothing to match, nothing to mount. An entire class of auth-related edge cases disappears by construction.
 
 > This is a client-side state consistency pattern, not a security boundary. Data authorization still belongs on the server (auth middleware, RLS, scoped tokens). The router keeps the client tree consistent with auth state; it doesn't protect data.
 
@@ -211,7 +212,7 @@ No separate permission table to keep in sync with route guards. One source of tr
 ### Minimal Runtime Footprint
 
 The core is platform-agnostic — no DOM, no History API, no framework dependencies in the routing layer.
-It works in any JavaScript runtime, not just browsers: SSR, SSG, Service Workers, edge functions, React Native — all without special modes or framework-specific adapters.
+It works in any JavaScript runtime, not just browsers: SSR, SSG, Service Workers, edge functions — all without special modes or framework-specific adapters.
 Swap the platform plugin, reuse everything else.
 
 Runs in **browser, terminal (Ink), and desktop (Electron, Tauri)** — same router, different plugins. See [Desktop Integration Guide](https://github.com/greydragon888/real-router/wiki/Desktop-Integration).
@@ -242,20 +243,23 @@ The only standalone router that ships the **same SSR contract** across React 19,
 
 ### Performance
 
-Navigation stays fast as your route tree grows — from 10 routes to 1000, the cost per navigation barely moves.
-The Segment Trie matcher traverses in O(segments), not O(routes).
+Real-Router is benchmarked against the popular routers of five frameworks — React, Vue, Solid, Svelte and Angular — on the same scenarios, with navigations timed in a real browser from click to settled DOM. Each framework is judged on its own: every cell sets Real-Router against the fastest rival in that framework.
 
-Measured in the [cross-router benchmark](cross-router-bench/README.md) — real Chromium (Playwright + CDP), production Vite builds, every serious competitor in each framework cohort, per-cohort verdicts only.
+- **Per navigation — ahead or level on every click.** Link clicks, param changes, Back/Forward, sibling switches and pages of active links: Real-Router trails in none of them, in any framework. Its widest lead is on a link-heavy page — 16× with 256 active links in Angular.
+- **At scale — flat matching.** In an isolated matcher benchmark, a match costs Real-Router the same from 4 routes to 256: the Segment Trie matcher traverses in O(segments), not O(routes). Of the rivals, only TanStack Router stays flat too, at about twice the cost; the others slow down as the table grows. Deep trees, 3 to 90 levels, match faster than with every rival measured, in every framework.
+- **Where it trails — startup and memory.** Real-Router loads its whole engine and builds its route trie up front, so its boot CPU runs heavier in four of the five frameworks — a one-time cost per page load. Memory — route-table size, heap growth, allocation per navigation — trails in some of them, and so does link mounting in Svelte.
 
-**vs TanStack Router** (same snapshot, per cohort):
+| Framework | Rivals on the board           | Lead | Tie | Trail |
+| --------- | ----------------------------- | ---: | --: | ----: |
+| React     | React Router, TanStack Router |   10 |   2 |     1 |
+| Vue       | Vue Router, TanStack Router   |    6 |   5 |     2 |
+| Solid     | Solid Router, TanStack Router |    8 |   2 |     3 |
+| Svelte    | sv-router, svelte5-router     |    6 |   3 |     4 |
+| Angular   | Angular Router                |   11 |   0 |     2 |
 
-| Cohort | Navigation latency | Transient GC per navigation |
-| ------ | ------------------ | --------------------------- |
-| React  | **~2.6× faster**   | **~12× fewer allocations**  |
-| Solid  | **~6× faster**     | **~17× fewer allocations**  |
-| Vue    | **~3.5× faster**   | **~24× fewer allocations**  |
+13 scenarios per framework, from one snapshot of the board: the published npm releases in Vite production builds, Chromium driven by Playwright, a median of 50–100 runs per cell. A lead or a trail needs a gap of at least 12% that holds beyond measurement noise; anything closer is a tie. Preact is not on the board: it has no full-featured router to measure against.
 
-In the isolated matcher microbench ([`matcher-bench`](cross-router-bench/matcher-bench/README.md)), only real-router and TanStack hold a flat **O(1)** curve as the route table widens — every other measured router scans O(N) — and real-router **wins the deep-tree match in every cohort**.
+[The whole board](https://greydragon888.github.io/real-router/) · [PDF report](https://greydragon888.github.io/real-router/cross-router-report.pdf) · [Method](cross-router-bench/README.md) · [Matcher benchmark](cross-router-bench/matcher-bench/README.md)
 
 ### Key Features
 
@@ -276,7 +280,8 @@ In the isolated matcher microbench ([`matcher-bench`](cross-router-bench/matcher
 ## Quick Start
 
 ```bash
-npm install @real-router/core @real-router/browser-plugin @real-router/validation-plugin
+npm install @real-router/core @real-router/browser-plugin \
+  @real-router/validation-plugin
 ```
 
 ```typescript
@@ -307,35 +312,7 @@ await router.navigate("users.profile", { id: "123" });
 
 > **Recommended for development:** [`@real-router/validation-plugin`](https://www.npmjs.com/package/@real-router/validation-plugin) adds descriptive runtime errors on every API call. Falsy values in `usePlugin()` are silently skipped, so `__DEV__ && validationPlugin()` registers it only in development; `__DEV__` stands for your bundler's development flag (`import.meta.env.DEV` in Vite).
 
-> **Route-level lifecycle hooks:** add [`@real-router/lifecycle-plugin`](https://www.npmjs.com/package/@real-router/lifecycle-plugin) to attach `onNavigate`, `onEnter`, `onStay`, `onLeave` hooks directly to route definitions — no `subscribe()` boilerplate. Each hook is a factory that returns the callback:
->
-> ```typescript
-> import { createRouter } from "@real-router/core";
-> import { lifecyclePluginFactory } from "@real-router/lifecycle-plugin";
-> import type { Route } from "@real-router/core";
->
-> const routes: Route[] = [
->   {
->     name: "home",
->     path: "/",
->     onLeave: () => () => cleanup(),
->   },
->   {
->     name: "users",
->     path: "/users",
->     children: [
->       {
->         name: "view",
->         path: "/:id",
->         onNavigate: () => (toState) => track(toState.params.id),
->       },
->     ],
->   },
-> ];
->
-> const router = createRouter(routes);
-> router.usePlugin(lifecyclePluginFactory());
-> ```
+> **Route-level lifecycle hooks:** [`@real-router/lifecycle-plugin`](https://www.npmjs.com/package/@real-router/lifecycle-plugin) attaches `onNavigate`, `onEnter`, `onStay` and `onLeave` hooks directly to route definitions — see the [example above](#declarative-route-config).
 
 ### With React
 
@@ -365,7 +342,7 @@ function App() {
 }
 ```
 
-`RouteView` with `keepAlive` requires React 19.2+ (React Activity API). For React 18+, use `@real-router/react/legacy` — `Link` and the hooks except `useRouteEnter` / `useRouteExit`, no `RouteView`.
+The main entry, `@real-router/react`, requires React 19.2+ (it uses React `<Activity>`). For React 18+, use `@real-router/react/legacy` — `Link` and the hooks except `useRouteEnter` / `useRouteExit`, no `RouteView`.
 
 ## Packages
 
@@ -430,24 +407,28 @@ Full documentation is available in the [Wiki](https://github.com/greydragon888/r
 - [Guards](https://github.com/greydragon888/real-router/wiki/guards) · [State](https://github.com/greydragon888/real-router/wiki/State) · [NavigationOptions](https://github.com/greydragon888/real-router/wiki/NavigationOptions) · [RouterOptions](https://github.com/greydragon888/real-router/wiki/RouterOptions) · [RouterError](https://github.com/greydragon888/real-router/wiki/RouterError)
 - [Plugin Architecture](https://github.com/greydragon888/real-router/wiki/plugin-architecture) · [getRoutesApi](https://github.com/greydragon888/real-router/wiki/addRoute) · [getDependenciesApi](https://github.com/greydragon888/real-router/wiki/getDependency) · [getLifecycleApi](https://github.com/greydragon888/real-router/wiki/addActivateGuard) · [cloneRouter](https://github.com/greydragon888/real-router/wiki/clone)
 
-### React
+### Framework Guides
 
-- [RouterProvider](https://github.com/greydragon888/real-router/wiki/RouterProvider) · [RouteView](https://github.com/greydragon888/real-router/wiki/RouteView) · [Link](https://github.com/greydragon888/real-router/wiki/Link) · [useRouter](https://github.com/greydragon888/real-router/wiki/useRouter) · [useRoute](https://github.com/greydragon888/real-router/wiki/useRoute) · [useRouteNode](https://github.com/greydragon888/real-router/wiki/useRouteNode) · [useNavigator](https://github.com/greydragon888/real-router/wiki/useNavigator)
+- [React](https://github.com/greydragon888/real-router/wiki/React-Integration) · [Preact](https://github.com/greydragon888/real-router/wiki/Preact-Integration) · [Solid](https://github.com/greydragon888/real-router/wiki/Solid-Integration) · [Vue](https://github.com/greydragon888/real-router/wiki/Vue-Integration) · [Svelte](https://github.com/greydragon888/real-router/wiki/Svelte-Integration) · [Angular](https://github.com/greydragon888/real-router/wiki/Angular-Integration)
 
-### Preact / Solid / Vue / Svelte / Angular
+### Components & Hooks
 
-- [Preact Integration](https://github.com/greydragon888/real-router/wiki/Preact-Integration) · [Solid Integration](https://github.com/greydragon888/real-router/wiki/Solid-Integration) · [Vue Integration](https://github.com/greydragon888/real-router/wiki/Vue-Integration) · [Svelte Integration](https://github.com/greydragon888/real-router/wiki/Svelte-Integration) · [Angular Integration](https://github.com/greydragon888/real-router/wiki/Angular-Integration)
+One page per API, with the import for every framework: [RouterProvider](https://github.com/greydragon888/real-router/wiki/RouterProvider) · [RouteView](https://github.com/greydragon888/real-router/wiki/RouteView) · [Link](https://github.com/greydragon888/real-router/wiki/Link) · [useRouter](https://github.com/greydragon888/real-router/wiki/useRouter) · [useRoute](https://github.com/greydragon888/real-router/wiki/useRoute) · [useRouteNode](https://github.com/greydragon888/real-router/wiki/useRouteNode) · [useNavigator](https://github.com/greydragon888/real-router/wiki/useNavigator)
 
 ### Plugins
 
-- [browser-plugin](https://github.com/greydragon888/real-router/wiki/browser-plugin) · [navigation-plugin](https://github.com/greydragon888/real-router/wiki/Navigation-Plugin) · [hash-plugin](https://github.com/greydragon888/real-router/wiki/hash-plugin) · [logger-plugin](https://github.com/greydragon888/real-router/wiki/logger-plugin) · [persistent-params-plugin](https://github.com/greydragon888/real-router/wiki/persistent-params-plugin) · [search-schema-plugin](https://github.com/greydragon888/real-router/wiki/search-schema-plugin) · [ssr-data-plugin](https://github.com/greydragon888/real-router/wiki/ssr-data-plugin) · [rsc-server-plugin](https://github.com/greydragon888/real-router/wiki/rsc-server-plugin) · [lifecycle-plugin](https://github.com/greydragon888/real-router/wiki/lifecycle-plugin) · [preload-plugin](https://github.com/greydragon888/real-router/wiki/preload-plugin) · [memory-plugin](https://github.com/greydragon888/real-router/wiki/memory-plugin) · [validation-plugin](https://github.com/greydragon888/real-router/wiki/validation-plugin) · [rx](https://github.com/greydragon888/real-router/wiki/rx-package) · [sources](https://github.com/greydragon888/real-router/wiki/sources-package) · [route-utils](https://github.com/greydragon888/real-router/wiki/route-utils)
+- [browser-plugin](https://github.com/greydragon888/real-router/wiki/browser-plugin) · [navigation-plugin](https://github.com/greydragon888/real-router/wiki/Navigation-Plugin) · [hash-plugin](https://github.com/greydragon888/real-router/wiki/hash-plugin) · [logger-plugin](https://github.com/greydragon888/real-router/wiki/logger-plugin) · [persistent-params-plugin](https://github.com/greydragon888/real-router/wiki/persistent-params-plugin) · [search-schema-plugin](https://github.com/greydragon888/real-router/wiki/search-schema-plugin) · [ssr-data-plugin](https://github.com/greydragon888/real-router/wiki/ssr-data-plugin) · [rsc-server-plugin](https://github.com/greydragon888/real-router/wiki/rsc-server-plugin) · [lifecycle-plugin](https://github.com/greydragon888/real-router/wiki/lifecycle-plugin) · [preload-plugin](https://github.com/greydragon888/real-router/wiki/preload-plugin) · [memory-plugin](https://github.com/greydragon888/real-router/wiki/memory-plugin) · [validation-plugin](https://github.com/greydragon888/real-router/wiki/validation-plugin)
+
+### Utilities
+
+- [ssr-utils](https://github.com/greydragon888/real-router/wiki/ssr-utils) · [rx](https://github.com/greydragon888/real-router/wiki/rx-package) · [sources](https://github.com/greydragon888/real-router/wiki/sources-package) · [route-utils](https://github.com/greydragon888/real-router/wiki/route-utils)
 
 ### Server-Side Rendering & RSC
 
 - [Server-Side Rendering](https://github.com/greydragon888/real-router/wiki/ssr) — `cloneRouter` per request, `start(url)` resolution, `dispose()` cleanup
 - [SSR Hydration](https://github.com/greydragon888/real-router/wiki/SSR-Hydration) — `serializeRouterState` + `hydrateRouter` round-trip, `excludeContext` for non-serializable namespaces
 - [Data Loading](https://github.com/greydragon888/real-router/wiki/Data-Loading) — `ssr-data-plugin` for plain JSON, fetcher patterns
-- [**Streaming SSR**](https://github.com/greydragon888/real-router/wiki/Streaming-SSR) — React 19 `renderToReadableStream` + `<Suspense>` + `use(promise)` for deferred sections. Zero router-specific API — pure delegation to React 19 native primitives. Reference: [`examples/web/react/ssr-examples/ssr-streaming/`](examples/web/react/ssr-examples/ssr-streaming)
+- [**Streaming SSR**](https://github.com/greydragon888/real-router/wiki/Streaming-SSR) — React 19 `renderToReadableStream` + `<Suspense>`: a loader returns `defer({ critical, deferred })`, and the page reads the deferred part with `<Await>` / `useDeferred` from `@real-router/react/ssr`. Reference: [`examples/web/react/ssr-examples/ssr-streaming/`](examples/web/react/ssr-examples/ssr-streaming)
 - [**RSC Integration**](https://github.com/greydragon888/real-router/wiki/RSC-Integration) — React Server Components end-to-end: `@vitejs/plugin-rsc` setup, two-endpoint architecture (HTML + `/__rsc`), Flight injection, client mount. Reference implementation: [`examples/web/react/ssr-examples/ssr-rsc/`](examples/web/react/ssr-examples/ssr-rsc)
 
 ## Examples
@@ -513,7 +494,7 @@ Each adapter ships four standalone animation pipelines under `animation-examples
 
 | **Desktop (Electron, Tauri)** | [electron/react](examples/desktop/electron/react) (`browser-plugin` + `app://`), [electron/react-hash](examples/desktop/electron/react-hash) (`hash-plugin` + `file://`), [electron/react-navigation](examples/desktop/electron/react-navigation) (`navigation-plugin` + HistoryPanel), [tauri/react](examples/desktop/tauri/react) (Tauri v2 + `browser-plugin`), [tauri/react-navigation](examples/desktop/tauri/react-navigation) (Tauri v2 + `navigation-plugin`). See [Desktop Integration Guide](https://github.com/greydragon888/real-router/wiki/Desktop-Integration) |
 
-Run any example: `cd examples/web/react/basic && pnpm dev` (the Ink demo is tsx-based — `cd examples/console/react-ink && pnpm dev`; Electron — `cd examples/desktop/electron/react && pnpm dev`; Tauri — `cd examples/desktop/tauri/react && pnpm tauri dev`, requires Rust toolchain).
+Run any example: `pnpm install` at the repository root and in `examples/` (a pnpm workspace of its own), then `cd examples/web/react/basic && pnpm dev`. `pnpm dev` first packs this checkout's packages and installs them into the examples workspace. The Ink demo is tsx-based — `cd examples/console/react-ink && pnpm dev`; Electron — `cd examples/desktop/electron/react && pnpm dev`; Tauri — `cd examples/desktop/tauri/react && pnpm tauri dev`, requires Rust toolchain.
 
 ## Relationship to Router5
 
@@ -546,8 +527,9 @@ Real-Router treats testing as a first-class engineering concern, not an aftertho
 This is a pnpm monorepo with [Turborepo](https://turbo.build/repo) for task orchestration.
 
 ```bash
-pnpm install          # Install all dependencies
-pnpm build            # Build all packages (errors-only output)
+pnpm install          # Root workspace; examples/ is a workspace of its own
+pnpm build            # Type-check, test, lint and bundle (errors-only)
+pnpm bundle           # Bundle only, no checks
 pnpm build:verbose    # Build with full output (debugging)
 pnpm test -- --run    # Run tests once (errors-only output)
 pnpm test:verbose     # Tests with full output (debugging)
@@ -562,7 +544,7 @@ pnpm lint:unused      # Check for unused code (knip)
 
 The packages share sources through git symlinks, and on Windows git checks them out as plain text files unless symlink support is on. [CONTRIBUTING.md](CONTRIBUTING.md#windows-enable-symlinks) has the setup, for a new clone and for an existing one.
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for full development setup, coding standards, and PR guidelines.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the code of conduct, the checks to run before a pull request, and the commit conventions.
 
 ## Contributing
 
