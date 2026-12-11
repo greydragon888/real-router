@@ -497,7 +497,7 @@ When `keepAlive` is enabled (on `<RouteView>` or on an individual `<RouteView.Ma
 </RouteView>
 ```
 
-`RouteView.Match.keepAlive` takes precedence over the parent `<RouteView keepAlive>` — use it for fine-grained control when only some routes need state preservation.
+A `<RouteView keepAlive>` keeps every match alive and reads no match's own `keepAlive`: `render` takes the root path before it looks at a match. When only some routes need state preservation, set `keepAlive` on those matches and leave it off the `<RouteView>`.
 
 ### `<KeepAlive>` deactivated subtrees stay fresh — immune to #765
 
