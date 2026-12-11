@@ -2,7 +2,8 @@
 # a schedule and a wiki edit as the net underneath.
 #
 # They read BOTH repositories: `check-links.mjs` resolves wiki links against
-# monorepo paths, `check-messages.mjs` compares every message a page quotes
+# monorepo paths and the READMEs' wiki links against the wiki's pages and
+# headings, `check-messages.mjs` compares every message a page quotes
 # against the literals in `packages/*/src`, and `check-code.mjs` type-checks every
 # TypeScript fence against `packages/*/src` with the monorepo's
 # `scripts/doc-code.mjs`. So drift arrives from either side, and a rename in the
@@ -55,6 +56,10 @@ on:
       - "packages/core/tests/fixtures/raiser-heads/**"
       # `check-code.mjs` reads every page through this engine.
       - "scripts/doc-code.mjs"
+      # `check-links.mjs` resolves their links into the wiki. A finding there is
+      # this branch's own, and the comment below says so.
+      - "README.md"
+      - "packages/*/README.md"
       # So a change to this workflow is exercised by its own pull request.
       - ".github/workflows/wiki-checkers.yml"
 
@@ -170,6 +175,7 @@ jobs:
               findings.trim(),
               '',
               'The page documents `master`, so the usual order is: merge this, then fix the page.',
+              'A finding on a `README.md` line is a link of this branch: fix it here.',
               'Run `node check-links.mjs` / `node check-messages.mjs` / `node check-code.mjs` in the wiki checkout with',
               '`REAL_ROUTER_ROOT` pointing at the monorepo to confirm.',
               '',

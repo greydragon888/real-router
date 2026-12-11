@@ -425,6 +425,10 @@ README's in-page link; the 15 there resolve. The bare-body exemption is not a
 limit of this kind: it hides findings on today's pages, and #2854 holds it
 (closed by the next paragraph).
 
+> **Updated (2026-12-11).** `check-links.mjs` reads the READMEs' links into
+> the wiki now: see "`check-links.mjs` reads the monorepo READMEs' links into
+> the wiki" below. A README's in-page link is still read by nothing.
+
 **The bare-body exemption fires on the message itself (#2854, 2026-12-06).**
 
 **Problem.** `check` skips a quote when the code holds its message with no head
@@ -612,6 +616,47 @@ backtick is not read as an escape, so that backtick pairs or is reported, and
 a blank line that ends in a carriage return is not blank to the reader. None
 of them changes a span on today's pages, where the reader and micromark find
 the same ones, and no commit of the wiki has held a carriage return.
+
+**`check-links.mjs` reads the monorepo READMEs' links into the wiki (#3065,
+2026-12-11).**
+
+**Problem.** The package READMEs become landings whose tables link into the
+wiki's pages and headings, and no check read those links: `check-links.mjs`
+read the wiki's own pages, and outside Markdown the monorepo names the wiki
+only as the clone URL in `wiki-checkers.yml`. A wiki edit that renamed or
+dropped a heading broke the README links to it with no edit in the monorepo.
+Six anchors had broken that way, three of them with the wiki's removal of the
+router5 migration sections and three since the search-schema page's first
+commit, until `cd7ee24d9` fixed them.
+
+**Solution.** Check 6 of `check-links.mjs` (wiki `6561cbb`) reads `README.md`
+and `packages/*/README.md` of the monorepo it finds for checks 3 and 4, and
+resolves every wiki URL in them: the page, and the heading as check 2 matches
+a wiki page's own anchors. `wiki-checkers.yml` lists the two globs in the
+`paths` of its `pull_request` trigger, and its advisory comment says that a
+finding on a README line is the branch's own to fix.
+
+**Why the page name is matched without case.** GitHub serves a wiki page under
+any case of its name, and a missing page redirects (measured with `curl`). Six
+links in the navigation-plugin README write `navigation-plugin` for
+`Navigation-Plugin.md`; matched exactly, as checks 1 and 2 match the wiki's own
+links, they would read as missing pages, and their anchors would go unchecked.
+
+**The first reading is absorbed.** On the monorepo at `4e7bff496`: 24 READMEs,
+314 links, 84 with an anchor, no finding. Controls on copies of both trees: a
+renamed heading and a renamed page give findings on the README lines that link
+to them; five broken links planted in a README give exactly five findings; the
+checker before the change reports none of the five.
+
+**What it does not read.** A wiki URL in any other monorepo file: outside the
+changelogs, 51 on the same tree, 29 under `examples/`, 15 elsewhere under
+`packages/` and seven in the root docs, each resolving today. Nor a README's
+in-page link.
+
+⚠ **A README edit pushed straight to `master` meets the check at the next daily
+run, not before it.** The `paths` reach a README edit only in a pull request, so
+before such a push the check is run by hand, from the wiki checkout with
+`REAL_ROUTER_ROOT` set.
 
 ## A step inserted above a trailing `env:` block re-parents it, and nothing saw that (#2472, 2026-09-21)
 
