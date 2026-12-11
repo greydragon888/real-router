@@ -34,7 +34,7 @@
   "b18aba0ab73d": "packages/core/src/routerFSM.ts:57 -> packages/core/INVARIANTS.md (70%)",
   "244a981690e0": "packages/core/src/routerFSM.ts:57 -> packages/core/INVARIANTS.md (55%)",
   "dedef75f26ac": "packages/core/src/utils/ingest.ts:169 -> packages/core/INVARIANTS.md (59%)",
-  "ec98f44f58ce": "packages/core/src/utils/ingest.ts:169 -> packages/core/README.md (67%)",
+  "ec98f44f58ce": "packages/core/src/utils/ingest.ts:169 -> packages/core/INVARIANTS.md (56%)",
   "ef2dd305fe8d": "packages/core/src/utils/ingest.ts:169 -> packages/core/INVARIANTS.md (85%)",
   "36e004a1624c": "packages/navigation-plugin/src/href-utils.ts:20 -> packages/navigation-plugin/ARCHITECTURE.md (62%)",
   "f92359e4d887": "packages/preact/src/components/HttpStatusCode.tsx:12 -> packages/preact/CLAUDE.md (100%)",

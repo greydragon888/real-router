@@ -55,7 +55,8 @@ reads it:
 
 The gate landed with the README fixes and 21 markers. One of them is a fence of
 its own for the `cloneRouter` lines, so #2703's fix turns it into a "drop the
-marker" finding.
+marker" finding. (#3065 made core's README a landing, and that fence left it
+with its marker.)
 
 **The wiki.** `check-code.mjs` in the wiki repository imports the same engine from
 `$REAL_ROUTER_ROOT` and runs as the third checker of `wiki-checkers.yml`. The wiki

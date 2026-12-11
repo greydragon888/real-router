@@ -122,7 +122,7 @@ async function startedWithArgs(
 
 const HOME: Route = { name: "home", path: "/home" };
 
-/** The README's product route: a number in the state, its string in the URL. */
+/** An inverse pair on a top-level route: a number in the state, its string in the URL. */
 const PRODUCT: Route = {
   name: "product",
   path: "/product/:id",
@@ -2565,7 +2565,7 @@ describe("validation-plugin — codec round-trip diagnostic (#2905)", () => {
       router.stop();
     });
 
-    it("an inverse pair — the README's product route", async () => {
+    it("an inverse pair — a number in the state, its string in the URL", async () => {
       const { router, warnings } = await started(ROUTES);
 
       await router.navigate("product", { id: 42 });
@@ -2819,7 +2819,7 @@ describe("validation-plugin — codec round-trip diagnostic (#2905)", () => {
     it("an app-level key no URL carries (#1553): the undeclared-key diagnostic reports it", async () => {
       const { router, warnings } = await started(ROUTES);
 
-      // The README's codec rebuilds the bag, so `note` is not in the URL. The
+      // PRODUCT's codec rebuilds the bag from `id`, so `note` is not in the URL. The
       // undeclared-key report shares the router's logger with this one
       // (#2975), so the one line is the undeclared-key report alone.
       const state = await router.navigate("product", { id: 1, note: "x" });

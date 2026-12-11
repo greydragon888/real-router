@@ -16,7 +16,7 @@ loads only when you read files there.
 | ---------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
 | namespaces, FSM edges, pipeline, plugins, guards, cloning, performance | [ARCHITECTURE.md](ARCHITECTURE.md)                                                           |
 | per-entry-point invariants, the four sides of the input rule           | [INVARIANTS.md](INVARIANTS.md)                                                               |
-| public API surface, `getNavigator`, promise semantics                  | [README.md](README.md)                                                                       |
+| public API surface, `getNavigator`, promise semantics                  | the wiki; [README.md](README.md) links each page                                             |
 | route table, CRUD during navigation, `subscribeChanges`                | [src/namespaces/RoutesNamespace/CLAUDE.md](src/namespaces/RoutesNamespace/CLAUDE.md)         |
 | transition pipeline, cancellation                                      | [src/namespaces/NavigationNamespace/CLAUDE.md](src/namespaces/NavigationNamespace/CLAUDE.md) |
 | `canonicalize` / `buildURL` / `materialize`                            | [src/pipeline/CLAUDE.md](src/pipeline/CLAUDE.md)                                             |
@@ -719,7 +719,7 @@ Full record: `.claude/mutation-audit-2026-06-22.md`.
 
 - [ARCHITECTURE.md](ARCHITECTURE.md) — this package's structure and subsystem boundaries
 - [INVARIANTS.md](INVARIANTS.md) — property-based invariants per entry point
-- [README.md](README.md) — the public API surface
+- [README.md](README.md) — the landing; its table links the wiki pages that hold the public API
 - [src/namespaces/RoutesNamespace/CLAUDE.md](src/namespaces/RoutesNamespace/CLAUDE.md) — route table, CRUD, mutation events
 - [src/namespaces/NavigationNamespace/CLAUDE.md](src/namespaces/NavigationNamespace/CLAUDE.md) — transition pipeline, cancellation
 - [src/pipeline/CLAUDE.md](src/pipeline/CLAUDE.md) — navigation delivery pipeline

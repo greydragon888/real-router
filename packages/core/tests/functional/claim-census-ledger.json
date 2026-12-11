@@ -1013,7 +1013,6 @@
     ],
     "packages/core/src/utils.ts": [
       "483e135406e6",
-      "5bb25c1e7017",
       "768911f1db48",
       "4cf0604c578f",
       "ee1c3618dc7e",
@@ -2152,11 +2151,7 @@
       "326fcfa766ff",
       "d275559badd2"
     ],
-    "packages/core/README.md": [
-      "fbbcbbba2543",
-      "b74c8b6fbe4b",
-      "a871e986236e"
-    ],
+    "packages/core/README.md": [],
     "packages/core/src/channels/CLAUDE.md": [
       "87dc8219cacc",
       "4fdb517998e6",
@@ -2285,7 +2280,7 @@
       "9bbd6e3a010f",
       "be9c5b15b4c6",
       "a5656f564e2f",
-      "5eb2f41b608c",
+      "22fae87ff043",
       "fd510d6f5692",
       "91dc61f70b55"
     ],
