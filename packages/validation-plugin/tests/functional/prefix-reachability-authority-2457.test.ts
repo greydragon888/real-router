@@ -72,7 +72,7 @@ const PUBLISHED_NAME: ReadonlySet<string> = new Set([
   // `[router.cloneRouter]` would be the wrong shape rather than the right one.
   "cloneRouter",
   // This package's own name, for the sweep over an already-registered table
-  // that no call reaches. Its README documents both the spelling and the
+  // that no call reaches. Its wiki page documents both the spelling and the
   // reason.
   // ⚠ Not all of `retrospective.ts`: `validateResolvedDefaultRoute` there IS
   // reached by a call, and it names a router door instead.

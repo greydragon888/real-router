@@ -97,7 +97,7 @@ function collectSlot<Value>(
 /**
  * Wraps core's `resolveForwardChain` so a retrospective refusal names the pass
  * that raised it. The retrospective walk is not a `router.*` call — it runs over
- * a table that is already registered — and `README.md` documents
+ * a table that is already registered — and the package's wiki page documents
  * `[validation-plugin]` for this pass.
  *
  * ⚠ Core's own message opens with `[router] ` (#2456), and that head is

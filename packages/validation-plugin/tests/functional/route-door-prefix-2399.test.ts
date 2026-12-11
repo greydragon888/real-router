@@ -10,8 +10,8 @@ import type { RoutesApi } from "@real-router/core/api";
 /**
  * A refusal names the door the caller typed (#2399).
  *
- * `packages/validation-plugin/README.md` promises `[router.METHOD]` on every
- * message from this plugin, and core derives the same rule for its own package
+ * The package's wiki page promises `[router.METHOD]` on every message this
+ * plugin raises itself, and core derives the same rule for its own package
  * in `message-prefix-authority-1845.test.ts`. A check whose message named
  * `addRoute` came to run at the `update` door only: the message was right about
  * the defect and wrong about the door, so a reader grepping their own code for
@@ -34,7 +34,7 @@ import type { RoutesApi } from "@real-router/core/api";
  *   that name for every batch door deliberately, so `add` and `replace` surface
  *   one name;
  * - **the retrospective pass reports `[validation-plugin]`** — no public method
- *   was called, and `README.md` documents that spelling.
+ *   was called, and the package's wiki page documents that spelling.
  *
  * ⚠ `Circular forwardTo: …` reports the bare `[router]`, and its cell registers
  * that: core raises it from `forwardChain.ts` on the map this plugin hands it
