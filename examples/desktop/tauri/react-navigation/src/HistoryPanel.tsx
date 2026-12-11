@@ -6,14 +6,17 @@ export function HistoryPanel(): JSX.Element {
   const router = useRouter();
 
   // Subscribe to route changes so the panel re-renders on each navigation.
-  useRoute();
+  const { route } = useRoute();
 
   const visited = router.getVisitedRoutes();
   const prev = router.peekBack();
   const next = router.peekForward();
   const canBack = router.canGoBack();
   const canForward = router.canGoForward();
-  const canBackToDashboard = router.canGoBackTo("dashboard");
+  // traverseToLast() skips the entries of the page the router shows, so on
+  // /dashboard it has none to go to, whatever canGoBackTo() answers.
+  const canJumpToDashboard =
+    router.canGoBackTo("dashboard") && route.name !== "dashboard";
 
   return (
     <aside
@@ -67,9 +70,9 @@ export function HistoryPanel(): JSX.Element {
         </button>
         <button
           type="button"
-          disabled={!canBackToDashboard}
+          disabled={!canJumpToDashboard}
           onClick={() => {
-            void router.traverseToLast("dashboard");
+            router.traverseToLast("dashboard").catch(() => {});
           }}
         >
           Jump to last Dashboard
