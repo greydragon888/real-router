@@ -17,10 +17,10 @@ const routes = [
 ];
 
 // `RealLink` / `RealLinkActive` create their active-route source inside a
-// constructor `effect()` that reads `routeParams()`. Angular re-allocates an
-// inline `[routeParams]="{ id: 1 }"` literal on every change detection, so a
-// raw read changes identity each navigation even when the param CONTENT is
-// unchanged — re-running the effect, re-creating the cached source
+// constructor `effect()` that reads `routeParams()`. A binding that hands a
+// fresh object of the same content (a method call in the template, a `@for`
+// refreshed with equal items) changes a raw read's identity while the param
+// CONTENT is unchanged — re-running the effect, re-creating the cached source
 // (`canonicalJson` cache-key churn + sub/unsub). `createStableParams` collapses
 // structurally-equal params to a reference-stable value so the effect bails.
 //

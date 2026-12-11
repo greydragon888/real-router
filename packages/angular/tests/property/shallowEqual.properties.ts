@@ -435,8 +435,8 @@ describe("shallowEqual — Property Tests", () => {
     // fails to find counter-examples in reasonable wall time: random tuples
     // almost never satisfy `shallowEqual(a, b) && shallowEqual(b, c)`, so
     // fast-check exhausts its pre-condition budget. The "three copies of the
-    // same base" variant above covers the real-world case: an inline params
-    // literal re-allocated on each change detection, which
+    // same base" variant above covers the real-world case: a binding that
+    // hands a fresh params object of the same content on each pass, which
     // `createStableParams` collapses to one reference.
   });
 

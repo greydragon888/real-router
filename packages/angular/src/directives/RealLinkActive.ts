@@ -30,7 +30,7 @@ export class RealLinkActive {
   private readonly isActive = signal(false);
   // Content-stable `routeParams` (#988) — see the matching field in `RealLink`.
   // Lets the source-creation effect bail until param content actually changes
-  // instead of churning on every fresh inline-literal binding.
+  // instead of churning on each fresh object of the same content.
   private readonly stableParams = createStableParams(this.routeParams);
   // Skip-same-value: only touch `classList.toggle` when the active flag
   // actually flipped. Saves one DOM write per RealLinkActive per unrelated

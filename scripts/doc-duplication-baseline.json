@@ -7,8 +7,6 @@
   "e60bfd3aaafd": "packages/angular/src/functions/injectRouteExit.ts:36 -> packages/angular/CLAUDE.md (93%)",
   "6dae40afe9d2": "packages/angular/src/functions/injectRouteExit.ts:36 -> packages/angular/CLAUDE.md (92%)",
   "fe20b6d3102e": "packages/angular/src/functions/injectRouteExit.ts:36 -> packages/angular/ARCHITECTURE.md (75%)",
-  "e05b68761dfd": "packages/angular/src/internal/createStableParams.ts:8 -> packages/angular/CLAUDE.md (75%)",
-  "5e9aa695460a": "packages/angular/src/internal/createStableParams.ts:8 -> packages/angular/CLAUDE.md (79%)",
   "aa407d9dbace": "packages/angular/src/ssr/components/HttpStatusCode.ts:7 -> packages/angular/CLAUDE.md (92%)",
   "c5ae8a6cc89a": "packages/angular/src/ssr/components/HttpStatusCode.ts:7 -> packages/angular/CLAUDE.md (100%)",
   "0f36e2e4a704": "packages/angular/src/ssr/components/HttpStatusCode.ts:7 -> packages/angular/CLAUDE.md (100%)",

@@ -78,12 +78,13 @@ export class RealLink {
   private readonly anchor = inject(ElementRef)
     .nativeElement as HTMLAnchorElement;
   private readonly isActive = signal(false);
-  // Content-stable `routeParams` (#988). Angular re-allocates an inline
-  // `[routeParams]="{ id: 1 }"` literal on every change detection, so the raw
-  // signal input changes identity each navigation even when the param content
-  // is unchanged. Feeding the stabilized signal to the `href` computed and the
-  // source-creation effect lets both bail (Object.is on the cached reference)
-  // until param content actually changes — mirrors the Vue `<Link>` fix.
+  // Content-stable `routeParams` (#988). A binding that hands a fresh object of
+  // the same content (a method call in the template, a `@for` refreshed with
+  // equal items) changes the raw signal input's identity while the param
+  // content stays the same. Feeding the stabilized signal to the `href`
+  // computed and the source-creation effect lets both bail (Object.is on the
+  // cached reference) until param content actually changes — mirrors the Vue
+  // `<Link>` fix. `routeSearch` is read raw.
   private readonly stableParams = createStableParams(this.routeParams);
   // `href` is computed from signal inputs only — Angular's default Object.is
   // equality already collapses repeated `string` results, so no custom
