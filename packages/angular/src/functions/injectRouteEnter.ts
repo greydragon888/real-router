@@ -27,6 +27,8 @@ export interface UseRouteEnterOptions {
  * Fire `handler` when the component is created, for the navigation that
  * brought the route the router shows, and again for each navigation that
  * lands while it lives. Mirror of `injectRouteExit` for the entry side.
+ * Navigations that land before the effect runs give one run, with the
+ * `route` / `previousRoute` pair of the last of them.
  *
  * What this function covers that an ad-hoc `effect()` + `injectRoute()`
  * doesn't:
