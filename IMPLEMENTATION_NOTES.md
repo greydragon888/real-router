@@ -161,7 +161,10 @@ Classifying by code drops both. With a marker, the author reads the fence once.
 **What holds it.** Control arm: reverting #2699's preload fix on
 `packages/preload-plugin/README.md:198` (`preload: () => async () =>` back to
 `preload: async () =>`) fails the gate with `TS2322 … not assignable to type
-'PreloadFnFactory…'`. `scripts/tests/check-doc-code.test.mjs` gives each reading
+'PreloadFnFactory…'`. (#3065 made that README a landing, and the fence left
+it. The same reversion on the Multiple Concerns fence of the wiki's
+`preload-plugin.md` fails the wiki's `check-code.mjs` with that TS2322.)
+`scripts/tests/check-doc-code.test.mjs` gives each reading
 rule a page whose verdict flips when the rule goes inert. A sweep that disabled the
 rules one at a time — 52 mutations of `doc-code.mjs` — left no survivor. On copies
 of the wiki, `check-code.mjs` failed on each of three arms: a clean fence broken, a
