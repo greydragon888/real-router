@@ -7,13 +7,16 @@ import {
 } from "@real-router/core/validation";
 
 import {
+  findParamsDefect,
   isBoolean,
   isString,
   isParams,
   isState,
   getTypeDescription,
+  PARAM_VALUE_KINDS,
 } from "../type-guards";
 
+import type { ParamsDefect } from "../type-guards";
 import type {
   DiagnosticEventMap,
   Params,
@@ -44,6 +47,12 @@ export function validateMakeStateArgs(
   }
 
   if (params !== undefined && !isParams(params)) {
+    const defect = findParamsDefect(params);
+
+    if (defect !== undefined) {
+      throw atMakeState.type`Invalid params: param "${defect.key}" ${defect.predicate}. Expected ${PARAM_VALUE_KINDS}.`;
+    }
+
     throw atMakeState.type`Invalid params: ${getTypeDescription(params)}. Expected plain object.`;
   }
 
@@ -66,10 +75,22 @@ export function validateAreStatesEqualArgs(
   state2: unknown,
   ignoreQueryParams: unknown,
 ): void {
-  if (!isState(state1)) {
+  if (!judgeState(state1, "state1")) {
+    const defect = stateParamsDefect(state1);
+
+    if (defect !== undefined) {
+      throw atAreStatesEqual.type`Invalid state1.params: param "${defect.key}" ${defect.predicate}. Expected ${PARAM_VALUE_KINDS}.`;
+    }
+
     throw atAreStatesEqual.type`Invalid state1: ${getTypeDescription(state1)}. Expected State object.`;
   }
-  if (!isState(state2)) {
+  if (!judgeState(state2, "state2")) {
+    const defect = stateParamsDefect(state2);
+
+    if (defect !== undefined) {
+      throw atAreStatesEqual.type`Invalid state2.params: param "${defect.key}" ${defect.predicate}. Expected ${PARAM_VALUE_KINDS}.`;
+    }
+
     throw atAreStatesEqual.type`Invalid state2: ${getTypeDescription(state2)}. Expected State object.`;
   }
   if (ignoreQueryParams !== undefined && !isBoolean(ignoreQueryParams)) {
@@ -81,17 +102,61 @@ export function validateAreStatesEqualArgs(
   // be absent.
   if (ignoreQueryParams === false) {
     // One read of each slot, so the message names the value judged.
-    const search1: unknown = state1.search;
+    const search1 = readSearch(state1, "state1");
 
     if (!isSearchBag(search1)) {
       throw atAreStatesEqual.type`Invalid state1.search: ${getTypeDescription(search1)}. Expected a plain object.`;
     }
 
-    const search2: unknown = state2.search;
+    const search2 = readSearch(state2, "state2");
 
     if (!isSearchBag(search2)) {
       throw atAreStatesEqual.type`Invalid state2.search: ${getTypeDescription(search2)}. Expected a plain object.`;
     }
+  }
+}
+
+/**
+ * `isState` on the caller's object. It reads the object, and a read that
+ * throws — a getter, a `Proxy` trap — is refused, with what it threw as
+ * `cause` (#3240).
+ */
+/**
+ * The params defect of a state `isState` refuses for a params value alone: with
+ * its params emptied, the state passes. Read again, on the refusal path only;
+ * `undefined` when a read throws.
+ */
+function stateParamsDefect(state: unknown): ParamsDefect | undefined {
+  try {
+    const { name, path, params } = state as Record<string, unknown>;
+
+    return isState({ name, path, params: {} })
+      ? findParamsDefect(params)
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function judgeState(
+  value: unknown,
+  label: "state1" | "state2",
+): value is State {
+  try {
+    return isState(value);
+  } catch (error: unknown) {
+    throw atAreStatesEqual.type({ cause: error })`${label} cannot be read`;
+  }
+}
+
+/** A state's `search`. A read that throws is refused (#3240). */
+function readSearch(state: State, label: "state1" | "state2"): unknown {
+  try {
+    return state.search;
+  } catch (error: unknown) {
+    throw atAreStatesEqual.type({
+      cause: error,
+    })`${label}.search cannot be read`;
   }
 }
 

@@ -15,7 +15,8 @@ src/
 │   ├── index.ts              — the barrel validators/ and validationPlugin.ts import from
 │   ├── guards/               — is* guards: primitives, params, navigation, routes, state
 │   ├── validators/routes.ts  — validateRouteName: the route-name format
-│   ├── utilities/            — getTypeDescription: how a message names a value's type
+│   ├── utilities/            — getTypeDescription: how a message names a value's type;
+│   │                           findParamsDefect: the key a params refusal names
 │   └── internal/             — router-error.ts: the route-name patterns and length cap,
 │                               and createRouterError; meta-fields.ts: isState's check
 │                               of a state's name, path and params
@@ -197,6 +198,10 @@ Examples:
 | `TypeError`      | Wrong argument type or shape                                                                                         |
 | `ReferenceError` | Resource not found (route, dependency)                                                                               |
 | `RangeError`     | Numeric limit exceeded (`maxPlugins`, `maxLifecycleHandlers`), cross-field limit violation (`warnListeners > maxListeners`) |
+
+An argument a check cannot read — a getter, a `Proxy` trap or a revoked proxy throws when the check reads it — is a `TypeError` that names the argument, with what the read threw as its `cause`: `[router.navigate] options cannot be read`.
+
+A params bag that is a plain object, refused for one of its values, is a `TypeError` that names the key and what the value is: `[router.navigate] param "id" is NaN — use a string, a boolean, a finite number, null, a Date, or an array or plain object of those.`
 
 Retrospective validation errors use `[validation-plugin]` prefix instead of `[router.METHOD]`, because no specific public method was called — the plugin is checking accumulated state at registration time. (The forward-chain checks are a third case: they call core's `resolveForwardChain`, so the refusal is core's and says `[router]`.)
 

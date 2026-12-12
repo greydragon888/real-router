@@ -25,3 +25,7 @@ export { validateRouteName } from "./validators/routes";
 
 // Utilities
 export { getTypeDescription } from "./utilities/type-description";
+
+export { findParamsDefect, PARAM_VALUE_KINDS } from "./utilities/params-defect";
+
+export type { ParamsDefect } from "./utilities/params-defect";

@@ -106,7 +106,21 @@ export class NavigationNamespace {
     state: State,
     opts: NavigationOptions,
   ): State | Promise<State> {
-    return this.#settle(this.#navigateToState(state, opts));
+    let result: State | Promise<State>;
+
+    // ⚠ The whole body is under the checkpoint (#3199). The State is a
+    // plugin's, so each read of it is application code, and a throw out of one
+    // rejects: URL plugins call this from their event handlers, and
+    // `memory-plugin`'s `#go()` attaches only `.catch()`, so a synchronous
+    // throw would escape into `router.back()`.
+    try {
+      result = this.#navigateToState(state, opts);
+    } catch (error: unknown) {
+      // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- the caller's own throw surfaces unchanged; wrapping it would move the origin of an existing failure, which is the rule the channel guard states beside its own read
+      result = Promise.reject(error);
+    }
+
+    return this.#settle(result);
   }
 
   navigateToDefault(opts: NavigationOptions): State | Promise<State> {
@@ -397,24 +411,7 @@ export class NavigationNamespace {
     // that changes between those two reads is outside the guarantee by design —
     // INVARIANTS "Supported input shapes" states it. Saying so is the honest
     // form: "each channel read ONCE" is not true of this door.
-    // ⚠ Wrapped, because the copies READ every value of both bags while this
-    // method's contract is to REJECT, never to throw synchronously — the note
-    // at the top of this method says a sync throw would change the failure
-    // shape for URL-plugin callers invoking it from popstate handlers, and
-    // `memory-plugin`'s `#go()` attaches only `.catch()`, so an unwrapped
-    // throw escapes into `router.back()`. A bag whose accessor throws is
-    // outside the `__proto__` guarantee by design; its failure SHAPE is still
-    // this door's promise.
-    let writableState: State;
-
-    try {
-      writableState = this.#copyChannels(state, name);
-    } catch (error) {
-      // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- the caller's own throw surfaces unchanged; wrapping it would move the origin of an existing failure, which is the rule the channel guard states beside its own read
-      return Promise.reject(error);
-    }
-
-    return executeNavigation(this.#deps, writableState, opts);
+    return executeNavigation(this.#deps, this.#copyChannels(state, name), opts);
   }
 
   /**

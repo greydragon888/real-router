@@ -167,7 +167,7 @@ describe("judged and shipped are the same read (#2134)", () => {
 
     expect(() =>
       instance.buildPath("u", { id: (): string => "x" } as never),
-    ).toThrow(/params must be a plain object/);
+    ).toThrow(/param "id" is a function/);
 
     instance.dispose();
   });

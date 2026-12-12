@@ -96,7 +96,7 @@ describe("router methods validation — with validationPlugin", () => {
       expect(raw.isActiveRoute("home", { junk: "x" })).toBe(true);
       // …and the bag is still refused where it would actually be read.
       expect(() => raw.canNavigateTo("home", junk)).toThrow(
-        /params must be a plain object/,
+        /param "fn" is a function/,
       );
     });
 
@@ -112,7 +112,7 @@ describe("router methods validation — with validationPlugin", () => {
 
       expect(raw.isActiveRoute("home", circular)).toBe(true);
       expect(() => raw.canNavigateTo("home", circular)).toThrow(
-        /params must be a plain object/,
+        /param "self" is an object holding a value params cannot hold/,
       );
     });
 

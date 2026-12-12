@@ -252,6 +252,11 @@ describe("every prototype judgement uses one of the two decided terms (#2197)", 
         constructorTerm: 0,
       },
       {
+        file: "packages/validation-plugin/src/type-guards/utilities/params-defect.ts",
+        identity: 2,
+        constructorTerm: 0,
+      },
+      {
         file: "packages/validation-plugin/src/validators/dependencies.ts",
         identity: 0,
         constructorTerm: 1,

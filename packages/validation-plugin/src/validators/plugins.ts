@@ -76,11 +76,30 @@ export function validateCountThresholds(
 }
 
 export function validatePluginKeys(plugin: unknown): void {
-  for (const key in plugin as Record<string, unknown>) {
+  let unknownKey: string | undefined;
+
+  // `for…in` asks the object a factory returned for its keys and prototype
+  // chain. A `Proxy` trap that throws there is refused, with what it threw as
+  // `cause` (#3240).
+  try {
+    unknownKey = firstUnknownKey(plugin as Record<string, unknown>);
+  } catch (error: unknown) {
+    throw atUsePlugin.type({ cause: error })`the plugin object cannot be read`;
+  }
+
+  if (unknownKey !== undefined) {
+    throw atUsePlugin.type`Unknown property '${unknownKey}'. Plugin must only contain event handlers and optional teardown.`;
+  }
+}
+
+function firstUnknownKey(plugin: Record<string, unknown>): string | undefined {
+  for (const key in plugin) {
     if (!(key === "teardown" || hasOwn(PLUGIN_EVENTS_MAP, key))) {
-      throw atUsePlugin.type`Unknown property '${key}'. Plugin must only contain event handlers and optional teardown.`;
+      return key;
     }
   }
+
+  return undefined;
 }
 
 export function warnBatchDuplicates(logger: RouterLogger): void {
