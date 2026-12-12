@@ -7,6 +7,45 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [2026-12-12]
 
+### @real-router/validation-plugin@0.46.0
+
+### Minor Changes
+
+- [#3242](https://github.com/greydragon888/real-router/pull/3242) [`a18ec47`](https://github.com/greydragon888/real-router/commit/a18ec477747a1d2f0325ed2f1cfc0eff9b4201d5) Thanks [@greydragon888](https://github.com/greydragon888)! - Name the key of a params value the checks refuse ([#3240](https://github.com/greydragon888/real-router/issues/3240))
+
+  A params bag that is a plain object but holds a value the plugin refuses — `NaN`, `Infinity`, a function, a class instance, a cycle — was refused as if the bag were not a plain object: `[router.navigate] params must be a plain object, got object`. The refusal now names the key and what its value is.
+
+  - `navigate()`, `canNavigateTo()`, `buildPath()` and `buildPathResolved()`: `[router.navigate] param "id" is NaN — use a string, a boolean, a finite number, null, a Date, or an array or plain object of those.`, headed by the method called.
+  - `navigateToState()`: `Invalid state.params: param "id" is NaN. Expected a string, a boolean, a finite number, null, a Date, or an array or plain object of those.`; `makeState()`: `Invalid params: …`; `forwardState()`, `buildNavigationState()`, `matchPath()` (the params `decodeParams` returned) and `navigateToDefault()` (the default params): `Invalid routeParams: …`.
+  - `areStatesEqual()`: a state refused only for a `params` value reports `Invalid state1.params: param "id" is NaN. …` (`state2.params` for the second state) where it reported `Invalid state1: object. Expected State object.` Update a test or a log filter that matches the old text for such a state.
+  - A bag that is not a plain object, and one whose read throws, keeps its message. The refusal is the same `TypeError` on the same channel.
+
+### Patch Changes
+
+- [#3242](https://github.com/greydragon888/real-router/pull/3242) [`a18ec47`](https://github.com/greydragon888/real-router/commit/a18ec477747a1d2f0325ed2f1cfc0eff9b4201d5) Thanks [@greydragon888](https://github.com/greydragon888)! - Refuse an argument the checks cannot read with the plugin's own `TypeError` ([#3240](https://github.com/greydragon888/real-router/issues/3240))
+
+  A check that reads an object you passed runs your code — a getter, a `Proxy` trap — and a revoked proxy throws on any read. A throw there left the check as the read's own error. It is now refused like any invalid argument: synchronously, as a `TypeError` naming the operation and the argument, with the read's error as its `cause` — `[router.navigate] options cannot be read`.
+
+  - The arguments: the options of `navigate()`, `navigateToState()` and `navigateToDefault()`; the `name`, `params` and `path` of the `State` passed to `navigateToState()`; the shape of a `params` bag at `navigate()`, `canNavigateTo()`, `isActiveRoute()` and `buildPath()`, and of a `search` bag at those four and at `buildPathResolved()`, `forwardState()`, `makeState()` and `buildNavigationState()`; the states `areStatesEqual()` compares; the dependencies passed to `getDependenciesApi(router).setAll()` and `cloneRouter()`; the patch of `getRoutesApi(router).update()`; and the object a plugin factory returns to `usePlugin()`.
+  - A readable argument gets the same verdict as before, and the refusal of a readable invalid one carries no `cause`.
+  - The check of `navigateToState()` reads each field of the `State` once, so its refusal describes the value it judged.
+
+- Updated dependencies [[`a18ec47`](https://github.com/greydragon888/real-router/commit/a18ec477747a1d2f0325ed2f1cfc0eff9b4201d5)]:
+  - @real-router/core@0.185.1
+
+### @real-router/core@0.185.1
+
+### Patch Changes
+
+- [#3242](https://github.com/greydragon888/real-router/pull/3242) [`a18ec47`](https://github.com/greydragon888/real-router/commit/a18ec477747a1d2f0325ed2f1cfc0eff9b4201d5) Thanks [@greydragon888](https://github.com/greydragon888)! - `navigate()` and `navigateToState()` reject, rather than throw, when reading your object throws ([#3199](https://github.com/greydragon888/real-router/issues/3199))
+
+  `router.navigate()` read the `name`, `params` and `search` of a descriptor (`navigate({ name, params, search })`), and `getPluginApi(router).navigateToState()` the `name` and `params` of the `State` it was given, before the point where the method turns a failure into a rejection. A getter or `Proxy` that threw there left the method synchronously, past the caller's `.catch()`. It now rejects the promise with that error, unchanged, and the logger writes `Unexpected navigation error` once, as it already did for a getter that throws inside the `params`, `search` or `opts` bag. A call left without `await` raises no unhandled rejection.
+
+  - The channel check, which refuses a declared query key in `params`, no longer throws when it cannot ask the bag whether it holds a key: a `Proxy` whose `getOwnPropertyDescriptor` trap throws, on a route that declares query params. It reports nothing, as it already did when reading a value throws, and the copy of the bag decides: a key whose read throws there rejects with that error, and a bag that lists no keys navigates as an empty one. `canNavigateTo()` answers for such a bag instead of throwing, and `findMisChanneledKey` (`@real-router/core/validation`) returns `undefined`.
+  - `navigateToState(undefined)` and `navigateToState(null)` without `@real-router/validation-plugin` reject with their `TypeError` instead of throwing it.
+  - Unchanged, and still synchronous: `navigate()` with a readable `params` bag carrying a declared query key (`TypeError`), `REENTRANT_NAVIGATION`, `DISPOSED`, and the refusals of `@real-router/validation-plugin`'s entry checks, which include an argument they cannot read ([#3240](https://github.com/greydragon888/real-router/issues/3240)).
+
+
 ### @real-router/ssr-data-plugin@0.9.1
 
 ### Patch Changes
