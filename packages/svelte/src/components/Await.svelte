@@ -2,9 +2,9 @@
   @component
   Reads `useDeferred(name)` and renders the `children` snippet with the
   resolved value via Svelte's native `{#await}` block. Optional `fallback`
-  snippet shown while the promise is pending; rejection bubbles to the
-  nearest `{:catch}` handler in the surrounding `{#await}` chain (or
-  `<Streamed>`).
+  snippet shown while the promise is pending. The block has no `{:catch}`:
+  a rejection goes to the nearest `<svelte:boundary>`, and with none Svelte
+  leaves it unhandled.
 
   ```svelte
   <Await name="reviews">

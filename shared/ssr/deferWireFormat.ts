@@ -31,6 +31,11 @@ export function getDeferBootstrapScript(): string {
   // functions are (re)assigned. This handles the realistic ordering:
   // adapter creates the registry during hydration; the first settle script
   // arriving in the response stream installs the global functions.
+  //
+  // `E(k)` gives the promise it creates a no-op rejection handler (#3197): an
+  // error script can run while the page is still streaming, before any
+  // component subscribes, and a key no component reads is never subscribed at
+  // all. A subscriber still gets the rejection.
   return (
     "(function(g){" +
     `var R=g.${REGISTRY_GLOBAL_KEY};` +
@@ -40,6 +45,7 @@ export function getDeferBootstrapScript(): string {
     "if(!e){" +
     "var rs,rj;" +
     "var p=new Promise(function(r,j){rs=r;rj=j});" +
+    "p.catch(function(){});" +
     "e={promise:p,resolve:rs,reject:rj};" +
     "R.set(k,e)" +
     "}" +

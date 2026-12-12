@@ -552,6 +552,10 @@ const OWN_PROTOCOL = new Map<string, string>([
     ADOPTED,
   ],
   ["shared/ssr/defer.ts › defer › then:catch", ADOPTED],
+  [
+    "shared/ssr/deferRegistryClient.ts › ensureRegistryPromise › then:catch",
+    ITS_OWN,
+  ],
 ]);
 
 /** The calls that hold what a function handed to them returns. */
