@@ -1019,8 +1019,8 @@ const RESULTS = new Map<string, string>([
     "awaited:getStaticPaths",
   ],
   [
-    "packages/ssr-utils/src/hydrateRouter.ts › hydrateRouter › call:Deserialize",
-    "awaited:hydrateRouter",
+    "packages/ssr-utils/src/hydrateRouter.ts › hydrate › call:Deserialize",
+    "awaited:hydrate",
   ],
   [
     "packages/svelte/src/composables/useRouteEnter.svelte.ts › useRouteEnter › call:RouteEnterHandler",
@@ -1312,7 +1312,7 @@ const AWAITED = new Map<string, string>([
     "packages/ssr-utils/tests/functional/getStaticPaths.test.ts › rejects with the error an entries function rejects with",
   ],
   [
-    "hydrateRouter",
+    "hydrate",
     "packages/ssr-utils/tests/functional/thenable-deserialize-3117.test.ts › an async deserializer's rejection rejects hydrateRouter with its reason, nothing unhandled",
   ],
 ]);
@@ -1488,7 +1488,7 @@ const DERIVED = new Map([
     "consumed:addInterceptor | consumed:subscribeLeave",
   ],
   ["getStaticPaths › async", "returned:getStaticPaths"],
-  ["hydrateRouter › async", "returned:hydrateRouter"],
+  ["hydrate › async", "consumed:reportUnhandled"],
 ]);
 
 /** The places class D's issues found. */
@@ -1543,7 +1543,7 @@ const KNOWN_D: readonly (readonly [string, string])[] = [
   ],
   [
     "#3117",
-    "packages/ssr-utils/src/hydrateRouter.ts › hydrateRouter › call:Deserialize",
+    "packages/ssr-utils/src/hydrateRouter.ts › hydrate › call:Deserialize",
   ],
   [
     "#3117",

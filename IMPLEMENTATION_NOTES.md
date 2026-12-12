@@ -17622,6 +17622,8 @@ The shared module gained what the packages outside core need:
 
 - `hydrateRouter` awaits a thenable from `deserialize` (owner decision of 2026-12-08): the answer goes through `adoptThenable` once, a thenable is awaited before the router is read or started, and its rejection rejects the call as the deserializer's throw does. A synchronous answer is not awaited, so `router.start()` still runs within the call's synchronous part.
 
+  > **Updated (2026-12-11).** The router is asked for first now: `getPluginApi` refuses a value that is not a router synchronously, before the deserializer runs — see "`hydrateRouter` hands back `start()`'s net over its body".
+
   ```ts
   // Before
   const parsed =
@@ -18012,3 +18014,48 @@ A battery of 62 mutants (`.claude/prompts/mutants.mjs`, 25 tests) met its expect
 ### Limits
 
 The check reads `#` headings, fenced code blocks and pipe tables. Options written as a paragraph or a list inside a section pass it, as do a setext heading and an HTML table: the rule holds those.
+
+## `hydrateRouter` hands back `start()`'s net over its body (#3198, 2026-12-11)
+
+### Problem
+
+`hydrateRouter()` was `async`: it awaited a thenable answer of the deserializer and `router.start()`, restored the scratchpad in `finally`, and handed the application a promise of its own, without the policy core puts on `start()`'s promise (class D′, #3195). A call nobody awaited left an expected refusal of the start unhandled — a guard's refusal, a cancel, an already started router — where `void router.start()` leaves it silent, and left an unexpected failure of the start unhandled and unlogged: the `await` inside subscribed to `start()`'s promise, so `start()`'s net stayed quiet. A failure of its own — a deserializer that throws or rejects, a payload that is not JSON — was unhandled too.
+
+### Solution
+
+`hydrateRouter` is not `async`. It asks `getPluginApi(router)` first and returns `start()`'s net from `@real-router/core/utils` (#3196) over the body, which moves into an inner `async` function, `hydrate`, less the router check. A value that is not a router of this core — a `Proxy` over one, a router of another copy of core, an object that is not a router — is refused by `getPluginApi` synchronously, before the deserializer runs.
+
+```ts
+// Before
+export async function hydrateRouter(router, source, options) {
+  // … deserialize, await a thenable answer …
+  getPluginApi(router);
+  const restore = depositHydrationState(router, parsed);
+  try {
+    return await router.start(parsed.path);
+  } finally {
+    restore();
+  }
+}
+
+// After
+export function hydrateRouter(router, source, options) {
+  const api = getPluginApi(router);
+
+  return reportUnawaited(
+    hydrate(router, source, options),
+    api.logger,
+    LOGGER_CONTEXT, // "ssr-utils"
+    "Unexpected hydrateRouter error",
+  );
+}
+```
+
+### Why — what was measured
+
+- **A net over the body, not identity.** A thenable answer of `deserialize` is awaited before `start()` runs and the scratchpad is restored after `start()` settles, so the call cannot hand back `start()`'s own promise as `traverseToLast` hands back core's (#2848). Requirement 1 of #3195 calls a net over a derived promise a violation because it reports twice, and names this place as its one exception (decision 3 there): over `start()`'s promise it does not. The `await` in the body subscribes to that promise, so `start()`'s net leaves the report to this one: an unexpected failure of the start gives one line, `[ssr-utils] Unexpected hydrateRouter error`, where an unawaited `router.start()` gives `[router.start] Unexpected start error`. A rejection that passes `#settle` — measured with a route table replaced from an `onStart` hook — gets `#settle`'s line besides, under both: two lines each.
+- **The router is asked for first, synchronously.** The net reports to the router's logger, so the router is read before anything else, and a programmer error is thrown rather than handed to a `.catch()` written for hydration: the named exception of requirement 3 of #3195, with a test that it is still synchronous. A refusal `start()` throws synchronously — a disposed router, a check at `start:entry` — leaves as a rejection under the net, as it left as a rejection before.
+- **What changed besides.** An unawaited call's unexpected rejection reaches the router's logger rather than the platform's `unhandledRejection`, so a global handler, Sentry's say, no longer sees it. A caller that yields before it subscribes — `const h = hydrateRouter(…); await other; await h` — gets the line where nothing was logged before, as `start()`'s policy says. An awaiting caller resumes two microtasks later, and the promise is a `WatchedPromise`, as `router.start()`'s is. For a router of this core, `options.deserialize` and `source.path` are read once each, as before.
+- **`api.logger`, not `const { logger } = getPluginApi(router)`.** The destructured spelling adds a `destructured surface` entry to the spellings no walk attributes, which `door-census/consumers.test.ts` holds to one, and turns that cell red.
+- **The censuses name the body.** The census of the calls into application code outside core (#3117) and the outcome census outside core (#2796) key a place by its enclosing function, so their entries move from `hydrateRouter` to `hydrate`; the walk follows the body's promise into `reportUnawaited` and reads it as `consumed:reportUnhandled`.
+- **Measured on the fix:** rolling the whole fix back turns 22 cells of `tests/functional` red — 21 in `hydrate-router-unawaited-3198.test.ts` and the `Proxy` cell of `hydrateRouter.test.ts`, which asserted the rejection.

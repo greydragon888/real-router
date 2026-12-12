@@ -8,7 +8,7 @@
 src/
 ├── serializeState.ts        — Self-contained: XSS-safe JSON escape, no core dependency
 ├── serializeRouterState.ts  — State → JSON, imports `State` from @real-router/core/types
-├── hydrateRouter.ts         — JSON/object → router.start(), imports getPluginApi from @real-router/core/api and adoptThenable from @real-router/core/utils
+├── hydrateRouter.ts         — JSON/object → router.start(), imports getPluginApi from @real-router/core/api, adoptThenable and reportUnawaited from @real-router/core/utils
 ├── hydrationScratchpad.ts   — Module-private WeakMap; getHydrationState (exported) and the deposit hydrateRouter uses
 ├── getStaticPaths.ts        — Leaf-route enumeration, imports getPluginApi from @real-router/core/api, printsNoQueryKey from @real-router/core/validation
 ├── createRequestScope.ts    — Per-request router clone, stopped by the request's signal; imports cloneRouter and getPluginApi from @real-router/core/api, RouterError and errorCodes from @real-router/core
@@ -28,17 +28,18 @@ A package of their own keeps the SSR helpers out of core, so core stays a pure
 router: no SSR-specific code ships in the core bundle. Nothing ties them to
 core's internals — their runtime dependencies come from core's public entry
 points: `cloneRouter` and `getPluginApi` from `@real-router/core/api`,
-`printsNoQueryKey` from `@real-router/core/validation`, `adoptThenable` from
-`@real-router/core/utils`, `RouterError` and `errorCodes` from
-`@real-router/core`.
+`printsNoQueryKey` from `@real-router/core/validation`, `adoptThenable` and
+`reportUnawaited` from `@real-router/core/utils`, `RouterError` and
+`errorCodes` from `@real-router/core`.
 
 - The whole SSR surface sits outside core under two speaking names:
   `ssr-utils` (router-level, published) + `shared/ssr` (plugin-level,
   inlined) — see "Sibling, not merged, with `shared/ssr`" in CLAUDE.md.
 - ⚠ `@real-router/core/utils` is not the SSR home. That subpath publishes
   core's discipline primitives for plugins, `putField` / `copyFields` among
-  them; nothing SSR-related lives there, and this package takes only
-  `adoptThenable` from it, to await a `deserialize` that answers a thenable.
+  them; nothing SSR-related lives there, and this package takes two names
+  from it: `adoptThenable`, to await a `deserialize` that answers a thenable,
+  and `reportUnawaited`, the net over the promise `hydrateRouter` returns.
 
 ## Dependency Direction
 
@@ -47,7 +48,7 @@ points: `cloneRouter` and `getPluginApi` from `@real-router/core/api`,
     │
     ├── @real-router/core              (RouterError, errorCodes; types Router, RouteTree)
     ├── @real-router/core/api          (cloneRouter, getPluginApi)
-    ├── @real-router/core/utils        (adoptThenable)
+    ├── @real-router/core/utils        (adoptThenable, reportUnawaited)
     ├── @real-router/core/validation   (printsNoQueryKey)
     └── @real-router/core/types        (State, Router, SerializedRouterState, ...)
 ```
@@ -66,6 +67,14 @@ runtime edge back. `SerializedRouterState` is defined in `core/src/types/base.ts
 plugins call it from their `start` interceptor, so writer and reader must
 resolve the same copy of this package — `ssr-data-plugin` and
 `rsc-server-plugin` declare it as a `dependency` for that reason.
+
+## The promise `hydrateRouter` returns
+
+`hydrateRouter` is not `async`: it asks `getPluginApi` for the router first,
+then returns `reportUnawaited` over an inner `async` body. The body awaits a
+thenable answer of `deserialize` before `start()` runs and restores the
+scratchpad after `start()` settles, so it cannot hand back `start()`'s own
+promise.
 
 ## Loader errors
 

@@ -1557,7 +1557,7 @@ const LEDGER: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "stopRouter › code:instanceof RouterError": NO,
   },
   "packages/ssr-utils/src/hydrateRouter.ts": {
-    "hydrateRouter › sign:start": NO,
+    "hydrate › sign:start": NO,
   },
   "packages/svelte/src/actions/link.svelte.ts": {
     "<module> › slot:delegationByRouter": NO,
