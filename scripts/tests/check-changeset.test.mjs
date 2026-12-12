@@ -153,8 +153,13 @@ const REFUSED = [
     error: /^missing or unterminated YAML frontmatter/,
   },
   {
-    name: "an empty frontmatter, as prettier leaves `changeset --empty`",
+    name: "an empty frontmatter that closes on its second line",
     text: "---\n---\n\nA change (#1234)\n",
+    error: /^frontmatter lists no packages$/,
+  },
+  {
+    name: "an empty frontmatter as `changeset --empty` writes it, `{}`",
+    text: "---\n{}\n---\n\nA change (#1234)\n",
     error: /^frontmatter lists no packages$/,
   },
   {

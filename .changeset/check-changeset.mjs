@@ -113,18 +113,22 @@ function validateChangeset(name, content, registry) {
     );
   }
 
-  // Frontmatter must be present and terminated; an empty one closes on the
-  // next line (`---\n---`, as prettier leaves `changeset --empty`).
+  // Frontmatter must be present and terminated; an empty one can close on the
+  // next line (`---\n---`).
   const fm = content.match(/^---\r?\n(?:([\s\S]*?)\r?\n)??---/);
   if (!fm) {
     errors.push("missing or unterminated YAML frontmatter (--- … ---)");
     return { errors, warnings };
   }
 
+  // `changeset --empty` writes an empty frontmatter as the YAML mapping `{}`,
+  // and prettier keeps it.
+  const block = fm[1]?.trim() === "{}" ? "" : (fm[1] ?? "");
+
   // Parse frontmatter entries — one `"package": level` per non-empty line.
   const entries = [];
   let nonEmptyLines = 0;
-  for (const rawLine of (fm[1] ?? "").split(/\r?\n/)) {
+  for (const rawLine of block.split(/\r?\n/)) {
     const line = rawLine.trim();
     if (line === "") continue;
     nonEmptyLines++;
