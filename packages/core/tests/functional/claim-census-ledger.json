@@ -1218,8 +1218,8 @@
       "041abef4cb04"
     ],
     "packages/ssr-utils/src/hydrateRouter.ts": [
-      "e7a5f108ea24",
-      "e873ac630fc7"
+      "e0b9a200d3b2",
+      "e7a5f108ea24"
     ],
     "packages/ssr-utils/src/hydrationScratchpad.ts": [
       "31a39c6ea6af"
@@ -2274,10 +2274,10 @@
       "7169bc3b4e88"
     ],
     "packages/ssr-utils/ARCHITECTURE.md": [
-      "2192ee2e7534"
+      "612f2a4eac14"
     ],
     "packages/ssr-utils/CLAUDE.md": [
-      "9bbd6e3a010f",
+      "e2b79661fe5f",
       "be9c5b15b4c6",
       "a5656f564e2f",
       "22fae87ff043",

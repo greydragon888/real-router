@@ -248,10 +248,11 @@ describe("hydrateRouter", () => {
     it("refuses a Proxy over a router instead of depositing under a key no plugin reads", async () => {
       // A plugin reads the scratchpad with the router it was installed on, so
       // a payload keyed by a wrapper would be lost without a word. The refusal
-      // is core's #2294 message, reached through a public door.
-      await expect(
+      // is core's #2294 message, reached through a public door and thrown
+      // synchronously (#3198).
+      expect(() =>
         hydrateRouter(new Proxy(router, {}), { path: "/users/list" }),
-      ).rejects.toThrow(/This IS a router, but not one this copy/);
+      ).toThrow(/This IS a router, but not one this copy/);
 
       // CONTROL: the same call with the router itself hydrates.
       await expect(

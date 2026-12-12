@@ -1,5 +1,5 @@
 import { getPluginApi } from "@real-router/core/api";
-import { adoptThenable } from "@real-router/core/utils";
+import { adoptThenable, reportUnawaited } from "@real-router/core/utils";
 
 import { depositHydrationState } from "./hydrationScratchpad";
 
@@ -8,6 +8,8 @@ import type {
   SerializedRouterState,
   State,
 } from "@real-router/core/types";
+
+const LOGGER_CONTEXT = "ssr-utils";
 
 /**
  * Custom deserializer signature for {@link hydrateRouter} (#606). Compatible
@@ -57,6 +59,13 @@ export interface HydrateRouterOptions {
  * triggered by `hydrateRouter` regardless of route mismatch; subsequent
  * `start()` calls run loaders normally.
  *
+ * The promise it returns keeps `start()`'s policy for a call nobody awaits
+ * (#3198): `reportUnawaited` holds it, and logs under `ssr-utils`. A throw of
+ * its own or of `start()` — the deserializer's, a disposed router's — leaves
+ * as a rejection under that policy. Only a value that is not a router of this
+ * core is thrown synchronously, before the deserializer runs.
+ * `hydrate-router-unawaited-3198.test.ts` holds the tables.
+ *
  * @example
  * ```typescript
  * // Client
@@ -75,10 +84,33 @@ export interface HydrateRouterOptions {
  * });
  * ```
  */
-export async function hydrateRouter(
+export function hydrateRouter(
   router: Router,
   source: string | { path: string },
   options?: HydrateRouterOptions,
+): Promise<State> {
+  // ⚑ Refuses a non-router, a Proxy over one and a router built by another
+  // copy of core with core's own message (#2294), synchronously: the net below
+  // reports to this router's logger (#3198). The scratchpad is keyed by
+  // identity and a plugin reads it with the router it was installed on, so
+  // without this a wrapper would hydrate a key nothing reads.
+  const api = getPluginApi(router);
+
+  // The `await` on `router.start()` in `hydrate` subscribes to its promise, so
+  // `start()`'s own net leaves the report to this one.
+  return reportUnawaited(
+    hydrate(router, source, options),
+    api.logger,
+    LOGGER_CONTEXT,
+    "Unexpected hydrateRouter error",
+  );
+}
+
+/** {@link hydrateRouter}'s body, under its net. */
+async function hydrate(
+  router: Router,
+  source: string | { path: string },
+  options: HydrateRouterOptions | undefined,
 ): Promise<State> {
   const deserialize: Deserialize = options?.deserialize ?? JSON.parse;
   const answer = typeof source === "string" ? deserialize(source) : source;
@@ -89,12 +121,6 @@ export async function hydrateRouter(
   const parsed = (
     pending === undefined ? answer : await pending
   ) as SerializedRouterState;
-
-  // ⚑ Refuses a non-router, a Proxy over one and a router built by another
-  // copy of core, with core's own message (#2294). The scratchpad is keyed by
-  // identity and a plugin reads it with the router it was installed on, so
-  // without this a wrapper would hydrate a key nothing reads.
-  getPluginApi(router);
 
   const restore = depositHydrationState(router, parsed);
 
