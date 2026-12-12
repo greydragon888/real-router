@@ -63,9 +63,15 @@ test.describe("Streaming SSR Example", () => {
     page,
   }) => {
     const errors: string[] = [];
+    const pageErrors: string[] = [];
 
     page.on("console", (message) => {
       if (message.type() === "error") errors.push(message.text());
+    });
+    // An uncaught exception or an unhandled rejection arrives as `pageerror`,
+    // never as a console message.
+    page.on("pageerror", (error) => {
+      pageErrors.push(error.message);
     });
 
     await page.goto("/products/1");
@@ -85,6 +91,7 @@ test.describe("Streaming SSR Example", () => {
     );
 
     expect(hydrationErrors).toEqual([]);
+    expect(pageErrors).toEqual([]);
   });
 
   test("Scenario 5: every page is server-rendered with streaming (full-reload navigation)", async ({
@@ -203,9 +210,15 @@ test.describe("Streaming SSR Example", () => {
     page,
   }) => {
     const errors: string[] = [];
+    const pageErrors: string[] = [];
 
     page.on("console", (msg) => {
       if (msg.type() === "error") errors.push(msg.text());
+    });
+    // The rejected reviews promise is its reader's to handle: one left
+    // unhandled arrives as `pageerror`, never as a console message (#3197).
+    page.on("pageerror", (error) => {
+      pageErrors.push(error.message);
     });
 
     await page.goto("/products/4");
@@ -240,6 +253,14 @@ test.describe("Streaming SSR Example", () => {
     );
 
     expect(hydrationErrors).toEqual([]);
+
+    // React reports the boundary the server could not finish through
+    // `reportError`, which arrives here too; the rejected value must not.
+    expect(
+      pageErrors.filter((message) =>
+        message.includes("Reviews service unavailable"),
+      ),
+    ).toEqual([]);
   });
 
   test("Scenario 8: deferred section data arrives in late stream chunks (Suspense templates)", async ({
