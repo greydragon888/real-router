@@ -57,7 +57,7 @@
     "@real-router/core": "workspace:^",
     "@real-router/validation-plugin": "workspace:^",
     "@testing-library/jest-dom": "~7.0.1",
-    "jsdom": "31.0.1"
+    "jsdom": "31.2.0"
   },
   "peerDependencies": {
     "@real-router/core": "workspace:>=0.185.0"
