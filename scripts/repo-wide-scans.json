@@ -71,6 +71,10 @@
       "reads": "every package's src, its Svelte components included, plus shared/"
     },
     {
+      "file": "packages/core/tests/functional/handed-promise-census-3200.test.ts",
+      "reads": "every package's manifest and the entries its exports name, every package's src and the examples, plus shared/ — and the cells its verdicts name in their tests"
+    },
+    {
       "file": "packages/core/tests/functional/line-anchor-authority.test.ts",
       "reads": "every tracked source and Markdown file in the repository"
     },

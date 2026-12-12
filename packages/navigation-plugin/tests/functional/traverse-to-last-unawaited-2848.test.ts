@@ -553,3 +553,32 @@ describe("a refusal raised before the navigation takes start()'s policy (#2848)"
     );
   });
 });
+
+describe("a caller that holds the promise (#2848)", () => {
+  it("an awaiting caller gets the navigation's refusal and its unexpected error", async () => {
+    const refusing = await onHome();
+    const failing = await onHome();
+
+    getLifecycleApi(refusing.router).addDeactivateGuard(
+      "home",
+      () => () => false,
+    );
+    failing.router.subscribeLeave(() =>
+      Promise.reject(new Error("leave failed")),
+    );
+
+    const outcomes = await Promise.all(
+      [refusing, failing].map(({ router }) =>
+        router.traverseToLast("users.list").then(
+          () => "fulfilled",
+          (error: unknown) => describeValue(error),
+        ),
+      ),
+    );
+
+    expect(outcomes).toStrictEqual([
+      "CANNOT_DEACTIVATE",
+      "Error: leave failed",
+    ]);
+  });
+});
