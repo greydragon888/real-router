@@ -57,7 +57,7 @@ git -C <rr> log --since=<дата> --oneline -- <пути первоисточн
 
 ```bash
 rg -o '\b(router|api|lifecycle|claim)\.[a-zA-Z]+' <page>.md | sort -u     # вызовы — есть ли в src
-rg -n '\b(all|both|each of the|the) (three|four|five|six|\d+)\b' <page>.md   # счётчики — пересчитать
+rg -nwi '(both|two|three|four|five|six|seven|eight|nine|ten|(all|the|each of the) \d+)' <page>.md   # счётчики — пересчитать
 rg -ni 'used to|no longer|was removed|former|previously|before the|has been (removed|replaced)|deprecated' <page>.md   # хроника
 REAL_ROUTER_ROOT=<rr> node <копия>/check-links.mjs   # ссылки, пути, задачи
 ```
