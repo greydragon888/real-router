@@ -127,6 +127,10 @@ describe("@real-router/ssr-data-plugin deferRegistry", () => {
     it("does not throw in non-DOM environments (uses globalThis fallback chain)", () => {
       expect(() => new Function(getDeferBootstrapScript())()).not.toThrow();
     });
+
+    it("has no arrow function and no template literal (legacy browsers run it untranspiled)", () => {
+      expect(getDeferBootstrapScript()).not.toMatch(/=>|`/);
+    });
   });
 
   describe("escapeForScript", () => {

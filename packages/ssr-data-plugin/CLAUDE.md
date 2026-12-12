@@ -213,6 +213,11 @@ The plugin writes:
 - `state.context.ssrDataDeferred` — `Record<string, Promise<unknown>>`. On the
   server the actual loader-returned promises; on the client (post-hydration)
   registry-backed promises that resolve as the inline settle scripts land.
+  Each registry promise has a no-op rejection handler from where it is
+  created — the bootstrap's `E(k)` or `ensureRegistryPromise` (#3197) — so an
+  error script that lands before a component reads the key, or for a key
+  nobody reads, raises no `unhandledrejection`; a reader still gets the
+  rejection (`deferred-error-unhandled-3197.test.ts`).
 - `state.context.ssrDataDeferredKeys` — declared key list, included in the
   SSR JSON state so the client plugin can reconstruct the map.
 

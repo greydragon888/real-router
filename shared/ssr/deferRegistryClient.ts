@@ -68,6 +68,9 @@ interface DeferGlobal {
   [REJECT_FN_NAME]?: (key: string, json: string) => void;
 }
 
+/** The entry's own reaction to a rejection: each reader gets the rejection through its own subscription. */
+const ignoreRejection = (): undefined => undefined;
+
 function getGlobal(): DeferGlobal {
   return globalThis as unknown as DeferGlobal;
 }
@@ -140,6 +143,11 @@ export function ensureRegistryPromise(
       resolve = settle;
       reject = fail;
     });
+
+    // The bootstrap's `__rrDeferError__` can reject the entry before any
+    // component subscribes, or for a key no component reads (#3197). A
+    // subscriber still gets the rejection.
+    promise.catch(ignoreRejection);
 
     entry = { promise, resolve, reject, claimant };
     registry.set(key, entry);

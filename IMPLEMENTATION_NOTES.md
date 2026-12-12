@@ -18059,3 +18059,34 @@ export function hydrateRouter(router, source, options) {
 - **`api.logger`, not `const { logger } = getPluginApi(router)`.** The destructured spelling adds a `destructured surface` entry to the spellings no walk attributes, which `door-census/consumers.test.ts` holds to one, and turns that cell red.
 - **The censuses name the body.** The census of the calls into application code outside core (#3117) and the outcome census outside core (#2796) key a place by its enclosing function, so their entries move from `hydrateRouter` to `hydrate`; the walk follows the body's promise into `reportUnawaited` and reads it as `consumed:reportUnhandled`.
 - **Measured on the fix:** rolling the whole fix back turns 22 cells of `tests/functional` red — 21 in `hydrate-router-unawaited-3198.test.ts` and the `Proxy` cell of `hydrateRouter.test.ts`, which asserted the rejection.
+
+## The deferred registry's promise has a rejection handler from where it is created (#3197, 2026-12-12)
+
+### Problem
+
+On the client, `useDeferred(key)` hands a component the deferred registry's promise for `key` (class D′, #3195). Two places create that promise, and neither gave it a rejection handler: the bootstrap's `E(k)` in `getDeferBootstrapScript()`, when an error script runs before hydration, and `ensureRegistryPromise`, when hydration runs first. In a streaming response the `__rrDeferError__` script `injectDeferredScripts` writes for a failed value runs while the page still streams, before any component subscribes, so a failed deferred value raised `unhandledrejection` and "Uncaught (in promise)", then `rejectionhandled` once a component read the key; a key nobody read stayed unhandled. On the server, `defer()` gives the same values a handler (#3113) and nothing is reported.
+
+### Solution
+
+Each creator gives the promise a no-op rejection handler before it stores the entry, and stores the promise itself, so a reader still gets the rejection:
+
+```ts
+// The bootstrap's E(k), in the string getDeferBootstrapScript() returns
+"var p=new Promise(function(r,j){rs=r;rj=j});" +
+"p.catch(function(){});" +
+"e={promise:p,resolve:rs,reject:rj};" +
+
+// ensureRegistryPromise
+const promise = new Promise<unknown>((settle, fail) => { … });
+promise.catch(ignoreRejection);
+entry = { promise, resolve, reject, claimant };
+```
+
+### Why — what was measured
+
+- **At creation, not a net.** Requirement 1 of #3195 gives promise data a no-op handler where it is created (decision 1 there). The bootstrap is a classic inline script that runs before any module and imports none, and a net over the entry — `reportUnawaited`, measured — prints a line for a value a component reads 20 ms later and handles.
+- **Silence for a key nobody reads.** The issue left silence or one line to the work. Silence: `defer()` keeps the server silent, and React Router 8.5.3's client decode, measured from `cross-router-bench`'s install, is silent for an unread key and for a late reader alike.
+- **In browsers.** Chromium 159.0.8154.6 and WebKit 27.2 through Playwright 1.65.2, a streamed HTTP response with the client module in the footer or in `<head>`, three runs a cell: on the base, `unhandledrejection` 0–1.1 ms after the error script and `rejectionhandled` when the module subscribes; with the fix, nothing on `unhandledrejection`, `pageerror` or `console`, and the reader gets the `Error`. On the base a module in `<head>` with no pause before the footer is a race (Chromium 1 run of 3, WebKit 0 of 3): it subscribes in time when the parser reads the error script and the end of the document in one task.
+- **What it leaves to the reader.** Measured on Preact: a component with no error boundary reports the error from its own reaction — once, where the base reported it twice. Measured on Svelte 5.60: `{#await}` without `{:catch}`, which `<Await>` and `<Streamed>` render, hands a rejection to the nearest `<svelte:boundary>` and leaves it unhandled with none. Angular's `injectDeferred` drops a rejection by its contract, so a failed value it reads leaves no trace.
+- **The census of the calls into application code outside core (#3117)** keys a promise-protocol call by its enclosing function: `ensureRegistryPromise`'s `catch` is an `OWN_PROTOCOL` entry, a promise the package built.
+- **Measured on the fix:** rolling it back turns the four cells of `deferred-error-unhandled-3197.test.ts` red and the census cell "every transport, hop and own protocol call accounts for a call"; dropping either `catch`, or making its handler rethrow or log, turns the two cells of its creator red. Two CONTROL cells run the same steps with the bootstrap's handler taken out, then made to log, so steps that stop seeing a report or a line turn red; each cell checks which side created the entry, so a cell that stops hydrating first turns red too.
