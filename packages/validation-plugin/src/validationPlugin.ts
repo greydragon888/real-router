@@ -471,15 +471,7 @@ export function validationPlugin<
 
         validateUpdateRouteBasicArgs(name, updates);
         throwIfInternalRoute(name, "updateRoute");
-        validateUpdateRoutePropertyTypes({
-          forwardTo: upd.forwardTo,
-          defaultParams: upd.defaultParams,
-          defaultSearch: upd.defaultSearch,
-          decodeParams: upd.decodeParams,
-          encodeParams: upd.encodeParams,
-          canActivate: upd.canActivate,
-          canDeactivate: upd.canDeactivate,
-        });
+        validateUpdateRoutePropertyTypes(upd);
         validateUpdateRoute(
           name,
           // eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-argument

@@ -41,7 +41,7 @@ Implications:
 
 ### `back()`/`forward()`/`go()` are fire-and-forget
 
-These methods return `void`, not `Promise`. They call `getPluginApi(router).navigateToState` internally (async) but discard the promise via `void`. To detect completion, subscribe to state changes before calling.
+These methods return `void`, not `Promise`. They call `getPluginApi(router).navigateToState` internally (async) and keep its promise: the only handler on it is the `.catch()` that ends a failed restore (`#left`). To detect completion, subscribe to state changes before calling.
 
 ### The stack position follows a restore while its navigation runs
 

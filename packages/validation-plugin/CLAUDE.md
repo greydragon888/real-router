@@ -169,6 +169,34 @@ router's `logger` option, its `level` and its `callback`, applies to them. Core'
 logger prints `[router] message`, so a message carries no head of its own.
 `tests/functional/router-logger-sink-2975.test.ts` holds a cell per reporter.
 
+### A check refuses an argument it cannot read (#3240)
+
+A check that reads an object the caller passed reads it inside a boundary, and a
+read that throws — a getter, a `Proxy` trap, a revoked proxy — is refused as this
+plugin's `TypeError`, synchronously, with what the read threw as `cause`:
+`[router.navigate] options cannot be read`, say.
+`tests/functional/unreadable-argument-3240.test.ts` names the refusal check by
+check and compares every door it drives with bare core.
+
+⚠ **A new check that reads the caller's object takes the same boundary.** The
+comparison drives the doors that file lists, so a check at any other door goes
+unheld until it gains a row.
+
+### A params value is refused by its key
+
+A params bag that is a plain object, refused for one of its values — `NaN`,
+`Infinity`, a function, a class instance, a cycle — is refused naming the key
+and what the value is: `[router.navigate] param "id" is NaN — use a string, …`.
+`findParamsDefect` judges each value with `isParams` on a bag of that key alone,
+so `isParams` stays the one rule. A bag no single key accounts for, and one whose
+read throws, keeps the shape message.
+`tests/functional/params-value-refusal-names-key.test.ts` drives each refusal
+that `isParams` decides, `isState`'s included.
+
+⚠ **A new refusal that `isParams` decides takes `findParamsDefect` too.** The
+test drives the doors it lists, so a refusal at any other door goes unheld until
+it gains a row.
+
 ### The `navigate` family refuses through checks (#2388)
 
 `navigate` and `canNavigateTo` register their argument refusals as checks at

@@ -43,15 +43,24 @@ const arbGuard = fc.record({
   val: arbGuardAnswer,
 });
 
+/** The labels {@link makeHostileBag} builds; a misspelt one fails type-check. */
+type HostileBagKind =
+  | "empty"
+  | "throwing-getter"
+  | "proxy-throws-get"
+  | "proxy-throws-ownKeys"
+  | "proxy-throws-getOwnPropertyDescriptor";
+
 /**
  * A params bag that fights back (#1577). Built here rather than drawn as a
  * fast-check value on purpose: the reporter stringifies counterexamples, and a
  * throwing accessor would then blow up inside the reporter instead of inside
- * the predicate. The labels cover the three surfaces a bag can weaponise —
- * a value getter, a `[[Get]]` trap, and an `ownKeys` trap (which is what
- * `Object.entries` reaches first).
+ * the predicate. Beside `empty`, each label weaponises one surface: a value
+ * getter, a `[[Get]]` trap, an `ownKeys` trap (which is what `Object.entries`
+ * reaches first) and a `[[GetOwnProperty]]` trap (which is what
+ * `Object.hasOwn` reaches, #3199).
  */
-function makeHostileBag(kind: string): Params {
+function makeHostileBag(kind: HostileBagKind): Params {
   if (kind === "throwing-getter") {
     const bag = {};
 
@@ -82,6 +91,17 @@ function makeHostileBag(kind: string): Params {
       {
         ownKeys() {
           throw new Error("hostile ownKeys");
+        },
+      },
+    );
+  }
+
+  if (kind === "proxy-throws-getOwnPropertyDescriptor") {
+    return new Proxy(
+      {},
+      {
+        getOwnPropertyDescriptor() {
+          throw new Error("hostile [[GetOwnProperty]]");
         },
       },
     );
@@ -161,12 +181,14 @@ describe("canNavigateTo Properties", () => {
     },
   );
 
-  // TOTALITY (#725, widened by #1577) — the predicate ANSWERS, it never throws,
-  // for ANY bag. Routes with required path params (e.g. users.view "/users/:id")
-  // used to throw a raw buildPath Error on empty params; #1577 closed the other
-  // half, where user code running during resolution (a dynamic `forwardTo`, a
-  // `forwardState` interceptor, or the bag's own accessor read by channel
-  // separation) escaped as an exception.
+  // TOTALITY (#725, widened by #1577 and #3199) — the predicate ANSWERS, it
+  // never throws, for ANY bag. Routes with required path params (e.g.
+  // users.view "/users/:id") used to throw a raw buildPath Error on empty
+  // params; #1577 closed the other half, where user code running during
+  // resolution (a dynamic `forwardTo`, a `forwardState` interceptor, or the
+  // bag's own accessor read by channel separation) escaped as an exception;
+  // #3199 closed the channel guard's own-key test, a descriptor read that ran
+  // outside the guard's `try`.
   //
   // The bag is chosen by LABEL and built inside the body, never drawn as a
   // value: fast-check stringifies counterexamples, and a hostile getter would
@@ -179,9 +201,16 @@ describe("canNavigateTo Properties", () => {
         "throwing-getter",
         "proxy-throws-get",
         "proxy-throws-ownKeys",
+        "proxy-throws-getOwnPropertyDescriptor",
       ),
     ],
-    { numRuns: NUM_RUNS.fast },
+    {
+      numRuns: NUM_RUNS.fast,
+      // The pair that reaches the channel guard's own-key test, on every seed:
+      // `search` declares query params, and the guard reads no bag on a route
+      // that declares none (#3199).
+      examples: [["search", "proxy-throws-getOwnPropertyDescriptor"]],
+    },
   )(
     "answers for any params bag — hostile accessors included, never throws",
     async (route, bagKind) => {

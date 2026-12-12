@@ -255,6 +255,27 @@ describe("channel guard (#1572)", () => {
       // …and the guard stayed silent rather than reporting a key it could not read.
       expect(warnSpy).not.toHaveBeenCalled();
     });
+
+    it("leaves a bag whose own-key test throws to what the build reads (#3199)", () => {
+      // A Proxy answers `Object.hasOwn` through its `getOwnPropertyDescriptor`
+      // trap. This one hides every key, so the copy never asks it — only the
+      // guard does, and it reports nothing it cannot read. The synchronous
+      // producers then build the State as from an empty bag.
+      const hidden = (): Params =>
+        new Proxy(
+          {},
+          {
+            getOwnPropertyDescriptor(): never {
+              throw new Error("asked by the guard alone");
+            },
+          },
+        );
+
+      expect([
+        api.makeState("q", hidden()).params,
+        api.buildNavigationState("q", hidden())?.params,
+      ]).toStrictEqual([{}, {}]);
+    });
   });
 
   describe("the verdict must cover the value that SHIPS (#1927)", () => {

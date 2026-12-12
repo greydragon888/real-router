@@ -71,22 +71,55 @@ export function validateSetDependencyArgs(
   }
 }
 
+interface BagAnswer {
+  readonly plain: boolean;
+  readonly getterKey: string | undefined;
+}
+
+/**
+ * The two questions both dependency doors ask of the caller's bag: is it a
+ * plain object, and which own key, if any, is a getter. Asking reads the bag —
+ * its prototype, its keys, each key's descriptor — and a read that throws
+ * leaves here, for the door to refuse with what it threw as `cause` (#3240).
+ */
+function inspectBag(bag: unknown): BagAnswer {
+  if (!isPlainBag(bag)) {
+    return { plain: false, getterKey: undefined };
+  }
+
+  for (const key of objectKeys(bag)) {
+    if (getOwnPropertyDescriptor(bag, key)?.get) {
+      return { plain: true, getterKey: key };
+    }
+  }
+
+  return { plain: true, getterKey: undefined };
+}
+
 export function validateDependenciesObject(
   deps: unknown,
   methodName: string,
 ): asserts deps is Record<string, unknown> {
-  if (!isPlainBag(deps)) {
+  let answer: BagAnswer;
+
+  try {
+    answer = inspectBag(deps);
+  } catch (error: unknown) {
+    const at = raiser("router", methodName);
+
+    throw at.type({ cause: error })`dependencies cannot be read`;
+  }
+
+  if (!answer.plain) {
     const at = raiser("router", methodName);
 
     throw at.type`Invalid argument: expected plain object, received ${getTypeDescription(deps)}`;
   }
 
-  for (const key of objectKeys(deps)) {
-    if (getOwnPropertyDescriptor(deps, key)?.get) {
-      const at = raiser("router", methodName);
+  if (answer.getterKey !== undefined) {
+    const at = raiser("router", methodName);
 
-      throw at.type`Getters not allowed: "${key}"`;
-    }
+    throw at.type`Getters not allowed: "${answer.getterKey}"`;
   }
 }
 
@@ -211,14 +244,20 @@ export function validateCloneArgs(dependencies: unknown): void {
     return;
   }
 
-  if (!isPlainBag(dependencies)) {
+  let answer: BagAnswer;
+
+  try {
+    answer = inspectBag(dependencies);
+  } catch (error: unknown) {
+    throw atCloneRouter.type({ cause: error })`dependencies cannot be read`;
+  }
+
+  if (!answer.plain) {
     throw atCloneRouter.type`Invalid dependencies: expected plain object or undefined, received ${typeof dependencies}`;
   }
 
-  for (const key of objectKeys(dependencies)) {
-    if (getOwnPropertyDescriptor(dependencies, key)?.get) {
-      throw atCloneRouter.type`Getters not allowed in dependencies: "${key}"`;
-    }
+  if (answer.getterKey !== undefined) {
+    throw atCloneRouter.type`Getters not allowed in dependencies: "${answer.getterKey}"`;
   }
 }
 

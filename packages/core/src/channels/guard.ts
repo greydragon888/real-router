@@ -58,14 +58,12 @@ export function findMisChanneledKey(
   }
 
   for (const key of queryNames) {
-    if (!hasOwn(params, key)) {
-      continue;
-    }
-
     let value: unknown;
 
+    // Both reads sit inside the `try`: the own-key test asks the bag for a
+    // descriptor, which a Proxy answers through a trap of its own (#3199).
     try {
-      value = params[key];
+      value = hasOwn(params, key) ? params[key] : undefined;
     } catch {
       // A DIAGNOSTIC must never become the thing that throws. The bag may be
       // backed by accessors (a Proxy, a getter, a framework's reactive object),

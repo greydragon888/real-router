@@ -3,10 +3,12 @@
 import { raiser } from "@real-router/core/utils";
 
 import {
+  findParamsDefect,
   getTypeDescription,
   isNavigationOptions,
   isParams,
   isString,
+  PARAM_VALUE_KINDS,
 } from "../type-guards";
 
 import type { NavigationOptions } from "@real-router/core";
@@ -49,16 +51,46 @@ export function validateNavigateToStateArgs(state: unknown): void {
     throw atNavigateToState.type`Invalid state: ${getTypeDescription(state)}. Expected State object.`;
   }
 
-  const candidate = state as { name: unknown; params: unknown; path: unknown };
+  // One read of each field, so the message names the value judged.
+  const name = readStateField(state, "name");
 
-  if (!isString(candidate.name)) {
-    throw atNavigateToState.type`Invalid state.name: ${getTypeDescription(candidate.name)}. Expected string.`;
+  if (!isString(name)) {
+    throw atNavigateToState.type`Invalid state.name: ${getTypeDescription(name)}. Expected string.`;
   }
-  if (!isParams(candidate.params)) {
-    throw atNavigateToState.type`Invalid state.params: ${getTypeDescription(candidate.params)}. Expected plain object.`;
+
+  const params = readStateField(state, "params");
+
+  if (!isParams(params)) {
+    const defect = findParamsDefect(params);
+
+    if (defect !== undefined) {
+      throw atNavigateToState.type`Invalid state.params: param "${defect.key}" ${defect.predicate}. Expected ${PARAM_VALUE_KINDS}.`;
+    }
+
+    throw atNavigateToState.type`Invalid state.params: ${getTypeDescription(params)}. Expected plain object.`;
   }
-  if (!isString(candidate.path)) {
-    throw atNavigateToState.type`Invalid state.path: ${getTypeDescription(candidate.path)}. Expected string.`;
+
+  const path = readStateField(state, "path");
+
+  if (!isString(path)) {
+    throw atNavigateToState.type`Invalid state.path: ${getTypeDescription(path)}. Expected string.`;
+  }
+}
+
+/**
+ * A field of the caller's `State`. A read that throws — a getter, a `Proxy`
+ * trap — is refused, with what it threw as `cause` (#3240).
+ */
+function readStateField(
+  state: object,
+  field: "name" | "params" | "path",
+): unknown {
+  try {
+    return (state as Record<string, unknown>)[field];
+  } catch (error: unknown) {
+    throw atNavigateToState.type({
+      cause: error,
+    })`state.${field} cannot be read`;
   }
 }
 
@@ -66,7 +98,19 @@ export function validateNavigationOptions(
   opts: unknown,
   methodName: string,
 ): asserts opts is NavigationOptions {
-  if (!isNavigationOptions(opts)) {
+  let valid: boolean;
+
+  // Judging the bag reads it. A read that throws — a getter, a `Proxy` trap —
+  // is refused, with what it threw as `cause` (#3240).
+  try {
+    valid = isNavigationOptions(opts);
+  } catch (error: unknown) {
+    const at = raiser("router", methodName);
+
+    throw at.type({ cause: error })`options cannot be read`;
+  }
+
+  if (!valid) {
     const at = raiser("router", methodName);
 
     throw at.type`Invalid options: ${getTypeDescription(opts)}. Expected NavigationOptions object.`;
@@ -157,9 +201,24 @@ export function validateNavigateParamsShape(
   // `isParamsUnsafe` applies its own array term, the value it is handed is no
   // longer an array. This door is where the shape is still visible, and
   // `IsArray` is the one question a proxy cannot answer for.
-  const proto = params !== null && (getPrototypeOf(params) as object | null);
+  //
+  // ⚑ Either question can throw instead of answering: a `getPrototypeOf` trap
+  // can, and a revoked proxy throws on both. That is refused, with what it
+  // threw as `cause` (#3240).
+  let plain: boolean;
 
-  if (Array.isArray(params) || (proto !== null && proto !== Object.prototype)) {
+  try {
+    const proto = params !== null && (getPrototypeOf(params) as object | null);
+
+    plain =
+      !Array.isArray(params) && (proto === null || proto === Object.prototype);
+  } catch (error: unknown) {
+    const at = raiser("router", methodName);
+
+    throw at.type({ cause: error })`params cannot be read`;
+  }
+
+  if (!plain) {
     const at = raiser("router", methodName);
 
     throw at.type`params must be a plain object, got ${getTypeDescription(params)}`;
@@ -197,6 +256,11 @@ export function validateNavigateParams(
 
   if (!isParams(params)) {
     const at = raiser("router", methodName);
+    const defect = findParamsDefect(params);
+
+    if (defect !== undefined) {
+      throw at.type`param "${defect.key}" ${defect.predicate} — use ${PARAM_VALUE_KINDS}.`;
+    }
 
     throw at.type`params must be a plain object, got ${getTypeDescription(params)}`;
   }
@@ -216,7 +280,19 @@ export function validateSearch(search: unknown, methodName: string): void {
     return;
   }
 
-  if (typeof search !== "object" || search === null || Array.isArray(search)) {
+  let array: boolean;
+
+  // `IsArray` throws on a revoked proxy. That is refused, with what it threw
+  // as `cause` (#3240).
+  try {
+    array = Array.isArray(search);
+  } catch (error: unknown) {
+    const at = raiser("router", methodName);
+
+    throw at.type({ cause: error })`search cannot be read`;
+  }
+
+  if (typeof search !== "object" || search === null || array) {
     const at = raiser("router", methodName);
 
     throw at.type`search must be a plain object, got ${getTypeDescription(search)}`;

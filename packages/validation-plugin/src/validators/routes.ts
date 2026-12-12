@@ -13,10 +13,12 @@ import {
 } from "@real-router/core/validation";
 
 import {
+  findParamsDefect,
   isString,
   validateRouteName,
   isParams,
   getTypeDescription,
+  PARAM_VALUE_KINDS,
 } from "../type-guards";
 import {
   nameInTable,
@@ -239,6 +241,11 @@ export function validateStateBuilderArgs(
 
   if (!isParams(routeParams)) {
     const at = raiser("router", methodName);
+    const defect = findParamsDefect(routeParams);
+
+    if (defect !== undefined) {
+      throw at.type`Invalid routeParams: param "${defect.key}" ${defect.predicate}. Expected ${PARAM_VALUE_KINDS}.`;
+    }
 
     throw at.type`Invalid routeParams: ${getTypeDescription(routeParams)}. Expected plain object.`;
   }
@@ -268,7 +275,7 @@ export function validateUpdateRouteBasicArgs<
   }
 
   // Validate updates is an object (not array)
-  if (typeof updates !== "object" || Array.isArray(updates)) {
+  if (typeof updates !== "object" || isArrayOrUnreadable(updates)) {
     throw atUpdateRoute.type`updates must be an object, got ${getTypeDescription(updates)}`;
   }
 }
@@ -300,27 +307,44 @@ function validateFunctionParam(value: unknown, paramName: string): void {
 }
 
 /**
- * Validates updateRoute property types using pre-cached values.
- * Called AFTER properties are cached to ensure getters are called only once.
+ * `IsArray` of the caller's `updates`. It throws on a revoked proxy, and that
+ * is refused, with what it threw as `cause` (#3240).
  */
-export function validateUpdateRoutePropertyTypes(cached: {
-  forwardTo: unknown;
-  defaultParams: unknown;
-  defaultSearch: unknown;
-  decodeParams: unknown;
-  encodeParams: unknown;
-  canActivate: unknown;
-  canDeactivate: unknown;
-}): void {
-  const {
-    forwardTo,
-    defaultParams,
-    defaultSearch,
-    decodeParams,
-    encodeParams,
-    canActivate,
-    canDeactivate,
-  } = cached;
+function isArrayOrUnreadable(updates: object): boolean {
+  try {
+    return Array.isArray(updates);
+  } catch (error: unknown) {
+    throw atUpdateRoute.type({ cause: error })`updates cannot be read`;
+  }
+}
+
+/**
+ * Validates the property types of the caller's `updates`, reading each
+ * property once. A read that throws — a getter, a `Proxy` trap — is refused,
+ * with what it threw as `cause` (#3240).
+ */
+export function validateUpdateRoutePropertyTypes(updates: object): void {
+  let forwardTo: unknown;
+  let defaultParams: unknown;
+  let defaultSearch: unknown;
+  let decodeParams: unknown;
+  let encodeParams: unknown;
+  let canActivate: unknown;
+  let canDeactivate: unknown;
+
+  try {
+    ({
+      forwardTo,
+      defaultParams,
+      defaultSearch,
+      decodeParams,
+      encodeParams,
+      canActivate,
+      canDeactivate,
+    } = updates as Record<string, unknown>);
+  } catch (error: unknown) {
+    throw atUpdateRoute.type({ cause: error })`updates cannot be read`;
+  }
 
   // Validate forwardTo type (existence check is done by instance method)
   if (forwardTo !== undefined && forwardTo !== null) {

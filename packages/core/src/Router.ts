@@ -1444,9 +1444,16 @@ export class Router<
     // `null.name`) — the null check routes it to the positional branch.
     // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- runtime null guard for navigate(null)
     if (typeof nameOrTarget === "object" && nameOrTarget !== null) {
-      routeName = nameOrTarget.name;
-      routeParams = nameOrTarget.params;
-      search = nameOrTarget.search;
+      // The descriptor is the caller's object, so its fields are read under the
+      // checkpoint, as the `params` read below is (#3199).
+      try {
+        routeName = nameOrTarget.name;
+        routeParams = nameOrTarget.params;
+        search = nameOrTarget.search;
+      } catch (error: unknown) {
+        return Router.#asPromise(this.#navigation.settleRejection(error));
+      }
+
       opts = (paramsOrOptions as NavigationOptions | undefined) ?? EMPTY_OPTS;
     } else {
       routeName = nameOrTarget;

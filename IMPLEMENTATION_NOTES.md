@@ -12983,6 +12983,8 @@ Turbo keys a package's `test` task on `tests/**/*.{ts,tsx}`, so inside core the 
 
 ⚠ Registering the two core readers in `scripts/repo-wide-scans.json` is not the alternative it looks like: that registry lists tests that READ across workspaces, and its ratchet reds a registered file that does not.
 
+⚠ **A raiser that is not a binding resolves in no reader (2026-12-12).** `raiserTagOf` reads a tag off a named base and `raiserPartsAt` resolves that name to a `raiser(...)` binding, so an inline `raiser("router", door).type…` or a raiser handed in as a parameter heads nothing, and no reader refuses it: its message leaves every head check. The wiki's checker parses the same way. Measured on the branch of #3199: four such refusals in `validation-plugin` left 2457 green, and the wiki's message checker, which saw their bodies only under the heads of other doors, reported two correct quotes as wrong doors. They are bindings now. Across `packages/*/src` and `shared/`, every unresolved raiser-flavour tag is `internalDefect.plain`, which prints no head by design.
+
 ## The repo-wide scan runner is pinned by what it does (#2542, 2026-09-23)
 
 **Problem.** `scripts/run-repo-scans.mjs` runs the registered repository-wide scans out of turbo, from both hooks and from Repo Lints, and no test ran it: its two cells in `repo-scan-authority-2241` read its source text. Measured on `d5d10bfda`, five mutants each left the scripts tests and `repo-scan-authority-2241` green (8 of 8): the failure count never rising, `exit(2)` dropped on an empty registry, the threshold raised to two failures, the failure summary printed with exit 0, and the first registry entry skipped.
