@@ -964,6 +964,8 @@
 
 ## 0.155.0
 
+> ⚠ **Never published** — there is no `0.155.0` on npm and no git tag for it. The release run that allocated this number never reached the registry; the entries below ship in **0.155.1**.
+
 ### Minor Changes
 
 - [#2898](https://github.com/greydragon888/real-router/pull/2898) [`ebb8d21`](https://github.com/greydragon888/real-router/commit/ebb8d21a44c32d3abb3515a2d257f4fa3e7b984d) Thanks [@greydragon888](https://github.com/greydragon888)! - A navigation that changes only a query param now re-enters the segment that declares it ([#2689](https://github.com/greydragon888/real-router/issues/2689))
