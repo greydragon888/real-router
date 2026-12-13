@@ -13478,6 +13478,8 @@ Two edges outside their range are the entry's purpose, and their comments say so
 
 ## A release PR merged behind a changeset strands its versions too (2026-09-27)
 
+> **Updated (2026-12-13).** The prevention left for a decision below is the re-plan: the root `version` script reverts such a release before the next release PR is versioned — see "The version step re-plans a release merged behind a changeset". The watch's header and failure message say so for the second path.
+
 **Problem.** The scheduled Stranded Release Watch of 27 September failed (run 36317776429): `@real-router/solid@0.25.1` had a `CHANGELOG.md` section, while npm and the tags held 0.25.0 and 0.26.0 only. The `Post-Merge Build` of the release commit had passed, which the watch's hint did not allow for. #2596 merged at 10:26:40 UTC with three changesets, and release PR #2600, generated before them, merged 20 seconds later as `ca7ddd916`. The `Changesets` run on that commit found the three changesets at the tip and created the next release PR, #2601, instead of publishing. #2601 moved solid to 0.26.0 and published it; the #2583 fix that 0.25.1 announced ships there.
 
 **Solution.** The record is repaired the way #2057's 51 versions were (`e4ada4960`): the 0.25.1 section carries a `Never published` line naming 0.26.0, and `--update` added `@real-router/solid@0.25.1` to `scripts/published-versions-baseline.json`, the only change it made. The watch's header and failure message name the second path and say that `workflow_dispatch` recovers only the first: `Changesets` does not publish while changesets are pending.
@@ -18120,3 +18122,37 @@ Class D′ (#3195): a promise a router package hands to the application keeps co
   - what a battery outside core asserts: a new place whose battery catches its own promise passes — #3246;
   - two of core's own: a rejection whose prototype cannot be read, which `#onSuppressed` reports without the isolation `reportUnawaited` gives its report, and a new read of an application object in the namespace's `navigate()` or `navigateToDefault()` outside its `try`, which throws synchronously — #3244;
   - unsupported, with no issue — exotic in harm, with no cheap structural measure: a new read above the facade's `try`, since the facade interleaves its reads with #1572's synchronous throws and no one boundary takes them; a destructured `Symbol.asyncIterator` in a place's code.
+
+## The version step re-plans a release merged behind a changeset (#3247, 2026-12-13)
+
+### Problem
+
+A merged release PR allocates a version for every package it bumps, and the `Changesets` run on its commit publishes them only when that commit's tree carries no changeset. A PR with a changeset that merges while the release PR is open puts one there: the run opens the next release PR instead, and that PR versions the pending changeset on top of the allocated numbers. A number it bumps again exists only in a CHANGELOG section. Of the 592 release commits on `master` on 2026-12-13, four carried a changeset. `ca7ddd916` (2026-09-27) lost `@real-router/solid@0.25.1` and `afabf1195` (2026-11-03) lost `@real-router/core@0.155.0`; `5b2cbae57` (2026-07-02) and `d0da26553` (2026-12-07) lost nothing, because the next release bumped other packages. "A release PR merged behind a changeset strands its versions too" left the prevention for a decision.
+
+### Solution
+
+`.changeset/replan-premature-release.mjs` runs first in the root `version` script, which `changesets/action` runs on the tip of `master`. It walks the release commits — titled `release: version packages`, as `changesets.yml` titles the release PR — from the newest, and stages a revert of each one whose tree carried a changeset and none of whose versions npm has — a tag answers first, `pnpm view <name>@<version>` otherwise — and one of whose versions, if it allocated any, is still current. A re-plan that kept every number allocates none and is reverted too. The revert restores the changesets those releases consumed and the versions they started from. `changeset version` then plans all of them again from the published versions, and the action commits the result as the release PR, whose merge publishes it. The premature release's CHANGELOG sections leave with the revert.
+
+Before/After, the root `version` script:
+
+```diff
+-"version": "changeset version && node .changeset/sync-version.mjs && …",
++"version": "node .changeset/replan-premature-release.mjs && changeset version && node .changeset/sync-version.mjs && …",
+```
+
+- **The walk stops at a release whose tree carried no changeset.** Its own run publishes it, and that run can come after the one building the PR: the `Post-Merge Build`s of two pushes can finish in either order. Reverting it would re-plan versions about to be published.
+- **A refusal reverts nothing.** A release npm has in part, a registry error, uncommitted changes or a revert that conflicts with a later commit fails the step; the release PR is not updated, and every run refuses the same way until a hand resolves the release commit.
+- **The steady state asks npm nothing:** while the newest release carried no changeset, the walk stops at it.
+
+Replayed on the four tips, in clones without `node_modules` and with a stub `pnpm`: the staged tree equals `git revert --no-commit` of the premature release in each, with one registry query per version it allocated. On the commit before each, and with the newest release's tags dropped as if its run were still pending, the script changes nothing and asks npm nothing. `scripts/tests/replan-premature-release.test.mjs` holds the walk, and that the root `version` script and the release PR's title keep it wired.
+
+### Why
+
+- **The owner's choice (2026-12-13) among the candidates of #3247**, as the one that keeps every number: the premature release's versions are never published, and their CHANGELOG sections go with the revert.
+  - Strict required status checks close the race at merge, at a rebase and a CI run for every PR behind `master`: 24 of the 80 PRs merged 2026-12-06…12 were behind, 12 of the 14 Dependabot ones among them.
+  - A check that fails the release PR while `master` carries a changeset it lacks stops the loss, and needs a hand on each race.
+- **Re-planned, not published as allocated.** The 2026-09-27 release allocated solid a patch while its tree already removed `createSignalFromSource` and `createStoreFromSource` under #2590's minor changeset: publishing the allocated number would have shipped that removal as a patch.
+- **Limits:**
+  - A re-plan can give a package the number the premature release gave it (2026-12-07: `search-schema-plugin` 0.12.2). The action's PR body lists only the packages whose version the version script changed, so it omits that one; the release still publishes it, since `unpublished-packages.mjs` compares the current versions with npm.
+  - `stranded-release.yml` reports the premature release's sections until the re-plan PR merges.
+  - A release whose own run never fired — the #2057 path — carried no changeset, so the walk takes it for in flight and leaves it to that watch.

@@ -81,6 +81,7 @@ export const TOOLING = new Set([
   "overrides-plan",
   "pre-push-guard",
   "release-workflow",
+  "replan-premature-release",
   "run-repo-scans",
   "self-hosted-triggers",
   "sonar-producer",

@@ -12,7 +12,9 @@
  * The same end state has a second path, with every run green: a release PR
  * merged while `master` carries changesets it does not include. The
  * `Changesets` run on its commit finds them pending and opens the next release
- * PR instead of publishing (`@real-router/solid@0.25.1`).
+ * PR instead of publishing (`@real-router/solid@0.25.1`). That PR re-plans the
+ * release (`.changeset/replan-premature-release.mjs`), and its merge removes
+ * the sections reported here.
  *
  * ⚠ **The existing detector cannot see this after the fact.**
  * `.changeset/unpublished-packages.mjs` asks "is the CURRENT `package.json`
@@ -260,10 +262,14 @@ if (fresh.length > 0) {
       "carried changesets it did not include, so the `Changesets` run on its " +
       "commit opened the next release PR instead of publishing. For the first, " +
       "recovery is `workflow_dispatch` on `changesets.yml` WHILE the version " +
-      "is still current; `Changesets` does not publish while changesets are " +
-      "pending, and once the next release lands the number is unrecoverable " +
-      "either way. Then only the record can be repaired: a `Never published` " +
-      "line in the CHANGELOG section, and the version in the baseline.",
+      "is still current — `Changesets` does not publish while changesets are " +
+      "pending — and once the next release lands the number is unrecoverable: " +
+      "only the record can be repaired, with a `Never published` line in the " +
+      "CHANGELOG section and the version in the baseline. For the second, that " +
+      "release PR re-plans the release " +
+      "(`.changeset/replan-premature-release.mjs`), and merging it removes " +
+      "these sections — unless its run failed with `Release re-plan refused`, " +
+      "which needs a hand first.",
   );
 }
 

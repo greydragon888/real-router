@@ -107,13 +107,17 @@ export function classify(localVersion, npmVersion) {
 }
 
 /**
- * Query one package's published version.
+ * Query one package's published version — the `latest` one for a bare name,
+ * that exact version for a `name@version` spec.
+ *
+ * Exported for `replan-premature-release.mjs`, which asks the same question
+ * about the versions a release commit allocated.
  *
  * @param {string} name
- * @returns {Promise<string | null>} version, or null when the package is absent
+ * @returns {Promise<string | null>} version, or null when the registry says no
  * @throws when the registry query fails for any reason other than "not found"
  */
-async function fetchNpmVersion(name) {
+export async function fetchNpmVersion(name) {
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       const { stdout } = await execFileAsync("pnpm", ["view", name, "version"]);
