@@ -207,7 +207,7 @@ under the same rule. That is the price of the rows above, not a blanket pass.
 
 ## Promise-Based Navigation
 
-Link navigates through `navigateWithHash` (from `dom-utils/link-utils`) and uses `.catch(NOOP)` to suppress unhandled rejection warnings:
+Link navigates through `navigateWithHash` (from `dom-utils/link-utils`), which hands back `router.navigate()`'s own promise with core's handler already attached: an expected refusal is silent, any other rejection is logged once as `[router] Unexpected navigation error` whether or not it is caught, and none is left unhandled. The `.catch(NOOP)` adds nothing to that, and a handler of the adapter's own that logged would print an unexpected rejection twice:
 
 ```typescript
 navigateWithHash(router, resolved.name, resolved.params ?? EMPTY_PARAMS, resolved.search, hash, routeOptions).catch(NOOP);

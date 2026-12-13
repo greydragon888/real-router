@@ -385,9 +385,9 @@ Effect cleanup is bound automatically to the host directive's injection-context 
 
 Signal-first approach. No `rxjs` or `@angular/core/rxjs-interop` dependencies.
 
-### RealLink swallows navigation errors
+### RealLink drops the navigation's promise
 
-`RealLink.onClick` invokes `router.navigate(...).catch(() => {})`. Failed navigations (rejected guards, missing routes) are silently dropped at the click handler. Subscribe via `RouterErrorBoundary` or `createDismissableError` / `getErrorSource` (from `@real-router/sources`) to observe them.
+`RealLink.onClick` calls `navigateWithHash(...).catch(NOOP_CATCH)`, and `navigateWithHash` hands back `router.navigate()`'s own promise with core's handler already attached: a refusal core expects, such as a guard's or a route it cannot find, is silent, any other rejection is logged once as `[router] Unexpected navigation error` whether or not it is caught, and none is left unhandled. `NOOP_CATCH` adds nothing to that, and a handler of the directive's own that logged would print an unexpected rejection twice. Subscribe via `RouterErrorBoundary` or `createDismissableError` / `getErrorSource` (from `@real-router/sources`) to observe failed navigations (rejected guards, missing routes).
 
 ### RealLink mutates DOM directly, bypassing Angular CD
 

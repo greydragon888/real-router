@@ -170,10 +170,14 @@ navigateWithHash(router, name, paramsForNav, search, hash, routeOptions).catch(
 );
 ```
 
-The `.catch(() => {})` swallows rejected transitions (guards returning false, redirects,
-not-found) so they do not surface as unhandled promise rejections in the browser console
-— consumers handle navigation errors via `<RouterErrorBoundary>` or `useRouterTransition`
-instead. When `hash` is set and differs from the current `state.context.url.hash`, and the
+`navigateWithHash` hands back `router.navigate()`'s own promise with core's handler already
+attached: an expected refusal (a guard returning false, a cancel, a route not found) is silent,
+any other rejection is logged once as `[router] Unexpected navigation error` whether or not
+it is caught, and none is left unhandled. The `.catch(() => {})` adds nothing to that, and a
+handler of the adapter's own that logged would print an unexpected rejection twice. Consumers
+observe navigation errors via `<RouterErrorBoundary>`.
+
+When `hash` is set and differs from the current `state.context.url.hash`, and the
 link points at the page the router shows, `navigateWithHash` adds `{ force: true, hashChange: true }`
 so the navigation bypasses core's `SAME_STATES` short-circuit (see "`<Link hash>` Prop" gotcha).
 

@@ -198,7 +198,9 @@ export class NavigationNamespace {
 
   /**
    * The producer's own fire-and-forget guarantee (#721): whatever leaves a
-   * public method here is safe to drop on the floor.
+   * public method here is safe to drop on the floor. `#onSuppressed` logs once
+   * each rejection `isExpectedRejection` does not accept, whether or not the
+   * caller catches it.
    *
    * ONE checkpoint per public method, deliberately — not a `.catch()` at each of
    * its return sites. A forgotten site is invisible until it leaks; a

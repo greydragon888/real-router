@@ -108,7 +108,8 @@ export { adoptThenable } from "./utils/thenable";
  * **UNAWAITED (#3196)** — a promise handed to the application is either awaited
  * or dropped, and a dropped rejection core does not expect is a fault someone
  * has to see. The rule: the promise never reaches the platform as unhandled,
- * and its rejection is logged only when nothing subscribed to it.
+ * and a rejection core does not expect is logged when nothing subscribed to
+ * it, or always where `IntrinsicPromise` refuses to be subclassed.
  *
  * Published because a package hands out promises of its own — its refusals, an
  * `async` body — and a copy of `start()`'s net is how the policy drifts from

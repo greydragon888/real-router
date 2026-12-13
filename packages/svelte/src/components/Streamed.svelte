@@ -3,9 +3,10 @@
   Cross-adapter alias for Svelte's `{#await}` boundary. Renders the `fallback`
   snippet while a `pending` Promise prop is unresolved, then `children` (with
   the resolved value) once it settles. Symmetric naming with the
-  React/Preact/Solid/Vue/Angular `<Streamed>` components — pick `<Streamed>`
+  React/Preact/Solid/Vue `<Streamed>` components — pick `<Streamed>`
   for cross-framework consistency, or use `{#await}` directly when team
-  conventions prefer that.
+  conventions prefer that. The block has no `{:catch}`: a rejection goes to
+  the nearest `<svelte:boundary>`, and with none Svelte leaves it unhandled.
 
   Svelte 5 has **no progressive HTTP-flush** in SSR (one TCP frame, late-
   resolving promises ship in the final body) — the `{#await}` block on the

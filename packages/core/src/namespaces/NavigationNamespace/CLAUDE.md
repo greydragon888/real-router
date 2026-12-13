@@ -62,9 +62,12 @@ path, or the path's new owner refuses — call `revalidateToNotFound`; the
 departure path calls `navigateToNotFound`, so no shared entry takes a flag.
 
 **Fire-and-forget safety.** `navigate()`, `navigateToDefault()` and
-`navigateToState()` suppress unhandled rejections for expected errors, so calling
-them without `await` is safe. A guard block is an expected outcome — `await` the
-call or observe it through `onTransitionError`.
+`navigateToState()` leave no unhandled rejection, so calling them without `await`
+is safe: every promise they return leaves `#settle` with a handler of core's
+attached, and `#onSuppressed` logs once each rejection `isExpectedRejection` does
+not accept, `[router] Unexpected navigation error`, whether or not the caller
+catches it. A guard block is an expected outcome — `await` the call or observe it
+through `onTransitionError`.
 
 #NavigationNamespace File Structure
 

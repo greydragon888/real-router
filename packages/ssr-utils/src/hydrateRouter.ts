@@ -97,7 +97,8 @@ export function hydrateRouter(
   const api = getPluginApi(router);
 
   // The `await` on `router.start()` in `hydrate` subscribes to its promise, so
-  // `start()`'s own net leaves the report to this one.
+  // `start()`'s own net leaves the report to this one — except where
+  // `IntrinsicPromise` refuses to be subclassed, and there both report (#3106).
   return reportUnawaited(
     hydrate(router, source, options),
     api.logger,

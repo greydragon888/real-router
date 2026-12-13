@@ -18094,3 +18094,29 @@ entry = { promise, resolve, reject, claimant };
 - **What it leaves to the reader.** Measured on Preact: a component with no error boundary reports the error from its own reaction — once, where the base reported it twice. Measured on Svelte 5.60: `{#await}` without `{:catch}`, which `<Await>` and `<Streamed>` render, hands a rejection to the nearest `<svelte:boundary>` and leaves it unhandled with none. Angular's `injectDeferred` drops a rejection by its contract, so a failed value it reads leaves no trace.
 - **The census of the calls into application code outside core (#3117)** keys a promise-protocol call by its enclosing function: `ensureRegistryPromise`'s `catch` is an `OWN_PROTOCOL` entry, a promise the package built.
 - **Measured on the fix:** rolling it back turns the four cells of `deferred-error-unhandled-3197.test.ts` red and the census cell "every transport, hop and own protocol call accounts for a call"; dropping either `catch`, or making its handler rethrow or log, turns the two cells of its creator red. Two CONTROL cells run the same steps with the bootstrap's handler taken out, then made to log, so steps that stop seeing a report or a line turn red; each cell checks which side created the entry, so a cell that stops hydrating first turns red too.
+
+## A census holds every promise the router hands out to core's policy (#3200, 2026-12-13)
+
+### Problem
+
+Class D′ (#3195): a promise a router package hands to the application keeps core's policy — unawaited, an expected rejection is silent and an unexpected one is one line of the router's logger, neither left unhandled; an awaiting caller gets the rejection. Each place found breaking it was fixed by an issue of its own — `traverseToLast` (#2848), the deferred registry (#3197), `hydrateRouter` (#3198), `navigate()` and `navigateToState()` reading the caller's object before their checkpoint (#3199) — and nothing held the policy for the next place.
+
+### Solution
+
+`packages/core/tests/functional/handed-promise-census-3200.test.ts`, registered in `scripts/repo-wide-scans.json`:
+
+- **The places are derived, then pinned.** The type checker walks every entry a package's `exports` names and every `extendRouter` call, by symbol. `GROUPS` holds the declarations by runtime identity, and the census pins it by equality against what it derives.
+- **Each group takes a verdict.** `DRIVERS` drives core's places to an outcome core expects and to one it does not, dropped and awaited. `traverseToLast`, `hydrateRouter` and a deferred value are held by batteries in their own packages, which `BATTERIES` names by file, cell title and row. Each of `EXCEPTIONS` names its reason and what still holds it, and a cell checks that it does; V4′, a net that depends on a replaceable global, points at a cell of `thenable-layout-authority-3110`.
+- **What the walk cannot judge is named.** `NOT_HANDED_OUT` sets aside a declaration that hands the application no promise of the router's, with its reason; `BLIND` names what the checker types `any` or `unknown`, and why each holds no such promise.
+
+### Why
+
+- **A pin for the set, a battery for the behaviour.** The class research measured it by change frequency (#3195): places are born rarely, while the net, the facade and the places' bodies change often, and the class's defects of the half-year before came from them.
+- **A repo-wide scan**, because its subject is every package's exports and source: under turbo's per-package `test` key it would replay from cache when a sibling changes.
+- **What it holds**, measured by `/class-review #3195` on `da76e8e0c`: each of the 17 forms on the review's list, the class's historical ones among them, restored there, turns a holder red — the census itself on 7, the places' batteries and tests on the other 10.
+- **Fail-closed where it reads a place's code.** A correct spelling it does not read literally is red, not passed: measured, `hydrateRouter`'s net over a local rather than over the call, and a start interceptor that returns `next(…)` through a local. The fix is the spelling.
+- **What it does not hold**, measured there with a mutant of each:
+  - five verdicts taken from a registry row, a callee's name or a line's text: a `return` of a public method of `Router` that no driver reaches, and a driver's call not tied to the method its group names; a kept helper recognised by its name, so `getStaticPaths` imported under another name is not read; the reasons of `NOT_HANDED_OUT` and `BLIND`; a battery cell under `it.skipIf`, or in a file its package's run leaves out; the CONTROLs of #3197's battery, which edit the text of the line they control — #3245;
+  - what a battery outside core asserts: a new place whose battery catches its own promise passes — #3246;
+  - two of core's own: a rejection whose prototype cannot be read, which `#onSuppressed` reports without the isolation `reportUnawaited` gives its report, and a new read of an application object in the namespace's `navigate()` or `navigateToDefault()` outside its `try`, which throws synchronously — #3244;
+  - unsupported, with no issue — exotic in harm, with no cheap structural measure: a new read above the facade's `try`, since the facade interleaves its reads with #1572's synchronous throws and no one boundary takes them; a destructured `Symbol.asyncIterator` in a place's code.

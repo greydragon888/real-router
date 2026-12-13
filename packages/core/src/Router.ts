@@ -745,7 +745,7 @@ export class Router<
       navigateToState: (state, navOpts) => {
         // Plugin-only navigation primitive (#525). Fire-and-forget safe like the
         // public facade methods — popstate handlers call it without awaiting —
-        // but the safety now belongs to the namespace that creates the promise,
+        // but the safety belongs to the namespace that creates the promise,
         // so this closure only owes callers the Promise shape.
         throwIfDisposed(internals.isDisposed);
         runChecks(checksMap, POSITION["navigateToState:entry"], state, navOpts);
@@ -1092,6 +1092,9 @@ export class Router<
    *
    * ⚠ Unlike `#settle`, it logs only a rejection nothing subscribed to (#2868);
    * `reportUnawaited`'s docblock owns what counts as a subscription.
+   *
+   * ⚠ Where `IntrinsicPromise` refuses to be subclassed, it logs every
+   * rejection it does not expect, a handled one included (#3106).
    */
   start(startPath: string): Promise<State> {
     return reportUnawaited(

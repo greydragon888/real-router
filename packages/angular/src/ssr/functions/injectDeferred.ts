@@ -41,11 +41,10 @@ const NEVER_PROMISE = new Promise<never>(() => {
  * }
  * ```
  *
- * **Asymmetric Angular** (see `.claude/SSR_FEATURE_GAPS_RU.md` §8): Angular
- * does not ship `<Await>` / `<Streamed>` adapter components — Angular has no
- * direct analogue to React's `use(promise)` or Svelte's `{#await}`. Use
- * `@if (signal()) { … } @else { … }` or the `async` pipe with
- * `from(deferredPromise)` instead.
+ * **Asymmetric Angular**: Angular does not ship `<Await>` / `<Streamed>`
+ * adapter components — Angular has no direct analogue to React's
+ * `use(promise)` or Svelte's `{#await}`. Use `@if (signal()) { … } @else { … }`
+ * or the `async` pipe with `from(deferredPromise)` instead.
  */
 export function injectDeferred<T = unknown>(
   key: string,
@@ -78,10 +77,10 @@ export function injectDeferred<T = unknown>(
           value.set(resolved);
         }
       },
-      /* v8 ignore next 4 -- @preserve: rejection branch — `effect` swallows
-         async errors silently, so leaving the signal as `undefined` is the
-         only observable behaviour. Real error surfacing is the loader's
-         responsibility (throw → navigation rejects → app error boundary). */
+      /* v8 ignore next 4 -- @preserve: rejection branch — a deferred value
+         that fails leaves the signal `undefined`. The navigation committed
+         before the value failed, so no navigation rejects with its error,
+         and nothing else reports it. */
       () => {
         // Intentional swallow — see v8 ignore note above.
       },
