@@ -177,9 +177,15 @@ shape of a `svelte-package` library that re-exports components, not defects:
 | bundler           | 🟢                                                   | —                                                    |
 
 ⚠ **The 🥴 rows were verified against a comparable library, not assumed.**
-`dist/index.d.ts` re-exports from `./components/Link.svelte` and 28 siblings;
-Node16 resolution cannot follow a `.svelte` specifier, so every node16 cell
-reports `InternalResolutionError` while `bundler` stays green.
+`dist/index.d.ts` and `dist/ssr.d.ts` re-export from `.svelte` specifiers
+(`./components/Link.svelte` among them); Node16 resolution cannot follow a
+`.svelte` specifier, so every node16 cell reports `InternalResolutionError`
+while `bundler` stays green. The rule also hides the relative imports written
+without an extension (`./context`, `./types` among them): the package is
+`"type": "module"`, so Node16 reads the `.d.ts` in ESM mode, where a relative
+specifier must name the file whole. Adding the extensions would not turn a
+node16 cell green while the `.svelte` specifiers stay. `attw --pack .` without
+`--ignore-rules` lists every failing import; `--verbose` adds each trace.
 `@mateothegreat/svelte5-router` — 27 `.svelte` specifiers in its own `.d.ts` —
 reproduces this table cell for cell. ⚠ The first control tried, `sv-router`, is
 green on node16-from-ESM and proves nothing here: it ships **zero** `.svelte`
