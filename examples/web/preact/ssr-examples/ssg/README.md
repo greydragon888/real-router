@@ -68,7 +68,7 @@ Client (once per page load):
     → hydrateRouter(router, window.__SSR_STATE__) (SSG path)
        → deposits parsed state in scratchpad, calls router.start(path)
        → ssr-data-plugin reads context.data from scratchpad (#596) — loader skipped
-       OR router.start(window.location.pathname) (dev fallback — loader runs as today)
+       OR router.start() (no payload: Vite dev, or 404.html for an unknown path — the browser plugin reads the full address, query included; loaders run on the client)
     → if rootElement.firstElementChild → hydrate(); else → render()
 ```
 
