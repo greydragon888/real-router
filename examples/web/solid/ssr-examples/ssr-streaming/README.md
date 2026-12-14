@@ -65,7 +65,7 @@ Client (initial hydration only):
 
 ## Solid-Specific Gotchas
 
-- **`generateHydrationScript()` is mandatory.** Without it, `_$HY` is undefined and the streamed `<template id="...">` chunks have nothing to splice into. Server returns `hydrationScript` as a separate `RenderResult` field; the Express layer injects it ahead of the body stream
+- **`generateHydrationScript()` is mandatory.** Without it, `_$HY` is undefined: `hydrate()` throws a `TypeError`, and each streamed `<template id="...">` patch removes its placeholder and throws before inserting the content. Server returns `hydrationScript` as a separate `RenderResult` field; the Express layer injects it ahead of the body stream
 - **`pipe(NodeWritable)`, not `pipeTo(WritableStream)`.** The example wires `pipe()` (Node-shape `{ write(chunk: string) }`) into a `TransformStream<Uint8Array>` via `TextEncoder` so the server reads chunks the same way as Vue's `renderToWebStream`. `pipeTo()` would force a `Readable.fromWeb` round-trip
 - **`<ErrorBoundary>` over `<Show fallback>`.** Async errors (e.g. rejected `createResource`) propagate up through `<Suspense>`. `<Show fallback={<…>}>` is conditional rendering, **not Suspense-aware** — using it for an async fallback would never catch the error
 - **`createResource(() => props.id, fetcher)`** — the accessor is the source key; Solid re-runs the fetcher when it changes. Inside `<Suspense>`, the boundary pauses until the resource resolves
