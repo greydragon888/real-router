@@ -78,6 +78,7 @@
   "devDependencies": {
     "@real-router/browser-plugin": "workspace:^",
     "@real-router/core": "workspace:^",
+    "@real-router/ssr-utils": "workspace:^",
     "@testing-library/dom": "~10.4.1",
     "@testing-library/jest-dom": "~7.0.1",
     "@testing-library/preact": "~3.2.4",

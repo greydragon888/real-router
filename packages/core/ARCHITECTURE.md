@@ -911,8 +911,10 @@ core's discipline primitives, `putField` / `copyFields` and `adoptThenable` amon
 
 **Hydration scratchpad** lives there too, and core holds no slot for it:
 `hydrateRouter` deposits the parsed state for the duration of its `start()`, and
-SSR loader plugins read it through `getHydrationState(router)` from inside their
-`start` interceptor, reusing the parsed value instead of invoking the loader.
+`completeHydration()` deposits it again for the navigation it makes after the
+first render. SSR loader plugins read it through `getHydrationState(router)` —
+from their `start` interceptor, and for that navigation from their leave
+listener — reusing the parsed value instead of invoking the loader.
 
 ### Facade Rules
 

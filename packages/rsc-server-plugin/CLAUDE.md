@@ -123,6 +123,10 @@ Validation at factory time: rejects `null`, non-objects, entries that are neithe
 > `warn` on the router's logger, under `rsc-server-plugin`, naming the route and
 > the reason, `its context carries no "rsc"`. The skip is real only for
 > Variant-B in-memory handoff. See the wiki page's [Post-hydration loader skip](https://github.com/greydragon888/real-router/wiki/rsc-server-plugin#11-post-hydration-loader-skip).
+> The navigation `completeHydration()` makes after the first render (#3234) is
+> answered the same way, through the leave listener `shared/ssr` gives both
+> plugins: from the payload when it carries `"rsc"` and describes the target,
+> with the loader otherwise.
 >
 > The skip is also keyed by the committed STATE, not by its route name (#2060):
 > the payload's `name`, `params` and `search` must agree with what matching its

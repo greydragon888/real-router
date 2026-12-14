@@ -1,3 +1,7 @@
+import { getPluginApi } from "@real-router/core/api";
+
+import { completesHydration } from "./page-load.js";
+
 import type { Router, State } from "@real-router/core";
 
 /** Captured like the deciding seven, but this one BUILDS the guarantee (#2072). */
@@ -343,6 +347,25 @@ export function createScrollRestoration(
     landedOnNewEntry = event.state === null || event.state === undefined;
   };
 
+  // While hydration holds the address (#3234), the router stands on the state
+  // the server rendered and the browser on the entry it opened, which shows
+  // another state: a position taken there as the router leaves that state,
+  // or at `pagehide`, goes under the key of the state the entry's address
+  // showed when the hold began as well as under the router's. The router's
+  // key keeps it when a script rewrites that address in place to the
+  // server's path, which no commit reports.
+  let hold = holdOf(router);
+
+  // The entry's key when a commit leaves the server's state for another
+  // under the hold: the state the address showed when the hold began, since
+  // by this commit the URL plugin has written the next one. A commit that
+  // keeps the server's state keeps the entry, and its restore reads the
+  // router's key.
+  const heldKeyLeft = (to: State): string | undefined =>
+    hold === undefined || keyOf(to) === hold.stateKey
+      ? undefined
+      : addressKey(router, hold);
+
   const unsubscribe = router.subscribe(({ route, previousRoute }) => {
     const context = route.context as PluginContext;
     const nav = context.navigation;
@@ -374,8 +397,32 @@ export function createScrollRestoration(
     // pre-refresh position was already persisted via pagehide. Capture is also
     // skipped while the scroll is unsettled — a second navigation in the same
     // frame, before the prior nav's rAF snap (see `scrollSettled`, #782).
-    if (previousRoute && settled) {
-      putPos(keyOf(previousRoute), readPos());
+    //
+    // The commit `completeHydration()` makes (#3234) captures nothing either:
+    // the position on screen is the one of the entry the browser opened, and
+    // `previousRoute` is the state the server rendered, whose path names
+    // another entry.
+    if (previousRoute && settled && !completesHydration(route)) {
+      const position = readPos();
+      const held = heldKeyLeft(route);
+
+      putPos(keyOf(previousRoute), position);
+
+      if (held !== undefined) {
+        putPos(held, position);
+      }
+    }
+
+    // Installed before the router starts, as Angular installs it, this learns
+    // the hold at the start's commit. A commit of another state ends it, and
+    // so does one after which the URL plugin rewrote the address.
+    if (previousRoute === undefined) {
+      hold = holdOf(router);
+    } else if (
+      hold !== undefined &&
+      (keyOf(route) !== hold.stateKey || locationOf(router) !== hold.location)
+    ) {
+      hold = undefined;
     }
 
     // This navigation's scroll effect is now pending: the viewport position no
@@ -461,7 +508,16 @@ export function createScrollRestoration(
     const current = router.getState();
 
     if (current) {
-      putPos(keyOf(current), readPos());
+      const position = readPos();
+
+      putPos(keyOf(current), position);
+
+      // Under the hold, the entry on screen as its address showed when the
+      // hold began: the address now may name the entry of a navigation the
+      // router has not committed.
+      if (hold !== undefined) {
+        putPos(addressKey(router, hold), position);
+      }
     }
   };
 
@@ -514,4 +570,56 @@ export function keyOf(state: State): string {
   // than re-deriving it, so a route's query, its `?id` carve-out twin and the
   // order its params were written in are all already settled here.
   return state.path;
+}
+
+/** The router's state under the address hold, and the address (#3234). */
+interface Hold {
+  readonly stateKey: string;
+  /** The address the browser showed when the hold began. */
+  readonly location: string;
+}
+
+/** The address a URL plugin reads, or `undefined` without one. */
+function locationOf(router: Router): string | undefined {
+  const url = router as Router & { getLocation?: unknown };
+
+  return typeof url.getLocation === "function"
+    ? (url as { getLocation: () => string }).getLocation()
+    : undefined;
+}
+
+/**
+ * The hold, while `completeHydration()` is on the router: a URL plugin's
+ * address showed another state than the server's when the router hydrated,
+ * and the step has not been taken. `undefined` otherwise, and while the start
+ * runs. Only a URL plugin brings the member, so the location check narrows
+ * the type.
+ */
+function holdOf(router: Router): Hold | undefined {
+  const state = router.getState();
+  const location = locationOf(router);
+
+  return typeof (router as Router & { completeHydration?: unknown })
+    .completeHydration === "function" &&
+    state !== undefined &&
+    location !== undefined
+    ? { stateKey: keyOf(state), location }
+    : undefined;
+}
+
+/**
+ * The key of the state the held address shows. An address no route matches
+ * shows the not-found page, whose path is the address; one whose matching
+ * throws shows no state, and the address keys its entry too.
+ */
+function addressKey(router: Router, hold: Hold): string {
+  let matched: State | undefined;
+
+  try {
+    matched = getPluginApi(router).matchPath(hold.location);
+  } catch {
+    // The entry shows no state, and the address keys it.
+  }
+
+  return matched === undefined ? hold.location : keyOf(matched);
 }

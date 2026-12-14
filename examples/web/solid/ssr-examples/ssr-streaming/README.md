@@ -54,14 +54,14 @@ Server (per request):
 Client (initial hydration only):
   createAppRouter()
     → usePlugin(ssrDataPluginFactory(loaders))     # reuses pre-resolved data via #596 — loader skipped
-    → hydrateRouter(router, window.__SSR_STATE__)  # deposits parsed state in scratchpad, calls start(state.path)
+    → hydrateRouter(router, window.__SSR_STATE__)  # deposits parsed state in scratchpad, starts on the server's state
     → hydrate(() => <RouterProvider><App /></RouterProvider>, #root)
                                                    # claims streamed DOM, attaches handlers
                                                    # createResource(...) returns Promise.resolve() on client
                                                    # → no flash, no re-fetch
 ```
 
-**Post-hydration loader skip (#596).** `hydrateRouter()` deposits the parsed `__SSR_STATE__` into a one-shot scratchpad in `@real-router/ssr-utils` before `router.start(state.path)`. `ssr-data-plugin`'s start interceptor reads the scratchpad and writes the server-resolved value to `state.context.data` directly, skipping the loader call. Result: zero loader-driven calls on first paint after hydration. Verified by `post-hydration loader skip (#596)` Playwright tests in [`e2e/ssr-streaming.spec.ts`](e2e/ssr-streaming.spec.ts).
+**Post-hydration loader skip (#596).** `hydrateRouter()` deposits the parsed `__SSR_STATE__` into a scratchpad in `@real-router/ssr-utils` for the start that commits the server's state. `ssr-data-plugin`'s start interceptor reads the scratchpad and writes the server-resolved value to `state.context.data` directly, skipping the loader call. Result: zero loader-driven calls on first paint after hydration. Verified by `post-hydration loader skip (#596)` Playwright tests in [`e2e/ssr-streaming.spec.ts`](e2e/ssr-streaming.spec.ts).
 
 ## Solid-Specific Gotchas
 

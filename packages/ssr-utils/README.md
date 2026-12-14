@@ -28,6 +28,8 @@ const html = `<script>window.__SSR_STATE__=${serializeRouterState(state)}</scrip
 import { hydrateRouter } from "@real-router/ssr-utils";
 
 await hydrateRouter(router, window.__SSR_STATE__);
+// Every adapter calls router.completeHydration() after its first render;
+// without an adapter, call it once the page is on screen.
 ```
 
 ## Documentation
@@ -39,12 +41,13 @@ The API reference lives on the wiki: [ssr-utils](https://github.com/greydragon88
 | XSS-safe JSON for an inline `<script>` | [`serializeState`](https://github.com/greydragon888/real-router/wiki/ssr-utils#serializestatedata-options) |
 | Serializing a `State`, `excludeContext`, a custom serializer | [`serializeRouterState`](https://github.com/greydragon888/real-router/wiki/ssr-utils#serializerouterstatestate-options) |
 | Starting the client from the server's state, an async `deserialize` | [`hydrateRouter`](https://github.com/greydragon888/real-router/wiki/ssr-utils#hydraterouterrouter-source-options) |
+| Moving to the state the address shows, after the first render | [`router.completeHydration()`](https://github.com/greydragon888/real-router/wiki/ssr-utils#routercompletehydration) |
 | Reading the hydration payload from a plugin | [`getHydrationState`](https://github.com/greydragon888/real-router/wiki/ssr-utils#gethydrationstaterouter) |
 | The URLs to pre-render, and what makes it throw | [`getStaticPaths`](https://github.com/greydragon888/real-router/wiki/ssr-utils#getstaticpathsrouter-entries) |
 | A router per request, stopped when the request closes | [`createRequestScope`](https://github.com/greydragon888/real-router/wiki/ssr-utils#createrequestscoperequest-base-deps) |
 | `LoaderNotFound`, `LoaderRedirect`, `LoaderTimeout`, `withTimeout` | [Loader errors](https://github.com/greydragon888/real-router/wiki/ssr-utils#loader-errors-and-withtimeoutroutename-ms-loader-options) |
 | Keeping what arrived when a deadline passes | [Render what arrived](https://github.com/greydragon888/real-router/wiki/ssr-utils#render-what-arrived-instead-of-answering-504) |
-| `SerializedRouterState`, `RequestScope`, `RequestLike` | [Types](https://github.com/greydragon888/real-router/wiki/ssr-utils#types) |
+| `SerializedRouterState`, `HydrationMark`, `RequestScope`, `RequestLike` | [Types](https://github.com/greydragon888/real-router/wiki/ssr-utils#types) |
 | A full SSR round trip, an SSG build step | [Usage Examples](https://github.com/greydragon888/real-router/wiki/ssr-utils#usage-examples) |
 | The hydration lifecycle and its traps | [SSR Hydration](https://github.com/greydragon888/real-router/wiki/SSR-Hydration) |
 | The request's signal, the deadline and the loaders | [SSR Cancellation](https://github.com/greydragon888/real-router/wiki/SSR-Cancellation) |

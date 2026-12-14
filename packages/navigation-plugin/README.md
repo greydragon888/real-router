@@ -38,7 +38,7 @@ The API reference lives on the wiki: [navigation-plugin](https://github.com/grey
 | ----- | ------------ |
 | Options and their validation | [Configuration Options](https://github.com/greydragon888/real-router/wiki/Navigation-Plugin#3-configuration-options) |
 | What the Navigation API adds, browser support | [Why Navigation API?](https://github.com/greydragon888/real-router/wiki/Navigation-Plugin#4-why-navigation-api) · [Browser Support](https://github.com/greydragon888/real-router/wiki/Navigation-Plugin#10-browser-support) |
-| `buildUrl`, `matchUrl`, `replaceHistoryState` | [Router Extensions](https://github.com/greydragon888/real-router/wiki/Navigation-Plugin#6-router-extensions) |
+| `buildUrl`, `matchUrl`, `getLocation`, `holdAddress`, `replaceHistoryState` | [Router Extensions](https://github.com/greydragon888/real-router/wiki/Navigation-Plugin#6-router-extensions) |
 | `peekBack`, `hasVisited`, `traverseToLast`, `canGoBack` and the rest | [Exclusive Extensions](https://github.com/greydragon888/real-router/wiki/Navigation-Plugin#exclusive-extensions-navigation-api-only) |
 | URL fragments | [`state.context.url`](https://github.com/greydragon888/real-router/wiki/Navigation-Plugin#6a-state-context-statecontexturl) |
 | Navigation type, direction, cross-document loads | [`state.context.navigation`](https://github.com/greydragon888/real-router/wiki/Navigation-Plugin#6b-state-context-statecontextnavigation) |

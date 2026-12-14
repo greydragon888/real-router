@@ -3,6 +3,7 @@ import { getPluginApi } from "@real-router/core/api";
 import {
   buildUrl,
   canSkipPopstateHistoryWrite,
+  createAddressHold,
   createEntryPositions,
   createPluginBuildUrl,
   createPopstateHandler,
@@ -154,6 +155,7 @@ function createBrowserPlugin(
   };
   const updateState = createUpdateBrowserState();
   const removeStartInterceptor = createStartInterceptor(api, browser);
+  const addressHold = createAddressHold(router);
 
   // Cache the current URL fragment instead of reading location.hash on every
   // navigation (#532). A per-nav `location.*` read forces the browser to commit
@@ -180,6 +182,8 @@ function createBrowserPlugin(
     buildUrl: pluginBuildUrl,
     matchUrl: (url: string) =>
       api.matchPath(urlToPath(url, options.base)) ?? undefined,
+    getLocation: () => browser.getLocation(),
+    holdAddress: addressHold.holdAddress,
     replaceHistoryState: (
       ...args: Parameters<typeof replaceHistoryStateImpl>
     ) => {
@@ -334,7 +338,12 @@ function createBrowserPlugin(
         replaceHistory &&
         canSkipPopstateHistoryWrite(toState, browser, router.areStatesEqual);
 
-      if (!skipHistoryWrite) {
+      // A held entry keeps the address the browser opened and records only
+      // its place among the plugin's entries, so a refused traversal comes
+      // back to it (#3234).
+      if (addressHold.verdict(toState) === "hold") {
+        browser.replaceEntryState?.({});
+      } else if (!skipHistoryWrite) {
         updateState(toState, finalUrl, replaceHistory, browser);
       }
 

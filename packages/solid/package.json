@@ -87,6 +87,7 @@
     "@babel/preset-typescript": "7.29.17",
     "@real-router/browser-plugin": "workspace:^",
     "@real-router/core": "workspace:^",
+    "@real-router/ssr-utils": "workspace:^",
     "@rollup/plugin-babel": "7.2.0",
     "@rollup/plugin-node-resolve": "16.0.3",
     "@solidjs/testing-library": "~0.8.10",

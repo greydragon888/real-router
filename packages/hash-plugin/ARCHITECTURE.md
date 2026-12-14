@@ -12,7 +12,7 @@ Contains no navigation business logic — only hash URL synchronization and brow
 **Integration points with the core:**
 
 - `addInterceptor("start", ...)` — makes `path` in `router.start()` optional
-- `extendRouter()` — formally registers `buildUrl`, `matchUrl`, `replaceHistoryState` on the router instance with conflict detection and automatic cleanup
+- `extendRouter()` — formally registers `buildUrl`, `matchUrl`, `getLocation`, `holdAddress`, `replaceHistoryState` on the router instance with conflict detection and automatic cleanup
 - `declare module "@real-router/core"` — adds compile-time types for the above methods to the `Router` interface
 - Plugin hooks (`onStart`, `onStop`, `onTransitionSuccess`, `teardown`) — react to router events
 
@@ -83,7 +83,7 @@ hashPluginFactory(opts?, browser?)   ← factory.ts
                 │           │  Constructor:
                 │           │  - registers start interceptor (via browser-env)
                 │           │  - pre-computes urlPrefix = `${base}#${hashPrefix}`
-                │           │  - calls api.extendRouter({buildUrl, matchUrl, replaceHistoryState})
+                │           │  - calls api.extendRouter({buildUrl, matchUrl, getLocation, holdAddress, replaceHistoryState})
                 │           │  - creates popstate handler + hash-sync lifecycle (popstate & hashchange, via browser-env)
                 │           │
                 │           └── .getPlugin()  → Plugin { onStart, onStop, ... }
@@ -258,6 +258,8 @@ this.#removeExtensions = api.extendRouter({
   buildUrl: pluginBuildUrl,
   matchUrl: (url: string) =>
     api.matchPath(hashUrlToPath(url, prefixRegex)) ?? undefined,
+  getLocation: () => browser.getLocation(),
+  holdAddress: this.#addressHold.holdAddress,
   replaceHistoryState: (name, params, search, opts) => {
     if (opts?.hash !== undefined) {
       warnHashIgnored();
@@ -284,7 +286,7 @@ this.#lifecycle = createHashSyncLifecycle({
   handler,
   cleanup: () => {
     this.#removeStartInterceptor();
-    this.#removeExtensions(); // ← removes buildUrl, matchUrl, replaceHistoryState
+    this.#removeExtensions(); // ← removes buildUrl, matchUrl, getLocation, holdAddress, replaceHistoryState
   },
 });
 ```
@@ -543,7 +545,7 @@ router.usePlugin(hashPluginFactory(opts))
         ├── REGISTERED.has(router)? → throws, nothing registered
         ├── new HashPlugin(...)
         │     ├── Registers start interceptor
-        │     └── api.extendRouter({buildUrl, matchUrl, replaceHistoryState})
+        │     └── api.extendRouter({buildUrl, matchUrl, getLocation, holdAddress, replaceHistoryState})
         │           → stores returned unsubscribe as #removeExtensions
         │
         ├── plugin.getPlugin() → { onStart, onStop, onTransitionSuccess, teardown }

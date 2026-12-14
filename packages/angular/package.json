@@ -63,6 +63,7 @@
     "@angular/compiler-cli": "~22.2.0",
     "@angular/core": "~22.2.0",
     "@angular/platform-browser": "~22.2.0",
+    "@real-router/browser-plugin": "workspace:^",
     "@real-router/core": "workspace:^",
     "ng-packagr": "22.3.0",
     "typescript": "6.0.3"

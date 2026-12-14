@@ -64,6 +64,7 @@
     "@real-router/ssr-utils": "workspace:^"
   },
   "devDependencies": {
+    "@real-router/browser-plugin": "workspace:^",
     "@real-router/core": "workspace:^",
     "@real-router/ssr-data-plugin": "workspace:^",
     "@real-router/validation-plugin": "workspace:^",

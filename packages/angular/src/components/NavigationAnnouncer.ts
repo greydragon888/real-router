@@ -6,7 +6,7 @@ import {
   type OnInit,
 } from "@angular/core";
 
-import { createRouteAnnouncer } from "../dom-utils";
+import { createRouteAnnouncer, skipPageLoadCommits } from "../dom-utils";
 import { injectRouter } from "../functions/injectRouter";
 
 import type { RouteAnnouncerOptions } from "../dom-utils";
@@ -51,6 +51,9 @@ export class NavigationAnnouncer implements OnInit {
       ...(getAnnouncementText !== undefined && { getAnnouncementText }),
     };
 
-    this.announcer = createRouteAnnouncer(this.router, options);
+    this.announcer = createRouteAnnouncer(
+      skipPageLoadCommits(this.router),
+      options,
+    );
   }
 }

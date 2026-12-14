@@ -207,14 +207,33 @@ export function createEntryPositions(): EntryPositions {
  *
  * Every member calls `browser`'s own at call time, so a class instance keeps
  * its prototype and private fields, and a method replaced later is the one
- * called. `getState` and `go` exist only where `browser` has them: their
- * absence is how the plugin knows it cannot measure the way back, or travel
- * it.
+ * called. `getState`, `go` and `replaceEntryState` exist only where
+ * `browser` has them: their absence is how the plugin knows it cannot measure
+ * the way back, travel it, or record the place of an entry it keeps.
  */
 export function withEntryPositions(
   browser: Browser,
   positions: EntryPositions,
 ): Browser {
+  // A replace keeps the place of the entry the browser stands on.
+  const replaceStamped = (
+    state: unknown,
+    write: (stamped: unknown) => void,
+  ): void => {
+    positions.write(state, (kept) => {
+      const live = browser.getState?.();
+
+      // The entry the browser stands on is another traversal's: the one in
+      // flight reached an entry the browser has left.
+      if (positions.movedOn(live)) {
+        return;
+      }
+
+      positions.adopt(live);
+      write(stamp(kept, positions.replace()));
+    });
+  };
+
   return {
     getLocation: () => browser.getLocation(),
     getHash: () => browser.getHash(),
@@ -227,23 +246,21 @@ export function withEntryPositions(
       });
     },
     replaceState: (state, url) => {
-      positions.write(state, (kept) => {
-        const live = browser.getState?.();
-
-        // The entry the browser stands on is another traversal's: the one in
-        // flight reached an entry the browser has left.
-        if (positions.movedOn(live)) {
-          return;
-        }
-
-        positions.adopt(live);
-        browser.replaceState(stamp(kept, positions.replace()), url);
+      replaceStamped(state, (stamped) => {
+        browser.replaceState(stamped, url);
       });
     },
     ...(browser.getState && { getState: () => browser.getState?.() }),
     ...(browser.go && {
       go: (delta: number) => {
         browser.go?.(delta);
+      },
+    }),
+    ...(browser.replaceEntryState && {
+      replaceEntryState: (state: unknown) => {
+        replaceStamped(state, (stamped) => {
+          browser.replaceEntryState?.(stamped);
+        });
       },
     }),
   };
