@@ -667,6 +667,17 @@ wiki checkout with `REAL_ROUTER_ROOT` set.
 **A wiki page links an open issue, and nothing else of the tracker's
 (2026-12-11).**
 
+> **Updated (2026-12-14).** A page links no issue, open ones included (the
+> owner's decision): an open issue's number is tracker state as well, and it
+> goes stale on the tracker's schedule. The limitation stays on the page in the
+> present tense, and the number goes into the commit message. Wiki `9effffd`
+> cut the three links that stood and made check 7 report a link to an issue
+> whatever its state, so `check-links.mjs` no longer asks GitHub, and
+> `wiki-checkers.yml` hands it no token and drops `issues: read`. On a planted
+> page an open issue linked, a closed one, a pull request, a bare `#1234` and
+> `RFC-4` give five findings, the previous checker four. "Why the state" below
+> describes the checker before this change.
+
 **Problem.** The pages cited the issues their fixes closed: on 2026-12-11, 107
 references to issues and pull requests in the prose of 38 pages, five more in
 the code of their examples, twelve citations of `RFC-4 M2`, and a net gain of
