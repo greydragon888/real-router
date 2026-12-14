@@ -1,5 +1,27 @@
 # @real-router/ssr-utils
 
+## 0.8.0
+
+### Minor Changes
+
+- [#3259](https://github.com/greydragon888/real-router/pull/3259) [`b413bef`](https://github.com/greydragon888/real-router/commit/b413bef8299ac4e633ace13298537f62785bf937) Thanks [@greydragon888](https://github.com/greydragon888)! - `hydrateRouter` commits the state the server rendered, and `router.completeHydration()` moves the router to the state the address shows ([#3234](https://github.com/greydragon888/real-router/issues/3234))
+
+  The first render matches the server's HTML, and the page then shows what the browser opened: an SSG page opened as `/products?page=2` hydrates the server's `/products`, shows page 2 after the first render, and keeps `?page=2` in the address bar.
+
+  - **The start commits the server's state.** `hydrateRouter` starts at the payload's `path` and completes the state that path matches from the payload, when the payload's route is the one its path matches and both print the same path: a key a route's `encodeParams` keeps off the URL, a value that prints no key (`[]`) and a key `decodeParams` answers `undefined` for are taken from the payload. A guard or a plugin that resolves that route and path while the start runs gets the completed state too.
+  - **With a URL plugin, the address decides.** The router starts at an address that shows the server's state, as `start()` does. An address that shows another state is held: the start writes no URL, and the router gains `router.completeHydration()`.
+  - **`router.completeHydration()`** moves the router to the state the address shows. Every call returns one promise, and the step runs once, a microtask after the first call. It waits for a navigation that runs, and moves only while the router is still on the server's state and the browser still shows the address it opened, so an application that redirects on mount keeps its redirect; an address a script rewrote in place to the server's path ends the step without a move. The step replaces the current entry — under `browser-plugin` and `hash-plugin` also one the application pushed at the same address before it — and runs the target's `canActivate`; when a newer navigation supersedes it and leaves the router on the server's state, it moves once more. The adapters call it after their first render.
+  - **Its promise resolves once the router shows what the address shows, or has stopped**, and rejects with what kept the router on the server's state: a guard's refusal or a cancel nothing took over, an error of its navigation such as a loader's, an address no route matches under `allowNotFound: false`, a newer navigation that supersedes its second move, a navigation of the browser's own the router refused — a Back, a Forward, or under `navigation-plugin` a link — when the step runs before the browser shows the address it opened again, an address rewritten in place to another path, or the failure of the start a call waited for. Each failure of the step is one line of the router's logger — an `ssr-utils` warning, or the router's own error for a rejection it does not expect; the start's failure rejects `hydrateRouter` too, and the step adds no line for it. A dropped promise raises no unhandled rejection; a promise chained from it without a rejection handler does, as one chained from `navigate()` does.
+  - **The step's commit is marked.** While its listeners run, it carries `state.context.hydration`, a `HydrationMark` (new type export): `{ completes: true, keepsPage }`, where `keepsPage` says whether the commit stays on the server's page — the same route and params. The adapters' announcer and view transitions treat a commit that keeps the page as the page load, and the SSR loader plugins answer the step from the payload when it describes the target.
+  - **`getHydrationState(router)`** answers during the step's navigation too.
+
+  **BREAKING CHANGE:**
+
+  - With a URL plugin and an address that shows another state, the router stays on the server's state until `router.completeHydration()` runs. An integration without one of the adapters calls `router.completeHydration?.()` once the page is on screen. Upgrade `@real-router/ssr-utils` together with the URL plugin, the adapter and the SSR loader plugins.
+  - In that case `hydrateRouter` rejects before `start()` when the router already has a `completeHydration` member (`PLUGIN_CONFLICT`), or when `limits.maxListeners` leaves no room for its listeners.
+  - `getHydrationState` returns a copy of the payload's `name`, `params`, `search`, `path` and `context`, not the payload object itself; another top-level field is not carried.
+  - The package augments `StateContext` with `hydration?: HydrationMark`: a program that declares its own `StateContext.hydration` no longer compiles beside it.
+
 ## 0.7.2
 
 ### Patch Changes
