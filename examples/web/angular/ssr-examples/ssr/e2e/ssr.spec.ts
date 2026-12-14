@@ -252,7 +252,7 @@ test.describe("SSR (Angular)", () => {
     // window.__LOADER_CALLS__ on the client only. After hydration,
     // provideRealRouterFactory consumes the SSR-resolved router state from
     // TransferState, calls hydrateRouter(...) which deposits the parsed
-    // state into the one-shot scratchpad, and ssr-data-plugin reuses the
+    // state into the scratchpad, and ssr-data-plugin reuses the
     // server-resolved `data` namespace — skipping the client-side loader
     // call entirely. Parity with the other 5 adapters that consume
     // window.__SSR_STATE__ via entry-client.

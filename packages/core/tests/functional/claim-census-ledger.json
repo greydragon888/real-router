@@ -1,5 +1,8 @@
 {
   "code": {
+    "packages/angular/src/internal/install.ts": [
+      "6d080e8857d2"
+    ],
     "packages/core/src/api/cloneRouter.ts": [
       "1a9864dfed80",
       "d7294177f708",
@@ -1625,6 +1628,7 @@
       "9795d21592a0",
       "ff478946baa5",
       "b9d1d6c3d88a",
+      "41a399935d4e",
       "c8dc75d79479",
       "02dbe9548a52",
       "6409c07bd65f",
@@ -1693,6 +1697,7 @@
       "67c11f3781c1",
       "91d07c8046be",
       "b42b7e52f8f5",
+      "a0480f690e27",
       "6a1f1efba89e",
       "f78f6edff94e",
       "b219bc2c7a07",
@@ -1862,6 +1867,7 @@
       "9ab364f2f94d",
       "26b678ad9a84",
       "952253fc046b",
+      "9f8e92defed8",
       "90c32db47bbd",
       "f6965754d4e2",
       "9089aa09e10b",
@@ -2011,7 +2017,8 @@
     "packages/browser-plugin/CLAUDE.md": [
       "5782bce19551",
       "097ec3f7ea70",
-      "007dabc0db1c"
+      "007dabc0db1c",
+      "923ae521e129"
     ],
     "packages/browser-plugin/INVARIANTS.md": [
       "407e3b75ce2f"
@@ -2273,7 +2280,7 @@
       "a685567f8653",
       "25655d800304",
       "a884f8d03bbe",
-      "d1c33fc3e513",
+      "3c85690617a1",
       "7169bc3b4e88"
     ],
     "packages/ssr-utils/ARCHITECTURE.md": [
@@ -2281,6 +2288,11 @@
     ],
     "packages/ssr-utils/CLAUDE.md": [
       "e2b79661fe5f",
+      "7969144a4206",
+      "3d61de94b4f8",
+      "c80b17d178d2",
+      "30a8a8795244",
+      "e246923dcb96",
       "be9c5b15b4c6",
       "a5656f564e2f",
       "22fae87ff043",

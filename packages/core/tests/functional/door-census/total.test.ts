@@ -471,6 +471,7 @@ describe("door total (#2303)", () => {
     // Plugin shapes core or the plugin BUILDS and publishes on `state.context`;
     // an application reads them, and the handout axis owns what that costs.
     BrowserContext: "output",
+    HydrationMark: "output",
     MemoryContext: "output",
     NavigationMeta: "output",
     RscPayload: "output",
@@ -1397,7 +1398,7 @@ describe("door total (#2303)", () => {
   it("each contract's members, inherited ones included", () => {
     // ⚑ A member added to a contract moves no count, and an optional one breaks
     // no implementation, so the list is pinned: a change fails here until it is
-    // made on purpose. Seven of `Browser`'s eight are declared on
+    // made on purpose. Eight of `Browser`'s nine are declared on
     // `HistoryBrowser`, which it extends.
     expect(
       Object.fromEntries(
@@ -1414,6 +1415,7 @@ describe("door total (#2303)", () => {
         "getState",
         "go",
         "pushState",
+        "replaceEntryState",
         "replaceState",
       ],
       NavigationBrowser: [
@@ -1570,7 +1572,7 @@ describe("door total (#2303)", () => {
       "inline bag: withTimeout(options)": 1,
       "plugin augmentations": 15,
       "plugin factory params": 14,
-      "plugin augmentations: Router": 17,
+      "plugin augmentations: Router": 20,
       "props: InkLink": 6,
       "props: InkRouterProvider": 1,
       "props: Link": 10,
@@ -1583,6 +1585,6 @@ describe("door total (#2303)", () => {
   it("the total", () => {
     // ⚠ The bucket table above is what a reader diffs; this line exists so the
     // headline is a test rather than a sentence somebody wrote down once.
-    expect(union.size).toBe(264);
+    expect(union.size).toBe(267);
   });
 });

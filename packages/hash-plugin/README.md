@@ -41,7 +41,7 @@ The API reference lives on the wiki: [hash-plugin](https://github.com/greydragon
 | Topic | Wiki section |
 | ----- | ------------ |
 | Options and their validation | [Configuration Options](https://github.com/greydragon888/real-router/wiki/hash-plugin#3-configuration-options) |
-| `buildUrl`, `matchUrl`, `replaceHistoryState` and `start()` | [Router Interaction](https://github.com/greydragon888/real-router/wiki/hash-plugin#5-router-interaction) |
+| `buildUrl`, `matchUrl`, `getLocation`, `holdAddress`, `replaceHistoryState` and `start()` | [Router Interaction](https://github.com/greydragon888/real-router/wiki/hash-plugin#5-router-interaction) |
 | `isState` and the exported types | [Additional Exports](https://github.com/greydragon888/real-router/wiki/hash-plugin#5a-additional-exports) |
 | History writes and SSR | [Side Effects](https://github.com/greydragon888/real-router/wiki/hash-plugin#6-side-effects) |
 | Back/forward, guards, unmatched URLs, query precedence | [Behavior](https://github.com/greydragon888/real-router/wiki/hash-plugin#8-behavior) |

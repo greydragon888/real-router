@@ -326,6 +326,9 @@ importers:
       '@angular/platform-browser':
         specifier: ~22.2.0
         version: 22.2.0(@angular/common@22.2.0(@angular/core@22.2.0(@angular/compiler@22.2.0)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.2.0(@angular/compiler@22.2.0)(rxjs@7.8.2))
+      '@real-router/browser-plugin':
+        specifier: workspace:^
+        version: link:../browser-plugin
       '@real-router/core':
         specifier: workspace:^
         version: link:../core
@@ -449,6 +452,9 @@ importers:
       '@real-router/core':
         specifier: workspace:^
         version: link:../core
+      '@real-router/ssr-utils':
+        specifier: workspace:^
+        version: link:../ssr-utils
       '@testing-library/dom':
         specifier: ~10.4.1
         version: 10.4.2
@@ -510,6 +516,9 @@ importers:
       '@real-router/memory-plugin':
         specifier: workspace:^
         version: link:../memory-plugin
+      '@real-router/ssr-utils':
+        specifier: workspace:^
+        version: link:../ssr-utils
       '@real-router/validation-plugin':
         specifier: workspace:^
         version: link:../validation-plugin
@@ -547,6 +556,9 @@ importers:
         specifier: workspace:^
         version: link:../ssr-utils
     devDependencies:
+      '@real-router/browser-plugin':
+        specifier: workspace:^
+        version: link:../browser-plugin
       '@real-router/core':
         specifier: workspace:^
         version: link:../core
@@ -599,6 +611,9 @@ importers:
       '@real-router/core':
         specifier: workspace:^
         version: link:../core
+      '@real-router/ssr-utils':
+        specifier: workspace:^
+        version: link:../ssr-utils
       '@rollup/plugin-babel':
         specifier: 7.2.0
         version: 7.2.0(@babel/core@7.29.17(supports-color@10.2.2))(@types/babel__core@7.20.5)(rollup@4.69.3)(supports-color@10.2.2)
@@ -651,6 +666,9 @@ importers:
         specifier: workspace:^
         version: link:../ssr-utils
     devDependencies:
+      '@real-router/browser-plugin':
+        specifier: workspace:^
+        version: link:../browser-plugin
       '@real-router/core':
         specifier: workspace:^
         version: link:../core
@@ -660,6 +678,9 @@ importers:
 
   packages/ssr-utils:
     devDependencies:
+      '@real-router/browser-plugin':
+        specifier: workspace:^
+        version: link:../browser-plugin
       '@real-router/core':
         specifier: workspace:^
         version: link:../core
@@ -682,6 +703,9 @@ importers:
       '@real-router/core':
         specifier: workspace:^
         version: link:../core
+      '@real-router/ssr-utils':
+        specifier: workspace:^
+        version: link:../ssr-utils
       '@sveltejs/package':
         specifier: 3.0.3
         version: 3.0.3(svelte@5.60.0(@typescript-eslint/types@8.75.0))(typescript@6.0.3)
@@ -728,6 +752,9 @@ importers:
       '@real-router/core':
         specifier: workspace:^
         version: link:../core
+      '@real-router/ssr-utils':
+        specifier: workspace:^
+        version: link:../ssr-utils
       '@testing-library/jest-dom':
         specifier: ~7.0.1
         version: 7.0.1(@testing-library/dom@10.4.2)(vitest@5.1.2)

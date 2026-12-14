@@ -47,6 +47,20 @@ declare module "@real-router/core" {
       options?: { hash?: string },
     ): string;
     matchUrl(url: string): State | undefined;
+    /**
+     * The router path of the address the browser shows: what `start()`
+     * starts from when it is given no path. Added by navigation plugin.
+     */
+    getLocation(): string;
+
+    /**
+     * Holds the address bar (#3234): the router's next commit, and each
+     * later commit of that same state, write no URL, until the returned
+     * function runs or the router commits another state.
+     * `hydrateRouter` holds it while the server's state is not the one the
+     * address shows. Added by navigation plugin.
+     */
+    holdAddress(): () => void;
     replaceHistoryState(
       name: string,
       params?: Params,

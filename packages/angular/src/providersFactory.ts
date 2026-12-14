@@ -20,6 +20,7 @@ import { createRouteSource, primeErrorSource } from "@real-router/sources";
 import { hydrateRouter, serializeRouterState } from "@real-router/ssr-utils";
 
 import {
+  installHydrationCompletion,
   installScrollRestoration,
   installScrollSpy,
   installViewTransitions,
@@ -254,6 +255,9 @@ export function provideRealRouterFactory<
       // throw. `primeErrorSource` no-ops on a router with no internals registry,
       // so it is safe on the server clone.
       primeErrorSource(router);
+      // Registered here, in the initializer's synchronous part, for the
+      // reason above: it injects the router (#3234).
+      installHydrationCompletion();
 
       const request = inject(REQUEST, { optional: true });
       const transferState = inject(TransferState);

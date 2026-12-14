@@ -257,6 +257,10 @@ const TRANSPORTS = new Map<string, string>([
     "the listener `guardLeaveListener` builds, which runs the exit handler",
   ],
   [
+    "packages/core/src/types/router.ts › SubscribeFn",
+    "a listener handed to the router's `subscribe`",
+  ],
+  [
     "packages/preload-plugin/src/plugin.ts › PreloadPlugin.#runPreload()",
     "the preload function, cast to admit any answer",
   ],
@@ -400,6 +404,31 @@ const HOPS = new Map<string, string>([
   ["packages/ssr-data-plugin/src/server.ts › bootstrapForwarder()", OWN],
   ["packages/ssr-data-plugin/src/server.ts › buildSettlePromises()", OWN],
   ["packages/ssr-data-plugin/src/server.ts › htmlForwarder()", OWN],
+  ["packages/ssr-utils/src/adoption.ts", OWN],
+  ["packages/ssr-utils/src/completeHydration.ts › Claim", CORES],
+  ["packages/ssr-utils/src/completeHydration.ts › Completion", OWN],
+  ["packages/ssr-utils/src/completeHydration.ts › UrlRouter", URL_PLUGINS],
+  ["packages/ssr-utils/src/completeHydration.ts › complete().restore", OWN],
+  [
+    "packages/ssr-utils/src/completeHydration.ts › installCompletion().hold.release",
+    URL_PLUGINS,
+  ],
+  [
+    "packages/ssr-utils/src/completeHydration.ts › installCompletion().removeMember",
+    CORES,
+  ],
+  [
+    "packages/ssr-utils/src/completeHydration.ts › installCompletion().removers",
+    CORES,
+  ],
+  [
+    "packages/ssr-utils/src/completeHydration.ts › installCompletion().settling",
+    OWN,
+  ],
+  [
+    "packages/ssr-utils/src/completeHydration.ts › installCompletion().waiting",
+    OWN,
+  ],
   ["packages/ssr-utils/src/getStaticPaths.ts › pathForEntry()", CORES],
   ["packages/ssr-utils/src/hydrationScratchpad.ts", OWN],
   ["packages/svelte/src/actions/link.svelte.ts › DelegationState", OWN],
@@ -408,6 +437,7 @@ const HOPS = new Map<string, string>([
   ["packages/vue/src/directives/vLink.ts", OWN],
   ["packages/vue/src/setupRouteProvision.ts", OWN],
   ["packages/vue/src/useIsAwake.ts", OWN],
+  ["shared/browser-env/address-hold.ts", OWN],
   ["shared/browser-env/held-writes.ts", OWN],
   ["shared/browser-env/history-position.ts", OWN],
   ["shared/browser-env/newer-navigations.ts", OWN],
@@ -419,10 +449,19 @@ const HOPS = new Map<string, string>([
   ["shared/browser-env/validation.ts", OWN],
   ["shared/dom-utils/direction-tracker.ts › BuildUrl", URL_PLUGINS],
   ["shared/dom-utils/link-utils.ts › BuildUrlFn", URL_PLUGINS],
+  [
+    "shared/dom-utils/page-load.ts › completeHydration()",
+    "the step `hydrateRouter` puts on the router",
+  ],
   ["shared/dom-utils/route-announcer.ts › createRouteAnnouncer()", OWN],
   ["shared/dom-utils/scroll-restore.ts › createScrollRestoration()", OWN],
+  [
+    "shared/dom-utils/scroll-restore.ts › locationOf().getLocation",
+    URL_PLUGINS,
+  ],
   ["shared/dom-utils/scroll-spy.ts", OWN],
   ["shared/dom-utils/view-transitions.ts", OWN],
+  ["shared/ssr/createSsrLoaderPlugin.ts › channelAgrees()", OWN],
 ]);
 
 const NAVIGATIONS = "a navigation's promise, core's";
@@ -509,6 +548,18 @@ const OWN_PROTOCOL = new Map<string, string>([
     ITS_OWN,
   ],
   [
+    "packages/ssr-utils/src/completeHydration.ts › completeHydration › then:Promise.resolve",
+    ITS_OWN,
+  ],
+  [
+    "packages/ssr-utils/src/completeHydration.ts › completeHydration › then:catch",
+    ITS_OWN,
+  ],
+  [
+    "packages/ssr-utils/src/completeHydration.ts › completeHydration › then:then",
+    ITS_OWN,
+  ],
+  [
     "packages/ssr-utils/src/createRequestScope.ts › dispose › then:Promise.resolve",
     ITS_OWN,
   ],
@@ -572,6 +623,8 @@ const HOLDERS = new Map<string, string>([
     "consumed:onActivated",
   ],
   ["@vue/runtime-core/dist/runtime-core.d.ts › watch()#1", "consumed:watch"],
+  // The emitter routes a listener's rejection to `onListenerError`.
+  ["packages/core/src/Router.ts › Router.subscribe()#0", "consumed:subscribe"],
   [
     "packages/core/src/Router.ts › Router.subscribeLeave()#0",
     "consumed:subscribeLeave",
@@ -604,6 +657,10 @@ const HOLDER_CELLS = new Map<string, string>([
   [
     "consumed:watch",
     "packages/vue/tests/functional/handler-error-channel.test.ts › covers every place with every failure, each failure of its own shape",
+  ],
+  [
+    "consumed:subscribe",
+    "packages/core/tests/functional/observable/observable.test.ts › should isolate an async listener's rejection instead of leaking it (#944)",
   ],
   [
     "consumed:subscribeLeave",
@@ -689,8 +746,24 @@ const RESULTS = new Map<string, string>([
     THEN_RETURN,
   ],
   [
+    "packages/browser-plugin/src/factory.ts › getLocation › call:Browser.getLocation",
+    TYPED_VALUE,
+  ],
+  [
     "packages/browser-plugin/src/factory.ts › onStart › call:HistoryBrowser.addHashChangeListener",
     TYPED_VALUE,
+  ],
+  [
+    "packages/browser-plugin/src/factory.ts › onTransitionSuccess › call:HistoryBrowser.replaceEntryState",
+    CUSTOM_BROWSER,
+  ],
+  [
+    "packages/hash-plugin/src/plugin.ts › getLocation › call:Browser.getLocation",
+    TYPED_VALUE,
+  ],
+  [
+    "packages/hash-plugin/src/plugin.ts › onTransitionSuccess › call:HistoryBrowser.replaceEntryState",
+    CUSTOM_BROWSER,
   ],
   [
     "packages/lifecycle-plugin/src/factory.ts › compileHook › call:LifecycleHookFactory",
@@ -741,7 +814,15 @@ const RESULTS = new Map<string, string>([
     CUSTOM_BROWSER,
   ],
   [
+    "packages/navigation-plugin/src/plugin.ts › #takesActivation › call:NavigationBrowser.getLocation",
+    TYPED_VALUE,
+  ],
+  [
     "packages/navigation-plugin/src/plugin.ts › constructor › call:NavigationBrowser.getActivationType",
+    TYPED_VALUE,
+  ],
+  [
+    "packages/navigation-plugin/src/plugin.ts › getLocation › call:NavigationBrowser.getLocation",
     TYPED_VALUE,
   ],
   [
@@ -1091,7 +1172,11 @@ const RESULTS = new Map<string, string>([
     CUSTOM_BROWSER,
   ],
   [
-    "shared/browser-env/history-position.ts › replaceState › call:HistoryBrowser.getState",
+    "shared/browser-env/history-position.ts › replaceEntryState › call:HistoryBrowser.replaceEntryState",
+    CUSTOM_BROWSER,
+  ],
+  [
+    "shared/browser-env/history-position.ts › replaceStamped › call:HistoryBrowser.getState",
     CUSTOM_BROWSER,
   ],
   [
@@ -1161,6 +1246,14 @@ const RESULTS = new Map<string, string>([
   [
     "shared/browser-env/url-context.ts › getDecodedHash › call:getDecodedHash().browser.getHash",
     TYPED_VALUE,
+  ],
+  [
+    "shared/dom-utils/page-load.ts › value › call:LeaveFn",
+    "consumed:subscribeLeave",
+  ],
+  [
+    "shared/dom-utils/page-load.ts › value › call:SubscribeFn",
+    "consumed:subscribe",
   ],
   [
     "shared/dom-utils/route-announcer.ts › resolveText › call:resolveText().getCustomText",
@@ -1455,6 +1548,7 @@ const TYPE_ONLY_NAMES = new Set([
   "pushState",
   "removeHashchange",
   "removePopstate",
+  "replaceEntryState",
   "replaceState",
   "traverseTo",
   "updateCurrentEntry",

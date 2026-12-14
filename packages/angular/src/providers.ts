@@ -7,6 +7,7 @@ import { getNavigator, type Router } from "@real-router/core";
 import { createRouteSource, primeErrorSource } from "@real-router/sources";
 
 import {
+  installHydrationCompletion,
   installScrollRestoration,
   installScrollSpy,
   installViewTransitions,
@@ -58,6 +59,7 @@ export function provideRealRouter(
     provideEnvironmentInitializer(() => {
       primeErrorSource(router);
     }),
+    provideEnvironmentInitializer(installHydrationCompletion),
   ];
 
   if (options?.scrollRestoration) {

@@ -182,6 +182,18 @@ The popstate handler is the one browser-plugin uses (`browser-env`), so a refuse
 
 ⚠ **An entry the browser makes for a fragment navigation measures no way back.** A native `<a href="#/x">`, an address-bar edit or `location.hash = …` creates the entry before any plugin code runs, and the plugin numbers it on its own when it writes into it. So refusing that navigation, or a Back or Forward between two such entries, rewrites the entry the browser stands on — in an app that navigates by plain anchors, no refusal returns. `tests/functional/refused-traversal-returns-2740.test.ts` pins both.
 
+### The address hold (#3234)
+
+`holdAddress()` and `getLocation()` are router extensions the plugin shares
+with `browser-plugin` and `navigation-plugin` (the hold is `browser-env`'s
+`createAddressHold`). A held commit —
+the first after the call, and each later commit of that same state — writes
+only `{ position }` through `browser.replaceEntryState`, so the entry keeps
+the hash the browser opened; a commit of another state ends the hold.
+`hydrateRouter` holds the address while the server's state is not the one the
+address shows, which a server that never receives the hash makes the usual
+case for a deep link. `address-hold-3234.test.ts` holds the cells.
+
 ## State in History
 
 ```typescript
@@ -217,13 +229,15 @@ Most browser abstractions (Browser interface, popstate handling, SSR fallback, s
 hash-plugin imports from `browser-env`:
 
 - `createSafeBrowser`, `normalizeBase`, `safelyEncodePath` — factory setup
+- `createEntryPositions`, `withEntryPositions` — the `position` each entry the plugin writes carries (#2740)
 - `createStartInterceptor`, `createReplaceHistoryState` — router extensions
+- `createAddressHold` — the `holdAddress()` extension and the verdict `onTransitionSuccess` asks (#3234)
 - `createPopstateHandler`, `createHashSyncLifecycle` — popstate + hashchange lifecycle
-- `shouldReplaceHistory`, `updateBrowserState` — transition handling
+- `shouldReplaceHistory`, `updateBrowserState`, `canSkipPopstateHistoryWrite` — transition handling
 - `safeParseUrl` — URL parsing in `hashUrlToPath`
-- `createOptionsValidator` — options validation
+- `sharedUrlPluginDefaults`, `createOptionsValidator`, `safeBaseRule`, `safeHashPrefixRule` — options, their defaults and validation
 
-Plugin uses `api.extendRouter()` to formally register `buildUrl`, `matchUrl`, `replaceHistoryState` on the router instance. The returned unsubscribe function is called in `teardown` to remove them. `declare module` augmentation in `index.ts` provides compile-time types for these methods.
+Plugin uses `api.extendRouter()` to formally register `buildUrl`, `matchUrl`, `getLocation`, `holdAddress`, `replaceHistoryState` on the router instance. The returned unsubscribe function is called in `teardown` to remove them. `declare module` augmentation in `index.ts` provides compile-time types for these methods.
 
 ### Key difference from browser-plugin: pre-computed regex
 

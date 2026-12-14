@@ -1,8 +1,7 @@
 import type { Router, SerializedRouterState } from "@real-router/core/types";
 
 /**
- * What an in-flight `hydrateRouter` call deposited, keyed by the router it
- * hydrates (#2361).
+ * What `hydrateRouter` deposited, keyed by the router it hydrates (#2361).
  *
  * ⚑ Module-private, and written only through `depositHydrationState`, which
  * the package entry does not export — an application cannot pre-populate the
@@ -11,13 +10,14 @@ import type { Router, SerializedRouterState } from "@real-router/core/types";
 const scratchpad = new WeakMap<Router, SerializedRouterState | null>();
 
 /**
- * The payload the `hydrateRouter` call now starting `router` deposited, or
- * `null` outside one.
+ * The payload `hydrateRouter` deposited for `router` while the `start()` it
+ * triggers runs, and while the navigation of `completeHydration()` runs
+ * (#3234); `null` outside them.
  *
- * Read it from a `start` interceptor: `hydrateRouter` deposits before
- * `router.start()` and restores the previous value when that call settles, so
- * a later `start()` reads `null`. SSR loader plugins read it to skip the
- * post-hydration loader run (#596).
+ * Read it from a `start` interceptor, and for that navigation from a leave
+ * listener that also reads its mark: a navigation a listener starts while the
+ * start runs reads the payload too. A later `start()` reads `null`. SSR loader
+ * plugins read it to skip the post-hydration loader run (#596).
  */
 export function getHydrationState(
   router: Router,
@@ -27,8 +27,8 @@ export function getHydrationState(
 
 /**
  * Deposits `state` for `router` and returns what puts the previous value back.
- * `hydrateRouter` calls it in `finally`, so a nested call restores the outer
- * payload instead of clearing it.
+ * `hydrateRouter` and `completeHydration()` call what it returns in `finally`,
+ * so a nested call restores the outer payload instead of clearing it.
  */
 export function depositHydrationState(
   router: Router,

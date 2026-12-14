@@ -54,6 +54,10 @@ export type { OptionRule, OptionRules } from "./validation.js";
 
 export { createSafeBrowser } from "./safe-browser.js";
 
+export { createAddressHold } from "./address-hold.js";
+
+export type { AddressHold, AddressHoldVerdict } from "./address-hold.js";
+
 export {
   createPopstateHandler,
   createPopstateLifecycle,

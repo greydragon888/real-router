@@ -62,8 +62,8 @@ Intercepts only `start()`, not `navigate()`. Rationale:
 - CSR data fetching belongs in application layer (React Query, Suspense, `useEffect`)
 - Keeping `navigate()` off the hot path avoids performance overhead
 
-The plugin **does** register a single `subscribeLeave` listener, and it does two
-things on every navigation:
+The plugin **does** register a single `subscribeLeave` listener. It does two
+things on every navigation, and a third on the one `completeHydration()` marks:
 
 1. **Publishes the SSR mode marker** when the destination route has an entry
    (#1915) — a `Map.get`, a `claim.write`, and, for the function form, the
@@ -72,10 +72,15 @@ things on every navigation:
    what the route declares.
 2. **Re-runs the loader** for the `invalidate(router, "data")` revalidation
    channel (#605) — but only when the application has explicitly marked the
-   namespace stale. That half stays a `WeakMap.get` + `Map.get` early-return
+   namespace stale. That part stays a `WeakMap.get` + `Map.get` early-return
    when no flag is set.
+3. **Answers the commit `completeHydration()` marks** (#3234) — the step that
+   moves a hydrated router to the address after the first render — from the
+   hydration payload, or with the route's loader unless its mode is
+   `"client-only"`. See "The navigation that completes
+   hydration" below.
 
-The loader half is opt-in CSR refetch with honest semantics: it runs in the
+The revalidation part is opt-in CSR refetch with honest semantics: it runs in the
 awaited LEAVE_APPROVE phase, so fresh data lands on `state.context.data`
 _before_ `TRANSITION_SUCCESS` fires.
 
@@ -375,7 +380,7 @@ Non-breaking change via TypeScript contravariance — existing `({ params }) => 
 
 The skip is keyed by the committed STATE, not by its route name: the payload's
 own `name`, `params` and `search` must agree with what matching `payload.path`
-produced (#2060). Each value compares by core's `areParamValuesEqual`, the rule
+produced, completed from the payload by `hydrateRouter` (#2060, #3234). Each value compares by core's `areParamValuesEqual`, the rule
 `areStatesEqual` uses, so `9` agrees with `"9"` and an object value compares by
 its key (#2918). A payload assembled by hand can disagree — `hydrateRouter`'s
 object source is declared `{ path: string }` and widened by a cast — and so can
@@ -408,8 +413,9 @@ loader again. Pass `serialize` to `serializeRouterState` and the matching
 carries the payload: core compares it by identity, and the client decodes its
 own. `hydration-identity-2060.test.ts` holds a row for each of these shapes.
 
-⚑ Cost: one comparison per `hydrateRouter`, not per navigation — the skip lives
-in a `start` interceptor and the scratchpad is non-null only for that one call.
+⚑ Cost: one comparison for the start `hydrateRouter` triggers, and one for the
+navigation `completeHydration()` marks — the leave listener reads the
+scratchpad on every navigation and compares only on that one.
 
 ⚠ One measured false mismatch, and it is a misconfiguration reporting itself: a
 plugin that contributes to a channel on the CLIENT only (e.g.
@@ -418,6 +424,24 @@ server) makes the client commit `?lang=en` where the server shipped a bare
 path. The payload then does not describe the committed state, and the loader
 runs once at boot, with the warning above. That app already disagrees with its
 own server about the URL; the extra fetch is the symptom, not a new fault.
+
+### The navigation that completes hydration (#3234)
+
+When the address shows another state than the server's, `completeHydration()`
+moves the router there after the first render, with the payload deposited
+again and the commit marked `state.context.hydration.completes === true`. The
+leave listener answers that commit — and only that one — before the stale
+flag: the payload's answer when the payload names the target's route and
+params, gives each query key the route declares and each key named like one of
+its path slots the same value, and carries the namespace; the loader with the
+navigation's signal otherwise. A loader rejection fails the step: the router
+stays on the server's page, core logs the rejection once as an error it does
+not expect, and `completeHydration()` rejects with it. There is no
+`warn` of the plugin's own: a payload built for another URL is the expected
+case there. A navigation the deposit outlives without the mark — one a
+listener starts while the start runs, one that supersedes the step — is an
+ordinary one. `tests/functional/shared-ssr/complete-hydration-3234.test.ts`
+holds the cells.
 
 ### Hydration scratchpad: presence wins (`{ data: undefined }` skips the loader)
 

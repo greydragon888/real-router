@@ -58,7 +58,7 @@ The API reference lives on the wiki: [ssr-data-plugin](https://github.com/greydr
 | Client-side revalidation with `invalidate()`, and a loader that rejects | [Revalidation](https://github.com/greydragon888/real-router/wiki/ssr-data-plugin#8-revalidation-with-invalidaterouter-data) |
 | The loader's `signal` | [Cancellation-aware loaders](https://github.com/greydragon888/real-router/wiki/ssr-data-plugin#8a-cancellation-aware-loaders) |
 | `LoaderNotFound`, `LoaderRedirect`, `LoaderTimeout`, `withTimeout` | [Typed loader errors](https://github.com/greydragon888/real-router/wiki/ssr-data-plugin#9-typed-loader-errors-and-withtimeout) |
-| The first client `start()` after `hydrateRouter` | [Post-hydration loader skip](https://github.com/greydragon888/real-router/wiki/ssr-data-plugin#10-post-hydration-loader-skip) |
+| The first client `start()` after `hydrateRouter`, and the navigation that completes hydration | [Post-hydration loader skip](https://github.com/greydragon888/real-router/wiki/ssr-data-plugin#10-post-hydration-loader-skip) |
 | A loader that throws, a guard that blocks | [Error Handling](https://github.com/greydragon888/real-router/wiki/ssr-data-plugin#12-error-handling) |
 | `defer()`, `injectDeferredScripts` and the adapters' `useDeferred` | [defer](https://github.com/greydragon888/real-router/wiki/ssr-data-plugin#14-defer-critical-deferred---critical--streamed-split) |
 | Running beside `rsc-server-plugin` | [Composition](https://github.com/greydragon888/real-router/wiki/ssr-data-plugin#15-composition-with-real-routerrsc-server-plugin) |

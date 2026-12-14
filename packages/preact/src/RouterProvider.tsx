@@ -4,10 +4,12 @@ import { useEffect, useMemo } from "preact/hooks";
 
 import { NavigatorContext, RouteContext, RouterContext } from "./context";
 import {
+  completeHydration,
   createRouteAnnouncer,
   createScrollRestoration,
   createScrollSpy,
   createViewTransitions,
+  skipPageLoadCommits,
 } from "./dom-utils";
 import { useSyncExternalStore } from "./useSyncExternalStore";
 
@@ -50,7 +52,10 @@ export const RouterProvider: FunctionComponent<RouteProviderProps> = ({
       return;
     }
 
-    const announcer = createRouteAnnouncer(router, announceOptions);
+    const announcer = createRouteAnnouncer(
+      skipPageLoadCommits(router),
+      announceOptions,
+    );
 
     return () => {
       announcer.destroy();
@@ -121,7 +126,7 @@ export const RouterProvider: FunctionComponent<RouteProviderProps> = ({
       return;
     }
 
-    const vt = createViewTransitions(router);
+    const vt = createViewTransitions(skipPageLoadCommits(router));
 
     return () => {
       vt.destroy();
@@ -165,6 +170,13 @@ export const RouterProvider: FunctionComponent<RouteProviderProps> = ({
     () => ({ navigator, route, previousRoute }),
     [navigator, route, previousRoute],
   );
+
+  // After the first render, and after the effects above, which hear the
+  // commit it makes: the router moves from the server's state to the one the
+  // address shows (#3234).
+  useEffect(() => {
+    completeHydration(router);
+  }, [router]);
 
   return (
     <RouterContext.Provider value={router}>

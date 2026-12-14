@@ -262,7 +262,7 @@ test.describe("SSR", () => {
     await page.goto("/users/3");
     await page.waitForLoadState("networkidle");
 
-    // After hydrateRouter → router.start(state.path), ssr-data-plugin reads the
+    // After hydrateRouter starts on the server's state, ssr-data-plugin reads the
     // pre-resolved value from window.__SSR_STATE__.context.data and skips its
     // loader (#596). The component renders identically with no flash, no
     // mismatch, and no second round-trip to the in-memory database.
