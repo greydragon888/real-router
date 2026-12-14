@@ -14,7 +14,7 @@ instance.
 | Export | Kind | Description |
 |--------|------|-------------|
 | `RouterLogger` | Class | Per-router logger — `new RouterLogger(config?)` (no singleton); `index.ts` exports only this |
-| `reportToHostConsole` | Function (`RouterLogger.ts`) | The host console's `error`, where the host has one: this logger's callback failures, and a report `reportUnawaited` could not deliver. Core reads the console in this module alone — `scripts/tests/env-read-census.test.mjs` holds it |
+| `reportToHostConsole` | Function (`RouterLogger.ts`) | The host console's `error`, where the host has one: this logger's callback failures, and a report `reportUnexpected`, the report of both of core's nets, could not deliver. Core reads the console in this module alone — `scripts/tests/env-read-census.test.mjs` holds it |
 | `LOG_LEVELS` | Constant (`constants.ts`) | Numeric severity mapping: `{ log: 0, warn: 1, error: 2 }` |
 | `LEVEL_CONFIGS` | Constant (`constants.ts`) | Threshold mapping: `{ all: 0, "warn-error": 1, "error-only": 2, none: 3 }` |
 | `LogLevel` / `LogLevelConfig` / `LogCallback` / `LoggerConfig` | Types (`core/src/types/router.ts`) | The logger contract lives in core's own types and is re-exported by `@real-router/core` |
