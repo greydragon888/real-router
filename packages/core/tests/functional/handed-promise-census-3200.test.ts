@@ -1396,6 +1396,9 @@ const GROUPS: Readonly<Record<string, readonly string[]>> = {
     "packages/navigation-plugin/src/index.ts#Router.traverseToLast",
   ],
   "hydrateRouter()": ["packages/ssr-utils/src/hydrateRouter.ts#hydrateRouter"],
+  "router.completeHydration()": [
+    "packages/ssr-utils/src/index.ts#Router.completeHydration",
+  ],
   "getStaticPaths()": [
     "packages/ssr-utils/src/getStaticPaths.ts#getStaticPaths",
   ],
@@ -1493,10 +1496,15 @@ const EXTENDING = [
   "packages/memory-plugin/src/plugin.ts",
   "packages/navigation-plugin/src/plugin.ts",
   "packages/preload-plugin/src/plugin.ts",
+  "packages/ssr-utils/src/completeHydration.ts",
 ];
 
 /** The keys an `extendRouter` call hands out whose function returns a promise. */
 const PROMISING_EXTENSIONS: readonly Extension[] = [
+  {
+    key: "packages/ssr-utils/src/completeHydration.ts › completeHydration",
+    declared: ["packages/ssr-utils/src/index.ts#Router.completeHydration"],
+  },
   {
     key: "packages/navigation-plugin/src/plugin.ts › traverseToLast",
     declared: ["packages/navigation-plugin/src/index.ts#Router.traverseToLast"],
@@ -1532,6 +1540,8 @@ const HYDRATE =
   "packages/ssr-utils/tests/functional/hydrate-router-unawaited-3198.test.ts";
 const DEFERRED =
   "packages/ssr-data-plugin/tests/functional/deferred-error-unhandled-3197.test.ts";
+const COMPLETE =
+  "packages/ssr-utils/tests/functional/complete-hydration-unawaited-3234.test.ts";
 
 const BATTERIES: Readonly<Record<string, Battery>> = {
   "router.traverseToLast()": {
@@ -1594,6 +1604,32 @@ const BATTERIES: Readonly<Record<string, Battery>> = {
       },
     ],
   },
+  "router.completeHydration()": {
+    silent: [
+      {
+        file: COMPLETE,
+        title: "$name",
+        rows: [
+          "the application navigates elsewhere first",
+          "the router stops while the step waits for a navigation",
+        ],
+      },
+    ],
+    logged: [
+      {
+        file: COMPLETE,
+        title: "$name",
+        rows: ["a leave listener rejects at the step (an unexpected error)"],
+      },
+    ],
+    awaited: [
+      {
+        file: COMPLETE,
+        title:
+          "an awaiting caller gets the refusal and the failure, each written once",
+      },
+    ],
+  },
   "a deferred value": {
     silent: [
       {
@@ -1615,6 +1651,21 @@ const BATTERIES: Readonly<Record<string, Battery>> = {
       },
     ],
   },
+};
+
+/**
+ * The departure of `router.completeHydration()`: a refusal or a cancel the
+ * router expects is one line of the router's logger, because the router then
+ * stays on a state the address does not show (#3234).
+ */
+const COMPLETE_REFUSAL_CELL: CellRef = {
+  file: COMPLETE,
+  title: "$name",
+  rows: [
+    "a canActivate guard refuses the step",
+    "a canActivate guard cancels the step quietly",
+    "no route matches the address",
+  ],
 };
 
 /** V4′ — a net that depends on a replaceable global — is held by class D's guard (requirement 5). */
@@ -2547,6 +2598,7 @@ describe("the promises the router hands to the application (#3200)", () => {
       ...battery.awaited,
     ]),
     V4_CELL,
+    COMPLETE_REFUSAL_CELL,
   ];
   const cellFiles = new Map(
     [...new Set(refs.map((ref) => ref.file))].map((file) => [
@@ -2554,7 +2606,8 @@ describe("the promises the router hands to the application (#3200)", () => {
       cellsIn(file, readFileSync(path.join(REPO_ROOT, file), "utf8")),
     ]),
   );
-  const missingRefs = refs.flatMap((ref) => {
+  /** The cells of `ref` its file lacks, as a verdict names them. */
+  const missingIn = (ref: CellRef): string[] => {
     const rows = cellFiles.get(ref.file)?.get(ref.title);
 
     if (rows === undefined) {
@@ -2564,7 +2617,8 @@ describe("the promises the router hands to the application (#3200)", () => {
     return (ref.rows ?? [])
       .filter((row) => !rows.has(row))
       .map((row) => `${ref.file} › ${ref.title} › ${row}`);
-  });
+  };
+  const missingRefs = refs.flatMap((ref) => missingIn(ref));
 
   /** A named exception: its reason, and what still holds it — nothing listed. */
   const EXCEPTIONS: readonly {
@@ -2576,6 +2630,12 @@ describe("the promises the router hands to the application (#3200)", () => {
       group: "a request scope's dispose()",
       reason: "it cannot reject",
       broken: disposeCannotReject(ssrUtils),
+    },
+    {
+      group: "router.completeHydration()",
+      reason:
+        "an expected refusal or cancel is one line of the router's logger: the router then stays on a state the address does not show (#3234)",
+      broken: missingIn(COMPLETE_REFUSAL_CELL),
     },
     {
       group: "hydrateRouter()",
@@ -2725,7 +2785,7 @@ describe("the promises the router hands to the application (#3200)", () => {
     ];
     const exceptions = EXCEPTIONS.map((exception) => exception.group);
 
-    expect(EXCEPTIONS).toHaveLength(6);
+    expect(EXCEPTIONS).toHaveLength(7);
 
     expect(
       [...new Set([...batteries, ...exceptions])].toSorted(byText),
