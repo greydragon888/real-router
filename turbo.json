@@ -13,6 +13,7 @@
     "concurrency": "4",
     "passThroughEnv": ["CI", "GITHUB_ACTIONS"],
     "inputs": [
+      ".nvmrc",
       "tsconfig.json",
       "prettier.config.*",
       "tsdown.base.*",

@@ -8,18 +8,25 @@ set -e
 
 echo "🔍 Running pre-commit checks..."
 
-# Node-major drift guard (WARNING only, never blocks). A local major other than
-# the one CI runs changes host-provided globals — by default Node 26 has
-# `Temporal` and `sessionStorage`, Node 24 neither — so a test can fail locally
-# and pass in CI, or the reverse. Silent when the majors match.
+# >>> node pin guard — scripts/tests/node-pin.test.mjs runs this block
+# Node pin guard (WARNING only, never blocks). `.nvmrc` pins the release CI
+# runs, to the patch. Another release here can have a function CI lacks, or
+# lack one it has, so a test can fail locally and pass in CI, or the reverse;
+# another major also changes host-provided globals — by default Node 26 has
+# `Temporal` and `sessionStorage`, Node 24 neither. Silent when they match.
 if [ -f .nvmrc ]; then
   want_node="$(tr -d '[:space:]' < .nvmrc)"
-  have_node="$(node -p 'process.versions.node.split(".")[0]')"
+  have_node="$(node -p 'process.versions.node')"
   if [ -n "$want_node" ] && [ "$want_node" != "$have_node" ]; then
-    echo "⚠️  Node major $have_node ≠ .nvmrc ($want_node) — CI runs $want_node."
-    echo "   Host globals may differ; a local-only failure here may not be real."
+    echo "⚠️  Node $have_node runs here, but .nvmrc pins $want_node — the Node CI runs."
+    if [ "${want_node%%.*}" != "${have_node%%.*}" ]; then
+      echo "   Host globals differ between majors; a local-only failure here may not be real."
+    else
+      echo "   A new Node moves this machine and .nvmrc together, in one commit."
+    fi
   fi
 fi
+# <<< node pin guard
 
 # pnpm version guard (BLOCKS). `pmOnFail: ignore` in pnpm-workspace.yaml keeps
 # the lockfile one YAML document, and it also turns off pnpm's switch to the

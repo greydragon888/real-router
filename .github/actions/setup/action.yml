@@ -46,9 +46,10 @@ runs:
       uses: actions/setup-node@v7
       with:
         # Read from `.nvmrc` (repo root, resolved against GITHUB_WORKSPACE): CI
-        # runs the major the file names, the one `.husky/pre-commit` compares a
-        # dev machine against. Safe here because every caller checks out first,
-        # as documented above.
+        # runs the release the file pins, to the patch, whichever one the
+        # runner image caches — the one `.husky/pre-commit` compares a dev
+        # machine against. Safe here because every caller checks out first, as
+        # documented above.
         node-version-file: .nvmrc
         cache: ${{ inputs.node-cache }}
 
