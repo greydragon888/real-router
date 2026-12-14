@@ -72,7 +72,7 @@
     },
     {
       "file": "packages/core/tests/functional/handed-promise-census-3200.test.ts",
-      "reads": "every package's manifest and the entries its exports name, every package's src and the examples, plus shared/ — and the cells its verdicts name in their tests"
+      "reads": "every package's manifest and the entries its exports name, every package's src and the examples, plus shared/ — and the cells its verdicts name in their tests, with the files the test run of each of their packages lists"
     },
     {
       "file": "packages/core/tests/functional/line-anchor-authority.test.ts",
