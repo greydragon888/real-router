@@ -1,5 +1,21 @@
 # ssr-data-plugin
 
+## 0.10.0
+
+### Minor Changes
+
+- [#3259](https://github.com/greydragon888/real-router/pull/3259) [`b413bef`](https://github.com/greydragon888/real-router/commit/b413bef8299ac4e633ace13298537f62785bf937) Thanks [@greydragon888](https://github.com/greydragon888)! - Answer the navigation that completes hydration from the payload, or with the loader ([#3234](https://github.com/greydragon888/real-router/issues/3234))
+
+  - The commit `router.completeHydration()` marks (`state.context.hydration`) takes the payload's `data` when the payload answers for the state it moves to — the same route and params, the same value for each query key the route declares and for each key named like one of its path slots, and a `data` entry — and runs the route's loader with the navigation's signal otherwise. `"client-only"` still skips the loader. A loader rejection fails the step: the router stays on the server's page, logs the rejection once as an error it does not expect, and `router.completeHydration()` rejects with it. Every other navigation runs as before.
+  - With `hydrateRouter` completing the started state from the payload, a payload whose keys the URL leaves out (a route's `encodeParams`) matches the state it hydrates: no warning and no loader run on first paint.
+
+  **BREAKING CHANGE:** the hydration skip is no longer single-shot. After the first render, the navigation `router.completeHydration()` makes reads the payload too, and runs the loader — without `invalidate(router, "data")` — when the payload does not answer for its state.
+
+### Patch Changes
+
+- Updated dependencies [[`b413bef`](https://github.com/greydragon888/real-router/commit/b413bef8299ac4e633ace13298537f62785bf937)]:
+  - @real-router/ssr-utils@0.8.0
+
 ## 0.9.1
 
 ### Patch Changes

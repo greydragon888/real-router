@@ -5,6 +5,161 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2026-12-14]
+
+### @real-router/browser-plugin@0.29.0
+
+### Minor Changes
+
+- [#3259](https://github.com/greydragon888/real-router/pull/3259) [`b413bef`](https://github.com/greydragon888/real-router/commit/b413bef8299ac4e633ace13298537f62785bf937) Thanks [@greydragon888](https://github.com/greydragon888)! - Add `router.getLocation()` and `router.holdAddress()`, with which `hydrateRouter` keeps the address the browser opened ([#3234](https://github.com/greydragon888/real-router/issues/3234))
+
+  - `router.getLocation()` returns the router path of the address the browser shows — what `start()` starts from when it is given no path.
+  - `router.holdAddress()` holds the address bar: the router's next commit, and each later commit of that same state, write no URL until the returned function runs or the router commits another state. A held commit records only the entry's place among the plugin's entries (`history.state` becomes `{ position }`), so a refused Back or Forward still returns to it. A commit of another state ends the hold and writes its entry as any commit does.
+  - The `Browser` the factory takes as its second argument has an optional `replaceEntryState(state)` — `history.replaceState(state, "")` — which the default browser implements. A custom browser without it records nothing for a held entry, and a refused traversal onto that entry rewrites it.
+
+  **BREAKING CHANGE:** `onTransitionSuccess` no longer updates the browser URL for a held commit. `usePlugin` refuses with `PLUGIN_CONFLICT` a router that already has a `getLocation` or `holdAddress` member: rename the other extension.
+
+### @real-router/hash-plugin@0.19.0
+
+### Minor Changes
+
+- [#3259](https://github.com/greydragon888/real-router/pull/3259) [`b413bef`](https://github.com/greydragon888/real-router/commit/b413bef8299ac4e633ace13298537f62785bf937) Thanks [@greydragon888](https://github.com/greydragon888)! - Add `router.getLocation()` and `router.holdAddress()`, with which `hydrateRouter` keeps the address the browser opened ([#3234](https://github.com/greydragon888/real-router/issues/3234))
+
+  - `router.getLocation()` returns the router path of the address the browser shows — what `start()` starts from when it is given no path.
+  - `router.holdAddress()` holds the address bar: the router's next commit, and each later commit of that same state, write no URL until the returned function runs or the router commits another state. A held commit records only the entry's place among the plugin's entries (`history.state` becomes `{ position }`), so a refused Back or Forward still returns to it, and a deep link opened in the hash stays in the address bar. A commit of another state ends the hold and writes its entry as any commit does.
+  - The `Browser` the factory takes as its second argument has an optional `replaceEntryState(state)` — `history.replaceState(state, "")` — which the default browser implements. A custom browser without it records nothing for a held entry, and a refused traversal onto that entry rewrites it.
+
+  **BREAKING CHANGE:** `onTransitionSuccess` no longer updates the browser URL for a held commit. `usePlugin` refuses with `PLUGIN_CONFLICT` a router that already has a `getLocation` or `holdAddress` member: rename the other extension.
+
+### @real-router/navigation-plugin@0.21.0
+
+### Minor Changes
+
+- [#3259](https://github.com/greydragon888/real-router/pull/3259) [`b413bef`](https://github.com/greydragon888/real-router/commit/b413bef8299ac4e633ace13298537f62785bf937) Thanks [@greydragon888](https://github.com/greydragon888)! - Add `router.getLocation()` and `router.holdAddress()`, with which `hydrateRouter` keeps the address the browser opened ([#3234](https://github.com/greydragon888/real-router/issues/3234))
+
+  - `router.getLocation()` returns the router path of the address the browser shows — what `start()` starts from when it is given no path.
+  - `router.holdAddress()` holds the address bar: the router's next commit, and each later commit of that same state, write no history entry until the returned function runs or the router commits another state. A commit of another state ends the hold and writes its entry as any commit does.
+  - The page load's navigation record goes to the navigation that moves the router to the state the address shows — the step `router.completeHydration()` takes — so the load's `navigationType` (`"reload"`, `"traverse"`, …) is published there; the held start reports `"replace"`. A navigation to another state before the step publishes its own `navigationType`, as without the hold, and its commit drops the load's record. A navigation the router refuses leaves the record to the step — a link, a Back or a `history.pushState()` the browser starts included — and a move a newer navigation supersedes leaves it to the move after it. A release of the hold drops the record, so when a guard refuses or redirects the hydration's start, or a `stop()` ends it, the navigation that commits next publishes the `navigationType` it derives, as without the hold. A `start()` after a hydration refused before its start begins a transition — one whose payload path no route matches under `allowNotFound: false` — derives its type too, where without the hold it publishes the load's.
+
+  **BREAKING CHANGE:** `onTransitionSuccess` no longer writes the history entry for a held commit. `usePlugin` refuses with `PLUGIN_CONFLICT` a router that already has a `getLocation` or `holdAddress` member: rename the other extension.
+
+### @real-router/rsc-server-plugin@0.8.0
+
+### Minor Changes
+
+- [#3259](https://github.com/greydragon888/real-router/pull/3259) [`b413bef`](https://github.com/greydragon888/real-router/commit/b413bef8299ac4e633ace13298537f62785bf937) Thanks [@greydragon888](https://github.com/greydragon888)! - Answer the navigation that completes hydration from the payload, or with the loader ([#3234](https://github.com/greydragon888/real-router/issues/3234))
+
+  - The commit `router.completeHydration()` marks (`state.context.hydration`) takes the payload's `rsc` value when the payload answers for the state it moves to — the same route and params, the same value for each query key the route declares and for each key named like one of its path slots, and an `rsc` entry — and runs the route's loader with the navigation's signal otherwise. `"client-only"` still skips the loader. A loader rejection fails the step: the router stays on the server's page, logs the rejection once as an error it does not expect, and `router.completeHydration()` rejects with it. Every other navigation runs as before.
+  - With `hydrateRouter` completing the started state from the payload, a payload whose keys the URL leaves out (a route's `encodeParams`) matches the state it hydrates: no warning and no loader run on first paint.
+
+  **BREAKING CHANGE:** the hydration skip is no longer single-shot. After the first render, the navigation `router.completeHydration()` makes reads the payload too, and runs the loader — without `invalidate(router, "rsc")` — when the payload does not answer for its state.
+
+### Patch Changes
+
+- Updated dependencies [[`b413bef`](https://github.com/greydragon888/real-router/commit/b413bef8299ac4e633ace13298537f62785bf937)]:
+  - @real-router/ssr-utils@0.8.0
+
+### @real-router/ssr-data-plugin@0.10.0
+
+### Minor Changes
+
+- [#3259](https://github.com/greydragon888/real-router/pull/3259) [`b413bef`](https://github.com/greydragon888/real-router/commit/b413bef8299ac4e633ace13298537f62785bf937) Thanks [@greydragon888](https://github.com/greydragon888)! - Answer the navigation that completes hydration from the payload, or with the loader ([#3234](https://github.com/greydragon888/real-router/issues/3234))
+
+  - The commit `router.completeHydration()` marks (`state.context.hydration`) takes the payload's `data` when the payload answers for the state it moves to — the same route and params, the same value for each query key the route declares and for each key named like one of its path slots, and a `data` entry — and runs the route's loader with the navigation's signal otherwise. `"client-only"` still skips the loader. A loader rejection fails the step: the router stays on the server's page, logs the rejection once as an error it does not expect, and `router.completeHydration()` rejects with it. Every other navigation runs as before.
+  - With `hydrateRouter` completing the started state from the payload, a payload whose keys the URL leaves out (a route's `encodeParams`) matches the state it hydrates: no warning and no loader run on first paint.
+
+  **BREAKING CHANGE:** the hydration skip is no longer single-shot. After the first render, the navigation `router.completeHydration()` makes reads the payload too, and runs the loader — without `invalidate(router, "data")` — when the payload does not answer for its state.
+
+### Patch Changes
+
+- Updated dependencies [[`b413bef`](https://github.com/greydragon888/real-router/commit/b413bef8299ac4e633ace13298537f62785bf937)]:
+  - @real-router/ssr-utils@0.8.0
+
+### @real-router/ssr-utils@0.8.0
+
+### Minor Changes
+
+- [#3259](https://github.com/greydragon888/real-router/pull/3259) [`b413bef`](https://github.com/greydragon888/real-router/commit/b413bef8299ac4e633ace13298537f62785bf937) Thanks [@greydragon888](https://github.com/greydragon888)! - `hydrateRouter` commits the state the server rendered, and `router.completeHydration()` moves the router to the state the address shows ([#3234](https://github.com/greydragon888/real-router/issues/3234))
+
+  The first render matches the server's HTML, and the page then shows what the browser opened: an SSG page opened as `/products?page=2` hydrates the server's `/products`, shows page 2 after the first render, and keeps `?page=2` in the address bar.
+
+  - **The start commits the server's state.** `hydrateRouter` starts at the payload's `path` and completes the state that path matches from the payload, when the payload's route is the one its path matches and both print the same path: a key a route's `encodeParams` keeps off the URL, a value that prints no key (`[]`) and a key `decodeParams` answers `undefined` for are taken from the payload. A guard or a plugin that resolves that route and path while the start runs gets the completed state too.
+  - **With a URL plugin, the address decides.** The router starts at an address that shows the server's state, as `start()` does. An address that shows another state is held: the start writes no URL, and the router gains `router.completeHydration()`.
+  - **`router.completeHydration()`** moves the router to the state the address shows. Every call returns one promise, and the step runs once, a microtask after the first call. It waits for a navigation that runs, and moves only while the router is still on the server's state and the browser still shows the address it opened, so an application that redirects on mount keeps its redirect; an address a script rewrote in place to the server's path ends the step without a move. The step replaces the current entry — under `browser-plugin` and `hash-plugin` also one the application pushed at the same address before it — and runs the target's `canActivate`; when a newer navigation supersedes it and leaves the router on the server's state, it moves once more. The adapters call it after their first render.
+  - **Its promise resolves once the router shows what the address shows, or has stopped**, and rejects with what kept the router on the server's state: a guard's refusal or a cancel nothing took over, an error of its navigation such as a loader's, an address no route matches under `allowNotFound: false`, a newer navigation that supersedes its second move, a navigation of the browser's own the router refused — a Back, a Forward, or under `navigation-plugin` a link — when the step runs before the browser shows the address it opened again, an address rewritten in place to another path, or the failure of the start a call waited for. Each failure of the step is one line of the router's logger — an `ssr-utils` warning, or the router's own error for a rejection it does not expect; the start's failure rejects `hydrateRouter` too, and the step adds no line for it. A dropped promise raises no unhandled rejection; a promise chained from it without a rejection handler does, as one chained from `navigate()` does.
+  - **The step's commit is marked.** While its listeners run, it carries `state.context.hydration`, a `HydrationMark` (new type export): `{ completes: true, keepsPage }`, where `keepsPage` says whether the commit stays on the server's page — the same route and params. The adapters' announcer and view transitions treat a commit that keeps the page as the page load, and the SSR loader plugins answer the step from the payload when it describes the target.
+  - **`getHydrationState(router)`** answers during the step's navigation too.
+
+  **BREAKING CHANGE:**
+
+  - With a URL plugin and an address that shows another state, the router stays on the server's state until `router.completeHydration()` runs. An integration without one of the adapters calls `router.completeHydration?.()` once the page is on screen. Upgrade `@real-router/ssr-utils` together with the URL plugin, the adapter and the SSR loader plugins.
+  - In that case `hydrateRouter` rejects before `start()` when the router already has a `completeHydration` member (`PLUGIN_CONFLICT`), or when `limits.maxListeners` leaves no room for its listeners.
+  - `getHydrationState` returns a copy of the payload's `name`, `params`, `search`, `path` and `context`, not the payload object itself; another top-level field is not carried.
+  - The package augments `StateContext` with `hydration?: HydrationMark`: a program that declares its own `StateContext.hydration` no longer compiles beside it.
+
+### @real-router/angular@0.25.4
+
+### Patch Changes
+
+- [#3259](https://github.com/greydragon888/real-router/pull/3259) [`b413bef`](https://github.com/greydragon888/real-router/commit/b413bef8299ac4e633ace13298537f62785bf937) Thanks [@greydragon888](https://github.com/greydragon888)! - Complete hydration after the application's first render ([#3234](https://github.com/greydragon888/real-router/issues/3234))
+
+  - `provideRealRouter` and `provideRealRouterFactory` call `router.completeHydration?.()` after the first render, in `afterNextRender`. `@real-router/ssr-utils`' `hydrateRouter` adds that member when the address shows another state than the server rendered, and the call moves the router to the state the address shows. The step's body runs a microtask after the call, so a commit which triggers `appRef.tick()` does not run inside the render pass (NG0101). A router without the member is not affected, and on the server the callback does not run.
+  - `NavigationAnnouncer` and the view transitions treat the commit that completes hydration on the server's page as part of the page load: it is neither announced nor animated. A step to another page is announced and animated as any navigation is.
+  - Scroll restoration captures no position on the commit that completes hydration: the position on screen belongs to the entry the browser opened. Until then, a navigation away from the state the server rendered, and a `pagehide`, save the position under that entry as well as under the server's path.
+
+- Updated dependencies [[`b413bef`](https://github.com/greydragon888/real-router/commit/b413bef8299ac4e633ace13298537f62785bf937)]:
+  - @real-router/ssr-utils@0.8.0
+
+### @real-router/preact@0.25.4
+
+### Patch Changes
+
+- [#3259](https://github.com/greydragon888/real-router/pull/3259) [`b413bef`](https://github.com/greydragon888/real-router/commit/b413bef8299ac4e633ace13298537f62785bf937) Thanks [@greydragon888](https://github.com/greydragon888)! - `RouterProvider` completes hydration after its first render ([#3234](https://github.com/greydragon888/real-router/issues/3234))
+
+  - In an effect that runs after the first render, and after the announcer and view transitions it sets up, `RouterProvider` calls `router.completeHydration?.()`. `@real-router/ssr-utils`' `hydrateRouter` adds that member when the address shows another state than the server rendered, and the call moves the router to the state the address shows. A router without it is not affected.
+  - The announcer and view transitions treat the commit that completes hydration on the server's page as part of the page load: it is neither announced nor animated. A step to another page is announced and animated as any navigation is.
+  - Scroll restoration captures no position on the commit that completes hydration: the position on screen belongs to the entry the browser opened. Until then, a navigation away from the state the server rendered, and a `pagehide`, save the position under that entry as well as under the server's path.
+
+### @real-router/react@0.39.3
+
+### Patch Changes
+
+- [#3259](https://github.com/greydragon888/real-router/pull/3259) [`b413bef`](https://github.com/greydragon888/real-router/commit/b413bef8299ac4e633ace13298537f62785bf937) Thanks [@greydragon888](https://github.com/greydragon888)! - `RouterProvider` completes hydration after its first render ([#3234](https://github.com/greydragon888/real-router/issues/3234))
+
+  - In an effect that runs after the first render, and after the announcer and view transitions it sets up, `RouterProvider` calls `router.completeHydration?.()`. `@real-router/ssr-utils`' `hydrateRouter` adds that member when the address shows another state than the server rendered, and the call moves the router to the state the address shows. A router without it is not affected.
+  - The announcer and view transitions treat the commit that completes hydration on the server's page as part of the page load: it is neither announced nor animated. A step to another page is announced and animated as any navigation is.
+  - Scroll restoration captures no position on the commit that completes hydration: the position on screen belongs to the entry the browser opened. Until then, a navigation away from the state the server rendered, and a `pagehide`, save the position under that entry as well as under the server's path.
+
+### @real-router/solid@0.28.1
+
+### Patch Changes
+
+- [#3259](https://github.com/greydragon888/real-router/pull/3259) [`b413bef`](https://github.com/greydragon888/real-router/commit/b413bef8299ac4e633ace13298537f62785bf937) Thanks [@greydragon888](https://github.com/greydragon888)! - `RouterProvider` completes hydration after its first render ([#3234](https://github.com/greydragon888/real-router/issues/3234))
+
+  - In an `onMount` that runs after the announcer and view transitions it sets up, `RouterProvider` calls `router.completeHydration?.()`. `@real-router/ssr-utils`' `hydrateRouter` adds that member when the address shows another state than the server rendered, and the call moves the router to the state the address shows. A router without it is not affected.
+  - The announcer and view transitions treat the commit that completes hydration on the server's page as part of the page load: it is neither announced nor animated. A step to another page is announced and animated as any navigation is.
+  - Scroll restoration captures no position on the commit that completes hydration: the position on screen belongs to the entry the browser opened. Until then, a navigation away from the state the server rendered, and a `pagehide`, save the position under that entry as well as under the server's path.
+
+### @real-router/svelte@0.25.4
+
+### Patch Changes
+
+- [#3259](https://github.com/greydragon888/real-router/pull/3259) [`b413bef`](https://github.com/greydragon888/real-router/commit/b413bef8299ac4e633ace13298537f62785bf937) Thanks [@greydragon888](https://github.com/greydragon888)! - `RouterProvider` completes hydration after its first render ([#3234](https://github.com/greydragon888/real-router/issues/3234))
+
+  - In an `$effect` that runs after the first render, and after the announcer and view transitions it sets up, `RouterProvider` calls `router.completeHydration?.()`. `@real-router/ssr-utils`' `hydrateRouter` adds that member when the address shows another state than the server rendered, and the call moves the router to the state the address shows. A router without it is not affected.
+  - The announcer and view transitions treat the commit that completes hydration on the server's page as part of the page load: it is neither announced nor animated. A step to another page is announced and animated as any navigation is.
+  - Scroll restoration captures no position on the commit that completes hydration: the position on screen belongs to the entry the browser opened. Until then, a navigation away from the state the server rendered, and a `pagehide`, save the position under that entry as well as under the server's path.
+
+### @real-router/vue@0.28.3
+
+### Patch Changes
+
+- [#3259](https://github.com/greydragon888/real-router/pull/3259) [`b413bef`](https://github.com/greydragon888/real-router/commit/b413bef8299ac4e633ace13298537f62785bf937) Thanks [@greydragon888](https://github.com/greydragon888)! - `RouterProvider` completes hydration after its first render ([#3234](https://github.com/greydragon888/real-router/issues/3234))
+
+  - In its `onMounted`, which runs after the announcer and view transitions it sets up, `RouterProvider` calls `router.completeHydration?.()`. `@real-router/ssr-utils`' `hydrateRouter` adds that member when the address shows another state than the server rendered, and the call moves the router to the state the address shows. A router without it is not affected.
+  - The announcer and view transitions treat the commit that completes hydration on the server's page as part of the page load: it is neither announced nor animated. A step to another page is announced and animated as any navigation is.
+  - Scroll restoration captures no position on the commit that completes hydration: the position on screen belongs to the entry the browser opened. Until then, a navigation away from the state the server rendered, and a `pagehide`, save the position under that entry as well as under the server's path.
+
 ## [2026-12-12]
 
 ### @real-router/validation-plugin@0.46.0
