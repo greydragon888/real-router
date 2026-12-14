@@ -1940,7 +1940,7 @@ describe("hydration adopts the server's state, then moves to the address (#3234)
     type Bag = Record<string, unknown>;
 
     // The container shapes of `packages/core/tests/helpers/hostileBags.ts`,
-    // local because no package outside core imports core's test helpers. A key
+    // local because no task of this package is keyed on that file. A key
     // the bag inherits or holds non-enumerable is not supplied, nor is a
     // channel that is not an object: hydration then commits the state the
     // payload's path gives, and the move reaches the address all the same.

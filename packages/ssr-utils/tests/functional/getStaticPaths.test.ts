@@ -448,7 +448,7 @@ describe("getStaticPaths — the query channel (#1580)", () => {
     });
 
     // The container shapes of `packages/core/tests/helpers/hostileBags.ts`,
-    // local because no package outside core imports core's test helpers. Per
+    // local because no task of this package is keyed on that file. Per
     // shape: the outcome of an empty array in `search`, then of one in `params`
     // beside a `search` bag holding the same key. A key the bag inherits or
     // holds non-enumerable is not supplied, so the path-bag value is judged.

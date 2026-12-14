@@ -1212,6 +1212,9 @@ const blocks = tsEslint.config(
       "**/tests/**/helpers.tsx",
       "**/tests/**/*.stress.ts",
       "**/tests/**/*.stress.tsx",
+      // The battery of a place that hands out a router's promise: it registers
+      // cells, and the packages' tests call it.
+      "**/tests/helpers/handedPromiseCells.ts",
     ],
     plugins: {
       vitest: vitestPlugin,
@@ -1237,6 +1240,11 @@ const blocks = tsEslint.config(
       "vitest/prefer-expect-type-of": "off", // Conflicts with @typescript-eslint/unbound-method
       "vitest/padding-around-expect-groups": "warn",
       "vitest/consistent-test-filename": "warn",
+      // A call of the handed-promise battery registers the cells of its place.
+      "vitest/require-hook": [
+        "warn",
+        { allowedFunctionCalls: ["handedPromiseCells"] },
+      ],
       "vitest/prefer-strict-equal": "error",
       // v1.6.4: Prefer mockReturnValue over mockImplementation(() => value)
       // NOT enabled: autofix is unsafe — breaks mockImplementation with dynamic expressions

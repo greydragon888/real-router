@@ -3,7 +3,7 @@ import { readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
 
 import * as ts from "typescript";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import {
   createRouter,
@@ -18,8 +18,18 @@ import {
 } from "@real-router/core/api";
 import { adoptThenable, reportUnawaited } from "@real-router/core/utils";
 
+import {
+  allowedLeft,
+  allowedSettled,
+  describeValue,
+  leftBehind,
+  linesLogger,
+  policyCells,
+  settledOf,
+} from "../helpers/handedPromiseCells";
 import { lateRejecting } from "../helpers/thenables";
 
+import type { PolicyEnv, PolicyOutcome } from "../helpers/handedPromiseCells";
 import type { Router } from "@real-router/core";
 
 /**
@@ -30,11 +40,15 @@ import type { Router } from "@real-router/core";
  *
  * The places are DERIVED by the type checker — over every entry a package's
  * `exports` names, and over every `extendRouter` call, by symbol — and pinned
- * by equality. Each group of them takes a verdict: a battery that drives it
- * (here for core's, in its own package for the others), or a named exception
- * whose cell holds its reason. A declaration the census sets aside
- * (`NOT_HANDED_OUT`, `BLIND`) has a cell for its reason too, and a battery's
- * cell counts only when its package's run runs it.
+ * by equality. Each group of them takes a verdict: a battery that drives it,
+ * or a named exception whose cell holds its reason. Core's places are driven
+ * here (`DRIVERS`); a place outside core, by a call of the harness
+ * `handedPromiseCells` in its own package's tests, which the census reads by
+ * symbol and binds to the place it names (#3246). `BATTERIES` names the cells
+ * of a place whose shape the harness does not take, and a cell pins its keys.
+ * A declaration the census sets aside (`NOT_HANDED_OUT`, `BLIND`) has a cell
+ * for its reason too, and a battery's cell counts only when its package's run
+ * runs it.
  *
  * ⚠ The walk reads types, so what no type says is named rather than walked: a
  * result typed `any` or `unknown` (`BLIND`), and an export a library's ambient
@@ -1672,17 +1686,20 @@ interface CellRef {
 }
 
 /**
- * A battery in the place's own package. `silent` drops the promise of an
- * expected outcome and sees nothing; `logged` drops one of an unexpected error
- * and sees one line and no unhandled rejection; `awaited` holds the promise and
- * gets the rejection.
+ * A battery in the place's own package, of cells the place names, for a place
+ * whose shape the harness does not take: `reason` says why. `silent` drops the
+ * promise of an expected outcome and sees nothing; `logged` drops one of an
+ * unexpected error and sees one line and no unhandled rejection; `awaited`
+ * holds the promise and gets the rejection.
  */
 interface Battery {
+  readonly reason: string;
   readonly silent: readonly CellRef[];
   readonly logged: readonly CellRef[] | { readonly none: string };
   readonly awaited: readonly CellRef[];
 }
 
+/** Files whose harness calls the reader's control finds in the tree. */
 const TRAVERSE =
   "packages/navigation-plugin/tests/functional/traverse-to-last-unawaited-2848.test.ts";
 const HYDRATE =
@@ -1693,67 +1710,9 @@ const COMPLETE =
   "packages/ssr-utils/tests/functional/complete-hydration-unawaited-3234.test.ts";
 
 const BATTERIES: Readonly<Record<string, Battery>> = {
-  "router.traverseToLast()": {
-    silent: [
-      {
-        file: TRAVERSE,
-        title: "$name",
-        rows: ["a canDeactivate guard refuses", "the router has not started"],
-      },
-    ],
-    logged: [
-      {
-        file: TRAVERSE,
-        title: "$name",
-        rows: ["a leave listener rejects (an unexpected error)"],
-      },
-      {
-        file: TRAVERSE,
-        title: "$name: dropped, it is logged once and is not unhandled",
-        rows: ["no history entry for the route"],
-      },
-    ],
-    awaited: [
-      {
-        file: TRAVERSE,
-        title:
-          "an awaiting caller gets the navigation's refusal and its unexpected error",
-      },
-      {
-        file: TRAVERSE,
-        title: "an awaiting caller gets the plugin's refusal as a plain Error",
-      },
-    ],
-  },
-  "hydrateRouter()": {
-    silent: [
-      {
-        file: HYDRATE,
-        title: "$name",
-        rows: ["a canActivate guard refuses", "the router has started already"],
-      },
-    ],
-    logged: [
-      {
-        file: HYDRATE,
-        title: "$name",
-        rows: ["a start interceptor throws before next()"],
-      },
-      {
-        file: HYDRATE,
-        title: "$name: dropped, it is logged once and is not unhandled",
-        rows: ["the deserializer throws"],
-      },
-    ],
-    awaited: [
-      {
-        file: HYDRATE,
-        title:
-          "an awaiting caller gets the refusal and the failure, and nothing is logged",
-      },
-    ],
-  },
   "router.completeHydration()": {
+    reason:
+      "a quiet outcome fulfils, and an expected refusal is logged — the departure its named exception holds",
     silent: [
       {
         file: COMPLETE,
@@ -1780,6 +1739,8 @@ const BATTERIES: Readonly<Record<string, Battery>> = {
     ],
   },
   "a deferred value": {
+    reason:
+      "no outcome is logged: the promise holds the application's own value",
     silent: [
       {
         file: DEFERRED,
@@ -1884,17 +1845,9 @@ const literalsUnder = (node: ts.Node): string[] =>
     )
     .map((each) => each.text);
 
-/**
- * The cells of a test file that run, by title, each with the literals of its
- * table: the array `it.each` is handed, or the one a `const` of the file holds.
- * A file that focuses a block with `.only` runs none of the others, so none counts.
- */
-function cellsIn(file: string, text: string): Map<string, Set<string>> {
-  const source = parseCode(file, text);
-  const tables = new Map<string, ts.Expression>();
-  const cells = new Map<string, Set<string>>();
-
-  const focused = nodesOf(source).some((node) => {
+/** Whether a file focuses a block or a cell with `.only`: its run then runs none of the others. */
+const focuses = (source: ts.SourceFile): boolean =>
+  nodesOf(source).some((node) => {
     if (!ts.isCallExpression(node)) {
       return false;
     }
@@ -1906,7 +1859,17 @@ function cellsIn(file: string, text: string): Map<string, Set<string>> {
     );
   });
 
-  if (focused) {
+/**
+ * The cells of a test file that run, by title, each with the literals of its
+ * table: the array `it.each` is handed, or the one a `const` of the file holds.
+ * A file that focuses a block with `.only` runs none of the others, so none counts.
+ */
+function cellsIn(file: string, text: string): Map<string, Set<string>> {
+  const source = parseCode(file, text);
+  const tables = new Map<string, ts.Expression>();
+  const cells = new Map<string, Set<string>>();
+
+  if (focuses(source)) {
     return cells;
   }
 
@@ -3794,22 +3757,11 @@ export function takes(pending: Promise<State>): void {
 // The battery of core's places
 // ===========================================================================
 
-interface Env {
+interface Env extends PolicyEnv {
   readonly router: Router;
-  readonly lines: string[];
 }
 
-/** A rejection or a logged detail, as a cell prints it. */
-function describeValue(value: unknown): string {
-  if (value instanceof RouterError) {
-    return value.code;
-  }
-
-  return value instanceof Error
-    ? `${value.name}: ${value.message}`
-    : String(value);
-}
-
+/** A router whose logger writes each line as the harness's cells print it. */
 function createEnv(): Env {
   const lines: string[] = [];
   const router = createRouter(
@@ -3817,68 +3769,10 @@ function createEnv(): Env {
       { name: "home", path: "/" },
       { name: "admin", path: "/admin" },
     ],
-    {
-      defaultRoute: "admin",
-      logger: {
-        level: "none",
-        callbackIgnoresLevel: true,
-        callback: (level, context, message, detail?: unknown) => {
-          lines.push(
-            `${level} [${context}] ${message} — ${describeValue(detail)}`,
-          );
-        },
-      },
-    },
+    { defaultRoute: "admin", logger: linesLogger(lines) },
   );
 
   return { router, lines };
-}
-
-interface Left {
-  readonly unhandled: readonly string[];
-  readonly lines: readonly string[];
-}
-
-/**
- * Runs `act` and reports what is left 20 ms later: the rejections the platform
- * saw unhandled — vitest's listener is detached meanwhile, so one is a value
- * here rather than a failed run — and the lines the router's logger and the
- * console wrote.
- */
-async function leftBehind(env: Env, act: () => void): Promise<Left> {
-  const unhandled: string[] = [];
-  const printed: string[] = [];
-  const previous = process.listeners("unhandledRejection");
-  const consoles = (["error", "warn"] as const).map((method) =>
-    vi.spyOn(console, method).mockImplementation((...args: unknown[]) => {
-      printed.push(
-        `console.${method} ${args.map((arg) => describeValue(arg)).join(" ")}`,
-      );
-    }),
-  );
-  const onUnhandled = (reason: unknown): void => {
-    unhandled.push(describeValue(reason));
-  };
-
-  process.removeAllListeners("unhandledRejection");
-  process.on("unhandledRejection", onUnhandled);
-
-  try {
-    act();
-    await new Promise((resolve) => setTimeout(resolve, 20));
-  } finally {
-    process.off("unhandledRejection", onUnhandled);
-
-    for (const listener of previous) {
-      process.on("unhandledRejection", listener);
-    }
-
-    for (const spy of consoles) {
-      spy.mockRestore();
-    }
-  }
-
-  return { unhandled, lines: [...env.lines, ...printed] };
 }
 
 const NAVIGATION_LINE = "error [router] Unexpected navigation error";
@@ -4049,6 +3943,462 @@ const CORE_CELLS = Object.entries(DRIVERS).flatMap(([place, driver]) =>
 );
 
 // ===========================================================================
+// The harness
+// ===========================================================================
+
+/** The module of the harness a place outside core is driven through. */
+const HARNESS = "packages/core/tests/helpers/handedPromiseCells.ts";
+
+const HARNESS_NAME = "handedPromiseCells";
+
+/** The harness, keyed as the census keys a declaration. */
+const HARNESS_KEY = `${HARNESS}#${HARNESS_NAME}`;
+
+/** A file the reader can read: a TypeScript or JavaScript module, no declaration file. */
+const READABLE = /(?<!\.d)\.[cm]?[jt]sx?$/u;
+
+/** A call of the harness: where it is, the group it names, what its call reaches, and what keeps it from counting. */
+interface HarnessCall {
+  readonly at: string;
+  readonly file: string;
+  readonly place: string | undefined;
+  /** The keys of the declarations the place's call reaches: the callee of the call its arrow returns. */
+  readonly reach: readonly string[];
+  readonly problems: readonly string[];
+}
+
+interface HarnessRead {
+  readonly calls: readonly HarnessCall[];
+  /** `file:line` of a reference to the harness that is neither an import nor a call, or of its name bound to anything else. */
+  readonly unread: readonly string[];
+}
+
+/** The call `call` makes of the harness, as the census reads it. */
+function harnessCallOf(
+  checker: ts.TypeChecker,
+  call: ts.CallExpression,
+  focused: boolean,
+): HarnessCall {
+  const at = lineOf(call);
+  const file = repoPath(call.getSourceFile().fileName);
+  const problems: string[] = [];
+  const [argument, ...rest] = call.arguments;
+  const spec = argument === undefined ? undefined : unwrap(argument);
+
+  if (focused) {
+    problems.push(
+      "its file focuses a block or a cell, so the harness's cells do not run",
+    );
+  }
+
+  if (
+    !ts.isExpressionStatement(call.parent) ||
+    !ts.isSourceFile(call.parent.parent)
+  ) {
+    problems.push("it is no statement at the top level of its file");
+  }
+
+  if (
+    spec === undefined ||
+    rest.length > 0 ||
+    !ts.isObjectLiteralExpression(spec)
+  ) {
+    return {
+      at,
+      file,
+      place: undefined,
+      reach: [],
+      problems: [...problems, "its argument is no object literal"],
+    };
+  }
+
+  const properties = new Map(
+    spec.properties.flatMap((property) =>
+      ts.isPropertyAssignment(property) && ts.isIdentifier(property.name)
+        ? [[property.name.text, unwrap(property.initializer)] as const]
+        : [],
+    ),
+  );
+  const place = properties.get("place");
+  const arrow = properties.get("call");
+  const returned =
+    arrow !== undefined && ts.isArrowFunction(arrow) && !ts.isBlock(arrow.body)
+      ? unwrap(arrow.body)
+      : undefined;
+  const placed =
+    place !== undefined && ts.isStringLiteralLike(place)
+      ? place.text
+      : undefined;
+
+  if (properties.size !== spec.properties.length) {
+    problems.push("its argument holds a property the census does not read");
+  }
+
+  if (placed === undefined) {
+    problems.push("its place is no string literal");
+  }
+
+  if (returned === undefined || !ts.isCallExpression(returned)) {
+    problems.push("its call is no arrow that returns a call");
+  }
+
+  return {
+    at,
+    file,
+    place: placed,
+    reach:
+      returned !== undefined && ts.isCallExpression(returned)
+        ? [...new Set(calleesOf(checker, returned).map((node) => keyOf(node)))]
+        : [],
+    problems,
+  };
+}
+
+/**
+ * What the identifier `node` is to the reader: a call of the harness, a name
+ * an import binds to it, a reference it does not read, or none of the
+ * harness's — `undefined`. The harness's own name bound to anything else is
+ * unread: a call through it is one the reader does not see.
+ */
+function harnessReferenceOf(
+  checker: ts.TypeChecker,
+  node: ts.Identifier,
+  focused: boolean,
+): HarnessCall | "import" | "unread" | undefined {
+  const declarations =
+    resolved(checker, checker.getSymbolAtLocation(node))?.declarations ?? [];
+
+  if (declarations.every((declaration) => keyOf(declaration) !== HARNESS_KEY)) {
+    return node.text === HARNESS_NAME ? "unread" : undefined;
+  }
+
+  if (ts.isImportSpecifier(node.parent)) {
+    return "import";
+  }
+
+  const callee =
+    ts.isPropertyAccessExpression(node.parent) && node.parent.name === node
+      ? node.parent
+      : node;
+
+  return ts.isCallExpression(callee.parent) &&
+    callee.parent.expression === callee
+    ? harnessCallOf(checker, callee.parent, focused)
+    : "unread";
+}
+
+/**
+ * The harness calls of `files` in `program`, read by symbol: the harness under
+ * its own name, an import's alias or a namespace's member. A reference that is
+ * neither an import nor a call — a re-export, a value — is unread.
+ */
+function harnessIn(program: ts.Program, files: readonly string[]): HarnessRead {
+  const checker = program.getTypeChecker();
+  const calls: HarnessCall[] = [];
+  const unread: string[] = [];
+
+  for (const file of files) {
+    const source = program.getSourceFile(path.join(REPO_ROOT, file));
+
+    if (source === undefined) {
+      throw new Error(`${file}: the program of its package reads no such file`);
+    }
+
+    const nodes = nodesOf(source);
+    const focused = focuses(source);
+    const names = new Set([
+      HARNESS_NAME,
+      ...nodes.flatMap((node) =>
+        ts.isImportSpecifier(node) &&
+        (node.propertyName ?? node.name).text === HARNESS_NAME
+          ? [node.name.text]
+          : [],
+      ),
+    ]);
+
+    for (const node of nodes) {
+      const reference =
+        ts.isIdentifier(node) && names.has(node.text)
+          ? harnessReferenceOf(checker, node, focused)
+          : undefined;
+
+      if (reference === "unread") {
+        unread.push(lineOf(node));
+      } else if (typeof reference === "object") {
+        calls.push(reference);
+      }
+    }
+  }
+
+  return { calls, unread };
+}
+
+/**
+ * The harness calls of the packages' tests: the tracked test files that name
+ * the harness, read in a program of their package's own options. `consumers`
+ * are the packages, core aside, whose program reaches the harness.
+ */
+function harnessRead(
+  files: readonly string[],
+): HarnessRead & { readonly consumers: readonly string[] } {
+  const reads = [
+    ...new Set(files.map((file) => file.split("/").slice(0, 2).join("/"))),
+  ].map((directory) => {
+    const own = files.filter((file) => file.startsWith(`${directory}/`));
+    const options = optionsOf(path.join(REPO_ROOT, directory));
+    const program = ts.createProgram({
+      rootNames: own.map((file) => path.join(REPO_ROOT, file)),
+      options,
+      host: hostOf(options),
+    });
+
+    return {
+      directory,
+      read: harnessIn(program, own),
+      reaches:
+        program.getSourceFile(path.join(REPO_ROOT, HARNESS)) !== undefined,
+    };
+  });
+
+  return {
+    calls: reads.flatMap(({ read }) => read.calls),
+    unread: reads.flatMap(({ read }) => read.unread),
+    consumers: reads.flatMap(({ directory, reaches }) =>
+      reaches && directory !== "packages/core" ? [directory] : [],
+    ),
+  };
+}
+
+/**
+ * What keeps the harness calls of `read` from driving the places they name: a
+ * reference the reader does not read, a call it cannot read, a group the census
+ * does not pin, a file its package's run leaves out, and a call that reaches no
+ * place of its group or one of another.
+ */
+function harnessVerdict(
+  read: HarnessRead,
+  listed: ReadonlySet<string>,
+  places: ReadonlyMap<string, string> | ReadonlySet<string>,
+  groups: Readonly<Record<string, readonly string[]>>,
+): string[] {
+  const bound = read.calls.flatMap((call) =>
+    call.problems.length === 0 &&
+    call.place !== undefined &&
+    Object.hasOwn(groups, call.place)
+      ? [{ ...call, place: call.place }]
+      : [],
+  );
+
+  return [
+    ...read.unread.map(
+      (at) => `${at}: a reference to the harness the reader does not read`,
+    ),
+    ...read.calls.flatMap((call) => [
+      ...call.problems.map((problem) => `${call.at}: ${problem}`),
+      ...(call.place === undefined || Object.hasOwn(groups, call.place)
+        ? []
+        : [`${call.at}: ${call.place} is no pinned group`]),
+      ...(listed.has(call.file)
+        ? []
+        : [`${call.at}: its package's run leaves the file out`]),
+    ]),
+    ...bindingOf(
+      new Map(bound.map((call) => [call.at, call.reach])),
+      Object.fromEntries(bound.map((call) => [call.at, { group: call.place }])),
+      places,
+      groups,
+    ),
+  ];
+}
+
+/** The tasks of a package that can read its tests, `type-check:tests` aside. */
+const HARNESS_TASKS = ["lint", "test", "type-check"];
+
+/** A package's own `turbo.json`, as far as the inputs of its tasks go. */
+interface TurboConfig {
+  readonly tasks?: Readonly<
+    Record<string, { readonly inputs?: readonly string[] } | undefined>
+  >;
+}
+
+/**
+ * What the own `turbo.json` of the package in `directory` lacks for the
+ * harness: the harness in the inputs of each task that can read its tests —
+ * `HARNESS_TASKS`, and `type-check:tests` where the package has the script —
+ * beside `$TURBO_EXTENDS$`, which keeps the inputs the task inherits. A task's
+ * key holds no test of core's, so without the input an edit of the harness
+ * leaves every consumer's key as it was.
+ */
+function harnessInputsOf(
+  directory: string,
+  turbo: TurboConfig | undefined,
+  scripts: Readonly<Record<string, string>>,
+): string[] {
+  const input = path.relative(
+    path.join(REPO_ROOT, directory),
+    path.join(REPO_ROOT, HARNESS),
+  );
+  const tasks = [
+    ...HARNESS_TASKS,
+    ...(Object.hasOwn(scripts, "type-check:tests") ? ["type-check:tests"] : []),
+  ];
+
+  return tasks.flatMap((task) => {
+    const inputs = turbo?.tasks?.[task]?.inputs ?? [];
+
+    return inputs.includes(input) && inputs.includes("$TURBO_EXTENDS$")
+      ? []
+      : [
+          `${directory}/turbo.json: task "${task}" does not list ${input} beside $TURBO_EXTENDS$`,
+        ];
+  });
+}
+
+/** The reader's probe: a test file of navigation-plugin reaching the harness in each form the reader judges. */
+const HARNESS_PROBE = path.join(
+  REPO_ROOT,
+  "packages/navigation-plugin/tests/functional/handed-promise-harness-probe.test.ts",
+);
+
+const HARNESS_PROBE_TEXT = [
+  'import * as harness from "../../../core/tests/helpers/handedPromiseCells";',
+  'import { handedPromiseCells, handedPromiseCells as cells } from "../../../core/tests/helpers/handedPromiseCells";',
+  'import "../../src";',
+  'import type { Router } from "@real-router/core";',
+  "interface Env { readonly router: Router; readonly lines: string[] }",
+  'const PLACE = "router.traverseToLast()";',
+  'const spread = { place: "router.traverseToLast()" };',
+  'handedPromiseCells<Env>({ place: "router.traverseToLast()", call: (env) => env.router.traverseToLast("users"), outcomes: [] });',
+  'cells<Env>({ place: "router.traverseToLast()", call: (env) => env.router.navigate("users"), outcomes: [] });',
+  'harness.handedPromiseCells<Env>({ place: "router.traverseToLast()", call: (env) => env.router.traverseToLast("users").catch(() => undefined), outcomes: [] });',
+  'handedPromiseCells<Env>({ place: PLACE, call: (env) => env.router.traverseToLast("users"), outcomes: [] });',
+  'handedPromiseCells<Env>({ place: "router.traverseToLast()", call: (env) => { return env.router.traverseToLast("users"); }, outcomes: [] });',
+  'handedPromiseCells<Env>({ place: "router.goBack()", call: (env) => env.router.traverseToLast("users"), outcomes: [] });',
+  'describe("a block", () => { handedPromiseCells<Env>({ place: "router.traverseToLast()", call: (env) => env.router.traverseToLast("users"), outcomes: [] }); });',
+  'handedPromiseCells<Env>({ ...spread, call: (env) => env.router.traverseToLast("users"), outcomes: [] });',
+  "const alias = handedPromiseCells;",
+  'export { handedPromiseCells as again } from "../../../core/tests/helpers/handedPromiseCells";',
+  "function shadow(handedPromiseCells: unknown): unknown { return handedPromiseCells; }",
+  '// handedPromiseCells({ place: "a comment" });',
+  'const mention = "handedPromiseCells";',
+].join("\n");
+
+/** The reader's probe of a file that focuses a cell, its harness call otherwise sound. */
+const HARNESS_FOCUSED_PROBE = path.join(
+  REPO_ROOT,
+  "packages/navigation-plugin/tests/functional/handed-promise-harness-focused-probe.test.ts",
+);
+
+const HARNESS_FOCUSED_PROBE_TEXT = [
+  'import { handedPromiseCells } from "../../../core/tests/helpers/handedPromiseCells";',
+  'import "../../src";',
+  'import type { Router } from "@real-router/core";',
+  "interface Env { readonly router: Router; readonly lines: string[] }",
+  'handedPromiseCells<Env>({ place: "router.traverseToLast()", call: (env) => env.router.traverseToLast("users"), outcomes: [] });',
+  'it.only("a focused cell", () => {});',
+].join("\n");
+
+/** `file:line` of a line of a probe. */
+const harnessProbeAt = (probe: string, line: number): string =>
+  `${repoPath(probe)}:${String(line)}`;
+
+/** A title of the harness's cells, as `policyCells` gives it. */
+const droppedCell = (name: string): string =>
+  `${name} — dropped, it leaves its line or nothing, and no unhandled rejection`;
+
+const awaitedCell = (name: string): string =>
+  `${name} — awaited, it rejects, and core expects the rejection exactly when no line is named`;
+
+/** An outcome of core's as the harness drives it: on a router `createEnv` builds, the outcome arranged. */
+const policyOutcomeOf = (outcome: Outcome): PolicyOutcome<Env> => ({
+  name: outcome.name,
+  arrange: async () => {
+    const env = createEnv();
+
+    await outcome.arrange(env.router);
+
+    return env;
+  },
+  rejection: outcome.rejection,
+  line: outcome.line,
+});
+
+const CONTROL_OUTCOMES = NAVIGATION_OUTCOMES.map((outcome) =>
+  policyOutcomeOf(outcome),
+);
+
+const CONTROL_NAMES = NAVIGATION_OUTCOMES.map((outcome) => outcome.name);
+
+/** The harness's control: `router.navigate()` handed out in a form, and the cells of the harness the form fails. */
+const HARNESS_CONTROLS: readonly {
+  readonly form: string;
+  readonly call: (env: Env) => Promise<unknown>;
+  readonly outcomes: readonly PolicyOutcome<Env>[];
+  readonly fails: readonly string[];
+}[] = [
+  {
+    form: "the promise as core hands it out",
+    call: (env) => env.router.navigate("admin"),
+    outcomes: CONTROL_OUTCOMES,
+    fails: [],
+  },
+  {
+    form: "an async function that returns it",
+    call: async (env) => env.router.navigate("admin"),
+    outcomes: CONTROL_OUTCOMES,
+    fails: CONTROL_NAMES.map((name) => droppedCell(name)),
+  },
+  {
+    form: "a second net over it",
+    call: (env) =>
+      reportUnawaited(
+        env.router.navigate("admin"),
+        getPluginApi(env.router).logger,
+        "census",
+        "Unexpected census error",
+      ),
+    outcomes: CONTROL_OUTCOMES,
+    fails: [droppedCell("a leave listener rejects unexpectedly")],
+  },
+  {
+    form: "a call that catches its rejection",
+    call: (env) => env.router.navigate("admin").catch(() => undefined),
+    outcomes: CONTROL_OUTCOMES,
+    fails: CONTROL_NAMES.map((name) => awaitedCell(name)),
+  },
+  {
+    form: "a call that throws its refusal",
+    call: () => {
+      throw new RouterError(errorCodes.CANNOT_ACTIVATE);
+    },
+    outcomes: CONTROL_OUTCOMES,
+    fails: CONTROL_NAMES.flatMap((name) => [
+      droppedCell(name),
+      awaitedCell(name),
+    ]),
+  },
+  {
+    form: "an expected refusal named with a line",
+    call: (env) => env.router.navigate("admin"),
+    outcomes: CONTROL_OUTCOMES.map((outcome) =>
+      outcome.name === "a canActivate guard refuses"
+        ? { ...outcome, line: "error [router] a line" }
+        : outcome,
+    ),
+    fails: [
+      droppedCell("a canActivate guard refuses"),
+      awaitedCell("a canActivate guard refuses"),
+    ],
+  },
+  {
+    form: "outcomes without an unexpected rejection",
+    call: (env) => env.router.navigate("admin"),
+    outcomes: CONTROL_OUTCOMES.filter((outcome) => outcome.line === undefined),
+    fails: ["its outcomes hold a rejection core expects and one it does not"],
+  },
+];
+
+// ===========================================================================
 // The collection
 // ===========================================================================
 
@@ -4159,6 +4509,32 @@ describe("the promises the router hands to the application (#3200)", () => {
 
   const fixture = fixtureCensusOf(core, anchorIn("extendRouter"));
 
+  const harness = harnessRead(
+    tracked(":(glob)packages/*/tests/**").filter(
+      (file) =>
+        file !== HARNESS &&
+        READABLE.test(file) &&
+        readFileSync(path.join(REPO_ROOT, file), "utf8").includes(HARNESS_NAME),
+    ),
+  );
+  const harnessFiles = [...new Set(harness.calls.map((call) => call.file))];
+  const harnessGroups = harness.calls.flatMap((call) =>
+    call.place === undefined ? [] : [call.place],
+  );
+  const inputProblems = harness.consumers.flatMap((directory) => {
+    const manifest = JSON.parse(
+      readFileSync(path.join(REPO_ROOT, directory, "package.json"), "utf8"),
+    ) as { readonly scripts?: Readonly<Record<string, string>> };
+    const turbo = tracked(`${directory}/turbo.json`).map(
+      (file) =>
+        JSON.parse(
+          readFileSync(path.join(REPO_ROOT, file), "utf8"),
+        ) as TurboConfig,
+    );
+
+    return harnessInputsOf(directory, turbo[0], manifest.scripts ?? {});
+  });
+
   const refs = [
     ...Object.values(BATTERIES).flatMap((battery) => [
       ...battery.silent,
@@ -4177,15 +4553,22 @@ describe("the promises the router hands to the application (#3200)", () => {
   );
   const packageOf = (file: string): string =>
     file.split("/").slice(0, 2).join("/");
+  const runFiles = [...refFiles, ...harnessFiles, LEFT_OUT];
   const listed = new Set(
-    [
-      ...new Set([...refFiles, LEFT_OUT].map((file) => packageOf(file))),
-    ].flatMap((directory) => [
-      ...listedBy(
-        path.join(REPO_ROOT, directory),
-        [...refFiles, LEFT_OUT].filter((file) => packageOf(file) === directory),
-      ),
-    ]),
+    [...new Set(runFiles.map((file) => packageOf(file)))].flatMap(
+      (directory) => [
+        ...listedBy(
+          path.join(REPO_ROOT, directory),
+          runFiles.filter((file) => packageOf(file) === directory),
+        ),
+      ],
+    ),
+  );
+  const harnessProblems = harnessVerdict(
+    harness,
+    listed,
+    census.places,
+    GROUPS,
   );
   const leftOutTracked = tracked(LEFT_OUT);
   /** The cells of `ref` its file lacks, as a verdict names them. */
@@ -4292,6 +4675,23 @@ describe("the promises the router hands to the application (#3200)", () => {
   });
   const reach = driverReach(ownProgram);
   const driverProblems = bindingOf(reach, DRIVERS, census.places, GROUPS);
+  const navigationOptions = optionsOf(
+    path.join(REPO_ROOT, "packages/navigation-plugin"),
+  );
+  const probeRead = harnessIn(
+    ts.createProgram({
+      rootNames: [HARNESS_PROBE, HARNESS_FOCUSED_PROBE],
+      options: navigationOptions,
+      host: hostOf(
+        navigationOptions,
+        new Map([
+          [HARNESS_PROBE, HARNESS_PROBE_TEXT],
+          [HARNESS_FOCUSED_PROBE, HARNESS_FOCUSED_PROBE_TEXT],
+        ]),
+      ),
+    }),
+    [repoPath(HARNESS_PROBE), repoPath(HARNESS_FOCUSED_PROBE)],
+  );
 
   it("the census walks every tracked package, through every entry its exports name", () => {
     // POSITIVE control first: an empty census is also what a broken glob returns.
@@ -4407,6 +4807,7 @@ describe("the promises the router hands to the application (#3200)", () => {
     const batteries = [
       ...new Set(Object.values(DRIVERS).map((driver) => driver.group)),
       ...Object.keys(BATTERIES),
+      ...harnessGroups,
     ];
     const exceptions = EXCEPTIONS.map((exception) => exception.group);
 
@@ -4445,6 +4846,138 @@ describe("the promises the router hands to the application (#3200)", () => {
         .map(([group]) => group),
     ).toStrictEqual([]);
   });
+
+  it("a battery outside core is a call of the harness: BATTERIES holds only the places whose shape the harness does not take", () => {
+    expect(Object.keys(BATTERIES).toSorted(byText)).toStrictEqual([
+      "a deferred value",
+      "router.completeHydration()",
+    ]);
+  });
+
+  it("each call of the harness registers its cells in a file its package's run runs, names a pinned group, and its call reaches a place of that group and none of another", () => {
+    expect(harnessProblems).toStrictEqual([]);
+  });
+
+  it("CONTROL — the harness calls of the packages' tests are found, and the packages that import the harness", () => {
+    expect(
+      harness.calls.map((call) => `${call.file} › ${call.place ?? "?"}`),
+    ).toStrictEqual(
+      expect.arrayContaining([
+        `${TRAVERSE} › router.traverseToLast()`,
+        `${HYDRATE} › hydrateRouter()`,
+      ]),
+    );
+    expect(harness.consumers).toStrictEqual(
+      expect.arrayContaining([
+        "packages/navigation-plugin",
+        "packages/ssr-utils",
+      ]),
+    );
+  });
+
+  it("CONTROL — the reader reads the harness under an alias and a namespace, and reports each form it cannot read or bind", () => {
+    const probe = (line: number): string => harnessProbeAt(HARNESS_PROBE, line);
+
+    expect(
+      harnessVerdict(
+        probeRead,
+        new Set([repoPath(HARNESS_PROBE), repoPath(HARNESS_FOCUSED_PROBE)]),
+        census.places,
+        GROUPS,
+      ).toSorted(byText),
+    ).toStrictEqual(
+      [
+        `${probe(9)}: its call reaches packages/core/src/Router.ts#Router.navigate, outside its group`,
+        `${probe(10)}: its call reaches no place`,
+        `${probe(11)}: its place is no string literal`,
+        `${probe(12)}: its call is no arrow that returns a call`,
+        `${probe(13)}: router.goBack() is no pinned group`,
+        `${probe(14)}: it is no statement at the top level of its file`,
+        `${probe(15)}: its argument holds a property the census does not read`,
+        `${probe(15)}: its place is no string literal`,
+        `${probe(16)}: a reference to the harness the reader does not read`,
+        `${probe(17)}: a reference to the harness the reader does not read`,
+        `${probe(18)}: a reference to the harness the reader does not read`,
+        `${probe(18)}: a reference to the harness the reader does not read`,
+        `${harnessProbeAt(HARNESS_FOCUSED_PROBE, 5)}: its file focuses a block or a cell, so the harness's cells do not run`,
+      ].toSorted(byText),
+    );
+    expect(probeRead.calls.map((call) => call.at)).toContain(probe(8));
+    expect(
+      harnessVerdict(
+        {
+          calls: probeRead.calls.filter((call) => call.at === probe(8)),
+          unread: [],
+        },
+        new Set(),
+        census.places,
+        GROUPS,
+      ),
+    ).toStrictEqual([`${probe(8)}: its package's run leaves the file out`]);
+  });
+
+  it("a package whose tests import the harness names it in the inputs of each task that reads them, beside the inputs the task inherits", () => {
+    expect(inputProblems).toStrictEqual([]);
+  });
+
+  it("CONTROL — the input check reports a task that does not name the harness, one that drops the inherited inputs, and a package with no turbo.json", () => {
+    const input = "../core/tests/helpers/handedPromiseCells.ts";
+
+    expect(
+      harnessInputsOf(
+        "packages/probe",
+        {
+          tasks: {
+            lint: { inputs: ["$TURBO_EXTENDS$", input] },
+            test: { inputs: [input] },
+            "type-check": { inputs: ["$TURBO_EXTENDS$"] },
+            "type-check:tests": { inputs: ["$TURBO_EXTENDS$"] },
+          },
+        },
+        { "type-check:tests": "tsc --noEmit" },
+      ),
+    ).toStrictEqual([
+      `packages/probe/turbo.json: task "test" does not list ${input} beside $TURBO_EXTENDS$`,
+      `packages/probe/turbo.json: task "type-check" does not list ${input} beside $TURBO_EXTENDS$`,
+      `packages/probe/turbo.json: task "type-check:tests" does not list ${input} beside $TURBO_EXTENDS$`,
+    ]);
+    expect(harnessInputsOf("packages/probe", undefined, {})).toStrictEqual(
+      HARNESS_TASKS.map(
+        (task) =>
+          `packages/probe/turbo.json: task "${task}" does not list ${input} beside $TURBO_EXTENDS$`,
+      ),
+    );
+  });
+
+  it("CONTROL — the harness's control drives the promise core hands out and six defective forms of it", () => {
+    expect(HARNESS_CONTROLS).toHaveLength(7);
+    expect(
+      HARNESS_CONTROLS.filter(({ fails }) => fails.length === 0).map(
+        ({ form }) => form,
+      ),
+    ).toStrictEqual(["the promise as core hands it out"]);
+  });
+
+  it.each(HARNESS_CONTROLS)(
+    "CONTROL — $form: the harness fails the cells the form breaks, and no other",
+    async ({ call, outcomes, fails }) => {
+      const failed: string[] = [];
+
+      // One after another: a cell replaces the process's rejection listeners
+      // for its window.
+      for (const cell of policyCells<Env>({
+        place: "router.navigate()",
+        call,
+        outcomes,
+      })) {
+        await cell.run().catch(() => {
+          failed.push(cell.title);
+        });
+      }
+
+      expect(failed).toStrictEqual(fails);
+    },
+  );
 
   it("each method of Router and member of PluginApi that hands out a promise returns it through core's net, on every return", () => {
     expect(net.problems).toStrictEqual([]);
@@ -4821,26 +5354,20 @@ describe("the promises the router hands to the application (#3200)", () => {
           void (outcome.call ?? driver.call)(env.router);
         });
 
-        expect(left).toStrictEqual({
-          unhandled: [],
-          lines: outcome.line === undefined ? [] : [outcome.line],
-        });
+        expect(left).toStrictEqual(allowedLeft(outcome));
       },
     );
 
     it.each(CORE_CELLS)(
-      "$place: $name — an awaiting caller gets the rejection",
+      "$place: $name — an awaiting caller gets the rejection, which core expects exactly when no line is named",
       async ({ driver, outcome }) => {
         const env = createEnv();
 
         await outcome.arrange(env.router);
 
         await expect(
-          (outcome.call ?? driver.call)(env.router).then(
-            () => "fulfilled",
-            (error: unknown) => describeValue(error),
-          ),
-        ).resolves.toBe(outcome.rejection);
+          settledOf((outcome.call ?? driver.call)(env.router)),
+        ).resolves.toStrictEqual(allowedSettled(outcome));
       },
     );
 
@@ -4853,7 +5380,7 @@ describe("the promises the router hands to the application (#3200)", () => {
 
       expect(left).toStrictEqual({
         unhandled: ["Error: dropped"],
-        lines: ["error [census] a line — undefined"],
+        lines: ["error [census] a line"],
       });
     });
   });

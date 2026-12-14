@@ -6,13 +6,25 @@
       "inputs": ["$TURBO_EXTENDS$", "../../shared/browser-env/**/*.ts"]
     },
     "lint": {
-      "inputs": ["$TURBO_EXTENDS$", "../../shared/browser-env/**/*.ts"]
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "../../shared/browser-env/**/*.ts",
+        "../core/tests/helpers/handedPromiseCells.ts"
+      ]
     },
     "test": {
-      "inputs": ["$TURBO_EXTENDS$", "../../shared/browser-env/**/*.ts"]
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "../../shared/browser-env/**/*.ts",
+        "../core/tests/helpers/handedPromiseCells.ts"
+      ]
     },
     "type-check": {
-      "inputs": ["$TURBO_EXTENDS$", "../../shared/browser-env/**/*.ts"]
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "../../shared/browser-env/**/*.ts",
+        "../core/tests/helpers/handedPromiseCells.ts"
+      ]
     }
   }
 }
