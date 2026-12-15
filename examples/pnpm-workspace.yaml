@@ -68,10 +68,9 @@ overrides:
 updateNotifier: false
 saveExact: true
 # ⚠ `ignore` keeps pnpm-lock.yaml ONE YAML document: GitHub's dependency graph
-# reads only the first, so under the default Dependabot alerts and Dependency
-# Review would see pnpm and nothing else. The root pnpm-workspace.yaml has the
-# measurement.
-# workaround: upstream:dependabot/dependabot-core#15904
+# misreads the runtime and development scopes of a two-document one, which
+# Dependency Review blocks on. The root pnpm-workspace.yaml has the measurement.
+# workaround: revisit:2027-03-15
 pmOnFail: ignore
 # `error`: scripts parse pnpm's stdout as JSON, and pnpm writes `[WARN]` there.
 loglevel: error

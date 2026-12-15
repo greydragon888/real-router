@@ -1541,6 +1541,8 @@ suites passed against fresh production builds: 49, 8, 23 and 27 tests.
 
 > **Updated (2026-10-12).** The pin is pnpm 12.11.2 — see "pnpm 12.11.2, and each lockfile deduplicated by it".
 
+> **Updated (2026-12-15).** GitHub's graph reads the tree of a two-document lockfile once it is rebuilt, and `pmOnFail: ignore` stays for another reason, the scopes that graph assigns — see "A workaround carries its removal condition, and a report reads it".
+
 **Problem.** The pnpm 12 major was held by the readers of its two-document lockfile. osv-scanner stopped being one with 2.6.0 (the entry below). GitHub's dependency graph still reads only the first document (dependabot-core #15904, and the 2026-09-15 update to the entry "pnpm 11.26 and the action pin that has to move first"): on a two-document lockfile, Dependency Review, a required check, and Dependabot alerts see pnpm's own binaries and none of the tree.
 
 **Solution.**
@@ -18369,3 +18371,4 @@ The step wrote a line where it decided to fail and where its navigation rejected
   - whether an `upstream:` fix reached its users: a closed issue holds, released or not. `#15904` is closed, and `pmOnFail` drops only once GitHub's dependency graph reads the last YAML document of a lockfile — the SBOM check its comment names, after a push;
   - a `revisit:` date is an estimate, and the tracker raises it on the day, whatever changed meanwhile.
 - **Measured on the change** with the mutant runner: 97 mutants of `scripts/workarounds.mjs` and the workflow's two scripts on the test's 19 cells, each with the verdict it expects — two survive by design, equivalent on any real lockfile.
+- **The first run kept `pmOnFail`.** The `workflow_dispatch` on `dd3d211dc` opened the tracker with the four `pmOnFail` markers, `dependabot/dependabot-core#15904` being closed. Measured read-only on public repositories whose default-branch lockfile holds two YAML documents (`gh api repos/<r>/dependency-graph/sbom`): `unjs/capnp-es`, whose lockfile changed on 2026-11-06, lists 520 packages and a direct dependency of the last document; `Akryum/floating-vue`, `unjs/magicast` and `APIDevTools/swagger-parser`, whose lockfiles last changed in September, list only the pnpm binaries of the first document. The graph reads the tree once rebuilt. Two reports on the closed upstream issue (2026-11-06, 2026-11-27) show the two-document parse giving dev-only packages the `runtime` scope and runtime ones `development`, with no upstream tracker, and `dependency-review-action@v5`, which `codeql.yml` runs with no `fail-on-scopes`, blocks on `runtime` by default (`src/schemas.ts`). So the setting stays, and its four markers read `revisit:2027-03-15`; the check named beside the setting is the `scope` of Dependabot alerts.

@@ -749,9 +749,7 @@ test("every marker of this repository is well formed", () => {
   );
   assert.ok(
     markers.some(
-      (m) =>
-        m.file === "pnpm-workspace.yaml" &&
-        m.condition.text === "upstream:dependabot/dependabot-core#15904",
+      (m) => m.file === "pnpm-workspace.yaml" && m.condition !== undefined,
     ),
     "the marker of `pmOnFail` is found",
   );
