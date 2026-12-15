@@ -640,7 +640,7 @@ These are deliberately designed constraints. Violating them will break the syste
 
 ### Error Handling
 
-All navigation errors are `RouterError` instances with typed `code` from `errorCodes`. Common rejections (`SAME_STATES`, `ROUTER_NOT_STARTED`) return **pre-allocated** `Promise.reject()` instances — zero allocation per rejection. Every router returns the same ones, so each promise is frozen, as its error is.
+All navigation errors are `RouterError` instances with typed `code` from `errorCodes`. Common rejections (`SAME_STATES`, `ROUTER_NOT_STARTED`) return **pre-allocated** rejected promises — zero allocation per rejection under the platform `Promise`, where every router returns the same ones, so each promise is frozen. Their errors are shared under any `Promise`, and the fields core wrote on them are locked. No error core hands out is frozen, because tools write into an error they handle — Node's `fetch` into an aborted signal's reason.
 
 ### Testing Strategy
 

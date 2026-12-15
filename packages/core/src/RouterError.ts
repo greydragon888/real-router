@@ -36,30 +36,56 @@ const reservedMethods = new Set([
 ]);
 
 /**
- * Freeze a `RouterError` at the moment it stops being core's to change — the
- * throw (#1960).
+ * Mark a `RouterError` at the moment it stops being core's to change — the
+ * throw — as one core built: `navigationEnds.ts` keeps a navigation's end only
+ * when core built it.
  *
- * ⚑ At the THROW, never in the constructor. `RouterError` publishes three
- * mutators (`setCode`, `setErrorInstance`, `setAdditionalFields`) with worked
- * examples in the wiki, and `rethrowAsRouterError` copies an error and re-codes
- * the copy before throwing it. Freezing on construction was measured: it reds
- * across the tier and concentrates in this class's own suite, because it
- * withdraws published API from errors a CONSUMER builds. Freezing here
- * withdraws exactly one thing — writing to an error core threw at you — which
- * #1606 already established is corruption when the instance is one of the
- * cached, process-shared ones, and which a repository-wide sweep of every
- * `catch` binding found nobody doing.
+ * ⚑ The error stays open. A platform tool writes into an error it handles —
+ * Node's `fetch` captures a stack trace onto the reason of an aborted signal,
+ * Bluebird's long stack traces define `stack` and add a flag on a rejection
+ * value — and throws on an error that is not extensible (#2775).
  *
- * ⚠ Only for errors core CONSTRUCTED. A re-thrown foreign error stays untouched:
- * freezing someone else's object on the way through is the hazard, not the fix.
- *
- * ⚑ It also records the error as one core built: `navigationEnds.ts` keeps a
- * navigation's end only when core built it.
+ * ⚠ Only for errors core CONSTRUCTED. A re-thrown foreign error is not marked:
+ * `isNavigationEnd` tells a value core built from one the application handed in.
  */
-export function freezeThrownError<E extends RouterError>(error: E): E {
+export function markThrownError<E extends RouterError>(error: E): E {
   recordConstruction(error);
 
-  return freeze(error);
+  return error;
+}
+
+/**
+ * Returns `error` unchanged.
+ *
+ * @deprecated A `RouterError` the router hands out stays open, so an error
+ * needs nothing before it is thrown: throw the one you built.
+ */
+export function freezeThrownError<E extends RouterError>(error: E): E {
+  return error;
+}
+
+/**
+ * Lock the fields of a `RouterError` every router in the process shares — one
+ * of the cached errors core rejects with — and leave the object open.
+ *
+ * ⚑ A field core wrote refuses a write, so a write to `code` cannot reach every
+ * consumer in the process, across routers and SSR requests (#1606). `stack` and
+ * extensibility stay, for the tools `markThrownError` names; an addition to a
+ * shared error is read by every later consumer of it.
+ *
+ * Its callers run while core's modules are evaluated, so the intrinsics it
+ * reads are the ones in place when core loads.
+ */
+export function lockSharedError(error: RouterError): void {
+  for (const key of Reflect.ownKeys(error)) {
+    // V8 installs `stack` as an own accessor, and a tool redefines it.
+    if (key !== "stack") {
+      Object.defineProperty(error, key, {
+        writable: false,
+        configurable: false,
+      });
+    }
+  }
 }
 
 export class RouterError extends Error {
@@ -438,9 +464,9 @@ export interface Raiser {
   ref: Tag<ReferenceError>;
   range: Tag<RangeError>;
   /**
-   * A coded `RouterError`, frozen for the throw (#1960) — so a site using this
-   * flavour needs no `freezeThrownError` of its own. `fields` carries the bag's
-   * other entries; `message` is not among them, since the template writes it.
+   * A coded `RouterError`, marked for the throw — so a site using this flavour
+   * needs no `markThrownError` of its own. `fields` carries the bag's other
+   * entries; `message` is not among them, since the template writes it.
    */
   code: (
     code: string,
@@ -517,7 +543,7 @@ export function raiser(receiver: Receiver, door?: string): Raiser {
     code:
       (code, fields) =>
       (strings, ...values) =>
-        freezeThrownError(
+        markThrownError(
           new RouterError(code, {
             ...fields,
             message: message(strings, values),

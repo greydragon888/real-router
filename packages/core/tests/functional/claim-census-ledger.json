@@ -462,12 +462,12 @@
       "25d7fcacd30e"
     ],
     "packages/core/src/namespaces/NavigationNamespace/constants.ts": [
-      "9aec083ac2f4",
+      "d88d601163fc",
       "72d86959bf50"
     ],
     "packages/core/src/namespaces/NavigationNamespace/NavigationNamespace.ts": [
       "b00e0915c287",
-      "a9a70c07699b",
+      "8c8dd7db17fc",
       "70a2ab6371cb",
       "e6a3e878c44f",
       "28816b18cbf4",
@@ -543,8 +543,7 @@
       "6030e0332893",
       "37b0a6e238de",
       "18b5fdeb8aff",
-      "8f6039cfa623",
-      "e274b91e1aa6"
+      "8f6039cfa623"
     ],
     "packages/core/src/namespaces/NavigationNamespace/types.ts": [
       "413fa9c55830",
@@ -770,7 +769,7 @@
       "59045aff1bd7"
     ],
     "packages/core/src/navigationEnds.ts": [
-      "d5aa43960c37",
+      "e65bb59f64ef",
       "ae40a744ea8b"
     ],
     "packages/core/src/pipeline/canonicalize.ts": [
@@ -882,9 +881,9 @@
     "packages/core/src/RouterError.ts": [
       "c4904040b6e3",
       "b78881a1eeb4",
-      "4d068979501f",
-      "a837d3c0c7c7",
-      "576268a2a083",
+      "96a444bc58a4",
+      "54cd89e84e7f",
+      "c9ebdb89b386",
       "a5d2004d474e",
       "85464716c733",
       "919662fab5c7",
@@ -1019,8 +1018,7 @@
       "483e135406e6",
       "768911f1db48",
       "4cf0604c578f",
-      "ee1c3618dc7e",
-      "e05bf569730a"
+      "ee1c3618dc7e"
     ],
     "packages/core/src/utils/event-emitter/EventEmitter.ts": [],
     "packages/core/src/utils/fsm/fsm.ts": [
@@ -2189,7 +2187,7 @@
       "46ed6a9d3b1d"
     ],
     "packages/core/src/namespaces/NavigationNamespace/CLAUDE.md": [
-      "2deeaba0aa3e",
+      "ffb1f7b0f7ba",
       "727251bdafcd",
       "7e8df41b98e4",
       "8b9f3e8fac10",

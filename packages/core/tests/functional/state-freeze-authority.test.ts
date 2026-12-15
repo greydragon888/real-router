@@ -57,6 +57,8 @@ import path from "node:path";
 import * as ts from "typescript";
 import { describe, expect, it } from "vitest";
 
+import { sourceProgram } from "./helpers";
+
 const SRC_DIR = path.resolve(__dirname, "../../src");
 
 /**
@@ -627,34 +629,6 @@ function stateShellFreezes(
   visit(source);
 
   return hits;
-}
-
-/**
- * The package's own `src` as a typed program. Built once and memoised — a
- * checker is what makes this census form-independent, and it measures ~0.5 s
- * for the whole package, paid by this file alone.
- */
-let cachedProgram: ts.Program | undefined;
-
-function sourceProgram(): ts.Program {
-  if (cachedProgram !== undefined) {
-    return cachedProgram;
-  }
-
-  const configPath = path.resolve(__dirname, "../../tsconfig.json");
-  const config = ts.readConfigFile(configPath, ts.sys.readFile);
-  const parsed = ts.parseJsonConfigFileContent(
-    config.config,
-    ts.sys,
-    path.dirname(configPath),
-  );
-
-  cachedProgram = ts.createProgram({
-    rootNames: parsed.fileNames.filter((file) => file.startsWith(SRC_DIR)),
-    options: { ...parsed.options, noEmit: true },
-  });
-
-  return cachedProgram;
 }
 
 /** Every `src` file's state-shell freezes, keyed by path relative to `src`. */

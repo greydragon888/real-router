@@ -26,6 +26,60 @@ const isRaiserTag = (
   ts.isTaggedTemplateExpression(node.parent) &&
   node.parent.tag === node;
 
+/** `lockSharedError(name)`, as a statement of its own. */
+export const locksByName = (
+  statement: ts.Statement,
+  name: string,
+  source: ts.SourceFile,
+): boolean => {
+  if (
+    !ts.isExpressionStatement(statement) ||
+    !ts.isCallExpression(statement.expression)
+  ) {
+    return false;
+  }
+
+  const call = statement.expression;
+  const [argument] = call.arguments;
+
+  return (
+    call.expression.getText(source) === "lockSharedError" &&
+    call.arguments.length === 1 &&
+    ts.isIdentifier(argument) &&
+    argument.text === name
+  );
+};
+
+const SRC_ROOT = path.resolve(__dirname, "../../src");
+
+/**
+ * The package's own `src` as a typed program. Built once and memoised — a
+ * checker is what makes this census form-independent, and it measures ~0.5 s
+ * for the whole package, paid by each file that asks for it.
+ */
+let cachedProgram: ts.Program | undefined;
+
+export function sourceProgram(): ts.Program {
+  if (cachedProgram !== undefined) {
+    return cachedProgram;
+  }
+
+  const configPath = path.resolve(__dirname, "../../tsconfig.json");
+  const config = ts.readConfigFile(configPath, ts.sys.readFile);
+  const parsed = ts.parseJsonConfigFileContent(
+    config.config,
+    ts.sys,
+    path.dirname(configPath),
+  );
+
+  cachedProgram = ts.createProgram({
+    rootNames: parsed.fileNames.filter((file) => file.startsWith(SRC_ROOT)),
+    options: { ...parsed.options, noEmit: true },
+  });
+
+  return cachedProgram;
+}
+
 /**
  * Every refusal under `root`, found by SHAPE in one walk (#2538).
  *

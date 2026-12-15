@@ -1,5 +1,5 @@
 import { errorCodes } from "../../../constants";
-import { RouterError, freezeThrownError } from "../../../RouterError";
+import { RouterError, markThrownError } from "../../../RouterError";
 import { adoptThenable } from "../../../utils/thenable";
 import { handleGuardError, resolveAsyncGuard } from "./errorHandling";
 
@@ -79,7 +79,7 @@ function runStep( // NOSONAR -- see the note on flat parameters at the top of th
   // the symptom is `leave-approve-integration.test.ts` "the LEAVE_APPROVE event
   // names the SURVIVING navigation".
   if (!isLive()) {
-    throw freezeThrownError(new RouterError(errorCodes.TRANSITION_CANCELLED));
+    throw markThrownError(new RouterError(errorCodes.TRANSITION_CANCELLED));
   }
 
   if (phase === PHASE_LEAVE) {
@@ -124,7 +124,7 @@ function runStep( // NOSONAR -- see the note on flat parameters at the top of th
     warnNonBooleanGuard(segment, answer);
   }
 
-  throw freezeThrownError(new RouterError(errorCode, { segment }));
+  throw markThrownError(new RouterError(errorCode, { segment }));
 }
 
 /**

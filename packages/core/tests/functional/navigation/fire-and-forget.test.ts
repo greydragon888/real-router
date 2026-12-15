@@ -404,10 +404,6 @@ describe("cached-rejection identity (#1184 — zero-alloc fast path)", () => {
       routeName: "other.missing.route",
     });
 
-    // What the singleton bought and the allocation must not lose: the instance
-    // is still frozen before it reaches a `.catch()` (#1960).
-    expect(Object.isFrozen(error1)).toBe(true);
-
     router.stop();
   });
 

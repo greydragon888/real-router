@@ -1,5 +1,5 @@
 import { errorCodes, constants } from "../../../constants";
-import { RouterError, freezeThrownError } from "../../../RouterError";
+import { RouterError, markThrownError } from "../../../RouterError";
 
 import type { State, TransitionMeta } from "../../../types";
 import type { NavigationDependencies, NavigationContext } from "../types";
@@ -67,9 +67,7 @@ export function completeTransition(
     toState.name !== constants.UNKNOWN_ROUTE &&
     !deps.hasRoute(toState.name)
   ) {
-    // Frozen before the report: the FAIL listeners and the caller receive the
-    // same object (#2509).
-    const err = freezeThrownError(
+    const err = markThrownError(
       new RouterError(errorCodes.ROUTE_NOT_FOUND, {
         routeName: toState.name,
       }),
@@ -151,7 +149,7 @@ export function completeTransition(
   const permit = deps.canCommitTransition(commit);
 
   if (!permit) {
-    throw freezeThrownError(new RouterError(errorCodes.TRANSITION_CANCELLED));
+    throw markThrownError(new RouterError(errorCodes.TRANSITION_CANCELLED));
   }
 
   // No `fromState` / `hasSlotToClear` gate: with `fromState === undefined`

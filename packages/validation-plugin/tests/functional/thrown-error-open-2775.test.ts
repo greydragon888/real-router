@@ -1,4 +1,4 @@
-// packages/validation-plugin/tests/functional/thrown-error-frozen-1964.test.ts
+// packages/validation-plugin/tests/functional/thrown-error-open-2775.test.ts
 
 import { createRouter } from "@real-router/core";
 import { describe, expect, it } from "vitest";
@@ -6,18 +6,17 @@ import { describe, expect, it } from "vitest";
 import { validationPlugin } from "../../src";
 
 /**
- * An error this plugin THROWS is frozen, like core's own (#1960 / #1964).
+ * An error this plugin THROWS stays open to the tools that write into an error
+ * they handle, like core's own (#2775): Node's `fetch` and Bluebird's long
+ * stack traces throw on an error that is not extensible.
  *
  * Keyed on the DOOR that can reject — registration after `start()` — and not on
  * the `new RouterError` line, which is what would go stale if the throw moved.
  *
- * ⚠ The reason is not that a write here corrupts anything: this instance is
- * fresh per throw and reaches one `catch`. It is that a consumer cannot tell
- * WHICH package produced the error it caught, so a rule core applies to every
- * throw of its own and a plugin applies to none is a distinction the catch site
- * has to know about to be safe.
+ * ⚠ A consumer cannot tell WHICH package produced the error it caught, so the
+ * plugin's throws follow the rule core's do (#1964).
  */
-describe("a thrown RouterError is frozen (#1964)", () => {
+describe("a thrown RouterError stays open to a tool (#2775)", () => {
   it("usePlugin after start", async () => {
     const router = createRouter([{ name: "home", path: "/home" }]);
 
@@ -32,10 +31,10 @@ describe("a thrown RouterError is frozen (#1964)", () => {
     }
 
     expect(caught, "the door rejected").toBeDefined();
-    expect(Object.isFrozen(caught)).toBe(true);
+    expect(Object.isExtensible(caught)).toBe(true);
     expect(() => {
-      (caught as Record<string, unknown>).appCode = 1;
-    }).toThrow(TypeError);
+      Error.captureStackTrace(caught as object);
+    }).not.toThrow();
 
     router.dispose();
   });
@@ -45,7 +44,7 @@ describe("a thrown RouterError is frozen (#1964)", () => {
 
     await router.start("/home");
 
-    // Without this the cell above is satisfied by any frozen object, including
+    // Without this the cell above is satisfied by any open object, including
     // one thrown for an unrelated reason.
     expect(() => router.usePlugin(validationPlugin())).toThrow(
       "[validation-plugin] must be registered before router.start()",

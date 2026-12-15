@@ -758,7 +758,7 @@ describe("a message prefix names something the caller can look up (#1845)", () =
  *
  * ⚠ **The rule judges one spelling — `throw new X(<literal>)` — and the census
  * below says so out loud.** Core also throws through a factory
- * (`throw freezeThrownError(new …)`, `throw createRouterError(door, msg)`) and
+ * (`throw markThrownError(new …)`, `throw createRouterError(door, msg)`) and
  * re-throws a caught error, and a bare message hidden inside either is invisible
  * to the rule. Those shapes are COUNTED, in a partition that has to add up to
  * every `throw` in the tree, so a new one cannot arrive unnoticed even where it
@@ -1412,13 +1412,13 @@ describe("a refusal with no prefix at all is registered, not invisible (#2456)",
       // THROW partition still counts it `wrapped`, because that is its throw.
       writeFileSync(
         path.join(directory, "wrapped.ts"),
-        "throw freezeThrownError(new Error(`bare inside a factory`));\n",
+        "throw markThrownError(new Error(`bare inside a factory`));\n",
       );
       // The bag, and a construction that never reaches a `throw` at all — the two
       // channels #2493 added. Both must be judged like any other refusal.
       writeFileSync(
         path.join(directory, "bag.ts"),
-        "throw freezeThrownError(new RouterError(CODE, { message: `no prefix in a bag` }));\n",
+        "throw markThrownError(new RouterError(CODE, { message: `no prefix in a bag` }));\n",
       );
       writeFileSync(
         path.join(directory, "rejected.ts"),

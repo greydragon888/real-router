@@ -9,7 +9,7 @@ import {
 import { adoptForeignBag, adoptForeignTransition } from "../../helpers";
 import { DIAGNOSTIC } from "../../internals";
 import { recordNavigationEnd } from "../../navigationEnds";
-import { raiser, RouterError, freezeThrownError } from "../../RouterError";
+import { raiser, RouterError, markThrownError } from "../../RouterError";
 import { routerEvents, routerStates } from "../../routerFSM";
 import { adoptThenable, IntrinsicPromise } from "../../utils/thenable";
 import { leaveFailure } from "../NavigationNamespace/transition/errorHandling";
@@ -92,7 +92,7 @@ function settleLeavePromises(
         reason instanceof RouterError &&
           reason.code === errorCodes.TRANSITION_CANCELLED
           ? reason
-          : freezeThrownError(
+          : markThrownError(
               new RouterError(errorCodes.TRANSITION_CANCELLED, { reason }),
             ),
       );
@@ -758,7 +758,7 @@ export class EventBusNamespace {
     // prevent (#1186): "a refusal there is silent … the contract these callers
     // already had promises an error, not a quietly skipped commit."
     if (!this.#fsm.canSend(routerEvents.SYSTEM_COMMIT)) {
-      throw freezeThrownError(this.#refuseSystemCommit());
+      throw markThrownError(this.#refuseSystemCommit());
     }
 
     this.#fsm.send(routerEvents.SYSTEM_COMMIT, {
@@ -1410,11 +1410,11 @@ export class EventBusNamespace {
       // It may be absent, because allocating one is conditional (cut A
       // allocates none), and `dispatchAbort` skips an absent one.
       //
-      // Only the fallback is frozen: a `reason` handed in belongs to whoever
-      // aborted, and `freezeThrownError` leaves a foreign value untouched.
+      // Only the fallback is marked: a `reason` handed in belongs to whoever
+      // aborted, and core does not count it as a value it built.
       const cancelReason =
         reason ??
-        freezeThrownError(new RouterError(errorCodes.TRANSITION_CANCELLED));
+        markThrownError(new RouterError(errorCodes.TRANSITION_CANCELLED));
 
       // ⚑ RECORD first, abort second (#1706). The controller is allocated
       // lazily by whichever consumer needs a signal, so a missing one here is

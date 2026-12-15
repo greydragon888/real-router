@@ -1,5 +1,4 @@
 import { errorCodes, RouterError, UNKNOWN_ROUTE } from "@real-router/core";
-import { freezeThrownError } from "@real-router/core/utils";
 
 import { distanceBetween, readPosition } from "./history-position.js";
 import { watchNewerNavigations } from "./newer-navigations.js";
@@ -477,11 +476,9 @@ export function createPopstateHandler(
         // Strict mode — unmatched URL is an error. Emit $$error and take the
         // browser back to the router's entry (no silent fallback to
         // defaultRoute).
-        const err = freezeThrownError(
-          new RouterError(errorCodes.ROUTE_NOT_FOUND, {
-            path: location,
-          }),
-        );
+        const err = new RouterError(errorCodes.ROUTE_NOT_FOUND, {
+          path: location,
+        });
 
         deps.api.emitTransitionError(err);
         returnOrRollback(start);
