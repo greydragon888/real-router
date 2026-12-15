@@ -98,13 +98,23 @@ interface Cancelled {
   readonly error: unknown;
 }
 
-/** Reports a failure that leaves the router on the server's state. */
-function reportStay(api: PluginApi, error: unknown): void {
-  api.logger.warn(
-    LOGGER_CONTEXT,
-    "completeHydration: the router stays on the page the server rendered",
-    error,
-  );
+/**
+ * The step's one line for a failure core does not report: its warning for a
+ * refusal or a cancel the router expects — the router then stays on a state
+ * the address does not show — and an error for any other.
+ */
+function reportFailure(api: PluginApi, error: unknown): void {
+  if (isExpectedRejection(error)) {
+    api.logger.warn(
+      LOGGER_CONTEXT,
+      "completeHydration: the router stays on the page the server rendered",
+      error,
+    );
+
+    return;
+  }
+
+  api.logger.error(LOGGER_CONTEXT, "Unexpected completeHydration error", error);
 }
 
 /**
@@ -154,6 +164,8 @@ export function installCompletion(
   const settling: (() => void)[] = [];
   // The step, taken once.
   let step: Promise<void> | undefined;
+  // The rejections of the step's navigation core writes its line for.
+  const reportedByCore = new Set<unknown>();
 
   const keep = (remove: () => void): void => {
     removers.push(remove);
@@ -216,8 +228,7 @@ export function installCompletion(
 
   // One move from `from`, the server's state. Answers the cancel of its
   // navigation when a newer navigation supersedes it, and `undefined` when
-  // the step is over. Throws, reported, when the router stays on the
-  // server's state.
+  // the step is over. Throws when the router stays on the server's state.
   const attempt = async (from: State): Promise<Cancelled | undefined> => {
     const here = router.getLocation();
 
@@ -232,29 +243,23 @@ export function installCompletion(
         return undefined;
       }
 
-      const error = new RouterError(errorCodes.TRANSITION_CANCELLED, {
+      throw new RouterError(errorCodes.TRANSITION_CANCELLED, {
         path: here,
         message:
           "completeHydration: the browser no longer shows the address it opened",
       });
-
-      reportStay(api, error);
-
-      throw error;
     }
 
-    let target: State;
-
-    try {
-      target = addressState(api, address);
-    } catch (error) {
-      reportStay(api, error);
-
-      throw error;
-    }
-
+    const target = addressState(api, address);
     const before = starts;
-    const cancelled = await complete(router, api, from, target, payload);
+    const cancelled = await complete(
+      router,
+      api,
+      from,
+      target,
+      payload,
+      reportedByCore,
+    );
 
     // A move that committed — the server-state check below ends it too — or
     // a transition that started after the step's own and superseded it.
@@ -270,8 +275,6 @@ export function installCompletion(
 
     // A cancel nothing took over — a guard's or a listener's — refuses the
     // move.
-    reportStay(api, cancelled.error);
-
     throw cancelled.error;
   };
 
@@ -310,8 +313,6 @@ export function installCompletion(
 
         // One move more after a newer navigation supersedes the step's own.
         if (supersedes > 1) {
-          reportStay(api, superseded);
-
           throw superseded;
         }
 
@@ -324,6 +325,15 @@ export function installCompletion(
         superseded = cancelled.error;
         supersedes += 1;
       }
+    } catch (error) {
+      // Each failure is one line. The start's failure is the start's to
+      // report, and core reports an error of the step's navigation it does
+      // not expect.
+      if (failure === undefined && !reportedByCore.has(error)) {
+        reportFailure(api, error);
+      }
+
+      throw error;
     } finally {
       uninstall();
       release();
@@ -416,9 +426,10 @@ export function installCompletion(
 
 /**
  * The step's move to `target`. A cancel of its navigation is answered, for
- * the step to judge. Any other rejection of its navigation leaves the router
- * on the server's state and rejects, and is one line of the router's logger:
- * the step's own for a rejection core expects, core's for one it does not.
+ * the step to judge. Any other failure leaves the router on the server's state
+ * and rejects. A rejection of its navigation core does not expect goes into
+ * `reportedByCore` first, whether or not it carries a cancel's code: core
+ * writes its line for it.
  */
 async function complete(
   router: UrlRouter,
@@ -426,9 +437,12 @@ async function complete(
   adopted: State,
   target: State,
   payload: SerializedRouterState,
+  reportedByCore: Set<unknown>,
 ): Promise<Cancelled | undefined> {
   let claim: Claim | undefined;
   let restore: (() => void) | undefined;
+  // `navigateToState` returned its promise: core's net holds what follows.
+  let navigating = false;
 
   try {
     // The same page: the same route with the same params. Two not-found
@@ -446,23 +460,24 @@ async function complete(
     restore = depositHydrationState(router, payload);
 
     // A state that differs from the adopted one only in a key its path hides
-    // prints the same path.
-    const committed = await api.navigateToState(target, {
+    // prints the same path. A check that refuses it throws from the call.
+    const navigation = api.navigateToState(target, {
       replace: true,
       force: true,
       forceDeactivate: true,
     });
 
-    clearMark(committed, mark);
+    navigating = true;
+    clearMark(await navigation, mark);
 
     return undefined;
   } catch (error) {
-    if (isCancellation(error)) {
-      return { error };
+    if (navigating && !isExpectedRejection(error)) {
+      reportedByCore.add(error);
     }
 
-    if (isExpectedRejection(error)) {
-      reportStay(api, error);
+    if (isCancellation(error)) {
+      return { error };
     }
 
     throw error;
