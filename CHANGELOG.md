@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2026-12-15]
+
+### @real-router/ssr-utils@0.8.1
+
+### Patch Changes
+
+- [#3268](https://github.com/greydragon888/real-router/pull/3268) [`a03e5b6`](https://github.com/greydragon888/real-router/commit/a03e5b6bd4c75a6566dcb126bd9a20eae3792e84) Thanks [@greydragon888](https://github.com/greydragon888)! - `router.completeHydration()` no longer leaves a failure of its own unlogged ([#3267](https://github.com/greydragon888/real-router/issues/3267))
+
+  A check a plugin registers with `addCheck` that throws as the step compares states or starts its navigation, and a URL plugin whose `getLocation()` throws, rejected the step's promise without a line of the router's logger: a dropped call left no trace. The step now writes `Unexpected completeHydration error`, an error under the `ssr-utils` context, for such a failure, and the promise still rejects with the error.
+
+  - An error the router does not expect as the step matches the address, such as a dynamic `forwardTo` that throws, is that error line too, where it was the step's warning. A refusal or a cancel the router expects keeps the warning.
+  - An error of the step's navigation whose `code` is `errorCodes.TRANSITION_CANCELLED` but which is not a `RouterError` gets the router's own `Unexpected navigation error` alone; the step no longer adds its warning beside it.
+
 ## [2026-12-14]
 
 ### @real-router/core@0.185.2
