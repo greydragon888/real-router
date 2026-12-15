@@ -1727,7 +1727,16 @@ const BATTERIES: Readonly<Record<string, Battery>> = {
       {
         file: COMPLETE,
         title: "$name",
-        rows: ["a leave listener rejects at the step (an unexpected error)"],
+        rows: [
+          "a leave listener rejects at the step (an unexpected error)",
+          "a leave listener rejects with a cancel's code on an error core did not build",
+          "a check at navigateToState:entry throws (an error of the step's own)",
+          "a check at areStatesEqual:entry throws as the step reads the router's state",
+          "a check at areStatesEqual:entry throws as the step marks its commit",
+          "the URL plugin's getLocation() throws",
+          "a check at matchPath:entry throws as the step reads the address",
+          "a check throws undefined",
+        ],
       },
     ],
     awaited: [

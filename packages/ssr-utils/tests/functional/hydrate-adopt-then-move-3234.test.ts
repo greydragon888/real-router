@@ -848,7 +848,8 @@ describe("hydration adopts the server's state, then moves to the address (#3234)
       });
     });
 
-    it("keeps the server's page, reports it and rejects with the error when matching the address throws", async () => {
+    // An error the router does not expect is the step's error line (#3267).
+    it("keeps the server's page, reports it as an error and rejects with the error when matching the address throws", async () => {
       const client = clientAt("/old", [
         ...routes(),
         {
@@ -873,7 +874,7 @@ describe("hydration adopts the server's state, then moves to the address (#3234)
         settled: "no forward",
         path: "/products",
         address: "/old",
-        reports: ["warn"],
+        reports: ["error"],
       });
     });
 

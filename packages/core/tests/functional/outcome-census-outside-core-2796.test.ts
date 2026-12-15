@@ -730,7 +730,14 @@ function awaitedSign(
 
   walk(block, (node) => {
     if (found === undefined && ts.isAwaitExpression(node)) {
-      found = forwardedSign(unwrap(node.expression), unit, ids);
+      const awaited = unwrap(node.expression);
+      const candidates = ts.isIdentifier(awaited)
+        ? sourcesOf(awaited, unit)
+        : [awaited];
+
+      found = candidates
+        .map((candidate) => forwardedSign(unwrap(candidate), unit, ids))
+        .find((sign) => sign !== undefined);
     }
   });
 
@@ -1559,10 +1566,10 @@ const LEDGER: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   "packages/ssr-utils/src/completeHydration.ts": {
     "addressState › code:errorCodes.ROUTE_NOT_FOUND": NO,
     "attempt › code:errorCodes.TRANSITION_CANCELLED": NO,
-    "attempt › slot:target": NO,
     "complete › reject:navigateToState (try)": EXTENT,
     "complete › sign:navigateToState": NO,
     "complete › slot:claim": NO,
+    "complete › slot:navigating": NO,
     "complete › slot:restore": NO,
     "installCompletion › sign:addEventListener(ROUTER_STOP)": NO,
     "installCompletion › sign:addEventListener(TRANSITION_CANCEL)": EQ_END,
@@ -1573,6 +1580,7 @@ const LEDGER: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "installCompletion › slot:ended": CONTEXT,
     "installCompletion › slot:failure": NO,
     "installCompletion › slot:removeMember": NO,
+    "installCompletion › slot:reportedByCore": NO,
     "installCompletion › slot:running": CONTEXT,
     "installCompletion › slot:startContext": CONTEXT,
     "installCompletion › slot:starting": EQ_FIRST_START,
@@ -2576,6 +2584,14 @@ const SPELLINGS = `
       }
     }
   }
+  export async function awaitsHeld(api: PluginApi, state: State): Promise<void> {
+    try {
+      const navigation = api.navigateToState(state);
+      await navigation;
+    } catch {
+      return;
+    }
+  }
   export function aborted(error: { name: string }): boolean {
     return error.name === "AbortError";
   }
@@ -2776,6 +2792,9 @@ describe("the census reads every spelling (#2796)", () => {
     ).toBe("typed/syntactic");
     expect(
       halves(at("spellings.ts", "rejects › reject:navigateToState (try)")),
+    ).toBe("typed/syntactic");
+    expect(
+      halves(at("spellings.ts", "awaitsHeld › reject:navigateToState (try)")),
     ).toBe("typed/syntactic");
     expect(halves(at("spellings.ts", "forwarded › reject:go"))).toBe("typed/-");
   });

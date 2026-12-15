@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { browserPluginFactory } from "@real-router/browser-plugin";
 import { createRouter, errorCodes, RouterError } from "@real-router/core";
-import { getLifecycleApi } from "@real-router/core/api";
+import { getLifecycleApi, getPluginApi } from "@real-router/core/api";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { hydrateRouter, serializeRouterState } from "@real-router/ssr-utils";
@@ -19,12 +19,15 @@ import type { Options } from "@real-router/core/types";
  *   line core writes for it, and nothing is left unhandled;
  * - a refusal or a cancel the router expects is one line of the step's own:
  *   the router then stays on a state the address does not show;
+ * - an error of the step's own, thrown before core's navigation by a check or
+ *   by the URL plugin, is the step's one error line (#3267);
  * - an awaiting caller gets the refusal and the failure, written once.
  */
 
 const STAYS =
   "warn [ssr-utils] completeHydration: the router stays on the page the server rendered";
 const UNEXPECTED = "error [router] Unexpected navigation error";
+const OWN = "error [ssr-utils] Unexpected completeHydration error";
 
 interface Env {
   readonly router: Router;
@@ -193,6 +196,20 @@ const OUTCOMES: readonly Outcome[] = [
     lines: [`${UNEXPECTED} — Error: leave failed`],
   },
   {
+    name: "a leave listener rejects with a cancel's code on an error core did not build",
+    arrange: (router) => {
+      router.subscribeLeave(() =>
+        Promise.reject(
+          Object.assign(new Error("leave cancelled"), {
+            code: errorCodes.TRANSITION_CANCELLED,
+          }),
+        ),
+      );
+    },
+    settled: "Error: leave cancelled",
+    lines: [`${UNEXPECTED} — Error: leave cancelled`],
+  },
+  {
     name: "a canActivate guard refuses the step",
     arrange: (router) => {
       getLifecycleApi(router).addActivateGuard("products", () => () => false);
@@ -216,6 +233,74 @@ const OUTCOMES: readonly Outcome[] = [
     options: { allowNotFound: false },
     settled: "ROUTE_NOT_FOUND",
     lines: [`${STAYS} — ROUTE_NOT_FOUND`],
+  },
+  {
+    name: "a check at navigateToState:entry throws (an error of the step's own)",
+    arrange: (router) => {
+      getPluginApi(router).addCheck("navigateToState:entry", () => {
+        throw new Error("check refused");
+      });
+    },
+    settled: "Error: check refused",
+    lines: [`${OWN} — Error: check refused`],
+  },
+  {
+    name: "a check at areStatesEqual:entry throws as the step reads the router's state",
+    arrange: (router) => {
+      getPluginApi(router).addCheck("areStatesEqual:entry", (state) => {
+        if (state === router.getState()) {
+          throw new Error("check refused");
+        }
+      });
+    },
+    settled: "Error: check refused",
+    lines: [`${OWN} — Error: check refused`],
+  },
+  {
+    name: "a check at areStatesEqual:entry throws as the step marks its commit",
+    arrange: (router) => {
+      getPluginApi(router).addCheck("areStatesEqual:entry", (state) => {
+        if (state !== router.getState()) {
+          throw new Error("check refused");
+        }
+      });
+    },
+    settled: "Error: check refused",
+    lines: [`${OWN} — Error: check refused`],
+  },
+  {
+    name: "the URL plugin's getLocation() throws",
+    arrange: (router) => {
+      Object.defineProperty(router, "getLocation", {
+        configurable: true,
+        value: () => {
+          throw new Error("getLocation refused");
+        },
+      });
+    },
+    settled: "Error: getLocation refused",
+    lines: [`${OWN} — Error: getLocation refused`],
+  },
+  {
+    name: "a check at matchPath:entry throws as the step reads the address",
+    arrange: (router) => {
+      getPluginApi(router).addCheck("matchPath:entry", () => {
+        throw new Error("check refused");
+      });
+    },
+    settled: "Error: check refused",
+    lines: [`${OWN} — Error: check refused`],
+  },
+  {
+    name: "a check throws undefined",
+    arrange: (router) => {
+      getPluginApi(router).addCheck("navigateToState:entry", () => {
+        // eslint-disable-next-line @typescript-eslint/only-throw-error -- the value under test
+        throw undefined;
+      });
+    },
+    settled: "undefined",
+    lines: [OWN],
   },
 ];
 
