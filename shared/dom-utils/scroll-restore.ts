@@ -343,7 +343,8 @@ export function createScrollRestoration(
   let landedOnNewEntry = false;
 
   const onPopState = (event: PopStateEvent): void => {
-    // `null` in a browser; `undefined` under jsdom.
+    // `null` for an entry a fragment navigation made or one pushed with
+    // `null`; `undefined` for one pushed with `undefined`.
     landedOnNewEntry = event.state === null || event.state === undefined;
   };
 

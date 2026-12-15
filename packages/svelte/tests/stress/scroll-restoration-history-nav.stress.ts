@@ -39,8 +39,8 @@ describe("Stress: scroll restoration + history.back/forward", () => {
   beforeEach(async () => {
     sessionStorage.clear();
     history.scrollRestoration = "auto";
-    // jsdom does not implement requestAnimationFrame — stub it so the
-    // scroll-restore utility's rAF-batched restore path runs synchronously.
+    // jsdom runs a requestAnimationFrame callback a frame later — stub it so
+    // the scroll-restore utility's rAF-batched restore path runs synchronously.
     vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
       cb(0);
 

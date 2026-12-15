@@ -62,12 +62,10 @@ function setScrollY(y: number): void {
   });
 }
 
-// `sessionStorage` here is a plain-object mock, not jsdom's Storage. On Node >= 26
-// Node ships Web Storage as unflagged globals and vitest keeps the pre-existing Node
-// global (only `Storage` comes from jsdom), so `vi.spyOn(Storage.prototype, …)` patches
-// a class nothing calls. Spying the live object fails on every Node too — Web Storage
-// is a Proxy whose named-property setter swallows the spy as a stored *item*. The mock
-// is spyable AND controllable (make `setItem`/`getItem` throw for the failure paths).
+// `sessionStorage` here is a plain-object mock, not jsdom's Storage. A spy on the
+// live object fails: Web Storage is a Proxy whose named-property setter swallows the
+// spy as a stored *item*. The mock is spyable AND controllable (make
+// `setItem`/`getItem` throw for the failure paths), whichever Storage the host provides.
 // Why, in full: IMPLEMENTATION_NOTES.md § "Adapter scroll tests mock `sessionStorage`".
 function createMockStorage(): Storage {
   const store = new Map<string, string>();
