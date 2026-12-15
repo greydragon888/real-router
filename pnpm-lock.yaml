@@ -12,8 +12,6 @@ overrides:
   glob@13: ~14.0.6
   '@angular/build>vite': '>=8.3.0 <9'
 
-pnpmfileChecksum: sha256-XHwabsI+X7wIvIEXQoMTQ/V3oQ8knBwOGHNM9Ax/PMs=
-
 importers:
 
   .:
@@ -760,7 +758,7 @@ importers:
         version: 7.0.1(@testing-library/dom@10.4.2)(vitest@5.1.2)
       '@vue/test-utils':
         specifier: 2.6.0
-        version: 2.6.0(@vue/compiler-dom@3.5.46)(vue@3.5.46(typescript@6.0.3))
+        version: 2.6.0(@vue/compiler-dom@3.5.46)(@vue/server-renderer@3.5.46)(vue@3.5.46(typescript@6.0.3))
       vue:
         specifier: ~3.5.39
         version: 3.5.46(typescript@6.0.3)
@@ -3984,7 +3982,11 @@ packages:
     resolution: {integrity: sha512-kTB6s2p34cA/xXSpt17G0enU9A3F3pdm+o5GZgE3WGXXXpXJ5SVBsRhgCJNCc+ekGAzY0T7Hjyo5yEfwencBlg==}
     peerDependencies:
       '@vue/compiler-dom': 3.x
+      '@vue/server-renderer': 3.x
       vue: 3.x
+    peerDependenciesMeta:
+      '@vue/server-renderer':
+        optional: true
 
   '@yuku-toolchain/darwin-arm64@0.30.1':
     resolution: {integrity: sha512-Z5HPRP/iE8PX60dhwCchXBrlX8uHEVKQoBGt9kpJhy0e0iuA00B4vvMabbiL3/DH17wVJoasEFnXGdH30T0/Qw==}
@@ -10116,12 +10118,14 @@ snapshots:
 
   '@vue/shared@3.5.46': {}
 
-  '@vue/test-utils@2.6.0(@vue/compiler-dom@3.5.46)(vue@3.5.46(typescript@6.0.3))':
+  '@vue/test-utils@2.6.0(@vue/compiler-dom@3.5.46)(@vue/server-renderer@3.5.46)(vue@3.5.46(typescript@6.0.3))':
     dependencies:
       '@vue/compiler-dom': 3.5.46
       js-beautify: 2.0.3
       vue: 3.5.46(typescript@6.0.3)
       vue-component-type-helpers: 3.3.3
+    optionalDependencies:
+      '@vue/server-renderer': 3.5.46
 
   '@yuku-toolchain/darwin-arm64@0.30.1':
     optional: true

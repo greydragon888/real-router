@@ -18,6 +18,7 @@ updateNotifier: false
 saveExact: true
 # ⚠ `ignore` keeps pnpm-lock.yaml ONE YAML document: GitHub's dependency graph
 # reads only the first. The root pnpm-workspace.yaml has the measurement.
+# workaround: upstream:dependabot/dependabot-core#15904
 pmOnFail: ignore
 loglevel: error
 autoInstallPeers: true

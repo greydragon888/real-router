@@ -4,6 +4,7 @@
 # `--config` names this file: zizmor 1.30.1 otherwise reads the configuration
 # of the first directory above whose `.git` is a directory, which in a worktree
 # inside the checkout is the checkout's copy.
+# workaround: revisit:2027-06-14
 #
 # A deliberate finding carries `# zizmor: ignore[<audit>]` on its line, which
 # covers it alone. `dangerous-triggers` reports a workflow's whole `on:` block,
@@ -21,5 +22,6 @@ rules:
   dangerous-triggers:
     ignore: [changesets.yml, coverage-master.yml, sonar-trusted.yml]
   # `$/` for an action of this repository waits for actionlint, which refuses it.
+  # workaround: revisit:2027-06-14
   self-repository:
     disable: true

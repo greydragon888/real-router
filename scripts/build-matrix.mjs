@@ -31,6 +31,7 @@
 //    so the PR shards, and one to `benchmarks/` reports `router-benchmarks` as
 //    `DependencyChanged`. The flag is off: IMPLEMENTATION_NOTES "turbo 2.11:
 //    `affectedUsingTaskInputs` is off".
+//    workaround: pkg:turbo@3.0.0
 //
 // 2. MEMBERSHIP (which packages become shards) — `deriveMembership(runMembership
 //    Query())`, the INPUT-AWARE `turbo run … --filter='...[origin/master]'

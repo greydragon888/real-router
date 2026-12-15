@@ -20,6 +20,7 @@
  *    cases separated. That same `|| echo` also masked genuine registry/network
  *    failures — those now retry once and then fail loudly rather than being
  *    silently reported as "needs publish".
+ *    workaround: upstream:npm/cli#8544
  *
  * 2. **It cost ~21 s on every changeset-free push to master.** The preflight
  *    runs whenever `changesets_count == 0`, i.e. on every infra push, not only

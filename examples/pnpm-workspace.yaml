@@ -12,12 +12,12 @@ packages:
   - "console/*"
 peerDependencyRules:
   allowedVersions:
-    typescript: '6'
     # vite-plugin-solid, up to 2.11.17, its latest, declares an optional peer on
     # @testing-library/jest-dom ^5 || ^6 || ^7, and strictPeerDependencies refuses
     # jest-dom 8 beside it. The plugin only resolves @testing-library/jest-dom/vitest
     # to add it to the test setup files, and 8 still exports that entry; its one
     # breaking change drops vitest below 5. Drop this when the plugin's range takes 8.
+    # workaround: revisit:2027-06-14
     'vite-plugin-solid>@testing-library/jest-dom': '8'
 overrides:
   '@types/node': $@types/node
@@ -71,6 +71,7 @@ saveExact: true
 # reads only the first, so under the default Dependabot alerts and Dependency
 # Review would see pnpm and nothing else. The root pnpm-workspace.yaml has the
 # measurement.
+# workaround: upstream:dependabot/dependabot-core#15904
 pmOnFail: ignore
 # `error`: scripts parse pnpm's stdout as JSON, and pnpm writes `[WARN]` there.
 loglevel: error

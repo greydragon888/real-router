@@ -55,6 +55,7 @@ fi
 # "ModuleNotFoundError: No module named 'pkg_resources'" — semgrep's
 # opentelemetry dependency imports it, and setuptools >=81 dropped it.
 # Pinning setuptools <81 in the ephemeral env restores pkg_resources.
+# workaround: revisit:2027-06-14
 UVX_WITH=(--with 'setuptools<81')
 
 if [ "$STAGE" = "ci" ]; then

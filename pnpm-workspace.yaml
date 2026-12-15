@@ -65,6 +65,7 @@ gitTagVersion: true
 # pin; CI is unaffected, because `pnpm/action-setup` installs the pinned version.
 # Drop it only once GitHub's graph reads the last document, and check that on
 # the SBOM (`gh api repos/<owner>/<repo>/dependency-graph/sbom`) after the push.
+# workaround: upstream:dependabot/dependabot-core#15904
 pmOnFail: ignore
 # ⚠ `error`, and `warn` is NOT an improvement — it was tried on 2026-09-07 and
 # reverted the same day. pnpm writes `[WARN]` to STDOUT, and this repo parses

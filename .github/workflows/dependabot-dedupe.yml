@@ -9,6 +9,7 @@ name: Dependabot Lockfile Dedupe
 # versions (e.g. `@vue/*@3.5.39` alongside `@vue/*@3.5.38`) → `pnpm dedupe --check`
 # fails → CI red on nearly every Dependabot PR. Human commits avoid this via the
 # pre-commit auto-dedupe hook, which Dependabot bypasses.
+# workaround: revisit:2027-06-14
 #
 # WHY the push needs a PAT (2026-08-01 — this REVERSES the original design):
 # the first version pushed with the default GITHUB_TOKEN, reasoning that "a

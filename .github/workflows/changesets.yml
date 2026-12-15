@@ -356,6 +356,7 @@ jobs:
           # Fallback: if any tags are missing, create them manually pointing at HEAD.
           # This works around `changeset publish` silently swallowing git tag
           # failures.
+          # workaround: revisit:2027-06-14
           if [ "$MISSING" -gt 0 ]; then
             echo "⚠️ Creating missing tags manually..."
             while IFS= read -r tag; do

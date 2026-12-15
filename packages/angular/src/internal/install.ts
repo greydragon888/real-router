@@ -53,8 +53,8 @@ export function installViewTransitions(): void {
   // Feature-detect `document.startViewTransition` once at install time. The
   // `appRef.tick()` listener exists ONLY to feed Angular's zoneless CD into
   // the VT utility's `setTimeout(0)`-driven snapshot capture (see comment
-  // below). When `startViewTransition` is unavailable (Firefox as of 2026-04,
-  // SSR, older browsers), `createViewTransitions` short-circuits to its
+  // below). When `startViewTransition` is unavailable (Firefox before 144,
+  // Safari before 18, SSR), `createViewTransitions` short-circuits to its
   // frozen NOOP_INSTANCE — no leave subscriber registered, no
   // `setTimeout(0)` invariant to satisfy. Installing the per-navigation
   // tick listener anyway would force a synchronous CD pass on every

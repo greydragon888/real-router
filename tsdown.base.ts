@@ -91,6 +91,7 @@ export const createConfig = (opts: CreateConfigOptions = {}): UserConfig[] => {
     // then builds one program per shared module. `tsc` resolution is slower
     // where nothing is symlinked — core's unbundled pass — so the rest keep
     // `oxc`.
+    // workaround: revisit:2027-06-14
     dts: {
       sourcemap: true,
       ...(hasSharedSymlink() && { resolver: "tsc" as const }),
@@ -109,6 +110,7 @@ export const createConfig = (opts: CreateConfigOptions = {}): UserConfig[] => {
     // their text makes a consumer's bundler keep them too (esbuild's default
     // `legalComments` for a bundle). `@__PURE__` goes with them: one switch
     // governs both.
+    // workaround: revisit:2027-06-14
     outputOptions: { comments: { annotation: false } },
 
     // Shims for CJS compatibility (__dirname, __filename)

@@ -30,12 +30,10 @@ runs:
   using: composite
   steps:
     - name: Install pnpm
-      # ⚠ Pinned to the exact minor, not the floating `v6` the other actions use:
-      # pnpm 12 support landed in v6.1.0, and upstream has NOT moved the `v6` tag
-      # to it (both resolve to a commit — `v6` to v6.0.10's, v6.1.0 to its own).
-      # A `v6` call-site therefore installs a launcher that cannot bootstrap the
-      # pnpm 12 pin in `packageManager`, and its setup step fails. Dependabot
-      # bumps it from here.
+      # Pinned by commit, as `.github/zizmor.yml` requires of an action outside
+      # `actions/*` and `github/*`. pnpm 12 support landed in v6.1.0: a pin below
+      # it installs a launcher that cannot bootstrap the pnpm 12 pin in
+      # `packageManager`, and its setup step fails. Dependabot bumps it from here.
       uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
     - name: Setup Node.js

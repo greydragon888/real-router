@@ -76,6 +76,7 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 # The list is derived, never hardcoded: a fourth Tauri example would otherwise
 # fall out of audit scope in silence. `--cached --others --exclude-standard` is
 # exactly what the walk covered (tracked + untracked-but-not-ignored).
+# workaround: revisit:2027-06-14
 if git -C "$REPO_ROOT" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   lockfiles="$(git -C "$REPO_ROOT" ls-files --cached --others --exclude-standard -- \
     'pnpm-lock.yaml' ':(glob)**/pnpm-lock.yaml' 'Cargo.lock' ':(glob)**/Cargo.lock')"

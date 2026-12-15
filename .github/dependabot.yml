@@ -135,6 +135,7 @@ updates:
       # viable. Block the major only; patch/minor keep flowing. Lift this when
       # typescript-eslint + ts-morph declare support for the next TS major, then
       # bump TS manually.
+      # workaround: revisit:2027-06-14
       - dependency-name: "typescript"
         update-types: ["version-update:semver-major"]
       # vite is a direct dev-dep of benchmarks/package.json (the CodSpeed
@@ -161,6 +162,7 @@ updates:
       # of the Solid build peer `@babel/core ^7`, and @babel/preset-typescript 8
       # peers `^8` — a major of either fails the re-resolve. Majors move by hand
       # once the Solid chain takes babel 8.
+      # workaround: revisit:2027-06-14
       - dependency-name: "@babel/*"
         update-types: ["version-update:semver-major"]
       # solid-js stays on 1.x: Solid 2 is to get an adapter package of its own.
@@ -177,6 +179,7 @@ updates:
       # tried in the same run, it fails and fails the run (2026-10-01). So its
       # patch is not proposed, each release of it adds to its lag, and nothing
       # bounds the lag until it is bumped by hand.
+      # workaround: revisit:2027-06-14
       - dependency-name: "babel-preset-solid"
         update-types: ["version-update:semver-patch"]
       # @angular/* — EXACT cross-peer coupling (router@x requires core@x exactly),
@@ -246,12 +249,14 @@ updates:
       # node-gyp declares undici ^6.25.0 and @angular/build pins piscina
       # exactly, so a fixed release outside those ranges is beyond a security
       # job's reach.
+      # workaround: revisit:2027-06-14
       - dependency-name: "undici"
       - dependency-name: "piscina"
       # Held to the Node.js runtime major and to the TypeScript major the lint
       # toolchain supports, as in the root block.
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
+      # workaround: revisit:2027-06-14
       - dependency-name: "typescript"
         update-types: ["version-update:semver-major"]
       # vite is a direct dev-dep of most examples, so Dependabot bumps it ahead
@@ -323,6 +328,7 @@ updates:
       # vite, and the type tooling lags each TypeScript major.
       - dependency-name: "vite"
         update-types: ["version-update:semver-major"]
+      # workaround: revisit:2027-06-14
       - dependency-name: "typescript"
         update-types: ["version-update:semver-major"]
       # solid-js and @solidjs/router stay on Solid 1, as in the root and

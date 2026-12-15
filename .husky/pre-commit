@@ -33,6 +33,7 @@ fi
 # version `packageManager` pins — pnpm 11 honours it too, so a global 11.x stays
 # 11.x in this repository. The auto-dedupe below would then rewrite the lockfile
 # with another pnpm. CI never hits this: pnpm/action-setup installs the pin.
+# workaround: upstream:dependabot/dependabot-core#15904
 want_pnpm="$(node -p 'require("./package.json").packageManager.split("@")[1].split("+")[0]')"
 have_pnpm="$(pnpm --version)"
 if [ "$want_pnpm" != "$have_pnpm" ]; then

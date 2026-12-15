@@ -112,6 +112,10 @@ const CLIS = {
     ran: /usage: sync-config\.mjs --check \| --write/,
   },
   "scripts/verify.mjs": { args: [], ran: /usage: verify\.mjs --stage/ },
+  "scripts/workarounds.mjs": {
+    args: ["--bogus"],
+    ran: /usage: workarounds\.mjs/,
+  },
   ".changeset/changelog-notes.mjs": {
     args: [],
     ran: /usage: changelog-notes\.mjs/,

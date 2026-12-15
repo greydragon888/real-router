@@ -18326,3 +18326,44 @@ The step wrote a line where it decided to fail and where its navigation rejected
 - **An error line for a failure the router does not expect.** Class D′ writes such a failure at `error` — core's `Unexpected navigation error`, the lines of `hydrateRouter()` and `traverseToLast()` — and decision 6 departs from it for an expected refusal or cancel alone. Vue Router 5.6.1, on `cross-router-bench`'s pin, splits the same way: a navigation failure it expects prints nothing, and any other error goes to `console.error` (`triggerError` in `dist/vue-router.js`).
 - **What it does not hold** — exotic, unsupported, no issue: a value whose prototype cannot be read, thrown at one of the step's reads. `isExpectedRejection` throws on it, so the step rejects with that throw and writes no line; at the address read the step's `warn` reported it before. Closing it takes an isolated report like core's `reportUnexpected`, which core does not export. A throw of a URL plugin's `release()` in the step's `finally` escapes the line too; the shipped plugins' release only clears a field.
 - **Measured on the change:** each of the 15 mutants of the 13 terms the fix adds or moves turns from 1 to 21 of `ssr-utils`' 369 cells red, and the fix reverted turns 8 red; a renamed row of the battery turns the census of #3200 red, and `awaitedSign` reverted turns two cells of #2796's red.
+
+## A workaround carries its removal condition, and a report reads it (#3241, 2026-12-15)
+
+### Problem
+
+`/bump-dep` looked for the workarounds a bump retires by the bumped package's name. A workaround that another tool, an upstream event or a Dependabot bump retires stayed in the tree, since nothing named that condition where it held. Measured on `1210b2aa7`:
+
+- **The `@vue/test-utils` hook of both `.pnpmfile.mjs` files was dead.** It pinned the optional peer `@vue/server-renderer` to the resolved `vue` so a `vue` bump would not leave two renderers in the lockfile. In a scratch project, with the lockfile at `vue` 3.5.45 and `pnpm update vue@3.5.46 --lockfile-only`:
+
+  | pnpm | hook | the root's form (`@vue/test-utils` 2.6.0) | the examples' form (`@testing-library/vue` ~8.1.0) |
+  | --- | --- | --- | --- |
+  | 12.26.0 (the pin) | no | 3.5.46 only | 3.5.46 only |
+  | 12.8.2 (control) | no | 3.5.45 and 3.5.46 | 3.5.45 and 3.5.46 |
+  | 12.8.2 | yes | 3.5.46 only | 3.5.46 only |
+
+  pnpm retired it, not `@vue/test-utils`, so a search by the package's name never reached it.
+- **`createRequire` of `eslint-plugin-import-x`** in the `examples` and `cross-router-bench` ESLint configs waited for the plugin to declare minimatch 11. 4.18.1 declares `^11.0.1`, imports no `makeRe`, and its ESM entry loads in both workspaces with the same 51 rules as the CJS one.
+- **`typescript: '6'` in the examples' `peerDependencyRules.allowedVersions`.** Every `typescript` peer range of the examples lockfile admits 6.0.3 (19 ranges); the same reading flags `vite-plugin-solid@2.11.17` for the `@testing-library/jest-dom` rule beside it, which stays. `--lockfile-only` passes with either rule dropped, so it decides neither.
+- **`dependabot/dependabot-core#15904`**, the condition of `pmOnFail: ignore`, was closed as completed on 2026-11-03, and nothing read it.
+- **The `pnpm/action-setup` comment** in `.github/actions/setup/action.yml` called the pinned commit ahead of the `v6` tag; `v6` now dereferences to that commit (v6.1.1).
+
+### Solution
+
+- **A marker at the site:** a comment line holding only `workaround:` and one condition — `pkg:<name>@<x.y.z>` (`pkg:cargo/<crate>@<x.y.z>` for a crate), `tool:pnpm|node@<x.y.z>`, `upstream:<owner>/<repo>#<N>` or `revisit:<YYYY-MM-DD>`. `pkg:` holds once every lockfile of the ecosystem resolves the version or later, or none resolves the package; `tool:` once the pin in `packageManager` or `.nvmrc` reaches it; `upstream:` once the issue or pull request is closed; `revisit:` from its date on.
+- **`scripts/workarounds.mjs`** derives the list from the tracked tree (`git grep`, Markdown aside): the markers; `--pkg <name>`, those a bump of the package can retire, an `upstream:` of a repository named after it included; `--fired`, those whose condition holds; `--fired --base <ref>`, those the change from `<ref>` turns true, evaluated offline on both trees. A malformed marker goes to stderr, and the exit status is 0 on any finding.
+- **`.github/workflows/workarounds.yml`**, two reports, neither a gate. On Mondays after Dependabot's run, and on `workflow_dispatch`, it keeps one tracker issue (labels `dependencies`, `area: build`): it opens it, rewrites its body and closes it once nothing holds. On a pull request that touches a lockfile, `package.json` or `.nvmrc`, it keeps one comment listing the conditions the pull request turns true, rewritten in place, and once a later push turns them back it says so.
+- **`scripts/tests/workarounds.test.mjs`** holds the marker form, each kind, the lockfile readers, the program on a fixture repository, both `github-script` bodies against a stub of the API, and every marker of this repository as well formed. `checks-registry.test.mjs` names the workflow's two lines in `NOT_A_CHECK` as reports.
+- **`/bump-dep` and `/bump-patch`** read `--pkg` before a bump and `--fired --base origin/master` after it; the search by name stays for a workaround without a marker, which gets one in the same edit.
+- **The first census rides in the change:** the hook, the `createRequire` and the `typescript` rule are removed with their lockfile churn (no resolved version moves); `pmOnFail: ignore` and the pnpm guard of `.husky/pre-commit` carry `upstream:dependabot/dependabot-core#15904`; `.changeset/unpublished-packages.mjs` `upstream:npm/cli#8544`; `scripts/build-matrix.mjs` `pkg:turbo@3.0.0`; `scripts/osv-scanner.toml` `pkg:cargo/glib@0.20.0` and `pkg:cargo/quick-xml@0.41.0`. The rest — ESLint rules turned off for a plugin's defect, tsdown and vitest settings, osv, dependency-review, zizmor and semgrep entries, Dependabot ignores held for a toolchain, CI fallbacks — carry `revisit:2027-06-14`, since no version or issue names their end. `node scripts/workarounds.mjs` lists them.
+
+### Why
+
+- **A report, not a gate.** A condition turns true by an outside event as often as by the change at hand, and a gate would turn an unrelated pull request red on the day an upstream issue closes. The weekly tracker catches what the outside world moves; the pull-request comment is what a Dependabot bump moves, where the reviewer is looking.
+- **The workflow's own job, not `danger`.** `danger` skips Dependabot's pull requests by author, and they carry most of the lockfile moves. On a run Dependabot triggers, `GITHUB_TOKEN` is read-only unless the workflow's `permissions` raise it, which the job does (`pull-requests: write`) — GitHub's documentation, not yet measured on a Dependabot pull request.
+- **No tool's expiry.** osv-scanner's `ignoreUntil` fails the scan after its date (a gate), and 2.7.1 deprecates it for `effectiveUntil`; `unicorn/expiring-todo-comments` reports nothing under ESLint 10 — measured on an expired `TODO [2000-01-01]` beside a `null` that `unicorn/no-null` reports.
+- **The census boundary.** No marker on: runtime compatibility in published code (browsers, Node, framework peer floors), which our support range retires rather than an outside event; a limit of a specification or of TypeScript by design; GitHub's platform behaviour; policy, such as the Dependabot ignores held for "no source in the pull request" or for a lockstep move; a workaround its tool expires itself (`@ts-expect-error`, `eslint-disable`, `pnpm.overrides` that `lint:overrides` reads); and a JSON site, which takes no comment — `unrun` in the root `package.json`, `knip.json`.
+- **What it does not hold:**
+  - a workaround without a marker; `/bump-dep`'s search by name stays for it;
+  - whether an `upstream:` fix reached its users: a closed issue holds, released or not. `#15904` is closed, and `pmOnFail` drops only once GitHub's dependency graph reads the last YAML document of a lockfile — the SBOM check its comment names, after a push;
+  - a `revisit:` date is an estimate, and the tracker raises it on the day, whatever changed meanwhile.
+- **Measured on the change** with the mutant runner: 97 mutants of `scripts/workarounds.mjs` and the workflow's two scripts on the test's 19 cells, each with the verdict it expects — two survive by design, equivalent on any real lockfile.
