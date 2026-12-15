@@ -21,7 +21,7 @@
   },
   "devDependencies": {
     "@playwright/test": "1.65.2",
-    "@sveltejs/vite-plugin-svelte": "7.3.2",
+    "@sveltejs/vite-plugin-svelte": "7.3.3",
     "@types/express": "5.0.6",
     "@types/node": "26.6.11",
     "svelte-check": "4.7.9",
