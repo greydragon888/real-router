@@ -1,7 +1,7 @@
 // packages/core/src/namespaces/RouterLifecycleNamespace/RouterLifecycleNamespace.ts
 
 import { errorCodes } from "../../constants";
-import { raiser, RouterError, freezeThrownError } from "../../RouterError";
+import { raiser, RouterError, markThrownError } from "../../RouterError";
 
 import type { NavigationOptions, State } from "../../types";
 import type { RouterLifecycleDependencies } from "./types";
@@ -74,7 +74,7 @@ export class RouterLifecycleNamespace {
     // liveness gate rejects as ROUTER_DISPOSED (#1186), not conflated with a
     // cancel.
     if (deps.isIdle()) {
-      throw freezeThrownError(new RouterError(errorCodes.TRANSITION_CANCELLED));
+      throw markThrownError(new RouterError(errorCodes.TRANSITION_CANCELLED));
     }
 
     const options = deps.getOptions();
@@ -110,7 +110,7 @@ export class RouterLifecycleNamespace {
       // it. Reporting here as well put a SECOND navigation-less FAIL on the
       // table, and once the machine had moved on it landed on an in-band edge
       // and stole it from a live navigation.
-      throw freezeThrownError(err);
+      throw markThrownError(err);
     }
 
     deps.completeStart();
@@ -139,7 +139,7 @@ export class RouterLifecycleNamespace {
       matchedState = deps.matchPath(startPath);
 
       if (!matchedState && !options.allowNotFound) {
-        throw freezeThrownError(
+        throw markThrownError(
           new RouterError(errorCodes.ROUTE_NOT_FOUND, { path: startPath }),
         );
       }

@@ -612,7 +612,7 @@ function main() {
   }
 
   console.log(
-    "\n── the freeze obligation ─────────────────────────────────────",
+    "\n── the mark obligation ───────────────────────────────────────",
   );
 
   /**
@@ -650,11 +650,11 @@ function main() {
     }
   }
 
-  const freeze = {
+  const mark = {
     direct: 0,
-    directFrozen: 0,
+    directMarked: 0,
     viaHelper: 0,
-    viaHelperFrozen: 0,
+    viaHelperMarked: 0,
     raised: 0,
   };
 
@@ -671,28 +671,28 @@ function main() {
       const walk = (node) => {
         if (ts.isThrowStatement(node)) {
           const body = node.getText();
-          const frozenHere = /freezeThrownError\(/u.test(body);
+          const markedHere = /markThrownError\(/u.test(body);
 
           const tag = raiserTag(node.expression);
 
           if (tag?.flavour === "RouterError") {
             // A THIRD written shape, and it needs no wrapper: `code()` calls
-            // `freezeThrownError` itself. Counted so the two rows below stay a
+            // `markThrownError` itself. Counted so the two rows below stay a
             // statement about the shapes that DO need one, rather than a
             // denominator that shrank as the conversion moved sites out of them.
-            freeze.raised++;
+            mark.raised++;
           } else if (/new RouterError\(/u.test(body)) {
-            freeze.direct++;
+            mark.direct++;
 
-            if (frozenHere) freeze.directFrozen++;
+            if (markedHere) mark.directMarked++;
           } else if (
             [...helpersReturningRouterError].some((name) =>
               body.includes(`${name}(`),
             )
           ) {
-            freeze.viaHelper++;
+            mark.viaHelper++;
 
-            if (frozenHere) freeze.viaHelperFrozen++;
+            if (markedHere) mark.viaHelperMarked++;
           }
         }
 
@@ -704,13 +704,13 @@ function main() {
   }
 
   console.log(
-    `built at the throw:   ${freeze.directFrozen} of ${freeze.direct} frozen`,
+    `built at the throw:   ${mark.directMarked} of ${mark.direct} marked`,
   );
   console.log(
-    `built by a helper:    ${freeze.viaHelperFrozen} of ${freeze.viaHelper} frozen  (helpers declared \`: RouterError\`: ${helpersReturningRouterError.size})`,
+    `built by a helper:    ${mark.viaHelperMarked} of ${mark.viaHelper} marked  (helpers declared \`: RouterError\`: ${helpersReturningRouterError.size})`,
   );
   console.log(
-    `built by the raiser:  ${freeze.raised} of ${freeze.raised} frozen by construction`,
+    `built by the raiser:  ${mark.raised} of ${mark.raised} marked by construction`,
   );
   console.log(
     "⚠ The second row is the shape #2503 lived in: counting the first alone read the",
@@ -729,7 +729,7 @@ function main() {
   const categories = {
     "code-only, literal errorCodes.X": 0,
     "code-only, a VARIABLE code": 0,
-    "re-freezing an already-built error": 0,
+    "marking an already-built error": 0,
     "the message is chosen by a ternary": 0,
   };
 
@@ -764,12 +764,12 @@ function main() {
 
           if (
             ts.isCallExpression(expression) &&
-            /freezeThrownError$/u.test(expression.expression.getText()) &&
+            /markThrownError$/u.test(expression.expression.getText()) &&
             expression.arguments.every(
               (argument) => !ts.isNewExpression(argument),
             )
           ) {
-            categories["re-freezing an already-built error"]++;
+            categories["marking an already-built error"]++;
           }
         }
 

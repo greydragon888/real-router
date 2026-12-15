@@ -15840,6 +15840,8 @@ Five mutants, against a green baseline: the stamp back on the writer's object, a
 
 > **Superseded in part (2026-12-07).** A guard's `AbortError` on a navigation still running is a guard failure — "A guard's `AbortError` is a failure, and liveness alone decides a cancel" below. The #933 contract "Left standing, by name" keeps is a `RouterError(TRANSITION_CANCELLED)` alone, and a value the application handed in cancels quietly when a guard raises it again only if it is that `RouterError`: a signal aborted without a reason hands its guards an `AbortError`, which fails.
 
+> **Updated (2026-12-15).** `markThrownError`, core-internal, records an error as one core built and freezes nothing; `freezeThrownError` returns its argument and records nothing ("A `RouterError` the router hands out stays open, and a shared one locks its fields").
+
 **Problem.**
 
 - The follow-up chain #2740 → #2798 kept producing one shape of defect: a place that decides whose outcome an event is — the end of this navigation or another's, the success this code started or a later one — asks something any navigation could answer. A phase of the machine, an error's code, the slot the last writer filled, the first success seen, the entry the browser stands on.
@@ -16267,6 +16269,8 @@ The fix lands alone. `tsdown` stays at 0.23.1 until 0.23.4 and rolldown 1.2.16 a
 **Not covered.** CI runs rolldown's Linux binding and these runs used the macOS one. CodSpeed's numbers were not read.
 
 ## Stryker 10.1.1 fails a test file it cannot collect, and `internal-source` sat under a key the tests do not read (2026-10-31)
+
+> **Updated (2026-12-15).** `construction-freeze-authority-2528.test.ts` is `construction-mark-authority-2528.test.ts`, and it still reads source through `../helpers` ("A `RouterError` the router hands out stays open, and a shared one locks its fields").
 
 **Problem.** Bumping `@stryker-mutator/{core,typescript-checker,vitest-runner}` 10.0.0 → 10.1.1 left `stryker run` failing in logger-plugin and rx on any checkout without `dist`: _"An error occurred outside of a test run: … Failed to resolve entry for package "@real-router/core"."_ The release did not break them. stryker-js#6269 stops ignoring a test file that fails at collection, and those files were already failing. 10.0.0 dropped them without a word and the run went on:
 
@@ -18372,3 +18376,47 @@ The step wrote a line where it decided to fail and where its navigation rejected
   - a `revisit:` date is an estimate, and the tracker raises it on the day, whatever changed meanwhile.
 - **Measured on the change** with the mutant runner: 97 mutants of `scripts/workarounds.mjs` and the workflow's two scripts on the test's 19 cells, each with the verdict it expects — two survive by design, equivalent on any real lockfile.
 - **The first run kept `pmOnFail`.** The `workflow_dispatch` on `dd3d211dc` opened the tracker with the four `pmOnFail` markers, `dependabot/dependabot-core#15904` being closed. Measured read-only on public repositories whose default-branch lockfile holds two YAML documents (`gh api repos/<r>/dependency-graph/sbom`): `unjs/capnp-es`, whose lockfile changed on 2026-11-06, lists 520 packages and a direct dependency of the last document; `Akryum/floating-vue`, `unjs/magicast` and `APIDevTools/swagger-parser`, whose lockfiles last changed in September, list only the pnpm binaries of the first document. The graph reads the tree once rebuilt. Two reports on the closed upstream issue (2026-11-06, 2026-11-27) show the two-document parse giving dev-only packages the `runtime` scope and runtime ones `development`, with no upstream tracker, and `dependency-review-action@v5`, which `codeql.yml` runs with no `fail-on-scopes`, blocks on `runtime` by default (`src/schemas.ts`). So the setting stays, and its four markers read `revisit:2027-03-15`; the check named beside the setting is the `scope` of Dependabot alerts.
+
+## A `RouterError` the router hands out stays open, and a shared one locks its fields (#2775, 2026-12-15)
+
+**Problem.** Every `RouterError` core threw was frozen at the throw, and its four cached errors were frozen at module load. Platform tools write into an error they handle: Node's `fetch` (undici) calls `Error.captureStackTrace(signal.reason)` before it rejects with the reason, and Bluebird's long stack traces redefine `stack` and add `__stackCleaned__` on a rejection value. Each throws on an object that is frozen, sealed or not extensible, and on one whose `stack` cannot be redefined (measured on Node 26.15.0). Core aborts a navigation's signal with a `RouterError` — `TRANSITION_CANCELLED` on a cancel, the rejection value on a failure — so a guard's or a `subscribeLeave` listener's `fetch(url, { signal })` rejected with `TypeError: Cannot define property stack, object is not extensible` instead of that error: 14 cells of the matrix "guard and leave signal × stop, dispose, a newer navigation, a synchronous and an async refusal, a throw, a rejection, a deactivate refusal". With Bluebird as the global `Promise` under `NODE_ENV=development`, core failed to import when Bluebird was installed first; installed after core, a refusal rejected with Bluebird's `TypeError` or hung with an `unhandledRejection`. Separately, the three cached rejections were built from the global name `Promise` while core's modules were evaluated, then frozen: with Bluebird installed first they were Bluebird promises, whose `then` writes `_bitField`, so `navigate()` before `start()` and to the current route rejected with Bluebird's `TypeError`.
+
+**Solution.**
+
+```ts
+// Before — packages/core/src/RouterError.ts
+export function freezeThrownError<E extends RouterError>(error: E): E {
+  recordConstruction(error);
+
+  return freeze(error);
+}
+
+// After
+export function markThrownError<E extends RouterError>(error: E): E {
+  recordConstruction(error);
+
+  return error;
+}
+
+export function lockSharedError(error: RouterError): void {
+  for (const key of Reflect.ownKeys(error)) {
+    if (key !== "stack") {
+      Object.defineProperty(error, key, { writable: false, configurable: false });
+    }
+  }
+}
+```
+
+- `markThrownError` records the error as one core built, which is what `navigationEnds.ts` asks, and freezes nothing. It is core-internal. The raiser's `code` tag calls it, so the validation plugin's refusal is marked and open without a change of its own.
+- `@real-router/core/utils` keeps `freezeThrownError`, `@deprecated`, returning its argument. Every release of the URL plugins since September 2026 imports it — the latest are browser 0.29.0, hash 0.19.0 and navigation 0.21.0 — and so did the validation plugin's 0.15.0 to 0.28.1; each one's peer range admits this core. Measured on the three latest dists from npm against this core's source with the export removed: each fails to link, `SyntaxError: The requested module '@real-router/core/utils' does not provide an export named 'freezeThrownError'`; with the no-op, each loads. Removing it breaks a core-only upgrade of an application that holds one of those releases. The plugins in this repository build their unmatched-URL error with `new RouterError(...)` and call nothing: that error reaches `emitTransitionError` and the Navigation API intercept, and neither records a navigation's end.
+- The four cached errors go through `lockSharedError`: a write or a `delete` of a field core wrote is refused, and the object stays extensible for the tools.
+- The cached rejections are `new IntrinsicPromise(executor)`, frozen after their suppression as before. `IntrinsicPromise` is the class core's own `async` functions return, so where the global name holds a replacement installed before core loads and `async` is native, the frozen promise is the engine's, whose `then` writes nothing on it. Through the constructor, not a static: `replaced-global-promise-3106.test.ts` installs a class there that has no `reject`.
+- `thrown-error-open-authority-2775.test.ts` drives one producer behind each door its tables list — the doors consumer code receives an error through — and writes into what arrives as the two tools do. Two static scans judge `src`: no call closes a value the type checker types `RouterError` — a helper's return, a binding and a type parameter alike, the closer reached through an alias or a destructure — and every error a module holds at its top level, derived from the constructions rather than from a name, is locked by a statement of its own file. The first is typed because a closer at the call site of a helper that returns the error was invisible to a scan that walks up from each construction: measured, freezing at `EventBusNamespace`'s `#refuseSystemCommit` call left that scan green.
+
+**Why.**
+
+- **Four variants were weighed against the issue's reproductions.** A copy of the error for the signal only closes `fetch`, not Bluebird on a rejection value: the Bluebird reproductions read no signal. A `DOMException` with the error as `cause` changes what a guard receives as `signal.reason`. Locking the fields of every error and caching none closes both, measured at about 4.4 µs per same-route `navigate()` against about 0.49 µs on the base, because each refusal then allocates. The chosen variant keeps the cached paths: 0.44–0.49 µs against 0.49–0.50 µs on the base, inside the noise.
+- **The standalone routers** (`cross-router-bench` pins): React Router 8.5.3 aborts with no argument and freezes no error; Vue Router 5.6.1 freezes and caches none; TanStack Router's client aborts with no argument, and its server aborts with a module-level `Object.freeze({ name: "AbortError", message })`, on which Node's `fetch` rejects with the same `TypeError` (measured).
+- **The price, accepted with the variant.** An error core builds per call is one instance for every reader of that failure: a `$$error` listener's write reaches the caller's `.catch()`, and a rewritten `code` reaches core's own check, so `err.code = "X"` in a listener logs `[router] Unexpected navigation error`. An addition to a cached error is read by every later consumer of it, across routers and SSR requests: a tool's flag, an application's field, Sentry's `__sentry_captured__` — Sentry marks what it captured and drops a later capture of the same object, so each cached error is reported once per process: Sentry's check transcribed, two routers capturing each of the three shared codes twice report 3 of 6 against 6 of 6 on the base, and two per-call refusals 2 of 2 on both. A tool may rewrite the shared `stack`, so one request's trace can name another's.
+- **The cached rejections under a replaced global.** With the replacement installed before core loads and native `async`, `navigate()` hands back a new promise of the replacement's class per call, rejecting with the same cached error — a `.catch` on it runs on the third microtask turn against the first on the base. That is what it already did for a replacement installed after core loads. Under the platform `Promise` every call hands back the same frozen promise, as before.
+- **Unsupported, exotic.** A build that compiles `async` away and installs Bluebird as the global before core: `IntrinsicPromise` is Bluebird's class there, and a later `then` on the frozen cached promise writes `_bitField` as on the base. A tool that gives `Error` instances an own accessor other than `stack` before core loads: `lockSharedError` turns a configurable one into a data property holding `undefined`, and throws at load on a non-configurable one.

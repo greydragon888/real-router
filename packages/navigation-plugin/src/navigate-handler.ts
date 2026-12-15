@@ -1,5 +1,4 @@
 import { errorCodes, RouterError } from "@real-router/core";
-import { freezeThrownError } from "@real-router/core/utils";
 
 import {
   normalizeHashInput,
@@ -311,9 +310,7 @@ export function createNavigateHandler(deps: NavigateHandlerDeps) {
       event.intercept({
         // eslint-disable-next-line @typescript-eslint/require-await -- Navigation API requires async handler; the throw rejects the intercept
         handler: async () => {
-          const err = freezeThrownError(
-            new RouterError(errorCodes.ROUTE_NOT_FOUND, { path }),
-          );
+          const err = new RouterError(errorCodes.ROUTE_NOT_FOUND, { path });
 
           api.emitTransitionError(err);
           returnToOrigin(router, browser, record, base);

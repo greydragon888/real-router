@@ -7,7 +7,7 @@ import {
   errorCodes,
 } from "../../constants";
 import { adoptForeignBag, freezeStateShell } from "../../helpers";
-import { RouterError, freezeThrownError, raiser } from "../../RouterError";
+import { RouterError, markThrownError, raiser } from "../../RouterError";
 import { reportUnexpected } from "../../utils/reportUnhandled";
 import {
   CACHED_NOT_STARTED_REJECTION,
@@ -299,7 +299,7 @@ export class NavigationNamespace {
     if (!toState) {
       // ⚑ FRESH, not a shared singleton (#1785). The name is in hand here, and
       // `routeName` is the field a consumer branching on `ROUTE_NOT_FOUND` reads
-      // in order to retry — a module-level frozen error is shared by every
+      // in order to retry — a module-level error is shared by every
       // caller and can therefore carry nobody's. The sibling door one screen up
       // already allocates for exactly this reason.
       //
@@ -317,7 +317,7 @@ export class NavigationNamespace {
       // attaches the handler to exactly the promises that are NOT in that set,
       // so the guarantee is held by the checkpoint rather than by the constant's
       // identity. Pinned by the un-awaited cell in `navigate/error-context`.
-      const notFound = freezeThrownError(
+      const notFound = markThrownError(
         new RouterError(errorCodes.ROUTE_NOT_FOUND, { routeName: name }),
       );
 
@@ -364,7 +364,7 @@ export class NavigationNamespace {
     // mutated between matchPath and navigateToState). UNKNOWN_ROUTE is
     // structurally legal — it is the navigateToNotFound output shape.
     if (name !== constants.UNKNOWN_ROUTE && !deps.hasRoute(name)) {
-      const err = freezeThrownError(
+      const err = markThrownError(
         new RouterError(errorCodes.ROUTE_NOT_FOUND, { routeName: name }),
       );
 

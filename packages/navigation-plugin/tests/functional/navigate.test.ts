@@ -150,11 +150,11 @@ describe("Navigation Plugin — Navigate", () => {
         path: "/nonexistent-path",
       });
 
-      // FROZEN, like every error core throws (#1960 / #1964). It is also the
-      // value `finished` rejects with, so the same instance reaches the hooks
-      // and the caller's `catch`.
-      expect(Object.isFrozen(errorHook.mock.calls[0][2])).toBe(true);
-      expect(Object.isFrozen(finishedRejection)).toBe(true);
+      // Open to a tool, like every error core throws (#2775): Node's `fetch`
+      // and Bluebird's long stack traces write into an error they handle. It
+      // is also the value `finished` rejects with.
+      expect(Object.isExtensible(errorHook.mock.calls[0][2])).toBe(true);
+      expect(finishedRejection).toBe(errorHook.mock.calls[0][2]);
 
       // Router state unchanged, and the browser back on its entry (#2740).
       expect(restrictedRouter.getState()).toStrictEqual(previousState);

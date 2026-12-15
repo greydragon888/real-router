@@ -61,7 +61,7 @@ import {
 import { deriveMatcherOptions } from "./namespaces/OptionsNamespace/matcherOptions";
 import { CACHED_ALREADY_STARTED_ERROR } from "./namespaces/RouterLifecycleNamespace/constants";
 import { buildURL, canonicalize, materialize } from "./pipeline";
-import { raiser, RouterError, freezeThrownError } from "./RouterError";
+import { raiser, RouterError, markThrownError } from "./RouterError";
 import { createRouterFSM } from "./routerFSM";
 import { getTransitionPath } from "./transitionPath";
 import { EventEmitter } from "./utils/event-emitter";
@@ -813,7 +813,7 @@ export class Router<
         // `internals.ts` records for `navigateToState`: this member returns a
         // `State` synchronously and has no promise to reject.
         if (name !== UNKNOWN_ROUTE && !this.#routes.hasRoute(name)) {
-          throw freezeThrownError(
+          throw markThrownError(
             new RouterError(errorCodes.ROUTE_NOT_FOUND, { routeName: name }),
           );
         }
@@ -1531,7 +1531,7 @@ export class Router<
     this.#assertNotReentrant();
 
     if (!this.#eventBus.isActive()) {
-      throw freezeThrownError(new RouterError(errorCodes.ROUTER_NOT_STARTED));
+      throw markThrownError(new RouterError(errorCodes.ROUTER_NOT_STARTED));
     }
 
     if (path !== undefined && typeof path !== "string") {
@@ -1663,7 +1663,7 @@ export class Router<
    */
   #refuseStoppedStart(): void {
     if (this.#eventBus.isIdle()) {
-      throw freezeThrownError(new RouterError(errorCodes.TRANSITION_CANCELLED));
+      throw markThrownError(new RouterError(errorCodes.TRANSITION_CANCELLED));
     }
   }
 

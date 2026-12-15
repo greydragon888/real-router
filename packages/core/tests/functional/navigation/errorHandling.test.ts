@@ -309,7 +309,7 @@ describe("rethrowAsRouterError — a caught RouterError is never mutated (#1606)
   });
 });
 
-describe("cached rejection errors are frozen (#1606 backstop)", () => {
+describe("cached rejection errors lock their fields (#1606 backstop)", () => {
   it("an in-place write to a caught cached error throws instead of silently corrupting the process", async () => {
     const router = createRouter(ROUTES); // deliberately NOT started
 
