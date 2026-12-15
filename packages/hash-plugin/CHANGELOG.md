@@ -1,5 +1,20 @@
 # @real-router/hash-plugin
 
+## 0.20.0
+
+### Minor Changes
+
+- [#3276](https://github.com/greydragon888/real-router/pull/3276) [`428e896`](https://github.com/greydragon888/real-router/commit/428e8960906b1e1b21f8ebbfd4170d5d8900e2a7) Thanks [@greydragon888](https://github.com/greydragon888)! - Stop freezing the `ROUTE_NOT_FOUND` error of an unmatched URL ([#2775](https://github.com/greydragon888/real-router/issues/2775))
+
+  On a `popstate` to a URL no route matches, with the router option `allowNotFound: false`, the plugin emits `$$error` with a `RouterError` `ROUTE_NOT_FOUND`. That error is no longer frozen, so a tool that writes into an error it handles works on it. The plugin no longer imports `freezeThrownError` from `@real-router/core/utils`.
+
+  **Breaking change (pre-1.0).** The wiki described the errors the URL plugins raise as frozen. A write into this one in a `$$error` listener or a plugin's `onTransitionError` now lands instead of throwing `TypeError` in strict mode, and the listeners after it see it. Annotate a copy.
+
+### Patch Changes
+
+- Updated dependencies [[`428e896`](https://github.com/greydragon888/real-router/commit/428e8960906b1e1b21f8ebbfd4170d5d8900e2a7)]:
+  - @real-router/core@0.186.0
+
 ## 0.19.0
 
 ### Minor Changes
