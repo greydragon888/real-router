@@ -18535,13 +18535,17 @@ The release job under 12.29.0: the OIDC exchange and provenance. `scripts/checko
 - A frozen install from an empty store writes `lockfile-verified.jsonl` into `cache-dir` and no registry metadata, so the prune of a job clears no metadata the job fetched.
 - The first runs, on the push of this change (`cf24b180f`): the gate job of CodSpeed saved master's first entry, 246 827 038 B, 31.8 MB above the last entry setup-node had saved on master (215 021 322 B). Post-Merge Build, started with it, failed to reserve the same key and went on with a warning. A full install into the empty store took 4.7 to 5.6 s and `pnpm store prune` 0.2 to 0.4 s, with nothing to remove. The release job of `changesets.yml` and `coverage-master.yml` restored the entry by its exact key in 4.0 and 4.2 s and installed in 1.5 s; their prune and save steps were skipped.
 - GitHub's dependency graph lists the two entries as npm packages whose version is the whole specifier: `pkg:npm/vale@aqua:vale-cli%2Fvale%403.20.0`, with no license, and `pkg:npm/osv-scanner@aqua:google%2Fosv-scanner%402.6.0`, MIT.
+- The first pull requests after the push, #3282 and #3283 (runs 49762973471 and 49765427312, and Danger's run 49762973339 on #3282): each of the 48 jobs that call the setup action restored master's entry by its exact key, in 2.6 to 11.6 s with a median of 4.7 s. The 46 jobs other than `prose-lint` installed in 0.6 to 4.2 s with a median of 1.5 s. No prune or save ran.
+- `prose-lint` installs Vale alone in 0.1 to 0.2 s, and its job took 28 to 36 s on those runs and on #3253, against 19 to 26 s on four pull request runs before the change, whose Vale install took 1 to 3 s: it restores the 235 MB store. Only `CI Result` waits for it, and `Check Changes`, which starts with it, took longer on each of the three runs, so the change costs about 10 s of runner time a pull request and none of the run's time.
+- The first pull request that changed the lockfile, #3253 (Dependabot, preact 10.29.8 to 11.3.0, run 49770148830): `Check Changes` restored master's entry by the prefix in 5.0 s and installed in 2.0 s, `pnpm store prune` removed 1 package, 105 files of 1.5 MB, in 0.55 s, and the save of the pull request's entry, 245 912 647 B, took 5.3 s. The jobs that start after `Check Changes` restored that entry by its exact key. `prose-lint` and `dependabot-dedupe.yml`, which start beside it, restored master's entry by the prefix and saved nothing. The run is red on Preact 11's types, after the setup.
+- The release path: `changesets.yml` opened the release pull request (run 49765303839) and published `@real-router/core@0.187.0` (run 49770638972), the store restored by its exact key in 4.1 and 3.7 s and installed in 1.1 and 2.7 s.
+- The self-hosted jobs of CodSpeed restore no store: the install of the core job took 22.2 s on the push of this change and 1.0 s on the merge of #3282, that of the adapter job 0.5 and 0.3 s.
+- The root entry of Dependabot ran a job in `/` (run 49769889211, a recreate of the preact pull request) without an error, and its log names neither tool.
 
 ⚠ **`pnpm store prune` also clears pnpm's metadata cache, which lives in `cache-dir`, outside the store:** the probe above, on a `--store-dir` in a scratchpad, cleared the machine's own. A probe of prune sets `--config.cache-dir` too.
 
 ### Not measured
 
-- A pull request that changes the lockfile restoring master's entry by the prefix, and the prune that then has packages to remove on a runner.
-- The filtered install of `prose-lint` and the time its setup takes.
 - Whether an install on Linux writes a `dir-clone-cache`.
 - Whether pnpm retries a failed download of an `aqua:` asset, as the install actions did.
 - Whether Dependency Review passes a pull request that moves one of the two entries, whose version is the specifier and one of which has no license.
