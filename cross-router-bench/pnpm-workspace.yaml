@@ -8,9 +8,9 @@ overrides:
   # @angular/build depends on an exact vite of its own; this collapses that
   # edge onto the exact vite the manifest declares, so the tree holds one vite,
   # and not the one @angular/build pins, whose advisories the root
-  # pnpm-workspace.yaml describes under its `vite` entry. Scoped to that edge
-  # rather than global, for the reason given there, which also says why the
-  # overrides check accepts it narrowing no range. Its floor is the vite
+  # pnpm-workspace.yaml describes under its `@angular/build>vite` entry. Scoped
+  # to that edge rather than global, for the reason given there, which also says
+  # why the overrides check accepts it narrowing no range. Its floor is the vite
   # @angular/build pins. An entry stays only while the tree resolves to an
   # affected release without it, as in the root pnpm-workspace.yaml.
   '@angular/build>vite': '>=8.3.0 <9'

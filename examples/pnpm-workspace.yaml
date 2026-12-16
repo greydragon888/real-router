@@ -19,6 +19,16 @@ peerDependencyRules:
     # breaking change drops vitest below 5. Drop this when the plugin's range takes 8.
     # workaround: revisit:2027-06-14
     'vite-plugin-solid>@testing-library/jest-dom': '8'
+    # @angular/build pins @oxc-parser/binding-wasm32-wasi, an optional dependency
+    # for WebContainer hosts, at an exact version. The binding depends on
+    # @emnapi/core and @emnapi/runtime 2.0.0-alpha.6 exactly, and on an
+    # @napi-rs/wasm-runtime whose peer range does not admit 2.0.0-alpha.6, so
+    # strictPeerDependencies refuses the binding's own pair. The rule changes the
+    # report only: the tree installs as it resolves. Drop these when the binding
+    # the tree resolves pairs an emnapi its runtime admits.
+    # workaround: upstream:oxc-project/oxc#29693
+    '@napi-rs/wasm-runtime>@emnapi/core': '2.0.0-alpha.6'
+    '@napi-rs/wasm-runtime>@emnapi/runtime': '2.0.0-alpha.6'
 overrides:
   '@types/node': $@types/node
   # Fixed in minimatch 11.0.1 and 11.0.8 and in glob 14.0.6 alone; the root
@@ -55,24 +65,12 @@ overrides:
   # it, which 8 keeps; 8 is ESM-only, and css-select's CommonJS build loads it
   # through `require(esm)` on Node 26. Drop when no parent asks for css-what 6.
   css-what@6: '>=8.1.0 <9'
-  # @angular/build depends on an exact vite of its own; this collapses that
-  # edge onto the exact vite the example manifests declare, so the tree holds
-  # one vite, and not the one @angular/build pins, whose advisories the root
-  # pnpm-workspace.yaml describes under its `vite` entry. Scoped to that edge
-  # rather than global, for the reason given there, which also says why the
-  # overrides check accepts it narrowing no range. Its floor is the vite
-  # @angular/build pins.
-  '@angular/build>vite': '>=8.3.0 <9'
-  # These three lift semver off GHSA-rfgr-cjwv-66j6, which the root
-  # pnpm-workspace.yaml describes under its `@angular/build>semver` entry.
-  # @angular/build and @angular/cli pin an exact semver, 7.8.5 in every 22.2
-  # release, and app-builder-lib declares ~7.7.3, a line with no fixed release.
-  # app-builder-lib passes semver no includePrerelease, the one option whose
-  # results differ between 7.7.4 and 7.8.6 on the ranges this tree declares.
-  # Drop an entry when its parent declares a fixed release: the overrides check
-  # then reports it.
-  '@angular/build>semver': '>=7.8.6 <8'
-  '@angular/cli>semver': '>=7.8.6 <8'
+  # This lifts semver off GHSA-rfgr-cjwv-66j6, which the root pnpm-workspace.yaml
+  # describes under its `@angular/build>semver` entry. app-builder-lib declares
+  # ~7.7.3, a line with no fixed release, and passes semver no includePrerelease,
+  # the one option whose results differ between 7.7.4 and 7.8.6 on the ranges
+  # this tree declares. Drop it when its parent declares a fixed release: the
+  # overrides check then reports it.
   'app-builder-lib>semver': '>=7.8.6 <8'
   # An entry stays only while the tree resolves to an affected release without
   # it, as in the root pnpm-workspace.yaml.

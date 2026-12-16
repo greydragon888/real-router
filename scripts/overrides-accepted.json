@@ -6,12 +6,6 @@
     "why": "It narrows no range: it widens the exact vite of @angular/build, 8.3.0, onto the one the workspace holds, so the tree keeps one vite and none of the advisories 8.3.0 carries. Its comment in pnpm-workspace.yaml says so."
   },
   {
-    "workspace": "examples",
-    "key": "@angular/build>vite",
-    "rule": "dead",
-    "why": "It widens the exact vite of @angular/build, as in the root workspace."
-  },
-  {
     "workspace": "cross-router-bench",
     "key": "@angular/build>vite",
     "rule": "dead",
