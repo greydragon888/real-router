@@ -137,6 +137,9 @@ importers:
       knip:
         specifier: 6.55.0
         version: 6.55.0(@clack/prompts@1.9.0)
+      osv-scanner:
+        specifier: aqua:google/osv-scanner@2.6.0
+        version: aqua:google/osv-scanner@2.6.0
       prettier:
         specifier: 3.10.2
         version: 3.10.2
@@ -179,6 +182,9 @@ importers:
       unrun:
         specifier: 0.3.1
         version: 0.3.1
+      vale:
+        specifier: aqua:vale-cli/vale@3.20.0
+        version: aqua:vale-cli/vale@3.20.0
       vitest:
         specifier: 5.1.2
         version: 5.1.2(@types/node@26.6.11)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.2.0)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(less@4.6.4)(sass-embedded@1.104.1)(sass@1.104.1)(tsx@4.23.15)(yaml@2.9.1))
@@ -5937,6 +5943,79 @@ packages:
   ordered-binary@1.6.1:
     resolution: {integrity: sha512-QkCdPooczexPLiXIrbVOPYkR3VO3T6v2OyKRkR1Xbhpy7/LAVXwahnRCgRp78Oe/Ehf0C/HATAxfSr6eA1oX+w==}
 
+  osv-scanner@aqua:google/osv-scanner@2.6.0:
+    resolution:
+      type: variations
+      variants:
+        - resolution:
+            archive: file
+            bin:
+              osv-scanner: osv-scanner
+            integrity: sha256-ymmz080I+ImkncCjgxIvccxSi4OANnHfX9h02XSFsQg=
+            type: binary
+            url: https://github.com/google/osv-scanner/releases/download/v2.6.0/osv-scanner_linux_amd64
+          targets:
+            - cpu: x64
+              os: linux
+            - cpu: x64
+              os: linux
+              libc: musl
+        - resolution:
+            archive: file
+            bin:
+              osv-scanner: osv-scanner
+            integrity: sha256-LHFAPrRD0FiRxPJow613HPTxblRDRj/XhR749FTTx+Q=
+            type: binary
+            url: https://github.com/google/osv-scanner/releases/download/v2.6.0/osv-scanner_linux_arm64
+          targets:
+            - cpu: arm64
+              os: linux
+            - cpu: arm64
+              os: linux
+              libc: musl
+        - resolution:
+            archive: file
+            bin:
+              osv-scanner: osv-scanner
+            integrity: sha256-YMUpZjfpd7KO7aXH8TVz5EdlmmMpInN/lNEfp+MK1so=
+            type: binary
+            url: https://github.com/google/osv-scanner/releases/download/v2.6.0/osv-scanner_darwin_amd64
+          targets:
+            - cpu: x64
+              os: darwin
+        - resolution:
+            archive: file
+            bin:
+              osv-scanner: osv-scanner
+            integrity: sha256-mMRg3NN94lgZur11fQRUIEW2JDET4gntzU2J/tsCVrQ=
+            type: binary
+            url: https://github.com/google/osv-scanner/releases/download/v2.6.0/osv-scanner_darwin_arm64
+          targets:
+            - cpu: arm64
+              os: darwin
+        - resolution:
+            archive: file
+            bin:
+              osv-scanner: osv-scanner.exe
+            integrity: sha256-4O12RBGLcXsCjCSe6dNRUCTlXoUQdHygiQbrlnZTVNY=
+            type: binary
+            url: https://github.com/google/osv-scanner/releases/download/v2.6.0/osv-scanner_windows_amd64.exe
+          targets:
+            - cpu: x64
+              os: win32
+        - resolution:
+            archive: file
+            bin:
+              osv-scanner: osv-scanner.exe
+            integrity: sha256-yhN52g5AgnnvLIXN4IRqkDSVc4qRx7BloggEhDfBaGw=
+            type: binary
+            url: https://github.com/google/osv-scanner/releases/download/v2.6.0/osv-scanner_windows_arm64.exe
+          targets:
+            - cpu: arm64
+              os: win32
+    version: 2.6.0
+    hasBin: true
+
   override-require@1.1.1:
     resolution: {integrity: sha512-eoJ9YWxFcXbrn2U8FKT6RV+/Kj7fiGAB1VvHzbYKt8xM5ZuKZgCGvnHzDxmreEjcBH28ejg5MiOH4iyY1mQnkg==}
 
@@ -7069,6 +7148,71 @@ packages:
 
   util-deprecate@1.0.2:
     resolution: {integrity: sha512-EPD5q1uXyFxJpCrLnCc1nHnq3gOa6DZBocAIiI2TaSCA7VCJ1UJDMagCzIkXNsUYfD1daK//LTEQ8xiIbrHtcw==}
+
+  vale@aqua:vale-cli/vale@3.20.0:
+    resolution:
+      type: variations
+      variants:
+        - resolution:
+            archive: tarball
+            bin:
+              vale: vale
+            integrity: sha256-9Z5wMMXUrObPkVSX0NB2oWmdYeh2FCdlljI35oZ8lxI=
+            type: binary
+            url: https://github.com/vale-cli/vale/releases/download/v3.20.0/vale_3.20.0_Linux_64-bit.tar.gz
+          targets:
+            - cpu: x64
+              os: linux
+            - cpu: x64
+              os: linux
+              libc: musl
+        - resolution:
+            archive: tarball
+            bin:
+              vale: vale
+            integrity: sha256-1J6JR5pA2+am/kSiljq+8O452JRT88cQC90cXdBwiWE=
+            type: binary
+            url: https://github.com/vale-cli/vale/releases/download/v3.20.0/vale_3.20.0_Linux_arm64.tar.gz
+          targets:
+            - cpu: arm64
+              os: linux
+            - cpu: arm64
+              os: linux
+              libc: musl
+        - resolution:
+            archive: tarball
+            bin:
+              vale: vale
+            integrity: sha256-jVHL6cpidPreiQ/JQ7MNxWQHHcuP2IFKvOLQ3KN/u6c=
+            type: binary
+            url: https://github.com/vale-cli/vale/releases/download/v3.20.0/vale_3.20.0_macOS_64-bit.tar.gz
+          targets:
+            - cpu: x64
+              os: darwin
+        - resolution:
+            archive: tarball
+            bin:
+              vale: vale
+            integrity: sha256-azLfGn17KrAcB8HE3V/YTXdax6j0EBCEy1zH33a9xl4=
+            type: binary
+            url: https://github.com/vale-cli/vale/releases/download/v3.20.0/vale_3.20.0_macOS_arm64.tar.gz
+          targets:
+            - cpu: arm64
+              os: darwin
+        - resolution:
+            archive: zip
+            bin:
+              vale: vale.exe
+            integrity: sha256-GJs1EYE6Qo8Ior4NdpLlDdbpDdgbL44E2/v+Qsr9mYA=
+            type: binary
+            url: https://github.com/vale-cli/vale/releases/download/v3.20.0/vale_3.20.0_Windows_64-bit.zip
+          targets:
+            - cpu: x64
+              os: win32
+            - cpu: arm64
+              os: win32
+    version: 3.20.0
+    hasBin: true
 
   validate-npm-package-name@5.0.1:
     resolution: {integrity: sha512-OljLrQ9SQdOUqTaQxqL5dEfZWrXExyyWsozYlAWFawPVNuD83igl7uJD2RTkNMbniIYgt8l81eCJGIdQF7avLQ==}
@@ -12076,6 +12220,8 @@ snapshots:
   ordered-binary@1.6.1:
     optional: true
 
+  osv-scanner@aqua:google/osv-scanner@2.6.0: {}
+
   override-require@1.1.1: {}
 
   oxc-parser@0.124.0(@emnapi/core@2.0.0-beta.3)(@emnapi/runtime@2.0.0-beta.3):
@@ -13273,6 +13419,8 @@ snapshots:
       punycode: 2.3.1
 
   util-deprecate@1.0.2: {}
+
+  vale@aqua:vale-cli/vale@3.20.0: {}
 
   validate-npm-package-name@5.0.1: {}
 

@@ -105,14 +105,13 @@ jobs:
           ref: ${{ github.head_ref }}
           token: ${{ secrets.DEPENDABOT_PUSH_TOKEN || secrets.GITHUB_TOKEN }}
 
-      - name: Install pnpm
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v7
+      # pnpm, Node and the root's store, restored: `pnpm dedupe` below installs
+      # on its own, so the action installs nothing and saves no store.
+      - name: Setup (pnpm + Node + the store)
+        uses: ./.github/actions/setup
         with:
-          node-version-file: .nvmrc
-          cache: pnpm
+          install: "false"
+          store-cache: restore
 
       - name: Dedupe lockfile
         id: dedupe

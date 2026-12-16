@@ -37,8 +37,12 @@ jobs:
           ref: ${{ github.event.workflow_run.head_sha }}
           persist-credentials: false
 
+      # The store Post-Merge Build saved for this commit; a workflow_run run
+      # saves no cache.
       - name: Setup (pnpm + Node + install)
         uses: ./.github/actions/setup
+        with:
+          store-cache: restore
 
       # Post-Merge Build ran these tasks at this commit, so each is a remote-cache
       # hit that restores its `coverage/**` output. A miss runs the test, which is

@@ -126,6 +126,7 @@
     "jscpd": "5.4.3",
     "jsdom": "31.2.0",
     "knip": "6.55.0",
+    "osv-scanner": "aqua:google/osv-scanner@2.6.0",
     "prettier": "3.10.2",
     "publint": "0.3.25",
     "semver": "7.8.6",
@@ -140,6 +141,7 @@
     "typescript": "6.0.3",
     "typescript-eslint": "8.75.0",
     "unrun": "0.3.1",
+    "vale": "aqua:vale-cli/vale@3.20.0",
     "vitest": "5.1.2",
     "yaml": "2.9.1"
   },

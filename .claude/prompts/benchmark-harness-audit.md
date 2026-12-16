@@ -160,7 +160,7 @@ downstream: деку (публичная инфографика!), ledger, ко�
 - **Драйвер/гигиена:** interleave-ротация, N_MIN, KNOWN_NA (skip≠fail), provenance,
   sanity-remeasure, rme-gate families.
 - **Config/CI:** vite-резолюция, dedupe, tsconfig; воркфлоу-ручки (armed rme,
-  BENCH_RUNNER, node-cache, salvage-if).
+  BENCH_RUNNER, store-cache, salvage-if).
 
 Каждому: §0-скепсис + §2 + §4-рубрики + §5 + требование `file:line`,
 вычислительной трассировки, вердикта.

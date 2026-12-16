@@ -487,6 +487,60 @@ test("a missing tool is a loud SKIP in a hook and a FAIL in CI", () => {
   assert.equal(read(log), "after\nafter\n", "CI stops at the failure");
 });
 
+test("a tool in node_modules/.bin of verify's root is found and runs, as `pnpm run` puts that directory first on PATH", () => {
+  // A copy of verify, so the root is a fixture's: its `node_modules/.bin`
+  // holds the tool, and the PATH the run inherits does not.
+  const root = fresh("root");
+  mkdirSync(join(root, "scripts"));
+  for (const name of ["verify.mjs", "git-env.mjs"]) {
+    copyFileSync(join(repoRoot, "scripts", name), join(root, "scripts", name));
+  }
+  const bin = join(root, "node_modules", ".bin");
+  mkdirSync(bin, { recursive: true });
+  const log = join(fresh("local"), "log");
+  writeFileSync(
+    join(bin, "tool-6f1c-local"),
+    `#!/bin/sh\nprintf '%s\\n' "$VERIFY_STAGE" >> ${JSON.stringify(log)}\n`,
+  );
+  chmodSync(join(bin, "tool-6f1c-local"), 0o755);
+  const file = registry([
+    {
+      id: "local",
+      run: ["tool-6f1c-local"],
+      stages: ["pre-push", "ci"],
+      tools: ["tool-6f1c-local"],
+      why: "fixture local",
+    },
+  ]);
+
+  // Once with the inherited PATH alone, and once with a tool of the same name
+  // on it: the root's is found without it, and runs ahead of it.
+  const shadow = fresh("shadow");
+  writeFileSync(
+    join(shadow, "tool-6f1c-local"),
+    `#!/bin/sh\necho inherited >> ${JSON.stringify(log)}\n`,
+  );
+  chmodSync(join(shadow, "tool-6f1c-local"), 0o755);
+
+  for (const PATH of [ENV.PATH ?? "", `${shadow}${delimiter}${ENV.PATH ?? ""}`]) {
+    for (const stage of ["pre-push", "ci"]) {
+      // From another directory: the root is verify's, not the caller's.
+      const run = spawnSync(
+        process.execPath,
+        [join(root, "scripts", "verify.mjs"), "--stage", stage, "--registry", file],
+        { cwd: scratch, env: { ...ENV, PATH }, encoding: "utf8" },
+      );
+      assert.equal(run.status, 0, `${stage}: ${run.stdout}${run.stderr}`);
+      assert.doesNotMatch(run.stdout, /not found/, stage);
+    }
+  }
+  assert.equal(
+    read(log),
+    "pre-push\nci\npre-push\nci\n",
+    "the root's tool ran in both stages, with and without the other one",
+  );
+});
+
 // ── CI contexts ──────────────────────────────────────────────────────────────
 
 test("--context skips in CI the checks whose ciSkip names it, before looking for their tools", () => {
@@ -719,12 +773,6 @@ const SETUP = readFileSync(
   "utf8",
 );
 
-/** The action Repo Lints installs osv-scanner with, before the skip machinery. */
-const OSV = readFileSync(
-  join(repoRoot, ".github", "actions", "install-osv-scanner", "action.yml"),
-  "utf8",
-);
-
 /** The file the setup action's stamp step runs. */
 const STAMP = readFileSync(
   join(repoRoot, ".github", "actions", "setup", "stamp.sh"),
@@ -752,17 +800,16 @@ const stepShape = (step) =>
   );
 
 /**
- * The steps of Repo Lints before the skip machinery's, and of the setup and
- * osv-scanner actions, as `stepShape` reads them, and the sha256 of
- * `stamp.sh`: the setup action's stamp step only calls it.
+ * The steps of Repo Lints before the skip machinery's, and of the setup
+ * action, as `stepShape` reads them, and the sha256 of `stamp.sh`: the setup
+ * action's stamp step only calls it.
  */
-function stepsBeforeHold(ci, setup, stamp = STAMP, osv = OSV) {
+function stepsBeforeHold(ci, setup, stamp = STAMP) {
   const steps = readClosedYaml(ci).toJS().jobs["repo-lints"].steps;
   return {
     job: steps.slice(0, -2).map(stepShape),
     setup: readClosedYaml(setup).toJS().runs.steps.map(stepShape),
     stamp: sha256(stamp),
-    osv: readClosedYaml(osv).toJS().runs.steps.map(stepShape),
   };
 }
 
@@ -780,10 +827,6 @@ const BEFORE_HOLD = {
     },
     { name: "Setup (pnpm + Node + install)", uses: "./.github/actions/setup" },
     {
-      name: "Install osv-scanner",
-      uses: "./.github/actions/install-osv-scanner",
-    },
-    {
       name: "Install uv",
       uses: "astral-sh/setup-uv",
       with: ["version", "enable-cache"],
@@ -794,7 +837,7 @@ const BEFORE_HOLD = {
     {
       name: "Setup Node.js",
       uses: "actions/setup-node",
-      with: ["node-version-file", "cache"],
+      with: ["node-version-file", "package-manager-cache"],
     },
     {
       name: "Stamp CI identity for turbo telemetry",
@@ -802,37 +845,47 @@ const BEFORE_HOLD = {
       run: "dbbda71c87a57ae9d46be5bab6f20232b47522ba95f223a49ea7fbadcf106a18",
     },
     {
+      name: "Locate the pnpm store",
+      id: "store",
+      if: "inputs.store-cache != 'off'",
+      shell: "bash",
+      "working-directory": "${{ inputs.working-directory }}",
+      env: ["WORKSPACE"],
+      run: "626647ca7c9a3d25354c1e52530f17f38914214c284a374cb7bb96d8134cfa52",
+    },
+    {
+      name: "Restore the pnpm store",
+      id: "restore",
+      if: "inputs.store-cache != 'off'",
+      uses: "actions/cache/restore",
+      with: ["path", "key", "restore-keys"],
+    },
+    {
       name: "Install dependencies",
+      if: "inputs.install != 'false'",
       shell: "bash",
       "working-directory": "${{ inputs.working-directory }}",
       env: ["INSTALL_ARGS"],
       run: "d9092cf7a4abd1a395409defb31f75067b34194b114c6fe4463df6f9b2cbe831",
     },
-  ],
-  stamp: "6a3c0b5804d689be9686e4e17092a7dad7f34825d58d7e82b930d20491a3416e",
-  osv: [
     {
-      name: "Restore the osv-scanner download",
-      id: "cache",
-      uses: "actions/cache/restore",
-      with: ["path", "key"],
-    },
-    {
-      name: "Install osv-scanner",
+      name: "Prune the pnpm store",
+      if: "inputs.store-cache == 'save' && steps.restore.outputs.cache-hit != 'true'",
       shell: "bash",
-      env: ["OSV_SCANNER_VERSION", "OSV_SCANNER_SHA256"],
-      run: "09ccb0bcd9d989963510e746a7e7804baa75625bf31d4c9a85601b165299057f",
+      "working-directory": "${{ inputs.working-directory }}",
+      run: "01adcd90697fafcc87fdb9fc7320e807bd83661a683f68909522a64ef1069eb3",
     },
     {
-      name: "Save the osv-scanner download",
-      if: "steps.cache.outputs.cache-hit != 'true'",
+      name: "Save the pnpm store",
+      if: "inputs.store-cache == 'save' && steps.restore.outputs.cache-hit != 'true'",
       uses: "actions/cache/save",
       with: ["path", "key"],
     },
   ],
+  stamp: "8d1e4ed947ef9c53512b7c12e15fc8c3df5401450e5bfca1c30f1e1df893026c",
 };
 
-test("the steps before the skip machinery's, and the setup and osv-scanner actions', are these, key for key: none writes to the environment it inherits but the stamp", () => {
+test("the steps before the skip machinery's, and the setup action's, are these, key for key: none writes to the environment it inherits but the stamp", () => {
   assert.deepEqual(stepsBeforeHold(CI, SETUP), BEFORE_HOLD);
 });
 
@@ -850,19 +903,6 @@ test("the setup action's directory tracks action.yml and stamp.sh alone: the rul
   ]);
 });
 
-test("the osv-scanner action's directory tracks action.yml alone: the rule above reads it", () => {
-  // A file beside it that a step runs would pass unread.
-  const tracked = execFileSync(
-    "git",
-    ["ls-files", "-z", "--", join(".github", "actions", "install-osv-scanner")],
-    { cwd: repoRoot, encoding: "utf8" },
-  );
-
-  assert.deepEqual(tracked.split("\0").filter(Boolean).sort(), [
-    ".github/actions/install-osv-scanner/action.yml",
-  ]);
-});
-
 const HOLD_LINE = "      - name: Hold the skip machinery\n";
 const STAMP_END = '} >> "$GITHUB_ENV"\n';
 const once = (text, anchor, replacement) => {
@@ -871,7 +911,7 @@ const once = (text, anchor, replacement) => {
 };
 const EXPORT = 'echo "NODE_TEST_CONTEXT=child-v8" >> "$GITHUB_ENV"';
 
-for (const [name, ci, setup, stamp = STAMP, osv = OSV] of [
+for (const [name, ci, setup, stamp = STAMP] of [
   [
     "a step above writing NODE_TEST_CONTEXT to $GITHUB_ENV",
     once(
@@ -891,22 +931,22 @@ for (const [name, ci, setup, stamp = STAMP, osv = OSV] of [
     SETUP,
   ],
   [
-    "the osv-scanner action's install writing it",
+    "the store step writing it beside its outputs",
     CI,
-    SETUP,
-    STAMP,
     once(
-      OSV,
-      "        osv-scanner --version\n",
-      `        osv-scanner --version\n        ${EXPORT}\n`,
+      SETUP,
+      '        } >> "$GITHUB_OUTPUT"\n',
+      `        } >> "$GITHUB_OUTPUT"\n        ${EXPORT}\n`,
     ),
   ],
   [
-    "a step appended to the osv-scanner action writing it",
+    "the prune step writing it",
     CI,
-    SETUP,
-    STAMP,
-    `${OSV}\n    - name: Tune node\n      shell: bash\n      run: ${EXPORT}\n`,
+    once(
+      SETUP,
+      "      run: pnpm store prune\n",
+      `      run: |\n        pnpm store prune\n        ${EXPORT}\n`,
+    ),
   ],
   [
     "the setup action's stamp writing it",
@@ -934,7 +974,7 @@ for (const [name, ci, setup, stamp = STAMP, osv = OSV] of [
   ],
 ]) {
   test(`the steps before the skip machinery's are held: ${name} is refused`, () => {
-    assert.notDeepEqual(stepsBeforeHold(ci, setup, stamp, osv), BEFORE_HOLD);
+    assert.notDeepEqual(stepsBeforeHold(ci, setup, stamp), BEFORE_HOLD);
   });
 }
 
@@ -943,11 +983,7 @@ test("the steps before the skip machinery's are held up to each action's version
 
   assert.notEqual(bumped(CI), CI);
   assert.notEqual(bumped(SETUP), SETUP);
-  assert.notEqual(bumped(OSV), OSV);
-  assert.deepEqual(
-    stepsBeforeHold(bumped(CI), bumped(SETUP), STAMP, bumped(OSV)),
-    BEFORE_HOLD,
-  );
+  assert.deepEqual(stepsBeforeHold(bumped(CI), bumped(SETUP), STAMP), BEFORE_HOLD);
 });
 
 /**
@@ -1079,7 +1115,7 @@ function exportingJobs(workflows) {
   return { judged, unstamped };
 }
 
-test("a job that exports turbo's metrics stamps before it installs: the setup action does, and post-merge.yml runs the stamp file", () => {
+test("a job that exports turbo's metrics stamps before it installs: the setup action does", () => {
   const { judged, unstamped } = exportingJobs(WORKFLOWS);
 
   assert.deepEqual(unstamped, []);
@@ -1088,10 +1124,10 @@ test("a job that exports turbo's metrics stamps before it installs: the setup ac
   }
 });
 
-const PM_STAMP =
-  "      - name: Stamp CI identity for turbo telemetry\n        shell: bash\n        run: bash .github/actions/setup/stamp.sh\n\n";
+const PM_SETUP =
+  "      - name: Setup (pnpm + Node + install)\n        uses: ./.github/actions/setup\n";
 const PM_INSTALL =
-  "      - name: Install dependencies\n        run: pnpm install --frozen-lockfile\n\n";
+  "      - name: Install dependencies\n        run: pnpm install --frozen-lockfile\n";
 const ENDPOINT = "TURBO_EXPERIMENTAL_OTEL_ENDPOINT: https://otlp.invalid\n";
 /** A workflow whose one job installs and runs turbo, with no stamp. */
 const exporting = (env, jobEnv = "") =>
@@ -1099,21 +1135,21 @@ const exporting = (env, jobEnv = "") =>
 
 for (const [name, workflows, job] of [
   [
-    "post-merge.yml without its stamp step",
+    "post-merge.yml installing on its own in place of the setup action",
     () => ({
       ...WORKFLOWS,
-      "post-merge.yml": once(WORKFLOWS["post-merge.yml"], PM_STAMP, ""),
+      "post-merge.yml": once(WORKFLOWS["post-merge.yml"], PM_SETUP, PM_INSTALL),
     }),
     "post-merge.yml#build",
   ],
   [
-    "post-merge.yml stamping after it installs",
+    "post-merge.yml installing above the setup action",
     () => ({
       ...WORKFLOWS,
       "post-merge.yml": once(
         WORKFLOWS["post-merge.yml"],
-        `${PM_STAMP}${PM_INSTALL}`,
-        `${PM_INSTALL}${PM_STAMP}`,
+        PM_SETUP,
+        `${PM_INSTALL}\n${PM_SETUP}`,
       ),
     }),
     "post-merge.yml#build",
@@ -1142,10 +1178,12 @@ test("a job of a workflow that does not set the endpoint is not judged", () => {
 });
 
 /**
- * The jobs whose steps run the stamp file, and `early`, those where no step
- * before the first such step is `actions/setup-node` or the setup action: the
- * stamp writes `node -v` as `process.runtime.version`, and before setup-node
- * that is the image's Node.
+ * The jobs whose steps run the stamp file themselves, and `early`, those where
+ * no step before the first such step is `actions/setup-node` or the setup
+ * action: the stamp writes `node -v` as `process.runtime.version`, and before
+ * setup-node that is the image's Node. The setup action runs it after its own
+ * setup-node step, in the order BEFORE_HOLD holds; no workflow runs it beside
+ * the action, and the cells below hold the rule for one that would.
  */
 function stampingJobs(workflows) {
   const judged = [];
@@ -1171,17 +1209,9 @@ function stampingJobs(workflows) {
 }
 
 test("a job that runs the stamp file sets up Node before it, or the stamp writes the image's Node as the runtime's version", () => {
-  const { judged, early } = stampingJobs(WORKFLOWS);
-
-  assert.deepEqual(early, []);
-  assert.ok(
-    judged.includes("post-merge.yml#build"),
-    "control: post-merge.yml#build is judged",
-  );
+  assert.deepEqual(stampingJobs(WORKFLOWS).early, []);
 });
 
-const PM_NODE =
-  "      - name: Setup Node.js\n        uses: actions/setup-node@";
 /** A workflow whose one job runs `steps`, one `run:` or `uses:` line each. */
 const stamping = (...steps) =>
   `on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n${steps.map((step) => `      - ${step}\n`).join("")}`;
@@ -1189,30 +1219,16 @@ const STAMP_RUN = "run: bash .github/actions/setup/stamp.sh";
 
 for (const [name, workflows, job, early] of [
   [
-    "post-merge.yml stamping above its Setup Node.js",
-    () => ({
-      ...WORKFLOWS,
-      "post-merge.yml": once(
-        once(WORKFLOWS["post-merge.yml"], PM_STAMP, ""),
-        PM_NODE,
-        `${PM_STAMP}${PM_NODE}`,
-      ),
-    }),
-    "post-merge.yml#build",
-    ["post-merge.yml#build"],
+    "a job stamping above its setup-node",
+    () => ({ "extra.yml": stamping(STAMP_RUN, "uses: actions/setup-node@v7") }),
+    "extra.yml#build",
+    ["extra.yml#build"],
   ],
   [
-    "post-merge.yml without its Setup Node.js",
-    () => ({
-      ...WORKFLOWS,
-      "post-merge.yml": once(
-        WORKFLOWS["post-merge.yml"],
-        `${PM_NODE}v7\n        with:\n          node-version-file: .nvmrc\n          cache: pnpm\n\n`,
-        "",
-      ),
-    }),
-    "post-merge.yml#build",
-    ["post-merge.yml#build"],
+    "a job stamping with no Node set up",
+    () => ({ "extra.yml": stamping("uses: actions/checkout@v7", STAMP_RUN) }),
+    "extra.yml#build",
+    ["extra.yml#build"],
   ],
   [
     "a job stamping above the setup action",

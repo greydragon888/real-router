@@ -4,11 +4,11 @@
 # osv-scanner. Mirrors the GHSA database used by GitHub Dependency Review; its
 # entry in scripts/checks.mjs says where it runs.
 #
-# Skips gracefully when osv-scanner isn't installed — keeps the hook
-# non-blocking for fresh clones. A scanner below OSV_SCANNER_FLOOR fails
-# instead. Install or upgrade with:
-#   brew install osv-scanner   |   brew upgrade osv-scanner
-# or download from https://github.com/google/osv-scanner/releases.
+# osv-scanner is the `osv-scanner` entry of the root package.json, an `aqua:`
+# devDependency: `pnpm install` links the pinned release into node_modules/.bin,
+# which `pnpm lint:audit` puts first on PATH. Without it the script skips —
+# keeps the hook non-blocking for fresh clones. A scanner below
+# OSV_SCANNER_FLOOR fails instead.
 #
 # Usage: ./scripts/check-deps-audit.sh
 
@@ -16,7 +16,7 @@ set -e
 
 if ! command -v osv-scanner >/dev/null 2>&1; then
   echo "⚠️  osv-scanner not found — skipping dependency audit."
-  echo "    Install with: brew install osv-scanner"
+  echo "    Install with: pnpm install (package.json pins it)"
   echo "    (Hook stays non-blocking; CI Dependency Review still runs.)"
   exit 0
 fi
@@ -36,7 +36,7 @@ osv_version="$(osv-scanner --version 2>/dev/null |
   sed -n 's/^osv-scanner version: \([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\).*/\1/p')"
 if [ -z "$osv_version" ]; then
   echo "❌ Could not read the osv-scanner version — the audit did NOT run."
-  echo "   It must be $OSV_SCANNER_FLOOR or newer: brew upgrade osv-scanner"
+  echo "   It must be $OSV_SCANNER_FLOOR or newer: run it as pnpm lint:audit after pnpm install"
   exit 3
 fi
 # The lower of the two, field by field as numbers: as strings, 2.16.0 sorts
@@ -46,7 +46,7 @@ lower="$(printf '%s\n%s\n' "$OSV_SCANNER_FLOOR" "$osv_version" |
 if [ "$lower" != "$OSV_SCANNER_FLOOR" ]; then
   echo "❌ osv-scanner $osv_version is below $OSV_SCANNER_FLOOR — the audit did NOT run."
   echo "   Below it, a two-document pnpm 12 lockfile scans as pnpm alone and reads as clean."
-  echo "   Upgrade with: brew upgrade osv-scanner"
+  echo "   Run it as pnpm lint:audit after pnpm install."
   exit 3
 fi
 

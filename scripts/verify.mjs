@@ -13,7 +13,10 @@
 //   - Each check runs without a shell, and without git's repository variables
 //     except GIT_INDEX_FILE in pre-commit (`scripts/git-env.mjs`).
 //   - Each check sees VERIFY_STAGE, the stage it runs in.
-//   - A tool of `tools` that is not on PATH: a loud SKIP in a hook, a FAIL
+//   - Each check runs with `node_modules/.bin` of the repository root ahead of
+//     the PATH verify inherits, as `pnpm run` gives a script, and its tools are
+//     looked up on that PATH: the root pins some as `aqua:` devDependencies.
+//   - A tool of `tools` that is not on that PATH: a loud SKIP in a hook, a FAIL
 //     (exit 127) in CI. An element that is a list is alternatives.
 //   - --context names the CI contexts of this run: a check whose `ciSkip` names
 //     one of them is skipped, with the reason, before its tools are looked for.
@@ -26,11 +29,14 @@ import { spawnSync } from "node:child_process";
 import { accessSync, appendFileSync, constants, statSync } from "node:fs";
 import { constants as osConstants } from "node:os";
 import { delimiter, join, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { gitEnvForStage } from "./git-env.mjs";
 
 export const STAGES = ["pre-commit", "pre-push", "ci"];
+
+/** `node_modules/.bin` of the repository this file sits in. */
+const ROOT_BIN = fileURLToPath(new URL("../node_modules/.bin", import.meta.url));
 export const CONTEXTS = [
   "dependabot-pr",
   "no-source",
@@ -261,7 +267,12 @@ async function main(argv) {
   const { CHECKS } = await import(registry);
 
   const inCi = args.stage === "ci";
-  const env = { ...gitEnvForStage(args.stage, process.env), VERIFY_STAGE: args.stage };
+  const path = [ROOT_BIN, process.env.PATH].filter(Boolean).join(delimiter);
+  const env = {
+    ...gitEnvForStage(args.stage, process.env),
+    PATH: path,
+    VERIFY_STAGE: args.stage,
+  };
   const context = args.context ?? (inCi ? contextsOf(process.env) : []);
   if (inCi) console.log(`CI contexts: ${context.join(", ") || "none"}`);
 
@@ -273,7 +284,7 @@ async function main(argv) {
     CHECKS,
     args.stage,
     context,
-    process.env.PATH,
+    path,
   )) {
     if (failed) {
       rows.push([check.id, "not run", ""]);

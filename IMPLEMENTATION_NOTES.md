@@ -18466,3 +18466,79 @@ With the `@pnpm/exe.darwin-arm64` binary of each version, whose tarball matches 
 ### Not measured
 
 The release job under 12.29.0: the OIDC exchange and provenance. `scripts/checkout-tarballs.mjs`, and an install of `examples/` or `cross-router-bench/`, under 12.29.0. A full `pnpm build`.
+
+## Vale and osv-scanner are `aqua:` devDependencies, and the setup action caches the pnpm store with a fallback (#3237, 2026-12-16)
+
+### Problem
+
+- **Two tools were pinned by hand, outside every dependency manifest.** CI's Vale was the release `vale-styles/VERSION` named, with its sha256, and CI's osv-scanner the release `.github/actions/install-osv-scanner/action.yml` named. Dependabot read neither file. A machine ran the Vale and the osv-scanner it had, held to a floor, and a machine without one skipped `lint:prose` and `lint:audit` with a warning: `verify.mjs` looked a tool up on the PATH it inherited.
+- **Keeping the two downloads off GitHub Releases took a workflow of its own.** `ci-tool-cache.yml` and the two install actions kept an Actions cache entry of each tool on master ("The CI tool installs read a cache that master fills").
+- **setup-node's `cache: pnpm` keyed the pnpm store by the lockfile's hash, with no fallback.** A run whose lockfile no entry held restored nothing and downloaded the whole store. 69 of the 694 commits master took in the 30 days to 2026-12-16 changed the root lockfile, and so does every dependency pull request.
+
+### Solution
+
+- `package.json` declares both tools as `aqua:` devDependencies. pnpm 12.29 downloads the release asset the lockfile names for the platform, checks it against the sha256 the lockfile records and links the binary into `node_modules/.bin`.
+
+  ```json
+  "osv-scanner": "aqua:google/osv-scanner@2.6.0",
+  "vale": "aqua:vale-cli/vale@3.20.0",
+  ```
+
+- `scripts/verify.mjs` runs each check with the root's `node_modules/.bin` ahead of the PATH it inherits, as `pnpm run` gives a script, and looks the `tools` of a check up on that PATH.
+- `scripts/check-prose.sh` takes its floor from the `vale` entry of `package.json`, and an entry that pins no exact `aqua:` release refuses with exit 3. `--changed` lints the whole corpus when the range moves that entry. The install hints of both scripts name `pnpm install`.
+- The setup action caches the pnpm store with `actions/cache`. The key is `pnpm-store-<OS>-<arch>-<workspace>-<sha256 of the lockfile>`, and the restore falls back to the latest entry with the same prefix. After an install that missed the exact key, the action runs `pnpm store prune` and saves the store under that key, before any later step of the job runs. A new input `store-cache` — `save` by default, `restore` or `off` — replaces `node-cache`, and `install: "false"` skips the install.
+
+  ```yaml
+  # Before (ci.yml, prose-lint)
+  - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+  - uses: actions/setup-node@v7
+    with:
+      node-version-file: .nvmrc
+      package-manager-cache: false
+  - uses: ./.github/actions/install-vale
+  # After
+  - uses: ./.github/actions/setup
+    with:
+      install-args: --frozen-lockfile --filter .>vale
+      store-cache: restore
+  ```
+
+- The jobs that installed on their own call the setup action: `post-merge.yml`, whose push saves master's entry, `danger.yml`, `changesets.yml` with `store-cache: restore`, and `dependabot-dedupe.yml` with `install: "false"` and `store-cache: restore`, since its `pnpm dedupe` installs. `coverage-master.yml` restores and saves nothing. The self-hosted jobs of `codspeed.yml` and `cross-router-bench.yml` pass `store-cache: "off"`, as they passed `node-cache: ""`.
+- `.github/actions/install-vale/`, `.github/actions/install-osv-scanner/`, `.github/workflows/ci-tool-cache.yml`, `vale-styles/VERSION` and the "Install osv-scanner" step of Repo Lints are gone.
+- `syncpack.config.mjs` ignores a devDependency whose specifier syncpack classes `unsupported`, as it classes `aqua:`. Without the group `lint:deps` reports SameRangeMismatch on both entries.
+- `knip.json` lists both in `ignoreDependencies`. knip reads no binary in `scripts/*.sh`, which call the two tools, and the calls it did read, `vale --version` and `osv-scanner --version` in the two install actions, left with them: without the entries `lint:unused` reports both as unused devDependencies.
+- `scripts/tests/pnpm-store-cache.test.mjs` refuses an `actions/setup-node` step with `cache`, a job that runs `pnpm install`, `i`, `add`, `update`, `up`, `dedupe` or `fetch` with no setup action before it, and a call of the setup action that installs part of the workspace, or nothing, with `store-cache: save`.
+
+### Why
+
+- **One pin per tool, and every machine reads it.** `pnpm install` gives a hook and a CI job the release the lockfile names. The sha256 the lockfile records for the Linux x64 assets equals the two hand pins. `pnpm update --latest vale osv-scanner` moves the two entries and nothing else; a probe moved them to Vale 3.32.0 and osv-scanner 2.7.1.
+- **The protection of 2026-11-08 holds through the store.** master's push saves a store that holds both tools, and a pull request restores it, by the exact key or by the prefix. A release outage still reaches CI through a lockfile that moves a tool's pin, as before. The Monday run of `ci-tool-cache.yml`, which kept the entries read, is gone: a run that restores master's entry reads it, and master takes about 23 commits a day.
+- **The fallback.** A lockfile change restores the latest store of its workspace and fetches only what is new.
+- **Prune keeps an entry to one lockfile's packages.** Without it every save would add the packages of each lockfile the restored store had held, and the entry would only grow.
+- **The save runs inside the action.** An entry holds what the install fetched. setup-node saved in its post step, after the rest of the job, so the entry of whichever job saved first held what its later steps had fetched too.
+- **`store-cache: restore` where an entry would lack packages or cannot be saved.** A partial install's store lacks packages, and once it is saved under the lockfile's key, every later job of that lockfile restores the gap and fetches it again. A `workflow_run` run saves nothing (the reference of the 2026-11-08 section).
+- **No cache of the tools alone.** The pnpm store is content-addressed files plus one SQLite `index.db`, and two restored stores do not merge.
+
+### What reads the two entries
+
+- **Dependabot skips them.** Its pnpm lockfile helper reads both with an empty version, and its parser drops an entry that has lockfile details and no version (`build_dependency`, dependabot-core `486c5c8`): no pull request and no error. The pins move with `pnpm update --latest vale osv-scanner`.
+- **osv-scanner reads them as npm packages**, `vale@3.20.0` and `osv-scanner@2.6.0`: 1 317 packages become 1 319, with no finding. The npm name `osv-scanner` is a security placeholder since 2026-12-13, and npm `vale` was unpublished in 2023. An advisory published for either npm name would be a false finding of `lint:audit`, to allowlist with that reason.
+- `lint:dedupe` passes.
+
+### Measured
+
+- The Linux x64 assets: osv-scanner 57 524 384 B, the Vale archive 11 736 086 B. They take 98 MB in the store and 31.4 MB under `zstd --long=30`, about 15 % on the store entry of run 48937953284 (213 436 471 B).
+- `pnpm install --filter ".>vale"` from an empty store: 1.86 s, and `node_modules` holds Vale alone.
+- `pnpm store prune` on a scratch store after a full install at `b0dbb2664` and another at this change removed 18 packages and 327 files (29.5 MB) in 4.6 s on macOS, and the `dir-clone-cache` directory the install had written into the store, 700 MB here, with them. A second prune removed no package in 0.17 s, and an `--offline` install from the pruned store passes, both tools included.
+- With no Homebrew directory on the PATH, before the change, verify's plan skipped `lint:audit` and `lint:prose` at `pre-push` and failed `lint:audit` at `ci`, while `pnpm lint:audit` and `pnpm lint:prose` passed through the PATH `pnpm run` builds. `lint:audit` passes on the root lockfile with both entries.
+- `zizmor --persona auditor` reports the same 93 findings, file for file, before and after the change.
+- A frozen install from an empty store writes `lockfile-verified.jsonl` into `cache-dir` and no registry metadata, so the prune of a job clears no metadata the job fetched.
+
+⚠ **`pnpm store prune` also clears pnpm's metadata cache, which lives in `cache-dir`, outside the store:** the probe above, on a `--store-dir` in a scratchpad, cleared the machine's own. A probe of prune sets `--config.cache-dir` too.
+
+### Not measured
+
+- The first runs: `post-merge.yml` saving master's entry, a pull request restoring it by the prefix, the filtered install of `prose-lint`, and the restore of the release job. They come after the push.
+- `pnpm store prune` on a runner, and whether an install on Linux writes a `dir-clone-cache`.
+- Whether pnpm retries a failed download of an `aqua:` asset, as the install actions did.
+- How GitHub's dependency graph lists the two entries, and with it whether Dependency Review reads them on a pull request that moves one.

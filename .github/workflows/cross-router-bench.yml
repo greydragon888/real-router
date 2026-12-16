@@ -53,7 +53,7 @@ jobs:
       # a pnpm workspace of its own, and nothing it runs reads the root's node_modules.
       - uses: ./.github/actions/setup
         with:
-          node-cache: "" # persistent self-hosted store survives between runs → skip the ~200 MB cache tarball (as codspeed.yml)
+          store-cache: "off" # persistent self-hosted store survives between runs → skip the ~200 MB cache tarball (as codspeed.yml)
           working-directory: cross-router-bench
 
       # spec-parity preflight — ~2 s static scan, fail-fast BEFORE the ~2.8h matrix.
@@ -73,7 +73,7 @@ jobs:
 
       # playwright ships NO install script → browsers don't arrive with `pnpm install` (by design);
       # `pnpm exec` resolves playwright only inside cross-router-bench (its dep) → working-directory. On the persistent
-      # self-hosted store (node-cache:"") the pinned Chromium survives between runs, so this is a fast no-op AFTER the
+      # self-hosted store (store-cache: "off") the pinned Chromium survives between runs, so this is a fast no-op AFTER the
       # one-time VPS pre-install. The browser revision is seeded out-of-band ONCE, because this VPS's network
       # DPI-throttles the Playwright CDN. So are its system libs: NO --with-deps, which runs `apt-get update` +
       # `apt-get install` as root on every call, on a co-tenant production host. Re-seed on a playwright bump —

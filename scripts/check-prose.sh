@@ -14,9 +14,10 @@
 # `in_corpus` names — `.claude/` among them, by owner decision; `.vale.ini`
 # holds the rules.
 #
-# Skips gracefully when Vale is absent, matching lint:audit and lint:security:
-# a fresh clone is never wedged. Install with:
-#   brew install vale
+# Vale is the `vale` entry of the root package.json, an `aqua:` devDependency:
+# `pnpm install` links the pinned release into node_modules/.bin, which
+# `pnpm lint:prose` puts first on PATH. Without it the script skips, matching
+# lint:audit and lint:security: a fresh clone is never wedged.
 #
 # ⚠ That skip is what makes this a GATE only where Vale is guaranteed. Set
 # `VALE_REQUIRED=1` and a missing binary FAILS instead: CI sets it, so an
@@ -24,15 +25,17 @@
 # corpus it never read. `lint:issue-refs` shipped the opposite bug first — every
 # non-zero exit read as "no network", and a planted bad reference passed.
 #
-# A Vale older than the version CI installs (`vale-styles/VERSION`) refuses with
-# exit 3: the rules are checked against that version.
+# A Vale older than the release that entry pins refuses with exit 3: the rules
+# are checked against that release. An entry that pins no exact `aqua:`
+# release refuses too.
 #
 # Usage: ./scripts/check-prose.sh [path ...]
 #        ./scripts/check-prose.sh --changed <base>
 #   Paths are relative to the caller's cwd. With none, the corpus is the
 #   repository's, from any directory. `--changed` lints the corpus files that
 #   `<base>..HEAD` adds or edits — or the whole corpus, when the range edits
-#   what decides the result: `.vale.ini`, `vale-styles/` or this script.
+#   what decides the result: `.vale.ini`, `vale-styles/`, this script or the
+#   `vale` entry of package.json.
 
 set -e
 
@@ -46,17 +49,23 @@ if ! command -v vale >/dev/null 2>&1; then
   fi
 
   echo "⚠️  vale not found — skipping prose lint."
-  echo "    Install with: brew install vale"
+  echo "    Install with: pnpm install (package.json pins it)"
   echo "    (Hook stays non-blocking; CI runs it with VALE_REQUIRED=1.)"
   exit 0
 fi
 
-VALE_FLOOR="$(sed -n 's/^VALE_VERSION=//p' "$ROOT/vale-styles/VERSION" 2>/dev/null || true)"
+# The `vale` entry of the package.json given as an argument or on stdin.
+vale_entry() {
+  sed -n 's/^[[:space:]]*"vale":[[:space:]]*"\([^"]*\)".*$/\1/p' "$@"
+}
+
+VALE_FLOOR="$(vale_entry "$ROOT/package.json" 2>/dev/null |
+  sed -n 's/^aqua:[^@]*@\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)$/\1/p')"
 vale_version="$(vale --version 2>/dev/null |
   sed -n 's/^vale version \([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\).*/\1/p')"
 if [ -z "$VALE_FLOOR" ] || [ -z "$vale_version" ]; then
   echo "❌ Could not read the Vale version or its floor — the prose lint did NOT run."
-  echo "   It must be ${VALE_FLOOR:-the one in vale-styles/VERSION} or newer: brew upgrade vale"
+  echo "   It must be ${VALE_FLOOR:-the release the vale entry of package.json pins} or newer: pnpm install"
   exit 3
 fi
 # The lower of the two, field by field as numbers: as strings, 3.9.0 sorts
@@ -64,8 +73,8 @@ fi
 lower="$(printf '%s\n%s\n' "$VALE_FLOOR" "$vale_version" |
   sort -t . -k 1,1n -k 2,2n -k 3,3n | head -n 1)"
 if [ "$lower" != "$VALE_FLOOR" ]; then
-  echo "❌ vale $vale_version is below $VALE_FLOOR, the version CI installs — the prose lint did NOT run."
-  echo "   Upgrade with: brew upgrade vale"
+  echo "❌ vale $vale_version is below $VALE_FLOOR, the release package.json pins — the prose lint did NOT run."
+  echo "   Run it as pnpm lint:prose after pnpm install."
   exit 3
 fi
 
@@ -106,6 +115,12 @@ if [ "${1:-}" = "--changed" ]; then
   if ! rules="$(git diff --name-only "$base" HEAD -- .vale.ini vale-styles scripts/check-prose.sh)"; then
     echo "❌ git diff against $base failed — nothing was linted."
     exit 2
+  fi
+  # A new Vale release is a new rule engine: the range that moves the entry
+  # lints what the old one passed.
+  if [ "$(git show "$base:package.json" 2>/dev/null | vale_entry)" != \
+    "$(git show HEAD:package.json 2>/dev/null | vale_entry)" ]; then
+    rules="${rules:+$rules }package.json"
   fi
   if [ -n "$rules" ]; then
     echo "The range edits what decides the result — linting the whole corpus."

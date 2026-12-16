@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 # Stamp CI identity for turbo telemetry: resource attributes for turbo's OTLP
 # metrics, appended to $GITHUB_ENV. The setup action's stamp step runs this
-# file, and so does post-merge.yml, whose job does not use the action. Only a
-# workflow that sets TURBO_EXPERIMENTAL_OTEL_ENDPOINT exports, so elsewhere
-# this is inert. Every value is bounded: the job plus its matrix suffix, the
+# file. Only a workflow that sets TURBO_EXPERIMENTAL_OTEL_ENDPOINT exports, so
+# elsewhere this is inert. Every value is bounded: the job plus its matrix suffix, the
 # event, the class of actor, the runner kind, the CPU model and the Node
 # version. A run id would make every run write new series.
 #

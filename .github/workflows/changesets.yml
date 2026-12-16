@@ -93,17 +93,11 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
-          # NOTE: Do NOT use registry-url here!
-          # It creates .npmrc with ${NODE_AUTH_TOKEN} which conflicts with OIDC.
-
+      # pnpm, Node and the install, with the store master's runs cache.
+      # `store-cache: restore`: a workflow_run run saves no cache.
+      # NOTE: no registry-url — the setup action passes none to setup-node, which
+      # would write an .npmrc with ${NODE_AUTH_TOKEN}, and that conflicts with OIDC.
+      #
       # `--ignore-scripts`: this job carries `id-token: write`, so the OIDC
       # request env is reachable from ANY step in it — including a dependency's
       # postinstall — and PAT_TOKEN enters the env two steps later. pnpm's
@@ -116,8 +110,11 @@ jobs:
       # svelte-package). Publishing is unaffected — `--ignore-scripts` here skips
       # DEPENDENCY lifecycle scripts during install, not our own `version` /
       # prepack scripts that `changeset version` and `pnpm publish` invoke.
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Setup (pnpm + Node + install)
+        uses: ./.github/actions/setup
+        with:
+          install-args: --frozen-lockfile --ignore-scripts
+          store-cache: restore
 
       - name: Check for changesets
         id: check
