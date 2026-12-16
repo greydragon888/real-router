@@ -227,14 +227,14 @@ describe("every prototype judgement uses one of the two decided terms (#2197)", 
         constructorTerm: 0,
       },
       {
-        file: "packages/core/src/guards.ts",
-        identity: 0,
-        constructorTerm: 1,
-      },
-      {
         file: "packages/core/src/helpers.ts",
         identity: 1,
         constructorTerm: 0,
+      },
+      {
+        file: "packages/core/src/utils/plainBag.ts",
+        identity: 0,
+        constructorTerm: 1,
       },
       {
         file: "packages/persistent-params-plugin/src/validation.ts",

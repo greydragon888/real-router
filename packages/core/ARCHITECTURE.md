@@ -61,6 +61,7 @@ core/
 │       ├── fsm/                    — FSM engine: the table interpreter routerFSM.ts configures
 │       ├── ingest.ts               — putField / copyFields: a write under a key core did not choose
 │       ├── logger/                 — RouterLogger — one instance per router
+│       ├── plainBag.ts             — isPlainBag / shapeOf: whether a caller's bag is a plain object, and how a refusal names it
 │       ├── reportUnhandled.ts      — reportUnawaited: start()'s net, which logs an unexpected rejection nothing subscribed to (every one, where the promise class refuses a subclass); reportUnexpected: the report of both nets
 │       └── thenable.ts             — adoptThenable: how core takes what a callback returned
 ```
