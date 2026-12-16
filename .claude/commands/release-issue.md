@@ -30,10 +30,10 @@ $ARGUMENTS
 
 ## Шаг 1 — Коммит
 
-1. Каждый файл из `status` относится к задаче; пробы (`__probe*`, отладочные файлы) удали до `add`. В worktree задачи — `git -C <wt> add -A`, иначе поимённо.
+1. Каждый файл из `status` относится к задаче; пробы (`__probe*`, отладочные файлы) удали до `add`. В worktree задачи — `git -C <wt> add -A`, иначе поимённо. Файл пользователя (транскрипт, заметки) не индексируй и не удаляй: индекс тогда — поимённо, пуш — по шагу 3 п. 2.
 2. Сообщение — от `/commit-msg` (Skill) по `git -C <wt>`; его вывод в этой сессии годится, если дифф с тех пор не менялся. До коммита: `pnpm --dir <wt> exec commitlint < <file>`.
-3. `TURBO_CACHE=local:r git -C <wt> commit -F <file> > <log> 2>&1; echo "rc=$?"` — в фоне: pre-commit гоняет тесты и линт затронутых пакетов, а turbo из worktree без переменной пишет в кеш основного чекаута; `local:r` оставляет ему только чтение. Вердикт — `rc=` в выводе.
-4. Провал хука оставляет индекс: перед повтором — `git status --short`. После коммита — `git show --stat HEAD` и пустой `status`.
+3. `TURBO_CACHE=local:r git -C <wt> commit -F <file> > <log> 2>&1; echo "rc=$?"` — в фоне: pre-commit гоняет тесты и линт затронутых пакетов, а `local:r` не даёт turbo из worktree писать в кеш основного чекаута. Вердикт — `rc=` в выводе. Pre-commit отказывает, если `master` сменил пин pnpm (`packageManager`) после базы ветки: тогда шаг 2 — первым, с незакоммиченной работой. Своих коммитов нет — `git -C <wt> merge --ff-only origin/master` и `pnpm install --frozen-lockfile`, а файл, правленный обеими сторонами, — патчем (`git diff HEAD -- <f>`, `git checkout HEAD -- <f>`, после — `git apply`); есть — сообщи и остановись.
+4. Провал хука оставляет индекс: перед повтором — `git status --short`. После коммита — `git show --stat HEAD` и пустой `status`, кроме файла пользователя.
 
 ## Шаг 2 — Свежая база
 
@@ -46,7 +46,7 @@ $ARGUMENTS
 Каждое число, что пойдёт в тело PR или в комментарий, — и «fail before / pass after» изменённых тестов, которого ждёт Test plan `/create-pr`, — снимается здесь, до пуша, на коде после шага 2: лог годится, если его файлы равны файлам коммита — хеши в шапке лога или исходники в отчёте; у проверки всего пакета (lint, tsc, сьют) — весь пакет: rebase, принёсший в него файлы, требует прогона снова. Иначе гони прогон сейчас; «до» в нём — база ветки (`origin/master`): после шага 1 `HEAD` — сам фикс. Правка по его итогу — новый коммит, а не второй пуш.
 
 1. `pnpm --dir <wt> lint:security` — на закоммиченном фиксе: без коммитов ветки скан отвечает «No branch delta» с кодом 0, а в pre-push он идёт только после сборки.
-2. `TURBO_CACHE=local:r git -C <wt> push -u origin HEAD > <log> 2>&1; echo "exit=$?" >> <log>` — в фоне: pre-push — полная сборка и колонка линтеров. Вердикт — строка `exit=` в логе и `git ls-remote --heads origin <branch>`, а не статус фоновой задачи. Обрыв SSH и упавший тест, к ветке не относящийся, — по `/create-pr` Фаза 4 п. 2.
+2. `TURBO_CACHE=local:r git -C <wt> push -u origin HEAD > <log> 2>&1; echo "exit=$?" >> <log>` — в фоне: pre-push — полная сборка и колонка линтеров. Вердикт — строка `exit=` в логе и `git ls-remote --heads origin <branch>`, а не статус фоновой задачи. Обрыв SSH и упавший тест, к ветке не относящийся, — по `/create-pr` Фаза 4 п. 2. Файл пользователя pre-push не пропустит: пушь `git push origin HEAD:refs/heads/<branch>` из `git worktree add --detach <путь> HEAD` после `pnpm install --frozen-lockfile` там, затем `branch --set-upstream-to` в `<wt>` и `worktree remove`.
 3. Падение pre-push настоящее: чини новым коммитом через шаг 1 и пушь снова. Pre-push собирает `dist` в worktree: перед следующими тестами там — `rm -rf packages/*/dist && pnpm install`.
 
 ## Шаг 4 — PR
@@ -63,7 +63,7 @@ $ARGUMENTS
 ## Отчёт
 
 - Коммит (SHA после rebase), pre-push (`exit=`), URL PR, URL комментария.
-- Что осталось: `After merge:` — вики по `.claude/prompts/wiki.md`, «Выпуск», с чекерами на `<wt>` после `git -C <wt> switch --detach origin/master`; `git worktree remove` и `git branch -D` — после пуша вики (без правок вики — после мержа), из основного чекаута, после `ExitWorktree` (`keep`); незапушенные коммиты локального `master`, если есть.
+- Что осталось: `After merge:` — вики по `.claude/prompts/wiki.md`, «Выпуск», с чекерами на `<wt>` после `git -C <wt> switch --detach origin/master`; `git worktree remove` и `git branch -D` — после пуша вики (без правок вики — после мержа), из основного чекаута, после `ExitWorktree` (`keep`), а файл пользователя — вынеся до них: `--force` удалит его; незапушенные коммиты локального `master`, если есть.
 - Журнал самокоррекции: что записано, или «ничего».
 
 ## Самокоррекция скила (журнал кандидатов)
