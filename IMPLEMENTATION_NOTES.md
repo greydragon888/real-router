@@ -18533,12 +18533,15 @@ The release job under 12.29.0: the OIDC exchange and provenance. `scripts/checko
 - With no Homebrew directory on the PATH, before the change, verify's plan skipped `lint:audit` and `lint:prose` at `pre-push` and failed `lint:audit` at `ci`, while `pnpm lint:audit` and `pnpm lint:prose` passed through the PATH `pnpm run` builds. `lint:audit` passes on the root lockfile with both entries.
 - `zizmor --persona auditor` reports the same 93 findings, file for file, before and after the change.
 - A frozen install from an empty store writes `lockfile-verified.jsonl` into `cache-dir` and no registry metadata, so the prune of a job clears no metadata the job fetched.
+- The first runs, on the push of this change (`cf24b180f`): the gate job of CodSpeed saved master's first entry, 246 827 038 B, 31.8 MB above the last entry setup-node had saved on master (215 021 322 B). Post-Merge Build, started with it, failed to reserve the same key and went on with a warning. A full install into the empty store took 4.7 to 5.6 s and `pnpm store prune` 0.2 to 0.4 s, with nothing to remove. The release job of `changesets.yml` and `coverage-master.yml` restored the entry by its exact key in 4.0 and 4.2 s and installed in 1.5 s; their prune and save steps were skipped.
+- GitHub's dependency graph lists the two entries as npm packages whose version is the whole specifier: `pkg:npm/vale@aqua:vale-cli%2Fvale%403.20.0`, with no license, and `pkg:npm/osv-scanner@aqua:google%2Fosv-scanner%402.6.0`, MIT.
 
 ⚠ **`pnpm store prune` also clears pnpm's metadata cache, which lives in `cache-dir`, outside the store:** the probe above, on a `--store-dir` in a scratchpad, cleared the machine's own. A probe of prune sets `--config.cache-dir` too.
 
 ### Not measured
 
-- The first runs: `post-merge.yml` saving master's entry, a pull request restoring it by the prefix, the filtered install of `prose-lint`, and the restore of the release job. They come after the push.
-- `pnpm store prune` on a runner, and whether an install on Linux writes a `dir-clone-cache`.
+- A pull request that changes the lockfile restoring master's entry by the prefix, and the prune that then has packages to remove on a runner.
+- The filtered install of `prose-lint` and the time its setup takes.
+- Whether an install on Linux writes a `dir-clone-cache`.
 - Whether pnpm retries a failed download of an `aqua:` asset, as the install actions did.
-- How GitHub's dependency graph lists the two entries, and with it whether Dependency Review reads them on a pull request that moves one.
+- Whether Dependency Review passes a pull request that moves one of the two entries, whose version is the specifier and one of which has no license.
