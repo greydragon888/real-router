@@ -85,7 +85,7 @@ $ARGUMENTS
 Два шага, которых не назовёт ни PR, ни CI:
 
 - **playwright** — пере-сидинг пиннутого Chromium на self-hosted раннере (`cross-router-bench/CLAUDE.md`).
-- **CodSpeed.** Двигает ли бамп его числа, отвечает `scripts/codspeed-gate.mjs` — по замыканию lockfile, а не по исполнению: `RUN` от транзитива, сдвинутого dedupe, разбирай по пути загрузки (импортирует ли его хост; проба загрузки модулей видит ESM только через `module.registerHooks`) и называй в отчёте. Проба — коммит без ветки: `GIT_INDEX_FILE=<tmp> git read-tree HEAD`, тем же индексом `git add -u`, `git commit-tree $(GIT_INDEX_FILE=<tmp> git write-tree) -p HEAD`, затем `--base HEAD --head <sha>`. Контроль — противоположный вердикт: исполняемый код в `packages/core/src` даёт `RUN`, только документация — `skip`.
+- **CodSpeed.** Двигает ли бамп его числа, отвечает `scripts/codspeed-gate.mjs` — по замыканию lockfile, а не по исполнению: `RUN` от пакета замыкания разбирай по пути загрузки (импортирует ли его хост; проба загрузки модулей видит ESM только через `module.registerHooks`); грузит его сборка бенч-бандлов — сравни бандлы `pnpm -F router-benchmarks run prebuild:adapter` двух рук. Называй `RUN` в отчёте. Проба — коммит без ветки: `GIT_INDEX_FILE=<tmp> git read-tree HEAD`, тем же индексом `git add -u`, `git commit-tree $(GIT_INDEX_FILE=<tmp> git write-tree) -p HEAD`, затем `--base HEAD --head <sha>`. Контроль — противоположный вердикт: исполняемый код в `packages/core/src` даёт `RUN`, только документация — `skip`.
 
 ## Фаза 5 — Доставка
 
