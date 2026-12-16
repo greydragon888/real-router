@@ -40,6 +40,13 @@ overrides:
   # `pnpm update --no-save` rewrites the specifier into a lockfile that
   # `install --frozen-lockfile` refuses.
   '@angular/build>vite': '>=8.3.0 <9'
+  # GHSA-rfgr-cjwv-66j6 (Medium, a ReDoS in semver's range parsing) is fixed in
+  # 5.7.3, 6.3.2 and 7.8.6. @angular/build pins an exact semver, 7.8.5 in every
+  # 22.2 release; 22.3.0 is the first to pin 7.8.6. Scoped to that edge, as the
+  # vite entry above is, since semver is a direct dependency of the root; the
+  # ceiling keeps it inside the major @angular/build declares. Drop it when
+  # @angular/build pins a fixed release: the overrides check then reports it.
+  '@angular/build>semver': '>=7.8.6 <8'
   # An entry stays only while the tree resolves to an affected release without
   # it: a floor that every parent's own range already clears holds nothing, and
   # the overrides check still reads it as alive while any parent's range admits
