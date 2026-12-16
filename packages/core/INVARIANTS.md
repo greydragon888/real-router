@@ -718,6 +718,7 @@ router uses.
 | 8   | setAdditionalFields accumulates                | Multiple calls to `setAdditionalFields()` accumulate fields from all calls. Later calls do not erase earlier ones.                 |
 | 9   | hasField / getField consistency                | `hasField(key) === true` if and only if `getField(key) !== undefined` for any key that was set.                                    |
 | 10  | hasField returns false for absent keys         | `hasField(nonExistentKey) === false` and `getField(nonExistentKey) === undefined` for keys that were never set.                    |
+| 11  | Refused mutator calls write nothing            | A `setCode`, `setErrorInstance` or `setAdditionalFields` call that throws its own `TypeError` has written nothing.                 |
 
 ## RouterError (serialization)
 
@@ -883,7 +884,7 @@ discriminating power.
 | `tests/property/pluginApi.properties.ts`                        | 23         | Plugin infrastructure (getPluginApi)                                                                                                                                            |
 | `tests/property/transitionAttribution.properties.ts`            | 3          | A transition's own `TRANSITION_ERROR` told apart by its `context`, against `isTransitioning()` (#2779)                                                                          |
 | `tests/property/error/constructor.properties.ts`                | 9          | RouterError construction invariants                                                                                                                                             |
-| `tests/property/error/methods.properties.ts`                    | 13         | RouterError method invariants                                                                                                                                                   |
+| `tests/property/error/methods.properties.ts`                    | 16         | RouterError method invariants                                                                                                                                                   |
 | `tests/property/error/serialization.properties.ts`              | 11         | RouterError toJSON and JSON.stringify                                                                                                                                           |
 | `tests/property/error/message-formatting.properties.ts`         | 22         | RouterError message formatting                                                                                                                                                  |
 | `tests/property/error/constants.properties.ts`                  | 15         | errorCodes object invariants                                                                                                                                                    |
