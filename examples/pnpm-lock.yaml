@@ -7737,11 +7737,6 @@ packages:
       '@real-router/core': '>=0.179.0'
       solid-js: '>=1.7.0'
 
-  '@real-router/sources@0.17.0':
-    resolution: {integrity: sha512-TXcvsiGG+hXGfl0/DrIlov6MSBE5wDtfEtFynyEoyOY6I6637e/8x8u348vtzMuHCEuwHdy8mBbj2MJH8tA2yQ==}
-    peerDependencies:
-      '@real-router/core': '>=0.160.0'
-
   '@real-router/sources@0.17.1':
     resolution: {integrity: sha512-t0Eqjoj57QjZLNogM+sugWtSEIOlnX+8VVLyaqFrfi6Vx5cRW8lMu7fESDV39xWpBAnErkIlAq7usJ7byXj4Eg==}
     peerDependencies:
@@ -13534,7 +13529,7 @@ snapshots:
       '@angular/core': 22.2.3(@angular/compiler@22.2.3)(rxjs@7.8.2)
       '@real-router/core': 0.179.0
       '@real-router/route-utils': 0.4.0(@real-router/core@0.179.0)
-      '@real-router/sources': 0.17.0(@real-router/core@0.179.0)
+      '@real-router/sources': 0.17.1(@real-router/core@0.179.0)
       '@real-router/ssr-utils': 0.7.1(@real-router/core@0.179.0)
 
   '@real-router/browser-plugin@0.28.1(@real-router/core@0.179.0)':
@@ -13571,7 +13566,7 @@ snapshots:
     dependencies:
       '@real-router/core': 0.179.0
       '@real-router/route-utils': 0.4.0(@real-router/core@0.179.0)
-      '@real-router/sources': 0.17.0(@real-router/core@0.179.0)
+      '@real-router/sources': 0.17.1(@real-router/core@0.179.0)
       preact: 10.29.8(preact-render-to-string@6.8.3)
 
   '@real-router/preload-plugin@0.9.1(@real-router/core@0.179.0)':
@@ -13582,7 +13577,7 @@ snapshots:
     dependencies:
       '@real-router/core': 0.179.0
       '@real-router/route-utils': 0.4.0(@real-router/core@0.179.0)
-      '@real-router/sources': 0.17.0(@real-router/core@0.179.0)
+      '@real-router/sources': 0.17.1(@real-router/core@0.179.0)
       '@types/react': 19.3.3
       '@types/react-dom': 19.3.0(@types/react@19.3.3)
       react: 19.3.1
@@ -13610,11 +13605,6 @@ snapshots:
       '@real-router/route-utils': 0.4.0(@real-router/core@0.179.0)
       '@real-router/sources': 0.17.1(@real-router/core@0.179.0)
       solid-js: 1.9.20
-
-  '@real-router/sources@0.17.0(@real-router/core@0.179.0)':
-    dependencies:
-      '@real-router/core': 0.179.0
-      '@real-router/route-utils': 0.4.0(@real-router/core@0.179.0)
 
   '@real-router/sources@0.17.1(@real-router/core@0.179.0)':
     dependencies:
