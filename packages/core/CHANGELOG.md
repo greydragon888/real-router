@@ -1,5 +1,33 @@
 # @real-router/core
 
+## 0.187.0
+
+### Minor Changes
+
+- [#3282](https://github.com/greydragon888/real-router/pull/3282) [`6651e44`](https://github.com/greydragon888/real-router/commit/6651e445efffb745ae8b61f4b058f3d9f917ee82) Thanks [@greydragon888](https://github.com/greydragon888)! - `RouterError#setAdditionalFields` refuses `fields` that are not a plain object ([#3275](https://github.com/greydragon888/real-router/issues/3275))
+
+  **Breaking Change:** the call throws `TypeError: [RouterError.setAdditionalFields] fields must be a plain object, got <shape>` before it writes anything — the check `extendRouter` and the dependency bags of `createRouter`, `cloneRouter` and `getDependenciesApi(router).setAll` already make. Two shapes the parameter's type admits are refused, and their own fields were written before: a class instance held under an object literal type (`const details: { reason: string } = new Details()`), and a plain object made in another realm, such as a `node:vm` context or an iframe.
+
+  - A string or an array wrote its indices as fields (`"0"`, `"1"`, …), on a pre-allocated error for every later caller too; a number wrote nothing; `null` and `undefined` threw the engine's `TypeError` without the prefix. The parameter's type rules each of them out.
+
+  **Migration:** spread such a value into a plain object first; the call writes the same fields as before.
+
+  ```diff
+  - error.setAdditionalFields(details);
+  + error.setAdditionalFields({ ...details });
+  ```
+
+### Patch Changes
+
+- [#3282](https://github.com/greydragon888/real-router/pull/3282) [`6651e44`](https://github.com/greydragon888/real-router/commit/6651e445efffb745ae8b61f4b058f3d9f917ee82) Thanks [@greydragon888](https://github.com/greydragon888)! - `setAdditionalFields`, `setCode` and `setErrorInstance` write nothing when they refuse a call ([#3275](https://github.com/greydragon888/real-router/issues/3275))
+
+  Each checks every field it writes before it writes the first. A refused call left the fields before the refused one written, and on the pre-allocated errors, which every router created from one loaded copy of `@real-router/core` shares, they reached every later caller.
+
+  - `setAdditionalFields` throws before writing any key when the bag holds a reserved name (`code`, `segment`, `path`) or a field the error does not take a write to: a read-only or getter-only field of its own — the `message` or `name` the router locked on a pre-allocated error, for one — or a new key on an error that is not extensible. A reserved name decides the refusal whatever else the bag holds.
+  - `setCode` checks `code`, and `message` when the call replaces it, before writing either. `setErrorInstance` reads `message`, `cause` and `stack` from the foreign error and checks all three before writing the first.
+  - A field the error does not take a write to is refused with `TypeError: [RouterError.<method>] Cannot set property "<key>": it is read-only` (or `…: the error is not extensible`) rather than the engine's text. The reserved-name text is unchanged.
+  - In the CommonJS build these refusals did not always throw: `setAdditionalFields` dropped a read-only or getter-only field of the error's own, or a key the error neither has nor inherits when it is not extensible, and returned with the fields the error took written; `setErrorInstance` on a sealed error, or one whose extensions were prevented, returned without `cause`. Both builds throw now.
+
 ## 0.186.0
 
 ### Minor Changes
