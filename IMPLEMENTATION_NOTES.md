@@ -18420,3 +18420,49 @@ export function lockSharedError(error: RouterError): void {
 - **The price, accepted with the variant.** An error core builds per call is one instance for every reader of that failure: a `$$error` listener's write reaches the caller's `.catch()`, and a rewritten `code` reaches core's own check, so `err.code = "X"` in a listener logs `[router] Unexpected navigation error`. An addition to a cached error is read by every later consumer of it, across routers and SSR requests: a tool's flag, an application's field, Sentry's `__sentry_captured__` — Sentry marks what it captured and drops a later capture of the same object, so each cached error is reported once per process: Sentry's check transcribed, two routers capturing each of the three shared codes twice report 3 of 6 against 6 of 6 on the base, and two per-call refusals 2 of 2 on both. A tool may rewrite the shared `stack`, so one request's trace can name another's.
 - **The cached rejections under a replaced global.** With the replacement installed before core loads and native `async`, `navigate()` hands back a new promise of the replacement's class per call, rejecting with the same cached error — a `.catch` on it runs on the third microtask turn against the first on the base. That is what it already did for a replacement installed after core loads. Under the platform `Promise` every call hands back the same frozen promise, as before.
 - **Unsupported, exotic.** A build that compiles `async` away and installs Bluebird as the global before core: `IntrinsicPromise` is Bluebird's class there, and a later `then` on the frozen cached promise writes `_bitField` as on the base. A tool that gives `Error` instances an own accessor other than `stack` before core loads: `lockSharedError` turns a configurable one into a data property holding `undefined`, and throws at load on a non-configurable one.
+
+## pnpm 12.29.0, and the root's `cleanupUnusedCatalogs` leaves (#3236, 2026-12-16)
+
+### Problem
+
+The pin was pnpm 12.26.0, three releases behind `latest`, 12.29.0. Of what the range changes, these reach this repository:
+
+- 12.28.0 fixes RUSTSEC-2026-0650: crafted JSON, a malicious registry response among it, could overflow pnpm's stack past its nesting limit.
+- 12.28.0: an install that fails with `ERR_PNPM_PEER_DEP_ISSUES` under `strictPeerDependencies`, which all three workspaces set, no longer saves `pnpm-lock.yaml` (pnpm/pnpm#18727).
+- 12.28.0: `pnpm dedupe` reads registry metadata from the cache, as `install` does, instead of requesting each locked version's on every run (pnpm/pnpm#17758). `lint:dedupe`, the auto-dedupe of `.husky/pre-commit` and `resolve:dependabot` run it. A `deprecated:` notice in a lockfile can now be as old as the cached metadata.
+- 12.29.0: `pnpm update --latest` moves the version requirements of `aqua:` tools, and `pnpm install --filter "<project>><dependency>"` installs only the named direct dependencies from the lockfile. #3237 needs both.
+- 12.28.0 warns about each setting of a `pnpm-workspace.yaml` that pnpm 13 will not read, past `loglevel: error`. Two are set here: `cleanupUnusedCatalogs` in the root and `peerDependencyRules` in `examples/`.
+
+### Solution
+
+- `packageManager` → `pnpm@12.29.0` in the root, `examples/` and `cross-router-bench/` manifests. The `+sha512.<hex>` is decoded from `dist.integrity` of `pnpm@12.29.0`; the decoder reproduced the outgoing 12.26.0 pin first, and the hex equals the `sha512` of the tarball the registry serves.
+- `cleanupUnusedCatalogs: true` leaves the root `pnpm-workspace.yaml`. It prunes the unused entries of a catalog, and no workspace declares one: no `catalog` or `catalogs` key in the three files, and no `catalog:` specifier in the 174 tracked manifests, where the same expression finds 106 `workspace:` ones. Its pnpm 13 form is no rename: `catalog.unused: prune` wants the entries under `catalog.entries`, and without them pnpm reads `unused` as a package of the default catalog. The New Workspace Checklist in `CLAUDE.md` names `gitTagVersion` alone as the root's own setting.
+- No lockfile changes: under 12.29.0, `pnpm dedupe --check` passes on the lockfiles of all three workspaces as 12.26.0 wrote them.
+- The two comments that list the pnpm versions a behaviour was measured with add 12.29.0: the one lockfile document under `pmOnFail: ignore`, in `pnpm-workspace.yaml`, and the answers of `pnpm view` that `NOT_FOUND` of `.changeset/unpublished-packages.mjs` matches.
+- `pnpm self-update 12.29.0` on each machine, outside the repository.
+
+### Why — measured
+
+With the `@pnpm/exe.darwin-arm64` binary of each version, whose tarball matches the registry's `dist.integrity`, in two worktrees at `535566100`, each with its root installed from the lockfile:
+
+- **The warning goes to stderr, and stdout keeps its bytes.** Under 12.29.0, with the root's setting still in place, `pnpm exec`, `pnpm ls`, `pnpm view`, `pnpm install` and `pnpm dedupe` each print one `[WARN]` line to stderr, and `pnpm --version` none. The stdout of `pnpm exec turbo query affected … --packages`, which `build-matrix.mjs` parses, and of `pnpm view` is byte for byte that of 12.26.0, and that of `pnpm ls -r --depth -1 --json`, which `check-lint-reach.mjs` parses, once each worktree's path is set aside. With the setting gone, the root's commands print nothing to stderr.
+- `pnpm view` answers `ERR_PNPM_FETCH_404` for an absent package and `ERR_PNPM_PACKAGE_NOT_FOUND` with "No matching version found" for an absent version, under both versions.
+- `pnpm dedupe --check` passes under both versions in all three workspaces, and fails under both on the lockfile of `cross-router-bench/` at `67a45236c`, the last one 12.16.1 wrote.
+- The root installed under 12.29.0 holds the same 1 019 directories in `node_modules/.pnpm`, the same 3 051 links with the same targets and the same `.bin` shims as under 12.26.0, each worktree's path set aside.
+- The `dist` of the 23 packages, built with `turbo run bundle --force` under each version, is byte-identical, 680 files. `pnpm pack` gives 23 byte-identical tarballs, and one byte planted in a `dist` file changes its tarball.
+- The 54 cells of `check-overrides.test.mjs` and `overrides-against-pnpm.test.mjs` pass under each version, and a `pnpm` on PATH that fails turns the ten cells of the second file red. pnpm's `overrides/selectors.rs` is the same file in both tags.
+- The lockfile of a probe project stays one YAML document under `pmOnFail: ignore`, and gets two without it.
+- `pnpm --loglevel=warn install` reports the same two things under both versions: the `$` reference of the `@types/node` override, and the agent skills of `tsdown` awaiting approval. With `CLAUDECODE=1`, an install writes nothing outside `node_modules`.
+- `pnpm dedupe --check`, medians of four alternating runs: 0.61 → 0.55 s in the root, 1.35 → 1.17 s in `examples/`, 0.41 → 0.34 s in `cross-router-bench/`.
+- `lint:deps` passes and `lint:audit` gives the same findings under both versions, and `judgeWorkspace` the same verdicts for the root workspace. `scripts/workarounds.mjs --fired --base origin/master` lists nothing, where a planted `tool:pnpm@12.27.0` marker fires. `scripts/codspeed-gate.mjs` answers `skip` for this change, `RUN` for `428e89609` and `skip` for `535566100`.
+
+⚠ **A worktree on a commit that pins 12.26.0 cannot commit on a machine that runs 12.29.0**, as with the previous pins; it commits again once rebased onto this one.
+
+### Not done
+
+- **`peerDependencyRules` stays in `examples/pnpm-workspace.yaml` until the bump to pnpm 13, and its warning on stderr with it** (owner decision, 2026-12-16). Its pnpm 13 form, the `overrides` key `vite-plugin-solid>@testing-library/jest-dom:peer`, rewrites the plugin's declared peer range rather than silencing the mismatch. Under 12.29.0, `install --lockfile-only` adds the key to the lockfile's `overrides` and the widened range to the plugin's entry, and moves no resolved version; 12.26.0 passes `dedupe --check` and `--frozen-lockfile` on that lockfile. `scripts/overrides.mjs` refuses a key whose name holds `:`, so the move brings the model's reading of the `:peer` selector with it: pnpm applies a typed key to an edge of its group alone, ahead of an untyped key. `install --lockfile-only` passes with no rule at all, so a full install of `examples/` alone shows whether the rule is still needed.
+- **`examples/.pnpmfile.mjs` sets `peerDependencyRules.allowAny` in tarball mode**, through its `updateConfig` hook. 12.29.0 warns about the settings of `pnpm-workspace.yaml` alone: in a probe project the hook draws no warning, and the same setting in the file does. pnpm 13 reads neither.
+
+### Not measured
+
+The release job under 12.29.0: the OIDC exchange and provenance. `scripts/checkout-tarballs.mjs`, and an install of `examples/` or `cross-router-bench/`, under 12.29.0. A full `pnpm build`.

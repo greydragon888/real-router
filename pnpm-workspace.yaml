@@ -60,8 +60,8 @@ gitTagVersion: true
 # dependabot/dependabot-core#15904, with no tracker of its own). Dependency
 # Review, a required check, blocks on `runtime` by default, so it would block
 # on dev-only advisories and let runtime ones through. Measured with pnpm
-# 12.3.4, 12.4.1, 12.11.2, 12.16.1 and 12.26.0: two documents under the
-# default, one under `ignore`.
+# 12.3.4, 12.4.1, 12.11.2, 12.16.1, 12.26.0 and 12.29.0: two documents under
+# the default, one under `ignore`.
 # The cost: pnpm no longer switches to the version `packageManager` pins, and
 # pnpm 11 honours the setting too, so a machine keeps whatever pnpm it has.
 # `.husky/pre-commit` refuses a commit when `pnpm --version` differs from the
@@ -90,8 +90,6 @@ autoInstallPeers: true
 strictPeerDependencies: true
 # Security: strict build-script verification (default in pnpm 11; kept explicit)
 strictDepBuilds: true
-# Auto-cleanup unused catalog entries
-cleanupUnusedCatalogs: true
 scriptShell: bash
 # Supply-chain quarantine opt-out. Every dependency here is dev/build tooling,
 # and UI frameworks at the adapters are peerDependencies (installed by the

@@ -39,7 +39,7 @@ shared/
 | --------------- | ------------------------------------------------ | ---------------------------------------------------------------------------------------------- |
 | Node.js         | 26.15                                            | **`.nvmrc`** — notes below the table                                                           |
 | npm             | 11.21                                            | bundled with Node 26 — notes below the table                                                   |
-| pnpm            | 12.26                                            | `packageManager` field, root `package.json` — notes below the table                            |
+| pnpm            | 12.29                                            | `packageManager` field, root `package.json` — notes below the table                            |
 | TypeScript      | 6.0                                              | root `devDependencies` (pinned exact, `save-exact`)                                            |
 | Vitest          | 5.1                                              | root `devDependencies`                                                                         |
 | tsdown          | 0.23                                             | root `devDependencies`                                                                         |
@@ -179,7 +179,7 @@ Scaffold, mandatory docs (`CLAUDE.md` · `README.md` · `ARCHITECTURE.md`), test
 
 A pnpm workspace of its own, as `examples/` and `cross-router-bench/` are, is added by hand. No check compares the copies of the workspace set with the workspaces git tracks, and most of what a new one needs fails nowhere when it is missing:
 
-- **Its pnpm settings.** `packageManager` equal to the root's, and each scalar setting of the root `pnpm-workspace.yaml` with the root's value, except the root's own `gitTagVersion` and `cleanupUnusedCatalogs`. `pmOnFail: ignore` matters most: without it the lockfile is two YAML documents, whose runtime and development scopes GitHub's dependency graph misreads, and the required `Dependency Review` blocks by scope.
+- **Its pnpm settings.** `packageManager` equal to the root's, and each scalar setting of the root `pnpm-workspace.yaml` with the root's value, except the root's own `gitTagVersion`. `pmOnFail: ignore` matters most: without it the lockfile is two YAML documents, whose runtime and development scopes GitHub's dependency graph misreads, and the required `Dependency Review` blocks by scope.
 - **Its dedupe, `lint:dedupe` first.** Then the auto-dedupe block of `.husky/pre-commit`; the trigger `paths`, the loop and the lockfile lists of `dependabot-dedupe.yml`; and the `OTHER` filter, the lockfile loop, `WORKSPACES` and `case "$dir"` of `scripts/resolve-dependabot.sh`, where a workspace without a branch of its own falls into `*)` and runs the root's `pnpm build`. A miss in the hook goes red on pre-push. A miss in `dependabot-dedupe.yml` stays silent on the Dependabot PR itself, where `lint:dedupe` is skipped (`ciSkip: ["dependabot-actor-with-dedupe-fixer"]`), and goes red only after the merge.
 - **Its `directory:` entry in `.github/dependabot.yml`.** No check holds it.
 - **Its own CI job.** Turbo does not see a workspace of its own, and no check asks for a job. Once there is one, `scripts/tests/ci-gate-completeness.test.mjs` holds it in the `needs` of `CI Result`, and `scripts/tests/checks-registry.test.mjs` refuses a root `lint*` script, or a check line of a gating job, that neither the registry nor its own exemptions name.
