@@ -13973,6 +13973,8 @@ It surfaced as `navigate/pre-commit-listener` going from 11.9 to 7.4 ms between 
 
 ## A task's cache key leaves out the root configs it does not read (2026-09-28)
 
+> **Updated (2026-12-17).** solid's `test` reads a `tsdown.base.*` file: its tests load `rollup.config.mjs`, which imports `tsdown.base.cjs-strict.mjs`, and `packages/solid/turbo.json` names that file among the inputs of `test` — "The CommonJS build carries "use strict", and the bundlers and the smoke test check it".
+
 **Problem.** Under `futureFlags.globalConfiguration`, every file in `global.inputs` is prepended to the inputs of every task, so an edit to one root config re-keyed every task, whichever read it. The turbo telemetry holds the case: on 24.09 a push whose only root-config change was `eslint.config.mjs` missed 115 of 115 tasks in Post-Merge Build and ran 999 s, `bundle` included. Since 29.08, `eslint.config.mjs` changed in 14 commits on `master`, `vitest.config.*` in 5 and `tsdown.base.*` in 4, and each re-ran every package's tests, in CI and in the local hooks.
 
 **Solution.** The heavy tasks negate, with `!$TURBO_ROOT$/…`, the root configs their process does not read:
@@ -18581,3 +18583,44 @@ The release job under 12.29.0: the OIDC exchange and provenance. `scripts/checko
 - With the factory of `master`, the outcome table of #2891 reads the same on 22.3 as on 22.2.4: `/admin` (302), `/users/9999` (404), `/legacy-user/2` (301), `/slow` (504) and `/boom` (500) each print one `ERROR`, and `/boom` one more line from Express. The upgrade leaves what #2891 fixes in place.
 
 **Not done.** The root workspace and `cross-router-bench` stay on Angular 22.2, with their overrides. Their lockfiles hold `@angular/build` 22.2.0 and 22.2.2, and the binding only through `oxc-parser` 0.124.0, with an emnapi its runtime admits. From 22.2.5 `@angular/build` declares a binding whose emnapi 2.0.0 alpha `@napi-rs/wasm-runtime` 1.2.7 does not admit, 2.0.0-alpha.6 from 22.2.6, and both workspaces set `strictPeerDependencies`: their next Angular update needs the same rule. `@angular/build`, `@angular/cli`, `@angular/ssr` and `@angular-devkit/*` 22.3.2, with architect 0.2203.2, came out after the update ran; the examples take them by the patch path of the procedure.
+
+## The CommonJS build carries "use strict", and the bundlers and the smoke test check it (#3281, 2026-12-17)
+
+### Problem
+
+Node runs a CommonJS file as the body of a function, and the body is strict code only when its directive prologue holds `"use strict"`; an ES module is strict whatever it holds. The CJS build of the 20 packages tsdown builds carried no directive, so `require()` ran it as sloppy code, while `import` and the test suites, which load the sources as ES modules, ran the same code strict. Where the mode decides the outcome — a write to a frozen, sealed or read-only target, a `delete` of a non-configurable property — the ESM build throws a `TypeError` and the CJS build does nothing. `RouterError#setAdditionalFields` of `@real-router/core@0.186.0` was one such site, on an error the application froze; from core 0.187.0 it refuses that write by its own check in both builds (#3275).
+
+tsdown 0.23.10 bundles with rolldown 1.5.0, whose `output.strict` defaults to `'auto'`: "Respect the `"use strict"` directives from the source code". The sources carry no directive, under `packages/*/src` or `shared/`, and tsdown sets no `strict` of its own: it merges `outputOptions` over its defaults. Rollup's default is `true`, so solid's three CJS files carried the directive. Angular and Svelte ship no CJS. Nothing checked the property: the smoke test `require()`s every CJS entry, which a sloppy file passes, and the Package Smoke Test of #3282 passed with every file tsdown built sloppy.
+
+### Solution
+
+- `tsdown.base.ts` sets `outputOptions.strict: true`. rolldown emits `"use strict";` at the head of every chunk of a non-ES output; the ESM output is unchanged.
+- `tsdown.base.cjs-strict.mjs` sits at the root beside the config that loads it, with its declarations in `tsdown.base.cjs-strict.d.mts`:
+  - `isStrictCommonJs(code)` asks V8, not the text. It compiles the body as Node's loader wraps it, then the body with a function that repeats a parameter name appended, an early SyntaxError in strict code alone. Nothing is executed, and a body that does not compile throws.
+  - `strictCommonJsPlugin()` is a rollup and rolldown plugin. Its `generateBundle` fails a `cjs` output, naming every chunk that is not strict code, and passes other formats untouched.
+  - `commonJsFailures(scope)` reads installed packages: `.cjs` files, and `.js` files whose nearest `package.json` does not declare `"type": "module"`, skipping nested `node_modules`. It reports each file that is not strict code, and a scope without a CommonJS file.
+- The plugin runs in the CJS build of every package `createConfig` configures. The config puts `plugins: [custom.plugins, strictCommonJsPlugin()]` after `...custom`: a package's own `plugins` join the check instead of replacing it, and run first, so it judges the chunks they leave. It runs in the CJS output of `packages/solid/rollup.config.mjs` too.
+- `scripts/smoke-test-packages.sh` gains Phase 6: `commonJsFailures` over `node_modules/@real-router` of the consumer project, so every packed package is read, whatever built it.
+- The module's name matches the global input `tsdown.base.*`: it is in the key of every task that keeps that input, and out of the keys that negate it. solid's `test` loads `rollup.config.mjs`, which imports it, so `packages/solid/turbo.json` names `../../tsdown.base.cjs-strict.mjs` among the inputs of `test`.
+- `scripts/tests/strict-commonjs.test.mjs` holds each answer: the predicate's, the plugin's on bundles, three builds of a one-file package through the installed tsdown with `createConfig`, solid's config, and `commonJsFailures` over packages laid out as npm installs them. It imports `tsdown.base.ts` and a package's config, so it runs with the guards, uncached.
+- No changeset, by the rule of `CLAUDE.md` for a change outside `packages/*/src` and `shared/`: the CJS build of each package carries the directive from that package's next release. The release notes name nothing: the CJS build takes the rules the ESM build and the tests already follow, and the one site measured where the two differed, #3275's, refuses by its own check in both builds since core 0.187.0.
+
+### Why — measured
+
+On `4b384fb7f`, a `turbo run bundle` of every package with each config:
+
+- Before: 49 CJS files, 3 strict, solid's. After: 49 of 49. Each of the 46 files tsdown builds differs only by the 13-byte prefix `"use strict";`, and the source maps of the 37 that have one shift by 13 columns on line 0. The ESM files, the declarations and the output of solid, angular and svelte are byte-identical. `pnpm pack` of react carries its 11 CJS files byte for byte.
+- The smoke test passes on the build after the change: 68 exports, and 49 files in Phase 6. On the build before it fails in Phase 6, with one line for each of the 46 files tsdown built.
+- The test passes its 18 cells; with the `tsdown.base.ts` of `origin/master`, its three builds through `createConfig` fail. 27 mutants of the module, of the composition in `tsdown.base.ts` and of solid's plugin line are all killed.
+- A build of solid with `strict: false` fails with the plugin's message, naming its three chunks. Without the plugin it passes, and `dist/cjs/index.js` starts with `var web = require(…)`.
+- The check reads the 49 files, 528 KiB, in about 9 ms.
+
+**Why a check beside the option.** The option is one key of an object that a package's own `outputOptions` would replace whole, since `createConfig` spreads `custom` last, and its default belongs to rolldown, whose bump can move it with no diff here. The plugin fails the build itself wherever `bundle` runs: in the pre-push hook, in the pull request pipelines, and in Post-Merge Build, whose success starts `changesets.yml`. A false red needs a chunk V8 cannot compile as a CommonJS body, which `require()` would refuse as well. The smoke phase reads what npm installs, whatever bundler built it, on each pull request that changes source.
+
+**Why V8 and not the text.** A directive counts only in the prologue, after comments and other directives, and not after a statement or inside a function; the engine's answer carries those rules, and the cells of the predicate hold them.
+
+**The standalone routers set no such floor** (cross-router-bench pins): react-router 8.5.3 ships ESM only; `@tanstack/react-router` 1.170.46 ships 51 CJS files, `@tanstack/router-core` 1.171.39 57 and `@tanstack/history` 1.162.5 one, none strict; vue-router 5.6.1 ships 16, one strict, its `index.cjs` dispatcher. The reason to depart is this repository's own: the ESM build and the tests run strict, and the CJS build follows the same rules.
+
+### Not measured
+
+The first run of `post-merge.yml` with the plugin comes after the push. `changesets.yml` reaches it with the next release, and Phase 6 of the smoke test with the next pull request that changes source.

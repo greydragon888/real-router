@@ -9,7 +9,11 @@
       "inputs": ["$TURBO_EXTENDS$", "../../shared/dom-utils/**/*.ts"]
     },
     "test": {
-      "inputs": ["$TURBO_EXTENDS$", "../../shared/dom-utils/**/*.ts"]
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "../../shared/dom-utils/**/*.ts",
+        "../../tsdown.base.cjs-strict.mjs"
+      ]
     },
     "type-check": {
       "inputs": ["$TURBO_EXTENDS$", "../../shared/dom-utils/**/*.ts"]

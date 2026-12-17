@@ -2,9 +2,10 @@
 set -euo pipefail
 
 # Smoke test: pack all public packages, install from tarballs into
-# an isolated temp project, verify that every export resolves, and check the
+# an isolated temp project, verify that every export resolves, check the
 # loader errors of @real-router/ssr-utils in its builds and copies and core's
-# `isExpectedRejection` in its builds.
+# `isExpectedRejection` in its builds, and check that every CommonJS file runs
+# as strict code.
 #
 # Catches:
 # - Private packages leaking into dependencies (#413)
@@ -14,6 +15,7 @@ set -euo pipefail
 #   copies or behind the SSR plugins' `./errors` (Phase 4)
 # - `isExpectedRejection` of @real-router/core/utils that does not recognise
 #   the RouterError of its own build's root entry (Phase 5)
+# - A CommonJS file that `require()` runs as sloppy code (Phase 6)
 #
 # Usage: bash scripts/smoke-test-packages.sh
 
@@ -339,5 +341,31 @@ if ! (cd "$PROJECT_DIR" && node --input-type=module -e "
 "); then
   echo ""
   echo "Smoke test FAILED — isExpectedRejection of core failed Phase 5"
+  exit 1
+fi
+
+echo ""
+echo "=== Phase 6: Every CommonJS file runs as strict code ==="
+
+# An ES module is strict whatever it holds; a CommonJS file only under a
+# "use strict" directive, so the two builds of a package can follow different
+# rules. The bundlers check their own output; this phase reads every installed
+# package, whatever built it. The check is `commonJsFailures` in
+# `tsdown.base.cjs-strict.mjs`, whose docblock lists what it reports.
+if ! (cd "$PROJECT_DIR" && CHECK="$REPO_ROOT/tsdown.base.cjs-strict.mjs" node --input-type=module -e "
+  import { pathToFileURL } from 'node:url';
+
+  const { commonJsFailures } = await import(pathToFileURL(process.env.CHECK).href);
+  const { checked, failures } = commonJsFailures('node_modules/@real-router');
+  for (const failure of failures) {
+    console.log('  FAIL: ' + failure);
+  }
+  if (failures.length > 0) {
+    process.exit(1);
+  }
+  console.log('  ' + checked + ' CommonJS files, every one strict code');
+"); then
+  echo ""
+  echo "Smoke test FAILED — a CommonJS file is not strict code (Phase 6)"
   exit 1
 fi
