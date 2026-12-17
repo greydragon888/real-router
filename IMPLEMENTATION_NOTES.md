@@ -18745,3 +18745,52 @@ The first run of `post-merge.yml` with the plugin comes after the push. `changes
   - Dependabot's Monday run of 2026-12-21, which should bring `solid-js` 1.9.21 to the root and `examples/`; `dependabot-dedupe.yml` then commits the pruned file;
   - the monthly run of `cross-router-bench/`;
   - the next release: `changesets.yml` installs a trusted lockfile.
+
+## Dependabot's handled failures are read weekly against a baseline (#3080, 2026-12-17)
+
+**Problem.** Dependabot ends most of its npm runs in failure for failures it already had, so a new one changes nothing anyone sees. From 2026-10-05 to 2026-12-03 the root's full runs failed 8 times in 23, the examples' 7 in 23 and the bench's 1 in 17. On 2026-11-30 the root's run 46351248145 and the examples' 46352001848 tried `solid-js` 2.0.3 and failed. The `patches` group created no change for 1.9.20, and the one line that set the root's run apart from the next was `Handled error whilst updating solid-js: dependency_file_not_resolvable`. Nothing read it. Since "pnpm refuses a trust downgrade in every workspace", a refused direct dependency is also no more than a log line.
+
+**Solution.**
+
+- `scripts/dependabot-failures.mjs` reads, for each npm entry of `.github/dependabot.yml`, the log of its latest full run of "Dependabot Updates". It also reads the jobs of the same batch that refresh the group pull requests the full run left to them, which its log names with `Detected existing pull request # for the dependency group '<group>'`.
+  - A failure is a line of four forms: `Handled error whilst updating <dependency>: <type>`, `Handled error whilst processing job: <type>`, `Error processing <dependency> (<class>)` and `pnpm trust downgrade detected for <dependency>@<version>`.
+  - A failure is new when no entry of `scripts/dependabot-failures-baseline.json` for its directory matches it, by its type and by a glob of the dependency.
+  - The report also names what the reader could not read:
+    - an entry whose latest full run is older than its interval and a day, which is what a halt of Dependabot looks like;
+    - a deferred group that no job of the batch refreshed;
+    - a run whose summary (`Dependabot encountered 'N' error(s)`) counts more errors than its lines name;
+    - a run that failed without a summary, or ended neither in success nor in failure.
+- `.github/workflows/dependabot-failures.yml` runs it on Mondays at 08:53 UTC, and by hand.
+  - A scheduled run keeps one tracking issue, labelled `dependencies` and `area: ci/cd`. A finding opens it, each run rewrites it and comments the lines its previous body did not hold, and the first clean run closes it.
+  - A reader that wrote no reading is a finding of its own.
+  - A manual run writes its step summary and nothing else. Runs queue, so a manual run never cancels a scheduled one.
+- The baseline is the check's first reading (CLAUDE.md, "A new check's first reading is absorbed by the change that adds it"). It holds the root's `@testing-library/jest-dom`, and in `/examples` the class `@real-router/*`, by glob. Each entry carries its reason.
+- `checks-registry.test.mjs` names the workflow's line a report. `scripts/tests/dependabot-failures.test.mjs` holds:
+  - the reading of lines copied from the runs above;
+  - the acceptance pair;
+  - each control;
+  - the script's copy of the npm entries against `dependabot.yml`;
+  - the schedule's order against Dependabot's;
+  - the issue step, run against a stub of the API.
+
+**Why — measured** (the 171 runs of the npm entries from 2026-11-01 to 2026-12-17, their logs, and dependabot-core `2c87b8a72b17`).
+
+- **The acceptance.** Run 46351248145 against the reading of 47132808683 and its refresh job (2026-12-03) reports `solid-js`; 47132808683 against its own reading reports nothing.
+- **Which runs.** A full run's title is `npm_and_yarn in <dir> - Update #N`, and the root's `<dir>` is `/.`; any other job's is `npm_and_yarn in <dir> for <dependencies>`. GitHub cuts a long title short (19 of the 905 npm titles since 2026-04-28), so the parser reads a title's start alone. The job definition in each log names the command and the directory: `version` with `source.directory` for a full run, `recreate` with `source.directories` and `dependency-group-to-refresh` for a refresh.
+- **The batch.** In all 41 full runs, each deferred group had a refresh job in the same directory, started within seconds of the full run; the reader takes five minutes either side. Jobs outside the batch carried no failure the batch lacked: one rebase of a group pull request, the single-dependency rebases (`… for preact`, most of the runs) and the security jobs.
+- **The count control.** In all 171 logs the `Handled error` lines equal the rows of the run's summary table, the summary's count equals those rows, and a run failed exactly when the count was above zero. dependabot-core records some errors without such a line (`update_files_command.rb`, `security_update_helpers.rb`, `base_command.rb`), and the count is what catches a form the reader does not read.
+- **The `@real-router/*` class.** A release of a package peers the core it was released with: `@real-router/react@0.39.1` peers `>=0.179.0`, while the examples' lockfile held 0.173.0. The `real-router` group updates its members one at a time, so a package tried before the core fails, and the refresh of 2026-12-16 took them. Over the seven weeks eight such names failed, and each release changes which.
+- **Replay.** The weekly check, run each Monday from 2026-11-16 to 2026-12-14 with the reading of 2026-11-09 as its baseline:
+  - on 2026-11-30 it reports `solid-js` and the majors of `vitest` and `@testing-library/jest-dom`;
+  - on 2026-12-07 it reports `sv-router` in the bench;
+  - with exact names, the examples' `@real-router/*` failures raise it on 4 of the 5 Mondays, and with the glob on none;
+  - no Monday reports a run it could not read.
+- **Live probe**, 2026-12-17: the reader read the batch of 2026-12-15 of all three entries in 36 s, and found nothing outside the baseline.
+- **Mutants.** 91 ran against the test: 90 killed, 1 survived by design. It joins the logs of a run's jobs without a line break, and the reader's patterns do not anchor at a line's start.
+
+**Not done.**
+
+- **A failure accepted after the first reading has no entry to take**, since an entry only leaves the baseline. It is fixed, or its update moves in `dependabot.yml` (an ignore, a group), or the issue stays open.
+- **A release-age block is not read** (`pnpm release-age block detected …`): the cooldown delays such an update by design.
+- **No check holds dependabot-core's wording.** The count control catches a recorded error whose line changes. A trust downgrade is no recorded error: if its named line changes, the reader falls back to `(unnamed)`, and only while the warn line keeps its words.
+- **First real runs.** A manual run after the push reads with the workflow's token (`actions: read`). The first scheduled run, 2026-12-21 at 08:53 UTC, keeps the issue for the first time.

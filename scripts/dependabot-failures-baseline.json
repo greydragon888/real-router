@@ -1,0 +1,17 @@
+{
+  "/": [
+    {
+      "dependency": "@testing-library/jest-dom",
+      "type": "dependency_file_not_resolvable",
+      "reason": "Its latest version is a major the root's peers refuse, and the root entry ignores no major of it: every run tries the major and fails until the stack takes it."
+    }
+  ],
+  "/examples": [
+    {
+      "dependency": "@real-router/*",
+      "type": "dependency_file_not_resolvable",
+      "reason": "A release of a package here peers the core it was released with. The `real-router` group updates its packages one at a time, so one tried before the core fails, and a later refresh of the group takes it. Which packages fail changes with each release."
+    }
+  ],
+  "/cross-router-bench": []
+}

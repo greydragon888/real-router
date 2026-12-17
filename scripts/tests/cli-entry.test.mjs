@@ -71,6 +71,11 @@ const CLIS = {
     ran: /GITHUB_REPOSITORY is unset/,
   },
   "scripts/codspeed-gate.mjs": { args: [], ran: /CodSpeed: / },
+  // An unknown argument stops it before it reads the network or git.
+  "scripts/dependabot-failures.mjs": {
+    args: ["--bogus"],
+    ran: /usage: dependabot-failures\.mjs/,
+  },
   "scripts/dependabot-updates.mjs": {
     args: [],
     ran: /no updated-dependencies in the input/,

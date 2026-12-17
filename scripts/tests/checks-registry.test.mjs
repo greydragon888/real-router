@@ -202,6 +202,10 @@ const NOT_A_CHECK = new Map([
     AFTER_THE_FACT,
   ],
   [
+    'dependabot-failures.yml#read  node scripts/dependabot-failures.mjs --json "$RUNNER_TEMP/reading.json"',
+    REPORT,
+  ],
+  [
     "examples.yml#lint  node scripts/examples-plan.mjs --missing-lint",
     AFTER_THE_FACT,
   ],
