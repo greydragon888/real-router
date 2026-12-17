@@ -13436,6 +13436,10 @@ The `fflate` record in "Third shape — the override WAS the vulnerability" says
 > root's and cross-router-bench's still read `>=8.3.0 <9`. See "The examples'
 > Angular stack moves to 22.3".
 
+> **Updated (2026-12-17).** The root's `'@angular/build>vite'` is gone as well;
+> cross-router-bench's still reads `>=8.3.0 <9`. See "The root's Angular stack
+> moves to 22.3".
+
 **Problem.** An override replaces every edge it matches. Two consequences of that were measured on 2026-09-27.
 
 - ⚠ **An override that matches a direct dependency becomes that dependency's recorded specifier.** The lockfiles recorded `>=8.2.2 <9` as the `vite` of the 124 example manifests and of `benchmarks/package.json`, and `>=4.59.0` as the `rollup` of `packages/solid`. A raised pin then installs nothing. Raising `vite` to 8.3.1 in one example, or `rollup` to 4.63.5 in `packages/solid`, left the lockfile untouched with `pnpm install --lockfile-only` green. In the examples, `pnpm update -r --no-save "@real-router/*"` rewrote the 124 specifiers to `8.2.2`, and `install --frozen-lockfile` then refused the lockfile with `ERR_PNPM_OUTDATED_LOCKFILE`.
@@ -15630,6 +15634,8 @@ Not measured: whether 12.9.0, which moves an optional peer to the version alread
 > **Updated (2026-12-10).** "Dead" cannot retire a floor: a caret range admits releases below any floor, so a floor reads as alive while one such parent remains. Resolving each workspace without each key, and asking only whether an affected release enters, found 40 of the 56 keys holding none off the tree, and they are gone — see "Overrides stay only where the resolution needs them".
 
 > **Updated (2026-12-17).** There are two: the examples' `@angular/build>vite` is gone with the vite `@angular/build` 22.3 pins — see "The examples' Angular stack moves to 22.3".
+
+> **Updated (2026-12-17).** There is one: the root's `@angular/build>vite` is gone as well — see "The root's Angular stack moves to 22.3".
 
 **Problem.** Nothing read the `overrides` of the three workspaces but `pnpm install`, and `lint:audit` judges only the result (#2646). Each class the issue names had happened and was found by hand: an entry nothing needs, a floor below the version a parent declares, an entry wider than its edge. The issue judged "still needed" by resolving without the entry, and since pnpm 12.7.0 removing an override re-resolves its targets ("pnpm 12.11.2, and each lockfile deduplicated by it"). That verdict moved with npm: on 12.11.2, `postcss` in all three workspaces and `rollup` in the examples read as needed only because newer releases had appeared, 8.5.29 and 4.63.6.
 
@@ -17892,6 +17898,10 @@ A promise a package hands the application kept core's unhandled-rejection policy
 > `@angular/build` 22.3 pins a vite with no advisory. See "The examples'
 > Angular stack moves to 22.3".
 
+> **Updated (2026-12-17).** The root's `@angular/build>vite` is gone too, with
+> its `@angular/build>semver`; cross-router-bench keeps both. See "The root's
+> Angular stack moves to 22.3".
+
 **Problem.** `lint:overrides` failed the grouped Dependabot pull requests of 9 December in all three workspaces (#3184, #3185, #3187) on `postcss: '>=8.5.33'`: "below" the `^8.5.34` that vite 8.4.1 declares. The floor had risen six times since 27 September — to 8.5.26, 8.5.28, 8.5.29, 8.5.30, 8.5.32 and 8.5.33 — each time because vite or `@vue/compiler-sfc` raised its minimum, and neither of them admits a release below 8.5.23, where GHSA-fxqj-rqcc-2cmp is fixed. The rule "dead" judges an entry by the ranges it rewrites. A caret range admits releases below any floor, so no floor reads as dead while one such parent remains, and "below" moves the floor with every parent that raises its minimum. Whether an entry holds anything off the tree is a question about the resolution, which no check asks.
 
 **What was measured.** Each of the 56 keys was removed alone from a copy of its workspace at `origin/master` — the manifests of its importers, its `pnpm-workspace.yaml`, its lockfile and its `.pnpmfile.mjs` — and `pnpm install --lockfile-only` resolved the copy again. pnpm 12.26 resolves an override's targets anew when the override goes; the control: without `qs`, the root takes the exact 6.15.1 that `typed-rest-client` pins. Each release a removal added was asked of api.osv.dev and of GitHub's advisory database, the one Dependency Review reads. "Overrides are judged against the ranges their parents declare" refused to judge by resolving without the entry, since that verdict moved with npm: it read any change of the lockfile, a newer release among them, as need. This one asks only whether an affected release enters.
@@ -18435,6 +18445,14 @@ export function lockSharedError(error: RouterError): void {
 
 ## pnpm 12.29.0, and the root's `cleanupUnusedCatalogs` leaves (#3236, 2026-12-16)
 
+> **Updated (2026-12-17).** The root sets `peerDependencyRules` as well: the
+> `@napi-rs/wasm-runtime>@emnapi/*` rule `examples/` took with Angular 22.3
+> comes into the root with its own Angular update, so `pnpm exec`, `pnpm ls`
+> and the root's scripts print a `[WARN]` to stderr again, and the bump to
+> pnpm 13 has that rule to replace in both workspaces. See "The root's Angular
+> stack moves to 22.3"; "The examples' Angular stack moves to 22.3" says why
+> its `:peer` form is not taken.
+
 ### Problem
 
 The pin was pnpm 12.26.0, three releases behind `latest`, 12.29.0. Of what the range changes, these reach this repository:
@@ -18564,6 +18582,10 @@ The release job under 12.29.0: the OIDC exchange and provenance. `scripts/checko
 
 ## The examples' Angular stack moves to 22.3 (#2891, 2026-12-17)
 
+> **Updated (2026-12-17).** The root workspace moves to 22.3 as well, with the
+> same peer rule, and its `@angular/build>vite` and `@angular/build>semver` go;
+> cross-router-bench stays on 22.2. See "The root's Angular stack moves to 22.3".
+
 **Problem.** The Angular examples were on `@angular/ssr` 22.2.4. From 22.1.6, `AngularNodeAppEngine` gives Angular a request the client closed before Angular took it with its signal already aborted, and before 22.2.6 Angular still calls the bootstrap function for such a request and leaves the function's rejection unhandled: the process handler `@angular/ssr/node` installs prints it as `unhandledRejection`, and a server on `AngularAppEngine`, where no handler is installed, exits. From 22.2.6, Angular does not call the bootstrap function for such a request. #2891 leaves that case to Angular's fix, not to the adapter, and the examples take 22.3: with `@angular/ssr` 22.2.6–22.3.0 and an `@angular/core` below 22.3.2, a client that leaves during an application initializer still makes the server print `NG0205`; with `@angular/ssr` 22.3.1 and `@angular/core` 22.3.3, the pair the examples now hold, it does not.
 
 **Solution.**
@@ -18624,3 +18646,26 @@ On `4b384fb7f`, a `turbo run bundle` of every package with each config:
 ### Not measured
 
 The first run of `post-merge.yml` with the plugin comes after the push. `changesets.yml` reaches it with the next release, and Phase 6 of the smoke test with the next pull request that changes source.
+
+## The root's Angular stack moves to 22.3 (#2891, 2026-12-17)
+
+**Problem.** #2891 gives `@real-router/angular` the optional peer `@angular/ssr >=22.2.6`, the release from which Angular no longer calls the bootstrap function for a request the client closed before Angular took it — see "The examples' Angular stack moves to 22.3". Under `autoInstallPeers: true` pnpm resolves the optional peers of a workspace package too. It resolved `@angular/ssr` with its own peer `@angular/router` at 22.3.3, whose exact peers refuse the `@angular/*` 22.2.0 the root held, and `strictPeerDependencies` failed the install with `ERR_PNPM_PEER_DEP_ISSUES`. With `@angular/ssr` and `@angular/router` in `devDependencies` and the router held at exactly 22.2.0 it resolves, but `syncpack lint` refuses the exact pin, and with `~22.2.0` pnpm takes a later 22.2 patch and fails on the strict peers again.
+
+**Solution.**
+
+- Every `@angular/*` range of `packages/angular/package.json` and `benchmarks/package.json`, six in each, moves from `~22.2.0` to `~22.3.0`, and `pnpm update -r --no-save "@angular/*"` runs, as `examples/CLAUDE.md` has a minor update do (the root declares no `@angular-devkit/*`), then `pnpm dedupe`. The lockfile holds `@angular/core` and its framework siblings 22.3.3, `@angular/build` 22.3.2, and one `@angular-devkit/*` generation, 22.3.2 with architect 0.2203.2.
+- The root `pnpm-workspace.yaml` takes the examples' `peerDependencyRules.allowedVersions` rule for the two `@napi-rs/wasm-runtime>@emnapi/*` edges, with its marker `workaround: upstream:oxc-project/oxc#29693`. `@angular/build` 22.3.2 brings `@oxc-parser/binding-wasm32-wasi` 0.158.0, which pins `@emnapi/core` and `@emnapi/runtime` 2.0.0-alpha.6 beside an `@napi-rs/wasm-runtime` 1.2.7 whose peer range admits neither. "The examples' Angular stack moves to 22.3" says why the `overrides` form that pnpm's deprecation warning names is not taken.
+- Two overrides of the root go, as in the examples. `@angular/build>semver`: `@angular/build` 22.3 pins `semver` 7.8.6, the fixed release. `@angular/build>vite`, with its entry in `scripts/overrides-accepted.json`: `@angular/build` 22.3.2 pins vite 8.3.8, on which `lint:audit` finds nothing. The tree holds vite 8.3.8 beside 8.4.1, and only `@angular/build` reaches 8.3.8: directly and through its `@vitejs/plugin-basic-ssl`.
+- The overrides of `cross-router-bench/pnpm-workspace.yaml` and the `app-builder-lib>semver` override of `examples/pnpm-workspace.yaml` named those root entries for the advisories they guard against; their comments now describe the advisories themselves, and so does the accepted finding of `cross-router-bench`. Its `@angular/build` 22.2.2 still pins vite 8.3.0 and semver 7.8.5, so both its overrides stay.
+
+**Why — measured.**
+
+- With the rule taken out of a copy of these manifests, `pnpm update -r --no-save --lockfile-only "@angular/*"` fails `ERR_PNPM_PEER_DEP_ISSUES` on `@emnapi/core` and `@emnapi/runtime`; with them it passes.
+- 12 direct dependencies of the importers moved, all of them `@angular/*`, and no package name entered or left the lockfile. Each of the 137 new package versions is reachable from a new `@angular/*` release, and 38 names hold more versions than before. `sass` moves from 1.104.1 to 1.108.2, the release `@angular/build` 22.3 pins, and vite 8.4.1 takes it as its `sass` peer in every importer.
+- Beyond the `@angular/*` subtrees and the two `@analogjs/*` plugins whose Angular dependencies moved, `pnpm dedupe` re-points 25 packages onto versions the update brought in, none of which the lockfile held before. The `@babel/*` 8.0 chain and the `@inquirer/*` packages that only the root's `@stryker-mutator/*` reach take `@babel/types` 8.1.8 and `@inquirer/core` 12.1.2 with their siblings; ink 8.0.0 of `packages/react` takes `cli-truncate` 6.2.0 for 6.1.1; `rollup-plugin-dts` 6.5.1 of `packages/solid` takes its optional `@babel/code-frame` at 8.1.8. A Stryker dry run on `packages/logger-plugin` instruments its 8 files with 435 mutants and passes its initial test run, the ink tests of `packages/react` pass (2 files, 24 tests), and `@babel/code-frame` 8.1.8 loads from `rollup-plugin-dts` and prints a frame.
+- A resolve hook that logged the bare specifier `vite` saw the unit tests of `packages/angular`, both projects, load 8.4.1 alone, 28 times. On a copy of this tree with step 1 of #2891 on it, the vite build of the Angular adapter-bench loaded 8.4.1 alone as well, 23 times.
+- `check-overrides` passes on the three workspaces (16 keys, the one accepted finding of `cross-router-bench`), as do `lint:audit`, `lint:dedupe`, `lint:deps` and knip. `packages/angular` passes its type-check, lint, unit tests (33 files, 455 tests, coverage thresholds held) and stress tests (28 files, 100 tests). `benchmarks` passes `lint:bench` with its type-check, and `scripts/codspeed-gate.mjs` answers `RUN` for the change: the measured dependencies moved.
+- Two copies of this tree with step 1 of #2891 on it compare the build: one as it stands, the other on 22.2.0 with `@angular/ssr` and `@angular/router` taken out of the manifest of `packages/angular` so that it installs. ng-packagr builds the same FESM and declaration files for `@real-router/angular` from both except the `version` field of each partial declaration. `minVersion` stays between 12.0.0 and 17.1.0, so a consumer on Angular 22.0 to 22.2 links the package as before. The Angular adapter-bench bundle is 513.10 kB on the first copy and 516.14 kB on the second.
+- pnpm prints `[WARN] … "peerDependencyRules" …` to stderr under `loglevel: error` as well, on `pnpm install`, `pnpm dedupe`, `pnpm exec`, `pnpm ls` and the root's scripts, though not on `pnpm --version` or `pnpm store path`; stdout stays clean. `scripts/build-matrix.mjs`, the parser of pnpm's stdout that `loglevel: error` exists for, passes `cli-entry.test.mjs` with the line printed, and `lint:reach`, which parses `pnpm ls --json`, passes.
+
+**Not done.** `cross-router-bench` stays on Angular 22.2 with both overrides; its next Angular update needs the same rule. `examples/CLAUDE.md` has an Angular update of the examples check the peer rules, and no document has the root's do the same: a rule left behind changes no resolution, and its marker watches oxc-project/oxc#29693 with the limits "The examples' Angular stack moves to 22.3" names.

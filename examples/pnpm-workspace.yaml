@@ -65,11 +65,11 @@ overrides:
   # it, which 8 keeps; 8 is ESM-only, and css-select's CommonJS build loads it
   # through `require(esm)` on Node 26. Drop when no parent asks for css-what 6.
   css-what@6: '>=8.1.0 <9'
-  # This lifts semver off GHSA-rfgr-cjwv-66j6, which the root pnpm-workspace.yaml
-  # describes under its `@angular/build>semver` entry. app-builder-lib declares
-  # ~7.7.3, a line with no fixed release, and passes semver no includePrerelease,
-  # the one option whose results differ between 7.7.4 and 7.8.6 on the ranges
-  # this tree declares. Drop it when its parent declares a fixed release: the
+  # This lifts semver off GHSA-rfgr-cjwv-66j6 (Medium, a ReDoS in semver's range
+  # parsing), fixed in 5.7.3, 6.3.2 and 7.8.6. app-builder-lib declares ~7.7.3,
+  # a line with no fixed release, and passes semver no includePrerelease, the
+  # one option whose results differ between 7.7.4 and 7.8.6 on the ranges this
+  # tree declares. Drop it when its parent declares a fixed release: the
   # overrides check then reports it.
   'app-builder-lib>semver': '>=7.8.6 <8'
   # An entry stays only while the tree resolves to an affected release without
@@ -82,6 +82,8 @@ saveExact: true
 # workaround: revisit:2027-03-15
 pmOnFail: ignore
 # `error`: scripts parse pnpm's stdout as JSON, and pnpm writes `[WARN]` there.
+# pnpm's warning about a setting pnpm 13 will not read goes past `error`, to
+# stderr.
 loglevel: error
 autoInstallPeers: true
 strictPeerDependencies: true

@@ -27,26 +27,6 @@ overrides:
   # next major. Drop an entry when its parents declare the fix.
   minimatch@10: ~11.0.8
   glob@13: ~14.0.6
-  # @angular/build depends on an exact vite of its own, 8.3.0, which carries
-  # advisories fixed in 8.3.3; this collapses that edge onto the exact vite
-  # `benchmarks/package.json` pins, so the tree holds one vite, and not 8.3.0.
-  # It narrows no range, so the overrides check reports it "dead", and
-  # `scripts/overrides-accepted.json` accepts that finding. Its floor is the
-  # vite @angular/build pins; the ceiling keeps it inside the major
-  # @angular/build declares.
-  # ⚠ Scoped to that edge, not global. An override that reaches a direct
-  # dependency becomes its recorded specifier: a raised pin then installs
-  # nothing, with the install green and the lockfile untouched, and
-  # `pnpm update --no-save` rewrites the specifier into a lockfile that
-  # `install --frozen-lockfile` refuses.
-  '@angular/build>vite': '>=8.3.0 <9'
-  # GHSA-rfgr-cjwv-66j6 (Medium, a ReDoS in semver's range parsing) is fixed in
-  # 5.7.3, 6.3.2 and 7.8.6. @angular/build pins an exact semver, 7.8.5 in every
-  # 22.2 release; 22.3.0 is the first to pin 7.8.6. Scoped to that edge, as the
-  # vite entry above is, since semver is a direct dependency of the root; the
-  # ceiling keeps it inside the major @angular/build declares. Drop it when
-  # @angular/build pins a fixed release: the overrides check then reports it.
-  '@angular/build>semver': '>=7.8.6 <8'
   # An entry stays only while the tree resolves to an affected release without
   # it: a floor that every parent's own range already clears holds nothing, and
   # the overrides check still reads it as alive while any parent's range admits
@@ -91,10 +71,24 @@ pmOnFail: ignore
 # drawing one since before 11.18, unseen). Read them deliberately instead —
 # `pnpm --loglevel=warn install` during a bump — rather than by lowering the
 # level for every invocation, including the ones a script is parsing.
+# pnpm's warning about a setting pnpm 13 will not read goes past `error`, to
+# stderr, and leaves stdout as it is.
 loglevel: error
 # Strict mode for early peer-deps detection
 autoInstallPeers: true
 strictPeerDependencies: true
+peerDependencyRules:
+  allowedVersions:
+    # @angular/build pins @oxc-parser/binding-wasm32-wasi, an optional dependency
+    # for WebContainer hosts, at an exact version. The binding depends on
+    # @emnapi/core and @emnapi/runtime 2.0.0-alpha.6 exactly, and on an
+    # @napi-rs/wasm-runtime whose peer range does not admit 2.0.0-alpha.6, so
+    # strictPeerDependencies refuses the binding's own pair. The rule changes the
+    # report only: the tree installs as it resolves. Drop these when the binding
+    # the tree resolves pairs an emnapi its runtime admits.
+    # workaround: upstream:oxc-project/oxc#29693
+    '@napi-rs/wasm-runtime>@emnapi/core': '2.0.0-alpha.6'
+    '@napi-rs/wasm-runtime>@emnapi/runtime': '2.0.0-alpha.6'
 # Security: strict build-script verification (default in pnpm 11; kept explicit)
 strictDepBuilds: true
 scriptShell: bash
