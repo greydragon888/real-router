@@ -62,22 +62,22 @@ $ARGUMENTS
 
 ## Шаг 5 — Гейты и коммит
 
-1. **`IMPLEMENTATION_NOTES.md`** — запись для всего, что меняет, как репозиторий собирается, выпускается или проверяет себя: Problem → Solution → Why, новым разделом в конце файла (`.claude/rules/docs.md`). Настройка вне репозитория (ruleset, секрет) записана только там — иначе её никто не найдёт.
+1. **`IMPLEMENTATION_NOTES.md`** — запись для всего, что меняет, как репозиторий собирается, выпускается или проверяет себя: Problem → Solution → Why, новым разделом в конце файла (`.claude/rules/docs.md`). Настройка вне репозитория (ruleset, секрет) записана только там.
 2. Конфиги, workflow и хуки не несут номеров задач и ссылок на записи — держит `scripts/tests/config-record-refs.test.mjs`.
-3. **До коммита — то, чего нет в pre-commit**, по виду тронутых файлов: `node scripts/scripts-tests.mjs guards` и `tooling` — для `scripts/`, реестра проверок и workflow; `pnpm lint:workflows` и `pnpm lint:workflow-security` — для `.github/`; `pnpm lint:prose`, `lint:doc-dup`, `lint:doc-code` — для Markdown. Полный перечень — `CHECKS` в `scripts/checks.mjs` со стадией `pre-push` без `pre-commit`; весь pre-push идёт при пуше.
-4. **Сообщение — `/commit-msg`** (Skill). Коммит, который решает задачу, несёт `Closes #N`, частично — `Refs #N`. ⚠ Ярус 3, чей первый настоящий запуск придёт после пуша, — `Refs #N`: закрывающее слово закрыло бы задачу до запуска; её закрывает владелец по зелёному запуску.
-5. **Коммит** — `TURBO_CACHE=local:r git -C <wt> commit -F <msg> > <log> 2>&1; echo "rc=$?"`: `local:r` не даёт хукам писать в кеш turbo основного чекаута.
+3. **До коммита — то, чего нет в pre-commit**, по виду тронутых файлов: `node scripts/scripts-tests.mjs guards` и `tooling` — для `scripts/`, реестра проверок и workflow; `pnpm lint:workflows` и `pnpm lint:workflow-security` — для `.github/`; `pnpm lint:prose`, `lint:doc-dup`, `lint:doc-code` — для Markdown. Полный перечень — `CHECKS` в `scripts/checks.mjs` со стадией `pre-push` без `pre-commit`.
+4. **Сообщение — `/commit-msg`** (Skill). Коммит, который решает задачу, несёт `Closes #N`, частично — `Refs #N`. ⚠ Ярус 3, чей первый настоящий запуск придёт после пуша, — `Refs #N`: задачу закрывает владелец по зелёному запуску.
+5. **Коммит** — `TURBO_CACHE=local:r git -C <wt> commit -F <msg> > <log> 2>&1; echo "rc=$?"`: `local:r` не даёт хукам писать в кеш turbo основного чекаута; правка `turbo.json` или его `global.inputs` — `local:rw` с `TURBO_CACHE_DIR=<scratchpad>/turbo`, иначе pre-push повторит pre-commit.
 
 ## Шаг 6 — Пуш и первый настоящий запуск
 
-1. **Пуш — только по слову владельца, которое называет пуш:** спроси отдельной строкой «пушить <sha> в master?». Затем `git -C <wt> fetch origin`; ушёл `origin/master` — `git -C <wt> rebase origin/master` и снова GREEN. `TURBO_CACHE=local:r git -C <wt> push origin HEAD:master` — фоном, лог в файл: pre-push идёт минуты, жди уведомления. Упал на чужой поломке `master` — сначала `git fetch`: владелец мог её уже починить.
+1. **Пуш — только по слову владельца, которое называет пуш:** спроси отдельной строкой «пушить <sha> в master?». Затем `git -C <wt> fetch origin`; ушёл `origin/master` — `git -C <wt> rebase origin/master` и снова GREEN. `git -C <wt> push origin HEAD:master` с кешем коммита — фоном, лог в файл: pre-push идёт минуты, жди уведомления. Упал на чужой поломке `master` — сначала `git fetch`.
 2. **Первый настоящий запуск — часть доставки.** `ci.yml` идёт только на PR, так что прямой пуш в `master` впервые исполняет workflow уже в продакшене. По каждому workflow, который дифф трогает или чей скрипт меняет:
    - на `push` — `gh run list --commit $(git -C <wt> rev-parse HEAD)` (короткий SHA молча даёт пустой список), ожидание — одним `Monitor` до завершения;
    - на `schedule` — `gh workflow run <файл> --ref master`, если у него есть `workflow_dispatch` и он ничего не публикует и не пушит; иначе — дата первого запуска в отчёт;
    - `workflow_run` и путь выпуска — не запускать: первый запуск придёт со следующим выпуском, и отчёт называет, что в нём проверить.
 
    Красный первый запуск — работа не доставлена: чини в этом же прогоне.
-3. Worktree держи до пуша — коммит живёт только в нём; после пуша — `git worktree remove <wt>`.
+3. Worktree держи до пуша — коммит живёт только в нём; затем `git worktree remove <wt>`.
 
 ## Шаг 7 — Комментарий в задачу
 
