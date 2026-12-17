@@ -84,7 +84,7 @@ export function About(): JSX.Element {
         <li>
           Want library-native hero morph (<code>layoutId</code>) + list FLIP (
           <code>Motion.li layout</code>) declaratively, with router-coordinated
-          semantics, willing to accept a 50 KB bundle cost? Use{" "}
+          semantics, willing to accept a ~6 KB bundle cost? Use{" "}
           <code>motion-animations/</code>.
         </li>
       </ul>

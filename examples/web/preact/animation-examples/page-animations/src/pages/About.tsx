@@ -61,7 +61,8 @@ export function About() {
         other three. Hero morph through <code>layoutId</code> and list reorder
         through <code>&lt;motion.li layout&gt;</code> are{" "}
         <strong>library-native</strong> — declarative props rather than
-        procedural code. Trade-off: ~50 KB extra in bundle.
+        procedural code. Trade-off: ~38 KB extra in the bundle at start, ~18 KB
+        more on demand.
       </p>
 
       <h2>Decision tree</h2>
@@ -80,8 +81,8 @@ export function About() {
         </li>
         <li>
           Cross-browser, hero morph + list FLIP via library primitives, willing
-          to add a 50 KB dependency for declarative ergonomics? →{" "}
-          <code>motion-animations/</code>.
+          to add ~38 KB at start and ~18 KB on demand for declarative
+          ergonomics? → <code>motion-animations/</code>.
         </li>
       </ul>
 
