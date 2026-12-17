@@ -498,10 +498,11 @@ test.describe("SSG (Angular)", () => {
     // SSG generates static HTML at build time via in-process AngularNodeAppEngine
     // (scripts/ssg-build.ts). Each prerendered page contains
     // `<script id="ng-state" type="application/json">…</script>` with the
-    // SSR-resolved router state — written by provideRealRouterFactory's
-    // TransferState bridge (#599) during the build pass. On client hydration,
-    // the same bridge consumes the seed via hydrateRouter(...) and ssr-data-plugin
-    // reuses the server-resolved state.context.data — counter stays empty.
+    // SSR-resolved router state — written to TransferState (#599) by
+    // startServerRouter during the build pass. On client hydration,
+    // provideClientRouter consumes the seed via hydrateRouter(...) and
+    // ssr-data-plugin reuses the server-resolved state.context.data — counter
+    // stays empty.
     await page.goto("/users/1");
     await page.waitForLoadState("networkidle");
 

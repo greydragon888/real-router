@@ -1,13 +1,15 @@
 // SSG strategy: spin up the compiled SSR server (built via outputMode: server),
 // fetch each URL through the live AngularNodeAppEngine, and persist the
 // streamed HTML to disk. This reuses the exact same render pipeline that the
-// runtime SSR server uses — guaranteeing identical output between dev SSR and
-// build-time SSG, with provideRealRouterFactory + REQUEST flowing through
-// AngularNodeAppEngine's request scope.
+// runtime SSR server uses: main.server.ts's startServerRouter reads each URL's
+// REQUEST, which AngularNodeAppEngine provides to the render's platform.
 //
-// Alternative (renderApplication + main.server.mjs) hits NG0201 with the
-// current @angular/ssr 21.2 setup; the in-process server approach avoids the
-// platformProviders REQUEST propagation mismatch.
+// The alternative, renderApplication from @angular/platform-server over the
+// built main.server.mjs, fails: the bundle carries its own @angular/core, and
+// its bootstrap asks the platform that renderApplication builds on the
+// node_modules copy for a token of its own copy. With @angular/compiler
+// loaded, that throws NG0201, with a REQUEST provider and without one;
+// without it, importing @angular/platform-server fails first.
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";

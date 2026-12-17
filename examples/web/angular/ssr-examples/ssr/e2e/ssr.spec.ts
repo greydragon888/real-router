@@ -1,6 +1,23 @@
-import { test, expect } from "@playwright/test";
+import { spawn } from "node:child_process";
+import { connect } from "node:net";
+import path from "node:path";
+
+import { test, expect, type APIRequestContext } from "@playwright/test";
+
+import { SLOW_LOADER_TIMEOUT_MS } from "../src/router/loaders";
 
 const BASE = "http://localhost:4211";
+
+interface Bench {
+  started: number;
+  abortObserved: number;
+  lastAbort: { startedAt: number; abortedAt: number } | null;
+}
+
+/** The counters server.ts keeps for the `slow` loader's upstream fetch. */
+async function bench(request: APIRequestContext): Promise<Bench> {
+  return (await (await request.get("/__bench/abort-count")).json()) as Bench;
+}
 
 test.describe("SSR (Angular)", () => {
   test("server-rendered HTML contains expected content", async ({
@@ -248,13 +265,13 @@ test.describe("SSR (Angular)", () => {
   test("post-hydration loader skip (#599): client makes zero loader-driven calls on first paint", async ({
     page,
   }) => {
-    // app.config.ts wraps loader factories with a counter exposed on
-    // window.__LOADER_CALLS__ on the client only. After hydration,
-    // provideRealRouterFactory consumes the SSR-resolved router state from
-    // TransferState, calls hydrateRouter(...) which deposits the parsed
-    // state into the scratchpad, and ssr-data-plugin reuses the
-    // server-resolved `data` namespace — skipping the client-side loader
-    // call entirely. Parity with the other 5 adapters that consume
+    // main.ts wraps loader factories with a counter exposed on
+    // window.__LOADER_CALLS__ on the client only. startServerRouter writes
+    // the SSR-resolved router state to TransferState; on hydration,
+    // provideClientRouter reads it and calls hydrateRouter(...), which
+    // deposits the parsed state into the scratchpad, and ssr-data-plugin
+    // reuses the server-resolved `data` namespace — skipping the client-side
+    // loader call entirely. Parity with the other 5 adapters that consume
     // window.__SSR_STATE__ via entry-client.
     await page.goto("/users/2");
     await page.waitForLoadState("networkidle");
@@ -356,7 +373,8 @@ test.describe("SSR (Angular)", () => {
     request,
   }) => {
     // server.ts middleware catches CANNOT_ACTIVATE thrown by router.start()
-    // (via provideAppInitializer → bootstrapApplication rejection) and issues
+    // (startServerRouter rejects main.server.ts's bootstrap function, and
+    // AngularNodeAppEngine.handle() with it) and issues
     // res.redirect(302, "/"). Disable auto-follow to inspect the raw redirect.
     const response = await request.get("/admin", { maxRedirects: 0 });
 
@@ -364,7 +382,7 @@ test.describe("SSR (Angular)", () => {
     expect(response.headers().location).toBe("/");
   });
 
-  test("loader error: rejected loader returns 500 (provideAppInitializer propagates)", async ({
+  test("loader error: rejected loader returns 500 (the bootstrap function rejects with it)", async ({
     request,
   }) => {
     const response = await request.get("/boom");
@@ -943,31 +961,39 @@ test.describe("SSR (Angular)", () => {
     expect(homeEtag).not.toBe(usersEtag);
   });
 
-  test("client disconnect mid-render: the client's request on /slow ends within a second", async ({
+  test("client disconnect mid-render: the request's signal aborts the slow loader's upstream fetch as the client leaves, well before the loader's deadline", async ({
     request,
   }) => {
-    // /slow loader fetches a 5 s upstream under withTimeout's 250 ms
-    // deadline. The request's own `signal` does not reach the loader — the
-    // deps factory reads Angular's `REQUEST`, which carries no custom
-    // property (#2973) — so the deadline, not the disconnect, ends the fetch.
-    //
-    // Test: cancel the request via Playwright's `timeout` option. The HTTP
-    // error surfaces as a Playwright error, and the client's request ends
-    // within a second. The next test holds the /slow → 504 path.
-    const startedAt = Date.now();
-    let aborted = false;
+    // The `slow` loader's upstream fetch (/__bench/slow-fetch) answers after
+    // 5 s, and the loader's deadline aborts it SLOW_LOADER_TIMEOUT_MS after
+    // the loader started. startServerRouter gives the router the request's
+    // own `signal` as `abortSignal`, which the loader passes to withTimeout as
+    // its upstream signal: the client going away aborts the fetch at once.
+    const before = await bench(request);
+    const client = new AbortController();
+    const page = fetch(`${BASE}/slow`, { signal: client.signal });
 
-    try {
-      await request.get("/slow", { timeout: 150 });
-    } catch {
-      aborted = true;
-    }
+    // The upstream fetch is in flight: the client leaves now.
+    await expect
+      .poll(async () => (await bench(request)).started, { intervals: [10] })
+      .toBe(before.started + 1);
+    const leftAt = Date.now();
+    client.abort();
+    await expect(page).rejects.toThrow();
 
-    const elapsed = Date.now() - startedAt;
+    await expect
+      .poll(async () => (await bench(request)).abortObserved)
+      .toBe(before.abortObserved + 1);
+    const { lastAbort } = await bench(request);
 
-    expect(aborted).toBe(true);
-    // The client gives up at ~150 ms, well under the 5 s upstream.
-    expect(elapsed).toBeLessThan(1000);
+    // The fetch was aborted after the client left, and early in its life: the
+    // deadline would abort it a little under SLOW_LOADER_TIMEOUT_MS after it
+    // reached the bench, so half the deadline tells the two apart.
+    expect(lastAbort?.abortedAt).toBeGreaterThanOrEqual(leftAt);
+    expect(
+      (lastAbort?.abortedAt ?? Number.POSITIVE_INFINITY) -
+        (lastAbort?.startedAt ?? 0),
+    ).toBeLessThan(SLOW_LOADER_TIMEOUT_MS / 2);
   });
 
   test.describe.serial("withTimeout (#598) network cancellation", () => {
@@ -1002,4 +1028,269 @@ test.describe("SSR (Angular)", () => {
   // would require wiring serializeRouterState through TransferState in this
   // example, which is out of scope for #597. Compile-time + cross-adapter
   // coverage of the breaking-change in DataLoaderFactoryMap stands.
+});
+
+/**
+ * The built server behind e2e/closed-request-server.mjs, in a process of its
+ * own, so that everything it writes is captured.
+ */
+interface ClosedRequestServer {
+  readonly port: number;
+  readonly alive: () => boolean;
+  /** Everything the process wrote, less its `listening` line. */
+  readonly output: () => string;
+  /** Stops the process if it runs, and waits until its output is read. */
+  readonly stop: () => Promise<void>;
+}
+
+/** What closed-request-server.mjs answers on `GET /__hold/stats`. */
+interface HoldStats {
+  held: number;
+  abortedAtHandoff: number;
+  closedAtOnce: number;
+  closedInsideAngular: number;
+}
+
+const LISTENING_LINE = /^listening (\d+)\n/m;
+
+async function startClosedRequestServer(
+  serverModule: string,
+): Promise<ClosedRequestServer> {
+  const exampleRoot = path.resolve(__dirname, "..");
+  const child = spawn(
+    process.execPath,
+    [
+      path.join(exampleRoot, "e2e", "closed-request-server.mjs"),
+      path.join(exampleRoot, serverModule),
+    ],
+    {
+      cwd: exampleRoot,
+      // Express prints the error `next(error)` passes it unless NODE_ENV is
+      // "test".
+      env: { ...process.env, NODE_ENV: "production" },
+      stdio: ["ignore", "pipe", "pipe"],
+    },
+  );
+  let stdout = "";
+  let stderr = "";
+  const closed = new Promise<void>((resolve) => {
+    child.once("close", () => {
+      resolve();
+    });
+  });
+  const running = () => child.exitCode === null && child.signalCode === null;
+  const stop = async () => {
+    if (running()) {
+      child.kill();
+    }
+
+    await closed;
+  };
+
+  child.stdout.setEncoding("utf8");
+  child.stderr.setEncoding("utf8");
+  child.stdout.on("data", (chunk: string) => {
+    stdout += chunk;
+  });
+  child.stderr.on("data", (chunk: string) => {
+    stderr += chunk;
+  });
+
+  try {
+    const port = await new Promise<number>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        reject(
+          new Error(
+            `the server did not listen within 10 s:\n${stdout}${stderr}`,
+          ),
+        );
+      }, 10_000);
+
+      child.stdout.on("data", () => {
+        const listening = LISTENING_LINE.exec(stdout);
+
+        if (listening) {
+          clearTimeout(timer);
+          resolve(Number(listening[1]));
+        }
+      });
+      child.once("exit", (code, signal) => {
+        clearTimeout(timer);
+        reject(
+          new Error(
+            `the server exited (${code ?? signal}) before it listened:\n${stdout}${stderr}`,
+          ),
+        );
+      });
+    });
+
+    return {
+      port,
+      alive: running,
+      output: () => stdout.replace(LISTENING_LINE, "") + stderr,
+      stop,
+    };
+  } catch (error) {
+    await stop();
+
+    throw error;
+  }
+}
+
+/**
+ * Sends `GET <urlPath>` on a connection of its own and closes the connection
+ * once `closeWhen` settles — at once by default, and then the request carries
+ * the header closed-request-server.mjs counts. With `hold`, it carries the
+ * header that server holds instead.
+ */
+function sendAndClose(
+  port: number,
+  urlPath: string,
+  {
+    hold = false,
+    closeWhen,
+  }: { hold?: boolean; closeWhen?: Promise<unknown> } = {},
+): Promise<void> {
+  const marker = hold
+    ? "x-hold-until-closed: 1\r\n"
+    : closeWhen === undefined
+      ? "x-closed-at-once: 1\r\n"
+      : "";
+
+  return new Promise((resolve) => {
+    const socket = connect(port, "127.0.0.1", () => {
+      socket.write(
+        `GET ${urlPath} HTTP/1.1\r\nHost: localhost\r\nAccept: text/html\r\n` +
+          marker +
+          "Connection: close\r\n\r\n",
+        () => {
+          const close = () => {
+            socket.destroy();
+          };
+
+          if (closeWhen === undefined) {
+            close();
+          } else {
+            closeWhen.then(close, close);
+          }
+        },
+      );
+    });
+
+    socket.on("error", () => {});
+    socket.on("close", () => {
+      resolve();
+    });
+  });
+}
+
+/** `GET <urlPath>`, read to the end: the status code and the raw body. */
+function httpGet(
+  port: number,
+  urlPath: string,
+): Promise<{ status: number; body: string }> {
+  return new Promise((resolve, reject) => {
+    let response = "";
+    const socket = connect(port, "127.0.0.1", () => {
+      socket.write(
+        `GET ${urlPath} HTTP/1.1\r\nHost: localhost\r\nAccept: text/html\r\nConnection: close\r\n\r\n`,
+      );
+    });
+
+    socket.setEncoding("utf8");
+    socket.on("data", (chunk: string) => {
+      response += chunk;
+    });
+    socket.on("error", reject);
+    socket.on("close", () => {
+      resolve({
+        status: Number(response.slice(9, 12)),
+        body: response.slice(response.indexOf("\r\n\r\n") + 4),
+      });
+    });
+  });
+}
+
+async function holdStats(port: number): Promise<HoldStats> {
+  return JSON.parse((await httpGet(port, "/__hold/stats")).body) as HoldStats;
+}
+
+test.describe("a closed request prints nothing", () => {
+  let running: ClosedRequestServer | undefined;
+
+  // A test that fails or times out still stops the server's process.
+  test.afterEach(async () => {
+    await running?.stop();
+    running = undefined;
+  });
+
+  test("requests the client closed — before Angular took them, right after sending them, while /slow started — print nothing, and the server answers the next one", async ({
+    request,
+  }) => {
+    // `/slow`'s loader fetches the upstream of the preview server on 4211.
+    const before = await bench(request);
+    const server = await startClosedRequestServer(
+      "dist/ssr-angular-example/server/server.mjs",
+    );
+
+    running = server;
+
+    for (const urlPath of ["/", "/users/1", "/admin", "/users/9999"]) {
+      for (let index = 0; index < 5; index += 1) {
+        await sendAndClose(server.port, urlPath, { hold: true });
+        await sendAndClose(server.port, urlPath);
+      }
+    }
+
+    // Three clients of `/slow` leave one at a time, each once its request's
+    // upstream fetch is in flight and not yet aborted: while the router's
+    // start waits for the loader. Had the deadline aborted the fetch first,
+    // `abortObserved` would have moved on, and the poll fails. The leave
+    // itself aborts the fetch: the deadline would abort it a little under
+    // SLOW_LOADER_TIMEOUT_MS after it reached the bench.
+    for (let index = 0; index < 3; index += 1) {
+      const inFlight = expect
+        .poll(
+          async () => {
+            const { started, abortObserved } = await bench(request);
+
+            return [started, abortObserved];
+          },
+          { intervals: [10] },
+        )
+        .toEqual([before.started + index + 1, before.abortObserved + index]);
+
+      await sendAndClose(server.port, "/slow", { closeWhen: inFlight });
+      await inFlight;
+      await expect
+        .poll(async () => (await bench(request)).abortObserved)
+        .toBe(before.abortObserved + index + 1);
+
+      const { lastAbort } = await bench(request);
+
+      expect(
+        (lastAbort?.abortedAt ?? Number.POSITIVE_INFINITY) -
+          (lastAbort?.startedAt ?? 0),
+      ).toBeLessThan(SLOW_LOADER_TIMEOUT_MS / 2);
+    }
+
+    const stats = await holdStats(server.port);
+
+    // Every held request reached the app closed already. Every request closed
+    // at once reached it too, and some of them closed while Angular served
+    // them: their clients left during the start or the render.
+    expect(stats).toMatchObject({
+      held: 20,
+      abortedAtHandoff: 20,
+      closedAtOnce: 20,
+    });
+    expect(stats.closedInsideAngular).toBeGreaterThan(0);
+    expect((await httpGet(server.port, "/")).status).toBe(200);
+    // Room for a line printed late.
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(server.alive()).toBe(true);
+
+    await server.stop();
+    expect(server.output()).toBe("");
+  });
 });

@@ -35,7 +35,14 @@ app.use((request, nodeResponse, next) => {
         next();
       }
     })
-    .catch(next);
+    .catch((error: unknown) => {
+      // A closed request logs no error: the client went away.
+      if (request.signal.aborted) {
+        return;
+      }
+
+      next(error);
+    });
 });
 
 if (isMainModule(import.meta.url)) {

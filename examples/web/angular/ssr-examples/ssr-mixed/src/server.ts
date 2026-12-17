@@ -116,7 +116,7 @@ app.use((request, nodeResponse, next) => {
 app.use((request, nodeResponse, next) => {
   angularApp
     .handle(request)
-    .then((response) => {
+    .then(async (response) => {
       if (!response) {
         next();
 
@@ -128,9 +128,9 @@ app.use((request, nodeResponse, next) => {
       });
 
       nodeResponse.statusCode = response.status;
-      void response.arrayBuffer().then((buffer) => {
-        nodeResponse.end(new Uint8Array(buffer));
-      });
+      // Read inside the chain: the client going away mid-render aborts the
+      // body, and the `.catch` below takes that rejection.
+      nodeResponse.end(new Uint8Array(await response.arrayBuffer()));
     })
     .catch((error: unknown) => {
       // A closed request logs no error: the client went away.
