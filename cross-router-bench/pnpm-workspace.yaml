@@ -38,6 +38,13 @@ strictPeerDependencies: true
 strictDepBuilds: true
 scriptShell: bash
 minimumReleaseAge: 0
+# The trust policy is the root's: the root pnpm-workspace.yaml says why, how
+# an exclusion is written and pruned, and why trustLockfile is `true`.
+trustPolicy: no-downgrade
+trustPolicyExcludePrune: true
+trustPolicyExclude:
+  - solid-js@1.9.20 # 2.0.0 carried a trusted publisher
+trustLockfile: true
 allowBuilds:
   '@parcel/watcher': true
   esbuild: true

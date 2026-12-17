@@ -92,15 +92,38 @@ peerDependencyRules:
 # Security: strict build-script verification (default in pnpm 11; kept explicit)
 strictDepBuilds: true
 scriptShell: bash
-# Supply-chain quarantine opt-out. Every dependency here is dev/build tooling,
-# and UI frameworks at the adapters are peerDependencies (installed by the
-# consumer) — nothing from these deps ships to users at runtime, so the 24h
-# new-version quarantine adds no user-facing protection, while it WOULD block
-# Dependabot security PRs (ERR_PNPM_NO_MATURE_MATCHING_VERSION). Protection is
-# exact-pinning + deliberate bumps + PR review.
+# No release-age quarantine: a deliberate bump here takes a release in its first
+# days, and a quarantine would refuse it. Dependabot holds a routine update for
+# the cooldown of .github/dependabot.yml, and passes minimum-release-age=0 to a
+# security update.
 # NB: any explicit minimumReleaseAge auto-enables minimumReleaseAgeStrict; at 0
 # the gate is a no-op, but if this is ever raised, also set minimumReleaseAgeStrict.
 minimumReleaseAge: 0
+# A version published without the trusted publisher or provenance that an
+# earlier version of its package carried is refused: the mark a takeover of a
+# maintainer's account leaves. A package that never published with either
+# passes.
+trustPolicy: no-downgrade
+# trustPolicyExclude names the versions this lockfile holds that the policy
+# refuses, one version an entry, each with the earlier release whose evidence
+# it lacks. pnpm drops an entry once the lockfile no longer holds its version,
+# and the key with its last entry; an install or `pnpm dedupe` rewrites this
+# file to do so, and .husky/pre-commit and dependabot-dedupe.yml commit it
+# with the lockfile.
+trustPolicyExcludePrune: true
+trustPolicyExclude:
+  - "@octokit/endpoint@9.0.6" # 10.1.0 carried provenance
+  - chokidar@4.0.3 # 3.6.0 carried provenance
+  - solid-js@1.9.20 # 2.0.0 carried a trusted publisher
+# ⚠ `true`: Dependabot passes `--config.trust-lockfile=true` itself only while
+# this file sets neither trustPolicy nor trustLockfile. Without it, its lockfile
+# update fails on the entries younger than its cooldown and runs again without
+# the cooldown.
+# ⚠ So no install verifies a lockfile entry against the policy. `pnpm
+# lint:dedupe` resolves every version under it, on pre-push and in CI, and the
+# check job of ci.yml verifies a pull request's changed lockfile before any job
+# runs what it installs; scripts/tests/lockfile-trust.test.mjs holds the three.
+trustLockfile: true
 allowBuilds:
   '@parcel/watcher': true
   core-js: true

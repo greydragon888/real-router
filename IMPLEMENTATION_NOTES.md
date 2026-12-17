@@ -18669,3 +18669,75 @@ The first run of `post-merge.yml` with the plugin comes after the push. `changes
 - pnpm prints `[WARN] … "peerDependencyRules" …` to stderr under `loglevel: error` as well, on `pnpm install`, `pnpm dedupe`, `pnpm exec`, `pnpm ls` and the root's scripts, though not on `pnpm --version` or `pnpm store path`; stdout stays clean. `scripts/build-matrix.mjs`, the parser of pnpm's stdout that `loglevel: error` exists for, passes `cli-entry.test.mjs` with the line printed, and `lint:reach`, which parses `pnpm ls --json`, passes.
 
 **Not done.** `cross-router-bench` stays on Angular 22.2 with both overrides; its next Angular update needs the same rule. `examples/CLAUDE.md` has an Angular update of the examples check the peer rules, and no document has the root's do the same: a rule left behind changes no resolution, and its marker watches oxc-project/oxc#29693 with the limits "The examples' Angular stack moves to 22.3" names.
+
+## pnpm refuses a trust downgrade in every workspace (#3238, 2026-12-17)
+
+**Problem.** pnpm's `trustPolicy` was off in the root, `examples/` and `cross-router-bench/`. A release published without the trusted publisher or provenance that an earlier release of its package carried — the mark a takeover of a maintainer's account leaves — installed like any other. That includes the dependencies CI builds the published `dist` with while it holds npm's OIDC publish rights.
+
+**Solution.** The owner chose the fullest of five variants (2026-12-17): an exclusion list with no age window, the lockfile trusted, and two places that verify it.
+
+- Each workspace's `pnpm-workspace.yaml` sets `trustPolicy: no-downgrade`, `trustPolicyExcludePrune: true` and `trustLockfile: true`.
+- `trustPolicyExclude` names the versions its lockfile holds that the policy refuses:
+  - root: `@octokit/endpoint@9.0.6`, `chokidar@4.0.3`, `solid-js@1.9.20`;
+  - `examples/`: the last two;
+  - `cross-router-bench/`: `solid-js@1.9.20`.
+
+  Each entry names the earlier release whose evidence it lacks. There is no `trustPolicyIgnoreAfter`, because such a window admits every version older than itself.
+- **`trustLockfile: true` keeps Dependabot's cooldown.** dependabot-core passes `--config.trust-lockfile=true` only while `pnpm-workspace.yaml` sets neither `trustPolicy` nor `trustLockfile`. Without the flag, its lockfile update re-verifies every entry against its cooldown. It fails on the entries younger than that and runs again without the cooldown, so its transitives arrive ungated.
+- **Two places verify a trusted lockfile.**
+  - `lint:dedupe` runs on pre-push and in CI: `pnpm dedupe --check` resolves every version again under the policy.
+  - A step of `ci.yml`'s `check` job, "Verify the changed lockfiles against the trust policy", covers pull requests. For each workspace whose lockfile or `pnpm-workspace.yaml` the pull request changes, it runs `pnpm install --frozen-lockfile --lockfile-only --config.trust-lockfile=false`.
+  - The step runs after the job's `--ignore-scripts` install and before `Build shard plan`, which runs turbo, the first dependency the job runs.
+  - Every job of `ci.yml` that installs a workspace whole waits for `check`. `prose-lint` does not, and it installs only the root's `vale`, an `aqua:` binary.
+- **The pruned file is committed with its lockfile.** When the lockfile no longer holds an excluded version, pnpm drops the entry, and the key along with its last entry. An install or `pnpm dedupe` rewrites the file to do so. Three writers commit it:
+  - `.husky/pre-commit`'s auto-dedupe stages each workspace's `pnpm-workspace.yaml` with its lockfile;
+  - `dependabot-dedupe.yml` checks for changes in the yaml files as well as the lockfiles, and stages both;
+  - `scripts/resolve-dependabot.sh` already stages every tracked change (`git add -u`).
+- **The comment above `minimumReleaseAge: 0` gives the reason that holds:** a deliberate bump takes a release in its first days, and a quarantine would refuse it. Neither reason that "pnpm 10.33 → 11.9 migration" records holds:
+  - Since dependabot-core `b7601a1c8` (2026-05-29), a security update passes `minimumReleaseAge=0` to pnpm, so a quarantine would not block Dependabot's security pull requests.
+  - The claim that nothing from these dependencies ships to users leaves out the build tooling that writes `dist`.
+- `scripts/tests/lockfile-trust.test.mjs` holds:
+  - the settings in each workspace, and one version per exclusion;
+  - `lint:dedupe` on pre-push and in CI, checking every workspace;
+  - every job that installs a workspace whole waiting for `check`;
+  - the verification step's position, condition and text. It also runs the step under bash, with git real and pnpm replaced;
+  - the yaml staged beside the lockfile in the hook and in the dedupe workflow.
+
+**Why — measured** (`f9ea18310` and `03f4067eb`, pnpm 12.29.0).
+
+- **Today's refusals** (frozen verification, policy on): the root 3, `examples/` 2, `cross-router-bench/` 1. The issue counted 5, 4 and 2 on `bab2ee8ab`; since then `b26870efe` brought semver 5.7.3 and 6.3.2, which carry a trusted publisher.
+- **Replay over six months.** pnpm's rule (`crates/resolving-npm-resolver/src/trust_checks.rs`), checked against pnpm's verdict on today's lockfiles, ran over the lockfile history.
+  - One new downgrade entered: `solid-js@1.9.20`, 13.8 days after its publication, in all three workspaces.
+  - A 7-day window (`trustPolicyIgnoreAfter: 10080`) would have refused nothing in that time. It would also check no routine Dependabot update, since those arrive after the 7-day cooldown.
+- **Dependabot's command.** Without its `trust-lockfile` flag, on the exclusion list, it fails with `ERR_PNPM_MINIMUM_RELEASE_AGE_VIOLATION` on 24 entries; with `trustLockfile: true` in the file it passes. At 04:00 UTC on 17 of the last 26 Mondays, when the root's entry runs, its lockfile held an entry younger than 7 days; the examples' lockfile did on 8 of 12.
+- **`pnpm dedupe --check` re-verifies under `trustLockfile: true`.** It failed on `@octokit/endpoint@9.0.6` with no exclusion list. It also failed on a lockfile resolved with the policy off that holds `chokidar@4.0.2`, a lockfile that a frozen install under `trustLockfile: true` passed.
+- **Replay of the CI step with the real pnpm.** The repository held the three workspaces.
+  - The change verified all three and passed.
+  - Without `cross-router-bench`'s `solid-js@1.9.20` exclusion, it failed with `ERR_PNPM_TRUST_DOWNGRADE`.
+  - The same lockfile under the base's `pnpm-workspace.yaml` (policy off) passed.
+- **Prune.**
+  - An install, frozen included, and `pnpm dedupe --lockfile-only` drop a stale entry and keep every other comment. `dedupe --check` writes nothing.
+  - Rehearsal of Dependabot's next bump, `solid-js` 1.9.21 in `cross-router-bench/`: the update pruned the file in the tree. With the file as Dependabot's commit leaves it, the old change check of `dependabot-dedupe.yml` said "nothing to push" while the file stayed pruned. The new check and `git add` commit it.
+- **Cost.**
+  - Cold metadata of the root's `dedupe --check`: 274 MB without the policy, 655 MB with it, since it needs the full documents.
+  - A cold verification of a lockfile: 576 MB (root), 553 MB (`examples/`), 428 MB (`cross-router-bench/`).
+  - Warm `dedupe --check` of the root on a dev machine: 0.8 s → 4.8 s.
+  - Before the change, CI's `lint:dedupe` took 10.8 s for the three workspaces (run 49762973471), and the `check` job took 40 s.
+- **Security fixes.** Of the 880 npm alerts of this repository since 2026-02-03 (99 distinct first patched versions), the policy refuses none. The class exists, though: `@octokit/endpoint@9.0.6`, the 9.x fix of CVE-2025-25285, is refused, and such a fix waits until someone adds its exclusion.
+- **Coverage.** 626 of the root's 1122 packages carry evidence on some release; the policy judges no release of the rest.
+- **Mutants.** 26 ran against the test: 23 killed, and 3 survived by design — two comment edits, and `set -euo pipefail` dropped from a step the runner already starts with `bash -e`.
+
+**Not done.**
+
+- **Dependabot's refusals are silent.**
+  - A refused direct dependency falls back to an older version or is skipped, with a `pnpm trust downgrade detected` warn line.
+  - An update that pulls a refused transitive leaves the group pull request with `Handled error whilst updating …: inconsistent_registry_response`, which is not reported to the service (`group_update_creation.rb`, `log_dependency_error`).
+  - #3080's planned reader reads the second line, not the first.
+- **Times not measured:** the step's on a runner, and `lint:dedupe`'s with the policy. The first lockfile pull request shows both.
+- **The hook stages the whole file.** When `.husky/pre-commit` dedupes a staged lockfile, it adds the workspace's `pnpm-workspace.yaml` as it stands, so an unrelated edit of that file left unstaged goes into the commit too. Staging the file only when the hook's `pnpm dedupe` rewrites it would leave out the prune an earlier install made. A stale exclusion on `master` makes every later install in that workspace rewrite the file, and pre-push refuses the dirty tree.
+- **No check holds pnpm's verdict itself.** The step and `lint:dedupe` hold only while pnpm verifies a trusted lockfile under `--config.trust-lockfile=false` and under `dedupe --check`. The measurements above show it on 12.29.0 alone.
+- **First real runs still to come:**
+  - the next lockfile pull request, for the step;
+  - Dependabot's Monday run of 2026-12-21, which should bring `solid-js` 1.9.21 to the root and `examples/`; `dependabot-dedupe.yml` then commits the pruned file;
+  - the monthly run of `cross-router-bench/`;
+  - the next release: `changesets.yml` installs a trusted lockfile.

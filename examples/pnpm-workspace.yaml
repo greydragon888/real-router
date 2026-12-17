@@ -90,6 +90,14 @@ strictPeerDependencies: true
 strictDepBuilds: true
 scriptShell: bash
 minimumReleaseAge: 0
+# The trust policy is the root's: the root pnpm-workspace.yaml says why, how
+# an exclusion is written and pruned, and why trustLockfile is `true`.
+trustPolicy: no-downgrade
+trustPolicyExcludePrune: true
+trustPolicyExclude:
+  - chokidar@4.0.3 # 3.6.0 carried provenance
+  - solid-js@1.9.20 # 2.0.0 carried a trusted publisher
+trustLockfile: true
 # ⚠ `false`: under the default pnpm 12.4 checks the dependencies before every
 # `pnpm run` and installs when node_modules differs from the lockfile — and
 # after a tarball install it always differs, since checkout-tarballs.mjs puts

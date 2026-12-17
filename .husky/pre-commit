@@ -46,21 +46,24 @@ fi
 # Auto-deduplicate a lockfile that is being committed — the root's, the
 # examples workspace's or the cross-router bench's, each in its own workspace.
 # pnpm add/update don't dedupe automatically,
-# so we do it here to keep the lockfile clean.
+# so we do it here to keep the lockfile clean. The workspace's
+# pnpm-workspace.yaml goes in with it: an install or `pnpm dedupe` drops a
+# trustPolicyExclude entry whose version the lockfile no longer holds, and
+# rewrites that file to do so.
 if git diff --cached --name-only | grep -qx 'pnpm-lock.yaml'; then
   echo "🔗 Auto-deduplicating lockfile..."
   pnpm dedupe
-  git add pnpm-lock.yaml
+  git add pnpm-lock.yaml pnpm-workspace.yaml
 fi
 if git diff --cached --name-only | grep -qx 'examples/pnpm-lock.yaml'; then
   echo "🔗 Auto-deduplicating the examples lockfile..."
   pnpm --dir examples dedupe
-  git add examples/pnpm-lock.yaml
+  git add examples/pnpm-lock.yaml examples/pnpm-workspace.yaml
 fi
 if git diff --cached --name-only | grep -qx 'cross-router-bench/pnpm-lock.yaml'; then
   echo "🔗 Auto-deduplicating the cross-router lockfile..."
   pnpm --dir cross-router-bench dedupe
-  git add cross-router-bench/pnpm-lock.yaml
+  git add cross-router-bench/pnpm-lock.yaml cross-router-bench/pnpm-workspace.yaml
 fi
 
 # The checks: the pre-commit stage of `scripts/checks.mjs`, each with what it
