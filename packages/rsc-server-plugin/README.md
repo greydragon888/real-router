@@ -70,7 +70,7 @@ The API reference lives on the wiki: [rsc-server-plugin](https://github.com/grey
 | `rscActionPluginFactory` and what `getResult` may answer | [Server Actions](https://github.com/greydragon888/real-router/wiki/rsc-server-plugin#9-server-actions-with-rscactionpluginfactory) |
 | `buildRscPayload` | [Wire-format helper](https://github.com/greydragon888/real-router/wiki/rsc-server-plugin#9a-buildrscpayloadstate-rootoverride--wire-format-helper) |
 | `LoaderNotFound`, `LoaderRedirect`, `LoaderTimeout`, `withTimeout` | [Typed loader errors](https://github.com/greydragon888/real-router/wiki/rsc-server-plugin#10-typed-loader-errors-and-withtimeout) |
-| The first client `start()` after `hydrateRouter` | [Post-hydration loader skip](https://github.com/greydragon888/real-router/wiki/rsc-server-plugin#11-post-hydration-loader-skip) |
+| The first client `start()` after `hydrateRouter`, and the navigation that completes hydration | [Post-hydration loader skip](https://github.com/greydragon888/real-router/wiki/rsc-server-plugin#11-post-hydration-loader-skip) |
 | One router per request, and teardown | [Per-request Isolation](https://github.com/greydragon888/real-router/wiki/rsc-server-plugin#12-per-request-isolation) |
 | Subscribers, serialization, one instance per router | [Gotchas](https://github.com/greydragon888/real-router/wiki/rsc-server-plugin#13-gotchas) |
 | The `ssr-rsc` example | [End-to-end integration](https://github.com/greydragon888/real-router/wiki/rsc-server-plugin#14-end-to-end-integration) |

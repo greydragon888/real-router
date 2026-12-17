@@ -12,6 +12,7 @@
 # `set -e` waits for) downloads the release zip, sha256 is verified against
 # electron's own checksums.json (catches truncated downloads), unzip extracts
 # the binary, and the postcondition is a plain `[ -f ]` test that always runs.
+# workaround: revisit:2027-06-14
 set -euo pipefail
 
 # CI-only: the zip name, the path.txt payload ('electron'), and the unzip

@@ -1,7 +1,8 @@
 // packages/core/src/namespaces/NavigationNamespace/constants.ts
 
 import { errorCodes } from "../../constants";
-import { RouterError, raiser } from "../../RouterError";
+import { RouterError, lockSharedError, raiser } from "../../RouterError";
+import { IntrinsicPromise } from "../../utils/thenable";
 
 import type { State } from "../../types";
 
@@ -14,9 +15,10 @@ const atRouter = raiser("router");
 // navigate(), which eliminates a `new RouterError()` (object + stack capture,
 // ~500ns-2μs), a `Promise.reject()` and a suppression `.catch()` per call.
 //
-// Trade-off: every instance shares one stack trace, pointing here. Acceptable
-// because these are expected conditions rather than internal bugs, and code +
-// message identify them.
+// Trade-off: every consumer shares one instance, so one stack trace — captured
+// here, unless a tool that writes into the error rewrites it for all of them
+// (#2775). Acceptable because these are expected conditions rather than
+// internal bugs, and code + message identify them.
 // =============================================================================
 
 export const CACHED_NOT_STARTED_ERROR = new RouterError(
@@ -39,27 +41,41 @@ export const CACHED_PRE_BOOT_COMMIT_ERROR = atRouter.code(
   errorCodes.ROUTER_NOT_STARTED,
 )`cannot commit before the start navigation does — the boot would overwrite it; defer with queueMicrotask/await, or navigate after start() resolves`;
 
-// #1606 backstop: these instances are handed to arbitrary consumer code (every
-// `.catch()`, `onTransitionError`, leave-signal `reason`) process-wide, so an
-// in-place write — core's own `setCode` was one — rewrites the error every
-// OTHER consumer sees, across routers (SSR: across requests). Freezing turns
-// that corruption into a strict-mode TypeError at the writer (sloppy-mode
-// writes become silent no-ops); reading, including `stack`, is unaffected.
-Object.freeze(CACHED_NOT_STARTED_ERROR);
-Object.freeze(CACHED_SAME_STATES_ERROR);
-Object.freeze(CACHED_PRE_BOOT_COMMIT_ERROR);
+// One instance per process, handed to every router and to every consumer of
+// it (every `.catch()`, `onTransitionError`), so its own fields are locked: a
+// write to one would reach them all, across routers and SSR requests (#1606).
+// It stays extensible for the platform tools that write into an error they
+// handle (#2775).
+lockSharedError(CACHED_NOT_STARTED_ERROR);
+lockSharedError(CACHED_SAME_STATES_ERROR);
+lockSharedError(CACHED_PRE_BOOT_COMMIT_ERROR);
+
+/**
+ * A promise of `IntrinsicPromise` rejected with `error`. Through the
+ * constructor rather than a static: `replaced-global-promise-3106.test.ts`
+ * installs a class there that has none.
+ */
+function rejectedWith(error: RouterError): Promise<State> {
+  return new IntrinsicPromise<State>((_resolve, reject) => {
+    reject(error);
+  });
+}
 
 // Pre-suppressed rejected promises — see `PRE_SUPPRESSED` at the bottom for
-// what their identity buys the producer.
-export const CACHED_NOT_STARTED_REJECTION: Promise<State> = Promise.reject(
+// what their identity buys the producer. `IntrinsicPromise`'s, not the global
+// name's: a replacement installed before core loads keeps a promise's state in
+// fields of the instance, as Bluebird does, which the freeze below would refuse
+// (#2775). `#settle` hands a caller the class the global name holds at the
+// call either way (#3106).
+export const CACHED_NOT_STARTED_REJECTION: Promise<State> = rejectedWith(
   CACHED_NOT_STARTED_ERROR,
 );
 
-export const CACHED_SAME_STATES_REJECTION: Promise<State> = Promise.reject(
+export const CACHED_SAME_STATES_REJECTION: Promise<State> = rejectedWith(
   CACHED_SAME_STATES_ERROR,
 );
 
-export const CACHED_PRE_BOOT_COMMIT_REJECTION: Promise<State> = Promise.reject(
+export const CACHED_PRE_BOOT_COMMIT_REJECTION: Promise<State> = rejectedWith(
   CACHED_PRE_BOOT_COMMIT_ERROR,
 );
 
@@ -71,10 +87,12 @@ CACHED_NOT_STARTED_REJECTION.catch(() => {}); // NOSONAR -- intentional suppress
 CACHED_SAME_STATES_REJECTION.catch(() => {}); // NOSONAR
 CACHED_PRE_BOOT_COMMIT_REJECTION.catch(() => {}); // NOSONAR
 
-// Frozen for the reason the errors are: every router returns these same three
-// promises, so a property written onto one is read off all of them (#2837).
-// ⚠ AFTER the suppression above, not before: zone.js keeps a promise's state in
-// own properties and rewrites them when the first handler attaches.
+// Frozen for the reason the errors' fields are locked: under the platform
+// `Promise` every router returns these same three promises, so a property
+// written onto one is read off all of them (#2837). ⚠ AFTER the suppression
+// above, not before: zone.js, where it reaches `IntrinsicPromise`, keeps a
+// promise's state in own properties and rewrites them when the first handler
+// attaches.
 Object.freeze(CACHED_NOT_STARTED_REJECTION);
 Object.freeze(CACHED_SAME_STATES_REJECTION);
 Object.freeze(CACHED_PRE_BOOT_COMMIT_REJECTION);

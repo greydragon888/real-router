@@ -1,27 +1,35 @@
+import { globSync, readFileSync } from "node:fs";
+import path from "node:path";
+
 import { describe, expect, it } from "vitest";
 
-import { createRouter } from "@real-router/core";
+import { createRouter, RouterError } from "@real-router/core";
 import { getDependenciesApi, getPluginApi } from "@real-router/core/api";
 
 /**
- * The two doors that share `isPlainBag`, answering the same values (#2243).
+ * The doors that share `isPlainBag`, answering the same values (#2243).
  *
- * `guardDependencyShape` and `assertExtensionsShape` run one predicate, so a
- * claim about what one accepts is a claim about the other — and that claim was
- * written in prose three times before this table existed, wrong once. A ledger
- * reds when the pair parts; a sentence does not.
+ * `guardDependencyShape`, `assertExtensionsShape` and
+ * `RouterError#setAdditionalFields` (#3275) run one predicate, so a claim about
+ * what one accepts is a claim about the others — and that claim was written in
+ * prose three times before this table existed, wrong once. A ledger reds when
+ * the doors part; a sentence does not.
  *
  * ⚠ The vector set is CHOSEN, not derived: these are input classes, and no scan
  * of `src` can enumerate them. What is derived is the OUTCOME — each value is
- * run through both live doors. The length is asserted so the set cannot shrink
+ * run through every live door. The length is asserted so the set cannot shrink
  * silently.
+ *
+ * ⚠ The DOOR set is counted: a CONTROL below holds the predicate's calls in
+ * core's source to the ledger's columns, so a door that starts asking it reds
+ * this file until it has a column.
  *
  * ⚠ Two rows diverge, and both are RECORDED rather than defects. They are the
  * reason this file states the parity as a table instead of as "the doors agree".
  */
 const ROUTES = [{ name: "h", path: "/h" }];
 
-/** `accepted`, or the CLASS of refusal — the class is what the pair is about. */
+/** `accepted`, or the CLASS of refusal — the class is what the doors are about. */
 function settle(fn: () => unknown): string {
   try {
     fn();
@@ -101,34 +109,78 @@ const VECTORS: readonly (readonly [label: string, make: () => unknown])[] = [
   ],
 ];
 
-function ledger(): string[] {
-  return VECTORS.map(([label, make]) => {
-    const dependency = settle(() => createRouter(ROUTES, {}, make() as never));
-    const extension = settle(() =>
-      getPluginApi(createRouter(ROUTES, {}, {})).extendRouter(make() as never),
-    );
+/**
+ * Each door as a caller reaches it, on a router or an error of its own: the
+ * accessor row is spent by the first door it reaches.
+ */
+const DOORS: readonly (readonly [
+  name: string,
+  call: (value: unknown) => unknown,
+])[] = [
+  ["dependency", (value) => createRouter(ROUTES, {}, value as never)],
+  [
+    "extendRouter",
+    (value) => {
+      getPluginApi(createRouter(ROUTES, {}, {})).extendRouter(value as never);
+    },
+  ],
+  [
+    "setAdditionalFields",
+    (value) => {
+      new RouterError("ERR").setAdditionalFields(value as never);
+    },
+  ],
+];
 
-    return `${label} · dependency=${dependency} · extendRouter=${extension}`;
-  });
+/** Core's source, read at collection: the cells only count. */
+const SRC = path.resolve(__dirname, "../../src");
+
+/** The file of each call of the predicate in core's source, one per call. */
+const PREDICATE_CALLS: readonly string[] = globSync("**/*.ts", {
+  cwd: SRC,
+}).flatMap((file) =>
+  [
+    ...readFileSync(path.join(SRC, file), "utf8").matchAll(
+      /(?<!function )\bisPlainBag\(/g,
+    ),
+  ].map(() => file),
+);
+
+function ledger(): string[] {
+  return VECTORS.map(([label, make]) =>
+    [
+      label,
+      ...DOORS.map(([name, call]) => `${name}=${settle(() => call(make()))}`),
+    ].join(" · "),
+  );
 }
+
+/** Whether every door gave a row's value the same answer. */
+const agrees = (row: string): boolean =>
+  new Set(
+    row
+      .split(" · ")
+      .slice(1)
+      .map((cell) => cell.slice(cell.indexOf("=") + 1)),
+  ).size === 1;
 
 /**
  * ⚑ The BASELINE is a ledger, not a snapshot to refresh. A row moving is either
- * the pair parting — the regression this file exists to catch — or a divergence
+ * the doors parting — the regression this file exists to catch — or a divergence
  * closing, and the line is edited by hand so either is read rather than absorbed.
  */
 const BASELINE: readonly string[] = [
-  "object literal · dependency=accepted · extendRouter=accepted",
-  "null-prototype bag · dependency=accepted · extendRouter=accepted",
-  "bag whose proto is a plain object · dependency=accepted · extendRouter=accepted",
-  "array · dependency=REFUSED(shape) · extendRouter=REFUSED(shape)",
-  "array behind a lying prototype · dependency=REFUSED(shape) · extendRouter=REFUSED(shape)",
-  "class instance · dependency=REFUSED(shape) · extendRouter=REFUSED(shape)",
-  "string · dependency=REFUSED(shape) · extendRouter=REFUSED(shape)",
-  "number · dependency=REFUSED(shape) · extendRouter=REFUSED(shape)",
-  "null · dependency=REFUSED(shape) · extendRouter=REFUSED(shape)",
-  "undefined · dependency=accepted · extendRouter=REFUSED(shape)",
-  "accessor-backed bag · dependency=REFUSED(getter) · extendRouter=accepted",
+  "object literal · dependency=accepted · extendRouter=accepted · setAdditionalFields=accepted",
+  "null-prototype bag · dependency=accepted · extendRouter=accepted · setAdditionalFields=accepted",
+  "bag whose proto is a plain object · dependency=accepted · extendRouter=accepted · setAdditionalFields=accepted",
+  "array · dependency=REFUSED(shape) · extendRouter=REFUSED(shape) · setAdditionalFields=REFUSED(shape)",
+  "array behind a lying prototype · dependency=REFUSED(shape) · extendRouter=REFUSED(shape) · setAdditionalFields=REFUSED(shape)",
+  "class instance · dependency=REFUSED(shape) · extendRouter=REFUSED(shape) · setAdditionalFields=REFUSED(shape)",
+  "string · dependency=REFUSED(shape) · extendRouter=REFUSED(shape) · setAdditionalFields=REFUSED(shape)",
+  "number · dependency=REFUSED(shape) · extendRouter=REFUSED(shape) · setAdditionalFields=REFUSED(shape)",
+  "null · dependency=REFUSED(shape) · extendRouter=REFUSED(shape) · setAdditionalFields=REFUSED(shape)",
+  "undefined · dependency=accepted · extendRouter=REFUSED(shape) · setAdditionalFields=REFUSED(shape)",
+  "accessor-backed bag · dependency=REFUSED(getter) · extendRouter=accepted · setAdditionalFields=accepted",
 ];
 
 /**
@@ -140,7 +192,7 @@ const RECORDED_DIVERGENCES: readonly string[] = [
   "accessor-backed bag",
 ];
 
-describe("the two `isPlainBag` doors answer the same values (#2243)", () => {
+describe("the `isPlainBag` doors answer the same values (#2243)", () => {
   it("the ledger", () => {
     // Joined, not array-compared: vitest elides a ten-element array diff and
     // prints a string one in full, which is the whole value of a ledger.
@@ -154,30 +206,22 @@ describe("the two `isPlainBag` doors answer the same values (#2243)", () => {
     expect(VECTORS).toHaveLength(11);
 
     const rows = ledger();
-    const agreeing = rows.filter((r) => {
-      const [, dependency, extension] = r.split(" · ", 3);
-
-      return (
-        dependency.slice("dependency=".length) ===
-        extension.slice("extendRouter=".length)
-      );
-    });
+    const agreeing = rows.filter((row) => agrees(row));
 
     expect(agreeing.length).toBeGreaterThan(0);
     expect(agreeing.length).toBeLessThan(rows.length);
   });
 
+  // CONTROL — the door set. Each door asks the predicate in one call, so a
+  // call without a column is a door the ledger does not run.
+  it("CONTROL — every call of the predicate in core's source is a column", () => {
+    expect(PREDICATE_CALLS).toHaveLength(DOORS.length);
+  });
+
   it("exactly two rows diverge, and they are the recorded pair", () => {
     const diverging = ledger()
-      .filter((r) => {
-        const [, dependency, extension] = r.split(" · ", 3);
-
-        return (
-          dependency.slice("dependency=".length) !==
-          extension.slice("extendRouter=".length)
-        );
-      })
-      .map((r) => r.split(" · ", 1)[0]);
+      .filter((row) => !agrees(row))
+      .map((row) => row.split(" · ", 1)[0]);
 
     expect(diverging).toStrictEqual(RECORDED_DIVERGENCES);
   });
@@ -194,9 +238,10 @@ describe("the two `isPlainBag` doors answer the same values (#2243)", () => {
   });
 
   // ⚠ The accessor row is not the predicate either: `isPlainBag` accepts the bag
-  // at both doors. The dependency path refuses it later, on the store's copy
+  // at every door. The dependency path refuses it later, on the store's copy
   // walk (#1861); `extendRouter` reads values deliberately, one at a time, which
-  // is the contract `handed-out-containers` and its own docs pin.
+  // is the contract `handed-out-containers` and its own docs pin; and
+  // `setAdditionalFields` reads each value once, before its checks (#3275).
   it("the accessor bag is refused BELOW the shared predicate", () => {
     const accessorBag = (): Record<string, unknown> =>
       Object.defineProperty({}, "probeKey", {
@@ -213,5 +258,11 @@ describe("the two `isPlainBag` doors answer the same values (#2243)", () => {
     getPluginApi(router).extendRouter(accessorBag());
 
     expect((router as unknown as Record<string, unknown>).probeKey).toBe(1);
+
+    const error = new RouterError("ERR");
+
+    error.setAdditionalFields(accessorBag());
+
+    expect(error.probeKey).toBe(1);
   });
 });

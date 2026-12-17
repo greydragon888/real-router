@@ -46,6 +46,7 @@ allow-dependencies-licenses:
   #              exception identifiers, used by SPDX validators.
   - pkg:npm/spdx-exceptions
   # "BSD-2-Clause AND BSD-2-Clause-Views" — AND variant the parser doesn't match.
+  # workaround: revisit:2027-06-14
   - pkg:npm/uri-js
   # "(Apache-2.0 AND CC-BY-NC-ND-4.0 AND MIT) OR ..." — the CC-BY-NC-ND-4.0
   # clause covers only Tauri's brand assets (logos, icons). The CLI source
@@ -72,6 +73,7 @@ allow-dependencies-licenses:
   # halves are individually permitted. unicode-ident is a Rust transitive
   # dep of every proc-macro crate, pulled in via Tauri build deps;
   # desktop examples only.
+  # workaround: revisit:2027-06-14
   - pkg:cargo/unicode-ident
 
 # Advisories accepted on a pull request: the GHSA ids of scripts/osv-scanner.toml,

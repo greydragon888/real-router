@@ -33,13 +33,18 @@ On error at any step: `emitTransitionError()` → `Plugin.onTransitionError()` �
 promise rejects with a `RouterError`.
 
 **Cached error fast paths.** `SAME_STATES` and `ROUTER_NOT_STARTED` return
-pre-allocated rejections, frozen because every router returns the same ones.
-⚑ **Every `RouterError` core
-throws is frozen at the throw**, and so are the ones raised by the three doors
-outside core (`usePlugin` after start, an unmatched popstate, a Navigation API
-rollback); the primitive is published as `freezeThrownError` on
-`@real-router/core/utils`. Internal rule: **never mutate a caught error you do not
-own** — `rethrowAsRouterError` re-codes a copy.
+pre-allocated rejections, frozen because under the platform `Promise` every
+router returns the same ones; `lockSharedError` locks the fields core wrote on
+their errors and leaves each error extensible.
+⚑ **No `RouterError` core hands out is frozen** (#2775): Node's `fetch` and
+Bluebird's long stack traces write into an error they handle, and core aborts
+signals and rejects promises with its errors. `markThrownError` records an
+error as one core built — the record `navigationEnds.ts` reads — and freezes
+nothing. `thrown-error-open-authority-2775.test.ts` holds that no call closes
+a `RouterError` and that every shared one is locked. `freezeThrownError` stays
+on `@real-router/core/utils` as a no-op: plugin releases already published
+import it, under peer ranges that admit this core. Internal rule: **never mutate
+a caught error you do not own** — `rethrowAsRouterError` re-codes a copy.
 
 **`navigateToNotFound()` bypasses the pipeline, but not the machine and not the
 guards.** It emits only `TRANSITION_SUCCESS`, takes a `SYSTEM_COMMIT` edge, and
@@ -62,12 +67,17 @@ path, or the path's new owner refuses — call `revalidateToNotFound`; the
 departure path calls `navigateToNotFound`, so no shared entry takes a flag.
 
 **Fire-and-forget safety.** `navigate()`, `navigateToDefault()` and
-`navigateToState()` leave no unhandled rejection, so calling them without `await`
-is safe: every promise they return leaves `#settle` with a handler of core's
-attached, and `#onSuppressed` logs once each rejection `isExpectedRejection` does
-not accept, `[router] Unexpected navigation error`, whether or not the caller
-catches it. A guard block is an expected outcome — `await` the call or observe it
-through `onTransitionError`.
+`navigateToState()` leave none of their rejections unhandled, so calling them
+without `await` is safe. The whole body of each is under the checkpoint, so a
+throw in it rejects the call rather than leaving it synchronously, and every
+promise they return leaves `#settle` with a handler of core's attached.
+`#onSuppressed` logs once each rejection `isExpectedRejection` does not accept,
+`[router] Unexpected navigation error`, whether or not the caller catches it,
+through `reportUnexpected`, the report `start()`'s net makes: a report that
+throws — the logger's `error`, or a rejection whose prototype or `code` cannot be
+read — goes to `console.error` with the rejection and the throw, and a
+`console.error` that throws in turn is left unhandled. A guard block is an
+expected outcome — `await` the call or observe it through `onTransitionError`.
 
 #NavigationNamespace File Structure
 

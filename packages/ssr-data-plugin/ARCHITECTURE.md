@@ -111,7 +111,8 @@ ssrDataPluginFactory(loaders)                ← factory.ts
                 ├── removeStartInterceptor = api.addInterceptor("start", ...)
                 │       └── scratchpad-hit OR (warn on a hydration miss) await loader → write critical/mode/deferred/keys
                 ├── removeLeaveListener = router.subscribeLeave(...)
-                │       └── write mode → peek staleMark → await loader → write critical/deferred/keys → record the refresh in refreshes
+                │       └── write mode → the commit completeHydration() marks? the payload's answer, or await loader
+                │           otherwise: peek staleMark → await loader → write critical/deferred/keys → record the refresh in refreshes
                 ├── registered.add(router)
                 └── return { onTransitionSuccess, teardown }
                         ├── onTransitionSuccess: committed state carries a refresh → clearStaleMark
@@ -173,6 +174,8 @@ The interceptor runs **after** route resolution. If guards block the navigation,
 ### subscribeLeave handler — CSR revalidation
 
 A second listener registered alongside the start interceptor answers the per-router stale flag set by `invalidate(router, "data")`, and the plugin's `onTransitionSuccess` hook clears the flag when that navigation commits, unless a newer mark arrived meanwhile. The listener runs in the awaited LEAVE_APPROVE phase, so fresh data lands on `nextRoute.context` *before* `TRANSITION_SUCCESS` fires.
+
+Before the stale flag, the same listener answers the commit `completeHydration()` marks (`state.context.hydration`), the step that moves a hydrated router to the address after the first render: from the hydration payload when the payload describes the target, with the loader and the navigation's signal otherwise. A navigation without that mark is never answered from the payload, deposited or not.
 
 ```
 router.navigate(...) (any CSR navigation)

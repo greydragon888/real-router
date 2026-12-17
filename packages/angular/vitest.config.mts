@@ -36,6 +36,7 @@ const aotScope: AnalogIntegrationPlugin = {
   },
 };
 
+// workaround: revisit:2027-06-14
 // Two-project layout:
 //
 //   - "jit" — the pre-existing suite, transpiled by esbuild exactly as before.

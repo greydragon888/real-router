@@ -3,6 +3,7 @@
 import { errorCodes, UNSAFE_KEY } from "./constants";
 import { recordConstruction } from "./navigationEnds";
 import { putField } from "./utils/ingest";
+import { isPlainBag, shapeOf } from "./utils/plainBag";
 
 /** Captured like the deciding seven, but this one BUILDS the guarantee (#2073). */
 const freeze = Object.freeze;
@@ -10,16 +11,24 @@ const freeze = Object.freeze;
 const objectEntries = Object.entries;
 const objectValues = Object.values;
 
+// ⚑ Captured at module load, for the reason `helpers.ts` states over its own
+// three: an application can re-point an intrinsic after boot. `hasOwn` gates a
+// PUBLIC read (#1829), and `getOwnPropertyDescriptor` and `isExtensible` decide
+// which writes `setCode`, `setErrorInstance` and `setAdditionalFields` refuse
+// (#3275).
+//
+// ⚠ The built-ins `setAdditionalFields` calls in both its checking pass and its
+// writing pass — `Set#has`, the array iterator — are looked up when they run,
+// and one re-pointed after boot can answer the two passes differently, so the
+// call can throw having written. That input is unsupported: `Set#has` and the
+// iterator are outside what `captured-intrinsics-authority-1971.test.ts` makes
+// a module capture.
+const hasOwn = Object.hasOwn;
+const getOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
+const isExtensible = Object.isExtensible;
+
 // Pre-compute Set of error code values for O(1) lookup in setCode()
 // This avoids creating array and doing linear search on every setCode() call
-// ⚑ Captured at module load, for the reason `helpers.ts` states over its own
-// three: an application can re-point `Object.hasOwn` after boot, and this one
-// gates a PUBLIC read (#1829). ⚠ The file's four other intrinsic reads are still
-// raw — #1971 owns that sweep, and a point fix here would be the N+1 it exists
-// to prevent; capturing the read this commit ADDS is not the same thing as
-// sweeping the ones it found.
-const hasOwn = Object.hasOwn;
-
 const errorCodeValues = new Set(objectValues(errorCodes));
 
 // Reserved built-in properties - throw error if user tries to set these
@@ -35,31 +44,100 @@ const reservedMethods = new Set([
   "toJSON",
 ]);
 
+/** Whether a custom-field loop writes `key` rather than skipping it. */
+const writesField = (key: string): boolean =>
+  key !== UNSAFE_KEY && !reservedMethods.has(key);
+
 /**
- * Freeze a `RouterError` at the moment it stops being core's to change — the
- * throw (#1960).
+ * Why `putField(error, key, …)` would refuse to write `key`, or `undefined`
+ * when it writes it (#3275). `putField` assigns to an own key and to a key the
+ * chain lacks, and defines an own key over an inherited one: an assignment
+ * fails on an own data key that is not writable and on an own accessor without
+ * a setter, and creating a key fails, by either branch, on an error that is
+ * not extensible.
  *
- * ⚑ At the THROW, never in the constructor. `RouterError` publishes three
- * mutators (`setCode`, `setErrorInstance`, `setAdditionalFields`) with worked
- * examples in the wiki, and `rethrowAsRouterError` copies an error and re-codes
- * the copy before throwing it. Freezing on construction was measured: it reds
- * across the tier and concentrates in this class's own suite, because it
- * withdraws published API from errors a CONSUMER builds. Freezing here
- * withdraws exactly one thing — writing to an error core threw at you — which
- * #1606 already established is corruption when the instance is one of the
- * cached, process-shared ones, and which a repository-wide sweep of every
- * `catch` binding found nobody doing.
- *
- * ⚠ Only for errors core CONSTRUCTED. A re-thrown foreign error stays untouched:
- * freezing someone else's object on the way through is the hazard, not the fix.
- *
- * ⚑ It also records the error as one core built: `navigationEnds.ts` keeps a
- * navigation's end only when core built it.
+ * ⚠ The descriptor's OWN fields only. It inherits from `Object.prototype`, so
+ * `writable` read off an accessor's descriptor, or `set` off a data one, would
+ * answer whatever `Object.prototype` holds under that name.
  */
-export function freezeThrownError<E extends RouterError>(error: E): E {
+function refusedWrite(error: RouterError, key: string): string | undefined {
+  const slot = getOwnPropertyDescriptor(error, key);
+
+  if (slot === undefined) {
+    return isExtensible(error) ? undefined : "the error is not extensible";
+  }
+
+  const writable = hasOwn(slot, "set")
+    ? slot.set !== undefined
+    : slot.writable === true;
+
+  return writable ? undefined : "it is read-only";
+}
+
+/**
+ * Refuses `key` with the reason `refusedWrite` gives. A mutator asks this of
+ * every key it writes before it writes the first, and writes each through
+ * `putField`, the write `refusedWrite` judges (#3275).
+ */
+function assertWritable(at: Raiser, error: RouterError, key: string): void {
+  const refusal = refusedWrite(error, key);
+
+  if (refusal !== undefined) {
+    throw at.type`Cannot set property "${key}": ${refusal}`;
+  }
+}
+
+/**
+ * Mark a `RouterError` at the moment it stops being core's to change — the
+ * throw — as one core built: `navigationEnds.ts` keeps a navigation's end only
+ * when core built it.
+ *
+ * ⚑ The error stays open. A platform tool writes into an error it handles —
+ * Node's `fetch` captures a stack trace onto the reason of an aborted signal,
+ * Bluebird's long stack traces define `stack` and add a flag on a rejection
+ * value — and throws on an error that is not extensible (#2775).
+ *
+ * ⚠ Only for errors core CONSTRUCTED. A re-thrown foreign error is not marked:
+ * `isNavigationEnd` tells a value core built from one the application handed in.
+ */
+export function markThrownError<E extends RouterError>(error: E): E {
   recordConstruction(error);
 
-  return freeze(error);
+  return error;
+}
+
+/**
+ * Returns `error` unchanged.
+ *
+ * @deprecated A `RouterError` the router hands out stays open, so an error
+ * needs nothing before it is thrown: throw the one you built.
+ */
+export function freezeThrownError<E extends RouterError>(error: E): E {
+  return error;
+}
+
+/**
+ * Lock the fields of a `RouterError` every router in the process shares — one
+ * of the cached errors core rejects with — and leave the object open.
+ *
+ * ⚑ A field core wrote refuses a write, so a write to `code` cannot reach every
+ * consumer in the process, across routers and SSR requests (#1606). `stack` and
+ * extensibility stay, for the tools `markThrownError` names; an addition to a
+ * shared error is read by every later consumer of it.
+ *
+ * Its callers run while core's modules are evaluated, so the intrinsics it
+ * reads are the ones in place when core loads.
+ */
+export function lockSharedError(error: RouterError): void {
+  for (const key of Reflect.ownKeys(error)) {
+    // V8 installs `stack` as an own accessor, and a tool redefines it.
+    if (key !== "stack") {
+      Object.defineProperty(error, key, {
+        writable: false,
+        configurable: false,
+      });
+    }
+  }
 }
 
 export class RouterError extends Error {
@@ -146,7 +224,7 @@ export class RouterError extends Error {
       // the INSTANCE's prototype and `instanceof RouterError` answers `false`.
       // `putField` keeps the instance intact; the skip keeps the key off a
       // container someone will merge.
-      if (key !== UNSAFE_KEY && !reservedMethods.has(key)) {
+      if (writesField(key)) {
         // ⚑ `putField` (#1852). The target is `this`, whose chain runs
         // `RouterError.prototype → Error.prototype → Object.prototype`, and the
         // key comes from the caller's bag. `reservedProperties` / `reservedMethods`
@@ -168,7 +246,13 @@ export class RouterError extends Error {
    *
    * If the message is custom (not a standard error code), it will be preserved.
    *
+   * Both fields are checked before either is written: the call throws
+   * `TypeError`, having written nothing, when the error does not take a write
+   * to `code`, or to a `message` it would replace — a field core locked on a
+   * shared error, for one.
+   *
    * @param newCode - The new error code to set
+   * @throws {TypeError} If the error does not take a write to a field the call writes
    *
    * @example
    * // Message follows code (standard error code as message)
@@ -181,11 +265,22 @@ export class RouterError extends Error {
    * err.setCode("NEW_CODE"); // message stays "Custom error message"
    */
   setCode(newCode: string): void {
-    this.code = newCode;
-
     // Only update message if it's a standard error code value (not a custom message)
-    if (errorCodeValues.has(this.message)) {
-      this.message = newCode;
+    const rewritesMessage = errorCodeValues.has(this.message);
+
+    // Both slots are judged before either is written (#3275).
+    assertWritable(atSetCode, this, "code");
+
+    if (rewritesMessage) {
+      assertWritable(atSetCode, this, "message");
+    }
+
+    const target = this as unknown as Record<string, unknown>;
+
+    putField(target, "code", newCode);
+
+    if (rewritesMessage) {
+      putField(target, "message", newCode);
     }
   }
 
@@ -195,8 +290,15 @@ export class RouterError extends Error {
    * This method updates the message, cause, and stack trace from the provided error.
    * Useful for wrapping native errors while preserving error context.
    *
+   * The three are read from `err`, and checked, before the first is written:
+   * the call throws, having written nothing, when a read of `err` throws, or
+   * with `TypeError` when this error does not take a write to one of them — a
+   * field core locked on a shared error, a `cause` a non-extensible error
+   * cannot add.
+   *
    * @param err - The Error instance to copy properties from
    * @throws {TypeError} If err is null or undefined
+   * @throws {TypeError} If the error does not take a write to `message`, `cause` or `stack`
    *
    * @example
    * ```typescript
@@ -215,20 +317,26 @@ export class RouterError extends Error {
       throw atSetErrorInstance.type`err parameter is required and must be an Error instance`;
     }
 
-    this.message = err.message;
-    // ⚑ `putField` for THIS slot only, and the set was recounted rather than
-    // assumed (#2142 / #1852). `message` and `stack` are already own on every
-    // instance — `super(message ?? code)` always passes a string, and the
-    // `Error` constructor installs `stack` — so their assignments define own
-    // data and cannot reach the chain. `cause` has no own slot unless the
-    // constructor was given one, and this class never is.
-    //
+    // The foreign error is read before any slot is judged, so none of its code
+    // runs between the checks and the writes (#3275).
+    const { message, cause } = err;
+    const stack = err.stack ?? "";
+
+    assertWritable(atSetErrorInstance, this, "message");
+    assertWritable(atSetErrorInstance, this, "cause");
+    assertWritable(atSetErrorInstance, this, "stack");
+
+    const target = this as unknown as Record<string, unknown>;
+
+    putField(target, "message", message);
+    // ⚑ `cause` is not an own slot from construction — this class passes the
+    // `Error` constructor no `cause` — so this write can meet the chain (#2142).
     // ⚠ Measured on the plain form: an ambient `Object.prototype.cause` setter
     // took the value and left `cause` absent, and a getter-only one made this
     // line THROW — from inside the method that wraps a native failure into the
     // router's own error, so the throw would replace the error being reported.
-    putField(this as unknown as Record<string, unknown>, "cause", err.cause);
-    this.stack = err.stack ?? "";
+    putField(target, "cause", cause);
+    putField(target, "stack", stack);
   }
 
   /**
@@ -240,7 +348,16 @@ export class RouterError extends Error {
    * Reserved method names (setCode, setErrorInstance, setAdditionalFields, hasField, getField, toJSON)
    * are automatically filtered out to prevent accidental overwriting of class methods.
    *
+   * Every field is checked before the first is written: the call throws
+   * `TypeError`, having written nothing, when a key is reserved (`code`,
+   * `segment`, `path`) or names a field the error does not take a write to — a
+   * field core locked on a shared error, a getter-only field of its own, a new
+   * key on an error that is not extensible. Before any field, it throws
+   * `TypeError` when `fields` is not a plain object — an array, a string, a
+   * class instance, `null`.
+   *
    * @param fields - Object containing custom fields to add to the error
+   * @throws {TypeError} If `fields` is not a plain object, a key is reserved, or the error does not take a write to it
    *
    * @example
    * ```typescript
@@ -256,23 +373,36 @@ export class RouterError extends Error {
    * ```
    */
   setAdditionalFields(fields: Record<string, unknown>): void {
-    // Assign fields, throwing for reserved properties, silently ignoring methods
-    for (const [key, value] of objectEntries(fields)) {
+    // A string's or an array's own keys are indices, and a class instance's are
+    // its class's fields: none of them names a field the caller chose (#3275).
+    if (!isPlainBag(fields)) {
+      throw atSetAdditionalFields.type`fields must be a plain object, got ${shapeOf(
+        fields,
+      )}`;
+    }
+
+    const entries = objectEntries(fields);
+
+    // ⚑ Every key is judged before the first write, so a call this method
+    // refuses has written nothing (#3275). A reserved name refuses the bag
+    // whatever else it holds, before the error is asked about any key.
+    for (const [key] of entries) {
       if (reservedProperties.has(key)) {
         throw atSetAdditionalFields.type`Cannot set reserved property "${key}"`;
       }
+    }
 
-      // ⚑ `UNSAFE_KEY` skipped, and `putField` rather than assignment, for the
-      // reasons the constructor's own field loop states (#1852). Not restated
-      // here — one mechanism, one explanation.
-      if (key !== UNSAFE_KEY && !reservedMethods.has(key)) {
-        // ⚑ `putField` (#1852). The target is `this`, whose chain runs
-        // `RouterError.prototype → Error.prototype → Object.prototype`, and the
-        // key comes from the caller's bag. `reservedProperties` / `reservedMethods`
-        // above filter by NAME and therefore cannot see an ambient one: measured,
-        // an accessor under a custom field name threw out of the constructor,
-        // and a setter left the field non-own while reading back the hijacked
-        // value.
+    for (const [key] of entries) {
+      if (writesField(key)) {
+        assertWritable(atSetAdditionalFields, this, key);
+      }
+    }
+
+    // ⚑ `UNSAFE_KEY` skipped, and `putField` rather than assignment, for the
+    // reasons the constructor's own field loop states (#1852). Not restated
+    // here — one mechanism, one explanation.
+    for (const [key, value] of entries) {
+      if (writesField(key)) {
         putField(this as unknown as Record<string, unknown>, key, value);
       }
     }
@@ -438,9 +568,9 @@ export interface Raiser {
   ref: Tag<ReferenceError>;
   range: Tag<RangeError>;
   /**
-   * A coded `RouterError`, frozen for the throw (#1960) — so a site using this
-   * flavour needs no `freezeThrownError` of its own. `fields` carries the bag's
-   * other entries; `message` is not among them, since the template writes it.
+   * A coded `RouterError`, marked for the throw — so a site using this flavour
+   * needs no `markThrownError` of its own. `fields` carries the bag's other
+   * entries; `message` is not among them, since the template writes it.
    */
   code: (
     code: string,
@@ -517,7 +647,7 @@ export function raiser(receiver: Receiver, door?: string): Raiser {
     code:
       (code, fields) =>
       (strings, ...values) =>
-        freezeThrownError(
+        markThrownError(
           new RouterError(code, {
             ...fields,
             message: message(strings, values),
@@ -526,6 +656,7 @@ export function raiser(receiver: Receiver, door?: string): Raiser {
   };
 }
 const atRouterError = raiser("RouterError");
+const atSetCode = raiser("RouterError", "setCode");
 const atSetErrorInstance = raiser("RouterError", "setErrorInstance");
 const atSetAdditionalFields = raiser("RouterError", "setAdditionalFields");
 

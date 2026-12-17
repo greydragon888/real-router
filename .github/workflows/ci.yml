@@ -152,6 +152,28 @@ jobs:
         with:
           install-args: --frozen-lockfile --ignore-scripts
 
+      # Each workspace's pnpm-workspace.yaml sets `trustLockfile: true`, so no
+      # install verifies a lockfile entry against its `trustPolicy`: pnpm judges
+      # a version when it resolves one. A pull request that changes a
+      # workspace's lockfile or pnpm-workspace.yaml has that lockfile verified
+      # here, after the install above, which runs no script, and before the
+      # next step runs turbo, the first dependency the job runs. Every job that
+      # installs a workspace whole waits for this one. The checkout is the
+      # pull request's merge commit, so `HEAD^1` is its base, and `git diff`
+      # runs on its own line. lockfile-trust.test.mjs pins this step and runs
+      # it.
+      - name: Verify the changed lockfiles against the trust policy
+        id: lockfile_trust
+        if: steps.changes.outputs.should_run == 'true'
+        run: |
+          set -euo pipefail
+          CHANGED=$(git diff --name-only HEAD^1 HEAD -- ':(glob)**/pnpm-lock.yaml' ':(glob)**/pnpm-workspace.yaml')
+          DIRS=$(printf '%s\n' "$CHANGED" | sed -e '/^$/d' -e 's|/[^/]*$||' -e 's|^[^/]*\.yaml$|.|' | sort -u)
+          while IFS= read -r dir; do
+            [ -n "$dir" ] || continue
+            pnpm --dir "$dir" install --frozen-lockfile --lockfile-only --config.trust-lockfile=false
+          done <<< "$DIRS"
+
       - name: Build shard plan
         id: plan
         if: steps.changes.outputs.should_run == 'true'
@@ -770,8 +792,9 @@ jobs:
   # in one step by `scripts/verify.mjs`: repository-wide checks, not per-package;
   # of them only the tooling tests of `scripts/tests/` run as a turbo task,
   # `//#test:tooling`, cached. It runs beside the pipeline on both paths, so it adds
-  # nothing to the base→shards Amdahl prefix. It needs the install,
-  # osv-scanner and uv, and no build. It runs on every PR, and the CI gate
+  # nothing to the base→shards Amdahl prefix. It needs the install — which
+  # links osv-scanner, an `aqua:` devDependency — and uv, and no build. It runs
+  # on every PR, and the CI gate
   # requires it before the gate's exit for a PR without code.
   # ============================================
   repo-lints:
@@ -792,13 +815,6 @@ jobs:
 
       - name: Setup (pnpm + Node + install)
         uses: ./.github/actions/setup
-
-      # lint:audit reads every lockfile with osv-scanner. The action installs the
-      # release it pins, checked against the release's checksum, and takes the
-      # binary from the Actions cache that `ci-tool-cache.yml` fills on master
-      # when that holds it.
-      - name: Install osv-scanner
-        uses: ./.github/actions/install-osv-scanner
 
       # lint:security and lint:workflow-security run semgrep and zizmor through
       # uvx, which fetches each only when its check runs: a skipped semgrep
@@ -1540,7 +1556,8 @@ jobs:
   # ============================================
   # PROSE-LINT: Vale over the Markdown a PR changes, on every PR, a PR of
   # Markdown alone included. A range that edits the rules
-  # (.vale.ini, vale-styles/, scripts/check-prose.sh) lints the whole corpus.
+  # (.vale.ini, vale-styles/, scripts/check-prose.sh) or moves the `vale` entry
+  # of package.json lints the whole corpus.
   # No Dependabot skip: a bump changes no Markdown the corpus holds, so the job
   # passes on its own, and so does a release PR, whose CHANGELOGs are out of it.
   # ============================================
@@ -1557,28 +1574,20 @@ jobs:
           persist-credentials: false
           fetch-depth: 2
 
-      - name: Install pnpm
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v7
+      # Vale is the `vale` entry of package.json, an `aqua:` devDependency, and
+      # the install takes it alone: `scripts/check-prose.sh` needs Vale, git and
+      # bash. Its store holds less than a full install's, so the job restores
+      # the store and saves none.
+      - name: Setup (pnpm + Node + Vale)
+        uses: ./.github/actions/setup
         with:
-          node-version-file: .nvmrc
-          # Nothing is installed: `scripts/check-prose.sh` needs Vale, git and bash.
-          package-manager-cache: false
-
-      # The version and its checksum live in vale-styles/VERSION: a range that
-      # edits them lints the whole corpus, and check-prose.sh holds a local Vale
-      # to that version or newer. The action installs that release, and takes
-      # the archive from the Actions cache that `ci-tool-cache.yml` fills on
-      # master when that holds it.
-      - name: Install Vale
-        uses: ./.github/actions/install-vale
+          install-args: --frozen-lockfile --filter .>vale
+          store-cache: restore
 
       # `pnpm lint:prose`, not a bare call of the script: the check registry
       # sees this job run it (`ciBy`). pnpm installs every dependency before a
-      # script by default, and this job needs none. VALE_REQUIRED turns a missing
-      # Vale into a failure rather than a skip.
+      # script by default, and this job installed Vale alone. VALE_REQUIRED turns
+      # a missing Vale into a failure rather than a skip.
       - name: Check Markdown prose
         env:
           VALE_REQUIRED: "1"

@@ -730,7 +730,14 @@ function awaitedSign(
 
   walk(block, (node) => {
     if (found === undefined && ts.isAwaitExpression(node)) {
-      found = forwardedSign(unwrap(node.expression), unit, ids);
+      const awaited = unwrap(node.expression);
+      const candidates = ts.isIdentifier(awaited)
+        ? sourcesOf(awaited, unit)
+        : [awaited];
+
+      found = candidates
+        .map((candidate) => forwardedSign(unwrap(candidate), unit, ids))
+        .find((sign) => sign !== undefined);
     }
   });
 
@@ -1304,6 +1311,8 @@ const EQ_VT =
   "equivalent:Ф2–Ф3 — every success follows its own leave or a cancel that cleared the slot";
 const EQ_RESTART =
   "equivalent:#2778 — core refuses a restart from a router notification";
+const EQ_FIRST_START =
+  "equivalent:#1644 — nothing starts a transition before the start's own while start() runs";
 const EQ_ABORTED =
   "equivalent:a navigation the browser aborts is refused its commit";
 const EQ_ARM =
@@ -1322,6 +1331,8 @@ const CONTRACT_ACTIVATION =
   "contract:#531 — the first transition or commit the plugin hears takes the activation's record";
 const CONTRACT_INITIAL_LOAD =
   "contract:the initial page load is the start() commit of a router that had committed nothing when the announcer was created";
+const EQ_SUPERSEDE =
+  "equivalent:#3234 — a transition that starts while another runs supersedes it, and its start comes before the superseded navigation's promise settles";
 const UNSUPPORTED_Z12 =
   "unsupported:Z12 — a scroll-spy emit superseded by a commit that starts no transition";
 
@@ -1413,6 +1424,7 @@ const LEDGER: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "withRecovery › code:instanceof RouterError": NO,
   },
   "packages/navigation-plugin/src/plugin.ts": {
+    "#takesActivation › slot:shown": NO,
     "createNavigateLifecycle › slot:myRemover": NO,
     "NavigationPlugin › slot:#activation": CONTRACT_ACTIVATION,
     "NavigationPlugin › slot:#staged": EXTENT,
@@ -1551,13 +1563,43 @@ const LEDGER: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   "packages/sources/src/stabilizeState.ts": {
     "readReloadFlag › read:transition": NO,
   },
+  "packages/ssr-utils/src/completeHydration.ts": {
+    "addressState › code:errorCodes.ROUTE_NOT_FOUND": NO,
+    "attempt › code:errorCodes.TRANSITION_CANCELLED": NO,
+    "complete › reject:navigateToState (try)": EXTENT,
+    "complete › sign:navigateToState": NO,
+    "complete › slot:claim": NO,
+    "complete › slot:navigating": NO,
+    "complete › slot:restore": NO,
+    "installCompletion › sign:addEventListener(ROUTER_STOP)": NO,
+    "installCompletion › sign:addEventListener(TRANSITION_CANCEL)": EQ_END,
+    "installCompletion › sign:addEventListener(TRANSITION_ERROR)": CONTEXT,
+    "installCompletion › sign:addEventListener(TRANSITION_START)": NO,
+    "installCompletion › sign:addEventListener(TRANSITION_SUCCESS)": EQ_END,
+    "installCompletion › slot:adopted": NO,
+    "installCompletion › slot:ended": CONTEXT,
+    "installCompletion › slot:failure": NO,
+    "installCompletion › slot:removeMember": NO,
+    "installCompletion › slot:reportedByCore": NO,
+    "installCompletion › slot:running": CONTEXT,
+    "installCompletion › slot:startContext": CONTEXT,
+    "installCompletion › slot:starting": EQ_FIRST_START,
+    "installCompletion › slot:starts": EQ_SUPERSEDE,
+    "installCompletion › slot:step": NO,
+    "isCancellation › code:.code(TRANSITION_CANCELLED)": NO,
+    "takeStep › slot:superseded": NO,
+    "takeStep › slot:supersedes": NO,
+  },
   "packages/ssr-utils/src/createRequestScope.ts": {
     "createRequestScope › slot:disposed": NO,
     "stopRouter › code:.code(ROUTER_DISPOSED)": NO,
     "stopRouter › code:instanceof RouterError": NO,
   },
   "packages/ssr-utils/src/hydrateRouter.ts": {
+    "hydrate › reject:start (try)": EXTENT,
     "hydrate › sign:start": NO,
+    "hydrate › slot:completion": NO,
+    "hydrate › slot:startAt": NO,
   },
   "packages/svelte/src/actions/link.svelte.ts": {
     "<module> › slot:delegationByRouter": NO,
@@ -1587,6 +1629,7 @@ const LEDGER: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   "shared/browser-env/history-api.ts": {
     "go › writer:go": NO,
     "pushState › writer:pushState": NO,
+    "replaceEntryState › writer:replaceState": NO,
     "replaceState › writer:replaceState": NO,
   },
   "shared/browser-env/history-position.ts": {
@@ -1669,6 +1712,10 @@ const LEDGER: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "navigateWithHash › sign:navigate": NO,
     "navigateWithHash › slot:navigatedSearch": NO,
   },
+  "shared/dom-utils/page-load.ts": {
+    "value › sign:subscribe": NO,
+    "value › sign:subscribeLeave": NO,
+  },
   "shared/dom-utils/route-announcer.ts": {
     "createRouteAnnouncer › sign:subscribe": CONTRACT_INITIAL_LOAD,
     "createRouteAnnouncer › slot:clearTimeoutId": NO,
@@ -1679,9 +1726,11 @@ const LEDGER: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "createRouteAnnouncer › slot:pendingText": NO,
   },
   "shared/dom-utils/scroll-restore.ts": {
+    "addressKey › slot:matched": NO,
     "createScrollRestoration › read:transition": NO,
     "createScrollRestoration › sign:subscribe": NO,
     "createScrollRestoration › slot:destroyed": NO,
+    "createScrollRestoration › slot:hold": NO,
     "createScrollRestoration › slot:landedOnNewEntry": NO,
     "createScrollRestoration › slot:restoreToken": NO,
     "createScrollRestoration › slot:scrollSettled": NO,
@@ -1728,6 +1777,7 @@ const LEDGER: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "createViewTransitions › slot:successFired": EQ_LEAVE,
   },
   "shared/ssr/createSsrLoaderPlugin.ts": {
+    "answersCompletion › slot:counted": NO,
     "compile › slot:compiled": NO,
     "compile › slot:loader": NO,
     "compile › slot:modeFn": NO,
@@ -1751,6 +1801,8 @@ const BROWSER_PLUGIN = "packages/browser-plugin/tests/functional";
 const REACT_DOM = "packages/react/tests/functional/dom-utils";
 const MEMORY =
   "packages/memory-plugin/tests/functional/restore-belongs-to-its-go.test.ts";
+const HYDRATION_TESTS =
+  "packages/ssr-utils/tests/functional/hydrate-adopt-then-move-3234.test.ts";
 const RECORD = `${NAV_PLUGIN}/transition-record-2753-2754.test.ts`;
 const CORE_NAV = "packages/core/tests/functional/navigation";
 const SUPERSEDED_TRAVERSAL = `${BROWSER_PLUGIN}/superseded-traversal-2802.test.ts`;
@@ -1828,6 +1880,14 @@ const CELL = {
   leaveSignal: `${CORE_NAV}/navigate/leave-signal-cancellation.test.ts › guard path, async guard: signal stays unaborted after success`,
   restart: `${CORE_NAV}/reentrant-start-and-abort-2778.test.ts › leaves the router startable after it refuses a restart`,
   aborted: `${CORE_NAV}/navigate/abort-signal.test.ts › 2. navigate() with signal aborted during async guard → reject with TRANSITION_CANCELLED`,
+  bootInterceptor: `${CORE_NAV}/pre-commit-refusal-1644.test.ts › refuses from an async start interceptor, and says NOT_STARTED rather than DISPOSED`,
+  bootHook: `${CORE_NAV}/pre-commit-refusal-1644.test.ts › refuses from a plugin onStart hook — and the boot announces exactly ONE commit`,
+  hydrationStartFails: `${HYDRATION_TESTS} › writes the address of a redirect the start's guard makes when it refuses`,
+  hydrationRefused: `${HYDRATION_TESTS} › leaves alone a navigation that runs when another one is refused`,
+  hydrationSuperseded: `${HYDRATION_TESTS} › is not reported when a newer navigation supersedes it`,
+  hydrationQuietCancel: `${HYDRATION_TESTS} › rejects, and reports it once, when a guard cancels its navigation quietly`,
+  hydrationEndFirst: `${HYDRATION_TESTS} › moves when a listener called before its own ends a navigation inside the navigation's announce`,
+  hydrationStartFailsStep: `${HYDRATION_TESTS} › rejects with the start's error when it is called while a start that fails runs`,
 } as const;
 
 /** The cells that hold each exception's fact. */
@@ -1836,10 +1896,15 @@ const HELD_BY = new Map<string, readonly string[]>([
   [EQ_LEAVE, [CELL.leaveSignal]],
   [EQ_VT, [CELL.f2, CELL.f3]],
   [EQ_RESTART, [CELL.restart]],
+  [EQ_FIRST_START, [CELL.bootInterceptor, CELL.bootHook]],
   [EQ_ABORTED, [CELL.aborted]],
   [EQ_ARM, [CELL.newerNone, CELL.navCancel, CELL.newerEnds, CELL.navNewerEnds]],
   [EQ_REPLAY, [CELL.trackerHeld]],
   [EQ_COMMITTED, [CELL.f2, CELL.f3, CELL.navStoppedAfterCommit]],
+  [
+    EQ_SUPERSEDE,
+    [CELL.f2, CELL.hydrationSuperseded, CELL.hydrationQuietCancel],
+  ],
   [CONTRACT_2751, [CELL.scroll]],
   [CONTRACT_RESET, [CELL.errorReset]],
   [CONTRACT_COMMIT, [CELL.recordCommit]],
@@ -1855,6 +1920,8 @@ const NEWER = "shared/browser-env/newer-navigations.ts";
 const POSITIONS = "shared/browser-env/history-position.ts";
 const TRACKER =
   "shared/dom-utils/direction-tracker.ts › createDirectionTracker";
+const HYDRATION =
+  "packages/ssr-utils/src/completeHydration.ts › installCompletion";
 const VT = "shared/dom-utils/view-transitions.ts › createViewTransitions";
 const SSR = "shared/ssr/createSsrLoaderPlugin.ts";
 const TRANSITION_SOURCE =
@@ -1994,6 +2061,17 @@ const CELLS = new Map<string, string>([
   [`${TRACKER} › slot:popstateFlag`, CELL.trackerHeld],
   [`${TRACKER} › slot:replay`, CELL.trackerAddress],
   [
+    `${HYDRATION} › sign:addEventListener(TRANSITION_ERROR)`,
+    CELL.hydrationRefused,
+  ],
+  [`${HYDRATION} › slot:ended`, CELL.hydrationEndFirst],
+  [`${HYDRATION} › slot:running`, CELL.hydrationRefused],
+  [`${HYDRATION} › slot:startContext`, CELL.hydrationStartFails],
+  [
+    "packages/ssr-utils/src/hydrateRouter.ts › hydrate › reject:start (try)",
+    CELL.hydrationStartFailsStep,
+  ],
+  [
     "shared/dom-utils/route-announcer.ts › createRouteAnnouncer › sign:subscribe",
     CELL.announcer,
   ],
@@ -2003,6 +2081,10 @@ const CELLS = new Map<string, string>([
   ],
   [`${VT} › sign:subscribeLeave`, CELL.vtSignal],
   [`${VT} › slot:currentVT`, CELL.vtCurrent],
+  [
+    "packages/ssr-utils/src/completeHydration.ts › complete › reject:navigateToState (try)",
+    "packages/ssr-utils/tests/functional/hydrate-adopt-then-move-3234.test.ts › is not reported when a newer navigation supersedes it",
+  ],
   [`${SSR} › createSsrLoaderPlugin › sign:subscribeLeave`, CELL.ssrSignal],
   [`${SSR} › createSsrLoaderPlugin › slot:refreshes`, CELL.ssrStale],
   [`${SSR} › onTransitionSuccess › hook:onTransitionSuccess`, CELL.ssrStale],
@@ -2502,6 +2584,14 @@ const SPELLINGS = `
       }
     }
   }
+  export async function awaitsHeld(api: PluginApi, state: State): Promise<void> {
+    try {
+      const navigation = api.navigateToState(state);
+      await navigation;
+    } catch {
+      return;
+    }
+  }
   export function aborted(error: { name: string }): boolean {
     return error.name === "AbortError";
   }
@@ -2702,6 +2792,9 @@ describe("the census reads every spelling (#2796)", () => {
     ).toBe("typed/syntactic");
     expect(
       halves(at("spellings.ts", "rejects › reject:navigateToState (try)")),
+    ).toBe("typed/syntactic");
+    expect(
+      halves(at("spellings.ts", "awaitsHeld › reject:navigateToState (try)")),
     ).toBe("typed/syntactic");
     expect(halves(at("spellings.ts", "forwarded › reject:go"))).toBe("typed/-");
   });

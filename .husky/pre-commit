@@ -8,24 +8,32 @@ set -e
 
 echo "🔍 Running pre-commit checks..."
 
-# Node-major drift guard (WARNING only, never blocks). A local major other than
-# the one CI runs changes host-provided globals — by default Node 26 has
-# `Temporal` and `sessionStorage`, Node 24 neither — so a test can fail locally
-# and pass in CI, or the reverse. Silent when the majors match.
+# >>> node pin guard — scripts/tests/node-pin.test.mjs runs this block
+# Node pin guard (WARNING only, never blocks). `.nvmrc` pins the release CI
+# runs, to the patch. Another release here can have a function CI lacks, or
+# lack one it has, so a test can fail locally and pass in CI, or the reverse;
+# another major also changes host-provided globals — by default Node 26 has
+# `Temporal` and `sessionStorage`, Node 24 neither. Silent when they match.
 if [ -f .nvmrc ]; then
   want_node="$(tr -d '[:space:]' < .nvmrc)"
-  have_node="$(node -p 'process.versions.node.split(".")[0]')"
+  have_node="$(node -p 'process.versions.node')"
   if [ -n "$want_node" ] && [ "$want_node" != "$have_node" ]; then
-    echo "⚠️  Node major $have_node ≠ .nvmrc ($want_node) — CI runs $want_node."
-    echo "   Host globals may differ; a local-only failure here may not be real."
+    echo "⚠️  Node $have_node runs here, but .nvmrc pins $want_node — the Node CI runs."
+    if [ "${want_node%%.*}" != "${have_node%%.*}" ]; then
+      echo "   Host globals differ between majors; a local-only failure here may not be real."
+    else
+      echo "   A new Node moves this machine and .nvmrc together, in one commit."
+    fi
   fi
 fi
+# <<< node pin guard
 
 # pnpm version guard (BLOCKS). `pmOnFail: ignore` in pnpm-workspace.yaml keeps
 # the lockfile one YAML document, and it also turns off pnpm's switch to the
 # version `packageManager` pins — pnpm 11 honours it too, so a global 11.x stays
 # 11.x in this repository. The auto-dedupe below would then rewrite the lockfile
 # with another pnpm. CI never hits this: pnpm/action-setup installs the pin.
+# workaround: revisit:2027-03-15
 want_pnpm="$(node -p 'require("./package.json").packageManager.split("@")[1].split("+")[0]')"
 have_pnpm="$(pnpm --version)"
 if [ "$want_pnpm" != "$have_pnpm" ]; then
@@ -38,21 +46,24 @@ fi
 # Auto-deduplicate a lockfile that is being committed — the root's, the
 # examples workspace's or the cross-router bench's, each in its own workspace.
 # pnpm add/update don't dedupe automatically,
-# so we do it here to keep the lockfile clean.
+# so we do it here to keep the lockfile clean. The workspace's
+# pnpm-workspace.yaml goes in with it: an install or `pnpm dedupe` drops a
+# trustPolicyExclude entry whose version the lockfile no longer holds, and
+# rewrites that file to do so.
 if git diff --cached --name-only | grep -qx 'pnpm-lock.yaml'; then
   echo "🔗 Auto-deduplicating lockfile..."
   pnpm dedupe
-  git add pnpm-lock.yaml
+  git add pnpm-lock.yaml pnpm-workspace.yaml
 fi
 if git diff --cached --name-only | grep -qx 'examples/pnpm-lock.yaml'; then
   echo "🔗 Auto-deduplicating the examples lockfile..."
   pnpm --dir examples dedupe
-  git add examples/pnpm-lock.yaml
+  git add examples/pnpm-lock.yaml examples/pnpm-workspace.yaml
 fi
 if git diff --cached --name-only | grep -qx 'cross-router-bench/pnpm-lock.yaml'; then
   echo "🔗 Auto-deduplicating the cross-router lockfile..."
   pnpm --dir cross-router-bench dedupe
-  git add cross-router-bench/pnpm-lock.yaml
+  git add cross-router-bench/pnpm-lock.yaml cross-router-bench/pnpm-workspace.yaml
 fi
 
 # The checks: the pre-commit stage of `scripts/checks.mjs`, each with what it

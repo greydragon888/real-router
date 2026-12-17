@@ -54,7 +54,7 @@ describe("hydrateRouter", () => {
     expect(router.getState()?.name).toBe("users.list");
   });
 
-  it("accepts a full State object — extra fields are ignored, only path is used", async () => {
+  it("adopts no field of a payload that names a route the router lacks", async () => {
     const fullState: State = {
       name: "stale.from.server",
       params: { id: "999" },
@@ -70,8 +70,8 @@ describe("hydrateRouter", () => {
 
     const result = await hydrateRouter(router, fullState);
 
-    // Client re-resolves the path: name/params come from matchPath, NOT from
-    // server's stale State fields. Confirms path-only contract.
+    // The payload's route is not one the router has, so it prints no path and
+    // none of its fields is adopted: name and params come from its path.
     expect(result.name).toBe("users.list");
     expect(result.params).toStrictEqual({});
     expect(result.path).toBe("/users/list");

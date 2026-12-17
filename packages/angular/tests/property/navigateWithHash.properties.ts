@@ -752,8 +752,9 @@ describe("navigateWithHash — Property Tests", () => {
             !("hashChange" in (extras as Record<string, unknown>)),
         );
 
-        // structuredClone refuses null-prototype records (fast-check may
-        // shrink to `{__proto__: null}`); compare by own-entries snapshot.
+        // structuredClone drops a null prototype (fast-check may shrink to
+        // `{__proto__: null}`), and toStrictEqual then fails on the type;
+        // compare by own-entries snapshot.
         const before = snapshotEntries(extras);
         const { router, calls } = makeRouter(undefined);
 

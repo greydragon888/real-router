@@ -1,6 +1,6 @@
 {
   "name": "@real-router/preact",
-  "version": "0.25.3",
+  "version": "0.25.4",
   "type": "commonjs",
   "description": "Preact integration for Real-Router",
   "main": "./dist/cjs/index.js",
@@ -78,6 +78,7 @@
   "devDependencies": {
     "@real-router/browser-plugin": "workspace:^",
     "@real-router/core": "workspace:^",
+    "@real-router/ssr-utils": "workspace:^",
     "@testing-library/dom": "~10.4.1",
     "@testing-library/jest-dom": "~7.0.1",
     "@testing-library/preact": "~3.2.4",
@@ -86,7 +87,7 @@
     "preact-render-to-string": "~6.8.0"
   },
   "peerDependencies": {
-    "@real-router/core": "workspace:>=0.185.0",
+    "@real-router/core": "workspace:>=0.187.0",
     "preact": ">=10.28.0 || ^11.0.0-0"
   }
 }

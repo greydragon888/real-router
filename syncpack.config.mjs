@@ -129,6 +129,16 @@ export default {
       pinVersion: "workspace:^",
     },
     {
+      // An `aqua:` devDependency is a tool from its publisher's release, such
+      // as `vale`: syncpack classes the specifier `unsupported` and finds no
+      // range in it, so the policy below would report SameRangeMismatch.
+      label: "aqua: tools, whose specifier syncpack cannot read",
+      packages: ["**"],
+      dependencyTypes: ["dev"],
+      specifierTypes: ["unsupported"],
+      isIgnored: true,
+    },
+    {
       label: "Ensure consistent versions across packages",
       packages: ["**"],
       dependencies: ["**"],

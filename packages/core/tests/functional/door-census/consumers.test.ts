@@ -687,6 +687,7 @@ describe("consumer census (#2303)", () => {
         "logger",
         "makeState",
         "matchPath",
+        "navigateToState",
         "setRootPath",
         "subscribeDiagnostic",
       ],
@@ -957,10 +958,10 @@ describe("consumer census (#2303)", () => {
   });
 
   it("what the idiom walk cannot see, named by derivation rather than prose", () => {
-    // ⚑ The bound is a DIFFERENCE, not a caveat: these members are reached by
-    // shipped code through an idiom the syntactic census has no owner for — a
-    // class field in `memory-plugin`, a dependency-bag field in
-    // `shared/browser-env`. A new invisible idiom makes this set grow; teaching
+    // ⚑ The bound is a DIFFERENCE, not a caveat: the member below is reached by
+    // shipped code only through an idiom the syntactic census has no owner for,
+    // a field of a dependency bag (`shared/browser-env`, navigation-plugin's
+    // navigate handler). A new invisible idiom makes this set grow; teaching
     // the idiom walk one makes it shrink. Either way it is an event, which a
     // sentence in a docblock is not.
     const missed = (factory: string): string[] =>
@@ -977,7 +978,7 @@ describe("consumer census (#2303)", () => {
       getLifecycleApi: missed("getLifecycleApi"),
     }).toStrictEqual({
       getInternals: [],
-      getPluginApi: ["emitTransitionError", "navigateToState"],
+      getPluginApi: ["emitTransitionError"],
       getRoutesApi: [],
       getNavigator: [],
       getDependenciesApi: [],

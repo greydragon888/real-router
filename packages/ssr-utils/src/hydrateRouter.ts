@@ -1,8 +1,16 @@
 import { getPluginApi } from "@real-router/core/api";
 import { adoptThenable, reportUnawaited } from "@real-router/core/utils";
 
+import { adoptPayloadState } from "./adoption";
+import {
+  installCompletion,
+  isSameState,
+  urlRouterOf,
+} from "./completeHydration";
 import { depositHydrationState } from "./hydrationScratchpad";
 
+import type { Completion } from "./completeHydration";
+import type { PluginApi } from "@real-router/core/api";
 import type {
   Router,
   SerializedRouterState,
@@ -40,24 +48,28 @@ export interface HydrateRouterOptions {
  * Hydrate a fresh router from server-serialized State (#563, #596).
  *
  * Accepts either a JSON string (parsed via `JSON.parse` by default, or
- * `options.deserialize` when provided) or a State-shaped object. Extracts
- * `state.path` and delegates to `router.start(state.path)` — the canonical
- * URL is the source of truth for the router on hydration. A `state.search` key
- * the URL does not show — one a route's `encodeParams` leaves out, or a value
- * that prints as no key — is therefore not hydrated: the client takes the
- * route's `defaultSearch` for it, or nothing.
+ * `options.deserialize` when provided) or a State-shaped object.
  *
- * The full parsed state (incl. `state.context.<namespace>` payloads) is
- * deposited into this package's one-shot scratchpad before `start()` is
+ * The router starts at the payload's `path` and commits the server's state
+ * (#3234): the state that path matches, completed from the payload, so a key a
+ * route's `encodeParams` keeps off the URL is hydrated as the server rendered
+ * it, and the first render matches the server's HTML. With a URL plugin the
+ * address bar stays as the browser opened it, and the router gains
+ * `completeHydration()`: the step an adapter takes once, after the UI's first
+ * render, to move to the state the address shows. Without a URL plugin there
+ * is no address to move to.
+ *
+ * The parsed state (incl. `state.context.<namespace>` payloads) is
+ * deposited into this package's scratchpad before `start()` is
  * invoked and restored in the matching `finally`. SSR loader plugins
  * (`@real-router/ssr-data-plugin`, `@real-router/rsc-server-plugin`) read it
  * through {@link getHydrationState} to skip their loader call when the
  * server-resolved namespace value is already present — avoiding the
  * post-hydration loader re-run on first paint.
  *
- * Single-shot semantics: the scratchpad is consumed during the first `start()`
- * triggered by `hydrateRouter` regardless of route mismatch; subsequent
- * `start()` calls run loaders normally.
+ * The scratchpad holds the payload while the `start()` `hydrateRouter`
+ * triggers runs, and again while the navigation of `completeHydration()`
+ * runs; outside those two windows `getHydrationState` reads `null`.
  *
  * The promise it returns keeps `start()`'s policy for a call nobody awaits
  * (#3198): `reportUnawaited` holds it, and logs under `ssr-utils`. A throw of
@@ -119,15 +131,82 @@ async function hydrate(
   // ⚑ A thenable is awaited, so a deserializer's rejection rejects this call as
   // its throw does (#3117). A synchronous answer is not, and `router.start()`
   // still runs within this call's synchronous part.
+  const resolved = pending === undefined ? answer : await pending;
+  // One read of each field (#2911): what decides the adoption, what the
+  // loader plugins compare and what they report is one value.
   const parsed = (
-    pending === undefined ? answer : await pending
+    typeof resolved === "object" && resolved !== null
+      ? fieldsOf(resolved)
+      : resolved
   ) as SerializedRouterState;
 
+  const api = getPluginApi(router);
+  const url = urlRouterOf(router);
   const restore = depositHydrationState(router, parsed);
+  const removeAdoption = adoptPayloadState(api, parsed);
+  let completion: Completion | undefined;
 
   try {
-    return await router.start(parsed.path);
+    let startAt = parsed.path;
+
+    if (url !== undefined) {
+      const address = url.getLocation();
+
+      if (showsServerState(api, router, parsed, address)) {
+        startAt = address;
+      } else {
+        // Before the start: the step then sees a navigation a listener of
+        // the start's commit begins, and a name the router refuses rejects
+        // the call before anything commits.
+        completion = installCompletion(url, api, parsed, address);
+      }
+    }
+
+    const state = await router.start(startAt);
+
+    completion?.started(state);
+
+    return state;
+  } catch (error) {
+    completion?.abandon(error);
+
+    throw error;
   } finally {
+    removeAdoption();
     restore();
+  }
+}
+
+/** A payload's fields, each read once, an inherited one included. */
+function fieldsOf(payload: object): SerializedRouterState {
+  const { name, params, search, path, context } =
+    payload as SerializedRouterState;
+
+  return { name, params, search, path, context };
+}
+
+/**
+ * Whether the address shows the server's state: the state it matches is the
+ * one the payload's path commits, the same route with the same params and
+ * query. A not-found page shows it when the address matches no route either
+ * and its path is the payload's. A throw while matching shows nothing.
+ */
+function showsServerState(
+  api: PluginApi,
+  router: Router,
+  payload: SerializedRouterState,
+  address: string,
+): boolean {
+  try {
+    const shown = api.matchPath(address);
+    const served = api.matchPath(payload.path);
+
+    if (shown === undefined || served === undefined) {
+      return shown === served && address === payload.path;
+    }
+
+    return isSameState(router, shown, served);
+  } catch {
+    return false;
   }
 }

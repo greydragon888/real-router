@@ -1,4 +1,30 @@
 {
   "$schema": "../../node_modules/turbo/schema.json",
-  "extends": ["//", "@real-router/core"]
+  "extends": ["//", "@real-router/core"],
+  "tasks": {
+    "lint": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "../core/tests/helpers/handedPromiseCells.ts"
+      ]
+    },
+    "test": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "../core/tests/helpers/handedPromiseCells.ts"
+      ]
+    },
+    "type-check": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "../core/tests/helpers/handedPromiseCells.ts"
+      ]
+    },
+    "type-check:tests": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "../core/tests/helpers/handedPromiseCells.ts"
+      ]
+    }
+  }
 }

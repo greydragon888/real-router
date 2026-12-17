@@ -240,7 +240,7 @@ describe("which door a URL producer outside core asks (#2250)", () => {
     ]);
   });
 
-  it("the LITERAL door is asked in one file, and that is an open decision", () => {
+  it("the LITERAL door is asked in two files: an open decision, and a print of resolved states", () => {
     // ⚠ Not a defect: `getStaticPaths` is an explicit, leaf-only enumerator —
     // #608 closed the auto-discovery class as NOT_PLANNED, so a manifest that
     // resolved `forwardTo` would infer a page the author did not enumerate.
@@ -251,7 +251,13 @@ describe("which door a URL producer outside core asks (#2250)", () => {
     // above and fails the build when an enumerated leaf's link lands on a URL
     // these two do not produce, so the manifest stays literal and the two
     // answers cannot diverge unnoticed.
+    //
+    // `printOf` prints inside the hydration adoption's own `forwardState`
+    // interceptor, and what it prints is resolved already: that interceptor's
+    // answer, and the state the server committed (#3234). The resolving door
+    // would ask `forwardState` again and re-enter the interceptor.
     expect(doors.standalone).toStrictEqual([
+      "packages/ssr-utils/src/adoption.ts::printOf",
       "packages/ssr-utils/src/getStaticPaths.ts::getStaticPaths",
       "packages/ssr-utils/src/getStaticPaths.ts::pathForEntry",
     ]);

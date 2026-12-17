@@ -64,6 +64,7 @@ import type { OnInit } from "@angular/core";
  * JIT/TestBed even after `componentRef.setInput(...)`. `ngOnInit` skips
  * the write when `code()` is `undefined`. AOT (production build) binds
  * the value normally and the skip never fires.
+ * workaround: revisit:2027-06-14
  *
  * **Valid `code` range:** Node's `res.end()` throws `Invalid status code`
  * on `NaN`, `0`, negative values, or values `> 999` — this surfaces as a

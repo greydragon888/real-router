@@ -20,6 +20,7 @@
  *    cases separated. That same `|| echo` also masked genuine registry/network
  *    failures — those now retry once and then fail loudly rather than being
  *    silently reported as "needs publish".
+ *    workaround: upstream:npm/cli#8544
  *
  * 2. **It cost ~21 s on every changeset-free push to master.** The preflight
  *    runs whenever `changesets_count == 0`, i.e. on every infra push, not only
@@ -63,7 +64,7 @@ const CONCURRENCY = 16;
  * `name@version` spec whose package exists but whose version does not gets its
  * own code, so match all of them: the classification must not depend on which
  * client runs, nor on which half of a spec is missing. Measured with pnpm
- * 12.4.1, 12.11.2, 12.16.1 and 12.26.0 — a missing package answers
+ * 12.4.1, 12.11.2, 12.16.1, 12.26.0 and 12.29.0 — a missing package answers
  * `ERR_PNPM_FETCH_404`, a missing version `ERR_PNPM_PACKAGE_NOT_FOUND` + "No
  * matching version found".
  *

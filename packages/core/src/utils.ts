@@ -62,20 +62,12 @@ export { copyFields, putField } from "./utils/ingest";
 export { adoptChannel } from "./helpers";
 
 /**
- * **HAND-OUT (#1960 / #1964)** — an error a package THREW is not the thrower's to
- * keep mutable. One instance reaches every consumer of a dispatch — measured on
- * `onTransitionError`, the same object is handed to every plugin hook — so an
- * in-place write by one of them rewrites what the next one reads.
- *
- * Published because the three doors that reject from OUTSIDE core (a `usePlugin`
- * after start, an unmatched popstate, a Navigation API rollback) need the rule
- * core applies to its own throws, and an inline `Object.freeze` per site would
- * put the reason in three places.
- *
- * ⚠ Only for an error the caller CONSTRUCTED. Freezing a foreign error on the
- * way through is the hazard, not the fix — the same boundary core's own use of
- * it observes.
+ * Not a discipline primitive: it returns its argument, because a `RouterError`
+ * the router hands out stays open (#2775). The subpath carries it because
+ * plugin releases already published import it, and their peer ranges admit
+ * this core.
  */
+// eslint-disable-next-line @typescript-eslint/no-deprecated -- published plugins import the name
 export { freezeThrownError } from "./RouterError";
 
 /**

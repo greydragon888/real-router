@@ -242,7 +242,7 @@ groups:
           noDataState: OK
           execErrState: Error
           annotations:
-            description: 'GitHub-hosted runs exported more than one process.runtime.version in 24 hours: setup-node picked up a new Node release, or a job runs another version. Expected once around a planned Node bump. See issue #1745.'
+            description: "GitHub-hosted runs exported more than one process.runtime.version in 24 hours. Expected for up to a day after a commit that changes .nvmrc, which pins the release every job runs. \nOtherwise a job ran another Node: a setup step that does not read .nvmrc, or a re-run of a run from before the pin moved. See issues #1745 and #3248."
             summary: CI ran turbo on more than one Node version in 24 hours
           labels:
             area: telemetry
@@ -250,3 +250,4 @@ groups:
           isPaused: false
           notification_settings:
             receiver: real-router email
+            repeat_interval: 1d2h

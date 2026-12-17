@@ -7,6 +7,7 @@ import {
   getHash,
   getState,
   go,
+  replaceEntryState,
 } from "./history-api.js";
 import {
   createWarnOnce,
@@ -29,6 +30,7 @@ export function createSafeBrowser(
       getHash,
       getState,
       go,
+      replaceEntryState,
     };
   }
 

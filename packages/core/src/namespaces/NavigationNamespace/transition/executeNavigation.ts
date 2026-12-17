@@ -1,7 +1,7 @@
 import { errorCodes, constants } from "../../../constants";
 import { adoptNavigationOptions, ownFlag, ownSignal } from "../../../helpers";
 import { recordNavigationEnd } from "../../../navigationEnds";
-import { RouterError, freezeThrownError } from "../../../RouterError";
+import { RouterError, markThrownError } from "../../../RouterError";
 import { getTransitionPath } from "../../../transitionPath";
 import {
   CACHED_SAME_STATES_ERROR,
@@ -303,7 +303,7 @@ function beginTransition( // NOSONAR -- S107: see the note on flat parameters ab
   // that moved the machine closed it on the way out. Counted, never traced, by
   // `born-dead-navigation-1648.test.ts` — both of its `describe`s.
   if (!deps.startTransition(plan)) {
-    throw freezeThrownError(new RouterError(errorCodes.TRANSITION_CANCELLED));
+    throw markThrownError(new RouterError(errorCodes.TRANSITION_CANCELLED));
   }
 
   // The one place this brand is minted, and it is below the send.
@@ -628,9 +628,7 @@ export function executeNavigation(
       }
 
       if (!isLive()) {
-        throw freezeThrownError(
-          new RouterError(errorCodes.TRANSITION_CANCELLED),
-        );
+        throw markThrownError(new RouterError(errorCodes.TRANSITION_CANCELLED));
       }
 
       // ⚑ Nothing to release: the controller dies with the plan, and the plan
@@ -717,7 +715,7 @@ async function finishAsyncNavigation(
     // Refusing right away carries the caller's own `reason` into the rejection
     // instead of waiting for the post-race check to synthesize one.
     if (externalSignal?.aborted) {
-      throw freezeThrownError(
+      throw markThrownError(
         new RouterError(errorCodes.TRANSITION_CANCELLED, {
           reason: externalSignal.reason,
         }),
@@ -730,7 +728,7 @@ async function finishAsyncNavigation(
     await Promise.race([guardCompletion, abortRace]);
 
     if (!isLive()) {
-      throw freezeThrownError(new RouterError(errorCodes.TRANSITION_CANCELLED));
+      throw markThrownError(new RouterError(errorCodes.TRANSITION_CANCELLED));
     }
 
     const state = completeTransition(deps, nav);
@@ -940,7 +938,7 @@ export function abortPreviousNavigation(
   // conflated them, and four of the five `opts` fields silently took the
   // refusal path.
   if (abortedAtEntry !== undefined) {
-    throw freezeThrownError(
+    throw markThrownError(
       new RouterError(errorCodes.TRANSITION_CANCELLED, {
         reason: abortedAtEntry.reason,
       }),

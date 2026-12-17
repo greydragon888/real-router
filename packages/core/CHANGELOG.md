@@ -1,5 +1,63 @@
 # @real-router/core
 
+## 0.187.0
+
+### Minor Changes
+
+- [#3282](https://github.com/greydragon888/real-router/pull/3282) [`6651e44`](https://github.com/greydragon888/real-router/commit/6651e445efffb745ae8b61f4b058f3d9f917ee82) Thanks [@greydragon888](https://github.com/greydragon888)! - `RouterError#setAdditionalFields` refuses `fields` that are not a plain object ([#3275](https://github.com/greydragon888/real-router/issues/3275))
+
+  **Breaking Change:** the call throws `TypeError: [RouterError.setAdditionalFields] fields must be a plain object, got <shape>` before it writes anything — the check `extendRouter` and the dependency bags of `createRouter`, `cloneRouter` and `getDependenciesApi(router).setAll` already make. Two shapes the parameter's type admits are refused, and their own fields were written before: a class instance held under an object literal type (`const details: { reason: string } = new Details()`), and a plain object made in another realm, such as a `node:vm` context or an iframe.
+
+  - A string or an array wrote its indices as fields (`"0"`, `"1"`, …), on a pre-allocated error for every later caller too; a number wrote nothing; `null` and `undefined` threw the engine's `TypeError` without the prefix. The parameter's type rules each of them out.
+
+  **Migration:** spread such a value into a plain object first; the call writes the same fields as before.
+
+  ```diff
+  - error.setAdditionalFields(details);
+  + error.setAdditionalFields({ ...details });
+  ```
+
+### Patch Changes
+
+- [#3282](https://github.com/greydragon888/real-router/pull/3282) [`6651e44`](https://github.com/greydragon888/real-router/commit/6651e445efffb745ae8b61f4b058f3d9f917ee82) Thanks [@greydragon888](https://github.com/greydragon888)! - `setAdditionalFields`, `setCode` and `setErrorInstance` write nothing when they refuse a call ([#3275](https://github.com/greydragon888/real-router/issues/3275))
+
+  Each checks every field it writes before it writes the first. A refused call left the fields before the refused one written, and on the pre-allocated errors, which every router created from one loaded copy of `@real-router/core` shares, they reached every later caller.
+
+  - `setAdditionalFields` throws before writing any key when the bag holds a reserved name (`code`, `segment`, `path`) or a field the error does not take a write to: a read-only or getter-only field of its own — the `message` or `name` the router locked on a pre-allocated error, for one — or a new key on an error that is not extensible. A reserved name decides the refusal whatever else the bag holds.
+  - `setCode` checks `code`, and `message` when the call replaces it, before writing either. `setErrorInstance` reads `message`, `cause` and `stack` from the foreign error and checks all three before writing the first.
+  - A field the error does not take a write to is refused with `TypeError: [RouterError.<method>] Cannot set property "<key>": it is read-only` (or `…: the error is not extensible`) rather than the engine's text. The reserved-name text is unchanged.
+  - In the CommonJS build these refusals did not always throw: `setAdditionalFields` dropped a read-only or getter-only field of the error's own, or a key the error neither has nor inherits when it is not extensible, and returned with the fields the error took written; `setErrorInstance` on a sealed error, or one whose extensions were prevented, returned without `cause`. Both builds throw now.
+
+## 0.186.0
+
+### Minor Changes
+
+- [#3276](https://github.com/greydragon888/real-router/pull/3276) [`428e896`](https://github.com/greydragon888/real-router/commit/428e8960906b1e1b21f8ebbfd4170d5d8900e2a7) Thanks [@greydragon888](https://github.com/greydragon888)! - Stop freezing the `RouterError` the router hands out, so Node's `fetch` and Bluebird can write into it ([#2775](https://github.com/greydragon888/real-router/issues/2775))
+
+  Every `RouterError` the router built — thrown, rejected with, or the reason of an aborted navigation's signal — was frozen. Node's `fetch` writes a stack trace into an aborted signal's reason before it rejects with it, and Bluebird's long stack traces rewrite `stack` on a rejection value; both throw on a frozen object. A `fetch(url, { signal })` started in a guard or a `subscribeLeave` listener rejected with `TypeError: Cannot define property stack, object is not extensible` instead of the router's error. With Bluebird as the global `Promise` and long stack traces on — its default under `NODE_ENV=development` — importing core threw when Bluebird was installed first; installed after core, a refused navigation rejected with Bluebird's `TypeError` or stayed pending.
+
+  - `fetch` in a guard or a `subscribeLeave` listener rejects with `signal.reason`, the router's `RouterError`: `CANCELLED` when `stop()`, `dispose()` or a newer navigation cancels the navigation, the failure's error when it fails.
+  - Under Bluebird with long stack traces, core imports and each refused navigation rejects with its `RouterError`.
+  - With Bluebird installed before core, `navigate()` before `start()` and `navigate()` to the current route rejected with Bluebird's `TypeError` even with long stack traces off. They reject with `NOT_STARTED` and `SAME_STATES`.
+  - A navigation's `NOT_STARTED` and `SAME_STATES` rejections and the `ALREADY_STARTED` rejection of `start()` carry errors every router shares. Their fields stay locked: writing or deleting `code`, `message` or another field the router wrote throws `TypeError` in strict mode, and so does `setCode()`.
+  - Under the platform `Promise`, a navigation's `NOT_STARTED` and `SAME_STATES` rejections are still pre-allocated frozen promises, the same from every router. With a `Promise` replacement installed before core loads, each call returns a new promise of that class that rejects with the same error, as it already did for one installed after core loads.
+  - The errors `@real-router/validation-plugin` throws are built by core's `raiser`, so they are no longer frozen either.
+  - `freezeThrownError` from `@real-router/core/utils` is deprecated and returns its argument; the router no longer calls it. The releases of `@real-router/browser-plugin`, `@real-router/hash-plugin`, `@real-router/navigation-plugin` and `@real-router/validation-plugin` that import it still load with this core.
+
+  **Breaking change (pre-1.0).** The wiki described a caught navigation error as frozen, with an in-place write throwing `TypeError`. Except for a field the router wrote on a shared error, such a write — `err.retried = true`, or `err.setCode(...)` in a `$$error` listener or a plugin's `onTransitionError` — now lands, and every later reader of that failure sees it: the listeners after it, the caller's `.catch()`, and the router, which logs `Unexpected navigation error` when the code no longer names an expected outcome. Annotate or re-code a copy. On a shared error, a field you add reaches every later caller, across routers and SSR requests, so annotate a copy of those too. A reporter that marks the errors it captured, as Sentry does, reports each shared error once and skips its later occurrences.
+
+## 0.185.2
+
+### Patch Changes
+
+- [#3265](https://github.com/greydragon888/real-router/pull/3265) [`44485d6`](https://github.com/greydragon888/real-router/commit/44485d680177f8e34cb9515c03fcfae285b31296) Thanks [@greydragon888](https://github.com/greydragon888)! - `navigate()`, `navigateToDefault()` and `navigateToState()` report an unexpected rejection they cannot read instead of leaving it unhandled ([#3244](https://github.com/greydragon888/real-router/issues/3244))
+
+  The three log each rejection the router does not expect, whether or not the caller catches it. When that report threw — the rejection's prototype or `code` could not be read, as with a revoked `Proxy`, or the logger's `error` threw — the report was lost and the platform got an unhandled rejection, even when the caller caught the rejection. The report now goes to `console.error` with the rejection and the error the report threw, and nothing is left unhandled, as `start()` already does.
+
+  - A throw out of the work of `navigate()` or `navigateToDefault()` rejects the returned promise instead of leaving the call synchronously, and the router logs it once as `Unexpected navigation error`. It takes exotic code, for instance a `subscribeLeave` listener that throws a value whose `code` cannot be read, or a listener of the transition error that throws while `console.error` throws too.
+  - A `console.error` that throws on every call leaves its own throw unhandled, as it does for `start()`: nowhere is left to report it. That now includes a throw out of `navigate()` or `navigateToDefault()` that a caller used to catch synchronously. Where `console.error` is not a function, such a report is dropped.
+  - Unchanged, and still synchronous: `navigate()` with a readable `params` bag carrying a declared query key (`TypeError`), `REENTRANT_NAVIGATION`, `DISPOSED`, and the refusals of `@real-router/validation-plugin`'s entry checks.
+
 ## 0.185.1
 
 ### Patch Changes

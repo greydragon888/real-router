@@ -1,0 +1,217 @@
+# Workarounds of defects outside the repository, and the ones whose removal
+# condition holds. Each workaround carries a `workaround:` marker at its site,
+# and `scripts/workarounds.mjs` reads them from the tree; its header lists the
+# conditions.
+#
+# Two reports, and neither is a gate: a release, an upstream issue closed or a
+# date turns a condition true, and the outside world must not turn a run red.
+# Both jobs stay green on a finding.
+#
+# - On a pull request that moves what a `pkg:` or `tool:` condition reads — a
+#   lockfile, the `packageManager` pin, `.nvmrc` — one comment, updated in
+#   place, names the conditions THIS pull request makes true: the merge commit
+#   against its first parent, the base it merges into. The report goes where
+#   the change is made, so a workaround can leave with it. Dependabot's pull
+#   requests are the main case — they deliver most dependency updates — and a
+#   run Dependabot starts has a read-only token unless `permissions` raises it,
+#   which the job does for its comment.
+# - Weekly and by hand, one tracking issue lists every condition that holds,
+#   upstream issues and dates included, and the first run where none holds
+#   closes it. It catches what lands without a pull request: a direct push to
+#   master, an upstream event, a date.
+name: Workarounds
+
+on:
+  schedule:
+    # Mondays, after Dependabot's 04:00 runs and clear of codeql.yml's 03:00.
+    - cron: "37 7 * * 1"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "pnpm-lock.yaml"
+      - "examples/pnpm-lock.yaml"
+      - "cross-router-bench/pnpm-lock.yaml"
+      - "**/Cargo.lock"
+      - "package.json"
+      - ".nvmrc"
+      # The report itself, so a change to it runs where it can be seen.
+      - "scripts/workarounds.mjs"
+      - ".github/workflows/workarounds.yml"
+
+permissions:
+  contents: read
+
+# A later run supersedes an earlier one: both jobs write one comment or one
+# issue, and an earlier run that finished last would write an older answer.
+concurrency:
+  group: workarounds-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pull-request:
+    name: Conditions this pull request makes true
+    # ⚠ Same-repository pull requests only: a fork's token cannot write the
+    # comment, and the job would fail on something the author cannot fix.
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      # Depth 2: the merge commit and both its parents, so `HEAD^1` is the base
+      # this pull request merges into, at the commit it would merge into now.
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Compare with the base
+        run: |
+          set -euo pipefail
+          node scripts/workarounds.mjs --fired --base HEAD^1 --md > "$RUNNER_TEMP/fired.md"
+          cat "$RUNNER_TEMP/fired.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Tell the pull request
+        uses: actions/github-script@v9
+        with:
+          script: |
+            const { readFileSync } = require('node:fs');
+            const marker = '<!-- workarounds-advisory -->';
+            const fired = readFileSync(`${process.env.RUNNER_TEMP}/fired.md`, 'utf8').trim();
+            const { data: comments } = await github.rest.issues.listComments({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              per_page: 100,
+            });
+            const existing = comments.find(c => (c.body || '').includes(marker));
+            if (!fired && !existing) return;
+
+            const footer = '_Updated in place on each push by `workarounds.yml`._';
+            const body = fired
+              ? [
+                  marker,
+                  '**This pull request makes the removal condition of a workaround true.** Advisory — nothing here blocks the merge.',
+                  '',
+                  fired,
+                  '',
+                  'Each line is the marker of a workaround the repository keeps for a defect elsewhere. Remove the workaround and its marker, here or in a change after the merge. `node scripts/workarounds.mjs --fired --base <base>` gives the same list.',
+                  '',
+                  footer,
+                ].join('\n')
+              : [
+                  marker,
+                  'No removal condition turns true in this pull request any more.',
+                  '',
+                  footer,
+                ].join('\n');
+
+            if (existing) {
+              await github.rest.issues.updateComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                comment_id: existing.id,
+                body,
+              });
+            } else {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: context.issue.number,
+                body,
+              });
+            }
+
+  tracker:
+    name: Conditions that hold
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      # The token reads the state of upstream issues, which are public: it
+      # raises the rate limit and nothing else.
+      - name: Ask every condition
+        run: |
+          set -euo pipefail
+          node scripts/workarounds.mjs --fired --md > "$RUNNER_TEMP/fired.md"
+          cat "$RUNNER_TEMP/fired.md" >> "$GITHUB_STEP_SUMMARY"
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - name: Keep the tracking issue
+        uses: actions/github-script@v9
+        with:
+          script: |
+            const { readFileSync } = require('node:fs');
+            const marker = '<!-- workarounds-tracker -->';
+            const fired = readFileSync(`${process.env.RUNNER_TEMP}/fired.md`, 'utf8').trim();
+            const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+            const { data: issues } = await github.rest.issues.listForRepo({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              state: 'open',
+              labels: 'dependencies',
+              per_page: 100,
+            });
+            const existing = issues.find(i => (i.body || '').includes(marker));
+
+            if (!fired) {
+              if (!existing) return;
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: existing.number,
+                body: `No removal condition holds any more — ${runUrl}`,
+              });
+              await github.rest.issues.update({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: existing.number,
+                state: 'closed',
+                state_reason: 'completed',
+              });
+              return;
+            }
+
+            const body = [
+              marker,
+              '**The removal condition of these workarounds holds.** Each line is the marker of a workaround the repository keeps for a defect elsewhere: remove the workaround and its marker, or, if it is still needed, move the condition on.',
+              '',
+              fired,
+              '',
+              `- Run: ${runUrl}`,
+              '- Locally: `node scripts/workarounds.mjs --fired`',
+              '',
+              '_Kept by `workarounds.yml`: rewritten on each run, closed by the first run where nothing holds._',
+            ].join('\n');
+
+            if (existing) {
+              await github.rest.issues.update({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: existing.number,
+                body,
+              });
+            } else {
+              await github.rest.issues.create({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                title: '🧹 Workarounds whose removal condition holds',
+                body,
+                labels: ['dependencies', 'area: build'],
+              });
+            }

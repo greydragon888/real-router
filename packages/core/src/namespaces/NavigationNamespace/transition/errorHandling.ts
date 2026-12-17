@@ -2,7 +2,7 @@
 
 import { errorCodes, UNSAFE_KEY } from "../../../constants";
 import { isNavigationEnd } from "../../../navigationEnds";
-import { RouterError, freezeThrownError } from "../../../RouterError";
+import { RouterError, markThrownError } from "../../../RouterError";
 import { putField } from "../../../utils/ingest";
 
 import type { State } from "../../../types";
@@ -65,7 +65,7 @@ function isTransitionCancelled(error: unknown): boolean {
 export function asCancellation(error: unknown): unknown {
   return isTransitionCancelled(error)
     ? error
-    : freezeThrownError(
+    : markThrownError(
         new RouterError(errorCodes.TRANSITION_CANCELLED, { reason: error }),
       );
 }
@@ -142,7 +142,7 @@ export function handleGuardError(
  * raised included (#2787).
  */
 export function leaveFailure(error: unknown): unknown {
-  // An END is a `RouterError`: only `freezeThrownError` records one.
+  // An END is a `RouterError`: only `markThrownError` records one.
   return isNavigationEnd(error)
     ? recodedCopy(error as RouterError, errorCodes.CANNOT_DEACTIVATE)
     : error;
@@ -185,12 +185,12 @@ export function rethrowAsRouterError(
     throw recodedCopy(error, errorCode);
   }
 
-  throw freezeThrownError(
+  throw markThrownError(
     new RouterError(errorCode, wrapSyncError(error, segment)),
   );
 }
 
-/** The frozen copy of `error` carrying `errorCode` — never `error` itself. */
+/** A marked copy of `error` carrying `errorCode` — never `error` itself. */
 function recodedCopy(error: RouterError, errorCode: string): RouterError {
   const { code, message, ...meta } = error.toJSON();
 
@@ -202,7 +202,7 @@ function recodedCopy(error: RouterError, errorCode: string): RouterError {
   copy.setCode(errorCode);
   copy.stack = error.stack ?? "";
 
-  return freezeThrownError(copy);
+  return markThrownError(copy);
 }
 
 // Own-enumerable keys that must never be copied from a thrown object onto the
@@ -323,5 +323,5 @@ export async function resolveAsyncGuard(
     warnNonBooleanGuard(segment, answer);
   }
 
-  throw freezeThrownError(new RouterError(errorCode, { segment }));
+  throw markThrownError(new RouterError(errorCode, { segment }));
 }

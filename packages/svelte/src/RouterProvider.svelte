@@ -7,10 +7,12 @@
   import { createReactiveSource } from "./createReactiveSource.svelte";
   import { createRouteContext } from "./createRouteContext.svelte";
   import {
+    completeHydration,
     createRouteAnnouncer,
     createScrollRestoration,
     createScrollSpy,
     createViewTransitions,
+    skipPageLoadCommits,
   } from "./dom-utils";
 
   import type {
@@ -62,7 +64,10 @@
     const options = untrack(() =>
       typeof announceNavigation === "object" ? announceNavigation : undefined,
     );
-    const announcer = createRouteAnnouncer(router, options);
+    const announcer = createRouteAnnouncer(
+      skipPageLoadCommits(router),
+      options,
+    );
 
     return () => {
       announcer.destroy();
@@ -140,7 +145,7 @@
       return;
     }
 
-    const vt = createViewTransitions(router);
+    const vt = createViewTransitions(skipPageLoadCommits(router));
 
     return () => {
       vt.destroy();
@@ -169,6 +174,13 @@
   // Context exposes the navigator derived once from the stable router.
   setContext(NAVIGATOR_KEY, navigator);
   setContext(ROUTE_KEY, routeContext);
+
+  // After the first render, and after the effects above, which hear the
+  // commit it makes: the router moves from the server's state to the one the
+  // address shows (#3234).
+  $effect(() => {
+    completeHydration(router);
+  });
 </script>
 
 {@render children()}

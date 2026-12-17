@@ -135,6 +135,35 @@ class SkipsThenInFinally {
   }
 }
 
+/**
+ * A class a polyfill installs that writes a field of its own when the first
+ * handler attaches, as zone.js does: one of its promises can be closed only
+ * after that handler.
+ */
+class WritesOnFirstHandler {
+  constructor(executor: Executor<unknown>) {
+    // eslint-disable-next-line sonarjs/no-async-constructor -- builds the instance and runs nothing
+    return Reflect.construct(NativePromise, [executor], new.target);
+  }
+
+  // eslint-disable-next-line unicorn/no-thenable -- a polyfill's promise class
+  then(onFulfilled?: Reaction, onRejected?: Reaction): Promise<unknown> {
+    if (!Object.hasOwn(this, "handled")) {
+      Object.defineProperty(this, "handled", { value: true });
+    }
+
+    return nativeThen.call(this, onFulfilled, onRejected);
+  }
+
+  catch(onRejected?: Reaction): Promise<unknown> {
+    return this.then(undefined, onRejected);
+  }
+
+  finally(onFinally?: (() => void) | null): Promise<unknown> {
+    return nativeFinally.call(this, onFinally);
+  }
+}
+
 const UNEXPECTED_START = "[router.start] Unexpected start error";
 
 /**
@@ -150,30 +179,33 @@ async function loadCoreUnder(
   globalThis.Promise = replacement;
 
   let loaded: [Core, Api];
+  let atLoad: unknown;
 
   try {
     loaded = [
       await import("@real-router/core"),
       await import("@real-router/core/api"),
     ];
+    ({ promiseAtLoad: atLoad } =
+      await import("../../../helpers/promiseAtLoad.js"));
   } finally {
     globalThis.Promise = Platform;
   }
 
-  // CONTROL: core was evaluated again, and under the replacement. The witness
-  // is the rejection `navigate()` hands back before `start()`, which core
-  // builds from the global name while its modules are evaluated: with the same
-  // class installed at the call, that one object comes back from every call.
-  const idle = loaded[0].createRouter([{ name: "home", path: "/" }]);
-  const handedBack: unknown[] = [];
+  // CONTROL: the replacement was the global name while modules were evaluated.
+  expect(atLoad).toBe(replacement);
 
-  underGlobal(replacement, () => {
-    handedBack.push(idle.navigate("home"), idle.navigate("home"));
-  });
+  // CONTROL: core was evaluated again. The rejection `navigate()` hands back
+  // before `start()` is one core builds while its modules are evaluated, of
+  // `IntrinsicPromise` rather than of the global name (#2775): with the
+  // platform's class at the call, that one object comes back from every call,
+  // and the replacement installed first has not reached it.
+  const idle = loaded[0].createRouter([{ name: "home", path: "/" }]);
+  const handedBack: unknown[] = [idle.navigate("home"), idle.navigate("home")];
 
   expect(loaded[0].createRouter).not.toBe(createRouter);
-  expect(handedBack[0]).toBeInstanceOf(replacement);
   expect(handedBack[0]).toBe(handedBack[1]);
+  expect(handedBack[0]).not.toBeInstanceOf(replacement);
 
   return loaded;
 }
@@ -367,6 +399,37 @@ describe("a global Promise name replaced before core loads does not reach start(
 });
 
 describe("a polyfill that makes a native promise's constructor resolve to its own class (#3106)", () => {
+  it("under a class that writes a field of its own on the first handler, core loads and its cached refusals reject with their codes (#2775)", async () => {
+    // The cached rejections are `IntrinsicPromise`'s, closed after core's own
+    // handler attaches: closed first, this class could not attach it.
+    const [core, api] = await loadCoreUnderRedirect(WritesOnFirstHandler);
+    const router = core.createRouter([{ name: "home", path: "/" }]);
+    const beforeStart = router.navigate("home");
+    let beforeCommit: Promise<unknown> | undefined;
+    const removeInterceptor = api
+      .getPluginApi(router)
+      .addInterceptor("start", (next, path) => {
+        beforeCommit = router.navigate("home");
+
+        return next(path);
+      });
+
+    await router.start("/");
+    removeInterceptor();
+
+    await expect(beforeStart).rejects.toMatchObject({
+      code: core.errorCodes.ROUTER_NOT_STARTED,
+    });
+    await expect(beforeCommit).rejects.toMatchObject({
+      code: core.errorCodes.ROUTER_NOT_STARTED,
+    });
+    await expect(router.navigate("home")).rejects.toMatchObject({
+      code: core.errorCodes.SAME_STATES,
+    });
+
+    router.dispose();
+  });
+
   it("under a class that refuses to be subclassed, a start() resolves with the start state", async () => {
     const [core] = await loadCoreUnderRedirect(Refuser);
     const { router } = makeRouter(core);

@@ -1,9 +1,16 @@
-import { ApplicationRef, DestroyRef, inject } from "@angular/core";
+import {
+  afterNextRender,
+  ApplicationRef,
+  DestroyRef,
+  inject,
+} from "@angular/core";
 
 import {
+  completeHydration,
   createScrollRestoration,
   createScrollSpy,
   createViewTransitions,
+  skipPageLoadCommits,
 } from "../dom-utils";
 import { ROUTER } from "../tokens";
 
@@ -46,8 +53,8 @@ export function installViewTransitions(): void {
   // Feature-detect `document.startViewTransition` once at install time. The
   // `appRef.tick()` listener exists ONLY to feed Angular's zoneless CD into
   // the VT utility's `setTimeout(0)`-driven snapshot capture (see comment
-  // below). When `startViewTransition` is unavailable (Firefox as of 2026-04,
-  // SSR, older browsers), `createViewTransitions` short-circuits to its
+  // below). When `startViewTransition` is unavailable (Firefox before 144,
+  // Safari before 18, SSR), `createViewTransitions` short-circuits to its
   // frozen NOOP_INSTANCE — no leave subscriber registered, no
   // `setTimeout(0)` invariant to satisfy. Installing the per-navigation
   // tick listener anyway would force a synchronous CD pass on every
@@ -81,10 +88,28 @@ export function installViewTransitions(): void {
     });
   }
 
-  const vt = createViewTransitions(router);
+  const vt = createViewTransitions(skipPageLoadCommits(router));
 
   inject(DestroyRef).onDestroy(() => {
     offTick?.();
     vt.destroy();
+  });
+}
+
+/**
+ * Takes the step that ends hydration after the application's first render
+ * (#3234): the router moves from the server's state to the one the address
+ * shows. The announcer and the view transitions exist by then and hear the
+ * commit it makes. Render callbacks do not run on the server.
+ *
+ * ⚠ The step's body runs a microtask after the call, so after the render
+ * pass, not inside it: the commit it makes reaches the view transitions'
+ * `appRef.tick()`, which Angular refuses inside a tick (NG0101).
+ */
+export function installHydrationCompletion(): void {
+  const router = inject(ROUTER);
+
+  afterNextRender(() => {
+    completeHydration(router);
   });
 }

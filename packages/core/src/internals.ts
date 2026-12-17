@@ -1,6 +1,6 @@
 import { assertChannelCorrect } from "./channels";
 import { errorCodes } from "./constants";
-import { RouterError, freezeThrownError, raiser } from "./RouterError";
+import { RouterError, markThrownError, raiser } from "./RouterError";
 import { adoptThenable, ignoreRejection } from "./utils/thenable";
 
 import type { DependenciesStore } from "./dependenciesStore";
@@ -419,7 +419,7 @@ export function throwOnMisChanneledKey<D extends DefaultDependencies>(
  */
 export function throwIfDisposed(isDisposed: () => boolean): void {
   if (isDisposed()) {
-    throw freezeThrownError(
+    throw markThrownError(
       new RouterError(errorCodes.ROUTER_DISPOSED, {
         message: "[router] this router is disposed — dispose() is terminal",
       }),
