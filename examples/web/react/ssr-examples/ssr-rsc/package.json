@@ -25,12 +25,12 @@
   "devDependencies": {
     "@playwright/test": "1.65.2",
     "@types/express": "5.0.6",
-    "@types/node": "26.6.11",
+    "@types/node": "26.6.12",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-rsc": "0.5.41",
     "tsx": "4.23.15",
     "typescript": "6.0.3",
-    "vite": "8.4.1"
+    "vite": "8.4.2"
   }
 }
