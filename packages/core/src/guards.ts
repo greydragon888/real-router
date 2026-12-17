@@ -283,7 +283,8 @@ export function assertExtensionsShape(extensions: unknown): void {
  * reached no structural check at all. Measured across all three: a `Map` became
  * `{}` at two doors and threw at the third, i.e. every dependency the caller
  * passed vanished with no error — on `cloneRouter`, which is the per-request SSR
- * path `angular/providersFactory` forwards an application-authored bag into.
+ * path `startServerRouter` of `@real-router/angular/ssr` forwards an
+ * application-authored bag into.
  *
  * ⚑ **Judge and copy are ONE walk, and that is the fix for #1861 rather than a
  * tidy-up.** As two `Object.keys` calls on the same object, one after the

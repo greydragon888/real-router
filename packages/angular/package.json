@@ -71,6 +71,12 @@
   "peerDependencies": {
     "@angular/common": ">=22.0.0",
     "@angular/core": ">=22.0.0",
+    "@angular/ssr": ">=22.2.6",
     "@real-router/core": "workspace:>=0.187.0"
+  },
+  "peerDependenciesMeta": {
+    "@angular/ssr": {
+      "optional": true
+    }
   }
 }

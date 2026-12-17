@@ -3,10 +3,13 @@
     "packages/angular/src/internal/install.ts": [
       "6d080e8857d2"
     ],
+    "packages/angular/src/ssr/functions/startServerRouter.ts": [
+      "e447435f6320"
+    ],
     "packages/core/src/api/cloneRouter.ts": [
       "1a9864dfed80",
       "d7294177f708",
-      "5732782056a8",
+      "c86884d8fa53",
       "2b53eae486f2",
       "2a40c0e1094d",
       "b4bb202c9920",

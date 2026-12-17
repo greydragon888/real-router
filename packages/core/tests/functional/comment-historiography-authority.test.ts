@@ -1288,11 +1288,6 @@ const COUNT_BASELINE: readonly Row[] = [
     count: 1,
   },
   {
-    file: "packages/angular/src/providersFactory.ts",
-    form: "N code-artifacts",
-    count: 1,
-  },
-  {
     file: "packages/core/src/api/cloneRouter.ts",
     form: "N of M",
     count: 1,

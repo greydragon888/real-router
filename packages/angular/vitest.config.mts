@@ -2,6 +2,7 @@ import angular, {
   type AnalogIntegrationPlugin,
 } from "@analogjs/vite-plugin-angular";
 import { mergeConfig, defineConfig } from "vitest/config";
+
 import { commonConfig } from "../../vitest.config.common.mjs";
 import unitConfig from "../../vitest.config.unit.mjs";
 
@@ -75,6 +76,17 @@ export default mergeConfig(
           branches: 86,
           functions: 98,
           lines: 97,
+          // Each file of the server's start and the browser's provider holds
+          // 100 on its own: the floors above are the package's sum, which
+          // one file's untaken branch moves by less than a point.
+          "src/ssr/{functions/startServerRouter,functions/provideClientRouter,internal/handoff}.ts":
+            {
+              statements: 100,
+              branches: 100,
+              functions: 100,
+              lines: 100,
+              perFile: true,
+            },
         },
       },
       projects: [

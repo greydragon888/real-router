@@ -340,6 +340,7 @@ const HOPS = new Map<string, string>([
   ["packages/core/src/RouterError.ts", CORES],
   ["packages/core/src/api/types.ts › PluginApi", CORES],
   ["packages/core/src/types/api.ts › ContextNamespaceClaim", CORES],
+  ["packages/core/src/types/api.ts › DependenciesApi", CORES],
   ["packages/core/src/types/api.ts › DiagnosticEventMap", CORES],
   ["packages/core/src/types/api.ts › InterceptableMethodMap", CORES],
   ["packages/core/src/types/api.ts › PluginApi", CORES],
@@ -353,6 +354,10 @@ const HOPS = new Map<string, string>([
     OWN,
   ],
   ["packages/angular/src/internal", OWN],
+  [
+    "packages/angular/src/ssr/functions/provideClientRouter.ts › PathlessStart",
+    URL_PLUGINS,
+  ],
   [
     "packages/browser-plugin/src/factory.ts › createBrowserPlugin().urlClaim",
     CORES,
@@ -734,16 +739,12 @@ const RESULTS = new Map<string, string>([
     PLATFORM_STANDARD,
   ],
   [
-    "packages/angular/src/providersFactory.ts › useFactory › call:RequestDepsFactory",
-    TYPED_VALUE,
-  ],
-  [
-    "packages/angular/src/providersFactory.ts › useFactory › call:RequestPluginsFactory",
-    TYPED_VALUE,
-  ],
-  [
     "packages/angular/src/ssr/functions/injectDeferred.ts › injectDeferred › then:then",
     THEN_RETURN,
+  ],
+  [
+    "packages/angular/src/ssr/functions/startServerRouter.ts › serverRouterConfig › call:ServerRouterSetup.deps",
+    TYPED_VALUE,
   ],
   [
     "packages/browser-plugin/src/factory.ts › getLocation › call:Browser.getLocation",
@@ -1519,7 +1520,6 @@ const TOKEN_NAMES = new Set([
   "onError",
   "onSelect",
   "operator",
-  "plugins",
   "predicate",
   "project",
   "serialize",

@@ -2,17 +2,7 @@ export { provideRealRouter, ROUTER, NAVIGATOR, ROUTE } from "./providers";
 
 export type { RealRouterOptions } from "./providers";
 
-export { provideRealRouterFactory } from "./providersFactory";
-
-export type {
-  RealRouterFactoryOptions,
-  RequestDepsFactory,
-  RequestPluginsFactory,
-} from "./providersFactory";
-
-// Note: SSR-feature exports (`ClientOnly`, `ServerOnly`, `injectDeferred`)
-// have moved to the `/ssr` subpath — import them from
-// `@real-router/angular/ssr` to opt into the SSR-feature surface.
+// The SSR surface is the `/ssr` subpath, `@real-router/angular/ssr`.
 export {
   injectRouter,
   injectNavigator,

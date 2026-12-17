@@ -1,17 +1,20 @@
+/* eslint-disable @typescript-eslint/no-extraneous-class -- Angular test host components use empty classes with @Component decorators */
 import {
+  APP_ID,
   ApplicationInitStatus,
-  REQUEST,
+  Component,
   TransferState,
-  inject,
   makeStateKey,
-  provideAppInitializer,
 } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
+import { bootstrapApplication } from "@angular/platform-browser";
 import { createRouter } from "@real-router/core";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ROUTER } from "../../src/providers";
-import { provideRealRouterFactory } from "../../src/providersFactory";
+import { provideClientRouter } from "../../src/ssr/functions/provideClientRouter";
+import { startServerRouter } from "../../src/ssr/functions/startServerRouter";
+import { destroyServerPlatforms, serverPlatform } from "../functional/helpers";
 import { MB, takeHeapSnapshot } from "./helpers";
 
 import type { Router } from "@real-router/core";
@@ -25,33 +28,64 @@ const routes = [
   },
 ];
 
+const STATE_KEY = makeStateKey<string>("@real-router/angular:ssrState");
+
+@Component({ selector: "app-root", template: "" })
+class App {}
+
 /**
- * Closes review-2026-05-10 §10 Phase 2 #12 (last remaining stress gap that
- * can be exercised in JIT): TransferState client read (`hydrateRouter`) at
- * scale. The functional pin-test in `providersFactory.test.ts` ("client-side
- * hydration: pre-seeded TransferState → hydrateRouter consumes + removes
- * entry") covers the one-shot contract. This stress harness drives the
- * same pattern 100× to verify:
- *
- *   1. Each iteration's seeded payload is consumed exactly once and the
- *      `TransferState` entry is removed (one-shot semantics — parity with
- *      `delete window.__SSR_STATE__` in the other 5 adapters).
- *   2. Router state matches the seeded payload (not a CSR-derived path) —
- *      `hydrateRouter` actually fed the scratchpad into `router.start()`.
- *   3. Heap stays under a throughput ceiling over 100 cycles. A clone kept
- *      after its request is caught in factory-dispose-vs-stop (b).
- *
- * Approach: seeding requires running BEFORE the factory's `provideAppInitializer`
- * fires. Initializers run in registration order, so we register a `provideAppInitializer`
- * BEFORE `provideRealRouterFactory(...)` in the providers array — the seeding
- * initializer writes to TransferState; the factory's initializer then reads
- * it and consumes via `hydrateRouter`. Same pattern as the functional test.
+ * The state goes from the server's router to the browser's the way Angular
+ * carries it: the server render writes it to its `TransferState`, the page
+ * holds what `toJson()` prints in `<script id="ng-state">`, and the browser's
+ * `TransferState` reads that script. `provideClientRouter` hydrates from it
+ * and removes it, render after render.
  */
+describe("TransferState from startServerRouter to provideClientRouter", () => {
+  let baseRouter: Router;
 
-const ROUTER_STATE_KEY_NAME = "@real-router/angular:ssrState";
+  /** What a server render of `url` puts in the page's `ng-state` script. */
+  async function serverPage(url: string): Promise<string> {
+    vi.stubGlobal("ngServerMode", true);
 
-describe("provideRealRouterFactory TransferState hydration stress", () => {
-  let baseRouter: ReturnType<typeof createRouter>;
+    try {
+      const platformRef = serverPlatform(new Request(`http://localhost${url}`));
+      const appRef = await bootstrapApplication(
+        App,
+        await startServerRouter({ platformRef }, { baseRouter }),
+        { platformRef },
+      );
+
+      return appRef.injector.get(TransferState).toJson();
+    } finally {
+      destroyServerPlatforms();
+      vi.unstubAllGlobals();
+    }
+  }
+
+  /** The browser's router, bootstrapped on a page whose `ng-state` script holds `page`. */
+  async function clientOn(page: string | undefined): Promise<Router> {
+    document.querySelector("#ng-state")?.remove();
+
+    if (page !== undefined) {
+      const script = document.createElement("script");
+
+      script.id = "ng-state";
+      script.type = "application/json";
+      script.textContent = page;
+      document.body.append(script);
+    }
+
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: APP_ID, useValue: "ng" },
+        provideClientRouter({ baseRouter }),
+      ],
+    });
+    await TestBed.inject(ApplicationInitStatus).donePromise;
+
+    return TestBed.inject(ROUTER);
+  }
 
   beforeEach(() => {
     baseRouter = createRouter(routes);
@@ -59,152 +93,58 @@ describe("provideRealRouterFactory TransferState hydration stress", () => {
 
   afterEach(() => {
     TestBed.resetTestingModule();
+    document.querySelector("#ng-state")?.remove();
     baseRouter.dispose();
   });
 
-  it("(a) 100 client-side hydration cycles — each consumes the seed and removes the TransferState entry", async () => {
+  it("(a) 100 round trips — the browser's router takes the server's state, and the entry is removed", async () => {
     const heapBefore = takeHeapSnapshot();
-    const observedNames: string[] = [];
+    const wrong: unknown[] = [];
 
     for (let i = 0; i < 100; i++) {
-      const seededState = JSON.stringify({
-        name: "users.profile",
-        params: { id: String(i) },
-        path: `/users/${i}`,
-        context: {},
-      });
+      const router = await clientOn(await serverPage(`/users/${i}`));
+      const stored = TestBed.inject(TransferState).get(STATE_KEY, null);
 
-      TestBed.resetTestingModule();
-      TestBed.configureTestingModule({
-        providers: [
-          { provide: REQUEST, useValue: null },
-          // Seed initializer — runs first (registration order).
-          provideAppInitializer(() => {
-            const ts = inject(TransferState);
-
-            ts.set(makeStateKey<string>(ROUTER_STATE_KEY_NAME), seededState);
-          }),
-          // Factory initializer reads the seed and consumes via hydrateRouter.
-          provideRealRouterFactory({ baseRouter }),
-        ],
-      });
-
-      await TestBed.inject(ApplicationInitStatus).donePromise;
-
-      const router = TestBed.inject(ROUTER);
-      const state = router.getState();
-
-      observedNames.push(state?.name ?? "");
-
-      // (1) one-shot: entry removed after consumption.
-      const ts = TestBed.inject(TransferState);
-      const stillStored = ts.get(
-        makeStateKey<string>(ROUTER_STATE_KEY_NAME),
-        null,
-      );
-
-      expect(stillStored).toBeNull();
-
-      // (2) state matches seeded payload — params.id reflects iteration index.
-      expect(state?.name).toBe("users.profile");
-      expect(state?.params).toStrictEqual({ id: String(i) });
-    }
-
-    TestBed.resetTestingModule();
-    const heapAfter = takeHeapSnapshot();
-
-    // A throughput ceiling, max(8–10× the healthy maximum, 256 KB) over the
-    // whole stress suite (root CLAUDE.md). A clone kept after its request is
-    // caught in factory-dispose-vs-stop (b).
-    expect(heapAfter - heapBefore).toBeLessThan(18 * MB);
-  }, 120_000);
-
-  it("(b) hydration cycles preserve isolation — distinct router instance per cycle", async () => {
-    const seenRouters: Router[] = [];
-
-    for (let i = 0; i < 50; i++) {
-      const seededState = JSON.stringify({
-        name: "home",
-        params: {},
-        path: "/",
-        context: {},
-      });
-
-      TestBed.resetTestingModule();
-      TestBed.configureTestingModule({
-        providers: [
-          { provide: REQUEST, useValue: null },
-          provideAppInitializer(() => {
-            inject(TransferState).set(
-              makeStateKey<string>(ROUTER_STATE_KEY_NAME),
-              seededState,
-            );
-          }),
-          provideRealRouterFactory({ baseRouter }),
-        ],
-      });
-
-      await TestBed.inject(ApplicationInitStatus).donePromise;
-
-      const router = TestBed.inject(ROUTER);
-
-      seenRouters.push(router);
-
-      // Each clone is independent — never the baseRouter, never a prior clone.
-      expect(router).not.toBe(baseRouter);
-
-      for (let j = 0; j < seenRouters.length - 1; j++) {
-        expect(router).not.toBe(seenRouters[j]);
+      if (
+        router.getState()?.name !== "users.profile" ||
+        router.getState()?.params.id !== String(i) ||
+        stored !== null
+      ) {
+        wrong.push({ i, state: router.getState(), stored });
       }
     }
 
-    // 50 distinct router instances after 50 hydration cycles.
-    expect(new Set(seenRouters).size).toBe(50);
-  }, 90_000);
+    TestBed.resetTestingModule();
 
-  it("(c) mixed hydration + CSR fallback cycles — no cross-talk between branches", async () => {
-    // Alternating pattern: 50 cycles where odd iterations have TransferState seed,
-    // even iterations have NO seed (pure CSR fallback). Verifies both branches
-    // of `provideAppInitializer` (in factory) work correctly when interleaved.
+    const heapAfter = takeHeapSnapshot();
+
+    expect(wrong).toStrictEqual([]);
+    // A throughput ceiling, max(8–10× the healthy maximum, 256 KB) over the
+    // whole stress suite (root CLAUDE.md). A router kept after its render is
+    // caught in server-router-dispose-vs-stop (b).
+    expect(heapAfter - heapBefore).toBeLessThan(80 * MB);
+  }, 120_000);
+
+  it("(b) pages with and without a server state, in turn — each browser router starts where its page says", async () => {
+    // The address a page without a server state starts at.
+    history.replaceState(null, "", "/");
+
+    const states: unknown[] = [];
+
     for (let i = 0; i < 50; i++) {
-      const hasSeed = i % 2 === 1;
-      const expectedName = hasSeed ? "users.profile" : "home";
+      const page = i % 2 === 1 ? await serverPage(`/users/${i}`) : undefined;
+      const router = await clientOn(page);
+      const state = router.getState();
 
-      TestBed.resetTestingModule();
-      TestBed.configureTestingModule({
-        providers: [
-          { provide: REQUEST, useValue: null },
-          // Conditional seed — only register the initializer on odd iterations.
-          ...(hasSeed
-            ? [
-                provideAppInitializer(() => {
-                  inject(TransferState).set(
-                    makeStateKey<string>(ROUTER_STATE_KEY_NAME),
-                    JSON.stringify({
-                      name: "users.profile",
-                      params: { id: String(i) },
-                      path: `/users/${i}`,
-                      context: {},
-                    }),
-                  );
-                }),
-              ]
-            : []),
-          provideRealRouterFactory({ baseRouter }),
-        ],
-      });
-
-      await TestBed.inject(ApplicationInitStatus).donePromise;
-
-      const router = TestBed.inject(ROUTER);
-
-      expect(router.getState()?.name).toBe(expectedName);
-      // Seeded iterations carry `id: String(i)`; CSR fallbacks have no
-      // params on "home". Use ternary expected to avoid a conditional
-      // `expect` (vitest/no-conditional-expect).
-      expect(router.getState()?.params).toStrictEqual(
-        hasSeed ? { id: String(i) } : {},
-      );
+      states.push({ name: state?.name, params: state?.params });
     }
+
+    expect(states).toStrictEqual(
+      Array.from({ length: 50 }, (_, i) =>
+        i % 2 === 1
+          ? { name: "users.profile", params: { id: String(i) } }
+          : { name: "home", params: {} },
+      ),
+    );
   }, 90_000);
 });

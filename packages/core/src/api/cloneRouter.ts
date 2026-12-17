@@ -164,9 +164,10 @@ export function cloneRouter<
   // `guardDependencyShape` ever saw it — leaving the check structurally vacuous with respect to the
   // argument it is meant to judge, so the door accepts a string, an array, a
   // class instance, a `Map` and an own getter that RUNS.
-  // `cloneRouter` is the per-request SSR path (`angular/providersFactory`
-  // forwards an application-authored `RequestDepsFactory` result straight here),
-  // so `Map` silently becoming `{}` lost every dependency with no error at all.
+  // `cloneRouter` is the per-request SSR path (`startServerRouter` of
+  // `@real-router/angular/ssr` forwards the bag here unchanged), so a spread
+  // first would turn a `Map` into `{}` and drop every dependency without an
+  // error.
   const mergedDeps = { ...sourceDeps } as Record<string, unknown>;
 
   if (dependencies !== undefined) {

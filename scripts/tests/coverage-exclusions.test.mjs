@@ -99,6 +99,36 @@ test("a threshold below 100 makes a package phantom in each number form", () => 
   assert.equal(phantom(FULL), false);
 });
 
+test("a glob's thresholds are read, and only the package's own decide", () => {
+  for (const [config, expected] of [
+    [
+      'thresholds: { statements: 100, branches: 100, functions: 100, lines: 100, "src/a.ts": { statements: 100, perFile: true } }\n',
+      false,
+    ],
+    [
+      'thresholds: { statements: 96, "src/{a,b}.ts": { lines: 100, perFile: true } }\n',
+      true,
+    ],
+    // Vitest counts a glob's files into the package's thresholds as well.
+    [
+      "thresholds: { lines: 100, 'src/a.ts': { lines: 50, perFile: false } }\n",
+      false,
+    ],
+    [
+      'thresholds: {\n  lines: 97,\n  "src/ssr/{x,y}.ts":\n    {\n      lines: 100,\n      perFile: true,\n    },\n}\n',
+      true,
+    ],
+    // `100` sets each of the glob's thresholds to 100, as Vitest types it.
+    ['thresholds: { lines: 100, "src/a.ts": { 100: true } }\n', false],
+    [
+      'thresholds: { lines: 90, "src/a.ts": { 100: false, perFile: true } }\n',
+      true,
+    ],
+  ]) {
+    assert.equal(phantom(config), expected, config);
+  }
+});
+
 test("the words of a threshold outside a thresholds object are not read", () => {
   for (const config of [
     `// branches: 94 is the floor elsewhere\n${FULL}`,
@@ -117,7 +147,7 @@ test("the words of a threshold outside a thresholds object are not read", () => 
 
 test("a threshold isPhantom does not read throws, naming the file, the line and the text", () => {
   const refused = (line, words) =>
-    `packages/phantom-x/vitest.config.mts:${line}: "${words}" — isPhantom reads a coverage threshold only as \`thresholds: { <key>: <number>, … }\``;
+    `packages/phantom-x/vitest.config.mts:${line}: "${words}" — isPhantom reads a coverage threshold only as \`thresholds: { <key>: <number>, … }\`, and a glob's as \`"<glob>": { <key>: <number>, perFile: <boolean>, … }\``;
 
   for (const [config, line, words] of [
     ["thresholds: { branches: FLOOR }\n", 1, "branches: FLOOR"],
@@ -125,7 +155,46 @@ test("a threshold isPhantom does not read throws, naming the file, the line and 
     ["thresholds: { lines }\n", 1, "lines"],
     ["thresholds: { branches: 100 - 10 }\n", 1, "branches: 100 - 10"],
     ["thresholds: { lines: 1e2 }\n", 1, "lines: 1e2"],
-    ['thresholds: { "src/**": { lines: 90 } }\n', 1, '"src/**": { lines: 90'],
+    ['thresholds: { "src/**": { lines: FLOOR } }\n', 1, "lines: FLOOR"],
+    ['thresholds: { "src/**": { autoUpdate: true } }\n', 1, "autoUpdate: true"],
+    ['thresholds: { "src/**": { perFile: yes } }\n', 1, "perFile: yes"],
+    ['thresholds: { "src/**": 90 }\n', 1, '"src/**": 90'],
+    [
+      'thresholds: { "src/**": { "a/**": { lines: 90 } } }\n',
+      1,
+      '"src/**": { "a/**": { lines: 90 } }',
+    ],
+    ["thresholds: { src: { lines: 90 } }\n", 1, "src: { lines: 90 }"],
+    // A quoted option of `thresholds` is that option to Vitest, not a glob.
+    [
+      'thresholds: { "branches": { lines: 90 } }\n',
+      1,
+      '"branches": { lines: 90 }',
+    ],
+    [
+      "thresholds: { 'perFile': { lines: 90 } }\n",
+      1,
+      "'perFile': { lines: 90 }",
+    ],
+    ['thresholds: { "100": { lines: 90 } }\n', 1, '"100": { lines: 90 }'],
+    [
+      'thresholds: { "autoUpdate": { lines: 90 } }\n',
+      1,
+      '"autoUpdate": { lines: 90 }',
+    ],
+    ['thresholds: { "": { lines: 90 } }\n', 1, '"": { lines: 90 }'],
+    // A glob's `perFile` is read as `true` or `false` only.
+    [
+      'thresholds: { "src/**": { perFile: { lines: 90 } } }\n',
+      1,
+      '"src/**": { perFile: { lines: 90 } }',
+    ],
+    ["thresholds: { perFile: true }\n", 1, "perFile: true"],
+    [
+      'thresholds: {\n  lines: 100,\n  "src/**": {\n    lines: 100,\n    branches: FLOOR,\n  },\n}\n',
+      5,
+      "branches: FLOOR",
+    ],
     ["thresholds: { 100: true }\n", 1, "100: true"],
     ["thresholds: base,\n", 1, "thresholds: base,"],
     ["coverage.thresholds.lines = 90;\n", 1, "thresholds.lines = 90;"],

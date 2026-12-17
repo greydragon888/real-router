@@ -38,22 +38,25 @@ export function createHttpStatusSink(): HttpStatusSink {
 }
 
 /**
- * DI token for the request-scoped HTTP status sink. Application-side wiring:
+ * DI token for the request-scoped HTTP status sink. With
+ * `AngularNodeAppEngine`, the server hands each request's sink to `handle()`
+ * as its request context, and the application's configuration reads it back
+ * through `REQUEST_CONTEXT`:
  *
  * ```ts
- * import { bootstrapApplication } from "@angular/platform-browser";
- * import { provideHttpStatusSink, createHttpStatusSink } from "@real-router/angular/ssr";
+ * // server.ts
+ * const httpStatusSink = createHttpStatusSink();
+ * const response = await angularApp.handle(req, { httpStatusSink });
+ * // after the render, httpStatusSink.code, when set, is the response's status
  *
- * const sink = createHttpStatusSink();
- *
- * await bootstrapApplication(AppRoot, {
- *   providers: [
- *     provideRealRouterFactory({ ... }),
- *     provideHttpStatusSink(sink),
- *   ],
- * });
- *
- * response.status(sink.code ?? 200).send(html);
+ * // app.config.ts, in `providers`
+ * {
+ *   provide: HTTP_STATUS_SINK,
+ *   useFactory: (): HttpStatusSink =>
+ *     (inject(REQUEST_CONTEXT, { optional: true }) as {
+ *       httpStatusSink?: HttpStatusSink;
+ *     } | null)?.httpStatusSink ?? createHttpStatusSink(),
+ * }
  * ```
  */
 export const HTTP_STATUS_SINK = new InjectionToken<HttpStatusSink>(

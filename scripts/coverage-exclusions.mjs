@@ -33,17 +33,49 @@ const THRESHOLD =
   /^(branches|functions|lines|statements)\s*:\s*(-?\d+(?:\.\d+)?)$/;
 
 /**
+ * A glob's thresholds: a string key and an object literal with no object in
+ * it. Strings reach this blanked, so the key is a pair of quotes.
+ */
+const GLOB = /^(["'`]) *\1\s*:\s*\{([^{}]*)\}$/;
+
+/** A member of a glob's thresholds. */
+const GLOB_MEMBER =
+  /^(?:(?:branches|functions|lines|statements)\s*:\s*-?\d+(?:\.\d+)?|(?:perFile|100)\s*:\s*(?:true|false))$/;
+
+/**
+ * Keys that name no glob: the options of `thresholds`, which Vitest reads as
+ * such in quotes too, and the empty string.
+ */
+const NOT_A_GLOB = new Set([
+  "",
+  "100",
+  "autoUpdate",
+  "branches",
+  "functions",
+  "lines",
+  "perFile",
+  "statements",
+]);
+
+/**
  * Whether the coverage thresholds a package's `vitest.config.mts` writes go
  * below 100. Read closed, from the config's code with its comments and the text
  * of its strings turned into spaces: each `thresholds` opens an object whose
  * members are `branches`, `functions`, `lines` or `statements` with a number
- * literal. A `thresholds` that opens no such object, a member of another form,
- * `thresholds` written as a string, a `\` outside a string and a `/` that opens
- * no comment throw, naming the file and the line. A threshold that comes from
- * another module is not read here: the cell "every package's coverage options
- * resolve by role, and isPhantom reads its thresholds as vitest does" of
+ * literal, or a glob's thresholds — a string key that names a glob, not an
+ * option of `thresholds`, and an object of those members and of `perFile` and
+ * `100` with `true` or `false`. A `thresholds` that opens no such object, a
+ * member of another form, `thresholds` written as a string, a `\` outside a
+ * string and a `/` that opens no comment throw, naming the file and the line.
+ * A threshold that comes from another module is not read here:
+ * the cell "every package's coverage options resolve by role, and isPhantom
+ * reads its thresholds as vitest does" of
  * `scripts/tests/check-coverage-scope.test.mjs` compares this answer with the
  * thresholds vitest resolves for each package.
+ *
+ * A glob's numbers do not decide: vitest counts the files a glob names into
+ * the package's own thresholds as well, so those alone say whether the
+ * package goes below 100.
  *
  * @param {string} root the repository root
  * @param {string} name the package's directory name under `packages/`
@@ -64,24 +96,94 @@ export function isPhantom(root, name) {
     const after = match.index + match[0].length;
     const open = /^\s*:\s*\{/.exec(code.slice(after));
     const start = open ? after + open[0].length : -1;
-    const close = open ? code.indexOf("}", start) : -1;
+    const close = open ? closingBrace(code, start) : -1;
 
     if (close === -1) {
       refuse(at(match.index), text.slice(match.index).split("\n")[0]);
     }
-    for (const member of code.slice(start, close).matchAll(/[^,]+/g)) {
-      if (member[0].trim() === "") continue;
+    for (const [from, end] of membersOf(code, start, close)) {
+      const member = code.slice(from, end);
+      const value = THRESHOLD.exec(member)?.[2];
 
-      const value = THRESHOLD.exec(member[0].trim())?.[2];
-      const end = start + member.index + member[0].length;
-      const from = end - member[0].trimStart().length;
+      if (value !== undefined) {
+        if (Number(value) < 100) phantom = true;
+        continue;
+      }
 
-      if (value === undefined) refuse(at(from), text.slice(from, end));
-      if (Number(value) < 100) phantom = true;
+      const glob = GLOB.exec(member);
+
+      if (glob === null) refuse(at(from), text.slice(from, end));
+
+      // The key's own text: the code holds it blanked.
+      const key = text.slice(from + 1, code.indexOf(glob[1], from + 1));
+
+      if (NOT_A_GLOB.has(key)) refuse(at(from), text.slice(from, end));
+
+      const inner = from + member.indexOf("{") + 1;
+
+      for (const [innerFrom, innerEnd] of membersOf(
+        code,
+        inner,
+        inner + glob[2].length,
+      )) {
+        if (!GLOB_MEMBER.test(code.slice(innerFrom, innerEnd))) {
+          refuse(at(innerFrom), text.slice(innerFrom, innerEnd));
+        }
+      }
     }
   }
 
   return phantom;
+}
+
+/**
+ * The index of the `}` that closes the object whose `{` ends at `start`, or
+ * -1 when none does.
+ *
+ * @param {string} code
+ * @param {number} start
+ */
+function closingBrace(code, start) {
+  let depth = 1;
+
+  for (let i = start; i < code.length; i++) {
+    if (code[i] === "{") depth += 1;
+    if (code[i] === "}") depth -= 1;
+    if (depth === 0) return i;
+  }
+
+  return -1;
+}
+
+/**
+ * The members of the object between `start` and `close`: the `[from, end)`
+ * of each, its spaces trimmed, split at the commas outside a nested object.
+ * An empty member — after a trailing comma — is left out.
+ *
+ * @param {string} code
+ * @param {number} start
+ * @param {number} close
+ * @returns {[number, number][]}
+ */
+function membersOf(code, start, close) {
+  const members = [];
+  let depth = 0;
+  let from = start;
+
+  for (let i = start; i <= close; i++) {
+    if (code[i] === "{") depth += 1;
+    if (code[i] === "}") depth -= 1;
+    if (i === close || (depth === 0 && code[i] === ",")) {
+      const raw = code.slice(from, i);
+      const lead = raw.length - raw.trimStart().length;
+      const trail = raw.length - raw.trimEnd().length;
+
+      if (raw.trim() !== "") members.push([from + lead, i - trail]);
+      from = i + 1;
+    }
+  }
+
+  return members;
 }
 
 /**
@@ -91,7 +193,7 @@ export function isPhantom(root, name) {
  */
 function refuse(where, text) {
   throw new Error(
-    `${where}: "${text.trim()}" — isPhantom reads a coverage threshold only as \`thresholds: { <key>: <number>, … }\``,
+    `${where}: "${text.trim()}" — isPhantom reads a coverage threshold only as \`thresholds: { <key>: <number>, … }\`, and a glob's as \`"<glob>": { <key>: <number>, perFile: <boolean>, … }\``,
   );
 }
 

@@ -17,14 +17,10 @@ import { ROUTER } from "../tokens";
 import type { ScrollRestorationOptions, ScrollSpyOptions } from "../dom-utils";
 
 /**
- * Shared installation helpers for `provideRealRouter` and
- * `provideRealRouterFactory`. Must be called inside the body of a
+ * Installation helpers of `provideRealRouter`, which `provideClientRouter` and
+ * `startServerRouter` reuse. Each must be called inside the body of a
  * `provideEnvironmentInitializer(() => { ... })` callback so the active
  * injection context resolves `ROUTER`, `ApplicationRef`, and `DestroyRef`.
- *
- * Closes review-2026-05-10 §8.1 MED — eliminates duplicate wiring between
- * `providers.ts` and `providersFactory.ts` (high drift risk noted in the
- * audit: the comment blocks were identical down to the punctuation).
  */
 
 export function installScrollRestoration(

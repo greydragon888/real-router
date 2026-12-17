@@ -15346,6 +15346,8 @@ Three rounds of review of the fix found the same order of the text in two more p
 
 ## Coverage leaves files out by role, and Sonar's coverage exclusions are generated (2026-10-07)
 
+> **Updated (2026-12-17).** `isPhantom` reads a glob's thresholds as well. **Problem:** a member of `thresholds` whose key is a glob and whose value is an object — the form Vitest 5.1 takes for thresholds of the files a glob names — failed it, so `lint:config-sync` refused the per-file 100 of the angular files of #2891. **Solution:** such a member is read closed. Its key names a glob: a quoted option of `thresholds`, which Vitest reads as that option, and an empty key fail it. Its object holds `branches`, `functions`, `lines` or `statements` with a number, and `perFile` or `100` with `true` or `false`; any other member, in either object, still fails it with the file and the line — a glob's `perFile` written as an object among them. **Why only the package's own members decide:** Vitest counts the files a glob names into the package's own thresholds too (the note under `coverage.thresholds[glob-pattern]` in its configuration reference), so a glob's number below 100 leaves no file of the package unmeasured, and the cell that compares `isPhantom` with the thresholds vitest resolves reads the same members.
+
 > **Updated (2026-11-12).** The gap below is closed, and the cell that held each package's files to its `include` asks vitest's coverage provider instead: "An owner reports the shared files no test loads".
 
 > **Updated (2026-10-08).** `isPhantom` and the region's renderer live in `scripts/coverage-exclusions.mjs`, and the cells of `isPhantom` in `scripts/tests/coverage-exclusions.test.mjs`.
@@ -18152,6 +18154,8 @@ entry = { promise, resolve, reject, claimant };
 - **Measured on the fix:** rolling it back turns the four cells of `deferred-error-unhandled-3197.test.ts` red and the census cell "every transport, hop and own protocol call accounts for a call"; dropping either `catch`, or making its handler rethrow or log, turns the two cells of its creator red. Two CONTROL cells run the same steps with the bootstrap's handler taken out, then made to log, so steps that stop seeing a report or a line turn red; each cell checks which side created the entry, so a cell that stops hydrating first turns red too.
 
 ## A census holds every promise the router hands out to core's policy (#3200, 2026-12-13)
+
+> **Updated (2026-12-17).** A package whose configuration declares projects gets each file printed by `vitest list --filesOnly` after its project's name in brackets, and the census reads the name off. `@real-router/angular` runs its tests under the `jit` and `aot` projects, and its `startServerRouter()` battery (#2891) is the first battery in such a package; without the read the census took its file for one the run leaves out. The CONTROL cell of the listing holds that file.
 
 ### Problem
 

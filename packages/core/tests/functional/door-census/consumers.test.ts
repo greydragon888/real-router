@@ -694,7 +694,7 @@ describe("consumer census (#2303)", () => {
       getRoutesApi: ["get", "subscribeChanges"],
       // ⚠ An empty row here is NOT an unused surface — see the cell below.
       getNavigator: [],
-      getDependenciesApi: [],
+      getDependenciesApi: ["set"],
       getLifecycleApi: [],
     });
   });
@@ -716,22 +716,23 @@ describe("consumer census (#2303)", () => {
     // ⚠ Membership, not volume: a call COUNT moves when an adapter is
     // refactored, which is not an event about the door.
     expect(invoked).toStrictEqual([
+      "getDependenciesApi",
       "getNavigator",
       "getPluginApi",
       "getRoutesApi",
     ]);
 
-    // ⚑ Two of the three absent here are not unreached either — they are
-    // reached from the example APPS, which are the closest thing in this tree
-    // to a real application and which this scan deliberately does not walk.
-    // Naming them is what keeps their absence from reading as disuse. The
-    // third, `getInternals`, is reached from nowhere outside core: no subpath
+    // ⚑ One of the two absent here, `getLifecycleApi`, is not unreached
+    // either — the example APPS reach it, which are the closest thing in this
+    // tree to a real application and which this scan deliberately does not
+    // walk. Naming it is what keeps its absence from reading as disuse. The
+    // other, `getInternals`, is reached from nowhere outside core: no subpath
     // publishes it (#2386).
     expect(
       Object.keys(calls)
         .filter((f) => !invoked.includes(f))
         .toSorted((a, b) => a.localeCompare(b)),
-    ).toStrictEqual(["getDependenciesApi", "getInternals", "getLifecycleApi"]);
+    ).toStrictEqual(["getInternals", "getLifecycleApi"]);
   });
 
   it("one level DOWN — what the members hand back, and who reaches into it", () => {

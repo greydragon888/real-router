@@ -3,7 +3,6 @@ import {
   ApplicationInitStatus,
   ApplicationRef,
   Component,
-  REQUEST,
   TransferState,
   inject,
   makeStateKey,
@@ -18,7 +17,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NavigationAnnouncer } from "../../src/components/NavigationAnnouncer";
 import { injectRoute } from "../../src/functions/injectRoute";
 import { ROUTER, provideRealRouter } from "../../src/providers";
-import { provideRealRouterFactory } from "../../src/providersFactory";
+import { provideClientRouter } from "../../src/ssr/functions/provideClientRouter";
 
 import type { Options, Router } from "@real-router/core";
 
@@ -209,24 +208,25 @@ describe("hydration completes after the first render (#3234)", () => {
     });
   });
 
-  it("the factory's router moves to the address after the first render", async () => {
+  it("provideClientRouter's router moves to the address after the first render", async () => {
     const payload = await payloadFor("/products");
 
     history.replaceState(null, "", "/products?page=2");
     router = createRouter(routes);
-    router.usePlugin(browserPluginFactory());
 
     TestBed.configureTestingModule({
       imports: [Host],
       providers: [
-        { provide: REQUEST, useValue: null },
         provideAppInitializer(() => {
           inject(TransferState).set(
             makeStateKey<string>("@real-router/angular:ssrState"),
             payload,
           );
         }),
-        provideRealRouterFactory({ baseRouter: router }),
+        provideClientRouter({
+          baseRouter: router,
+          plugins: [browserPluginFactory()],
+        }),
       ],
     });
     await TestBed.inject(ApplicationInitStatus).donePromise;

@@ -1483,6 +1483,9 @@ const GROUPS: Readonly<Record<string, readonly string[]>> = {
     "packages/svelte/src/composables/useDeferred.svelte.ts#useDeferred",
     "packages/vue/src/composables/useDeferred.ts#useDeferred",
   ],
+  "startServerRouter()": [
+    "packages/angular/src/ssr/functions/startServerRouter.ts#startServerRouter",
+  ],
   // One async generator hands out all three.
   "an rx observable's async iterator": [
     "packages/rx/src/RxObservable.ts#RxObservable.[Symbol.asyncIterator] → AsyncIterableIterator.next",
@@ -1708,6 +1711,9 @@ const DEFERRED =
   "packages/ssr-data-plugin/tests/functional/deferred-error-unhandled-3197.test.ts";
 const COMPLETE =
   "packages/ssr-utils/tests/functional/complete-hydration-unawaited-3234.test.ts";
+/** A battery of a package whose configuration declares projects. */
+const IN_PROJECT =
+  "packages/angular/tests/functional/startServerRouter-unawaited.test.ts";
 
 const BATTERIES: Readonly<Record<string, Battery>> = {
   "router.completeHydration()": {
@@ -1940,7 +1946,8 @@ const LEFT_OUT =
 /**
  * The files of `files` a package's `test` script runs, as `vitest list` reads
  * the package's configuration: a file its `include` or `exclude` leaves out is
- * not listed. A script that is no vitest run cannot be read.
+ * not listed, and a configuration with projects prints each file after its
+ * project's name in brackets. A script that is no vitest run cannot be read.
  */
 function listedBy(directory: string, files: readonly string[]): Set<string> {
   const manifest = path.join(directory, "package.json");
@@ -1979,6 +1986,7 @@ function listedBy(directory: string, files: readonly string[]): Set<string> {
       .split("\n")
       .map((line) => line.trim())
       .filter((line) => line !== "")
+      .map((line) => line.replace(/^\[[^\]]*\] /u, ""))
       .map((line) => repoPath(path.resolve(directory, line))),
   );
 
@@ -5218,10 +5226,11 @@ describe("the promises the router hands to the application (#3200)", () => {
     ).toBe(0);
   });
 
-  it("CONTROL — a package's run lists the battery file it runs, and leaves out a tracked file it does not run", () => {
+  it("CONTROL — a package's run lists the battery file it runs, under a project's name too, and leaves out a tracked file it does not run", () => {
     expect(leftOutTracked).toStrictEqual([LEFT_OUT]);
     expect(listed.has(LEFT_OUT)).toBe(false);
     expect(listed.has(TRAVERSE)).toBe(true);
+    expect(listed.has(IN_PROJECT)).toBe(true);
   });
 
   it("CONTROL — the modules a kept helper comes through are found by symbol", () => {
