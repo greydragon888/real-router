@@ -12,7 +12,7 @@ imports.
 
 **Not** consumed by `@real-router/core` itself — the dependency runs one way
 (`ssr-utils` → `core`, via `@real-router/core`, `@real-router/core/api`, `/types`, `/utils` and `/validation`).
-Consumed by `@real-router/angular` (`provideRealRouterFactory`), and by
+Consumed by `@real-router/angular` (`startServerRouter`, `provideClientRouter`), and by
 `@real-router/ssr-data-plugin` / `@real-router/rsc-server-plugin` at runtime:
 their `shared/ssr/createSsrLoaderPlugin.ts` reads the hydration scratchpad
 through `getHydrationState`, and their `src/errors.ts` — the `./errors`

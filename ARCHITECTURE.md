@@ -55,7 +55,7 @@ real-router/
 │   │   ├── solid/      (22 vite apps)     # Solid.js (incl. animation-examples × 4 + ssr-examples × 4)
 │   │   ├── vue/        (23 vite apps)     # Vue 3 SFC (incl. animation-examples × 4 + ssr-examples × 4)
 │   │   ├── svelte/     (23 vite apps)     # Svelte 5 (incl. animation-examples × 4 + ssr-examples × 4)
-│   │   └── angular/    (15 vite apps)     # Angular 22+ (incl. animation-examples × 4 + ssr-examples × 4 using provideRealRouterFactory)
+│   │   └── angular/    (15 apps)          # Angular 22+ via @angular/build (incl. animation-examples × 4 + ssr-examples × 4 using startServerRouter + provideClientRouter)
 │   ├── console/
 │   │   └── react-ink/  (1 app)            # CLI demo via @real-router/react/ink + memory-plugin
 │   └── desktop/

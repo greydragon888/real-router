@@ -124,9 +124,7 @@ test.describe("SSR (Angular)", () => {
     await expect(page).toHaveURL("/");
     await expect(page.locator("main")).toContainText("Welcome");
 
-    await page
-      .context()
-      .addCookies([{ name: "auth", value: "1", url: BASE }]);
+    await page.context().addCookies([{ name: "auth", value: "1", url: BASE }]);
     await page.goto("/dashboard");
     await expect(page).toHaveURL("/dashboard");
     await expect(page.locator("main")).toContainText("Dashboard");
@@ -1019,15 +1017,12 @@ test.describe("SSR (Angular)", () => {
     });
   });
 
-  // NOTE: per-route SSR mode (#597) is exercised by the `widget` route in
-  // routes.ts + loaders.ts (`{ ssr: false }`). The plugin correctly resolves
-  // mode and skips the loader on the server, but Angular SSR does not
-  // serialize router State into the HTML payload (no `window.__SSR_STATE__`
-  // script tag — Angular uses its own TransferState mechanism instead).
-  // A runtime e2e assertion equivalent to the React/Vue/Solid/Svelte adapters
-  // would require wiring serializeRouterState through TransferState in this
-  // example, which is out of scope for #597. Compile-time + cross-adapter
-  // coverage of the breaking-change in DataLoaderFactoryMap stands.
+  // NOTE: per-route SSR mode (#597) is declared by the `widget` route in
+  // routes.ts + loaders.ts (`{ ssr: false }`, the `client-only` mode, no
+  // loader). No test here reads the mode from the page. The router's state
+  // reaches the page in TransferState (`<script id="ng-state">`, which
+  // startServerRouter writes), not in the `window.__SSR_STATE__` script the
+  // React/Vue/Solid/Svelte tests read.
 });
 
 /**

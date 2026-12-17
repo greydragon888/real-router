@@ -5,10 +5,7 @@ import { fileURLToPath } from "node:url";
 import { test, expect } from "@playwright/test";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const BROWSER_DIST = resolve(
-  __dirname,
-  "../dist/ssg-angular-example/browser",
-);
+const BROWSER_DIST = resolve(__dirname, "../dist/ssg-angular-example/browser");
 
 test.describe("SSG (Angular)", () => {
   test("static HTML contains pre-rendered home page", async ({ browser }) => {
@@ -290,9 +287,7 @@ test.describe("SSG (Angular)", () => {
     expect(existsSync(resolve(BROWSER_DIST, "404.html"))).toBe(true);
     expect(existsSync(resolve(BROWSER_DIST, "sitemap.xml"))).toBe(true);
 
-    expect(
-      existsSync(resolve(BROWSER_DIST, "users/index.html")),
-    ).toBe(true);
+    expect(existsSync(resolve(BROWSER_DIST, "users/index.html"))).toBe(true);
 
     for (const id of ["1", "2", "3"]) {
       expect(
@@ -372,9 +367,7 @@ test.describe("SSG (Angular)", () => {
       expect(html, `${path} og:type`).toContain(
         `<meta property="og:type" content="${ogType}" />`,
       );
-      expect(html, `${path} og:image present`).toContain(
-        'property="og:image"',
-      );
+      expect(html, `${path} og:image present`).toContain('property="og:image"');
       expect(html, `${path} twitter:card`).toContain(
         '<meta name="twitter:card" content="summary_large_image" />',
       );
@@ -432,8 +425,8 @@ test.describe("SSG (Angular)", () => {
   }) => {
     // Intermediate (users.profile) AND leaf (users.profile.posts) routes
     // both pre-render. Posts page must contain post titles in the static
-    // HTML — proves the nested-loader runs at build time and writes data
-    // into the bundled __SSR_STATE__ via the in-process SSR pipeline.
+    // HTML — proves the nested loader runs at build time, through the
+    // in-process SSR pipeline.
     const response = await request.get("/users/1/posts/");
 
     expect(response.status()).toBe(200);

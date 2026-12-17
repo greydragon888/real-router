@@ -143,7 +143,7 @@ differently does not recognise this copy's errors.
 
 | Consumer | How |
 |----------|-----|
-| `@real-router/angular` | `provideRealRouterFactory` — TransferState SSR bridge (server serialize, client hydrate) |
+| `@real-router/angular` | TransferState SSR bridge: `startServerRouter` serializes the server's state, `provideClientRouter` hydrates from it |
 | `@real-router/ssr-data-plugin` | `getHydrationState` in the loader's `start` interceptor and leave listener (runtime); `./errors` re-exports the loader errors and `withTimeout`; `hydrateRouter` + `serializeRouterState` in test fixtures |
 | `@real-router/rsc-server-plugin` | Same, through the shared loader scaffolding and its own `./errors` |
 | The three URL plugins | Their `getLocation()` and `holdAddress()` router extensions, which `hydrateRouter` uses when it finds both |

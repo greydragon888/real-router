@@ -209,7 +209,9 @@ test.describe("Streaming SSR Example (Angular)", () => {
         const html = await response.text();
 
         expect(html, `req ${i} product-name`).toContain(expectedNames[id]);
-        expect(html, `req ${i} product-id`).toContain(`data-product-id="${id}"`);
+        expect(html, `req ${i} product-id`).toContain(
+          `data-product-id="${id}"`,
+        );
       }),
     );
   });
@@ -556,10 +558,9 @@ test.describe("Streaming SSR Example (Angular)", () => {
     );
   });
 
-  // See note in ssr/e2e/ssr.spec.ts: per-route SSR mode (#597) is wired in
-  // routes.ts + loaders.ts but Angular SSR does not serialize router State
-  // into HTML, so a runtime assertion via __SSR_STATE__ regex isn't
-  // applicable. Compile-time + cross-adapter coverage stands.
+  // See the note in ssr/e2e/ssr.spec.ts: per-route SSR mode (#597) is
+  // declared by the `widget` route in routes.ts + loaders.ts, and no test
+  // here reads the mode from the page.
 
   test("post-hydration loader skip (#599): client makes zero loader-driven calls under streaming SSR", async ({
     page,
