@@ -773,7 +773,7 @@ After successful navigation, a deactivated segment's **external** (component-man
 
 ## Clone Router (SSR)
 
-`cloneRouter(router, deps?)` creates an isolated instance for server-side rendering:
+`cloneRouter(router, deps?, opts?)` creates an isolated instance for server-side rendering:
 
 | What              | How cloned                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -789,7 +789,7 @@ Route tree is re-built from definitions (not shared) — each clone has independ
 
 ### Cloning semantics
 
-`cloneRouter(router, deps?)` builds an independent router for per-request
+`cloneRouter(router, deps?, opts?)` builds an independent router for per-request
 isolation — one base per process, one clone per request. Always constructed fresh
 (FSM `IDLE`, no committed state); cloning a disposed router throws.
 
@@ -799,6 +799,7 @@ isolation — one base per process, one clone per request. Always constructed fr
 | Root path                      | **Carried over**, so the clone builds and matches under the same sub-path                                                                                                                                                         |
 | Options                        | Shallow spread with four substitutions: the clone's own logger config, the base's snapshotted `urlParamsEncoding` key, the base's snapshot of `queryParams`, and the base's resolved `limits` restricted to the KEY SET it passed |
 | Dependencies                   | **Shallow merge** through `ingestDependencies`, the same door the constructor uses. ⚠ An explicit `undefined` from the caller is ABSENCE, not a removal marker                                                                    |
+| Dependency overrides           | `opts.dependencyOverrides` merges over the caller's bag through the same door, before guards and plugins are re-run, so their factories read it                                                                                   |
 | Config (codecs / defaults / …) | `Object.assign` shallow — per-route objects **shared by reference**, copied BEFORE guards and plugins so re-run factories see the full config                                                                                     |
 | Lifecycle guards               | Re-registered **preserving origin**; effective guard is **external-wins**, so the clone runs the same guard as the base                                                                                                           |
 | Plugins                        | Factories re-run — fresh instances, fresh `state.context` claims                                                                                                                                                                  |

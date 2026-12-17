@@ -4,7 +4,7 @@ Router-level SSR/SSG/hydration helpers. **Published** to npm — it keeps core a
 pure router with zero SSR-specific surface (#1543). ⚠ `@real-router/core/utils`
 is NOT the SSR home: that subpath holds core's discipline primitives for
 plugins (`putField` / `copyFields`, #1852), nothing SSR-related lives there,
-and this package takes `adoptThenable` and `reportUnawaited` from it. Isomorphic: `serializeState` /
+and this package takes `adoptThenable`, `isExpectedRejection` and `reportUnawaited` from it. Isomorphic: `serializeState` /
 `serializeRouterState` run on the server, `hydrateRouter` on the client,
 `getStaticPaths` / `createRequestScope` are server-only in practice,
 `withTimeout` runs wherever a loader runs, and none carries platform-specific

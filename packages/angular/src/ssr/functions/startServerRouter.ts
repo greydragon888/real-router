@@ -5,11 +5,7 @@ import {
   provideEnvironmentInitializer,
 } from "@angular/core";
 import { RouterError, errorCodes } from "@real-router/core";
-import {
-  cloneRouter,
-  getDependenciesApi,
-  getPluginApi,
-} from "@real-router/core/api";
+import { cloneRouter, getPluginApi } from "@real-router/core/api";
 import { reportUnawaited } from "@real-router/core/utils";
 import { serializeRouterState } from "@real-router/ssr-utils";
 
@@ -137,21 +133,27 @@ async function serverRouterConfig<TDeps extends DefaultDependencies>(
     });
   }
 
-  // The bag `deps` returns reaches the router's door as it is: a spread
-  // before it would turn a `Map` or a class instance into a plain object.
-  const router = cloneRouter(setup.baseRouter, setup.deps?.(request));
+  // The bag `deps` returns reaches the router's door as it is — a spread
+  // before it would turn a `Map` or a class instance into a plain object —
+  // and the request's signal goes in beside it, before the base's plugin and
+  // guard factories run again.
+  const router = cloneRouter(
+    setup.baseRouter,
+    setup.deps?.(request),
+    request === null
+      ? undefined
+      : {
+          dependencyOverrides: {
+            abortSignal: request.signal,
+          } as unknown as Partial<TDeps>,
+        },
+  );
 
   // Before the plugins and the start, so a failure of either leaves the clone
   // to the platform's destruction.
   platformRef.onDestroy(() => {
     router.dispose();
   });
-
-  if (request !== null) {
-    getDependenciesApi(
-      router as unknown as Router<{ abortSignal: AbortSignal }>,
-    ).set("abortSignal", request.signal);
-  }
 
   if (setup.plugins !== undefined && setup.plugins.length > 0) {
     router.usePlugin(...setup.plugins);

@@ -7326,6 +7326,8 @@ Render-scoped HTTP status sink requires that the client tree match the server tr
 
 > ⚠ Superseded in part on 2026-11-29: the Node branch is gone. `createRequestScope` takes a request whose `signal` is an `AbortSignal`, reads nothing else of it, and stops the request router when that signal aborts — "`createRequestScope` reads the close of a request off its `signal`, and a `start()` stopped during it rejects with `CANCELLED` (#2976, 2026-11-29)". The Problem's snippet, its hazards 1 and 4 and the first sentence of hazard 3, steps 1 and 2 of the Solution and "Why dual Node `IncomingMessage` / Web `Request` shape" describe the removed branch. The order that sentence of hazard 3 asks for, the listener before `cloneRouter`, is the reverse of the order step 1 gives (#969), which holds today.
 
+> ⚠ Superseded in part on 2026-12-17: `createRequestScope` passes the request's signal as `CloneOptions.dependencyOverrides` rather than spreading it over `deps` (item 2 of the Solution below), so `deps` reaches the router's door as the caller passed it, and a `Map`, an array, a class instance or a getter is refused there (#2891).
+
 ### Problem
 
 The naive SSR pattern requires four steps per request, each easy to forget:
@@ -7857,6 +7859,8 @@ Under `@real-router/navigation-plugin` there is **no behaviour change** — ever
 ## `cloneRouter` keeps dependency values shared by reference, on purpose (#664)
 
 > ⚠ Superseded in part on 2026-11-29: `createRequestScope` injects no fresh `AbortController().signal` — the clone's `abortSignal` is the request's own `signal`, one per request as before ("`createRequestScope` reads the close of a request off its `signal`, and a `start()` stopped during it rejects with `CANCELLED` (#2976, 2026-11-29)").
+
+> ⚠ Superseded in part on 2026-12-17: `createRequestScope` hands `deps` to `cloneRouter` as it is and passes the request's signal as `CloneOptions.dependencyOverrides`, so the router's door judges the caller's bag. The form `{ ...deps, abortSignal: signal }` in the Solution below flattened a `Map` or a class instance and ran a getter before the door saw it. "Applied last in the merge" under Why holds only for a call without `opts.dependencyOverrides`, which is applied after the `dependencies` argument (#2891).
 
 ### Problem
 

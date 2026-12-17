@@ -177,8 +177,9 @@ export function createDependenciesStore<
   // stored — admits a key on one value and STORES another. Neither shape needs
   // inheritance to fire: a Proxy is enough.
   //
-  // ⚑ The walk itself now lives in `ingestDependencies` (#1860 / #1861), which
-  // is the ONE door all three dependency-bag entry points share — and it judges
+  // ⚑ The walk itself lives in `ingestDependencies` (#1860 / #1861), the ONE
+  // door every dependency-bag entry point shares (`DOORS` in
+  // `dependency-door-parity-1860.test.ts` lists them) — and it judges
   // and copies in a SINGLE pass, so this is also the only enumeration of the
   // caller's bag a router construction performs. Two walks — the constructor's
   // guard, then this loop — let a `Proxy` whose `ownKeys` answers differently

@@ -399,6 +399,43 @@ describe("cloneRouter refuses a base torn down during the call (#1859)", () => {
     ).toBe(errorCodes.ROUTER_DISPOSED);
   });
 
+  it("an opts getter of dependencyOverrides that disposes the base", () => {
+    const { router } = make({ boot: "B" });
+    const opts = {
+      get dependencyOverrides() {
+        router.dispose();
+
+        return {};
+      },
+    };
+
+    expect(
+      codeOf(() => {
+        cloneRouter(router, undefined, opts);
+      }),
+    ).toBe(errorCodes.ROUTER_DISPOSED);
+  });
+
+  it("a Proxy dependencyOverrides bag whose trap disposes the base", () => {
+    const { router } = make({ boot: "B" });
+    const overrides = new Proxy<Deps>(
+      { extra: 1 },
+      {
+        ownKeys(target) {
+          router.dispose();
+
+          return Reflect.ownKeys(target);
+        },
+      },
+    );
+
+    expect(
+      codeOf(() => {
+        cloneRouter(router, undefined, { dependencyOverrides: overrides });
+      }),
+    ).toBe(errorCodes.ROUTER_DISPOSED);
+  });
+
   it("a base disposed before the call is refused before its override bag is judged", () => {
     const { router } = make({ boot: "B" });
 

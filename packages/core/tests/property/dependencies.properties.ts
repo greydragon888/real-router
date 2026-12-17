@@ -285,16 +285,18 @@ describe("A dependency NAME is read once (#1843)", () => {
   });
 });
 
-describe("the three dependency doors agree (#1860, #1861)", () => {
+describe("every dependency door agrees (#1860, #1861)", () => {
   /**
    * `createRouter`, `cloneRouter` and `setAll` all take a dependency bag from
-   * the caller, and until #1860 they applied three different rules. The table in
+   * the caller — `cloneRouter` two, its `dependencies` argument and
+   * `opts.dependencyOverrides` — and until #1860 the doors applied three
+   * different rules. The table in
    * `tests/functional/dependency-door-parity-1860.test.ts` asserts that per
    * shape; this states it as one invariant over generated bags, which is what
    * makes it a rule rather than a list of cases.
    *
-   * ⚠ The base router for the clone arm carries NO dependencies of its own, so
-   * the three stores are comparable by equality rather than by containment.
+   * ⚠ The base router for the clone arms carries NO dependencies of its own, so
+   * the stores are comparable by equality rather than by containment.
    */
   const ROUTES = [{ name: "home", path: "/home" }];
 
@@ -323,7 +325,7 @@ describe("the three dependency doors agree (#1860, #1861)", () => {
   };
 
   const storeFrom = (
-    door: "createRouter" | "cloneRouter" | "setAll",
+    door: "createRouter" | "cloneRouter" | "cloneRouterOverrides" | "setAll",
     bag: Record<string, unknown>,
   ): Record<string, unknown> => {
     const keys = Object.keys(bag);
@@ -344,6 +346,23 @@ describe("the three dependency doors agree (#1860, #1861)", () => {
     if (door === "cloneRouter") {
       const base = createRouter(ROUTES as never);
       const clone = cloneRouter(base, bag as never);
+
+      try {
+        return readBack(
+          getDependenciesApi(clone) as unknown as AnyDepsApi,
+          keys,
+        );
+      } finally {
+        clone.dispose();
+        base.dispose();
+      }
+    }
+
+    if (door === "cloneRouterOverrides") {
+      const base = createRouter(ROUTES as never);
+      const clone = cloneRouter(base, undefined, {
+        dependencyOverrides: bag,
+      });
 
       try {
         return readBack(
@@ -397,6 +416,9 @@ describe("the three dependency doors agree (#1860, #1861)", () => {
     const fromConstructor = storeFrom("createRouter", bag);
 
     expect(storeFrom("cloneRouter", bag)).toStrictEqual(fromConstructor);
+    expect(storeFrom("cloneRouterOverrides", bag)).toStrictEqual(
+      fromConstructor,
+    );
     expect(storeFrom("setAll", bag)).toStrictEqual(fromConstructor);
   });
 
@@ -416,7 +438,12 @@ describe("the three dependency doors agree (#1860, #1861)", () => {
       configurable: true,
     });
 
-    for (const door of ["createRouter", "cloneRouter", "setAll"] as const) {
+    for (const door of [
+      "createRouter",
+      "cloneRouter",
+      "cloneRouterOverrides",
+      "setAll",
+    ] as const) {
       expect(() => storeFrom(door, withGetter)).toThrow(TypeError);
     }
 

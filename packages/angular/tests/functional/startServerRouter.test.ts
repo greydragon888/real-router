@@ -180,6 +180,48 @@ describe("startServerRouter", () => {
     expect(() => router.navigate("home")).toThrow(/disposed/i);
   });
 
+  it("with a request: the base's guard and plugin factories, run again for the render's router, read the request's signal beside what deps returns", async () => {
+    const request = new Request("http://localhost/");
+    const read: [string, boolean, unknown][] = [];
+    const base = createRouter<AppDeps>([
+      {
+        name: "home",
+        path: "/",
+        canActivate: (_router, getDependency) => {
+          read.push([
+            "guard",
+            getDependency("abortSignal") === request.signal,
+            getDependency("currentUser"),
+          ]);
+
+          return () => true;
+        },
+      },
+    ]);
+
+    base.usePlugin((_router, getDependency) => {
+      read.push([
+        "plugin",
+        getDependency("abortSignal") === request.signal,
+        getDependency("currentUser"),
+      ]);
+
+      return {};
+    });
+    read.length = 0;
+
+    await startServerRouter(
+      { platformRef: serverPlatform(request) },
+      { baseRouter: base, deps: () => ({ currentUser: "alice" }) },
+    );
+
+    expect(read).toHaveLength(2);
+    expect(read).toContainEqual(["guard", true, "alice"]);
+    expect(read).toContainEqual(["plugin", true, "alice"]);
+
+    base.dispose();
+  });
+
   it("without a request: the router starts at '/' with deps(null), writes nothing to TransferState, and provideClientRouter beside it throws", async () => {
     // The address a start from the browser's location would take.
     history.replaceState(null, "", "/users/7");

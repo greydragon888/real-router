@@ -340,7 +340,6 @@ const HOPS = new Map<string, string>([
   ["packages/core/src/RouterError.ts", CORES],
   ["packages/core/src/api/types.ts › PluginApi", CORES],
   ["packages/core/src/types/api.ts › ContextNamespaceClaim", CORES],
-  ["packages/core/src/types/api.ts › DependenciesApi", CORES],
   ["packages/core/src/types/api.ts › DiagnosticEventMap", CORES],
   ["packages/core/src/types/api.ts › InterceptableMethodMap", CORES],
   ["packages/core/src/types/api.ts › PluginApi", CORES],

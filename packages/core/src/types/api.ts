@@ -424,7 +424,11 @@ export interface CheckPositionMap {
   /** `hasDependency`'s argument. */
   "hasDependency:entry": [name: PropertyKey];
 
-  /** `cloneRouter`'s override bag, as the caller passed it. */
+  /**
+   * `cloneRouter`'s `dependencies` argument, as the caller passed it.
+   * `opts.dependencyOverrides` reaches no check position: core's door alone
+   * judges its shape.
+   */
   "cloneRouter:entry": [dependencies: DefaultDependencies | undefined];
 
   /**
