@@ -18761,9 +18761,9 @@ The first run of `post-merge.yml` with the plugin comes after the push. `changes
     - a run whose summary (`Dependabot encountered 'N' error(s)`) counts more errors than its lines name;
     - a run that failed without a summary, or ended neither in success nor in failure.
 - `.github/workflows/dependabot-failures.yml` runs it on Mondays at 08:53 UTC, and by hand.
-  - A scheduled run keeps one tracking issue, labelled `dependencies` and `area: ci/cd`. A finding opens it, each run rewrites it and comments the lines its previous body did not hold, and the first clean run closes it.
+  - A run from `master`, the schedule's or a manual one, keeps one tracking issue, labelled `dependencies` and `area: ci/cd`. A finding opens it, each run rewrites it and comments the lines its previous body did not hold, and the first clean run closes it.
   - A reader that wrote no reading is a finding of its own.
-  - A manual run writes its step summary and nothing else. Runs queue, so a manual run never cancels a scheduled one.
+  - A manual run from another branch, whose baseline can differ, writes its step summary and nothing else. Runs queue, so a manual run never cancels a scheduled one.
 - The baseline is the check's first reading (CLAUDE.md, "A new check's first reading is absorbed by the change that adds it"). It holds the root's `@testing-library/jest-dom`, and in `/examples` the class `@real-router/*`, by glob. Each entry carries its reason.
 - `checks-registry.test.mjs` names the workflow's line a report. `scripts/tests/dependabot-failures.test.mjs` holds:
   - the reading of lines copied from the runs above;
@@ -18786,11 +18786,12 @@ The first run of `post-merge.yml` with the plugin comes after the push. `changes
   - with exact names, the examples' `@real-router/*` failures raise it on 4 of the 5 Mondays, and with the glob on none;
   - no Monday reports a run it could not read.
 - **Live probe**, 2026-12-17: the reader read the batch of 2026-12-15 of all three entries in 36 s, and found nothing outside the baseline.
-- **Mutants.** 91 ran against the test: 90 killed, 1 survived by design. It joins the logs of a run's jobs without a line break, and the reader's patterns do not anchor at a line's start.
+- **Mutants.** 95 ran against the test: 94 killed, 1 survived by design. It joins the logs of a run's jobs without a line break, and the reader's patterns do not anchor at a line's start.
 
 **Not done.**
 
 - **A failure accepted after the first reading has no entry to take**, since an entry only leaves the baseline. It is fixed, or its update moves in `dependabot.yml` (an ignore, a group), or the issue stays open.
 - **A release-age block is not read** (`pnpm release-age block detected …`): the cooldown delays such an update by design.
 - **No check holds dependabot-core's wording.** The count control catches a recorded error whose line changes. A trust downgrade is no recorded error: if its named line changes, the reader falls back to `(unnamed)`, and only while the warn line keeps its words.
-- **First real runs.** A manual run after the push reads with the workflow's token (`actions: read`). The first scheduled run, 2026-12-21 at 08:53 UTC, keeps the issue for the first time.
+- **A manual run inside a running batch raises a false finding.** The reader lists completed runs only, so between the end of a full run and the end of its refresh jobs a deferred group reads as unread, and a run from `master` opens the issue; the next clean run closes it. On 2026-12-17 the batch of `/examples` left that gap open for 7 minutes, 16:07 to 16:14 UTC. The schedule's 08:53 falls hours after the batches of 04:00.
+- **First real runs.** Two manual runs on 2026-12-17 read with the workflow's token (`actions: read`). The first read the batches of 2026-12-15. The second read a batch of `/examples` that Dependabot's "Check for updates" started by hand; no REST endpoint starts one.

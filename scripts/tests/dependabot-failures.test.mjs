@@ -1092,14 +1092,18 @@ test("the workflow runs after Dependabot's weekly runs, on their weekday", () =>
   }
 });
 
-test("only a scheduled run keeps the issue, and a cancelled one does not", () => {
+// A run from master keeps the issue, the schedule's or a manual one; a manual
+// run from another branch, whose baseline can differ, does not. `&&` binds
+// tighter than `||` in an expression, so the parentheses keep a cancelled run
+// from master out.
+test("only a run from master keeps the issue, and a cancelled one does not", () => {
   const steps = WORKFLOW.jobs.read.steps;
   const keeper = steps.find((step) =>
     String(step.uses).startsWith("actions/github-script@"),
   );
   assert.equal(
     keeper.if,
-    "${{ !cancelled() && github.event_name == 'schedule' }}",
+    "${{ !cancelled() && (github.event_name == 'schedule' || github.ref == 'refs/heads/master') }}",
   );
   assert.equal(WORKFLOW.jobs.read.permissions.actions, "read");
   // A manual run queues behind a scheduled one rather than cancel it.

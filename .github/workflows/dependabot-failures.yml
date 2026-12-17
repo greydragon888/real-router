@@ -6,9 +6,10 @@
 # `scripts/dependabot-failures-baseline.json`; its header names what it reads
 # and what it reports as unread.
 #
-# One tracking issue: a scheduled run that finds something opens it or rewrites
-# it, comments the lines the issue did not hold before, and the first scheduled
-# run that finds nothing closes it. A manual run reports in its summary alone.
+# One tracking issue: a run from master, the schedule's or a manual one, that
+# finds something opens it or rewrites it, comments the lines the issue did not
+# hold before, and the first such run that finds nothing closes it. A manual run
+# from another branch, whose baseline can differ, reports in its summary alone.
 name: Dependabot Failures
 
 on:
@@ -53,7 +54,7 @@ jobs:
       # A reader that failed is a finding too: without one, the issue would
       # read as a week without a new failure.
       - name: Keep the tracking issue
-        if: ${{ !cancelled() && github.event_name == 'schedule' }}
+        if: ${{ !cancelled() && (github.event_name == 'schedule' || github.ref == 'refs/heads/master') }}
         uses: actions/github-script@v9
         with:
           script: |
@@ -102,7 +103,7 @@ jobs:
               `- Run: ${runUrl}`,
               '- Locally: `GH_TOKEN=$(gh auth token) node scripts/dependabot-failures.mjs`',
               '',
-              '_Kept by `dependabot-failures.yml`: rewritten by each scheduled run, commented when one finds a line it did not hold, closed by the first that finds nothing._',
+              '_Kept by `dependabot-failures.yml`: rewritten by each run from `master`, commented when one finds a line it did not hold, closed by the first that finds nothing._',
               '',
               '<!-- keys',
               ...reading.keys,
