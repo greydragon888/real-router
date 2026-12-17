@@ -18649,6 +18649,10 @@ The first run of `post-merge.yml` with the plugin comes after the push. `changes
 
 ## The root's Angular stack moves to 22.3 (#2891, 2026-12-17)
 
+> **Updated (2026-12-17).** `CLAUDE.md` has the root's Angular update check
+> the `peerDependencyRules` of the root `pnpm-workspace.yaml` against the new
+> tree, as `examples/CLAUDE.md` has the examples' update do.
+
 **Problem.** #2891 gives `@real-router/angular` the optional peer `@angular/ssr >=22.2.6`, the release from which Angular no longer calls the bootstrap function for a request the client closed before Angular took it — see "The examples' Angular stack moves to 22.3". Under `autoInstallPeers: true` pnpm resolves the optional peers of a workspace package too. It resolved `@angular/ssr` with its own peer `@angular/router` at 22.3.3, whose exact peers refuse the `@angular/*` 22.2.0 the root held, and `strictPeerDependencies` failed the install with `ERR_PNPM_PEER_DEP_ISSUES`. With `@angular/ssr` and `@angular/router` in `devDependencies` and the router held at exactly 22.2.0 it resolves, but `syncpack lint` refuses the exact pin, and with `~22.2.0` pnpm takes a later 22.2 patch and fails on the strict peers again.
 
 **Solution.**
