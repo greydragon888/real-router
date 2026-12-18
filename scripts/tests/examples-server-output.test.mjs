@@ -623,6 +623,14 @@ test("examples.yml streams the e2e step into a file through pipefail, and a late
     run,
     /pnpm --dir examples -r .*--stream run --if-present test:e2e\b/,
   );
+  // `examples/pnpm-workspace.yaml` sets `loglevel: error`, and under
+  // `--stream` that level drops each example's output: run 50253739500 logged
+  // none of it, and the check found every example unread.
+  assert.match(
+    run,
+    /pnpm --dir examples -r .*--loglevel=info .*run --if-present test:e2e\b/,
+    "without info, --stream prints no example's output",
+  );
   assert.match(
     run,
     new RegExp(
