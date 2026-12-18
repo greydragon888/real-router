@@ -1,6 +1,6 @@
 {
   "name": "@real-router/rsc-server-plugin",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "type": "commonjs",
   "description": "RSC per-route ReactNode loading plugin for Real-Router (server-side, bundler-agnostic)",
   "main": "./dist/cjs/index.js",
@@ -72,7 +72,7 @@
     "react": "~19.3.0"
   },
   "peerDependencies": {
-    "@real-router/core": "workspace:>=0.187.0",
+    "@real-router/core": "workspace:>=0.188.0",
     "react": ">=19.0.0"
   }
 }

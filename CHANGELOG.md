@@ -5,6 +5,128 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2026-12-18]
+
+### @real-router/angular@0.26.0
+
+### Minor Changes
+
+- [#3287](https://github.com/greydragon888/real-router/pull/3287) [`cd541cd`](https://github.com/greydragon888/real-router/commit/cd541cd63809f996c0aff1bd23ac51fbddb91718) Thanks [@greydragon888](https://github.com/greydragon888)! - Start the server render's router before Angular creates the application: `startServerRouter` and `provideClientRouter` in `@real-router/angular/ssr` replace `provideRealRouterFactory` ([#2891](https://github.com/greydragon888/real-router/issues/2891))
+
+  - `startServerRouter(context, setup)` clones `setup.baseRouter`, starts the clone and resolves to the `ApplicationConfig` that provides it, which `main.server.ts` merges into the server's configuration. A render that serves a request starts the router at the request's path and query, with the request's `signal` as its `abortSignal` dependency, and writes the state it reached to `TransferState`. A render without one — the build's route extraction, its app shell and each `RenderMode.Prerender` page — starts it at `"/"` with `deps(null)`, so a prerendered page renders the page of `"/"`.
+  - A start that rejects — a guard's refusal, a loader's not-found, redirect or timeout — rejects the promise with that same value before Angular creates the application, so no `ErrorHandler` of Angular's sees it.
+  - A request that closed before the call rejects the promise with a `RouterError` coded `CANCELLED`, and no router is built for it. A client that goes away while the router starts stops the router, and the start rejects with `CANCELLED`. A client that goes away after the start leaves the router its state, and `abortSignal` aborts.
+  - The router is disposed when Angular destroys the render's platform, whether its start resolved or rejected.
+  - `provideClientRouter(setup)` is the browser's provider. It clones `baseRouter` with `deps` and `plugins`, hydrates from the state the server wrote to `TransferState`, or with none starts at the browser's address — under a URL plugin, as the plugin reads it, `base` included — and is disposed with the application. In a server render it can recognize — one `startServerRouter` serves, or one with a `REQUEST` — it throws.
+  - New optional peer `@angular/ssr >=22.2.6`, the first release that handles the bootstrap function's rejection when the client has gone away before the render; before it, that rejection — `startServerRouter`'s among them — can reach `unhandledRejection`.
+
+  **Breaking Change:** `provideRealRouterFactory`, `RealRouterFactoryOptions`, `RequestDepsFactory` and `RequestPluginsFactory` are removed. The server and the browser each take their own plugin list, so the `plugins(request)` form is gone; the browser's `deps` is a value, and the server's need not return `abortSignal`: the request's `signal` replaces it. `scrollRestoration`, `scrollSpy` and `viewTransitions` go to `provideClientRouter`. Provide it in `main.ts` only, not in the configuration `main.ts` and `main.server.ts` share.
+
+  **Migration:**
+
+  ```ts
+  // app.config.ts, the configuration main.ts and main.server.ts share:
+  // remove provideRealRouterFactory({ baseRouter, plugins, deps })
+
+  // main.server.ts
+  const bootstrap = async (context: BootstrapContext) =>
+    bootstrapApplication(
+      App,
+      mergeApplicationConfig(
+        serverConfig,
+        await startServerRouter(context, {
+          baseRouter,
+          plugins: [ssrDataPluginFactory(loaders)],
+          deps: (request) => ({
+            currentUser: readUser(request?.headers.get("cookie")),
+          }),
+        }),
+      ),
+      context,
+    );
+
+  export default bootstrap;
+
+  // main.ts
+  bootstrapApplication(
+    App,
+    mergeApplicationConfig(appConfig, {
+      providers: [
+        provideClientRouter({
+          baseRouter,
+          plugins: [browserPluginFactory(), ssrDataPluginFactory(loaders)],
+          deps: { currentUser: readUser(document.cookie) },
+        }),
+      ],
+    }),
+  );
+  ```
+
+### Patch Changes
+
+- Updated dependencies [[`cd541cd`](https://github.com/greydragon888/real-router/commit/cd541cd63809f996c0aff1bd23ac51fbddb91718), [`cd541cd`](https://github.com/greydragon888/real-router/commit/cd541cd63809f996c0aff1bd23ac51fbddb91718)]:
+  - @real-router/core@0.188.0
+  - @real-router/ssr-utils@0.9.0
+
+### @real-router/ssr-utils@0.9.0
+
+### Minor Changes
+
+- [#3287](https://github.com/greydragon888/real-router/pull/3287) [`cd541cd`](https://github.com/greydragon888/real-router/commit/cd541cd63809f996c0aff1bd23ac51fbddb91718) Thanks [@greydragon888](https://github.com/greydragon888)! - `createRequestScope` hands `deps` to the router's door as it is, so it refuses the bags `createRouter` refuses ([#2891](https://github.com/greydragon888/real-router/issues/2891))
+
+  - A `deps` that is not a plain object — `null`, a `Map`, an array, a class instance — throws the router's `TypeError` "dependencies must be a plain object", and one with an own getter throws "dependencies cannot contain getters", before a clone is built or a listener is added. With `validation-plugin` on the base router, the `TypeError` is the plugin's: "Invalid dependencies: expected plain object or undefined" and "Getters not allowed in dependencies".
+  - Before, the bag was spread into a fresh object first: `null` counted as no bag, a `Map` lost every dependency, an array or a class instance arrived as its own enumerable fields, and a getter was read.
+
+  **Breaking Change:** `createRequestScope(request, base, deps)` throws for a `deps` that is not a plain object or that has an own getter.
+
+  **Migration:** pass a plain object of values, or `undefined` for none.
+
+  ```diff
+  - createRequestScope(req, baseRouter, maybeDeps); // null when there are none
+  + createRequestScope(req, baseRouter, maybeDeps ?? undefined);
+
+  - createRequestScope(req, baseRouter, depsMap);
+  + createRequestScope(req, baseRouter, Object.fromEntries(depsMap));
+
+  - createRequestScope(req, baseRouter, new RequestDeps(req));
+  + createRequestScope(req, baseRouter, { ...new RequestDeps(req) });
+
+  - createRequestScope(req, baseRouter, { get currentUser() { return readUser(req); } });
+  + createRequestScope(req, baseRouter, { currentUser: readUser(req) });
+  ```
+
+### Patch Changes
+
+- Updated dependencies [[`cd541cd`](https://github.com/greydragon888/real-router/commit/cd541cd63809f996c0aff1bd23ac51fbddb91718)]:
+  - @real-router/core@0.188.0
+
+### @real-router/core@0.188.0
+
+### Minor Changes
+
+- [#3287](https://github.com/greydragon888/real-router/pull/3287) [`cd541cd`](https://github.com/greydragon888/real-router/commit/cd541cd63809f996c0aff1bd23ac51fbddb91718) Thanks [@greydragon888](https://github.com/greydragon888)! - `cloneRouter` takes `opts.dependencyOverrides`: dependencies the clone carries over the `dependencies` argument and the base's ([#2891](https://github.com/greydragon888/real-router/issues/2891))
+
+  - They pass core's dependency door, as the `dependencies` argument does: a `Map`, an array, a class instance or an own getter throws the router's `TypeError`. No check position receives them, so `validation-plugin` does not judge their shape: with it installed, a refused bag gets core's message where the `dependencies` argument gets the plugin's.
+  - They are in place before the clone runs the base's plugin and guard factories again, so a factory reads them through `getDependency`.
+  - Code that forwards an application's bag as `dependencies` and adds keys of its own leaves that bag for the door to judge as the caller passed it: `createRequestScope` of `@real-router/ssr-utils` and `startServerRouter` of `@real-router/angular/ssr` add the request's `signal` as `abortSignal` this way.
+  - Typed as a `Partial` of the router's dependency map.
+
+### @real-router/rsc-server-plugin@0.8.1
+
+### Patch Changes
+
+- Updated dependencies [[`cd541cd`](https://github.com/greydragon888/real-router/commit/cd541cd63809f996c0aff1bd23ac51fbddb91718), [`cd541cd`](https://github.com/greydragon888/real-router/commit/cd541cd63809f996c0aff1bd23ac51fbddb91718)]:
+  - @real-router/core@0.188.0
+  - @real-router/ssr-utils@0.9.0
+
+### @real-router/ssr-data-plugin@0.10.1
+
+### Patch Changes
+
+- Updated dependencies [[`cd541cd`](https://github.com/greydragon888/real-router/commit/cd541cd63809f996c0aff1bd23ac51fbddb91718), [`cd541cd`](https://github.com/greydragon888/real-router/commit/cd541cd63809f996c0aff1bd23ac51fbddb91718)]:
+  - @real-router/core@0.188.0
+  - @real-router/ssr-utils@0.9.0
+
 ## [2026-12-16]
 
 ### @real-router/core@0.187.0
