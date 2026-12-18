@@ -25,7 +25,7 @@ Server-side rendering with Real-Router, Angular 22, `@angular/ssr` (`AngularNode
 - **Client-side navigation** — after hydration, `@real-router/browser-plugin` handles SPA navigation through `realLink` directive.
 - **Hydration + event replay** — `provideClientHydration(withEventReplay())` in `app.config.ts`, which `app.config.server.ts` merges: a server render writes hydration data only when its own configuration has the provider, and without that data the browser renders the page again. Incremental hydration needs no feature function: it is on by default under `provideClientHydration` since Angular 22. Event replay captures the clicks issued before the page hydrates and replays them once it has.
 - **Mixed `RenderMode`** — `app.routes.server.ts` maps `/marketing` to `RenderMode.Client` (CSR shell, identical bytes for every visitor, content materialises after JS bootstrap) and `/live` to `RenderMode.Server` (fresh per-request render with timestamp proof). All other paths default to `RenderMode.Server`. See "Mixed RenderMode" section below for the trade-offs and the unsupported `RenderMode.Prerender` known limitation.
-- **SSR boundaries demo** — `<client-only>` + `<server-only>` from `@real-router/angular/ssr` on the Home page (#604). `e2e/ssr-boundaries.spec.ts` verifies server HTML emits the SSR-side branch with JS disabled and the post-hydration DOM swaps both branches without console hydration mismatch warnings.
+- **SSR boundaries demo** — `<client-only>` + `<server-only>` from `@real-router/angular/ssr` on the Home page (#604). `e2e/ssr-boundaries.spec.ts` verifies server HTML emits the SSR-side branch with JS disabled and the post-hydration DOM swaps both branches with no console error and no page error.
 
 ## Architecture
 

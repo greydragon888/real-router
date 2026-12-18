@@ -214,6 +214,7 @@ pnpm test:e2e     # Playwright acceptance scenarios
 21. **`hydrate on immediate` for the analytics pixel** — the server-rendered pixel carries `data-product="1"`, and its chunk loads right after bootstrap with no user input.
 22. **Post-hydration loader skip (#599)** — the client calls no loader on first paint: it takes the server's state from `TransferState`.
 23. **A closed request prints nothing** — the built server runs in a child process behind a test layer; requests the client closed before Angular took them, and right after sending them, leave the server's output empty, and the server answers the next request.
+24. **Hydration leaves the markup the parser built** — the home page's markup after bootstrap equals the markup the parser built, less the attributes hydration removes (`ngh`, `jsaction`). A production build checks no node while it hydrates, so a browser render that differs from the server's shows only here.
 
 Note: there is no Angular equivalent of React's `<!--$?-->` Suspense placeholder marker test — Angular `@defer` uses a different boundary mechanism (component lazy chunks). Scenarios 2 and 11 are the Angular-specific surrogates. The "streaming" claim is on the **client** — Angular's incremental hydration loads each `@defer` chunk on demand. The HTTP body itself is delivered with `Transfer-Encoding: chunked` framing but in a single TCP frame after the server fully renders (no progressive flush); see scenarios 3, 4, 16 and 21 for the chunk each hydrate trigger loads, and the snippet below to reproduce the wire-format behavior.
 

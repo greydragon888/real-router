@@ -9,6 +9,7 @@ import {
   startClosedRequestServer,
   type ClosedRequestServer,
 } from "../../e2e/closed-request";
+import { readMarkup, recordServerMarkup } from "../../e2e/hydration";
 
 /**
  * Records the URL of every `/chunk-*` script whose body contains `marker`.
@@ -326,6 +327,21 @@ test.describe("Streaming SSR Example (Angular)", () => {
     });
 
     expect(kept).toBe(true);
+  });
+
+  test("hydration leaves the markup the parser built", async ({ page }) => {
+    // A production build checks no node while it hydrates: it claims the
+    // server's nodes and writes the browser's render into them, so a
+    // browser render that differs from the server's shows only here. The
+    // home page holds no @defer block, which a trigger would render later.
+    await recordServerMarkup(page);
+    await page.goto("/");
+    await page.waitForLoadState("networkidle");
+
+    const { server, now } = await readMarkup(page);
+
+    expect(server).toBeDefined();
+    expect(now).toEqual(server);
   });
 
   test("@error: a Reviews chunk that fails to load while the block hydrates puts the @error template in place of the server-rendered section", async ({

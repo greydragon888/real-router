@@ -9,6 +9,11 @@ import {
   startClosedRequestServer,
   type ClosedRequestServer,
 } from "../../e2e/closed-request";
+import {
+  collectErrors,
+  readMarkup,
+  recordServerMarkup,
+} from "../../e2e/hydration";
 
 interface SsrPayload {
   name: string;
@@ -80,6 +85,31 @@ test.describe("ssr-mixed: per-route SSR mode (Angular)", () => {
     });
 
     expect(kept).toBe(true);
+  });
+
+  test("the first load logs no error", async ({ page }) => {
+    // Every error counts, not only those whose text names hydration: a
+    // production build reports a hydration failure by its code alone.
+    const errors = collectErrors(page);
+
+    await page.goto("/");
+    await page.waitForLoadState("networkidle");
+
+    expect(errors).toEqual([]);
+  });
+
+  test("hydration leaves the markup the parser built", async ({ page }) => {
+    // A production build checks no node while it hydrates: it claims the
+    // server's nodes and writes the browser's render into them, so a
+    // browser render that differs from the server's shows only here.
+    await recordServerMarkup(page);
+    await page.goto("/");
+    await page.waitForLoadState("networkidle");
+
+    const { server, now } = await readMarkup(page);
+
+    expect(server).toBeDefined();
+    expect(now).toEqual(server);
   });
 
   test("admin.dashboard — client-only (mode=client-only, no data, shell HTML)", async ({

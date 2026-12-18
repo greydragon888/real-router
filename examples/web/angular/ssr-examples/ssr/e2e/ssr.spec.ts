@@ -9,6 +9,11 @@ import {
   startClosedRequestServer,
   type ClosedRequestServer,
 } from "../../e2e/closed-request";
+import {
+  collectErrors,
+  readMarkup,
+  recordServerMarkup,
+} from "../../e2e/hydration";
 import { SLOW_LOADER_TIMEOUT_MS } from "../src/router/loaders";
 
 const BASE = "http://localhost:4211";
@@ -39,24 +44,15 @@ test.describe("SSR (Angular)", () => {
     await context.close();
   });
 
-  test("no hydration mismatch warnings", async ({ page }) => {
-    const errors: string[] = [];
-
-    page.on("console", (msg) => {
-      if (msg.type() === "error") errors.push(msg.text());
-    });
+  test("the first load logs no error", async ({ page }) => {
+    // Every error counts, not only those whose text names hydration: a
+    // production build reports a hydration failure by its code alone.
+    const errors = collectErrors(page);
 
     await page.goto("/");
     await page.waitForLoadState("networkidle");
 
-    const hydrationErrors = errors.filter(
-      (e) =>
-        e.includes("hydrat") ||
-        e.includes("mismatch") ||
-        e.includes("did not match"),
-    );
-
-    expect(hydrationErrors).toHaveLength(0);
+    expect(errors).toEqual([]);
   });
 
   test("hydration keeps the server-rendered DOM: the nav the parser built is the one on the page after bootstrap", async ({
@@ -92,6 +88,20 @@ test.describe("SSR (Angular)", () => {
     });
 
     expect(kept).toBe(true);
+  });
+
+  test("hydration leaves the markup the parser built", async ({ page }) => {
+    // A production build checks no node while it hydrates: it claims the
+    // server's nodes and writes the browser's render into them, so a
+    // browser render that differs from the server's shows only here.
+    await recordServerMarkup(page);
+    await page.goto("/");
+    await page.waitForLoadState("networkidle");
+
+    const { server, now } = await readMarkup(page);
+
+    expect(server).toBeDefined();
+    expect(now).toEqual(server);
   });
 
   test("no flash of content on load — server returns populated <app-root>", async ({
@@ -283,24 +293,14 @@ test.describe("SSR (Angular)", () => {
     await expect(page.getByTestId("user-profile")).toBeVisible();
     await expect(page.getByTestId("user-name")).toHaveText("Name: Charlie");
 
-    const errors: string[] = [];
-
-    page.on("console", (msg) => {
-      if (msg.type() === "error") errors.push(msg.text());
-    });
+    const errors = collectErrors(page);
 
     await page.reload();
     await page.waitForLoadState("networkidle");
 
     await expect(page.getByTestId("user-name")).toHaveText("Name: Charlie");
 
-    const hydrationErrors = errors.filter(
-      (e) =>
-        e.toLowerCase().includes("hydrat") ||
-        e.toLowerCase().includes("mismatch"),
-    );
-
-    expect(hydrationErrors).toEqual([]);
+    expect(errors).toEqual([]);
   });
 
   test("post-hydration loader skip (#599): client makes zero loader-driven calls on first paint", async ({

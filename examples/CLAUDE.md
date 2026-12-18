@@ -76,7 +76,7 @@ examples/
         ssr-streaming/      ← AngularNodeAppEngine + @defer + incremental hydration — each server-rendered block hydrates on its trigger (interaction/hover/idle/immediate)
         ssr-mixed/
         ssg/                ← static site generation (in-process AngularNodeAppEngine on build-only port + getStaticPaths + sirv preview)
-        e2e/                ← closed-request harness the ssr, ssr-mixed and ssr-streaming e2e share — not in shared/, which the apps compile
+        e2e/                ← what the e2e suites share: the closed-request harness (ssr, ssr-mixed, ssr-streaming) and the hydration checks (all four) — not in shared/, which the apps compile
       ...
   desktop/                  ← native-host runtime, webview-based apps
     electron/               ← React renderer + Electron main process (Chromium)

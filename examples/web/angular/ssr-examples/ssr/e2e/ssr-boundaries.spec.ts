@@ -1,5 +1,7 @@
 import { test, expect } from "@playwright/test";
 
+import { collectErrors } from "../../e2e/hydration";
+
 /**
  * Dogfooding scenario for `<client-only>` + `<server-only>` from
  * `@real-router/angular`. Verifies the SSR-vs-post-hydration contract
@@ -28,13 +30,7 @@ test.describe("SSR boundaries (<client-only> + <server-only>)", () => {
   });
 
   test("post-hydration DOM swaps both branches", async ({ page }) => {
-    const errors: string[] = [];
-
-    page.on("console", (msg) => {
-      if (msg.type() === "error") {
-        errors.push(msg.text());
-      }
-    });
+    const errors = collectErrors(page);
 
     await page.goto("/");
     await page.waitForLoadState("networkidle");
@@ -49,12 +45,6 @@ test.describe("SSR boundaries (<client-only> + <server-only>)", () => {
     ).toBeVisible();
     await expect(page.getByTestId("ssr-boundaries-server")).toHaveCount(0);
 
-    const hydrationErrors = errors.filter(
-      (e) =>
-        e.toLowerCase().includes("hydrat") ||
-        e.toLowerCase().includes("mismatch"),
-    );
-
-    expect(hydrationErrors).toHaveLength(0);
+    expect(errors).toEqual([]);
   });
 });
