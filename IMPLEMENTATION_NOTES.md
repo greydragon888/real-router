@@ -18913,7 +18913,7 @@ The first run of `post-merge.yml` with the plugin comes after the push. `changes
 
 **Solution.**
 
-- The e2e step runs pnpm with `--stream`. Each line then starts with its example's directory, and each example is a group of its own.
+- The e2e step runs pnpm with `--stream`. pnpm opens a group for each example, whose header names the example's directory, and prefixes each line with that directory cut to 40 characters. The examples run one at a time, so the check takes a line for the example whose group holds it.
 - The same command passes `--loglevel=info`. Under `--stream` pnpm prints each example's output through its reporter, and the `loglevel: error` of `examples/pnpm-workspace.yaml`, kept for the scripts that parse pnpm's stdout, would drop all of it.
 - `tee` keeps the output in `$RUNNER_TEMP/e2e.log`. `shell: bash` gives the pipeline pipefail, so a failed e2e still fails the step.
 - After a green e2e, the step "Server output" runs `scripts/examples-server-output.mjs` on that file. It reads the head line of each message, not the stack or the object properties under it, nor Playwright's own lines.
@@ -18941,20 +18941,23 @@ The first run of `post-merge.yml` with the plugin comes after the push. `changes
   - Reproduced with that setting: `--stream` prints nothing, and `--loglevel=warn` nothing either. `--loglevel=info` prints the same lines as before.
   - The level stays with this command. A `pnpm run` inside an example's script has no `npm_config_loglevel` in its environment, and it prints no `> <package>@<version>` banner: it reads `error` from the workspace.
   - In the examples workspace, `info` adds two lines outside every example: pnpm's warning about `peerDependencyRules`, already in the toolchain section, and `Scope: 144 of 145 workspace projects`, which the check takes for pnpm's own.
+- **A line by its group, found by the second real run.** Run 50259536318 logged every example's output, and the check failed again. pnpm cuts a prefix longer than 40 characters at a `/` and leads it with `...`, so `.../animation-examples/motion-animations` stood for six examples. The probe's directories had been shorter. The group's header holds the whole directory.
+  - Replayed on that run's log, the check passes on exactly the 9 lines in 9 examples, with all 110 read.
+  - An error put into the Preact `motion-animations` group comes out as `+1` for that example. A `/boom` line taken from the Vue `ssr` group comes out as `-1`, with its scenario.
 - **A reader of the log, not a reporter.** Step 4 of the issue places the check inside each example's e2e, which means a Playwright reporter in the config of every example. Such a reporter would also check a local run, but that gain is narrow:
   - Playwright gives a reused server's output to no reporter, and `reuseExistingServer` is on outside CI in 107 of the 110 configs;
   - locally the examples run against the published `@real-router/*`, so a defect in the library's code reaches their servers only in CI.
 
   A reporter added from the command line (`--add-reporter`) would edit no config. Either reporter reads only Playwright's process, while the log also holds pnpm's lines and an electron example's build. The owner chose the reader of the log: it edits no example, and its rules are tested on the lines of real runs. Its cost is that it follows how Playwright, pnpm and vite print. A change there fails the run on lines no server printed, loudly, until a pattern follows it.
-- **Mutants.** 130 against `examples-server-output.test.mjs`:
-  - every condition of the script;
+- **Mutants.** 134 against `examples-server-output.test.mjs`:
+  - every condition of the script, the group a line belongs to among them: its start, its end, a line without the prefix;
   - each anchor, quantifier and class member of its patterns;
-  - the steps of `examples.yml`: pipefail, `--stream`, `--loglevel=info` removed or lowered to `warn`, `2>&1`, `|| true` after `tee`, another file, `if: always()`, and the check placed before e2e.
+  - the steps of `examples.yml`: pipefail, `--stream`, `--loglevel=info` removed or lowered to `warn`, two examples at a time, `2>&1`, `|| true` after `tee`, another file, `if: always()`, and the check placed before e2e.
 
-  129 were killed. 1 survived by design: making the space after `[WebServer]` optional, since Playwright always writes it.
+  133 were killed. 1 survived by design: making the space after `[WebServer]` optional, since Playwright always writes it.
 - **Cost.**
   - The test runs with the `guards` of `scripts/tests/`, in pre-push and in CI, in about 0.4 s.
-  - The step reads the 667 lines of a whole e2e step in 0.06 s.
+  - The step reads the 1108 lines of the e2e step of run 50259536318 in 0.07 s.
 
 **Not done.**
 
@@ -18962,4 +18965,4 @@ The first run of `post-merge.yml` with the plugin comes after the push. `changes
 - A retried test runs its scenario again and prints a listed line once more. The check then fails on `+1` while e2e passes. None of the 9 examples' configs sets `retries`.
 - Counts are exact, so a line whose count depends on timing cannot be listed. Each of the 9 comes from one request.
 - The check reads only a green run. When e2e fails, the e2e step fails first.
-- **First real runs.** 50253739500, above, read nothing. The dispatch after the push of `--loglevel=info` is the next, then the scheduled run on Tuesday.
+- **First real runs.** 50253739500 and 50259536318, above. The dispatch after the push of the group reading is the next, then the scheduled run on Tuesday.

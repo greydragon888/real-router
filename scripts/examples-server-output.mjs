@@ -5,10 +5,14 @@
 //   node scripts/examples-server-output.mjs <log>
 //
 // <log> is the output of `examples.yml`'s e2e step, `pnpm -r --stream run
-// test:e2e` kept by `tee`. Under `--stream` pnpm prefixes each line an example
-// prints with the example's directory, relative to `examples/`, and adds its
-// own lines: a group around each example, the command it runs, its status and
-// the scope of the run.
+// test:e2e` kept by `tee`. Under `--stream` in CI pnpm opens a group for each
+// example, `::group::<name> : test:e2e <dir>` with the directory relative to
+// `examples/`, and prefixes each line the example prints with that directory,
+// cut to 40 characters: `.../animation-examples/motion-animations` stands for
+// six examples. The group names the example, and the examples run one at a
+// time, so a line is the example's whose group holds it. pnpm's own lines are
+// the group's, the command it runs, the example's status and the scope of the
+// run.
 //
 // Of an example's lines the check reads the head line of each message. Playwright
 // prints a web server's output in chunks, each line of a chunk prefixed with
@@ -53,15 +57,17 @@ export const EXPECTED = join(ROOT, "scripts", "examples-server-output.json");
 /** The script `examples.yml` runs in every example. */
 export const SCRIPT = "test:e2e";
 
-/** `<dir> test:e2e: <line>`, and `<dir> test:e2e$ <command>` for the command. */
-const STREAMED = new RegExp(`^(\\S+) ${SCRIPT}([:$]) ?(.*)`, "u");
+/** `<prefix> test:e2e: <line>`, and `<prefix> test:e2e$ <command>`. */
+const STREAMED = new RegExp(`^\\S+ ${SCRIPT}([:$]) ?(.*)`, "u");
 
-/** pnpm's own lines under `--stream`, outside every example's prefix. */
-const PNPM_OWN = [
-  new RegExp(`^::group::\\S+ : ${SCRIPT} \\S+$`, "u"),
-  /^::endgroup::$/u,
-  /^Scope: \d+ of \d+ workspace projects$/u,
-];
+/** The group pnpm opens for an example, which names its directory. */
+const GROUP = new RegExp(`^::group::\\S+ : ${SCRIPT} (\\S+)$`, "u");
+
+/** The end of an example's group. */
+const END_GROUP = /^::endgroup::$/u;
+
+/** pnpm's count of the projects the run reaches. */
+const SCOPE = /^Scope: \d+ of \d+ workspace projects$/u;
 
 /** The status pnpm gives an example in its last line. */
 const STATUS = new Set(["Done", "Failed"]);
@@ -122,13 +128,18 @@ export function headLine(line, toolchain) {
 export function splitByExample(output) {
   const examples = new Map();
   const outside = [];
+  let current = null;
   for (const line of output.split("\n")) {
+    const group = GROUP.exec(line);
     const streamed = STREAMED.exec(line);
-    if (streamed) {
-      const [, dir, kind, text] = streamed;
-      if (!examples.has(dir)) examples.set(dir, []);
-      if (kind === ":") examples.get(dir).push(text);
-    } else if (!PNPM_OWN.some((re) => re.test(line))) {
+    if (group) {
+      current = [];
+      examples.set(group[1], current);
+    } else if (END_GROUP.test(line)) {
+      current = null;
+    } else if (current && streamed) {
+      if (streamed[1] === ":") current.push(streamed[2]);
+    } else if (!SCOPE.test(line)) {
       outside.push(line);
     }
   }

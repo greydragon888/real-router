@@ -9,8 +9,9 @@
 // 41758192089 (2026-11-04), 49767047285 (2026-12-16), 50115044627
 // (2026-12-17) and 50220364194 (2026-12-18). Those runs predate `--stream`, so
 // the cells hold an example's own lines; the stream cells hold the form pnpm
-// 12.29 gives them under `--stream` in CI: a group per example, each line
-// prefixed with the example's directory.
+// 12.29 gives them under `--stream` in CI, as run 50259536318 printed it: a
+// group per example that names its directory, each line prefixed with that
+// directory cut to 40 characters.
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -256,21 +257,114 @@ const NOT_PNPM = [
   "Scope: 110 of  workspace projects",
 ];
 
+/**
+ * pnpm's prefix of a streamed line: the directory, cut from the start to 40
+ * characters at a `/` and led by `...` (`.../animation-examples/motion-animations`).
+ */
+function pnpmPrefix(dir) {
+  if (dir.length <= 40) return dir;
+  const tail = dir.slice(-37);
+  return `...${tail.slice(Math.max(tail.indexOf("/"), 0))}`;
+}
+
 /** A log of the e2e step under `--stream`, an example per group. */
 function streamLog(groups, { outside = [], status = "Done" } = {}) {
   const lines = ["Scope: 110 of 145 workspace projects", ...outside];
   for (const [dir, output] of groups) {
-    const name = `${dir.replaceAll("/", "-")}-example`;
+    const name = `${dir.replaceAll("/", "-")}-example@0.0.0`;
+    const prefix = pnpmPrefix(dir);
     lines.push(
       `::group::${name} : ${SCRIPT} ${dir}`,
-      `${dir} ${SCRIPT}$ playwright test`,
-      ...output.map((line) => `${dir} ${SCRIPT}: ${line}`),
-      `${dir} ${SCRIPT}: ${status}`,
+      `${prefix} ${SCRIPT}$ playwright test`,
+      ...output.map((line) => `${prefix} ${SCRIPT}: ${line}`),
+      `${prefix} ${SCRIPT}: ${status}`,
       "::endgroup::",
     );
   }
   return `${lines.join("\n")}\n`;
 }
+
+test("a line belongs to the example of its group, whatever pnpm's cut prefix says", () => {
+  // 50259536318: two examples whose directories pnpm cuts to one prefix.
+  const prefix = ".../animation-examples/motion-animations";
+  const log = [
+    "::group::angular-motion-animations-example@0.0.0 : test:e2e web/angular/animation-examples/motion-animations",
+    `${prefix} test:e2e$ playwright test`,
+    `${prefix} test:e2e: [WebServer] ${PNPM_WARNING}`,
+    `${prefix} test:e2e: `,
+    `${prefix} test:e2e: Running 10 tests using 2 workers`,
+    `${prefix} test:e2e: ··········`,
+    `${prefix} test:e2e:   10 passed (10.4s)`,
+    `${prefix} test:e2e: Done`,
+    "::endgroup::",
+    "::group::preact-motion-animations-example@0.0.0 : test:e2e web/preact/animation-examples/motion-animations",
+    `${prefix} test:e2e$ playwright test`,
+    `${prefix} test:e2e: [WebServer] ${PNPM_WARNING}`,
+    `${prefix} test:e2e: `,
+    `${prefix} test:e2e: Running 10 tests using 2 workers`,
+    `${prefix} test:e2e: ··········`,
+    `${prefix} test:e2e:   10 passed (12.8s)`,
+    `${prefix} test:e2e: Done`,
+    "::endgroup::",
+    "",
+  ].join("\n");
+  const tail = ["", "Running 10 tests using 2 workers", "··········"];
+  assert.deepEqual(splitByExample(log), {
+    examples: new Map([
+      [
+        "web/angular/animation-examples/motion-animations",
+        [`[WebServer] ${PNPM_WARNING}`, ...tail, "  10 passed (10.4s)"],
+      ],
+      [
+        "web/preact/animation-examples/motion-animations",
+        [`[WebServer] ${PNPM_WARNING}`, ...tail, "  10 passed (12.8s)"],
+      ],
+    ]),
+    outside: [""],
+  });
+  assert.equal(
+    pnpmPrefix("web/angular/animation-examples/motion-animations"),
+    prefix,
+  );
+});
+
+test("a streamed line outside every group is outside every example", () => {
+  const { examples, outside } = splitByExample(
+    [
+      "web/a test:e2e: Error: before any group",
+      "::group::a@0.0.0 : test:e2e web/a",
+      "web/a test:e2e: Error: in the group",
+      "::endgroup::",
+      "web/a test:e2e: Error: after its group",
+      "web/a test:e2e$ playwright test",
+    ].join("\n"),
+  );
+  assert.deepEqual([...examples], [["web/a", ["Error: in the group"]]]);
+  assert.deepEqual(outside, [
+    "web/a test:e2e: Error: before any group",
+    "web/a test:e2e: Error: after its group",
+    "web/a test:e2e$ playwright test",
+  ]);
+});
+
+test("in a group, a line without pnpm's prefix at its start is not the example's", () => {
+  const { examples, outside } = splitByExample(
+    [
+      "::group::a@0.0.0 : test:e2e web/a",
+      "web/a test:e2e: Error: the example's",
+      "[WARN] printed by pnpm between two lines",
+      "note: web/a test:e2e: a prefix in the middle",
+      " test:e2e: no prefix at all",
+      "::endgroup::",
+    ].join("\n"),
+  );
+  assert.deepEqual([...examples], [["web/a", ["Error: the example's"]]]);
+  assert.deepEqual(outside, [
+    "[WARN] printed by pnpm between two lines",
+    "note: web/a test:e2e: a prefix in the middle",
+    " test:e2e: no prefix at all",
+  ]);
+});
 
 test("the log splits by example; pnpm's group, scope, command and status lines are its own", () => {
   const { examples, outside } = splitByExample(
@@ -297,14 +391,20 @@ test("the last line of an example is its status only when it is Done or Failed",
   // pnpm prints an empty line as `<dir> test:e2e: `; a log whose trailing
   // spaces were trimmed holds it as `<dir> test:e2e:`.
   const log = [
+    "::group::a@0.0.0 : test:e2e web/a",
     "web/a test:e2e$ playwright test",
     "web/a test:e2e: Failed",
+    "::endgroup::",
+    "::group::b@0.0.0 : test:e2e web/b",
     "web/b test:e2e$ playwright test",
     "web/b test:e2e: still running",
+    "::endgroup::",
+    "::group::c@0.0.0 : test:e2e web/c",
     "web/c test:e2e$ playwright test",
     "web/c test:e2e: ",
     "web/c test:e2e:",
     "web/c test:e2e: Done",
+    "::endgroup::",
   ].join("\n");
   assert.deepEqual(
     [...splitByExample(log).examples],
@@ -622,6 +722,13 @@ test("examples.yml streams the e2e step into a file through pipefail, and a late
   assert.match(
     run,
     /pnpm --dir examples -r .*--stream run --if-present test:e2e\b/,
+  );
+  // One example at a time: the check reads a line as the example's whose group
+  // holds it.
+  assert.match(
+    run,
+    /pnpm --dir examples -r --workspace-concurrency=1 /,
+    "examples run in parallel would mix their groups",
   );
   // `examples/pnpm-workspace.yaml` sets `loglevel: error`, and under
   // `--stream` that level drops each example's output: run 50253739500 logged
