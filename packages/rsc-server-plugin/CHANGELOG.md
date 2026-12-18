@@ -1,5 +1,13 @@
 # @real-router/rsc-server-plugin
 
+## 0.8.1
+
+### Patch Changes
+
+- Updated dependencies [[`cd541cd`](https://github.com/greydragon888/real-router/commit/cd541cd63809f996c0aff1bd23ac51fbddb91718), [`cd541cd`](https://github.com/greydragon888/real-router/commit/cd541cd63809f996c0aff1bd23ac51fbddb91718)]:
+  - @real-router/core@0.188.0
+  - @real-router/ssr-utils@0.9.0
+
 ## 0.8.0
 
 ### Minor Changes
