@@ -23,6 +23,13 @@ are included, and pre-push runs it after its build. CI runs it too when a pull r
 global-input change reaches it, such as an ESLint bump (#2402), and so does
 the weekly `cross-router-bench.yml`. Run it through turbo — `pnpm turbo run lint:bench --filter=router-benchmarks`: it builds no package, its `^type-check` puts the packages' `src` into its cache key, and it depends on `type-check:bench` below, so the type-check runs wherever the lint does.
 
+`pnpm test:adapter-bench`, from the root, runs `bench:adapter` without CodSpeed:
+it builds the six bundles, then each suite's self-check and benches run in
+plain Node, and nothing is measured. Pre-push runs it on every push, and the
+`Adapter bench` job of `ci.yml` on every pull request that carries code, so a
+change that breaks a bundle fails before it lands instead of in CodSpeed's run
+after the merge.
+
 ⚠ **A lint fix in `adapter-bench/apps` must leave the built bundle
 byte-identical.** The results were measured on those bytes. The rules whose
 fixes change the program are off for those paths in this directory's

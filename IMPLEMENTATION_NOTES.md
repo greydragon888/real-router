@@ -1588,6 +1588,8 @@ suites passed against fresh production builds: 49, 8, 23 and 27 tests.
 
 ## CodSpeed runs only when the measured program changes — a content gate (2026-09-14)
 
+> **Updated (2026-12-18).** The lockfile rule reads the importers `benchmarks`, `packages/core` and the root. Vite resolves an adapter's `src` through the adapter's own importer, so a move there alone answers skip. See "The adapter benchmark's bundles build on every pull request with code and in pre-push".
+
 **Problem.** Most CodSpeed push runs measured nothing new. Replayed over the 149 push runs on `master` from 2026-09-04 to 2026-09-14, 88 were on commits that change nothing the suites load — tests, comments and documents inside `src`, packages outside the benchmarks' reach, tooling bumps — and each held the single self-hosted slot for two slow jobs. `paths-ignore` drops only Markdown, `.claude/`, `.github/`, `.husky/`, `scripts/` and `knip.json`. The turbo task hash was considered as the signal and is too coarse here: comments are task inputs, external dependencies hash per package with root devDependencies in the global hash, and `benchmarks/` shares one workspace with the cross-router bench. A gate on it would still run on every comment-only `src` edit, every root devDependency bump and every cross-router dependency bump — the three classes this gate skips.
 
 **Solution.** A `gate` job on `ubuntu-latest` runs `scripts/codspeed-gate.mjs`, and `core` and `adapters` both need its `run == 'true'`. Per changed file:
@@ -15456,6 +15458,8 @@ Three rounds of review of the fix found the same order of the text in two more p
 
 ## A grouped bump split `preact` in two, and the adapter benchmark caught it after the merge (2026-10-11)
 
+> **Updated (2026-12-18).** The `pnpm dedupe --check` of pnpm 12.29 refuses this split: made again on the tree of 2026-12-18, it is the one change the check proposes. The bundles now build on every pull request with code and in pre-push. See "The adapter benchmark's bundles build on every pull request with code and in pre-push".
+
 **Problem.** Dependabot's grouped PR #2712 raised `preact-render-to-string` to 6.8.0 in `packages/preact` and re-resolved that importer alone. `preact` 10.29.8 names `preact-render-to-string` as an optional peer, so pnpm installs one copy of `preact` per peer variant: `packages/preact` moved to `preact@10.29.8(preact-render-to-string@6.8.0)`, while `benchmarks`, which does not declare `preact-render-to-string`, kept `preact@10.29.8(preact-render-to-string@6.7.0)`, a variant the lockfile held alive by itself — 6.7.0 depends on `preact`, and that `preact` on 6.7.0. The adapter benchmark bundles the adapter from `packages/preact/src` with one copy and its app from `benchmarks` with the other, and the CodSpeed run on the merge failed in the preact self-check with `Cannot read properties of undefined (reading '__H')`: a hook asked one copy for the component the other one was rendering. Nothing before the merge could see it. CodSpeed takes no pull request, and `pnpm install --frozen-lockfile`, `lint:dedupe` and `pnpm dedupe` itself take the two variants as resolved.
 
 **Solution.** The stale entries — `preact-render-to-string@6.7.0`, its snapshot and the `preact` variant over it — and the `preact` entry of `benchmarks` leave the lockfile, and `pnpm install --lockfile-only` resolves the `preact` of `benchmarks` again, to the variant `packages/preact` has. The lockfile changes one line and loses fifteen.
@@ -17769,6 +17773,8 @@ The flag moves a reading by up to ~100 KB from where it sat. Svelte's Pattern B 
 
 ## The adapter bench's jsdom shim sets `customElements`, which Svelte reads (#3082, 2026-12-08)
 
+> **Updated (2026-12-18).** The bundles now build on every pull request with code and in pre-push, so a framework that reads a global the list lacks fails before the merge. See "The adapter benchmark's bundles build on every pull request with code and in pre-push".
+
 ### Problem
 
 `svelte` 5.59.2, which Dependabot's patches group brought in with #3071 (`f0e21a218`), reads the bare global `customElements` in `get_setters` to decide whether to cache the setters it collects. The adapter benchmark runs its bundles in Node, where `benchmarks/adapter-bench/shared/jsdom-env.mts` sets a fixed list of browser globals on `globalThis`, and `customElements` was not on it. The svelte suite threw `ReferenceError: customElements is not defined`, and the `adapters` job of `codspeed.yml` failed: in 52 of the 59 runs on `master` from #3071 to `a4751e051`, the other 7 cancelled.
@@ -18803,3 +18809,42 @@ The first run of `post-merge.yml` with the plugin comes after the push. `changes
 - **No check holds dependabot-core's wording.** The count control catches a recorded error whose line changes. A trust downgrade is no recorded error: if its named line changes, the reader falls back to `(unnamed)`, and only while the warn line keeps its words.
 - **A manual run inside a running batch raises a false finding.** The reader lists completed runs only, so between the end of a full run and the end of its refresh jobs a deferred group reads as unread, and a run from `master` opens the issue; the next clean run closes it. On 2026-12-17 the batch of `/examples` left that gap open for 7 minutes, 16:07 to 16:14 UTC. The schedule's 08:53 falls hours after the batches of 04:00.
 - **First real runs.** Two manual runs on 2026-12-17 read with the workflow's token (`actions: read`). The first read the batches of 2026-12-15. The second read a batch of `/examples` that Dependabot's "Check for updates" started by hand; no REST endpoint starts one.
+
+## The adapter benchmark's bundles build on every pull request with code and in pre-push (#2718, 2026-12-18)
+
+**Problem.** The adapter benchmark bundles each framework's test app with its adapter and runs a self-check before it measures. Only the `adapters` job of `codspeed.yml` built those bundles, after the merge: it runs on the self-hosted VPS, which takes no pull request, and no hook built them. Two changes that broke one were seen on `master` first:
+
+- #2712, 2026-10-11: a grouped bump re-resolved `packages/preact` alone, and the preact bundle took two copies of `preact`; one red run.
+- #3071, 2026-12-03: `svelte` 5.59.2 reads `customElements`, which the jsdom shim did not set; 53 of the 60 runs on `master` failed and the other 7 were cancelled, until `92ccef2c0` (#3082) five days later.
+
+**Solution.**
+
+- The root script `test:adapter-bench` runs `bench:adapter` of `benchmarks/`: `prebuild:adapter`, then `adapter-bench/codspeed.mts` in plain Node. Each suite's self-check and benches run, nothing is measured, and a navigation that does not commit throws.
+- `ci.yml` runs it in the job `adapter-bench` on every pull request that carries code, Dependabot's included. Past the no-code short-circuit `CI Result` fails its skip as it fails its failure, and `ci-gate-completeness.test.mjs` holds that as the row "when should_run".
+- `scripts/checks.mjs` registers it with the `pre-push` stage and `ciBy` that job. Every push runs it, a direct push to `master` among them.
+
+**Why — measured** (2026-12-18, on `origin/master` and the 90 days before it).
+
+- **The acceptance.** The command fails on the tree of `0a1c887a2` (`TypeError: Cannot read properties of undefined (reading '__H')` in the preact suite, exit 1) and passes on `76fd6de3f`, each from `git archive` with a frozen install of its own. The same split made on today's tree, by `pnpm --filter @real-router/preact update preact-render-to-string --lockfile-only`, fails it the same way.
+- **Every pull request with code, not the CodSpeed gate's verdict.** The issue proposed the verdict of `scripts/codspeed-gate.mjs`. Its lockfile rule reads the importers `benchmarks`, `packages/core` and the root, while vite resolves an adapter's `src` through the adapter's own importer, and on the split above the gate answers skip. Over the 400 pull requests merged in the 90 days:
+  - the gate's verdict runs the job on 135;
+  - the verdict or a change of the root lockfile, on 153;
+  - every pull request with code, on 371. On 241 of them the gate finds nothing changed: 124 release pull requests, 49 of the examples workspace, the rest tests, docs, packages the bench does not load and dev-tool bumps.
+
+  The owner chose the last, the one that leans on no model of what the bundles read.
+- **The gate keeps its importers.** A gate that reads each adapter's importer with that adapter's `src` imports was replayed over the 163 lockfile commits of the 90 days and dropped. It adds one RUN, for `ws` under `ink` in `packages/react`, and none a measurement needs: `ink`, `preact-render-to-string` and `devalue`, which an adapter's `src` imports and the apps do not, are not in the bundles.
+- **pre-push as well.** Of the 1499 first-parent commits of the 90 days, 1053 are direct pushes, and so are 112 of the 163 that change the lockfile. The gate answers RUN for 48 of those 112, among them `bab2ee8ab` (the jsdom the shim runs on) and `f9ea18310` (the Angular stack). No pull request sees them.
+- **`pnpm dedupe` refuses the #2712 split today.** Made again on today's tree, the split fails the `pnpm dedupe --check` of pnpm 12.29, and the one change the check proposes is the `preact` entry of `benchmarks`. On the lockfile of `0a1c887a2` the check names the split among changes in other importers, and it fails on `76fd6de3f` too, so the historical pair is no control for it. At `0a1c887a2` the repository ran pnpm 12.4.1. `lint:dedupe` and `dependabot-dedupe.yml` refuse or repair such a split before the merge, and the job does not rest on that.
+- **Cost.**
+  - Locally the command takes 21 s cold (14 s to build, 7 s to run) and about 10 s after a build, with 4 s of it building from the turbo cache.
+  - From a worktree under `TURBO_CACHE=local:r` the bundles miss the cache, 0 of 11 tasks, and it takes about 15 s.
+  - The job runs on a standard GitHub-hosted runner, free for a public repository. A busy run already waits for a free slot: in one of four sharded runs read, jobs started 12 to 93 s late.
+- **Mutants.** 13 against `ci-gate-completeness.test.mjs` and `checks-registry.test.mjs`. 10 killed: the guard of `CI Result` removed, moved before the short-circuit, taking a skip, or reading another job; the job out of `needs`; the entry's stage or `ciBy`; the root script's name; the CI line. 3 survived by design: the job's own `if:` on another output, which the guard turns into a red gate, or removed, which only adds runs; and a comment edit.
+
+**Not done.**
+
+- A break that shows only under CodSpeed's instrument (valgrind, `--no-opt`, `--no-maglev`, `--predictable`) still shows after the merge: the job runs plain Node. A copy of `@codspeed/core`'s flag list would drift with its bumps.
+- Nothing holds what `test:adapter-bench` runs: a script that stopped running the suites would pass.
+- A red bench on `master` turns every pull request with code red and stops every push until it is fixed.
+- The measurement on `master` still skips a move in an adapter's importer alone; the comment on `HARNESS_IMPORTERS` says so.
+- **First real runs.** pre-push: the push that carries this entry. The job: the next pull request with code.

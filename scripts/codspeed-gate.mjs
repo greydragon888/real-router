@@ -49,7 +49,15 @@ export const HARNESS = [
   ".nvmrc",
 ];
 
-/** Importers the suites resolve third-party packages from. */
+/**
+ * Importers whose resolution the lockfile rule reads: the apps', core's and
+ * the root's.
+ *
+ * ⚠ An adapter's own importer is not among them, and vite resolves the
+ * adapter's `src` through it: a move there alone answers skip. IMPLEMENTATION_NOTES
+ * "The adapter benchmark's bundles build on every pull request with code and
+ * in pre-push" has what catches it before a merge.
+ */
 const HARNESS_IMPORTERS = ["benchmarks", "packages/core", "."];
 
 /** A package the harness runs without importing: `node --import tsx`. */

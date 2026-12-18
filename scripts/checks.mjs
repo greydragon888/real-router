@@ -219,6 +219,17 @@ export const CHECKS = [
     ciBy: ["ci.yml#benchmarks-lint"],
     why: "tsc and ESLint over benchmarks/, the CodSpeed suites",
   },
+  {
+    // Not in the ci stage: CI runs it in its own job, on every pull request
+    // that carries code, Dependabot's included, which meets no pre-push.
+    // Every push runs it, whatever it changes: it is no turbo task, so it
+    // replays nothing from the cache.
+    id: "test:adapter-bench",
+    run: ["pnpm", "test:adapter-bench"],
+    stages: ["pre-push"],
+    ciBy: ["ci.yml#adapter-bench"],
+    why: "the six bundles of the adapter benchmark build, and each suite's self-check and benches run, as CodSpeed's run after the merge needs them to",
+  },
 
   // ── Heavy linters and external tools ───────────────────────────────────────
   {

@@ -537,6 +537,7 @@ const SKIP_FORBIDDEN = {
   coverage: "never",
   "examples-build": "never",
   "benchmarks-lint": "never",
+  "adapter-bench": "when should_run",
   "cross-router-lint": "never",
   "overrides-lint": "never",
 };
@@ -545,6 +546,7 @@ const SKIP_RULES = {
   always: () => true,
   "always but on a Dependabot pull request for a package": (context) =>
     context.dependabot !== "package",
+  "when should_run": (context) => context.shouldRun === "true",
   "when should_run, in leaf mode": (context) =>
     context.shouldRun === "true" && context.mode === "leaf",
   "when should_run, in sharded mode": (context) =>

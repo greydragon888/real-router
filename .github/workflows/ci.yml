@@ -1064,6 +1064,34 @@ jobs:
           pnpm turbo run lint:bench $BENCHMARKS_LINT_FILTER
 
   # ============================================
+  # ADAPTER BENCH: the six bundles of the adapter benchmark, built and run
+  # before the merge. `codspeed.yml` builds them only after it, on master,
+  # so a change that breaks one — two copies of a framework, a global the
+  # jsdom shim does not set — would show there first. Plain Node, nothing
+  # measured: each suite's self-check and benches throw when a navigation
+  # does not commit. It runs on every pull request that carries code,
+  # Dependabot's included, which meet no pre-push, and `.husky/pre-push`
+  # runs the same script, so a direct push meets it too.
+  # ============================================
+  adapter-bench:
+    name: Adapter bench (bundles + self-checks)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: [check]
+    if: needs.check.outputs.should_run == 'true'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Setup (pnpm + Node + install)
+        uses: ./.github/actions/setup
+
+      - name: Build the bundles and run the suites
+        run: pnpm test:adapter-bench
+
+  # ============================================
   # CROSS-ROUTER LINT: cross-router-bench is a workspace of its own, with
   # its own config and plugins, so nothing outside it changes what it reports
   # and turbo does not see it. It runs when the PR edits it; `.husky/pre-push`
@@ -1817,7 +1845,7 @@ jobs:
     # "CI Result" (`gh api repos/greydragon888/real-router/rules/branches/master`
     # lists every required context). So a red quality gate blocks the merge
     # without its ~90s scan sitting on this job's critical path.
-    needs: [check, pipeline-leaf, base-bundle, base-test, base-lint, base-coverage, base-properties, pipeline-sharded, repo-lints, smoke, coverage, actionlint, prose-lint, examples-build, benchmarks-lint, cross-router-lint, overrides-lint]
+    needs: [check, pipeline-leaf, base-bundle, base-test, base-lint, base-coverage, base-properties, pipeline-sharded, repo-lints, smoke, coverage, actionlint, prose-lint, examples-build, benchmarks-lint, adapter-bench, cross-router-lint, overrides-lint]
     if: always()
     steps:
       - name: Determine result
@@ -1908,15 +1936,23 @@ jobs:
           COVERAGE="${{ needs.coverage.result }}"
           EXAMPLES="${{ needs.examples-build.result }}"
           BENCHMARKS_LINT="${{ needs.benchmarks-lint.result }}"
+          ADAPTER_BENCH="${{ needs.adapter-bench.result }}"
           CROSS_ROUTER_LINT="${{ needs.cross-router-lint.result }}"
           OVERRIDES_LINT="${{ needs.overrides-lint.result }}"
-          echo "plan=$PLAN mode=$MODE leaf=$LEAF base_bundle=$BASE_BUNDLE base_test=$BASE_TEST base_lint=$BASE_LINT base_cov=$BASE_COV base_props=$BASE_PROPS sharded=$SHARDED smoke=$SMOKE coverage=$COVERAGE examples=$EXAMPLES benchmarks_lint=$BENCHMARKS_LINT cross_router_lint=$CROSS_ROUTER_LINT overrides_lint=$OVERRIDES_LINT"
+          echo "plan=$PLAN mode=$MODE leaf=$LEAF base_bundle=$BASE_BUNDLE base_test=$BASE_TEST base_lint=$BASE_LINT base_cov=$BASE_COV base_props=$BASE_PROPS sharded=$SHARDED smoke=$SMOKE coverage=$COVERAGE examples=$EXAMPLES benchmarks_lint=$BENCHMARKS_LINT adapter_bench=$ADAPTER_BENCH cross_router_lint=$CROSS_ROUTER_LINT overrides_lint=$OVERRIDES_LINT"
 
           # Defensive belt-and-suspenders on the shard-plan output: the aggregate
           # and the check-result guard above already exit on any `check` result
           # but success, so this never fires — kept as a cheap guard.
           if [[ "$PLAN" != "success" ]]; then
             echo "❌ check / shard plan failed"
+            exit 1
+          fi
+
+          # adapter-bench runs on every pull request that carries code, so past
+          # the short-circuit above its skip fails the gate, as a failure does.
+          if [[ "$ADAPTER_BENCH" != "success" ]]; then
+            echo "❌ adapter-bench did not pass (the adapter benchmark's bundles)"
             exit 1
           fi
 
