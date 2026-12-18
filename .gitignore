@@ -91,7 +91,6 @@ packages/**/.eslintcache
 
 # Logs & reports
 .scannerwork/
-.bundle-cache/
 .bundle-reports
 .changelog
 changeset-result.json

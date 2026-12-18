@@ -1363,6 +1363,13 @@ did before.
 > rather than `^bundle`. See "`benchmarks/cross-router` is a pnpm workspace of
 > its own" and "The root drops what only the cross-router bench needed".
 
+> **Corrected (2026-12-18).** The bundler of this measurement was rolldown
+> 1.2.8, under vite 8.2.2, not rollup, and the `import-x/order` and
+> `prefer-template` counts below are those of the `cross-router` apps.
+> `adapter-bench` turns off only the rules its own apps violate — see
+> "`adapter-bench` turns off only the lint rules its own apps violate, and the
+> leftovers of the vite 8 and tinybench switches go".
+
 **Problem.** No gate read `benchmarks/`: the package declared no lint script, and
 turbo runs only package scripts. Linting it once surfaced three things.
 
@@ -18999,3 +19006,32 @@ The first run of `post-merge.yml` with the plugin comes after the push. `changes
 **Not done.**
 
 - `navigation-plugin` and `logger-plugin` still import `src` modules from `tests/functional`: the scope here was the directory's name.
+
+## `adapter-bench` turns off only the lint rules its own apps violate, and the leftovers of the vite 8 and tinybench switches go (#2722, 2026-12-18)
+
+**Problem.**
+
+- The two blocks of `benchmarks/eslint.config.mjs` for `adapter-bench/apps` turned 14 rules off. The list came from the measurement of 2026-09-17 over 145 bundles, 139 of them the `cross-router` apps, which then lived under `benchmarks/` and shared the first block. When their lint moved to a workspace of its own (`b6cb5c547`, 2026-09-27), the block for `adapter-bench` kept the whole list. Two of its comments carried counts measured on the `cross-router` apps ("21 of the 139", "7 bundles") and named Rollup and esbuild, while vite 8 bundles with Rolldown and transforms with Oxc, and `adapter-bench` does not minify. Nine of the 14 rules report nothing in the 11 app files, so the block's own comment, that each rule can only be satisfied by changing the measured program, was false for them, and so was `benchmarks/CLAUDE.md`, which says every rule off there has a measurement behind it.
+- `benchmarks/adapter-bench/vite/svelte.config.mts` aliased `@real-router/svelte` to `packages/svelte/src/index.ts`, the file the `@real-router/internal-source` condition of `base.mts` already selects.
+- `scripts/analyze-bundle.mjs` read `dist/{esm,cjs}/metafile-*.json`, metafiles tsdown does not write. On a built tree it exits 1 and prints "No metafiles found" for each of the 23 packages. Nothing has run it since `.husky/pre-commit` dropped it in `58009063c` (2026-01-21), and `size-limit` measures the bundle sizes.
+- The comments of `cross-router-bench/eslint.config.mjs` named Rollup as well, and `cross-router-bench/CLAUDE.md` said every app is esbuild-minified, while the 19 Angular apps set no `minify` and take vite's default, Oxc.
+
+**Solution.**
+
+- The `adapter-bench` blocks keep the five rules that report code in its apps: `unicorn/consistent-function-scoping` (3 findings), `@typescript-eslint/no-unnecessary-condition` (13), `@typescript-eslint/member-ordering` (2), `@typescript-eslint/dot-notation` (1) and `@typescript-eslint/no-base-to-string` (6). `id-length`, `import-x/order`, `prefer-template`, `@typescript-eslint/no-confusing-void-expression`, `@typescript-eslint/require-await`, `unicorn/prefer-at`, `unicorn/prefer-global-this`, `@typescript-eslint/no-extraneous-class` and `unicorn/name-replacements` apply there as they do elsewhere. The comments name only what the remaining rules ask for.
+- `scripts/tests/component-lint-config.test.mjs`, which checks that the block's relaxations reach the apps' `.svelte` components and not the package's, took its three sample rules from the nine; it takes the three rules of the first block that stay off.
+- `svelte.config.mts` is the factory call alone, as the other five configs are.
+- `scripts/analyze-bundle.mjs` is gone, with its `.gitignore` line `.bundle-cache/`.
+- The bench's comments say Rolldown, and its CLAUDE.md names Oxc for the Angular cohort. Its counts stay: they were measured on its own apps, under Rolldown.
+- The other two leftovers the issue named were gone already: the `*.mitata.ts` globs of the three lint configs (`e18ad1768`, `9cd060c3a`, 2026-12-03) and `scripts/git-diff-report.sh` (`d4c229fb9`, 2026-12-18).
+
+**Why — measured** (2026-12-18, on `cb5c1fa1f`).
+
+- **The 2026-09-17 measurement ran under Rolldown.** vite 7 → 8 landed in `c46ad39c3` on 2026-09-10, and the lockfile of `7d9a16706` holds one vite, 8.2.2, on rolldown 1.2.8. "Rollup" in the comments was the word, not the bundler; the defect was the scope the counts described. Rolldown emits modules in import order as well: with the `react-dom/client` import of the React app moved first, the first module of its bundle after Rolldown's runtime is `scheduler` instead of `packages/core/src/constants.ts` (rolldown 1.3.4).
+- **One rule at a time.** Each override was removed alone, and the rule was counted over the 11 files of `adapter-bench/apps` (six `.ts` / `.tsx`, five `.svelte`) through the workspace's ESLint 10.16, with `ruleFilter` set to that rule; the effective config showed it on for all 11. Nine rules counted 0. A planted violation counted 1 for `import-x/order` (two imports swapped) and for `prefer-template` (a string concatenation). The twin block of `cross-router-bench` counts 2 to 258 findings for each of its 11 rules over its apps, so it keeps all of them.
+- **No bundle moved.** A rule with no finding has nothing to fix, so no app file changed. The six bundles built twice in a row were byte-identical, compared by the sha256 of every file of `adapter-bench/dist`; an edit planted in one app changed that bundle alone; the bundles `pnpm test:adapter-bench` built on the final tree matched the baseline.
+- **The test keeps its power.** Five mutants, each killed by that cell alone: each sample rule's override removed, the first block written as `*.ts?(x)` so that it gets no `.svelte` twin, and `member-ordering` turned off for every `.svelte` file of the root.
+- **The svelte alias.** Without it every file of `adapter-bench/dist` stays byte-identical, with `packages/svelte/dist` absent, as on the CI runner, and present, as in pre-push after its build: the condition is the first key of the adapter's export map in both cases.
+- **No history of bumps against a stricter block.** Since 2026-09-17 no commit turned another rule off in the measured blocks of this config, and the eslint-plugin-jsdoc 65 bump (`b9953e928`) removed their `jsdoc/check-tag-names` entry. A rule that starts to report the apps' code fails `lint:bench` in pre-push and in CI.
+
+**Not done.** The counts in `cross-router-bench/eslint.config.mjs` ("21 of the 139", "7 bundles") were measured under rolldown 1.2.8 and are not measured again under 1.3.4.

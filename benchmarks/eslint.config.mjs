@@ -21,39 +21,23 @@ export default tsEslint.config(
     {
       // ⚠ The measured program. `adapter-bench/apps` build the bundles CodSpeed
       // measures. A fix here must leave the built bundle byte-identical, or the
-      // results stop describing the code. Each rule below can only be
-      // satisfied by changing that program — hoisting a closure, dropping a
-      // guard, reordering class fields, renaming a component input — so it is
-      // off here.
+      // results stop describing the code. Each rule below reports code in the
+      // apps that only a change to that program would satisfy — hoisting a
+      // closure, dropping a guard, reordering class fields — so it is off here.
       files: ["adapter-bench/apps/**/*.{ts,tsx}"],
       rules: {
-        "id-length": "off",
-        // Rollup emits modules in import order, so reordering an app's imports
-        // reorders its bundle: measured, it changed 21 of the 139.
-        "import-x/order": "off",
-        // esbuild keeps a template literal a template: `"/sec" + x` rewritten as
-        // `` `/sec${x}` `` changed 7 bundles.
-        "prefer-template": "off",
         "unicorn/consistent-function-scoping": "off",
         "@typescript-eslint/no-unnecessary-condition": "off",
         "@typescript-eslint/member-ordering": "off",
-        "@typescript-eslint/no-confusing-void-expression": "off",
-        "@typescript-eslint/require-await": "off",
-        "unicorn/prefer-at": "off",
-        "unicorn/prefer-global-this": "off",
-        // Angular declares a component or module by its class, so an empty one is
-        // the declaration itself.
-        "@typescript-eslint/no-extraneous-class": "off",
       },
     },
 
     {
-      // `adapter-bench` builds with `minify: false`, so renaming a parameter or
-      // writing `params["id"]` as `params.id` changes the bundle text.
+      // `adapter-bench` builds with `minify: false`, so writing `params["id"]`
+      // as `params.id` changes the bundle text.
       files: ["adapter-bench/apps/**/*.{ts,tsx}"],
       rules: {
         "@typescript-eslint/dot-notation": "off",
-        "unicorn/name-replacements": "off",
         // Typing a route param as `string` makes `String(param)` redundant, and
         // removing that call changed five of the six adapter bundles.
         "@typescript-eslint/no-base-to-string": "off",

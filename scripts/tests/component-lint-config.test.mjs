@@ -100,7 +100,11 @@ test("the svelte exceptions reach a svelte component and nothing else", async ()
 
 test("a rule a path block relaxes for `.ts` is relaxed for that path's components", async () => {
   // The benchmark apps' block.
-  const bench = ["import-x/order", "prefer-template", "id-length"];
+  const bench = [
+    "unicorn/consistent-function-scoping",
+    "@typescript-eslint/no-unnecessary-condition",
+    "@typescript-eslint/member-ordering",
+  ];
   const expected = await severities(BENCH.module, bench);
 
   for (const rule of bench) {

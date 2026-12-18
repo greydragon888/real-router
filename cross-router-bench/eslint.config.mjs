@@ -1386,7 +1386,7 @@ const blocks = tsEslint.config(
     files: ["apps/**/*.{ts,tsx}"],
     rules: {
       "id-length": "off",
-      // Rollup emits modules in import order, so reordering an app's imports
+      // Rolldown emits modules in import order, so reordering an app's imports
       // reorders its bundle: measured, it changed 21 of the 139.
       "import-x/order": "off",
       // esbuild keeps a template literal a template: `"/sec" + x` rewritten as
@@ -1408,7 +1408,7 @@ const blocks = tsEslint.config(
   {
     // sv-router's route table imports the components it renders, and they
     // import `route` back from it: the cycle is the router's API. Breaking it
-    // moves code between modules, and rollup emits modules in import order.
+    // moves code between modules, and rolldown emits modules in import order.
     files: ["apps/svelte/sv-router/**/*.svelte"],
     rules: { "import-x/no-cycle": "off" },
   },
