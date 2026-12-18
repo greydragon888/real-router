@@ -2,7 +2,7 @@
 
 Real-Router with Angular 22 SSR + `@defer` + incremental hydration — and **zero router-specific streaming API**.
 
-> **Terminology disclaimer.** "Streaming" in this example means **client-side incremental hydration**, not HTTP progressive flush. Angular 21's `AngularNodeAppEngine` does send the response with `Transfer-Encoding: chunked` (HTTP/1.1 default when the server doesn't know `Content-Length` upfront), but the body is rendered fully before any byte goes out: empirically the entire HTML lands in **one TCP frame, ~0 ms span** — there is no progressive flush, no `<!--$?-->`-style suspense markers, no out-of-order shell. The actual streaming win is that each `@defer` block ships as its own JS chunk and is downloaded + hydrated only when its trigger fires on the client. This is structurally different from React 19 / Solid streaming SSR (where the server progressively flushes HTML chunks as async data resolves). See "How This Differs From React / Vue / Svelte Streaming" below for the full comparison; reproduce the wire-format behavior with the Node `http.request` snippet at the bottom of this file.
+> **Terminology disclaimer.** "Streaming" in this example means **client-side incremental hydration**, not HTTP progressive flush. Angular's `AngularNodeAppEngine` does send the response with `Transfer-Encoding: chunked` (HTTP/1.1 default when the server doesn't know `Content-Length` upfront), but the body is rendered fully before any byte goes out: empirically (Angular 22.3.3) the entire HTML lands in **one TCP frame, ~0 ms span** — there is no progressive flush, no `<!--$?-->`-style suspense markers, no out-of-order shell. The actual streaming win is that each `@defer` block ships as its own JS chunk and is downloaded + hydrated only when its trigger fires on the client. This is structurally different from React 19 / Solid streaming SSR (where the server progressively flushes HTML chunks as async data resolves). See "How This Differs From React / Vue / Svelte Streaming" below for the full comparison; reproduce the wire-format behavior with the Node `http.request` snippet at the bottom of this file.
 
 ## What This Demonstrates
 
@@ -26,15 +26,15 @@ The router does **nothing streaming-specific**. All streaming behavior comes fro
 
 ## How This Differs From React / Vue / Svelte Streaming
 
-Angular streaming SSR, measured on Angular 21, is **structurally different** from React 19's `renderToReadableStream`, Vue 3's `<Suspense>`, and Svelte 5's `{#await}`:
+Angular streaming SSR is **structurally different** from React 19's `renderToReadableStream`, Vue 3's `<Suspense>`, and Svelte 5's `{#await}`:
 
-|  | React 19 | Vue 3 | Svelte 5 | **Angular** (measured on 21) |
+|  | React 19 | Vue 3 | Svelte 5 | **Angular 22** |
 | --- | --- | --- | --- | --- |
 | Streaming primitive | `renderToReadableStream` + `<Suspense>` | `renderToWebStream` + `<Suspense>` | `await render()` + `{#await}` | `AngularNodeAppEngine.handle()` returning a Web `Response` |
 | Out-of-order placeholders in shell | Yes — `<!--$?-->` markers + chunks | No — sequential, top-down | No — pending snippet only | No — `@placeholder` is rendered into the same single HTML document; `@defer` is a *client-side* trigger boundary |
 | Selective hydration | Yes — hydrates resolved islands | No — atomic `app.mount()` | No — atomic `mount` / `hydrate` | **Yes — incremental hydration, per `@defer` block on its trigger** |
 | Server resolves async | progressive | blocking | pending only | full critical render server-side; deferred sections lazy on client |
-| HTTP wire format | `Transfer-Encoding: chunked` + progressive flush (multiple frames over time) | chunked + progressive flush | single payload | **chunked framing, single TCP frame** (no progressive flush — body rendered in full before flush) |
+| HTTP wire format | `Transfer-Encoding: chunked` + progressive flush (multiple frames over time) | chunked + progressive flush | single payload | **chunked framing, single TCP frame** (no progressive flush — body rendered in full before flush; measured on 22.3.3) |
 | Network model | true HTTP streaming | true HTTP streaming | deferred-data SSR (no chunked HTTP) | **lazy hydration only** (HTTP body arrives at once) |
 
 What this example actually demonstrates for Angular:
@@ -214,8 +214,9 @@ Note: there is no Angular equivalent of React's `<!--$?-->` Suspense placeholder
 ### Reproduce the wire-format behavior
 
 ```bash
-# Headers — note Transfer-Encoding: chunked, no Content-Length
-curl -sI http://localhost:4173/products/1
+# Headers of a GET — note Transfer-Encoding: chunked, no Content-Length
+# (a HEAD request, curl -I, carries neither)
+curl -s -D - -o /dev/null http://localhost:4173/products/1
 
 # Single-frame delivery — outputs `chunks: 1` and a 0 ms span
 node --input-type=module -e '

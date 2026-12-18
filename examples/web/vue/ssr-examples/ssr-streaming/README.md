@@ -17,7 +17,7 @@ The router does **nothing streaming-specific**. All streaming behavior comes fro
 
 Vue 3 SSR streaming is **structurally different** from React 19's `renderToReadableStream`, Solid's `renderToStream`, and Angular's `@defer` + incremental hydration model:
 
-| | React 19 | Vue 3 | Solid | Angular 21 |
+| | React 19 | Vue 3 | Solid | Angular 22 |
 | --- | --- | --- | --- | --- |
 | Streaming primitive | `renderToReadableStream` + `<Suspense>` | `renderToWebStream` + `<Suspense>` | `renderToStream` + `<Suspense>` + `createResource` | `AngularNodeAppEngine.handle()` returning a Web `Response` |
 | Out-of-order placeholders in shell | Yes — `<!--$?-->` markers + `<template>` chunks | **No — sequential, top-down** | Yes — inline `<script>` patches replace fallbacks | No — `@placeholder` rendered into the same single document |

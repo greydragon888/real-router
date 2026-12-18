@@ -91,7 +91,7 @@ Each item is categorised: **(framework-side)** — Angular / `@angular/ssr` / bu
 
 ### Why no `ssr-rsc/`?
 
-Angular does not implement React Server Components. The `ssr-streaming/README.md` comparison table characterises Angular 21's network model as "lazy hydration only (HTTP body arrives at once)" — no Flight wire format, no out-of-order shell, no progressive HTTP flush. Per-`@defer` block selective hydration is the closest Angular equivalent to React 19's selective hydration, but it operates on client-side trigger boundaries, not on a server-streamed component tree. If you need RSC, use the React adapter — see [`../../react/ssr-examples/ssr-rsc/`](../../react/ssr-examples/ssr-rsc).
+Angular does not implement React Server Components. The `ssr-streaming/README.md` comparison table characterises Angular's network model as "lazy hydration only (HTTP body arrives at once)" — no Flight wire format, no out-of-order shell, no progressive HTTP flush. Per-`@defer` block selective hydration is the closest Angular equivalent to React 19's selective hydration, but it operates on client-side trigger boundaries, not on a server-streamed component tree. If you need RSC, use the React adapter — see [`../../react/ssr-examples/ssr-rsc/`](../../react/ssr-examples/ssr-rsc).
 
 ## Angular-unique aspects
 
@@ -105,7 +105,7 @@ What's specific to the Angular adapter, expressed as Real-Router integration poi
 
 Findings that the child READMEs flag as non-obvious, empirically-verified, or footgun-class — distilled here so adapter-shopping readers don't have to re-discover them.
 
-1. **Angular 21 SSR streaming is, empirically, NOT progressive HTTP flush — verified via `node:http` reproducer.** Body delivered in 1 TCP frame, ~0 ms span. The `ssr-streaming/README.md` ships an inline reproducer (`node --input-type=module -e '...'`) so the wire-format claim is falsifiable. Distinct from React 19 / Solid (multiple frames spanning the slowest async delay) and aligned with Svelte's deferred-data SSR — except Angular adds per-`@defer` selective hydration on top, which Svelte does not.
+1. **Angular SSR streaming is, empirically, NOT progressive HTTP flush — verified via `node:http` reproducer on Angular 22.3.3.** Body delivered in 1 TCP frame, ~0 ms span; a render held 600 ms by a server-side `PendingTasks` task still arrives as that one frame, after the 600 ms — nothing is flushed early. The `ssr-streaming/README.md` ships an inline reproducer (`node --input-type=module -e '...'`) so the wire-format claim is falsifiable. Distinct from React 19 / Solid (multiple frames spanning the slowest async delay) and aligned with Svelte's deferred-data SSR — except Angular adds per-`@defer` selective hydration on top, which Svelte does not.
 
 2. **Chunked transfer assertion is environment-dependent — the e2e suite deliberately avoids it.** Different Node HTTP runtimes / proxy chains switch between chunked and `Content-Length` for the same body. Scenario 12 asserts headers (`text/html; charset=utf-8`, no `x-powered-by`, status 200) but skips `Transfer-Encoding`. Use the `node:http` snippet to reproduce wire-format behaviour outside Playwright.
 
