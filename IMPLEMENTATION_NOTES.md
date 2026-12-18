@@ -18906,3 +18906,55 @@ The first run of `post-merge.yml` with the plugin comes after the push. `changes
 - Shell held in another file is not read: a heredoc in Markdown, a `sh -c` string in JavaScript, a `bash -c` in a workflow's YAML outside `run:`.
 - **Not measured.** Whether Dependency Review passes a pull request that moves one of the two entries, which GitHub's graph lists as npm packages whose version is the specifier. Its source fails a forbidden or unresolved license alone.
 - **First real runs.** pre-push: the push of this change. `codspeed-gate.mjs` answers skip for its range, so CodSpeed does not run on it. Repo Lints: the next pull request. `dependabot-failures.yml`: Monday 2026-12-21, which finds no pin due, and 2026-12-28, which opens the tracker with Vale and osv-scanner unless they move first.
+
+## The examples' green e2e fails on a line no scenario prints on purpose (#2869, 2026-12-18)
+
+**Problem.** The weekly `examples.yml` runs each example's Playwright suite. What the web servers and test processes printed went into the log, and no check read it. Run 41004404586 (2026-10-30) printed 84 error messages and 18 warnings while every test passed. A line from a new defect would have been one more among them. In every green run read from 2026-10-28 to 2026-12-16, the Angular SSR example printed `ERROR … [RouterError]: CANNOT_ACTIVATE` 9 times and `[browser-env] … is a no-op` 8 times. They stopped with `cd541cd63` (#2891).
+
+**Solution.**
+
+- The e2e step runs pnpm with `--stream`. Each line then starts with its example's directory, and each example is a group of its own.
+- `tee` keeps the output in `$RUNNER_TEMP/e2e.log`. `shell: bash` gives the pipeline pipefail, so a failed e2e still fails the step.
+- After a green e2e, the step "Server output" runs `scripts/examples-server-output.mjs` on that file. It reads the head line of each message, not the stack or the object properties under it, nor Playwright's own lines.
+- It compares each example's head lines with `scripts/examples-server-output.json`. The file lists the lines each example prints on purpose, each with its count and the scenario that prints it. The step fails on any of these:
+  - a head line beyond its count;
+  - an expected line short of its count;
+  - a line outside every example;
+  - an example with `test:e2e` that no line names.
+- The report goes to the job summary. `examples-server-output.test.mjs` holds the shape of both steps: the e2e step's `shell: bash`, `--stream` and `tee`, and the check after it, on the same file.
+- The list holds 9 lines: the `/boom` loader error of seven SSR examples, the rejected reviews promise of `ssr-streaming`, and the hook of `ssr-store` that throws on purpose.
+- pnpm's warning about `peerDependencyRules` is in the list's toolchain section, with its reason, until pnpm 13.
+
+**Why — measured** (2026-12-18).
+
+- **The acceptance: a replay over the logs of 13 runs, 2026-10-28 to 2026-12-18.** These runs predate `--stream`, so the replay compares each step's head lines with the whole list, summed over the examples.
+  - Two runs pass on exactly the 9 lines: 2026-12-18 on `master` after #2891 (50220364194), and 2026-12-17 on the branch of #2891 (50115044627).
+  - Two green runs fail on 26 lines, 2026-12-16 (49767047285) and 2026-12-09 (48244510014). All 26 come from the Angular SSR example, the `CANNOT_ACTIVATE` and `[browser-env]` lines among them.
+  - The 7 green runs before them fail on 82 to 122 lines.
+  - The 2 red runs fail as well. In production the check does not run after a red e2e.
+- **A flaky test adds no line.** The run of 2026-11-04 (41758192089) retried a test once. Its unexpected lines are exactly those of 2026-11-11 (43009606289), which retried none: Playwright indents its report of the retry.
+- **Split lines join again.** Playwright 1.65.2 prefixes each line of each chunk a web server writes with `[WebServer] ` (`prefixOutputLines`). A line the server wrote in two writes carries the prefix twice, and removing every prefix restores it.
+  - In the 13 logs, 15 lines came split, all of them pnpm's warning, in three forms. Each joins back.
+  - pnpm 12.29's `--stream` joins a line its script wrote in two writes before adding its own prefix (probe).
+- **A reader of the log, not a reporter.** Step 4 of the issue places the check inside each example's e2e, which means a Playwright reporter in the config of every example. Such a reporter would also check a local run, but that gain is narrow:
+  - Playwright gives a reused server's output to no reporter, and `reuseExistingServer` is on outside CI in 107 of the 110 configs;
+  - locally the examples run against the published `@real-router/*`, so a defect in the library's code reaches their servers only in CI.
+
+  A reporter added from the command line (`--add-reporter`) would edit no config. Either reporter reads only Playwright's process, while the log also holds pnpm's lines and an electron example's build. The owner chose the reader of the log: it edits no example, and its rules are tested on the lines of real runs. Its cost is that it follows how Playwright, pnpm and vite print. A change there fails the run on lines no server printed, loudly, until a pattern follows it.
+- **Mutants.** 128 against `examples-server-output.test.mjs`:
+  - every condition of the script;
+  - each anchor, quantifier and class member of its patterns;
+  - the steps of `examples.yml`: pipefail, `--stream`, `2>&1`, `|| true` after `tee`, another file, `if: always()`, and the check placed before e2e.
+
+  127 were killed. 1 survived by design: making the space after `[WebServer]` optional, since Playwright always writes it.
+- **Cost.**
+  - The test runs with the `guards` of `scripts/tests/`, in pre-push and in CI, in about 0.4 s.
+  - The step reads the 667 lines of a whole e2e step in 0.06 s.
+
+**Not done.**
+
+- The check has no local form. A run whose servers Playwright reuses prints nothing to read, and the check expects every example with `test:e2e` in the log.
+- A retried test runs its scenario again and prints a listed line once more. The check then fails on `+1` while e2e passes. None of the 9 examples' configs sets `retries`.
+- Counts are exact, so a line whose count depends on timing cannot be listed. Each of the 9 comes from one request.
+- The check reads only a green run. When e2e fails, the e2e step fails first.
+- **First real run.** The dispatch of `examples.yml` after the push that carries this entry, then the scheduled run on Tuesday.
