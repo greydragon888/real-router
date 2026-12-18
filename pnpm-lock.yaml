@@ -75,6 +75,9 @@ importers:
       '@vitest/ui':
         specifier: 5.1.2
         version: 5.1.2(vitest@5.1.2)
+      actionlint:
+        specifier: aqua:rhysd/actionlint@1.7.12
+        version: aqua:rhysd/actionlint@1.7.12
       czg:
         specifier: 1.14.1
         version: 1.14.1
@@ -147,6 +150,9 @@ importers:
       semver:
         specifier: 7.8.6
         version: 7.8.6
+      shellcheck:
+        specifier: aqua:koalaman/shellcheck@0.12.0
+        version: aqua:koalaman/shellcheck@0.12.0
       size-limit:
         specifier: 14.3.0
         version: 14.3.0
@@ -4256,6 +4262,79 @@ packages:
     engines: {node: '>=0.4.0'}
     hasBin: true
 
+  actionlint@aqua:rhysd/actionlint@1.7.12:
+    resolution:
+      type: variations
+      variants:
+        - resolution:
+            archive: tarball
+            bin:
+              actionlint: actionlint
+            integrity: sha256-isqNuW8blHcPGw1ytt3cseu4EjyzcSUwsIzDh7NJo9g=
+            type: binary
+            url: https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz
+          targets:
+            - cpu: x64
+              os: linux
+            - cpu: x64
+              os: linux
+              libc: musl
+        - resolution:
+            archive: tarball
+            bin:
+              actionlint: actionlint
+            integrity: sha256-Ml6XG2upv6UEZy4pvpPCSYHuscB1dtcw6ffIgFr/8MY=
+            type: binary
+            url: https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_arm64.tar.gz
+          targets:
+            - cpu: arm64
+              os: linux
+            - cpu: arm64
+              os: linux
+              libc: musl
+        - resolution:
+            archive: tarball
+            bin:
+              actionlint: actionlint
+            integrity: sha256-W0TDvCJVEVybaeMO/A/s30mP22PF1Y4XCE/V8WMkxkQ=
+            type: binary
+            url: https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_darwin_amd64.tar.gz
+          targets:
+            - cpu: x64
+              os: darwin
+        - resolution:
+            archive: tarball
+            bin:
+              actionlint: actionlint
+            integrity: sha256-q6nO0t7o0n/syj3H/rGn+aUsrvoetG8ycepmtuDmlT8=
+            type: binary
+            url: https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_darwin_arm64.tar.gz
+          targets:
+            - cpu: arm64
+              os: darwin
+        - resolution:
+            archive: zip
+            bin:
+              actionlint: actionlint.exe
+            integrity: sha256-bnJBtR5oF+pqBHaT2Ob+0TsxgZyaDdbFpybhWS0i9uk=
+            type: binary
+            url: https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_windows_amd64.zip
+          targets:
+            - cpu: x64
+              os: win32
+        - resolution:
+            archive: zip
+            bin:
+              actionlint: actionlint.exe
+            integrity: sha256-ytz36k7+OmhyiJOBNkPOvhGF5bHUvluWJF9lyaTV6kE=
+            type: binary
+            url: https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_windows_arm64.zip
+          targets:
+            - cpu: arm64
+              os: win32
+    version: 1.7.12
+    hasBin: true
+
   adm-zip@0.6.1:
     resolution: {integrity: sha512-Xwrja8nx9e5o2N1my4DsKCeKpdrnACyr1wtbPxBDgGzKzKyE9kRtBFA8mWldI+RVlD7CBZNWY/wQ2+ydwOR6kQ==}
     engines: {node: '>=14.0'}
@@ -6913,6 +6992,71 @@ packages:
   shell-quote@1.12.0:
     resolution: {integrity: sha512-PcByqNyT/38F2kDNi006HAMRJaULuBzq/FOsw3qdZvX/GA9W/jamDaRskgHjubHiftXK5sIFxLNkvrXUwcof6Q==}
     engines: {node: '>= 0.4'}
+
+  shellcheck@aqua:koalaman/shellcheck@0.12.0:
+    resolution:
+      type: variations
+      variants:
+        - resolution:
+            archive: tar.xz
+            bin:
+              shellcheck: shellcheck
+            integrity: sha256-KIJ5cNQWb1gykYKgWT9QbqVLQONPGEFP9DOSuv+dx1Q=
+            type: binary
+            url: https://github.com/koalaman/shellcheck/releases/download/v0.12.0/shellcheck-v0.12.0.linux.x86_64.tar.xz
+          targets:
+            - cpu: x64
+              os: linux
+            - cpu: x64
+              os: linux
+              libc: musl
+        - resolution:
+            archive: tar.xz
+            bin:
+              shellcheck: shellcheck
+            integrity: sha256-zh2Fg6WIwQZa/GgI7i2AdG1GMigyMoHmJTALPF3zVJE=
+            type: binary
+            url: https://github.com/koalaman/shellcheck/releases/download/v0.12.0/shellcheck-v0.12.0.linux.aarch64.tar.xz
+          targets:
+            - cpu: arm64
+              os: linux
+            - cpu: arm64
+              os: linux
+              libc: musl
+        - resolution:
+            archive: tar.xz
+            bin:
+              shellcheck: shellcheck
+            integrity: sha256-MbkPdHn/Iz5hLlowuBIL0WGUvHRT6d/b7EAyiteRhQo=
+            type: binary
+            url: https://github.com/koalaman/shellcheck/releases/download/v0.12.0/shellcheck-v0.12.0.darwin.x86_64.tar.xz
+          targets:
+            - cpu: x64
+              os: darwin
+        - resolution:
+            archive: tar.xz
+            bin:
+              shellcheck: shellcheck
+            integrity: sha256-TqnOaD6yozUPuHlAFhsMLBXl2Y3/P0EIYEAcnJZkwRo=
+            type: binary
+            url: https://github.com/koalaman/shellcheck/releases/download/v0.12.0/shellcheck-v0.12.0.darwin.aarch64.tar.xz
+          targets:
+            - cpu: arm64
+              os: darwin
+        - resolution:
+            archive: zip
+            bin:
+              shellcheck: shellcheck.exe
+            integrity: sha256-Qsm5b0/ooGbCiVryjrbd/JXMkOwX0LfduM7UAjdBhQc=
+            type: binary
+            url: https://github.com/koalaman/shellcheck/releases/download/v0.12.0/shellcheck-v0.12.0.zip
+          targets:
+            - cpu: x64
+              os: win32
+            - cpu: arm64
+              os: win32
+    version: 0.12.0
+    hasBin: true
 
   side-channel-list@1.0.1:
     resolution: {integrity: sha512-mjn/0bi/oUURjc5Xl7IaWi/OJJJumuoJFQJfDDyO46+hBWsfaVM65TBHq2eoZBhzl9EchxOijpkbRC8SVBQU0w==}
@@ -10775,6 +10919,8 @@ snapshots:
 
   acorn@8.18.0: {}
 
+  actionlint@aqua:rhysd/actionlint@1.7.12: {}
+
   adm-zip@0.6.1: {}
 
   agent-base@6.0.2(supports-color@10.2.2):
@@ -13437,6 +13583,8 @@ snapshots:
   shebang-regex@3.0.0: {}
 
   shell-quote@1.12.0: {}
+
+  shellcheck@aqua:koalaman/shellcheck@0.12.0: {}
 
   side-channel-list@1.0.1:
     dependencies:

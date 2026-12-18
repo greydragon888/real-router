@@ -63,10 +63,6 @@ const EXEMPT = new Map([
   ],
   ["scripts/add-package-paths.sh", "a manual codemod that enforces nothing"],
   [
-    "scripts/git-diff-report.sh",
-    "a manual diff report that no hook or workflow runs",
-  ],
-  [
     "scripts/refusal-census.mjs",
     "counts refusals in core and validation-plugin, neither of which links a shared dir",
   ],

@@ -162,7 +162,7 @@ Behavior verified by e2e:
 
 ### `RenderMode.Prerender` is **not** supported here
 
-Angular renders a `RenderMode.Prerender` page without the `REQUEST` token, and `startServerRouter` starts a render without a request at `"/"` — every prerendered URL would resolve to the home route. Build-time pre-rendering for Real-Router-driven apps must use the in-process SSR pipeline shown in the `ssg/` example (boot `server.mjs` on a private port, `fetch` each URL through the live `AngularNodeAppEngine`, persist the HTML), not `RenderMode.Prerender`.
+Angular renders a `RenderMode.Prerender` page without the `REQUEST` token, and `startServerRouter` starts a render without a request at `"/"` — every prerendered URL would resolve to the home route. Build-time pre-rendering for Real-Router-driven apps goes through the in-process SSR pipeline shown in the `ssg/` example (boot `server.mjs` on a private port, `fetch` each URL through the live `AngularNodeAppEngine`, persist the HTML) or through `renderApplication` ([`../README.md` "Empirical findings"](../README.md#empirical-findings) 4), not `RenderMode.Prerender`.
 
 ## Mapping Loader Errors to HTTP
 

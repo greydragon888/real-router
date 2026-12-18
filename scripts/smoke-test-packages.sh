@@ -153,7 +153,7 @@ PASSED=0
 
 for pkg_name in "${PACKAGES[@]}"; do
   # Skip packages that can't be imported in Node.js
-  if echo "$SKIP_IMPORT" | grep -qw "$pkg_name"; then
+  if grep -qw "$pkg_name" <<<"$SKIP_IMPORT"; then
     # Still verify the package was installed
     if [ -d "$PROJECT_DIR/node_modules/$pkg_name" ]; then
       PASSED=$((PASSED + 1))
@@ -207,7 +207,7 @@ for pkg_name in "${PACKAGES[@]}"; do
         .catch(e => { console.log('FAIL: ' + e.message.split('\n')[0]); process.exit(1); });
     " 2>&1) || true
 
-    if echo "$result" | grep -q "^OK"; then
+    if grep -q "^OK" <<<"$result"; then
       PASSED=$((PASSED + 1))
     else
       echo "  FAIL: $subpath (esm) — $result"
@@ -215,18 +215,18 @@ for pkg_name in "${PACKAGES[@]}"; do
     fi
 
     # CJS side, only where the export map actually declares `require` and the
-    # subpath is not a documented exception. `printf | grep -qxF` (whole-line,
-    # fixed-string) rather than `grep -qw`: an empty exception list must match
+    # subpath is not a documented exception. `grep -qxF` over the lines `printf`
+    # prints (whole-line, fixed-string) rather than `grep -qw`: an empty exception list must match
     # NOTHING, and a bare `grep -qw ""` would match every subpath and silently
     # disable the whole CJS check.
     # shellcheck disable=SC2086
-    if [ "$kind" = "dual" ] && ! printf '%s\n' $SKIP_REQUIRE | grep -qxF "$subpath"; then
+    if [ "$kind" = "dual" ] && ! grep -qxF "$subpath" < <(printf '%s\n' $SKIP_REQUIRE); then
       result=$(cd "$PROJECT_DIR" && node -e "
         try { require('$subpath'); console.log('OK'); }
         catch (e) { console.log('FAIL: ' + e.message.split('\n')[0]); process.exit(1); }
       " 2>&1) || true
 
-      if echo "$result" | grep -q "^OK"; then
+      if grep -q "^OK" <<<"$result"; then
         PASSED=$((PASSED + 1))
       else
         echo "  FAIL: $subpath (cjs) — $result"

@@ -8,11 +8,20 @@
 // and the refresh of the examples' `real-router` group 49453322864
 // (2026-12-15). Each job definition keeps the fields the reader reads, as the
 // run wrote them. The repository cells hold the copies the script keeps: the
-// npm entries of `.github/dependabot.yml`, the directories of the baseline, and
-// the workflow's schedule against Dependabot's.
+// npm entries of `.github/dependabot.yml`, the directories of the baseline, the
+// cooldown of the root's entry, and the workflow's schedule against
+// Dependabot's. The `aqua:` cells read package.json files of a repository of
+// their own, and the releases of a stub of the API.
 
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -20,19 +29,24 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { readClosedYaml } from "../closed-yaml.mjs";
+import { withoutGitEnv } from "../git-env.mjs";
 import {
+  aquaDependencies,
   assess,
   BASELINE,
   BATCH_WINDOW,
+  COOLDOWN,
   DEPENDABOT_PATH,
   ENTRIES,
   JOB,
   keysOf,
   MAX_AGE,
   main,
+  parseAqua,
   parseTitle,
   readEntry,
   readLog,
+  readPins,
   render,
   repositoryOfRemote,
   UNNAMED,
@@ -793,7 +807,7 @@ test("the report names each finding, what went unread, what was read and what le
   );
   assert.equal(
     quiet,
-    "**No failure outside the baseline.**\n\n**Read:**\n\n- `/`: nothing\n",
+    "**No failure outside the baseline.**\n\n**Read:**\n\n- `/`: nothing\n- `aqua:` dependencies: none\n",
   );
 
   const ticked = render(
@@ -893,12 +907,22 @@ test("the program lists the runs page by page, reads their logs and writes the r
     },
     "/repos/o/r/actions/runs/46351248145/jobs": { jobs: [{ id: 11 }] },
     "/repos/o/r/actions/jobs/11/logs": LOG_46351248145,
+    "/repos/p/tool/releases/latest": release("v1.1.0", "2026-12-01T00:00:00Z"),
+    "/repos/p/same/releases/latest": release("v2.0.0", "2026-12-01T00:00:00Z"),
   });
   const json = join(dir, "reading.json");
   let printed = "";
   const code = await main(["--json", json, "--repo", "o/r"], {
     env: { GITHUB_TOKEN: "t" },
     fetchImpl,
+    root: repository({
+      "package.json": {
+        devDependencies: {
+          tool: "aqua:p/tool@1.0.0",
+          same: "aqua:p/same@2.0.0",
+        },
+      },
+    }),
     now: Date.parse("2026-12-17T08:53:00Z"),
     out: (text) => {
       printed += text;
@@ -932,9 +956,15 @@ test("the program lists the runs page by page, reads their logs and writes the r
     "/ size-limit: dependency_file_not_resolvable",
     "/ solid-js: dependency_file_not_resolvable",
     "/ vitest: dependency_file_not_resolvable",
+    "/ tool: aqua 1.0.0 behind 1.1.0",
     "/examples no full run",
     "/cross-router-bench no full run",
   ]);
+  assert.equal(
+    calls.find((c) => c.url.endsWith("/releases/latest")).init.headers
+      .authorization,
+    "Bearer t",
+  );
 });
 
 test("the repository comes from GITHUB_REPOSITORY, and a run without a job is unread", async () => {
@@ -955,6 +985,7 @@ test("the repository comes from GITHUB_REPOSITORY, and a run without a job is un
     await main([], {
       env: { GITHUB_REPOSITORY: "e/f" },
       fetchImpl,
+      root: repository({ "package.json": { devDependencies: { a: "1.0.0" } } }),
       now: Date.parse("2026-12-17T08:53:00Z"),
       out: (text) => {
         printed += text;
@@ -971,6 +1002,199 @@ test("the repository comes from GITHUB_REPOSITORY, and a run without a job is un
       "- `/examples`: the log could not be read: the run has no job · [run 5]",
     ),
   );
+});
+
+// ── aqua: dependencies ───────────────────────────────────────────────────────
+
+const scratch = mkdtempSync(join(tmpdir(), "dependabot-failures-aqua-"));
+test.after(() => rmSync(scratch, { recursive: true, force: true }));
+let repositories = 0;
+
+/** A git repository of its own whose index holds `files`, each a manifest. */
+function repository(files) {
+  const dir = join(scratch, String(repositories++));
+  for (const [path, manifest] of Object.entries(files)) {
+    mkdirSync(dirname(join(dir, path)), { recursive: true });
+    writeFileSync(join(dir, path), JSON.stringify(manifest));
+  }
+  const git = (...args) =>
+    execFileSync("git", args, { cwd: dir, env: withoutGitEnv(process.env) });
+  git("init", "-q");
+  git("add", "-A");
+  return dir;
+}
+
+/** The answer of `releases/latest`. */
+const release = (tag, published) => ({
+  tag_name: tag,
+  published_at: published,
+  html_url: `https://github.com/p/x/releases/tag/${tag}`,
+});
+
+test("an aqua: specifier names a repository and a version, in one form", () => {
+  assert.deepEqual(parseAqua("aqua:rhysd/actionlint@1.7.12"), {
+    owner: "rhysd",
+    repo: "actionlint",
+    version: "1.7.12",
+  });
+  assert.deepEqual(parseAqua("aqua:vale-cli/vale@3.20.0-rc.1"), {
+    owner: "vale-cli",
+    repo: "vale",
+    version: "3.20.0-rc.1",
+  });
+  for (const specifier of [
+    "aqua:rhysd/actionlint",
+    "aqua:rhysd/actionlint@",
+    "aqua:actionlint@1.7.12",
+    "aqua:a/b/c@1.0.0",
+    "aqua:rhysd/actionlint@1.7.12 ",
+    "npm:rhysd/actionlint@1.7.12",
+    "x-aqua:rhysd/actionlint@1.7.12",
+  ]) {
+    assert.equal(parseAqua(specifier), undefined, specifier);
+  }
+});
+
+test("the aqua: dependencies are read from every package.json git tracks", () => {
+  const dir = repository({
+    "package.json": {
+      dependencies: { a: "aqua:o/a@1.0.0", plain: "1.0.0" },
+      devDependencies: { b: "aqua:o/b@2.0.0" },
+      peerDependencies: { c: "aqua:o/c@3.0.0" },
+    },
+    "packages/x/package.json": {
+      optionalDependencies: { d: "aqua:o/d@4.0.0" },
+    },
+    "packages/x/not-package.json": { devDependencies: { e: "aqua:o/e@5" } },
+  });
+  writeFileSync(
+    join(dir, "untracked.json"),
+    JSON.stringify({ devDependencies: { f: "aqua:o/f@6.0.0" } }),
+  );
+
+  assert.deepEqual(aquaDependencies(dir), [
+    { directory: "/", name: "a", specifier: "aqua:o/a@1.0.0" },
+    { directory: "/", name: "b", specifier: "aqua:o/b@2.0.0" },
+    { directory: "/packages/x", name: "d", specifier: "aqua:o/d@4.0.0" },
+  ]);
+
+  // The tree's own: the two tools `lint:shell` runs are among them.
+  const names = aquaDependencies(ROOT).map(
+    ({ directory, name }) => `${directory} ${name}`,
+  );
+  for (const name of ["/ shellcheck", "/ actionlint"]) {
+    assert.ok(names.includes(name), name);
+  }
+});
+
+test("a pin is behind once its latest release differs and is older than the cooldown", async () => {
+  const at = Date.parse("2026-12-21T08:53:00Z");
+  const old = new Date(at - COOLDOWN).toISOString();
+  const young = new Date(at - COOLDOWN + 60_000).toISOString();
+  const answers = {
+    "o/due": release("v1.1.0", old),
+    "o/young": release("v1.1.0", young),
+    "o/same": release("v1.0.0", old),
+    "o/bare": release("1.1.0", old),
+    "o/undated": { tag_name: "v1.1.0", html_url: "u" },
+  };
+  const latestOf = async (owner, repo) => {
+    const answer = answers[`${owner}/${repo}`];
+    if (answer === undefined) throw new Error("HTTP 404");
+    return answer;
+  };
+  const pin = (name, specifier) => ({ directory: "/", name, specifier });
+  const pins = await readPins(
+    [
+      pin("due", "aqua:o/due@1.0.0"),
+      pin("young", "aqua:o/young@1.0.0"),
+      pin("same", "aqua:o/same@1.0.0"),
+      pin("bare", "aqua:o/bare@1.0.0"),
+      pin("undated", "aqua:o/undated@1.0.0"),
+      pin("gone", "aqua:o/gone@1.0.0"),
+      pin("odd", "aqua:gone@1.0.0"),
+    ],
+    latestOf,
+    at,
+  );
+
+  assert.deepEqual(
+    pins.behind.map((p) => [p.name, p.version, p.latest]),
+    [
+      ["due", "1.0.0", "1.1.0"],
+      ["bare", "1.0.0", "1.1.0"],
+    ],
+  );
+  assert.equal(pins.behind[0].published, Date.parse(old));
+  assert.deepEqual(
+    pins.problems.map((p) => p.key),
+    ["unread aqua undated", "unread aqua gone", "unread aqua odd"],
+  );
+  assert.match(pins.problems[0].text, /names no date/u);
+  assert.match(pins.problems[1].text, /could not be read: HTTP 404/u);
+  assert.match(
+    pins.problems[2].text,
+    /is not `aqua:<owner>\/<repo>@<version>`/u,
+  );
+  assert.equal(pins.read.length, 7);
+
+  const assessment = assess(
+    [{ entry: ENTRY_ROOT, read: [], failures: [], problems: [] }],
+    {},
+    pins,
+  );
+  assert.equal(assessment.clean, false);
+  assert.deepEqual(keysOf(assessment), [
+    "/ bare: aqua 1.0.0 behind 1.1.0",
+    "/ due: aqua 1.0.0 behind 1.1.0",
+    "/ unread aqua undated",
+    "/ unread aqua gone",
+    "/ unread aqua odd",
+  ]);
+  const text = render(assessment);
+  assert.ok(text.includes("**Behind their latest release.**"));
+  assert.ok(
+    text.includes(
+      `- \`/\` · \`due\` \`1.0.0\` — \`1.1.0\` of ${old.slice(0, 10)} · [release](https://github.com/p/x/releases/tag/v1.1.0)`,
+    ),
+  );
+  assert.ok(text.includes("- `aqua:` dependencies: `due` `1.0.0`, "));
+
+  // A pin behind its release alone keeps the reading open.
+  assert.equal(
+    assess(
+      [{ entry: ENTRY_ROOT, read: [], failures: [], problems: [] }],
+      {},
+      { ...pins, problems: [] },
+    ).clean,
+    false,
+  );
+
+  // A pin at its latest release, or behind a young one, keeps the reading clean.
+  const quiet = await readPins(
+    [pin("same", "aqua:o/same@1.0.0"), pin("young", "aqua:o/young@1.0.0")],
+    latestOf,
+    at,
+  );
+  assert.equal(
+    assess(
+      [{ entry: ENTRY_ROOT, read: [], failures: [], problems: [] }],
+      {},
+      quiet,
+    ).clean,
+    true,
+  );
+});
+
+test("COOLDOWN is the cooldown of the root's entry in dependabot.yml", () => {
+  const config = readClosedYaml(
+    readFileSync(join(ROOT, ".github", "dependabot.yml"), "utf8"),
+  ).toJS();
+  const root = config.updates.find(
+    (update) =>
+      update["package-ecosystem"] === "npm" && update.directory === "/",
+  );
+  assert.equal(COOLDOWN, root.cooldown["default-days"] * 86_400_000);
 });
 
 test("a GitHub remote names its repository, over SSH or HTTPS", () => {

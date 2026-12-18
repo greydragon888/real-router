@@ -210,6 +210,10 @@ const NOT_A_CHECK = new Map([
     AFTER_THE_FACT,
   ],
   [
+    'examples.yml#examples  node scripts/examples-server-output.mjs "$RUNNER_TEMP/e2e.log"',
+    AFTER_THE_FACT,
+  ],
+  [
     "post-merge.yml#build  pnpm turbo run bundle test test:properties lint --summarize",
     AFTER_THE_FACT,
   ],
@@ -1219,6 +1223,27 @@ test("node:scripts-tooling runs scripts-tests.mjs tooling in pre-push and CI, wi
   assert.deepEqual(tooling.stages, ["pre-push", "ci"]);
   assert.deepEqual(tooling.ciSkip, ["dependabot-pr", "no-source"]);
   assert.equal(tooling.tools, undefined, "node:scripts-tooling lists tools");
+});
+
+test("Repo Lints lints the workflows and the shell code, and only a Dependabot pull request for a package skips the workflows", () => {
+  // No other job of CI runs actionlint or shellcheck, and the gate requires
+  // Repo Lints on every pull request: a stage or a skip dropped here passes a
+  // pull request unlinted, and nothing else would turn red.
+  const workflows = CHECKS.find((each) => each.id === "lint:workflows");
+  const shell = CHECKS.find((each) => each.id === "lint:shell");
+
+  assert.deepEqual(workflows?.stages, ["pre-push", "ci"]);
+  assert.deepEqual(workflows.ciSkip, ["dependabot-pr"]);
+  assert.deepEqual(shell?.stages, ["pre-push", "ci"]);
+  assert.equal(shell.ciSkip, undefined);
+  for (const check of [workflows, shell]) {
+    assert.equal(check.ciBy, undefined, `${check.id} runs outside verify`);
+    assert.deepEqual(
+      check.tools.toSorted(),
+      ["actionlint", "shellcheck"],
+      check.id,
+    );
+  }
 });
 
 test("node:skip-facts runs in a step of Repo Lints of its own, outside verify", () => {

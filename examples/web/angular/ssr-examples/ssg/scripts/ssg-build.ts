@@ -5,11 +5,13 @@
 // REQUEST, which AngularNodeAppEngine provides to the render's platform.
 //
 // The alternative, renderApplication from @angular/platform-server over the
-// built main.server.mjs, fails: the bundle carries its own @angular/core, and
-// its bootstrap asks the platform that renderApplication builds on the
-// node_modules copy for a token of its own copy. With @angular/compiler
-// loaded, that throws NG0201, with a REQUEST provider and without one;
-// without it, importing @angular/platform-server fails first.
+// built main.server.mjs, needs the bundle's own @angular/core: main.server.ts
+// would re-export renderApplication and REQUEST, and each render would get a
+// REQUEST for its URL. Imported from node_modules, renderApplication builds
+// its platform on another copy, and the bundle's bootstrap asks it for a
+// token of its own: with @angular/compiler loaded, that throws NG0201, with a
+// REQUEST provider and without one; without it, importing
+// @angular/platform-server fails first.
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";

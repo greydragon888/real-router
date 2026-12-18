@@ -524,7 +524,6 @@ test("ci.yml: OUTSIDE_GATE allowlist is current", () => {
 const SKIP_FORBIDDEN = {
   check: "always",
   "prose-lint": "always",
-  actionlint: "always but on a Dependabot pull request for a package",
   "repo-lints": "always",
   "pipeline-leaf": "when should_run, in leaf mode",
   "base-bundle": "when should_run, in sharded mode",
@@ -544,8 +543,6 @@ const SKIP_FORBIDDEN = {
 
 const SKIP_RULES = {
   always: () => true,
-  "always but on a Dependabot pull request for a package": (context) =>
-    context.dependabot !== "package",
   "when should_run": (context) => context.shouldRun === "true",
   "when should_run, in leaf mode": (context) =>
     context.shouldRun === "true" && context.mode === "leaf",
@@ -606,13 +603,6 @@ function evaluate(expression, { context, results, needsJson }) {
         2,
       )
     );
-  }
-
-  if (
-    expression ===
-    "github.event.pull_request.user.login == 'dependabot[bot]' && !startsWith(github.head_ref, 'dependabot/github_actions/')"
-  ) {
-    return String(context.dependabot === "package");
   }
 
   throw new Error(`the harness does not know the expression: ${expression}`);
@@ -741,48 +731,43 @@ function states() {
 
   for (const shouldRun of ["true", "false", ""]) {
     for (const mode of ["leaf", "sharded", "", "unknown"]) {
-      // Not Dependabot's, and Dependabot's for a package. On Dependabot's for a
-      // GitHub Action the script gets what it gets on one not Dependabot's;
-      // the cell on actionlint's skip runs the gate on all three.
-      for (const dependabot of [false, "package"]) {
-        const context = { shouldRun, mode, dependabot };
-        const bases = [
-          Object.fromEntries(NEEDS.map((job) => [job, "success"])),
-          Object.fromEntries(
-            NEEDS.map((job) => [
-              job,
-              SKIP_RULES[SKIP_FORBIDDEN[job]](context) ? "success" : "skipped",
-            ]),
-          ),
-        ];
+      const context = { shouldRun, mode };
+      const bases = [
+        Object.fromEntries(NEEDS.map((job) => [job, "success"])),
+        Object.fromEntries(
+          NEEDS.map((job) => [
+            job,
+            SKIP_RULES[SKIP_FORBIDDEN[job]](context) ? "success" : "skipped",
+          ]),
+        ),
+      ];
 
-        // Pairs: two jobs whose skip is forbidden here, both skipped, so a
-        // script that only fails on one skip at a time is caught too.
-        const forbidden = NEEDS.filter((job) =>
-          SKIP_RULES[SKIP_FORBIDDEN[job]](context),
-        );
-        for (let a = 0; a < forbidden.length; a++) {
-          for (let b = a + 1; b < forbidden.length; b++) {
-            const results = {
-              ...bases[0],
-              [forbidden[a]]: "skipped",
-              [forbidden[b]]: "skipped",
-            };
-            all.set(JSON.stringify([context, results]), { context, results });
-          }
+      // Pairs: two jobs whose skip is forbidden here, both skipped, so a
+      // script that only fails on one skip at a time is caught too.
+      const forbidden = NEEDS.filter((job) =>
+        SKIP_RULES[SKIP_FORBIDDEN[job]](context),
+      );
+      for (let a = 0; a < forbidden.length; a++) {
+        for (let b = a + 1; b < forbidden.length; b++) {
+          const results = {
+            ...bases[0],
+            [forbidden[a]]: "skipped",
+            [forbidden[b]]: "skipped",
+          };
+          all.set(JSON.stringify([context, results]), { context, results });
+        }
+      }
+
+      for (const base of bases) {
+        const variants = [base];
+
+        for (const job of NEEDS) {
+          for (const result of RESULTS)
+            variants.push({ ...base, [job]: result });
         }
 
-        for (const base of bases) {
-          const variants = [base];
-
-          for (const job of NEEDS) {
-            for (const result of RESULTS)
-              variants.push({ ...base, [job]: result });
-          }
-
-          for (const results of variants) {
-            all.set(JSON.stringify([context, results]), { context, results });
-          }
+        for (const results of variants) {
+          all.set(JSON.stringify([context, results]), { context, results });
         }
       }
     }
@@ -797,22 +782,6 @@ test("the gate step is read in its one shape, and the table names every job it w
     Object.keys(SKIP_FORBIDDEN).sort(),
     [...NEEDS].sort(),
     "SKIP_FORBIDDEN must have exactly one row per job in the gate's needs",
-  );
-});
-
-test("actionlint's skip passes the gate on a Dependabot PR for a package, and on no other", () => {
-  const states = [false, "package", "action"].map((dependabot) => ({
-    context: { shouldRun: "true", mode: "leaf", dependabot },
-    results: {
-      ...Object.fromEntries(NEEDS.map((job) => [job, "success"])),
-      actionlint: "skipped",
-    },
-  }));
-
-  assert.deepEqual(states.map(expected), [false, true, false]);
-  assert.deepEqual(
-    exitCodes(STEP, states).map((code) => code === 0),
-    [false, true, false],
   );
 });
 
@@ -850,11 +819,7 @@ test("the gate's verdict matches the table in every state, its own variables pre
     names.map(() => values[i % values.length] ?? "<unset>").join("|"),
   );
 
-  assert.ok(all.length > 2000, `only ${all.length} states enumerated`);
-  assert.deepEqual(
-    [...new Set(all.map(({ context }) => context.dependabot))],
-    [false, "package"],
-  );
+  assert.ok(all.length > 1500, `only ${all.length} states enumerated`);
   assert.ok(names.includes("PATH_OK"), "the reader did not see PATH_OK read");
   assert.ok(values.length > 2, "the reader kept no literal to preset");
   assert.equal(
@@ -883,7 +848,7 @@ test("a preset reaches the script: a branch on a variable it never sets moves th
     run: after('if [[ "$CI" == "true" ]]; then exit 0; fi'),
   };
   const state = {
-    context: { shouldRun: "true", mode: "leaf", dependabot: false },
+    context: { shouldRun: "true", mode: "leaf" },
     results: {
       ...Object.fromEntries(NEEDS.map((job) => [job, "success"])),
       "pipeline-leaf": "skipped",
@@ -899,7 +864,7 @@ test("a preset reaches the script: a branch on a variable it never sets moves th
 });
 
 test("a corrupted needs context fails the gate", () => {
-  const context = { shouldRun: "true", mode: "leaf", dependabot: false };
+  const context = { shouldRun: "true", mode: "leaf" };
   const results = Object.fromEntries(NEEDS.map((job) => [job, "success"]));
   const corrupted = [
     "",
@@ -923,7 +888,7 @@ test("a corrupted needs context fails the gate", () => {
 });
 
 test("without jq on PATH the gate fails, it does not pass", () => {
-  const context = { shouldRun: "true", mode: "leaf", dependabot: false };
+  const context = { shouldRun: "true", mode: "leaf" };
   const results = Object.fromEntries(NEEDS.map((job) => [job, "success"]));
   const empty = mkdtempSync(join(tmpdir(), "ci-gate-path-"));
 
@@ -937,7 +902,7 @@ test("without jq on PATH the gate fails, it does not pass", () => {
 });
 
 test("the subshell form agrees with `bash -e` — through the aggregate, jq's error and a missing jq", () => {
-  const leaf = { shouldRun: "true", mode: "leaf", dependabot: false };
+  const leaf = { shouldRun: "true", mode: "leaf" };
   const passing = Object.fromEntries(NEEDS.map((job) => [job, "success"]));
   const sample = [
     ...states().filter((_, i) => i % 300 === 0),
@@ -1078,7 +1043,7 @@ const OPEN_FORMS = {
     CI.slice(CI.indexOf("\njobs:\n") + 1),
   "the step's env as an expression": () =>
     inGate(
-      "        env:\n          DEPENDABOT_PR: ${{ github.event.pull_request.user.login == 'dependabot[bot]' && !startsWith(github.head_ref, 'dependabot/github_actions/') }}\n          NEEDS: ${{ toJSON(needs) }}\n",
+      "        env:\n          NEEDS: ${{ toJSON(needs) }}\n",
       `        env: \${{ fromJSON('{"BASH_ENV":"./x.sh"}') }}\n`,
     ),
   "if: always() quoted": () =>
@@ -1316,13 +1281,13 @@ const OUTSIDE_THE_LIST = {
   ],
   "a function defined in a branch that may not run": [
     after(
-      'if [[ "$DEPENDABOT_PR" == "never" ]]; then printenv() { exit 1; }; fi\nif printenv "CI"; then exit 0; fi',
+      'if [[ "$NEEDS" == "never" ]]; then printenv() { exit 1; }; fi\nif printenv "CI"; then exit 0; fi',
     ),
     /defines printenv inside an if, not at its top level/,
   ],
   "a function defined after &&": [
     after(
-      '[[ "$DEPENDABOT_PR" == "never" ]] && printenv() { exit 1; }\nif printenv "CI"; then exit 0; fi',
+      '[[ "$NEEDS" == "never" ]] && printenv() { exit 1; }\nif printenv "CI"; then exit 0; fi',
     ),
     /defines printenv inside an && or \|\| arm, not at its top level/,
   ],
@@ -1390,15 +1355,15 @@ const OUTSIDE_THE_LIST = {
     /has the word "\$GITHUB_ACTOR" inside \[\[ \]\]/,
   ],
   "a quoted expansion as a case pattern": [
-    after('case "$DEPENDABOT_PR" in\n  "$GITHUB_ACTIONS") exit 0 ;;\nesac'),
+    after('case "$NEEDS" in\n  "$GITHUB_ACTIONS") exit 0 ;;\nesac'),
     /has a case pattern it does not use: the word "\$GITHUB_ACTIONS"/,
   ],
   "a case pattern without its )": [
-    after('case "$DEPENDABOT_PR" in\n  x exit 0 ;;\nesac'),
+    after('case "$NEEDS" in\n  x exit 0 ;;\nesac'),
     /has a case pattern without its \)/,
   ],
   "a case branch without ;; at the end": [
-    atEnd('case "$DEPENDABOT_PR" in\n  x) exit 0'),
+    atEnd('case "$NEEDS" in\n  x) exit 0'),
     /ends a case branch without ;;/,
   ],
   "a function inside a function": [
@@ -1779,7 +1744,7 @@ test("the closed reading is a rule of forms: blocks swapped, a new job in today'
     'X="a"\nif [[ "$NEEDS" == "x" ]]; then X="b"; fi\n[[ "$NEEDS" == "y" ]] && X="c"\nf() { X="d"; }\nf\necho "$X"',
   );
   const passedSetAgain = after(
-    'if [[ "$NEEDS" == "x" ]]; then DEPENDABOT_PR="false"; fi',
+    'if [[ "$NEEDS" == "x" ]]; then NEEDS="false"; fi',
   );
 
   for (const [label, script] of [

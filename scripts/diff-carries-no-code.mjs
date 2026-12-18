@@ -14,8 +14,8 @@
 // CI configuration is `.github/` outside `.github/actions/`. A composite action
 // there is taken for code: the setup action runs in every build job, so a
 // change to it is code the pipeline exercises; a workflow file has Repo Lints
-// on every pull request and actionlint on every one but Dependabot's for a
-// package, and Markdown has prose-lint.
+// on every pull request, and actionlint among its checks on every one but
+// Dependabot's for a package, and Markdown has prose-lint.
 //
 // A path is taken as git prints it: a name with a space at either end is that
 // name, not a shorter one.

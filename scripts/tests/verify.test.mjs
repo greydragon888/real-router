@@ -1399,11 +1399,7 @@ test("Dependabot's branches for GitHub Actions keep the prefix contextsOf and th
       );
     }
   }
-  assert.deepEqual(readers.sort(), [
-    "ci.yml.jobs.actionlint.if",
-    "ci.yml.jobs.ci.steps[Determine result].env.DEPENDABOT_PR",
-    "codeql.yml.jobs.analyze.if",
-  ]);
+  assert.deepEqual(readers.sort(), ["codeql.yml.jobs.analyze.if"]);
 });
 
 test("release-pr is the context of one cell: changeset-release/master, this repository, no source", () => {

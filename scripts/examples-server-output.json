@@ -1,0 +1,73 @@
+{
+  "toolchain": [
+    {
+      "line": "[WARN] The following settings in pnpm-workspace.yaml are deprecated and pnpm 13 will not read them: \"peerDependencyRules\" (use \"overrides\" with \":peer\").",
+      "reason": "pnpm 12.29 deprecates `peerDependencyRules`, which `examples/pnpm-workspace.yaml` keeps until pnpm 13. Each pnpm that starts in the workspace prints it: the e2e command's own, and the one a web server command or an electron example's build runs."
+    }
+  ],
+  "examples": {
+    "web/angular/ssr-examples/ssr": [
+      {
+        "line": "Error: Loader exploded for /boom",
+        "count": 1,
+        "scenario": "e2e/ssr.spec.ts › SSR (Angular) › loader error: rejected loader returns 500 (the bootstrap function rejects with it)"
+      }
+    ],
+    "web/preact/ssr-examples/ssr": [
+      {
+        "line": "Error: Loader exploded for /boom",
+        "count": 1,
+        "scenario": "e2e/ssr.spec.ts › no-JavaScript rendering — server delivers complete HTML › loader exception → 500 with server-error body (boom route)"
+      }
+    ],
+    "web/react/ssr-examples/ssr": [
+      {
+        "line": "Error: Loader exploded for /boom",
+        "count": 1,
+        "scenario": "e2e/ssr.spec.ts › SSR › loader error: rejected loader returns 500 with server-error page"
+      }
+    ],
+    "web/react/ssr-examples/ssr-rsc": [
+      {
+        "line": "Error: Loader exploded for /boom",
+        "count": 1,
+        "scenario": "e2e/ssr-rsc.spec.ts › RSC SSR Example › Scenario 9: loader error → 500 with server-rendered error page (no Flight payload)"
+      }
+    ],
+    "web/react/ssr-examples/ssr-store": [
+      {
+        "line": "[lifecycle-plugin] Error in onNavigate hook of route \"broken\": Error: the /broken route's onNavigate hook throws on purpose",
+        "count": 1,
+        "scenario": "e2e/ssr-store.spec.ts › the server waits for the store › a hook that throws leaves the server answering the next request"
+      }
+    ],
+    "web/react/ssr-examples/ssr-streaming": [
+      {
+        "line": "[ssr] render error: Error: Reviews service unavailable",
+        "count": 1,
+        "scenario": "e2e/ssr-streaming.spec.ts › Streaming SSR Example › Scenario 10: Suspense error containment — rejected reviews promise renders boundary fallback, rest of page unaffected"
+      }
+    ],
+    "web/solid/ssr-examples/ssr": [
+      {
+        "line": "Error: Loader exploded for /boom",
+        "count": 1,
+        "scenario": "e2e/ssr.spec.ts › SSR (Solid) › loader error: rejected loader returns 500 with server-error page"
+      }
+    ],
+    "web/svelte/ssr-examples/ssr": [
+      {
+        "line": "Error: Loader exploded for /boom",
+        "count": 1,
+        "scenario": "e2e/ssr.spec.ts › SSR (Svelte) › loader error: rejected loader returns 500 with server-error page"
+      }
+    ],
+    "web/vue/ssr-examples/ssr": [
+      {
+        "line": "Error: Loader exploded for /boom",
+        "count": 1,
+        "scenario": "e2e/ssr.spec.ts › SSR (Vue) › loader error: rejected loader returns 500 with server-error page"
+      }
+    ]
+  }
+}

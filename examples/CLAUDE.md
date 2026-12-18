@@ -142,7 +142,7 @@ The glob `web/*/*/*` in `examples/pnpm-workspace.yaml` registers subgrouped pack
 - Preview for Playwright runs via `sirv --single` (not `vite preview`) because ng build output is a standalone `dist/<name>/browser/` directory without a Vite dev server.
 - `index.html` must include `<base href="/" />` so nested deep links (e.g. `/users/1`) load `main.js` via an absolute path.
 - Lazy loading is done via native Angular `@defer` blocks — the compiler automatically creates per-component chunks without `import()` boilerplate.
-- SSR examples (`ssr-examples/*/`) use `@angular/build:application` with `outputMode: "server"` + `ssr.entry`. The runtime examples (every one but `ssg`) ship a `server-runner.mjs` Node wrapper at the example root because the compiled `server.mjs`'s `isMainModule` check is fragile across @angular/ssr versions (see plan §6.5.1 finding 3 + ssr/README.md "Why server-runner.mjs?"). The SSG example uses an in-process SSR pipeline at build time (boots `server.mjs` on a build-only port, `fetch`-es each URL, persists static HTML, then `process.exit(0)`) — see `ssg/scripts/ssg-build.ts` header docstring for the architectural rationale (vs `renderApplication` direct, which hits NG0201).
+- SSR examples (`ssr-examples/*/`) use `@angular/build:application` with `outputMode: "server"` + `ssr.entry`. The runtime examples (every one but `ssg`) ship a `server-runner.mjs` Node wrapper at the example root because the compiled `server.mjs`'s `isMainModule` check is fragile across @angular/ssr versions (see plan §6.5.1 finding 3 + ssr/README.md "Why server-runner.mjs?"). The SSG example uses an in-process SSR pipeline at build time (boots `server.mjs` on a build-only port, `fetch`-es each URL, persists static HTML, then `process.exit(0)`) — see `ssg/scripts/ssg-build.ts` header docstring for the architectural rationale (vs `renderApplication`, which needs `main.server.ts` to re-export it and `REQUEST`: from `node_modules` it hits NG0201).
 - Every Angular SSR example requires `@angular/router` as a peer dep (with a stub `path: "**"` route) to satisfy `@angular/ssr`'s URL matching. The actual app routing uses Real-Router via `<route-view>` — `@angular/router` is purely a SSR pipeline placeholder.
 - Every Angular SSR example requires `security.allowedHosts: ["localhost"]` in `angular.json` — Angular SSR rejects unrecognized hosts by default (SSRF prevention).
 
@@ -167,6 +167,8 @@ The glob `web/*/*/*` in `examples/pnpm-workspace.yaml` registers subgrouped pack
 4. Write tests matching ACTUAL selectors, headings, URLs
 5. Kill preview: `lsof -ti:<that port> | xargs kill -9`
 6. Run: `pnpm test:e2e`
+
+**A line the scenario prints on purpose goes on the list.** In the weekly `examples.yml`, a green e2e is followed by `scripts/examples-server-output.mjs`. It fails on a head line that an example's web server or test process prints, unless `scripts/examples-server-output.json` lists that line for the example. A scenario that makes its server print on purpose, as the `/boom` loader does, adds the line there with its count and its scenario.
 
 **Take selectors from the running app, not from the source code.** The DOM may differ from what JSX suggests:
 - `forwardTo` changes URLs (sidebar link `/users` may resolve to a different child route via redirect)

@@ -62,6 +62,10 @@ const CLIS = {
     args: [],
     ran: /✓ no site counts a record's own keys/,
   },
+  "scripts/check-shell.mjs": {
+    args: ["--help"],
+    ran: /usage: check-shell\.mjs/,
+  },
   "scripts/checkout-tarballs.mjs": {
     args: [],
     ran: /usage: checkout-tarballs\.mjs <workspace>/,
@@ -95,6 +99,10 @@ const CLIS = {
   "scripts/examples-plan.mjs": {
     args: [],
     ran: /usage: examples-plan\.mjs <base> <head>/,
+  },
+  "scripts/examples-server-output.mjs": {
+    args: [],
+    ran: /usage: examples-server-output\.mjs <log>/,
   },
   // Any of three proves main() ran: the comparison, its refusal of an empty
   // file set, or a throw from inside main() where no `origin/master` exists

@@ -300,15 +300,25 @@ export const CHECKS = [
     why: "security findings in the workflows, the setup action and dependabot.yml, against .github/zizmor.yml (zizmor)",
   },
   {
-    // CI lints workflows in `ci.yml#actionlint`, on pull requests only; a push
-    // straight to master meets actionlint here. That job runs a pinned image,
-    // not a `pnpm` line, so `ciBy` cannot name it. Without shellcheck on PATH
-    // actionlint drops its shell checks silently, hence the second tool.
+    // Skipped on a Dependabot PR for a package, which changes no workflow; a
+    // Dependabot PR for a GitHub Action does, and gets no `dependabot-pr`.
+    // Without shellcheck on PATH actionlint drops its shell checks silently,
+    // hence the second tool.
     id: "lint:workflows",
     run: ["pnpm", "lint:workflows"],
-    stages: ["pre-push"],
+    stages: ["pre-push", "ci"],
     tools: ["actionlint", "shellcheck"],
+    ciSkip: ["dependabot-pr"],
     why: "workflow errors: expressions, always-true `if:`, untrusted input in `run:`, shell bugs (actionlint)",
+  },
+  {
+    // No skip: a diff of package.json alone carries this command, the scripts
+    // it reads and the pins of its two tools.
+    id: "lint:shell",
+    run: ["pnpm", "lint:shell"],
+    stages: ["pre-push", "ci"],
+    tools: ["shellcheck", "actionlint"],
+    why: "shell bugs outside a workflow's `run:`: in the shell files, the steps of the composite actions and the package.json scripts (shellcheck)",
   },
   {
     id: "lint:prose",

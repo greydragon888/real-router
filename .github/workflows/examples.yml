@@ -125,10 +125,16 @@ jobs:
       # SIGSEGV). Xvfb is preinstalled on ubuntu-latest; depth 24 (Chromium
       # dislikes the 8-bit default). Web examples run headless Chromium and ignore
       # the display. One example at a time: the suites share ports.
+      # `--stream` prefixes each line with the example's directory and folds each
+      # example into a group of its own; `tee` keeps the output for "Server output"
+      # below. `shell: bash` adds pipefail: without it the pipeline ends with tee's
+      # status, and a failed e2e would pass.
       - name: Run E2E tests
+        shell: bash
         run: >-
           xvfb-run -a --server-args="-screen 0 1280x1024x24"
-          pnpm --dir examples -r --workspace-concurrency=1 --no-bail run --if-present test:e2e
+          pnpm --dir examples -r --workspace-concurrency=1 --no-bail --stream run --if-present test:e2e
+          2>&1 | tee "$RUNNER_TEMP/e2e.log"
 
       - name: Upload Playwright report
         if: failure()
@@ -143,6 +149,14 @@ jobs:
             examples/**/test-results/
           retention-days: 7
           if-no-files-found: ignore
+
+      # What the web servers and test processes printed in the green e2e above,
+      # against the lines each example prints on purpose
+      # (scripts/examples-server-output.json): a server error that leaves every
+      # test passing fails here. After the upload, which a failure of this step
+      # would only fill with a report of passed tests.
+      - name: Server output
+        run: node scripts/examples-server-output.mjs "$RUNNER_TEMP/e2e.log"
 
   # Open/refresh a tracking issue when the scheduled suite fails, so chronic
   # redness can't live unnoticed (the only other signal is an email to the
