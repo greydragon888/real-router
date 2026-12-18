@@ -5,7 +5,7 @@
 // does the same to a client that goes away right after sending its request.
 // Every other request goes straight to the app.
 //
-//   node e2e/closed-request-server.mjs <path to the built server.mjs>
+//   node shared/e2e/closed-request-server.mjs <path to the built server.mjs>
 //
 // It listens on a free port of 127.0.0.1 and prints `listening <port>` once.
 // `GET /__hold/stats` answers:

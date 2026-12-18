@@ -69,6 +69,7 @@ examples/
       ...
     angular/                ← uses @angular/build (ng build) + sirv for preview, not Vite directly
       shared/Layout.ts
+      shared/e2e/           ← closed-request harness of the ssr-examples' e2e (ssr, ssr-mixed, ssr-streaming)
       basic/                ← each example has angular.json + tsconfig.app.json
       nested-routes/
       ssr-examples/         ← (angular) thematic subgroup — four server-rendering approaches
