@@ -2,7 +2,7 @@ import { runInNewContext } from "node:vm";
 
 import { describe, it, expect, vi } from "vitest";
 
-import { canonicalJson } from "../../src/canonicalJson";
+import { canonicalJson } from "../../src";
 
 /** A value class that keeps its state in a `#private` field. */
 class Slug {
@@ -355,7 +355,7 @@ describe("canonicalJson", () => {
   // ===========================================================================
   // Audit 2026-05-16 §5 — small edge inputs (LOW). Property tests already cover
   // the breadth of these cases (canonicalJson.properties.ts edge-values pin,
-  // deep nesting tolerance, locale independence) — the unit tests below pin
+  // deep nesting tolerance, locale independence) — the cells below pin
   // the documented contract for fast hand-rerun & doc-quality regression.
   // ===========================================================================
 

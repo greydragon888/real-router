@@ -30,11 +30,33 @@ function symlinkedSharedDirs(): string[] {
 }
 
 /**
+ * Refuses a test file under `tests/unit` of the package being tested: the
+ * `include` list below names no `tests/unit`, so the file would never run.
+ */
+function refuseUnitTests(): void {
+  const unit = join(process.cwd(), "tests", "unit");
+
+  if (!existsSync(unit)) return;
+
+  const stray = readdirSync(unit, { recursive: true, encoding: "utf8" }).filter(
+    (file) => /\.test\.tsx?$/.test(file),
+  );
+
+  if (stray.length > 0) {
+    throw new Error(
+      `${unit}: no include glob reaches tests/unit, so ${stray.join(", ")} would never run — move the files to tests/functional`,
+    );
+  }
+}
+
+refuseUnitTests();
+
+/**
  * Vitest configuration for unit and integration tests
  *
  * Extends common config with:
  * - Code coverage enabled (100% thresholds)
- * - Includes functional, unit, performance, and integration tests
+ * - Includes functional, performance, and integration tests
  * - Excludes property-based tests
  * - Default test timeout (30s)
  * - 4 workers for parallelism
@@ -103,12 +125,11 @@ export default mergeConfig(
 
       /**
        * Test filtering
-       * Include functional, unit, performance, and integration tests
+       * Include functional, performance, and integration tests
        * Exclude property-based tests (they run separately)
        */
       include: [
         "**/tests/functional/**/*.test.ts?(x)",
-        "**/tests/unit/**/*.test.ts?(x)",
         "**/tests/performance/**/*.test.ts?(x)",
         "**/tests/integration/**/*.test.ts?(x)",
       ],

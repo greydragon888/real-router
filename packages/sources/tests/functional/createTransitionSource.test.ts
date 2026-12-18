@@ -3,10 +3,6 @@ import { getLifecycleApi, getPluginApi } from "@real-router/core/api";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 import { createTransitionSource } from "../../src";
-import {
-  nextLeaveApproveSnapshot,
-  nextTransitionStartSnapshot,
-} from "../../src/createTransitionSource";
 
 import type { RouterTransitionSnapshot } from "../../src";
 import type { Router, State } from "@real-router/core";
@@ -399,7 +395,7 @@ describe("createTransitionSource", () => {
     ]);
   });
 
-  it("concurrent (superseding) TRANSITION_START events each produce a fresh snapshot (post-#605 dedup is unreachable, but every snapshot must be a new reference)", async () => {
+  it("concurrent (superseding) TRANSITION_START events each produce a fresh snapshot", async () => {
     // RFC §4 bans reentrant navigate from a listener, so multiple TRANSITION_START
     // events within one settle are produced by CONCURRENT (superseding) navigation
     // instead: a first nav suspends on an async guard, a second supersedes it.
@@ -457,15 +453,11 @@ describe("createTransitionSource", () => {
     //    initial entry into a transitioning state plus the final reset to IDLE.
     expect(listener.mock.calls.length).toBeGreaterThanOrEqual(2);
 
-    // 4. **Snapshot identity invariant (covers the dedup contract via its
-    //    observable consequence):** no two adjacent notifications produced
-    //    the same snapshot reference. If `nextTransitionStartSnapshot`
-    //    returned `null` from the dedup guard, `source.updateSnapshot` would
-    //    be skipped and the listener would not fire — so a duplicate-ref
-    //    notification can never appear in this trace. Conversely, a
-    //    regression that made the guard always return the previous snapshot
-    //    (instead of `null`) would surface here as two identical refs in
-    //    a row.
+    // 4. **Snapshot identity invariant:** no two adjacent notifications carry
+    //    the same snapshot reference. Every TRANSITION_START and
+    //    TRANSITION_LEAVE_APPROVE builds a snapshot of its own; a handler that
+    //    handed the previous snapshot back would surface here as two
+    //    identical refs in a row.
     expect(snapshotTrace.length).toBeGreaterThan(0);
 
     for (let i = 1; i < snapshotTrace.length; i++) {
@@ -482,148 +474,6 @@ describe("createTransitionSource", () => {
     expect(snapshotTrace.at(-1)).toBe(idleSnapshot);
 
     source.destroy();
-  });
-
-  function fakeState(path: string, name = "x"): State {
-    return {
-      name,
-      params: {},
-      path,
-      transition: { phase: "activating", segments: [], reload: false },
-      context: {},
-    } as unknown as State;
-  }
-
-  describe("nextTransitionStartSnapshot (dedup guard, direct unit)", () => {
-    it("returns next snapshot from IDLE (initial transition entry)", () => {
-      const idle: RouterTransitionSnapshot = {
-        isTransitioning: false,
-        isLeaveApproved: false,
-        toRoute: null,
-        fromRoute: null,
-      };
-      const toState = fakeState("/a", "a");
-      const fromState = fakeState("/", "home");
-
-      const next = nextTransitionStartSnapshot(idle, toState, fromState);
-
-      expect(next).toStrictEqual({
-        isTransitioning: true,
-        isLeaveApproved: false,
-        toRoute: toState,
-        fromRoute: fromState,
-      });
-    });
-
-    it("returns null (dedup skip) when re-entered with path-equal States", () => {
-      const toState = fakeState("/a", "a");
-      const fromState = fakeState("/", "home");
-      const prev: RouterTransitionSnapshot = {
-        isTransitioning: true,
-        isLeaveApproved: false,
-        toRoute: toState,
-        fromRoute: fromState,
-      };
-
-      // Fresh State refs with the same paths — stabilizeState collapses them
-      // back to prev.toRoute/prev.fromRoute → guard fires.
-      const toStateAgain = fakeState("/a", "a");
-      const fromStateAgain = fakeState("/", "home");
-
-      expect(
-        nextTransitionStartSnapshot(prev, toStateAgain, fromStateAgain),
-      ).toBeNull();
-    });
-
-    it("returns next snapshot when paths differ even while transitioning", () => {
-      const stateA = fakeState("/a", "a");
-      const prev: RouterTransitionSnapshot = {
-        isTransitioning: true,
-        isLeaveApproved: false,
-        toRoute: stateA,
-        fromRoute: null,
-      };
-      const stateB = fakeState("/b", "b");
-
-      const next = nextTransitionStartSnapshot(prev, stateB, undefined);
-
-      expect(next).not.toBeNull();
-      expect(next?.toRoute).toBe(stateB);
-      expect(next?.fromRoute).toBeNull();
-    });
-
-    it("returns next snapshot when prev is not transitioning (precondition unmet)", () => {
-      const stateA = fakeState("/a", "a");
-      const prev: RouterTransitionSnapshot = {
-        isTransitioning: false,
-        isLeaveApproved: false,
-        toRoute: stateA,
-        fromRoute: null,
-      };
-      const stateAClone = fakeState("/a", "a");
-
-      // Even though path-equal, guard requires prev.isTransitioning=true.
-      const next = nextTransitionStartSnapshot(prev, stateAClone, undefined);
-
-      expect(next).not.toBeNull();
-      expect(next?.isTransitioning).toBe(true);
-    });
-  });
-
-  describe("nextLeaveApproveSnapshot (dedup guard, direct unit)", () => {
-    it("returns next snapshot with isLeaveApproved=true on first call", () => {
-      const toState = fakeState("/a", "a");
-      const fromState = fakeState("/", "home");
-      const prev: RouterTransitionSnapshot = {
-        isTransitioning: true,
-        isLeaveApproved: false,
-        toRoute: toState,
-        fromRoute: fromState,
-      };
-
-      const next = nextLeaveApproveSnapshot(prev, toState, fromState);
-
-      expect(next).toStrictEqual({
-        isTransitioning: true,
-        isLeaveApproved: true,
-        toRoute: toState,
-        fromRoute: fromState,
-      });
-    });
-
-    it("returns null (dedup skip) when called twice with path-equal States after LEAVE_APPROVE", () => {
-      const toState = fakeState("/a", "a");
-      const fromState = fakeState("/", "home");
-      const prev: RouterTransitionSnapshot = {
-        isTransitioning: true,
-        isLeaveApproved: true,
-        toRoute: toState,
-        fromRoute: fromState,
-      };
-
-      expect(
-        nextLeaveApproveSnapshot(
-          prev,
-          fakeState("/a", "a"),
-          fakeState("/", "home"),
-        ),
-      ).toBeNull();
-    });
-
-    it("returns next snapshot when prev.isLeaveApproved=false (precondition unmet)", () => {
-      const toState = fakeState("/a", "a");
-      const prev: RouterTransitionSnapshot = {
-        isTransitioning: true,
-        isLeaveApproved: false,
-        toRoute: toState,
-        fromRoute: null,
-      };
-
-      const next = nextLeaveApproveSnapshot(prev, toState, undefined);
-
-      expect(next).not.toBeNull();
-      expect(next?.isLeaveApproved).toBe(true);
-    });
   });
 
   it("repeated IDLE_SNAPSHOT (success after success) shares the same singleton ref", async () => {

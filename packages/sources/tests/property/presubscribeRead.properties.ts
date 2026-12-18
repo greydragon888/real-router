@@ -25,8 +25,8 @@ import type { Router, State } from "@real-router/core";
 // A subscribe that no read precedes is notified of the catch-up, and that is
 // held elsewhere: "reconnect reconcile (#765)" in `routeSource.properties.ts`,
 // the re-subscribe cells of `activeRouteSource.properties.ts` and
-// `createDismissableError.properties.ts`, and for the node source the unit
-// cells of `createRouteNodeStore.test.ts`.
+// `createDismissableError.properties.ts`, and for the node source the
+// cells of `tests/functional/createRouteNodeStore.test.ts`.
 
 interface RowArgs {
   readonly nodeName: string;

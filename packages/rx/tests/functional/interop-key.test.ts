@@ -2,7 +2,7 @@ import { createRouter } from "@real-router/core";
 import { describe, it, expect } from "vitest";
 
 import * as rx from "../../src";
-import { RxObservable } from "../../src/RxObservable";
+import { RxObservable } from "../../src";
 
 /**
  * The key a TC39-interop consumer resolves — written out independently of the

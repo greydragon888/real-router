@@ -506,7 +506,8 @@ describe("createActiveNameSelector — subscription sharing (audit §6 HIGH)", (
       ) => void)[];
       process.removeAllListeners("uncaughtException");
       process.on("uncaughtException", () => {
-        /* re-thrown listener error — genuine surfacing is covered by the unit test */
+        // A re-thrown listener error: "isolates throwing listeners" in
+        // tests/functional/createActiveNameSelector.test.ts asserts it surfaces.
       });
     });
 

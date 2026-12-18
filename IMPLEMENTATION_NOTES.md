@@ -18971,3 +18971,31 @@ The first run of `post-merge.yml` with the plugin comes after the push. `changes
 - Counts are exact, so a line whose count depends on timing cannot be listed. Each of the 9 comes from one request.
 - The check reads only a green run. When e2e fails, the e2e step fails first.
 - **First real runs.** 50253739500 and 50259536318, above. The dispatch after the push of the group reading is the next, then the scheduled run on Tuesday.
+
+## Only core keeps a unit tier: five packages' suites move to `tests/functional` (#2893, 2026-12-18)
+
+**Problem.** `logger-plugin`, `navigation-plugin`, `persistent-params-plugin`, `rx` and `sources` kept their public-API suites in `tests/unit`, a unit tier the repository keeps in core alone (`tests/functional/utils` and `tests/engine`, owner decision of 2026-11-03), and the root `vitest.config.unit.mts` ran `**/tests/unit/**` for every package. 8 of the 32 files imported a helper their package's index does not export.
+
+**Solution.**
+
+- The suites moved to `tests/functional`. A test that named a public symbol by its module path imports the package entry.
+- A white-box case went only once the rest of the suite killed each mutant of the code it pinned, or a public cell did: four new in `sources` (a second call of one unsubscribe, a navigation from the listener the first subscribe's catch-up notifies, a same-path hash change in the route source and in the node source), two rows in `navigation-plugin` (a write of an authority-only URL, and its control), and a repaired cell in `persistent-params-plugin` (an inherited tracked key). `logger-plugin`'s validation cells call `loggerPluginFactory`.
+- `createTransitionSource` lost a dedup guard no public path reaches, with a changeset for `@real-router/sources`.
+- The include list names no `tests/unit`, and `refuseUnitTests` in the same config throws at load when the package being tested has a `*.test.ts(x)` there.
+
+**Why — measured.**
+
+- **A refusal, not a silent skip.** Without the include, a file in `tests/unit` would never run. The refusal reads the files, not the directory: `git mv` leaves the emptied directory on disk. Controls in `rx`: an empty `tests/unit` passes, and `tests/unit/nested/stray.test.ts` fails the run with the file named.
+- **Mutants.** 60 against the code of the eight files, and each white-box file kills all of its own. Without them the suites killed 36: the 24 survivors were gaps the cells above close, equivalents, and the dedup guard. After the move, each package's whole suite: logger 13 of 13, navigation 5 of 5, persistent-params 9 of 11 with 2 expected survivors, sources 26 of 33 with 7 expected survivors (the dedup code's five mutants left with it, and seven of the handlers that replace it joined); every control green.
+- **Equivalents through the public API.** No public path tells these lines apart, and no issue is filed for them:
+  - `BaseSource`: the destroyed check before `onLastUnsubscribe` and the repeat check in `destroy()` (a destroy disconnects, and a second disconnect does nothing), `Object.is` against `!==` in the catch-up (a snapshot is an object or a boolean), and the listener added before the connect (no connect notifies);
+  - `stabilizeState`: the optional read of `transition` (a committed state carries one);
+  - `mergeParams`: both arms that drop an `undefined` value (core drops an `undefined` query value itself).
+
+  The white-box property tests of `sources` and `persistent-params-plugin` still pin three of them: the listener's order, the optional read and the removal arm.
+
+- **The dedup guard.** Core cancels a transition before it starts the one that supersedes it: the `NAVIGATE` edges of `TRANSITION_STARTED` and `LEAVE_APPROVED` are permission bits never traversed, and a probe sees `CANCEL` before the next `START`. `LEAVE_APPROVE` is declared on `TRANSITION_STARTED` alone, so a transition's leave is approved once, after its start, and the event carries the `toState` and `fromState` objects its start carried. A plugin can emit `TRANSITION_ERROR` only. Two mutants that read the shown snapshot, at a start and at a leave approval, survive the functional and the property tier.
+
+**Not done.**
+
+- `navigation-plugin` and `logger-plugin` still import `src` modules from `tests/functional`: the scope here was the directory's name.

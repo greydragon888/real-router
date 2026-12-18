@@ -881,15 +881,24 @@ describe("Persistent params plugin", () => {
       it("should only process own properties", async () => {
         // The prototype-bearing bag is the SEARCH argument: `mode` is a
         // declared query param, so that is the channel whose own-vs-inherited
-        // handling this test is about.
-        const search = Object.create({ inherited: "value" });
+        // handling this test is about. The inherited key is the TRACKED one:
+        // read as the caller's value, it would replace the stored `dev`.
+        const own = await router.navigate(
+          "route1",
+          { id: "1" },
+          { mode: "dev" },
+        );
 
-        search.mode = "dev";
+        expect(own.search.mode).toBe("dev");
 
-        const state = await router.navigate("route1", { id: "1" }, search);
+        const search = Object.create({ mode: "prod" }) as Record<
+          string,
+          string
+        >;
+        const state = await router.navigate("route2", { id: "1" }, search);
 
-        expect(state).toBeDefined();
         expect(state.search.mode).toBe("dev");
+        expect(state.path).toBe("/route2/1?mode=dev");
       });
     });
   });

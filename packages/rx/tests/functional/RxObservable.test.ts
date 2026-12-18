@@ -1,8 +1,8 @@
 import { describe, it, expect } from "vitest";
 
-import { RxObservable } from "../../src/RxObservable";
+import { RxObservable } from "../../src";
 
-import type { Observer } from "../../src/types";
+import type { Observer } from "../../src";
 
 describe("RxObservable", () => {
   describe("constructor", () => {

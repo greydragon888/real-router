@@ -42,7 +42,7 @@ export default defineConfig({
     environment: "node",
     globals: true,
 
-    // Include all test files (unit/ + integration/)
+    // Include all test files (functional/ + integration/)
     include: ["./tests/**/*.test.ts", "./tests/**/*.test.tsx"],
 
     // Exclude patterns

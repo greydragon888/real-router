@@ -63,8 +63,9 @@ export function extractOwnParams(params: Params): Params {
 
   for (const key in params) {
     // Skip inherited (e.g. prototype-polluted) keys — this is the boundary guard
-    // the docstring describes; the "excludes inherited properties" unit test drives
-    // an Object.create(proto) object through the `false` branch.
+    // the docstring describes; "should only process own properties" in
+    // `tests/functional/plugin.test.ts` drives an inherited tracked key through
+    // the `false` branch.
     if (hasOwn(params, key)) {
       // ⚑ The key is the CALLER's (#1852). Measured: without `putField` an
       // ambient accessor makes the guard that exists to sanitise a bag either

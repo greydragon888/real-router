@@ -12,8 +12,8 @@ export default mergeConfig(
       environment: "node",
       setupFiles: ["./tests/setup.ts"],
       // The engine tests live under tests/engine/{functional,unit,property}/,
-      // not tests/{functional,unit}/, so the inherited **/tests/{functional,unit}
-      // globs don't reach them — add the tiers explicitly. mergeConfig concatenates
+      // not tests/functional/, so the inherited **/tests/functional glob does
+      // not reach them — add the tiers explicitly. mergeConfig concatenates
       // include arrays, so core's own tiers still run.
       // NOTE: the engine PROPERTY tier is included HERE (in the coverage `test`
       // run), not only in test:properties — engine's grammar/error paths (e.g.

@@ -2,6 +2,7 @@ import { createRouter, errorCodes } from "@real-router/core";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 import { createRouteSource } from "../../src";
+import { hashOf, publishUrlHash, withHash } from "../helpers";
 
 import type { Router } from "@real-router/core";
 
@@ -142,6 +143,37 @@ describe("createRouteSources", () => {
     await router.navigate("users", {}, undefined, { force: true });
 
     expect(listener).toHaveBeenCalledTimes(callsAfterSetup);
+  });
+
+  it("stabilizeState fires update on a same-path navigation that changes the hash (#532)", async () => {
+    publishUrlHash(router);
+
+    const source = createRouteSource(router);
+    const listener = vi.fn();
+
+    source.subscribe(listener);
+
+    // Settle where route AND previousRoute sit on "/users#a", as in the cell
+    // above, so only the route's hash can change the snapshot.
+    await router.navigate("users", {}, undefined, withHash("a"));
+    await router.navigate(
+      "users",
+      {},
+      undefined,
+      withHash("a", { force: true }),
+    );
+
+    const callsAfterSetup = listener.mock.calls.length;
+
+    await router.navigate(
+      "users",
+      {},
+      undefined,
+      withHash("b", { force: true }),
+    );
+
+    expect(listener).toHaveBeenCalledTimes(callsAfterSetup + 1);
+    expect(hashOf(source.getSnapshot().route)).toBe("b");
   });
 
   it("navigation before first subscribe is reconciled on subscribe (#765)", async () => {

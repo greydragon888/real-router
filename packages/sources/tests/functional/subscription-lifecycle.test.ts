@@ -153,6 +153,35 @@ describe("Issue #270: RouteNodeSource no longer leaks router subscriptions", () 
 
     expect(unsubscribeCalls).toBe(1);
   });
+
+  // An adapter can reach one unsubscribe from two teardown paths — an effect
+  // cleanup and a destroy hook. The second call has nothing left to remove.
+  it("a second call of one listener's unsubscribe leaves the other listeners subscribed", async () => {
+    const originalSubscribe = router.subscribe.bind(router);
+    let unsubscribeCalls = 0;
+
+    vi.spyOn(router, "subscribe").mockImplementation((listener) => {
+      const unsub = originalSubscribe(listener);
+
+      return () => {
+        unsubscribeCalls++;
+        unsub();
+      };
+    });
+
+    const source = createRouteNodeSource(router, "users");
+    const kept = vi.fn();
+    const unsub = source.subscribe(() => {});
+
+    source.subscribe(kept);
+    unsub();
+    unsub();
+
+    await router.navigate("users.list");
+
+    expect(unsubscribeCalls).toBe(0);
+    expect(kept).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("destroy() takes back what a source holds on the router", () => {

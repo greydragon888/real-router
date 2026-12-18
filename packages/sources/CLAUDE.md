@@ -192,7 +192,7 @@ All cached factories use `WeakMap<Router, T>` (or `WeakMap<Router, Map<key, T>>`
 
 ### Snapshot stabilization
 
-`createTransitionSource` runs every `TRANSITION_START` / `TRANSITION_LEAVE_APPROVE` payload through `stabilizeState()` for `toRoute` and `fromRoute`. There is **also** a same-paths dedup guard on each handler — but after #605 the router always emits fresh `State` references per navigation, so that guard is structurally unreachable today (kept as a defensive net under `v8 ignore`, see the inline comments in `src/createTransitionSource.ts`). For practical purposes, every `TRANSITION_START` / `LEAVE_APPROVE` event produces a new snapshot; only `TRANSITION_SUCCESS` / `ERROR` / `CANCEL` collapse back to the shared `IDLE_SNAPSHOT` singleton.
+`createTransitionSource` stabilizes nothing: every `TRANSITION_START` / `TRANSITION_LEAVE_APPROVE` produces a new snapshot carrying the event's own `toState` and `fromState`, and only `TRANSITION_SUCCESS`, the transition's own `TRANSITION_ERROR` and `TRANSITION_CANCEL` collapse back to the shared `IDLE_SNAPSHOT` singleton. A comparison with the snapshot shown would decide nothing: core cancels a transition before it starts the one that supersedes it, so a start finds the snapshot idle, and a leave approval carries the `toState` object its start carried.
 
 ### Transition state lifecycle
 
@@ -233,7 +233,7 @@ Hash-plugin runtime does not claim the `"url"` namespace → `state.context.url 
 
 `createTransitionSource` (5 listeners) and `createErrorSource` (2) register their router-event listeners **one-by-one inside a `try`**. If `api.addEventListener` throws mid-registration — the emitter rejects a duplicate listener (`EventEmitter` throws) or hits its `maxListeners` cap — the `catch` unwinds the already-registered listeners and rethrows, so a half-wired source never leaks live listeners that pin the router. `unsubs` is declared **before** the `BaseSource` so its `onDestroy` closure always closes over an initialized binding (a never-assigned `unsubs` would strand the source in the TDZ, undestroyable). Mirrors `@real-router/rx`'s `events$`. The lazy single-listener factories built on `BaseSource` (`createRouteSource` / `createRouteNodeSource` / `createActiveRouteSource`) register exactly one listener, and a first subscribe that throws is undone (see "BaseSource subscribe order"), so they have no partial-registration window.
 
-`createActiveNameSelector` has no partial-registration window either. For a new name `subscribe` asks core, then connects, then registers the name and its listener, so a name core refuses throws before the selector connects, and a subscription the router refuses (its listener limit) throws before the name is registered. The two cells "…leaves nothing behind" in `tests/unit/createActiveNameSelector.test.ts` hold both.
+`createActiveNameSelector` has no partial-registration window either. For a new name `subscribe` asks core, then connects, then registers the name and its listener, so a name core refuses throws before the selector connects, and a subscription the router refuses (its listener limit) throws before the name is registered. The two cells "…leaves nothing behind" in `tests/functional/createActiveNameSelector.test.ts` hold both.
 
 ## Module Structure
 

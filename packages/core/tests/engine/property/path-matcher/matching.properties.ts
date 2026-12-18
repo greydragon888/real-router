@@ -82,7 +82,8 @@ describe("Matching Properties", () => {
 
   // NB: "static route beats param route" (the `/users/new` → `users.new`
   // direction) is a single-value assertion, not a property — it lives as a unit
-  // (tests/unit/SegmentMatcher.test.ts, "static 'new' should win over param").
+  // ("should prioritize static over param" in
+  // tests/engine/unit/path-matcher/SegmentMatcher.test.ts).
   // The genuine property is the inverse below: ANY non-static value falls
   // through to the param route.
   describe("param fallback for non-static values", () => {

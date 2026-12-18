@@ -37,7 +37,7 @@ export default {
   tsconfigFile: "tsconfig.json",
 
   // Mutation score thresholds (public package - moderate thresholds).
-  // Note: stryker runs only the unit/integration `.test.ts` suite; the
+  // Note: stryker runs only the functional/integration `.test.ts` suite; the
   // property/stress suites are excluded by convention. Async/operator/lifecycle
   // depth lives there, so measure the real score on first run and tune.
   thresholds: {

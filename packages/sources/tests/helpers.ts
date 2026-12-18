@@ -1,5 +1,43 @@
 import { vi } from "vitest";
 
+import type { Router, State } from "@real-router/core";
+
+type NavigateOptions = NonNullable<Parameters<Router["navigate"]>[3]>;
+
+/**
+ * Stands in for a URL plugin: each transition publishes the fragment its
+ * navigation options name as `state.context.url.hash`, the field the sources
+ * read a hash from.
+ */
+export function publishUrlHash(router: Router): void {
+  router.usePlugin(() => ({
+    onTransitionSuccess: (
+      toState: unknown,
+      _fromState: unknown,
+      opts: unknown,
+    ) => {
+      (toState as { context: Record<string, unknown> }).context.url =
+        Object.freeze({
+          hash: (opts as { hash?: string } | undefined)?.hash ?? "",
+          hashChanged: true,
+        });
+    },
+  }));
+}
+
+/** Navigation options naming the fragment `publishUrlHash` publishes. */
+export function withHash(
+  hash: string,
+  options: NavigateOptions = {},
+): NavigateOptions {
+  return { ...options, hash } as NavigateOptions;
+}
+
+/** The fragment `publishUrlHash` published on `state`. */
+export function hashOf(state: State | undefined): string | undefined {
+  return (state?.context as { url?: { hash?: string } } | undefined)?.url?.hash;
+}
+
 /**
  * Observe the errors this package re-throws asynchronously.
  *
