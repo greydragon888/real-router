@@ -1,9 +1,7 @@
 import { createRouter } from "@real-router/core";
-import { getPluginApi } from "@real-router/core/api";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 import { createRouteSource, createTransitionSource } from "../../src";
-import { computeSnapshot } from "../../src/computeSnapshot.js";
 
 import type { Router } from "@real-router/core";
 
@@ -38,58 +36,6 @@ describe("structural sharing", () => {
 
   afterEach(() => {
     router.stop();
-  });
-
-  // ===
-
-  describe("computeSnapshot", () => {
-    it("inactive node: navigation between unrelated routes → snapshot === prevSnapshot", async () => {
-      const initialSnapshot = computeSnapshot(
-        { route: undefined, previousRoute: undefined },
-        router,
-        "admin.settings",
-      );
-
-      await router.navigate("users.view", { id: "1" });
-
-      const afterNav = computeSnapshot(
-        initialSnapshot,
-        router,
-        "admin.settings",
-      );
-
-      expect(afterNav).toBe(initialSnapshot);
-    });
-
-    it("same path, different meta.id → snapshot === prevSnapshot", () => {
-      const api = getPluginApi(router);
-      const state1 = api.makeState("home", {}, undefined, "/");
-      const state2 = api.makeState("home", {}, undefined, "/");
-
-      const prevSnapshot = { route: state1, previousRoute: undefined };
-
-      const nextSnapshot = computeSnapshot(prevSnapshot, router, "", {
-        route: state2,
-        previousRoute: undefined,
-      });
-
-      expect(nextSnapshot).toBe(prevSnapshot);
-    });
-
-    it("active node, path changed → snapshot !== prevSnapshot", async () => {
-      const prevSnapshot = computeSnapshot(
-        { route: undefined, previousRoute: undefined },
-        router,
-        "",
-      );
-
-      await router.navigate("users.view", { id: "1" });
-
-      const afterNav = computeSnapshot(prevSnapshot, router, "");
-
-      expect(afterNav).not.toBe(prevSnapshot);
-      expect(afterNav.route?.name).toBe("users.view");
-    });
   });
 
   // ===

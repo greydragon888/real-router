@@ -1817,7 +1817,7 @@ const SUPERSEDED_RESTORE =
 /** Cells, each a test file and the title of an `it` in it. */
 const CELL = {
   leave:
-    "packages/sources/tests/unit/guardLeaveListener.test.ts › skips when the signal is already aborted (reentrant-abort pre-check)",
+    "packages/sources/tests/functional/guardLeaveListener.test.ts › skips when the signal is already aborted (reentrant-abort pre-check)",
   logger:
     "packages/logger-plugin/tests/functional/early-refusal-2779.test.ts › a SAME_STATES refusal equal to the transition in flight in all but its context leaves its group open",
   memoryRefused: `${MEMORY} › a second back() its guard refuses leaves the stack on the entry the router shows`,
@@ -1848,9 +1848,9 @@ const CELL = {
   recordCommit: `${RECORD} › a commit an app makes during the plugin's not-found call is refused, and the call's own takes its record`,
   activation: `${NAV_PLUGIN}/navigation-meta-activation.test.ts › activation "reload" → first transition has navigationType "reload"`,
   gateInitial:
-    "packages/sources/tests/unit/createRouteEnterGate.test.ts › skips the initial commit — transition.from undefined (arm 2, skip-initial)",
+    "packages/sources/tests/functional/createRouteEnterGate.test.ts › skips the initial commit — transition.from undefined (arm 2, skip-initial)",
   gateDedupe:
-    "packages/sources/tests/unit/createRouteEnterGate.test.ts › dedupes the same snapshot reference — dispatches exactly once (arm 4)",
+    "packages/sources/tests/functional/createRouteEnterGate.test.ts › dedupes the same snapshot reference — dispatches exactly once (arm 4)",
   transitionSource:
     "packages/sources/tests/functional/early-refusal-2779.test.ts › a SAME_STATES refusal equal to the transition in flight in all but its context leaves it in flight",
   errorReset:

@@ -189,6 +189,26 @@ describe("lazy sources — a read before the first subscribe (#2909)", () => {
       expect(source.getSnapshot().route?.name).toBe("cars");
     });
 
+    // The catch-up runs on a connected source, so a navigation a listener
+    // starts from it — a redirect on the route it was told about — commits
+    // while the source listens.
+    it("createRouteSource: a navigation a listener starts from the first subscribe's catch-up reaches the source", async () => {
+      const instance = await started("/contacts");
+      const source = createRouteSource(instance);
+
+      disconnect(source);
+      await instance.navigate("cars");
+
+      source.subscribe(() => {
+        if (source.getSnapshot().route?.name === "cars") {
+          void instance.navigate("contacts");
+        }
+      });
+
+      expect(instance.getState()?.name).toBe("contacts");
+      expect(source.getSnapshot().route?.name).toBe("contacts");
+    });
+
     it("createActiveRouteSource: the read follows a flip while disconnected", async () => {
       const instance = await started("/contacts");
       const source = createActiveRouteSource(instance, "cars");

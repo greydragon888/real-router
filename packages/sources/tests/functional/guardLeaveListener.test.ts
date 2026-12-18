@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 
-import { guardLeaveListener } from "../../src/guardLeaveListener.js";
+import { guardLeaveListener } from "../../src";
 
 import type { State } from "@real-router/core";
 

@@ -1,23 +1,23 @@
 import { describe, it, expect } from "vitest";
 
-import { validateOptions } from "../../src/validation";
+import { loggerPluginFactory } from "../../src";
 
-describe("validateOptions", () => {
+describe("loggerPluginFactory — option validation", () => {
   it("should accept undefined options", () => {
     expect(() => {
-      validateOptions();
+      loggerPluginFactory();
     }).not.toThrow();
   });
 
   it("should accept empty options object", () => {
     expect(() => {
-      validateOptions({});
+      loggerPluginFactory({});
     }).not.toThrow();
   });
 
   it("should accept all valid options", () => {
     expect(() => {
-      validateOptions({
+      loggerPluginFactory({
         level: "all",
         context: "my-router",
         showTiming: true,
@@ -29,22 +29,22 @@ describe("validateOptions", () => {
 
   it("should throw TypeError for non-object options", () => {
     expect(() => {
-      validateOptions("string" as never);
+      loggerPluginFactory("string" as never);
     }).toThrow(TypeError);
     expect(() => {
-      validateOptions(42 as never);
+      loggerPluginFactory(42 as never);
     }).toThrow(TypeError);
     expect(() => {
-      validateOptions(true as never);
+      loggerPluginFactory(true as never);
     }).toThrow(TypeError);
   });
 
   it("should throw TypeError for null options", () => {
     expect(() => {
-      validateOptions(null as never);
+      loggerPluginFactory(null as never);
     }).toThrow(TypeError);
     expect(() => {
-      validateOptions(null as never);
+      loggerPluginFactory(null as never);
     }).toThrow("Options must be an object");
   });
 
@@ -53,23 +53,23 @@ describe("validateOptions", () => {
       "should accept valid level '%s'",
       (level) => {
         expect(() => {
-          validateOptions({ level });
+          loggerPluginFactory({ level });
         }).not.toThrow();
       },
     );
 
     it("should throw TypeError for invalid level", () => {
       expect(() => {
-        validateOptions({ level: "verbose" as never });
+        loggerPluginFactory({ level: "verbose" as never });
       }).toThrow(TypeError);
       expect(() => {
-        validateOptions({ level: "verbose" as never });
+        loggerPluginFactory({ level: "verbose" as never });
       }).toThrow('Invalid level: "verbose"');
     });
 
     it("should list valid levels in error message", () => {
       expect(() => {
-        validateOptions({ level: "bad" as never });
+        loggerPluginFactory({ level: "bad" as never });
       }).toThrow("Expected: all, transitions, errors, none");
     });
   });
@@ -77,22 +77,22 @@ describe("validateOptions", () => {
   describe("context", () => {
     it("should accept valid non-empty string", () => {
       expect(() => {
-        validateOptions({ context: "my-router" });
+        loggerPluginFactory({ context: "my-router" });
       }).not.toThrow();
     });
 
     it("should throw TypeError for empty string", () => {
       expect(() => {
-        validateOptions({ context: "" });
+        loggerPluginFactory({ context: "" });
       }).toThrow(TypeError);
       expect(() => {
-        validateOptions({ context: "" });
+        loggerPluginFactory({ context: "" });
       }).toThrow('"context" must be a non-empty string');
     });
 
     it("should throw TypeError for non-string", () => {
       expect(() => {
-        validateOptions({ context: 42 as never });
+        loggerPluginFactory({ context: 42 as never });
       }).toThrow(TypeError);
     });
   });
@@ -100,40 +100,40 @@ describe("validateOptions", () => {
   describe("boolean options", () => {
     it("should throw TypeError for non-boolean showTiming", () => {
       expect(() => {
-        validateOptions({ showTiming: "yes" as never });
+        loggerPluginFactory({ showTiming: "yes" as never });
       }).toThrow(TypeError);
       expect(() => {
-        validateOptions({ showTiming: "yes" as never });
+        loggerPluginFactory({ showTiming: "yes" as never });
       }).toThrow('"showTiming" must be a boolean');
     });
 
     it("should throw TypeError for non-boolean showParamsDiff", () => {
       expect(() => {
-        validateOptions({ showParamsDiff: "yes" as never });
+        loggerPluginFactory({ showParamsDiff: "yes" as never });
       }).toThrow(TypeError);
       expect(() => {
-        validateOptions({ showParamsDiff: "yes" as never });
+        loggerPluginFactory({ showParamsDiff: "yes" as never });
       }).toThrow('"showParamsDiff" must be a boolean');
     });
 
     it("should throw TypeError for non-boolean usePerformanceMarks", () => {
       expect(() => {
-        validateOptions({ usePerformanceMarks: "yes" as never });
+        loggerPluginFactory({ usePerformanceMarks: "yes" as never });
       }).toThrow(TypeError);
       expect(() => {
-        validateOptions({ usePerformanceMarks: "yes" as never });
+        loggerPluginFactory({ usePerformanceMarks: "yes" as never });
       }).toThrow('"usePerformanceMarks" must be a boolean');
     });
 
     it("should accept boolean values", () => {
       expect(() => {
-        validateOptions({ showTiming: false });
+        loggerPluginFactory({ showTiming: false });
       }).not.toThrow();
       expect(() => {
-        validateOptions({ showParamsDiff: true });
+        loggerPluginFactory({ showParamsDiff: true });
       }).not.toThrow();
       expect(() => {
-        validateOptions({ usePerformanceMarks: false });
+        loggerPluginFactory({ usePerformanceMarks: false });
       }).not.toThrow();
     });
   });
@@ -141,7 +141,7 @@ describe("validateOptions", () => {
   describe("error prefix", () => {
     it("should include [@real-router/logger-plugin] prefix in error messages", () => {
       expect(() => {
-        validateOptions(null as never);
+        loggerPluginFactory(null as never);
       }).toThrow("[@real-router/logger-plugin]");
     });
   });

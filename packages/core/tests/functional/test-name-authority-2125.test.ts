@@ -396,23 +396,23 @@ const NAME_BASELINE: readonly Row[] = [
     count: 1,
   },
   {
-    file: "packages/sources/tests/stress/should-update-cache-growth.stress.ts",
-    token: "shouldUpdateCache",
-    count: 1,
-  },
-  {
-    file: "packages/sources/tests/unit/createActiveRouteStore.test.ts",
+    file: "packages/sources/tests/functional/createActiveRouteStore.test.ts",
     token: "createActiveRouteSources",
     count: 1,
   },
   {
-    file: "packages/sources/tests/unit/createRouteNodeStore.test.ts",
+    file: "packages/sources/tests/functional/createRouteNodeStore.test.ts",
     token: "createRouteNodeSources",
     count: 1,
   },
   {
-    file: "packages/sources/tests/unit/createRouteStore.test.ts",
+    file: "packages/sources/tests/functional/createRouteStore.test.ts",
     token: "createRouteSources",
+    count: 1,
+  },
+  {
+    file: "packages/sources/tests/stress/should-update-cache-growth.stress.ts",
+    token: "shouldUpdateCache",
     count: 1,
   },
   {

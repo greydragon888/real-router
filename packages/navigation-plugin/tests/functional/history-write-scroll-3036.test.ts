@@ -11,6 +11,12 @@ import type { Route, Router } from "@real-router/core";
 
 const ORIGIN = "http://localhost";
 
+/**
+ * The URL Tauri and Electron load an app from. A non-special scheme keeps the
+ * empty pathname, so the entry and a write of its URL both parse to `""`.
+ */
+const AUTHORITY_ONLY = "tauri://localhost";
+
 const ROUTES: Route[] = [
   { name: "home", path: "/home" },
   { name: "about", path: "/about" },
@@ -40,13 +46,20 @@ function cleanUp(): void {
 
 interface Navigation {
   readonly name: string;
-  /** The mock's first URL. */
+  /** The scheme and the authority of the URLs below; `ORIGIN` when absent. */
+  readonly origin?: string;
+  /** The mock's first URL, after the origin. */
   readonly at: string;
-  /** The URL the navigation leaves the document at. */
+  /** The path the router starts from; the mock's location when absent. */
+  readonly start?: string;
+  /** The URL the navigation leaves the document at, after the origin. */
   readonly lands: string;
   /** The navigation, made once the router has started. */
   readonly make: (mock: MockNavigation) => unknown;
 }
+
+const urlOf = (navigation: Navigation, path: string): string =>
+  `${navigation.origin ?? ORIGIN}${path}`;
 
 /** The scrolls of a navigation in a document whose mode is `mode`. */
 async function scrollsUnder(
@@ -55,7 +68,7 @@ async function scrollsUnder(
 ): Promise<{ scrolls: readonly string[]; url: string }> {
   history.scrollRestoration = mode;
 
-  const mock = new MockNavigation(`${ORIGIN}${navigation.at}`);
+  const mock = new MockNavigation(urlOf(navigation, navigation.at));
   const router = createRouter(ROUTES, {
     defaultRoute: "home",
     allowNotFound: true,
@@ -65,7 +78,11 @@ async function scrollsUnder(
   router.usePlugin(
     navigationPluginFactory({}, createMockNavigationBrowser(mock)),
   );
-  await router.start();
+  // The mock's `getLocation` skips `extractPath`, which derives `/` from an
+  // empty pathname, so such a document names its start path.
+  await (navigation.start === undefined
+    ? router.start()
+    : router.start(navigation.start));
 
   const before = mock.scrolls.length;
 
@@ -118,6 +135,14 @@ const WRITES: readonly Navigation[] = [
     lands: "/nowhere",
     make: (mock) => mock.historyPushState(`${ORIGIN}/nowhere`),
   },
+  {
+    name: "history.pushState() of an authority-only URL the router shows",
+    origin: AUTHORITY_ONLY,
+    at: "",
+    start: "/",
+    lands: "",
+    make: (mock) => mock.historyPushState(AUTHORITY_ONLY),
+  },
 ];
 
 const KEPT: readonly Navigation[] = [
@@ -152,6 +177,14 @@ const KEPT: readonly Navigation[] = [
     lands: "/home",
     make: (mock) => mock.navigate(`${ORIGIN}/home`),
   },
+  {
+    name: "history.pushState() to a route from an authority-only URL",
+    origin: AUTHORITY_ONLY,
+    at: "",
+    start: "/",
+    lands: "/about",
+    make: (mock) => mock.historyPushState(`${AUTHORITY_ONLY}/about`),
+  },
 ];
 
 /**
@@ -171,14 +204,14 @@ describe("a History API write that keeps the path and the query gets no scroll (
       const { scrolls, url } = await scrollsUnder(mode, write);
 
       expect(scrolls).toStrictEqual([]);
-      expect(url).toBe(`${ORIGIN}${write.lands}`);
+      expect(url).toBe(urlOf(write, write.lands));
     });
 
     it.each(KEPT)("control: $name", async (navigation) => {
       const { scrolls, url } = await scrollsUnder(mode, navigation);
 
-      expect(scrolls).toStrictEqual([`${ORIGIN}${navigation.lands}`]);
-      expect(url).toBe(`${ORIGIN}${navigation.lands}`);
+      expect(scrolls).toStrictEqual([urlOf(navigation, navigation.lands)]);
+      expect(url).toBe(urlOf(navigation, navigation.lands));
     });
   });
 

@@ -785,7 +785,7 @@ describe("consumer census (#2303)", () => {
       "getPluginApi.logger": { src: ["error", "warn"], tests: [] },
       "getPluginApi.makeState()": {
         src: [],
-        tests: ["name", "params", "path"],
+        tests: ["name", "params"],
       },
       "getPluginApi.matchPath()": {
         src: [],

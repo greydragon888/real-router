@@ -123,7 +123,7 @@ Determines whether a node is active for a given route and builds the `{ route, p
 
 ### `stabilizeState`
 
-State reference stabilization keyed on `path` **+** `state.context.url.hash` **+** `state.transition.reload`. When all three match, returns `prev`; otherwise returns `next`. Reload navigations always bypass dedup (`next.transition.reload === true` returns `next` even on path-equal navs). Hash differences also surface as a fresh render so tab-style UIs (`/settings#profile` → `/settings#billing`) re-render. O(1) comparisons. Used by `computeSnapshot`, `createRouteSource`, and `createTransitionSource`.
+State reference stabilization keyed on `path` **+** `state.context.url.hash` **+** `state.transition.reload`. When all three match, returns `prev`; otherwise returns `next`. Reload navigations always bypass dedup (`next.transition.reload === true` returns `next` even on path-equal navs). Hash differences also surface as a fresh render so tab-style UIs (`/settings#profile` → `/settings#billing`) re-render. O(1) comparisons. Used by `computeSnapshot` and `createRouteSource`.
 
 ### `canonicalJson`
 

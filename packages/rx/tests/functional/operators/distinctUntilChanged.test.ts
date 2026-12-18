@@ -1,8 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { distinctUntilChanged } from "../../../src/operators/distinctUntilChanged";
-import { map } from "../../../src/operators/map";
-import { RxObservable } from "../../../src/RxObservable";
+import { distinctUntilChanged, map, RxObservable } from "../../../src";
 
 describe("distinctUntilChanged", () => {
   it("should filter consecutive duplicate values with default comparator", () => {

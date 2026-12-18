@@ -103,8 +103,9 @@ describe("memory-mount-unmount baseline", () => {
     // Throughput ceiling: max(8-10x the healthy maximum, 256 KB). A listener
     // the transition source keeps after unmount moves this reading by a few KB
     // a cycle, below it, and the source is eager, so no router-subscription
-    // count sees it either; tests/unit/BaseSource.test.ts of
-    // @real-router/sources holds the listener contract.
+    // count sees it either; "does not notify subscribers after unsubscribe" in
+    // tests/functional/createTransitionSource.test.ts of @real-router/sources
+    // holds the listener contract.
     expect(delta).toBeLessThan(14 * 1024 * 1024);
   });
 

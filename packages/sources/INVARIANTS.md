@@ -331,7 +331,7 @@
 | --- | ------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
 | 1   | Same-name skip (default)                                                        | `route.name === nextRoute.name` with the default `skipSameRoute` skips the handler; `skipSameRoute: false` fires it. Uses **live** `.name`s (pre-commit). |
 | 2   | Reentrant-abort pre-check                                                       | An already-aborted `signal` skips the handler (an `abort` listener would not fire retroactively). Ordered after the same-name skip, before dispatch. |
-| 3   | Passthrough blocks the transition                                               | On a genuine departure the listener returns the handler's value verbatim, so a returned Promise reaches core's `settleLeavePromises` and blocks activation; a skipped guard returns `undefined`. (Verified by the unit truth-table.) |
+| 3   | Passthrough blocks the transition                                               | On a genuine departure the listener returns the handler's value verbatim, so a returned Promise reaches core's `settleLeavePromises` and blocks activation; a skipped guard returns `undefined`. (Verified by the cells of `tests/functional/guardLeaveListener.test.ts`.) |
 
 ---
 

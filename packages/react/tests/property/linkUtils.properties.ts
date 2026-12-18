@@ -10,7 +10,7 @@
  *   activeClassName is non-empty.
  *
  * Previously included tests for `stableSerialize` — moved to `@real-router/sources`
- * as `canonicalJson` (see `packages/sources/tests/unit/canonicalJson.test.ts`).
+ * as `canonicalJson` (see `packages/sources/tests/functional/canonicalJson.test.ts`).
  */
 
 import { fc, test } from "@fast-check/vitest";
@@ -680,4 +680,4 @@ describe("buildHref — Property Tests", () => {
 });
 
 // Canonical serialization tests moved to @real-router/sources canonicalJson.
-// See: packages/sources/tests/unit/canonicalJson.test.ts
+// See: packages/sources/tests/functional/canonicalJson.test.ts

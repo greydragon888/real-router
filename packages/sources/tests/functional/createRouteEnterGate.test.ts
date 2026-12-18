@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 
-import { createRouteEnterGate } from "../../src/createRouteEnterGate.js";
+import { createRouteEnterGate } from "../../src";
 
 import type { State } from "@real-router/core";
 

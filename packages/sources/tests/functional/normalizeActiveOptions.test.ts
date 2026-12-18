@@ -1,9 +1,6 @@
 import { describe, it, expect } from "vitest";
 
-import {
-  DEFAULT_ACTIVE_OPTIONS,
-  normalizeActiveOptions,
-} from "../../src/normalizeActiveOptions";
+import { DEFAULT_ACTIVE_OPTIONS, normalizeActiveOptions } from "../../src";
 
 describe("normalizeActiveOptions", () => {
   it("returns defaults when options is undefined", () => {

@@ -2,6 +2,7 @@ import { createRouter } from "@real-router/core";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 import { createRouteNodeSource } from "../../src";
+import { hashOf, publishUrlHash, withHash } from "../helpers";
 
 import type { Router } from "@real-router/core";
 
@@ -273,6 +274,37 @@ describe("createRouteNodeSources", () => {
     // but `transition.reload` is unset → stabilization keeps prev refs →
     // Object.is sees the same snapshot → updateSnapshot skipped.
     expect(source.getSnapshot()).toBe(snapshotAfterFirstForce);
+  });
+
+  it("stabilizeState: a same-path force nav that changes the hash produces a fresh snapshot ref (#532)", async () => {
+    publishUrlHash(router);
+
+    // A navigation that keeps the route and its params reaches the node it
+    // ends on and the root: `shouldUpdateNode` turns it away from `users`.
+    const source = createRouteNodeSource(router, "users.view");
+
+    source.subscribe(() => {});
+
+    await router.navigate("users.view", { id: "42" }, undefined, withHash("a"));
+    await router.navigate(
+      "users.view",
+      { id: "42" },
+      undefined,
+      withHash("a", { force: true }),
+    );
+
+    const snapshotAfterFirstForce = source.getSnapshot();
+
+    await router.navigate(
+      "users.view",
+      { id: "42" },
+      undefined,
+      withHash("b", { force: true }),
+    );
+
+    // The path stays, the hash moves: the route no longer stabilizes to prev.
+    expect(source.getSnapshot()).not.toBe(snapshotAfterFirstForce);
+    expect(hashOf(source.getSnapshot().route)).toBe("b");
   });
 
   it("a read before the first subscribe answers from the router, and the subscribe notifies nobody (#2909)", async () => {
