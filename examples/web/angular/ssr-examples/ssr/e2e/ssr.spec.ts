@@ -8,7 +8,7 @@ import {
   sendAndClose,
   startClosedRequestServer,
   type ClosedRequestServer,
-} from "../../../shared/e2e/closed-request";
+} from "../../e2e/closed-request";
 import { SLOW_LOADER_TIMEOUT_MS } from "../src/router/loaders";
 
 const BASE = "http://localhost:4211";

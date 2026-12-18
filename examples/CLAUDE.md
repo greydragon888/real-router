@@ -69,7 +69,6 @@ examples/
       ...
     angular/                ← uses @angular/build (ng build) + sirv for preview, not Vite directly
       shared/Layout.ts
-      shared/e2e/           ← closed-request harness of the ssr-examples' e2e (ssr, ssr-mixed, ssr-streaming)
       basic/                ← each example has angular.json + tsconfig.app.json
       nested-routes/
       ssr-examples/         ← (angular) thematic subgroup — four server-rendering approaches
@@ -77,6 +76,7 @@ examples/
         ssr-streaming/      ← AngularNodeAppEngine + @defer (on viewport/hover) + incremental hydration — per-defer block lazy hydration
         ssr-mixed/
         ssg/                ← static site generation (in-process AngularNodeAppEngine on build-only port + getStaticPaths + sirv preview)
+        e2e/                ← closed-request harness the ssr, ssr-mixed and ssr-streaming e2e share — not in shared/, which the apps compile
       ...
   desktop/                  ← native-host runtime, webview-based apps
     electron/               ← React renderer + Electron main process (Chromium)

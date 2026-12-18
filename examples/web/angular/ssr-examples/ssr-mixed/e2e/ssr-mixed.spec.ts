@@ -8,7 +8,7 @@ import {
   sendAndClose,
   startClosedRequestServer,
   type ClosedRequestServer,
-} from "../../../shared/e2e/closed-request";
+} from "../../e2e/closed-request";
 
 interface SsrPayload {
   name: string;
