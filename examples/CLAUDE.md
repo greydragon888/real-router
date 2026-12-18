@@ -73,7 +73,7 @@ examples/
       nested-routes/
       ssr-examples/         ← (angular) thematic subgroup — four server-rendering approaches
         ssr/                ← classical Express + AngularNodeAppEngine (startServerRouter in main.server.ts + provideClientRouter in main.ts)
-        ssr-streaming/      ← AngularNodeAppEngine + @defer (on viewport/hover) + incremental hydration — per-defer block lazy hydration
+        ssr-streaming/      ← AngularNodeAppEngine + @defer + incremental hydration — each server-rendered block hydrates on its trigger (interaction/hover/idle/immediate)
         ssr-mixed/
         ssg/                ← static site generation (in-process AngularNodeAppEngine on build-only port + getStaticPaths + sirv preview)
         e2e/                ← closed-request harness the ssr, ssr-mixed and ssr-streaming e2e share — not in shared/, which the apps compile

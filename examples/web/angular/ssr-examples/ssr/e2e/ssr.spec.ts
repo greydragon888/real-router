@@ -59,6 +59,41 @@ test.describe("SSR (Angular)", () => {
     expect(hydrationErrors).toHaveLength(0);
   });
 
+  test("hydration keeps the server-rendered DOM: the nav the parser built is the one on the page after bootstrap", async ({
+    page,
+  }) => {
+    // Without hydration data from the server, Angular removes the
+    // server-rendered DOM and renders the page again, and every node the
+    // parser built leaves the document. The init script holds the parser's
+    // nav before any script of the page runs.
+    await page.addInitScript(() => {
+      const observer = new MutationObserver(() => {
+        const nav = document.querySelector("app-root nav");
+
+        if (nav) {
+          (globalThis as { serverNav?: Element }).serverNav = nav;
+          observer.disconnect();
+        }
+      });
+
+      observer.observe(document, { childList: true, subtree: true });
+    });
+
+    await page.goto("/");
+    await page.waitForLoadState("networkidle");
+
+    const kept = await page.evaluate(() => {
+      const { serverNav } = globalThis as { serverNav?: Element };
+
+      return (
+        serverNav?.isConnected === true &&
+        serverNav === document.querySelector("app-root nav")
+      );
+    });
+
+    expect(kept).toBe(true);
+  });
+
   test("no flash of content on load — server returns populated <app-root>", async ({
     page,
   }) => {
@@ -174,12 +209,15 @@ test.describe("SSR (Angular)", () => {
     // server-side short-circuit before render).
     expect(html).toContain("404 — Not Found");
 
-    // Angular emits the host element <http-status-code></http-status-code>
-    // because the @Component directive is real DOM. The template is empty
-    // ("" in the @Component decorator) so no children appear inside the
-    // host. Verify both: the host element is present (Angular sees the
-    // selector), but no `code` attribute leaks (signal input is internal).
-    expect(html).toContain("<http-status-code></http-status-code>");
+    // Angular emits the host element <http-status-code> because the
+    // @Component directive is real DOM; it carries at most the hydration
+    // annotation (ngh) the server writes. The template is empty ("" in the
+    // @Component decorator) so no children appear inside the host. Verify
+    // both: the host element is present (Angular sees the selector), but no
+    // `code` attribute leaks (signal input is internal).
+    expect(html).toMatch(
+      /<http-status-code(?: ngh="\d+")?><\/http-status-code>/,
+    );
     expect(html).not.toMatch(/<http-status-code[^>]*code\s*=\s*["']?404["']?/);
 
     await context.close();

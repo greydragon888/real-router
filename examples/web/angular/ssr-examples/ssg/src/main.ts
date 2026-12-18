@@ -1,8 +1,5 @@
 import { mergeApplicationConfig } from "@angular/core";
-import {
-  bootstrapApplication,
-  provideClientHydration,
-} from "@angular/platform-browser";
+import { bootstrapApplication } from "@angular/platform-browser";
 import { provideClientRouter } from "@real-router/angular/ssr";
 import { browserPluginFactory } from "@real-router/browser-plugin";
 import { ssrDataPluginFactory } from "@real-router/ssr-data-plugin";
@@ -65,7 +62,6 @@ bootstrapApplication(
   AppComponent,
   mergeApplicationConfig(appConfig, {
     providers: [
-      provideClientHydration(),
       provideClientRouter({
         baseRouter: createBaseRouter(),
         plugins: [

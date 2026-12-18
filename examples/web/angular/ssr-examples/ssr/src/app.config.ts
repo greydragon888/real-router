@@ -5,6 +5,10 @@ import {
   provideZonelessChangeDetection,
   type ApplicationConfig,
 } from "@angular/core";
+import {
+  provideClientHydration,
+  withEventReplay,
+} from "@angular/platform-browser";
 import { provideRouter } from "@angular/router";
 import {
   HTTP_STATUS_SINK,
@@ -18,7 +22,9 @@ class NgRouterStub {}
 
 // The configuration main.ts and main.server.ts share. It provides no router:
 // main.ts provides the browser's (provideClientRouter), and main.server.ts
-// starts each server render's (startServerRouter).
+// starts each server render's (startServerRouter). Hydration is provided
+// here, for both: the server writes the hydration data that the browser
+// hydrates from.
 //
 // @angular/ssr's withRoutes() validates that every path declared in
 // app.routes.server.ts has a matching entry in the @angular/router config
@@ -27,6 +33,7 @@ class NgRouterStub {}
 export const appConfig: ApplicationConfig = {
   providers: [
     provideZonelessChangeDetection(),
+    provideClientHydration(withEventReplay()),
     provideRouter([
       { path: "marketing", component: NgRouterStub },
       { path: "live", component: NgRouterStub },

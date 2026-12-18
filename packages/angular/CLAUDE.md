@@ -500,7 +500,7 @@ Two ways to provide the router. The contract of each function is its docblock; t
 
 ### Each entry point declares its router
 
-The configuration `main.ts` and `main.server.ts` share provides no router. `main.server.ts` starts each render's router with the server's plugins and dependencies; `main.ts` provides the browser's with the browser's:
+The configuration `main.ts` and `main.server.ts` share provides no router. It provides `provideClientHydration()`: a server render writes hydration data only when its own configuration has the provider, and without that data the browser renders the page again. `main.server.ts` starts each render's router with the server's plugins and dependencies; `main.ts` provides the browser's with the browser's:
 
 ```ts
 // main.server.ts
@@ -533,7 +533,6 @@ bootstrapApplication(
   AppComponent,
   mergeApplicationConfig(appConfig, {
     providers: [
-      provideClientHydration(withEventReplay()),
       provideClientRouter({
         baseRouter: createBaseRouter(),
         plugins: [browserPluginFactory(), ssrDataPluginFactory(loaders)],
@@ -597,7 +596,7 @@ Parity with the other 5 adapters that consume `<script>window.__SSR_STATE__</scr
 | ----------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [`examples/web/angular/ssr-examples/ssr/`](../../examples/web/angular/ssr-examples/ssr)                     | Classical SSR — Express + AngularNodeAppEngine, a `startServerRouter` router per render, cookie-based DI, auth guards (CANNOT_ACTIVATE → 302 in `server.ts`), nested loaders |
 | [`examples/web/angular/ssr-examples/ssr-mixed/`](../../examples/web/angular/ssr-examples/ssr-mixed)         | Mixed SSR/CSR — some routes server-rendered, others CSR-only                                                                                                                     |
-| [`examples/web/angular/ssr-examples/ssr-streaming/`](../../examples/web/angular/ssr-examples/ssr-streaming) | Streaming SSR — `@defer (on viewport)` for Reviews, `@defer (on hover)` for RelatedItems, per-block incremental hydration                                                        |
+| [`examples/web/angular/ssr-examples/ssr-streaming/`](../../examples/web/angular/ssr-examples/ssr-streaming) | Streaming SSR — per-block incremental hydration: Reviews hydrates on interaction, RelatedItems on hover                                                                          |
 | [`examples/web/angular/ssr-examples/ssg/`](../../examples/web/angular/ssr-examples/ssg)                     | Static site generation — `getStaticPaths()` + in-process `AngularNodeAppEngine` on build-only port, per-page `<title>` + `<meta>`, `404.html`, `sitemap.xml`                     |
 
 Each example's `e2e/` specs own its scenario count.

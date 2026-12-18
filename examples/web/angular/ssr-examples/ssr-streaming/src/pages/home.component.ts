@@ -8,11 +8,9 @@ import { RealLink } from "@real-router/angular";
     <section data-testid="home-page">
       <h1>Streaming SSR Example</h1>
       <p>
-        Demonstrates Angular's
-        <code>&#64;defer (on viewport)</code> +
-        <code>&#64;defer (on hover)</code> with incremental hydration — wired
-        through <code>&#64;real-router/ssr-data-plugin</code> for critical
-        product data.
+        Demonstrates Angular's <code>&#64;defer</code> blocks with incremental
+        hydration — wired through
+        <code>&#64;real-router/ssr-data-plugin</code> for critical product data.
       </p>
       <p>
         <a realLink routeName="products.list" data-testid="nav-products">

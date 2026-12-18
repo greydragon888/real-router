@@ -71,90 +71,109 @@ test.describe("Streaming SSR Example (Angular)", () => {
     expect(criticalVisibleAt).toBeLessThan(1500);
   });
 
-  test("@defer placeholders are server-rendered (Angular incremental hydration)", async ({
+  test("the server renders the blocks that have a hydrate trigger, and the placeholders of the rest", async ({
     request,
   }) => {
-    // Angular's @defer (on viewport) and (on hover) emit @placeholder content
-    // server-side; the real component hydrates only when the trigger fires.
-    // Reviews + RelatedItems should NOT appear in initial HTML — only the
-    // fallbacks. This is the Angular counterpart to React 19's <Suspense>
-    // placeholder markers and Vue 3's <Suspense> fallback.
+    // A @defer block with a hydrate trigger is rendered on the server and
+    // hydrated in the browser when that trigger fires. A block without one
+    // ships its @placeholder, and the browser renders the block on its
+    // regular trigger.
     const response = await request.get("/products/1");
     const html = await response.text();
 
-    expect(html).toContain('data-testid="reviews-fallback"');
-    expect(html).toContain('data-testid="related-fallback"');
+    for (const rendered of [
+      "reviews-section",
+      "spec-sheet",
+      "analytics-pixel",
+      "related-section",
+      "qa-trigger",
+      "tech-fallback",
+      "news-fallback",
+    ]) {
+      expect(html).toContain(`data-testid="${rendered}"`);
+    }
 
-    expect(html).not.toContain('data-testid="reviews-section"');
-    expect(html).not.toContain('data-testid="related-section"');
+    for (const absent of [
+      "reviews-fallback",
+      "spec-fallback",
+      "related-fallback",
+      "qa-section",
+      "tech-details",
+      "news-banner",
+    ]) {
+      expect(html).not.toContain(`data-testid="${absent}"`);
+    }
   });
 
-  test("@defer (on viewport) hydrates Reviews automatically (placeholder in viewport at load)", async ({
+  test("hydrate on interaction: the Reviews chunk loads on the first click inside the server-rendered section", async ({
     page,
   }) => {
-    // The reviews placeholder is small enough to be in viewport at page load.
-    // Angular's hydrate-on-viewport trigger fires the IntersectionObserver
-    // immediately, so reviews-section appears without any user interaction.
-    // This is the EXPECTED behavior — fallback may flash briefly, but the
-    // end-state assertion is the real-content section being visible.
+    const reviewsChunkLoads = trackChunkLoads(page, "reviews-section");
+
     await page.goto("/products/1");
-
-    await expect(page.getByTestId("reviews-section")).toBeVisible({
-      timeout: 5000,
-    });
-    await expect(page.locator('[data-review-id="r1"]')).toBeVisible();
-    await expect(page.locator('[data-review-id="r2"]')).toBeVisible();
-  });
-
-  test("@defer (on hover) keeps RelatedItems as fallback until user hovers", async ({
-    page,
-  }) => {
-    await page.goto("/products/1");
-
-    // Wait for hydration to settle. After hydration, related-fallback must
-    // STILL be visible because hover trigger has not fired.
     await page.waitForLoadState("networkidle");
 
-    await expect(page.getByTestId("related-fallback")).toBeVisible();
-    await expect(page.getByTestId("related-section")).toHaveCount(0);
+    // The section is on the page, and its code is not.
+    await expect(page.locator('[data-review-id="r1"]')).toBeVisible();
+    await expect(page.locator('[data-review-id="r2"]')).toBeVisible();
+    expect(await reviewsChunkLoads()).toEqual([]);
 
-    await page.getByTestId("related-fallback").hover();
+    await page.getByTestId("reviews-section").getByRole("heading").click();
 
-    await expect(page.getByTestId("related-section")).toBeVisible({
-      timeout: 5000,
-    });
-    await expect(page.locator('[data-related-id="k1"]')).toBeVisible();
+    await expect
+      .poll(async () => (await reviewsChunkLoads()).length, { timeout: 5000 })
+      .toBeGreaterThan(0);
   });
 
-  test("no hydration errors after defer triggers fire", async ({ page }) => {
+  test("hydrate on hover: the RelatedItems chunk loads when the pointer moves over the server-rendered section", async ({
+    page,
+  }) => {
+    const relatedChunkLoads = trackChunkLoads(page, "related-section");
+
+    await page.goto("/products/1");
+    await page.waitForLoadState("networkidle");
+
+    await expect(page.locator('[data-related-id="k1"]')).toBeVisible();
+    expect(await relatedChunkLoads()).toEqual([]);
+
+    await page.getByTestId("related-section").hover();
+
+    await expect
+      .poll(async () => (await relatedChunkLoads()).length, { timeout: 5000 })
+      .toBeGreaterThan(0);
+  });
+
+  test("hydration and the hydrate triggers log no errors", async ({ page }) => {
     const errors: string[] = [];
 
     page.on("console", (message) => {
       if (message.type() === "error") errors.push(message.text());
     });
+    page.on("pageerror", (error) => {
+      errors.push(String(error));
+    });
+
+    const relatedChunkLoads = trackChunkLoads(page, "related-section");
 
     await page.goto("/products/1");
-
-    // Reviews hydrates automatically (viewport trigger).
-    await expect(page.getByTestId("reviews-section")).toBeVisible({
-      timeout: 5000,
-    });
-
-    // RelatedItems hydrates only after explicit hover.
-    await page.getByTestId("related-fallback").hover();
-    await expect(page.getByTestId("related-section")).toBeVisible({
-      timeout: 5000,
-    });
-
     await page.waitForLoadState("networkidle");
 
-    const hydrationErrors = errors.filter(
-      (text) =>
-        text.toLowerCase().includes("hydrat") ||
-        text.toLowerCase().includes("mismatch"),
+    // The click hydrates Reviews and reaches the component; the hover
+    // hydrates RelatedItems. The spec sheet and the analytics pixel have
+    // hydrated by now.
+    await page.getByTestId("reviews-mark-read").click();
+    await expect(page.getByTestId("reviews-mark-read")).toHaveAttribute(
+      "data-marked",
+      "true",
     );
+    await page.getByTestId("related-section").hover();
+    await expect
+      .poll(async () => (await relatedChunkLoads()).length, { timeout: 5000 })
+      .toBeGreaterThan(0);
+    // Room for the RelatedItems block to hydrate once its chunk has run.
+    await page.waitForTimeout(300);
 
-    expect(hydrationErrors).toEqual([]);
+    expect(errors).toEqual([]);
   });
 
   test("every page is server-rendered (full-reload navigation)", async ({
@@ -167,14 +186,10 @@ test.describe("Streaming SSR Example (Angular)", () => {
     await expect(page.getByTestId("products-list")).toBeVisible();
     await expect(page.locator('[data-product-id="2"]')).toBeVisible();
 
-    // For /products/3, check the resolved (post-hydration) reviews-section
-    // because the viewport trigger fires immediately. The defer placeholder
-    // existence in raw HTML is verified by the @defer placeholders test.
+    // The Reviews section of /products/3 comes with the server's HTML.
     await page.goto("/products/3");
     await expect(page.getByTestId("product-name")).toHaveText("4K Monitor");
-    await expect(page.getByTestId("reviews-section")).toBeVisible({
-      timeout: 5000,
-    });
+    await expect(page.getByTestId("reviews-section")).toBeVisible();
   });
 
   test("critical loader data lands in the SSR HTML response", async ({
@@ -244,19 +259,20 @@ test.describe("Streaming SSR Example (Angular)", () => {
     await expect(page.getByTestId("products-list")).toBeVisible();
   });
 
-  test("response includes incremental hydration markers", async ({
-    request,
-  }) => {
-    // Angular's incremental hydration emits markers like ngh="..." or
-    // [jsaction] on @defer block boundaries. Verify at least one such marker
-    // is present in the response — this proves incremental hydration is
-    // active (vs traditional full-tree hydration).
+  test("the response carries the hydration data", async ({ request }) => {
+    // provideClientHydration() sits in app.config.ts, which the server's
+    // configuration merges too. So the server annotates the DOM (ngh, and
+    // ngb on the nodes of a @defer block), writes __nghData__ into the
+    // ng-state script and inlines the event dispatch contract that holds the
+    // events which hydrate a block. A server render without the provider
+    // writes none of them, and the browser renders the page again.
     const response = await request.get("/products/1");
     const html = await response.text();
 
-    const hasNghMarkers = /ngh=|ng-server-context=/i.test(html);
-
-    expect(hasNghMarkers).toBe(true);
+    expect(html).toMatch(/\sngh="/);
+    expect(html).toMatch(/\sngb="/);
+    expect(html).toContain("__nghData__");
+    expect(html).toContain('id="ng-event-dispatch-contract"');
   });
 
   test("response headers: HTML content-type, no x-powered-by leak, status 200", async ({
@@ -277,59 +293,50 @@ test.describe("Streaming SSR Example (Angular)", () => {
     expect(response.headers()["x-powered-by"]).toBeUndefined();
   });
 
-  test("incremental hydration timing: Reviews chunk loads at viewport, RelatedItems chunk loads only after hover", async ({
+  test("hydration keeps the server-rendered DOM: the heading the parser built is the one on the page after bootstrap", async ({
     page,
   }) => {
-    // The "streaming" claim of this example is incremental hydration on the
-    // client: each @defer block ships as its own JS chunk and is fetched
-    // only when the trigger fires. This test asserts the contract directly
-    // by counting chunk loads around the hover trigger. Without it, the
-    // existing "appears after hover" tests could pass even if Angular
-    // eagerly preloaded both chunks at boot.
-    const chunkLoads: { url: string; ts: number }[] = [];
-    const startedAt = Date.now();
+    // Without hydration data from the server, Angular removes the
+    // server-rendered DOM and renders the page again, and every node the
+    // parser built leaves the document. The init script holds the parser's
+    // product heading before any script of the page runs.
+    await page.addInitScript(() => {
+      const observer = new MutationObserver(() => {
+        const heading = document.querySelector('[data-testid="product-name"]');
 
-    page.on("response", (response) => {
-      const url = response.url();
+        if (heading) {
+          (globalThis as { serverHeading?: Element }).serverHeading = heading;
+          observer.disconnect();
+        }
+      });
 
-      if (
-        response.request().resourceType() === "script" &&
-        /\/chunk-/.test(url)
-      ) {
-        chunkLoads.push({ url, ts: Date.now() - startedAt });
-      }
+      observer.observe(document, { childList: true, subtree: true });
     });
 
     await page.goto("/products/1");
+    await page.waitForLoadState("networkidle");
 
-    await expect(page.getByTestId("reviews-section")).toBeVisible({
-      timeout: 5000,
+    const kept = await page.evaluate(() => {
+      const { serverHeading } = globalThis as { serverHeading?: Element };
+
+      return (
+        serverHeading?.isConnected === true &&
+        serverHeading === document.querySelector('[data-testid="product-name"]')
+      );
     });
 
-    await page.waitForTimeout(300);
-
-    const beforeHover = chunkLoads.length;
-
-    await page.getByTestId("related-fallback").hover();
-    await expect(page.getByTestId("related-section")).toBeVisible({
-      timeout: 5000,
-    });
-
-    const afterHover = chunkLoads.length;
-
-    expect(beforeHover).toBeGreaterThan(0);
-    expect(afterHover).toBeGreaterThan(beforeHover);
+    expect(kept).toBe(true);
   });
 
-  test("@error block: aborting the Reviews @defer chunk surfaces the @error template", async ({
+  test("@error: a Reviews chunk that fails to load while the block hydrates puts the @error template in place of the server-rendered section", async ({
     page,
   }) => {
     // Angular's @defer compiler emits each block's body as its own JS chunk.
     // We can't safely block all `/chunk-*.js` (the bootstrap chunk uses the
     // same prefix), so we identify the Reviews chunk by its template text
-    // ("reviews-section") and abort only that one. The bootstrap chunk and
-    // RelatedItems chunk pass through, so the page hydrates normally and
-    // only the Reviews defer block observes a load failure.
+    // ("reviews-section") and abort only that one. The other chunks pass
+    // through, so the page hydrates normally, and the Reviews block observes
+    // the failure on the click that hydrates it.
     //
     // ⚠ The name pattern admits `-` and `_`, not just alphanumerics: the hash
     // is URL-safe base64, and a pattern that omits either routes NOTHING on a
@@ -350,10 +357,11 @@ test.describe("Streaming SSR Example (Angular)", () => {
     });
 
     await page.goto("/products/1");
+    await page.waitForLoadState("networkidle");
 
-    await expect(page.getByTestId("product-name")).toHaveText(
-      "Mechanical Keyboard",
-    );
+    await expect(page.getByTestId("reviews-section")).toBeVisible();
+
+    await page.getByTestId("reviews-section").getByRole("heading").click();
 
     await expect(page.getByTestId("reviews-error")).toBeVisible({
       timeout: 7000,
@@ -361,19 +369,20 @@ test.describe("Streaming SSR Example (Angular)", () => {
     await expect(page.getByTestId("reviews-section")).toHaveCount(0);
   });
 
-  test("@loading state: reviews-loading appears briefly while the Reviews @defer chunk downloads", async ({
+  test("@loading: qa-loading shows while the Q&A chunk downloads", async ({
     page,
   }) => {
     // The @loading template shows after the trigger fires and before the
-    // chunk has finished downloading + hydrating. With localhost RTT it can
-    // be skipped entirely, so we slow only the Reviews chunk by ~600ms to
-    // make the transient state observable. Bootstrap and RelatedItems
-    // chunks pass through unmodified so the rest of the page is unaffected.
+    // chunk has finished downloading. With localhost RTT it can be skipped
+    // entirely, so we slow only the Q&A chunk by ~600ms to make the
+    // transient state observable. The Q&A block has no hydrate trigger: the
+    // browser renders it on the click. A block that hydrates shows no
+    // @loading — its server-rendered content stays while the chunk loads.
     await page.route(/\/chunk-[\w-]+\.js$/, async (route) => {
       const response = await route.fetch();
       const body = await response.text();
 
-      if (body.includes("reviews-section")) {
+      if (body.includes("qa-section")) {
         await new Promise((resolve) => setTimeout(resolve, 600));
       }
 
@@ -381,71 +390,57 @@ test.describe("Streaming SSR Example (Angular)", () => {
     });
 
     await page.goto("/products/1");
+    await page.waitForLoadState("networkidle");
 
-    await expect(page.getByTestId("product-name")).toHaveText(
-      "Mechanical Keyboard",
-    );
+    await page.getByTestId("qa-trigger").click();
 
-    await expect(page.getByTestId("reviews-loading")).toBeVisible({
+    await expect(page.getByTestId("qa-loading")).toBeVisible({
       timeout: 1500,
     });
-
-    await expect(page.getByTestId("reviews-section")).toBeVisible({
+    await expect(page.getByTestId("qa-section")).toBeVisible({
       timeout: 5000,
     });
   });
 
-  test("@defer (on idle; prefetch on viewport): spec sheet chunk prefetches early but hydrates only on idle", async ({
+  test("hydrate on idle: the spec sheet's chunk loads once the browser is idle, with no user input", async ({
     page,
   }) => {
-    // The spec-sheet @defer block decouples its triggers: prefetch fires when
-    // the placeholder enters the viewport (chunk download starts), hydration
-    // fires when the browser hits requestIdleCallback (component runs). On a
-    // fast localhost both events happen close together; the assertion is that
-    // the chunk DOES get loaded eventually (prefetch + hydrate work) and that
-    // the resolved component is visible — which proves the trigger pair is
-    // wired correctly.
+    // The block comes with the server's HTML ("the server renders the blocks
+    // that have a hydrate trigger"), and hydrate on idle loads its chunk.
+    // prefetch on viewport serves a client render.
     const specChunkLoads = trackChunkLoads(page, "spec-sheet");
 
     await page.goto("/products/1");
 
-    await expect(page.getByTestId("spec-sheet")).toBeVisible({ timeout: 5000 });
     await expect(page.getByTestId("spec-weight")).toHaveText("1.2 kg");
     await expect(page.getByTestId("spec-warranty")).toHaveText("2 years");
-
-    expect((await specChunkLoads()).length).toBeGreaterThan(0);
+    await expect
+      .poll(async () => (await specChunkLoads()).length, { timeout: 5000 })
+      .toBeGreaterThan(0);
   });
 
-  test("@defer placeholder taxonomy: spec-fallback ships server-side, gets replaced after hydrate", async ({
-    request,
-  }) => {
-    // Smoke test for the placeholder of the (on idle) block, complementing the
-    // (on viewport) and (on hover) placeholder coverage from earlier tests.
-    const response = await request.get("/products/1");
-    const html = await response.text();
-
-    expect(html).toContain('data-testid="spec-fallback"');
-    expect(html).not.toContain('data-testid="spec-sheet"');
-  });
-
-  test("withEventReplay(): a click during chunk hydration is replayed after the component takes over", async ({
+  test("event replay: a click on the server-rendered button hydrates Reviews, and the component handles it once its chunk has loaded", async ({
     page,
   }) => {
-    // Slow the Reviews chunk by 1.2s so the @loading state is observable and
-    // the user has a wide window to click "Mark all read" before the
-    // component hydrates. With provideClientHydration(withEventReplay()),
-    // Angular captures the click globally and replays it once the button's
-    // event handler is actually wired up. Without event replay, the click
-    // would be lost and data-marked would stay "false".
+    // "Mark all read" comes with the server's HTML, ahead of the code of the
+    // Reviews block. The click hydrates the block (hydrate on interaction);
+    // the event dispatch contract the server inlined holds the click, and
+    // event replay hands it to the component once the chunk has loaded. The
+    // chunk is slowed by 1.2 s, so the click waits that long. A click that
+    // is not replayed leaves data-marked at "false".
+    let reviewsChunkDelivered = false;
+
     await page.route(/\/chunk-[\w-]+\.js$/, async (route) => {
       const response = await route.fetch();
       const body = await response.text();
+      const isReviews = body.includes("reviews-section");
 
-      if (body.includes("reviews-section")) {
+      if (isReviews) {
         await new Promise((resolve) => setTimeout(resolve, 1200));
       }
 
       await route.fulfill({ response, body });
+      reviewsChunkDelivered ||= isReviews;
     });
 
     await page.goto("/products/1");
@@ -454,17 +449,18 @@ test.describe("Streaming SSR Example (Angular)", () => {
       "Mechanical Keyboard",
     );
 
-    // Click while the chunk is still en route. The button is rendered as part
-    // of the server-emitted reviews-section content under the @loading state
-    // — visible (server-rendered HTML), but no JS handler attached yet.
-    await expect(page.getByTestId("reviews-mark-read")).toBeVisible({
-      timeout: 2000,
-    });
+    // The button is server-rendered: on the page before the code of its
+    // component, so no handler is attached to it yet.
+    await expect(page.getByTestId("reviews-mark-read")).toHaveAttribute(
+      "data-marked",
+      "false",
+    );
+    expect(reviewsChunkDelivered).toBe(false);
     await page
       .getByTestId("reviews-mark-read")
       .click({ timeout: 1000, noWaitAfter: true });
 
-    // After the chunk loads + the component hydrates, the replayed click must
+    // After the chunk loads and the block hydrates, the replayed click must
     // have flipped data-marked to "true" and the label to "All marked read".
     await expect(
       page.locator('[data-testid="reviews-mark-read"][data-marked="true"]'),
@@ -477,9 +473,10 @@ test.describe("Streaming SSR Example (Angular)", () => {
   test("@defer (on interaction): Q&A section loads only after the placeholder is clicked", async ({
     page,
   }) => {
-    // Placeholder is a button. The chunk is fetched and the qa-section
-    // component is hydrated only after the click — cheaper than (on hover)
-    // for content the user is unlikely to read on every visit.
+    // The block has no hydrate trigger, so the server sends its placeholder,
+    // a button. The chunk is fetched and the qa-section component renders
+    // only after the click — cheaper than (on hover) for content the user is
+    // unlikely to read on every visit.
     const qaChunkLoads = trackChunkLoads(page, "qa-section");
 
     await page.goto("/products/1");
@@ -501,8 +498,8 @@ test.describe("Streaming SSR Example (Angular)", () => {
   test("@defer (when signal): tech details chunk loads only after the toggle signal flips to true", async ({
     page,
   }) => {
-    // Predicate-based @defer is unique to Angular — the chunk loads + the
-    // component hydrates only when the bound expression evaluates truthy.
+    // Predicate-based @defer is unique to Angular — the chunk loads and the
+    // component renders only when the bound expression evaluates truthy.
     // Here a button toggles a signal; the @defer block reacts.
     const techChunkLoads = trackChunkLoads(page, "tech-details");
 
@@ -548,20 +545,24 @@ test.describe("Streaming SSR Example (Angular)", () => {
     });
   });
 
-  test("@defer (on immediate): analytics pixel hydrates right after bootstrap (visible before any user input)", async ({
+  test("hydrate on immediate: the analytics pixel's chunk loads right after bootstrap", async ({
     page,
   }) => {
+    // The block comes with the server's HTML ("the server renders the blocks
+    // that have a hydrate trigger").
+    const pixelChunkLoads = trackChunkLoads(page, "analytics-pixel");
+
     await page.goto("/products/1");
 
-    // No interaction needed — (on immediate) fires as soon as the app
-    // bootstraps. Generous timeout to let the JS bundle parse + execute.
-    await expect(page.getByTestId("analytics-pixel")).toBeVisible({
-      timeout: 5000,
-    });
+    // No interaction needed — the trigger fires as soon as the app
+    // bootstraps.
     await expect(page.getByTestId("analytics-pixel")).toHaveAttribute(
       "data-product",
       "1",
     );
+    await expect
+      .poll(async () => (await pixelChunkLoads()).length, { timeout: 5000 })
+      .toBeGreaterThan(0);
   });
 
   // See the note in ssr/e2e/ssr.spec.ts: per-route SSR mode (#597) is

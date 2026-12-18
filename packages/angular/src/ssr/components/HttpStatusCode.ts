@@ -35,11 +35,13 @@ import type { OnInit } from "@angular/core";
  * the canonical pattern (`inject(REQUEST_CONTEXT, { optional: true })`
  * → `(ctx as { httpStatusSink? } | null)?.httpStatusSink`).
  *
- * **`@angular/ssr` streaming + `@defer` blocks:** `@defer` blocks hydrate
- * lazily on the client; their server-side rendering is fully synchronous,
- * so `<http-status-code />` inside or outside a `@defer` writes to the
- * sink before `AngularNodeAppEngine.handle` resolves. No streaming
- * ordering concern in Angular's current SSR model.
+ * **`@angular/ssr` + `@defer` blocks:** the server renders a `@defer`
+ * block's content only when the block has a hydrate trigger and the
+ * server's configuration provides `provideClientHydration()`; any other
+ * block it renders as its `@placeholder`. So `<http-status-code />` writes
+ * to the sink before `AngularNodeAppEngine.handle` resolves outside every
+ * `@defer` and inside a block the server renders, and never inside a block
+ * the server sends as its placeholder.
  *
  * **JIT vs AOT:** the `code` input is declared as `input<number>()` (not
  * `input.required<number>()`) because `input.required` trips `NG0950` in

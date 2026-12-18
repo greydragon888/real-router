@@ -12693,6 +12693,11 @@ the server-rendered section stayed on the page, and the assertions read that as 
 template never appeared". Which build first drew a hyphen is not established — the 8 September
 nightly also failed, and its log no longer names the tests it failed on.
 
+> **Correction (#3289):** the server rendered no Reviews section then. The example registered
+> `provideClientHydration()` in `main.ts` only, so the server's configuration lacked it and sent
+> every `@defer` block as its `@placeholder`; the section on the page was the browser's render of
+> the block, from a chunk that loaded unhindered.
+
 ### Solution
 
 The spec's key literals become paths, `applyInitialF5Restore` reads `route.path` — the expression

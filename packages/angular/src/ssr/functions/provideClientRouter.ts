@@ -57,12 +57,12 @@ export interface ClientRouterSetup<
  *
  * @example
  * ```ts
- * // main.ts
+ * // main.ts — `appConfig` holds `provideClientHydration()`, which the
+ * // server's configuration needs too: it merges `appConfig` as well.
  * bootstrapApplication(
  *   App,
  *   mergeApplicationConfig(appConfig, {
  *     providers: [
- *       provideClientHydration(withEventReplay()),
  *       provideClientRouter({
  *         baseRouter,
  *         plugins: [browserPluginFactory(), ssrDataPluginFactory(loaders)],

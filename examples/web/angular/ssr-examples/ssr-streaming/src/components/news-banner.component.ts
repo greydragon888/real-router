@@ -4,7 +4,7 @@ import { Component } from "@angular/core";
   selector: "news-banner",
   template: `
     <aside data-testid="news-banner">
-      <p>New: free shipping on orders over $100. Hydrated via timer trigger.</p>
+      <p>New: free shipping on orders over $100. Loaded via timer trigger.</p>
     </aside>
   `,
 })

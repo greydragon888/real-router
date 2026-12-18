@@ -23,7 +23,7 @@ Server-side rendering with Real-Router, Angular 22, `@angular/ssr` (`AngularNode
   - `legacyUser` (`/legacy-user/:id`) throws `LoaderRedirect("/users/:id", 301)` — demonstrates the canonical-URL pattern (Next.js-style `redirect()` from a loader).
   - `slow` (`/slow`) demonstrates `withTimeout()` (#598) — the loader fetches `/__bench/slow-fetch` (a 5 s endpoint instrumented to count aborted fetches) with the composed `AbortSignal` that `withTimeout` passes in: the loader's deadline (`SLOW_LOADER_TIMEOUT_MS` in `src/router/loaders.ts`) and the request's own `signal`. The deadline elapses well before the fetch can complete; `withTimeout` aborts the signal *before* rejecting with `LoaderTimeout`, so the upstream `fetch` is cancelled at the network layer (server's `req.on("close")` fires) and the SSR worker is freed. Server returns 504 Gateway Timeout. A client that leaves before the deadline aborts the fetch at once. Verified by `withTimeout (#598) network cancellation` and `client disconnect mid-render` e2e.
 - **Client-side navigation** — after hydration, `@real-router/browser-plugin` handles SPA navigation through `realLink` directive.
-- **Incremental hydration + event replay** — `provideClientHydration(withEventReplay())`. Incremental hydration needs no feature function: it is on by default under `provideClientHydration` since Angular 22. Event replay captures clicks/keydowns issued before a block hydrates and replays them once the component takes over. Critical for streaming SSR UX where the user can interact with placeholders before their JS arrives.
+- **Hydration + event replay** — `provideClientHydration(withEventReplay())` in `app.config.ts`, which `app.config.server.ts` merges: a server render writes hydration data only when its own configuration has the provider, and without that data the browser renders the page again. Incremental hydration needs no feature function: it is on by default under `provideClientHydration` since Angular 22. Event replay captures the clicks issued before the page hydrates and replays them once it has.
 - **Mixed `RenderMode`** — `app.routes.server.ts` maps `/marketing` to `RenderMode.Client` (CSR shell, identical bytes for every visitor, content materialises after JS bootstrap) and `/live` to `RenderMode.Server` (fresh per-request render with timestamp proof). All other paths default to `RenderMode.Server`. See "Mixed RenderMode" section below for the trade-offs and the unsupported `RenderMode.Prerender` known limitation.
 - **SSR boundaries demo** — `<client-only>` + `<server-only>` from `@real-router/angular/ssr` on the Home page (#604). `e2e/ssr-boundaries.spec.ts` verifies server HTML emits the SSR-side branch with JS disabled and the post-hydration DOM swaps both branches without console hydration mismatch warnings.
 
@@ -35,6 +35,7 @@ src/
   _known-users.ts        KNOWN_USERS table + parseCookieHeader + lookupUserFromCookies
   database.ts            In-memory mock store
   app.config.ts          Shared providers — provideZonelessChangeDetection,
+                         provideClientHydration(withEventReplay()),
                          provideRouter([NgRouterStub]) (peer required by @angular/ssr),
                          the HTTP_STATUS_SINK factory; no router
   app.config.server.ts   Server-only — provideServerRendering(withRoutes(serverRoutes),
@@ -43,9 +44,8 @@ src/
                          /live → Server, /gone → Server with status:410 + Sunset/
                          Deprecation/Link headers, ** → Server (default)
   app.component.ts       Root standalone component — <route-view> + <ng-template routeMatch>
-  main.ts                Client entry — bootstrapApplication + provideClientHydration(
-                         withEventReplay()) + provideClientRouter (browser-plugin,
-                         ssr-data-plugin)
+  main.ts                Client entry — bootstrapApplication + provideClientRouter
+                         (browser-plugin, ssr-data-plugin)
   main.server.ts         Server bootstrap — accepts BootstrapContext, awaits
                          startServerRouter (ssr-data-plugin), then bootstrapApplication
   server.ts              Express + AngularNodeAppEngine; maps CANNOT_ACTIVATE → 302,
@@ -86,6 +86,8 @@ Server (each render, via AngularNodeAppEngine):
         # Resolves to provideRealRouter(router) + a TransferState write of
         # serializeRouterState(state), which ends up in <script id="ng-state">.
     → bootstrapApplication(AppComponent, mergeApplicationConfig(serverConfig, …), context)
+        # serverConfig merges appConfig, provideClientHydration() included:
+        # the render writes the hydration data (ngh, __nghData__).
     → AppComponent renders
         <route-view> reads route.routeState() signal
         Pages read state.context.data via injectRoute()
@@ -95,7 +97,7 @@ Server (each render, via AngularNodeAppEngine):
 
 Client (once):
   bootstrapApplication(AppComponent, mergeApplicationConfig(appConfig, { providers: [
-    provideClientHydration(withEventReplay()), provideClientRouter({ … })] }))
+    provideClientRouter({ … })] }))     # appConfig holds provideClientHydration()
     → provideClientRouter, at the call:
         cloneRouter(baseRouter, deps)              # currentUser from document.cookie
         usePlugin(browserPluginFactory(), ssrDataPluginFactory(loaders))
@@ -225,7 +227,7 @@ Closes a previous Angular known-limitation: `Real-Router`'s `allowNotFound: true
 
 **JIT/AOT note:** the component's `code` input is declared as `input<number>()` (not `input.required<number>()`) because `input.required` trips `NG0950` in JIT/TestBed even after `componentRef.setInput`. `ngOnInit` skips the write when `code()` is `undefined`. AOT (production build, including this example) binds the value normally and the skip never fires.
 
-3 dedicated e2e tests verify the dogfood: render-time path on JS-disabled fetch (`/nonexistent` → 404 + NotFound HTML; verifies `<http-status-code></http-status-code>` host element is present but no `code="404"` attribute leaks); no phantom 404 leak across requests (per-request DI scope structurally prevents shared mutable sink state); clean hydration with zero `HttpStatusCode|HttpStatusProvider|hydrat|mismatch` warnings. The previous `unknown route renders NotFound page` test (which expected 200) was updated to expect 404 — the dogfood closed that specific Angular known-limitation.
+3 dedicated e2e tests verify the dogfood: render-time path on JS-disabled fetch (`/nonexistent` → 404 + NotFound HTML; verifies the empty `<http-status-code>` host element is present but no `code="404"` attribute leaks); no phantom 404 leak across requests (per-request DI scope structurally prevents shared mutable sink state); clean hydration with zero `HttpStatusCode|HttpStatusProvider|hydrat|mismatch` warnings. The previous `unknown route renders NotFound page` test (which expected 200) was updated to expect 404 — the dogfood closed that specific Angular known-limitation.
 
 ## Production HTTP semantics: ETag, Cache-Control, AbortController
 

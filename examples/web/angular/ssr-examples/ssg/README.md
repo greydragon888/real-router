@@ -17,18 +17,18 @@ Static site generation with Real-Router, Angular 22, `@angular/ssr` build pipeli
 - **404.html fallback + sitemap.xml** — generated as part of the build alongside route HTML files.
 - **Filesystem layout assertions** — the e2e suite reads `dist/.../browser/` directly to verify (a) every pre-rendered route maps to exactly one `index.html` (incl. nested `/users/:id/posts/index.html`), (b) `users/` contains only the ids declared in `entries.ts` (overfetch protection), and (c) `sitemap.xml` matches the on-disk set (8 entries) with no extras and nothing missing.
 - **Sirv for preview** — matches the existing Angular examples convention; serves the pre-rendered static files directly without a runtime SSR server.
-- **Client hydration** — `provideClientHydration()` re-attaches the static DOM after the JS bundle loads; `realLink` directive handles SPA navigation post-hydration.
+- **Client hydration** — `provideClientHydration()` in `app.config.ts`, which the build-time render merges too, so each pre-rendered page carries hydration data and the browser hydrates the static DOM after the JS bundle loads; `realLink` directive handles SPA navigation post-hydration.
 
 ## Architecture
 
 ```
 src/
   database.ts            In-memory mock store
-  app.config.ts          Shared providers — provideZonelessChangeDetection, provideRouter([{path:"**", component:NgRouterStub}]); no router
+  app.config.ts          Shared providers — provideZonelessChangeDetection, provideClientHydration(), provideRouter([{path:"**", component:NgRouterStub}]); no router
   app.config.server.ts   Server-only — provideServerRendering(withRoutes(serverRoutes), withAppShell(AppComponent))
   app.routes.server.ts   ServerRoute[] with RenderMode.Server (build-time SSR)
   app.component.ts       Root standalone — <route-view> + <ng-template routeMatch>
-  main.ts                Client entry — bootstrapApplication + provideClientHydration() + provideClientRouter (browser-plugin, ssr-data-plugin)
+  main.ts                Client entry — bootstrapApplication + provideClientRouter (browser-plugin, ssr-data-plugin)
   main.server.ts         Server bootstrap — accepts BootstrapContext, awaits startServerRouter (ssr-data-plugin), then bootstrapApplication
   server.ts              SSG-only Express + AngularNodeAppEngine (used in-process by ssg-build.ts)
   router/

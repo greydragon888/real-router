@@ -3,6 +3,10 @@ import {
   provideZonelessChangeDetection,
   type ApplicationConfig,
 } from "@angular/core";
+import {
+  provideClientHydration,
+  withEventReplay,
+} from "@angular/platform-browser";
 import { provideRouter } from "@angular/router";
 
 @Component({ selector: "ng-router-stub", template: "" })
@@ -11,7 +15,9 @@ class NgRouterStub {}
 
 // The configuration main.ts and main.server.ts share. It provides no router:
 // main.ts provides the browser's (provideClientRouter), and main.server.ts
-// starts each server render's (startServerRouter).
+// starts each server render's (startServerRouter). Hydration is provided
+// here, for both: the server writes the hydration data that the browser
+// hydrates from.
 //
 // @angular/ssr's withRoutes() requires every server-route path to exist in
 // @angular/router's config too. Real-Router owns the actual routing — these
@@ -19,6 +25,7 @@ class NgRouterStub {}
 export const appConfig: ApplicationConfig = {
   providers: [
     provideZonelessChangeDetection(),
+    provideClientHydration(withEventReplay()),
     provideRouter([{ path: "**", component: NgRouterStub }]),
   ],
 };

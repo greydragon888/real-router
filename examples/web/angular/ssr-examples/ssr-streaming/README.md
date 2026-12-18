@@ -2,22 +2,22 @@
 
 Real-Router with Angular 22 SSR + `@defer` + incremental hydration — and **zero router-specific streaming API**.
 
-> **Terminology disclaimer.** "Streaming" in this example means **client-side incremental hydration**, not HTTP progressive flush. Angular's `AngularNodeAppEngine` does send the response with `Transfer-Encoding: chunked` (HTTP/1.1 default when the server doesn't know `Content-Length` upfront), but the body is rendered fully before any byte goes out: empirically (Angular 22.3.3) the entire HTML lands in **one TCP frame, ~0 ms span** — there is no progressive flush, no `<!--$?-->`-style suspense markers, no out-of-order shell. The actual streaming win is that each `@defer` block ships as its own JS chunk and is downloaded + hydrated only when its trigger fires on the client. This is structurally different from React 19 / Solid streaming SSR (where the server progressively flushes HTML chunks as async data resolves). See "How This Differs From React / Vue / Svelte Streaming" below for the full comparison; reproduce the wire-format behavior with the Node `http.request` snippet at the bottom of this file.
+> **Terminology disclaimer.** "Streaming" in this example means **client-side incremental hydration**, not HTTP progressive flush. Angular's `AngularNodeAppEngine` does send the response with `Transfer-Encoding: chunked` (HTTP/1.1 default when the server doesn't know `Content-Length` upfront), but the body is rendered fully before any byte goes out: empirically (Angular 22.3.3) the entire HTML lands in **one TCP frame, ~0 ms span** — there is no progressive flush, no `<!--$?-->`-style suspense markers, no out-of-order shell. The actual streaming win is that each `@defer` block ships as its own JS chunk, which the browser downloads only when the block's trigger fires: then a server-rendered block hydrates, and a placeholder gives way to its block. This is structurally different from React 19 / Solid streaming SSR (where the server progressively flushes HTML chunks as async data resolves). See "How This Differs From React / Vue / Svelte Streaming" below for the full comparison; reproduce the wire-format behavior with the Node `http.request` snippet at the bottom of this file.
 
 ## What This Demonstrates
 
 - **`startServerRouter(context, { baseRouter, plugins })`** in `main.server.ts` and **`provideClientRouter`** in `main.ts` — the same pair as `ssr/`: each request's router starts at the request's path, read from Angular's `REQUEST`, before Angular creates the application. `server.ts`'s `.catch` prints nothing for a request the client closed.
 - **`@real-router/ssr-data-plugin` for critical data** — `state.context.data.product` resolves before the shell renders, mirrors React/Vue/Solid streaming examples.
-- **Why no `defer()` from `@real-router/ssr-data-plugin` here?** Angular's native `@defer` blocks + incremental hydration already cover chunk-level lazy hydration with first-class viewport / hover / interaction / idle / timer / predicate triggers (demonstrated below). The cross-adapter `defer()` API is exposed via `@real-router/angular/ssr` (`injectDeferred()` returning `Signal<T | undefined>` — Angular asymmetric: no `<Await>` / `<Streamed>`), but **this example uses Angular-native `@defer`** for chunk-loading + hydration triggers + the routing layer for critical data. See `packages/ssr-data-plugin/CLAUDE.md` ("Adapters that intentionally don't dogfood `defer()`") for the full rationale
-- **`@defer (on viewport)` for Reviews** — server emits `@placeholder` content; client downloads + hydrates the Reviews component when its placeholder enters the viewport.
-- **`@defer (on hover)` for RelatedItems** — server emits `@placeholder`; client downloads + hydrates only when the user hovers the placeholder area.
-- **`@defer (on idle; prefetch on viewport; hydrate on idle)` for SpecSheet** — *decoupled triggers*. Chunk download starts as soon as the placeholder enters the viewport (prefetch), but the JS doesn't run on the main thread until `requestIdleCallback` fires (hydrate). Optimal for low-priority interactive content where TTI matters.
-- **`@defer (on interaction)` for Q&A** — chunk loads + hydrates only after the user clicks/focuses/keys-down on the placeholder button. Cheaper than `(on hover)` for content the user is unlikely to read on every visit.
-- **`@defer (when signal())` for Tech details** — predicate-based trigger. Unique to Angular: chunk loads + component hydrates when the bound signal flips truthy. **One-shot** — once activated, the component stays mounted even if the predicate flips back to false (use a regular `@if` for reactive show/hide).
-- **`@defer (on timer(1500ms))` for News banner** — pure-time-based trigger. Block hydrates 1.5 s after the placeholder enters the DOM, no user interaction needed.
-- **`@defer (on immediate)` for Analytics pixel** — code-split chunk that loads as soon as the app bootstraps. Equivalent to a regular eagerly-loaded component, but the chunk boundary keeps the main bundle small (useful for cache-bustable third-party SDKs).
-- **`provideClientHydration(withEventReplay())`** — incremental hydration is on by default under `provideClientHydration` since Angular 22, so this gives per-`@defer` block hydration **plus** event replay: clicks/keydowns issued before a block hydrates are captured globally and replayed once the component takes over. Verified by an e2e test that clicks "Mark all read" while the Reviews chunk is artificially delayed by 1.2 s — the click survives the gap and `data-marked` flips to `"true"` after hydration.
-- **`provideZonelessChangeDetection()`** — full zoneless mode; signals + `computed` drive change detection without `zone.js`. Compatible with incremental hydration + `ssr-data-plugin` end-to-end (no zone-related warnings on hydration).
+- **Why no `defer()` from `@real-router/ssr-data-plugin` here?** Angular's native `@defer` blocks + incremental hydration already cover chunk-level lazy loading and hydration with first-class interaction / hover / idle / immediate / timer / predicate triggers (demonstrated below). The cross-adapter `defer()` API is exposed via `@real-router/angular/ssr` (`injectDeferred()` returning `Signal<T | undefined>` — Angular asymmetric: no `<Await>` / `<Streamed>`), but **this example uses Angular-native `@defer`** for chunk-loading + hydration triggers + the routing layer for critical data. See `packages/ssr-data-plugin/CLAUDE.md` ("Adapters that intentionally don't dogfood `defer()`") for the full rationale
+- **`@defer (on viewport; hydrate on interaction)` for Reviews** — the server renders the reviews; the block hydrates on the first click or keydown inside it, and event replay hands that event to the component once its chunk has loaded. A chunk that fails to load puts `@error` in place of the server-rendered section. Not `hydrate on viewport`: a click that lands while a viewport-triggered hydration loads the chunk is not replayed (measured on Angular 22.3.3).
+- **`@defer (on hover; hydrate on hover)` for RelatedItems** — the server renders the items; the block hydrates when the pointer moves over it.
+- **`@defer (on idle; prefetch on viewport; hydrate on idle)` for SpecSheet** — the server renders the sheet; it hydrates when the browser is idle. On a client render the triggers are *decoupled*: the chunk prefetches as soon as the placeholder enters the viewport, and the block renders only on idle.
+- **`@defer (on interaction)` for Q&A** — no hydrate trigger, so the server sends the placeholder button; the chunk loads and the section renders only after the user clicks it or presses a key on it, with `@loading` in between. Cheaper than `(on hover)` for content the user is unlikely to read on every visit.
+- **`@defer (when signal())` for Tech details** — predicate-based trigger with no hydrate trigger, so the server sends the placeholder. Unique to Angular: the chunk loads and the component renders when the bound signal flips truthy. **One-shot** — once activated, the component stays mounted even if the predicate flips back to false (use a regular `@if` for reactive show/hide).
+- **`@defer (on timer(1500ms))` for News banner** — pure-time-based trigger with no hydrate trigger, so the server sends the placeholder; the banner renders about 1.5 s after the page loads, no user interaction needed.
+- **`@defer (on immediate; hydrate on immediate)` for Analytics pixel** — the server renders the pixel, and its chunk loads and it hydrates as soon as the app bootstraps. The chunk boundary keeps the main bundle small (useful for cache-bustable third-party SDKs).
+- **`provideClientHydration(withEventReplay())` in `app.config.ts`** — the configuration `main.ts` and `main.server.ts` share, so the server writes the hydration data (the `ngh` annotations, `__nghData__` in the `ng-state` script, the event dispatch contract), and the browser hydrates the server-rendered DOM instead of rendering the page again. Incremental hydration is on by default under `provideClientHydration` since Angular 22: a `@defer` block with a hydrate trigger is rendered on the server and hydrates on that trigger. Verified by an e2e test that clicks "Mark all read" before the Reviews chunk has been delivered — the chunk is slowed by 1.2 s — and `data-marked` flips to `"true"` once the block has hydrated.
+- **`provideZonelessChangeDetection()`** — full zoneless mode; signals + `computed` drive change detection without `zone.js`. Compatible with incremental hydration + `ssr-data-plugin` end-to-end: the e2e suite fires the hydrate triggers with no console error.
 - **`provideServerRendering(withRoutes(serverRoutes), withAppShell(AppComponent))`** — server-side bootstrap. `withAppShell` registers `AppComponent` as the root for the SSR pipeline; without it `AngularNodeAppEngine` cannot serialize the component tree. `withRoutes` wires `RenderMode.Server` to all paths so every URL goes through per-request `cloneRouter()`.
 - **`@angular/router` + `NgRouterStub`** — required peer for `@angular/ssr`'s URL matching pipeline (`@angular/ssr` rejects bootstraps without `provideRouter(...)`). `NgRouterStub` is a no-op standalone Component routed under `path: "**"` so all routing decisions fall through to Real-Router's `<route-view>`. Pure SSR-pipeline placeholder, never visible.
 - **`AngularNodeAppEngine` Web `Response`** — `Response.body` is a `ReadableStream` (Web Streams API) and `writeResponseToNodeResponse` pipes it to the Node `res` with `Transfer-Encoding: chunked` framing. **Don't confuse this with React 19 / Solid progressive streaming**: Angular fully renders the HTML before flushing the first byte (empirically: 1 TCP frame, ~0 ms span — the disclaimer above explains how to reproduce). Chunked transfer here is just HTTP/1.1 default framing for an unknown-length body, not out-of-order streaming.
@@ -31,17 +31,17 @@ Angular streaming SSR is **structurally different** from React 19's `renderToRea
 |  | React 19 | Vue 3 | Svelte 5 | **Angular 22** |
 | --- | --- | --- | --- | --- |
 | Streaming primitive | `renderToReadableStream` + `<Suspense>` | `renderToWebStream` + `<Suspense>` | `await render()` + `{#await}` | `AngularNodeAppEngine.handle()` returning a Web `Response` |
-| Out-of-order placeholders in shell | Yes — `<!--$?-->` markers + chunks | No — sequential, top-down | No — pending snippet only | No — `@placeholder` is rendered into the same single HTML document; `@defer` is a *client-side* trigger boundary |
+| Out-of-order placeholders in shell | Yes — `<!--$?-->` markers + chunks | No — sequential, top-down | No — pending snippet only | No — one document, rendered in full: a `@defer` block with a hydrate trigger renders its content, any other block its `@placeholder` |
 | Selective hydration | Yes — hydrates resolved islands | No — atomic `app.mount()` | No — atomic `mount` / `hydrate` | **Yes — incremental hydration, per `@defer` block on its trigger** |
-| Server resolves async | progressive | blocking | pending only | full critical render server-side; deferred sections lazy on client |
+| Server resolves async | progressive | blocking | pending only | blocking: the critical loader, then a full render; each `@defer` block's code loads in the browser on its trigger |
 | HTTP wire format | `Transfer-Encoding: chunked` + progressive flush (multiple frames over time) | chunked + progressive flush | single payload | **chunked framing, single TCP frame** (no progressive flush — body rendered in full before flush; measured on 22.3.3) |
 | Network model | true HTTP streaming | true HTTP streaming | deferred-data SSR (no chunked HTTP) | **lazy hydration only** (HTTP body arrives at once) |
 
 What this example actually demonstrates for Angular:
 
 - **Critical content shipped immediately** — product name, price, description rendered server-side via the ssr-data-plugin loader
-- **`@placeholder` blocks shipped server-side** — fallback UI ("Loading reviews…") visible before client JS arrives
-- **Per-`@defer` lazy hydration** — Reviews hydrates on viewport, RelatedItems on hover; each downloads its own JS chunk on demand
+- **Server-rendered `@defer` blocks** — Reviews, the spec sheet, the analytics pixel and RelatedItems come with the server's HTML; Q&A, the tech details and the news banner ship their `@placeholder`
+- **Per-`@defer` incremental hydration** — Reviews hydrates on interaction, RelatedItems on hover, the spec sheet on idle, the analytics pixel at once; each downloads its own JS chunk when its trigger fires
 - **Per-request router isolation** under concurrent load — same guarantee as the React/Vue examples
 
 ## Architecture
@@ -49,12 +49,13 @@ What this example actually demonstrates for Angular:
 ```
 src/
   database.ts                     In-memory product store
-  app.config.ts                   Shared providers — provideRouter stub; no router
+  app.config.ts                   Shared providers — provideClientHydration(withEventReplay()),
+                                  provideRouter stub; no router
   app.config.server.ts            Server-only — provideServerRendering(withRoutes(...) + withAppShell(AppComponent))
   app.routes.server.ts            ServerRoute[] with RenderMode.Server (per-request SSR)
   app.component.ts                Root standalone — <route-view> with home/products/notfound
-  main.ts                         Client entry — bootstrapApplication + provideClientHydration(withEventReplay())
-                                  + provideClientRouter (browser-plugin, ssr-data-plugin)
+  main.ts                         Client entry — bootstrapApplication + provideClientRouter
+                                  (browser-plugin, ssr-data-plugin)
   main.server.ts                  Server bootstrap — accepts BootstrapContext, awaits
                                   startServerRouter (ssr-data-plugin), then bootstrapApplication
   server.ts                       Express + AngularNodeAppEngine + writeResponseToNodeResponse;
@@ -68,13 +69,14 @@ src/
   components/
     products-list.component.ts    Critical loader data renders server-side
     product-detail.component.ts   Critical product info + 7 @defer blocks (one per trigger)
-    reviews.component.ts          Loaded + hydrated via @defer (on viewport)
-    related-items.component.ts    Loaded + hydrated via @defer (on hover)
-    spec-sheet.component.ts       Loaded via @defer (on idle; prefetch on viewport; hydrate on idle)
+    reviews.component.ts          Server-rendered; hydrates via @defer (hydrate on interaction)
+    related-items.component.ts    Server-rendered; hydrates via @defer (hydrate on hover)
+    spec-sheet.component.ts       Server-rendered; hydrates via @defer (hydrate on idle)
     qa.component.ts               Loaded via @defer (on interaction)
     tech-details.component.ts     Loaded via @defer (when signal()) — predicate-driven, one-shot
     news-banner.component.ts      Loaded via @defer (on timer(1500ms))
-    analytics-pixel.component.ts  Loaded via @defer (on immediate) — code-split chunk boundary
+    analytics-pixel.component.ts  Server-rendered; hydrates via @defer (hydrate on immediate) —
+                                  code-split chunk boundary
 
 server-runner.mjs                 Node.js wrapper. The compiled server.mjs's isMainModule check
                                   is fragile across @angular/ssr versions; the wrapper imports
@@ -93,27 +95,25 @@ server-runner.mjs                 Node.js wrapper. The compiled server.mjs's isM
     <p data-testid="product-price">${{ p.price }}</p>
 
     <!--
-      Reviews: server emits @placeholder, client hydrates on viewport.
-      @loading kicks in if the chunk hasn't returned within 200ms after
-      the trigger fires; @error shows when the chunk import rejects.
-      Both are real Angular @defer secondary blocks — backed by
-      e2e scenarios 14 (@error) and 15 (@loading) which artificially
-      slow / abort the chunk to make these branches observable.
+      Reviews: server-rendered; the block hydrates on the first click or
+      keydown inside it, and event replay hands that event to the
+      component once the chunk has loaded. @error takes the place of the
+      server-rendered section when the chunk fails to load (e2e scenario
+      14 aborts it). The placeholder and the viewport trigger serve a
+      client render.
     -->
-    @defer (on viewport; hydrate on viewport) {
+    @defer (on viewport; hydrate on interaction) {
       <reviews-section [productId]="p.id" />
     } @placeholder {
       <p data-testid="reviews-fallback">Loading reviews…</p>
-    } @loading (after 200ms; minimum 1s) {
-      <p data-testid="reviews-loading">Hydrating reviews…</p>
     } @error {
-      <p data-testid="reviews-error">Reviews unavailable.</p>
+      <p data-testid="reviews-error">Reviews unavailable</p>
     }
 
     <!--
-      SpecSheet: prefetch chunk as soon as placeholder enters viewport,
-      but defer hydration to requestIdleCallback. Chunk download is
-      eager, JS execution is lazy.
+      SpecSheet: server-rendered; hydrates when the browser is idle. On a
+      client render the chunk prefetches as soon as the placeholder
+      enters the viewport, and the block renders only on idle.
     -->
     @defer (on idle; prefetch on viewport; hydrate on idle) {
       <spec-sheet [productId]="p.id" />
@@ -121,40 +121,47 @@ server-runner.mjs                 Node.js wrapper. The compiled server.mjs's isM
       <p data-testid="spec-fallback">Loading specs…</p>
     }
 
-    <!-- Q&A: chunk loads only after the user clicks the placeholder button -->
-    @defer (on interaction; hydrate on interaction) {
+    <!--
+      Q&A: no hydrate trigger, so the server sends the placeholder; the
+      chunk loads only after the user clicks the button, with @loading in
+      between (e2e scenario 15 slows the chunk to show it).
+    -->
+    @defer (on interaction) {
       <qa-section [productId]="p.id" />
     } @placeholder {
       <button type="button" data-testid="qa-trigger">Show customer Q&A</button>
+    } @loading {
+      <p data-testid="qa-loading">Loading Q&A…</p>
     }
 
     <!--
-      Tech details: predicate-based @defer. Chunk loads + component
-      hydrates when showTech() flips truthy. One-shot — once activated,
-      stays mounted. (Use a regular @if for reactive show/hide.)
+      Tech details: predicate-based @defer with no hydrate trigger. The
+      chunk loads and the component renders when showTech() flips truthy.
+      One-shot — once activated, stays mounted. (Use a regular @if for
+      reactive show/hide.)
     -->
     <button type="button" data-testid="tech-toggle" (click)="toggleTech()">
       {{ showTech() ? "Hide" : "Show" }} technical details
     </button>
-    @defer (when showTech(); hydrate when showTech()) {
+    @defer (when showTech()) {
       <tech-details [productId]="p.id" />
     } @placeholder {
       <p data-testid="tech-fallback">Click "Show" to load the spec table.</p>
     }
 
-    <!-- News banner: appears 1500 ms after the placeholder enters the DOM -->
-    @defer (on timer(1500ms); hydrate on timer(1500ms)) {
+    <!-- News banner: no hydrate trigger; renders 1500 ms after the placeholder enters the DOM -->
+    @defer (on timer(1500ms)) {
       <news-banner />
     } @placeholder {
       <p data-testid="news-fallback">Banner loading…</p>
     }
 
-    <!-- Analytics pixel: own chunk for cache busting, hydrates immediately -->
+    <!-- Analytics pixel: server-rendered, own chunk for cache busting, hydrates immediately -->
     @defer (on immediate; hydrate on immediate) {
       <analytics-pixel [productId]="p.id" />
     }
 
-    <!-- RelatedItems: server emits @placeholder, client hydrates on hover -->
+    <!-- RelatedItems: server-rendered, hydrates on hover -->
     @defer (on hover; hydrate on hover) {
       <related-items [productId]="p.id" />
     } @placeholder {
@@ -166,10 +173,10 @@ server-runner.mjs                 Node.js wrapper. The compiled server.mjs's isM
 
 Key constraints:
 
-- **`@defer (on viewport)`** triggers when the placeholder enters viewport — for content above the fold this fires immediately on hydration; the placeholder may flash briefly. End-state assertion in tests is the resolved component, not the fallback.
-- **`@defer (on hover)`** triggers only on actual user hover — the placeholder remains in the DOM until interaction, useful for low-priority content.
-- **`hydrate on <trigger>`** is required (Angular's syntax) for incremental hydration to take ownership of the `@defer` block during hydration, not just lazy-load.
-- **`@placeholder` content is rendered server-side** — same pattern as Vue's `<Suspense fallback>` and Svelte's pending snippet, but Angular wraps it in lazy-loadable `<ng-container>` boundaries.
+- **`hydrate on <trigger>`** is required (Angular's syntax) for incremental hydration to take ownership of the `@defer` block during hydration, not just lazy-load. A block without one is sent as its `@placeholder` and renders in the browser on its regular trigger — same pattern as Vue's `<Suspense fallback>` and Svelte's pending snippet.
+- **A hydrate trigger applies to the first load only.** A later client render of the block shows its `@placeholder` and runs its regular trigger. In this example product data arrives only with the server's response — `ssr-data-plugin` runs its loader in `start()`, not in `navigate()` — so an in-app navigation to a product renders "Product not found", and the placeholders of Reviews, the spec sheet and RelatedItems never show.
+- **`@loading` shows only on a client render.** While a block hydrates, its server-rendered content stays in place until the chunk has loaded; the Q&A block shows `@loading`.
+- **`hydrate on interaction`, not `hydrate on viewport`, for Reviews** — Angular replays the click or keydown that starts a block's hydration, but not one that lands while a viewport-triggered hydration is loading the chunk (measured on 22.3.3).
 
 ## Run
 
@@ -185,31 +192,30 @@ pnpm test:e2e     # Playwright acceptance scenarios
 [`e2e/ssr-streaming.spec.ts`](e2e/ssr-streaming.spec.ts) — Playwright scenarios mirroring the Vue baseline where the runtime allows, plus Angular-specific scenarios:
 
 1. **Critical content visible immediately on commit** — wall-clock < 1500 ms
-2. **`@defer` placeholders are server-rendered** — raw HTTP response check via `request.get()`
-3. **`@defer (on viewport)` hydrates Reviews automatically** — placeholder in viewport at load time
-4. **`@defer (on hover)` keeps RelatedItems as fallback until user hovers** — proves the trigger semantics
-5. **No hydration errors after defer triggers fire** — console clean of `hydrat` / `mismatch` warnings
+2. **The server renders the blocks that have a hydrate trigger, and the placeholders of the rest** — raw HTTP response check via `request.get()`: the content of Reviews, the spec sheet, the analytics pixel and RelatedItems; the placeholders of Q&A, the tech details and the news banner
+3. **`hydrate on interaction` for Reviews** — the Reviews chunk loads on the first click inside the server-rendered section, and not before
+4. **`hydrate on hover` for RelatedItems** — the RelatedItems chunk loads when the pointer moves over the server-rendered section, and not before
+5. **Hydration and the hydrate triggers log no errors** — no console error and no page error through a click on Reviews and a hover over RelatedItems
 6. **Every page is server-rendered (full-reload navigation)** — typed URL / refresh / deep-link
 7. **Critical loader data lands in the SSR HTML response** — round-trip via `state.context.data`
 8. **Per-request isolation** under 9 concurrent loads — `cloneRouter()` integrity
 9. **Unknown route renders NotFound page** — `allowNotFound: true` returns 200 by default. (The classical `ssr/` example dogfoods `<http-status-code [code]="404"/>` from `@real-router/angular/ssr` to override this to 404; the streaming example intentionally keeps the default 200 — the streaming pipeline + `<http-status-code>` REQUEST_CONTEXT wiring would compose, but they're orthogonal concerns and would muddy the streaming demo.)
 10. **Home → products navigation works after hydration** — CSR via realLink + browser-plugin
-11. **Response includes incremental hydration markers** — `ngh=` / `ng-server-context=` proof
+11. **The response carries the hydration data** — `ngh` and `ngb` attributes, `__nghData__` in the `ng-state` script, the event dispatch contract
 12. **Response headers** — `text/html; charset=utf-8`, no `x-powered-by` leak, status 200. **Note:** the suite intentionally does **not** assert `Transfer-Encoding: chunked` (see test comment in `e2e/ssr-streaming.spec.ts`) — chunked framing is observed empirically via the Node `http.request` snippet at the bottom of this file, not via Playwright. Different Node HTTP runtimes / proxy chains can switch between chunked and `Content-Length` for the same body, so asserting on it would make the suite environment-dependent.
-13. **Incremental hydration timing** — `Reviews` chunk loads at viewport, `RelatedItems` chunk loads only after hover. Network spy makes the contract explicit so the existing "appears after trigger" tests can't pass via eager preload.
-14. **`@error` block** — Playwright route-fetches each `/chunk-*.js` and aborts only the one whose body contains `reviews-section`; the bootstrap chunk and RelatedItems chunk pass through, so the page hydrates normally and only the Reviews `@defer` block falls back to its `@error` template.
-15. **`@loading` state** — same chunk-content matcher as scenario 14, but delays the Reviews chunk by 600 ms instead of failing it; the transient `reviews-loading` template becomes observable.
-16. **`@defer (on idle; prefetch on viewport)` for SpecSheet** — verifies the spec-sheet chunk loads (proves prefetch + hydrate trigger pair is wired) and the resolved component is visible with correct per-product data.
-17. **`@defer` placeholder taxonomy** — SSR HTML response contains `data-testid="spec-fallback"` (the placeholder) but does not contain `data-testid="spec-sheet"` (the resolved component). Confirms the placeholder text actually ships server-side rather than being client-only.
-18. **`withEventReplay()` survives slow hydration** — slow the Reviews chunk by 1.2 s, click "Mark all read" while the chunk is en route, wait for hydration. After hydration the button's `data-marked` attribute equals `"true"`. Without `withEventReplay()` the click would be lost and the assertion would fail.
-19. **`@defer (on interaction)`** — Q&A placeholder is a button; chunk loads + hydrates only after click. Network spy confirms zero `qa-section`-bearing chunks before the click, ≥1 after.
-20. **`@defer (when signal())`** — `tech-details` chunk does not load until the toggle button flips the signal. Verified end-to-end: placeholder visible, toggle, component visible, toggle back → component **stays** (one-shot semantics, documented).
-21. **`@defer (on timer(1500ms))`** — banner absent at 800 ms after page load, present by 3 s. Pure time-based trigger, no user input needed.
-22. **`@defer (on immediate)`** — analytics pixel visible right after bootstrap with `data-product="1"` attribute, proving both chunk-loading and input binding work.
-23. **Post-hydration loader skip (#599)** — the client calls no loader on first paint: it takes the server's state from `TransferState`.
-24. **A closed request prints nothing** — the built server runs in a child process behind a test layer; requests the client closed before Angular took them, and right after sending them, leave the server's output empty, and the server answers the next request.
+13. **Hydration keeps the server-rendered DOM** — the product heading the parser built is the node on the page after bootstrap; a client that renders the page again replaces it.
+14. **`@error` during hydration** — Playwright route-fetches each `/chunk-*.js` and aborts only the one whose body contains `reviews-section`; the other chunks pass through, so the page hydrates normally, and the click that hydrates Reviews meets the failure: the `@error` template takes the place of the server-rendered section.
+15. **`@loading` on the Q&A block** — same chunk-content matcher as scenario 14, but delays the Q&A chunk by 600 ms; the transient `qa-loading` template shows between the click and the section. A block that hydrates shows no `@loading`: its server-rendered content stays while the chunk loads.
+16. **`hydrate on idle` for SpecSheet** — the spec-sheet chunk loads with no user input, and the server-rendered sheet carries the per-product data.
+17. **Event replay** — slow the Reviews chunk by 1.2 s and click the server-rendered "Mark all read" before the chunk has been delivered. Once the block has hydrated, the button's `data-marked` attribute equals `"true"`: the click that started the hydration was replayed.
+18. **`@defer (on interaction)`** — the server sends the Q&A placeholder, a button; the chunk loads and the section renders only after the click. Network spy confirms zero `qa-section`-bearing chunks before the click, ≥1 after.
+19. **`@defer (when signal())`** — `tech-details` chunk does not load until the toggle button flips the signal. Verified end-to-end: placeholder visible, toggle, component visible, toggle back → component **stays** (one-shot semantics, documented).
+20. **`@defer (on timer(1500ms))`** — banner absent at 800 ms after page load, present by 3 s. Pure time-based trigger, no user input needed.
+21. **`hydrate on immediate` for the analytics pixel** — the server-rendered pixel carries `data-product="1"`, and its chunk loads right after bootstrap with no user input.
+22. **Post-hydration loader skip (#599)** — the client calls no loader on first paint: it takes the server's state from `TransferState`.
+23. **A closed request prints nothing** — the built server runs in a child process behind a test layer; requests the client closed before Angular took them, and right after sending them, leave the server's output empty, and the server answers the next request.
 
-Note: there is no Angular equivalent of React's `<!--$?-->` Suspense placeholder marker test — Angular `@defer` uses a different boundary mechanism (component lazy chunks). Scenarios 2 and 11 are the Angular-specific surrogates. The "streaming" claim is on the **client** — Angular's incremental hydration loads each `@defer` chunk on demand. The HTTP body itself is delivered with `Transfer-Encoding: chunked` framing but in a single TCP frame after the server fully renders (no progressive flush); see scenario 13 for the actual streaming proof, and the snippet below to reproduce the wire-format behavior.
+Note: there is no Angular equivalent of React's `<!--$?-->` Suspense placeholder marker test — Angular `@defer` uses a different boundary mechanism (component lazy chunks). Scenarios 2 and 11 are the Angular-specific surrogates. The "streaming" claim is on the **client** — Angular's incremental hydration loads each `@defer` chunk on demand. The HTTP body itself is delivered with `Transfer-Encoding: chunked` framing but in a single TCP frame after the server fully renders (no progressive flush); see scenarios 3, 4, 16 and 21 for the chunk each hydrate trigger loads, and the snippet below to reproduce the wire-format behavior.
 
 ### Reproduce the wire-format behavior
 
@@ -242,13 +248,15 @@ Seven of Angular's `@defer` triggers are demonstrated in this example, each on a
 
 | Trigger                                        | Component       | Use case                                                                 |
 | ---------------------------------------------- | --------------- | ------------------------------------------------------------------------ |
-| `(on viewport; hydrate on viewport)`           | `reviews`       | Below-the-fold content the user is likely to scroll to.                  |
-| `(on idle; prefetch on viewport; hydrate on idle)` | `spec-sheet` | Low-priority content. Decoupled triggers: prefetch eagerly, hydrate lazily. |
-| `(on interaction; hydrate on interaction)`     | `qa`            | Content the user is unlikely to read on every visit.                     |
-| `(when signal(); hydrate when signal())`       | `tech-details`  | Predicate-driven hydration (toggle, feature flag). **One-shot** — once activated, stays mounted. |
-| `(on timer(1500ms); hydrate on timer(1500ms))` | `news-banner`   | Time-delayed content that should appear after the page settles.          |
+| `(on viewport; hydrate on interaction)`        | `reviews`       | Server-rendered content the user acts on: the click that hydrates the block is replayed. |
+| `(on idle; prefetch on viewport; hydrate on idle)` | `spec-sheet` | Low-priority content. On a client render, decoupled triggers: prefetch eagerly, render lazily. |
+| `(on interaction)`                             | `qa`            | Content the user is unlikely to read on every visit.                     |
+| `(when signal())`                              | `tech-details`  | Predicate-driven rendering (toggle, feature flag). **One-shot** — once activated, stays mounted. |
+| `(on timer(1500ms))`                           | `news-banner`   | Time-delayed content that should appear after the page settles.          |
 | `(on immediate; hydrate on immediate)`         | `analytics-pixel` | Code-split chunk for a chunk boundary, no lazy trigger.                |
 | `(on hover; hydrate on hover)`                 | `related-items` | Content the user might browse but doesn't always need.                   |
+
+A hydrate trigger applies to the first load, which the server renders; the regular trigger and the `@placeholder` apply to a client render of the block.
 
 Notably **absent**: `(on never)` is not a trigger — the compiler rejects it (`NG5002: Unrecognized trigger type "never"`; checked on 22.3.3). "Render on the server, never hydrate" is `hydrate never`, part of incremental hydration, which this example does not demonstrate.
 
@@ -258,11 +266,11 @@ Real-Router intentionally does **not** ship a `<Suspense>` component or `defer()
 
 ## Library Philosophy
 
-This example demonstrates Real-Router's library-first stance: **delegate to Angular's native primitives instead of inventing router-specific streaming APIs**. `@defer (on viewport)`, `@defer (on hover)`, incremental hydration, and `AngularNodeAppEngine` form the complete streaming SSR contract that Angular ships — the router just provides per-request isolation and per-route critical data.
+This example demonstrates Real-Router's library-first stance: **delegate to Angular's native primitives instead of inventing router-specific streaming APIs**. `@defer` with its hydrate triggers, incremental hydration, and `AngularNodeAppEngine` form the complete streaming SSR contract that Angular ships — the router just provides per-request isolation and per-route critical data.
 
 ## Post-hydration loader skip via TransferState bridge (#599)
 
-Same flow as the runtime SSR sibling: `startServerRouter` writes the SSR-resolved router state to Angular's `TransferState` after `await router.start(path)` resolves on the server, and `provideClientRouter`'s app initializer reads the seed and calls `hydrateRouter(router, json)` instead of `router.start()` — `ssr-data-plugin`'s start interceptor reuses the server-resolved `state.context.data` without re-invoking the critical loader on first paint. Streaming-specific note: incremental hydration + `@defer` blocks register their own hydration triggers (viewport / hover / timer / immediate) **after** bootstrap completes, so the TransferState write timing is unaffected by deferred-block hydration. The deferred `@defer` blocks own their own data fetching (independent of `ssr-data-plugin`). See [`ssr/README.md`](../ssr/README.md) → "Post-hydration loader skip via TransferState bridge (#599)" for the full server↔client lifecycle. Verified end-to-end in `e2e/ssr-streaming.spec.ts` via `window.__LOADER_CALLS__` counter assertion.
+Same flow as the runtime SSR sibling: `startServerRouter` writes the SSR-resolved router state to Angular's `TransferState` after `await router.start(path)` resolves on the server, and `provideClientRouter`'s app initializer reads the seed and calls `hydrateRouter(router, json)` instead of `router.start()` — `ssr-data-plugin`'s start interceptor reuses the server-resolved `state.context.data` without re-invoking the critical loader on first paint. Streaming-specific note: incremental hydration + `@defer` blocks register their own hydration triggers (interaction / hover / idle / immediate) **after** bootstrap completes, so the TransferState write timing is unaffected by deferred-block hydration. The deferred `@defer` blocks own their own data fetching (independent of `ssr-data-plugin`). See [`ssr/README.md`](../ssr/README.md) → "Post-hydration loader skip via TransferState bridge (#599)" for the full server↔client lifecycle. Verified end-to-end in `e2e/ssr-streaming.spec.ts` via `window.__LOADER_CALLS__` counter assertion.
 
 ## See Also
 

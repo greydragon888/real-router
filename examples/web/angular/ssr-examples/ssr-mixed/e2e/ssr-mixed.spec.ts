@@ -47,6 +47,41 @@ test.describe("ssr-mixed: per-route SSR mode (Angular)", () => {
     expect(body).not.toContain("data-ssr-shell");
   });
 
+  test("hydration keeps the server-rendered DOM: the nav the parser built is the one on the page after bootstrap", async ({
+    page,
+  }) => {
+    // Without hydration data from the server, Angular removes the
+    // server-rendered DOM and renders the page again, and every node the
+    // parser built leaves the document. The init script holds the parser's
+    // nav before any script of the page runs.
+    await page.addInitScript(() => {
+      const observer = new MutationObserver(() => {
+        const nav = document.querySelector("app-root nav");
+
+        if (nav) {
+          (globalThis as { serverNav?: Element }).serverNav = nav;
+          observer.disconnect();
+        }
+      });
+
+      observer.observe(document, { childList: true, subtree: true });
+    });
+
+    await page.goto("/");
+    await page.waitForLoadState("networkidle");
+
+    const kept = await page.evaluate(() => {
+      const { serverNav } = globalThis as { serverNav?: Element };
+
+      return (
+        serverNav?.isConnected === true &&
+        serverNav === document.querySelector("app-root nav")
+      );
+    });
+
+    expect(kept).toBe(true);
+  });
+
   test("admin.dashboard — client-only (mode=client-only, no data, shell HTML)", async ({
     request,
   }) => {
