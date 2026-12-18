@@ -2,7 +2,8 @@ import { createRouter } from "@real-router/core";
 import { getRoutesApi } from "@real-router/core/api";
 import { describe, beforeEach, afterEach, it, expect, vi } from "vitest";
 
-import { preloadPluginFactory } from "../../src";
+import { preloadPluginFactory } from "@real-router/preload-plugin";
+
 import {
   createAnchor,
   createTestRouter,

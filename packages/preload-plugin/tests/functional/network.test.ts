@@ -1,7 +1,7 @@
 import { describe, beforeEach, afterEach, it, expect, vi } from "vitest";
 
-import { preloadPluginFactory } from "../../src";
-import { isSlowConnection } from "../../src/network";
+import { preloadPluginFactory } from "@real-router/preload-plugin";
+
 import {
   createAnchor,
   createTestRouter,
@@ -10,6 +10,8 @@ import {
   setupMatchUrl,
   waitForTimer,
 } from "../helpers/testUtils";
+
+import type { PreloadPluginOptions } from "@real-router/preload-plugin";
 
 interface ConnectionShape {
   saveData?: boolean;
@@ -31,221 +33,94 @@ function restoreConnection(): void {
 }
 
 describe("preload-plugin — network", () => {
+  let cleanup: (() => void) | undefined;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
   afterEach(() => {
+    cleanup?.();
+    cleanup = undefined;
+    document.body.innerHTML = "";
+    vi.useRealTimers();
     restoreConnection();
   });
 
-  describe("isSlowConnection()", () => {
-    it("returns false when navigator.connection is not available", () => {
-      restoreConnection();
+  async function startWithPreload(
+    options?: PreloadPluginOptions,
+  ): Promise<{ preloadFn: ReturnType<typeof vi.fn>; stop: () => void }> {
+    const preloadFn = vi.fn().mockResolvedValue(undefined);
+    const { router } = createTestRouter([
+      { name: "home", path: "/", preload: () => preloadFn },
+    ]);
 
-      expect(isSlowConnection()).toBe(false);
+    setupMatchUrl(router);
+    cleanup = router.usePlugin(preloadPluginFactory(options));
+    await router.start("/");
+
+    return {
+      preloadFn,
+      stop: () => {
+        router.stop();
+      },
+    };
+  }
+
+  // The wiki's rule (preload-plugin, 6. Behavior › Network Awareness):
+  // Save-Data, or an effectiveType of 2g or slow-2g, disables preloading.
+  // The other rows hold that nothing else does, an absent
+  // navigator.connection included.
+  it.each<{ connection: ConnectionShape | undefined; preloads: boolean }>([
+    { connection: undefined, preloads: true },
+    { connection: {}, preloads: true },
+    { connection: { saveData: true }, preloads: false },
+    { connection: { saveData: false, effectiveType: "4g" }, preloads: true },
+    { connection: { effectiveType: "slow-2g" }, preloads: false },
+    { connection: { effectiveType: "2g" }, preloads: false },
+    { connection: { effectiveType: "3g" }, preloads: true },
+    { connection: { effectiveType: "4g" }, preloads: true },
+  ])(
+    "hover with navigator.connection $connection preloads: $preloads",
+    async ({ connection, preloads }) => {
+      stubConnection(connection);
+
+      const { preloadFn, stop } = await startWithPreload();
+
+      fireMouseOver(createAnchor("/"));
+      await waitForTimer(65);
+
+      expect(preloadFn).toHaveBeenCalledTimes(preloads ? 1 : 0);
+
+      stop();
+    },
+  );
+
+  it("preloads even on slow connection when networkAware is false", async () => {
+    stubConnection({ saveData: true });
+
+    const { preloadFn, stop } = await startWithPreload({
+      networkAware: false,
     });
 
-    it("returns true when saveData is true", () => {
-      stubConnection({ saveData: true });
+    fireMouseOver(createAnchor("/"));
+    await waitForTimer(65);
 
-      expect(isSlowConnection()).toBe(true);
-    });
+    expect(preloadFn).toHaveBeenCalledTimes(1);
 
-    it("returns true when effectiveType is '2g'", () => {
-      stubConnection({ effectiveType: "2g" });
-
-      expect(isSlowConnection()).toBe(true);
-    });
-
-    it("returns true when effectiveType is 'slow-2g'", () => {
-      stubConnection({ effectiveType: "slow-2g" });
-
-      expect(isSlowConnection()).toBe(true);
-    });
-
-    it("returns false when effectiveType is '4g'", () => {
-      stubConnection({ effectiveType: "4g" });
-
-      expect(isSlowConnection()).toBe(false);
-    });
-
-    it("returns false when effectiveType is '3g'", () => {
-      stubConnection({ effectiveType: "3g" });
-
-      expect(isSlowConnection()).toBe(false);
-    });
-
-    it("returns false when connection exists but has no recognized fields", () => {
-      stubConnection({});
-
-      expect(isSlowConnection()).toBe(false);
-    });
+    stop();
   });
 
-  describe("network-aware preloading", () => {
-    let cleanup: (() => void) | undefined;
+  it("does not preload on touchstart when saveData is true", async () => {
+    stubConnection({ saveData: true });
 
-    beforeEach(() => {
-      vi.useFakeTimers();
-    });
+    const { preloadFn, stop } = await startWithPreload();
 
-    afterEach(() => {
-      cleanup?.();
-      cleanup = undefined;
-      document.body.innerHTML = "";
-      vi.useRealTimers();
-      restoreConnection();
-    });
+    fireTouchStart(createAnchor("/"));
+    await waitForTimer(100);
 
-    it("does not preload on hover when saveData is true", async () => {
-      stubConnection({ saveData: true });
+    expect(preloadFn).not.toHaveBeenCalled();
 
-      const preloadFn = vi.fn().mockResolvedValue(undefined);
-      const { router } = createTestRouter([
-        { name: "home", path: "/", preload: () => preloadFn },
-      ]);
-
-      setupMatchUrl(router);
-      cleanup = router.usePlugin(preloadPluginFactory());
-      await router.start("/");
-
-      const anchor = createAnchor("/");
-
-      fireMouseOver(anchor);
-      await waitForTimer(65);
-
-      expect(preloadFn).not.toHaveBeenCalled();
-
-      router.stop();
-    });
-
-    it("does not preload on hover when effectiveType is '2g'", async () => {
-      stubConnection({ effectiveType: "2g" });
-
-      const preloadFn = vi.fn().mockResolvedValue(undefined);
-      const { router } = createTestRouter([
-        { name: "home", path: "/", preload: () => preloadFn },
-      ]);
-
-      setupMatchUrl(router);
-      cleanup = router.usePlugin(preloadPluginFactory());
-      await router.start("/");
-
-      const anchor = createAnchor("/");
-
-      fireMouseOver(anchor);
-      await waitForTimer(65);
-
-      expect(preloadFn).not.toHaveBeenCalled();
-
-      router.stop();
-    });
-
-    it("does not preload on hover when effectiveType is 'slow-2g'", async () => {
-      stubConnection({ effectiveType: "slow-2g" });
-
-      const preloadFn = vi.fn().mockResolvedValue(undefined);
-      const { router } = createTestRouter([
-        { name: "home", path: "/", preload: () => preloadFn },
-      ]);
-
-      setupMatchUrl(router);
-      cleanup = router.usePlugin(preloadPluginFactory());
-      await router.start("/");
-
-      const anchor = createAnchor("/");
-
-      fireMouseOver(anchor);
-      await waitForTimer(65);
-
-      expect(preloadFn).not.toHaveBeenCalled();
-
-      router.stop();
-    });
-
-    it("preloads on hover when no navigator.connection (good network assumed)", async () => {
-      restoreConnection();
-
-      const preloadFn = vi.fn().mockResolvedValue(undefined);
-      const { router } = createTestRouter([
-        { name: "home", path: "/", preload: () => preloadFn },
-      ]);
-
-      setupMatchUrl(router);
-      cleanup = router.usePlugin(preloadPluginFactory());
-      await router.start("/");
-
-      const anchor = createAnchor("/");
-
-      fireMouseOver(anchor);
-      await waitForTimer(65);
-
-      expect(preloadFn).toHaveBeenCalledTimes(1);
-
-      router.stop();
-    });
-
-    it("preloads on hover when effectiveType is '4g'", async () => {
-      stubConnection({ effectiveType: "4g" });
-
-      const preloadFn = vi.fn().mockResolvedValue(undefined);
-      const { router } = createTestRouter([
-        { name: "home", path: "/", preload: () => preloadFn },
-      ]);
-
-      setupMatchUrl(router);
-      cleanup = router.usePlugin(preloadPluginFactory());
-      await router.start("/");
-
-      const anchor = createAnchor("/");
-
-      fireMouseOver(anchor);
-      await waitForTimer(65);
-
-      expect(preloadFn).toHaveBeenCalledTimes(1);
-
-      router.stop();
-    });
-
-    it("preloads even on slow connection when networkAware is false", async () => {
-      stubConnection({ saveData: true });
-
-      const preloadFn = vi.fn().mockResolvedValue(undefined);
-      const { router } = createTestRouter([
-        { name: "home", path: "/", preload: () => preloadFn },
-      ]);
-
-      setupMatchUrl(router);
-      cleanup = router.usePlugin(preloadPluginFactory({ networkAware: false }));
-      await router.start("/");
-
-      const anchor = createAnchor("/");
-
-      fireMouseOver(anchor);
-      await waitForTimer(65);
-
-      expect(preloadFn).toHaveBeenCalledTimes(1);
-
-      router.stop();
-    });
-
-    it("does not preload on touchstart when saveData is true", async () => {
-      stubConnection({ saveData: true });
-
-      const preloadFn = vi.fn().mockResolvedValue(undefined);
-      const { router } = createTestRouter([
-        { name: "home", path: "/", preload: () => preloadFn },
-      ]);
-
-      setupMatchUrl(router);
-      cleanup = router.usePlugin(preloadPluginFactory());
-      await router.start("/");
-
-      const anchor = createAnchor("/");
-
-      fireTouchStart(anchor);
-      await waitForTimer(100);
-
-      expect(preloadFn).not.toHaveBeenCalled();
-
-      router.stop();
-    });
+    stop();
   });
 });

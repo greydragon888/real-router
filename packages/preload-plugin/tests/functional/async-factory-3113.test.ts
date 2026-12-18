@@ -11,7 +11,8 @@
 
 import { describe, afterEach, it, expect } from "vitest";
 
-import { preloadPluginFactory } from "../../src";
+import { preloadPluginFactory } from "@real-router/preload-plugin";
+
 import {
   createAnchor,
   createTestRouter,
@@ -23,7 +24,7 @@ import {
   watchProcess,
 } from "../helpers/testUtils";
 
-import type { PreloadFnFactory } from "../../src";
+import type { PreloadFnFactory } from "@real-router/preload-plugin";
 
 const boom = new Error("factory body failed");
 

@@ -1,7 +1,7 @@
 import { describe, beforeEach, afterEach, it, expect, vi } from "vitest";
 
-import { preloadPluginFactory } from "../../src";
-import { TOUCH_PRELOAD_DELAY } from "../../src/constants";
+import { preloadPluginFactory } from "@real-router/preload-plugin";
+
 import {
   createAnchor,
   createTestRouter,
@@ -10,6 +10,11 @@ import {
   setupMatchUrl,
   waitForTimer,
 } from "../helpers/testUtils";
+
+// The fixed touch delay the wiki publishes (preload-plugin, 6. Behavior ›
+// Touch). A literal, so the suite pins the value rather than following the
+// plugin's own constant.
+const TOUCH_PRELOAD_DELAY = 100;
 
 describe("preload-plugin — touch", () => {
   let cleanup: (() => void) | undefined;
@@ -25,7 +30,7 @@ describe("preload-plugin — touch", () => {
     vi.useRealTimers();
   });
 
-  it("triggers preload after TOUCH_PRELOAD_DELAY on touchstart over matching anchor", async () => {
+  it("fires the preload 100 ms after touchstart, not a millisecond earlier", async () => {
     const preloadFn = vi.fn().mockResolvedValue(undefined);
     const { router } = createTestRouter([
       { name: "home", path: "/", preload: () => preloadFn },
@@ -38,9 +43,30 @@ describe("preload-plugin — touch", () => {
     const anchor = createAnchor("/");
 
     fireTouchStart(anchor);
+    await waitForTimer(TOUCH_PRELOAD_DELAY - 1);
 
     expect(preloadFn).not.toHaveBeenCalled();
 
+    await waitForTimer(1);
+
+    expect(preloadFn).toHaveBeenCalledTimes(1);
+
+    router.stop();
+  });
+
+  it("keeps the touch delay fixed whatever the hover delay option says", async () => {
+    const preloadFn = vi.fn().mockResolvedValue(undefined);
+    const { router } = createTestRouter([
+      { name: "home", path: "/", preload: () => preloadFn },
+    ]);
+
+    setupMatchUrl(router);
+    cleanup = router.usePlugin(preloadPluginFactory({ delay: 300 }));
+    await router.start("/");
+
+    const anchor = createAnchor("/");
+
+    fireTouchStart(anchor);
     await waitForTimer(TOUCH_PRELOAD_DELAY);
 
     expect(preloadFn).toHaveBeenCalledTimes(1);
