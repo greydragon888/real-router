@@ -1,5 +1,13 @@
 # @real-router/sources
 
+## 0.19.1
+
+### Patch Changes
+
+- [#3291](https://github.com/greydragon888/real-router/pull/3291) [`e3fdd3c`](https://github.com/greydragon888/real-router/commit/e3fdd3ccfe8b0d62c13d09c2a39f35f80d8a4a57) Thanks [@greydragon888](https://github.com/greydragon888)! - Remove the unreachable same-paths dedup guard from `createTransitionSource` ([#2893](https://github.com/greydragon888/real-router/issues/2893))
+
+  Nothing changes for a consumer. Every `TRANSITION_START` and `TRANSITION_LEAVE_APPROVE` already produced a new snapshot: core cancels a transition before it starts the one that supersedes it, and a leave approval carries the `toState` and `fromState` objects its start carried. The snapshot's `toRoute` and `fromRoute` are the event's own states, as in the released version.
+
 ## 0.19.0
 
 ### Minor Changes
