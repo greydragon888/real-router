@@ -1,6 +1,6 @@
 {
   "name": "@real-router/angular",
-  "version": "0.25.3",
+  "version": "0.26.0",
   "type": "commonjs",
   "description": "Angular 22 integration for Real-Router",
   "exports": {
@@ -57,12 +57,13 @@
   "devDependencies": {
     "@analogjs/vite-plugin-angular": "3.0.1",
     "@analogjs/vitest-angular": "3.0.1",
-    "@angular/build": "~22.2.0",
-    "@angular/common": "~22.2.0",
-    "@angular/compiler": "~22.2.0",
-    "@angular/compiler-cli": "~22.2.0",
-    "@angular/core": "~22.2.0",
-    "@angular/platform-browser": "~22.2.0",
+    "@angular/build": "~22.3.0",
+    "@angular/common": "~22.3.0",
+    "@angular/compiler": "~22.3.0",
+    "@angular/compiler-cli": "~22.3.0",
+    "@angular/core": "~22.3.0",
+    "@angular/platform-browser": "~22.3.0",
+    "@real-router/browser-plugin": "workspace:^",
     "@real-router/core": "workspace:^",
     "ng-packagr": "22.3.0",
     "typescript": "6.0.3"
@@ -70,6 +71,12 @@
   "peerDependencies": {
     "@angular/common": ">=22.0.0",
     "@angular/core": ">=22.0.0",
-    "@real-router/core": "workspace:>=0.185.0"
+    "@angular/ssr": ">=22.2.6",
+    "@real-router/core": "workspace:>=0.188.0"
+  },
+  "peerDependenciesMeta": {
+    "@angular/ssr": {
+      "optional": true
+    }
   }
 }

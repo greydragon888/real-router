@@ -15,7 +15,7 @@
     "@real-router/browser-plugin": "*",
     "@real-router/core": "*",
     "@real-router/preact": "*",
-    "motion": "14.14.0",
+    "motion": "15.0.1",
     "preact": "~10.29.7"
   },
   "devDependencies": {

@@ -668,9 +668,9 @@ describe("Search schema plugin — the query channel is what gets validated (#15
       );
 
     // The shapes a caller's bag arrives in — those of core's
-    // `tests/helpers/hostileBags.ts`, local because no package outside core
-    // imports core's test helpers — each one the params bag, with the outcome
-    // core gives it. The plugin passes the bag through, so it changes none.
+    // `tests/helpers/hostileBags.ts`, local because no task of this package is
+    // keyed on that file — each one the params bag, with the outcome core
+    // gives it. The plugin passes the bag through, so it changes none.
     const SHAPES: readonly (readonly [
       label: string,
       wrap: (source: Params) => Params,

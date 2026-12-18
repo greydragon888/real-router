@@ -33,6 +33,14 @@ export interface HistoryBrowser {
    * entry the browser landed on instead.
    */
   go?: (delta: number) => void;
+  /**
+   * `history.replaceState(state, "")`: writes the state of the entry the
+   * browser stands on and keeps its URL. The plugin records the place of an
+   * entry hydration holds (#3234). Optional for the same reason as
+   * `getState`; without it that entry records nothing, and a refused
+   * traversal onto it rewrites it.
+   */
+  replaceEntryState?: (state: unknown) => void;
 }
 
 export interface Browser extends HistoryBrowser {

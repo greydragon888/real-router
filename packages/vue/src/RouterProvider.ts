@@ -1,13 +1,21 @@
 import { primeErrorSource } from "@real-router/sources";
-import { defineComponent, onScopeDispose, provide, watch } from "vue";
+import {
+  defineComponent,
+  onMounted,
+  onScopeDispose,
+  provide,
+  watch,
+} from "vue";
 
 import { NavigatorKey, RouteKey, RouterKey } from "./context";
 import { pushDirectiveRouter } from "./directives/vLink";
 import {
+  completeHydration,
   createRouteAnnouncer,
   createScrollRestoration,
   createScrollSpy,
   createViewTransitions,
+  skipPageLoadCommits,
 } from "./dom-utils";
 import { setupRouteProvision } from "./setupRouteProvision";
 
@@ -98,7 +106,9 @@ export const RouterProvider = defineComponent({
         const nav = props.announceNavigation;
         const options = typeof nav === "object" ? nav : undefined;
 
-        return enabled ? createRouteAnnouncer(router, options) : undefined;
+        return enabled
+          ? createRouteAnnouncer(skipPageLoadCommits(router), options)
+          : undefined;
       },
     );
 
@@ -158,7 +168,9 @@ export const RouterProvider = defineComponent({
     watchToggleableUtility(
       () => [props.router, props.viewTransitions] as const,
       ([router, enabled]) =>
-        enabled ? createViewTransitions(router) : undefined,
+        enabled
+          ? createViewTransitions(skipPageLoadCommits(router))
+          : undefined,
     );
 
     // Push this provider's router on the v-link directive stack so nested
@@ -198,6 +210,13 @@ export const RouterProvider = defineComponent({
     provide(RouterKey, props.router);
     provide(NavigatorKey, navigator);
     provide(RouteKey, { navigator, route, previousRoute });
+
+    // After the first render; the features above, created in setup, hear the
+    // commit it makes: the router moves from the server's state to the one the
+    // address shows (#3234).
+    onMounted(() => {
+      completeHydration(props.router);
+    });
 
     return () => slots.default?.();
   },

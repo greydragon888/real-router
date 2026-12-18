@@ -981,11 +981,11 @@ describe("how many times core reads a caller-owned key", () => {
       router.dispose();
     }
     {
-      // ⚑ ALL THREE dependency doors refuse the shape outright, and that is the
+      // ⚑ EVERY dependency door refuses the shape outright, and that is the
       // parity #1860 restored — `setAll` and `cloneRouter` used to accept an own
       // accessor and RUN it. A door that will not accept an accessor needs no
       // read count, so the cell records the refusal instead of a number, and the
-      // three sit together because the table is where they can be compared.
+      // doors sit together because the table is where they can be compared.
       const doors: [string, (bag: object) => void][] = [
         [
           "createRouter · dependencies",
@@ -1006,6 +1006,20 @@ describe("how many times core reads a caller-owned key", () => {
           },
         ],
         [
+          "cloneRouter · opts.dependencyOverrides",
+          (bag) => {
+            const base = createRouter(ROUTES as never);
+
+            try {
+              cloneRouter(base, undefined, {
+                dependencyOverrides: bag,
+              }).dispose();
+            } finally {
+              base.dispose();
+            }
+          },
+        ],
+        [
           "setAll · deps",
           (bag) => {
             const router = mk();
@@ -1020,7 +1034,7 @@ describe("how many times core reads a caller-owned key", () => {
       ];
 
       expect(doors, "the loop below registers one cell per door").toHaveLength(
-        3,
+        4,
       );
 
       for (const [label, call] of doors) {
@@ -1042,7 +1056,7 @@ describe("how many times core reads a caller-owned key", () => {
       // moved the cell out of the counting block entirely: the door now refuses
       // an accessor bag before any read, exactly as the constructor always has,
       // so there is no longer a number to report. Its refusal cell lives with the
-      // other two below.
+      // other doors' below.
       "navigate · params": 1, // normalizeChannel builds from one read per key
 
       // ⚑ #1848 — a forwarding hop WITHOUT defaults. The seam returned the
@@ -1136,6 +1150,7 @@ describe("how many times core reads a caller-owned key", () => {
       "update · patch": 1, // the single destructure, #797 / #952
       "createRouter · dependencies": "refused: accessor bag",
       "cloneRouter · dependencies": "refused: accessor bag",
+      "cloneRouter · opts.dependencyOverrides": "refused: accessor bag",
       "setAll · deps": "refused: accessor bag",
 
       // #1789 — the matrix that issue asked for: every structural field, every

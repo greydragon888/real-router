@@ -4,6 +4,7 @@ import { reportUnawaited } from "@real-router/core/utils";
 import {
   shouldReplaceHistory,
   buildUrl,
+  createAddressHold,
   urlToPath,
   createPluginBuildUrl,
   createStartInterceptor,
@@ -29,7 +30,11 @@ import {
 import { buildEntryUrl, isSameHref } from "./href-utils";
 import { createNavigateHandler } from "./navigate-handler";
 
-import type { UrlContext } from "./browser-env";
+import type {
+  AddressHold,
+  AddressHoldVerdict,
+  UrlContext,
+} from "./browser-env";
 import type {
   NavigationBrowser,
   NavigationMeta,
@@ -79,6 +84,7 @@ export class NavigationPlugin {
   readonly #options: Required<NavigationPluginOptions>;
   readonly #browser: NavigationBrowser;
   readonly #removeStartInterceptor: () => void;
+  readonly #addressHold: AddressHold;
   readonly #removeExtensions: () => void;
   readonly #claim: {
     write: (state: State, value: NavigationMeta) => void;
@@ -142,6 +148,11 @@ export class NavigationPlugin {
     this.#claim = api.claimContextNamespace("navigation");
     this.#urlClaim = api.claimContextNamespace("url");
     this.#removeStartInterceptor = createStartInterceptor(api, this.#browser);
+    // A release of the address hold leaves the activation's record to no
+    // later navigation (#3234).
+    this.#addressHold = createAddressHold(router, () => {
+      this.#activation = undefined;
+    });
 
     // Cross-document load priming (#531). On F5, browser back/forward across
     // a page boundary, or a fresh URL bar entry, the prior JS context is
@@ -184,6 +195,8 @@ export class NavigationPlugin {
       buildUrl: pluginBuildUrl,
       matchUrl: (url: string) =>
         api.matchPath(urlToPath(url, options.base)) ?? undefined,
+      getLocation: () => this.#browser.getLocation(),
+      holdAddress: this.#addressHold.holdAddress,
       replaceHistoryState: createReplaceHistoryState(
         api,
         this.#browser,
@@ -319,11 +332,20 @@ export class NavigationPlugin {
 
       onTransitionStart: (toState: State) => {
         // The router's first transition takes the activation's record, unless
-        // its call staged one of its own.
-        const record = this.#staged ?? this.#activation;
+        // its call staged one of its own. While the address is held, the
+        // transition that moves the router to the state the address shows
+        // gets it, and the commit that ends the hold takes it: a transition
+        // that does not commit leaves it to the next move (#3234).
+        const hold = this.#addressHold.peek(toState);
+        const takes = this.#takesActivation(toState, hold);
+        const record = this.#staged ?? (takes ? this.#activation : undefined);
 
         this.#staged = undefined;
-        this.#activation = undefined;
+
+        if (hold === undefined) {
+          this.#activation = undefined;
+        }
+
         this.#transitions.set(toState.context, record);
 
         if (record) {
@@ -336,7 +358,9 @@ export class NavigationPlugin {
         fromState: State | undefined,
         navOptions: NavigationOptions,
       ) => {
-        const record = this.#takeRecord(toState);
+        const hold = this.#addressHold.verdict(toState);
+        const held = hold === "hold";
+        const record = this.#takeRecord(toState, hold);
         let meta = record?.meta;
 
         if (!meta) {
@@ -404,6 +428,11 @@ export class NavigationPlugin {
               hashChanged: navOptions.hashChange ?? hash !== publishedPrevHash,
             }),
           );
+
+          // A held address keeps its entry as the browser opened it (#3234).
+          if (held) {
+            return;
+          }
 
           const finalUrl = buildEntryUrl(
             toState.path,
@@ -507,20 +536,61 @@ export class NavigationPlugin {
    * A success this plugin heard no start for — a commit that starts no
    * transition, `navigateToNotFound()` among others, or a transition whose
    * start core did not deliver to it — takes the record `#stageCommit` holds,
-   * or the activation's.
+   * or the activation's when {@link NavigationPlugin.#takesActivation} gives
+   * it the record. A commit that ends the address hold leaves the activation's
+   * record to no later navigation (#3234).
    */
-  #takeRecord(toState: State): NavigationRecord | undefined {
+  #takeRecord(
+    toState: State,
+    hold: AddressHoldVerdict,
+  ): NavigationRecord | undefined {
     const context = toState.context;
 
     if (this.#transitions.has(context)) {
+      if (hold === "end") {
+        this.#activation = undefined;
+      }
+
       return this.#transitions.get(context);
     }
 
-    const record = this.#stagedCommit ?? this.#activation;
+    if (hold === "hold") {
+      return this.#stagedCommit;
+    }
+
+    const record =
+      this.#stagedCommit ??
+      (this.#takesActivation(toState, hold) ? this.#activation : undefined);
 
     this.#activation = undefined;
 
     return record;
+  }
+
+  /**
+   * Whether a transition or a commit of `toState` gets the activation's
+   * record. With no hold, the router's first does. While the address is
+   * held, a held commit does not, and of the rest only the one that moves the
+   * router to the state the address shows — the move `completeHydration()`
+   * makes (#3234). An address no route can read shows no state.
+   */
+  #takesActivation(toState: State, hold: AddressHoldVerdict): boolean {
+    if (hold !== "end") {
+      return hold === undefined;
+    }
+
+    const location = this.#browser.getLocation();
+    let shown: State | undefined;
+
+    try {
+      shown = this.#api.matchPath(location);
+    } catch {
+      return false;
+    }
+
+    return shown === undefined
+      ? toState.name === UNKNOWN_ROUTE && toState.path === location
+      : this.#router.areStatesEqual(toState, shown, false);
   }
 }
 

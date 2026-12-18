@@ -813,8 +813,9 @@ describe("buildHref — Property Tests", () => {
           buildUrl: undefined,
           buildPath: () => "/p",
         } as unknown as Router;
-        // structuredClone refuses null-prototype records (fast-check may shrink
-        // to `{__proto__: null}`); compare by own-entries snapshot instead.
+        // structuredClone drops a null prototype (fast-check may shrink to
+        // `{__proto__: null}`), and toStrictEqual then fails on the type;
+        // compare by own-entries snapshot instead.
         const before = snapshotEntries(params);
 
         buildHref(router, "any", params);

@@ -16,7 +16,7 @@ This is the third first-class animation example in the monorepo, alongside `view
 | Cross-route hero morph                 | Free (matching VT names)   | Manual WAAPI (`useHeroMorph`)    | Out of scope (cross-page state)     | Not built in (Motion One)          |
 | List FLIP with ghost exits             | Free                       | Implemented (`useListFlip`)      | Local FLIP via view-local hook      | Not built in (Motion One)          |
 | Persistent-shell crossfade             | Free                       | Achievable via marker placement  | Out of scope (no nested shell)      | Out of scope                       |
-| External dependency                    | None                       | None                             | None                                | `solid-motionone` (~30 KB)         |
+| External dependency                    | None                       | None                             | None                                | `solid-motionone` (~6 KB min+gzip) |
 | Browser support                        | Chromium 111+ / Safari 18+ / Firefox 144+ | Every browser with WAAPI | Every browser with CSS animations + WAAPI | Every browser with WAAPI    |
 
 Pick `page-animations/` if your animations are entry / exit per page with no cross-route coordination, and you prefer animation logic next to the page that owns it.

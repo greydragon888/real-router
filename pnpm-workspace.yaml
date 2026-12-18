@@ -27,19 +27,6 @@ overrides:
   # next major. Drop an entry when its parents declare the fix.
   minimatch@10: ~11.0.8
   glob@13: ~14.0.6
-  # @angular/build depends on an exact vite of its own, 8.3.0, which carries
-  # advisories fixed in 8.3.3; this collapses that edge onto the exact vite
-  # `benchmarks/package.json` pins, so the tree holds one vite, and not 8.3.0.
-  # It narrows no range, so the overrides check reports it "dead", and
-  # `scripts/overrides-accepted.json` accepts that finding. Its floor is the
-  # vite @angular/build pins; the ceiling keeps it inside the major
-  # @angular/build declares.
-  # ⚠ Scoped to that edge, not global. An override that reaches a direct
-  # dependency becomes its recorded specifier: a raised pin then installs
-  # nothing, with the install green and the lockfile untouched, and
-  # `pnpm update --no-save` rewrites the specifier into a lockfile that
-  # `install --frozen-lockfile` refuses.
-  '@angular/build>vite': '>=8.3.0 <9'
   # An entry stays only while the tree resolves to an affected release without
   # it: a floor that every parent's own range already clears holds nothing, and
   # the overrides check still reads it as alive while any parent's range admits
@@ -54,17 +41,22 @@ saveExact: true
 gitTagVersion: true
 # ⚠ `ignore` keeps pnpm-lock.yaml ONE YAML document. Under the default
 # (`download`) pnpm 12 writes its own binaries as a first document ahead of the
-# dependency tree, and GitHub's dependency graph reads only that first document:
-# Dependency Review, a required check, and Dependabot
-# alerts would then see pnpm and nothing else. Measured with pnpm 12.3.4,
-# 12.4.1, 12.11.2, 12.16.1 and 12.26.0: two documents under the default, one
-# under `ignore`.
+# dependency tree. GitHub's dependency graph reads the tree of such a lockfile
+# once the graph is rebuilt, but it gives some dev-only packages the `runtime`
+# scope and runtime ones `development` (reported on
+# dependabot/dependabot-core#15904, with no tracker of its own). Dependency
+# Review, a required check, blocks on `runtime` by default, so it would block
+# on dev-only advisories and let runtime ones through. Measured with pnpm
+# 12.3.4, 12.4.1, 12.11.2, 12.16.1, 12.26.0 and 12.29.0: two documents under
+# the default, one under `ignore`.
 # The cost: pnpm no longer switches to the version `packageManager` pins, and
 # pnpm 11 honours the setting too, so a machine keeps whatever pnpm it has.
 # `.husky/pre-commit` refuses a commit when `pnpm --version` differs from the
 # pin; CI is unaffected, because `pnpm/action-setup` installs the pinned version.
-# Drop it only once GitHub's graph reads the last document, and check that on
-# the SBOM (`gh api repos/<owner>/<repo>/dependency-graph/sbom`) after the push.
+# Drop it only once the graph's scopes match the lockfile: check the `scope` of
+# Dependabot alerts (`gh api repos/<owner>/<repo>/dependabot/alerts`) on a
+# repository whose lockfile holds two documents.
+# workaround: revisit:2027-03-15
 pmOnFail: ignore
 # ⚠ `error`, and `warn` is NOT an improvement — it was tried on 2026-09-07 and
 # reverted the same day. pnpm writes `[WARN]` to STDOUT, and this repo parses
@@ -79,24 +71,59 @@ pmOnFail: ignore
 # drawing one since before 11.18, unseen). Read them deliberately instead —
 # `pnpm --loglevel=warn install` during a bump — rather than by lowering the
 # level for every invocation, including the ones a script is parsing.
+# pnpm's warning about a setting pnpm 13 will not read goes past `error`, to
+# stderr, and leaves stdout as it is.
 loglevel: error
 # Strict mode for early peer-deps detection
 autoInstallPeers: true
 strictPeerDependencies: true
+peerDependencyRules:
+  allowedVersions:
+    # @angular/build pins @oxc-parser/binding-wasm32-wasi, an optional dependency
+    # for WebContainer hosts, at an exact version. The binding depends on
+    # @emnapi/core and @emnapi/runtime 2.0.0-alpha.6 exactly, and on an
+    # @napi-rs/wasm-runtime whose peer range does not admit 2.0.0-alpha.6, so
+    # strictPeerDependencies refuses the binding's own pair. The rule changes the
+    # report only: the tree installs as it resolves. Drop these when the binding
+    # the tree resolves pairs an emnapi its runtime admits.
+    # workaround: upstream:oxc-project/oxc#29693
+    '@napi-rs/wasm-runtime>@emnapi/core': '2.0.0-alpha.6'
+    '@napi-rs/wasm-runtime>@emnapi/runtime': '2.0.0-alpha.6'
 # Security: strict build-script verification (default in pnpm 11; kept explicit)
 strictDepBuilds: true
-# Auto-cleanup unused catalog entries
-cleanupUnusedCatalogs: true
 scriptShell: bash
-# Supply-chain quarantine opt-out. Every dependency here is dev/build tooling,
-# and UI frameworks at the adapters are peerDependencies (installed by the
-# consumer) — nothing from these deps ships to users at runtime, so the 24h
-# new-version quarantine adds no user-facing protection, while it WOULD block
-# Dependabot security PRs (ERR_PNPM_NO_MATURE_MATCHING_VERSION). Protection is
-# exact-pinning + deliberate bumps + PR review.
+# No release-age quarantine: a deliberate bump here takes a release in its first
+# days, and a quarantine would refuse it. Dependabot holds a routine update for
+# the cooldown of .github/dependabot.yml, and passes minimum-release-age=0 to a
+# security update.
 # NB: any explicit minimumReleaseAge auto-enables minimumReleaseAgeStrict; at 0
 # the gate is a no-op, but if this is ever raised, also set minimumReleaseAgeStrict.
 minimumReleaseAge: 0
+# A version published without the trusted publisher or provenance that an
+# earlier version of its package carried is refused: the mark a takeover of a
+# maintainer's account leaves. A package that never published with either
+# passes.
+trustPolicy: no-downgrade
+# trustPolicyExclude names the versions this lockfile holds that the policy
+# refuses, one version an entry, each with the earlier release whose evidence
+# it lacks. pnpm drops an entry once the lockfile no longer holds its version,
+# and the key with its last entry; an install or `pnpm dedupe` rewrites this
+# file to do so, and .husky/pre-commit and dependabot-dedupe.yml commit it
+# with the lockfile.
+trustPolicyExcludePrune: true
+trustPolicyExclude:
+  - "@octokit/endpoint@9.0.6" # 10.1.0 carried provenance
+  - chokidar@4.0.3 # 3.6.0 carried provenance
+  - solid-js@1.9.20 # 2.0.0 carried a trusted publisher
+# ⚠ `true`: Dependabot passes `--config.trust-lockfile=true` itself only while
+# this file sets neither trustPolicy nor trustLockfile. Without it, its lockfile
+# update fails on the entries younger than its cooldown and runs again without
+# the cooldown.
+# ⚠ So no install verifies a lockfile entry against the policy. `pnpm
+# lint:dedupe` resolves every version under it, on pre-push and in CI, and the
+# check job of ci.yml verifies a pull request's changed lockfile before any job
+# runs what it installs; scripts/tests/lockfile-trust.test.mjs holds the three.
+trustLockfile: true
 allowBuilds:
   '@parcel/watcher': true
   core-js: true

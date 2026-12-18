@@ -1,5 +1,70 @@
 # @real-router/ssr-utils
 
+## 0.9.0
+
+### Minor Changes
+
+- [#3287](https://github.com/greydragon888/real-router/pull/3287) [`cd541cd`](https://github.com/greydragon888/real-router/commit/cd541cd63809f996c0aff1bd23ac51fbddb91718) Thanks [@greydragon888](https://github.com/greydragon888)! - `createRequestScope` hands `deps` to the router's door as it is, so it refuses the bags `createRouter` refuses ([#2891](https://github.com/greydragon888/real-router/issues/2891))
+
+  - A `deps` that is not a plain object — `null`, a `Map`, an array, a class instance — throws the router's `TypeError` "dependencies must be a plain object", and one with an own getter throws "dependencies cannot contain getters", before a clone is built or a listener is added. With `validation-plugin` on the base router, the `TypeError` is the plugin's: "Invalid dependencies: expected plain object or undefined" and "Getters not allowed in dependencies".
+  - Before, the bag was spread into a fresh object first: `null` counted as no bag, a `Map` lost every dependency, an array or a class instance arrived as its own enumerable fields, and a getter was read.
+
+  **Breaking Change:** `createRequestScope(request, base, deps)` throws for a `deps` that is not a plain object or that has an own getter.
+
+  **Migration:** pass a plain object of values, or `undefined` for none.
+
+  ```diff
+  - createRequestScope(req, baseRouter, maybeDeps); // null when there are none
+  + createRequestScope(req, baseRouter, maybeDeps ?? undefined);
+
+  - createRequestScope(req, baseRouter, depsMap);
+  + createRequestScope(req, baseRouter, Object.fromEntries(depsMap));
+
+  - createRequestScope(req, baseRouter, new RequestDeps(req));
+  + createRequestScope(req, baseRouter, { ...new RequestDeps(req) });
+
+  - createRequestScope(req, baseRouter, { get currentUser() { return readUser(req); } });
+  + createRequestScope(req, baseRouter, { currentUser: readUser(req) });
+  ```
+
+### Patch Changes
+
+- Updated dependencies [[`cd541cd`](https://github.com/greydragon888/real-router/commit/cd541cd63809f996c0aff1bd23ac51fbddb91718)]:
+  - @real-router/core@0.188.0
+
+## 0.8.1
+
+### Patch Changes
+
+- [#3268](https://github.com/greydragon888/real-router/pull/3268) [`a03e5b6`](https://github.com/greydragon888/real-router/commit/a03e5b6bd4c75a6566dcb126bd9a20eae3792e84) Thanks [@greydragon888](https://github.com/greydragon888)! - `router.completeHydration()` no longer leaves a failure of its own unlogged ([#3267](https://github.com/greydragon888/real-router/issues/3267))
+
+  A check a plugin registers with `addCheck` that throws as the step compares states or starts its navigation, and a URL plugin whose `getLocation()` throws, rejected the step's promise without a line of the router's logger: a dropped call left no trace. The step now writes `Unexpected completeHydration error`, an error under the `ssr-utils` context, for such a failure, and the promise still rejects with the error.
+
+  - An error the router does not expect as the step matches the address, such as a dynamic `forwardTo` that throws, is that error line too, where it was the step's warning. A refusal or a cancel the router expects keeps the warning.
+  - An error of the step's navigation whose `code` is `errorCodes.TRANSITION_CANCELLED` but which is not a `RouterError` gets the router's own `Unexpected navigation error` alone; the step no longer adds its warning beside it.
+
+## 0.8.0
+
+### Minor Changes
+
+- [#3259](https://github.com/greydragon888/real-router/pull/3259) [`b413bef`](https://github.com/greydragon888/real-router/commit/b413bef8299ac4e633ace13298537f62785bf937) Thanks [@greydragon888](https://github.com/greydragon888)! - `hydrateRouter` commits the state the server rendered, and `router.completeHydration()` moves the router to the state the address shows ([#3234](https://github.com/greydragon888/real-router/issues/3234))
+
+  The first render matches the server's HTML, and the page then shows what the browser opened: an SSG page opened as `/products?page=2` hydrates the server's `/products`, shows page 2 after the first render, and keeps `?page=2` in the address bar.
+
+  - **The start commits the server's state.** `hydrateRouter` starts at the payload's `path` and completes the state that path matches from the payload, when the payload's route is the one its path matches and both print the same path: a key a route's `encodeParams` keeps off the URL, a value that prints no key (`[]`) and a key `decodeParams` answers `undefined` for are taken from the payload. A guard or a plugin that resolves that route and path while the start runs gets the completed state too.
+  - **With a URL plugin, the address decides.** The router starts at an address that shows the server's state, as `start()` does. An address that shows another state is held: the start writes no URL, and the router gains `router.completeHydration()`.
+  - **`router.completeHydration()`** moves the router to the state the address shows. Every call returns one promise, and the step runs once, a microtask after the first call. It waits for a navigation that runs, and moves only while the router is still on the server's state and the browser still shows the address it opened, so an application that redirects on mount keeps its redirect; an address a script rewrote in place to the server's path ends the step without a move. The step replaces the current entry — under `browser-plugin` and `hash-plugin` also one the application pushed at the same address before it — and runs the target's `canActivate`; when a newer navigation supersedes it and leaves the router on the server's state, it moves once more. The adapters call it after their first render.
+  - **Its promise resolves once the router shows what the address shows, or has stopped**, and rejects with what kept the router on the server's state: a guard's refusal or a cancel nothing took over, an error of its navigation such as a loader's, an address no route matches under `allowNotFound: false`, a newer navigation that supersedes its second move, a navigation of the browser's own the router refused — a Back, a Forward, or under `navigation-plugin` a link — when the step runs before the browser shows the address it opened again, an address rewritten in place to another path, or the failure of the start a call waited for. Each failure of the step is one line of the router's logger — an `ssr-utils` warning, or the router's own error for a rejection it does not expect; the start's failure rejects `hydrateRouter` too, and the step adds no line for it. A dropped promise raises no unhandled rejection; a promise chained from it without a rejection handler does, as one chained from `navigate()` does.
+  - **The step's commit is marked.** While its listeners run, it carries `state.context.hydration`, a `HydrationMark` (new type export): `{ completes: true, keepsPage }`, where `keepsPage` says whether the commit stays on the server's page — the same route and params. The adapters' announcer and view transitions treat a commit that keeps the page as the page load, and the SSR loader plugins answer the step from the payload when it describes the target.
+  - **`getHydrationState(router)`** answers during the step's navigation too.
+
+  **BREAKING CHANGE:**
+
+  - With a URL plugin and an address that shows another state, the router stays on the server's state until `router.completeHydration()` runs. An integration without one of the adapters calls `router.completeHydration?.()` once the page is on screen. Upgrade `@real-router/ssr-utils` together with the URL plugin, the adapter and the SSR loader plugins.
+  - In that case `hydrateRouter` rejects before `start()` when the router already has a `completeHydration` member (`PLUGIN_CONFLICT`), or when `limits.maxListeners` leaves no room for its listeners.
+  - `getHydrationState` returns a copy of the payload's `name`, `params`, `search`, `path` and `context`, not the payload object itself; another top-level field is not carried.
+  - The package augments `StateContext` with `hydration?: HydrationMark`: a program that declares its own `StateContext.hydration` no longer compiles beside it.
+
 ## 0.7.2
 
 ### Patch Changes

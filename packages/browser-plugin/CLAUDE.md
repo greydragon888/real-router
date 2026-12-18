@@ -177,6 +177,21 @@ route writes the source name in the URL and the target in the record. The shared
 factory does not re-make the state through `api.makeState` — the resolved state
 already carries the path, so a rebuild would be redundant work per history record.
 
+### The address hold (#3234)
+
+`holdAddress()` comes from `browser-env`'s `createAddressHold`. It holds the
+first commit after the call, and each later commit of that same state (the
+same route, params and query; two not-found states with equal paths):
+`onTransitionSuccess` asks the hold's `verdict` before it writes, and a held
+commit writes only `{ position }` through `browser.replaceEntryState`, so the
+entry keeps its URL and a refused traversal still finds its way back to it. A
+commit of another state ends the hold and writes as any commit does.
+`hydrateRouter` holds the address while the server's state is not the one the
+address shows. ⚠ A custom `Browser` without `replaceEntryState` records nothing
+on a held entry, and a refused traversal onto it rewrites it.
+`address-hold-3234.test.ts` holds the plugin's cells, and
+`browser-env/address-hold.test.ts` the primitive's.
+
 ## State in History
 
 ```typescript
@@ -217,13 +232,17 @@ Most browser abstractions (Browser interface, popstate handling, SSR fallback, s
 browser-plugin imports from `browser-env`:
 
 - `createSafeBrowser`, `normalizeBase`, `safelyEncodePath` — factory setup
-- `createStartInterceptor`, `createReplaceHistoryState` — router extensions
+- `createEntryPositions`, `withEntryPositions` — the `position` each entry the plugin writes carries (#2740)
+- `createStartInterceptor`, `createReplaceHistoryState`, `createPluginBuildUrl` — router extensions
+- `createAddressHold` — the `holdAddress()` extension and the verdict `onTransitionSuccess` asks (#3234)
 - `createPopstateHandler`, `createPopstateLifecycle` — popstate lifecycle
-- `shouldReplaceHistory`, `createUpdateBrowserState` — transition handling
+- `shouldReplaceHistory`, `createUpdateBrowserState`, `canSkipPopstateHistoryWrite` — transition handling
 - `urlToPath` — URL parsing (it wraps `safeParseUrl`)
-- `createOptionsValidator` — options validation
+- `extractPath`, `buildUrl` — the location's path with `base` stripped, and a path with `base` prefixed
+- `getDecodedHash`, `normalizeHashInput`, `encodeHashFragment` — the URL fragment
+- `sharedUrlPluginDefaults`, `createOptionsValidator`, `safeBaseRule` — options, their defaults and validation
 
-Plugin uses `api.extendRouter()` to formally register `buildUrl`, `matchUrl`, `replaceHistoryState` on the router instance. The returned unsubscribe function is called in `teardown` to remove them. `declare module` augmentation in `index.ts` provides compile-time types for these methods.
+Plugin uses `api.extendRouter()` to formally register `buildUrl`, `matchUrl`, `getLocation`, `holdAddress`, `replaceHistoryState` on the router instance. The returned unsubscribe function is called in `teardown` to remove them. `declare module` augmentation in `index.ts` provides compile-time types for these methods.
 
 ### Router Extensions
 
@@ -231,4 +250,6 @@ Plugin uses `api.extendRouter()` to formally register `buildUrl`, `matchUrl`, `r
 | ------------------------------------------------------------------ | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `buildUrl(name, params?, search?, options?: { hash? })`            | `string`             | Build full URL with base path. Query channel at position 3, options at position 4 (#1548). Optional `hash` (decoded, no leading `#`) is encoded via `encodeURI(s).replace(/#/g, "%23")` and appended. |
 | `matchUrl(url)`                                                    | `State \| undefined` | Parse URL to router state                                                                                                                                                                                    |
+| `getLocation()`                                                    | `string`             | The router path of the address the browser shows — what `start()` starts from without a path (#3234) |
+| `holdAddress()`                                                    | `() => void`         | Holds the address until the returned function runs or the router commits another state — see "The address hold" (#3234) |
 | `replaceHistoryState(name, params?, search?, options?: { hash? })` | `void`               | Update browser URL without triggering navigation. Tri-state `hash`: `undefined` preserves, `""` clears, value sets.                                                                                          |

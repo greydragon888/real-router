@@ -2,6 +2,8 @@ import { readdirSync } from "node:fs";
 
 import { defineConfig } from "tsdown";
 
+import { strictCommonJsPlugin } from "./tsdown.base.cjs-strict.mjs";
+
 import type { UserConfig } from "tsdown";
 
 /**
@@ -91,6 +93,7 @@ export const createConfig = (opts: CreateConfigOptions = {}): UserConfig[] => {
     // then builds one program per shared module. `tsc` resolution is slower
     // where nothing is symlinked — core's unbundled pass — so the rest keep
     // `oxc`.
+    // workaround: revisit:2027-06-14
     dts: {
       sourcemap: true,
       ...(hasSharedSymlink() && { resolver: "tsc" as const }),
@@ -109,7 +112,17 @@ export const createConfig = (opts: CreateConfigOptions = {}): UserConfig[] => {
     // their text makes a consumer's bundler keep them too (esbuild's default
     // `legalComments` for a bundle). `@__PURE__` goes with them: one switch
     // governs both.
-    outputOptions: { comments: { annotation: false } },
+    // workaround: revisit:2027-06-14
+    outputOptions: {
+      comments: { annotation: false },
+      // An ES module is strict whatever it holds; a CommonJS file is strict
+      // only under a "use strict" directive. The sources carry none, so
+      // rolldown's default `"auto"` emits none, and `require()` would run the
+      // CJS build as sloppy code while `import` and the tests run the same
+      // code strict. `true` emits the directive in the CJS build; ESM output
+      // is unchanged.
+      strict: true,
+    },
 
     // Shims for CJS compatibility (__dirname, __filename)
     shims: true,
@@ -156,6 +169,10 @@ export const createConfig = (opts: CreateConfigOptions = {}): UserConfig[] => {
       platform: platform === "browser" ? "neutral" : platform,
       outDir: "dist/cjs",
       ...custom,
+      // After `custom`, so a package's own `plugins` join the check instead of
+      // replacing it, and run before it: the build fails when a chunk it
+      // emits is not strict code, whatever turned the directive off.
+      plugins: [custom.plugins, strictCommonJsPlugin()],
     }),
   ];
 };

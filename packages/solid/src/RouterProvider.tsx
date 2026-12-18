@@ -5,10 +5,12 @@ import { onCleanup, onMount } from "solid-js";
 import { RouterContext, RouteContext } from "./context";
 import { createRouteSelector } from "./createRouteSelector";
 import {
+  completeHydration,
   createRouteAnnouncer,
   createScrollRestoration,
   createScrollSpy,
   createViewTransitions,
+  skipPageLoadCommits,
 } from "./dom-utils";
 
 import type {
@@ -69,7 +71,7 @@ export function RouterProvider(
   // Opt-in features wired through the shared mountFeature helper.
   mountFeature(props.announceNavigation, () =>
     createRouteAnnouncer(
-      props.router,
+      skipPageLoadCommits(props.router),
       typeof props.announceNavigation === "object"
         ? props.announceNavigation
         : undefined,
@@ -92,8 +94,15 @@ export function RouterProvider(
     });
   });
   mountFeature(props.viewTransitions, () =>
-    createViewTransitions(props.router),
+    createViewTransitions(skipPageLoadCommits(props.router)),
   );
+
+  // After the first render, and after the features above, which hear the
+  // commit it makes: the router moves from the server's state to the one the
+  // address shows (#3234).
+  onMount(() => {
+    completeHydration(props.router);
+  });
 
   return (
     <RouterContext.Provider

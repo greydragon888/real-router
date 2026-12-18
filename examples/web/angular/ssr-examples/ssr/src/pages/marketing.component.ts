@@ -1,9 +1,8 @@
 import { Component } from "@angular/core";
 
-// Static page — pre-rendered at build time via RenderMode.Prerender. No data
-// depends on the request, so the same HTML is served to every visitor and the
-// CDN can cache it indefinitely. The build script writes this output to
-// dist/.../browser/marketing/index.html during ng build.
+// Static page under RenderMode.Client (app.routes.server.ts): the server sends
+// the CSR shell, the same bytes to every visitor, and this component renders
+// in the browser. No data depends on the request.
 @Component({
   selector: "marketing-page",
   template: `
@@ -14,7 +13,7 @@ import { Component } from "@angular/core";
         views. No magic.
       </p>
       <ul data-testid="marketing-bullets">
-        <li>Works with Angular 21 incremental hydration</li>
+        <li>Works with Angular's incremental hydration</li>
         <li>Cookie-aware loaders run before render</li>
         <li>Mixed RenderMode for per-route rendering strategy</li>
       </ul>

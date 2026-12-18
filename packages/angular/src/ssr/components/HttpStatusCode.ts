@@ -21,24 +21,6 @@ import type { OnInit } from "@angular/core";
  * Last write wins when several `<http-status-code />` instances mount in the
  * same render pass — sink reflects the last component whose `ngOnInit` ran.
  *
- * ```ts
- * // entry-server.ts
- * import { bootstrapApplication } from "@angular/platform-browser";
- * import {
- *   createHttpStatusSink,
- *   provideHttpStatusSink,
- * } from "@real-router/angular/ssr";
- *
- * const sink = createHttpStatusSink();
- * await bootstrapApplication(AppRoot, {
- *   providers: [
- *     provideRealRouterFactory({ ... }),
- *     provideHttpStatusSink(sink),
- *   ],
- * });
- * response.status(sink.code ?? 200).send(html);
- * ```
- *
  * ```html
  * <!-- inside not-found.component.ts template -->
  * <http-status-code [code]="404" />
@@ -64,6 +46,7 @@ import type { OnInit } from "@angular/core";
  * JIT/TestBed even after `componentRef.setInput(...)`. `ngOnInit` skips
  * the write when `code()` is `undefined`. AOT (production build) binds
  * the value normally and the skip never fires.
+ * workaround: revisit:2027-06-14
  *
  * **Valid `code` range:** Node's `res.end()` throws `Invalid status code`
  * on `NaN`, `0`, negative values, or values `> 999` — this surfaces as a

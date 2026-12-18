@@ -861,10 +861,6 @@ const LEDGER = new Map<string, string>([
   [`${NAV}/NavigationNamespace.ts › #navigate › phase:isStarting`, NOT],
   [`${NAV}/NavigationNamespace.ts › #navigateToState › phase:isStarting`, NOT],
   [
-    `${NAV}/NavigationNamespace.ts › setDependencies › call:isExpectedRejection`,
-    NOT,
-  ],
-  [
     `${NAV}/constants.ts › isExpectedRejection › code:instanceof RouterError`,
     NOT,
   ],
@@ -1001,9 +997,10 @@ const LEDGER = new Map<string, string>([
   [`${LIFECYCLE} › start › phase:isIdle`, N1], // row 21
   [`${LIFECYCLE} › start › send:completeStart`, N1], // row 21
 
-  // `start()`'s net, which `@real-router/core/utils` publishes (#3196).
+  // The report of both nets: `start()`'s, which `@real-router/core/utils`
+  // publishes (#3196), and the `navigate` family's (#3244).
   [
-    "utils/reportUnhandled.ts › reportUnawaited › call:isExpectedRejection",
+    "utils/reportUnhandled.ts › reportUnexpected › call:isExpectedRejection",
     NOT,
   ],
 

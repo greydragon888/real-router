@@ -9,6 +9,7 @@ name: Dependabot Lockfile Dedupe
 # versions (e.g. `@vue/*@3.5.39` alongside `@vue/*@3.5.38`) → `pnpm dedupe --check`
 # fails → CI red on nearly every Dependabot PR. Human commits avoid this via the
 # pre-commit auto-dedupe hook, which Dependabot bypasses.
+# workaround: revisit:2027-06-14
 #
 # WHY the push needs a PAT (2026-08-01 — this REVERSES the original design):
 # the first version pushed with the default GITHUB_TOKEN, reasoning that "a
@@ -104,14 +105,13 @@ jobs:
           ref: ${{ github.head_ref }}
           token: ${{ secrets.DEPENDABOT_PUSH_TOKEN || secrets.GITHUB_TOKEN }}
 
-      - name: Install pnpm
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v7
+      # pnpm, Node and the root's store, restored: `pnpm dedupe` below installs
+      # on its own, so the action installs nothing and saves no store.
+      - name: Setup (pnpm + Node + the store)
+        uses: ./.github/actions/setup
         with:
-          node-version-file: .nvmrc
-          cache: pnpm
+          install: "false"
+          store-cache: restore
 
       - name: Dedupe lockfile
         id: dedupe
@@ -124,6 +124,9 @@ jobs:
           # ensures no dependency lifecycle script runs with the write token.
           # Only the workspace whose lockfile this PR changes: a Dependabot block
           # covers one directory, and installing the others would be wasted time.
+          # `pnpm dedupe` also drops a `trustPolicyExclude` entry whose version
+          # the lockfile no longer holds, rewriting the workspace's
+          # pnpm-workspace.yaml, which goes in the same commit.
           git fetch --no-tags --depth=1 origin "$BASE_SHA"
           for dir in . examples cross-router-bench; do
             if git diff --quiet "$BASE_SHA" HEAD -- "$dir/pnpm-lock.yaml"; then
@@ -131,9 +134,9 @@ jobs:
             fi
             pnpm --dir "$dir" dedupe --ignore-scripts
           done
-          if git diff --quiet -- pnpm-lock.yaml examples/pnpm-lock.yaml cross-router-bench/pnpm-lock.yaml; then
+          if git diff --quiet -- pnpm-lock.yaml pnpm-workspace.yaml examples/pnpm-lock.yaml examples/pnpm-workspace.yaml cross-router-bench/pnpm-lock.yaml cross-router-bench/pnpm-workspace.yaml; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
-            echo "Lockfile already deduped — nothing to push."
+            echo "Lockfile already deduped, no exclusion pruned — nothing to push."
           else
             echo "changed=true" >> "$GITHUB_OUTPUT"
           fi
@@ -145,7 +148,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add pnpm-lock.yaml examples/pnpm-lock.yaml cross-router-bench/pnpm-lock.yaml
+          git add pnpm-lock.yaml pnpm-workspace.yaml examples/pnpm-lock.yaml examples/pnpm-workspace.yaml cross-router-bench/pnpm-lock.yaml cross-router-bench/pnpm-workspace.yaml
           git commit -m "chore(deps): pnpm dedupe lockfile for #${PR_NUMBER}"
           git push
 

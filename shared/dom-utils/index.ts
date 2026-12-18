@@ -8,6 +8,8 @@ export { createScrollSpy } from "./scroll-spy.js";
 
 export { createViewTransitions } from "./view-transitions.js";
 
+export { completeHydration, skipPageLoadCommits } from "./page-load.js";
+
 export {
   shouldNavigate,
   targetsAnotherContext,

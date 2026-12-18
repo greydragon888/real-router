@@ -70,22 +70,10 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Install pnpm
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
-
-      # The setup action's stamp: this job does not use the action.
-      - name: Stamp CI identity for turbo telemetry
-        shell: bash
-        run: bash .github/actions/setup/stamp.sh
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+      # A push to master saves the store master's entry holds, which every pull
+      # request restores: the setup action's default `store-cache: save`.
+      - name: Setup (pnpm + Node + install)
+        uses: ./.github/actions/setup
 
       # `test:stress` intentionally NOT included — mirrors PR CI (`ci.yml`).
       # Leak/race-condition coverage stays in the pre-push hook, which runs

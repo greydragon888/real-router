@@ -6,13 +6,72 @@ import { RouterError } from "@real-router/core";
 import {
   createErrorInstance,
   customFieldsArbitrary,
+  ERROR_CODE_VALUES,
   errorCodeArbitrary,
   errorInstanceArbitrary,
   isStandardErrorCode,
   messageArbitrary,
 } from "./helpers";
 
+/** Each own key of the error, how it is held, and what it reads. */
+function snapshot(error: RouterError): Map<PropertyKey, unknown> {
+  return new Map(
+    Reflect.ownKeys(error).map((key) => [
+      key,
+      [Object.getOwnPropertyDescriptor(error, key), Reflect.get(error, key)],
+    ]),
+  );
+}
+
+/** One write to each kind of slot a refused call could leave written. */
+const SLOT_WRITES: readonly (readonly [string, (err: RouterError) => void])[] =
+  [
+    [
+      "a new key",
+      (err) => {
+        err.setAdditionalFields({ added: 1 });
+      },
+    ],
+    [
+      "the enumerable `code`",
+      (err) => {
+        err.code = "OTHER";
+      },
+    ],
+    [
+      "the non-enumerable `message`",
+      (err) => {
+        err.message = "other";
+      },
+    ],
+    [
+      "the `stack` accessor",
+      (err) => {
+        err.stack = "other";
+      },
+    ],
+  ];
+
 describe("RouterError Methods Properties", () => {
+  it("CONTROL — the table registers the cells it claims", () => {
+    // `it.each([])` registers nothing in silence; the count lives outside.
+    expect(SLOT_WRITES).toHaveLength(4);
+  });
+
+  it.each(SLOT_WRITES)(
+    "CONTROL — `snapshot` sees a write to %s",
+    (_label, write) => {
+      // Every property here that compares snapshots would pass on any code if
+      // a snapshot missed a write.
+      const err = new RouterError("ERR");
+      const before = snapshot(err);
+
+      write(err);
+
+      expect(snapshot(err)).not.toStrictEqual(before);
+    },
+  );
+
   describe("setCode", () => {
     test.prop([errorCodeArbitrary, errorCodeArbitrary, messageArbitrary], {
       numRuns: 10_000,
@@ -77,6 +136,27 @@ describe("RouterError Methods Properties", () => {
         expect(message1).toBe(message2);
       },
     );
+
+    test.prop(
+      [
+        fc.constantFrom(...(ERROR_CODE_VALUES as [string, ...string[]])),
+        errorCodeArbitrary,
+      ],
+      { numRuns: 1000 },
+    )(
+      "refuses a code-valued `message` the error locked, having written nothing",
+      (code, newCode) => {
+        const err = new RouterError(code);
+
+        Object.defineProperty(err, "message", { writable: false });
+        const before = snapshot(err);
+
+        expect(() => {
+          err.setCode(newCode);
+        }).toThrow(TypeError);
+        expect(snapshot(err)).toStrictEqual(before);
+      },
+    );
   });
 
   describe("setErrorInstance", () => {
@@ -139,6 +219,32 @@ describe("RouterError Methods Properties", () => {
         expect(err.message).toBe(errorData2.message);
       },
     );
+
+    test.prop(
+      [
+        errorCodeArbitrary,
+        errorInstanceArbitrary,
+        fc.constantFrom<(target: object) => unknown>(
+          Object.preventExtensions,
+          Object.seal,
+          Object.freeze,
+        ),
+      ],
+      { numRuns: 1000 },
+    )(
+      "refuses on an error that cannot add `cause`, having written nothing",
+      (code, errorData, lock) => {
+        const err = new RouterError(code);
+
+        lock(err);
+        const before = snapshot(err);
+
+        expect(() => {
+          err.setErrorInstance(createErrorInstance(errorData));
+        }).toThrow(TypeError);
+        expect(snapshot(err)).toStrictEqual(before);
+      },
+    );
   });
 
   describe("setAdditionalFields", () => {
@@ -171,23 +277,59 @@ describe("RouterError Methods Properties", () => {
     test.prop(
       [
         errorCodeArbitrary,
+        customFieldsArbitrary,
         fc.constantFrom("code", "segment", "path"),
         fc.string(),
       ],
       { numRuns: 1000 },
     )(
-      "throws TypeError for reserved DATA property keys",
-      (code, reservedKey, value) => {
+      "throws TypeError for reserved DATA property keys, having written nothing",
+      (code, fields, reservedKey, value) => {
         const err = new RouterError(code);
+        const before = snapshot(err);
 
         // Reserved DATA properties (code/segment/path) — distinct from
         // the reserved METHODS covered below — must be REJECTED, not silently
-        // dropped. The shared `customFieldsArbitrary` filters these keys out, so
-        // this throw path (RouterError.setAdditionalFields) had no generative
-        // coverage at all.
+        // dropped. The shared `customFieldsArbitrary` filters these keys out,
+        // so the reserved key is added here, AFTER every key of `fields`: a
+        // call that wrote as it went would leave those keys behind (#3275).
         expect(() => {
-          err.setAdditionalFields({ [reservedKey]: value });
+          err.setAdditionalFields({ ...fields, [reservedKey]: value });
         }).toThrow(TypeError);
+        expect(snapshot(err)).toStrictEqual(before);
+      },
+    );
+
+    test.prop(
+      [
+        errorCodeArbitrary,
+        customFieldsArbitrary.filter(
+          (fields) => Object.keys(fields).length > 0,
+        ),
+        fc.constantFrom<(target: object) => unknown>(
+          Object.preventExtensions,
+          Object.seal,
+          Object.freeze,
+        ),
+        fc.string(),
+      ],
+      { numRuns: 1000 },
+    )(
+      "throws TypeError for a key a locked error cannot add, having written nothing",
+      (code, fields, lock, message) => {
+        const err = new RouterError(code);
+
+        lock(err);
+        const before = snapshot(err);
+
+        // `message` is a field the error already has, which a sealed or
+        // non-extensible error still takes a write to, and it comes BEFORE the
+        // keys the error cannot add — every one but an integer-like key, which
+        // enumerates first (#3275).
+        expect(() => {
+          err.setAdditionalFields({ message, ...fields });
+        }).toThrow(TypeError);
+        expect(snapshot(err)).toStrictEqual(before);
       },
     );
 

@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import { errorCodes, RouterError } from "@real-router/core";
 import { internalDefect, raiser } from "@real-router/core/utils";
 
+import { writeLikeTools } from "../../helpers/toolWrites";
+
 /**
  * The raiser's own cells (#2487). What each flavour BUILDS is the contract; which
  * sites use which flavour is `refusal-census`'s subject, not this file's.
@@ -70,13 +72,15 @@ describe("raiser", () => {
   });
 
   describe("code", () => {
-    it("builds a coded RouterError, frozen for the throw", () => {
+    it("builds a coded RouterError a tool can write into (#2775)", () => {
       const error = at.code(errorCodes.ROUTE_NOT_FOUND)`no route '${"a"}'`;
 
       expect(error).toBeInstanceOf(RouterError);
       expect(error.code).toBe(errorCodes.ROUTE_NOT_FOUND);
       expect(error.message).toBe("[router.buildPath] no route 'a'");
-      expect(Object.isFrozen(error)).toBe(true);
+      expect(() => {
+        writeLikeTools(error);
+      }).not.toThrow();
     });
 
     it("carries the bag's other fields", () => {

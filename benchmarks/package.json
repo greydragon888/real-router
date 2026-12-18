@@ -1,6 +1,6 @@
 {
   "name": "router-benchmarks",
-  "version": "0.3.224",
+  "version": "0.3.227",
   "private": true,
   "description": "Benchmark tests for @real-router/core",
   "scripts": {
@@ -12,9 +12,9 @@
     "type-check:bench": "tsc --noEmit -p adapter-bench/tsconfig.json && tsc --noEmit -p adapter-bench/tsconfig.preact.json && tsc --noEmit -p adapter-bench/tsconfig.solid.json"
   },
   "dependencies": {
-    "@angular/common": "~22.2.0",
-    "@angular/core": "~22.2.0",
-    "@angular/platform-browser": "~22.2.0",
+    "@angular/common": "~22.3.0",
+    "@angular/core": "~22.3.0",
+    "@angular/platform-browser": "~22.3.0",
     "@real-router/angular": "workspace:^",
     "@real-router/core": "workspace:^",
     "@real-router/memory-plugin": "workspace:^",
@@ -34,9 +34,9 @@
   },
   "devDependencies": {
     "@analogjs/vite-plugin-angular": "3.0.1",
-    "@angular/build": "~22.2.0",
-    "@angular/compiler": "~22.2.0",
-    "@angular/compiler-cli": "~22.2.0",
+    "@angular/build": "~22.3.0",
+    "@angular/compiler": "~22.3.0",
+    "@angular/compiler-cli": "~22.3.0",
     "@codspeed/tinybench-plugin": "6.1.1",
     "@real-router/persistent-params-plugin": "workspace:^",
     "@sveltejs/vite-plugin-svelte": "7.3.2",

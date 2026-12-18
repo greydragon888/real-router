@@ -1,0 +1,142 @@
+# The failures Dependabot handles in its npm runs that the baseline does not
+# hold. Dependabot ends most of its runs in failure for failures it already
+# had, so a new one changes nothing anyone sees. `scripts/dependabot-failures.mjs`
+# reads the latest full run of each npm entry and the jobs that refresh the
+# group pull requests it left to them, against
+# `scripts/dependabot-failures-baseline.json`; its header names what it reads
+# and what it reports as unread.
+#
+# One tracking issue: a run from master, the schedule's or a manual one, that
+# finds something opens it or rewrites it, comments the lines the issue did not
+# hold before, and the first such run that finds nothing closes it. A manual run
+# from another branch, whose baseline can differ, reports in its summary alone.
+name: Dependabot Failures
+
+on:
+  schedule:
+    # Mondays, after Dependabot's 04:00 runs of the weekly entries.
+    - cron: "53 8 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Runs queue rather than cancel: two never write the issue at once, the later
+# reading is written last, and a manual run never cancels a scheduled one.
+concurrency:
+  group: dependabot-failures-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  read:
+    name: Failures outside the baseline
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      # The runs of "Dependabot Updates" and their logs.
+      actions: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Read the latest runs
+        run: |
+          set -euo pipefail
+          node scripts/dependabot-failures.mjs --json "$RUNNER_TEMP/reading.json" >> "$GITHUB_STEP_SUMMARY"
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      # A reader that failed is a finding too: without one, the issue would
+      # read as a week without a new failure.
+      - name: Keep the tracking issue
+        if: ${{ !cancelled() && (github.event_name == 'schedule' || github.ref == 'refs/heads/master') }}
+        uses: actions/github-script@v9
+        with:
+          script: |
+            const { existsSync, readFileSync } = require('node:fs');
+            const marker = '<!-- dependabot-failures-tracker -->';
+            const file = `${process.env.RUNNER_TEMP}/reading.json`;
+            const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+            const reading = existsSync(file)
+              ? JSON.parse(readFileSync(file, 'utf8'))
+              : {
+                  clean: false,
+                  markdown: '**The reader failed before it wrote a reading.** Its step in the run below has the error.',
+                  keys: ['(the reader failed)'],
+                };
+            const { data: issues } = await github.rest.issues.listForRepo({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              state: 'open',
+              labels: 'dependencies',
+              per_page: 100,
+            });
+            const existing = issues.find(i => !i.pull_request && (i.body || '').includes(marker));
+
+            if (reading.clean) {
+              if (!existing) return;
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: existing.number,
+                body: `Every failure Dependabot handled is in the baseline, and nothing went unread — ${runUrl}`,
+              });
+              await github.rest.issues.update({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: existing.number,
+                state: 'closed',
+                state_reason: 'completed',
+              });
+              return;
+            }
+
+            const body = [
+              marker,
+              reading.markdown.trim(),
+              '',
+              `- Run: ${runUrl}`,
+              '- Locally: `GH_TOKEN=$(gh auth token) node scripts/dependabot-failures.mjs`',
+              '',
+              '_Kept by `dependabot-failures.yml`: rewritten by each run from `master`, commented when one finds a line it did not hold, closed by the first that finds nothing._',
+              '',
+              '<!-- keys',
+              ...reading.keys,
+              '-->',
+            ].join('\n');
+
+            if (!existing) {
+              await github.rest.issues.create({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                title: '🔴 Dependabot fails outside its baseline',
+                body,
+                labels: ['dependencies', 'area: ci/cd'],
+              });
+              return;
+            }
+
+            // An edit on the web stores the body with CRLF line ends.
+            const held = new Set(
+              ((existing.body || '').match(/<!-- keys\r?\n([\s\S]*?)\r?\n-->/u)?.[1] ?? '').split(/\r?\n/u),
+            );
+            const added = reading.keys.filter(key => !held.has(key));
+            await github.rest.issues.update({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: existing.number,
+              body,
+            });
+            if (added.length > 0) {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: existing.number,
+                body: ['Not in the last reading:', '', ...added.map(key => `- \`${key}\``), '', runUrl].join('\n'),
+              });
+            }

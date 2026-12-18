@@ -119,6 +119,7 @@ src/
 │   ├── scroll-spy.ts               # createScrollSpy (IntersectionObserver → URL hash, #575)
 │   ├── view-transitions.ts         # createViewTransitions (subscribeLeave-based VT integration)
 │   ├── direction-tracker.ts        # createDirectionTracker (back/forward annotation)
+│   ├── page-load.ts                # skipPageLoadCommits, completeHydration (#3234)
 │   └── index.ts
 ├── utils/
 │   └── createHttpStatusSink.ts     # /ssr — fresh { code: undefined } sink per request

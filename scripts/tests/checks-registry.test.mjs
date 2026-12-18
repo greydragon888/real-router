@@ -68,6 +68,8 @@ const PLANNER =
 const PIPELINE =
   "the CI pipeline: it builds and tests the packages, and the turbo graph and the planner hold its reach";
 const AFTER_THE_FACT = "after the fact: the place gates no pull request";
+const REPORT =
+  "a report: it writes a comment or an issue and fails on no finding";
 
 const WRAPS_TURBO =
   "a wrapper of a turbo task the registry runs itself, in a turbo entry";
@@ -200,6 +202,10 @@ const NOT_A_CHECK = new Map([
     AFTER_THE_FACT,
   ],
   [
+    'dependabot-failures.yml#read  node scripts/dependabot-failures.mjs --json "$RUNNER_TEMP/reading.json"',
+    REPORT,
+  ],
+  [
     "examples.yml#lint  node scripts/examples-plan.mjs --missing-lint",
     AFTER_THE_FACT,
   ],
@@ -210,6 +216,15 @@ const NOT_A_CHECK = new Map([
   [
     "stranded-release.yml#check  node scripts/check-published-versions.mjs",
     AFTER_THE_FACT,
+  ],
+
+  [
+    "workarounds.yml#pull-request  node scripts/workarounds.mjs --fired --base HEAD^1 --md",
+    REPORT,
+  ],
+  [
+    "workarounds.yml#tracker  node scripts/workarounds.mjs --fired --md",
+    REPORT,
   ],
 ]);
 

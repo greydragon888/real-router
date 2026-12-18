@@ -1,16 +1,29 @@
-import { createRouter, RouterError } from "@real-router/core";
+import { createRouter } from "@real-router/core";
 import { getLifecycleApi, getPluginApi } from "@real-router/core/api";
 import { describe, expect, it, vi } from "vitest";
 
 import { hydrateRouter } from "@real-router/ssr-utils";
 
+import {
+  describeValue,
+  handedPromiseCells,
+  leftBehind,
+  linesLogger,
+} from "../../../core/tests/helpers/handedPromiseCells";
+
+import type {
+  Left,
+  PolicyEnv,
+  PolicyOutcome,
+} from "../../../core/tests/helpers/handedPromiseCells";
 import type { Route, Router, State } from "@real-router/core";
 import type { Options } from "@real-router/core/types";
+import type { HydrateRouterOptions } from "@real-router/ssr-utils";
 
 /**
  * An application drops the promise `hydrateRouter()` hands it — the client
  * entry calls it without `await` — and the promise keeps `start()`'s policy
- * (#3198, class D′ #3195):
+ * (#3198, class D′ #3195), driven through core's harness `handedPromiseCells`:
  *
  * - an outcome of the start it runs leaves behind what an unawaited
  *   `router.start()` leaves: nothing for an expected refusal or cancel, its
@@ -29,20 +42,11 @@ import type { Options } from "@real-router/core/types";
 const NET_LINE = "error [ssr-utils] Unexpected hydrateRouter error";
 const START_LINE = "error [router.start] Unexpected start error";
 
-interface Env {
+interface Env extends PolicyEnv {
   readonly router: Router;
-  readonly lines: string[];
-}
-
-/** A rejection or a logged detail, as a cell prints it. */
-function describeValue(value: unknown): string {
-  if (value instanceof RouterError) {
-    return value.code;
-  }
-
-  return value instanceof Error
-    ? `${value.name}: ${value.message}`
-    : String(value);
+  /** The serialized state the call hydrates from. */
+  readonly payload: string;
+  readonly options: HydrateRouterOptions | undefined;
 }
 
 const ROUTES: Route[] = [
@@ -57,77 +61,21 @@ const ROUTES: Route[] = [
   },
 ];
 
-function createEnv(options?: Partial<Options>): Env {
-  const lines: string[] = [];
-  const router = createRouter(ROUTES, {
-    ...options,
-    logger: {
-      level: "none",
-      callbackIgnoresLevel: true,
-      callback: (level, context, message, detail?: unknown) => {
-        lines.push(
-          detail === undefined
-            ? `${level} [${context}] ${message}`
-            : `${level} [${context}] ${message} — ${describeValue(detail)}`,
-        );
-      },
-    },
-  });
-
-  return { router, lines };
-}
-
 /** The serialized state a server hands the client for `path`. */
 const stateAt = (path: unknown): string => JSON.stringify({ path });
 
-interface Left {
-  readonly unhandled: readonly string[];
-  readonly lines: readonly string[];
-}
+function createEnv(
+  payload: string,
+  hydration?: HydrateRouterOptions,
+  options?: Partial<Options>,
+): Env {
+  const lines: string[] = [];
+  const router = createRouter(ROUTES, {
+    ...options,
+    logger: linesLogger(lines),
+  });
 
-/**
- * Runs `act` and reports what is left 20 ms later: the rejections the platform
- * saw unhandled — vitest's listener is detached meanwhile, so one is a value
- * here rather than a failed run — and the lines the router's logger and the
- * console wrote.
- */
-async function leftBehind(
-  env: Env,
-  act: (router: Router) => void,
-): Promise<Left> {
-  const unhandled: string[] = [];
-  const printed: string[] = [];
-  const previous = process.listeners("unhandledRejection");
-  const consoles = (["error", "warn"] as const).map((method) =>
-    vi.spyOn(console, method).mockImplementation((...args: unknown[]) => {
-      printed.push(
-        `console.${method} ${args.map((arg) => describeValue(arg)).join(" ")}`,
-      );
-    }),
-  );
-  const onUnhandled = (reason: unknown): void => {
-    unhandled.push(describeValue(reason));
-  };
-
-  process.removeAllListeners("unhandledRejection");
-  process.on("unhandledRejection", onUnhandled);
-
-  try {
-    act(env.router);
-    await new Promise((resolve) => setTimeout(resolve, 20));
-  } finally {
-    process.off("unhandledRejection", onUnhandled);
-
-    for (const listener of previous) {
-      process.on("unhandledRejection", listener);
-    }
-
-    for (const spy of consoles) {
-      spy.mockRestore();
-    }
-  }
-
-  return { unhandled, lines: [...env.lines, ...printed] };
+  return { router, lines, payload, options: hydration };
 }
 
 /**
@@ -144,8 +92,12 @@ function syncThrowOf(call: () => unknown): unknown {
   return undefined;
 }
 
+/** A deserializer that answers a promise of what `JSON.parse` gives. */
+const asyncDeserialize = async (json: string): Promise<unknown> =>
+  JSON.parse(json) as unknown;
+
 /** An outcome of the start the call runs, and how a cell reaches it. */
-const OUTCOMES: readonly {
+interface StartOutcome {
   readonly name: string;
   readonly path: unknown;
   readonly options?: Partial<Options>;
@@ -156,7 +108,9 @@ const OUTCOMES: readonly {
   readonly rejection: string;
   /** An unexpected error, which start()'s net logs; it logs no expected one. */
   readonly logged?: true;
-}[] = [
+}
+
+const START_OUTCOMES: readonly StartOutcome[] = [
   {
     name: "a canActivate guard refuses",
     path: "/admin",
@@ -252,224 +206,190 @@ const OUTCOMES: readonly {
   },
 ];
 
-describe("an unawaited hydrateRouter() leaves behind what start() does (#3198)", () => {
-  it.each(OUTCOMES)(
-    "$name",
-    async ({ path, options, arrange, after, rejection, logged = false }) => {
-      const arranged = async (): Promise<Env> => {
-        const env = createEnv(options);
+/** The router of `outcome`, arranged. */
+async function arrangedRouter(
+  outcome: StartOutcome,
+  hydration?: HydrateRouterOptions,
+): Promise<Env> {
+  const env = createEnv(stateAt(outcome.path), hydration, outcome.options);
 
-        await arrange?.(env.router);
+  await outcome.arrange?.(env.router);
 
-        return env;
-      };
-      const hydrating = (router: Router): Promise<State> =>
-        hydrateRouter(router, stateAt(path));
-      /** The call, then what the row does right after it. */
-      const act = (
-        router: Router,
-        call: (router: Router) => Promise<State>,
-      ): Promise<State> => {
-        const promise = call(router);
+  return env;
+}
 
-        after?.(router);
-
-        return promise;
-      };
-      const dropped = async (
-        call: (router: Router) => Promise<State>,
-      ): Promise<Left> =>
-        leftBehind(await arranged(), (router) => {
-          void act(router, call);
-        });
-
-      const control = await dropped((router) => router.start(path as string));
-      const handed = await dropped(hydrating);
-      // The witness that the arrangement reaches the outcome: the same act,
-      // awaited, rejects with it.
-      const { router } = await arranged();
-      const awaited = await act(router, hydrating).then(
-        () => "resolved",
-        (error: unknown) => describeValue(error),
-      );
-
-      expect(control).toStrictEqual({
-        unhandled: [],
-        lines: logged ? [`${START_LINE} — ${rejection}`] : [],
-      });
-      expect(handed).toStrictEqual({
-        unhandled: [],
-        lines: logged ? [`${NET_LINE} — ${rejection}`] : [],
-      });
-      expect(awaited).toBe(rejection);
-    },
-  );
-
-  it("the window sees a rejection nobody handles and a console line written in it", async () => {
-    const left = await leftBehind(createEnv(), () => {
-      void Promise.reject(new Error("dropped"));
-      console.error("a console line");
-    });
-
-    expect(left).toStrictEqual({
-      unhandled: ["Error: dropped"],
-      lines: ["console.error a console line"],
-    });
-  });
+/** A start outcome as the harness drives it: through `hydrateRouter()`. */
+const hydrating = (outcome: StartOutcome): PolicyOutcome<Env> => ({
+  name: outcome.name,
+  arrange: () => arrangedRouter(outcome),
+  after:
+    outcome.after === undefined
+      ? undefined
+      : (env) => {
+          outcome.after?.(env.router);
+        },
+  rejection: outcome.rejection,
+  line: outcome.logged ? `${NET_LINE} — ${outcome.rejection}` : undefined,
 });
+
+/** A failure of hydrateRouter()'s own, which its net logs. */
+const ownFailure = (
+  name: string,
+  arrange: () => Env,
+  rejection: string,
+): PolicyOutcome<Env> => ({
+  name,
+  arrange,
+  rejection,
+  line: `${NET_LINE} — ${rejection}`,
+});
+
+/** `createEnv` for `/`, then `arrange` on its router. */
+const atRoot =
+  (arrange: (router: Router) => void, hydration?: HydrateRouterOptions) =>
+  (): Env => {
+    const env = createEnv(stateAt("/"), hydration);
+
+    arrange(env.router);
+
+    return env;
+  };
 
 /**
  * A failure an unawaited `router.start()` has no row for, or one the start
- * meets after an async deserializer, and the call that meets it.
+ * meets after an async deserializer.
  */
-const OWN_FAILURES: readonly {
-  readonly name: string;
-  readonly arrange?: (router: Router) => void;
-  readonly call: (router: Router) => Promise<State>;
-  readonly rejection: string;
-}[] = [
-  {
-    name: "the deserializer throws",
-    call: (router) =>
-      hydrateRouter(router, stateAt("/"), {
+const OWN_FAILURES: readonly PolicyOutcome<Env>[] = [
+  ownFailure(
+    "the deserializer throws",
+    () =>
+      createEnv(stateAt("/"), {
         deserialize: () => {
           throw new Error("parse failed");
         },
       }),
-    rejection: "Error: parse failed",
-  },
-  {
-    name: "an async deserializer rejects",
-    call: (router) =>
-      hydrateRouter(router, stateAt("/"), {
+    "Error: parse failed",
+  ),
+  ownFailure(
+    "an async deserializer rejects",
+    () =>
+      createEnv(stateAt("/"), {
         deserialize: async (): Promise<unknown> => {
           throw new Error("parse failed");
         },
       }),
-    rejection: "Error: parse failed",
-  },
-  {
-    name: "the deserializer answers null",
-    call: (router) =>
-      hydrateRouter(router, stateAt("/"), { deserialize: () => null }),
-    rejection: describeValue(
+    "Error: parse failed",
+  ),
+  ownFailure(
+    "the deserializer answers null",
+    () => createEnv(stateAt("/"), { deserialize: () => null }),
+    describeValue(
       syncThrowOf(() => (JSON.parse("null") as { path: string }).path),
     ),
-  },
-  {
-    name: "the payload is not JSON",
-    call: (router) => hydrateRouter(router, "{not json"),
-    rejection: describeValue(syncThrowOf(() => JSON.parse("{not json"))),
-  },
-  {
-    // `router.start()` refuses synchronously here; the call hands that
-    // refusal on as a rejection.
-    name: "a check at start:entry refuses",
-    arrange: (router) => {
+  ),
+  ownFailure(
+    "the payload is not JSON",
+    () => createEnv("{not json"),
+    describeValue(syncThrowOf(() => JSON.parse("{not json"))),
+  ),
+  // `router.start()` refuses synchronously here; the call hands that refusal
+  // on as a rejection.
+  ownFailure(
+    "a check at start:entry refuses",
+    atRoot((router) => {
       getPluginApi(router).addCheck("start:entry", () => {
         throw new Error("check refused");
       });
-    },
-    call: (router) => hydrateRouter(router, stateAt("/")),
-    rejection: "Error: check refused",
-  },
-  {
-    // `router.start()` of a disposed router throws synchronously too.
-    name: "the router is disposed",
-    arrange: (router) => {
+    }),
+    "Error: check refused",
+  ),
+  // `router.start()` of a disposed router throws synchronously too.
+  ownFailure(
+    "the router is disposed",
+    atRoot((router) => {
       router.dispose();
-    },
-    call: (router) => hydrateRouter(router, stateAt("/")),
-    rejection: "DISPOSED",
-  },
-  {
-    name: "the start fails after an async deserializer",
-    arrange: (router) => {
-      getPluginApi(router).addInterceptor("start", async (next, path) => {
-        await next(path);
+    }),
+    "DISPOSED",
+  ),
+  ownFailure(
+    "the start fails after an async deserializer",
+    atRoot(
+      (router) => {
+        getPluginApi(router).addInterceptor("start", async (next, path) => {
+          await next(path);
 
-        throw new Error("start interceptor failed");
-      });
-    },
-    call: (router) =>
-      hydrateRouter(router, stateAt("/"), {
-        deserialize: async (json: string): Promise<unknown> =>
-          JSON.parse(json) as unknown,
-      }),
-    rejection: "Error: start interceptor failed",
-  },
+          throw new Error("start interceptor failed");
+        });
+      },
+      { deserialize: asyncDeserialize },
+    ),
+    "Error: start interceptor failed",
+  ),
 ];
 
-describe("a failure of hydrateRouter()'s own takes start()'s policy (#3198)", () => {
-  it.each(OWN_FAILURES)(
-    "$name: dropped, it is logged once and is not unhandled",
-    async ({ arrange, call, rejection }) => {
-      const env = createEnv();
+handedPromiseCells<Env>({
+  place: "hydrateRouter()",
+  call: (env) => hydrateRouter(env.router, env.payload, env.options),
+  outcomes: [
+    ...START_OUTCOMES.map((outcome) => hydrating(outcome)),
+    ...OWN_FAILURES,
+    {
+      name: "a guard refuses after an async deserializer",
+      arrange: () =>
+        arrangedRouter(START_OUTCOMES[0], { deserialize: asyncDeserialize }),
+      rejection: "CANNOT_ACTIVATE",
+    },
+  ],
+});
 
-      arrange?.(env.router);
+describe("an unawaited hydrateRouter() leaves behind what start() does (#3198)", () => {
+  it.each(START_OUTCOMES)(
+    "CONTROL — $name: an unawaited router.start() leaves start()'s line or nothing",
+    async (outcome) => {
+      const env = await arrangedRouter(outcome);
+      const left = await leftBehind(env, () => {
+        const promise = env.router.start(outcome.path as string);
 
-      const left = await leftBehind(env, (router) => {
-        void call(router);
+        outcome.after?.(env.router);
+        void promise;
       });
 
       expect(left).toStrictEqual({
         unhandled: [],
-        lines: [`${NET_LINE} — ${rejection}`],
+        lines: outcome.logged ? [`${START_LINE} — ${outcome.rejection}`] : [],
       });
     },
   );
+});
 
+describe("a failure of hydrateRouter()'s own takes start()'s policy (#3198)", () => {
   it.each(OWN_FAILURES)(
     "$name: handled, it is not logged, and the handler gets it",
-    async ({ arrange, call, rejection }) => {
-      const env = createEnv();
+    async ({ arrange, rejection }) => {
+      const env = await arrange();
       const caught: string[] = [];
-
-      arrange?.(env.router);
-
-      const left = await leftBehind(env, (router) => {
-        call(router).catch((error: unknown) => {
-          caught.push(describeValue(error));
-        });
+      const left = await leftBehind(env, () => {
+        hydrateRouter(env.router, env.payload, env.options).catch(
+          (error: unknown) => {
+            caught.push(describeValue(error));
+          },
+        );
       });
 
       expect(left).toStrictEqual({ unhandled: [], lines: [] });
       expect(caught).toStrictEqual([rejection]);
     },
   );
-
-  it("a guard's refusal after an async deserializer leaves nothing behind", async () => {
-    const refusing = (): Env => {
-      const env = createEnv();
-
-      getLifecycleApi(env.router).addActivateGuard("admin", () => () => false);
-
-      return env;
-    };
-    const call = (router: Router): Promise<State> =>
-      hydrateRouter(router, stateAt("/admin"), {
-        deserialize: async (json: string): Promise<unknown> =>
-          JSON.parse(json) as unknown,
-      });
-
-    const left = await leftBehind(refusing(), (router) => {
-      void call(router);
-    });
-    // The witness that the call reaches the refusal: awaited, it rejects.
-    const awaited = await call(refusing().router).then(
-      () => "resolved",
-      (error: unknown) => describeValue(error),
-    );
-
-    expect(left).toStrictEqual({ unhandled: [], lines: [] });
-    expect(awaited).toBe("CANNOT_ACTIVATE");
-  });
 });
 
 describe("a caller that holds the promise (#3198)", () => {
   it("an awaiting caller gets the refusal and the failure, and nothing is logged", async () => {
-    const refusing = createEnv();
-    const failing = createEnv();
+    const refusing = createEnv(stateAt("/admin"));
+    const failing = createEnv(stateAt("/"), {
+      deserialize: () => {
+        throw new Error("parse failed");
+      },
+    });
     const outcomes: string[] = [];
 
     getLifecycleApi(refusing.router).addActivateGuard(
@@ -479,17 +399,9 @@ describe("a caller that holds the promise (#3198)", () => {
 
     const left = await leftBehind(failing, () => {
       void (async () => {
-        for (const call of [
-          () => hydrateRouter(refusing.router, stateAt("/admin")),
-          () =>
-            hydrateRouter(failing.router, stateAt("/"), {
-              deserialize: () => {
-                throw new Error("parse failed");
-              },
-            }),
-        ]) {
+        for (const env of [refusing, failing]) {
           try {
-            await call();
+            await hydrateRouter(env.router, env.payload, env.options);
             outcomes.push("resolved");
           } catch (error: unknown) {
             outcomes.push(describeValue(error));
@@ -509,15 +421,15 @@ describe("a caller that holds the promise (#3198)", () => {
     const run = async (
       call: (router: Router) => Promise<State>,
     ): Promise<Left & { readonly caught: readonly string[] }> => {
-      const env = createEnv();
+      const env = createEnv(stateAt("/"));
       const caught: string[] = [];
 
       getPluginApi(env.router).addInterceptor("start", () => {
         throw new Error("start interceptor failed");
       });
 
-      const left = await leftBehind(env, (router) => {
-        const promise = call(router);
+      const left = await leftBehind(env, () => {
+        const promise = call(env.router);
 
         setTimeout(() => {
           promise.catch((error: unknown) => {
@@ -559,13 +471,13 @@ describe("a value that is not a router of this core is refused synchronously (#3
   ] as const)(
     "%s: thrown before the deserializer runs, and nothing is left behind",
     async (_, candidateOf, refusal) => {
-      const env = createEnv();
+      const env = createEnv(stateAt("/"));
       const deserialize = vi.fn((json: string): unknown => JSON.parse(json));
       let thrown: unknown;
 
-      const left = await leftBehind(env, (router) => {
+      const left = await leftBehind(env, () => {
         thrown = syncThrowOf(() =>
-          hydrateRouter(candidateOf(router) as Router, stateAt("/"), {
+          hydrateRouter(candidateOf(env.router) as Router, stateAt("/"), {
             deserialize,
           }),
         );
@@ -578,7 +490,7 @@ describe("a value that is not a router of this core is refused synchronously (#3
   );
 
   it("CONTROL: the router itself is not refused, and its deserializer runs", async () => {
-    const env = createEnv();
+    const env = createEnv(stateAt("/"));
     const deserialize = vi.fn((json: string): unknown => JSON.parse(json));
 
     await expect(

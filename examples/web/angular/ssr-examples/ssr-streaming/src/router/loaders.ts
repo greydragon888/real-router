@@ -28,6 +28,7 @@ export const loaders: DataLoaderFactoryMap = {
     },
 
   // Per-route SSR mode (#597): `ssr: false` aliases to `"client-only"`.
-  // Server skips this entry's loader; mode marker travels via __SSR_STATE__.
+  // No loader runs for it on the server; the mode marker travels in the
+  // router state that startServerRouter writes to TransferState.
   widget: { ssr: false },
 };

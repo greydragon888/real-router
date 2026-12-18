@@ -15,6 +15,7 @@ import {
 } from "@real-router/core/api";
 
 import { getInternals } from "../../src/internals";
+import { writeLikeTools } from "../helpers/toolWrites";
 
 /**
  * Every refusal a caller can reach names something they can look up (#1845).
@@ -51,28 +52,31 @@ const refusalFrom = (door: () => unknown): string => {
   }
 };
 
+/** Whether a tool's writes into `error` throw, as `writeLikeTools` makes them. */
+const closedToTools = (error: unknown): boolean => {
+  try {
+    writeLikeTools(error);
+
+    return false;
+  } catch {
+    return true;
+  }
+};
+
 /**
- * What a door's refusal says about the freeze, as a fact rather than a branch.
- *
- * `routerErrorUnfrozen` is scoped to `RouterError` on purpose: #1960 is about the
- * asymmetry between frozen and unfrozen ROUTER errors, and a plain `TypeError` is
- * not frozen by convention — asserting "everything is frozen" would red the
- * honest rows. `refused` is the control: a row that stops refusing measures
- * nothing, and would otherwise pass this cell for ever.
+ * What a door's refusal says about a tool writing into it (#2775), as a fact
+ * rather than a branch. `refused` is the control: a row that stops refusing
+ * measures nothing, and would otherwise pass this cell for ever.
  */
-const freezeFactOf = (
+const openFactOf = (
   door: () => unknown,
-): { readonly refused: boolean; readonly routerErrorUnfrozen: boolean } => {
+): { readonly refused: boolean; readonly closed: boolean } => {
   try {
     door();
 
-    return { refused: false, routerErrorUnfrozen: false };
+    return { refused: false, closed: false };
   } catch (error) {
-    return {
-      refused: true,
-      routerErrorUnfrozen:
-        error instanceof RouterError && !Object.isFrozen(error),
-    };
+    return { refused: true, closed: closedToTools(error) };
   }
 };
 
@@ -84,7 +88,7 @@ const getterBag = () => ({
 
 /** [door, the refusal it prints] */
 const DOORS: readonly (readonly [string, () => unknown])[] = [
-  // ── dependency bag: three doors, one raiser ──────────────────────────────
+  // ── dependency bag: every door, one raiser ───────────────────────────────
   ["createRouter(deps)", () => createRouter(ROUTES, {}, 42 as never)],
   [
     "getDependenciesApi().setAll()",
@@ -106,6 +110,20 @@ const DOORS: readonly (readonly [string, () => unknown])[] = [
   [
     "cloneRouter(deps with getter)",
     () => cloneRouter(createRouter(ROUTES), getterBag() as never),
+  ],
+  [
+    "cloneRouter(dependencyOverrides)",
+    () =>
+      cloneRouter(createRouter(ROUTES), undefined, {
+        dependencyOverrides: 42 as never,
+      }),
+  ],
+  [
+    "cloneRouter(dependencyOverrides with getter)",
+    () =>
+      cloneRouter(createRouter(ROUTES), undefined, {
+        dependencyOverrides: getterBag(),
+      }),
   ],
   // ── logger config: the constructor and the handed-out logger ─────────────
   ["createRouter(logger)", () => createRouter(ROUTES, { logger: 42 } as never)],
@@ -223,20 +241,20 @@ describe("every refusal a caller can reach names a door (#2459)", () => {
   // The floor is what keeps a narrowed table from passing vacuously: drop a row
   // and the count moves, drop them all and this is the only assertion left.
   it("the table still drives every door the register named", () => {
-    expect(DOORS).toHaveLength(22);
+    expect(DOORS).toHaveLength(24);
   });
 
-  it.each(DOORS)("%s hands back a FROZEN RouterError", (_door, open) => {
-    expect(freezeFactOf(open)).toStrictEqual({
-      refused: true,
-      routerErrorUnfrozen: false,
-    });
-  });
+  it.each(DOORS)(
+    "%s hands back an error a tool can write into",
+    (_door, open) => {
+      expect(openFactOf(open)).toStrictEqual({ refused: true, closed: false });
+    },
+  );
 
-  it("a helper-built refusal carrying a MESSAGE is frozen (the phase branch)", async () => {
-    // The seam #1960 and #1964 both missed: construction moved into a private
-    // helper, and the throw site adds nothing. Its channel is asynchronous — the
-    // refusal arrives inside `start()` — so it cannot join the table above.
+  it("a helper-built refusal carrying a MESSAGE is open to a tool (the phase branch)", async () => {
+    // Construction lives in a private helper, and the throw site marks what it
+    // returns. Its channel is asynchronous — the refusal arrives inside
+    // `start()` — so it cannot join the table above.
     //
     // ⚠ `#refuseSystemCommit` has TWO returns and this cell drives one. The
     // code-only branch is the cell below; naming the branch here is what keeps
@@ -257,14 +275,13 @@ describe("every refusal a caller can reach names a door (#2459)", () => {
     await router.start("/");
 
     expect(caught).toBeInstanceOf(RouterError);
-    expect(Object.isFrozen(caught)).toBe(true);
+    expect(closedToTools(caught)).toBe(false);
   });
 
-  it("a $$error listener receives a frozen refusal, not a writable one", async () => {
-    // The other observation point on the same property (#2509). The cells above
-    // ask what the CALLER catches; a refusal reported to listeners first is
-    // writable in that window, and the write survives into what the caller then
-    // catches — so watching only the caller cannot see it.
+  it("a $$error listener receives a refusal a tool can write into", async () => {
+    // The other observation point (#2509). The cells above ask what the CALLER
+    // catches, and listeners receive the refusal before the caller does, so
+    // watching only the caller cannot say what a listener could do.
     const router = createRouter([
       { name: "home", path: "/" },
       { name: "other", path: "/other" },
@@ -272,14 +289,14 @@ describe("every refusal a caller can reach names a door (#2459)", () => {
 
     getLifecycleApi(router).addDeactivateGuard("home", () => () => false);
 
-    let atListener: { frozen: boolean; code: unknown } | undefined;
+    let atListener: { closed: boolean; code: unknown } | undefined;
 
     getPluginApi(router).addEventListener(
       events.TRANSITION_ERROR,
       // ⚠ Positional, not a payload object: `emitTransitionError` sends
       // `(toState, fromState, error)`.
       (_to: unknown, _from: unknown, error: RouterError) => {
-        atListener = { frozen: Object.isFrozen(error), code: error.code };
+        atListener = { closed: closedToTools(error), code: error.code };
       },
     );
 
@@ -296,15 +313,15 @@ describe("every refusal a caller can reach names a door (#2459)", () => {
     // CONTROL: the listener has to have fired on THIS refusal, or the cell
     // measures nothing.
     expect(atListener?.code).toBe(errorCodes.CANNOT_DEACTIVATE);
-    expect(atListener?.frozen).toBe(true);
-    expect(Object.isFrozen(caught)).toBe(true);
+    expect(atListener?.closed).toBe(false);
+    expect(closedToTools(caught)).toBe(false);
   });
 
-  it("a helper-built refusal carrying only a CODE is frozen (the disposed branch)", () => {
+  it("a helper-built refusal carrying only a CODE is open to a tool (the disposed branch)", () => {
     // The same helper's other return: `new RouterError(errorCodes.ROUTER_DISPOSED)`
     // with no message, so its text IS the code (`super(message ?? code)`). A raiser
-    // that owns MESSAGE construction never touches it, which is why the wrapper at
-    // the throw is the only thing freezing it (#2506).
+    // that owns MESSAGE construction never touches it, so the wrapper at the
+    // throw is what marks it (#2506).
     //
     // Reached through the bag's `systemCommit`, which COPIES `toState` before
     // the FSM check (#1792), so a getter that disposes the router runs first
@@ -335,7 +352,7 @@ describe("every refusal a caller can reach names a door (#2459)", () => {
     // CONTROL: only this branch carries ROUTER_DISPOSED here — anything else means
     // the probe landed on a different refusal, as two drafts of it did.
     expect((caught as RouterError).code).toBe(errorCodes.ROUTER_DISPOSED);
-    expect(Object.isFrozen(caught)).toBe(true);
+    expect(closedToTools(caught)).toBe(false);
   });
 
   it.each(DOORS)("%s refuses with a prefix", (_door, open) => {

@@ -15,7 +15,7 @@ This is the fourth first-class animation example in the monorepo, alongside `vie
 | Cross-route hero morph               | Free (matching VT names) | Closure state in policy   | Needs shared state                | **Free** (`layoutId` prop)         |
 | List FLIP                            | Free                | Implemented (≈80 LOC)         | Out of scope                      | **Free** (`<motion.li layout>`)    |
 | Browser support                      | Chromium 111+ / Safari 18+ / Firefox 144+ | Every browser with WAAPI | Every browser with CSS animations | Every browser with WAAPI          |
-| External dependencies                | None                | None                          | None                              | `motion` (~50 KB min+gzip)         |
+| External dependencies                | None                | None                          | None                              | `motion` (~38 KB min+gzip, ~18 KB more on demand) |
 | Smallest code for hero morph         | ~3 lines CSS        | ~40 LOC policy                | Out of scope                      | 2 props (`layoutId` × 2)           |
 
 Pick `motion-animations/` if you want library-native ergonomics (declarative props for hero morph, list reorder, drag, gesture support) and prefer adding a polished animation library over hand-rolling DOM coordination. Same router-coordinated semantics as the other three — URL and UI stay synced.
@@ -103,5 +103,5 @@ That's the entire infrastructure. ~100 LOC.
 
 - **Single page-level transition.** All routes share the same `motion.div` `initial`/`animate`/`exit` props. For per-route customisation (different keyframes per page), drop the App-level wrapper and add per-page `<motion.div>` wrappers with their own `subscribeLeave` coordination — but then you lose `RouteView`'s built-in matching and have to roll your own (or use `page-animations/`'s `useRouteAnimation` hook pattern).
 - **`layoutId` requires a single `<AnimatePresence>` scope.** If you nest a second one (e.g. for a modal that lives independently), `layoutId` pairs across that boundary won't be tracked. Use `<LayoutGroup id="...">` to namespace.
-- **Bundle size.** `motion` adds ~50 KB min+gzip — significant for an animation example, expected if you already use the library elsewhere.
+- **Bundle size.** `motion` adds ~38 KB min+gzip at start, and ~18 KB more once the first `layout` or `layoutId` element mounts — significant for an animation example, expected if you already use the library elsewhere.
 - **Reduced-motion still blocks router on opacity exit.** `MotionConfig reducedMotion="user"` suppresses transform / layout animations only; opacity 0 → 1 still plays full duration. Router blocks for that duration. To make reduced-motion truly instant, set transition `duration: 0` when `useReducedMotion()` returns true.

@@ -15,7 +15,7 @@ Demonstrates route animations via CSS `@keyframes` + an async `subscribeLeave` l
 | List FLIP with ghost exits            | Free                                           | Implemented (≈80 LOC)                            | Local FLIP via `useListFlip` view-local | **Not built in** — Motion One ships no `layout` |
 | Persistent shell crossfade            | Free (pixel-level snapshot diff)               | Granular `[data-route-root]` placement           | Out of scope (no shell)             | Out of scope (no shell)            |
 | Rendering suppression during playback | Yes — clicks land on overlay                   | None — DOM stays interactive                     | None                                | None                               |
-| External dependency                   | None                                           | None                                             | None                                | `solid-motionone` (~30 KB min+gzip) |
+| External dependency                   | None                                           | None                                             | None                                | `solid-motionone` (~6 KB min+gzip)  |
 | Code size                             | ~30 LOC utility + ~120 LOC policy              | ~30 LOC helper + ~380 LOC across three hooks     | ~120 LOC hook + per-page binding    | ~85 LOC App + ~75 LOC coordination |
 
 Pick `route-animations/` if you need Firefox 143- support, custom timing per route, full router coordination (URL + UI in lock-step), and the most control over choreography. The other three trade some of that for simpler code or library ergonomics.

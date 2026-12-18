@@ -1,6 +1,6 @@
 {
   "name": "@real-router/ssr-data-plugin",
-  "version": "0.9.1",
+  "version": "0.10.1",
   "type": "commonjs",
   "description": "SSR per-route data loading plugin for Real-Router",
   "main": "./dist/cjs/index.js",
@@ -77,9 +77,10 @@
     "@real-router/ssr-utils": "workspace:^"
   },
   "peerDependencies": {
-    "@real-router/core": "workspace:>=0.185.1"
+    "@real-router/core": "workspace:>=0.188.0"
   },
   "devDependencies": {
+    "@real-router/browser-plugin": "workspace:^",
     "@real-router/core": "workspace:^",
     "@real-router/validation-plugin": "workspace:^"
   }

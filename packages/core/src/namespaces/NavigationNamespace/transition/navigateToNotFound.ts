@@ -111,10 +111,6 @@ function commitNotFound(
     fromState !== undefined &&
     !deps.canDeactivateCurrent(deactivated, state, fromState)
   ) {
-    // ⚠ Frozen BEFORE the report, not at the throw (#2509). Listeners and the
-    // caller receive the same object, so freezing afterwards hands every
-    // `$$error` listener a window in which a write lands in what the caller
-    // then catches. The three siblings in `NavigationNamespace` freeze here too.
     const error = atNavigateToNotFound.code(errorCodes.CANNOT_DEACTIVATE, {
       path,
     })`a canDeactivate guard on "${fromState.name}" refused to leave for ${path}`;

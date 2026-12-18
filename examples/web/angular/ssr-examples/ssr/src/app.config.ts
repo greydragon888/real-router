@@ -6,73 +6,20 @@ import {
   type ApplicationConfig,
 } from "@angular/core";
 import { provideRouter } from "@angular/router";
-import { provideRealRouterFactory } from "@real-router/angular";
 import {
   HTTP_STATUS_SINK,
   createHttpStatusSink,
   type HttpStatusSink,
 } from "@real-router/angular/ssr";
-import { browserPluginFactory } from "@real-router/browser-plugin";
-import { ssrDataPluginFactory } from "@real-router/ssr-data-plugin";
-
-import { getCurrentUserFromRequest } from "./_auth";
-import { createBaseRouter } from "./router/createBaseRouter";
-import { loaders } from "./router/loaders";
-
-import type {
-  DataLoaderFactoryMap,
-  DataLoaderFnFactory,
-} from "@real-router/ssr-data-plugin";
-
-/**
- * Wrap each loader factory to count invocations on `window.__LOADER_CALLS__`.
- * The post-hydration loader skip e2e (#599 / #596) verifies this counter
- * stays empty after page navigation — proving the TransferState bridge
- * delivered the SSR-resolved state and the plugin reused it.
- *
- * Browser-only: server entry registers `loaders` directly. Short-form
- * factory entries are wrapped; object-form (`{ ssr, loader }`) entries are
- * passed through (the Angular ssr-examples do not use object form).
- */
-function withLoaderCounter(map: DataLoaderFactoryMap): DataLoaderFactoryMap {
-  const win = globalThis as unknown as {
-    __LOADER_CALLS__?: Record<string, number>;
-  };
-
-  win.__LOADER_CALLS__ = {};
-
-  const wrapped: Record<string, DataLoaderFactoryMap[string]> = {};
-
-  for (const [routeName, entry] of Object.entries(map)) {
-    if (typeof entry !== "function") {
-      wrapped[routeName] = entry;
-      continue;
-    }
-
-    const factory = entry as DataLoaderFnFactory;
-
-    wrapped[routeName] = ((router, getDep) => {
-      const inner = factory(router, getDep);
-
-      return (params) => {
-        const counters = (win.__LOADER_CALLS__ ??= {});
-
-        counters[routeName] = (counters[routeName] ?? 0) + 1;
-
-        return inner(params);
-      };
-    }) satisfies DataLoaderFnFactory;
-  }
-
-  return wrapped;
-}
 
 @Component({ selector: "ng-router-stub", template: "" })
 // eslint-disable-next-line @typescript-eslint/no-extraneous-class -- @angular/ssr requires an @angular/router stub to be present; the class is deliberately empty and exists only to satisfy that peer
 class NgRouterStub {}
 
-const baseRouter = createBaseRouter();
-
+// The configuration main.ts and main.server.ts share. It provides no router:
+// main.ts provides the browser's (provideClientRouter), and main.server.ts
+// starts each server render's (startServerRouter).
+//
 // @angular/ssr's withRoutes() validates that every path declared in
 // app.routes.server.ts has a matching entry in the @angular/router config
 // provided by provideRouter(). Real-Router owns the actual routing — these
@@ -111,25 +58,5 @@ export const appConfig: ApplicationConfig = {
         return fromContext ?? createHttpStatusSink();
       },
     },
-    provideRealRouterFactory({
-      baseRouter,
-      plugins: (request) =>
-        request
-          ? [ssrDataPluginFactory(loaders)]
-          : [
-              browserPluginFactory(),
-              ssrDataPluginFactory(withLoaderCounter(loaders)),
-            ],
-      // server.ts attaches the request's own `signal` to the Express request
-      // as `abortSignal`, but `request` here is Angular's `REQUEST`, the
-      // fresh Web `Request` without custom properties (see REQUEST_CONTEXT
-      // above). So `abortSignal` is `undefined` on the server, and the `slow`
-      // loader's `upstreamSignal` with it — #2973 tracks the gap.
-      deps: (request) => ({
-        currentUser: getCurrentUserFromRequest(request),
-        abortSignal: (request as { abortSignal?: AbortSignal } | undefined)
-          ?.abortSignal,
-      }),
-    }),
   ],
 };

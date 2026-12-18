@@ -101,12 +101,7 @@ describe("AR1 — route-announcer double-rAF race (§7.3 #24)", () => {
       const callbacks = queued.splice(0);
 
       for (const cb of callbacks) {
-        try {
-          cb(0);
-        } catch {
-          // jsdom can throw "Window.scrollTo not implemented" etc. —
-          // expected, swallow.
-        }
+        cb(0);
       }
     }
 

@@ -1,4 +1,14 @@
+import path from "node:path";
+
 import { expect, test } from "@playwright/test";
+
+import {
+  holdStats,
+  httpGet,
+  sendAndClose,
+  startClosedRequestServer,
+  type ClosedRequestServer,
+} from "../../e2e/closed-request";
 
 interface SsrPayload {
   name: string;
@@ -94,9 +104,10 @@ test.describe("ssr-mixed: per-route SSR mode (Angular)", () => {
     // Home is the only route in this example with a short-form loader factory
     // routed through the full Angular SSR pipeline (other routes use object-form
     // entries with explicit ssr modes; "client-only"/"data-only" shells bypass
-    // Angular bootstrap on the server entirely). The TransferState bridge in
-    // provideRealRouterFactory writes the SSR-resolved state on the server pass;
-    // the client bootstrap consumes it via hydrateRouter(...) — counter stays empty.
+    // Angular bootstrap on the server entirely). startServerRouter writes the
+    // SSR-resolved state to TransferState on the server pass;
+    // provideClientRouter consumes it via hydrateRouter(...) — counter stays
+    // empty.
     await page.goto("/");
     await page.waitForLoadState("networkidle");
 
@@ -220,3 +231,62 @@ test.describe("ssr-mixed: invalidate(router, 'data') CSR revalidation", () => {
   });
 });
 
+test.describe("a closed request prints nothing", () => {
+  let running: ClosedRequestServer | undefined;
+
+  // A test that fails or times out still stops the server's process.
+  test.afterEach(async () => {
+    await running?.stop();
+    running = undefined;
+  });
+
+  test("requests the client closed — before the server took them, and right after sending them — print nothing, and the server answers the next one", async () => {
+    const server = await startClosedRequestServer(
+      path.resolve(__dirname, ".."),
+      "dist/ssr-mixed-angular-example/server/server.mjs",
+    );
+
+    running = server;
+
+    // A "full"-mode page, a "data-only" and a "client-only" shell, and an
+    // unknown route.
+    for (const urlPath of [
+      "/",
+      "/users/1",
+      "/admin/dashboard",
+      "/nonexistent",
+    ]) {
+      for (let index = 0; index < 5; index += 1) {
+        await sendAndClose(server.port, urlPath, { hold: true });
+        await sendAndClose(server.port, urlPath);
+      }
+    }
+
+    // server.ts starts a router of its own for each request, to pick the
+    // page's mode, and passes only a "full"-mode page or an unknown route on
+    // to Angular. A held request stops at that start: it is closed, so the
+    // start rejects with CANCELLED, server.ts's `.catch` stays silent, and
+    // Angular never sees it. Of the requests closed at once, the unknown
+    // route's are the ones that get past that start to Angular: `/` closes
+    // during its loader's 25 ms wait, and the two shells are answered without
+    // Angular. The `closedInsideAngular` check below rests on them.
+    const stats = await holdStats(server.port);
+
+    // Every held request reached the app closed already. Every request closed
+    // at once reached it too, and some of them closed while Angular served
+    // them.
+    expect(stats).toMatchObject({
+      held: 20,
+      abortedAtHandoff: 20,
+      closedAtOnce: 20,
+    });
+    expect(stats.closedInsideAngular).toBeGreaterThan(0);
+    expect((await httpGet(server.port, "/")).status).toBe(200);
+    // Room for a line printed late.
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(server.alive()).toBe(true);
+
+    await server.stop();
+    expect(server.output()).toBe("");
+  });
+});

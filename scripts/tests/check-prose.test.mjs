@@ -70,11 +70,19 @@ const OUT_OF_SCOPE = [
   "packages/core/CHANGELOG.md",
 ];
 
-/** The rules and the Vale floor, as `vale-styles/VERSION` and `.vale.ini` hold them. */
+/** A root `package.json` whose `devDependencies` hold `entries`, as prettier lays it out. */
+const manifest = (entries) =>
+  `${JSON.stringify({ name: "fixture", private: true, devDependencies: entries }, null, 2)}\n`;
+
+/** The `vale` entry the floor comes from, at `version`. */
+const pinned = (version) =>
+  manifest({ prettier: "3.10.2", vale: `aqua:vale-cli/vale@${version}` });
+
+/** The rules, as `.vale.ini` and `vale-styles/` hold them, and the Vale floor, as `package.json` pins it. */
 const RULES = {
   ".vale.ini": "StylesPath = vale-styles\n",
-  "vale-styles/VERSION": "VALE_VERSION=3.20.0\n",
   "vale-styles/RealRouter/Rule.yml": "extends: existence\n",
+  "package.json": pinned("3.20.0"),
 };
 
 const git = (root, ...args) =>
@@ -245,6 +253,39 @@ test("a Vale below the floor, or one that cannot say its version, refuses with 3
   }
 });
 
+test("the floor is the version the `vale` entry of package.json pins", () => {
+  const root = fixture();
+  writeFileSync(join(root, "package.json"), pinned("3.25.0"));
+
+  const below = run(root, { version: "3.21.0" });
+  assert.equal(below.status, 3, below.output);
+  assert.match(below.output, /below 3\.25\.0/);
+  assert.deepEqual(below.argv, []);
+
+  const at = run(root, { version: "3.25.0" });
+  assert.equal(at.status, 0, at.output);
+  assert.deepEqual(at.argv, IN_SCOPE);
+});
+
+test("a `vale` entry that pins no exact aqua release, or none at all, refuses with 3", () => {
+  for (const text of [
+    pinned("^3.20.0"),
+    pinned("3.20.0 || 3.21.0"),
+    manifest({ vale: "3.20.0" }),
+    manifest({ vale: "npm:vale@3.20.0" }),
+    manifest({ prettier: "3.10.2" }),
+    "{}\n",
+  ]) {
+    const root = fixture();
+    writeFileSync(join(root, "package.json"), text);
+    const { status, output, argv } = run(root);
+
+    assert.equal(status, 3, `${text}: ${output}`);
+    assert.match(output, /the prose lint did NOT run/);
+    assert.deepEqual(argv, [], text);
+  }
+});
+
 test("the floor compares versions as numbers, not as strings", () => {
   const root = fixture();
   for (const version of ["3.20.0", "3.21.0", "3.100.0", "4.0.0"]) {
@@ -307,18 +348,35 @@ test("--changed: a range that edits what decides the result lints the whole corp
     { ".vale.ini": "StylesPath = vale-styles\nMinAlertLevel = error\n" },
     { "vale-styles/RealRouter/Rule.yml": "extends: substitution\n" },
     { "vale-styles/RealRouter/Rule.yml": null },
-    { "vale-styles/VERSION": "VALE_VERSION=3.20.0\nVALE_SHA256=0\n" },
+    { "package.json": pinned("3.21.0") },
     { "scripts/check-prose.sh": `${readFileSync(SCRIPT, "utf8")}\n# edited\n` },
   ]) {
     const root = fixture({ commit: true });
     const base = commitChanges(root, changes);
-    const { status, output, argv } = run(root, { args: ["--changed", base] });
+    // At the version the moved entry pins, so the floor lets Vale run.
+    const { status, output, argv } = run(root, {
+      args: ["--changed", base],
+      version: "3.21.0",
+    });
     const what = Object.keys(changes)[0];
 
     assert.equal(status, 0, `${what}: ${output}`);
     assert.match(output, /linting the whole corpus/, what);
     assert.deepEqual(argv, IN_SCOPE, what);
   }
+});
+
+test("--changed: a package.json edit that leaves the `vale` entry alone lints only the Markdown the range edits", () => {
+  const root = fixture({ commit: true });
+  const base = commitChanges(root, {
+    "package.json": manifest({ prettier: "3.11.0", vale: "aqua:vale-cli/vale@3.20.0" }),
+    "README.md": "# edited\n",
+  });
+  const { status, output, argv } = run(root, { args: ["--changed", base] });
+
+  assert.equal(status, 0, output);
+  assert.doesNotMatch(output, /linting the whole corpus/);
+  assert.deepEqual(argv, ["README.md"]);
 });
 
 test("--changed: from a subdirectory, the same list as from the root", () => {

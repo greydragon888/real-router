@@ -12,7 +12,7 @@ Contains no navigation business logic — only URL synchronization and navigate 
 **Integration points with the core:**
 
 - `addInterceptor("start", ...)` — makes `path` in `router.start()` optional
-- `extendRouter()` — formally registers all 12 extensions on the router instance with conflict detection and automatic cleanup
+- `extendRouter()` — formally registers all its extensions on the router instance with conflict detection and automatic cleanup
 - `claimContextNamespace("navigation")` — claims the `navigation` namespace on `state.context` for writing `NavigationMeta`
 - `declare module "@real-router/core/types"` — augments `StateContext` with `navigation?: NavigationMeta`
 - `declare module "@real-router/core"` — adds compile-time types for extension methods to the `Router` interface
@@ -104,7 +104,7 @@ navigationPluginFactory(opts?, browser?)   ← factory.ts
                 │           │
                 │           │  Constructor:
                 │           │  - registers start interceptor
-                │           │  - calls api.extendRouter({buildUrl, matchUrl, replaceHistoryState, ...9 exclusive})
+                │           │  - calls api.extendRouter({buildUrl, matchUrl, getLocation, holdAddress, replaceHistoryState, ...9 exclusive})
                 │           │  - creates navigate event handler and lifecycle
                 │           │
                 │           └── .getPlugin()  → Plugin { onStart, onStop, ... }
@@ -304,6 +304,8 @@ this.#removeExtensions = api.extendRouter({
   buildUrl: pluginBuildUrl,
   matchUrl: (url: string) =>
     api.matchPath(urlToPath(url, options.base)) ?? undefined,
+  getLocation: () => browser.getLocation(),
+  holdAddress: this.#addressHold.holdAddress,
   replaceHistoryState: createReplaceHistoryState(
     api,
     browser,
@@ -343,7 +345,7 @@ router.usePlugin(navigationPluginFactory(opts))
         │     │     getPreviousState() are both undefined, stages the record of
         │     │     the router's first transition or commit
         │     │     (cross-document load: F5/back-forward/typed URL — see C9)
-        │     └── api.extendRouter({buildUrl, matchUrl, replaceHistoryState, ...9 exclusive})
+        │     └── api.extendRouter({buildUrl, matchUrl, getLocation, holdAddress, replaceHistoryState, ...9 exclusive})
         │           → stores returned unsubscribe as #removeExtensions
         │
         ├── plugin.getPlugin() → { onStart, onStop, onTransitionStart, onTransitionSuccess, teardown }
@@ -637,7 +639,10 @@ Navigation metadata is delivered to `state.context.navigation` via the claim-bas
 #activation: NavigationRecord | undefined
   — Set by the constructor when getState() and getPreviousState() are both
     undefined
-  — Taken by the router's first transition or commit
+  — Taken by the router's first transition or commit; while the address is
+    held, published by the move to the state the address shows and taken by
+    the commit that ends the hold
+  — Dropped when the address hold is released
 
 #transitions: WeakMap<object, NavigationRecord | undefined>
   — The record each transition the plugin heard start took, filed under its

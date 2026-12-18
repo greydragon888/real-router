@@ -1,5 +1,6 @@
 import {
   canSkipPopstateHistoryWrite,
+  createAddressHold,
   createEntryPositions,
   createPopstateHandler,
   createHashSyncLifecycle,
@@ -12,7 +13,7 @@ import {
 import { LOGGER_CONTEXT, source as POPSTATE_SOURCE } from "./constants";
 import { hashUrlToPath } from "./hash-utils";
 
-import type { Browser, SharedFactoryState } from "./browser-env";
+import type { AddressHold, Browser, SharedFactoryState } from "./browser-env";
 import type { HashPluginOptions } from "./types";
 import type {
   NavigationOptions,
@@ -32,6 +33,7 @@ export class HashPlugin {
   readonly #browser: Browser;
   readonly #urlPrefix: string;
   readonly #removeStartInterceptor: () => void;
+  readonly #addressHold: AddressHold;
   readonly #removeExtensions: () => void;
   readonly #lifecycle: Pick<Plugin, "onStart" | "onStop" | "teardown">;
   readonly #warnHashIgnored!: () => void;
@@ -58,6 +60,7 @@ export class HashPlugin {
     this.#browser = browser;
 
     this.#removeStartInterceptor = createStartInterceptor(api, browser);
+    this.#addressHold = createAddressHold(router);
 
     // Hash limitation warn-once (#532). hash-plugin uses `#` as the route
     // delimiter, so URL fragments are structurally incompatible. Plugin
@@ -148,6 +151,8 @@ export class HashPlugin {
       buildUrl: pluginBuildUrl,
       matchUrl: (url: string) =>
         api.matchPath(hashUrlToPath(url, prefixRegex)) ?? undefined,
+      getLocation: () => browser.getLocation(),
+      holdAddress: this.#addressHold.holdAddress,
       // #532/#1230: hash-plugin ignores URL fragments (`#` is the route
       // delimiter). Warn once and drop `{ hash }` — mirroring buildUrl/navigate.
       // Without this, createReplaceHistoryState's explicit-hash branch splices
@@ -229,7 +234,12 @@ export class HashPlugin {
             this.#router.areStatesEqual,
           );
 
-        if (!skipHistoryWrite) {
+        // A held entry keeps the address the browser opened and records only
+        // its place among the plugin's entries, so a refused traversal comes
+        // back to it (#3234).
+        if (this.#addressHold.verdict(toState) === "hold") {
+          this.#browser.replaceEntryState?.({});
+        } else if (!skipHistoryWrite) {
           // Build from toState.path, not buildUrl(name): for UNKNOWN_ROUTE
           // buildPath(name) is "" and the typed URL would collapse to the bare
           // prefix. toState.path is already final and, for matched routes,

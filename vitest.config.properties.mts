@@ -71,6 +71,7 @@ export default mergeConfig(
        * Limit parallelism to prevent "Timeout calling onTaskUpdate" errors
        * during long-running property-based tests
        */
+      // workaround: revisit:2027-06-14
       maxWorkers: 2,
 
       // Use threads pool for better performance with async tests

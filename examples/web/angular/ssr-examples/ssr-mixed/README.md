@@ -15,13 +15,23 @@ serving four routes from a single `server.ts`:
 `src/server.ts` registers a mode-branching middleware **before** Angular's
 `AngularNodeAppEngine`:
 
-1. Clone the base router and register `ssrDataPluginFactory(loaders)`.
+1. Clone the base router with `createRequestScope(request, baseRouter)` and
+   register `ssrDataPluginFactory(loaders)`.
 2. Run `start(url)` — this resolves the route AND the per-route mode via the plugin.
 3. Read `getSsrDataMode(state)`:
    - `"full"` → call `next()` so the request flows into Angular's SSR pipeline.
    - `"client-only"` / `"data-only"` → emit a shell HTML directly with
      `<div data-ssr-shell data-ssr-mode="…">` and a `window.__SSR_STATE__`
      JSON payload from `serializeRouterState`. No Angular bootstrap occurs.
+4. A `"full"` request — and an unknown route, for Angular's not-found page —
+   reaches the bootstrap function of `main.server.ts`, where
+   `startServerRouter` starts the render's own router before Angular creates
+   the application. The URL starts twice: the price of choosing the mode
+   before Angular takes the request.
+
+The middleware disposes its scope once the start settles. A request the client
+closed prints nothing in either middleware: each `.catch` returns on
+`request.signal.aborted`.
 
 This is different from the React/Vue/Solid/Svelte/Preact `ssr-mixed` examples
 (which use a single Vite-based custom Express handler that branches inside
@@ -32,7 +42,7 @@ because `AngularNodeAppEngine` owns the request once invoked.
 
 ```sh
 pnpm dev      # http://localhost:4200 (ng serve)
-pnpm preview  # production build + Express on port 4173
+pnpm preview  # node server-runner.mjs — Express on port 4173 (after pnpm build:app)
 pnpm test:e2e # Playwright assertions on each mode's HTTP response
 ```
 

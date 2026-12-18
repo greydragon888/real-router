@@ -1,0 +1,142 @@
+import {
+  DestroyRef,
+  REQUEST,
+  TransferState,
+  inject,
+  makeEnvironmentProviders,
+  provideAppInitializer,
+  provideEnvironmentInitializer,
+} from "@angular/core";
+import { cloneRouter } from "@real-router/core/api";
+import { hydrateRouter } from "@real-router/ssr-utils";
+
+import { provideRealRouter } from "@real-router/angular";
+
+import { ROUTER_STATE_KEY, SERVER_ROUTER } from "../internal/handoff";
+
+import type { EnvironmentProviders } from "@angular/core";
+import type { RealRouterOptions } from "@real-router/angular";
+import type {
+  DefaultDependencies,
+  PluginFactory,
+  Router,
+  State,
+} from "@real-router/core";
+
+const SERVER_RENDER =
+  "provideClientRouter() runs in the browser only, and this is a server " +
+  "render: provide it in main.ts, not in the configuration main.ts and " +
+  "main.server.ts share. The server's router comes from startServerRouter() " +
+  "in main.server.ts.";
+
+export interface ClientRouterSetup<
+  TDeps extends DefaultDependencies = DefaultDependencies,
+> extends RealRouterOptions {
+  /** The router the browser's router is cloned from; it is not started. */
+  readonly baseRouter: Router<TDeps>;
+
+  /** The plugins of the browser's router. */
+  readonly plugins?: readonly PluginFactory<TDeps>[];
+
+  /** The dependencies of the browser's router. */
+  readonly deps?: TDeps;
+}
+
+/**
+ * The browser's router of an application a server renders with
+ * `startServerRouter`: provide it in `main.ts`.
+ *
+ * The router is a clone of `baseRouter`, built with `deps` and `plugins` when
+ * this is called and disposed with the application, and handed to
+ * `provideRealRouter` with the rest of `setup` as its options. Before the
+ * first render it hydrates from the state the server wrote to `TransferState`
+ * and removes that state; with none, it starts at the browser's address.
+ *
+ * In a server render — one `startServerRouter` serves, or one with a
+ * `REQUEST` — it throws when Angular creates the application.
+ *
+ * @example
+ * ```ts
+ * // main.ts
+ * bootstrapApplication(
+ *   App,
+ *   mergeApplicationConfig(appConfig, {
+ *     providers: [
+ *       provideClientHydration(withEventReplay()),
+ *       provideClientRouter({
+ *         baseRouter,
+ *         plugins: [browserPluginFactory(), ssrDataPluginFactory(loaders)],
+ *       }),
+ *     ],
+ *   }),
+ * );
+ * ```
+ */
+export function provideClientRouter<
+  TDeps extends DefaultDependencies = DefaultDependencies,
+>(setup: ClientRouterSetup<TDeps>): EnvironmentProviders {
+  const { baseRouter, plugins, deps, ...options } = setup;
+  const router = cloneRouter(baseRouter, deps);
+
+  if (plugins !== undefined && plugins.length > 0) {
+    router.usePlugin(...plugins);
+  }
+
+  return makeEnvironmentProviders([
+    provideEnvironmentInitializer(() => {
+      if (
+        inject(SERVER_ROUTER, { optional: true }) !== null ||
+        inject(REQUEST, { optional: true }) !== null
+      ) {
+        throw new Error(SERVER_RENDER);
+      }
+
+      inject(DestroyRef).onDestroy(() => {
+        router.dispose();
+      });
+    }),
+    provideRealRouter(router as unknown as Router, options),
+    provideAppInitializer(async () => {
+      const transferState = inject(TransferState);
+      const json = transferState.get(ROUTER_STATE_KEY, null);
+
+      if (json === null) {
+        await startAtAddress(router);
+
+        return;
+      }
+
+      await hydrateRouter(router, json);
+      // One-shot, as `delete window.__SSR_STATE__` is in the other adapters.
+      transferState.remove(ROUTER_STATE_KEY);
+    }),
+  ]);
+}
+
+/** `start` as a URL plugin types it: called without a path, the plugin reads one. */
+interface PathlessStart {
+  start: (path?: string) => Promise<State>;
+}
+
+/**
+ * Starts `router` at the browser's address. Under a URL plugin — one that adds
+ * `buildUrl` — a `start()` without a path lets the plugin read the address,
+ * its `base` included; without one, the start takes the browser's path and
+ * query.
+ */
+function startAtAddress<TDeps extends DefaultDependencies>(
+  router: Router<TDeps>,
+): Promise<State> {
+  return typeof router.buildUrl === "function"
+    ? (router as unknown as PathlessStart).start()
+    : router.start(addressPath());
+}
+
+/** The browser's path and query, or `"/"` where there is no `window`. */
+function addressPath(): string {
+  if (typeof globalThis.window === "undefined") {
+    return "/";
+  }
+
+  return globalThis.location.pathname + globalThis.location.search;
+}

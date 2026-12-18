@@ -257,7 +257,7 @@ test.describe("SSR (Svelte)", () => {
   test("hydration: deep-link → full reload preserves loader-resolved data after JS boot (#596 reuses pre-resolved data)", async ({
     page,
   }) => {
-    // After hydrateRouter → router.start(state.path), ssr-data-plugin reads
+    // After hydrateRouter starts on the server's state, ssr-data-plugin reads
     // the pre-resolved value from globalThis.__SSR_STATE__.context.data and
     // skips its loader (#596). Component renders identically — no flash, no
     // mismatch, no extra round-trip to the in-memory database.

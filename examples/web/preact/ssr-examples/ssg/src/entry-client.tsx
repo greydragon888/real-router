@@ -56,9 +56,7 @@ router.usePlugin(
 
 const ssrState = globalThis.__SSR_STATE__;
 
-await (ssrState
-  ? hydrateRouter(router, ssrState)
-  : router.start(globalThis.location.pathname));
+await (ssrState ? hydrateRouter(router, ssrState) : router.start());
 
 const rootElement = document.querySelector("#root");
 

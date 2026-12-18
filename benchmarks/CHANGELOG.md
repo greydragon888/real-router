@@ -1,5 +1,27 @@
 # router-benchmarks
 
+## 0.3.227
+
+### Patch Changes
+
+- Updated dependencies [[`cd541cd`](https://github.com/greydragon888/real-router/commit/cd541cd63809f996c0aff1bd23ac51fbddb91718), [`cd541cd`](https://github.com/greydragon888/real-router/commit/cd541cd63809f996c0aff1bd23ac51fbddb91718)]:
+  - @real-router/angular@0.26.0
+  - @real-router/core@0.188.0
+
+## 0.3.226
+
+### Patch Changes
+
+- Updated dependencies [[`6651e44`](https://github.com/greydragon888/real-router/commit/6651e445efffb745ae8b61f4b058f3d9f917ee82), [`6651e44`](https://github.com/greydragon888/real-router/commit/6651e445efffb745ae8b61f4b058f3d9f917ee82)]:
+  - @real-router/core@0.187.0
+
+## 0.3.225
+
+### Patch Changes
+
+- Updated dependencies [[`428e896`](https://github.com/greydragon888/real-router/commit/428e8960906b1e1b21f8ebbfd4170d5d8900e2a7)]:
+  - @real-router/core@0.186.0
+
 ## 0.3.224
 
 ### Patch Changes

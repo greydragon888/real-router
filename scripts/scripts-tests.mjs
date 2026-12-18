@@ -78,6 +78,7 @@ export const TOOLING = new Set([
   "dependabot-updates",
   "fixture-isolation",
   "loader-error-identity",
+  "node-pin",
   "overrides-plan",
   "pre-push-guard",
   "release-workflow",

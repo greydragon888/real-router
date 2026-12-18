@@ -667,6 +667,17 @@ wiki checkout with `REAL_ROUTER_ROOT` set.
 **A wiki page links an open issue, and nothing else of the tracker's
 (2026-12-11).**
 
+> **Updated (2026-12-14).** A page links no issue, open ones included (the
+> owner's decision): an open issue's number is tracker state as well, and it
+> goes stale on the tracker's schedule. The limitation stays on the page in the
+> present tense, and the number goes into the commit message. Wiki `9effffd`
+> cut the three links that stood and made check 7 report a link to an issue
+> whatever its state, so `check-links.mjs` no longer asks GitHub, and
+> `wiki-checkers.yml` hands it no token and drops `issues: read`. On a planted
+> page an open issue linked, a closed one, a pull request, a bare `#1234` and
+> `RFC-4` give five findings, the previous checker four. "Why the state" below
+> describes the checker before this change.
+
 **Problem.** The pages cited the issues their fixes closed: on 2026-12-11, 107
 references to issues and pull requests in the prose of 38 pages, five more in
 the code of their examples, twelve citations of `RFC-4 M2`, and a net gain of
@@ -1051,6 +1062,9 @@ contract, asserted in this package":
   `hydrateRouter.test.ts`;
 - the hydration scratchpad is single-shot →
   `tests/property/hydrateRouter.properties.ts`.
+  ⚑ Each deposit still is, and since #3234 there are two: `completeHydration()`
+  deposits the payload again for the navigation it makes after the first render
+  ("Hydration adopts the server's state, then moves to the address").
 
 `core` dropped the devDependency, `ssr-utils` gained
 `"@real-router/core": "workspace:^"` beside its peer entry, and
@@ -1527,6 +1541,8 @@ suites passed against fresh production builds: 49, 8, 23 and 27 tests.
 
 > **Updated (2026-10-12).** The pin is pnpm 12.11.2 — see "pnpm 12.11.2, and each lockfile deduplicated by it".
 
+> **Updated (2026-12-15).** GitHub's graph reads the tree of a two-document lockfile once it is rebuilt, and `pmOnFail: ignore` stays for another reason, the scopes that graph assigns — see "A workaround carries its removal condition, and a report reads it".
+
 **Problem.** The pnpm 12 major was held by the readers of its two-document lockfile. osv-scanner stopped being one with 2.6.0 (the entry below). GitHub's dependency graph still reads only the first document (dependabot-core #15904, and the 2026-09-15 update to the entry "pnpm 11.26 and the action pin that has to move first"): on a two-document lockfile, Dependency Review, a required check, and Dependabot alerts see pnpm's own binaries and none of the tree.
 
 **Solution.**
@@ -1571,6 +1587,8 @@ suites passed against fresh production builds: 49, 8, 23 and 27 tests.
 **Why it costs nothing.** A release merge moves only versions, changelogs and consumed changesets, which the gate ignores. On `4e737ab5d`, the release after #2340, it answered skip for `e11d0947b..4e737ab5d` with the clause present but not needed. A release still costs two slow runs: the feature PR and the feature-merge push.
 
 ## CodSpeed runs only when the measured program changes — a content gate (2026-09-14)
+
+> **Updated (2026-12-18).** The lockfile rule reads the importers `benchmarks`, `packages/core` and the root. Vite resolves an adapter's `src` through the adapter's own importer, so a move there alone answers skip. See "The adapter benchmark's bundles build on every pull request with code and in pre-push".
 
 **Problem.** Most CodSpeed push runs measured nothing new. Replayed over the 149 push runs on `master` from 2026-09-04 to 2026-09-14, 88 were on commits that change nothing the suites load — tests, comments and documents inside `src`, packages outside the benchmarks' reach, tooling bumps — and each held the single self-hosted slot for two slow jobs. `paths-ignore` drops only Markdown, `.claude/`, `.github/`, `.husky/`, `scripts/` and `knip.json`. The turbo task hash was considered as the signal and is too coarse here: comments are task inputs, external dependencies hash per package with root devDependencies in the global hash, and `benchmarks/` shares one workspace with the cross-router bench. A gate on it would still run on every comment-only `src` edit, every root devDependency bump and every cross-router dependency bump — the three classes this gate skips.
 
@@ -7310,6 +7328,8 @@ Render-scoped HTTP status sink requires that the client tree match the server tr
 
 > ⚠ Superseded in part on 2026-11-29: the Node branch is gone. `createRequestScope` takes a request whose `signal` is an `AbortSignal`, reads nothing else of it, and stops the request router when that signal aborts — "`createRequestScope` reads the close of a request off its `signal`, and a `start()` stopped during it rejects with `CANCELLED` (#2976, 2026-11-29)". The Problem's snippet, its hazards 1 and 4 and the first sentence of hazard 3, steps 1 and 2 of the Solution and "Why dual Node `IncomingMessage` / Web `Request` shape" describe the removed branch. The order that sentence of hazard 3 asks for, the listener before `cloneRouter`, is the reverse of the order step 1 gives (#969), which holds today.
 
+> ⚠ Superseded in part on 2026-12-17: `createRequestScope` passes the request's signal as `CloneOptions.dependencyOverrides` rather than spreading it over `deps` (item 2 of the Solution below), so `deps` reaches the router's door as the caller passed it, and a `Map`, an array, a class instance or a getter is refused there (#2891).
+
 ### Problem
 
 The naive SSR pattern requires four steps per request, each easy to forget:
@@ -7567,6 +7587,8 @@ Step 3 wastes one full RTT per hydration. Worse, it creates a visible flicker if
 ### Solution
 
 A one-shot **hydration scratchpad** at the core level. Before `router.start(state.path)` the client deserialises the server state and parks it in a per-router `RouterInternals.hydrationState` slot. The `ssr-data-plugin` `start()` interceptor reads the scratchpad and short-circuits — instead of calling the loader, it writes the server's `state.context.data` straight to the new state via `claim.write()`.
+
+> ⚑ **The payload is deposited twice since #3234.** `hydrateRouter` deposits it for the start, which commits the server's state, and `completeHydration()` deposits it again for the navigation it makes to the address after the first render; the loader plugins answer that navigation from it when it describes the target, and otherwise run the route's loader unless its mode is `"client-only"`. "One-shot" below holds for each deposit, and a path the address shows beyond the payload's is reached by that navigation rather than by the start. The decision is recorded in "Hydration adopts the server's state, then moves to the address (#3234, 2026-12-13)".
 
 > ⚑ **Where the scratchpad lives changed (#2361).** It is no longer a slot on `RouterInternals`: `@real-router/ssr-utils` owns it, `hydrateRouter` writes it, and the plugins read it through `getHydrationState(router)`. The mechanics below are otherwise unchanged — read `RouterInternals.hydrationState` in them as that scratchpad. The decision is recorded in "Hydration scratchpad moves to `ssr-utils`".
 
@@ -7839,6 +7861,8 @@ Under `@real-router/navigation-plugin` there is **no behaviour change** — ever
 ## `cloneRouter` keeps dependency values shared by reference, on purpose (#664)
 
 > ⚠ Superseded in part on 2026-11-29: `createRequestScope` injects no fresh `AbortController().signal` — the clone's `abortSignal` is the request's own `signal`, one per request as before ("`createRequestScope` reads the close of a request off its `signal`, and a `start()` stopped during it rejects with `CANCELLED` (#2976, 2026-11-29)").
+
+> ⚠ Superseded in part on 2026-12-17: `createRequestScope` hands `deps` to `cloneRouter` as it is and passes the request's signal as `CloneOptions.dependencyOverrides`, so the router's door judges the caller's bag. The form `{ ...deps, abortSignal: signal }` in the Solution below flattened a `Map` or a class instance and ran a getter before the door saw it. "Applied last in the merge" under Why holds only for a call without `opts.dependencyOverrides`, which is applied after the `dependencies` argument (#2891).
 
 ### Problem
 
@@ -9266,6 +9290,8 @@ The deck already renders every scenario the REPORTs did, from the same `results/
 
 > **Updated (2026-10-30).** `.nvmrc` is `26`, so CI meets the shadowing as well: the mocks are what keep the storage spies counting on every run, and the CI/dev divergence its Problem describes is closed by both sides running 26 — see "Node 26 is the runtime".
 
+> **Updated (2026-12-15).** The shadowing is gone: vitest 5.1.2 lists `sessionStorage` and `localStorage` among the globals its jsdom environment replaces, so on Node 26.15 `sessionStorage` is jsdom's (`Object.getPrototypeOf(sessionStorage) === Storage.prototype`) and a `Storage.prototype` spy records the write — measured with a probe under preact's test config. The mocks stay, for the reason under **Why a mock**: a spy on the live object is still swallowed as a stored item (measured in the same probe). The adapters' test comments name that reason alone.
+
 **Problem.** Seven `createScrollRestoration` tests failed on a Node 26 dev machine while CI (Node 24) stayed green: `RouterProvider.scroll.test.*` ×1 in each of preact/react/solid/svelte/vue, plus `angular/tests/functional/scroll-restore.test.ts` ×2. All of them asserted through `vi.spyOn(Storage.prototype, "setItem")`, and the spy recorded **zero** calls. Worse than the failures: in each of the five adapter suites the _other_ four assertions on that spy are `expect(setItem).not.toHaveBeenCalled()` — 20 assertions that pass **vacuously** when the spy can never fire, unable to distinguish "correctly skipped the write" from "never wrote at all". Angular's two were a third mode: `spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw QuotaExceededError })` never injected the failure, so the storage-error branch was silently unexercised. Cause chain, measured end-to-end: (1) Node ≥ 26 ships Web Storage as **unflagged globals** — `node -p "typeof sessionStorage"` is `"object"` on 26.5.0 and `"undefined"` on 24.11.1 (`localStorage` is present but evaluates to `undefined` without `--localstorage-file`); (2) vitest's jsdom environment only overrides a global that already exists on Node when the key is in its own allowlist — `getWindowKeys` does `if (k in global) return keysArray.includes(k)`, and `keysArray = additionalKeys + KEYS`, where `KEYS = LIVING_KEYS.concat(OTHER_KEYS)` contains the **`Storage`** interface but neither `sessionStorage` nor `localStorage`; (3) so the pair is mismatched — `globalThis.Storage` is jsdom's webidl class (`class Storage { constructor() { throw new globalObject.TypeError("Illegal constructor")`) while `globalThis.sessionStorage` is Node's native instance (`function Storage() { [native code] }`), and `Object.getPrototypeOf(sessionStorage) !== Storage.prototype`. A prototype spy patches a class nothing calls. On Node 24 both sides are the same jsdom class and the identical spy records 1 call. A/B on one commit, one tree: preact's suite is `1 failed | 35 passed` under node 26.5.0 and `36 passed` under node 24.11.1.
 
 **Solution.** A store-backed **plain-object mock** installed per test with `vi.stubGlobal("sessionStorage", createMockStorage())` (`Map`-backed `getItem`/`setItem`/`removeItem`/`clear`/`key`/`length`), in every suite that spies on storage: the five adapter `RouterProvider.scroll.test.*`, `angular/tests/functional/scroll-restore.test.ts`, `react/tests/functional/dom-utils/scroll-restore.test.ts`, `preact/tests/stress/scroll-restoration-quota.stress.tsx`, `solid/tests/stress/scroll-restoration-rapid.stress.tsx`. Spies then target `sessionStorage` (i.e. the mock) rather than `Storage.prototype`, and the failure-path tests get their injection back by making the mock's `setItem`/`getItem` throw. The mock is also what un-blocked three preact quota-stress tests that had been `it.skip`ped rather than fixed.
@@ -9275,6 +9301,8 @@ The deck already renders every scenario the REPORTs did, from the same `results/
 ## `.nvmrc` as the Node single source of truth — dev/CI major drift is invisible otherwise (2026-07-30)
 
 > **Updated (2026-10-30).** `.nvmrc` is `26` — see "Node 26 is the runtime". The macOS setup in the last paragraph changes with it: the unversioned brew `node` (26) plus `brew pin node`, with `brew unpin node && brew upgrade node && brew pin node` for a 26.x update and for the repair a pinned `node` misses when a library it links moves (`brew upgrade` lists it as "broken and outdated, but pinned"), and `node@26` once 27 ships.
+
+> **Updated (2026-12-14).** `.nvmrc` names one release, major, minor and patch, and the pre-commit warning compares the whole version with the Node making the commit — see "CI runs the Node that `.nvmrc` pins, to the patch".
 
 **Problem.** The repo pinned Node only inside the workflows (`node-version: 24`, repeated in eight places) and had no `.nvmrc` and no `engines`. Nothing told a dev machine which major to run, and nothing noticed when it diverged. The cost was concrete: a local upgrade to Node 26 silently changed the host globals a jsdom test environment inherits — Node ≥ 26 ships Web Storage unflagged, which shadows jsdom's `sessionStorage` under vitest (see the previous entry) — and seven adapter scroll tests failed locally for ten days while CI stayed green. The failure mode is the worst kind: reproducible, deterministic, and _not_ a bug in the code under test, so the natural reaction is to go looking in the wrong place. The repeated literal was a second problem: a future bump of the CI major would leave any advisory file behind and re-open the same gap.
 
@@ -12821,6 +12849,8 @@ Moving the scratchpad into `ssr-utils` means both SSR plugins import `ssr-utils`
 
 ### Solution
 
+> ⚑ #3234: `completeHydration()` deposits into the same `WeakMap`, through the same internal deposit, for the navigation it makes after the first render; `getHydrationState` stays the only exported door.
+
 `packages/ssr-utils/src/hydrationScratchpad.ts` keeps a module-private `WeakMap` keyed by router. `hydrateRouter` deposits into it and restores the previous value in `finally`; `getHydrationState(router)` is the only export, and it reads. `hydrateRouter` validates the router through `getPluginApi` first, so a `Proxy` over a router or a router from another copy of core is refused with core's #2294 message instead of hydrating a key no plugin reads.
 
 `ssr-data-plugin` and `rsc-server-plugin` move `@real-router/ssr-utils` from `devDependencies` to `dependencies`, and `shared/package.json` lists it so the symlinked source resolves it. Core drops the member; `SerializedRouterState` stays in `@real-router/core/types`.
@@ -13408,6 +13438,14 @@ The `fflate` record in "Third shape — the override WAS the vulnerability" says
 > depends on rolldown, not rollup. `'@angular/build>vite'` reads `>=8.3.0 <9`.
 > See "Overrides are judged against the ranges their parents declare".
 
+> **Updated (2026-12-17).** The examples' `'@angular/build>vite'` is gone; the
+> root's and cross-router-bench's still read `>=8.3.0 <9`. See "The examples'
+> Angular stack moves to 22.3".
+
+> **Updated (2026-12-17).** The root's `'@angular/build>vite'` is gone as well;
+> cross-router-bench's still reads `>=8.3.0 <9`. See "The root's Angular stack
+> moves to 22.3".
+
 **Problem.** An override replaces every edge it matches. Two consequences of that were measured on 2026-09-27.
 
 - ⚠ **An override that matches a direct dependency becomes that dependency's recorded specifier.** The lockfiles recorded `>=8.2.2 <9` as the `vite` of the 124 example manifests and of `benchmarks/package.json`, and `>=4.59.0` as the `rollup` of `packages/solid`. A raised pin then installs nothing. Raising `vite` to 8.3.1 in one example, or `rollup` to 4.63.5 in `packages/solid`, left the lockfile untouched with `pnpm install --lockfile-only` green. In the examples, `pnpm update -r --no-save "@real-router/*"` rewrote the 124 specifiers to `8.2.2`, and `install --frozen-lockfile` then refused the lockfile with `ERR_PNPM_OUTDATED_LOCKFILE`.
@@ -13944,6 +13982,8 @@ It surfaced as `navigate/pre-commit-listener` going from 11.9 to 7.4 ms between 
 - The PR size diff keeps its base: `scripts/bundle-size-base.mjs` falls back to the closest ancestor with a successful build within 20 commits, and a commit confined to these directories changes no package's output. The longest run of such commits in the last 600 on master is 4.
 
 ## A task's cache key leaves out the root configs it does not read (2026-09-28)
+
+> **Updated (2026-12-17).** solid's `test` reads a `tsdown.base.*` file: its tests load `rollup.config.mjs`, which imports `tsdown.base.cjs-strict.mjs`, and `packages/solid/turbo.json` names that file among the inputs of `test` — "The CommonJS build carries "use strict", and the bundlers and the smoke test check it".
 
 **Problem.** Under `futureFlags.globalConfiguration`, every file in `global.inputs` is prepended to the inputs of every task, so an edit to one root config re-keyed every task, whichever read it. The turbo telemetry holds the case: on 24.09 a push whose only root-config change was `eslint.config.mjs` missed 115 of 115 tasks in Post-Merge Build and ran 999 s, `bundle` included. Since 29.08, `eslint.config.mjs` changed in 14 commits on `master`, `vitest.config.*` in 5 and `tsdown.base.*` in 4, and each re-ran every package's tests, in CI and in the local hooks.
 
@@ -15312,6 +15352,8 @@ Three rounds of review of the fix found the same order of the text in two more p
 
 ## Coverage leaves files out by role, and Sonar's coverage exclusions are generated (2026-10-07)
 
+> **Updated (2026-12-17).** `isPhantom` reads a glob's thresholds as well. **Problem:** a member of `thresholds` whose key is a glob and whose value is an object — the form Vitest 5.1 takes for thresholds of the files a glob names — failed it, so `lint:config-sync` refused the per-file 100 of the angular files of #2891. **Solution:** such a member is read closed. Its key names a glob: a quoted option of `thresholds`, which Vitest reads as that option, and an empty key fail it. Its object holds `branches`, `functions`, `lines` or `statements` with a number, and `perFile` or `100` with `true` or `false`; any other member, in either object, still fails it with the file and the line — a glob's `perFile` written as an object among them. **Why only the package's own members decide:** Vitest counts the files a glob names into the package's own thresholds too (the note under `coverage.thresholds[glob-pattern]` in its configuration reference), so a glob's number below 100 leaves no file of the package unmeasured, and the cell that compares `isPhantom` with the thresholds vitest resolves reads the same members.
+
 > **Updated (2026-11-12).** The gap below is closed, and the cell that held each package's files to its `include` asks vitest's coverage provider instead: "An owner reports the shared files no test loads".
 
 > **Updated (2026-10-08).** `isPhantom` and the region's renderer live in `scripts/coverage-exclusions.mjs`, and the cells of `isPhantom` in `scripts/tests/coverage-exclusions.test.mjs`.
@@ -15415,6 +15457,8 @@ Three rounds of review of the fix found the same order of the text in two more p
 - ⚠ An unscoped `yaml@2` override matches the root's devDependency as well and rewrites its specifier, so the root's readers would run the override's version with every gate green. A fix for another package's copy goes on its edge (`<parent>>yaml`); the root's own copy moves with its manifest.
 
 ## A grouped bump split `preact` in two, and the adapter benchmark caught it after the merge (2026-10-11)
+
+> **Updated (2026-12-18).** The `pnpm dedupe --check` of pnpm 12.29 refuses this split: made again on the tree of 2026-12-18, it is the one change the check proposes. The bundles now build on every pull request with code and in pre-push. See "The adapter benchmark's bundles build on every pull request with code and in pre-push".
 
 **Problem.** Dependabot's grouped PR #2712 raised `preact-render-to-string` to 6.8.0 in `packages/preact` and re-resolved that importer alone. `preact` 10.29.8 names `preact-render-to-string` as an optional peer, so pnpm installs one copy of `preact` per peer variant: `packages/preact` moved to `preact@10.29.8(preact-render-to-string@6.8.0)`, while `benchmarks`, which does not declare `preact-render-to-string`, kept `preact@10.29.8(preact-render-to-string@6.7.0)`, a variant the lockfile held alive by itself — 6.7.0 depends on `preact`, and that `preact` on 6.7.0. The adapter benchmark bundles the adapter from `packages/preact/src` with one copy and its app from `benchmarks` with the other, and the CodSpeed run on the merge failed in the preact self-check with `Cannot read properties of undefined (reading '__H')`: a hook asked one copy for the component the other one was rendering. Nothing before the merge could see it. CodSpeed takes no pull request, and `pnpm install --frozen-lockfile`, `lint:dedupe` and `pnpm dedupe` itself take the two variants as resolved.
 
@@ -15598,6 +15642,10 @@ Not measured: whether 12.9.0, which moves an optional peer to the version alread
 > **Updated (2026-12-04).** The model follows pnpm 12.26.0, which reads an empty specifier as `*` and picks the narrower of two nested keys, and the cells of `overrides-against-pnpm.test.mjs` follow it: ten, three of which fail under 12.16.1 — see "pnpm 12.26.0, which drops the optional peers nothing provides".
 
 > **Updated (2026-12-10).** "Dead" cannot retire a floor: a caret range admits releases below any floor, so a floor reads as alive while one such parent remains. Resolving each workspace without each key, and asking only whether an affected release enters, found 40 of the 56 keys holding none off the tree, and they are gone — see "Overrides stay only where the resolution needs them".
+
+> **Updated (2026-12-17).** There are two: the examples' `@angular/build>vite` is gone with the vite `@angular/build` 22.3 pins — see "The examples' Angular stack moves to 22.3".
+
+> **Updated (2026-12-17).** There is one: the root's `@angular/build>vite` is gone as well — see "The root's Angular stack moves to 22.3".
 
 **Problem.** Nothing read the `overrides` of the three workspaces but `pnpm install`, and `lint:audit` judges only the result (#2646). Each class the issue names had happened and was found by hand: an entry nothing needs, a floor below the version a parent declares, an entry wider than its edge. The issue judged "still needed" by resolving without the entry, and since pnpm 12.7.0 removing an override re-resolves its targets ("pnpm 12.11.2, and each lockfile deduplicated by it"). That verdict moved with npm: on 12.11.2, `postcss` in all three workspaces and `rollup` in the examples read as needed only because newer releases had appeared, 8.5.29 and 4.63.6.
 
@@ -15815,6 +15863,8 @@ Five mutants, against a green baseline: the stamp back on the writer's object, a
 > **Updated (2026-10-23).** The `cheap-wave` verdict is gone. #2786 gave its places their final verdicts: the system-commit edge and its sender are `unsupported` under N5 (#2798), and the 404 door's commit is a `ban-equivalent` held by the consultation's window — "Where core runs the application's code" below.
 
 > **Superseded in part (2026-12-07).** A guard's `AbortError` on a navigation still running is a guard failure — "A guard's `AbortError` is a failure, and liveness alone decides a cancel" below. The #933 contract "Left standing, by name" keeps is a `RouterError(TRANSITION_CANCELLED)` alone, and a value the application handed in cancels quietly when a guard raises it again only if it is that `RouterError`: a signal aborted without a reason hands its guards an `AbortError`, which fails.
+
+> **Updated (2026-12-15).** `markThrownError`, core-internal, records an error as one core built and freezes nothing; `freezeThrownError` returns its argument and records nothing ("A `RouterError` the router hands out stays open, and a shared one locks its fields").
 
 **Problem.**
 
@@ -16101,6 +16151,8 @@ Two kinds of ignored paths under `.claude/` stay visible to knip, none of them c
 
 > **Updated (2026-12-10).** The dev machine runs 26.15.0, and the census of `fixture-isolation.test.mjs` classifies `fs.mkstemp`, which 26.14.0 adds — see "Node 26.14 adds `fs.mkstemp`, and the dev machine moves to 26.15".
 
+> **Updated (2026-12-14).** `.nvmrc` is `26.15.0`, the release CI and the dev machine run — see "CI runs the Node that `.nvmrc` pins, to the patch".
+
 **Problem.** CI and the dev machine ran Node 24, which entered maintenance on 2026-10-20; 26 became LTS on 2026-10-28 (Node's release schedule). No package declares `engines`, and the tsdown bundles target es2022, so the move is about what runs on the host: the test suites, the hooks and `scripts/`. One planned change needs 26 itself: the strict date parse of `scripts/osv-allowlist.mjs` (RFC-3 §10 item 34) reads `Temporal`, which 26 has by default and 24 only behind `--harmony-temporal`.
 
 **Solution.**
@@ -16241,6 +16293,8 @@ The fix lands alone. `tsdown` stays at 0.23.1 until 0.23.4 and rolldown 1.2.16 a
 **Not covered.** CI runs rolldown's Linux binding and these runs used the macOS one. CodSpeed's numbers were not read.
 
 ## Stryker 10.1.1 fails a test file it cannot collect, and `internal-source` sat under a key the tests do not read (2026-10-31)
+
+> **Updated (2026-12-15).** `construction-freeze-authority-2528.test.ts` is `construction-mark-authority-2528.test.ts`, and it still reads source through `../helpers` ("A `RouterError` the router hands out stays open, and a shared one locks its fields").
 
 **Problem.** Bumping `@stryker-mutator/{core,typescript-checker,vitest-runner}` 10.0.0 → 10.1.1 left `stryker run` failing in logger-plugin and rx on any checkout without `dist`: _"An error occurred outside of a test run: … Failed to resolve entry for package "@real-router/core"."_ The release did not break them. stryker-js#6269 stops ignoring a test file that fails at collection, and those files were already failing. 10.0.0 dropped them without a word and the run went on:
 
@@ -17719,6 +17773,8 @@ The flag moves a reading by up to ~100 KB from where it sat. Svelte's Pattern B 
 
 ## The adapter bench's jsdom shim sets `customElements`, which Svelte reads (#3082, 2026-12-08)
 
+> **Updated (2026-12-18).** The bundles now build on every pull request with code and in pre-push, so a framework that reads a global the list lacks fails before the merge. See "The adapter benchmark's bundles build on every pull request with code and in pre-push".
+
 ### Problem
 
 `svelte` 5.59.2, which Dependabot's patches group brought in with #3071 (`f0e21a218`), reads the bare global `customElements` in `get_setters` to decide whether to cache the setters it collects. The adapter benchmark runs its bundles in Node, where `benchmarks/adapter-bench/shared/jsdom-env.mts` sets a fixed list of browser globals on `globalThis`, and `customElements` was not on it. The svelte suite threw `ReferenceError: customElements is not defined`, and the `adapters` job of `codspeed.yml` failed: in 52 of the 59 runs on `master` from #3071 to `a4751e051`, the other 7 cancelled.
@@ -17850,6 +17906,14 @@ A promise a package hands the application kept core's unhandled-rejection policy
 
 ## Overrides stay only where the resolution needs them (2026-12-10)
 
+> **Updated (2026-12-17).** The examples' `@angular/build>vite` is gone:
+> `@angular/build` 22.3 pins a vite with no advisory. See "The examples'
+> Angular stack moves to 22.3".
+
+> **Updated (2026-12-17).** The root's `@angular/build>vite` is gone too, with
+> its `@angular/build>semver`; cross-router-bench keeps both. See "The root's
+> Angular stack moves to 22.3".
+
 **Problem.** `lint:overrides` failed the grouped Dependabot pull requests of 9 December in all three workspaces (#3184, #3185, #3187) on `postcss: '>=8.5.33'`: "below" the `^8.5.34` that vite 8.4.1 declares. The floor had risen six times since 27 September — to 8.5.26, 8.5.28, 8.5.29, 8.5.30, 8.5.32 and 8.5.33 — each time because vite or `@vue/compiler-sfc` raised its minimum, and neither of them admits a release below 8.5.23, where GHSA-fxqj-rqcc-2cmp is fixed. The rule "dead" judges an entry by the ranges it rewrites. A caret range admits releases below any floor, so no floor reads as dead while one such parent remains, and "below" moves the floor with every parent that raises its minimum. Whether an entry holds anything off the tree is a question about the resolution, which no check asks.
 
 **What was measured.** Each of the 56 keys was removed alone from a copy of its workspace at `origin/master` — the manifests of its importers, its `pnpm-workspace.yaml`, its lockfile and its `.pnpmfile.mjs` — and `pnpm install --lockfile-only` resolved the copy again. pnpm 12.26 resolves an override's targets anew when the override goes; the control: without `qs`, the root takes the exact 6.15.1 that `typed-rest-client` pins. Each release a removal added was asked of api.osv.dev and of GitHub's advisory database, the one Dependency Review reads. "Overrides are judged against the ranges their parents declare" refused to judge by resolving without the entry, since that verdict moved with npm: it read any change of the lockfile, a newer release among them, as need. This one asks only whether an affected release enters.
@@ -17897,6 +17961,8 @@ What else changes:
 - A regression is still caught: `lint:audit` runs in pre-push and CI, and Dependency Review on every pull request. An entry is added when the resolution without it holds an affected release, and goes when it no longer does; the overrides check reads ranges and cannot tell which.
 
 ## Node 26.14 adds `fs.mkstemp`, and the dev machine moves to 26.15 (2026-12-10)
+
+> **Updated (2026-12-14).** CI's Node moves with a commit, not with the runner image: `.nvmrc` pins the release, and the commit that moves it runs every turbo task again — see "CI runs the Node that `.nvmrc` pins, to the patch".
 
 **Problem.** `Repo Lints` failed #3204, a Dependabot bump of `astral-sh/setup-uv` that changes one line of `ci.yml`, in `node:scripts-tooling`: the cell "control: every function node:fs exports is classified" of `fixture-isolation.test.mjs` listed `mkstemp` and `mkstempSync`, which Node 26.14.0 adds (2026-11-30). The job's runner resolved `.nvmrc`, which names the major alone, to the 26.14.0 its image caches; the `Repo Lints` jobs of #3207 and #3187, minutes later, got 26.13.1. The check ran in #3204 alone: a Dependabot pull request for a package takes the `dependabot-pr` context, which skips `node:scripts-tooling`, and one for a GitHub Action does not, since it changes the workflows those tests read. The dev machine ran 26.13.0, which has no `fs.mkstemp`, so no hook met it first.
 
@@ -18099,6 +18165,8 @@ entry = { promise, resolve, reject, claimant };
 
 ## A census holds every promise the router hands out to core's policy (#3200, 2026-12-13)
 
+> **Updated (2026-12-17).** A package whose configuration declares projects gets each file printed by `vitest list --filesOnly` after its project's name in brackets, and the census reads the name off. `@real-router/angular` runs its tests under the `jit` and `aot` projects, and its `startServerRouter()` battery (#2891) is the first battery in such a package; without the read the census took its file for one the run leaves out. The CONTROL cell of the listing holds that file.
+
 ### Problem
 
 Class D′ (#3195): a promise a router package hands to the application keeps core's policy — unawaited, an expected rejection is silent and an unexpected one is one line of the router's logger, neither left unhandled; an awaiting caller gets the rejection. Each place found breaking it was fixed by an issue of its own — `traverseToLast` (#2848), the deferred registry (#3197), `hydrateRouter` (#3198), `navigate()` and `navigateToState()` reading the caller's object before their checkpoint (#3199) — and nothing held the policy for the next place.
@@ -18118,9 +18186,9 @@ Class D′ (#3195): a promise a router package hands to the application keeps co
 - **What it holds**, measured by `/class-review #3195` on `da76e8e0c`: each of the 17 forms on the review's list, the class's historical ones among them, restored there, turns a holder red — the census itself on 7, the places' batteries and tests on the other 10.
 - **Fail-closed where it reads a place's code.** A correct spelling it does not read literally is red, not passed: measured, `hydrateRouter`'s net over a local rather than over the call, and a start interceptor that returns `next(…)` through a local. The fix is the spelling.
 - **What it does not hold**, measured there with a mutant of each:
-  - five verdicts taken from a registry row, a callee's name or a line's text: a `return` of a public method of `Router` that no driver reaches, and a driver's call not tied to the method its group names; a kept helper recognised by its name, so `getStaticPaths` imported under another name is not read; the reasons of `NOT_HANDED_OUT` and `BLIND`; a battery cell under `it.skipIf`, or in a file its package's run leaves out; the CONTROLs of #3197's battery, which edit the text of the line they control — #3245;
-  - what a battery outside core asserts: a new place whose battery catches its own promise passes — #3246;
-  - two of core's own: a rejection whose prototype cannot be read, which `#onSuppressed` reports without the isolation `reportUnawaited` gives its report, and a new read of an application object in the namespace's `navigate()` or `navigateToDefault()` outside its `try`, which throws synchronously — #3244;
+  - five verdicts taken from a registry row, a callee's name or a line's text: a `return` of a public method of `Router` that no driver reaches, and a driver's call not tied to the method its group names; a kept helper recognised by its name, so `getStaticPaths` imported under another name is not read; the reasons of `NOT_HANDED_OUT` and `BLIND`; a battery cell under `it.skipIf`, or in a file its package's run leaves out; the CONTROLs of #3197's battery, which edit the text of the line they control — #3245. Closed by #3245: a cell reads every `return` of the methods of `Router` and the members of `PluginApi` that hand out a promise, by symbol through the facade's wrap into the namespace, down to a net, and a driver's `call` reaches a place of its own group; a kept helper is found by the import it comes through, its modules derived from the packages' `exports`; each entry of `NOT_HANDED_OUT` and `BLIND` names the premise its reason rests on, and a cell reads it from the code or drives it; a battery cell counts only when no `skip`, `skipIf`, `todo`, `fails` or `only` stands over it and its package's run lists its file — `vitest list --filesOnly` under the package's own `test` script, which resolves the configuration as the run does; #3197's two CONTROLs seed a registry entry the page holds before the scripts run, so they read no line of the bootstrap. Measured with 58 mutants on the census and 4 on that battery, each with the verdict it expects;
+  - what a battery outside core asserts: a new place whose battery catches its own promise passes — #3246. Closed by #3246: a place outside core is driven through the harness `handedPromiseCells`, whose cells are the census's, a cell reads each call of it by symbol, and `BATTERIES` is pinned to the two places whose shape the harness does not take — "A place outside core is driven through the census's harness";
+  - two of core's own: a rejection whose prototype cannot be read, which `#onSuppressed` reports without the isolation `reportUnawaited` gives its report, and a new read of an application object in the namespace's `navigate()` or `navigateToDefault()` outside its `try`, which throws synchronously — #3244. Closed by #3244: both nets report through one `reportUnexpected`, and the whole body of the namespace's `navigate()` and `navigateToDefault()` is under its `try`; `net-report-isolated-3244.test.ts` holds both;
   - unsupported, with no issue — exotic in harm, with no cheap structural measure: a new read above the facade's `try`, since the facade interleaves its reads with #1572's synchronous throws and no one boundary takes them; a destructured `Symbol.asyncIterator` in a place's code.
 
 ## The version step re-plans a release merged behind a changeset (#3247, 2026-12-13)
@@ -18156,3 +18224,627 @@ Replayed on the four tips, in clones without `node_modules` and with a stub `pnp
   - A re-plan can give a package the number the premature release gave it (2026-12-07: `search-schema-plugin` 0.12.2). The action's PR body lists only the packages whose version the version script changed, so it omits that one; the release still publishes it, since `unpublished-packages.mjs` compares the current versions with npm.
   - `stranded-release.yml` reports the premature release's sections until the re-plan PR merges.
   - A release whose own run never fired — the #2057 path — carried no changeset, so the walk takes it for in flight and leaves it to that watch.
+
+## Hydration adopts the server's state, then moves to the address (#3234, 2026-12-13)
+
+### Problem
+
+`hydrateRouter` started every router with `router.start(parsed.path)`. Under a URL plugin that path replaced the location the plugin would have read, and the plugin then wrote the committed state's URL over the entry the browser opened. The query that URL carried beyond the server's path left both the state and the address bar — a static page opened with one its build did not render (`/products?page=2` is served the page built for `/products`) — and so did the deep link of a hash route the server never receives; under `browser-plugin` the fragment stayed (`/products#top`). At the server's own address, a key a route's `encodeParams` keeps off the URL left the state, which `start(path)` cannot reproduce.
+
+Starting from the browser's URL instead, as the issue first proposed, breaks the other half. Measured under React 19 `hydrateRoot` in jsdom, it gives a recoverable "Hydration failed" error on every static page opened with a query its build did not render, and in an RSC app on a route whose `encodeParams` hides a key: the first render no longer matches the server's HTML.
+
+### Solution
+
+Hydration takes two steps (owner's decision of 2026-12-13).
+
+1. **Adopt.** The router starts at the payload's `path`, and while that start runs a `forwardState` interceptor (`adoption.ts`) completes the state the path matches from the payload: each `params` or `search` key the state lacks takes the payload's value, when the state names the payload's route and prints the path the payload's own fields print. An address that shows the server's state is where the router starts, and nothing more happens.
+2. **Move.** Any other address is held through the URL plugin's new `holdAddress()`: the start's commit writes no URL, and `browser-plugin` and `hash-plugin` record only the entry's `position`. Before the start, `installCompletion` registers its listeners and puts `completeHydration()` on the router. The adapters take that step after the UI's first render — React and Preact in `useEffect`, Solid in `onMount`, Vue in `onMounted`, Svelte in `$effect`, Angular in `afterNextRender` and a microtask. It moves the router to the address's state with a navigation that replaces the entry, marked `state.context.hydration = { completes: true, keepsPage }` while its listeners run. The announcer and the view transitions take `skipPageLoadCommits(router)`, which drops a commit that keeps the page; scroll restoration captures nothing on it; the loader plugins answer it from the payload when the payload describes the target, and otherwise run the route's loader unless its mode is `"client-only"`.
+
+```ts
+// Before
+const state = await router.start(parsed.path);
+
+// After
+try {
+  let startAt = parsed.path;
+
+  if (url !== undefined) {
+    const address = url.getLocation();
+
+    if (showsServerState(api, router, parsed, address)) {
+      startAt = address;
+    } else {
+      completion = installCompletion(url, api, parsed, address);
+    }
+  }
+
+  const state = await router.start(startAt);
+
+  completion?.started(state);
+
+  return state;
+} catch (error) {
+  completion?.abandon(error);
+
+  throw error;
+}
+```
+
+### Why
+
+- **Adopt, then move.** The server's state renders what the server rendered, and the address's state is what the user asked for; committing the first and moving to the second after the first render gives both. Moving right after `hydrateRoot` returns brings the hydration error back (measured), so the step waits for the render to settle. React Router 8.5.3, TanStack Router 1.170.46 and Vue Router 5.6.1, as `cross-router-bench` pins them, leave the address bar alone after hydration, as this does — a start at an address that shows the server's state aside, which writes the URL that state prints, as `start()` does — and their clients start from the browser's URL; this departs from them for the first render, for the error above, and reaches the same state one render later.
+- **A hold, not a write and a rewrite.** The URL plugin is the address's only writer, and a commit that writes the server's URL changes the entry before the step can restore it — Back, reload and a refused traversal all read that entry meanwhile. The hold keeps the entry the browser opened from the first commit on; `position` keeps the plugin's way back to it.
+- **Installed before the start.** A name the router refuses (`PLUGIN_CONFLICT` on `completeHydration`) or a listener over `limits.maxListeners` rejects `hydrateRouter` with nothing committed and the address not held — the hold is taken once the step is registered, so a refused call leaves the hold of a hydration whose start still runs — and the step sees a navigation a listener of the start's commit begins.
+- **The start's own transition is told by its `context` object.** Core gives every transition a fresh one; the first `TRANSITION_START` while the start runs is the start's, and a start that commits a not-found page starts none, so its commit counts as the start's. A cancel or an error of that transition ends the hold at once: a guard's redirect, and a redirect a listener of the start's error defers to a microtask — measured to commit before `hydrateRouter` rejects — write their own URL. A refusal of another navigation (`SAME_STATES` while the step runs, #2779) changes nothing.
+- **The step runs once, a microtask after the first call.** `completeHydration()` assigns its promise before any of the body runs, so every call returns it. Two calls made while the start runs — two roots over one router, an application's call beside an adapter's — both navigated otherwise: the second superseded the first, and its claim of the `hydration` namespace failed, so the one commit went unmarked. A call through a reference taken earlier, made from a listener of the step's own navigation, gets the same promise rather than a second run, which core refused with two warnings. The member goes when the body runs. Code after the call in the same synchronous pass still reads the server's state, and a leave listener that returns the step's own promise waits on itself (exotic, unsupported).
+- **The application's navigations come first, and the step waits for them.** While a transition runs — from its `TRANSITION_START` to the end event with the same `context` — the step waits; with none running, it moves while the router is still on the server's state and the browser on the address it opened. An application that redirects on mount keeps its redirect, and a navigation the step waited for that is then refused no longer leaves the router on the server's state under the opened address: the step moves after it. A transition that starts after the step's own supersedes it, and the step moves once more. Counting starts is what tells a supersede from a cancel nothing took over — a guard's or a listener's — which fails the step: taken for a supersede, such a cancel looped with no task between the moves. The address is the one `hydrateRouter` read, matched at each move: re-read while the URL plugin returns the browser from a refused Back, it committed the refused page or wrote over its entry, so a step whose browser no longer shows the opened address fails instead, unless the address it shows is the server's path. The check reads the address, not the entry: under `browser-plugin` and `hash-plugin` an entry pushed at the same address before the step — a dialog that opens on mount and pushes its own entry — is the one the step's commit replaces; `navigation-plugin` takes such a push as a navigation of its own.
+- **The step's promise rejects when the router stays on the server's state.** A caller that awaits it learns that the step failed and why: `ROUTE_NOT_FOUND` for an address no route matches under `allowNotFound: false`, the rejection of its navigation, the cancel nothing took over or a second supersede, a `TRANSITION_CANCELLED` when the browser no longer shows the opened address, the start's error for a step taken while a failing start ran. Each failure is one line of the router's logger — the step's `warn` for what core does not log, core's `error` for an unexpected rejection, to which the step adds nothing — and a failed start is reported by `hydrateRouter`'s rejection alone. The `warn` on an expected refusal departs from class D′'s silence (#3195) on purpose: the router then stays on a state the address does not show. The step's own promise carries a rejection handler, so a dropped call raises no unhandled rejection; a promise derived from it without one does, as one derived from `navigate()` does. **Superseded in part on 2026-12-15 (#3267):** a failure of the step's own that core does not report is the step's `error`, and its `warn` is for a refusal or a cancel the router expects — "The step of `completeHydration()` writes a line for a failure of its own" below.
+- **Scroll restoration keys the entry the browser shows while the address is held, and the router's state as well.** Installed while `completeHydration` is on the router, or learning the hold at the router's first commit (the Angular order), it keeps the key of the server's state and the address the URL plugin reads then. A commit that leaves the server's state for another, and a `pagehide`, save the position under the router's key, as without the hold, and under the key of the state that address shows — the address itself when no route matches it or its matching throws, the path of the not-found page the step commits there — so under `browser-plugin` and `navigation-plugin` a Back to the opened entry restores the position, and under `navigation-plugin`, the one plugin that restores on a reload, an F5 of it too. Both read the address the hold began with: at a commit the URL plugin has already written the next one, and at a `pagehide` under `navigation-plugin` the address may already be that of a link the router has not committed, whose reload then restored this page's offset (measured in Chromium 159 and WebKit 27.2). The router's key keeps the position when a script rewrites the address in place to the server's path, which no commit reports: keyed by the opened address alone, a Back or an F5 after an analytics script stripped `utm_*` restored 0. A commit that keeps the server's state, a reload, writes the router's key alone. The hold ends at the first commit to another key, or at a commit after which the address differs from the one it began with.
+- **The mark lives in `state.context`.** Every listener reads it from the state it is handed, and the namespace claim keeps another plugin from writing the key. The adapters read it through `shared/dom-utils/page-load.ts`, which casts `state.context` and does not import `ssr-utils`; the loader scaffolding in `shared/ssr` imports `ssr-utils` and reads it through the `StateContext` augmentation. A program that augments `StateContext` with a `hydration` of its own no longer compiles beside `ssr-utils`.
+- **Angular takes the step in `afterNextRender`.** The step's body runs a microtask after the call, after the render pass: its commit reaches the view transitions' `appRef.tick()`, which Angular refuses inside a render pass (NG0101).
+- **Under `navigation-plugin` the load's record goes to the move alone.** The held start takes no activation record, and the transition or commit that moves the router to the state the address shows takes it, so a reload restores the position there. A navigation to another state before the move takes its own record and drops the load's, as the router's first navigation after the start does without the hold; one the router refuses leaves it to the move. The commit that ends the hold takes it, not the move's start: a navigation the browser starts shows its destination in the address by the time its transition starts, so a refused link took the record there, as did a move that a refused navigation then superseded, and the step published `"replace"`. A release drops it whether or not the hold held a commit: dropped only after a held commit, the record went to the navigation that committed after a start that failed, so a guard's redirect at the start of a hydration after a reload published `"reload"` where it publishes `"replace"` without the hold. Measured in Chromium 159, Firefox 159 and WebKit 27.2: the redirect now publishes `"replace"`, as without the hold, and the step after a refused link, or after a refused navigation that superseded its move, publishes the load's `"reload"`, as the start does without the hold. The price is a hydration refused before its start began a transition — a payload path no route matches under `allowNotFound: false`, a start interceptor that refuses before `next()`: its release drops the record too, so an application's fallback `start()` derives its type where without the hold it takes the load's. Keeping the record there takes the hold telling whether a transition began under it, which it does not track. Measured in Chromium 159, Firefox 159 and WebKit 27.2 while the first commit toward another state took it: a redirect on mount after a reload published `"reload"`, and in WebKit, which reports the load of a page Playwright opens as `"replace"`, a navigation before the step left the scroll where it was, as scroll restoration leaves it on a replace.
+- **Known limits.** A navigation that never settles keeps the step and the hold pending. A navigation of the browser's own that the router refuses before the step — a Back, a Forward, or under `navigation-plugin` a link or `history.pushState()` — fails the step when its body runs before the browser shows the address it opened again, and so does a link a download aborted; the router stays on the server's state under that address until the next navigation: measured in Chromium 159, Firefox 159 and WebKit 27.2 with the step called right after a refused link. An address rewritten in place before the step — a script that strips `utm_*` with `history.replaceState`, `router.replaceHistoryState()` — ends the step without a move when it shows the server's path, so the page stays the server's version; any other address, another spelling of the server's path included, fails the step as a refused traversal does. A re-commit of the server's state while a refused Back or link is pending — `navigate(…, { reload: true })`, an error listener's redirect to the current page — writes no URL under the hold, and the browser stays on the refused entry. A Back onto an entry that shows the server's state while the step's own move runs ends `SAME_STATES`, and the step's commit writes its address over that entry. A `hydrateRouter` that rejects after its start committed — a loader that fails at boot — removes the step and leaves the router there too, where without the hold the start wrote the server's URL. Under `navigation-plugin` a reload of the held entry restores its position with the step's commit, which takes the load's activation record, so a navigation that leaves the page before that commit saves the position on screen over the one the reload would have restored: measured, a Back then lands at 0 without a scroll and at 250 after one, where keying by the server's state restored 500 both ways. Exotic orders — a thenable `deserialize` with the step called before `hydrateRouter` installs it, a custom `Browser` without `replaceEntryState`, a leave listener that returns the step's own promise, a scroll restoration created after the step's body ran, a retry of a navigation the router refused within the microtask its refusal ends, before the browser has returned from it, which under `navigation-plugin` publishes the load's record, a codec that decodes a param to a class instance without a `toString` of its own, which core compares by identity, so the step commits the server's page once more — are recorded as unsupported.
+- **Measured on the fix:** with its changes to the 26 tracked source files rolled back, 179 of the 205 cells in its 16 test files go red; each of the other 26 pins behaviour the old code shares and falls to a mutant of the fix — the cell that releases the address when hydration rejects only to one that makes the release do nothing, since two paths release it there. Of 80 mutants of `completeHydration.ts`, `hydrateRouter.ts` and `scroll-restore.ts`, 76 are killed and 4 are equivalent. Of 162 more across the fix, 141 are killed. Of their 21 survivors, cells added since kill 6, and 2 marked code no order needs, now removed: a guard of the start's tracking and the Angular adapter's own microtask. 9 move an adapter's call into its first render or before its announcer's effect: the step's body runs a microtask after the call, so jsdom tells neither apart from a call after the first render, and the framework's lifecycle hook holds the placement. The other 4 are equivalent, or exotic — an interceptor or a codec that throws on a matched state. 5 written after them are killed: the Angular step before the first render and within the render pass, and three on the release of the address. The 6 mutants of the record's hand-off under the hold, written with its last change, are killed. The keys scroll restoration writes under the hold were rewritten after them, and the 10 mutants of the rewrite are killed. Each of the 134 lines with a decision or an early return that the fix adds or moves is changed by a mutant.
+
+## CI runs the Node that `.nvmrc` pins, to the patch (#3248, 2026-12-14)
+
+### Problem
+
+`.nvmrc` named the major alone, `26`, and no `actions/setup-node` step set `check-latest`, so each job took the newest 26.x its runner image held in the hosted tool cache, and downloaded one only on a miss. GitHub rolled out `ubuntu-26.04` `20261207.23.1` (26.14.0) over `20261129.15.1` (26.13.1) from 2026-12-09 17:00Z, and no job ran on it after 2026-12-11 16:00Z. Meanwhile the jobs of one run drew either image:
+
+- `CI` run 48472954171 ran three jobs on 26.14.0 and twenty on 26.13.1, and the runs of #3207 and #3187 mixed too.
+- `Repo Lints` of #3204 went red on `fs.mkstemp`, which 26.14.0 adds, on its runner alone ("Node 26.14 adds `fs.mkstemp`, and the dev machine moves to 26.15").
+- Telemetry alert A3, more than one `process.runtime.version` on GitHub-hosted runs in 24 hours, fired for 71 hours, and its email repeated every 4 hours, Grafana's default, for the whole episode.
+
+The image decided outside a rollout too. The self-hosted runner kept the 26.13.0 its persistent tool cache had downloaded: the two CodSpeed benchmark jobs of run 49218832637 (2026-12-14) ran on it, and the run's hosted job on 26.13.1. CI ran 26.13.1 while the `actions/node-versions` manifest had held 26.15.0, a security release, since 2026-12-09, and the dev machine ran 26.15.0. turbo's hash read no Node version, so a task replayed a result recorded on another release until its inputs changed.
+
+### Solution
+
+- **`.nvmrc` pins one release, `26.15.0`.** setup-node looks an exact version up in the tool cache and downloads it on a miss, so every job runs the pin whatever its image caches. A new Node is one commit: `brew unpin node && brew upgrade node && brew pin node` on the dev machine, and the same release in `.nvmrc`.
+- **`.nvmrc` joins `global.inputs` in `turbo.json`**, which `globalConfiguration` adds to the inputs of every task, so the commit that moves the pin runs every task again. Measured with `--dry=json` on `@real-router/core#test`: under the old `turbo.json` its hash is the same for `.nvmrc` 26.15.0 and 26.16.0, under the new one it differs.
+- **The pre-commit guard compares the whole version.** It is silent when the Node making the commit is the pin. Otherwise it names both, and adds the note on host globals when the major differs, or the note that a new Node moves the machine and `.nvmrc` in one commit when it does not.
+- **`scripts/tests/node-pin.test.mjs`**, in `TOOLING`, holds the pin's form; every `setup-node` step, of a workflow or of a composite action, reading `.nvmrc` with no `node-version` of its own — sonar-trusted reads `master`'s copy, `.trusted/.nvmrc`; `.nvmrc` among turbo's global inputs with no task negating it; and the guard, cut out of the hook by its markers and run under `sh` against a stand-in `node` that evaluates the hook's own expression. A battery of 26 mutants of the guard, the configs and the test's own predicates is killed.
+- **A3 repeats only for a Node that runs long after a move.** The rule counts the versions GitHub-hosted runs exported in 24 hours, so a move of the pin keeps it firing until the last run on the old release leaves that window. Its notification repeats after `1d2h` rather than Grafana's default 4 hours: a move sends one email and its resolution, even when a run that started before the move finishes on the old release up to about two hours after the alert fired. A repeat means a GitHub-hosted job exported another Node later than that: a setup step that does not read `.nvmrc`, or a re-run of a run from before the move. The rule lives in Grafana, and `ops/telemetry/grafana-alert-rules.yml` is its export.
+- **The first runs, 2026-12-14.** Every job downloaded 26.15.0, on the image whose tool cache holds 26.13.1 and on the self-hosted runner. `Post-Merge Build` ran its 121 tasks with none cached, in 11 min 39 s, the price of each move; CodSpeed listed the Node change and all 99 benchmarks unchanged.
+
+### Why
+
+- **The owner's choice (2026-12-14) between the two candidates of #3248**, the one that closes the goal: the release is part of the commit, so every job of a run, a re-run and the self-hosted runner run the same one, and a release that breaks a check fails the commit that pins it, on the dev machine's hooks first.
+- **Not `check-latest: true`.** It resolves each job's version from the manifest instead of the image. That ends the mix of a rollout, but the release still arrives without a commit:
+  - a release that breaks a check reddens every open pull request at once, with no change of its own: #3204's case, made the same for all rather than gone;
+  - a re-run takes whatever release the manifest holds by then;
+  - `codspeed-gate.mjs` counts `.nvmrc` into the measured program, and a release without a commit would enter the next comparison unannounced;
+  - A3 would fire for a day on each 26.x release, four of them from 2026-10-28, when 26 became LTS;
+  - the dev machine, pinned in Homebrew, would run behind CI after each release until upgraded by hand;
+  - each job would fetch the manifest, two GitHub API requests, even when its image caches the release;
+  - a job that cannot read the manifest falls back to the image's release.
+
+  "Pin Node 24.18.0 in changesets.yml" refused `check-latest` the same way, after a floated 24.17.0 broke the release step.
+
+- **The cost is a commit for each release taken.** Dependabot has no ecosystem for `.nvmrc`. Node 26 shipped 23 releases from 2026-05-05 to 2026-12-07, five of them security releases. The guard makes `brew upgrade` the reminder: the next commit names the release the machine runs and the one `.nvmrc` pins.
+- **A hosted job downloads the pin until an image caches it.** On a miss setup-node fetches the manifest, the same two API requests, and then the archive: Post-Merge run 43197773520 took 26.13.1 that way, 1.9 s from `Attempting to download` to `Adding to the cache`. The busiest hour of the last 500 `ci.yml` runs (2026-10-22 04Z, 28 runs) set Node up in about 239 jobs, so about 478 requests, against `GITHUB_TOKEN`'s 1 000 an hour per repository; a refused request falls back to the manifest's raw address, and then to nodejs.org.
+- **The two jobs of `changeset-check.yml` stay on the image's `node`**: they install none (CLAUDE.md, the Node.js note).
+
+## A place outside core is driven through the census's harness (#3246, 2026-12-14)
+
+### Problem
+
+The census of #3200 took the battery of a place outside core by its cells' names: `BATTERIES` named a file, a cell title and table rows, and a cell checked that those cells existed and ran. What a cell asserted was its author's. Measured on `97a392bea` with mutants: a new navigation-plugin extension `traverseTo`, an `async` method returning `await this.traverseToLast(routeName)`, passed the census and its package's run with a battery whose unawaited cells catch the promise themselves; so did a second net over `traverseToLast`'s promise beside a cell of #2848's battery weakened to compare the unhandled rejections alone.
+
+### Solution
+
+- **A harness in core's tests.** `packages/core/tests/helpers/handedPromiseCells.ts` exports `handedPromiseCells({ place, call, outcomes })`, which registers under one `describe` the cells `policyCells` builds: the outcomes hold a rejection core expects and one it does not; dropped, each outcome leaves its one line or nothing, and no unhandled rejection; awaited, it rejects with the outcome's rejection, which `isExpectedRejection` recognises exactly when the outcome names no line; and a CONTROL that the window sees a rejection nobody handles and a console line. An outcome's `after` runs right after the call, on the one path both cells take — `stop()`, for a cancel.
+- **Both batteries move onto it.** `router.traverseToLast()` (#2848) and `hydrateRouter()` (#3198) register their cells through it. Each file keeps beside it the cells the harness does not take: a refusal the caller handles and what an awaiting caller sees beyond the rejection, and in #2848's file a newer navigation's supersession and a call from a router listener, in #3198's `start()`'s parity, a late handler and a value that is not a router.
+- **The census reads the calls by symbol.** It reads each tracked test file of a package that names the harness, in a program of that package's own compiler options, and finds the harness under its own name, an import's alias or a namespace's member. A call counts when it is a statement at the top level of a file its package's run lists and focuses nothing in, its argument is an object literal of plain `name: value` properties, `place` is a string literal naming a pinned group, and `call` is an arrow returning a call that reaches a place of that group and no place of another — a `.catch` over the place reaches none. A reference that is neither an import nor such a call, and the harness's name bound to anything else, is reported.
+- **A lock.** `BATTERIES` is pinned by equality to the two places whose shape the harness does not take, each with its reason: `router.completeHydration()` (#3234), whose quiet outcome fulfils and whose expected refusals are logged — the departure its named exception holds — and a deferred value, whose promise holds the application's own value, so no outcome is logged. A new place outside core is a call of the harness, or an edit of a pinned table.
+- **The harness is an input of its consumers' tasks.** `navigation-plugin` and `ssr-utils` name `../core/tests/helpers/handedPromiseCells.ts` beside `$TURBO_EXTENDS$` in the inputs of `lint`, `test` and `type-check`, and `ssr-utils` in those of its `type-check:tests` too: the tasks check 5 of `check-coverage-scope.mjs` asks of a shared dir's consumer, `bundle` aside. A cell derives the consumers — the packages outside core whose program reaches the harness — and fails one whose `turbo.json` lacks the input in such a task. Measured with `turbo run test --dry=json` on `@real-router/navigation-plugin`: an edit of the harness changed the task's hash with the input and left it as it was without it.
+- **ESLint.** `eslint.config.mjs` lints the harness with the test files' block, which turns `import-x/no-extraneous-dependencies` off — core's `package.json` lists no `vitest` — and that block's `vitest/require-hook` allows a top-level call of `handedPromiseCells`.
+- **Core's own cells share the harness's window.** The cells of `DRIVERS` take `leftBehind`, `allowedLeft`, `settledOf` and `allowedSettled` from the harness, so an awaited cell checks `isExpectedRejection` against the line the outcome names.
+
+### Why
+
+- **The cells are the census's, not the place's.** A battery outside core asserts what core's cells assert, so its author cannot bring another reading of the policy. A CONTROL runs `policyCells` over `router.navigate()` handed out as core hands it and in six defective forms — an `async` function returning it, a second net over it, a call that catches its rejection, a call that throws its refusal, an expected refusal named with a line, outcomes without an unexpected rejection — and pins the cells each form fails.
+- **A pin where a place is born.** Places are born rarely (#3195), and a new one changes `GROUPS`; with the lock its battery is the harness unless a pinned table says why not.
+- **The first test helper of core another package imports.** No task of a package is keyed on a test file of core's until the package's `turbo.json` names it, and four test files of three packages keep local what they take from core's `hostileBags.ts` for that reason. The harness takes the cost because its cells are the policy.
+- **What it does not hold:**
+  - which outcomes a place lists. Measured on navigation-plugin's battery: a second net over `traverseToLast`'s navigation is red with the rows as they are, and green once the row of an unexpected rejection inside the navigation — a leave listener's — is dropped, since the plugin's own refusals still give the battery its unexpected outcome;
+  - what a battery of a place in `BATTERIES` asserts. The census holds its file, cells and rows by name and checks that its package's run runs them; what a cell compares is its author's — the problem above, kept for the two places the lock names. Measured on `0146cb5cd`: with the step of `router.completeHydration()` left without its no-op handler, and the battery's two comparisons of unhandled rejections reduced to the lines, the census and `ssr-utils`' `test`, `lint` and `type-check` are green;
+  - unsupported, with no issue — exotic, with no cheap structural measure: a registration that hands vitest fewer cells than `policyCells` builds, such as a `vi.mock` of the harness's module.
+- **Measured on the change** with the mutant runner, each mutant with the verdict it expects: the census, 37 mutants on its 111 tests — the forms of the problem, the lock, each term of the reader, the turbo inputs and the harness's cells; navigation-plugin's battery, 6 on 43; `ssr-utils`', 3 on 60.
+
+## The step of `completeHydration()` writes a line for a failure of its own (#3267, 2026-12-15)
+
+### Problem
+
+The step wrote a line where it decided to fail and where its navigation rejected: its `warn` at each of its own throws and for a rejection core expects, core's `error` for one core does not. A throw of the code it calls before core's navigation — a check at `navigateToState:entry` or `areStatesEqual:entry`, the URL plugin's `getLocation()` — rejected the step's promise with no line, dropped or awaited, where `traverseToLast()` writes `Unexpected traverseToLast error` for the same throw. Class D′ (#3195), variant V3′. An error of its navigation that carried a cancel's code without being a `RouterError` — a leave listener's — got two lines: core's `error`, and the step's `warn`, since the step took it for a cancel.
+
+### Solution
+
+- **One point writes the step's line.** The `catch` around the step's body writes it for every failure but two: the start's, which `hydrateRouter` reports, and a rejection of the step's navigation core does not expect, for which core writes its `error`. `complete()` puts that rejection in a set the `catch` reads, and does so before it answers a cancel: the step takes any value whose `code` is the cancel's for one, and core logs such a value when it is not a `RouterError`. It tells that rejection from its own throws by a flag set once `api.navigateToState()` has returned its promise: a check refuses by throwing from the call, before core's net holds the navigation.
+- **The line follows the class's split.** A refusal or a cancel the router expects is the step's `warn`, the departure of #3195's decision 6; anything else is `error [ssr-utils] Unexpected completeHydration error`. A `forwardTo` that throws as the step reads the address, which the step's `warn` reported, is an error line now.
+- **The outcome census of #2796 reads an awaited promise a declaration holds.** `awaitedSign` takes an awaited identifier to its sources, as `rejectOf` does for `.catch`, so `complete()`'s handler of its navigation's rejection — the call held in a `const`, then awaited — stays a `reject:navigateToState (try)` place with its `identity:call-extent` verdict. A spelling cell holds the form.
+
+### Why
+
+- **Each failure is one line** (#3195, decision 6), and the code the step calls decides where it can fail. A line at each throw site misses the next site; the `catch` around the body covers one the step does not have yet.
+- **An error line for a failure the router does not expect.** Class D′ writes such a failure at `error` — core's `Unexpected navigation error`, the lines of `hydrateRouter()` and `traverseToLast()` — and decision 6 departs from it for an expected refusal or cancel alone. Vue Router 5.6.1, on `cross-router-bench`'s pin, splits the same way: a navigation failure it expects prints nothing, and any other error goes to `console.error` (`triggerError` in `dist/vue-router.js`).
+- **What it does not hold** — exotic, unsupported, no issue: a value whose prototype cannot be read, thrown at one of the step's reads. `isExpectedRejection` throws on it, so the step rejects with that throw and writes no line; at the address read the step's `warn` reported it before. Closing it takes an isolated report like core's `reportUnexpected`, which core does not export. A throw of a URL plugin's `release()` in the step's `finally` escapes the line too; the shipped plugins' release only clears a field.
+- **Measured on the change:** each of the 15 mutants of the 13 terms the fix adds or moves turns from 1 to 21 of `ssr-utils`' 369 cells red, and the fix reverted turns 8 red; a renamed row of the battery turns the census of #3200 red, and `awaitedSign` reverted turns two cells of #2796's red.
+
+## A workaround carries its removal condition, and a report reads it (#3241, 2026-12-15)
+
+### Problem
+
+`/bump-dep` looked for the workarounds a bump retires by the bumped package's name. A workaround that another tool, an upstream event or a Dependabot bump retires stayed in the tree, since nothing named that condition where it held. Measured on `1210b2aa7`:
+
+- **The `@vue/test-utils` hook of both `.pnpmfile.mjs` files was dead.** It pinned the optional peer `@vue/server-renderer` to the resolved `vue` so a `vue` bump would not leave two renderers in the lockfile. In a scratch project, with the lockfile at `vue` 3.5.45 and `pnpm update vue@3.5.46 --lockfile-only`:
+
+  | pnpm | hook | the root's form (`@vue/test-utils` 2.6.0) | the examples' form (`@testing-library/vue` ~8.1.0) |
+  | --- | --- | --- | --- |
+  | 12.26.0 (the pin) | no | 3.5.46 only | 3.5.46 only |
+  | 12.8.2 (control) | no | 3.5.45 and 3.5.46 | 3.5.45 and 3.5.46 |
+  | 12.8.2 | yes | 3.5.46 only | 3.5.46 only |
+
+  pnpm retired it, not `@vue/test-utils`, so a search by the package's name never reached it.
+- **`createRequire` of `eslint-plugin-import-x`** in the `examples` and `cross-router-bench` ESLint configs waited for the plugin to declare minimatch 11. 4.18.1 declares `^11.0.1`, imports no `makeRe`, and its ESM entry loads in both workspaces with the same 51 rules as the CJS one.
+- **`typescript: '6'` in the examples' `peerDependencyRules.allowedVersions`.** Every `typescript` peer range of the examples lockfile admits 6.0.3 (19 ranges); the same reading flags `vite-plugin-solid@2.11.17` for the `@testing-library/jest-dom` rule beside it, which stays. `--lockfile-only` passes with either rule dropped, so it decides neither.
+- **`dependabot/dependabot-core#15904`**, the condition of `pmOnFail: ignore`, was closed as completed on 2026-11-03, and nothing read it.
+- **The `pnpm/action-setup` comment** in `.github/actions/setup/action.yml` called the pinned commit ahead of the `v6` tag; `v6` now dereferences to that commit (v6.1.1).
+
+### Solution
+
+- **A marker at the site:** a comment line holding only `workaround:` and one condition — `pkg:<name>@<x.y.z>` (`pkg:cargo/<crate>@<x.y.z>` for a crate), `tool:pnpm|node@<x.y.z>`, `upstream:<owner>/<repo>#<N>` or `revisit:<YYYY-MM-DD>`. `pkg:` holds once every lockfile of the ecosystem resolves the version or later, or none resolves the package; `tool:` once the pin in `packageManager` or `.nvmrc` reaches it; `upstream:` once the issue or pull request is closed; `revisit:` from its date on.
+- **`scripts/workarounds.mjs`** derives the list from the tracked tree (`git grep`, Markdown aside): the markers; `--pkg <name>`, those a bump of the package can retire, an `upstream:` of a repository named after it included; `--fired`, those whose condition holds; `--fired --base <ref>`, those the change from `<ref>` turns true, evaluated offline on both trees. A malformed marker goes to stderr, and the exit status is 0 on any finding.
+- **`.github/workflows/workarounds.yml`**, two reports, neither a gate. On Mondays after Dependabot's run, and on `workflow_dispatch`, it keeps one tracker issue (labels `dependencies`, `area: build`): it opens it, rewrites its body and closes it once nothing holds. On a pull request that touches a lockfile, `package.json` or `.nvmrc`, it keeps one comment listing the conditions the pull request turns true, rewritten in place, and once a later push turns them back it says so.
+- **`scripts/tests/workarounds.test.mjs`** holds the marker form, each kind, the lockfile readers, the program on a fixture repository, both `github-script` bodies against a stub of the API, and every marker of this repository as well formed. `checks-registry.test.mjs` names the workflow's two lines in `NOT_A_CHECK` as reports.
+- **`/bump-dep` and `/bump-patch`** read `--pkg` before a bump and `--fired --base origin/master` after it; the search by name stays for a workaround without a marker, which gets one in the same edit.
+- **The first census rides in the change:** the hook, the `createRequire` and the `typescript` rule are removed with their lockfile churn (no resolved version moves); `pmOnFail: ignore` and the pnpm guard of `.husky/pre-commit` carry `upstream:dependabot/dependabot-core#15904`; `.changeset/unpublished-packages.mjs` `upstream:npm/cli#8544`; `scripts/build-matrix.mjs` `pkg:turbo@3.0.0`; `scripts/osv-scanner.toml` `pkg:cargo/glib@0.20.0` and `pkg:cargo/quick-xml@0.41.0`. The rest — ESLint rules turned off for a plugin's defect, tsdown and vitest settings, osv, dependency-review, zizmor and semgrep entries, Dependabot ignores held for a toolchain, CI fallbacks — carry `revisit:2027-06-14`, since no version or issue names their end. `node scripts/workarounds.mjs` lists them.
+
+### Why
+
+- **A report, not a gate.** A condition turns true by an outside event as often as by the change at hand, and a gate would turn an unrelated pull request red on the day an upstream issue closes. The weekly tracker catches what the outside world moves; the pull-request comment is what a Dependabot bump moves, where the reviewer is looking.
+- **The workflow's own job, not `danger`.** `danger` skips Dependabot's pull requests by author, and they carry most of the lockfile moves. On a run Dependabot triggers, `GITHUB_TOKEN` is read-only unless the workflow's `permissions` raise it, which the job does (`pull-requests: write`) — GitHub's documentation, not yet measured on a Dependabot pull request.
+- **No tool's expiry.** osv-scanner's `ignoreUntil` fails the scan after its date (a gate), and 2.7.1 deprecates it for `effectiveUntil`; `unicorn/expiring-todo-comments` reports nothing under ESLint 10 — measured on an expired `TODO [2000-01-01]` beside a `null` that `unicorn/no-null` reports.
+- **The census boundary.** No marker on: runtime compatibility in published code (browsers, Node, framework peer floors), which our support range retires rather than an outside event; a limit of a specification or of TypeScript by design; GitHub's platform behaviour; policy, such as the Dependabot ignores held for "no source in the pull request" or for a lockstep move; a workaround its tool expires itself (`@ts-expect-error`, `eslint-disable`, `pnpm.overrides` that `lint:overrides` reads); and a JSON site, which takes no comment — `unrun` in the root `package.json`, `knip.json`.
+- **What it does not hold:**
+  - a workaround without a marker; `/bump-dep`'s search by name stays for it;
+  - whether an `upstream:` fix reached its users: a closed issue holds, released or not. `#15904` is closed, and `pmOnFail` drops only once GitHub's dependency graph reads the last YAML document of a lockfile — the SBOM check its comment names, after a push;
+  - a `revisit:` date is an estimate, and the tracker raises it on the day, whatever changed meanwhile.
+- **Measured on the change** with the mutant runner: 97 mutants of `scripts/workarounds.mjs` and the workflow's two scripts on the test's 19 cells, each with the verdict it expects — two survive by design, equivalent on any real lockfile.
+- **The first run kept `pmOnFail`.** The `workflow_dispatch` on `dd3d211dc` opened the tracker with the four `pmOnFail` markers, `dependabot/dependabot-core#15904` being closed. Measured read-only on public repositories whose default-branch lockfile holds two YAML documents (`gh api repos/<r>/dependency-graph/sbom`): `unjs/capnp-es`, whose lockfile changed on 2026-11-06, lists 520 packages and a direct dependency of the last document; `Akryum/floating-vue`, `unjs/magicast` and `APIDevTools/swagger-parser`, whose lockfiles last changed in September, list only the pnpm binaries of the first document. The graph reads the tree once rebuilt. Two reports on the closed upstream issue (2026-11-06, 2026-11-27) show the two-document parse giving dev-only packages the `runtime` scope and runtime ones `development`, with no upstream tracker, and `dependency-review-action@v5`, which `codeql.yml` runs with no `fail-on-scopes`, blocks on `runtime` by default (`src/schemas.ts`). So the setting stays, and its four markers read `revisit:2027-03-15`; the check named beside the setting is the `scope` of Dependabot alerts.
+
+## A `RouterError` the router hands out stays open, and a shared one locks its fields (#2775, 2026-12-15)
+
+**Problem.** Every `RouterError` core threw was frozen at the throw, and its four cached errors were frozen at module load. Platform tools write into an error they handle: Node's `fetch` (undici) calls `Error.captureStackTrace(signal.reason)` before it rejects with the reason, and Bluebird's long stack traces redefine `stack` and add `__stackCleaned__` on a rejection value. Each throws on an object that is frozen, sealed or not extensible, and on one whose `stack` cannot be redefined (measured on Node 26.15.0). Core aborts a navigation's signal with a `RouterError` — `TRANSITION_CANCELLED` on a cancel, the rejection value on a failure — so a guard's or a `subscribeLeave` listener's `fetch(url, { signal })` rejected with `TypeError: Cannot define property stack, object is not extensible` instead of that error: 14 cells of the matrix "guard and leave signal × stop, dispose, a newer navigation, a synchronous and an async refusal, a throw, a rejection, a deactivate refusal". With Bluebird as the global `Promise` under `NODE_ENV=development`, core failed to import when Bluebird was installed first; installed after core, a refusal rejected with Bluebird's `TypeError` or hung with an `unhandledRejection`. Separately, the three cached rejections were built from the global name `Promise` while core's modules were evaluated, then frozen: with Bluebird installed first they were Bluebird promises, whose `then` writes `_bitField`, so `navigate()` before `start()` and to the current route rejected with Bluebird's `TypeError`.
+
+**Solution.**
+
+```ts
+// Before — packages/core/src/RouterError.ts
+export function freezeThrownError<E extends RouterError>(error: E): E {
+  recordConstruction(error);
+
+  return freeze(error);
+}
+
+// After
+export function markThrownError<E extends RouterError>(error: E): E {
+  recordConstruction(error);
+
+  return error;
+}
+
+export function lockSharedError(error: RouterError): void {
+  for (const key of Reflect.ownKeys(error)) {
+    if (key !== "stack") {
+      Object.defineProperty(error, key, { writable: false, configurable: false });
+    }
+  }
+}
+```
+
+- `markThrownError` records the error as one core built, which is what `navigationEnds.ts` asks, and freezes nothing. It is core-internal. The raiser's `code` tag calls it, so the validation plugin's refusal is marked and open without a change of its own.
+- `@real-router/core/utils` keeps `freezeThrownError`, `@deprecated`, returning its argument. Every release of the URL plugins since September 2026 imports it — the latest are browser 0.29.0, hash 0.19.0 and navigation 0.21.0 — and so did the validation plugin's 0.15.0 to 0.28.1; each one's peer range admits this core. Measured on the three latest dists from npm against this core's source with the export removed: each fails to link, `SyntaxError: The requested module '@real-router/core/utils' does not provide an export named 'freezeThrownError'`; with the no-op, each loads. Removing it breaks a core-only upgrade of an application that holds one of those releases. The plugins in this repository build their unmatched-URL error with `new RouterError(...)` and call nothing: that error reaches `emitTransitionError` and the Navigation API intercept, and neither records a navigation's end.
+- The four cached errors go through `lockSharedError`: a write or a `delete` of a field core wrote is refused, and the object stays extensible for the tools.
+- The cached rejections are `new IntrinsicPromise(executor)`, frozen after their suppression as before. `IntrinsicPromise` is the class core's own `async` functions return, so where the global name holds a replacement installed before core loads and `async` is native, the frozen promise is the engine's, whose `then` writes nothing on it. Through the constructor, not a static: `replaced-global-promise-3106.test.ts` installs a class there that has no `reject`.
+- `thrown-error-open-authority-2775.test.ts` drives one producer behind each door its tables list — the doors consumer code receives an error through — and writes into what arrives as the two tools do. Two static scans judge `src`: no call closes a value the type checker types `RouterError` — a helper's return, a binding and a type parameter alike, the closer reached through an alias or a destructure — and every error a module holds at its top level, derived from the constructions rather than from a name, is locked by a statement of its own file. The first is typed because a closer at the call site of a helper that returns the error was invisible to a scan that walks up from each construction: measured, freezing at `EventBusNamespace`'s `#refuseSystemCommit` call left that scan green.
+
+**Why.**
+
+- **Four variants were weighed against the issue's reproductions.** A copy of the error for the signal only closes `fetch`, not Bluebird on a rejection value: the Bluebird reproductions read no signal. A `DOMException` with the error as `cause` changes what a guard receives as `signal.reason`. Locking the fields of every error and caching none closes both, measured at about 4.4 µs per same-route `navigate()` against about 0.49 µs on the base, because each refusal then allocates. The chosen variant keeps the cached paths: 0.44–0.49 µs against 0.49–0.50 µs on the base, inside the noise.
+- **The standalone routers** (`cross-router-bench` pins): React Router 8.5.3 aborts with no argument and freezes no error; Vue Router 5.6.1 freezes and caches none; TanStack Router's client aborts with no argument, and its server aborts with a module-level `Object.freeze({ name: "AbortError", message })`, on which Node's `fetch` rejects with the same `TypeError` (measured).
+- **The price, accepted with the variant.** An error core builds per call is one instance for every reader of that failure: a `$$error` listener's write reaches the caller's `.catch()`, and a rewritten `code` reaches core's own check, so `err.code = "X"` in a listener logs `[router] Unexpected navigation error`. An addition to a cached error is read by every later consumer of it, across routers and SSR requests: a tool's flag, an application's field, Sentry's `__sentry_captured__` — Sentry marks what it captured and drops a later capture of the same object, so each cached error is reported once per process: Sentry's check transcribed, two routers capturing each of the three shared codes twice report 3 of 6 against 6 of 6 on the base, and two per-call refusals 2 of 2 on both. A tool may rewrite the shared `stack`, so one request's trace can name another's.
+- **The cached rejections under a replaced global.** With the replacement installed before core loads and native `async`, `navigate()` hands back a new promise of the replacement's class per call, rejecting with the same cached error — a `.catch` on it runs on the third microtask turn against the first on the base. That is what it already did for a replacement installed after core loads. Under the platform `Promise` every call hands back the same frozen promise, as before.
+- **Unsupported, exotic.** A build that compiles `async` away and installs Bluebird as the global before core: `IntrinsicPromise` is Bluebird's class there, and a later `then` on the frozen cached promise writes `_bitField` as on the base. A tool that gives `Error` instances an own accessor other than `stack` before core loads: `lockSharedError` turns a configurable one into a data property holding `undefined`, and throws at load on a non-configurable one.
+
+## pnpm 12.29.0, and the root's `cleanupUnusedCatalogs` leaves (#3236, 2026-12-16)
+
+> **Updated (2026-12-17).** The root sets `peerDependencyRules` as well: the
+> `@napi-rs/wasm-runtime>@emnapi/*` rule `examples/` took with Angular 22.3
+> comes into the root with its own Angular update, so `pnpm exec`, `pnpm ls`
+> and the root's scripts print a `[WARN]` to stderr again, and the bump to
+> pnpm 13 has that rule to replace in both workspaces. See "The root's Angular
+> stack moves to 22.3"; "The examples' Angular stack moves to 22.3" says why
+> its `:peer` form is not taken.
+
+### Problem
+
+The pin was pnpm 12.26.0, three releases behind `latest`, 12.29.0. Of what the range changes, these reach this repository:
+
+- 12.28.0 fixes RUSTSEC-2026-0650: crafted JSON, a malicious registry response among it, could overflow pnpm's stack past its nesting limit.
+- 12.28.0: an install that fails with `ERR_PNPM_PEER_DEP_ISSUES` under `strictPeerDependencies`, which all three workspaces set, no longer saves `pnpm-lock.yaml` (pnpm/pnpm#18727).
+- 12.28.0: `pnpm dedupe` reads registry metadata from the cache, as `install` does, instead of requesting each locked version's on every run (pnpm/pnpm#17758). `lint:dedupe`, the auto-dedupe of `.husky/pre-commit` and `resolve:dependabot` run it. A `deprecated:` notice in a lockfile can now be as old as the cached metadata.
+- 12.29.0: `pnpm update --latest` moves the version requirements of `aqua:` tools, and `pnpm install --filter "<project>><dependency>"` installs only the named direct dependencies from the lockfile. #3237 needs both.
+- 12.28.0 warns about each setting of a `pnpm-workspace.yaml` that pnpm 13 will not read, past `loglevel: error`. Two are set here: `cleanupUnusedCatalogs` in the root and `peerDependencyRules` in `examples/`.
+
+### Solution
+
+- `packageManager` → `pnpm@12.29.0` in the root, `examples/` and `cross-router-bench/` manifests. The `+sha512.<hex>` is decoded from `dist.integrity` of `pnpm@12.29.0`; the decoder reproduced the outgoing 12.26.0 pin first, and the hex equals the `sha512` of the tarball the registry serves.
+- `cleanupUnusedCatalogs: true` leaves the root `pnpm-workspace.yaml`. It prunes the unused entries of a catalog, and no workspace declares one: no `catalog` or `catalogs` key in the three files, and no `catalog:` specifier in the 174 tracked manifests, where the same expression finds 106 `workspace:` ones. Its pnpm 13 form is no rename: `catalog.unused: prune` wants the entries under `catalog.entries`, and without them pnpm reads `unused` as a package of the default catalog. The New Workspace Checklist in `CLAUDE.md` names `gitTagVersion` alone as the root's own setting.
+- No lockfile changes: under 12.29.0, `pnpm dedupe --check` passes on the lockfiles of all three workspaces as 12.26.0 wrote them.
+- The two comments that list the pnpm versions a behaviour was measured with add 12.29.0: the one lockfile document under `pmOnFail: ignore`, in `pnpm-workspace.yaml`, and the answers of `pnpm view` that `NOT_FOUND` of `.changeset/unpublished-packages.mjs` matches.
+- `pnpm self-update 12.29.0` on each machine, outside the repository.
+
+### Why — measured
+
+With the `@pnpm/exe.darwin-arm64` binary of each version, whose tarball matches the registry's `dist.integrity`, in two worktrees at `535566100`, each with its root installed from the lockfile:
+
+- **The warning goes to stderr, and stdout keeps its bytes.** Under 12.29.0, with the root's setting still in place, `pnpm exec`, `pnpm ls`, `pnpm view`, `pnpm install` and `pnpm dedupe` each print one `[WARN]` line to stderr, and `pnpm --version` none. The stdout of `pnpm exec turbo query affected … --packages`, which `build-matrix.mjs` parses, and of `pnpm view` is byte for byte that of 12.26.0, and that of `pnpm ls -r --depth -1 --json`, which `check-lint-reach.mjs` parses, once each worktree's path is set aside. With the setting gone, the root's commands print nothing to stderr.
+- `pnpm view` answers `ERR_PNPM_FETCH_404` for an absent package and `ERR_PNPM_PACKAGE_NOT_FOUND` with "No matching version found" for an absent version, under both versions.
+- `pnpm dedupe --check` passes under both versions in all three workspaces, and fails under both on the lockfile of `cross-router-bench/` at `67a45236c`, the last one 12.16.1 wrote.
+- The root installed under 12.29.0 holds the same 1 019 directories in `node_modules/.pnpm`, the same 3 051 links with the same targets and the same `.bin` shims as under 12.26.0, each worktree's path set aside.
+- The `dist` of the 23 packages, built with `turbo run bundle --force` under each version, is byte-identical, 680 files. `pnpm pack` gives 23 byte-identical tarballs, and one byte planted in a `dist` file changes its tarball.
+- The 54 cells of `check-overrides.test.mjs` and `overrides-against-pnpm.test.mjs` pass under each version, and a `pnpm` on PATH that fails turns the ten cells of the second file red. pnpm's `overrides/selectors.rs` is the same file in both tags.
+- The lockfile of a probe project stays one YAML document under `pmOnFail: ignore`, and gets two without it.
+- `pnpm --loglevel=warn install` reports the same two things under both versions: the `$` reference of the `@types/node` override, and the agent skills of `tsdown` awaiting approval. With `CLAUDECODE=1`, an install writes nothing outside `node_modules`.
+- `pnpm dedupe --check`, medians of four alternating runs: 0.61 → 0.55 s in the root, 1.35 → 1.17 s in `examples/`, 0.41 → 0.34 s in `cross-router-bench/`.
+- `lint:deps` passes and `lint:audit` gives the same findings under both versions, and `judgeWorkspace` the same verdicts for the root workspace. `scripts/workarounds.mjs --fired --base origin/master` lists nothing, where a planted `tool:pnpm@12.27.0` marker fires. `scripts/codspeed-gate.mjs` answers `skip` for this change, `RUN` for `428e89609` and `skip` for `535566100`.
+
+⚠ **A worktree on a commit that pins 12.26.0 cannot commit on a machine that runs 12.29.0**, as with the previous pins; it commits again once rebased onto this one.
+
+### Not done
+
+- **`peerDependencyRules` stays in `examples/pnpm-workspace.yaml` until the bump to pnpm 13, and its warning on stderr with it** (owner decision, 2026-12-16). Its pnpm 13 form, the `overrides` key `vite-plugin-solid>@testing-library/jest-dom:peer`, rewrites the plugin's declared peer range rather than silencing the mismatch. Under 12.29.0, `install --lockfile-only` adds the key to the lockfile's `overrides` and the widened range to the plugin's entry, and moves no resolved version; 12.26.0 passes `dedupe --check` and `--frozen-lockfile` on that lockfile. `scripts/overrides.mjs` refuses a key whose name holds `:`, so the move brings the model's reading of the `:peer` selector with it: pnpm applies a typed key to an edge of its group alone, ahead of an untyped key. `install --lockfile-only` passes with no rule at all, so a full install of `examples/` alone shows whether the rule is still needed.
+- **`examples/.pnpmfile.mjs` sets `peerDependencyRules.allowAny` in tarball mode**, through its `updateConfig` hook. 12.29.0 warns about the settings of `pnpm-workspace.yaml` alone: in a probe project the hook draws no warning, and the same setting in the file does. pnpm 13 reads neither.
+
+### Not measured
+
+The release job under 12.29.0: the OIDC exchange and provenance. `scripts/checkout-tarballs.mjs`, and an install of `examples/` or `cross-router-bench/`, under 12.29.0. A full `pnpm build`.
+
+## Vale and osv-scanner are `aqua:` devDependencies, and the setup action caches the pnpm store with a fallback (#3237, 2026-12-16)
+
+### Problem
+
+- **Two tools were pinned by hand, outside every dependency manifest.** CI's Vale was the release `vale-styles/VERSION` named, with its sha256, and CI's osv-scanner the release `.github/actions/install-osv-scanner/action.yml` named. Dependabot read neither file. A machine ran the Vale and the osv-scanner it had, held to a floor, and a machine without one skipped `lint:prose` and `lint:audit` with a warning: `verify.mjs` looked a tool up on the PATH it inherited.
+- **Keeping the two downloads off GitHub Releases took a workflow of its own.** `ci-tool-cache.yml` and the two install actions kept an Actions cache entry of each tool on master ("The CI tool installs read a cache that master fills").
+- **setup-node's `cache: pnpm` keyed the pnpm store by the lockfile's hash, with no fallback.** A run whose lockfile no entry held restored nothing and downloaded the whole store. 69 of the 694 commits master took in the 30 days to 2026-12-16 changed the root lockfile, and so does every dependency pull request.
+
+### Solution
+
+- `package.json` declares both tools as `aqua:` devDependencies. pnpm 12.29 downloads the release asset the lockfile names for the platform, checks it against the sha256 the lockfile records and links the binary into `node_modules/.bin`.
+
+  ```json
+  "osv-scanner": "aqua:google/osv-scanner@2.6.0",
+  "vale": "aqua:vale-cli/vale@3.20.0",
+  ```
+
+- `scripts/verify.mjs` runs each check with the root's `node_modules/.bin` ahead of the PATH it inherits, as `pnpm run` gives a script, and looks the `tools` of a check up on that PATH.
+- `scripts/check-prose.sh` takes its floor from the `vale` entry of `package.json`, and an entry that pins no exact `aqua:` release refuses with exit 3. `--changed` lints the whole corpus when the range moves that entry. The install hints of both scripts name `pnpm install`.
+- The setup action caches the pnpm store with `actions/cache`. The key is `pnpm-store-<OS>-<arch>-<workspace>-<sha256 of the lockfile>`, and the restore falls back to the latest entry with the same prefix. After an install that missed the exact key, the action runs `pnpm store prune` and saves the store under that key, before any later step of the job runs. A new input `store-cache` — `save` by default, `restore` or `off` — replaces `node-cache`, and `install: "false"` skips the install.
+
+  ```yaml
+  # Before (ci.yml, prose-lint)
+  - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+  - uses: actions/setup-node@v7
+    with:
+      node-version-file: .nvmrc
+      package-manager-cache: false
+  - uses: ./.github/actions/install-vale
+  # After
+  - uses: ./.github/actions/setup
+    with:
+      install-args: --frozen-lockfile --filter .>vale
+      store-cache: restore
+  ```
+
+- The jobs that installed on their own call the setup action: `post-merge.yml`, whose push saves master's entry, `danger.yml`, `changesets.yml` with `store-cache: restore`, and `dependabot-dedupe.yml` with `install: "false"` and `store-cache: restore`, since its `pnpm dedupe` installs. `coverage-master.yml` restores and saves nothing. The self-hosted jobs of `codspeed.yml` and `cross-router-bench.yml` pass `store-cache: "off"`, as they passed `node-cache: ""`.
+- `.github/actions/install-vale/`, `.github/actions/install-osv-scanner/`, `.github/workflows/ci-tool-cache.yml`, `vale-styles/VERSION` and the "Install osv-scanner" step of Repo Lints are gone.
+- `syncpack.config.mjs` ignores a devDependency whose specifier syncpack classes `unsupported`, as it classes `aqua:`. Without the group `lint:deps` reports SameRangeMismatch on both entries.
+- `knip.json` lists both in `ignoreDependencies`. knip reads no binary in `scripts/*.sh`, which call the two tools, and the calls it did read, `vale --version` and `osv-scanner --version` in the two install actions, left with them: without the entries `lint:unused` reports both as unused devDependencies.
+- `scripts/tests/pnpm-store-cache.test.mjs` refuses an `actions/setup-node` step with `cache`, a job that runs `pnpm install`, `i`, `add`, `update`, `up`, `dedupe` or `fetch` with no setup action before it, and a call of the setup action that installs part of the workspace, or nothing, with `store-cache: save`.
+
+### Why
+
+- **One pin per tool, and every machine reads it.** `pnpm install` gives a hook and a CI job the release the lockfile names. The sha256 the lockfile records for the Linux x64 assets equals the two hand pins. `pnpm update --latest vale osv-scanner` moves the two entries and nothing else; a probe moved them to Vale 3.32.0 and osv-scanner 2.7.1.
+- **The protection of 2026-11-08 holds through the store.** master's push saves a store that holds both tools, and a pull request restores it, by the exact key or by the prefix. A release outage still reaches CI through a lockfile that moves a tool's pin, as before. The Monday run of `ci-tool-cache.yml`, which kept the entries read, is gone: a run that restores master's entry reads it, and master takes about 23 commits a day.
+- **The fallback.** A lockfile change restores the latest store of its workspace and fetches only what is new.
+- **Prune keeps an entry to one lockfile's packages.** Without it every save would add the packages of each lockfile the restored store had held, and the entry would only grow.
+- **The save runs inside the action.** An entry holds what the install fetched. setup-node saved in its post step, after the rest of the job, so the entry of whichever job saved first held what its later steps had fetched too.
+- **`store-cache: restore` where an entry would lack packages or cannot be saved.** A partial install's store lacks packages, and once it is saved under the lockfile's key, every later job of that lockfile restores the gap and fetches it again. A `workflow_run` run saves nothing (the reference of the 2026-11-08 section).
+- **No cache of the tools alone.** The pnpm store is content-addressed files plus one SQLite `index.db`, and two restored stores do not merge.
+
+### What reads the two entries
+
+- **Dependabot skips them.** Its pnpm lockfile helper reads both with an empty version, and its parser drops an entry that has lockfile details and no version (`build_dependency`, dependabot-core `486c5c8`): no pull request and no error. The pins move with `pnpm update --latest vale osv-scanner`.
+- **osv-scanner reads them as npm packages**, `vale@3.20.0` and `osv-scanner@2.6.0`: 1 317 packages become 1 319, with no finding. The npm name `osv-scanner` is a security placeholder since 2026-12-13, and npm `vale` was unpublished in 2023. An advisory published for either npm name would be a false finding of `lint:audit`, to allowlist with that reason.
+- `lint:dedupe` passes.
+
+### Measured
+
+- The Linux x64 assets: osv-scanner 57 524 384 B, the Vale archive 11 736 086 B. They take 98 MB in the store and 31.4 MB under `zstd --long=30`, about 15 % on the store entry of run 48937953284 (213 436 471 B).
+- `pnpm install --filter ".>vale"` from an empty store: 1.86 s, and `node_modules` holds Vale alone.
+- `pnpm store prune` on a scratch store after a full install at `b0dbb2664` and another at this change removed 18 packages and 327 files (29.5 MB) in 4.6 s on macOS, and the `dir-clone-cache` directory the install had written into the store, 700 MB here, with them. A second prune removed no package in 0.17 s, and an `--offline` install from the pruned store passes, both tools included.
+- With no Homebrew directory on the PATH, before the change, verify's plan skipped `lint:audit` and `lint:prose` at `pre-push` and failed `lint:audit` at `ci`, while `pnpm lint:audit` and `pnpm lint:prose` passed through the PATH `pnpm run` builds. `lint:audit` passes on the root lockfile with both entries.
+- `zizmor --persona auditor` reports the same 93 findings, file for file, before and after the change.
+- A frozen install from an empty store writes `lockfile-verified.jsonl` into `cache-dir` and no registry metadata, so the prune of a job clears no metadata the job fetched.
+- The first runs, on the push of this change (`cf24b180f`): the gate job of CodSpeed saved master's first entry, 246 827 038 B, 31.8 MB above the last entry setup-node had saved on master (215 021 322 B). Post-Merge Build, started with it, failed to reserve the same key and went on with a warning. A full install into the empty store took 4.7 to 5.6 s and `pnpm store prune` 0.2 to 0.4 s, with nothing to remove. The release job of `changesets.yml` and `coverage-master.yml` restored the entry by its exact key in 4.0 and 4.2 s and installed in 1.5 s; their prune and save steps were skipped.
+- GitHub's dependency graph lists the two entries as npm packages whose version is the whole specifier: `pkg:npm/vale@aqua:vale-cli%2Fvale%403.20.0`, with no license, and `pkg:npm/osv-scanner@aqua:google%2Fosv-scanner%402.6.0`, MIT.
+- The first pull requests after the push, #3282 and #3283 (runs 49762973471 and 49765427312, and Danger's run 49762973339 on #3282): each of the 48 jobs that call the setup action restored master's entry by its exact key, in 2.6 to 11.6 s with a median of 4.7 s. The 46 jobs other than `prose-lint` installed in 0.6 to 4.2 s with a median of 1.5 s. No prune or save ran.
+- `prose-lint` installs Vale alone in 0.1 to 0.2 s, and its job took 28 to 36 s on those runs and on #3253, against 19 to 26 s on four pull request runs before the change, whose Vale install took 1 to 3 s: it restores the 235 MB store. Only `CI Result` waits for it, and `Check Changes`, which starts with it, took longer on each of the three runs, so the change costs about 10 s of runner time a pull request and none of the run's time.
+- The first pull request that changed the lockfile, #3253 (Dependabot, preact 10.29.8 to 11.3.0, run 49770148830): `Check Changes` restored master's entry by the prefix in 5.0 s and installed in 2.0 s, `pnpm store prune` removed 1 package, 105 files of 1.5 MB, in 0.55 s, and the save of the pull request's entry, 245 912 647 B, took 5.3 s. The jobs that start after `Check Changes` restored that entry by its exact key. `prose-lint` and `dependabot-dedupe.yml`, which start beside it, restored master's entry by the prefix and saved nothing. The run is red on Preact 11's types, after the setup.
+- The release path: `changesets.yml` opened the release pull request (run 49765303839) and published `@real-router/core@0.187.0` (run 49770638972), the store restored by its exact key in 4.1 and 3.7 s and installed in 1.1 and 2.7 s.
+- The self-hosted jobs of CodSpeed restore no store: the install of the core job took 22.2 s on the push of this change and 1.0 s on the merge of #3282, that of the adapter job 0.5 and 0.3 s.
+- The root entry of Dependabot ran a job in `/` (run 49769889211, a recreate of the preact pull request) without an error, and its log names neither tool.
+
+⚠ **`pnpm store prune` also clears pnpm's metadata cache, which lives in `cache-dir`, outside the store:** the probe above, on a `--store-dir` in a scratchpad, cleared the machine's own. A probe of prune sets `--config.cache-dir` too.
+
+### Not measured
+
+- Whether an install on Linux writes a `dir-clone-cache`.
+- Whether pnpm retries a failed download of an `aqua:` asset, as the install actions did.
+- Whether Dependency Review passes a pull request that moves one of the two entries, whose version is the specifier and one of which has no license.
+
+## The examples' Angular stack moves to 22.3 (#2891, 2026-12-17)
+
+> **Updated (2026-12-17).** The root workspace moves to 22.3 as well, with the
+> same peer rule, and its `@angular/build>vite` and `@angular/build>semver` go;
+> cross-router-bench stays on 22.2. See "The root's Angular stack moves to 22.3".
+
+**Problem.** The Angular examples were on `@angular/ssr` 22.2.4. From 22.1.6, `AngularNodeAppEngine` gives Angular a request the client closed before Angular took it with its signal already aborted, and before 22.2.6 Angular still calls the bootstrap function for such a request and leaves the function's rejection unhandled: the process handler `@angular/ssr/node` installs prints it as `unhandledRejection`, and a server on `AngularAppEngine`, where no handler is installed, exits. From 22.2.6, Angular does not call the bootstrap function for such a request. #2891 leaves that case to Angular's fix, not to the adapter, and the examples take 22.3: with `@angular/ssr` 22.2.6–22.3.0 and an `@angular/core` below 22.3.2, a client that leaves during an application initializer still makes the server print `NG0205`; with `@angular/ssr` 22.3.1 and `@angular/core` 22.3.3, the pair the examples now hold, it does not.
+
+**Solution.**
+
+- Every `@angular/*` and `@angular-devkit/*` range of the 16 Angular manifests moves from `~22.2.0` (`~0.2202.0` for `@angular-devkit/architect`) to `~22.3.0` (`~0.2203.0`), and `pnpm update -r --no-save "@angular/*" "@angular-devkit/*"` runs, the procedure `examples/CLAUDE.md` gives. The lockfile holds `@angular/core` 22.3.3, `@angular/ssr`, `@angular/build` and `@angular/cli` 22.3.1, and one `@angular-devkit/*` generation, 22.3.1 with architect 0.2203.1.
+- `@angular/build` 22.3 pins `@oxc-parser/binding-wasm32-wasi` 0.158.0, an optional dependency for WebContainer hosts. The binding depends on `@emnapi/core` and `@emnapi/runtime` 2.0.0-alpha.6 exactly and on `@napi-rs/wasm-runtime` `~1.2.7`, whose release 1.2.7 declares the peer range `^1.7.1 || 2.0.0-beta.2 || 2.0.0-beta.3`, which admits neither, so the update fails `strictPeerDependencies` with `ERR_PNPM_PEER_DEP_ISSUES`. The `peerDependencyRules.allowedVersions` of the examples admit 2.0.0-alpha.6 on the two `@napi-rs/wasm-runtime>@emnapi/*` edges, beside the `vite-plugin-solid` rule, under the marker `workaround: upstream:oxc-project/oxc#29693`. angular/angular-cli#34798 was closed as not planned with a pointer to that issue and to napi-rs/napi-rs#3674, and no release of the binding after 0.158.0, through 0.163.0, the latest, pairs an emnapi its runtime admits. An `overrides` key with a `:peer` selector, the form pnpm's deprecation warning names in place of `peerDependencyRules`, is a key `scripts/overrides.mjs` refuses: `:` is no part of a package name. The workaround Angular gives in angular/angular-cli#34798, an override that pins the binding's `@napi-rs/wasm-runtime` at 1.2.5, whose range admits 2.0.0-alpha.6, holds no advisory off the tree, so it would need a decision of its own, as `@types/node` has, and the overrides check refuses to judge it: the key reaches the binding 0.124.0 that `oxc-parser` 0.124.0 brings as well, which pnpm skips on this host (`cpu: ["wasm32"]`), so the store holds no manifest of it. The rule goes when the binding the tree resolves pairs an emnapi its runtime admits. The marker watches oxc-project/oxc#29693: it can fire while `@angular/build` still pins 0.158.0, and a fix that comes another way, napi-rs/napi-rs#3674 among them, does not fire it; a rule left behind changes no resolution. `scripts/workarounds.mjs --pkg @angular/build` does not list the marker either, so `examples/CLAUDE.md` has every Angular update, patch or minor, check the peer rules beside the overrides.
+- Three overrides of `examples/pnpm-workspace.yaml` go. `@angular/build>semver` and `@angular/cli>semver`: both parents pin `semver` 7.8.6, the release that fixes GHSA-rfgr-cjwv-66j6. `@angular/build>vite`, with its entry in `scripts/overrides-accepted.json`: `@angular/build` 22.3.1 pins vite 8.3.8, which api.osv.dev answers clean, and an entry stays only while the tree resolves to an affected release without it ("Overrides stay only where the resolution needs them"). The owner chose that rule over one vite in the tree (2026-12-17), so `examples/CLAUDE.md` drops "one `vite`" from the update's completion criterion and says why the lockfile can hold two.
+- The comment on `@angular/build>vite` in `cross-router-bench/pnpm-workspace.yaml` names the root's entry by its key; the root has no `vite` key.
+
+**Why — measured.**
+
+- On the new tree the old values fail `scripts/check-overrides.mjs`: `@angular/build>vite: >=8.3.0 <9` is "below" the 8.3.8 that 22.3.1 declares, and both `semver` keys are "dead".
+- Without the vite override the lockfile holds vite 8.3.8 beside 8.4.1, and only `@angular/build` reaches 8.3.8: directly, through its `@vitejs/plugin-basic-ssl`, and in `motion-animations` through the `vitest` it takes as an optional peer. The 33 importers that declare `vitest` resolve it against 8.4.1. A resolve hook that logged the bare specifier `vite` saw `ng build` of `basic` load none and `ng serve` load 8.3.8, and no `angular.json` of the examples names the unit-test builder, so 8.3.8 runs under `pnpm dev` alone. vite 8.4.1 keeps one peer variant, now with the `sass` 1.108.2 that `@angular/build` 22.3.1 pins, in place of 1.104.1.
+- Of the 145 importers, no direct dependency outside the two namespaces moved to another version: the 134 versions that changed are all `@angular/*` or `@angular-devkit/*`. 339 more entries, in 139 importers, keep their version and change their peer suffix: 317 through vite's `sass` peer, and 22 of `@real-router/angular` and `@analogjs/*`, which take Angular packages as peers. With every range of one manifest, `motion-animations`, left on 22.2, the lockfile holds a second generation of what that manifest declares: `@angular/core` and its framework siblings 22.2.7, `@angular/build` and `@angular/cli` 22.2.8, `@angular-devkit/*` 22.2.8 with architect 0.2202.8. `pnpm dedupe` then moved four transitive packages onto the release the updated tree already held: `@babel/code-frame` and `@babel/template` under `@babel/core` 8.1.0, `readdirp` under chokidar 5 and `cli-truncate` under ink 8. `lint:audit`, `lint:dedupe`, `lint:deps` and `lint:overrides` pass.
+- The 15 Angular examples build (`build` in 11, `build:app` in the four SSR ones), the three with unit tests pass them (19, 9 and 14 tests), the 16 Angular packages pass `lint:example`, and the e2e of `combined` and `ssr-examples/ssr` pass (41 and 49 tests).
+- The early abort, on `ssr-examples/ssr` built against this checkout's tarballs: 200 requests on each of `/` and `/admin`, each closed right after it is written and held 5 ms by a preload in front of the app, as a session middleware would hold it. On 22.2.4 the 200 on `/admin`, whose guard refuses, print `ERROR` and `unhandledRejection` (`RouterError: CANNOT_ACTIVATE`) 200 times each; on 22.3 nothing prints, the process stays up, and the next `/` answers 200. Without the 5 ms layer, a client in another process reached Angular with an aborted request on `/admin` 0 to 4 times in 200, over five runs on 22.2.4 that included bursts of 10 and 50 connections and a paused server; the research measured 484 in 500 with client and server in one process and a stub in place of Angular.
+- With the factory of `master`, the outcome table of #2891 reads the same on 22.3 as on 22.2.4: `/admin` (302), `/users/9999` (404), `/legacy-user/2` (301), `/slow` (504) and `/boom` (500) each print one `ERROR`, and `/boom` one more line from Express. The upgrade leaves what #2891 fixes in place.
+
+**Not done.** The root workspace and `cross-router-bench` stay on Angular 22.2, with their overrides. Their lockfiles hold `@angular/build` 22.2.0 and 22.2.2, and the binding only through `oxc-parser` 0.124.0, with an emnapi its runtime admits. From 22.2.5 `@angular/build` declares a binding whose emnapi 2.0.0 alpha `@napi-rs/wasm-runtime` 1.2.7 does not admit, 2.0.0-alpha.6 from 22.2.6, and both workspaces set `strictPeerDependencies`: their next Angular update needs the same rule. `@angular/build`, `@angular/cli`, `@angular/ssr` and `@angular-devkit/*` 22.3.2, with architect 0.2203.2, came out after the update ran; the examples take them by the patch path of the procedure.
+
+## The CommonJS build carries "use strict", and the bundlers and the smoke test check it (#3281, 2026-12-17)
+
+### Problem
+
+Node runs a CommonJS file as the body of a function, and the body is strict code only when its directive prologue holds `"use strict"`; an ES module is strict whatever it holds. The CJS build of the 20 packages tsdown builds carried no directive, so `require()` ran it as sloppy code, while `import` and the test suites, which load the sources as ES modules, ran the same code strict. Where the mode decides the outcome — a write to a frozen, sealed or read-only target, a `delete` of a non-configurable property — the ESM build throws a `TypeError` and the CJS build does nothing. `RouterError#setAdditionalFields` of `@real-router/core@0.186.0` was one such site, on an error the application froze; from core 0.187.0 it refuses that write by its own check in both builds (#3275).
+
+tsdown 0.23.10 bundles with rolldown 1.5.0, whose `output.strict` defaults to `'auto'`: "Respect the `"use strict"` directives from the source code". The sources carry no directive, under `packages/*/src` or `shared/`, and tsdown sets no `strict` of its own: it merges `outputOptions` over its defaults. Rollup's default is `true`, so solid's three CJS files carried the directive. Angular and Svelte ship no CJS. Nothing checked the property: the smoke test `require()`s every CJS entry, which a sloppy file passes, and the Package Smoke Test of #3282 passed with every file tsdown built sloppy.
+
+### Solution
+
+- `tsdown.base.ts` sets `outputOptions.strict: true`. rolldown emits `"use strict";` at the head of every chunk of a non-ES output; the ESM output is unchanged.
+- `tsdown.base.cjs-strict.mjs` sits at the root beside the config that loads it, with its declarations in `tsdown.base.cjs-strict.d.mts`:
+  - `isStrictCommonJs(code)` asks V8, not the text. It compiles the body as Node's loader wraps it, then the body with a function that repeats a parameter name appended, an early SyntaxError in strict code alone. Nothing is executed, and a body that does not compile throws.
+  - `strictCommonJsPlugin()` is a rollup and rolldown plugin. Its `generateBundle` fails a `cjs` output, naming every chunk that is not strict code, and passes other formats untouched.
+  - `commonJsFailures(scope)` reads installed packages: `.cjs` files, and `.js` files whose nearest `package.json` does not declare `"type": "module"`, skipping nested `node_modules`. It reports each file that is not strict code, and a scope without a CommonJS file.
+- The plugin runs in the CJS build of every package `createConfig` configures. The config puts `plugins: [custom.plugins, strictCommonJsPlugin()]` after `...custom`: a package's own `plugins` join the check instead of replacing it, and run first, so it judges the chunks they leave. It runs in the CJS output of `packages/solid/rollup.config.mjs` too.
+- `scripts/smoke-test-packages.sh` gains Phase 6: `commonJsFailures` over `node_modules/@real-router` of the consumer project, so every packed package is read, whatever built it.
+- The module's name matches the global input `tsdown.base.*`: it is in the key of every task that keeps that input, and out of the keys that negate it. solid's `test` loads `rollup.config.mjs`, which imports it, so `packages/solid/turbo.json` names `../../tsdown.base.cjs-strict.mjs` among the inputs of `test`.
+- `scripts/tests/strict-commonjs.test.mjs` holds each answer: the predicate's, the plugin's on bundles, three builds of a one-file package through the installed tsdown with `createConfig`, solid's config, and `commonJsFailures` over packages laid out as npm installs them. It imports `tsdown.base.ts` and a package's config, so it runs with the guards, uncached.
+- No changeset, by the rule of `CLAUDE.md` for a change outside `packages/*/src` and `shared/`: the CJS build of each package carries the directive from that package's next release. The release notes name nothing: the CJS build takes the rules the ESM build and the tests already follow, and the one site measured where the two differed, #3275's, refuses by its own check in both builds since core 0.187.0.
+
+### Why — measured
+
+On `4b384fb7f`, a `turbo run bundle` of every package with each config:
+
+- Before: 49 CJS files, 3 strict, solid's. After: 49 of 49. Each of the 46 files tsdown builds differs only by the 13-byte prefix `"use strict";`, and the source maps of the 37 that have one shift by 13 columns on line 0. The ESM files, the declarations and the output of solid, angular and svelte are byte-identical. `pnpm pack` of react carries its 11 CJS files byte for byte.
+- The smoke test passes on the build after the change: 68 exports, and 49 files in Phase 6. On the build before it fails in Phase 6, with one line for each of the 46 files tsdown built.
+- The test passes its 18 cells; with the `tsdown.base.ts` of `origin/master`, its three builds through `createConfig` fail. 27 mutants of the module, of the composition in `tsdown.base.ts` and of solid's plugin line are all killed.
+- A build of solid with `strict: false` fails with the plugin's message, naming its three chunks. Without the plugin it passes, and `dist/cjs/index.js` starts with `var web = require(…)`.
+- The check reads the 49 files, 528 KiB, in about 9 ms.
+
+**Why a check beside the option.** The option is one key of an object that a package's own `outputOptions` would replace whole, since `createConfig` spreads `custom` last, and its default belongs to rolldown, whose bump can move it with no diff here. The plugin fails the build itself wherever `bundle` runs: in the pre-push hook, in the pull request pipelines, and in Post-Merge Build, whose success starts `changesets.yml`. A false red needs a chunk V8 cannot compile as a CommonJS body, which `require()` would refuse as well. The smoke phase reads what npm installs, whatever bundler built it, on each pull request that changes source.
+
+**Why V8 and not the text.** A directive counts only in the prologue, after comments and other directives, and not after a statement or inside a function; the engine's answer carries those rules, and the cells of the predicate hold them.
+
+**The standalone routers set no such floor** (cross-router-bench pins): react-router 8.5.3 ships ESM only; `@tanstack/react-router` 1.170.46 ships 51 CJS files, `@tanstack/router-core` 1.171.39 57 and `@tanstack/history` 1.162.5 one, none strict; vue-router 5.6.1 ships 16, one strict, its `index.cjs` dispatcher. The reason to depart is this repository's own: the ESM build and the tests run strict, and the CJS build follows the same rules.
+
+### Not measured
+
+The first run of `post-merge.yml` with the plugin comes after the push. `changesets.yml` reaches it with the next release, and Phase 6 of the smoke test with the next pull request that changes source.
+
+## The root's Angular stack moves to 22.3 (#2891, 2026-12-17)
+
+> **Updated (2026-12-17).** `CLAUDE.md` has the root's Angular update check
+> the `peerDependencyRules` of the root `pnpm-workspace.yaml` against the new
+> tree, as `examples/CLAUDE.md` has the examples' update do.
+
+**Problem.** #2891 gives `@real-router/angular` the optional peer `@angular/ssr >=22.2.6`, the release from which Angular no longer calls the bootstrap function for a request the client closed before Angular took it — see "The examples' Angular stack moves to 22.3". Under `autoInstallPeers: true` pnpm resolves the optional peers of a workspace package too. It resolved `@angular/ssr` with its own peer `@angular/router` at 22.3.3, whose exact peers refuse the `@angular/*` 22.2.0 the root held, and `strictPeerDependencies` failed the install with `ERR_PNPM_PEER_DEP_ISSUES`. With `@angular/ssr` and `@angular/router` in `devDependencies` and the router held at exactly 22.2.0 it resolves, but `syncpack lint` refuses the exact pin, and with `~22.2.0` pnpm takes a later 22.2 patch and fails on the strict peers again.
+
+**Solution.**
+
+- Every `@angular/*` range of `packages/angular/package.json` and `benchmarks/package.json`, six in each, moves from `~22.2.0` to `~22.3.0`, and `pnpm update -r --no-save "@angular/*"` runs, as `examples/CLAUDE.md` has a minor update do (the root declares no `@angular-devkit/*`), then `pnpm dedupe`. The lockfile holds `@angular/core` and its framework siblings 22.3.3, `@angular/build` 22.3.2, and one `@angular-devkit/*` generation, 22.3.2 with architect 0.2203.2.
+- The root `pnpm-workspace.yaml` takes the examples' `peerDependencyRules.allowedVersions` rule for the two `@napi-rs/wasm-runtime>@emnapi/*` edges, with its marker `workaround: upstream:oxc-project/oxc#29693`. `@angular/build` 22.3.2 brings `@oxc-parser/binding-wasm32-wasi` 0.158.0, which pins `@emnapi/core` and `@emnapi/runtime` 2.0.0-alpha.6 beside an `@napi-rs/wasm-runtime` 1.2.7 whose peer range admits neither. "The examples' Angular stack moves to 22.3" says why the `overrides` form that pnpm's deprecation warning names is not taken.
+- Two overrides of the root go, as in the examples. `@angular/build>semver`: `@angular/build` 22.3 pins `semver` 7.8.6, the fixed release. `@angular/build>vite`, with its entry in `scripts/overrides-accepted.json`: `@angular/build` 22.3.2 pins vite 8.3.8, on which `lint:audit` finds nothing. The tree holds vite 8.3.8 beside 8.4.1, and only `@angular/build` reaches 8.3.8: directly and through its `@vitejs/plugin-basic-ssl`.
+- The overrides of `cross-router-bench/pnpm-workspace.yaml` and the `app-builder-lib>semver` override of `examples/pnpm-workspace.yaml` named those root entries for the advisories they guard against; their comments now describe the advisories themselves, and so does the accepted finding of `cross-router-bench`. Its `@angular/build` 22.2.2 still pins vite 8.3.0 and semver 7.8.5, so both its overrides stay.
+
+**Why — measured.**
+
+- With the rule taken out of a copy of these manifests, `pnpm update -r --no-save --lockfile-only "@angular/*"` fails `ERR_PNPM_PEER_DEP_ISSUES` on `@emnapi/core` and `@emnapi/runtime`; with them it passes.
+- 12 direct dependencies of the importers moved, all of them `@angular/*`, and no package name entered or left the lockfile. Each of the 137 new package versions is reachable from a new `@angular/*` release, and 38 names hold more versions than before. `sass` moves from 1.104.1 to 1.108.2, the release `@angular/build` 22.3 pins, and vite 8.4.1 takes it as its `sass` peer in every importer.
+- Beyond the `@angular/*` subtrees and the two `@analogjs/*` plugins whose Angular dependencies moved, `pnpm dedupe` re-points 25 packages onto versions the update brought in, none of which the lockfile held before. The `@babel/*` 8.0 chain and the `@inquirer/*` packages that only the root's `@stryker-mutator/*` reach take `@babel/types` 8.1.8 and `@inquirer/core` 12.1.2 with their siblings; ink 8.0.0 of `packages/react` takes `cli-truncate` 6.2.0 for 6.1.1; `rollup-plugin-dts` 6.5.1 of `packages/solid` takes its optional `@babel/code-frame` at 8.1.8. A Stryker dry run on `packages/logger-plugin` instruments its 8 files with 435 mutants and passes its initial test run, the ink tests of `packages/react` pass (2 files, 24 tests), and `@babel/code-frame` 8.1.8 loads from `rollup-plugin-dts` and prints a frame.
+- A resolve hook that logged the bare specifier `vite` saw the unit tests of `packages/angular`, both projects, load 8.4.1 alone, 28 times. On a copy of this tree with step 1 of #2891 on it, the vite build of the Angular adapter-bench loaded 8.4.1 alone as well, 23 times.
+- `check-overrides` passes on the three workspaces (16 keys, the one accepted finding of `cross-router-bench`), as do `lint:audit`, `lint:dedupe`, `lint:deps` and knip. `packages/angular` passes its type-check, lint, unit tests (33 files, 455 tests, coverage thresholds held) and stress tests (28 files, 100 tests). `benchmarks` passes `lint:bench` with its type-check, and `scripts/codspeed-gate.mjs` answers `RUN` for the change: the measured dependencies moved.
+- Two copies of this tree with step 1 of #2891 on it compare the build: one as it stands, the other on 22.2.0 with `@angular/ssr` and `@angular/router` taken out of the manifest of `packages/angular` so that it installs. ng-packagr builds the same FESM and declaration files for `@real-router/angular` from both except the `version` field of each partial declaration. `minVersion` stays between 12.0.0 and 17.1.0, so a consumer on Angular 22.0 to 22.2 links the package as before. The Angular adapter-bench bundle is 513.10 kB on the first copy and 516.14 kB on the second.
+- pnpm prints `[WARN] … "peerDependencyRules" …` to stderr under `loglevel: error` as well, on `pnpm install`, `pnpm dedupe`, `pnpm exec`, `pnpm ls` and the root's scripts, though not on `pnpm --version` or `pnpm store path`; stdout stays clean. `scripts/build-matrix.mjs`, the parser of pnpm's stdout that `loglevel: error` exists for, passes `cli-entry.test.mjs` with the line printed, and `lint:reach`, which parses `pnpm ls --json`, passes.
+
+**Not done.** `cross-router-bench` stays on Angular 22.2 with both overrides; its next Angular update needs the same rule. `examples/CLAUDE.md` has an Angular update of the examples check the peer rules, and no document has the root's do the same: a rule left behind changes no resolution, and its marker watches oxc-project/oxc#29693 with the limits "The examples' Angular stack moves to 22.3" names.
+
+## pnpm refuses a trust downgrade in every workspace (#3238, 2026-12-17)
+
+**Problem.** pnpm's `trustPolicy` was off in the root, `examples/` and `cross-router-bench/`. A release published without the trusted publisher or provenance that an earlier release of its package carried — the mark a takeover of a maintainer's account leaves — installed like any other. That includes the dependencies CI builds the published `dist` with while it holds npm's OIDC publish rights.
+
+**Solution.** The owner chose the fullest of five variants (2026-12-17): an exclusion list with no age window, the lockfile trusted, and two places that verify it.
+
+- Each workspace's `pnpm-workspace.yaml` sets `trustPolicy: no-downgrade`, `trustPolicyExcludePrune: true` and `trustLockfile: true`.
+- `trustPolicyExclude` names the versions its lockfile holds that the policy refuses:
+  - root: `@octokit/endpoint@9.0.6`, `chokidar@4.0.3`, `solid-js@1.9.20`;
+  - `examples/`: the last two;
+  - `cross-router-bench/`: `solid-js@1.9.20`.
+
+  Each entry names the earlier release whose evidence it lacks. There is no `trustPolicyIgnoreAfter`, because such a window admits every version older than itself.
+- **`trustLockfile: true` keeps Dependabot's cooldown.** dependabot-core passes `--config.trust-lockfile=true` only while `pnpm-workspace.yaml` sets neither `trustPolicy` nor `trustLockfile`. Without the flag, its lockfile update re-verifies every entry against its cooldown. It fails on the entries younger than that and runs again without the cooldown, so its transitives arrive ungated.
+- **Two places verify a trusted lockfile.**
+  - `lint:dedupe` runs on pre-push and in CI: `pnpm dedupe --check` resolves every version again under the policy.
+  - A step of `ci.yml`'s `check` job, "Verify the changed lockfiles against the trust policy", covers pull requests. For each workspace whose lockfile or `pnpm-workspace.yaml` the pull request changes, it runs `pnpm install --frozen-lockfile --lockfile-only --config.trust-lockfile=false`.
+  - The step runs after the job's `--ignore-scripts` install and before `Build shard plan`, which runs turbo, the first dependency the job runs.
+  - Every job of `ci.yml` that installs a workspace whole waits for `check`. `prose-lint` does not, and it installs only the root's `vale`, an `aqua:` binary.
+- **The pruned file is committed with its lockfile.** When the lockfile no longer holds an excluded version, pnpm drops the entry, and the key along with its last entry. An install or `pnpm dedupe` rewrites the file to do so. Three writers commit it:
+  - `.husky/pre-commit`'s auto-dedupe stages each workspace's `pnpm-workspace.yaml` with its lockfile;
+  - `dependabot-dedupe.yml` checks for changes in the yaml files as well as the lockfiles, and stages both;
+  - `scripts/resolve-dependabot.sh` already stages every tracked change (`git add -u`).
+- **The comment above `minimumReleaseAge: 0` gives the reason that holds:** a deliberate bump takes a release in its first days, and a quarantine would refuse it. Neither reason that "pnpm 10.33 → 11.9 migration" records holds:
+  - Since dependabot-core `b7601a1c8` (2026-05-29), a security update passes `minimumReleaseAge=0` to pnpm, so a quarantine would not block Dependabot's security pull requests.
+  - The claim that nothing from these dependencies ships to users leaves out the build tooling that writes `dist`.
+- `scripts/tests/lockfile-trust.test.mjs` holds:
+  - the settings in each workspace, and one version per exclusion;
+  - `lint:dedupe` on pre-push and in CI, checking every workspace;
+  - every job that installs a workspace whole waiting for `check`;
+  - the verification step's position, condition and text. It also runs the step under bash, with git real and pnpm replaced;
+  - the yaml staged beside the lockfile in the hook and in the dedupe workflow.
+
+**Why — measured** (`f9ea18310` and `03f4067eb`, pnpm 12.29.0).
+
+- **Today's refusals** (frozen verification, policy on): the root 3, `examples/` 2, `cross-router-bench/` 1. The issue counted 5, 4 and 2 on `bab2ee8ab`; since then `b26870efe` brought semver 5.7.3 and 6.3.2, which carry a trusted publisher.
+- **Replay over six months.** pnpm's rule (`crates/resolving-npm-resolver/src/trust_checks.rs`), checked against pnpm's verdict on today's lockfiles, ran over the lockfile history.
+  - One new downgrade entered: `solid-js@1.9.20`, 13.8 days after its publication, in all three workspaces.
+  - A 7-day window (`trustPolicyIgnoreAfter: 10080`) would have refused nothing in that time. It would also check no routine Dependabot update, since those arrive after the 7-day cooldown.
+- **Dependabot's command.** Without its `trust-lockfile` flag, on the exclusion list, it fails with `ERR_PNPM_MINIMUM_RELEASE_AGE_VIOLATION` on 24 entries; with `trustLockfile: true` in the file it passes. At 04:00 UTC on 17 of the last 26 Mondays, when the root's entry runs, its lockfile held an entry younger than 7 days; the examples' lockfile did on 8 of 12.
+- **`pnpm dedupe --check` re-verifies under `trustLockfile: true`.** It failed on `@octokit/endpoint@9.0.6` with no exclusion list. It also failed on a lockfile resolved with the policy off that holds `chokidar@4.0.2`, a lockfile that a frozen install under `trustLockfile: true` passed.
+- **Replay of the CI step with the real pnpm.** The repository held the three workspaces.
+  - The change verified all three and passed.
+  - Without `cross-router-bench`'s `solid-js@1.9.20` exclusion, it failed with `ERR_PNPM_TRUST_DOWNGRADE`.
+  - The same lockfile under the base's `pnpm-workspace.yaml` (policy off) passed.
+- **Prune.**
+  - An install, frozen included, and `pnpm dedupe --lockfile-only` drop a stale entry and keep every other comment. `dedupe --check` writes nothing.
+  - Rehearsal of Dependabot's next bump, `solid-js` 1.9.21 in `cross-router-bench/`: the update pruned the file in the tree. With the file as Dependabot's commit leaves it, the old change check of `dependabot-dedupe.yml` said "nothing to push" while the file stayed pruned. The new check and `git add` commit it.
+- **Cost.**
+  - Cold metadata of the root's `dedupe --check`: 274 MB without the policy, 655 MB with it, since it needs the full documents.
+  - A cold verification of a lockfile: 576 MB (root), 553 MB (`examples/`), 428 MB (`cross-router-bench/`).
+  - Warm `dedupe --check` of the root on a dev machine: 0.8 s → 4.8 s.
+  - Before the change, CI's `lint:dedupe` took 10.8 s for the three workspaces (run 49762973471), and the `check` job took 40 s.
+- **Security fixes.** Of the 880 npm alerts of this repository since 2026-02-03 (99 distinct first patched versions), the policy refuses none. The class exists, though: `@octokit/endpoint@9.0.6`, the 9.x fix of CVE-2025-25285, is refused, and such a fix waits until someone adds its exclusion.
+- **Coverage.** 626 of the root's 1122 packages carry evidence on some release; the policy judges no release of the rest.
+- **Mutants.** 26 ran against the test: 23 killed, and 3 survived by design — two comment edits, and `set -euo pipefail` dropped from a step the runner already starts with `bash -e`.
+
+**Not done.**
+
+- **Dependabot's refusals are silent.**
+  - A refused direct dependency falls back to an older version or is skipped, with a `pnpm trust downgrade detected` warn line.
+  - An update that pulls a refused transitive leaves the group pull request with `Handled error whilst updating …: inconsistent_registry_response`, which is not reported to the service (`group_update_creation.rb`, `log_dependency_error`).
+  - #3080's planned reader reads the second line, not the first.
+- **Times not measured:** the step's on a runner, and `lint:dedupe`'s with the policy. The first lockfile pull request shows both.
+- **The hook stages the whole file.** When `.husky/pre-commit` dedupes a staged lockfile, it adds the workspace's `pnpm-workspace.yaml` as it stands, so an unrelated edit of that file left unstaged goes into the commit too. Staging the file only when the hook's `pnpm dedupe` rewrites it would leave out the prune an earlier install made. A stale exclusion on `master` makes every later install in that workspace rewrite the file, and pre-push refuses the dirty tree.
+- **No check holds pnpm's verdict itself.** The step and `lint:dedupe` hold only while pnpm verifies a trusted lockfile under `--config.trust-lockfile=false` and under `dedupe --check`. The measurements above show it on 12.29.0 alone.
+- **First real runs still to come:**
+  - the next lockfile pull request, for the step;
+  - Dependabot's Monday run of 2026-12-21, which should bring `solid-js` 1.9.21 to the root and `examples/`; `dependabot-dedupe.yml` then commits the pruned file;
+  - the monthly run of `cross-router-bench/`;
+  - the next release: `changesets.yml` installs a trusted lockfile.
+
+## Dependabot's handled failures are read weekly against a baseline (#3080, 2026-12-17)
+
+**Problem.** Dependabot ends most of its npm runs in failure for failures it already had, so a new one changes nothing anyone sees. From 2026-10-05 to 2026-12-03 the root's full runs failed 8 times in 23, the examples' 7 in 23 and the bench's 1 in 17. On 2026-11-30 the root's run 46351248145 and the examples' 46352001848 tried `solid-js` 2.0.3 and failed. The `patches` group created no change for 1.9.20, and the one line that set the root's run apart from the next was `Handled error whilst updating solid-js: dependency_file_not_resolvable`. Nothing read it. Since "pnpm refuses a trust downgrade in every workspace", a refused direct dependency is also no more than a log line.
+
+**Solution.**
+
+- `scripts/dependabot-failures.mjs` reads, for each npm entry of `.github/dependabot.yml`, the log of its latest full run of "Dependabot Updates". It also reads the jobs of the same batch that refresh the group pull requests the full run left to them, which its log names with `Detected existing pull request # for the dependency group '<group>'`.
+  - A failure is a line of four forms: `Handled error whilst updating <dependency>: <type>`, `Handled error whilst processing job: <type>`, `Error processing <dependency> (<class>)` and `pnpm trust downgrade detected for <dependency>@<version>`.
+  - A failure is new when no entry of `scripts/dependabot-failures-baseline.json` for its directory matches it, by its type and by a glob of the dependency.
+  - The report also names what the reader could not read:
+    - an entry whose latest full run is older than its interval and a day, which is what a halt of Dependabot looks like;
+    - a deferred group that no job of the batch refreshed;
+    - a run whose summary (`Dependabot encountered 'N' error(s)`) counts more errors than its lines name;
+    - a run that failed without a summary, or ended neither in success nor in failure.
+- `.github/workflows/dependabot-failures.yml` runs it on Mondays at 08:53 UTC, and by hand.
+  - A run from `master`, the schedule's or a manual one, keeps one tracking issue, labelled `dependencies` and `area: ci/cd`. A finding opens it, each run rewrites it and comments the lines its previous body did not hold, and the first clean run closes it.
+  - A reader that wrote no reading is a finding of its own.
+  - A manual run from another branch, whose baseline can differ, writes its step summary and nothing else. Runs queue, so a manual run never cancels a scheduled one.
+- The baseline is the check's first reading (CLAUDE.md, "A new check's first reading is absorbed by the change that adds it"). It holds the root's `@testing-library/jest-dom`, and in `/examples` the class `@real-router/*`, by glob. Each entry carries its reason.
+- `checks-registry.test.mjs` names the workflow's line a report. `scripts/tests/dependabot-failures.test.mjs` holds:
+  - the reading of lines copied from the runs above;
+  - the acceptance pair;
+  - each control;
+  - the script's copy of the npm entries against `dependabot.yml`;
+  - the schedule's order against Dependabot's;
+  - the issue step, run against a stub of the API.
+
+**Why — measured** (the 171 runs of the npm entries from 2026-11-01 to 2026-12-17, their logs, and dependabot-core `2c87b8a72b17`).
+
+- **The acceptance.** Run 46351248145 against the reading of 47132808683 and its refresh job (2026-12-03) reports `solid-js`; 47132808683 against its own reading reports nothing.
+- **Which runs.** A full run's title is `npm_and_yarn in <dir> - Update #N`, and the root's `<dir>` is `/.`; any other job's is `npm_and_yarn in <dir> for <dependencies>`. GitHub cuts a long title short (19 of the 905 npm titles since 2026-04-28), so the parser reads a title's start alone. The job definition in each log names the command and the directory: `version` with `source.directory` for a full run, `recreate` with `source.directories` and `dependency-group-to-refresh` for a refresh.
+- **The batch.** In all 41 full runs, each deferred group had a refresh job in the same directory, started within seconds of the full run; the reader takes five minutes either side. Jobs outside the batch carried no failure the batch lacked: one rebase of a group pull request, the single-dependency rebases (`… for preact`, most of the runs) and the security jobs.
+- **The count control.** In all 171 logs the `Handled error` lines equal the rows of the run's summary table, the summary's count equals those rows, and a run failed exactly when the count was above zero. dependabot-core records some errors without such a line (`update_files_command.rb`, `security_update_helpers.rb`, `base_command.rb`), and the count is what catches a form the reader does not read.
+- **The `@real-router/*` class.** A release of a package peers the core it was released with: `@real-router/react@0.39.1` peers `>=0.179.0`, while the examples' lockfile held 0.173.0. The `real-router` group updates its members one at a time, so a package tried before the core fails, and the refresh of 2026-12-16 took them. Over the seven weeks eight such names failed, and each release changes which.
+- **Replay.** The weekly check, run each Monday from 2026-11-16 to 2026-12-14 with the reading of 2026-11-09 as its baseline:
+  - on 2026-11-30 it reports `solid-js` and the majors of `vitest` and `@testing-library/jest-dom`;
+  - on 2026-12-07 it reports `sv-router` in the bench;
+  - with exact names, the examples' `@real-router/*` failures raise it on 4 of the 5 Mondays, and with the glob on none;
+  - no Monday reports a run it could not read.
+- **Live probe**, 2026-12-17: the reader read the batch of 2026-12-15 of all three entries in 36 s, and found nothing outside the baseline.
+- **Mutants.** 95 ran against the test: 94 killed, 1 survived by design. It joins the logs of a run's jobs without a line break, and the reader's patterns do not anchor at a line's start.
+
+**Not done.**
+
+- **A failure accepted after the first reading has no entry to take**, since an entry only leaves the baseline. It is fixed, or its update moves in `dependabot.yml` (an ignore, a group), or the issue stays open.
+- **A release-age block is not read** (`pnpm release-age block detected …`): the cooldown delays such an update by design.
+- **No check holds dependabot-core's wording.** The count control catches a recorded error whose line changes. A trust downgrade is no recorded error: if its named line changes, the reader falls back to `(unnamed)`, and only while the warn line keeps its words.
+- **A manual run inside a running batch raises a false finding.** The reader lists completed runs only, so between the end of a full run and the end of its refresh jobs a deferred group reads as unread, and a run from `master` opens the issue; the next clean run closes it. On 2026-12-17 the batch of `/examples` left that gap open for 7 minutes, 16:07 to 16:14 UTC. The schedule's 08:53 falls hours after the batches of 04:00.
+- **First real runs.** Two manual runs on 2026-12-17 read with the workflow's token (`actions: read`). The first read the batches of 2026-12-15. The second read a batch of `/examples` that Dependabot's "Check for updates" started by hand; no REST endpoint starts one.
+
+## The adapter benchmark's bundles build on every pull request with code and in pre-push (#2718, 2026-12-18)
+
+**Problem.** The adapter benchmark bundles each framework's test app with its adapter and runs a self-check before it measures. Only the `adapters` job of `codspeed.yml` built those bundles, after the merge: it runs on the self-hosted VPS, which takes no pull request, and no hook built them. Two changes that broke one were seen on `master` first:
+
+- #2712, 2026-10-11: a grouped bump re-resolved `packages/preact` alone, and the preact bundle took two copies of `preact`; one red run.
+- #3071, 2026-12-03: `svelte` 5.59.2 reads `customElements`, which the jsdom shim did not set; 53 of the 60 runs on `master` failed and the other 7 were cancelled, until `92ccef2c0` (#3082) five days later.
+
+**Solution.**
+
+- The root script `test:adapter-bench` runs `bench:adapter` of `benchmarks/`: `prebuild:adapter`, then `adapter-bench/codspeed.mts` in plain Node. Each suite's self-check and benches run, nothing is measured, and a navigation that does not commit throws.
+- `ci.yml` runs it in the job `adapter-bench` on every pull request that carries code, Dependabot's included. Past the no-code short-circuit `CI Result` fails its skip as it fails its failure, and `ci-gate-completeness.test.mjs` holds that as the row "when should_run".
+- `scripts/checks.mjs` registers it with the `pre-push` stage and `ciBy` that job. Every push runs it, a direct push to `master` among them.
+
+**Why — measured** (2026-12-18, on `origin/master` and the 90 days before it).
+
+- **The acceptance.** The command fails on the tree of `0a1c887a2` (`TypeError: Cannot read properties of undefined (reading '__H')` in the preact suite, exit 1) and passes on `76fd6de3f`, each from `git archive` with a frozen install of its own. The same split made on today's tree, by `pnpm --filter @real-router/preact update preact-render-to-string --lockfile-only`, fails it the same way.
+- **Every pull request with code, not the CodSpeed gate's verdict.** The issue proposed the verdict of `scripts/codspeed-gate.mjs`. Its lockfile rule reads the importers `benchmarks`, `packages/core` and the root, while vite resolves an adapter's `src` through the adapter's own importer, and on the split above the gate answers skip. Over the 400 pull requests merged in the 90 days:
+  - the gate's verdict runs the job on 135;
+  - the verdict or a change of the root lockfile, on 153;
+  - every pull request with code, on 371. On 241 of them the gate finds nothing changed: 124 release pull requests, 49 of the examples workspace, the rest tests, docs, packages the bench does not load and dev-tool bumps.
+
+  The owner chose the last, the one that leans on no model of what the bundles read.
+- **The gate keeps its importers.** A gate that reads each adapter's importer with that adapter's `src` imports was replayed over the 163 lockfile commits of the 90 days and dropped. It adds one RUN, for `ws` under `ink` in `packages/react`, and none a measurement needs: `ink`, `preact-render-to-string` and `devalue`, which an adapter's `src` imports and the apps do not, are not in the bundles.
+- **pre-push as well.** Of the 1499 first-parent commits of the 90 days, 1053 are direct pushes, and so are 112 of the 163 that change the lockfile. The gate answers RUN for 48 of those 112, among them `bab2ee8ab` (the jsdom the shim runs on) and `f9ea18310` (the Angular stack). No pull request sees them.
+- **`pnpm dedupe` refuses the #2712 split today.** Made again on today's tree, the split fails the `pnpm dedupe --check` of pnpm 12.29, and the one change the check proposes is the `preact` entry of `benchmarks`. On the lockfile of `0a1c887a2` the check names the split among changes in other importers, and it fails on `76fd6de3f` too, so the historical pair is no control for it. At `0a1c887a2` the repository ran pnpm 12.4.1. `lint:dedupe` and `dependabot-dedupe.yml` refuse or repair such a split before the merge, and the job does not rest on that.
+- **Cost.**
+  - Locally the command takes 21 s cold (14 s to build, 7 s to run) and about 10 s after a build, with 4 s of it building from the turbo cache.
+  - From a worktree under `TURBO_CACHE=local:r` the bundles miss the cache, 0 of 11 tasks, and it takes about 15 s.
+  - The job runs on a standard GitHub-hosted runner, free for a public repository. A busy run already waits for a free slot: in one of four sharded runs read, jobs started 12 to 93 s late.
+- **Mutants.** 13 against `ci-gate-completeness.test.mjs` and `checks-registry.test.mjs`. 10 killed: the guard of `CI Result` removed, moved before the short-circuit, taking a skip, or reading another job; the job out of `needs`; the entry's stage or `ciBy`; the root script's name; the CI line. 3 survived by design: the job's own `if:` on another output, which the guard turns into a red gate, or removed, which only adds runs; and a comment edit.
+
+**Not done.**
+
+- A break that shows only under CodSpeed's instrument (valgrind, `--no-opt`, `--no-maglev`, `--predictable`) still shows after the merge: the job runs plain Node. A copy of `@codspeed/core`'s flag list would drift with its bumps.
+- Nothing holds what `test:adapter-bench` runs: a script that stopped running the suites would pass.
+- A red bench on `master` turns every pull request with code red and stops every push until it is fixed.
+- The measurement on `master` still skips a move in an adapter's importer alone; the comment on `HARNESS_IMPORTERS` says so.
+- **First real runs.** pre-push: the push that carries this entry. The job: the next pull request with code.

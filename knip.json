@@ -210,7 +210,9 @@
   "ignoreDependencies": [
     "@stryker-mutator/api",
     "@sonar/scan",
-    "dotenv-cli"
+    "dotenv-cli",
+    "osv-scanner",
+    "vale"
   ],
   "ignoreBinaries": [
     "tree",

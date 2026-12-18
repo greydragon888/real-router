@@ -1,10 +1,12 @@
 import { useEffect } from "react";
 
 import {
+  completeHydration,
   createRouteAnnouncer,
   createScrollRestoration,
   createScrollSpy,
   createViewTransitions,
+  skipPageLoadCommits,
 } from "./dom-utils";
 import { RouterProviderCore } from "./RouterProviderCore";
 
@@ -54,7 +56,10 @@ export const RouterProvider: FC<RouteProviderProps> = ({
       return;
     }
 
-    const announcer = createRouteAnnouncer(router, announceOptions);
+    const announcer = createRouteAnnouncer(
+      skipPageLoadCommits(router),
+      announceOptions,
+    );
 
     return () => {
       announcer.destroy();
@@ -126,12 +131,19 @@ export const RouterProvider: FC<RouteProviderProps> = ({
       return;
     }
 
-    const vt = createViewTransitions(router);
+    const vt = createViewTransitions(skipPageLoadCommits(router));
 
     return () => {
       vt.destroy();
     };
   }, [router, viewTransitions]);
+
+  // After the first render, and after the helpers above, which hear the commit
+  // it makes: the router moves from the server's state to the one the address
+  // shows (#3234).
+  useEffect(() => {
+    completeHydration(router);
+  }, [router]);
 
   return <RouterProviderCore router={router}>{children}</RouterProviderCore>;
 };

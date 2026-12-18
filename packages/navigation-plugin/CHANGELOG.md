@@ -1,5 +1,32 @@
 # @real-router/navigation-plugin
 
+## 0.22.0
+
+### Minor Changes
+
+- [#3276](https://github.com/greydragon888/real-router/pull/3276) [`428e896`](https://github.com/greydragon888/real-router/commit/428e8960906b1e1b21f8ebbfd4170d5d8900e2a7) Thanks [@greydragon888](https://github.com/greydragon888)! - Stop freezing the `ROUTE_NOT_FOUND` error of an unmatched URL ([#2775](https://github.com/greydragon888/real-router/issues/2775))
+
+  On a same-document navigation to a URL no route matches, with the router option `allowNotFound: false`, the plugin emits `$$error` with a `RouterError` `ROUTE_NOT_FOUND` and rejects the navigation's intercept with the same error. That error is no longer frozen, so a tool that writes into an error it handles works on it. The plugin no longer imports `freezeThrownError` from `@real-router/core/utils`.
+
+  **Breaking change (pre-1.0).** The wiki described the errors the URL plugins raise as frozen. A write into this one in a `$$error` listener or a plugin's `onTransitionError` now lands instead of throwing `TypeError` in strict mode, and both the listeners after it and the intercept's rejection carry it. Annotate a copy.
+
+### Patch Changes
+
+- Updated dependencies [[`428e896`](https://github.com/greydragon888/real-router/commit/428e8960906b1e1b21f8ebbfd4170d5d8900e2a7)]:
+  - @real-router/core@0.186.0
+
+## 0.21.0
+
+### Minor Changes
+
+- [#3259](https://github.com/greydragon888/real-router/pull/3259) [`b413bef`](https://github.com/greydragon888/real-router/commit/b413bef8299ac4e633ace13298537f62785bf937) Thanks [@greydragon888](https://github.com/greydragon888)! - Add `router.getLocation()` and `router.holdAddress()`, with which `hydrateRouter` keeps the address the browser opened ([#3234](https://github.com/greydragon888/real-router/issues/3234))
+
+  - `router.getLocation()` returns the router path of the address the browser shows — what `start()` starts from when it is given no path.
+  - `router.holdAddress()` holds the address bar: the router's next commit, and each later commit of that same state, write no history entry until the returned function runs or the router commits another state. A commit of another state ends the hold and writes its entry as any commit does.
+  - The page load's navigation record goes to the navigation that moves the router to the state the address shows — the step `router.completeHydration()` takes — so the load's `navigationType` (`"reload"`, `"traverse"`, …) is published there; the held start reports `"replace"`. A navigation to another state before the step publishes its own `navigationType`, as without the hold, and its commit drops the load's record. A navigation the router refuses leaves the record to the step — a link, a Back or a `history.pushState()` the browser starts included — and a move a newer navigation supersedes leaves it to the move after it. A release of the hold drops the record, so when a guard refuses or redirects the hydration's start, or a `stop()` ends it, the navigation that commits next publishes the `navigationType` it derives, as without the hold. A `start()` after a hydration refused before its start begins a transition — one whose payload path no route matches under `allowNotFound: false` — derives its type too, where without the hold it publishes the load's.
+
+  **BREAKING CHANGE:** `onTransitionSuccess` no longer writes the history entry for a held commit. `usePlugin` refuses with `PLUGIN_CONFLICT` a router that already has a `getLocation` or `holdAddress` member: rename the other extension.
+
 ## 0.20.1
 
 ### Patch Changes

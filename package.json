@@ -1,6 +1,6 @@
 {
   "name": "real-router",
-  "version": "0.185.1",
+  "version": "0.188.0",
   "type": "module",
   "description": "A real router. Just routing, nothing else.",
   "scripts": {
@@ -15,6 +15,7 @@
     "test:leaks": "turbo run test -- --detect-async-leaks",
     "test:changed": "turbo run test -- --coverage.changed",
     "test:tooling": "node scripts/scripts-tests.mjs tooling --here",
+    "test:adapter-bench": "pnpm --dir benchmarks run bench:adapter",
     "mutation:analyze": "node scripts/mutation-analyze.mjs",
     "lint": "turbo run lint",
     "lint:fix": "turbo run lint:fix",
@@ -126,9 +127,10 @@
     "jscpd": "5.4.3",
     "jsdom": "31.2.0",
     "knip": "6.55.0",
+    "osv-scanner": "aqua:google/osv-scanner@2.6.0",
     "prettier": "3.10.2",
     "publint": "0.3.25",
-    "semver": "7.8.5",
+    "semver": "7.8.6",
     "size-limit": "14.3.0",
     "smol-toml": "1.9.1",
     "svelte-eslint-parser": "1.13.0",
@@ -140,8 +142,9 @@
     "typescript": "6.0.3",
     "typescript-eslint": "8.75.0",
     "unrun": "0.3.1",
+    "vale": "aqua:vale-cli/vale@3.20.0",
     "vitest": "5.1.2",
     "yaml": "2.9.1"
   },
-  "packageManager": "pnpm@12.26.0+sha512.5b4e5e08e703dcbc8bfe091e747d1cf70b3449d96da39137b050cb4904f3eaa4ce3cf9e45fb09a3290a64f03d8e8b370f95b90ef9a937fd00fb39f83348345a9"
+  "packageManager": "pnpm@12.29.0+sha512.deae9ae2928a517c74b622f46829a861265c024d8a26f0900d551a894f026951b8c3a8bfa09cccda152d354adae29fdea33667f67ad6b19c079450a5239a2871"
 }

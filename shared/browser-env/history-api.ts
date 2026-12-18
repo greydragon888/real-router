@@ -36,3 +36,9 @@ export const getState: NonNullable<HistoryBrowser["getState"]> = () =>
 export const go: NonNullable<HistoryBrowser["go"]> = (delta) => {
   globalThis.history.go(delta);
 };
+
+export const replaceEntryState: NonNullable<
+  HistoryBrowser["replaceEntryState"]
+> = (state) => {
+  globalThis.history.replaceState(state, "");
+};

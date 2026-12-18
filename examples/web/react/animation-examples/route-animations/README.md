@@ -15,7 +15,7 @@ Demonstrates route animations via CSS `@keyframes` + an async `subscribeLeave` l
 | List FLIP with ghost exits            | Free                                           | Implemented (≈80 LOC)                            | Out of scope                        | Free via `<motion.li layout>`      |
 | Persistent shell crossfade            | Free (pixel-level snapshot diff)               | Granular `[data-route-root]` placement           | Out of scope (no shell)             | Out of scope (no shell)            |
 | Rendering suppression during playback | Yes — clicks land on overlay                   | None — DOM stays interactive                     | None                                | None                               |
-| External dependency                   | None                                           | None                                             | None                                | `motion` (~50 KB min+gzip)         |
+| External dependency                   | None                                           | None                                             | None                                | `motion` (~38 KB min+gzip, ~18 KB more on demand) |
 | Code size                             | ~30 LOC utility + ~120 LOC policy              | ~30 LOC helper + ~250 LOC policy                 | ~80 LOC hook + per-page useEffect   | ~100 LOC App + inner motion props  |
 
 Pick `route-animations/` if you need Firefox 143- support, custom timing per route, full router coordination (URL + UI in lock-step), and the most control over choreography. The other three trade some of that for simpler code or library ergonomics.

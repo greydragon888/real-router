@@ -251,7 +251,7 @@ describe("reachability census (#2303)", () => {
     });
   });
 
-  it("/utils — nine discipline primitives, no types", () => {
+  it("/utils — eight discipline primitives, the no-op published plugins import, no types", () => {
     expect(exportsOf(SUBPATHS[3].file)).toStrictEqual({
       values: [
         "adoptChannel",

@@ -75,6 +75,7 @@ src/
 │   ├── scroll-restore.ts       # createScrollRestoration — opt-in scroll capture + restore
 │   ├── scroll-spy.ts           # createScrollSpy — IntersectionObserver → URL hash (#575)
 │   ├── view-transitions.ts     # createViewTransitions — subscribeLeave-based VT integration
+│   ├── page-load.ts            # skipPageLoadCommits, completeHydration — the RouterProvider takes the hydration step in onMounted (#3234)
 │   └── direction-tracker.ts    # createDirectionTracker — re-exported from src/index.ts (#2587); RouterProvider does not consume it
 ├── utils/
 │   └── createHttpStatusSink.ts # /ssr — fresh { code: undefined } sink per request

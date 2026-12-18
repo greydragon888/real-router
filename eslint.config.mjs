@@ -700,6 +700,7 @@ const blocks = tsEslint.config(
       // preventAtEnd autofix strips the leading `*` from compact closings
       // like `* text */` (the dominant multi-line style here), corrupting
       // valid comments. Cannot distinguish that from the `**/` typo it targets.
+      // workaround: revisit:2027-06-14
 
       // ============================================
       // PROHIBITIONS
@@ -904,7 +905,8 @@ const blocks = tsEslint.config(
         { checkArguments: false, checkArrowFunctionBody: false },
       ],
       "unicorn/no-typeof-undefined": "off", // Incompatible with typescript-eslint
-      "unicorn/expiring-todo-comments": "off", // Incompatible with ESLint 9.27
+      // workaround: revisit:2027-06-14
+      "unicorn/expiring-todo-comments": "off", // Reports nothing, not even an expired TODO, under ESLint 10
 
       // v65: seven of the recommended rules eslint-plugin-unicorn 65 added run
       // at their recommended `error` level
@@ -1024,6 +1026,7 @@ const blocks = tsEslint.config(
       // the entire test env. All 37 hits are test assertions reading `.innerHTML`
       // (`expect(el.innerHTML.trim())…`); autofixing to `.getHTML()` would throw
       // TypeError at runtime. Reading innerHTML in a test is correct and universal.
+      // workaround: revisit:2027-06-14
       "unicorn/prefer-dom-node-html-methods": "off",
       // v72: `.then(f, g)` → `.then(f).catch(g)` changes semantics — the 2-arg
       // form's reject handler does NOT catch errors thrown by the fulfill handler.
@@ -1212,6 +1215,9 @@ const blocks = tsEslint.config(
       "**/tests/**/helpers.tsx",
       "**/tests/**/*.stress.ts",
       "**/tests/**/*.stress.tsx",
+      // The battery of a place that hands out a router's promise: it registers
+      // cells, and the packages' tests call it.
+      "**/tests/helpers/handedPromiseCells.ts",
     ],
     plugins: {
       vitest: vitestPlugin,
@@ -1237,10 +1243,16 @@ const blocks = tsEslint.config(
       "vitest/prefer-expect-type-of": "off", // Conflicts with @typescript-eslint/unbound-method
       "vitest/padding-around-expect-groups": "warn",
       "vitest/consistent-test-filename": "warn",
+      // A call of the handed-promise battery registers the cells of its place.
+      "vitest/require-hook": [
+        "warn",
+        { allowedFunctionCalls: ["handedPromiseCells"] },
+      ],
       "vitest/prefer-strict-equal": "error",
       // v1.6.4: Prefer mockReturnValue over mockImplementation(() => value)
       // NOT enabled: autofix is unsafe — breaks mockImplementation with dynamic expressions
       // e.g. mockImplementation(() => timestamps[callIndex++]) → mockReturnValue(timestamps[callIndex++])
+      // workaround: revisit:2027-06-14
       // "vitest/prefer-mock-return-shorthand": "warn",
       // Disable some TypeScript rules for tests
       "@typescript-eslint/consistent-type-assertions": "off",
@@ -1270,6 +1282,7 @@ const blocks = tsEslint.config(
       // reads like `vi.mocked(console[messageLevel])` (method handed to an
       // identity cast, never invoked unbound). Same structural-FP class as the
       // base rule off above; aligned here rather than fixed per-site.
+      // workaround: revisit:2027-06-14
       "vitest/unbound-method": "off",
       "sonarjs/no-commented-code": "off",
       "sonarjs/no-duplicate-string": "off",

@@ -180,13 +180,37 @@ Exception — first transition after a cross-document load: the constructor stag
 
 On F5, browser back/forward across the JS context boundary, or a fresh URL bar entry, the prior JS context is destroyed. The `navigate` event handler in `onStart` never sees the activation event. Without priming, `deriveNavigationType` falls through to `"replace"` for every initial transition — breaking scroll restoration on reload (#497) and any consumer branching on `state.context.navigation.navigationType`.
 
-The plugin reads `navigation.activation.navigationType` ([Baseline 2026](https://html.spec.whatwg.org/multipage/nav-history-apis.html#dom-navigationactivation-navigationtype): Chrome 123+, Firefox 147+, Safari 26.2+) **once in the constructor** via `browser.getActivationType()` and stages a record from it for the router's first transition — or for its first commit, when `start()` lands on a URL no route matches. The first transition start or commit the plugin hears takes it, and keeps it if that transition then fails. A `start()` refused before it begins a transition leaves the record to the next `start()`, and so does a `traverseToLast()` refused before the router starts. The constructor stages it only when `router.getState()` and `router.getPreviousState()` are both `undefined`: a plugin installed after the router's first commit, or after a `stop()` since, stages none. A start that ends without a commit — refused, or stopped before it lands — leaves the previous state `undefined`, and a plugin installed then stages it. Later transitions derive their metadata with `deriveNavigationType`.
+The plugin reads `navigation.activation.navigationType` ([Baseline 2026](https://html.spec.whatwg.org/multipage/nav-history-apis.html#dom-navigationactivation-navigationtype): Chrome 123+, Firefox 147+, Safari 26.2+) **once in the constructor** via `browser.getActivationType()` and stages a record from it for the router's first transition — or for its first commit, when `start()` lands on a URL no route matches. The first transition start or commit the plugin hears takes it, and keeps it if that transition then fails; under the address hold, the commit that moves the router to the state the address shows takes it (see "The address hold (#3234)"). A `start()` refused before it begins a transition leaves the record to the next `start()` — unless the address is held for it, whose release drops the record — and so does a `traverseToLast()` refused before the router starts. The constructor stages it only when `router.getState()` and `router.getPreviousState()` are both `undefined`: a plugin installed after the router's first commit, or after a `stop()` since, stages none. A start that ends without a commit — refused, or stopped before it lands — leaves the previous state `undefined`, and a plugin installed then stages it. Later transitions derive their metadata with `deriveNavigationType`.
 
 Limitations:
 
 - `userInitiated` is always `false` — the browser does not expose whether F5 came from a key press or `location.reload()`.
 - `direction` for `traverse` is `"unknown"` — direction-from-activation (`from.index` vs. `entry.index`) is a possible follow-up; the conservative `"unknown"` matches the issue's acceptance criteria #4.
 - Browsers without `navigation.activation` (Chrome 102–122, custom `NavigationBrowser` mocks) get `getActivationType() === undefined` — the plugin falls back to the legacy `deriveNavigationType` path. Acceptable for the sub-2% Chromium tail.
+
+### The address hold (#3234)
+
+`holdAddress()` and `getLocation()` are router extensions the plugin shares
+with `browser-plugin` and `hash-plugin` (the hold is `browser-env`'s
+`createAddressHold`). A held commit —
+the first after the call, and each later commit of that same state — writes
+nothing to the entry, neither its URL nor its state; a commit of another state
+ends the hold and writes as any commit does. A held commit also takes no
+activation record: its `navigationType` is derived (`"replace"` for the
+start). The transition or commit that moves the router to the state the
+address shows — the step `completeHydration()` takes — publishes the record,
+unless the browser started it with a record of its own, and the commit that
+ends the hold takes it: a move a newer navigation supersedes leaves it to the
+next. A navigation to another state takes its own record, as without the
+hold, and its commit drops the load's; one the router refuses leaves it to
+the step, a link, a Back or a `history.pushState()` the browser starts
+included. A release of the hold drops the record (the hold's `onRelease`),
+whether or not it held a commit: the step's refusal releases it, and so does a
+start that fails, after which the navigation that commits derives its type,
+as without the hold. A start refused before it begins a transition releases
+it too, so the next `start()` derives its type where without the hold it takes
+the record: the hold does not track whether a transition began under it.
+`address-hold-3234.test.ts` holds the cells.
 
 ### UNKNOWN_ROUTE: updateCurrentEntry, Not navigate
 
@@ -411,6 +435,7 @@ navigation-plugin reuses URL and environment utilities from `shared/browser-env/
 - `createOptionsValidator` — options validation
 - `createStartInterceptor` — `router.start()` path injection (shared across browser-plugin/hash-plugin/navigation-plugin via the structural `LocationSource` type)
 - `createReplaceHistoryState` — `router.replaceHistoryState(...)` extension (shared via the structural `ReplaceStateBrowser` type — works with both `Browser` and `NavigationBrowser`)
+- `createAddressHold` — the `holdAddress()` extension, the verdict `onTransitionSuccess` asks and the one `onTransitionStart` peeks at before it hands out the activation record (#3234)
 
 Unlike browser-plugin, navigation-plugin does **not** use `createSafeBrowser`, `createPopstateHandler`, `createPopstateLifecycle`, `updateBrowserState`, or `isStateStrict` from browser-env — those are History API specific.
 
@@ -424,6 +449,8 @@ Plugin uses `api.extendRouter()` to register all extensions. The returned unsubs
 | ------------------------------------------------------------------ | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `buildUrl(name, params?, search?, options?: { hash? })`            | `string`             | Build full URL with base path. Query channel at position 3, options at position 4 (#1548). Optional `hash` (decoded, no leading `#`) is encoded via `encodeURI(s).replace(/#/g, "%23")` and appended. |
 | `matchUrl(url)`                                                    | `State \| undefined` | Parse URL to router state                                                                                                                                                                                    |
+| `getLocation()`                                                    | `string`             | The router path of the address the browser shows — what `start()` starts from without a path (#3234) |
+| `holdAddress()`                                                    | `() => void`         | Holds the address until the returned function runs or the router commits another state — see "The address hold" (#3234) |
 | `replaceHistoryState(name, params?, search?, options?: { hash? })` | `void`               | Update browser URL without triggering navigation. Tri-state `hash`: `undefined` preserves, `""` clears, value sets.                                                                                          |
 
 ### Exclusive extensions (Navigation API only)

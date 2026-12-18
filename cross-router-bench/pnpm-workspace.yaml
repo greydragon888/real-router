@@ -5,19 +5,32 @@
 # release). The weekly snapshot moves them to the latest release before it
 # measures: `pnpm update --no-save "@real-router/*"`.
 overrides:
-  # @angular/build depends on an exact vite of its own; this collapses that
-  # edge onto the exact vite the manifest declares, so the tree holds one vite,
-  # and not the one @angular/build pins, whose advisories the root
-  # pnpm-workspace.yaml describes under its `vite` entry. Scoped to that edge
-  # rather than global, for the reason given there, which also says why the
-  # overrides check accepts it narrowing no range. Its floor is the vite
-  # @angular/build pins. An entry stays only while the tree resolves to an
+  # @angular/build 22.2 depends on an exact vite of its own, 8.3.0 or 8.3.5 by
+  # patch release, and both carry advisories that 8.3.7 fixes; this collapses
+  # that edge onto the exact vite the manifest declares, so the tree holds one
+  # vite, and not the one @angular/build pins.
+  # It narrows no range, so the overrides check reports it "dead", and
+  # `scripts/overrides-accepted.json` accepts that finding. Its floor is the
+  # vite @angular/build pins; the ceiling keeps it inside the major
+  # @angular/build declares. An entry stays only while the tree resolves to an
   # affected release without it, as in the root pnpm-workspace.yaml.
+  # ⚠ Scoped to that edge, not global. An override that reaches a direct
+  # dependency becomes its recorded specifier: a raised pin then installs
+  # nothing, with the install green and the lockfile untouched, and
+  # `pnpm update --no-save` rewrites the specifier into a lockfile that
+  # `install --frozen-lockfile` refuses.
   '@angular/build>vite': '>=8.3.0 <9'
+  # GHSA-rfgr-cjwv-66j6 (Medium, a ReDoS in semver's range parsing) is fixed in
+  # 5.7.3, 6.3.2 and 7.8.6. @angular/build pins an exact semver, 7.8.5 in every
+  # 22.2 release; 22.3.0 is the first to pin 7.8.6. Drop it when @angular/build
+  # pins a fixed release: the overrides check then reports it.
+  '@angular/build>semver': '>=7.8.6 <8'
 updateNotifier: false
 saveExact: true
 # ⚠ `ignore` keeps pnpm-lock.yaml ONE YAML document: GitHub's dependency graph
-# reads only the first. The root pnpm-workspace.yaml has the measurement.
+# misreads the runtime and development scopes of a two-document one. The root
+# pnpm-workspace.yaml has the measurement.
+# workaround: revisit:2027-03-15
 pmOnFail: ignore
 loglevel: error
 autoInstallPeers: true
@@ -25,6 +38,13 @@ strictPeerDependencies: true
 strictDepBuilds: true
 scriptShell: bash
 minimumReleaseAge: 0
+# The trust policy is the root's: the root pnpm-workspace.yaml says why, how
+# an exclusion is written and pruned, and why trustLockfile is `true`.
+trustPolicy: no-downgrade
+trustPolicyExcludePrune: true
+trustPolicyExclude:
+  - solid-js@1.9.20 # 2.0.0 carried a trusted publisher
+trustLockfile: true
 allowBuilds:
   '@parcel/watcher': true
   esbuild: true

@@ -90,8 +90,8 @@ function track<T extends { destroy: () => void }>(instance: T): T {
   return instance;
 }
 
-// Plain-object `sessionStorage` mock — the real global is not spyable under
-// vitest+jsdom, so a `Storage.prototype` spy silently observes nothing. Why, in
+// Plain-object `sessionStorage` mock — a spy on the real global is swallowed as
+// a stored item, and the mock does not depend on the host's Storage. Why, in
 // full: IMPLEMENTATION_NOTES.md § "Adapter scroll tests mock `sessionStorage`".
 function createMockStorage(): Storage {
   const store = new Map<string, string>();
@@ -618,7 +618,7 @@ describe("createScrollRestoration", () => {
     sr.destroy();
   });
 
-  // Angular's `provideRealRouterFactory` installs the utility in an environment
+  // Angular's `provideClientRouter` installs the utility in an environment
   // initializer, before the app initializer starts the router; `start()`
   // commits a replace with no previous route.
   it("the start commit, a replace with no previous route, keeps the next capture", () => {

@@ -7,12 +7,12 @@ import {
   errorCodes,
 } from "../../constants";
 import { adoptForeignBag, freezeStateShell } from "../../helpers";
-import { RouterError, freezeThrownError, raiser } from "../../RouterError";
+import { RouterError, markThrownError, raiser } from "../../RouterError";
+import { reportUnexpected } from "../../utils/reportUnhandled";
 import {
   CACHED_NOT_STARTED_REJECTION,
   CACHED_PRE_BOOT_COMMIT_REJECTION,
   isAsyncResult,
-  isExpectedRejection,
   PRE_SUPPRESSED,
 } from "./constants";
 import { executeNavigation } from "./transition/executeNavigation";
@@ -62,13 +62,14 @@ export class NavigationNamespace {
     // logger, so it cannot be static, and `setDependencies` runs exactly once,
     // at wiring (#1331).
     this.#onSuppressed = (error: unknown): void => {
-      if (isExpectedRejection(error)) {
-        return;
-      }
-
       // Bare `router`: `#settle` hands this one closure the promise of every
       // entry point that returns one, so it cannot name the call (#2821).
-      deps.logger.error("router", "Unexpected navigation error", error);
+      reportUnexpected(
+        error,
+        deps.logger,
+        "router",
+        "Unexpected navigation error",
+      );
     };
   }
 
@@ -82,7 +83,17 @@ export class NavigationNamespace {
     search: SearchParams | undefined,
     opts: NavigationOptions,
   ): State | Promise<State> {
-    return this.#settle(this.#navigate(name, params, search, opts));
+    let result: State | Promise<State>;
+
+    // The whole body is under the checkpoint, as `navigateToState`'s is: a
+    // throw anywhere in it rejects rather than leaving synchronously (#3244).
+    try {
+      result = this.#navigate(name, params, search, opts);
+    } catch (error: unknown) {
+      return this.settleRejection(error);
+    }
+
+    return this.#settle(result);
   }
 
   /**
@@ -116,24 +127,33 @@ export class NavigationNamespace {
     try {
       result = this.#navigateToState(state, opts);
     } catch (error: unknown) {
-      // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- the caller's own throw surfaces unchanged; wrapping it would move the origin of an existing failure, which is the rule the channel guard states beside its own read
-      result = Promise.reject(error);
+      return this.settleRejection(error);
     }
 
     return this.#settle(result);
   }
 
   navigateToDefault(opts: NavigationOptions): State | Promise<State> {
-    return this.#settle(this.#navigateToDefault(opts));
+    let result: State | Promise<State>;
+
+    // The whole body is under the checkpoint, as `navigate`'s is (#3244).
+    try {
+      result = this.#navigateToDefault(opts);
+    } catch (error: unknown) {
+      return this.settleRejection(error);
+    }
+
+    return this.#settle(result);
   }
 
   /**
-   * A rejection the facade raises before it reaches `navigate` — the caller's
-   * params bag throwing as it is read — leaves through `navigate`'s own
-   * checkpoint.
+   * A throw leaves through the checkpoint as a rejection, unchanged: one the
+   * facade meets before it reaches `navigate` — the caller's descriptor or
+   * params bag throwing as it is read — and one out of the body of `navigate`,
+   * `navigateToState` or `navigateToDefault`.
    */
   settleRejection(error: unknown): State | Promise<State> {
-    // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- preserve the original throw shape from the caller's own accessor
+    // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- the caller's own throw surfaces unchanged; wrapping it would move the origin of an existing failure
     return this.#settle(Promise.reject(error));
   }
 
@@ -200,7 +220,8 @@ export class NavigationNamespace {
    * The producer's own fire-and-forget guarantee (#721): whatever leaves a
    * public method here is safe to drop on the floor. `#onSuppressed` logs once
    * each rejection `isExpectedRejection` does not accept, whether or not the
-   * caller catches it.
+   * caller catches it, through `reportUnexpected`, the report `start()`'s net
+   * makes.
    *
    * ONE checkpoint per public method, deliberately — not a `.catch()` at each of
    * its return sites. A forgotten site is invisible until it leaks; a
@@ -271,11 +292,6 @@ export class NavigationNamespace {
 
     try {
       toState = deps.buildNavigateState(name, params, search);
-    } catch (error) {
-      // Live region, covered: the always-on channel guard (#1572) throws from
-      // core's own `buildNavigateState`, so this is not a validator-only path.
-      // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- preserve original throw shape from user-provided buildNavigateState
-      return Promise.reject(error);
     } finally {
       this.#preparingDepth--;
     }
@@ -283,7 +299,7 @@ export class NavigationNamespace {
     if (!toState) {
       // ⚑ FRESH, not a shared singleton (#1785). The name is in hand here, and
       // `routeName` is the field a consumer branching on `ROUTE_NOT_FOUND` reads
-      // in order to retry — a module-level frozen error is shared by every
+      // in order to retry — a module-level error is shared by every
       // caller and can therefore carry nobody's. The sibling door one screen up
       // already allocates for exactly this reason.
       //
@@ -301,7 +317,7 @@ export class NavigationNamespace {
       // attaches the handler to exactly the promises that are NOT in that set,
       // so the guarantee is held by the checkpoint rather than by the constant's
       // identity. Pinned by the un-awaited cell in `navigate/error-context`.
-      const notFound = freezeThrownError(
+      const notFound = markThrownError(
         new RouterError(errorCodes.ROUTE_NOT_FOUND, { routeName: name }),
       );
 
@@ -348,7 +364,7 @@ export class NavigationNamespace {
     // mutated between matchPath and navigateToState). UNKNOWN_ROUTE is
     // structurally legal — it is the navigateToNotFound output shape.
     if (name !== constants.UNKNOWN_ROUTE && !deps.hasRoute(name)) {
-      const err = freezeThrownError(
+      const err = markThrownError(
         new RouterError(errorCodes.ROUTE_NOT_FOUND, { routeName: name }),
       );
 
@@ -479,9 +495,6 @@ export class NavigationNamespace {
 
     try {
       ({ route, params, search } = deps.resolveDefault());
-    } catch (error) {
-      // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- preserve original throw shape from user-provided resolveDefault callback
-      return Promise.reject(error);
     } finally {
       this.#preparingDepth--;
     }

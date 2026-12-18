@@ -56,8 +56,11 @@ function isAbortSignal(value: unknown): value is AbortSignal {
  * as its `abortSignal` dependency, stops the clone when the request closes,
  * and exposes `dispose()` plus an async-disposal member for `await using`.
  *
- * If `deps` already carries an `abortSignal`, the request's signal **wins** (it
- * is spread last) — the scope owns the request-lifecycle signal.
+ * `deps` reaches the router's door as it is, so the bags `createRouter`
+ * refuses — a `Map`, an array, a class instance, a getter — are refused here
+ * too. The request's signal replaces an `abortSignal` the bag carries — the
+ * scope owns the request-lifecycle signal — so the bag need not carry one, and
+ * the factories the clone runs while it is built read it.
  *
  * ## When the request closes
  *
@@ -138,10 +141,14 @@ export function createRequestScope<
     throw new TypeError(NO_SIGNAL);
   }
 
-  const router = cloneRouter(base, {
-    ...deps,
-    abortSignal: signal,
-  } as Dependencies);
+  // `deps` reaches the door as it is — a spread before it would turn a `Map`
+  // or a class instance into a plain object and run a getter — and the signal
+  // goes in beside it, before the base's plugin and guard factories run again.
+  const router = cloneRouter(base, deps as Dependencies | undefined, {
+    dependencyOverrides: {
+      abortSignal: signal,
+    } as unknown as Partial<Dependencies>,
+  });
 
   // The listener runs inside the caller's `abort` dispatch, where a throw
   // escapes to the host. `scope.router.dispose()` in place of `scope.dispose()`

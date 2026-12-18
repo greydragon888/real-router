@@ -13,8 +13,8 @@
  * timer.
  *
  * The counting bags are local rather than imported from
- * `packages/core/tests/helpers/hostileBags.ts`: no package outside core reaches
- * into core's test helpers today, and these are ten lines.
+ * `packages/core/tests/helpers/hostileBags.ts`, on which no task of this
+ * package is keyed, and these are ten lines.
  */
 
 import { describe, expect, it } from "vitest";

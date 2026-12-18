@@ -54,18 +54,18 @@ Server (per request):
 Client (initial hydration only):
   createAppRouter()
     → usePlugin(ssrDataPluginFactory(loaders))     # reuses pre-resolved data via #596 — loader skipped
-    → hydrateRouter(router, window.__SSR_STATE__)  # deposits parsed state in scratchpad, calls start(state.path)
+    → hydrateRouter(router, window.__SSR_STATE__)  # deposits parsed state in scratchpad, starts on the server's state
     → hydrate(() => <RouterProvider><App /></RouterProvider>, #root)
                                                    # claims streamed DOM, attaches handlers
                                                    # createResource(...) returns Promise.resolve() on client
                                                    # → no flash, no re-fetch
 ```
 
-**Post-hydration loader skip (#596).** `hydrateRouter()` deposits the parsed `__SSR_STATE__` into a one-shot scratchpad in `@real-router/ssr-utils` before `router.start(state.path)`. `ssr-data-plugin`'s start interceptor reads the scratchpad and writes the server-resolved value to `state.context.data` directly, skipping the loader call. Result: zero loader-driven calls on first paint after hydration. Verified by `post-hydration loader skip (#596)` Playwright tests in [`e2e/ssr-streaming.spec.ts`](e2e/ssr-streaming.spec.ts).
+**Post-hydration loader skip (#596).** `hydrateRouter()` deposits the parsed `__SSR_STATE__` into a scratchpad in `@real-router/ssr-utils` for the start that commits the server's state. `ssr-data-plugin`'s start interceptor reads the scratchpad and writes the server-resolved value to `state.context.data` directly, skipping the loader call. Result: zero loader-driven calls on first paint after hydration. Verified by `post-hydration loader skip (#596)` Playwright tests in [`e2e/ssr-streaming.spec.ts`](e2e/ssr-streaming.spec.ts).
 
 ## Solid-Specific Gotchas
 
-- **`generateHydrationScript()` is mandatory.** Without it, `_$HY` is undefined and the streamed `<template id="...">` chunks have nothing to splice into. Server returns `hydrationScript` as a separate `RenderResult` field; the Express layer injects it ahead of the body stream
+- **`generateHydrationScript()` is mandatory.** Without it, `_$HY` is undefined: `hydrate()` throws a `TypeError`, and each streamed `<template id="...">` patch removes its placeholder and throws before inserting the content. Server returns `hydrationScript` as a separate `RenderResult` field; the Express layer injects it ahead of the body stream
 - **`pipe(NodeWritable)`, not `pipeTo(WritableStream)`.** The example wires `pipe()` (Node-shape `{ write(chunk: string) }`) into a `TransformStream<Uint8Array>` via `TextEncoder` so the server reads chunks the same way as Vue's `renderToWebStream`. `pipeTo()` would force a `Readable.fromWeb` round-trip
 - **`<ErrorBoundary>` over `<Show fallback>`.** Async errors (e.g. rejected `createResource`) propagate up through `<Suspense>`. `<Show fallback={<…>}>` is conditional rendering, **not Suspense-aware** — using it for an async fallback would never catch the error
 - **`createResource(() => props.id, fetcher)`** — the accessor is the source key; Solid re-runs the fetcher when it changes. Inside `<Suspense>`, the boundary pauses until the resource resolves

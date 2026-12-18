@@ -4,6 +4,7 @@ import babel from "@rollup/plugin-babel";
 import nodeResolve from "@rollup/plugin-node-resolve";
 import dts from "rollup-plugin-dts";
 
+import { strictCommonJsPlugin } from "../../tsdown.base.cjs-strict.mjs";
 import { externalFrom } from "./rollup.external.mjs";
 
 const extensions = [".js", ".ts", ".tsx"];
@@ -48,6 +49,10 @@ const compiledJs = {
       exports: "named",
       entryFileNames: "[name].js",
       chunkFileNames: "[name]-[hash].js",
+      // The check `tsdown.base.ts` puts on the CJS build of every package
+      // tsdown builds: rollup emits "use strict" by default, and the build
+      // fails without it.
+      plugins: [strictCommonJsPlugin()],
     },
   ],
   external,

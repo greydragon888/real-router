@@ -9,7 +9,7 @@
 ├── @real-router/core         # peer — Router instance, Navigator, State types
 ├── @real-router/sources      # Subscription layer (createRouteSource, createRouteNodeSource, createActiveSource, getTransitionSource, createDismissableError)
 ├── @real-router/route-utils  # Route tree queries (startsWithSegment)
-└── @real-router/ssr-utils    # serializeRouterState, hydrateRouter (the TransferState bridge of provideRealRouterFactory)
+└── @real-router/ssr-utils    # serializeRouterState (startServerRouter's TransferState write), hydrateRouter (provideClientRouter's read)
 ```
 
 ## Entry Points
@@ -49,7 +49,6 @@ The `/ssr` subpath is built as a ng-packagr secondary entry point: ng-packagr na
 src/                            # Main entry — client API
 ├── index.ts                    # Public exports
 ├── providers.ts                # ROUTER, NAVIGATOR, ROUTE tokens + provideRealRouter
-├── providersFactory.ts         # provideRealRouterFactory (SSR/SSG per-request clones)
 ├── sourceToSignal.ts           # Signal bridge — converts RouterSource<T> to Signal<T>
 ├── types.ts                    # RouteSignals, ErrorContext interfaces
 ├── functions/                  # 9 public inject* functions + 1 internal helper
@@ -65,8 +64,9 @@ src/                            # Main entry — client API
 │   ├── injectOrThrow.ts        # Internal helper — non-null inject() wrapper
 │   └── index.ts
 ├── internal/                   # Internal helpers (not re-exported from src/index.ts)
-│   ├── install.ts              # installScrollRestoration + installViewTransitions — shared by providers + providersFactory
-│   └── subscribeSourceToSignal.ts  # subscribe → setState → cleanup pattern used by RealLink/RealLinkActive/RouteView
+│   ├── install.ts              # installScrollRestoration + installScrollSpy + installViewTransitions + installHydrationCompletion — provideRealRouter's initializers
+│   ├── subscribeSourceToSignal.ts  # subscribe → setState → cleanup pattern used by RealLink/RealLinkActive (RouteView subscribes inline)
+│   └── createStableParams.ts   # shallowEqual content-stabilization of routeParams for RealLink/RealLinkActive
 ├── directives/                 # Directives
 │   ├── RouteMatch.ts           # ng-template[routeMatch] — segment marker
 │   ├── RouteSelf.ts            # ng-template[routeSelf] — exact-match slot for the node itself
@@ -83,18 +83,24 @@ src/                            # Main entry — client API
 │   ├── link-utils.ts           # buildHref, buildActiveClassName, applyLinkA11y, shouldNavigate, targetsAnotherContext, anchorTargetsAnotherContext, navigateWithHash, shallowEqual
 │   ├── route-announcer.ts      # createRouteAnnouncer
 │   ├── scroll-restore.ts       # createScrollRestoration (opt-in scroll capture + restore)
+│   ├── scroll-spy.ts           # createScrollSpy (opt-in IntersectionObserver → URL hash)
 │   ├── view-transitions.ts     # createViewTransitions (opt-in View Transitions API integration)
+│   ├── page-load.ts            # skipPageLoadCommits, completeHydration — taken by internal/install.ts and NavigationAnnouncer
 │   ├── direction-tracker.ts    # createDirectionTracker — optional public utility (re-exported from src/index.ts)
 │   └── index.ts
 └── ssr/                        # SSR-feature entry — @real-router/angular/ssr
-    ├── public_api.ts           # Public exports (8 names + 1 type)
+    ├── public_api.ts           # Public exports
     ├── components/
     │   ├── ClientOnly.ts       # <client-only [fallback]="tpl"> — server emits fallback, client swaps after afterNextRender
     │   ├── ServerOnly.ts       # <server-only> — symmetric inverse of ClientOnly
     │   └── HttpStatusCode.ts   # <http-status-code [code]="N"> — writes to optional HttpStatusSink
     ├── functions/
+    │   ├── startServerRouter.ts    # The server render's router, started before Angular creates the application
+    │   ├── provideClientRouter.ts  # The browser's router — hydrated from TransferState, or started at the address
     │   ├── injectDeferred.ts   # Reads state.context.ssrDataDeferred[key] from ssr-data-plugin
     │   └── provideHttpStatusSink.ts  # Environment providers helper for HTTP_STATUS_SINK
+    ├── internal/
+    │   └── handoff.ts          # The TransferState key and the SERVER_ROUTER mark, not exported
     └── utils/
         └── createHttpStatusSink.ts # HTTP_STATUS_SINK + createHttpStatusSink — request-scoped sink
 
@@ -104,21 +110,21 @@ ssr/
 
 ## Key Differences from React, Preact, Solid, and Vue Adapters
 
-| Aspect                | React                                        | Solid                            | Vue                                   | Angular                                                     |
-| --------------------- | -------------------------------------------- | -------------------------------- | ------------------------------------- | ----------------------------------------------------------- |
-| Reactivity model      | Re-renders (virtual DOM)                     | Fine-grained signals             | Proxy-based refs                      | Angular signals (zoneless-compatible)                       |
-| External store bridge | `useSyncExternalStore`                       | `createSignalFromSource`         | `useRefFromSource` (shallowRef)       | `sourceToSignal` (signal + DestroyRef)                      |
-| Hook/function return  | Values (`RouteState`)                        | Accessors (`Accessor<T>`)        | `{ navigator, route: Ref }`           | `{ navigator, routeState: Signal<RouteSnapshot> }`          |
-| Context mechanism     | `createContext` + Provider                   | `createContext` + Provider       | `provide` / `inject` + `InjectionKey` | `InjectionToken` + `provideRealRouter`                      |
-| Context count         | 3                                            | 2                                | 3                                     | 3                                                           |
-| Components            | JSX (.tsx)                                   | JSX (.tsx)                       | `defineComponent` + `h()` (.ts)       | `@Component` decorators (.ts)                               |
-| Directives            | N/A                                          | N/A                              | `v-link` (custom directive)           | `realLink`, `realLinkActive`, `routeMatch`, `routeNotFound` |
-| Route matching        | `RouteView.Match` (JSX children)             | `RouteView.Match` (JSX children) | `RouteView.Match` (VNode type check)  | `ng-template[routeMatch]` (content children)                |
-| Build tool            | tsdown                                       | rollup + babel-preset-solid      | tsdown                                | ng-packagr (partial compilation)                            |
-| Output format         | ESM + CJS                                    | ESM + CJS                        | ESM + CJS                             | FESM2022 (ESM-only)                                         |
-| Peer dependency       | `react` >= 18.0.0 (19.2+ for the main entry) | `solid-js` >= 1.7.0              | `vue` >= 3.3.0                        | `@angular/core`, `@angular/common` >= 22.0.0                |
-| `keepAlive`           | React 19.2+ Activity                         | Not available                    | Vue native `<KeepAlive>`              | Not available                                               |
-| RxJS                  | No                                           | No                               | No                                    | No (signal-first)                                           |
+| Aspect                | React                                        | Solid                            | Vue                                   | Angular                                                                         |
+| --------------------- | -------------------------------------------- | -------------------------------- | ------------------------------------- | ------------------------------------------------------------------------------- |
+| Reactivity model      | Re-renders (virtual DOM)                     | Fine-grained signals             | Proxy-based refs                      | Angular signals (zoneless-compatible)                                           |
+| External store bridge | `useSyncExternalStore`                       | `createSignalFromSource`         | `useRefFromSource` (shallowRef)       | `sourceToSignal` (signal + DestroyRef)                                          |
+| Hook/function return  | Values (`RouteState`)                        | Accessors (`Accessor<T>`)        | `{ navigator, route: Ref }`           | `{ navigator, routeState: Signal<RouteSnapshot> }`                              |
+| Context mechanism     | `createContext` + Provider                   | `createContext` + Provider       | `provide` / `inject` + `InjectionKey` | `InjectionToken` + `provideRealRouter`                                          |
+| Context count         | 3                                            | 2                                | 3                                     | 3                                                                               |
+| Components            | JSX (.tsx)                                   | JSX (.tsx)                       | `defineComponent` + `h()` (.ts)       | `@Component` decorators (.ts)                                                   |
+| Directives            | N/A                                          | N/A                              | `v-link` (custom directive)           | `realLink`, `realLinkActive`, `routeMatch`, `routeNotFound`                     |
+| Route matching        | `RouteView.Match` (JSX children)             | `RouteView.Match` (JSX children) | `RouteView.Match` (VNode type check)  | `ng-template[routeMatch]` (content children)                                    |
+| Build tool            | tsdown                                       | rollup + babel-preset-solid      | tsdown                                | ng-packagr (partial compilation)                                                |
+| Output format         | ESM + CJS                                    | ESM + CJS                        | ESM + CJS                             | FESM2022 (ESM-only)                                                             |
+| Peer dependency       | `react` >= 18.0.0 (19.2+ for the main entry) | `solid-js` >= 1.7.0              | `vue` >= 3.3.0                        | `@angular/core`, `@angular/common` >= 22.0.0; optional `@angular/ssr` >= 22.2.6 |
+| `keepAlive`           | React 19.2+ Activity                         | Not available                    | Vue native `<KeepAlive>`              | Not available                                                                   |
+| RxJS                  | No                                           | No                               | No                                    | No (signal-first)                                                               |
 
 ### sourceToSignal
 
@@ -154,6 +160,31 @@ Separating `ROUTER` and `NAVIGATOR` keeps each injection point focused. `ROUTE` 
 | `ROUTER`    | `Router` instance                                  | No — stable object reference       | `injectRouter`, `injectRouteUtils`, `injectRouterTransition`, `injectRouteNode`, directives, components |
 | `NAVIGATOR` | `Navigator`                                        | No — stable object reference       | `injectNavigator`                                                                                       |
 | `ROUTE`     | `RouteSignals` (`routeState: Signal`, `navigator`) | Yes — signal updates on navigation | `injectRoute`                                                                                           |
+
+## Server-Side Rendering
+
+Each entry point of an SSR application declares its router; the configuration `main.ts` and `main.server.ts` share provides none.
+
+```
+main.server.ts — its default export, the bootstrap function @angular/ssr calls for each render
+└── await startServerRouter(context, setup)          # before bootstrapApplication
+    ├── a closed request → RouterError CANCELLED      # nothing is built
+    ├── cloneRouter(baseRouter, deps(request), { dependencyOverrides: { abortSignal: request.signal } })
+    ├── platformRef.onDestroy(() => router.dispose())
+    ├── usePlugin(...plugins), start(the request's path + query, or "/" without a request)
+    └── ApplicationConfig: provideRealRouter(router) + SERVER_ROUTER mark + TransferState write (with a request)
+
+main.ts — the browser
+└── provideClientRouter(setup)                        # among the providers of bootstrapApplication
+    ├── cloneRouter(baseRouter, deps) + usePlugin(...plugins), at the call
+    ├── provideRealRouter(router, options)
+    └── app initializer: hydrateRouter(the TransferState state), or start at the address
+```
+
+- **The server's router starts before the application exists.** A start that rejects rejects `startServerRouter` with the same value: the bootstrap function rejects before any `ErrorHandler` exists, and the engine's `handle()` (`AngularNodeAppEngine` / `AngularAppEngine`) rejects with that value — or, when the client has left, with Angular's own `AbortError`.
+- **A render owns its router.** The render's platform disposes it, and the adapter keeps no state between renders — no `WeakMap`, no module variable.
+- **The request's `signal` is the router's `abortSignal`.** An abort during the start stops the router, and the start rejects; after the start, an abort leaves the router's state alone until Angular destroys the platform.
+- **`provideClientRouter` refuses the server's renders it can recognize.** Its environment initializer raises a configuration error under the `SERVER_ROUTER` mark or a `REQUEST`. Its router and plugins are built when it is called, so the browser's plugins stay off the server only while the call stays in `main.ts`.
 
 ## Subscription Patterns
 

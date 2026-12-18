@@ -12,13 +12,23 @@ packages:
   - "console/*"
 peerDependencyRules:
   allowedVersions:
-    typescript: '6'
     # vite-plugin-solid, up to 2.11.17, its latest, declares an optional peer on
     # @testing-library/jest-dom ^5 || ^6 || ^7, and strictPeerDependencies refuses
     # jest-dom 8 beside it. The plugin only resolves @testing-library/jest-dom/vitest
     # to add it to the test setup files, and 8 still exports that entry; its one
     # breaking change drops vitest below 5. Drop this when the plugin's range takes 8.
+    # workaround: revisit:2027-06-14
     'vite-plugin-solid>@testing-library/jest-dom': '8'
+    # @angular/build pins @oxc-parser/binding-wasm32-wasi, an optional dependency
+    # for WebContainer hosts, at an exact version. The binding depends on
+    # @emnapi/core and @emnapi/runtime 2.0.0-alpha.6 exactly, and on an
+    # @napi-rs/wasm-runtime whose peer range does not admit 2.0.0-alpha.6, so
+    # strictPeerDependencies refuses the binding's own pair. The rule changes the
+    # report only: the tree installs as it resolves. Drop these when the binding
+    # the tree resolves pairs an emnapi its runtime admits.
+    # workaround: upstream:oxc-project/oxc#29693
+    '@napi-rs/wasm-runtime>@emnapi/core': '2.0.0-alpha.6'
+    '@napi-rs/wasm-runtime>@emnapi/runtime': '2.0.0-alpha.6'
 overrides:
   '@types/node': $@types/node
   # Fixed in minimatch 11.0.1 and 11.0.8 and in glob 14.0.6 alone; the root
@@ -55,30 +65,39 @@ overrides:
   # it, which 8 keeps; 8 is ESM-only, and css-select's CommonJS build loads it
   # through `require(esm)` on Node 26. Drop when no parent asks for css-what 6.
   css-what@6: '>=8.1.0 <9'
-  # @angular/build depends on an exact vite of its own; this collapses that
-  # edge onto the exact vite the example manifests declare, so the tree holds
-  # one vite, and not the one @angular/build pins, whose advisories the root
-  # pnpm-workspace.yaml describes under its `vite` entry. Scoped to that edge
-  # rather than global, for the reason given there, which also says why the
-  # overrides check accepts it narrowing no range. Its floor is the vite
-  # @angular/build pins.
-  '@angular/build>vite': '>=8.3.0 <9'
+  # This lifts semver off GHSA-rfgr-cjwv-66j6 (Medium, a ReDoS in semver's range
+  # parsing), fixed in 5.7.3, 6.3.2 and 7.8.6. app-builder-lib declares ~7.7.3,
+  # a line with no fixed release, and passes semver no includePrerelease, the
+  # one option whose results differ between 7.7.4 and 7.8.6 on the ranges this
+  # tree declares. Drop it when its parent declares a fixed release: the
+  # overrides check then reports it.
+  'app-builder-lib>semver': '>=7.8.6 <8'
   # An entry stays only while the tree resolves to an affected release without
   # it, as in the root pnpm-workspace.yaml.
 updateNotifier: false
 saveExact: true
 # ⚠ `ignore` keeps pnpm-lock.yaml ONE YAML document: GitHub's dependency graph
-# reads only the first, so under the default Dependabot alerts and Dependency
-# Review would see pnpm and nothing else. The root pnpm-workspace.yaml has the
-# measurement.
+# misreads the runtime and development scopes of a two-document one, which
+# Dependency Review blocks on. The root pnpm-workspace.yaml has the measurement.
+# workaround: revisit:2027-03-15
 pmOnFail: ignore
 # `error`: scripts parse pnpm's stdout as JSON, and pnpm writes `[WARN]` there.
+# pnpm's warning about a setting pnpm 13 will not read goes past `error`, to
+# stderr.
 loglevel: error
 autoInstallPeers: true
 strictPeerDependencies: true
 strictDepBuilds: true
 scriptShell: bash
 minimumReleaseAge: 0
+# The trust policy is the root's: the root pnpm-workspace.yaml says why, how
+# an exclusion is written and pruned, and why trustLockfile is `true`.
+trustPolicy: no-downgrade
+trustPolicyExcludePrune: true
+trustPolicyExclude:
+  - chokidar@4.0.3 # 3.6.0 carried provenance
+  - solid-js@1.9.20 # 2.0.0 carried a trusted publisher
+trustLockfile: true
 # ⚠ `false`: under the default pnpm 12.4 checks the dependencies before every
 # `pnpm run` and installs when node_modules differs from the lockfile — and
 # after a tarball install it always differs, since checkout-tarballs.mjs puts

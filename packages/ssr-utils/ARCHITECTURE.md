@@ -8,7 +8,9 @@
 src/
 ├── serializeState.ts        — Self-contained: XSS-safe JSON escape, no core dependency
 ├── serializeRouterState.ts  — State → JSON, imports `State` from @real-router/core/types
-├── hydrateRouter.ts         — JSON/object → router.start(), imports getPluginApi from @real-router/core/api, adoptThenable and reportUnawaited from @real-router/core/utils
+├── hydrateRouter.ts         — JSON/object → the server's state, started by router.start(); imports getPluginApi from @real-router/core/api, adoptThenable and reportUnawaited from @real-router/core/utils
+├── adoption.ts              — The forwardState interceptor that completes the start's state from the payload
+├── completeHydration.ts     — The address hold, completeHydration() and its listeners, HydrationMark
 ├── hydrationScratchpad.ts   — Module-private WeakMap; getHydrationState (exported) and the deposit hydrateRouter uses
 ├── getStaticPaths.ts        — Leaf-route enumeration, imports getPluginApi from @real-router/core/api, printsNoQueryKey from @real-router/core/validation
 ├── createRequestScope.ts    — Per-request router clone, stopped by the request's signal; imports cloneRouter and getPluginApi from @real-router/core/api, RouterError and errorCodes from @real-router/core
@@ -28,27 +30,30 @@ A package of their own keeps the SSR helpers out of core, so core stays a pure
 router: no SSR-specific code ships in the core bundle. Nothing ties them to
 core's internals — their runtime dependencies come from core's public entry
 points: `cloneRouter` and `getPluginApi` from `@real-router/core/api`,
-`printsNoQueryKey` from `@real-router/core/validation`, `adoptThenable` and
-`reportUnawaited` from `@real-router/core/utils`, `RouterError` and
-`errorCodes` from `@real-router/core`.
+`printsNoQueryKey` from `@real-router/core/validation`, `adoptThenable`,
+`isExpectedRejection` and `reportUnawaited` from `@real-router/core/utils`,
+`RouterError`, `errorCodes`, `events` and `UNKNOWN_ROUTE` from
+`@real-router/core`.
 
 - The whole SSR surface sits outside core under two speaking names:
   `ssr-utils` (router-level, published) + `shared/ssr` (plugin-level,
   inlined) — see "Sibling, not merged, with `shared/ssr`" in CLAUDE.md.
 - ⚠ `@real-router/core/utils` is not the SSR home. That subpath publishes
   core's discipline primitives for plugins, `putField` / `copyFields` among
-  them; nothing SSR-related lives there, and this package takes two names
+  them; nothing SSR-related lives there, and this package takes three names
   from it: `adoptThenable`, to await a `deserialize` that answers a thenable,
-  and `reportUnawaited`, the net over the promise `hydrateRouter` returns.
+  `reportUnawaited`, the net over the promise `hydrateRouter` returns, and
+  `isExpectedRejection`, which tells a refusal or a cancel the router expects
+  from any other failure of `completeHydration()`.
 
 ## Dependency Direction
 
 ```
 @real-router/ssr-utils
     │
-    ├── @real-router/core              (RouterError, errorCodes; types Router, RouteTree)
+    ├── @real-router/core              (RouterError, errorCodes, events, UNKNOWN_ROUTE; types Router, RouteTree)
     ├── @real-router/core/api          (cloneRouter, getPluginApi)
-    ├── @real-router/core/utils        (adoptThenable, reportUnawaited)
+    ├── @real-router/core/utils        (adoptThenable, isExpectedRejection, reportUnawaited)
     ├── @real-router/core/validation   (printsNoQueryKey)
     └── @real-router/core/types        (State, Router, SerializedRouterState, ...)
 ```
@@ -61,12 +66,51 @@ runtime edge back. `SerializedRouterState` is defined in `core/src/types/base.ts
 ## Hydration scratchpad
 
 `hydrationScratchpad.ts` owns a module-private `WeakMap` keyed by router.
-`hydrateRouter` is its only writer: it deposits the parsed state before
-`router.start()` and restores the previous value in `finally`.
-`getHydrationState(router)` is the only exported door, and it reads. SSR loader
-plugins call it from their `start` interceptor, so writer and reader must
-resolve the same copy of this package — `ssr-data-plugin` and
+`hydrateRouter` and the `completeHydration()` it installs are its only
+writers: the first deposits the parsed state around the `router.start()` it
+triggers, the second deposits it again around the navigation it makes, and
+each restores the previous value in `finally`. `getHydrationState(router)` is the only exported door, and it reads.
+SSR loader plugins call it from their `start` interceptor and from the leave
+listener that answers the navigation of `completeHydration()`, so writer and
+reader must resolve the same copy of this package — `ssr-data-plugin` and
 `rsc-server-plugin` declare it as a `dependency` for that reason.
+
+## Hydration: adopt, then move
+
+The first render has to match the server's HTML, and the address the browser
+opened may show another state than the one the server rendered — a page built
+once and served for a URL with a query, a hash the server never receives.
+Hydration therefore takes two steps, with the address held between them.
+
+- **Adopt.** The router starts at the payload's `path`. While that start runs,
+  the `forwardState` interceptor of `adoption.ts` completes the state the path
+  matches: each `params` or `search` key the state lacks takes the payload's
+  value, when the state names the payload's route and prints the path the
+  payload's own fields print. A key a route's `encodeParams` keeps off the URL
+  is hydrated as the server rendered it.
+- **Hold.** With a URL plugin, `hydrateRouter` reads the address through the
+  plugin's `getLocation()`. An address that shows the server's state is where
+  the router starts, and nothing else happens. Any other address is held
+  through the plugin's `holdAddress()`: the start's commit writes no URL.
+- **Move.** Before that start, `installCompletion` registers its listeners and
+  puts `completeHydration()` on the router. The adapters take the step after
+  the UI's first render; every call returns one promise, and the step runs
+  once, a microtask after the first call. It moves the router to the state the
+  address `hydrateRouter` read shows, with a `navigateToState` that replaces
+  the entry, and marks the commit
+  `state.context.hydration = { completes: true, keepsPage }` while its
+  listeners run. The adapters' announcer and view transitions skip a commit
+  that keeps the page, scroll restoration captures nothing on it, and the
+  loader plugins answer it from the payload when the payload describes it.
+
+A navigation of the application wins over the step. The step waits for a
+navigation that runs, and moves only while the router is still on the
+server's state and the browser on the address it opened; after a newer
+navigation supersedes the step's own, it moves once more. Its promise resolves
+once the router shows what the address shows, or the router has stopped, and
+rejects with what kept the router on the server's state otherwise. A failure
+of the start's own transition removes the step and ends the hold at once, so
+a navigation that commits in its place writes its URL.
 
 ## The promise `hydrateRouter` returns
 
@@ -99,9 +143,11 @@ differently does not recognise this copy's errors.
 
 | Consumer | How |
 |----------|-----|
-| `@real-router/angular` | `provideRealRouterFactory` — TransferState SSR bridge (server serialize, client hydrate) |
-| `@real-router/ssr-data-plugin` | `getHydrationState` in the loader's `start` interceptor (runtime); `./errors` re-exports the loader errors and `withTimeout`; `hydrateRouter` + `serializeRouterState` in test fixtures |
+| `@real-router/angular` | TransferState SSR bridge: `startServerRouter` serializes the server's state, `provideClientRouter` hydrates from it |
+| `@real-router/ssr-data-plugin` | `getHydrationState` in the loader's `start` interceptor and leave listener (runtime); `./errors` re-exports the loader errors and `withTimeout`; `hydrateRouter` + `serializeRouterState` in test fixtures |
 | `@real-router/rsc-server-plugin` | Same, through the shared loader scaffolding and its own `./errors` |
+| The three URL plugins | Their `getLocation()` and `holdAddress()` router extensions, which `hydrateRouter` uses when it finds both |
+| The six framework adapters | Call `router.completeHydration?.()` after the first render and read `state.context.hydration`, both through `shared/dom-utils/page-load.ts`, which does not import this package |
 | 6 SSR/SSG/streaming/mixed example apps × 6 frameworks (React, Preact, Solid, Vue, Svelte, Angular) | `entry-client` / `entry-server` boilerplate |
 
 Not consumed by `@real-router/core` itself, and not merged into

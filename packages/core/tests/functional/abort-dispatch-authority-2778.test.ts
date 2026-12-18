@@ -12,7 +12,7 @@
 //
 // It holds the two halves `navigationEnds.ts` rests on (#2796) as well: every
 // raw abort records what the signal holds, and every quiet cancel core builds
-// is marked as built by `freezeThrownError`.
+// is marked as built by `markThrownError`.
 //
 // Two raw aborts stay, each for a reason the scan names:
 // - `openController` aborts a controller it has just created, so nothing has
@@ -306,7 +306,7 @@ function signalReasonRecords(file: string, text: string): string[] {
 
 /**
  * Every `new RouterError(…TRANSITION_CANCELLED)` in `file`, and whether it is
- * the argument of `freezeThrownError` — which marks it as one core built.
+ * the argument of `markThrownError` — which marks it as one core built.
  */
 function cancelConstructions(
   file: string,
@@ -335,7 +335,7 @@ function cancelConstructions(
         site: `${path.relative(SRC, file)} › ${ownerOf(node)}`,
         marked:
           ts.isCallExpression(parent) &&
-          parent.expression.getText(source) === "freezeThrownError" &&
+          parent.expression.getText(source) === "markThrownError" &&
           parent.arguments[0] === node,
       });
     }
@@ -350,13 +350,13 @@ function cancelConstructions(
 
 describe("#2796 — a quiet cancel core builds is marked as one core built", () => {
   // `navigationEnds.ts` records an end only when core built it, and the mark
-  // is `freezeThrownError`'s. A `TRANSITION_CANCELLED` core builds without it
+  // is `markThrownError`'s. A `TRANSITION_CANCELLED` core builds without it
   // is an end no guard can tell from its own quiet cancel.
   const found = globSync(`${SRC}/**/*.ts`).flatMap((file) =>
     cancelConstructions(file, readFileSync(file, "utf8")),
   );
 
-  it("every one in src is the argument of freezeThrownError", () => {
+  it("every one in src is the argument of markThrownError", () => {
     expect(found.length).toBeGreaterThan(0);
     expect(found.filter(({ marked }) => !marked)).toStrictEqual([]);
   });
@@ -364,7 +364,7 @@ describe("#2796 — a quiet cancel core builds is marked as one core built", () 
   it("tells a marked construction from an unmarked one", () => {
     const sample = `
       function marked() {
-        throw freezeThrownError(new RouterError(errorCodes.TRANSITION_CANCELLED));
+        throw markThrownError(new RouterError(errorCodes.TRANSITION_CANCELLED));
       }
       function unmarked() {
         throw new RouterError(errorCodes.TRANSITION_CANCELLED, { reason: 1 });

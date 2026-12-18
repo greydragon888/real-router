@@ -22,6 +22,7 @@ import type {
   PluginFactory,
   State,
 } from "@real-router/core";
+import type { PluginApi } from "@real-router/core/api";
 import type { Router } from "@real-router/core/types";
 
 /** Captured like the deciding seven, but this one BUILDS the guarantee (#2072). */
@@ -44,6 +45,9 @@ const ignoreRejection = (): undefined => undefined;
  * (#1798), which is the doctrine's own caveat and travels with it.
  */
 const objectKeys = Object.keys;
+
+/** Every key of a channel decides. */
+const everyKey = (): boolean => true;
 const objectEntries = Object.entries;
 const hasOwn = Object.hasOwn;
 
@@ -219,12 +223,15 @@ const SYNTHETIC_STATE = {
  * payload for a route with no params legitimately carries neither bag. A
  * channel that is PRESENT and not a plain object describes nothing and does
  * not agree.
+ *
+ * `counts` picks the keys that decide; every key does by default.
  */
 function channelAgrees(
   payloadChannel: unknown,
   committed: Record<string, unknown>,
+  counts: (key: string) => boolean = everyKey,
 ): boolean {
-  const keys = objectKeys(committed);
+  const keys = objectKeys(committed).filter((key) => counts(key));
 
   // An ABSENT channel carries no keys, so it describes a state that has none.
   if (payloadChannel === undefined || payloadChannel === null) {
@@ -239,7 +246,7 @@ function channelAgrees(
   }
 
   const bag = payloadChannel as Record<string, unknown>;
-  const bagKeys = objectKeys(bag);
+  const bagKeys = objectKeys(bag).filter((key) => counts(key));
 
   if (keys.length !== bagKeys.length) {
     return false;
@@ -272,6 +279,48 @@ interface HydrationPayload {
   readonly params: unknown;
   readonly search: unknown;
   readonly context: unknown;
+}
+
+/** The four fields the plugin decides on, each read once (#2911). */
+function payloadOf(hydration: HydrationPayload): HydrationPayload {
+  return {
+    name: hydration.name,
+    params: hydration.params,
+    search: hydration.search,
+    context: hydration.context,
+  };
+}
+
+/**
+ * Whether the payload answers for the state `completeHydration()` moves the
+ * router to (#3234): the same route, the same params, the same value for each
+ * query key the route declares and each key named like one of its path slots,
+ * and an answer for `namespace`. Any other query key decides nothing.
+ */
+function answersCompletion(
+  api: PluginApi,
+  payload: HydrationPayload,
+  state: State,
+  namespace: string,
+): boolean {
+  const { name } = state;
+
+  if (payload.name !== name || !channelAgrees(payload.params, state.params)) {
+    return false;
+  }
+
+  const counted = new Set([
+    ...api.getDeclaredQueryNames(name),
+    ...api.getUrlParams(name),
+  ]);
+  const { context } = payload;
+
+  return (
+    channelAgrees(payload.search, state.search, (key) => counted.has(key)) &&
+    typeof context === "object" &&
+    context !== null &&
+    hasOwn(context, namespace)
+  );
 }
 
 /**
@@ -589,6 +638,18 @@ export function createSsrLoaderPlugin<
       deferredClaims.keys.write(state, keys);
     };
 
+    // The payload's answer becomes the state's: the namespace value, and the
+    // deferred channel rebuilt from the keys it carries.
+    const writePayloadAnswer = (
+      state: State,
+      payload: HydrationPayload,
+    ): void => {
+      const context = payload.context as Record<string, unknown>;
+
+      dataClaim.write(state, context[config.namespace]);
+      reconstructDeferredFromHydration(state, context);
+    };
+
     // Shared between start interceptor (SSR boot path) and subscribeLeave
     // handler (CSR revalidation path). Returns the compiled entry only
     // when:
@@ -643,19 +704,11 @@ export function createSsrLoaderPlugin<
         const hydrationState = getHydrationState(router);
 
         if (hydrationState !== null) {
-          const payload: HydrationPayload = {
-            name: hydrationState.name,
-            params: hydrationState.params,
-            search: hydrationState.search,
-            context: hydrationState.context,
-          };
+          const payload = payloadOf(hydrationState);
           const misses = hydrationMisses(payload, state, config.namespace);
 
           if (misses.length === 0) {
-            const context = payload.context as Record<string, unknown>;
-
-            dataClaim.write(state, context[config.namespace]);
-            reconstructDeferredFromHydration(state, context);
+            writePayloadAnswer(state, payload);
 
             return state;
           }
@@ -724,6 +777,46 @@ export function createSsrLoaderPlugin<
         // for the function form only, the resolver call the docs already
         // describe as per-navigation.
         const entry = prepareEntry(nextRoute);
+        const hydrationState = getHydrationState(router);
+
+        // `completeHydration()` moves the router to the address with the
+        // payload deposited, and marks its commit (#3234). The state it moves
+        // to takes the payload's answer when the payload answers for it, and
+        // the loader's otherwise, as a start at the address would. Another
+        // navigation the deposit outlives — one made while the start runs, or
+        // one that supersedes the step — is an ordinary one.
+        if (
+          hydrationState !== null &&
+          nextRoute.context.hydration?.completes === true
+        ) {
+          if (entry === null) {
+            return;
+          }
+
+          const payload = payloadOf(hydrationState);
+
+          if (answersCompletion(api, payload, nextRoute, config.namespace)) {
+            writePayloadAnswer(nextRoute, payload);
+
+            return;
+          }
+
+          if (entry.loader === undefined) {
+            return;
+          }
+
+          // A navigation that supersedes this one discards `nextRoute`, so a
+          // write after the abort reaches nothing.
+          const data = await entry.loader(
+            { params: nextRoute.params, search: nextRoute.search },
+            { signal },
+          );
+
+          writeLoaderResult(nextRoute, data);
+
+          return;
+        }
+
         const mark = staleMark(router, config.namespace);
 
         if (mark === undefined) {

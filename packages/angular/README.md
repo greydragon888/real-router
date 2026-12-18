@@ -10,7 +10,7 @@
 npm install @real-router/angular @real-router/core @real-router/browser-plugin
 ```
 
-**Peer dependencies:** `@real-router/core`, `@angular/core` >= 22.0.0, `@angular/common` >= 22.0.0
+**Peer dependencies:** `@real-router/core`, `@angular/core` >= 22.0.0, `@angular/common` >= 22.0.0, and, optional, `@angular/ssr` >= 22.2.6 for server-side rendering. Angular's full set of fixes for a client that closes its request early is `@angular/ssr` 22.3.1 with `@angular/core` 22.3.2.
 
 ## Quick Start
 
@@ -40,7 +40,7 @@ bootstrapApplication(AppComponent, {
 });
 ```
 
-> **Lifecycle:** `provideRealRouter(router)` expects a router that has already been started — `await router.start()` MUST run before `bootstrapApplication`. For SSR / SSG, use [`provideRealRouterFactory`](https://github.com/greydragon888/real-router/wiki/Angular-Integration#server-side-rendering) instead — it accepts a non-started `baseRouter` and runs `router.start(url)` itself via `provideAppInitializer`, deriving the URL from Angular's `REQUEST` token.
+> **Lifecycle:** `provideRealRouter(router)` expects a router that has already been started — `await router.start()` MUST run before `bootstrapApplication`. For SSR / SSG, the `/ssr` entry provides the router from a non-started `baseRouter` instead: [`startServerRouter`](https://github.com/greydragon888/real-router/wiki/Angular-Integration#server-side-rendering) in `main.server.ts` starts the router of each server-side render before the app exists, and `provideClientRouter` in `main.ts` provides the browser's.
 
 Then use `injectRoute` and `RouteView` in your root component:
 
@@ -116,7 +116,7 @@ The API reference lives on the wiki: [Angular-Integration](https://github.com/gr
 | Navigation errors | [RouterErrorBoundary](https://github.com/greydragon888/real-router/wiki/Angular-Integration#routererrorboundary) |
 | Work on leaving and entering a route | [useRouteExit](https://github.com/greydragon888/real-router/wiki/useRouteExit) · [useRouteEnter](https://github.com/greydragon888/real-router/wiki/useRouteEnter) |
 | Injection context, `DestroyRef`, zoneless, `effect()` setup | [Angular-Specific Patterns](https://github.com/greydragon888/real-router/wiki/Angular-Integration#angular-specific-patterns) |
-| SSR: `provideRealRouterFactory`, the `/ssr` entry, HTTP status | [Server-Side Rendering](https://github.com/greydragon888/real-router/wiki/Angular-Integration#server-side-rendering) · [Two Entry Points](https://github.com/greydragon888/real-router/wiki/Angular-Integration#two-entry-points-main--ssr) |
+| SSR: `startServerRouter`, `provideClientRouter`, the `/ssr` entry, HTTP status | [Server-Side Rendering](https://github.com/greydragon888/real-router/wiki/Angular-Integration#server-side-rendering) · [Two Entry Points](https://github.com/greydragon888/real-router/wiki/Angular-Integration#two-entry-points-main--ssr) |
 | `<navigation-announcer>` | [Accessibility](https://github.com/greydragon888/real-router/wiki/Accessibility) |
 | Scroll restoration and scroll spy | [Scroll Restoration](https://github.com/greydragon888/real-router/wiki/Scroll-Restoration) · [Scroll Spy](https://github.com/greydragon888/real-router/wiki/Scroll-Spy) |
 | View transitions and the direction tracker | [View Transitions](https://github.com/greydragon888/real-router/wiki/View-Transitions) · [Direction tracker](https://github.com/greydragon888/real-router/wiki/Routing-Animations#direction-tracker) |

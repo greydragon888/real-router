@@ -65,8 +65,8 @@ export function About(): JSX.Element {
         lock-step semantics as the other three. Hero morph through{" "}
         <code>Motion.div layout-id</code> and list reorder through{" "}
         <code>Motion.li layout</code> are <strong>library-native</strong> —
-        declarative props rather than procedural code. Trade-off: ~30 KB extra
-        in bundle.
+        declarative props rather than procedural code. Trade-off: ~6 KB extra in
+        bundle.
       </p>
 
       <h2>Decision tree</h2>

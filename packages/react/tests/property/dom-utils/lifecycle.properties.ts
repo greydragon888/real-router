@@ -450,8 +450,8 @@ describe("Lifecycle factories — destroy idempotency PBT (audit-2026-05-17 §6 
   // ===========================================================================
   // createScrollSpy — the richest-resource factory. Its active path needs a
   // real `createRouter` (it calls `getTransitionSource` → `getPluginApi`, which
-  // the minimal mock cannot satisfy) plus IntersectionObserver +
-  // MutationObserver, neither of which jsdom implements. Fake observers track
+  // the minimal mock cannot satisfy) plus IntersectionObserver, which jsdom
+  // does not implement, and MutationObserver. Fakes of both track
   // `disconnect()` so the cross-factory teardown invariant can assert the pair
   // is released; the router is left UNSTARTED so the URL-plugin detector defers
   // (no warn) and the resources are just the observers + the deferred

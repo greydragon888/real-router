@@ -55,7 +55,7 @@ real-router/
 │   │   ├── solid/      (22 vite apps)     # Solid.js (incl. animation-examples × 4 + ssr-examples × 4)
 │   │   ├── vue/        (23 vite apps)     # Vue 3 SFC (incl. animation-examples × 4 + ssr-examples × 4)
 │   │   ├── svelte/     (23 vite apps)     # Svelte 5 (incl. animation-examples × 4 + ssr-examples × 4)
-│   │   └── angular/    (15 vite apps)     # Angular 22+ (incl. animation-examples × 4 + ssr-examples × 4 using provideRealRouterFactory)
+│   │   └── angular/    (15 apps)          # Angular 22+ via @angular/build (incl. animation-examples × 4 + ssr-examples × 4 using startServerRouter + provideClientRouter)
 │   ├── console/
 │   │   └── react-ink/  (1 app)            # CLI demo via @real-router/react/ink + memory-plugin
 │   └── desktop/
@@ -576,13 +576,13 @@ These are deliberately designed constraints. Violating them will break the syste
 - **`navigateToNotFound()` bypasses ACTIVATION guards and plugins** — plugins only see `onTransitionSuccess`, and nothing is activated at `UNKNOWN_ROUTE`. It does consult the current route's `canDeactivate`: leaving is still leaving.
 - **One contract, one executor** — on one router, a route-config field, a `state.context` namespace and a router extension each have one executor: the package that declares it runs the field, writes the namespace or defines the extension, and others may read them. Core refuses a second claim of a namespace and a second extension of a key, so two packages that declare the same namespace or extension cannot share a router. The rest is a convention: nothing stops a plugin from writing `state.context` directly under a namespace it does not hold, or from running a route-config field it did not declare.
 - **A plugin is isomorphic by default** — it works the same in every environment and reads none of it. What depends on the environment — whether anyone waits for the work, what is serialized, where an error lands — is decided at the boundary, the entry point. Where the entry point acts on a plugin's work, the plugin hands it a handle (a promise, a signal). The plugin writes its own diagnostics to the router's logger, `PluginApi.logger`, which the entry point configures through the router's `logger` option. The exception is an environment-specific plugin, whose work is an environment API — the URL and its history, DOM events, the host console — or server rendering and hydration. Where it needs a capability of its environment, it checks the capability itself and decides what to do without it: it stays empty, works through a stand-in, or refuses with an error. The census of environment reads, `scripts/tests/env-read-census.test.mjs`, checks the code of `packages/*/src` and `shared/` outside the UI layer for reads of the environment: the packages it allows whole, with their shared layers, are this repository's environment-specific ones, and it names the few places of isomorphic code that read the environment, the router's logger among them.
-- **The start phase is an explicit fact, not the environment** — a start that hydrates is the one `hydrateRouter` runs: it deposits the payload it starts the router with, and a plugin reads it with `getHydrationState(router)` from its `start` interceptor — `null` outside a hydration.
+- **The start phase is an explicit fact, not the environment** — a start that hydrates is the one `hydrateRouter` runs: it deposits the payload it starts the router with, and a plugin reads it with `getHydrationState(router)` from its `start` interceptor — `null` outside a hydration. The navigation that completes a hydration is a fact of the same kind: it carries `state.context.hydration` while its listeners run, and the payload is deposited for it as well.
 
 ### Navigation
 
 - **Concurrent navigation cancels previous** — the previous internal AbortController is aborted, promise rejects with `TRANSITION_CANCELLED`.
 - **Navigating FROM `UNKNOWN_ROUTE` auto-forces `replace: true`** — prevents browser history pollution with 404 entries.
-- **Fire-and-forget is safe** — `navigate()`, `navigateToDefault()`, and the `navigateToState()` plugin primitive leave no unhandled rejection: an expected error (`SAME_STATES`, `TRANSITION_CANCELLED`, `ROUTER_NOT_STARTED`, `ROUTE_NOT_FOUND`, `CANNOT_ACTIVATE`, `CANNOT_DEACTIVATE`) is not logged, and any other is logged once, `[router] Unexpected navigation error`, whether or not the caller catches it. Guard blocks are an expected outcome, not an internal error — `await` the call (or use an `onTransitionError` plugin) to observe a guard rejection.
+- **Fire-and-forget is safe** — `navigate()`, `navigateToDefault()`, and the `navigateToState()` plugin primitive leave no unhandled rejection: an expected error (`SAME_STATES`, `TRANSITION_CANCELLED`, `ROUTER_NOT_STARTED`, `ROUTE_NOT_FOUND`, `CANNOT_ACTIVATE`, `CANNOT_DEACTIVATE`, `ROUTER_ALREADY_STARTED`) is not logged, and any other is logged once, `[router] Unexpected navigation error`, whether or not the caller catches it. Guard blocks are an expected outcome, not an internal error — `await` the call (or use an `onTransitionError` plugin) to observe a guard rejection.
 
 ### Packages
 
@@ -640,7 +640,7 @@ These are deliberately designed constraints. Violating them will break the syste
 
 ### Error Handling
 
-All navigation errors are `RouterError` instances with typed `code` from `errorCodes`. Common rejections (`SAME_STATES`, `ROUTER_NOT_STARTED`) return **pre-allocated** `Promise.reject()` instances — zero allocation per rejection. Every router returns the same ones, so each promise is frozen, as its error is.
+All navigation errors are `RouterError` instances with typed `code` from `errorCodes`. Common rejections (`SAME_STATES`, `ROUTER_NOT_STARTED`) return **pre-allocated** rejected promises — zero allocation per rejection under the platform `Promise`, where every router returns the same ones, so each promise is frozen. Their errors are shared under any `Promise`, and the fields core wrote on them are locked. No error core hands out is frozen, because tools write into an error they handle — Node's `fetch` into an aborted signal's reason.
 
 ### Testing Strategy
 

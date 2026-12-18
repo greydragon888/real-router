@@ -3,7 +3,7 @@ import { readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
 
 import * as ts from "typescript";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import {
   createRouter,
@@ -11,9 +11,25 @@ import {
   getNavigator,
   RouterError,
 } from "@real-router/core";
-import { getLifecycleApi, getPluginApi } from "@real-router/core/api";
-import { reportUnawaited } from "@real-router/core/utils";
+import {
+  getLifecycleApi,
+  getPluginApi,
+  getRoutesApi,
+} from "@real-router/core/api";
+import { adoptThenable, reportUnawaited } from "@real-router/core/utils";
 
+import {
+  allowedLeft,
+  allowedSettled,
+  describeValue,
+  leftBehind,
+  linesLogger,
+  policyCells,
+  settledOf,
+} from "../helpers/handedPromiseCells";
+import { lateRejecting } from "../helpers/thenables";
+
+import type { PolicyEnv, PolicyOutcome } from "../helpers/handedPromiseCells";
 import type { Router } from "@real-router/core";
 
 /**
@@ -24,9 +40,15 @@ import type { Router } from "@real-router/core";
  *
  * The places are DERIVED by the type checker — over every entry a package's
  * `exports` names, and over every `extendRouter` call, by symbol — and pinned
- * by equality. Each group of them takes a verdict: a battery that drives it
- * (here for core's, in its own package for the others), or a named exception
- * whose cell holds its reason.
+ * by equality. Each group of them takes a verdict: a battery that drives it,
+ * or a named exception whose cell holds its reason. Core's places are driven
+ * here (`DRIVERS`); a place outside core, by a call of the harness
+ * `handedPromiseCells` in its own package's tests, which the census reads by
+ * symbol and binds to the place it names (#3246). `BATTERIES` names the cells
+ * of a place whose shape the harness does not take, and a cell pins its keys.
+ * A declaration the census sets aside (`NOT_HANDED_OUT`, `BLIND`) has a cell
+ * for its reason too, and a battery's cell counts only when its package's run
+ * runs it.
  *
  * ⚠ The walk reads types, so what no type says is named rather than walked: a
  * result typed `any` or `unknown` (`BLIND`), and an export a library's ambient
@@ -108,6 +130,8 @@ interface Manifest {
   readonly directory: string;
   /** The `@real-router/internal-source` file of every entry, absolute. */
   readonly entries: readonly string[];
+  /** The specifier an application imports each entry by → its file, absolute. */
+  readonly subpaths: ReadonlyMap<string, string>;
 }
 
 /** Every `@real-router/internal-source` value of an `exports` field, nested conditions included. */
@@ -130,11 +154,27 @@ function manifestOf(file: string): Manifest {
     readonly exports?: unknown;
   };
 
+  const exported =
+    json.exports !== null && typeof json.exports === "object"
+      ? Object.entries(json.exports)
+      : [];
+
   return {
     name: json.name,
     directory,
     entries: [...new Set(sourceEntriesOf(json.exports))].map((entry) =>
       path.join(directory, entry),
+    ),
+    subpaths: new Map(
+      exported.flatMap(([subpath, value]) =>
+        sourceEntriesOf(value).map(
+          (entry) =>
+            [
+              subpath === "." ? json.name : `${json.name}/${subpath.slice(2)}`,
+              path.join(directory, entry),
+            ] as const,
+        ),
+      ),
     ),
   };
 }
@@ -227,6 +267,14 @@ interface Census {
   readonly ambient: Map<string, string>;
   /** Each repo file a program read, by its own path. */
   readonly read: Set<string>;
+  /** The declaration behind each key of `places` and `blind`, with the program that found it first. */
+  readonly found: Map<string, Found>;
+}
+
+/** A declaration the walk keyed, and the program whose checker reads it. */
+interface Found {
+  readonly node: ts.Node;
+  readonly program: ts.Program;
 }
 
 const emptyCensus = (): Census => ({
@@ -235,10 +283,12 @@ const emptyCensus = (): Census => ({
   blind: new Set(),
   ambient: new Map(),
   read: new Set(),
+  found: new Map(),
 });
 
 /** One program's walk. */
 interface Walk {
+  readonly program: ts.Program;
   readonly checker: ts.TypeChecker;
   readonly census: Census;
   /** An object type walked as a result → the least depth it was walked at. */
@@ -502,6 +552,13 @@ function lineOf(node: ts.Node): string {
 /** A promise the walk found, by how it comes. */
 const OWN: Promised = { alias: false };
 
+/** Keeps the declaration behind `key`, as the first program to find it saw it. */
+function keep(walk: Walk, key: string, node: ts.Node): void {
+  if (!walk.census.found.has(key)) {
+    walk.census.found.set(key, { node, program: walk.program });
+  }
+}
+
 function record(
   walk: Walk,
   key: string,
@@ -512,7 +569,14 @@ function record(
     walk.census.libAlias.add(key);
   } else if (!walk.census.places.has(key)) {
     walk.census.places.set(key, lineOf(node));
+    keep(walk, key, node);
   }
+}
+
+/** Names `key` among what the checker types `any` or `unknown`. */
+function markBlind(walk: Walk, key: string, node: ts.Node): void {
+  walk.census.blind.add(key);
+  keep(walk, key, node);
 }
 
 /** The declaration that holds a signature: the property its function type is the type of. */
@@ -576,7 +640,7 @@ function walkResult(
   }
 
   if (isBlind(result)) {
-    walk.census.blind.add(key);
+    markBlind(walk, key, declaration);
   }
 
   for (const parameter of signature.getParameters()) {
@@ -797,7 +861,7 @@ function walkMember(
   }
 
   if (isBlind(type)) {
-    walk.census.blind.add(keyOf(declaration));
+    markBlind(walk, keyOf(declaration), declaration);
   }
 
   if (isObjectish(type)) {
@@ -943,7 +1007,7 @@ function walkArgument(walk: Walk, parameter: ts.Symbol): void {
   const type = walk.checker.getTypeOfSymbolAtLocation(parameter, declaration);
 
   if (isBlind(type)) {
-    walk.census.blind.add(keyOf(declaration));
+    markBlind(walk, keyOf(declaration), declaration);
   }
 
   const promised = promiseOf(walk, type) ?? containedPromise(walk, type);
@@ -1036,7 +1100,7 @@ function walkExport(walk: Walk, exported: ts.Symbol, entry: string): void {
   const type = walk.checker.getTypeOfSymbolAtLocation(target, declaration);
 
   if ((type.flags & ts.TypeFlags.Any) !== 0) {
-    walk.census.blind.add(keyOf(declaration));
+    markBlind(walk, keyOf(declaration), declaration);
 
     return;
   }
@@ -1068,6 +1132,7 @@ function walkProgram(
   census: Census,
 ): void {
   const walk: Walk = {
+    program,
     checker: program.getTypeChecker(),
     census,
     results: new Map(),
@@ -1335,6 +1400,7 @@ function extensionsOf(
   }
 
   const walk: Walk = {
+    program,
     checker,
     census: emptyCensus(),
     results: new Map(),
@@ -1396,6 +1462,9 @@ const GROUPS: Readonly<Record<string, readonly string[]>> = {
     "packages/navigation-plugin/src/index.ts#Router.traverseToLast",
   ],
   "hydrateRouter()": ["packages/ssr-utils/src/hydrateRouter.ts#hydrateRouter"],
+  "router.completeHydration()": [
+    "packages/ssr-utils/src/index.ts#Router.completeHydration",
+  ],
   "getStaticPaths()": [
     "packages/ssr-utils/src/getStaticPaths.ts#getStaticPaths",
   ],
@@ -1414,6 +1483,9 @@ const GROUPS: Readonly<Record<string, readonly string[]>> = {
     "packages/svelte/src/composables/useDeferred.svelte.ts#useDeferred",
     "packages/vue/src/composables/useDeferred.ts#useDeferred",
   ],
+  "startServerRouter()": [
+    "packages/angular/src/ssr/functions/startServerRouter.ts#startServerRouter",
+  ],
   // One async generator hands out all three.
   "an rx observable's async iterator": [
     "packages/rx/src/RxObservable.ts#RxObservable.[Symbol.asyncIterator] → AsyncIterableIterator.next",
@@ -1422,69 +1494,166 @@ const GROUPS: Readonly<Record<string, readonly string[]>> = {
   ],
 };
 
+/**
+ * What the reason of a declaration set aside rests on — the read that holds
+ * it:
+ *
+ * - `handed back`: a route the router hands back carries `member` as the
+ *   application defined it, or not at all;
+ * - `adopts`: it hands back a promise only for a thenable it is handed, and
+ *   that promise settles as the thenable does;
+ * - `handler's`: the listener it returns returns nothing or what the
+ *   application's handler returned;
+ * - `platform's`: every value it returns is an instance of a platform class;
+ * - `library's`: a library's type is what types it;
+ * - `core calls`: core dispatches the hook by name, or calls it by symbol;
+ * - `fields`: no `RouterError` is raised with a field the checker types a
+ *   promise;
+ * - `passed on`: what the router writes there, at each site `sites` finds, is
+ *   a value it read rather than one it made.
+ */
+type Premise =
+  | { readonly read: "handed back"; readonly member: string }
+  | { readonly read: "adopts" }
+  | { readonly read: "handler's" }
+  | { readonly read: "platform's" }
+  | { readonly read: "library's" }
+  | { readonly read: "core calls" }
+  | { readonly read: "fields" }
+  | {
+      readonly read: "passed on";
+      readonly sites: (program: ts.Program) => readonly ts.Expression[];
+    };
+
+/** Why a declaration the walk finds is set aside, and what holds the reason. */
+interface SetAside {
+  readonly reason: string;
+  readonly premise: Premise;
+}
+
+const ROUTE_MEMBER = (member: string): Premise => ({
+  read: "handed back",
+  member,
+});
+
 /** Declarations the walk finds that hand the application no promise of the router's. */
-const NOT_HANDED_OUT: Readonly<Record<string, string>> = {
-  "packages/core/src/types/router.ts#Route.canActivate()":
-    "the application's own guard, read back from its route definition (class D's direction)",
-  "packages/core/src/types/router.ts#Route.canDeactivate()":
-    "the application's own guard, read back from its route definition (class D's direction)",
-  "packages/core/src/utils/thenable.ts#adoptThenable":
-    "it adopts a thenable its caller hands in, for that caller to await",
-  "packages/lifecycle-plugin/src/index.ts#Route.onEnter()":
-    "the application's own hook, read back from its route definition",
-  "packages/lifecycle-plugin/src/index.ts#Route.onLeave()":
-    "the application's own hook, read back from its route definition",
-  "packages/lifecycle-plugin/src/index.ts#Route.onNavigate()":
-    "the application's own hook, read back from its route definition",
-  "packages/lifecycle-plugin/src/index.ts#Route.onStay()":
-    "the application's own hook, read back from its route definition",
-  "packages/preload-plugin/src/index.ts#Route.preload()":
-    "the application's own function, read back from its route definition",
-  "packages/search-schema-plugin/src/types.ts#{…}.validate":
-    "the application's schema library's own method",
-  "packages/sources/src/guardLeaveListener.ts#guardLeaveListener()":
-    "it passes the application handler's promise on to core's subscribeLeave (class D's direction)",
+const NOT_HANDED_OUT: Readonly<Record<string, SetAside>> = {
+  "packages/core/src/types/router.ts#Route.canActivate()": {
+    reason:
+      "the application's own guard, read back from its route definition (class D's direction)",
+    premise: ROUTE_MEMBER("canActivate"),
+  },
+  "packages/core/src/types/router.ts#Route.canDeactivate()": {
+    reason:
+      "the application's own guard, read back from its route definition (class D's direction)",
+    premise: ROUTE_MEMBER("canDeactivate"),
+  },
+  "packages/core/src/utils/thenable.ts#adoptThenable": {
+    reason:
+      "it adopts a thenable its caller hands in, for that caller to await",
+    premise: { read: "adopts" },
+  },
+  "packages/lifecycle-plugin/src/index.ts#Route.onEnter()": {
+    reason: "the application's own hook, which its route definition holds",
+    premise: ROUTE_MEMBER("onEnter"),
+  },
+  "packages/lifecycle-plugin/src/index.ts#Route.onLeave()": {
+    reason: "the application's own hook, which its route definition holds",
+    premise: ROUTE_MEMBER("onLeave"),
+  },
+  "packages/lifecycle-plugin/src/index.ts#Route.onNavigate()": {
+    reason: "the application's own hook, which its route definition holds",
+    premise: ROUTE_MEMBER("onNavigate"),
+  },
+  "packages/lifecycle-plugin/src/index.ts#Route.onStay()": {
+    reason: "the application's own hook, which its route definition holds",
+    premise: ROUTE_MEMBER("onStay"),
+  },
+  "packages/preload-plugin/src/index.ts#Route.preload()": {
+    reason: "the application's own function, which its route definition holds",
+    premise: ROUTE_MEMBER("preload"),
+  },
+  "packages/search-schema-plugin/src/types.ts#{…}.validate": {
+    reason:
+      "the application's schema library's own method, on the schema its route definition holds",
+    premise: ROUTE_MEMBER("searchSchema"),
+  },
+  "packages/sources/src/guardLeaveListener.ts#guardLeaveListener()": {
+    reason:
+      "it passes the application handler's promise on to core's subscribeLeave (class D's direction)",
+    premise: { read: "handler's" },
+  },
   "packages/ssr-data-plugin/src/server.ts#injectDeferredScripts → ReadableStream.cancel":
-    "the platform's stream: the platform makes the promise its method returns",
+    {
+      reason:
+        "the platform's stream: the platform makes the promise its method returns",
+      premise: { read: "platform's" },
+    },
   "packages/ssr-data-plugin/src/server.ts#injectDeferredScripts → ReadableStream.pipeTo":
-    "the platform's stream: the platform makes the promise its method returns",
+    {
+      reason:
+        "the platform's stream: the platform makes the promise its method returns",
+      premise: { read: "platform's" },
+    },
+};
+
+const PLUGIN_HOOK: SetAside = {
+  reason: "a hook of a plugin object: core calls it, not the application",
+  premise: { read: "core calls" },
 };
 
 /** What the checker types `any` or `unknown`, and why each holds no promise of the router's. */
-const BLIND: Readonly<Record<string, string>> = {
-  "packages/core/src/RouterError.ts#RouterError.getField":
-    "a field of the error, whatever the code that raised it stored",
-  "packages/core/src/types/router.ts#Plugin.onStart":
-    "a hook of a plugin object: core calls it, not the application",
-  "packages/core/src/types/router.ts#Plugin.onStop":
-    "a hook of a plugin object: core calls it, not the application",
-  "packages/core/src/types/router.ts#Plugin.onTransitionCancel":
-    "a hook of a plugin object: core calls it, not the application",
-  "packages/core/src/types/router.ts#Plugin.onTransitionError":
-    "a hook of a plugin object: core calls it, not the application",
+const BLIND: Readonly<Record<string, SetAside>> = {
+  "packages/core/src/RouterError.ts#RouterError.getField": {
+    reason: "a field of the error, whatever the code that raised it stored",
+    premise: { read: "fields" },
+  },
+  "packages/core/src/types/router.ts#Plugin.onStart": PLUGIN_HOOK,
+  "packages/core/src/types/router.ts#Plugin.onStop": PLUGIN_HOOK,
+  "packages/core/src/types/router.ts#Plugin.onTransitionCancel": PLUGIN_HOOK,
+  "packages/core/src/types/router.ts#Plugin.onTransitionError": PLUGIN_HOOK,
   "packages/core/src/types/router.ts#Plugin.onTransitionLeaveApprove":
-    "a hook of a plugin object: core calls it, not the application",
-  "packages/core/src/types/router.ts#Plugin.onTransitionStart":
-    "a hook of a plugin object: core calls it, not the application",
-  "packages/core/src/types/router.ts#Plugin.onTransitionSuccess":
-    "a hook of a plugin object: core calls it, not the application",
-  "packages/core/src/types/router.ts#Plugin.teardown":
-    "a hook of a plugin object: core calls it, not the application",
-  "packages/navigation-plugin/src/types.ts#NavigationMeta.info":
-    "the `info` the application passed to the Navigation API",
-  "packages/rsc-server-plugin/src/types.ts#RscActionResult.formState":
-    "React's form state of the application's server action",
-  "packages/ssr-data-plugin/src/index.ts#StateContext.data":
-    "what the application's loader returned",
+    PLUGIN_HOOK,
+  "packages/core/src/types/router.ts#Plugin.onTransitionStart": PLUGIN_HOOK,
+  "packages/core/src/types/router.ts#Plugin.onTransitionSuccess": PLUGIN_HOOK,
+  "packages/core/src/types/router.ts#Plugin.teardown": PLUGIN_HOOK,
+  "packages/navigation-plugin/src/types.ts#NavigationMeta.info": {
+    reason: "the `info` the application passed to the Navigation API",
+    premise: { read: "passed on", sites: navigationInfo },
+  },
+  "packages/rsc-server-plugin/src/types.ts#RscActionResult.formState": {
+    reason: "React's form state of the application's server action",
+    premise: { read: "passed on", sites: rscActionResults },
+  },
+  "packages/ssr-data-plugin/src/index.ts#StateContext.data": {
+    reason: "what the application's loader returned",
+    premise: { read: "passed on", sites: loaderData },
+  },
   "packages/ssr-data-plugin/src/server.ts#InjectDeferredScriptsOptions.serializeError arg error":
-    "the rejection of the application's own deferred promise",
-  "packages/ssr-data-plugin/src/server.ts#Serializer arg value":
-    "the value of the application's own deferred promise",
-  "packages/vue/src/components/RouteView/RouteView.ts#{…}.Self":
-    "`Self` is a `FunctionalComponent`, whose result Vue types `any`",
-  "packages/vue/src/createRouterPlugin.ts#createRouterPlugin()":
-    "Vue's `Plugin` admits a function plugin, whose result Vue types `any`",
+    {
+      reason: "the rejection of the application's own deferred promise",
+      premise: { read: "passed on", sites: serverArguments("serializeError") },
+    },
+  "packages/ssr-data-plugin/src/server.ts#Serializer arg value": {
+    reason: "the value of the application's own deferred promise",
+    premise: { read: "passed on", sites: serverArguments("serialize") },
+  },
+  "packages/vue/src/components/RouteView/RouteView.ts#{…}.Self": {
+    reason: "`Self` is a `FunctionalComponent`, whose result Vue types `any`",
+    premise: { read: "library's" },
+  },
+  "packages/vue/src/createRouterPlugin.ts#createRouterPlugin()": {
+    reason:
+      "Vue's `Plugin` admits a function plugin, whose result Vue types `any`",
+    premise: { read: "library's" },
+  },
 };
+
+/** Every declaration set aside, with its reason and what holds it: a cell each. */
+const SET_ASIDE = [
+  ...Object.entries(NOT_HANDED_OUT),
+  ...Object.entries(BLIND),
+].map(([key, aside]) => ({ key, ...aside }));
 
 /** The files whose `extendRouter` calls the symbol search finds. */
 const EXTENDING = [
@@ -1493,10 +1662,15 @@ const EXTENDING = [
   "packages/memory-plugin/src/plugin.ts",
   "packages/navigation-plugin/src/plugin.ts",
   "packages/preload-plugin/src/plugin.ts",
+  "packages/ssr-utils/src/completeHydration.ts",
 ];
 
 /** The keys an `extendRouter` call hands out whose function returns a promise. */
 const PROMISING_EXTENSIONS: readonly Extension[] = [
+  {
+    key: "packages/ssr-utils/src/completeHydration.ts › completeHydration",
+    declared: ["packages/ssr-utils/src/index.ts#Router.completeHydration"],
+  },
   {
     key: "packages/navigation-plugin/src/plugin.ts › traverseToLast",
     declared: ["packages/navigation-plugin/src/index.ts#Router.traverseToLast"],
@@ -1515,86 +1689,73 @@ interface CellRef {
 }
 
 /**
- * A battery in the place's own package. `silent` drops the promise of an
- * expected outcome and sees nothing; `logged` drops one of an unexpected error
- * and sees one line and no unhandled rejection; `awaited` holds the promise and
- * gets the rejection.
+ * A battery in the place's own package, of cells the place names, for a place
+ * whose shape the harness does not take: `reason` says why. `silent` drops the
+ * promise of an expected outcome and sees nothing; `logged` drops one of an
+ * unexpected error and sees one line and no unhandled rejection; `awaited`
+ * holds the promise and gets the rejection.
  */
 interface Battery {
+  readonly reason: string;
   readonly silent: readonly CellRef[];
   readonly logged: readonly CellRef[] | { readonly none: string };
   readonly awaited: readonly CellRef[];
 }
 
+/** Files whose harness calls the reader's control finds in the tree. */
 const TRAVERSE =
   "packages/navigation-plugin/tests/functional/traverse-to-last-unawaited-2848.test.ts";
 const HYDRATE =
   "packages/ssr-utils/tests/functional/hydrate-router-unawaited-3198.test.ts";
 const DEFERRED =
   "packages/ssr-data-plugin/tests/functional/deferred-error-unhandled-3197.test.ts";
+const COMPLETE =
+  "packages/ssr-utils/tests/functional/complete-hydration-unawaited-3234.test.ts";
+/** A battery of a package whose configuration declares projects. */
+const IN_PROJECT =
+  "packages/angular/tests/functional/startServerRouter-unawaited.test.ts";
 
 const BATTERIES: Readonly<Record<string, Battery>> = {
-  "router.traverseToLast()": {
+  "router.completeHydration()": {
+    reason:
+      "a quiet outcome fulfils, and an expected refusal is logged — the departure its named exception holds",
     silent: [
       {
-        file: TRAVERSE,
+        file: COMPLETE,
         title: "$name",
-        rows: ["a canDeactivate guard refuses", "the router has not started"],
+        rows: [
+          "the application navigates elsewhere first",
+          "the router stops while the step waits for a navigation",
+        ],
       },
     ],
     logged: [
       {
-        file: TRAVERSE,
+        file: COMPLETE,
         title: "$name",
-        rows: ["a leave listener rejects (an unexpected error)"],
-      },
-      {
-        file: TRAVERSE,
-        title: "$name: dropped, it is logged once and is not unhandled",
-        rows: ["no history entry for the route"],
+        rows: [
+          "a leave listener rejects at the step (an unexpected error)",
+          "a leave listener rejects with a cancel's code on an error core did not build",
+          "a check at navigateToState:entry throws (an error of the step's own)",
+          "a check at areStatesEqual:entry throws as the step reads the router's state",
+          "a check at areStatesEqual:entry throws as the step marks its commit",
+          "the URL plugin's getLocation() throws",
+          "a check at matchPath:entry throws as the step reads the address",
+          "a check throws undefined",
+        ],
       },
     ],
     awaited: [
       {
-        file: TRAVERSE,
+        file: COMPLETE,
         title:
-          "an awaiting caller gets the navigation's refusal and its unexpected error",
-      },
-      {
-        file: TRAVERSE,
-        title: "an awaiting caller gets the plugin's refusal as a plain Error",
-      },
-    ],
-  },
-  "hydrateRouter()": {
-    silent: [
-      {
-        file: HYDRATE,
-        title: "$name",
-        rows: ["a canActivate guard refuses", "the router has started already"],
-      },
-    ],
-    logged: [
-      {
-        file: HYDRATE,
-        title: "$name",
-        rows: ["a start interceptor throws before next()"],
-      },
-      {
-        file: HYDRATE,
-        title: "$name: dropped, it is logged once and is not unhandled",
-        rows: ["the deserializer throws"],
-      },
-    ],
-    awaited: [
-      {
-        file: HYDRATE,
-        title:
-          "an awaiting caller gets the refusal and the failure, and nothing is logged",
+          "an awaiting caller gets the refusal and the failure, each written once",
       },
     ],
   },
   "a deferred value": {
+    reason:
+      "no outcome is logged: the promise holds the application's own value",
     silent: [
       {
         file: DEFERRED,
@@ -1617,6 +1778,21 @@ const BATTERIES: Readonly<Record<string, Battery>> = {
   },
 };
 
+/**
+ * The departure of `router.completeHydration()`: a refusal or a cancel the
+ * router expects is one line of the router's logger, because the router then
+ * stays on a state the address does not show (#3234).
+ */
+const COMPLETE_REFUSAL_CELL: CellRef = {
+  file: COMPLETE,
+  title: "$name",
+  rows: [
+    "a canActivate guard refuses the step",
+    "a canActivate guard cancels the step quietly",
+    "no route matches the address",
+  ],
+};
+
 /** V4′ — a net that depends on a replaceable global — is held by class D's guard (requirement 5). */
 const V4_CELL: CellRef = {
   file: "packages/core/tests/functional/thenable-layout-authority-3110.test.ts",
@@ -1624,18 +1800,56 @@ const V4_CELL: CellRef = {
     "no shipped class extends the global name `Promise`, and nothing asks `instanceof` of it (#3106)",
 };
 
-/** `it` / `test`, `.each(table)` included: the callee of a cell. */
-function isCellCallee(node: ts.Expression): boolean {
-  const callee = unwrap(node);
+/** The identifier a callee chain starts from, and the members it reads: `it.skipIf(x).each(t)` → `it`, `skipIf`, `each`. */
+function chainOf(node: ts.Expression): {
+  readonly root: string | undefined;
+  readonly links: readonly string[];
+} {
+  const links: string[] = [];
+  let current = unwrap(node);
 
-  if (ts.isIdentifier(callee)) {
-    return callee.text === "it" || callee.text === "test";
+  while (
+    ts.isCallExpression(current) ||
+    ts.isPropertyAccessExpression(current)
+  ) {
+    if (ts.isPropertyAccessExpression(current)) {
+      links.unshift(current.name.text);
+    }
+
+    current = unwrap(current.expression);
   }
 
-  return (
-    (ts.isPropertyAccessExpression(callee) || ts.isCallExpression(callee)) &&
-    isCellCallee(callee.expression)
-  );
+  return { root: ts.isIdentifier(current) ? current.text : undefined, links };
+}
+
+const CELL_ROOTS = new Set(["it", "test"]);
+
+const BLOCK_ROOTS = new Set(["describe", "suite", "it", "test"]);
+
+/** A chain that runs what it declares: bare, or `.each(table)` — never `skip`, `skipIf`, `only`, `todo` or `fails`. */
+const runs = (links: readonly string[]): boolean =>
+  links.length === 0 || (links.length === 1 && links[0] === "each");
+
+/** `it` / `test`, or its `.each(table)`: the callee of a cell that runs. */
+function isCellCallee(node: ts.Expression): boolean {
+  const { root, links } = chainOf(node);
+
+  return root !== undefined && CELL_ROOTS.has(root) && runs(links);
+}
+
+/** Whether every `describe` around `node` runs what it declares. */
+function blocksRun(node: ts.Node): boolean {
+  for (let at = node.parent; !ts.isSourceFile(at); at = at.parent) {
+    if (ts.isCallExpression(at)) {
+      const { root, links } = chainOf(at.expression);
+
+      if (root !== undefined && BLOCK_ROOTS.has(root) && !runs(links)) {
+        return false;
+      }
+    }
+  }
+
+  return true;
 }
 
 /** The string literals under `node`. */
@@ -1646,13 +1860,33 @@ const literalsUnder = (node: ts.Node): string[] =>
     )
     .map((each) => each.text);
 
+/** Whether a file focuses a block or a cell with `.only`: its run then runs none of the others. */
+const focuses = (source: ts.SourceFile): boolean =>
+  nodesOf(source).some((node) => {
+    if (!ts.isCallExpression(node)) {
+      return false;
+    }
+
+    const { root, links } = chainOf(node.expression);
+
+    return (
+      root !== undefined && BLOCK_ROOTS.has(root) && links.includes("only")
+    );
+  });
+
 /**
- * The cells of a test file, by title, each with the literals of its table: the
- * array `it.each` is handed, or the one a `const` of the file holds.
+ * The cells of a test file that run, by title, each with the literals of its
+ * table: the array `it.each` is handed, or the one a `const` of the file holds.
+ * A file that focuses a block with `.only` runs none of the others, so none counts.
  */
 function cellsIn(file: string, text: string): Map<string, Set<string>> {
   const source = parseCode(file, text);
   const tables = new Map<string, ts.Expression>();
+  const cells = new Map<string, Set<string>>();
+
+  if (focuses(source)) {
+    return cells;
+  }
 
   for (const node of nodesOf(source)) {
     if (
@@ -1664,10 +1898,11 @@ function cellsIn(file: string, text: string): Map<string, Set<string>> {
     }
   }
 
-  const cells = new Map<string, Set<string>>();
-
   for (const node of nodesOf(source)) {
-    const cell = ts.isCallExpression(node) ? cellOf(node, tables) : undefined;
+    const cell =
+      ts.isCallExpression(node) && blocksRun(node)
+        ? cellOf(node, tables)
+        : undefined;
 
     if (cell !== undefined) {
       cells.set(
@@ -1702,6 +1937,60 @@ function cellOf(
     held !== undefined && ts.isIdentifier(held) ? tables.get(held.text) : held;
 
   return { title: title.text, rows: rows ? literalsUnder(rows) : [] };
+}
+
+/** A file a package's run leaves out: what its listing is held against. */
+const LEFT_OUT =
+  "packages/navigation-plugin/tests/property/entry-to-state.properties.ts";
+
+/**
+ * The files of `files` a package's `test` script runs, as `vitest list` reads
+ * the package's configuration: a file its `include` or `exclude` leaves out is
+ * not listed, and a configuration with projects prints each file after its
+ * project's name in brackets. A script that is no vitest run cannot be read.
+ */
+function listedBy(directory: string, files: readonly string[]): Set<string> {
+  const manifest = path.join(directory, "package.json");
+  const { scripts } = JSON.parse(readFileSync(manifest, "utf8")) as {
+    readonly scripts?: Readonly<Record<string, string>>;
+  };
+  const [command, ...args] = (scripts?.test ?? "").trim().split(/\s+/u);
+
+  if (command !== "vitest") {
+    throw new Error(`${repoPath(directory)}: its test script is no vitest run`);
+  }
+
+  // The CLI a package's script runs: the root's, which no package overrides.
+  const vitest = path.join(REPO_ROOT, "node_modules/vitest/vitest.mjs");
+  // The parent run's variables would make the child one of its workers.
+  const env = Object.fromEntries(
+    Object.entries(process.env).filter(
+      ([name]) => !name.startsWith("VITEST") && name !== "NODE_V8_COVERAGE",
+    ),
+  );
+  const output = execFileSync(
+    process.execPath,
+    [
+      vitest,
+      "list",
+      "--filesOnly",
+      ...args.filter((arg) => arg !== "run" && arg !== "--run"),
+      ...files.map((file) =>
+        path.relative(directory, path.join(REPO_ROOT, file)),
+      ),
+    ],
+    { cwd: directory, encoding: "utf8", env },
+  );
+  const listed = new Set(
+    output
+      .split("\n")
+      .map((line) => line.trim())
+      .filter((line) => line !== "")
+      .map((line) => line.replace(/^\[[^\]]*\] /u, ""))
+      .map((line) => repoPath(path.resolve(directory, line))),
+  );
+
+  return new Set(files.filter((file) => listed.has(file)));
 }
 
 // ===========================================================================
@@ -1784,18 +2073,420 @@ const parseCode = (file: string, text: string): ts.SourceFile =>
 
 /** What the scans of the application-facing code found. */
 interface Scan {
-  /** `file:line name` of a call of a build-time helper that is neither returned nor awaited. */
+  /** `file:line helper()` of a call of a build-time helper that is neither returned nor awaited. */
   readonly dropped: string[];
-  /** `file:line name` of every call of such a helper. */
+  /** `file:line helper()` of every call of such a helper. */
   readonly calls: string[];
+  /** `file:line helper()` where a helper's module or binding is reached in a form the scan does not read. */
+  readonly unread: string[];
   /** `file › holder` of every read of `Symbol.asyncIterator`. */
   readonly iterators: string[];
   /** `file:line` of a start interceptor whose `next()` is neither returned nor awaited. */
   readonly droppedNext: string[];
 }
 
-/** The helpers an application awaits or returns, by name: the unsupported list's premise. */
-const KEPT_HELPERS = new Set(["getStaticPaths", "withTimeout"]);
+/** The groups of the helpers an application awaits or returns: the unsupported list's premise. */
+const KEPT_HELPERS = ["getStaticPaths()", "withTimeout()"] as const;
+
+/** An exported name → the group of the helper it exports. */
+type HelperExports = ReadonlyMap<string, string>;
+
+/** The modules a kept helper comes through. */
+interface HelperSources {
+  /** A package's specifier, its root or a subpath. */
+  readonly bySpecifier: ReadonlyMap<string, HelperExports>;
+  /** A file of the repository: an entry, or the file that declares the helper. */
+  readonly byFile: ReadonlyMap<string, HelperExports>;
+}
+
+/** A symbol, or what it aliases when it is an alias: an import, a re-export. */
+const resolved = (
+  checker: ts.TypeChecker,
+  symbol: ts.Symbol | undefined,
+): ts.Symbol | undefined =>
+  symbol === undefined || (symbol.flags & ts.SymbolFlags.Alias) === 0
+    ? symbol
+    : checker.getAliasedSymbol(symbol);
+
+/** The kept helpers the module `entry` of `program` exports: each name it exports one as → the helper's group. */
+function helpersExportedBy(
+  program: ts.Program,
+  entry: string,
+  helpers: ReadonlyMap<string, string>,
+): (readonly [string, string])[] {
+  const checker = program.getTypeChecker();
+  const source = program.getSourceFile(entry);
+  const module =
+    source === undefined ? undefined : checker.getSymbolAtLocation(source);
+
+  return (
+    module === undefined ? [] : checker.getExportsOfModule(module)
+  ).flatMap((symbol) => {
+    const group = (resolved(checker, symbol)?.declarations ?? [])
+      .map((node) => helpers.get(keyOf(node)))
+      .find((each) => each !== undefined);
+
+    return group === undefined ? [] : [[symbol.getName(), group] as const];
+  });
+}
+
+/**
+ * Where each kept helper comes from, by symbol: every entry a package's
+ * `exports` names whose module exports the helper's declaration, under the
+ * name it exports it as, and the file that declares it.
+ */
+function helperSourcesOf(
+  manifests: readonly Manifest[],
+  programs: readonly ts.Program[],
+): HelperSources {
+  const helpers = new Map(
+    KEPT_HELPERS.flatMap((group) =>
+      (GROUPS[group] ?? []).map((key) => [key, group] as const),
+    ),
+  );
+  const bySpecifier = new Map<string, Map<string, string>>();
+  const byFile = new Map<string, Map<string, string>>();
+  const add = (
+    map: Map<string, Map<string, string>>,
+    at: string,
+    name: string,
+    group: string,
+  ): void => {
+    map.set(at, new Map([...(map.get(at) ?? []), [name, group]]));
+  };
+
+  for (const [key, group] of helpers) {
+    const [file = "", name = ""] = key.split("#", 2);
+
+    add(byFile, file, name, group);
+  }
+
+  for (const [index, manifest] of manifests.entries()) {
+    const program = programs[index];
+
+    for (const [specifier, entry] of program === undefined
+      ? []
+      : manifest.subpaths) {
+      for (const [name, group] of program === undefined
+        ? []
+        : helpersExportedBy(program, entry, helpers)) {
+        add(bySpecifier, specifier, name, group);
+        add(byFile, repoPath(entry), name, group);
+      }
+    }
+  }
+
+  return { bySpecifier, byFile };
+}
+
+/** The spellings a relative specifier names a source file by. */
+const SPECIFIED_FILE = ["", ".ts", ".tsx", ".mts", "/index.ts"];
+
+/** What the module `specifier` of `file` exports of the kept helpers, if it exports any. */
+function helperExportsOf(
+  file: string,
+  specifier: string,
+  sources: HelperSources,
+): HelperExports | undefined {
+  if (!specifier.startsWith(".")) {
+    return sources.bySpecifier.get(specifier);
+  }
+
+  const base = path.posix
+    .join(path.posix.dirname(file), specifier)
+    .replace(/\.[cm]?js$/u, "");
+
+  return SPECIFIED_FILE.map((spelling) =>
+    sources.byFile.get(`${base}${spelling}`),
+  ).find((each) => each !== undefined);
+}
+
+/** What holds a value: the node above `node` and any `await`, parentheses or assertion around it. */
+function holderOfValue(node: ts.Node): ts.Node {
+  let current = node;
+
+  while (
+    ts.isAwaitExpression(current.parent) ||
+    ts.isParenthesizedExpression(current.parent) ||
+    ts.isAsExpression(current.parent) ||
+    ts.isSatisfiesExpression(current.parent) ||
+    ts.isNonNullExpression(current.parent)
+  ) {
+    current = current.parent;
+  }
+
+  return current.parent;
+}
+
+/** Whether `node` names something there rather than reading a binding: a declaration, a key, an import's own name. */
+function namesHere(node: ts.Identifier): boolean {
+  const parent = node.parent as ts.Node & {
+    readonly name?: ts.Node;
+    readonly propertyName?: ts.Node;
+  };
+
+  // A re-export names a module's binding; a local one reads the file's.
+  if (ts.isExportSpecifier(parent)) {
+    return parent.parent.parent.moduleSpecifier !== undefined;
+  }
+
+  if (ts.isShorthandPropertyAssignment(parent)) {
+    return false;
+  }
+
+  return (
+    parent.name === node ||
+    parent.propertyName === node ||
+    ts.findAncestor(node, ts.isTypeNode) !== undefined
+  );
+}
+
+/** What a scan of one file knows of the helpers it reaches. */
+interface HelperScan {
+  readonly file: string;
+  readonly sources: HelperSources;
+  readonly scan: Scan;
+  /** A local name → the group of the helper it binds. */
+  readonly named: Map<string, string>;
+  /** A local name → what the helper module it binds exports. */
+  readonly namespaces: Map<string, HelperExports>;
+}
+
+/** Records that a helper is reached at `node` in a form the scan does not read. */
+function unreadAt(
+  context: HelperScan,
+  node: ts.Node,
+  groups: Iterable<string>,
+): void {
+  for (const group of new Set(groups)) {
+    context.scan.unread.push(`${lineIn(context.file, node)} ${group}`);
+  }
+}
+
+/** Records a call of a helper, and whether it is dropped. */
+function callOf(
+  context: HelperScan,
+  call: ts.CallExpression,
+  group: string,
+): void {
+  const at = `${lineIn(context.file, call)} ${group}`;
+
+  context.scan.calls.push(at);
+
+  if (!isKept(call)) {
+    context.scan.dropped.push(at);
+  }
+}
+
+/** Binds the names a static import takes of a helper module. */
+function bindImport(context: HelperScan, node: ts.ImportDeclaration): void {
+  const helpers = ts.isStringLiteral(node.moduleSpecifier)
+    ? helperExportsOf(context.file, node.moduleSpecifier.text, context.sources)
+    : undefined;
+  const clause = node.importClause;
+
+  if (
+    helpers === undefined ||
+    clause === undefined ||
+    clause.phaseModifier === ts.SyntaxKind.TypeKeyword
+  ) {
+    return;
+  }
+
+  const bindings = clause.namedBindings;
+  const fallback = helpers.get("default");
+
+  if (clause.name !== undefined && fallback !== undefined) {
+    context.named.set(clause.name.text, fallback);
+  }
+
+  if (bindings !== undefined && ts.isNamespaceImport(bindings)) {
+    context.namespaces.set(bindings.name.text, helpers);
+  }
+
+  const elements =
+    bindings !== undefined && ts.isNamedImports(bindings)
+      ? bindings.elements
+      : [];
+
+  for (const element of elements) {
+    const group = element.isTypeOnly
+      ? undefined
+      : helpers.get((element.propertyName ?? element.name).text);
+
+    if (group !== undefined) {
+      context.named.set(element.name.text, group);
+    }
+  }
+}
+
+/** A re-export of a helper from a file that is no helper module: the scan does not follow it. */
+function reexportOf(context: HelperScan, node: ts.ExportDeclaration): void {
+  const specifier = node.moduleSpecifier;
+  const helpers =
+    specifier !== undefined && ts.isStringLiteral(specifier)
+      ? helperExportsOf(context.file, specifier.text, context.sources)
+      : undefined;
+  const clause = node.exportClause;
+
+  if (
+    helpers === undefined ||
+    node.isTypeOnly ||
+    context.sources.byFile.has(context.file)
+  ) {
+    return;
+  }
+
+  unreadAt(
+    context,
+    node,
+    clause !== undefined && ts.isNamedExports(clause)
+      ? clause.elements.flatMap((element) => {
+          const group = helpers.get(
+            (element.propertyName ?? element.name).text,
+          );
+
+          return group === undefined ? [] : [group];
+        })
+      : helpers.values(),
+  );
+}
+
+/** Binds what `name` destructures of a helper module a dynamic import yields, or the module it holds whole. */
+function bindModule(
+  context: HelperScan,
+  node: ts.Node,
+  name: ts.BindingName,
+  helpers: HelperExports,
+): void {
+  if (ts.isIdentifier(name)) {
+    context.namespaces.set(name.text, helpers);
+
+    return;
+  }
+
+  if (!ts.isObjectBindingPattern(name)) {
+    unreadAt(context, node, helpers.values());
+
+    return;
+  }
+
+  for (const element of name.elements) {
+    const key = element.propertyName ?? element.name;
+    const text =
+      element.dotDotDotToken === undefined &&
+      (ts.isIdentifier(key) || ts.isStringLiteral(key))
+        ? key.text
+        : undefined;
+    const group = text === undefined ? undefined : helpers.get(text);
+
+    if (text === undefined) {
+      unreadAt(context, element, helpers.values());
+    } else if (group !== undefined && ts.isIdentifier(element.name)) {
+      context.named.set(element.name.text, group);
+    } else if (group !== undefined) {
+      unreadAt(context, element, [group]);
+    }
+  }
+}
+
+const isModuleCall = (node: ts.Node): node is ts.CallExpression =>
+  ts.isCallExpression(node) &&
+  (node.expression.kind === ts.SyntaxKind.ImportKeyword ||
+    (ts.isIdentifier(node.expression) && node.expression.text === "require"));
+
+/** A dynamic import or `require` of a helper module: bound where a declaration holds it, unread elsewhere. */
+function dynamicImportOf(context: HelperScan, call: ts.CallExpression): void {
+  const [argument] = call.arguments;
+  const helpers =
+    argument !== undefined && ts.isStringLiteralLike(argument)
+      ? helperExportsOf(context.file, argument.text, context.sources)
+      : undefined;
+  const holder = holderOfValue(call);
+
+  if (helpers !== undefined && ts.isVariableDeclaration(holder)) {
+    bindModule(context, holder, holder.name, helpers);
+  } else if (helpers !== undefined) {
+    unreadAt(context, call, helpers.values());
+  }
+}
+
+/** A read of a name the file binds to a helper or to a helper module: a call, or a form the scan does not read. */
+function referenceOf(context: HelperScan, node: ts.Identifier): void {
+  const group = context.named.get(node.text);
+  const helpers = context.namespaces.get(node.text);
+  const { parent } = node;
+
+  if (group !== undefined) {
+    if (ts.isCallExpression(parent) && parent.expression === node) {
+      callOf(context, parent, group);
+    } else {
+      unreadAt(context, node, [group]);
+    }
+
+    return;
+  }
+
+  if (helpers === undefined) {
+    return;
+  }
+
+  if (!ts.isPropertyAccessExpression(parent) || parent.expression !== node) {
+    unreadAt(context, node, helpers.values());
+
+    return;
+  }
+
+  const member = helpers.get(parent.name.text);
+  const call = parent.parent;
+
+  if (
+    member !== undefined &&
+    ts.isCallExpression(call) &&
+    call.expression === parent
+  ) {
+    callOf(context, call, member);
+  } else if (member !== undefined) {
+    unreadAt(context, parent, [member]);
+  }
+}
+
+/**
+ * The calls of a kept helper in `file`, found by the import each comes
+ * through — static or dynamic, named, renamed or a namespace — and what
+ * reaches a helper in any other form, as unread.
+ */
+function scanHelpers(
+  file: string,
+  source: ts.SourceFile,
+  sources: HelperSources,
+  scan: Scan,
+): void {
+  const context: HelperScan = {
+    file,
+    sources,
+    scan,
+    named: new Map(),
+    namespaces: new Map(),
+  };
+  const nodes = nodesOf(source);
+
+  for (const node of nodes) {
+    if (ts.isImportDeclaration(node)) {
+      bindImport(context, node);
+    } else if (ts.isExportDeclaration(node)) {
+      reexportOf(context, node);
+    } else if (isModuleCall(node)) {
+      dynamicImportOf(context, node);
+    }
+  }
+
+  for (const node of nodes) {
+    if (ts.isIdentifier(node) && !namesHere(node)) {
+      referenceOf(context, node);
+    }
+  }
+}
 
 const isStartInterceptor = (call: ts.CallExpression): boolean => {
   const [method] = call.arguments;
@@ -1847,10 +2538,23 @@ function lineIn(file: string, node: ts.Node): string {
   return `${file}:${String(line + 1)}`;
 }
 
-function scanFile(file: string, source: ts.SourceFile, scan: Scan): void {
+function scanFile(
+  file: string,
+  source: ts.SourceFile,
+  scan: Scan,
+  sources: HelperSources,
+): void {
+  scanHelpers(file, source, sources, scan);
+
   for (const node of nodesOf(source)) {
-    if (ts.isCallExpression(node)) {
-      scanCall(file, node, scan);
+    if (
+      ts.isCallExpression(node) &&
+      isStartInterceptor(node) &&
+      file.startsWith("examples/")
+    ) {
+      scan.droppedNext.push(
+        ...droppedNextOf(node).map((each) => lineIn(file, each)),
+      );
     }
 
     if (
@@ -1863,28 +2567,28 @@ function scanFile(file: string, source: ts.SourceFile, scan: Scan): void {
   }
 }
 
-function scanCall(file: string, call: ts.CallExpression, scan: Scan): void {
-  const name = calleeName(call);
+/** A text that names what a scan judges: a helper's name or module, an interceptor, an async iterator. */
+function tokensOf(sources: HelperSources): RegExp {
+  const names = [
+    ...sources.byFile.values(),
+    ...sources.bySpecifier.values(),
+  ].flatMap((exports) => [...exports.keys()]);
+  const tokens = [
+    ...new Set([
+      ...names,
+      ...sources.bySpecifier.keys(),
+      "addInterceptor",
+      "asyncIterator",
+    ]),
+  ];
 
-  if (name !== undefined && KEPT_HELPERS.has(name)) {
-    const at = `${lineIn(file, call)} ${name}`;
-
-    scan.calls.push(at);
-
-    if (!isKept(call)) {
-      scan.dropped.push(at);
-    }
-  }
-
-  if (isStartInterceptor(call) && file.startsWith("examples/")) {
-    scan.droppedNext.push(
-      ...droppedNextOf(call).map((each) => lineIn(file, each)),
-    );
-  }
+  return new RegExp(
+    tokens
+      .map((token) => token.replaceAll(/[$()*+./?[\\\]^{|}]/gu, "\\$&"))
+      .join("|"),
+    "u",
+  );
 }
-
-const SCANNED_TOKENS =
-  /getStaticPaths|withTimeout|addInterceptor|asyncIterator/u;
 
 const CODE = /\.(?:[cm]?[jt]s|[jt]sx|svelte|vue)$/u;
 
@@ -1899,8 +2603,15 @@ const isScanned = (file: string): boolean =>
  * examples that names a token the scans judge: the code the application sees
  * and writes.
  */
-function scanTree(): Scan {
-  const scan: Scan = { dropped: [], calls: [], iterators: [], droppedNext: [] };
+function scanTree(sources: HelperSources): Scan {
+  const scan: Scan = {
+    dropped: [],
+    calls: [],
+    unread: [],
+    iterators: [],
+    droppedNext: [],
+  };
+  const tokens = tokensOf(sources);
 
   const files = tracked(
     ":(glob)packages/*/src/**",
@@ -1911,8 +2622,8 @@ function scanTree(): Scan {
   for (const file of files) {
     const text = readFileSync(path.join(REPO_ROOT, file), "utf8");
 
-    if (SCANNED_TOKENS.test(text)) {
-      scanFile(file, parseCode(file, text), scan);
+    if (tokens.test(text)) {
+      scanFile(file, parseCode(file, text), scan, sources);
     }
   }
 
@@ -2098,6 +2809,893 @@ function disposeCannotReject(program: ts.Program): string[] {
 }
 
 // ===========================================================================
+// The returns of core's places
+// ===========================================================================
+
+/** The nets a promise of core's goes through: `start()`'s and the navigate family's. */
+const NETS = new Set([
+  "packages/core/src/utils/reportUnhandled.ts#reportUnawaited",
+  "packages/core/src/namespaces/NavigationNamespace/NavigationNamespace.ts#NavigationNamespace.#settle",
+]);
+
+/** The facade's wrap: it hands out the promise it is given, and a state as a resolved one. */
+const WRAP = "packages/core/src/Router.ts#Router.#asPromise";
+
+/** The places whose returns a cell reads: the methods of `Router` and the members of `PluginApi`. */
+const NETTED_OWNERS = [
+  "packages/core/src/Router.ts#Router.",
+  "packages/core/src/types/api.ts#PluginApi.",
+];
+
+interface NetReader {
+  readonly checker: ts.TypeChecker;
+  readonly program: ts.Program;
+  /** Each function read, by its key: a literal's property names an arrow it holds. */
+  readonly reached: Map<ts.Node, string>;
+}
+
+const hasBody = (node: ts.Node): node is ts.FunctionLikeDeclaration =>
+  ts.isFunctionLike(node) &&
+  (node as ts.FunctionLikeDeclaration).body !== undefined;
+
+/** The expressions `fn` returns itself, an arrow's expression body as one. */
+function returnsOf(
+  fn: ts.FunctionLikeDeclaration,
+): (ts.Expression | undefined)[] {
+  const { body } = fn;
+
+  if (body === undefined || !ts.isBlock(body)) {
+    return body === undefined ? [] : [body];
+  }
+
+  return nodesOf(body)
+    .filter(
+      (node): node is ts.ReturnStatement =>
+        ts.isReturnStatement(node) &&
+        ts.findAncestor(node, ts.isFunctionLike) === fn,
+    )
+    .map((node) => node.expression);
+}
+
+/** The declarations a call reaches, by symbol: `f` of `f()`, `g` of `a.g()`. */
+function calleesOf(
+  checker: ts.TypeChecker,
+  call: ts.CallExpression,
+): ts.Declaration[] {
+  const callee = unwrap(call.expression);
+  const symbol = checker.getSymbolAtLocation(
+    ts.isPropertyAccessExpression(callee) ? callee.name : callee,
+  );
+
+  return (resolved(checker, symbol)?.declarations ?? []).filter(
+    (node) => !isLibraryNode(node),
+  );
+}
+
+/**
+ * The functions that run for `declarations`: their own bodies, or — for an
+ * interface's member, which has none — the properties of core's object
+ * literals that implement it, found through each literal's contextual type.
+ */
+function functionsOf(
+  reader: NetReader,
+  declarations: readonly ts.Declaration[],
+): ts.FunctionLikeDeclaration[] {
+  const own = declarations.filter((node) => hasBody(node));
+
+  if (own.length > 0 || declarations.length === 0) {
+    return own;
+  }
+
+  const keys = new Set(declarations.map((node) => keyOf(node)));
+  const name = nameText(
+    (declarations[0] as ts.NamedDeclaration | undefined)?.name,
+  );
+
+  return reader.program
+    .getSourceFiles()
+    .filter(
+      (source) =>
+        repoPath(source.fileName).startsWith("packages/core/src/") &&
+        source.text.includes(name),
+    )
+    .flatMap((source) => nodesOf(source))
+    .flatMap((node) => {
+      if (
+        !(ts.isPropertyAssignment(node) || ts.isMethodDeclaration(node)) ||
+        !ts.isObjectLiteralExpression(node.parent) ||
+        nameText(node.name) !== name
+      ) {
+        return [];
+      }
+
+      const type = reader.checker.getContextualType(node.parent);
+      const member =
+        type === undefined
+          ? undefined
+          : reader.checker.getPropertyOfType(type, name);
+      const fn = ts.isPropertyAssignment(node)
+        ? unwrap(node.initializer)
+        : node;
+
+      return hasBody(fn) &&
+        (member?.declarations ?? []).some((each) => keys.has(keyOf(each)))
+        ? [fn]
+        : [];
+    });
+}
+
+const flat = (text: string): string => text.replaceAll(/\s+/gu, " ");
+
+/** Whether `value` is a call of the facade's wrap, which hands out the promise it is given. */
+const isWrap = (reader: NetReader, value: ts.Expression): boolean => {
+  const call = unwrap(value);
+
+  return (
+    ts.isCallExpression(call) &&
+    calleesOf(reader.checker, call).some((node) => keyOf(node) === WRAP)
+  );
+};
+
+/** What leaves the net under the promise `returned` is: `[]` when a net holds it. */
+function unnetted(
+  reader: NetReader,
+  returned: ts.Expression | undefined,
+  at: ts.Node,
+): string[] {
+  let value = returned;
+
+  while (value !== undefined && isWrap(reader, value)) {
+    value = (unwrap(value) as ts.CallExpression).arguments[0];
+  }
+
+  const expression = value === undefined ? undefined : unwrap(value);
+
+  if (expression === undefined || !ts.isCallExpression(expression)) {
+    return [
+      `${lineOf(value ?? at)} returns ${flat(value?.getText() ?? "nothing")}`,
+    ];
+  }
+
+  const callees = calleesOf(reader.checker, expression);
+
+  if (callees.some((node) => NETS.has(keyOf(node)))) {
+    return [];
+  }
+
+  const functions = functionsOf(reader, callees);
+
+  if (functions.length === 0) {
+    return [`${lineOf(expression)} returns ${flat(expression.getText())}`];
+  }
+
+  return functions.flatMap((fn) => unnettedReturns(reader, fn));
+}
+
+/** What leaves the net under each promise `fn` returns: an `async` function's own promise is outside it. */
+function unnettedReturns(
+  reader: NetReader,
+  fn: ts.FunctionLikeDeclaration,
+): string[] {
+  if (reader.reached.has(fn)) {
+    return [];
+  }
+
+  reader.reached.set(
+    fn,
+    keyOf(ts.isPropertyAssignment(fn.parent) ? fn.parent : fn),
+  );
+
+  if (isAsync(fn)) {
+    return [`${lineOf(fn)} is async`];
+  }
+
+  const returns = returnsOf(fn);
+
+  if (returns.length === 0) {
+    return [`${lineOf(fn)} returns nothing`];
+  }
+
+  return returns.flatMap((returned) => unnetted(reader, returned, fn));
+}
+
+/**
+ * Reads, from the code, every `return` of the places `keys` name: each is a
+ * net's call, the facade's wrap of one, or a call of a function whose every
+ * `return` is — followed by symbol into the namespace, and from an
+ * interface's member into the literal that implements it.
+ */
+function netOf(
+  found: ReadonlyMap<string, Found>,
+  keys: readonly string[],
+): { readonly problems: string[]; readonly reached: string[] } {
+  const reached = new Map<ts.Node, string>();
+  const problems = keys.flatMap((key) => {
+    const place = found.get(key);
+    const name =
+      place === undefined
+        ? undefined
+        : (place.node as ts.NamedDeclaration).name;
+
+    if (place === undefined || name === undefined) {
+      return [`${key}: its declaration is not read`];
+    }
+
+    const reader: NetReader = {
+      checker: place.program.getTypeChecker(),
+      program: place.program,
+      reached,
+    };
+    const symbol = reader.checker.getSymbolAtLocation(name);
+    const functions = functionsOf(reader, symbol?.declarations ?? []);
+
+    return functions.length === 0
+      ? [`${key}: no function runs for it`]
+      : functions.flatMap((fn) => unnettedReturns(reader, fn));
+  });
+
+  return { problems, reached: [...new Set(reached.values())] };
+}
+
+/**
+ * The places each driver of core's battery reaches, by symbol: the calls of
+ * the functions it hands as `call` — its own, and those of the outcome tables
+ * it names — read in the census's own source.
+ */
+function driverReach(program: ts.Program): Map<string, string[]> {
+  const checker = program.getTypeChecker();
+  const source = program.getSourceFile(__filename);
+  const declarations = (source?.statements ?? []).flatMap((statement) =>
+    ts.isVariableStatement(statement)
+      ? statement.declarationList.declarations
+      : [],
+  );
+  const initializerOf = (name: string): ts.Expression | undefined => {
+    const found = declarations.find(
+      (each) => ts.isIdentifier(each.name) && each.name.text === name,
+    )?.initializer;
+
+    return found === undefined ? undefined : unwrap(found);
+  };
+  const table = initializerOf("DRIVERS");
+
+  if (table === undefined || !ts.isObjectLiteralExpression(table)) {
+    throw new Error("the census declares no DRIVERS table");
+  }
+
+  return new Map(
+    table.properties.map((property) => {
+      const named = nodesOf(property).flatMap((node) => {
+        const held = ts.isIdentifier(node)
+          ? initializerOf(node.text)
+          : undefined;
+
+        return held !== undefined && ts.isArrayLiteralExpression(held)
+          ? [held]
+          : [];
+      });
+      const calls = [property, ...named]
+        .flatMap((node) => nodesOf(node))
+        .flatMap((node) =>
+          ts.isPropertyAssignment(node) && nameText(node.name) === "call"
+            ? nodesOf(node.initializer)
+            : [],
+        )
+        .filter((node): node is ts.CallExpression => ts.isCallExpression(node));
+
+      return [
+        nameText(property.name),
+        [
+          ...new Set(
+            calls.flatMap((call) =>
+              calleesOf(checker, call).map((node) => keyOf(node)),
+            ),
+          ),
+        ],
+      ];
+    }),
+  );
+}
+
+/** What the net reader finds under each method of the probe's class. */
+function probeNet(program: ts.Program): string[] {
+  const probe = program
+    .getSourceFile(NET_PROBE)
+    ?.statements.find((statement): statement is ts.ClassDeclaration =>
+      ts.isClassDeclaration(statement),
+    );
+  const reader: NetReader = {
+    checker: program.getTypeChecker(),
+    program,
+    reached: new Map(),
+  };
+
+  return (probe?.members ?? []).flatMap((member) =>
+    hasBody(member) ? unnettedReturns(reader, member) : [],
+  );
+}
+
+/** What ties a driver to no place of its own group: a call of no place, or of a place of another group. */
+function bindingOf(
+  reach: ReadonlyMap<string, readonly string[]>,
+  drivers: Readonly<Record<string, { readonly group: string }>>,
+  places: ReadonlyMap<string, string> | ReadonlySet<string>,
+  groups: Readonly<Record<string, readonly string[]>>,
+): string[] {
+  return Object.entries(drivers).flatMap(([name, { group }]) => {
+    const reached = (reach.get(name) ?? []).filter((key) => places.has(key));
+    const own = groups[group] ?? [];
+
+    return reached.length === 0
+      ? [`${name}: its call reaches no place`]
+      : reached
+          .filter((key) => !own.includes(key))
+          .map((key) => `${name}: its call reaches ${key}, outside its group`);
+  });
+}
+
+/** The readers' probe: a class the net reader judges — two methods netted, three not — and a shape that breaks each premise a reason rests on. */
+const NET_PROBE = path.join(
+  REPO_ROOT,
+  "packages/core/src/handed-promise-net-probe.ts",
+);
+
+/** What a reader records at `line` of the probe. */
+const probeAt = (line: number, what: string): string =>
+  `${repoPath(NET_PROBE)}:${String(line)} ${what}`;
+
+const NET_PROBE_TEXT = `
+import { reportUnawaited } from "./utils/reportUnhandled";
+import { RouterError } from "./RouterError";
+
+declare const source: Promise<unknown>;
+declare const logger: never;
+
+export class Probe {
+  netted(): Promise<unknown> {
+    return reportUnawaited(source, logger, "probe", "Unexpected probe error");
+  }
+  delegated(): Promise<unknown> {
+    return this.netted();
+  }
+  bare(): Promise<unknown> {
+    return Promise.reject(new Error("bare"));
+  }
+  async wrapped(): Promise<unknown> {
+    return this.netted();
+  }
+  branched(held: boolean): Promise<unknown> {
+    if (held) {
+      return source;
+    }
+
+    return this.netted();
+  }
+}
+
+export function leave(handler: () => unknown): () => unknown {
+  return () => Promise.resolve(handler());
+}
+
+class OwnStream extends ReadableStream<Uint8Array> {}
+
+export function stream(): ReadableStream<Uint8Array> {
+  return new OwnStream();
+}
+
+export function shaped(): { run(): unknown } {
+  return { run: () => 1 };
+}
+
+export function write(value: unknown, sink: (each: unknown) => void): void {
+  sink(value);
+  sink(Promise.resolve(value));
+}
+
+export const raised = new RouterError("PROBE", { pending: Promise.resolve(1) });
+`;
+
+/** A declaration of the readers' probe, as a premise's read takes it. */
+function probeFound(program: ts.Program, name: string): Found {
+  const node = nodesOf(fileOf(program, repoPath(NET_PROBE))).find(
+    (each) =>
+      (ts.isFunctionDeclaration(each) || ts.isVariableDeclaration(each)) &&
+      each.name !== undefined &&
+      ts.isIdentifier(each.name) &&
+      each.name.text === name,
+  );
+
+  if (node === undefined) {
+    throw new Error(`the probe declares no ${name}`);
+  }
+
+  return { node, program };
+}
+
+// ===========================================================================
+// The reasons the tables of declarations set aside rest on
+// ===========================================================================
+
+/** A file of `program`, by its own path from the root: a shared file whatever symlink the program read it through. */
+function fileOf(program: ts.Program, file: string): ts.SourceFile {
+  const found = program
+    .getSourceFiles()
+    .find((source) => repoPath(source.fileName) === file);
+
+  if (found === undefined) {
+    throw new Error(`no program read ${file}`);
+  }
+
+  return found;
+}
+
+/**
+ * The properties of the object literals under `prefix` that each literal's
+ * contextual type gives a member declared at one of `keys`.
+ */
+function literalMembers(
+  program: ts.Program,
+  prefix: string,
+  name: string,
+  keys: ReadonlySet<string>,
+): (ts.PropertyAssignment | ts.MethodDeclaration)[] {
+  const checker = program.getTypeChecker();
+
+  return program
+    .getSourceFiles()
+    .filter(
+      (source) =>
+        repoPath(source.fileName).startsWith(prefix) &&
+        source.text.includes(name),
+    )
+    .flatMap((source) => nodesOf(source))
+    .filter(
+      (node): node is ts.PropertyAssignment | ts.MethodDeclaration =>
+        (ts.isPropertyAssignment(node) || ts.isMethodDeclaration(node)) &&
+        ts.isObjectLiteralExpression(node.parent) &&
+        nameText(node.name) === name,
+    )
+    .filter((node) => {
+      const type = checker.getContextualType(
+        node.parent as ts.ObjectLiteralExpression,
+      );
+      const member =
+        type === undefined ? undefined : checker.getPropertyOfType(type, name);
+
+      return (member?.declarations ?? []).some((each) => keys.has(keyOf(each)));
+    });
+}
+
+/** `info` of each literal a `NavigationMeta` types. */
+function navigationInfo(program: ts.Program): ts.Expression[] {
+  return literalMembers(
+    program,
+    "packages/navigation-plugin/src/",
+    "info",
+    new Set(["packages/navigation-plugin/src/types.ts#NavigationMeta.info"]),
+  ).flatMap((node) =>
+    ts.isPropertyAssignment(node) ? [node.initializer] : [],
+  );
+}
+
+/** What the RSC action plugin asserts to be the `RscActionResult` it writes. */
+function rscActionResults(program: ts.Program): ts.Expression[] {
+  const checker = program.getTypeChecker();
+
+  return nodesOf(
+    fileOf(program, "packages/rsc-server-plugin/src/actionFactory.ts"),
+  ).flatMap((node) => {
+    if (!ts.isAsExpression(node)) {
+      return [];
+    }
+
+    const type = checker.getTypeFromTypeNode(node.type);
+
+    return ((type.aliasSymbol ?? type.getSymbol())?.declarations ?? []).some(
+      (each) =>
+        keyOf(each) ===
+        "packages/rsc-server-plugin/src/types.ts#RscActionResult",
+    )
+      ? [node.expression]
+      : [];
+  });
+}
+
+/** What the loader plugin writes through its data claim. */
+function loaderData(program: ts.Program): ts.Expression[] {
+  return nodesOf(
+    fileOf(program, "shared/ssr/createSsrLoaderPlugin.ts"),
+  ).flatMap((node) =>
+    ts.isCallExpression(node) &&
+    ts.isPropertyAccessExpression(node.expression) &&
+    node.expression.name.text === "write" &&
+    node.expression.expression.getText() === "dataClaim"
+      ? node.arguments.slice(1, 2)
+      : [],
+  );
+}
+
+/** What `server.ts` passes the application's function it holds under `name`. */
+function serverArguments(
+  name: string,
+): (program: ts.Program) => ts.Expression[] {
+  return (program) =>
+    nodesOf(fileOf(program, "packages/ssr-data-plugin/src/server.ts")).flatMap(
+      (node) =>
+        ts.isCallExpression(node) &&
+        ts.isIdentifier(node.expression) &&
+        node.expression.text === name
+          ? [...node.arguments]
+          : [],
+    );
+}
+
+/**
+ * Whether `expression` is a value the router read rather than one it made: a
+ * member of a binding, an awaited value, a parameter, or a `const` holding
+ * one of those or what a parameter — a function the application passed —
+ * returned.
+ */
+function isRead(
+  checker: ts.TypeChecker,
+  expression: ts.Expression,
+  depth = 0,
+): boolean {
+  const value = unwrap(expression);
+
+  if (
+    ts.isAwaitExpression(value) ||
+    ts.isPropertyAccessExpression(value) ||
+    ts.isElementAccessExpression(value)
+  ) {
+    return true;
+  }
+
+  const declaration = ts.isIdentifier(value)
+    ? checker.getSymbolAtLocation(value)?.valueDeclaration
+    : undefined;
+
+  if (declaration === undefined || depth > MAX_DEPTH) {
+    return false;
+  }
+
+  if (ts.isParameter(declaration)) {
+    return true;
+  }
+
+  const held =
+    ts.isVariableDeclaration(declaration) &&
+    declaration.initializer !== undefined
+      ? unwrap(declaration.initializer)
+      : undefined;
+  const callee =
+    held !== undefined && ts.isCallExpression(held)
+      ? checker.getSymbolAtLocation(unwrap(held.expression))?.valueDeclaration
+      : undefined;
+
+  return (
+    held !== undefined &&
+    (isRead(checker, held, depth + 1) ||
+      (callee !== undefined && ts.isParameter(callee)))
+  );
+}
+
+/** What breaks a `passed on` premise: a site that writes a value the router made, or no site at all. */
+function passedOn(
+  found: Found,
+  sites: (program: ts.Program) => readonly ts.Expression[],
+): string[] {
+  const checker = found.program.getTypeChecker();
+  const written = sites(found.program);
+
+  return written.length === 0
+    ? ["no site writes it"]
+    : written
+        .filter((expression) => !isRead(checker, expression))
+        .map(
+          (expression) =>
+            `${lineOf(expression)} writes ${flat(expression.getText())}`,
+        );
+}
+
+/** What the listener `found` returns, besides nothing and what its handler — its first parameter — returned. */
+function handlersOnly(found: Found): string[] {
+  const { node } = found;
+  const checker = found.program.getTypeChecker();
+
+  if (!hasBody(node)) {
+    return ["no function body"];
+  }
+
+  const handler = node.parameters[0];
+  const own =
+    handler === undefined
+      ? undefined
+      : checker.getSymbolAtLocation(handler.name);
+  const listeners = returnsOf(node).map((each) =>
+    each === undefined ? undefined : unwrap(each),
+  );
+
+  if (
+    listeners.length === 0 ||
+    listeners.some((each) => each === undefined || !hasBody(each))
+  ) {
+    return [`${lineOf(node)} returns no listener`];
+  }
+
+  return listeners
+    .flatMap((listener) =>
+      listener !== undefined && hasBody(listener) ? returnsOf(listener) : [],
+    )
+    .filter((returned): returned is ts.Expression => {
+      const call = returned === undefined ? undefined : unwrap(returned);
+
+      return (
+        returned !== undefined &&
+        !(
+          call !== undefined &&
+          ts.isCallExpression(call) &&
+          own !== undefined &&
+          checker.getSymbolAtLocation(unwrap(call.expression)) === own
+        )
+      );
+    })
+    .map(
+      (returned) => `${lineOf(returned)} returns ${flat(returned.getText())}`,
+    );
+}
+
+/** What the function `found` returns besides an instance of a platform class. */
+function platformMade(found: Found): string[] {
+  const { node } = found;
+  const checker = found.program.getTypeChecker();
+  const returns = hasBody(node) ? returnsOf(node) : [];
+
+  if (returns.length === 0) {
+    return [`${lineOf(node)} returns nothing`];
+  }
+
+  return returns
+    .filter((returned) => {
+      const made = returned === undefined ? undefined : unwrap(returned);
+
+      return !(
+        made !== undefined &&
+        ts.isNewExpression(made) &&
+        isLibrarySymbol(checker.getSymbolAtLocation(made.expression))
+      );
+    })
+    .map(
+      (returned) =>
+        `${lineOf(returned ?? node)} returns ${flat(returned?.getText() ?? "nothing")}`,
+    );
+}
+
+/** The type `found` hands out — a function's result, a member's value — when no library declares it. */
+function libraryTyped(found: Found): string[] {
+  const { node } = found;
+  const checker = found.program.getTypeChecker();
+  const signature = ts.isFunctionLike(node)
+    ? checker.getSignatureFromDeclaration(node)
+    : undefined;
+  const type =
+    signature === undefined
+      ? checker.getTypeAtLocation(node)
+      : checker.getReturnTypeOfSignature(signature);
+
+  return isLibrarySymbol(type.aliasSymbol ?? type.getSymbol())
+    ? []
+    : [`${lineOf(node)} is typed ${checker.typeToString(type)}`];
+}
+
+/** Whether core dispatches the plugin hook `key` names: a key of `EVENTS_MAP`, or a call of it in core's sources. */
+function coreCalls(found: Found, key: string): string[] {
+  const { program } = found;
+  const checker = program.getTypeChecker();
+  const hook = key.slice(key.lastIndexOf(".") + 1);
+  const map = nodesOf(
+    fileOf(
+      program,
+      "packages/core/src/namespaces/PluginsNamespace/constants.ts",
+    ),
+  ).find(
+    (node): node is ts.VariableDeclaration =>
+      ts.isVariableDeclaration(node) &&
+      ts.isIdentifier(node.name) &&
+      node.name.text === "EVENTS_MAP",
+  );
+  const dispatched =
+    map === undefined
+      ? []
+      : checker
+          .getPropertiesOfType(checker.getTypeAtLocation(map.name))
+          .map((property) => property.getName());
+  const called = program
+    .getSourceFiles()
+    .filter(
+      (source) =>
+        repoPath(source.fileName).startsWith("packages/core/src/") &&
+        source.text.includes(hook),
+    )
+    .flatMap((source) => nodesOf(source))
+    .some(
+      (node) =>
+        ts.isCallExpression(node) &&
+        calleesOf(checker, node).some((each) => keyOf(each) === key),
+    );
+
+  return dispatched.includes(hook) || called
+    ? []
+    : [`core neither dispatches nor calls ${hook}`];
+}
+
+/** The `RouterError`s the packages' sources raise with a field the checker types a promise, or none raised with fields. */
+function promisingFields(programs: readonly ts.Program[]): string[] {
+  const read = new Set<string>();
+  const raised = programs.flatMap((program) => {
+    const walk: Walk = {
+      program,
+      checker: program.getTypeChecker(),
+      census: emptyCensus(),
+      results: new Map(),
+      parameters: new Map(),
+      queue: [],
+      handedOut: new Set(),
+    };
+    const fresh = program.getSourceFiles().filter((source) => {
+      const file = repoPath(source.fileName);
+      const reads =
+        !isLibraryFile(source.fileName) &&
+        !read.has(file) &&
+        source.text.includes("RouterError(");
+
+      read.add(file);
+
+      return reads;
+    });
+
+    return fresh.flatMap((source) =>
+      raisedWithFields(walk.checker, source).map((each) => ({ ...each, walk })),
+    );
+  });
+
+  return raised.length === 0
+    ? ["no RouterError raised with fields"]
+    : raised.flatMap(({ node, fields, walk }) =>
+        walk.checker
+          .getPropertiesOfType(walk.checker.getTypeAtLocation(fields))
+          .filter(
+            (property) =>
+              promiseOf(
+                walk,
+                walk.checker.getTypeOfSymbolAtLocation(property, fields),
+              ) !== undefined,
+          )
+          .map((property) => `${lineOf(node)} raises ${property.getName()}`),
+      );
+}
+
+/** Each `new RouterError(code, fields)` of `source`, with its fields' argument. */
+function raisedWithFields(
+  checker: ts.TypeChecker,
+  source: ts.SourceFile,
+): { readonly node: ts.NewExpression; readonly fields: ts.Expression }[] {
+  return nodesOf(source).flatMap((node) => {
+    const fields = ts.isNewExpression(node) ? node.arguments?.[1] : undefined;
+    const raises =
+      ts.isNewExpression(node) &&
+      (
+        resolved(checker, checker.getSymbolAtLocation(node.expression))
+          ?.declarations ?? []
+      ).some(
+        (each) =>
+          keyOf(each) === "packages/core/src/RouterError.ts#RouterError",
+      );
+
+    return fields !== undefined && raises && ts.isNewExpression(node)
+      ? [{ node, fields }]
+      : [];
+  });
+}
+
+/** The read a premise of the code takes, at collection: `[]` when what it rests on holds. */
+function premiseRead(
+  key: string,
+  premise: Premise,
+  found: Found | undefined,
+  programs: readonly ts.Program[],
+): string[] | undefined {
+  if (premise.read === "fields") {
+    return promisingFields(programs);
+  }
+
+  if (premise.read === "handed back" || premise.read === "adopts") {
+    return undefined;
+  }
+
+  if (found === undefined) {
+    return ["the walk does not find it"];
+  }
+
+  switch (premise.read) {
+    case "handler's": {
+      return handlersOnly(found);
+    }
+    case "platform's": {
+      return platformMade(found);
+    }
+    case "library's": {
+      return libraryTyped(found);
+    }
+    case "core calls": {
+      return coreCalls(found, key);
+    }
+    case "passed on": {
+      return passedOn(found, premise.sites);
+    }
+  }
+}
+
+/** What a route the router hands back carries at `member`, when it is not what the application defined. */
+function handedBack(
+  member: string,
+  own: unknown = (): (() => boolean) => () => true,
+): string[] {
+  const router = createRouter([{ name: "home", path: "/" }]);
+  const routes = getRoutesApi(router);
+  const handed: unknown[] = [];
+
+  routes.subscribeChanges((event) => {
+    handed.push(...Object.values(event).flat());
+  });
+  routes.add({ name: "probe", path: "/probe", [member]: own });
+  handed.push(routes.get("probe"));
+  routes.remove("probe");
+
+  const handedRoutes = handed.filter(
+    (each): each is Readonly<Record<string, unknown>> =>
+      typeof each === "object" && each !== null && "name" in each,
+  );
+
+  return handedRoutes.length === 0
+    ? ["no door hands the route back"]
+    : handedRoutes
+        .filter((route) => route[member] !== undefined && route[member] !== own)
+        .map(
+          (route) =>
+            `${String(route.name)} carries ${describeValue(route[member])}`,
+        );
+}
+
+/** What `adoptThenable` hands back that its caller did not hand it: a promise for a value no thenable, or another settlement. */
+async function adoptsOnly(): Promise<string[]> {
+  const reason = new Error("its own");
+  const problems = [
+    undefined,
+    null,
+    0,
+    "then",
+    {},
+    // eslint-disable-next-line unicorn/no-thenable -- a `then` that is no function makes no thenable: the shape under test
+    { then: 1 },
+    () => 1,
+  ]
+    .filter((value) => adoptThenable(value) !== undefined)
+    .map((value) => `a promise for ${describeValue(value)}`);
+  const settled = await adoptThenable(lateRejecting(reason))?.then(
+    () => "a value",
+    (error: unknown) => error,
+  );
+
+  return settled === reason
+    ? problems
+    : [
+        ...problems,
+        `a thenable that rejects settles as ${describeValue(settled)}`,
+      ];
+}
+
+// ===========================================================================
 // The fixture: one place per spelling, run through the same walk
 // ===========================================================================
 
@@ -2176,22 +3774,11 @@ export function takes(pending: Promise<State>): void {
 // The battery of core's places
 // ===========================================================================
 
-interface Env {
+interface Env extends PolicyEnv {
   readonly router: Router;
-  readonly lines: string[];
 }
 
-/** A rejection or a logged detail, as a cell prints it. */
-function describeValue(value: unknown): string {
-  if (value instanceof RouterError) {
-    return value.code;
-  }
-
-  return value instanceof Error
-    ? `${value.name}: ${value.message}`
-    : String(value);
-}
-
+/** A router whose logger writes each line as the harness's cells print it. */
 function createEnv(): Env {
   const lines: string[] = [];
   const router = createRouter(
@@ -2199,68 +3786,10 @@ function createEnv(): Env {
       { name: "home", path: "/" },
       { name: "admin", path: "/admin" },
     ],
-    {
-      defaultRoute: "admin",
-      logger: {
-        level: "none",
-        callbackIgnoresLevel: true,
-        callback: (level, context, message, detail?: unknown) => {
-          lines.push(
-            `${level} [${context}] ${message} — ${describeValue(detail)}`,
-          );
-        },
-      },
-    },
+    { defaultRoute: "admin", logger: linesLogger(lines) },
   );
 
   return { router, lines };
-}
-
-interface Left {
-  readonly unhandled: readonly string[];
-  readonly lines: readonly string[];
-}
-
-/**
- * Runs `act` and reports what is left 20 ms later: the rejections the platform
- * saw unhandled — vitest's listener is detached meanwhile, so one is a value
- * here rather than a failed run — and the lines the router's logger and the
- * console wrote.
- */
-async function leftBehind(env: Env, act: () => void): Promise<Left> {
-  const unhandled: string[] = [];
-  const printed: string[] = [];
-  const previous = process.listeners("unhandledRejection");
-  const consoles = (["error", "warn"] as const).map((method) =>
-    vi.spyOn(console, method).mockImplementation((...args: unknown[]) => {
-      printed.push(
-        `console.${method} ${args.map((arg) => describeValue(arg)).join(" ")}`,
-      );
-    }),
-  );
-  const onUnhandled = (reason: unknown): void => {
-    unhandled.push(describeValue(reason));
-  };
-
-  process.removeAllListeners("unhandledRejection");
-  process.on("unhandledRejection", onUnhandled);
-
-  try {
-    act();
-    await new Promise((resolve) => setTimeout(resolve, 20));
-  } finally {
-    process.off("unhandledRejection", onUnhandled);
-
-    for (const listener of previous) {
-      process.on("unhandledRejection", listener);
-    }
-
-    for (const spy of consoles) {
-      spy.mockRestore();
-    }
-  }
-
-  return { unhandled, lines: [...env.lines, ...printed] };
 }
 
 const NAVIGATION_LINE = "error [router] Unexpected navigation error";
@@ -2431,6 +3960,462 @@ const CORE_CELLS = Object.entries(DRIVERS).flatMap(([place, driver]) =>
 );
 
 // ===========================================================================
+// The harness
+// ===========================================================================
+
+/** The module of the harness a place outside core is driven through. */
+const HARNESS = "packages/core/tests/helpers/handedPromiseCells.ts";
+
+const HARNESS_NAME = "handedPromiseCells";
+
+/** The harness, keyed as the census keys a declaration. */
+const HARNESS_KEY = `${HARNESS}#${HARNESS_NAME}`;
+
+/** A file the reader can read: a TypeScript or JavaScript module, no declaration file. */
+const READABLE = /(?<!\.d)\.[cm]?[jt]sx?$/u;
+
+/** A call of the harness: where it is, the group it names, what its call reaches, and what keeps it from counting. */
+interface HarnessCall {
+  readonly at: string;
+  readonly file: string;
+  readonly place: string | undefined;
+  /** The keys of the declarations the place's call reaches: the callee of the call its arrow returns. */
+  readonly reach: readonly string[];
+  readonly problems: readonly string[];
+}
+
+interface HarnessRead {
+  readonly calls: readonly HarnessCall[];
+  /** `file:line` of a reference to the harness that is neither an import nor a call, or of its name bound to anything else. */
+  readonly unread: readonly string[];
+}
+
+/** The call `call` makes of the harness, as the census reads it. */
+function harnessCallOf(
+  checker: ts.TypeChecker,
+  call: ts.CallExpression,
+  focused: boolean,
+): HarnessCall {
+  const at = lineOf(call);
+  const file = repoPath(call.getSourceFile().fileName);
+  const problems: string[] = [];
+  const [argument, ...rest] = call.arguments;
+  const spec = argument === undefined ? undefined : unwrap(argument);
+
+  if (focused) {
+    problems.push(
+      "its file focuses a block or a cell, so the harness's cells do not run",
+    );
+  }
+
+  if (
+    !ts.isExpressionStatement(call.parent) ||
+    !ts.isSourceFile(call.parent.parent)
+  ) {
+    problems.push("it is no statement at the top level of its file");
+  }
+
+  if (
+    spec === undefined ||
+    rest.length > 0 ||
+    !ts.isObjectLiteralExpression(spec)
+  ) {
+    return {
+      at,
+      file,
+      place: undefined,
+      reach: [],
+      problems: [...problems, "its argument is no object literal"],
+    };
+  }
+
+  const properties = new Map(
+    spec.properties.flatMap((property) =>
+      ts.isPropertyAssignment(property) && ts.isIdentifier(property.name)
+        ? [[property.name.text, unwrap(property.initializer)] as const]
+        : [],
+    ),
+  );
+  const place = properties.get("place");
+  const arrow = properties.get("call");
+  const returned =
+    arrow !== undefined && ts.isArrowFunction(arrow) && !ts.isBlock(arrow.body)
+      ? unwrap(arrow.body)
+      : undefined;
+  const placed =
+    place !== undefined && ts.isStringLiteralLike(place)
+      ? place.text
+      : undefined;
+
+  if (properties.size !== spec.properties.length) {
+    problems.push("its argument holds a property the census does not read");
+  }
+
+  if (placed === undefined) {
+    problems.push("its place is no string literal");
+  }
+
+  if (returned === undefined || !ts.isCallExpression(returned)) {
+    problems.push("its call is no arrow that returns a call");
+  }
+
+  return {
+    at,
+    file,
+    place: placed,
+    reach:
+      returned !== undefined && ts.isCallExpression(returned)
+        ? [...new Set(calleesOf(checker, returned).map((node) => keyOf(node)))]
+        : [],
+    problems,
+  };
+}
+
+/**
+ * What the identifier `node` is to the reader: a call of the harness, a name
+ * an import binds to it, a reference it does not read, or none of the
+ * harness's — `undefined`. The harness's own name bound to anything else is
+ * unread: a call through it is one the reader does not see.
+ */
+function harnessReferenceOf(
+  checker: ts.TypeChecker,
+  node: ts.Identifier,
+  focused: boolean,
+): HarnessCall | "import" | "unread" | undefined {
+  const declarations =
+    resolved(checker, checker.getSymbolAtLocation(node))?.declarations ?? [];
+
+  if (declarations.every((declaration) => keyOf(declaration) !== HARNESS_KEY)) {
+    return node.text === HARNESS_NAME ? "unread" : undefined;
+  }
+
+  if (ts.isImportSpecifier(node.parent)) {
+    return "import";
+  }
+
+  const callee =
+    ts.isPropertyAccessExpression(node.parent) && node.parent.name === node
+      ? node.parent
+      : node;
+
+  return ts.isCallExpression(callee.parent) &&
+    callee.parent.expression === callee
+    ? harnessCallOf(checker, callee.parent, focused)
+    : "unread";
+}
+
+/**
+ * The harness calls of `files` in `program`, read by symbol: the harness under
+ * its own name, an import's alias or a namespace's member. A reference that is
+ * neither an import nor a call — a re-export, a value — is unread.
+ */
+function harnessIn(program: ts.Program, files: readonly string[]): HarnessRead {
+  const checker = program.getTypeChecker();
+  const calls: HarnessCall[] = [];
+  const unread: string[] = [];
+
+  for (const file of files) {
+    const source = program.getSourceFile(path.join(REPO_ROOT, file));
+
+    if (source === undefined) {
+      throw new Error(`${file}: the program of its package reads no such file`);
+    }
+
+    const nodes = nodesOf(source);
+    const focused = focuses(source);
+    const names = new Set([
+      HARNESS_NAME,
+      ...nodes.flatMap((node) =>
+        ts.isImportSpecifier(node) &&
+        (node.propertyName ?? node.name).text === HARNESS_NAME
+          ? [node.name.text]
+          : [],
+      ),
+    ]);
+
+    for (const node of nodes) {
+      const reference =
+        ts.isIdentifier(node) && names.has(node.text)
+          ? harnessReferenceOf(checker, node, focused)
+          : undefined;
+
+      if (reference === "unread") {
+        unread.push(lineOf(node));
+      } else if (typeof reference === "object") {
+        calls.push(reference);
+      }
+    }
+  }
+
+  return { calls, unread };
+}
+
+/**
+ * The harness calls of the packages' tests: the tracked test files that name
+ * the harness, read in a program of their package's own options. `consumers`
+ * are the packages, core aside, whose program reaches the harness.
+ */
+function harnessRead(
+  files: readonly string[],
+): HarnessRead & { readonly consumers: readonly string[] } {
+  const reads = [
+    ...new Set(files.map((file) => file.split("/").slice(0, 2).join("/"))),
+  ].map((directory) => {
+    const own = files.filter((file) => file.startsWith(`${directory}/`));
+    const options = optionsOf(path.join(REPO_ROOT, directory));
+    const program = ts.createProgram({
+      rootNames: own.map((file) => path.join(REPO_ROOT, file)),
+      options,
+      host: hostOf(options),
+    });
+
+    return {
+      directory,
+      read: harnessIn(program, own),
+      reaches:
+        program.getSourceFile(path.join(REPO_ROOT, HARNESS)) !== undefined,
+    };
+  });
+
+  return {
+    calls: reads.flatMap(({ read }) => read.calls),
+    unread: reads.flatMap(({ read }) => read.unread),
+    consumers: reads.flatMap(({ directory, reaches }) =>
+      reaches && directory !== "packages/core" ? [directory] : [],
+    ),
+  };
+}
+
+/**
+ * What keeps the harness calls of `read` from driving the places they name: a
+ * reference the reader does not read, a call it cannot read, a group the census
+ * does not pin, a file its package's run leaves out, and a call that reaches no
+ * place of its group or one of another.
+ */
+function harnessVerdict(
+  read: HarnessRead,
+  listed: ReadonlySet<string>,
+  places: ReadonlyMap<string, string> | ReadonlySet<string>,
+  groups: Readonly<Record<string, readonly string[]>>,
+): string[] {
+  const bound = read.calls.flatMap((call) =>
+    call.problems.length === 0 &&
+    call.place !== undefined &&
+    Object.hasOwn(groups, call.place)
+      ? [{ ...call, place: call.place }]
+      : [],
+  );
+
+  return [
+    ...read.unread.map(
+      (at) => `${at}: a reference to the harness the reader does not read`,
+    ),
+    ...read.calls.flatMap((call) => [
+      ...call.problems.map((problem) => `${call.at}: ${problem}`),
+      ...(call.place === undefined || Object.hasOwn(groups, call.place)
+        ? []
+        : [`${call.at}: ${call.place} is no pinned group`]),
+      ...(listed.has(call.file)
+        ? []
+        : [`${call.at}: its package's run leaves the file out`]),
+    ]),
+    ...bindingOf(
+      new Map(bound.map((call) => [call.at, call.reach])),
+      Object.fromEntries(bound.map((call) => [call.at, { group: call.place }])),
+      places,
+      groups,
+    ),
+  ];
+}
+
+/** The tasks of a package that can read its tests, `type-check:tests` aside. */
+const HARNESS_TASKS = ["lint", "test", "type-check"];
+
+/** A package's own `turbo.json`, as far as the inputs of its tasks go. */
+interface TurboConfig {
+  readonly tasks?: Readonly<
+    Record<string, { readonly inputs?: readonly string[] } | undefined>
+  >;
+}
+
+/**
+ * What the own `turbo.json` of the package in `directory` lacks for the
+ * harness: the harness in the inputs of each task that can read its tests —
+ * `HARNESS_TASKS`, and `type-check:tests` where the package has the script —
+ * beside `$TURBO_EXTENDS$`, which keeps the inputs the task inherits. A task's
+ * key holds no test of core's, so without the input an edit of the harness
+ * leaves every consumer's key as it was.
+ */
+function harnessInputsOf(
+  directory: string,
+  turbo: TurboConfig | undefined,
+  scripts: Readonly<Record<string, string>>,
+): string[] {
+  const input = path.relative(
+    path.join(REPO_ROOT, directory),
+    path.join(REPO_ROOT, HARNESS),
+  );
+  const tasks = [
+    ...HARNESS_TASKS,
+    ...(Object.hasOwn(scripts, "type-check:tests") ? ["type-check:tests"] : []),
+  ];
+
+  return tasks.flatMap((task) => {
+    const inputs = turbo?.tasks?.[task]?.inputs ?? [];
+
+    return inputs.includes(input) && inputs.includes("$TURBO_EXTENDS$")
+      ? []
+      : [
+          `${directory}/turbo.json: task "${task}" does not list ${input} beside $TURBO_EXTENDS$`,
+        ];
+  });
+}
+
+/** The reader's probe: a test file of navigation-plugin reaching the harness in each form the reader judges. */
+const HARNESS_PROBE = path.join(
+  REPO_ROOT,
+  "packages/navigation-plugin/tests/functional/handed-promise-harness-probe.test.ts",
+);
+
+const HARNESS_PROBE_TEXT = [
+  'import * as harness from "../../../core/tests/helpers/handedPromiseCells";',
+  'import { handedPromiseCells, handedPromiseCells as cells } from "../../../core/tests/helpers/handedPromiseCells";',
+  'import "../../src";',
+  'import type { Router } from "@real-router/core";',
+  "interface Env { readonly router: Router; readonly lines: string[] }",
+  'const PLACE = "router.traverseToLast()";',
+  'const spread = { place: "router.traverseToLast()" };',
+  'handedPromiseCells<Env>({ place: "router.traverseToLast()", call: (env) => env.router.traverseToLast("users"), outcomes: [] });',
+  'cells<Env>({ place: "router.traverseToLast()", call: (env) => env.router.navigate("users"), outcomes: [] });',
+  'harness.handedPromiseCells<Env>({ place: "router.traverseToLast()", call: (env) => env.router.traverseToLast("users").catch(() => undefined), outcomes: [] });',
+  'handedPromiseCells<Env>({ place: PLACE, call: (env) => env.router.traverseToLast("users"), outcomes: [] });',
+  'handedPromiseCells<Env>({ place: "router.traverseToLast()", call: (env) => { return env.router.traverseToLast("users"); }, outcomes: [] });',
+  'handedPromiseCells<Env>({ place: "router.goBack()", call: (env) => env.router.traverseToLast("users"), outcomes: [] });',
+  'describe("a block", () => { handedPromiseCells<Env>({ place: "router.traverseToLast()", call: (env) => env.router.traverseToLast("users"), outcomes: [] }); });',
+  'handedPromiseCells<Env>({ ...spread, call: (env) => env.router.traverseToLast("users"), outcomes: [] });',
+  "const alias = handedPromiseCells;",
+  'export { handedPromiseCells as again } from "../../../core/tests/helpers/handedPromiseCells";',
+  "function shadow(handedPromiseCells: unknown): unknown { return handedPromiseCells; }",
+  '// handedPromiseCells({ place: "a comment" });',
+  'const mention = "handedPromiseCells";',
+].join("\n");
+
+/** The reader's probe of a file that focuses a cell, its harness call otherwise sound. */
+const HARNESS_FOCUSED_PROBE = path.join(
+  REPO_ROOT,
+  "packages/navigation-plugin/tests/functional/handed-promise-harness-focused-probe.test.ts",
+);
+
+const HARNESS_FOCUSED_PROBE_TEXT = [
+  'import { handedPromiseCells } from "../../../core/tests/helpers/handedPromiseCells";',
+  'import "../../src";',
+  'import type { Router } from "@real-router/core";',
+  "interface Env { readonly router: Router; readonly lines: string[] }",
+  'handedPromiseCells<Env>({ place: "router.traverseToLast()", call: (env) => env.router.traverseToLast("users"), outcomes: [] });',
+  'it.only("a focused cell", () => {});',
+].join("\n");
+
+/** `file:line` of a line of a probe. */
+const harnessProbeAt = (probe: string, line: number): string =>
+  `${repoPath(probe)}:${String(line)}`;
+
+/** A title of the harness's cells, as `policyCells` gives it. */
+const droppedCell = (name: string): string =>
+  `${name} — dropped, it leaves its line or nothing, and no unhandled rejection`;
+
+const awaitedCell = (name: string): string =>
+  `${name} — awaited, it rejects, and core expects the rejection exactly when no line is named`;
+
+/** An outcome of core's as the harness drives it: on a router `createEnv` builds, the outcome arranged. */
+const policyOutcomeOf = (outcome: Outcome): PolicyOutcome<Env> => ({
+  name: outcome.name,
+  arrange: async () => {
+    const env = createEnv();
+
+    await outcome.arrange(env.router);
+
+    return env;
+  },
+  rejection: outcome.rejection,
+  line: outcome.line,
+});
+
+const CONTROL_OUTCOMES = NAVIGATION_OUTCOMES.map((outcome) =>
+  policyOutcomeOf(outcome),
+);
+
+const CONTROL_NAMES = NAVIGATION_OUTCOMES.map((outcome) => outcome.name);
+
+/** The harness's control: `router.navigate()` handed out in a form, and the cells of the harness the form fails. */
+const HARNESS_CONTROLS: readonly {
+  readonly form: string;
+  readonly call: (env: Env) => Promise<unknown>;
+  readonly outcomes: readonly PolicyOutcome<Env>[];
+  readonly fails: readonly string[];
+}[] = [
+  {
+    form: "the promise as core hands it out",
+    call: (env) => env.router.navigate("admin"),
+    outcomes: CONTROL_OUTCOMES,
+    fails: [],
+  },
+  {
+    form: "an async function that returns it",
+    call: async (env) => env.router.navigate("admin"),
+    outcomes: CONTROL_OUTCOMES,
+    fails: CONTROL_NAMES.map((name) => droppedCell(name)),
+  },
+  {
+    form: "a second net over it",
+    call: (env) =>
+      reportUnawaited(
+        env.router.navigate("admin"),
+        getPluginApi(env.router).logger,
+        "census",
+        "Unexpected census error",
+      ),
+    outcomes: CONTROL_OUTCOMES,
+    fails: [droppedCell("a leave listener rejects unexpectedly")],
+  },
+  {
+    form: "a call that catches its rejection",
+    call: (env) => env.router.navigate("admin").catch(() => undefined),
+    outcomes: CONTROL_OUTCOMES,
+    fails: CONTROL_NAMES.map((name) => awaitedCell(name)),
+  },
+  {
+    form: "a call that throws its refusal",
+    call: () => {
+      throw new RouterError(errorCodes.CANNOT_ACTIVATE);
+    },
+    outcomes: CONTROL_OUTCOMES,
+    fails: CONTROL_NAMES.flatMap((name) => [
+      droppedCell(name),
+      awaitedCell(name),
+    ]),
+  },
+  {
+    form: "an expected refusal named with a line",
+    call: (env) => env.router.navigate("admin"),
+    outcomes: CONTROL_OUTCOMES.map((outcome) =>
+      outcome.name === "a canActivate guard refuses"
+        ? { ...outcome, line: "error [router] a line" }
+        : outcome,
+    ),
+    fails: [
+      droppedCell("a canActivate guard refuses"),
+      awaitedCell("a canActivate guard refuses"),
+    ],
+  },
+  {
+    form: "outcomes without an unexpected rejection",
+    call: (env) => env.router.navigate("admin"),
+    outcomes: CONTROL_OUTCOMES.filter((outcome) => outcome.line === undefined),
+    fails: ["its outcomes hold a rejection core expects and one it does not"],
+  },
+];
+
+// ===========================================================================
 // The collection
 // ===========================================================================
 
@@ -2528,7 +4513,8 @@ describe("the promises the router hands to the application (#3200)", () => {
   const interceptorCalls = callsOf(programs, anchorIn("addInterceptor")).filter(
     ({ call }) => isStartInterceptor(call),
   );
-  const scan = scanTree();
+  const helperSources = helperSourcesOf(manifests, programs);
+  const scan = scanTree(helperSources);
   const svelte = tracked(
     ":(glob)packages/*/src/**/*.svelte",
     ":(glob)shared/**/*.svelte",
@@ -2540,6 +4526,32 @@ describe("the promises the router hands to the application (#3200)", () => {
 
   const fixture = fixtureCensusOf(core, anchorIn("extendRouter"));
 
+  const harness = harnessRead(
+    tracked(":(glob)packages/*/tests/**").filter(
+      (file) =>
+        file !== HARNESS &&
+        READABLE.test(file) &&
+        readFileSync(path.join(REPO_ROOT, file), "utf8").includes(HARNESS_NAME),
+    ),
+  );
+  const harnessFiles = [...new Set(harness.calls.map((call) => call.file))];
+  const harnessGroups = harness.calls.flatMap((call) =>
+    call.place === undefined ? [] : [call.place],
+  );
+  const inputProblems = harness.consumers.flatMap((directory) => {
+    const manifest = JSON.parse(
+      readFileSync(path.join(REPO_ROOT, directory, "package.json"), "utf8"),
+    ) as { readonly scripts?: Readonly<Record<string, string>> };
+    const turbo = tracked(`${directory}/turbo.json`).map(
+      (file) =>
+        JSON.parse(
+          readFileSync(path.join(REPO_ROOT, file), "utf8"),
+        ) as TurboConfig,
+    );
+
+    return harnessInputsOf(directory, turbo[0], manifest.scripts ?? {});
+  });
+
   const refs = [
     ...Object.values(BATTERIES).flatMap((battery) => [
       ...battery.silent,
@@ -2547,14 +4559,41 @@ describe("the promises the router hands to the application (#3200)", () => {
       ...battery.awaited,
     ]),
     V4_CELL,
+    COMPLETE_REFUSAL_CELL,
   ];
+  const refFiles = [...new Set(refs.map((ref) => ref.file))];
   const cellFiles = new Map(
-    [...new Set(refs.map((ref) => ref.file))].map((file) => [
+    refFiles.map((file) => [
       file,
       cellsIn(file, readFileSync(path.join(REPO_ROOT, file), "utf8")),
     ]),
   );
-  const missingRefs = refs.flatMap((ref) => {
+  const packageOf = (file: string): string =>
+    file.split("/").slice(0, 2).join("/");
+  const runFiles = [...refFiles, ...harnessFiles, LEFT_OUT];
+  const listed = new Set(
+    [...new Set(runFiles.map((file) => packageOf(file)))].flatMap(
+      (directory) => [
+        ...listedBy(
+          path.join(REPO_ROOT, directory),
+          runFiles.filter((file) => packageOf(file) === directory),
+        ),
+      ],
+    ),
+  );
+  const harnessProblems = harnessVerdict(
+    harness,
+    listed,
+    census.places,
+    GROUPS,
+  );
+  const leftOutTracked = tracked(LEFT_OUT);
+  /** The cells of `ref` its file lacks, as a verdict names them. */
+  const missingIn = (ref: CellRef): string[] => {
+    if (!listed.has(ref.file)) {
+      return [`${ref.file} — its package's run leaves it out`];
+    }
+
     const rows = cellFiles.get(ref.file)?.get(ref.title);
 
     if (rows === undefined) {
@@ -2564,7 +4603,8 @@ describe("the promises the router hands to the application (#3200)", () => {
     return (ref.rows ?? [])
       .filter((row) => !rows.has(row))
       .map((row) => `${ref.file} › ${ref.title} › ${row}`);
-  });
+  };
+  const missingRefs = refs.flatMap((ref) => missingIn(ref));
 
   /** A named exception: its reason, and what still holds it — nothing listed. */
   const EXCEPTIONS: readonly {
@@ -2578,6 +4618,12 @@ describe("the promises the router hands to the application (#3200)", () => {
       broken: disposeCannotReject(ssrUtils),
     },
     {
+      group: "router.completeHydration()",
+      reason:
+        "an expected refusal or cancel is one line of the router's logger: the router then stays on a state the address does not show (#3234)",
+      broken: missingIn(COMPLETE_REFUSAL_CELL),
+    },
+    {
       group: "hydrateRouter()",
       reason:
         "its body runs under the exported net, not by identity (requirement 1, decision 3)",
@@ -2586,13 +4632,17 @@ describe("the promises the router hands to the application (#3200)", () => {
     {
       group: "getStaticPaths()",
       reason: "unsupported: it runs at build time, and every caller awaits it",
-      broken: scan.dropped.filter((at) => at.endsWith(" getStaticPaths")),
+      broken: [...scan.dropped, ...scan.unread].filter((at) =>
+        at.endsWith(" getStaticPaths()"),
+      ),
     },
     {
       group: "withTimeout()",
       reason:
         "unsupported: a loader returns it, and returned there it goes through start()'s net",
-      broken: scan.dropped.filter((at) => at.endsWith(" withTimeout")),
+      broken: [...scan.dropped, ...scan.unread].filter((at) =>
+        at.endsWith(" withTimeout()"),
+      ),
     },
     {
       group: "a start interceptor's next()",
@@ -2620,6 +4670,44 @@ describe("the promises the router hands to the application (#3200)", () => {
   const placeKeys = [...census.places.keys()];
   const handedOut = placeKeys.filter(
     (key) => !Object.hasOwn(NOT_HANDED_OUT, key),
+  );
+
+  const premiseReads = new Map(
+    SET_ASIDE.flatMap(({ key, premise }) => {
+      const read = premiseRead(key, premise, census.found.get(key), programs);
+
+      return read === undefined ? [] : [[key, read] as const];
+    }),
+  );
+
+  const nettedKeys = placeKeys.filter((key) =>
+    NETTED_OWNERS.some((owner) => key.startsWith(owner)),
+  );
+  const net = netOf(census.found, nettedKeys);
+  const coreOptions = optionsOf(core.directory);
+  const ownProgram = ts.createProgram({
+    rootNames: [__filename, NET_PROBE],
+    options: coreOptions,
+    host: hostOf(coreOptions, new Map([[NET_PROBE, NET_PROBE_TEXT]])),
+  });
+  const reach = driverReach(ownProgram);
+  const driverProblems = bindingOf(reach, DRIVERS, census.places, GROUPS);
+  const navigationOptions = optionsOf(
+    path.join(REPO_ROOT, "packages/navigation-plugin"),
+  );
+  const probeRead = harnessIn(
+    ts.createProgram({
+      rootNames: [HARNESS_PROBE, HARNESS_FOCUSED_PROBE],
+      options: navigationOptions,
+      host: hostOf(
+        navigationOptions,
+        new Map([
+          [HARNESS_PROBE, HARNESS_PROBE_TEXT],
+          [HARNESS_FOCUSED_PROBE, HARNESS_FOCUSED_PROBE_TEXT],
+        ]),
+      ),
+    }),
+    [repoPath(HARNESS_PROBE), repoPath(HARNESS_FOCUSED_PROBE)],
   );
 
   it("the census walks every tracked package, through every entry its exports name", () => {
@@ -2655,6 +4743,7 @@ describe("the promises the router hands to the application (#3200)", () => {
   });
 
   it("every declaration set aside is one it finds, and names why it hands out no promise of the router's", () => {
+    expect(SET_ASIDE).toHaveLength(28);
     expect(
       Object.keys(NOT_HANDED_OUT).filter((key) => !census.places.has(key)),
     ).toStrictEqual([]);
@@ -2672,6 +4761,19 @@ describe("the promises the router hands to the application (#3200)", () => {
       Object.keys(BLIND).toSorted(byText),
     );
   });
+
+  it.each(SET_ASIDE)(
+    "set aside, $key: $reason — what the reason rests on holds",
+    async ({ key, premise }) => {
+      const broken =
+        premiseReads.get(key) ??
+        (premise.read === "handed back"
+          ? handedBack(premise.member)
+          : await adoptsOnly());
+
+      expect(broken).toStrictEqual([]);
+    },
+  );
 
   it("an export a library's ambient module types is a Svelte component, and no component's script exports anything", () => {
     expect(
@@ -2722,10 +4824,11 @@ describe("the promises the router hands to the application (#3200)", () => {
     const batteries = [
       ...new Set(Object.values(DRIVERS).map((driver) => driver.group)),
       ...Object.keys(BATTERIES),
+      ...harnessGroups,
     ];
     const exceptions = EXCEPTIONS.map((exception) => exception.group);
 
-    expect(EXCEPTIONS).toHaveLength(6);
+    expect(EXCEPTIONS).toHaveLength(7);
 
     expect(
       [...new Set([...batteries, ...exceptions])].toSorted(byText),
@@ -2761,6 +4864,234 @@ describe("the promises the router hands to the application (#3200)", () => {
     ).toStrictEqual([]);
   });
 
+  it("a battery outside core is a call of the harness: BATTERIES holds only the places whose shape the harness does not take", () => {
+    expect(Object.keys(BATTERIES).toSorted(byText)).toStrictEqual([
+      "a deferred value",
+      "router.completeHydration()",
+    ]);
+  });
+
+  it("each call of the harness registers its cells in a file its package's run runs, names a pinned group, and its call reaches a place of that group and none of another", () => {
+    expect(harnessProblems).toStrictEqual([]);
+  });
+
+  it("CONTROL — the harness calls of the packages' tests are found, and the packages that import the harness", () => {
+    expect(
+      harness.calls.map((call) => `${call.file} › ${call.place ?? "?"}`),
+    ).toStrictEqual(
+      expect.arrayContaining([
+        `${TRAVERSE} › router.traverseToLast()`,
+        `${HYDRATE} › hydrateRouter()`,
+      ]),
+    );
+    expect(harness.consumers).toStrictEqual(
+      expect.arrayContaining([
+        "packages/navigation-plugin",
+        "packages/ssr-utils",
+      ]),
+    );
+  });
+
+  it("CONTROL — the reader reads the harness under an alias and a namespace, and reports each form it cannot read or bind", () => {
+    const probe = (line: number): string => harnessProbeAt(HARNESS_PROBE, line);
+
+    expect(
+      harnessVerdict(
+        probeRead,
+        new Set([repoPath(HARNESS_PROBE), repoPath(HARNESS_FOCUSED_PROBE)]),
+        census.places,
+        GROUPS,
+      ).toSorted(byText),
+    ).toStrictEqual(
+      [
+        `${probe(9)}: its call reaches packages/core/src/Router.ts#Router.navigate, outside its group`,
+        `${probe(10)}: its call reaches no place`,
+        `${probe(11)}: its place is no string literal`,
+        `${probe(12)}: its call is no arrow that returns a call`,
+        `${probe(13)}: router.goBack() is no pinned group`,
+        `${probe(14)}: it is no statement at the top level of its file`,
+        `${probe(15)}: its argument holds a property the census does not read`,
+        `${probe(15)}: its place is no string literal`,
+        `${probe(16)}: a reference to the harness the reader does not read`,
+        `${probe(17)}: a reference to the harness the reader does not read`,
+        `${probe(18)}: a reference to the harness the reader does not read`,
+        `${probe(18)}: a reference to the harness the reader does not read`,
+        `${harnessProbeAt(HARNESS_FOCUSED_PROBE, 5)}: its file focuses a block or a cell, so the harness's cells do not run`,
+      ].toSorted(byText),
+    );
+    expect(probeRead.calls.map((call) => call.at)).toContain(probe(8));
+    expect(
+      harnessVerdict(
+        {
+          calls: probeRead.calls.filter((call) => call.at === probe(8)),
+          unread: [],
+        },
+        new Set(),
+        census.places,
+        GROUPS,
+      ),
+    ).toStrictEqual([`${probe(8)}: its package's run leaves the file out`]);
+  });
+
+  it("a package whose tests import the harness names it in the inputs of each task that reads them, beside the inputs the task inherits", () => {
+    expect(inputProblems).toStrictEqual([]);
+  });
+
+  it("CONTROL — the input check reports a task that does not name the harness, one that drops the inherited inputs, and a package with no turbo.json", () => {
+    const input = "../core/tests/helpers/handedPromiseCells.ts";
+
+    expect(
+      harnessInputsOf(
+        "packages/probe",
+        {
+          tasks: {
+            lint: { inputs: ["$TURBO_EXTENDS$", input] },
+            test: { inputs: [input] },
+            "type-check": { inputs: ["$TURBO_EXTENDS$"] },
+            "type-check:tests": { inputs: ["$TURBO_EXTENDS$"] },
+          },
+        },
+        { "type-check:tests": "tsc --noEmit" },
+      ),
+    ).toStrictEqual([
+      `packages/probe/turbo.json: task "test" does not list ${input} beside $TURBO_EXTENDS$`,
+      `packages/probe/turbo.json: task "type-check" does not list ${input} beside $TURBO_EXTENDS$`,
+      `packages/probe/turbo.json: task "type-check:tests" does not list ${input} beside $TURBO_EXTENDS$`,
+    ]);
+    expect(harnessInputsOf("packages/probe", undefined, {})).toStrictEqual(
+      HARNESS_TASKS.map(
+        (task) =>
+          `packages/probe/turbo.json: task "${task}" does not list ${input} beside $TURBO_EXTENDS$`,
+      ),
+    );
+  });
+
+  it("CONTROL — the harness's control drives the promise core hands out and six defective forms of it", () => {
+    expect(HARNESS_CONTROLS).toHaveLength(7);
+    expect(
+      HARNESS_CONTROLS.filter(({ fails }) => fails.length === 0).map(
+        ({ form }) => form,
+      ),
+    ).toStrictEqual(["the promise as core hands it out"]);
+  });
+
+  it.each(HARNESS_CONTROLS)(
+    "CONTROL — $form: the harness fails the cells the form breaks, and no other",
+    async ({ call, outcomes, fails }) => {
+      const failed: string[] = [];
+
+      // One after another: a cell replaces the process's rejection listeners
+      // for its window.
+      for (const cell of policyCells<Env>({
+        place: "router.navigate()",
+        call,
+        outcomes,
+      })) {
+        await cell.run().catch(() => {
+          failed.push(cell.title);
+        });
+      }
+
+      expect(failed).toStrictEqual(fails);
+    },
+  );
+
+  it("each method of Router and member of PluginApi that hands out a promise returns it through core's net, on every return", () => {
+    expect(net.problems).toStrictEqual([]);
+  });
+
+  it("each driver of core's battery calls a place of its own group, and none of another", () => {
+    expect(driverProblems).toStrictEqual([]);
+  });
+
+  it("CONTROL — the net reader follows a return into the namespace and a member into its implementation, and refuses a promise outside the net", () => {
+    expect(nettedKeys).toStrictEqual(
+      expect.arrayContaining([
+        "packages/core/src/Router.ts#Router.navigate",
+        "packages/core/src/Router.ts#Router.start",
+        "packages/core/src/types/api.ts#PluginApi.navigateToState",
+      ]),
+    );
+    expect(net.reached).toStrictEqual(
+      expect.arrayContaining([
+        "packages/core/src/api/getPluginApi.ts#{…}.navigateToState",
+        "packages/core/src/Router.ts#{…}.navigateToState",
+        "packages/core/src/namespaces/NavigationNamespace/NavigationNamespace.ts#NavigationNamespace.navigate",
+        "packages/core/src/namespaces/NavigationNamespace/NavigationNamespace.ts#NavigationNamespace.settleRejection",
+      ]),
+    );
+    expect(probeNet(ownProgram)).toStrictEqual([
+      probeAt(16, 'returns Promise.reject(new Error("bare"))'),
+      probeAt(18, "is async"),
+      probeAt(23, "returns source"),
+    ]);
+  });
+
+  it("CONTROL — the binding reports a driver that calls a place of another group, and one that calls none", () => {
+    expect(
+      bindingOf(
+        new Map([
+          ["a", ["P1"]],
+          ["b", ["P2", "P1"]],
+          ["c", ["Q"]],
+        ]),
+        { a: { group: "G1" }, b: { group: "G1" }, c: { group: "G1" } },
+        new Set(["P1", "P2"]),
+        { G1: ["P1"], G2: ["P2"] },
+      ),
+    ).toStrictEqual([
+      "b: its call reaches P2, outside its group",
+      "c: its call reaches no place",
+    ]);
+  });
+
+  it("CONTROL — each reason's read reports the shape that breaks it", () => {
+    const sink = (program: ts.Program): ts.Expression[] =>
+      nodesOf(fileOf(program, repoPath(NET_PROBE))).flatMap((node) =>
+        ts.isCallExpression(node) &&
+        ts.isIdentifier(node.expression) &&
+        node.expression.text === "sink"
+          ? [...node.arguments]
+          : [],
+      );
+
+    expect(handlersOnly(probeFound(ownProgram, "leave"))).toStrictEqual([
+      probeAt(31, "returns Promise.resolve(handler())"),
+    ]);
+    expect(platformMade(probeFound(ownProgram, "stream"))).toStrictEqual([
+      probeAt(37, "returns new OwnStream()"),
+    ]);
+    expect(libraryTyped(probeFound(ownProgram, "shaped"))).toStrictEqual([
+      expect.stringContaining(probeAt(40, "is typed ")),
+    ]);
+    expect(passedOn(probeFound(ownProgram, "write"), sink)).toStrictEqual([
+      probeAt(46, "writes Promise.resolve(value)"),
+    ]);
+    expect(promisingFields([ownProgram])).toStrictEqual([
+      probeAt(49, "raises pending"),
+    ]);
+    expect(
+      coreCalls(
+        probeFound(ownProgram, "write"),
+        "packages/core/src/types/router.ts#Plugin.onProbe",
+      ),
+    ).toStrictEqual(["core neither dispatches nor calls onProbe"]);
+    expect(handedBack("defaultParams", { id: "1" })).not.toStrictEqual([]);
+  });
+
+  it("CONTROL — a driver's reach is found through the router, a factory's member and a local", () => {
+    expect(reach.get("router.navigate()")).toContain(
+      "packages/core/src/Router.ts#Router.navigate",
+    );
+    expect(reach.get("getNavigator(router).navigate()")).toContain(
+      "packages/core/src/types/router.ts#Navigator.navigate",
+    );
+    expect(reach.get("PluginApi.navigateToState()")).toContain(
+      "packages/core/src/types/api.ts#PluginApi.navigateToState",
+    );
+    expect([...reach.keys()]).toStrictEqual(Object.keys(DRIVERS));
+  });
+
   it("every battery cell a verdict names runs in its package, and V4′ is the cell of thenable-layout-authority-3110", () => {
     expect(refs.length).toBeGreaterThan(Object.keys(BATTERIES).length);
     expect(missingRefs).toStrictEqual([]);
@@ -2785,6 +5116,14 @@ describe("the promises the router hands to the application (#3200)", () => {
       scan.calls.filter((at) =>
         at.startsWith(
           "examples/web/react/ssr-examples/ssr-store/src/entry-server.tsx:",
+        ),
+      ),
+    ).not.toHaveLength(0);
+    // The renamed form: `getStaticPaths as getStaticPathsFromRouter`.
+    expect(
+      scan.calls.filter((at) =>
+        at.startsWith(
+          "examples/web/react/ssr-examples/ssg/src/entry-server.tsx:",
         ),
       ),
     ).not.toHaveLength(0);
@@ -2852,7 +5191,7 @@ describe("the promises the router hands to the application (#3200)", () => {
     ]);
   });
 
-  it("CONTROL — a cell is an it or a test call, and its rows are the literals of the table it.each is handed", () => {
+  it("CONTROL — a cell is an it or a test call that runs, under blocks that run, and its rows are the literals of the table it.each is handed", () => {
     const cells = cellsIn(
       "probe.test.ts",
       [
@@ -2861,6 +5200,12 @@ describe("the promises the router hands to the application (#3200)", () => {
         "  it.each(ROWS)('$name', () => {});",
         "  test.each([['an inline row']] as const)('%s', () => {});",
         "  it('a plain cell', () => {});",
+        "  it.skipIf(true).each(ROWS)('skipped by a condition', () => {});",
+        "  it.skip('skipped', () => {});",
+        "  test.todo('a todo');",
+        "  it.fails('expected to fail', () => {});",
+        "  describe.skip('a skipped block', () => { it('under a skipped block', () => {}); });",
+        "  describe.each([1])('a block per row', () => { it('under a block per row', () => {}); });",
         "});",
       ].join("\n"),
     );
@@ -2870,44 +5215,117 @@ describe("the promises the router hands to the application (#3200)", () => {
         ["$name", ["a row"]],
         ["%s", ["an inline row"]],
         ["a plain cell", []],
+        ["under a block per row", []],
       ],
     );
+    expect(
+      cellsIn(
+        "focused.test.ts",
+        "describe.only('a focused block', () => {});\nit('a plain cell', () => {});",
+      ).size,
+    ).toBe(0);
   });
 
-  it("CONTROL — the scans tell a kept call from a dropped one, and read a component's script", () => {
+  it("CONTROL — a package's run lists the battery file it runs, under a project's name too, and leaves out a tracked file it does not run", () => {
+    expect(leftOutTracked).toStrictEqual([LEFT_OUT]);
+    expect(listed.has(LEFT_OUT)).toBe(false);
+    expect(listed.has(TRAVERSE)).toBe(true);
+    expect(listed.has(IN_PROJECT)).toBe(true);
+  });
+
+  it("CONTROL — the modules a kept helper comes through are found by symbol", () => {
+    const exportsOf = (
+      sources: ReadonlyMap<string, HelperExports>,
+    ): [string, [string, string][]][] =>
+      [...sources]
+        .map(([at, exports]): [string, [string, string][]] => [
+          at,
+          [...exports].toSorted(([left], [right]) => byText(left, right)),
+        ])
+        .toSorted(([left], [right]) => byText(left, right));
+
+    expect(exportsOf(helperSources.bySpecifier)).toStrictEqual([
+      [
+        "@real-router/rsc-server-plugin/errors",
+        [["withTimeout", "withTimeout()"]],
+      ],
+      [
+        "@real-router/ssr-data-plugin/errors",
+        [["withTimeout", "withTimeout()"]],
+      ],
+      [
+        "@real-router/ssr-utils",
+        [
+          ["getStaticPaths", "getStaticPaths()"],
+          ["withTimeout", "withTimeout()"],
+        ],
+      ],
+    ]);
+    expect([...helperSources.byFile.keys()].toSorted(byText)).toStrictEqual([
+      "packages/rsc-server-plugin/src/errors.ts",
+      "packages/ssr-data-plugin/src/errors.ts",
+      "packages/ssr-utils/src/errors.ts",
+      "packages/ssr-utils/src/getStaticPaths.ts",
+      "packages/ssr-utils/src/index.ts",
+    ]);
+  });
+
+  it("CONTROL — the scans find a helper by the import it comes through, tell a kept call from a dropped one, and read a component's script", () => {
     const probe: Scan = {
       dropped: [],
       calls: [],
+      unread: [],
       iterators: [],
       droppedNext: [],
     };
     const code = [
+      "import { getStaticPaths, withTimeout as within } from '@real-router/ssr-utils';",
+      "import * as errors from '@real-router/ssr-data-plugin/errors';",
+      "import { withTimeout as nearby } from '../packages/ssr-utils/src/errors.js';",
       "async function a() { await getStaticPaths(router); }",
-      "function b() { return withTimeout('r', 1, load); }",
-      "const c = () => withTimeout('r', 1, load);",
+      "function b() { return within('r', 1, load); }",
+      "const c = () => errors.withTimeout('r', 1, load);",
       "function d() { void getStaticPaths(router); }",
-      "function e() { withTimeout('r', 1, load).then(use); }",
+      "function e() { within('r', 1, load).then(use); }",
+      "async function f() { const { withTimeout: late } = await import('@real-router/rsc-server-plugin/errors'); void late('r', 1, load); }",
+      "async function g() { const ssr = await import('@real-router/ssr-utils'); return ssr.getStaticPaths(router); }",
+      "function h() { return [within].map((fn) => fn('r', 1, load)); }",
+      "export { getStaticPaths as paths } from '@real-router/ssr-utils';",
+      "function i() { void own.getStaticPaths(router); return nearby('r', 1, load); }",
       "api.addInterceptor('start', (next, path) => { next(path); });",
       "api.addInterceptor('start', async (next, path) => { await next(path); });",
       "api.addInterceptor('start', interceptor);",
       "const it = source[Symbol.asyncIterator]();",
     ].join("\n");
 
-    scanFile("examples/probe.js", parseCode("examples/probe.js", code), probe);
+    scanFile(
+      "examples/probe.js",
+      parseCode("examples/probe.js", code),
+      probe,
+      helperSources,
+    );
 
     expect(probe).toStrictEqual({
       calls: [
-        "examples/probe.js:1 getStaticPaths",
-        "examples/probe.js:2 withTimeout",
-        "examples/probe.js:3 withTimeout",
-        "examples/probe.js:4 getStaticPaths",
-        "examples/probe.js:5 withTimeout",
+        "examples/probe.js:4 getStaticPaths()",
+        "examples/probe.js:5 withTimeout()",
+        "examples/probe.js:6 withTimeout()",
+        "examples/probe.js:7 getStaticPaths()",
+        "examples/probe.js:8 withTimeout()",
+        "examples/probe.js:9 withTimeout()",
+        "examples/probe.js:10 getStaticPaths()",
+        "examples/probe.js:13 withTimeout()",
       ],
       dropped: [
-        "examples/probe.js:4 getStaticPaths",
-        "examples/probe.js:5 withTimeout",
+        "examples/probe.js:7 getStaticPaths()",
+        "examples/probe.js:8 withTimeout()",
+        "examples/probe.js:9 withTimeout()",
       ],
-      droppedNext: ["examples/probe.js:6", "examples/probe.js:8"],
+      unread: [
+        "examples/probe.js:12 getStaticPaths()",
+        "examples/probe.js:11 withTimeout()",
+      ],
+      droppedNext: ["examples/probe.js:14", "examples/probe.js:16"],
       iterators: ["examples/probe.js › it"],
     });
     expect(
@@ -2954,26 +5372,20 @@ describe("the promises the router hands to the application (#3200)", () => {
           void (outcome.call ?? driver.call)(env.router);
         });
 
-        expect(left).toStrictEqual({
-          unhandled: [],
-          lines: outcome.line === undefined ? [] : [outcome.line],
-        });
+        expect(left).toStrictEqual(allowedLeft(outcome));
       },
     );
 
     it.each(CORE_CELLS)(
-      "$place: $name — an awaiting caller gets the rejection",
+      "$place: $name — an awaiting caller gets the rejection, which core expects exactly when no line is named",
       async ({ driver, outcome }) => {
         const env = createEnv();
 
         await outcome.arrange(env.router);
 
         await expect(
-          (outcome.call ?? driver.call)(env.router).then(
-            () => "fulfilled",
-            (error: unknown) => describeValue(error),
-          ),
-        ).resolves.toBe(outcome.rejection);
+          settledOf((outcome.call ?? driver.call)(env.router)),
+        ).resolves.toStrictEqual(allowedSettled(outcome));
       },
     );
 
@@ -2986,7 +5398,7 @@ describe("the promises the router hands to the application (#3200)", () => {
 
       expect(left).toStrictEqual({
         unhandled: ["Error: dropped"],
-        lines: ["error [census] a line — undefined"],
+        lines: ["error [census] a line"],
       });
     });
   });

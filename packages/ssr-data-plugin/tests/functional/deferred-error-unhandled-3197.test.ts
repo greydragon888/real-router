@@ -11,8 +11,10 @@
  * - A reader that subscribes later still gets the `Error`.
  * - Each cell checks which side created the entry: the registry holds the key
  *   before the streamed scripts run only when hydration came first.
- * - Two CONTROLs run the same steps with the bootstrap's handler taken out,
- *   then made to log: each sees what the cells assert is absent.
+ * - Two CONTROLs run the same steps over an entry the page holds before the
+ *   scripts run, which `E(k)` takes over: its promise has no handler in one
+ *   and a handler that logs in the other. Each sees what the cells assert is
+ *   absent, whatever the bootstrap's own handler is.
  */
 
 import { runInThisContext } from "node:vm";
@@ -109,7 +111,16 @@ async function hydratedClient(key: string): Promise<Router> {
   return router;
 }
 
-type Creator = "the bootstrap" | "the client registry";
+type Creator =
+  | "the bootstrap"
+  | "the client registry"
+  | "an entry without a handler"
+  | "an entry whose handler logs";
+
+type Seeded = Extract<
+  Creator,
+  "an entry without a handler" | "an entry whose handler logs"
+>;
 
 type Reader = "subscribes later" | "never subscribes";
 
@@ -125,28 +136,56 @@ interface Outcome {
 const settlementOf = (promise: Promise<unknown>): Promise<string> =>
   promise.then(() => "a value", describeReason);
 
-/** The bootstrap with the rejection handler of `E(k)` taken out. */
-const withoutTheHandler = (code: string): string =>
-  code.replace("p.catch(function(){});", "");
+/** The page's registry, as the bootstrap and the client registry share it. */
+const pageRegistry = (): Map<string, object> | undefined =>
+  (globalThis as { [REGISTRY_GLOBAL_KEY]?: Map<string, object> })[
+    REGISTRY_GLOBAL_KEY
+  ];
+
+/** The entries a CONTROL put in the page's registry, by what it put. */
+const SEEDED = new WeakMap<object, Seeded>();
+
+/**
+ * Puts an entry for `key` in the page's registry, shaped as `E(k)` builds
+ * one, so the error script settles the entry's promise rather than one of its
+ * own.
+ */
+function seed(key: string, creator: Seeded): void {
+  let reject!: (error: unknown) => void;
+  const promise = new Promise<unknown>((_resolve, fail) => {
+    reject = fail;
+  });
+
+  if (creator === "an entry whose handler logs") {
+    promise.catch((error: unknown) => {
+      console.error(error);
+    });
+  }
+
+  const entry = { promise, resolve: () => undefined, reject };
+  const registry = pageRegistry() ?? new Map<string, object>();
+
+  SEEDED.set(entry, creator);
+  registry.set(key, entry);
+  (globalThis as { [REGISTRY_GLOBAL_KEY]?: Map<string, object> })[
+    REGISTRY_GLOBAL_KEY
+  ] = registry;
+}
 
 /**
  * The side that creates the entry for `key`, read before the streamed scripts
- * run: the client registry when the page's registry already holds the key, the
- * bootstrap's `E(k)` otherwise.
+ * run: the bootstrap's `E(k)` when the page's registry lacks the key, a
+ * CONTROL when the entry is one it put there, the client registry otherwise.
  */
-const creatorOf = (key: string): Creator =>
-  (globalThis as { [REGISTRY_GLOBAL_KEY]?: Map<string, unknown> })[
-    REGISTRY_GLOBAL_KEY
-  ]?.has(key) === true
-    ? "the client registry"
-    : "the bootstrap";
+function creatorOf(key: string): Creator {
+  const entry = pageRegistry()?.get(key);
 
-/** The bootstrap with the rejection handler of `E(k)` made to log. */
-const withALoggingHandler = (code: string): string =>
-  code.replace(
-    "p.catch(function(){});",
-    "p.catch(function(e){console.error(e)});",
-  );
+  if (entry === undefined) {
+    return "the bootstrap";
+  }
+
+  return SEEDED.get(entry) ?? "the client registry";
+}
 
 /**
  * One failed deferred value, in the order a browser runs it. The entry is
@@ -156,13 +195,11 @@ const withALoggingHandler = (code: string): string =>
  * rejection nothing handles. `createdBy` is the side that created the entry.
  * `logged` is what reaches `console.error` and
  * `console.warn` meanwhile. `settled` is what the entry's promise settles
- * with, read once the recorder is detached: the error script ran. `edit`
- * rewrites each streamed script before it runs.
+ * with, read once the recorder is detached: the error script ran.
  */
 async function failedDeferredValue(
   creator: Creator,
   reader: Reader,
-  edit: (code: string) => string = (code) => code,
 ): Promise<Outcome> {
   const key = `${creator} / ${reader}`;
   const scripts = await streamedScripts(
@@ -186,11 +223,15 @@ async function failedDeferredValue(
     let router =
       creator === "the client registry" ? await hydratedClient(key) : undefined;
 
+    if (creator !== "the bootstrap" && creator !== "the client registry") {
+      seed(key, creator);
+    }
+
     createdBy = creatorOf(key);
 
     for (const code of scripts) {
       // eslint-disable-next-line sonarjs/code-eval -- the scripts `injectDeferredScripts` streamed, run in this realm as a browser runs them
-      runInThisContext(edit(code));
+      runInThisContext(code);
     }
 
     await wait(20);
@@ -245,17 +286,13 @@ describe("a deferred value that fails, on the client (#3197)", () => {
     },
   );
 
-  it("CONTROL: the same steps see an entry the bootstrap creates without its handler", async () => {
-    const key = "the bootstrap / never subscribes";
+  it("CONTROL: the same steps see an entry whose promise has no handler", async () => {
+    const key = "an entry without a handler / never subscribes";
 
     await expect(
-      failedDeferredValue(
-        "the bootstrap",
-        "never subscribes",
-        withoutTheHandler,
-      ),
+      failedDeferredValue("an entry without a handler", "never subscribes"),
     ).resolves.toStrictEqual({
-      createdBy: "the bootstrap",
+      createdBy: "an entry without a handler",
       unhandled: [`Error: ${key} failed`],
       logged: [],
       read: "nothing",
@@ -263,17 +300,13 @@ describe("a deferred value that fails, on the client (#3197)", () => {
     });
   });
 
-  it("CONTROL: the same steps see a line the bootstrap's handler logs", async () => {
-    const key = "the bootstrap / never subscribes";
+  it("CONTROL: the same steps see a line an entry's handler logs", async () => {
+    const key = "an entry whose handler logs / never subscribes";
 
     await expect(
-      failedDeferredValue(
-        "the bootstrap",
-        "never subscribes",
-        withALoggingHandler,
-      ),
+      failedDeferredValue("an entry whose handler logs", "never subscribes"),
     ).resolves.toStrictEqual({
-      createdBy: "the bootstrap",
+      createdBy: "an entry whose handler logs",
       unhandled: [],
       logged: [`error: Error: ${key} failed`],
       read: "nothing",

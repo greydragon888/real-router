@@ -1,0 +1,533 @@
+import {
+  errorCodes,
+  events,
+  RouterError,
+  UNKNOWN_ROUTE,
+} from "@real-router/core";
+import { isExpectedRejection } from "@real-router/core/utils";
+
+import { depositHydrationState } from "./hydrationScratchpad";
+
+import type { PluginApi } from "@real-router/core/api";
+import type {
+  Router,
+  SerializedRouterState,
+  State,
+} from "@real-router/core/types";
+
+const LOGGER_CONTEXT = "ssr-utils";
+const NAMESPACE = "hydration";
+
+/**
+ * What `state.context.hydration` holds on the commit `completeHydration()`
+ * makes (#3234). `keepsPage` is `true` when that commit stays on the page the
+ * server rendered — the same route with the same params, the query (or a
+ * not-found page's path) taken from the address — and `false` when it moves
+ * to another page. The listeners of that commit see it; it is removed when the
+ * navigation settles.
+ */
+export interface HydrationMark {
+  readonly completes: true;
+  readonly keepsPage: boolean;
+}
+
+const KEEPS_PAGE: HydrationMark = Object.freeze({
+  completes: true,
+  keepsPage: true,
+});
+const LEAVES_PAGE: HydrationMark = Object.freeze({
+  completes: true,
+  keepsPage: false,
+});
+
+/** A router a URL plugin extends: it reads the address and holds it. */
+export type UrlRouter = Router & {
+  getLocation: () => string;
+  holdAddress: () => () => void;
+};
+
+/** What {@link installCompletion} hands to the start it wraps. */
+export interface Completion {
+  /** The start committed `state`, the server's state the step moves from. */
+  readonly started: (state: State) => void;
+  /**
+   * The start failed with `error`: the step is removed, the hold ends, and a
+   * step taken while the start ran rejects with `error`.
+   */
+  readonly abandon: (error: unknown) => void;
+}
+
+interface Claim {
+  write: (state: State, value: HydrationMark) => void;
+  release: () => void;
+}
+
+/** The router as a URL plugin extends it, or `undefined` without one. */
+export function urlRouterOf(router: Router): UrlRouter | undefined {
+  const url = router as Partial<UrlRouter>;
+
+  return typeof url.getLocation === "function" &&
+    typeof url.holdAddress === "function"
+    ? (router as UrlRouter)
+    : undefined;
+}
+
+/**
+ * The same state: the same route with the same params and query, and for two
+ * not-found states the same path.
+ */
+export function isSameState(
+  router: Router,
+  left: State | undefined,
+  right: State,
+): boolean {
+  return right.name === UNKNOWN_ROUTE
+    ? left?.name === UNKNOWN_ROUTE && left.path === right.path
+    : router.areStatesEqual(left, right, false);
+}
+
+const isCancellation = (error: unknown): boolean =>
+  (error as { code?: unknown } | null)?.code ===
+  errorCodes.TRANSITION_CANCELLED;
+
+/** The reaction that keeps a dropped step from being reported unhandled. */
+const ignoreRejection = (): undefined => undefined;
+
+/** What {@link complete} answers when core cancels its navigation. */
+interface Cancelled {
+  readonly error: unknown;
+}
+
+/**
+ * The step's one line for a failure core does not report: its warning for a
+ * refusal or a cancel the router expects — the router then stays on a state
+ * the address does not show — and an error for any other.
+ */
+function reportFailure(api: PluginApi, error: unknown): void {
+  if (isExpectedRejection(error)) {
+    api.logger.warn(
+      LOGGER_CONTEXT,
+      "completeHydration: the router stays on the page the server rendered",
+      error,
+    );
+
+    return;
+  }
+
+  api.logger.error(LOGGER_CONTEXT, "Unexpected completeHydration error", error);
+}
+
+/**
+ * Holds the address and puts `completeHydration()` on `router` before the
+ * start that commits the server's state (#3234). The step, taken after the
+ * UI's first render, moves the router from that state to the one `address`
+ * shows, and then ends the hold. It waits for the start and for any navigation
+ * that runs, and moves only while the router is still on the server's state
+ * and the browser on the address it opened: a navigation that takes the router
+ * elsewhere ends it, and after a newer navigation supersedes the step's own,
+ * it moves once more. A failure of the start's own transition removes the
+ * step and ends the hold at once, so a navigation that commits in its place
+ * writes its address. Stopping the router removes the step and ends the hold.
+ *
+ * A listener or a name the router refuses throws before the address is
+ * held, with nothing left registered: the router has one hold, and the one
+ * another call took stays.
+ */
+export function installCompletion(
+  router: UrlRouter,
+  api: PluginApi,
+  payload: SerializedRouterState,
+  address: string,
+): Completion {
+  // The address hold, taken once the step is registered.
+  const hold: { release?: () => void } = {};
+  const release = (): void => {
+    hold.release?.();
+  };
+  const removers: (() => void)[] = [];
+  let removeMember: (() => void) | undefined;
+  let starting = true;
+  let startContext: object | undefined;
+  // The start's failure, which a step taken while the start ran rejects with.
+  let failure: { readonly error: unknown } | undefined;
+  let running: State | undefined;
+  // The transitions that started, the start's own included.
+  let starts = 0;
+  // The contexts of the transitions that ended: a listener called before the
+  // step's can end a navigation inside its announce, so its end can reach the
+  // step before its start does.
+  const ended = new WeakSet<object>();
+  let adopted: State | undefined;
+  // The step's wait for the start to end, while the start runs.
+  const waiting: (() => void)[] = [];
+  // The step's wait for the navigation that runs to settle.
+  const settling: (() => void)[] = [];
+  // The step, taken once.
+  let step: Promise<void> | undefined;
+  // The rejections of the step's navigation core writes its line for.
+  const reportedByCore = new Set<unknown>();
+
+  const keep = (remove: () => void): void => {
+    removers.push(remove);
+  };
+
+  // Core's remover runs once, and a later call does nothing.
+  const dropMember = (): void => {
+    removeMember?.();
+  };
+
+  const uninstall = (): void => {
+    dropMember();
+
+    for (const remove of removers.splice(0)) {
+      remove();
+    }
+  };
+
+  const settle = (toState?: State): void => {
+    if (toState !== undefined) {
+      ended.add(toState.context);
+    }
+
+    running = undefined;
+
+    for (const resume of settling.splice(0)) {
+      resume();
+    }
+  };
+
+  // The start's own transition is the first to start while it runs; a start
+  // that commits a not-found page starts none, and its commit comes first.
+  const takesStart = (toState: State): void => {
+    startContext ??= toState.context;
+  };
+
+  // A cancel or an error of the start's own transition.
+  const failsStart = (toState: State): void => {
+    if (toState.context === startContext) {
+      dropMember();
+      release();
+    }
+  };
+
+  const endStart = (): void => {
+    starting = false;
+
+    for (const resume of waiting.splice(0)) {
+      resume();
+    }
+  };
+
+  // The server's state, while the router stands on it; a stopped router
+  // stands on none. The step looks only once the start has set `adopted`, so
+  // its check narrows the type.
+  const onServerState = (): State | undefined =>
+    adopted !== undefined && isSameState(router, router.getState(), adopted)
+      ? adopted
+      : undefined;
+
+  // One move from `from`, the server's state. Answers the cancel of its
+  // navigation when a newer navigation supersedes it, and `undefined` when
+  // the step is over. Throws when the router stays on the server's state.
+  const attempt = async (from: State): Promise<Cancelled | undefined> => {
+    const here = router.getLocation();
+
+    // The browser no longer shows the address it opened: a traversal moved
+    // it off that entry — the URL plugin returns it from one the router
+    // refused, later, and a commit before that would rewrite the entry the
+    // traversal landed on — or a script rewrote the address in place. At the
+    // server's path, as the router prints it, the router and the address
+    // agree. The check reads the address, not the entry.
+    if (here !== address) {
+      if (here === from.path) {
+        return undefined;
+      }
+
+      throw new RouterError(errorCodes.TRANSITION_CANCELLED, {
+        path: here,
+        message:
+          "completeHydration: the browser no longer shows the address it opened",
+      });
+    }
+
+    const target = addressState(api, address);
+    const before = starts;
+    const cancelled = await complete(
+      router,
+      api,
+      from,
+      target,
+      payload,
+      reportedByCore,
+    );
+
+    // A move that committed — the server-state check below ends it too — or
+    // a transition that started after the step's own and superseded it.
+    if (cancelled === undefined || starts > before + 1) {
+      return cancelled;
+    }
+
+    // A stop cancels it too, and so does a not-found page, which commits
+    // without a start.
+    if (onServerState() === undefined) {
+      return undefined;
+    }
+
+    // A cancel nothing took over — a guard's or a listener's — refuses the
+    // move.
+    throw cancelled.error;
+  };
+
+  const takeStep = async (): Promise<void> => {
+    if (starting) {
+      await new Promise<void>((resolve) => {
+        waiting.push(resolve);
+      });
+    }
+
+    dropMember();
+
+    try {
+      if (failure !== undefined) {
+        throw failure.error;
+      }
+
+      // The cancel of the step's last move a newer navigation superseded.
+      let superseded: unknown;
+      let supersedes = 0;
+
+      // A navigation that runs is never superseded: the step waits for it,
+      // and moves only if the router is still on the server's state.
+      for (
+        let from = onServerState();
+        from !== undefined;
+        from = onServerState()
+      ) {
+        if (running !== undefined) {
+          await new Promise<void>((resolve) => {
+            settling.push(resolve);
+          });
+
+          continue;
+        }
+
+        // One move more after a newer navigation supersedes the step's own.
+        if (supersedes > 1) {
+          throw superseded;
+        }
+
+        const cancelled = await attempt(from);
+
+        if (cancelled === undefined) {
+          return;
+        }
+
+        superseded = cancelled.error;
+        supersedes += 1;
+      }
+    } catch (error) {
+      // Each failure is one line. The start's failure is the start's to
+      // report, and core reports an error of the step's navigation it does
+      // not expect.
+      if (failure === undefined && !reportedByCore.has(error)) {
+        reportFailure(api, error);
+      }
+
+      throw error;
+    } finally {
+      uninstall();
+      release();
+    }
+  };
+
+  // The body runs a microtask after the first call, so every call, one from
+  // a listener of the step's own navigation included, hands back this
+  // promise.
+  const completeHydration = (): Promise<void> => {
+    if (step === undefined) {
+      step = Promise.resolve().then(takeStep);
+      step.catch(ignoreRejection);
+    }
+
+    return step;
+  };
+
+  try {
+    keep(
+      api.addEventListener(events.TRANSITION_START, (toState: State) => {
+        if (!ended.has(toState.context)) {
+          running = toState;
+        }
+
+        starts += 1;
+        takesStart(toState);
+      }),
+    );
+    keep(
+      api.addEventListener(events.TRANSITION_SUCCESS, (toState: State) => {
+        settle(toState);
+        takesStart(toState);
+      }),
+    );
+    keep(
+      api.addEventListener(
+        events.TRANSITION_ERROR,
+        (toState: State | undefined) => {
+          // Core reports a refusal that starts no transition on this event
+          // too, while another transition runs (#2779): only a transition's
+          // own error settles it.
+          if (running === undefined || toState?.context === running.context) {
+            settle(toState);
+          }
+
+          // A refusal before any transition starts names no state.
+          if (toState !== undefined) {
+            failsStart(toState);
+          }
+        },
+      ),
+    );
+    keep(
+      api.addEventListener(events.TRANSITION_CANCEL, (toState: State) => {
+        // A transition a newer one supersedes is cancelled before the newer
+        // one starts, so the cancelled one is the one that runs.
+        settle(toState);
+        failsStart(toState);
+      }),
+    );
+    keep(
+      api.addEventListener(events.ROUTER_STOP, () => {
+        uninstall();
+        release();
+      }),
+    );
+    removeMember = api.extendRouter({ completeHydration });
+  } catch (error) {
+    uninstall();
+
+    throw error;
+  }
+
+  hold.release = router.holdAddress();
+
+  return {
+    started: (state) => {
+      adopted = state;
+      endStart();
+    },
+    abandon: (error) => {
+      failure = { error };
+      uninstall();
+      release();
+      endStart();
+    },
+  };
+}
+
+/**
+ * The step's move to `target`. A cancel of its navigation is answered, for
+ * the step to judge. Any other failure leaves the router on the server's state
+ * and rejects. A rejection of its navigation core does not expect goes into
+ * `reportedByCore` first, whether or not it carries a cancel's code: core
+ * writes its line for it.
+ */
+async function complete(
+  router: UrlRouter,
+  api: PluginApi,
+  adopted: State,
+  target: State,
+  payload: SerializedRouterState,
+  reportedByCore: Set<unknown>,
+): Promise<Cancelled | undefined> {
+  let claim: Claim | undefined;
+  let restore: (() => void) | undefined;
+  // `navigateToState` returned its promise: core's net holds what follows.
+  let navigating = false;
+
+  try {
+    // The same page: the same route with the same params. Two not-found
+    // states are one page whatever their paths.
+    const mark = router.areStatesEqual(
+      { ...target, search: adopted.search },
+      adopted,
+      false,
+    )
+      ? KEEPS_PAGE
+      : LEAVES_PAGE;
+
+    claim = claimNamespace(api);
+    claim?.write(target, mark);
+    restore = depositHydrationState(router, payload);
+
+    // A state that differs from the adopted one only in a key its path hides
+    // prints the same path. A check that refuses it throws from the call.
+    const navigation = api.navigateToState(target, {
+      replace: true,
+      force: true,
+      forceDeactivate: true,
+    });
+
+    navigating = true;
+    clearMark(await navigation, mark);
+
+    return undefined;
+  } catch (error) {
+    if (navigating && !isExpectedRejection(error)) {
+      reportedByCore.add(error);
+    }
+
+    if (isCancellation(error)) {
+      return { error };
+    }
+
+    throw error;
+  } finally {
+    restore?.();
+    claim?.release();
+  }
+}
+
+/**
+ * The state the address `path` shows, or the not-found page at it under
+ * `allowNotFound`. Throws when no route matches it otherwise.
+ */
+function addressState(api: PluginApi, path: string): State {
+  const shown = api.matchPath(path);
+
+  if (shown !== undefined) {
+    return shown;
+  }
+
+  if (!api.getOptions().allowNotFound) {
+    throw new RouterError(errorCodes.ROUTE_NOT_FOUND, {
+      path,
+      message: `completeHydration: no route matches "${path}"`,
+    });
+  }
+
+  return api.makeState(UNKNOWN_ROUTE, {}, {}, path);
+}
+
+/** Claims the `hydration` namespace, or reports why it cannot. */
+function claimNamespace(api: PluginApi): Claim | undefined {
+  try {
+    return api.claimContextNamespace(NAMESPACE);
+  } catch (error) {
+    api.logger.warn(
+      LOGGER_CONTEXT,
+      `completeHydration: the "${NAMESPACE}" context namespace is held by another plugin, so the commit is not marked`,
+      error,
+    );
+
+    return undefined;
+  }
+}
+
+/** Removes the completion's mark from the state it committed. */
+function clearMark(state: State, mark: HydrationMark): void {
+  const context = state.context as Record<string, unknown>;
+
+  if (context[NAMESPACE] === mark) {
+    Reflect.deleteProperty(context, NAMESPACE);
+  }
+}

@@ -20,11 +20,10 @@ export const routes: Route<AppDeps>[] = [
   },
   { name: "legacyUser", path: "/legacy-user/:id" },
   { name: "slow", path: "/slow" },
-  // Mixed RenderMode demo:
-  //   /marketing → RenderMode.Prerender — built once at build time, served as
-  //                static HTML; no per-request server work, no auth, no data
-  //                that depends on the request.
-  //   /live      → RenderMode.Server   — rendered fresh per request, can read
+  // Mixed RenderMode demo (app.routes.server.ts):
+  //   /marketing → RenderMode.Client — served as the CSR shell, the same bytes
+  //                for every visitor; the page renders in the browser.
+  //   /live      → RenderMode.Server — rendered fresh per request, can read
   //                cookies / headers via REQUEST DI.
   { name: "marketing", path: "/marketing" },
   { name: "live", path: "/live" },

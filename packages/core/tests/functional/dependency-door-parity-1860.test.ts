@@ -6,7 +6,7 @@ import { cloneRouter, getDependenciesApi } from "@real-router/core/api";
 import type { Route } from "@real-router/core/types";
 
 /**
- * The three doors that take a dependency bag from the caller (#1860 / #1861).
+ * Every door that takes a dependency bag from the caller (#1860 / #1861).
  *
  * `guardDependencies` is core's always-on structural check on such a bag, and it
  * had exactly ONE call site — the constructor. `cloneRouter` merged the caller's
@@ -33,7 +33,7 @@ describe("every door that takes a dependency bag applies one rule (#1860, #1861)
     }
   }
 
-  /** The three doors, each reduced to "hand it a bag → what does the store hold". */
+  /** The doors, each reduced to "hand it a bag → what does the store hold". */
   const DOORS = {
     createRouter: (bag: unknown): Record<string, unknown> => {
       const router = createRouter(ROUTES, {}, bag as never);
@@ -48,6 +48,22 @@ describe("every door that takes a dependency bag applies one rule (#1860, #1861)
 
       try {
         const clone = cloneRouter(base, bag as never);
+        const out = getDependenciesApi(clone).getAll();
+
+        clone.dispose();
+
+        return out;
+      } finally {
+        base.dispose();
+      }
+    },
+    cloneRouterOverrides: (bag: unknown): Record<string, unknown> => {
+      const base = createRouter(ROUTES, {}, { boot: "B" });
+
+      try {
+        const clone = cloneRouter(base, undefined, {
+          dependencyOverrides: bag as never,
+        });
         const out = getDependenciesApi(clone).getAll();
 
         clone.dispose();
@@ -82,7 +98,7 @@ describe("every door that takes a dependency bag applies one rule (#1860, #1861)
     // `it.each([])` / `describe.each([])` register NO cells, in silence, so a
     // shrunk table reads exactly like a passing one. Counted outside the `each`,
     // per `table-vacuity-authority.test.ts`.
-    expect(Object.keys(DOORS)).toHaveLength(3);
+    expect(Object.keys(DOORS)).toHaveLength(4);
     expect(REFUSED).toHaveLength(4);
   });
 
@@ -113,6 +129,18 @@ describe("every door that takes a dependency bag applies one rule (#1860, #1861)
     });
 
     clone.dispose();
+
+    // The same rule for the bag `opts.dependencyOverrides` carries.
+    const overridden = cloneRouter(base, undefined, {
+      dependencyOverrides: removalAttempt,
+    });
+
+    expect(getDependenciesApi(overridden).getAll()).toStrictEqual({
+      boot: "B",
+      keep: 1,
+    });
+
+    overridden.dispose();
     base.dispose();
   });
 

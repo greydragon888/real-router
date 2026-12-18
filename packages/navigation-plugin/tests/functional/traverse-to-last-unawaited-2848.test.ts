@@ -1,21 +1,32 @@
 import { createRouter, RouterError } from "@real-router/core";
 import { getLifecycleApi, getPluginApi } from "@real-router/core/api";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
+import {
+  describeValue,
+  handedPromiseCells,
+  leftBehind,
+  linesLogger,
+} from "../../../core/tests/helpers/handedPromiseCells";
 import { navigationPluginFactory } from "../../src";
 import { MockNavigation } from "../helpers/mockNavigation";
 import { createMockNavigationBrowser, noop } from "../helpers/testUtils";
 
+import type {
+  PolicyEnv,
+  PolicyOutcome,
+} from "../../../core/tests/helpers/handedPromiseCells";
 import type { NavigationBrowser } from "../../src/types";
 import type { Route, Router } from "@real-router/core";
 
 /**
  * An application drops the promise `router.traverseToLast()` hands it — a
  * "← Back to the list" button calls it without `await` — and the promise keeps
- * core's policy for a navigation's promise (#2848, class D′ #3195):
+ * the policy of class D′ (#2848, #3195), driven through core's harness
+ * `handedPromiseCells`:
  *
- * - the navigation's own outcome leaves behind what `router.navigate()` leaves
- *   for it: nothing for an expected refusal or cancel, core's one line for an
+ * - the navigation's own outcome leaves what `router.navigate()` leaves for it:
+ *   nothing for an expected refusal or cancel, core's one line for an
  *   unexpected error, and no unhandled rejection for either;
  * - a refusal raised before the navigation starts is logged once, by the
  *   router's logger, unless the caller handles it before yielding —
@@ -25,21 +36,12 @@ import type { Route, Router } from "@real-router/core";
  */
 
 const NET_LINE = "error [navigation-plugin] Unexpected traverseToLast error";
+const NAVIGATION_LINE = "error [router] Unexpected navigation error";
 
-interface Env {
+interface Env extends PolicyEnv {
   readonly router: Router;
-  readonly lines: string[];
-}
-
-/** A rejection or a logged detail, as a cell prints it. */
-function describeValue(value: unknown): string {
-  if (value instanceof RouterError) {
-    return value.code;
-  }
-
-  return value instanceof Error
-    ? `${value.name}: ${value.message}`
-    : String(value);
+  /** The route the call traverses to. */
+  readonly target: string;
 }
 
 interface Refuse {
@@ -88,24 +90,13 @@ function createEnv(
     readonly mock?: MockNavigation;
     readonly refuse?: Refuse;
     readonly adapt?: (browser: NavigationBrowser) => NavigationBrowser;
+    readonly target?: string;
   } = {},
 ): Env {
   const lines: string[] = [];
   const router = createRouter(
     createRoutes(options.refuse ?? { print: false, decode: false }),
-    {
-      logger: {
-        level: "none",
-        callbackIgnoresLevel: true,
-        callback: (level, context, message, detail?: unknown) => {
-          lines.push(
-            detail === undefined
-              ? `${level} [${context}] ${message}`
-              : `${level} [${context}] ${message} — ${describeValue(detail)}`,
-          );
-        },
-      },
-    },
+    { logger: linesLogger(lines) },
   );
   const browser = createMockNavigationBrowser(
     options.mock ?? new MockNavigation("http://localhost/"),
@@ -118,7 +109,7 @@ function createEnv(
     ),
   );
 
-  return { router, lines };
+  return { router, lines, target: options.target ?? "users.list" };
 }
 
 /** The router shows `home`, and a `users.list` entry is behind it. */
@@ -136,7 +127,7 @@ async function onHome(env: Env = createEnv()): Promise<Env> {
  */
 async function behindView(refusal: keyof Refuse): Promise<Env> {
   const refuse: Refuse = { print: false, decode: false };
-  const env = createEnv({ refuse });
+  const env = createEnv({ refuse, target: "users.view" });
 
   await env.router.start("/users/view/1");
   await env.router.navigate("home");
@@ -146,56 +137,15 @@ async function behindView(refusal: keyof Refuse): Promise<Env> {
   return env;
 }
 
-interface Left {
-  readonly unhandled: readonly string[];
-  readonly lines: readonly string[];
-}
+/** `onHome`, then `arrange` on its router. */
+const homeThen =
+  (arrange: (router: Router) => void) => async (): Promise<Env> => {
+    const env = await onHome();
 
-/**
- * Runs `act` and reports what is left 20 ms later: the rejections the platform
- * saw unhandled — vitest's listener is detached meanwhile, so one is a value
- * here rather than a failed run — and the lines the router's logger and the
- * console wrote. An outcome later than the window belongs to no cell: a row a
- * timer holds needs a longer one.
- */
-async function leftBehind(
-  env: Env,
-  act: (router: Router) => void,
-): Promise<Left> {
-  const unhandled: string[] = [];
-  const printed: string[] = [];
-  const previous = process.listeners("unhandledRejection");
-  const consoles = (["error", "warn"] as const).map((method) =>
-    vi.spyOn(console, method).mockImplementation((...args: unknown[]) => {
-      printed.push(
-        `console.${method} ${args.map((arg) => describeValue(arg)).join(" ")}`,
-      );
-    }),
-  );
-  const onUnhandled = (reason: unknown): void => {
-    unhandled.push(describeValue(reason));
+    arrange(env.router);
+
+    return env;
   };
-
-  process.removeAllListeners("unhandledRejection");
-  process.on("unhandledRejection", onUnhandled);
-
-  try {
-    act(env.router);
-    await new Promise((resolve) => setTimeout(resolve, 20));
-  } finally {
-    process.off("unhandledRejection", onUnhandled);
-
-    for (const listener of previous) {
-      process.on("unhandledRejection", listener);
-    }
-
-    for (const spy of consoles) {
-      spy.mockRestore();
-    }
-  }
-
-  return { unhandled, lines: [...env.lines, ...printed] };
-}
 
 /**
  * What `call` throws synchronously, or `undefined`. A promise it returns is
@@ -210,17 +160,6 @@ function syncThrowOf(call: () => unknown): unknown {
 
   return undefined;
 }
-
-/** A call the application drops: `traverseToLast`, or `navigate` as the control. */
-type Call = (router: Router) => void;
-
-const traverse: Call = (router) => {
-  void router.traverseToLast("users.list");
-};
-
-const navigate: Call = (router) => {
-  void router.navigate("users.list");
-};
 
 /**
  * A guard on `home` that holds every leave until `release()` answers the
@@ -240,275 +179,245 @@ function holdLeave(router: Router): { release: (answer: boolean) => void } {
   return held;
 }
 
-/** An outcome of the navigation the call starts, and how a cell reaches it. */
-const OUTCOMES: readonly {
-  readonly name: string;
-  readonly env?: () => Promise<Env>;
-  readonly drive: (router: Router, call: Call) => void;
-  /** The lines the control leaves: none, unless the row names them. */
-  readonly lines?: readonly unknown[];
-}[] = [
+/** An outcome of the navigation the call starts. */
+const NAVIGATION_OUTCOMES: readonly PolicyOutcome<Env>[] = [
   {
     name: "a canDeactivate guard refuses",
-    drive: (router, call) => {
+    arrange: homeThen((router) => {
       getLifecycleApi(router).addDeactivateGuard("home", () => () => false);
-      call(router);
-    },
+    }),
+    rejection: "CANNOT_DEACTIVATE",
   },
   {
     name: "a canDeactivate guard refuses asynchronously",
-    drive: (router, call) => {
+    arrange: homeThen((router) => {
       getLifecycleApi(router).addDeactivateGuard(
         "home",
         () => () => Promise.resolve(false),
       );
-      call(router);
-    },
+    }),
+    rejection: "CANNOT_DEACTIVATE",
   },
   {
     name: "a canDeactivate guard throws",
-    drive: (router, call) => {
+    arrange: homeThen((router) => {
       getLifecycleApi(router).addDeactivateGuard("home", () => () => {
         throw new Error("guard failed");
       });
-      call(router);
-    },
+    }),
+    rejection: "CANNOT_DEACTIVATE",
   },
   {
     name: "a canActivate guard of the target refuses",
-    drive: (router, call) => {
+    arrange: homeThen((router) => {
       getLifecycleApi(router).addActivateGuard("users.list", () => () => false);
-      call(router);
-    },
-  },
-  {
-    name: "a newer navigation supersedes it while a guard holds it",
-    drive: (router, call) => {
-      const held = holdLeave(router);
-
-      call(router);
-      void router.navigate("users.view", { id: "1" });
-      held.release(true);
-    },
-    lines: [
-      expect.stringMatching(/^warn \[router\] Concurrent navigation detected/),
-    ],
+    }),
+    rejection: "CANNOT_ACTIVATE",
   },
   {
     name: "stop() cancels it while a guard holds it",
-    drive: (router, call) => {
+    arrange: homeThen((router) => {
       holdLeave(router);
-      call(router);
-      router.stop();
+    }),
+    after: (env) => {
+      env.router.stop();
     },
+    rejection: "CANCELLED",
   },
   {
     name: "the router has not started",
-    env: async () => {
+    arrange: async () => {
       const mock = new MockNavigation("http://localhost/users/list");
 
       await mock.historyPushState("http://localhost/home").finished;
 
       return createEnv({ mock });
     },
-    drive: (router, call) => {
-      call(router);
-    },
+    rejection: "NOT_STARTED",
   },
   {
     name: "a leave listener rejects (an unexpected error)",
-    drive: (router, call) => {
+    arrange: homeThen((router) => {
       router.subscribeLeave(() => Promise.reject(new Error("leave failed")));
-      call(router);
-    },
-    lines: ["error [router] Unexpected navigation error — Error: leave failed"],
+    }),
+    rejection: "Error: leave failed",
+    line: `${NAVIGATION_LINE} — Error: leave failed`,
   },
 ];
 
-describe("an unawaited traverseToLast() leaves behind what navigate() does (#2848)", () => {
-  it.each(OUTCOMES)("$name", async ({ env = onHome, drive, lines = [] }) => {
-    const control = await leftBehind(await env(), (router) => {
-      drive(router, navigate);
-    });
-    const handed = await leftBehind(await env(), (router) => {
-      drive(router, traverse);
-    });
+/** A refusal raised before the navigation starts, which the plugin's net logs. */
+const refusal = (
+  name: string,
+  arrange: () => Promise<Env>,
+  rejection: string,
+): PolicyOutcome<Env> => ({
+  name,
+  arrange,
+  rejection,
+  line: `${NET_LINE} — ${rejection}`,
+});
 
-    expect(control).toStrictEqual({ unhandled: [], lines });
-    expect(handed).toStrictEqual(control);
+/** The router shows `home`, under a browser `adapt` makes from the mock. */
+const homeUnder = (
+  adapt: (browser: NavigationBrowser) => NavigationBrowser,
+): Promise<Env> => onHome(createEnv({ adapt }));
+
+/** `homeUnder`, with `adapt` given a switch that the browser breaks on once the router shows `home`. */
+async function brokenUnder(
+  adapt: (
+    browser: NavigationBrowser,
+    broken: { readonly on: boolean },
+  ) => NavigationBrowser,
+): Promise<Env> {
+  const broken = { on: false };
+  const env = await homeUnder((browser) => adapt(browser, broken));
+
+  broken.on = true;
+
+  return env;
+}
+
+/** A check at `navigateToState:entry` that throws `thrown`. */
+const checkThrowing = (thrown: unknown) =>
+  homeThen((router) => {
+    getPluginApi(router).addCheck("navigateToState:entry", () => {
+      throw thrown;
+    });
   });
 
-  it("the window sees a rejection nobody handles and a console line written in it", async () => {
-    const left = await leftBehind(await onHome(), () => {
-      void Promise.reject(new Error("dropped"));
-      console.error("a console line");
-    });
+const REFUSALS: readonly PolicyOutcome<Env>[] = [
+  refusal(
+    "no history entry for the route",
+    () => onHome(createEnv({ target: "users.view" })),
+    'Error: No history entry for route "users.view"',
+  ),
+  refusal(
+    "a browser with no current entry",
+    () =>
+      homeUnder((browser) =>
+        Object.defineProperty<NavigationBrowser>(
+          { ...browser },
+          "currentEntry",
+          { get: () => null },
+        ),
+      ),
+    'Error: [navigation-plugin] Cannot determine direction for traverseToLast("users.list"): browser.currentEntry is null. The plugin must be started before calling traverseToLast.',
+  ),
+  refusal(
+    "a browser whose entries cannot be read",
+    () =>
+      brokenUnder((browser, broken) =>
+        Object.defineProperty<NavigationBrowser>(
+          {
+            ...browser,
+            entries: () => {
+              if (broken.on) {
+                throw new Error("entries refused");
+              }
 
-    expect(left).toStrictEqual({
-      unhandled: ["Error: dropped"],
-      lines: ["console.error a console line"],
+              return browser.entries();
+            },
+          },
+          "currentEntry",
+          { get: () => browser.currentEntry },
+        ),
+      ),
+    "Error: entries refused",
+  ),
+  refusal(
+    "a browser whose current entry cannot be read",
+    () =>
+      brokenUnder((browser, broken) =>
+        Object.defineProperty<NavigationBrowser>(
+          { ...browser },
+          "currentEntry",
+          {
+            get: () => {
+              if (broken.on) {
+                throw new Error("currentEntry refused");
+              }
+
+              return browser.currentEntry;
+            },
+          },
+        ),
+      ),
+    "Error: currentEntry refused",
+  ),
+  // `matchPath` keeps the source path when its rewrite throws, so the entry is
+  // read, and the lookup's own print of its state is what throws.
+  refusal(
+    "a route that cannot print the state an entry decodes",
+    () => behindView("print"),
+    "Error: encodeParams refused",
+  ),
+  // `entryToState` lets a throw of `matchPath` through to the lookup: making
+  // `matchPath` total on its input belongs to core (#3017).
+  refusal(
+    "a route codec refuses an entry the lookup reads",
+    () => behindView("decode"),
+    "Error: decodeParams refused",
+  ),
+  refusal(
+    "a check at navigateToState:entry refuses",
+    checkThrowing(new Error("check refused")),
+    "Error: check refused",
+  ),
+  refusal(
+    "a check throws a value that is not an Error",
+    checkThrowing("check refused, as a string"),
+    "check refused, as a string",
+  ),
+];
+
+handedPromiseCells<Env>({
+  place: "router.traverseToLast()",
+  call: (env) => env.router.traverseToLast(env.target),
+  outcomes: [...NAVIGATION_OUTCOMES, ...REFUSALS],
+});
+
+describe("a navigation that supersedes it leaves what it leaves for navigate() (#2848)", () => {
+  // Core writes a line of its own for the scenario, which the harness's
+  // dropped cell would read as the place's: the control is navigate()'s.
+  it("a newer navigation supersedes it while a guard holds it", async () => {
+    const supersede = async (
+      call: (router: Router) => Promise<unknown>,
+    ): Promise<unknown> => {
+      const env = await onHome();
+      const held = holdLeave(env.router);
+
+      return leftBehind(env, () => {
+        void call(env.router);
+        void env.router.navigate("users.view", { id: "1" });
+        held.release(true);
+      });
+    };
+
+    const control = await supersede((router) => router.navigate("users.list"));
+    const handed = await supersede((router) =>
+      router.traverseToLast("users.list"),
+    );
+
+    expect(control).toStrictEqual({
+      unhandled: [],
+      lines: [
+        expect.stringMatching(
+          /^warn \[router\] Concurrent navigation detected/,
+        ),
+      ],
     });
+    expect(handed).toStrictEqual(control);
   });
 });
 
-/** A refusal raised before the navigation starts. */
-const REFUSALS: readonly {
-  readonly name: string;
-  readonly env?: () => Promise<Env>;
-  readonly call: (router: Router) => Promise<unknown>;
-  readonly rejection: string;
-}[] = [
-  {
-    name: "no history entry for the route",
-    call: (router) => router.traverseToLast("users.view"),
-    rejection: 'Error: No history entry for route "users.view"',
-  },
-  {
-    name: "a browser with no current entry",
-    env: () =>
-      onHome(
-        createEnv({
-          adapt: (browser) =>
-            Object.defineProperty<NavigationBrowser>(
-              { ...browser },
-              "currentEntry",
-              { get: () => null },
-            ),
-        }),
-      ),
-    call: (router) => router.traverseToLast("users.list"),
-    rejection:
-      'Error: [navigation-plugin] Cannot determine direction for traverseToLast("users.list"): browser.currentEntry is null. The plugin must be started before calling traverseToLast.',
-  },
-  {
-    name: "a browser whose entries cannot be read",
-    env: async () => {
-      const broken = { on: false };
-      const env = await onHome(
-        createEnv({
-          adapt: (browser) =>
-            Object.defineProperty<NavigationBrowser>(
-              {
-                ...browser,
-                entries: () => {
-                  if (broken.on) {
-                    throw new Error("entries refused");
-                  }
-
-                  return browser.entries();
-                },
-              },
-              "currentEntry",
-              { get: () => browser.currentEntry },
-            ),
-        }),
-      );
-
-      broken.on = true;
-
-      return env;
-    },
-    call: (router) => router.traverseToLast("users.list"),
-    rejection: "Error: entries refused",
-  },
-  {
-    name: "a browser whose current entry cannot be read",
-    env: async () => {
-      const broken = { on: false };
-      const env = await onHome(
-        createEnv({
-          adapt: (browser) =>
-            Object.defineProperty<NavigationBrowser>(
-              { ...browser },
-              "currentEntry",
-              {
-                get: () => {
-                  if (broken.on) {
-                    throw new Error("currentEntry refused");
-                  }
-
-                  return browser.currentEntry;
-                },
-              },
-            ),
-        }),
-      );
-
-      broken.on = true;
-
-      return env;
-    },
-    call: (router) => router.traverseToLast("users.list"),
-    rejection: "Error: currentEntry refused",
-  },
-  {
-    // `matchPath` keeps the source path when its rewrite throws, so the entry
-    // is read, and the lookup's own print of its state is what throws.
-    name: "a route that cannot print the state an entry decodes",
-    env: () => behindView("print"),
-    call: (router) => router.traverseToLast("users.view"),
-    rejection: "Error: encodeParams refused",
-  },
-  {
-    // `entryToState` lets a throw of `matchPath` through to the lookup:
-    // making `matchPath` total on its input belongs to core (#3017).
-    name: "a route codec refuses an entry the lookup reads",
-    env: () => behindView("decode"),
-    call: (router) => router.traverseToLast("users.view"),
-    rejection: "Error: decodeParams refused",
-  },
-  {
-    name: "a check at navigateToState:entry refuses",
-    env: async () => {
-      const env = await onHome();
-
-      getPluginApi(env.router).addCheck("navigateToState:entry", () => {
-        throw new Error("check refused");
-      });
-
-      return env;
-    },
-    call: (router) => router.traverseToLast("users.list"),
-    rejection: "Error: check refused",
-  },
-  {
-    name: "a check throws a value that is not an Error",
-    env: async () => {
-      const env = await onHome();
-
-      getPluginApi(env.router).addCheck("navigateToState:entry", () => {
-        // eslint-disable-next-line @typescript-eslint/only-throw-error -- the value a check throws reaches the caller as thrown
-        throw "check refused, as a string";
-      });
-
-      return env;
-    },
-    call: (router) => router.traverseToLast("users.list"),
-    rejection: "check refused, as a string",
-  },
-];
-
 describe("a refusal raised before the navigation takes start()'s policy (#2848)", () => {
   it.each(REFUSALS)(
-    "$name: dropped, it is logged once and is not unhandled",
-    async ({ env = onHome, call, rejection }) => {
-      const left = await leftBehind(await env(), (router) => {
-        void call(router);
-      });
-
-      expect(left).toStrictEqual({
-        unhandled: [],
-        lines: [`${NET_LINE} — ${rejection}`],
-      });
-    },
-  );
-
-  it.each(REFUSALS)(
     "$name: handled, it is not logged, and the handler gets it",
-    async ({ env = onHome, call, rejection }) => {
+    async ({ arrange, rejection }) => {
+      const env = await arrange();
       const caught: string[] = [];
-      const left = await leftBehind(await env(), (router) => {
-        call(router).catch((error: unknown) => {
+      const left = await leftBehind(env, () => {
+        env.router.traverseToLast(env.target).catch((error: unknown) => {
           caught.push(describeValue(error));
         });
       });
@@ -521,15 +430,15 @@ describe("a refusal raised before the navigation takes start()'s policy (#2848)"
   it("a call from a router listener is refused through the same net, not thrown", async () => {
     const env = await onHome();
     const thrown: unknown[] = [];
-    const left = await leftBehind(env, (router) => {
-      const off = router.subscribe(() => {
+    const left = await leftBehind(env, () => {
+      const off = env.router.subscribe(() => {
         off();
         thrown.push(
-          syncThrowOf(() => router.traverseToLast("users.list")) ?? "none",
+          syncThrowOf(() => env.router.traverseToLast("users.list")) ?? "none",
         );
       });
 
-      void router.navigate("users.view", { id: "1" });
+      void env.router.navigate("users.view", { id: "1" });
     });
 
     expect(thrown).toStrictEqual(["none"]);
@@ -541,44 +450,15 @@ describe("a refusal raised before the navigation takes start()'s policy (#2848)"
 
   it("an awaiting caller gets the plugin's refusal as a plain Error", async () => {
     const { router } = await onHome();
-    const refusal: unknown = await router.traverseToLast("users.view").then(
+    const refused: unknown = await router.traverseToLast("users.view").then(
       () => "fulfilled",
       (error: unknown) => error,
     );
 
-    expect(refusal).toBeInstanceOf(Error);
-    expect(refusal).not.toBeInstanceOf(RouterError);
-    expect((refusal as Error).message).toBe(
+    expect(refused).toBeInstanceOf(Error);
+    expect(refused).not.toBeInstanceOf(RouterError);
+    expect((refused as Error).message).toBe(
       'No history entry for route "users.view"',
     );
-  });
-});
-
-describe("a caller that holds the promise (#2848)", () => {
-  it("an awaiting caller gets the navigation's refusal and its unexpected error", async () => {
-    const refusing = await onHome();
-    const failing = await onHome();
-
-    getLifecycleApi(refusing.router).addDeactivateGuard(
-      "home",
-      () => () => false,
-    );
-    failing.router.subscribeLeave(() =>
-      Promise.reject(new Error("leave failed")),
-    );
-
-    const outcomes = await Promise.all(
-      [refusing, failing].map(({ router }) =>
-        router.traverseToLast("users.list").then(
-          () => "fulfilled",
-          (error: unknown) => describeValue(error),
-        ),
-      ),
-    );
-
-    expect(outcomes).toStrictEqual([
-      "CANNOT_DEACTIVATE",
-      "Error: leave failed",
-    ]);
   });
 });

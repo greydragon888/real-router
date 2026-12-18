@@ -68,10 +68,11 @@ src/
 │   └── link.svelte.ts                    # createLinkAction factory
 ├── dom-utils/                            # Symlink to shared/dom-utils — shouldNavigate,
 │                                         # targetsAnotherContext, anchorTargetsAnotherContext, buildHref,
-│                                         # navigateWithHash, buildActiveClassName, applyLinkA11y,
+│                                         # navigateWithHash, resolveLinkTarget, buildActiveClassName, applyLinkA11y,
 │                                         # shallowEqual, createRouteAnnouncer, createScrollRestoration,
 │                                         # createScrollSpy (#575), createViewTransitions,
-│                                         # createDirectionTracker
+│                                         # createDirectionTracker, skipPageLoadCommits,
+│                                         # completeHydration (#3234)
 ├── utils/
 │   └── createHttpStatusSink.ts           # /ssr — fresh { code: undefined } sink per request
 ├── RouterProvider.svelte

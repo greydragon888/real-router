@@ -20,6 +20,7 @@ import { createIsomorphicConfig } from "../../tsdown.base.js";
 // context/options typing without an error.
 // `scripts/check-dts-augment-targets.mjs` enforces it after the bundle.
 //
+// workaround: revisit:2027-06-14
 // Why SEQUENTIAL passes rather than one config array: tsdown runs every config
 // in a single `Promise.all`, and pass 1 cannot be stopped from emitting JS for
 // CJS — `dtsOnly` covers ESM, where declarations and JS come from one

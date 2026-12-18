@@ -40,9 +40,9 @@ import type { Router } from "@real-router/core";
 
 const STORAGE_KEY = "real-router:scroll";
 
-// Plain-object `sessionStorage` mock — the real global is not spyable under
-// vitest+jsdom, so a `Storage.prototype` spy silently observes nothing and the
-// quota failure below would never be injected at all. Why, in full:
+// Plain-object `sessionStorage` mock — a spy on the real global is swallowed as
+// a stored item, and the mock's `setItem` is where the quota failure below is
+// injected. Why, in full:
 // IMPLEMENTATION_NOTES.md § "Adapter scroll tests mock `sessionStorage`".
 function createMockStorage(): Storage {
   const store = new Map<string, string>();

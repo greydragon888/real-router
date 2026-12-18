@@ -317,13 +317,13 @@ jobs:
 
       - name: Setup
         uses: ./.github/actions/setup
-        # node-cache: "" skips setup-node's pnpm-store cache restore — on this
+        # store-cache: "off" skips the pnpm-store cache round-trip — on this
         # persistent runner the store + node_modules already live on local disk
         # (see clean:false above), and the restore re-downloads a ~200 MB
         # tarball from GitHub's cache backend every run (~20 s) just to unpack
         # it over an identical local store.
         with:
-          node-cache: ""
+          store-cache: "off"
 
       # ⚑ SETTLE THE SETUP TAIL BEFORE ANY MEASUREMENT.
       #
@@ -516,7 +516,7 @@ jobs:
         # Skip the ~200 MB pnpm-store cache round-trip — store + node_modules
         # live on this runner's local disk (see `core` for the numbers).
         with:
-          node-cache: ""
+          store-cache: "off"
 
       # Same settle as `core` above — see it for the measurement. Duplicated
       # rather than hoisted, like every other guard in this file: `if`/steps
