@@ -618,7 +618,7 @@ describe("createScrollRestoration", () => {
     sr.destroy();
   });
 
-  // Angular's `provideRealRouterFactory` installs the utility in an environment
+  // Angular's `provideClientRouter` installs the utility in an environment
   // initializer, before the app initializer starts the router; `start()`
   // commits a replace with no previous route.
   it("the start commit, a replace with no previous route, keeps the next capture", () => {

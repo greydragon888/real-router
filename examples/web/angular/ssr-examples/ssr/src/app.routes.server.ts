@@ -5,16 +5,15 @@ import { RenderMode, type ServerRoute } from "@angular/ssr";
 // be served as a CSR shell — useful for highly interactive pages where SSR
 // adds latency without SEO value (admin panels, signed-in dashboards, etc.).
 //
-// Pattern matching is first-match-wins, so the more specific paths are listed
-// BEFORE the catch-all `**`.
+// Angular matches a path to the most specific of these routes — a literal
+// segment before a parameter, a parameter before `**` — so the catch-all `**`
+// takes only the paths no other route matches.
 //
-// Note on RenderMode.Prerender: Angular 21's prerender pipeline bootstraps the
-// app via `renderApplication` without supplying the `REQUEST` token, so
-// `provideRealRouterFactory`'s `useFactory` sees `request === null` and falls
-// back to `start("/")`. This means every prerendered URL would resolve to the
-// home route. Until upstream `@angular/ssr` exposes the prerender URL through
-// the application Injector, build-time pre-rendering for Real-Router-driven
-// apps must use the in-process SSR pipeline (see ssg/ example) rather than
+// Note on RenderMode.Prerender: Angular renders a prerendered page without the
+// `REQUEST` token, and main.server.ts's startServerRouter() starts a render
+// without a request at "/", so every prerendered URL would resolve to the home
+// route. Build-time pre-rendering for Real-Router-driven apps uses the
+// in-process SSR pipeline instead (see the ssg/ example), not
 // `RenderMode.Prerender` here.
 export const serverRoutes: ServerRoute[] = [
   {

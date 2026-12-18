@@ -398,6 +398,41 @@ describe("application-door census (#2303)", () => {
     return [];
   }
 
+  /**
+   * Members of the first `interface <name>` in a file and of each interface it
+   * extends, each base read from the file `bases` names for it. A base `bases`
+   * does not name throws: its members would leave the door unseen.
+   */
+  function interfaceMembersWithBases(
+    relative: string,
+    name: string,
+    bases: Readonly<Record<string, string>>,
+  ): string[] {
+    const sf = parse(relative, read(relative));
+    const declaration = sf.statements.find(
+      (st): st is ts.InterfaceDeclaration =>
+        ts.isInterfaceDeclaration(st) && st.name.text === name,
+    );
+    const inherited = (declaration?.heritageClauses ?? []).flatMap((clause) =>
+      clause.types.map((type) => type.expression.getText(sf)),
+    );
+
+    return [
+      ...interfaceMembers(relative, name),
+      ...inherited.flatMap((base) => {
+        const file = bases[base];
+
+        if (file === undefined) {
+          throw new Error(
+            `${relative}: ${name} extends ${base}, and no file is named for it`,
+          );
+        }
+
+        return interfaceMembers(file, base);
+      }),
+    ].toSorted(byName);
+  }
+
   /** Keys of the `props:` object literal a Vue `defineComponent` declares. */
   function vueProps(relative: string): string[] {
     const sf = parse(relative, read(relative));
@@ -526,9 +561,10 @@ describe("application-door census (#2303)", () => {
   /** The provider door, in the five shapes the six adapters declare it. */
   function providerSurface(): Record<string, string[]> {
     return {
-      angular: interfaceMembers(
-        "packages/angular/src/providersFactory.ts",
-        "RealRouterFactoryOptions",
+      angular: interfaceMembersWithBases(
+        "packages/angular/src/ssr/functions/provideClientRouter.ts",
+        "ClientRouterSetup",
+        { RealRouterOptions: "packages/angular/src/providers.ts" },
       ),
       preact: interfaceMembers(
         "packages/preact/src/RouterProvider.tsx",
@@ -555,9 +591,11 @@ describe("application-door census (#2303)", () => {
     // an options interface for Angular, which has no component here.
     expect(providerSurface()).toStrictEqual({
       // ⚠ Angular's door is a DIFFERENT door. The other five are handed an
-      // already-built `router`; Angular is handed `plugins` and `deps` and
-      // builds one — so it is the only adapter whose provider is also a
-      // router-construction door, and the only one with no announcer prop.
+      // already-built `router`; Angular's `provideClientRouter` is handed
+      // `plugins` and `deps` and builds one — so it is the only provider here
+      // that is also a router-construction door, and the only one with no
+      // announcer prop. Its bag extends `RealRouterOptions`, the options of
+      // `provideRealRouter`.
       angular: [
         "baseRouter",
         "deps",
@@ -606,6 +644,18 @@ describe("application-door census (#2303)", () => {
         "viewTransitions",
       ],
     });
+  });
+
+  it("CONTROL — a base whose file the call does not name is refused, not read as empty", () => {
+    expect(() =>
+      interfaceMembersWithBases(
+        "packages/angular/src/ssr/functions/provideClientRouter.ts",
+        "ClientRouterSetup",
+        {},
+      ),
+    ).toThrow(
+      "packages/angular/src/ssr/functions/provideClientRouter.ts: ClientRouterSetup extends RealRouterOptions, and no file is named for it",
+    );
   });
 
   it("the option bags a provider prop carries are declared in `shared/`", () => {

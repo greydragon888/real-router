@@ -30,27 +30,30 @@ A package of their own keeps the SSR helpers out of core, so core stays a pure
 router: no SSR-specific code ships in the core bundle. Nothing ties them to
 core's internals — their runtime dependencies come from core's public entry
 points: `cloneRouter` and `getPluginApi` from `@real-router/core/api`,
-`printsNoQueryKey` from `@real-router/core/validation`, `adoptThenable` and
-`reportUnawaited` from `@real-router/core/utils`, `RouterError` and
-`errorCodes` from `@real-router/core`.
+`printsNoQueryKey` from `@real-router/core/validation`, `adoptThenable`,
+`isExpectedRejection` and `reportUnawaited` from `@real-router/core/utils`,
+`RouterError`, `errorCodes`, `events` and `UNKNOWN_ROUTE` from
+`@real-router/core`.
 
 - The whole SSR surface sits outside core under two speaking names:
   `ssr-utils` (router-level, published) + `shared/ssr` (plugin-level,
   inlined) — see "Sibling, not merged, with `shared/ssr`" in CLAUDE.md.
 - ⚠ `@real-router/core/utils` is not the SSR home. That subpath publishes
   core's discipline primitives for plugins, `putField` / `copyFields` among
-  them; nothing SSR-related lives there, and this package takes two names
+  them; nothing SSR-related lives there, and this package takes three names
   from it: `adoptThenable`, to await a `deserialize` that answers a thenable,
-  and `reportUnawaited`, the net over the promise `hydrateRouter` returns.
+  `reportUnawaited`, the net over the promise `hydrateRouter` returns, and
+  `isExpectedRejection`, which tells a refusal or a cancel the router expects
+  from any other failure of `completeHydration()`.
 
 ## Dependency Direction
 
 ```
 @real-router/ssr-utils
     │
-    ├── @real-router/core              (RouterError, errorCodes; types Router, RouteTree)
+    ├── @real-router/core              (RouterError, errorCodes, events, UNKNOWN_ROUTE; types Router, RouteTree)
     ├── @real-router/core/api          (cloneRouter, getPluginApi)
-    ├── @real-router/core/utils        (adoptThenable, reportUnawaited)
+    ├── @real-router/core/utils        (adoptThenable, isExpectedRejection, reportUnawaited)
     ├── @real-router/core/validation   (printsNoQueryKey)
     └── @real-router/core/types        (State, Router, SerializedRouterState, ...)
 ```
@@ -140,7 +143,7 @@ differently does not recognise this copy's errors.
 
 | Consumer | How |
 |----------|-----|
-| `@real-router/angular` | `provideRealRouterFactory` — TransferState SSR bridge (server serialize, client hydrate) |
+| `@real-router/angular` | TransferState SSR bridge: `startServerRouter` serializes the server's state, `provideClientRouter` hydrates from it |
 | `@real-router/ssr-data-plugin` | `getHydrationState` in the loader's `start` interceptor and leave listener (runtime); `./errors` re-exports the loader errors and `withTimeout`; `hydrateRouter` + `serializeRouterState` in test fixtures |
 | `@real-router/rsc-server-plugin` | Same, through the shared loader scaffolding and its own `./errors` |
 | The three URL plugins | Their `getLocation()` and `holdAddress()` router extensions, which `hydrateRouter` uses when it finds both |

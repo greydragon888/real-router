@@ -40,9 +40,11 @@ import type { Reach, Seeds } from "./helpers";
  * - **One component counts once, however many adapters implement it.** A prop
  *   is a door of `Link` when the trace carries it to the router in any of the
  *   six; counting per adapter would multiply every door by its implementations.
- * - **The provider is counted from React's declaration.** Angular's is a
- *   different door — it takes `plugins` and `deps` and BUILDS a router where
- *   the other five are handed one — and its three construction props are
+ * - **The provider is counted from React's declaration.** Angular's router
+ *   construction is a different door — `provideClientRouter` and
+ *   `startServerRouter` take `plugins` and `deps` and BUILD a router where the
+ *   other five providers are handed one — and the members only they take,
+ *   `baseRouter`, `plugins`, `deps` and the server's `platformRef`, are
  *   outside this total.
  * - **Callback CONTRACTS are not counted.** `GuardFn`, `PluginFactory` and the
  *   nine others are the type of what gets attached; the door is the slot it
@@ -520,8 +522,12 @@ describe("door total (#2303)", () => {
     InkRouterProviderProps: "component props",
     LinkProps: "component props",
     RouteViewProps: "component props",
-    RealRouterFactoryOptions:
-      "Angular's provider — a different door, excluded by decision above",
+    ClientRouterSetup:
+      "Angular's router construction — a different door, excluded by decision above",
+    ServerRenderContext:
+      "Angular's router construction — a different door, excluded by decision above",
+    ServerRouterSetup:
+      "Angular's router construction — a different door, excluded by decision above",
     // Frozen constant objects a package publishes for reading, not filling.
     DEFAULT_ACTIVE_OPTIONS: "output — a frozen default, read not filled",
     errorCodes: "output — a frozen constant table",
@@ -1246,7 +1252,11 @@ describe("door total (#2303)", () => {
       "handed-in contract — the slots `browserPluginFactory.browser` and `hashPluginFactory.browser` are counted",
     NavigationBrowser:
       "handed-in contract — the slot `navigationPluginFactory.browser` is counted",
-    RealRouterFactoryOptions:
+    ClientRouterSetup:
+      "excluded by decision — Angular builds a router rather than being handed one",
+    ServerRenderContext:
+      "excluded by decision — Angular builds a router rather than being handed one",
+    ServerRouterSetup:
       "excluded by decision — Angular builds a router rather than being handed one",
   };
 
@@ -1294,9 +1304,9 @@ describe("door total (#2303)", () => {
     // annotation inside markup; both need a shape-specific reader that
     // `door-census/application` already owns and pins per adapter. Re-deriving
     // them here would be a second observer of a set with one owner, so this
-    // cell names the limit instead of hiding it. Angular is a DIFFERENT door
-    // and stays out by decision — it takes `plugins` and `deps` and builds a
-    // router rather than being handed one.
+    // cell names the limit instead of hiding it. Angular's `provideClientRouter`
+    // is a DIFFERENT door and stays out by decision — it takes `plugins` and
+    // `deps` and builds a router rather than being handed one.
     const react = new Set(
       fieldsOf(
         [path.join(ROOT, "packages/react/src/RouterProvider.tsx")],

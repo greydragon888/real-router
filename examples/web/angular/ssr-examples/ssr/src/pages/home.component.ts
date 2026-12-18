@@ -6,7 +6,7 @@ import { ClientOnly, ServerOnly } from "@real-router/angular/ssr";
   template: `
     <div>
       <h1>Welcome</h1>
-      <p>Real-Router SSR example with Angular 21 and AngularNodeAppEngine.</p>
+      <p>Real-Router SSR example with Angular and AngularNodeAppEngine.</p>
 
       <!-- Dogfooding: <client-only> + <server-only> SSR boundaries. -->
       <section aria-labelledby="ssr-boundaries-heading">

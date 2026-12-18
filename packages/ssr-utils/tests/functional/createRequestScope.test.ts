@@ -1,4 +1,4 @@
-import { RouterError, errorCodes } from "@real-router/core";
+import { RouterError, createRouter, errorCodes } from "@real-router/core";
 import {
   cloneRouter,
   getDependenciesApi,
@@ -182,6 +182,17 @@ const NO_SIGNAL =
   "26.7.0 on the 26 line, or an object whose `signal` aborts when the client " +
   "goes away.";
 
+/** What `run` throws, or `undefined` when it returns. */
+function thrownBy(run: () => unknown): unknown {
+  try {
+    run();
+  } catch (error) {
+    return error;
+  }
+
+  return undefined;
+}
+
 /** The `abort` listener the scope added to the request's signal. */
 function abortListenerOf(addListener: ReturnType<typeof vi.spyOn>): unknown {
   return (addListener.mock.calls as unknown[][]).find(
@@ -215,7 +226,7 @@ describe("createRequestScope", () => {
       void scope.dispose();
     });
 
-    it("the request's signal overrides a caller-supplied deps.abortSignal (spread order)", () => {
+    it("the request's signal replaces a caller-supplied deps.abortSignal", () => {
       interface Deps extends Record<string, unknown> {
         abortSignal?: AbortSignal;
       }
@@ -234,6 +245,128 @@ describe("createRequestScope", () => {
 
       expect(deps.abortSignal).toBe(request.signal);
       expect(deps.abortSignal).not.toBe(userSignal);
+
+      void scope.dispose();
+    });
+
+    /** Bags that are not plain objects; the CONTROL below counts the rows. */
+    const NOT_PLAIN = [
+      ["a Map", (): unknown => new Map([["currentUser", "alice"]])],
+      ["an array", (): unknown => ["alice"]],
+      [
+        "a class instance",
+        (): unknown =>
+          new (class AppDeps {
+            currentUser = "alice";
+          })(),
+      ],
+    ] as const;
+
+    it("CONTROL — the table of bags that are not plain cannot shrink to nothing in silence", () => {
+      expect(NOT_PLAIN).toHaveLength(3);
+    });
+
+    it.each(NOT_PLAIN)(
+      "%s as deps is refused at the router's door, before any clone or listener exists",
+      (_, makeDeps) => {
+        const base = createTestRouter();
+        let factoryRuns = 0;
+
+        base.usePlugin(() => {
+          factoryRuns++;
+
+          return {};
+        });
+        factoryRuns = 0;
+
+        const request = openRequest();
+        const addListener = vi.spyOn(request.signal, "addEventListener");
+        const thrown = thrownBy(() =>
+          createRequestScope(
+            request,
+            base,
+            makeDeps() as Record<string, unknown>,
+          ),
+        );
+
+        expect(thrown).toBeInstanceOf(TypeError);
+        expect((thrown as Error).message).toBe(
+          "[router] dependencies must be a plain object",
+        );
+        expect(factoryRuns).toBe(0);
+        expect(abortListenerOf(addListener)).toBeUndefined();
+      },
+    );
+
+    it("a getter in deps is refused at the router's door without running, before any clone or listener exists", () => {
+      const base = createTestRouter();
+      let factoryRuns = 0;
+      let reads = 0;
+
+      base.usePlugin(() => {
+        factoryRuns++;
+
+        return {};
+      });
+      factoryRuns = 0;
+
+      const deps = {
+        get currentUser(): string {
+          reads++;
+
+          return "alice";
+        },
+      };
+      const request = openRequest();
+      const addListener = vi.spyOn(request.signal, "addEventListener");
+      const thrown = thrownBy(() => createRequestScope(request, base, deps));
+
+      expect(thrown).toBeInstanceOf(TypeError);
+      expect((thrown as Error).message).toBe(
+        '[router] dependencies cannot contain getters: "currentUser"',
+      );
+      expect(reads).toBe(0);
+      expect(factoryRuns).toBe(0);
+      expect(abortListenerOf(addListener)).toBeUndefined();
+    });
+
+    it("the base's guard and plugin factories, run again for the clone, read the request's signal beside the caller's deps", () => {
+      const request = openRequest();
+      const seen: [string, boolean, unknown][] = [];
+      const read = (
+        who: string,
+        getDependency: (name: string) => unknown,
+      ): void => {
+        seen.push([
+          who,
+          getDependency("abortSignal") === request.signal,
+          getDependency("currentUser"),
+        ]);
+      };
+      const base = createRouter<Record<string, unknown>>([
+        {
+          name: "home",
+          path: "/home",
+          canActivate: (_router, getDependency) => {
+            read("guard", getDependency);
+
+            return () => true;
+          },
+        },
+      ]);
+
+      base.usePlugin((_router, getDependency) => {
+        read("plugin", getDependency);
+
+        return {};
+      });
+      seen.length = 0;
+
+      const scope = createRequestScope(request, base, { currentUser: "alice" });
+
+      expect(seen).toHaveLength(2);
+      expect(seen).toContainEqual(["guard", true, "alice"]);
+      expect(seen).toContainEqual(["plugin", true, "alice"]);
 
       void scope.dispose();
     });

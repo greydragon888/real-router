@@ -72,10 +72,11 @@ examples/
       basic/                ← each example has angular.json + tsconfig.app.json
       nested-routes/
       ssr-examples/         ← (angular) thematic subgroup — four server-rendering approaches
-        ssr/                ← classical Express + AngularNodeAppEngine (provideRealRouterFactory + REQUEST per request)
+        ssr/                ← classical Express + AngularNodeAppEngine (startServerRouter in main.server.ts + provideClientRouter in main.ts)
         ssr-streaming/      ← AngularNodeAppEngine + @defer (on viewport/hover) + incremental hydration — per-defer block lazy hydration
         ssr-mixed/
         ssg/                ← static site generation (in-process AngularNodeAppEngine on build-only port + getStaticPaths + sirv preview)
+        e2e/                ← closed-request harness the ssr, ssr-mixed and ssr-streaming e2e share — not in shared/, which the apps compile
       ...
   desktop/                  ← native-host runtime, webview-based apps
     electron/               ← React renderer + Electron main process (Chromium)

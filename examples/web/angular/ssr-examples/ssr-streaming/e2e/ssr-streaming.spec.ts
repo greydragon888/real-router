@@ -1,4 +1,14 @@
+import path from "node:path";
+
 import { expect, test, type Page } from "@playwright/test";
+
+import {
+  holdStats,
+  httpGet,
+  sendAndClose,
+  startClosedRequestServer,
+  type ClosedRequestServer,
+} from "../../e2e/closed-request";
 
 /**
  * Records the URL of every `/chunk-*` script whose body contains `marker`.
@@ -170,10 +180,10 @@ test.describe("Streaming SSR Example (Angular)", () => {
   test("critical loader data lands in the SSR HTML response", async ({
     request,
   }) => {
-    // The ssr-data-plugin loader runs server-side BEFORE bootstrap completes,
-    // and the resolved product data is rendered into the HTML response (no
-    // need for __SSR_STATE__ — the data comes from the ssr-data-plugin
-    // re-running the loader on hydration).
+    // The ssr-data-plugin loader runs server-side before Angular creates the
+    // application, and the resolved product data is rendered into the HTML
+    // response (no __SSR_STATE__: the state reaches the client through
+    // TransferState — see the post-hydration loader skip test).
     const response = await request.get("/products/1");
     const html = await response.text();
 
@@ -205,7 +215,9 @@ test.describe("Streaming SSR Example (Angular)", () => {
         const html = await response.text();
 
         expect(html, `req ${i} product-name`).toContain(expectedNames[id]);
-        expect(html, `req ${i} product-id`).toContain(`data-product-id="${id}"`);
+        expect(html, `req ${i} product-id`).toContain(
+          `data-product-id="${id}"`,
+        );
       }),
     );
   });
@@ -552,24 +564,27 @@ test.describe("Streaming SSR Example (Angular)", () => {
     );
   });
 
-  // See note in ssr/e2e/ssr.spec.ts: per-route SSR mode (#597) is wired in
-  // routes.ts + loaders.ts but Angular SSR does not serialize router State
-  // into HTML, so a runtime assertion via __SSR_STATE__ regex isn't
-  // applicable. Compile-time + cross-adapter coverage stands.
+  // See the note in ssr/e2e/ssr.spec.ts: per-route SSR mode (#597) is
+  // declared by the `widget` route in routes.ts + loaders.ts, and no test
+  // here reads the mode from the page.
 
   test("post-hydration loader skip (#599): client makes zero loader-driven calls under streaming SSR", async ({
     page,
   }) => {
     // Sister test to ssr/ post-hydration loader skip — verifies the
     // TransferState bridge keeps working when Angular's
-    // incremental hydration + `@defer` are active. The bridge writes
-    // serialized router state to TransferState during the
-    // `provideAppInitializer` callback, before `@defer` blocks even
-    // register their hydration triggers — so the client's app-initializer
-    // sees the seed and `hydrateRouter` consumes it without re-running
-    // ssr-data-plugin's loader.
-    await page.goto("/");
+    // incremental hydration + `@defer` are active. startServerRouter
+    // serializes the router state before Angular creates the application,
+    // and its environment initializer writes it to TransferState; on the
+    // client, provideClientRouter's app initializer hydrates from it before
+    // the first render — `hydrateRouter` consumes the seed without re-running
+    // ssr-data-plugin's loader. /products/1 has one (`products.detail`), so a
+    // client that ran it would count it.
+    await page.goto("/products/1");
     await page.waitForLoadState("networkidle");
+    await expect(page.getByTestId("product-name")).toHaveText(
+      "Mechanical Keyboard",
+    );
 
     const counts = await page.evaluate(
       () =>
@@ -581,5 +596,50 @@ test.describe("Streaming SSR Example (Angular)", () => {
     );
 
     expect(counts).toEqual({});
+  });
+});
+
+test.describe("a closed request prints nothing", () => {
+  let running: ClosedRequestServer | undefined;
+
+  // A test that fails or times out still stops the server's process.
+  test.afterEach(async () => {
+    await running?.stop();
+    running = undefined;
+  });
+
+  test("requests the client closed — before Angular took them, and right after sending them — print nothing, and the server answers the next one", async () => {
+    const server = await startClosedRequestServer(
+      path.resolve(__dirname, ".."),
+      "dist/ssr-streaming-angular-example/server/server.mjs",
+    );
+
+    running = server;
+
+    for (const urlPath of ["/", "/products", "/products/1"]) {
+      for (let index = 0; index < 5; index += 1) {
+        await sendAndClose(server.port, urlPath, { hold: true });
+        await sendAndClose(server.port, urlPath);
+      }
+    }
+
+    const stats = await holdStats(server.port);
+
+    // Every held request reached the app closed already. Every request closed
+    // at once reached it too, and some of them closed while Angular served
+    // them: their clients left during the start or the render.
+    expect(stats).toMatchObject({
+      held: 15,
+      abortedAtHandoff: 15,
+      closedAtOnce: 15,
+    });
+    expect(stats.closedInsideAngular).toBeGreaterThan(0);
+    expect((await httpGet(server.port, "/")).status).toBe(200);
+    // Room for a line printed late.
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(server.alive()).toBe(true);
+
+    await server.stop();
+    expect(server.output()).toBe("");
   });
 });

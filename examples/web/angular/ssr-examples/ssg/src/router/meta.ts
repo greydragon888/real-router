@@ -13,7 +13,7 @@ export interface PageMeta {
 
 const DEFAULTS: PageMeta = {
   title: "Real-Router — Angular SSG Example",
-  description: "Static site generation demo with Real-Router and Angular 21.",
+  description: "Static site generation demo with Real-Router and Angular.",
   canonicalPath: "/",
   ogType: "website",
 };

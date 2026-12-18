@@ -9,9 +9,9 @@ import type { Navigator, Router } from "@real-router/core";
  * imports the install helpers, and `internal/install.ts` injects `ROUTER` back
  * (`providers → install → providers`). It runs at all only because the helpers
  * are lazy inside environment initializers, and `import-x/no-cycle` flags it. A
- * leaf module breaks the cycle structurally. `providers.ts` re-exports them, so the public surface
- * (`@real-router/angular` barrel, `providersFactory`, `injectRouter`) is
- * unchanged.
+ * leaf module breaks the cycle structurally. `providers.ts` re-exports them,
+ * and the `@real-router/angular` barrel, `injectRouter`, `injectNavigator` and
+ * `injectRoute` take them from there.
  */
 export const ROUTER = new InjectionToken<Router>("ROUTER");
 

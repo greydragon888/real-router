@@ -1349,8 +1349,13 @@ const LEDGER: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "installViewTransitions › sign:subscribe": NO,
     "installViewTransitions › slot:offTick": NO,
   },
-  "packages/angular/src/providersFactory.ts": {
-    "provideRealRouterFactory › sign:start": NO,
+  "packages/angular/src/ssr/functions/provideClientRouter.ts": {
+    "startAtAddress › sign:start": NO,
+  },
+  "packages/angular/src/ssr/functions/startServerRouter.ts": {
+    "serverRouterConfig › code:errorCodes.TRANSITION_CANCELLED": NO,
+    "serverRouterConfig › sign:start": NO,
+    "startAtRequest › sign:start": NO,
   },
   "packages/browser-plugin/src/factory.ts": {
     "<module> › slot:REGISTERED": NO,

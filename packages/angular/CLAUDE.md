@@ -17,13 +17,15 @@ import {
 
 // SSR-feature surface (subpath)
 import {
+  startServerRouter,
+  provideClientRouter,
   ClientOnly,
   HttpStatusCode,
   createHttpStatusSink,
 } from "@real-router/angular/ssr";
 ```
 
-**Peer dependencies:** `@real-router/core`, `@angular/core` >= 22.0.0, `@angular/common` >= 22.0.0
+**Peer dependencies:** `@real-router/core`, `@angular/core` >= 22.0.0, `@angular/common` >= 22.0.0, and `@angular/ssr` >= 22.2.6 — optional (`peerDependenciesMeta`), for server-side rendering. Below `@angular/ssr` 22.2.6 — from 22.1.6 under `AngularNodeAppEngine`, on every 22.x before it under `AngularAppEngine` — Angular calls the bootstrap function even for a request whose client left before Angular took it, and that function's rejection (`CANCELLED`, from `startServerRouter`) reaches no handler: `AngularNodeAppEngine` prints it as an `unhandledRejection`, and under `AngularAppEngine` a process with no `unhandledRejection` handler of its own exits. Angular's full set of fixes for a client that leaves early is `@angular/ssr` 22.3.1 with `@angular/core` 22.3.2.
 
 **Architecture:** Flat structure with two entry points (main + `/ssr` ng-packagr secondary entry). All code lives in `src/`, the `/ssr` entry's in `src/ssr/`; `ssr/` holds only the entry's `ng-package.json` (#2627). Built with ng-packagr (partial compilation mode). Signal-first, zoneless-compatible.
 
@@ -63,24 +65,27 @@ src/                            # Main entry — client API
 │   ├── page-load.ts            # skipPageLoadCommits, completeHydration — taken by internal/install.ts and components/NavigationAnnouncer.ts (#3234)
 │   └── index.ts
 ├── internal/                   # Internal helpers (not re-exported)
-│   ├── install.ts              # installScrollRestoration + installScrollSpy + installViewTransitions + installHydrationCompletion — shared by providers + providersFactory
+│   ├── install.ts              # installScrollRestoration + installScrollSpy + installViewTransitions + installHydrationCompletion — provideRealRouter's initializers; the /ssr functions reach them through provideRealRouter
 │   ├── subscribeSourceToSignal.ts  # subscribe → setState → cleanup pattern (RealLink, RealLinkActive; RouteView subscribes inline so it can call `detectChanges()`)
 │   └── createStableParams.ts   # shallowEqual content-stabilization for routeParams (RealLink, RealLinkActive) — #988
 ├── tokens.ts                   # ROUTER, NAVIGATOR, ROUTE InjectionTokens (leaf module — providers.ts re-exports them; declaring them in providers formed a value cycle with internal/install.ts, #1525)
 ├── providers.ts                # provideRealRouter (re-exports the tokens from ./tokens)
-├── providersFactory.ts         # provideRealRouterFactory (SSR/SSG per-request clones)
 ├── sourceToSignal.ts           # RouterSource → Signal bridge
 ├── types.ts                    # RouteSignals, ErrorContext interfaces
 ├── index.ts                    # Main entry — public exports
 └── ssr/                        # /ssr subpath — SSR-feature surface
-    ├── public_api.ts           # Public exports (7 names + 1 type)
+    ├── public_api.ts           # Public exports
     ├── components/
     │   ├── ClientOnly.ts       # <client-only [fallback]>
     │   ├── ServerOnly.ts       # <server-only>
     │   └── HttpStatusCode.ts   # <http-status-code [code]="N">
     ├── functions/
+    │   ├── startServerRouter.ts    # The server render's router, started before Angular creates the application
+    │   ├── provideClientRouter.ts  # The browser's router: hydrates from TransferState or starts at the address
     │   ├── injectDeferred.ts   # Reads state.context.ssrDataDeferred[key]
     │   └── provideHttpStatusSink.ts  # Wires HTTP_STATUS_SINK provider
+    ├── internal/
+    │   └── handoff.ts          # The TransferState key and the SERVER_ROUTER mark the two functions share
     └── utils/
         └── createHttpStatusSink.ts # HTTP_STATUS_SINK + createHttpStatusSink
 
@@ -94,10 +99,6 @@ ssr/
 | ---------------------------------------------------------------- | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `provideRealRouter(router, options?)`                            | Provider       | Environment providers for DI. `options.scrollRestoration` enables scroll capture + restoration via `createScrollRestoration`; `options.scrollSpy` enables router-coordinated `IntersectionObserver` URL hash spy via `createScrollSpy` (#575); `options.viewTransitions: true` enables View Transitions API integration via `createViewTransitions`; teardown of all three utilities wired through `DestroyRef`. After the first render it takes the hydration step, `router.completeHydration()` (`installHydrationCompletion`: in `afterNextRender`, #3234). |
 | `RealRouterOptions`                                              | Type           | `{ scrollRestoration?: ScrollRestorationOptions; scrollSpy?: ScrollSpyOptions; viewTransitions?: boolean }` — second arg to `provideRealRouter`                                                                                                                                                                                                                                                                  |
-| `provideRealRouterFactory(options)`                              | Provider       | SSR/SSG environment providers. `useFactory` for per-request router clones via Angular's `REQUEST` token, `provideAppInitializer` async start, `DestroyRef.onDestroy` per-request `router.dispose()`; its app initializer registers the same hydration step. See "SSR Support" section.                                                                                                                                                                                  |
-| `RealRouterFactoryOptions<TDeps>`                                | Type           | `{ baseRouter, plugins?, deps?, scrollRestoration?, scrollSpy?, viewTransitions? }` — second arg to `provideRealRouterFactory`                                                                                                                                                                                                                                                                                   |
-| `RequestDepsFactory<TDeps>`                                      | Type           | `(request: Request \| null) => TDeps \| undefined` — derive per-request deps from REQUEST                                                                                                                                                                                                                                                                                                                        |
-| `RequestPluginsFactory<TDeps>`                                   | Type           | `(request: Request \| null) => readonly PluginFactory<TDeps>[]` — conditional plugin list                                                                                                                                                                                                                                                                                                                        |
 | `ROUTER`                                                         | InjectionToken | Router instance token                                                                                                                                                                                                                                                                                                                                                                                            |
 | `NAVIGATOR`                                                      | InjectionToken | Navigator instance token                                                                                                                                                                                                                                                                                                                                                                                         |
 | `ROUTE`                                                          | InjectionToken | Route signals token                                                                                                                                                                                                                                                                                                                                                                                              |
@@ -181,10 +182,14 @@ under the same rule. That is the price of the two rows above, not a blanket pass
 ## SSR-feature surface — `@real-router/angular/ssr`
 
 All SSR-aware components and SSR functions live at the `/ssr` subpath
-(ng-packagr secondary entry-point). Seven exports:
+(ng-packagr secondary entry-point); `src/ssr/public_api.ts` holds the list:
 
 | Export                           | Kind           | Purpose                                                                                                                                                                                                                    |
 | -------------------------------- | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `startServerRouter(context, setup)` | function | In `main.server.ts`, before `bootstrapApplication`: starts the render's router — a clone of `setup.baseRouter` — and resolves to the `ApplicationConfig` that provides it, to merge into the server's configuration. See "SSR Support". |
+| `provideClientRouter(setup)` | function | In `main.ts`: provides the browser's router — a clone of `setup.baseRouter` — hydrated from the server's state in `TransferState`, or started at the browser's address. Throws when the application also has `startServerRouter`'s configuration, or a `REQUEST`. See "SSR Support". |
+| `ServerRouterSetup<TDeps>`, `ServerRenderContext` | type | `startServerRouter`'s `setup` — `{ baseRouter, plugins?, deps? }`, where `deps(request)` gets the render's `Request`, or `null` in a render without one — and its `context`, `{ platformRef }`, which Angular's `BootstrapContext` satisfies |
+| `ClientRouterSetup<TDeps>` | type | `provideClientRouter`'s `setup` — `{ baseRouter, plugins?, deps? }`, `deps` a value, plus the `RealRouterOptions` of `provideRealRouter` |
 | `<client-only>`                  | component      | Server emits `[fallback]` TemplateRef; client swaps to projected children after `afterNextRender`. For browser-API consumers (`window`/`document`), ad slots, dynamic widgets.                                             |
 | `<server-only>`                  | component      | Symmetric inverse: server emits projected children; client swaps to `[fallback]` after the first browser render. For SEO-only meta strips, zero-JS sections inside an otherwise-hydrated page.                             |
 | `<http-status-code [code]="N"/>` | component      | Render-time HTTP status declaration. Writes `code` to the optionally injected `HTTP_STATUS_SINK` in `ngOnInit` (after the input binding fires) and renders nothing. Last write wins. No-op when no provider is registered. |
@@ -210,25 +215,7 @@ All SSR-aware components and SSR functions live at the `/ssr` subpath
 <http-status-code [code]="404" />
 ```
 
-```ts
-// entry-server.ts
-import { bootstrapApplication } from "@angular/platform-browser";
-import {
-  createHttpStatusSink,
-  provideHttpStatusSink,
-} from "@real-router/angular/ssr";
-
-const sink = createHttpStatusSink();
-
-await bootstrapApplication(AppRoot, {
-  providers: [
-    provideRealRouterFactory({ ... }),
-    provideHttpStatusSink(sink),
-  ],
-});
-
-response.status(sink.code ?? 200).send(html);
-```
+With `AngularNodeAppEngine` the server hands each request's sink to `handle(req, { httpStatusSink })` as its request context, and the application's configuration provides `HTTP_STATUS_SINK` from `REQUEST_CONTEXT`: the docblock of `HTTP_STATUS_SINK` shows the two halves, and `examples/web/angular/ssr-examples/ssr` runs them. `provideHttpStatusSink(sink)` is for a render whose sink exists where its configuration is built.
 
 ```ts
 import { injectDeferred } from "@real-router/angular/ssr";
@@ -448,7 +435,7 @@ Signal-first approach. No `rxjs` or `@angular/core/rxjs-interop` dependencies.
 
 ### `TransferState` SSR-state bridge key — internal one-shot
 
-`provideRealRouterFactory` reads/writes the SSR-resolved router state via Angular's `TransferState` under the internal key `@real-router/angular:ssrState`. On the client, the key is **removed immediately after consumption** (one-shot semantic — parity with `delete window.__SSR_STATE__` used by other 5 adapters). Do not expect the entry to survive past `provideAppInitializer` — subsequent reads return `null`.
+`startServerRouter` writes the SSR-resolved router state to Angular's `TransferState` under the internal key `@real-router/angular:ssrState`, and `provideClientRouter` reads it. On the client, the key is **removed immediately after consumption** (one-shot semantic — parity with `delete window.__SSR_STATE__` used by the other 5 adapters). Do not expect the entry to survive past `provideClientRouter`'s app initializer — subsequent reads return `null`.
 
 ### `RouterErrorBoundary.onError.subscribe(...)` is not RxJS
 
@@ -460,7 +447,7 @@ Despite the `subscribe` method name and `output()` source, the boundary's `onErr
 
 ## Coverage Ceiling — JIT Limitation, not Poor Testing
 
-Coverage thresholds sit below 100% — the values are in `vitest.config.mts` — and they measure angular's own code: `src/dom-utils` is the `shared/dom-utils` symlink, which `vitest.config.unit.mts` leaves out of every consumer's coverage and react measures as its owner (#2552). The gap is **not untested code**: the ordinary non-JIT gaps (providersFactory) are closed in the jit suite, and the aot project exercises every JIT-unreachable path (`RouteView` fallback resolution, `RealLink` / `RealLinkActive` active flips, href writes, class transitions) with mutation-validated assertions.
+Coverage thresholds sit below 100% — the values are in `vitest.config.mts` — and they measure angular's own code: `src/dom-utils` is the `shared/dom-utils` symlink, which `vitest.config.unit.mts` leaves out of every consumer's coverage and react measures as its owner (#2552). The gap is **not untested code**: the ordinary non-JIT gaps are closed in the jit suite, and the aot project exercises every JIT-unreachable path (`RouteView` fallback resolution, `RealLink` / `RealLinkActive` active flips, href writes, class transitions) with mutation-validated assertions.
 
 What keeps the floor below 100 is structural: **merge duplicates** (files tested in BOTH projects reach the merged report twice; the jit copy keeps the paths only AOT runs untaken, and the aot copy's map is too coarse to record them — see the gotcha below) and a few **AOT-emit phantom branches** (the angular#64583 class: branch records on lines whose every semantic path executes). Closing those would require evicting each Angular-entity file's tests wholly into the aot project and would still not guarantee 100% branches — measured and deliberately not pursued.
 
@@ -487,7 +474,7 @@ Gotchas baked into the setup (RFC `.claude/rfc-1512-aot-unit-coverage-ru.md`):
 
 - `RouteView` fallback-template resolution (Self/NotFound arms incl. the #1439 first-wins duplicate semantics) — by the **aot project**, mutation-validated (`.at(0)→.at(-1)` REDs exactly {M1, M2})
 - `RealLink` / `RealLinkActive` signal-input paths — by the **aot project** (`tests/aot/directives.aot.test.ts`): href from a real `[routeName]` binding, active-flip class toggles via the source subscription (also covering `subscribeSourceToSignal`'s emission callback), the pure-href-refresh early return, and the stale-`activeClassName` removal (mutation-validated: disabling `classList.remove` REDs exactly that fixture)
-- Full `provideRealRouter` / `provideRealRouterFactory` DI wiring (incl. the scrollSpy initializer and the no-window `deriveStartPath` fallback)
+- Full `provideRealRouter` DI wiring (incl. the scrollSpy initializer), and `startServerRouter` / `provideClientRouter` (incl. the no-`window` start at `"/"`): their three files — the two functions and `src/ssr/internal/handoff.ts` — hold 100 % each, by a per-file glob threshold in `vitest.config.mts`
 - `sourceToSignal` bridge including rapid emissions and destroy-during-emission
 - All public `inject*` functions with positive and negative cases
 - `RouterErrorBoundary` 100% coverage via public API access (`boundary.errorContext()`, `boundary.onError.subscribe()`)
@@ -504,92 +491,126 @@ Gotchas baked into the setup (RFC `.claude/rfc-1512-aot-unit-coverage-ru.md`):
 
 ## SSR Support
 
-Two complementary APIs for application bootstrap:
+Two ways to provide the router. The contract of each function is its docblock; this section holds the wiring.
 
-| API                                                       | Use case                                                                                                                                  |
-| --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `provideRealRouter(router)`                               | SPA, SSG client (post-hydrate), single-instance routing                                                                                   |
-| `provideRealRouterFactory({ baseRouter, plugins, deps })` | Angular SSR (`@angular/ssr` + `outputMode: "server"`), SSG build-time render via `renderApplication`, multi-tenant request-scoped routing |
+| API                                                                 | Where                                                         | Use case                                                        |
+| ------------------------------------------------------------------- | ------------------------------------------------------------- | --------------------------------------------------------------- |
+| `provideRealRouter(router)`                                         | `main.ts`                                                     | SPA: a router started before `bootstrapApplication`             |
+| `startServerRouter(context, setup)` + `provideClientRouter(setup)` | `main.server.ts` + `main.ts`, from `@real-router/angular/ssr` | Angular SSR and SSG (`@angular/ssr`, `outputMode: "server"`)    |
 
-### When to choose `provideRealRouterFactory`
+### Each entry point declares its router
 
-- Application uses `@angular/ssr` (`AngularNodeAppEngine` + `outputMode: "server"`) — Angular runtime owns the request lifecycle and exposes per-request deps via the `REQUEST: InjectionToken<Request | null>` token. A single `useValue` router cannot satisfy this.
-- Application performs build-time SSG render via `renderApplication` (each URL needs its own router state with mocked REQUEST).
-- Application requires request-scoped routing (multi-tenancy, cookies, headers).
-
-For SPA / SSG-client-after-hydrate keep using `provideRealRouter(router)` — it has lower overhead (single-instance, no clone per request).
-
-### How it works
+The configuration `main.ts` and `main.server.ts` share provides no router. `main.server.ts` starts each render's router with the server's plugins and dependencies; `main.ts` provides the browser's with the browser's:
 
 ```ts
-provideRealRouterFactory({
-  baseRouter: createBaseRouter(),
-  plugins: (request) =>
-    request
-      ? [ssrDataPluginFactory(loaders)]
-      : [browserPluginFactory(), ssrDataPluginFactory(loaders)],
-  deps: (request) => ({
-    currentUser: request
-      ? parseCookieHeader(request.headers.get("cookie"))
-      : parseCookieHeader(document.cookie),
+// main.server.ts
+import { createBaseRouter } from "./router/createBaseRouter";
+
+const baseRouter = createBaseRouter(); // once, when the module loads
+
+const bootstrap = async (context: BootstrapContext) =>
+  bootstrapApplication(
+    AppComponent,
+    mergeApplicationConfig(
+      serverConfig,
+      await startServerRouter(context, {
+        baseRouter,
+        plugins: [ssrDataPluginFactory(loaders)],
+        deps: (request) => ({ currentUser: getCurrentUserFromRequest(request) }),
+      }),
+    ),
+    context,
+  );
+
+export default bootstrap;
+```
+
+```ts
+// main.ts
+import { createBaseRouter } from "./router/createBaseRouter";
+
+bootstrapApplication(
+  AppComponent,
+  mergeApplicationConfig(appConfig, {
+    providers: [
+      provideClientHydration(withEventReplay()),
+      provideClientRouter({
+        baseRouter: createBaseRouter(),
+        plugins: [browserPluginFactory(), ssrDataPluginFactory(loaders)],
+        deps: { currentUser: getCurrentUserFromRequest(null) },
+      }),
+    ],
   }),
-});
+);
 ```
 
-Lifecycle per request (server / SSG):
+A plugin that touches `window.history` / `window.location` (`browser-plugin`, `navigation-plugin`, `hash-plugin`) goes in `main.ts` only.
 
-1. `ROUTER` provider's `useFactory` runs — calls `inject(REQUEST, { optional: true })`, derives per-request deps via `deps?.(request)`, calls `cloneRouter(baseRouter, requestDeps)`, applies plugins via `usePlugin(...pluginList)`, registers `DestroyRef.onDestroy(() => router.dispose())`.
-2. `NAVIGATOR` and `ROUTE` providers resolve from the per-request `ROUTER`.
-3. `provideAppInitializer` awaits `router.start(url)` — `url` is derived from `request.url` on server / SSG, from `window.location` on client. Errors propagate (Option A — bootstrap fails → 500).
-4. Components render with populated route state.
-5. After response sent, application Injector destroys → `router.dispose()` runs → all subscriptions and plugins teardown.
+### Server: the render of a request
 
-### Plugin separation server vs client
+`@angular/ssr` runs the bootstrap function `main.server.ts` exports for every server render, and `startServerRouter` runs inside it, before `bootstrapApplication`:
 
-Plugins that touch `window.history` / `window.location` (`browser-plugin`, `navigation-plugin`, `hash-plugin`) crash on the server. Use the **function form** of `plugins` to avoid this:
+1. It reads `REQUEST` from `context.platformRef.injector`.
+2. Its `signal` already aborted: `RouterError` `CANCELLED` (`errorCodes.TRANSITION_CANCELLED`), and nothing is built — no `deps` call, no clone, no plugin. Angular can destroy the platform of a closed request before a bootstrap function that waited calls `startServerRouter`, and a listener added to a destroyed platform never runs.
+3. It clones `baseRouter`: `cloneRouter(baseRouter, deps?.(request), { dependencyOverrides: { abortSignal: request.signal } })`. The request's own `signal` is the router's `abortSignal` dependency, so the base's plugin and guard factories, which the clone runs again, read it too; it replaces an `abortSignal` that `deps` returns.
+4. It registers `router.dispose()` on `platformRef.onDestroy`, then applies `setup.plugins`.
+5. It starts the router at the request's path and query. While the start runs, the request closing stops the router, and the start rejects with `CANCELLED`. Once the start resolves, the request closing leaves the router's state alone until Angular destroys the platform, and `abortSignal` aborts, so loaders and deferred data learn that the client left.
+6. It resolves to an `ApplicationConfig` of three parts: `provideRealRouter(router)`, the internal `SERVER_ROUTER` mark, and a write of `serializeRouterState(state)` to `TransferState`.
 
-```ts
-plugins: (request) => request
-  ? [ssrDataPluginFactory(loaders)]
-  : [browserPluginFactory(), ssrDataPluginFactory(loaders)],
-```
+**A start that rejects** reaches the server through the bootstrap function, which rejects with it. Angular, not created yet, prints nothing, and the adapter holds no predicate or list of codes. `@angular/ssr` destroys the platform and with it the router, and `AngularNodeAppEngine.handle()` rejects with that value: the server's `.catch` maps its `code` to the response (`examples/web/angular/ssr-examples/ssr/src/server.ts`: `CANNOT_ACTIVATE` → 302, `LOADER_REDIRECT` → its status, `LOADER_NOT_FOUND` → 404, `LOADER_TIMEOUT` → 504). When the client left, `handle()` rejects with Angular's own `AbortError`, and a `.catch` that returns on `request.signal.aborted` prints nothing.
 
-The static form (`plugins: [a, b]`) applies the same set on both sides — only safe when no plugin is browser-only.
+### Server: the build's renders and `RenderMode.Prerender`
 
-### One API per application
+The build's route extraction and app shell, and each `RenderMode.Prerender` page, get no `REQUEST`. The router is cloned with `deps(null)`, starts at `"/"`, and writes nothing to `TransferState`: the CSR shell is served to many addresses. The `ssg` example therefore pre-renders by fetching each URL from the running server. A start that rejects here fails the build.
 
-Both APIs ship in parallel; choose one for the entire application (mixing them on the same `ROUTER` token is undefined behavior).
+### Browser
 
-### Post-hydration loader skip via TransferState bridge (#599)
+`provideClientRouter(setup)` builds the browser's router when `main.ts` calls it, as its docblock says; `scrollRestoration`, `scrollSpy` and `viewTransitions` in `setup` are `provideRealRouter`'s options. Its app initializer:
 
-`provideRealRouterFactory` automatically bridges Angular's `TransferState` to the cross-adapter hydration scratchpad established by #596:
+- with the server's state in `TransferState` — `hydrateRouter(router, json)`, then removes the key;
+- otherwise, under a URL plugin (one that adds `buildUrl`) — `router.start()` without a path: the plugin reads the address, its `base` included;
+- otherwise — `router.start()` at `location.pathname + location.search`, or at `"/"` where there is no `window`.
 
-- **Server pass** — after `await router.start(path)` resolves, the resulting state is serialized via `serializeRouterState(state)` and written to `TransferState` under the internal key `@real-router/angular:ssrState`. Angular's standard SSR pipeline embeds the entry as `<script id="ng-state" type="application/json">…</script>` in the response body: `provideServerRendering()` writes it, and on the client `TransferState` reads it when it is created, with or without `provideClientHydration()`.
-- **Client pass** — the same `provideAppInitializer` callback reads `TransferState`, finds the seeded JSON, and calls `hydrateRouter(router, ssrJson)` instead of `router.start(path)`. `hydrateRouter` deposits the parsed state for its start into a scratchpad `@real-router/ssr-utils` owns, and `ssr-data-plugin`'s start interceptor reads it through `getHydrationState(router)` — reusing the server-resolved `state.context.data` without re-invoking the loader on first paint. After the first render the step the initializer registers moves the router to the state the address shows, when it is another than the server's (#3234); the plugin answers that navigation from the payload when the payload describes it.
-- **Pure CSR** (no TransferState seed, `REQUEST` null) — falls back to `router.start(path)` with no write.
+### Configuration errors
 
-Parity with the other 5 adapters that consume `<script>window.__SSR_STATE__</script>` in their `entry-client.tsx`. The TransferState key is internal — no public API surface change.
+| Mistake                                                                     | What happens                                                                                                                                                                                                        |
+| --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `provideClientRouter` in the shared configuration, with `startServerRouter` | every server render throws a configuration error that names `main.ts` as its place: the `SERVER_ROUTER` mark raises it                                                                                             |
+| `provideClientRouter` in the shared configuration, no `startServerRouter`   | a render with a request throws the same error — `REQUEST` raises it; a build render does not, and nothing is guaranteed there: every build render of the process gets the router created when the module loaded, and its second start rejects |
+| the configuration `startServerRouter` resolves to is not merged             | the first render throws: "`<function>` must be used within a provideRealRouter context"                                                                                                                            |
+
+Two applications from one `provideClientRouter` call are not supported: the router is created at the call, so a second bootstrap with the same providers gets a router already started.
+
+### Post-hydration loader skip via TransferState (#599)
+
+The server's state reaches the cross-adapter hydration scratchpad established by #596 through Angular's `TransferState`:
+
+- **Server pass** — `startServerRouter` writes `serializeRouterState(state)` under the internal key `@real-router/angular:ssrState`. Angular's standard SSR pipeline embeds the entry as `<script id="ng-state" type="application/json">…</script>` in the response body: `provideServerRendering()` writes it, and on the client `TransferState` reads it when it is created, with or without `provideClientHydration()`.
+- **Client pass** — `provideClientRouter`'s app initializer finds the seeded JSON and calls `hydrateRouter(router, json)` instead of `router.start()`. `hydrateRouter` deposits the parsed state for its start into a scratchpad `@real-router/ssr-utils` owns, and `ssr-data-plugin`'s start interceptor reads it through `getHydrationState(router)` — reusing the server-resolved `state.context.data` without re-invoking the loader on first paint. After the first render the step `provideRealRouter` registers moves the router to the state the address shows, when it is another than the server's (#3234); the plugin answers that navigation from the payload when the payload describes it.
+- **No seed** — a page served from the CSR shell, or a CSR-only application — the browser's router starts at the address, as under "Browser" above.
+
+Parity with the other 5 adapters that consume `<script>window.__SSR_STATE__</script>` in their `entry-client.tsx`. The key is internal.
 
 ### Examples
 
 | Example                                                                                                     | Demonstrates                                                                                                                                                                     |
 | ----------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`examples/web/angular/ssr-examples/ssr/`](../../examples/web/angular/ssr-examples/ssr)                     | Classical SSR — Express + AngularNodeAppEngine, per-request `provideRealRouterFactory`, cookie-based DI, auth guards (CANNOT_ACTIVATE → 302 middleware redirect), nested loaders |
+| [`examples/web/angular/ssr-examples/ssr/`](../../examples/web/angular/ssr-examples/ssr)                     | Classical SSR — Express + AngularNodeAppEngine, a `startServerRouter` router per render, cookie-based DI, auth guards (CANNOT_ACTIVATE → 302 in `server.ts`), nested loaders |
 | [`examples/web/angular/ssr-examples/ssr-mixed/`](../../examples/web/angular/ssr-examples/ssr-mixed)         | Mixed SSR/CSR — some routes server-rendered, others CSR-only                                                                                                                     |
 | [`examples/web/angular/ssr-examples/ssr-streaming/`](../../examples/web/angular/ssr-examples/ssr-streaming) | Streaming SSR — `@defer (on viewport)` for Reviews, `@defer (on hover)` for RelatedItems, per-block incremental hydration                                                        |
 | [`examples/web/angular/ssr-examples/ssg/`](../../examples/web/angular/ssr-examples/ssg)                     | Static site generation — `getStaticPaths()` + in-process `AngularNodeAppEngine` on build-only port, per-page `<title>` + `<meta>`, `404.html`, `sitemap.xml`                     |
 
 Each example's `e2e/` specs own its scenario count.
 
-All four examples use `provideRealRouterFactory` (not `provideRealRouter`); existing 8 examples (`basic`, `combined`, `dynamic-routes`, `hash-routing`, `lazy-loading`, `nested-routes`, `persistent-params`, `animation-examples/*`) continue to use `provideRealRouter` for SPA scenarios — both APIs ship in parallel.
+The four examples call `startServerRouter` in `main.server.ts` and `provideClientRouter` in `main.ts`; the SPA examples (`basic`, `combined`, `animation-examples/*` and the rest) use `provideRealRouter`.
 
 ### Known constraints (documented in example READMEs)
 
-1. **`@angular/router` peer dep with stub wildcard route** is required to satisfy `@angular/ssr`'s URL matching pipeline. Real-Router does the actual app routing via `<route-view>`; `@angular/router` is purely a placeholder. See `ssr/README.md` "Why provideRealRouterFactory" for the architectural rationale.
+1. **`@angular/router` peer dep with stub wildcard route** is required to satisfy `@angular/ssr`'s URL matching pipeline. Real-Router does the actual app routing via `<route-view>`; `@angular/router` is purely a placeholder. See `ssr/README.md` "What This Demonstrates" (`@angular/router` + `NgRouterStub`).
 2. **`security.allowedHosts: ["localhost"]`** required in `angular.json` — Angular 22 SSR rejects unrecognized hosts by default (SSRF prevention).
-3. **`server-runner.mjs` Node wrapper** for `ssr/` and `ssr-streaming/` — `outputMode: "server"` produces a `server.mjs` whose `isMainModule` check is fragile across @angular/ssr versions; the wrapper imports `app` from the compiled bundle and explicitly calls `listen()`.
-4. **SSG `renderApplication` direct fails with NG0201** in @angular/ssr 21.2 (`platformProviders` REQUEST does not propagate cleanly into the application Injector when `provideRealRouterFactory` calls `inject(REQUEST, { optional: true })`). The `ssg/` example works around this by booting `server.mjs` in-process during build and `fetch`-ing each URL.
-5. **`/admin` without auth returns 302** (custom middleware in `server.ts` catches `CANNOT_ACTIVATE` from `bootstrapApplication` rejection and issues `res.redirect(302, "/")`); **`/nonexistent` returns 200** with NotFound content (Real-Router's `allowNotFound: true` resolves `UNKNOWN_ROUTE` without throwing). See `ssr/README.md` "Known limitations".
+3. **`server-runner.mjs` Node wrapper** for the runtime examples (every one but `ssg/`) — `outputMode: "server"` produces a `server.mjs` whose `isMainModule` check is fragile across @angular/ssr versions; the wrapper imports `app` from the compiled bundle and explicitly calls `listen()`.
+4. **SSG with `renderApplication` over the built `main.server.mjs` fails** — with `@angular/compiler` loaded, NG0201: the server bundle carries its own copy of `@angular/core`, and its bootstrap asks the platform that `renderApplication` builds on the `node_modules` copy for a token of the bundle's copy. The `ssg/` example boots `server.mjs` in-process during the build and `fetch`-es each URL instead.
+5. **`/admin` without auth returns 302**: the guard's `CANNOT_ACTIVATE` rejects `startServerRouter`, and the `.catch` in `server.ts` answers `nodeResponse.redirect(302, "/")`. **`/nonexistent` returns 404** with the NotFound page: `allowNotFound: true` resolves `UNKNOWN_ROUTE` without throwing, and the page's `<http-status-code [code]="404" />` sets the status.
 
 ### See Also
 

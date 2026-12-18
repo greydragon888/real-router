@@ -88,7 +88,7 @@ const getterBag = () => ({
 
 /** [door, the refusal it prints] */
 const DOORS: readonly (readonly [string, () => unknown])[] = [
-  // ── dependency bag: three doors, one raiser ──────────────────────────────
+  // ── dependency bag: every door, one raiser ───────────────────────────────
   ["createRouter(deps)", () => createRouter(ROUTES, {}, 42 as never)],
   [
     "getDependenciesApi().setAll()",
@@ -110,6 +110,20 @@ const DOORS: readonly (readonly [string, () => unknown])[] = [
   [
     "cloneRouter(deps with getter)",
     () => cloneRouter(createRouter(ROUTES), getterBag() as never),
+  ],
+  [
+    "cloneRouter(dependencyOverrides)",
+    () =>
+      cloneRouter(createRouter(ROUTES), undefined, {
+        dependencyOverrides: 42 as never,
+      }),
+  ],
+  [
+    "cloneRouter(dependencyOverrides with getter)",
+    () =>
+      cloneRouter(createRouter(ROUTES), undefined, {
+        dependencyOverrides: getterBag(),
+      }),
   ],
   // ── logger config: the constructor and the handed-out logger ─────────────
   ["createRouter(logger)", () => createRouter(ROUTES, { logger: 42 } as never)],
@@ -227,7 +241,7 @@ describe("every refusal a caller can reach names a door (#2459)", () => {
   // The floor is what keeps a narrowed table from passing vacuously: drop a row
   // and the count moves, drop them all and this is the only assertion left.
   it("the table still drives every door the register named", () => {
-    expect(DOORS).toHaveLength(22);
+    expect(DOORS).toHaveLength(24);
   });
 
   it.each(DOORS)(

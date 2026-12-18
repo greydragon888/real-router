@@ -10,13 +10,25 @@
       ]
     },
     "lint": {
-      "inputs": ["$TURBO_EXTENDS$", "../../shared/dom-utils/**/*.ts"]
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "../../shared/dom-utils/**/*.ts",
+        "../core/tests/helpers/handedPromiseCells.ts"
+      ]
     },
     "test": {
-      "inputs": ["$TURBO_EXTENDS$", "../../shared/dom-utils/**/*.ts"]
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "../../shared/dom-utils/**/*.ts",
+        "../core/tests/helpers/handedPromiseCells.ts"
+      ]
     },
     "type-check": {
-      "inputs": ["$TURBO_EXTENDS$", "../../shared/dom-utils/**/*.ts"]
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "../../shared/dom-utils/**/*.ts",
+        "../core/tests/helpers/handedPromiseCells.ts"
+      ]
     }
   }
 }

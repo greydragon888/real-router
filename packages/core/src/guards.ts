@@ -275,15 +275,14 @@ export function assertExtensionsShape(extensions: unknown): void {
 /**
  * The ONE door a caller-supplied dependency bag goes through (#1860 / #1861).
  *
- * Three call sites take such a bag — the constructor, `cloneRouter` and
- * `setAll` — and before this they applied three different rules: the constructor
- * refused a non-plain-object and a getter, `cloneRouter` merged the argument
- * into a fresh literal BEFORE the guard could see it (so the check was
- * structurally vacuous with respect to the value it judged), and `setAll`
- * reached no structural check at all. Measured across all three: a `Map` became
- * `{}` at two doors and threw at the third, i.e. every dependency the caller
- * passed vanished with no error — on `cloneRouter`, which is the per-request SSR
- * path `angular/providersFactory` forwards an application-authored bag into.
+ * Every such bag goes through it — the constructor's, `setAll`'s, and
+ * `cloneRouter`'s `dependencies` argument and `opts.dependencyOverrides` — so
+ * one rule holds for all of them: a bag that is not a plain object, or that
+ * carries an own enumerable getter, is refused, and the getter does not run.
+ * `DOORS` in `dependency-door-parity-1860.test.ts` lists them. `cloneRouter` is
+ * the per-request SSR path `createRequestScope` of `@real-router/ssr-utils` and
+ * `startServerRouter` of `@real-router/angular/ssr` forward an
+ * application-authored bag into.
  *
  * ⚑ **Judge and copy are ONE walk, and that is the fix for #1861 rather than a
  * tidy-up.** As two `Object.keys` calls on the same object, one after the
@@ -295,9 +294,9 @@ export function assertExtensionsShape(extensions: unknown): void {
  * asked and the value is read for the SAME key inside the SAME iteration, so
  * "installed but not judged" is unconstructible rather than guarded against.
  *
- * ⚠ All three doors share this one walk, and that is why the parity fix and the
- * single-walk fix are one edit: a door given a judge while its own copy loop is
- * left alone carries the very defect the paragraph above rules out.
+ * ⚠ Every bag shares this one walk: a door with a judge of its own beside a
+ * copy loop of its own would carry the very defect the paragraph above rules
+ * out.
  *
  * ⚠ **The getter ban's limit is honest, not closed.** A `Proxy` that answers
  * `getOwnPropertyDescriptor` with a data descriptor and runs code from its `get`

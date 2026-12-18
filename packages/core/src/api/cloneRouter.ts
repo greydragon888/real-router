@@ -35,9 +35,12 @@ const hasOwn = Object.hasOwn;
 const atCloneRouter = raiser("cloneRouter");
 
 /**
- * Per-clone overrides beyond dependencies.
+ * Per-clone overrides: the logger's configuration, and dependencies over the
+ * `dependencies` argument.
  */
-export interface CloneOptions {
+export interface CloneOptions<
+  Dependencies extends DefaultDependencies = DefaultDependencies,
+> {
   /**
    * Per-clone logger config override, merged **over** the base router's resolved
    * logger config. Primary use: per-request `traceId` in SSR — a fresh
@@ -49,6 +52,15 @@ export interface CloneOptions {
    * nothing outside core constructs one — configuration is the whole surface.
    */
   logger?: Partial<LoggerConfig>;
+
+  /**
+   * Dependencies the clone carries over the `dependencies` argument and the
+   * base's, through the same door. Code that forwards an application's bag as
+   * `dependencies` and adds keys of its own leaves that bag for the door to
+   * judge as the caller passed it, and the plugin and guard factories the
+   * clone runs while it is built read both.
+   */
+  dependencyOverrides?: Partial<Dependencies>;
 }
 
 /**
@@ -58,14 +70,16 @@ export interface CloneOptions {
  * request.
  *
  * @param router - Source router (must not be disposed).
- * @param dependencies - Optional per-clone overrides merged on top of the
- *   base router's dependencies. Always **fresh per call** in the documented
- *   SSR pattern: pass per-request state here, never store it in the base.
+ * @param dependencies - Optional per-clone dependencies merged over the base
+ *   router's. Always **fresh per call** in the documented SSR pattern: pass
+ *   per-request state here, never store it in the base.
  *
  * @remarks
  *
- * **Dependency merge — shallow by design.** `base.dependencies` are spread
- * into the clone via `{ ...sourceDeps, ...dependencies }`. Top-level keys
+ * **Dependency merge — shallow by design.** `base.dependencies` are copied
+ * into the clone, and the `dependencies` argument and then
+ * `opts.dependencyOverrides` are merged over them key by key through the
+ * dependency door. Top-level keys
  * are new objects, but **values are shared by reference**: a `Map`, `Set`,
  * class instance, function, or nested plain object stored in
  * `base.dependencies` is the **same instance** in every clone. Mutations
@@ -85,14 +99,15 @@ export interface CloneOptions {
  * - **Singletons / shared services** → `base.dependencies`. Examples: DB
  *   client, connection pool, logger, config, feature-flag client. Process-
  *   wide pooling depends on sharing these by reference.
- * - **Per-request state** → the `dependencies` override parameter (or
+ * - **Per-request state** → the `dependencies` argument (or
  *   `createRequestScope`'s `deps` argument). Examples: `currentUser`,
- *   `traceId`, `sessionId`, `abortSignal`. The override is applied last,
- *   so it wins over base keys; pass a fresh object per call.
+ *   `traceId`, `sessionId`, `abortSignal`. The `dependencies` argument is
+ *   applied over the base's keys, so it wins over them; pass a fresh object
+ *   per call.
  *
  * Cross-request data leaks are **only possible** when per-request mutable
- * state is incorrectly placed in `base.dependencies`. The override slot is
- * the safe channel.
+ * state is incorrectly placed in `base.dependencies`. The `dependencies`
+ * argument is the safe channel.
  *
  * @example
  * ```typescript
@@ -102,7 +117,7 @@ export interface CloneOptions {
  *   logger,
  * });
  *
- * // Per request — fresh override per call
+ * // Per request — fresh dependencies per call
  * const clone = cloneRouter(base, {
  *   currentUser,
  *   traceId,
@@ -119,7 +134,7 @@ export function cloneRouter<
 >(
   router: Router<Dependencies>,
   dependencies?: Dependencies,
-  opts?: CloneOptions,
+  opts?: CloneOptions<Dependencies>,
 ): RouterClass<Dependencies> {
   const ctx = getInternals(router);
   const refuseDisposed = (): void => {
@@ -164,9 +179,11 @@ export function cloneRouter<
   // `guardDependencyShape` ever saw it — leaving the check structurally vacuous with respect to the
   // argument it is meant to judge, so the door accepts a string, an array, a
   // class instance, a `Map` and an own getter that RUNS.
-  // `cloneRouter` is the per-request SSR path (`angular/providersFactory`
-  // forwards an application-authored `RequestDepsFactory` result straight here),
-  // so `Map` silently becoming `{}` lost every dependency with no error at all.
+  // `cloneRouter` is the per-request SSR path (`createRequestScope` of
+  // `@real-router/ssr-utils` and `startServerRouter` of
+  // `@real-router/angular/ssr` forward an application's bag here unchanged), so
+  // a spread first would turn a `Map` into `{}` and drop every dependency
+  // without an error.
   const mergedDeps = { ...sourceDeps } as Record<string, unknown>;
 
   if (dependencies !== undefined) {
@@ -177,6 +194,16 @@ export function cloneRouter<
       // setter and swap the prototype instead of storing (#1852). The spread it
       // replaced was immune for free — a spread DEFINES — so writing the loop
       // without this would have been a regression, not a refactor.
+      putField(mergedDeps, key, value);
+    });
+  }
+
+  // One read of the caller's slot, as for `logger` below, and after the
+  // caller's bag, so these keys win over it.
+  const dependencyOverrides = opts?.dependencyOverrides;
+
+  if (dependencyOverrides !== undefined) {
+    ingestDependencies(dependencyOverrides, (key, value) => {
       putField(mergedDeps, key, value);
     });
   }
@@ -198,8 +225,8 @@ export function cloneRouter<
     ? { ...loggerConfig, ...loggerOverride }
     : loggerConfig;
 
-  // ⚑ Again, before the clone is built (#1859). The entry check, the walk of the
-  // override bag and the reads of `opts` above all run application code, and a
+  // ⚑ Again, before the clone is built (#1859). The entry check, the walks of
+  // both bags and the reads of `opts` above all run application code, and a
   // teardown in any of them would leave the clone built from the torn-down
   // router.
   refuseDisposed();

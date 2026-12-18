@@ -3,13 +3,16 @@
     "packages/angular/src/internal/install.ts": [
       "6d080e8857d2"
     ],
+    "packages/angular/src/ssr/functions/startServerRouter.ts": [
+      "e447435f6320"
+    ],
     "packages/core/src/api/cloneRouter.ts": [
       "1a9864dfed80",
       "d7294177f708",
-      "5732782056a8",
+      "98eb747b9a19",
       "2b53eae486f2",
       "2a40c0e1094d",
-      "b4bb202c9920",
+      "5c636fe7d3f7",
       "f9d25f952d80",
       "c844704e966f",
       "cc9965a7bab6",
@@ -154,7 +157,7 @@
       "996b2926c620",
       "4bba5e046b17",
       "17a313bf9709",
-      "102258bf81b5",
+      "03e92350e475",
       "d91640e2dace",
       "1f9e4d94c9d7"
     ],
@@ -289,7 +292,7 @@
       "fd07f3498b3c",
       "57de4e41afb8",
       "18bd14ef9ec4",
-      "6cc30a646fb6",
+      "b45c8ac0a40e",
       "8f6b9b795ced",
       "80a2bfb37b4e",
       "05eb99c43b5a",
@@ -1698,12 +1701,14 @@
       "67c11f3781c1",
       "91d07c8046be",
       "b42b7e52f8f5",
+      "60d399ff6e38",
       "a0480f690e27",
       "6a1f1efba89e",
       "f78f6edff94e",
       "b219bc2c7a07",
       "8cd0e037f723",
       "4a5319d90d97",
+      "1b83539ce403",
       "e4d2c94364a6",
       "92ff1fa974f6",
       "eef1b6d3ceb7",
@@ -2034,7 +2039,7 @@
       "ff67da65bae4",
       "3fa8356e7921",
       "d5a964e64d00",
-      "1a35dfd8bff4",
+      "886c36ba7993",
       "964faadd9460",
       "3d607ab21c99",
       "2af485d742cf",
@@ -2132,7 +2137,7 @@
       "770fb31bcad9",
       "2a70486434a4",
       "f0808c89655a",
-      "8d9d96b986ec",
+      "7f57e85c8677",
       "23b367096d4f",
       "f3043589c680",
       "090805907b51",
@@ -2144,7 +2149,7 @@
       "b23389955cf2",
       "3171ae86e2db",
       "1b5f0e600c2e",
-      "c175ad27c224",
+      "23fef711fdf3",
       "c03649da6ee1",
       "e436778a5866",
       "be3e6beabb04",
@@ -2287,10 +2292,10 @@
       "7169bc3b4e88"
     ],
     "packages/ssr-utils/ARCHITECTURE.md": [
-      "612f2a4eac14"
+      "22e3624defd9"
     ],
     "packages/ssr-utils/CLAUDE.md": [
-      "e2b79661fe5f",
+      "0e1f82c27593",
       "7969144a4206",
       "3d61de94b4f8",
       "c80b17d178d2",

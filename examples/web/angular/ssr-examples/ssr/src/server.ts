@@ -23,28 +23,35 @@ const angularApp = new AngularNodeAppEngine();
 
 app.disable("x-powered-by");
 
-// /__bench/* — instrumentation for the #598 e2e test. Loader fetches
-// /__bench/slow-fetch with the AbortSignal that withTimeout passes in;
-// the deadline (250 ms) elapses well before the endpoint responds (5 s),
-// so the fetch is aborted at the network layer. req.on("close") here
-// observes the disconnect and increments the counter exposed via
-// /__bench/abort-count. Registered BEFORE the catch-all Angular handler.
+// /__bench/* — instrumentation for the e2e tests of the `slow` loader. The
+// loader fetches /__bench/slow-fetch with the AbortSignal that withTimeout
+// passes in, and the endpoint answers only after 5 s: the loader's deadline
+// (SLOW_LOADER_TIMEOUT_MS in router/loaders.ts) or the client going away
+// aborts the fetch at the network layer first. req.on("close") here observes
+// that disconnect. /__bench/abort-count reports how many fetches started, how
+// many were aborted, and, for the last aborted one, the Date.now() of its
+// arrival and of its abort. Registered BEFORE the catch-all Angular handler.
+let started = 0;
 let abortObserved = 0;
+let lastAbort: { startedAt: number; abortedAt: number } | null = null;
 
 app.get("/__bench/slow-fetch", (request, response) => {
+  const startedAt = Date.now();
   const timer = setTimeout(() => {
     response.json({ ok: true });
   }, 5000);
 
+  started += 1;
   request.on("close", () => {
     if (!response.writableEnded) {
       clearTimeout(timer);
       abortObserved += 1;
+      lastAbort = { startedAt, abortedAt: Date.now() };
     }
   });
 });
 app.get("/__bench/abort-count", (_request, response) => {
-  response.json({ abortObserved });
+  response.json({ started, abortObserved, lastAbort });
 });
 
 app.use(
@@ -82,13 +89,6 @@ function computeStrongEtag(body: Uint8Array): string {
 }
 
 app.use((request, nodeResponse, next) => {
-  // The request's own `signal` aborts when the client goes away mid-render
-  // (browser tab closed, fetch cancelled, network drop), and only then. It is
-  // attached to the Express request for app.config.ts's deps factory, but
-  // that factory reads Angular's `REQUEST`, a fresh Web `Request` without
-  // custom properties, so the router gets no request signal yet (#2973).
-  (request as { abortSignal?: AbortSignal }).abortSignal = request.signal;
-
   // Per-request HTTP status sink. `<http-status-code [code]="N"/>` writes
   // through `HTTP_STATUS_SINK` (provided per-request in `app.config.ts` via
   // a factory that reads this very sink off Angular's `REQUEST_CONTEXT`

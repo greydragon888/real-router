@@ -4,7 +4,7 @@ Router-level SSR/SSG/hydration helpers. **Published** to npm — it keeps core a
 pure router with zero SSR-specific surface (#1543). ⚠ `@real-router/core/utils`
 is NOT the SSR home: that subpath holds core's discipline primitives for
 plugins (`putField` / `copyFields`, #1852), nothing SSR-related lives there,
-and this package takes `adoptThenable` and `reportUnawaited` from it. Isomorphic: `serializeState` /
+and this package takes `adoptThenable`, `isExpectedRejection` and `reportUnawaited` from it. Isomorphic: `serializeState` /
 `serializeRouterState` run on the server, `hydrateRouter` on the client,
 `getStaticPaths` / `createRequestScope` are server-only in practice,
 `withTimeout` runs wherever a loader runs, and none carries platform-specific
@@ -12,7 +12,7 @@ imports.
 
 **Not** consumed by `@real-router/core` itself — the dependency runs one way
 (`ssr-utils` → `core`, via `@real-router/core`, `@real-router/core/api`, `/types`, `/utils` and `/validation`).
-Consumed by `@real-router/angular` (`provideRealRouterFactory`), and by
+Consumed by `@real-router/angular` (`startServerRouter`, `provideClientRouter`), and by
 `@real-router/ssr-data-plugin` / `@real-router/rsc-server-plugin` at runtime:
 their `shared/ssr/createSsrLoaderPlugin.ts` reads the hydration scratchpad
 through `getHydrationState`, and their `src/errors.ts` — the `./errors`

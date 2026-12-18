@@ -277,3 +277,141 @@ describe("cloneRouter() — logger inheritance", () => {
     expect(baseCallback).not.toHaveBeenCalled();
   });
 });
+
+describe("cloneRouter() — opts.dependencyOverrides", () => {
+  interface OverrideDeps {
+    token?: string;
+    signal?: AbortSignal;
+  }
+
+  it("wins over the dependencies argument and over the base's, and leaves the base as it is", () => {
+    const baseSignal = new AbortController().signal;
+    const router = createRouter<OverrideDeps>(
+      [{ name: "home", path: "/home" }],
+      {},
+      { token: "base", signal: baseSignal },
+    );
+    const signal = new AbortController().signal;
+    const clone = cloneRouter(
+      router,
+      { token: "caller", signal: new AbortController().signal },
+      { dependencyOverrides: { signal } },
+    );
+
+    expect(getDependenciesApi(clone).get("token")).toBe("caller");
+    expect(getDependenciesApi(clone).get("signal")).toBe(signal);
+    expect(getDependenciesApi(router).get("signal")).toBe(baseSignal);
+  });
+
+  it("the plugin and guard factories the clone runs while it is built read the overrides beside the caller's bag", () => {
+    const signal = new AbortController().signal;
+    const seen: [string, boolean, unknown][] = [];
+    const router = createRouter<OverrideDeps>(
+      [
+        {
+          name: "home",
+          path: "/home",
+          canActivate: (_router, getDependency) => {
+            seen.push([
+              "guard",
+              getDependency("signal") === signal,
+              getDependency("token"),
+            ]);
+
+            return () => true;
+          },
+        },
+      ],
+      {},
+      { token: "base" },
+    );
+
+    router.usePlugin((_router, getDependency) => {
+      seen.push([
+        "plugin",
+        getDependency("signal") === signal,
+        getDependency("token"),
+      ]);
+
+      return {};
+    });
+    seen.length = 0;
+
+    cloneRouter(
+      router,
+      { token: "caller" },
+      { dependencyOverrides: { signal } },
+    );
+
+    expect(seen).toHaveLength(2);
+    expect(seen).toContainEqual(["guard", true, "caller"]);
+    expect(seen).toContainEqual(["plugin", true, "caller"]);
+  });
+
+  it("is read once", () => {
+    const signal = new AbortController().signal;
+    let reads = 0;
+    const opts = {};
+
+    Object.defineProperty(opts, "dependencyOverrides", {
+      enumerable: true,
+      get(): unknown {
+        reads += 1;
+
+        return { signal };
+      },
+    });
+
+    const clone = cloneRouter(createTestRouter(), undefined, opts as never);
+
+    expect(reads).toBe(1);
+    expect(getDependenciesApi(clone).get("signal" as never)).toBe(signal);
+  });
+});
+
+describe("cloneRouter() — a refused dependency bag", () => {
+  /** Both bags a caller hands `cloneRouter`; the CONTROL below counts them. */
+  const BAGS = [
+    [
+      "the dependencies argument",
+      (router: ReturnType<typeof createTestRouter>, bag: unknown): unknown =>
+        cloneRouter(router, bag as never),
+    ],
+    [
+      "opts.dependencyOverrides",
+      (router: ReturnType<typeof createTestRouter>, bag: unknown): unknown =>
+        cloneRouter(router, undefined, { dependencyOverrides: bag as never }),
+    ],
+  ] as const;
+
+  it("CONTROL — the table of bags cannot shrink to nothing in silence", () => {
+    expect(BAGS).toHaveLength(2);
+  });
+
+  it.each(BAGS)(
+    "%s: a refused bag throws before any plugin or guard factory of the base runs again",
+    (_label, clone) => {
+      const router = createTestRouter();
+      let factoryRuns = 0;
+
+      router.usePlugin(() => {
+        factoryRuns++;
+
+        return {};
+      });
+      getLifecycleApi(router).addActivateGuard("home", () => {
+        factoryRuns++;
+
+        return () => true;
+      });
+      factoryRuns = 0;
+
+      expect(() => clone(router, new Map([["a", 1]]))).toThrow(TypeError);
+      expect(factoryRuns).toBe(0);
+
+      cloneRouter(router).dispose();
+
+      expect(factoryRuns).toBe(2);
+    },
+  );
+});
