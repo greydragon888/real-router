@@ -18,7 +18,7 @@
 import { createRouter } from "@real-router/core";
 import { describe, expect, it, vi } from "vitest";
 
-import { loggerPluginFactory } from "../../../src";
+import { loggerPluginFactory } from "@real-router/logger-plugin";
 
 import type { SearchParams } from "@real-router/core/types";
 
