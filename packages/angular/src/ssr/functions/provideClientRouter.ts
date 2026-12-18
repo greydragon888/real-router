@@ -124,7 +124,7 @@ interface PathlessStart {
  * its `base` included; without one, the start takes the browser's path and
  * query.
  */
-async function startAtAddress<TDeps extends DefaultDependencies>(
+function startAtAddress<TDeps extends DefaultDependencies>(
   router: Router<TDeps>,
 ): Promise<State> {
   return typeof router.buildUrl === "function"
