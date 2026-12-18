@@ -255,7 +255,10 @@ describe("createRouteNodeSources", () => {
   });
 
   it("stabilizeState: non-reload same-path force nav keeps snapshot ref (false branch on Object.is check)", async () => {
-    const source = createRouteNodeSource(router, "users");
+    // The node the navigation ends on: `shouldUpdateNode` turns a navigation
+    // that keeps the route and its params away from `users` before the
+    // snapshot is built, so a source there would pass with any stabilizeState.
+    const source = createRouteNodeSource(router, "users.view");
 
     source.subscribe(() => {});
 
