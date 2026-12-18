@@ -99,7 +99,7 @@ This is a deliberately small SSG demo. Things it does **not** do, and would-be u
 
 ## Why "in-process SSR" instead of `renderApplication` direct?
 
-`@angular/platform-server`'s `renderApplication` over the built `main.server.mjs` fails: the server bundle carries its own copy of `@angular/core`, and its bootstrap asks the platform that `renderApplication` builds on the `node_modules` copy for a token of the bundle's copy. With `@angular/compiler` loaded, that throws `NG0201` (no provider for that token), with a `REQUEST` provider and without one.
+`@angular/platform-server`'s `renderApplication` renders the built `main.server.mjs` only with the bundle's own copy of `@angular/core`: `main.server.ts` would re-export `renderApplication` and `REQUEST`, and the build script would give each render a `REQUEST` for its URL. Imported from `node_modules`, `renderApplication` throws `NG0201` (no provider for a token of the bundle's copy), with a `REQUEST` provider and without one, and a `REQUEST` from there goes unread, so every page renders `"/"`. The measurement is in [`../README.md` "Empirical findings"](../README.md#empirical-findings) 4.
 
 The "boot the SSR server in-process and fetch URLs" approach reuses the **exact same render pipeline** as the runtime SSR example — `AngularNodeAppEngine.handle(req)` renders each URL with its own `REQUEST`. This guarantees the SSG output is byte-identical to what the runtime SSR server would produce.
 
