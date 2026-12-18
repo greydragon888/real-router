@@ -212,12 +212,12 @@
     "@sonar/scan",
     "dotenv-cli",
     "osv-scanner",
+    "shellcheck",
     "vale"
   ],
   "ignoreBinaries": [
     "tree",
     "playwright",
-    "actionlint",
     "uvx"
   ],
   "ignoreExportsUsedInFile": true

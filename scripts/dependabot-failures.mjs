@@ -25,6 +25,12 @@
 // separate job that no job refreshed, and a run whose summary counts more
 // errors than its lines name or that failed without a summary.
 //
+// Dependabot does not update an `aqua:` dependency, a binary that pnpm takes
+// from a GitHub release. Each one in a package.json git tracks is a finding
+// once its repository's latest release differs from its version and is older
+// than `COOLDOWN`, the wait Dependabot keeps before it proposes a release; a
+// release that could not be read is a problem, as an unread log is.
+//
 // It prints the report as Markdown, and exits 0 whatever it finds. `--json`
 // also writes `{ clean, markdown, keys }` for `dependabot-failures.yml`, which
 // keeps the tracking issue: `keys` names each finding on a line of its own.
@@ -35,6 +41,8 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, matchesGlob } from "node:path";
 import { fileURLToPath } from "node:url";
+
+import { withoutGitEnv } from "./git-env.mjs";
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 
@@ -56,6 +64,9 @@ const DAY = 86_400_000;
 
 /** The age past which an entry's latest full run is stale: its interval and a day. */
 export const MAX_AGE = { daily: 2 * DAY, weekly: 8 * DAY, monthly: 32 * DAY };
+
+/** The cooldown of the root's entry in `.github/dependabot.yml`, which a test holds. */
+export const COOLDOWN = 7 * DAY;
 
 /** How far apart a full run and a refresh job of its batch may start. */
 export const BATCH_WINDOW = 5 * 60_000;
@@ -302,13 +313,122 @@ export async function readEntry(entry, runs, logOf, now) {
 const keyOf = (failure) => `${failure.dependency}: ${failure.type}`;
 
 /**
+ * The repository and version an `aqua:` specifier names, or undefined for a
+ * form this reader does not take.
+ *
+ * @param {string} specifier
+ */
+export function parseAqua(specifier) {
+  const match = /^aqua:([\w.-]+)\/([\w.-]+)@([\w.+-]+)$/u.exec(specifier);
+  return match
+    ? { owner: match[1], repo: match[2], version: match[3] }
+    : undefined;
+}
+
+/**
+ * The `aqua:` dependencies of the package.json files git tracks under `root`,
+ * each with the directory its Dependabot entry would name.
+ *
+ * @param {string} root
+ */
+export function aquaDependencies(root) {
+  const files = execFileSync("git", ["ls-files", "-z", "--", "*package.json"], {
+    cwd: root,
+    encoding: "utf8",
+    env: withoutGitEnv(process.env),
+  })
+    .split("\0")
+    .filter(
+      (file) => file === "package.json" || file.endsWith("/package.json"),
+    );
+  const found = [];
+  for (const file of files) {
+    const manifest = JSON.parse(readFileSync(join(root, file), "utf8"));
+    const directory = `/${dirname(file)}`.replace(/^\/\.$/u, "/");
+    for (const field of [
+      "dependencies",
+      "devDependencies",
+      "optionalDependencies",
+    ]) {
+      for (const [name, specifier] of Object.entries(manifest[field] ?? {})) {
+        if (String(specifier).startsWith("aqua:")) {
+          found.push({ directory, name, specifier: String(specifier) });
+        }
+      }
+    }
+  }
+  return found;
+}
+
+/**
+ * Each `aqua:` dependency against its repository's latest release: the ones
+ * behind a release older than `COOLDOWN`, and the ones that could not be read.
+ *
+ * @param {ReturnType<typeof aquaDependencies>} dependencies
+ * @param {(owner: string, repo: string) => Promise<{ tag_name: string, published_at: string, html_url: string }>} latestOf
+ * @param {number} now
+ */
+export async function readPins(dependencies, latestOf, now) {
+  const behind = [];
+  const problems = [];
+  for (const dependency of dependencies) {
+    const { directory, name, specifier } = dependency;
+    const unread = (text) =>
+      problems.push({ directory, key: `unread aqua ${name}`, text });
+    const pin = parseAqua(specifier);
+    if (pin === undefined) {
+      unread(
+        `${code(name)}: the specifier ${code(specifier)} is not \`aqua:<owner>/<repo>@<version>\``,
+      );
+      continue;
+    }
+    let release;
+    try {
+      release = await latestOf(pin.owner, pin.repo);
+    } catch (error) {
+      unread(
+        `${code(name)}: the latest release of ${code(`${pin.owner}/${pin.repo}`)} could not be read: ${String(error?.message ?? error)}`,
+      );
+      continue;
+    }
+    const latest = String(release.tag_name).replace(/^v/u, "");
+    const published = Date.parse(release.published_at);
+    if (Number.isNaN(published)) {
+      unread(
+        `${code(name)}: the latest release of ${code(`${pin.owner}/${pin.repo}`)} names no date`,
+      );
+      continue;
+    }
+    if (latest !== pin.version && now - published >= COOLDOWN) {
+      behind.push({
+        directory,
+        name,
+        version: pin.version,
+        latest,
+        published,
+        url: release.html_url,
+      });
+    }
+  }
+  return { read: dependencies, behind, problems };
+}
+
+/** The key of a pin behind its latest release, within its directory. */
+const pinKeyOf = (pin) =>
+  `${pin.name}: aqua ${pin.version} behind ${pin.latest}`;
+
+const NO_PINS = { read: [], behind: [], problems: [] };
+
+/**
  * The failures no baseline entry of their directory matches, the baseline
- * entries no failure matched, and what could not be read.
+ * entries no failure matched, the pins behind their latest release, and what
+ * could not be read.
  *
  * @param {Awaited<ReturnType<typeof readEntry>>[]} readings
  * @param {Record<string, { dependency: string, type: string, reason: string }[]>} baseline
+ * @param {Awaited<ReturnType<typeof readPins>>} [pins]
  */
-export function assess(readings, baseline) {
+export function assess(readings, baseline, pins = NO_PINS) {
   const findings = [];
   const gone = [];
   const problems = [];
@@ -339,14 +459,23 @@ export function assess(readings, baseline) {
     }
   }
 
+  problems.push(...pins.problems);
+
   const order = (a, b) =>
     `${a.directory} ${keyOf(a)}`.localeCompare(`${b.directory} ${keyOf(b)}`);
   return {
     readings,
     findings: findings.toSorted(order),
     gone: gone.toSorted(order),
+    pins: pins.read,
+    behind: pins.behind.toSorted((a, b) =>
+      `${a.directory} ${a.name}`.localeCompare(`${b.directory} ${b.name}`),
+    ),
     problems,
-    clean: findings.length === 0 && problems.length === 0,
+    clean:
+      findings.length === 0 &&
+      pins.behind.length === 0 &&
+      problems.length === 0,
   };
 }
 
@@ -356,6 +485,7 @@ export const keysOf = (assessment) => [
     ...assessment.findings.map(
       (finding) => `${finding.directory} ${keyOf(finding)}`,
     ),
+    ...assessment.behind.map((pin) => `${pin.directory} ${pinKeyOf(pin)}`),
     ...assessment.problems.map(
       (problem) => `${problem.directory} ${problem.key}`,
     ),
@@ -391,6 +521,19 @@ export function render(assessment) {
     }
   }
 
+  if (assessment.behind.length > 0) {
+    lines.push(
+      "",
+      "**Behind their latest release.** Dependabot does not update an `aqua:` dependency, and each of these has a release older than its cooldown. Move the version in the package.json and install, which records the release's binaries in the lockfile:",
+      "",
+    );
+    for (const pin of assessment.behind) {
+      lines.push(
+        `- ${code(pin.directory)} · ${code(pin.name)} ${code(pin.version)} — ${code(pin.latest)} of ${day(pin.published)} · [release](${pin.url})`,
+      );
+    }
+  }
+
   if (assessment.problems.length > 0) {
     lines.push(
       "",
@@ -412,6 +555,13 @@ export function render(assessment) {
       `- ${code(reading.entry.directory)}: ${runs.length > 0 ? runs.join(", ") : "nothing"}`,
     );
   }
+  const pins = assessment.pins.map(
+    (pin) =>
+      `${code(pin.name)} ${code(pin.specifier.slice(pin.specifier.lastIndexOf("@") + 1))}`,
+  );
+  lines.push(
+    `- \`aqua:\` dependencies: ${pins.length > 0 ? pins.join(", ") : "none"}`,
+  );
 
   if (assessment.gone.length > 0) {
     lines.push(
@@ -531,7 +681,7 @@ const USAGE =
 
 /**
  * @param {string[]} argv
- * @param {{ env?: Record<string, string | undefined>, fetchImpl?: typeof fetch, now?: number, out?: (text: string) => void }} [io]
+ * @param {{ env?: Record<string, string | undefined>, fetchImpl?: typeof fetch, now?: number, out?: (text: string) => void, root?: string }} [io]
  * @returns {Promise<number>} the exit code
  */
 export async function main(argv, io = {}) {
@@ -540,6 +690,7 @@ export async function main(argv, io = {}) {
     fetchImpl = fetch,
     now = Date.now(),
     out = (text) => process.stdout.write(text),
+    root = ROOT,
   } = io;
 
   const options = {};
@@ -565,9 +716,20 @@ export async function main(argv, io = {}) {
   for (const entry of ENTRIES) {
     readings.push(await readEntry(entry, runs, logOf, now));
   }
+  const pins = await readPins(
+    aquaDependencies(root),
+    (owner, repo) =>
+      api(
+        fetchImpl,
+        `https://api.github.com/repos/${owner}/${repo}/releases/latest`,
+        token,
+      ),
+    now,
+  );
   const assessment = assess(
     readings,
     JSON.parse(readFileSync(BASELINE, "utf8")),
+    pins,
   );
   const markdown = render(assessment);
 

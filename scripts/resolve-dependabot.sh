@@ -104,7 +104,7 @@ while rebase_in_progress; do
   fi
 
   for lock in pnpm-lock.yaml examples/pnpm-lock.yaml cross-router-bench/pnpm-lock.yaml; do
-    if echo "$CONFLICTED" | grep -qx "$lock"; then
+    if grep -qx "$lock" <<<"$CONFLICTED"; then
       echo "🔒 Regenerating $lock from merged manifests ..."
       git checkout origin/master -- "$lock"
       pnpm --dir "$(dirname "$lock")" install
@@ -125,9 +125,9 @@ done
 # block covers one directory.
 CHANGED="$(git diff --name-only origin/master...HEAD)"
 WORKSPACES=""
-if echo "$CHANGED" | grep -qvE '^(examples|cross-router-bench)/'; then WORKSPACES="."; fi
-if echo "$CHANGED" | grep -q '^examples/'; then WORKSPACES="$WORKSPACES examples"; fi
-if echo "$CHANGED" | grep -q '^cross-router-bench/'; then WORKSPACES="$WORKSPACES cross-router-bench"; fi
+if grep -qvE '^(examples|cross-router-bench)/' <<<"$CHANGED"; then WORKSPACES="."; fi
+if grep -q '^examples/' <<<"$CHANGED"; then WORKSPACES="$WORKSPACES examples"; fi
+if grep -q '^cross-router-bench/' <<<"$CHANGED"; then WORKSPACES="$WORKSPACES cross-router-bench"; fi
 [ -n "$WORKSPACES" ] || WORKSPACES="."
 
 # Normalize each lockfile to the final rebased manifests (covers clean-rebase case

@@ -1,10 +1,11 @@
-# The failures Dependabot handles in its npm runs that the baseline does not
-# hold. Dependabot ends most of its runs in failure for failures it already
-# had, so a new one changes nothing anyone sees. `scripts/dependabot-failures.mjs`
-# reads the latest full run of each npm entry and the jobs that refresh the
-# group pull requests it left to them, against
-# `scripts/dependabot-failures-baseline.json`; its header names what it reads
-# and what it reports as unread.
+# The updates Dependabot does not make. Dependabot ends most of its runs in
+# failure for failures it already had, so a new one changes nothing anyone
+# sees, and it skips an `aqua:` dependency altogether.
+# `scripts/dependabot-failures.mjs` reads the latest full run of each npm entry
+# and the jobs that refresh the group pull requests it left to them, against
+# `scripts/dependabot-failures-baseline.json`, and each `aqua:` dependency
+# against its repository's latest release; its header names what it reads and
+# what it reports as unread.
 #
 # One tracking issue: a run from master, the schedule's or a manual one, that
 # finds something opens it or rewrites it, comments the lines the issue did not
@@ -84,7 +85,7 @@ jobs:
                 owner: context.repo.owner,
                 repo: context.repo.repo,
                 issue_number: existing.number,
-                body: `Every failure Dependabot handled is in the baseline, and nothing went unread — ${runUrl}`,
+                body: `Every failure Dependabot handled is in the baseline, no \`aqua:\` dependency is behind a release past its cooldown, and nothing went unread — ${runUrl}`,
               });
               await github.rest.issues.update({
                 owner: context.repo.owner,
@@ -114,7 +115,7 @@ jobs:
               await github.rest.issues.create({
                 owner: context.repo.owner,
                 repo: context.repo.repo,
-                title: '🔴 Dependabot fails outside its baseline',
+                title: '🔴 Updates Dependabot does not make',
                 body,
                 labels: ['dependencies', 'area: ci/cd'],
               });

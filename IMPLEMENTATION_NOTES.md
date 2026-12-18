@@ -3537,6 +3537,8 @@ pnpm danger:local
 
 ### Required-Check Gaps: `actionlint` for workflow-only PRs + `Validate Changesets` gating (#733)
 
+> **Updated (2026-12-18).** The `actionlint` job is gone. Repo Lints runs `lint:workflows` through `verify` on every pull request but Dependabot's for a package, and the gate requires Repo Lints before its no-code short-circuit, so a pull request of workflows alone still meets actionlint ("shellcheck reads the shell code outside the workflows, and actionlint runs in Repo Lints").
+
 **Problem:** Two classes of change bypassed the required CI gate entirely.
 
 1. **Workflow-only PRs ran zero validation.** A PR touching only `.github/workflows/*.yml` matches the `check` job's docs/CI exclusion (`grep -vE '^(\.github/|.*\.md$)'`, `ci.yml`) → `should_run=false` → `pipeline`/`smoke`/`sonarcloud` skip → `CI Result` exits 0 early. There was no `actionlint`/yaml-lint anywhere (not in `scripts/`, hooks, or CI), and CodeQL doesn't validate workflow YAML. So the highest-risk code class — executable workflows with access to secrets and the publish path — merged through the required gate with **no** automated validation.
@@ -14530,6 +14532,8 @@ Code in either step reaches the later steps through `$GITHUB_ENV` and `$GITHUB_P
 
 ## actionlint runs in pre-push (2026-10-02)
 
+> **Updated (2026-12-18).** CI runs `lint:workflows` as well, in Repo Lints, and the `actionlint` job of `ci.yml` is gone. actionlint 1.7.12 and shellcheck 0.12.0 are `aqua:` devDependencies of the root, so a hook and CI run the same two, the trade-off the second warning below names is gone, and `knip.json` lists actionlint as no binary ("shellcheck reads the shell code outside the workflows, and actionlint runs in Repo Lints").
+
 **Problem.** actionlint ran only in `ci.yml`, and `ci.yml` runs on pull requests. An infrastructure change goes straight to master without one, so its workflow edits reached master unlinted: since 2026-07-01, 93 of the 165 master commits that touched `.github/workflows` or `.github/actions` came without a PR, 48 of 93 since 2026-09-01. For those pushes the hooks are the only check (CLAUDE.md), and actionlint was in neither hook.
 
 **Solution.**
@@ -15434,6 +15438,8 @@ Three rounds of review of the fix found the same order of the text in two more p
 
 ## actionlint runs on Dependabot's pull requests for GitHub Actions (2026-10-08)
 
+> **Updated (2026-12-18).** The job, its `if:` and the gate's `DEPENDABOT_PR` are gone. `lint:workflows` runs in Repo Lints with `ciSkip: ["dependabot-pr"]`, a context `contextsOf` gives a Dependabot pull request for a package alone, so a bump of an action still meets actionlint. The census of `verify.test.mjs` names Analyze alone, and a cell of `checks-registry.test.mjs` holds the entry's skip ("shellcheck reads the shell code outside the workflows, and actionlint runs in Repo Lints").
+
 **Problem.** The `actionlint` job of `ci.yml` skipped every Dependabot pull request by its author, a bump of a GitHub Action too, and `CI Result` took that skip as a pass on any Dependabot pull request. A bump of an action changes the workflows, which is what actionlint reads. Analyze in `codeql.yml` already ran on such a pull request, which may bump its own action.
 
 **Solution.** The job's `if:` runs it on a Dependabot pull request whose head is under `dependabot/github_actions/`, as Analyze's `if:` does. The gate's `DEPENDABOT_PR` holds on a Dependabot pull request for a package only, so the gate takes actionlint's skip as a pass there and nowhere else. The table of `ci-gate-completeness.test.mjs` forbids actionlint's skip on every pull request but Dependabot's for a package, and a cell runs the gate with actionlint skipped on three kinds — not Dependabot's, Dependabot's for a package, Dependabot's for an action: it passes on the second alone. The states the test enumerates keep two kinds, since on Dependabot's for an action the script gets what it gets on one not Dependabot's. A cell of `verify.test.mjs` holds that each string of a workflow naming Dependabot's branches for actions reads them by `startsWith` on `github.head_ref` with the prefix `contextsOf` reads, and names the three places: Analyze, actionlint and the gate's `DEPENDABOT_PR`.
@@ -15533,6 +15539,8 @@ A cell of `scripts/tests/checks-registry.test.mjs` holds what a file can: every 
 **The window.** An install at any commit whose `prepare` runs husky — a branch not rebased yet, a snapshot installed for a probe, an older commit checked out — writes `core.hooksPath` back to `.husky/_` unless `HUSKY=0` is set, and that value is the one every worktree shares. A checkout that holds the generated `.husky/_`, the one husky ran in or one that kept it, still runs its hooks; every other worktree runs none, without a word, until an install at a later commit writes `.husky` again. `HUSKY=0` on such an install leaves `core.hooksPath` alone. Measured with husky 9.1.7's own install in a throwaway repository: run in a linked worktree, it set the shared path to `.husky/_` and made that directory there alone; a commit in the other checkout then passed a pre-commit that had refused it, the linked worktree still refused it, and under `HUSKY=0` the path stayed `.husky`. On 2026-10-12 the main checkout still holds a `.husky/_` from before, and a worktree added since holds none.
 
 ## The telemetry stamp is one file, which the setup action and post-merge.yml run (2026-10-12)
+
+> **Updated (2026-12-18).** `pnpm lint:shell` reads `stamp.sh` with shellcheck 0.12.0, in pre-push and in Repo Lints, so the warning below that no shellcheck reads it no longer holds ("shellcheck reads the shell code outside the workflows, and actionlint runs in Repo Lints").
 
 > **Updated (2026-12-04).** A cell of `verify.test.mjs` holds `post-merge.yml`'s call: in a workflow whose `env:`, or a job's, sets `TURBO_EXPERIMENTAL_OTEL_ENDPOINT`, a job that installs — through the setup action or `pnpm install` — stamps first, through the setup action or the stamp file. Until then no test held the call, and a mutant that removed it turned nothing red. Mutants, each restored from a copy: the stamp step removed from `post-merge.yml`, or moved below its install, turns the cell red; so do six of the rule — no order check, the job's `env:` unread, the setup action not counted as a stamp, no endpoint filter, an install or a stamp pattern that never matches. The jobs that install without a stamp and set no endpoint — `changesets.yml#release`, `danger.yml#danger`, `dependabot-dedupe.yml#dedupe` — are not judged. A second cell holds the other side of the call: a job that runs the stamp file sets up Node before it, through `actions/setup-node` or the setup action, since the stamp writes `node -v` as `process.runtime.version`, and before setup-node that is the image's Node; inside the setup action `BEFORE_HOLD` holds the order. The stamp step moved above `Setup Node.js` in `post-merge.yml`, or that step removed, turns it red, and so do four mutants of the rule: no order check, the setup action not counted, a setup-node or a stamp pattern that never matches.
 
@@ -18513,6 +18521,8 @@ The release job under 12.29.0: the OIDC exchange and provenance. `scripts/checko
 
 ## Vale and osv-scanner are `aqua:` devDependencies, and the setup action caches the pnpm store with a fallback (#3237, 2026-12-16)
 
+> **Updated (2026-12-18).** shellcheck and actionlint are `aqua:` devDependencies as well. Dependabot still skips all four, and `dependabot-failures.yml` reads each against its repository's latest release every week, once the release is older than Dependabot's cooldown ("shellcheck reads the shell code outside the workflows, and actionlint runs in Repo Lints").
+
 ### Problem
 
 - **Two tools were pinned by hand, outside every dependency manifest.** CI's Vale was the release `vale-styles/VERSION` named, with its sha256, and CI's osv-scanner the release `.github/actions/install-osv-scanner/action.yml` named. Dependabot read neither file. A machine ran the Vale and the osv-scanner it had, held to a floor, and a machine without one skipped `lint:prose` and `lint:audit` with a warning: `verify.mjs` looked a tool up on the PATH it inherited.
@@ -18762,6 +18772,8 @@ The first run of `post-merge.yml` with the plugin comes after the push. `changes
 
 ## Dependabot's handled failures are read weekly against a baseline (#3080, 2026-12-17)
 
+> **Updated (2026-12-18).** The reader also reads each `aqua:` dependency of a tracked package.json against `releases/latest` of its repository: a pin behind a release older than `COOLDOWN` is a finding, and a release it cannot read is a problem. The tracker's title is "🔴 Updates Dependabot does not make" ("shellcheck reads the shell code outside the workflows, and actionlint runs in Repo Lints").
+
 **Problem.** Dependabot ends most of its npm runs in failure for failures it already had, so a new one changes nothing anyone sees. From 2026-10-05 to 2026-12-03 the root's full runs failed 8 times in 23, the examples' 7 in 23 and the bench's 1 in 17. On 2026-11-30 the root's run 46351248145 and the examples' 46352001848 tried `solid-js` 2.0.3 and failed. The `patches` group created no change for 1.9.20, and the one line that set the root's run apart from the next was `Handled error whilst updating solid-js: dependency_file_not_resolvable`. Nothing read it. Since "pnpm refuses a trust downgrade in every workspace", a refused direct dependency is also no more than a log line.
 
 **Solution.**
@@ -18848,3 +18860,49 @@ The first run of `post-merge.yml` with the plugin comes after the push. `changes
 - A red bench on `master` turns every pull request with code red and stops every push until it is fixed.
 - The measurement on `master` still skips a move in an adapter's importer alone; the comment on `HARNESS_IMPORTERS` says so.
 - **First real runs.** pre-push: the push that carries this entry. The job: the next pull request with code.
+
+## shellcheck reads the shell code outside the workflows, and actionlint runs in Repo Lints (#2735, 2026-12-18)
+
+**Problem.**
+
+- actionlint was the only reader of shell code, and it reads the `run:` of a workflow alone: no shell file, no step of a composite action, no script of a package.json. None of the 20 shell files git tracked, the 4 steps of `.github/actions/setup/action.yml` and the 1 096 scripts of the 174 package.json files met shellcheck. A `local` outside a function, planted in `stamp.sh`, in a step of the setup action and in a script of the root, passed `node scripts/verify.mjs --stage pre-push` with exit 0.
+- The two linters were pinned where a hook does not read them. The `actionlint` job of `ci.yml` ran actionlint 1.7.8 and shellcheck 0.11.0 from an image pinned by digest; a hook ran what Homebrew had installed.
+- That job was one more job and one more skip rule in `CI Result`, for one lint.
+
+**Solution.**
+
+- `package.json` declares both linters as `aqua:` devDependencies, as it declares Vale and osv-scanner. `verify.mjs` puts the root's `node_modules/.bin` first on the PATH, so a hook and Repo Lints run these two, and actionlint calls this shellcheck.
+
+  ```json
+  "actionlint": "aqua:rhysd/actionlint@1.7.12",
+  "shellcheck": "aqua:koalaman/shellcheck@0.12.0",
+  ```
+
+- `scripts/check-shell.mjs`, the root script `lint:shell`, reads three homes among the files git tracks, so a new file needs no list:
+  - a shell file: a `.sh` or `.bash` name, or a first line `#!` that names sh, bash, dash or ksh, directly or through `env`. One shellcheck call reads them all with `-x --source-path=SCRIPTDIR`, so a file one of them sources is followed even when it is no shell file of its own;
+  - each step of a composite action that has a `run:`. The step becomes the one step of a workflow that actionlint checks, so it is read as a workflow's `run:` is: expressions replaced, `set -eo pipefail` prepended, actionlint's own exclusions. Only actionlint's shellcheck findings count, and a workflow it cannot parse stops the check;
+  - the scripts of each package.json, in the shell that `scriptShell` of the nearest `pnpm-workspace.yaml` names, `sh` when none does. SC2154 is off: pnpm hands a script its `npm_*` variables through the environment.
+- Findings of `warning` and above count, the level `lint:workflows` reads. `--norc` and an empty `SHELLCHECK_OPTS` keep a machine's own configuration out of the verdict. The check exits 1 on a finding, 2 when the tree cannot be read and 127 without a tool. shellcheck answers a file it cannot open with an empty comment list and exit 2, so the check reads the exit code before the list.
+- The registry runs `lint:shell` in pre-push and in CI with no skip, and `lint:workflows` in CI as well, with `ciSkip: ["dependabot-pr"]`. Repo Lints runs both through `verify`. The `actionlint` job is gone, with its `needs` entry, its block in `CI Result` and the gate's `DEPENDABOT_PR`. A pull request of workflows alone meets actionlint in Repo Lints, which the gate requires before its no-code short-circuit. A cell of `checks-registry.test.mjs` holds both entries: their stages, their skips, their tools, no `ciBy`.
+- shellcheck 0.12.0 adds SC2337, a `grep -q` or `-m` behind a pipe under `pipefail`, whose exit races with the writer's. The eight such lines of `scripts/resolve-dependabot.sh` and `scripts/smoke-test-packages.sh` read their input from a here-string or a process substitution; old and new forms gave equal results on the same inputs under bash 3.2.
+- `scripts/git-diff-report.sh` is gone, with its `.gitignore` line and its exemption in `code-roots-authority.test.mjs`. No hook or workflow ran it, and it held the one warning shellcheck 0.11.0 found (SC2064).
+- Dependabot skips an `aqua:` dependency ("Vale and osv-scanner are `aqua:` devDependencies…"), so `scripts/dependabot-failures.mjs` reads each one in a tracked package.json against `releases/latest` of its repository. A pin whose latest release differs from it and is older than `COOLDOWN` is a finding. `COOLDOWN` is the seven days of the root's entry in `dependabot.yml`, which a test holds. A release that cannot be read is a problem. The weekly tracker carries both, and its title becomes "🔴 Updates Dependabot does not make".
+- `knip.json` lists `shellcheck` in `ignoreDependencies`, since knip reads no binary a script spawns, and drops `actionlint` from `ignoreBinaries`, since the devDependency provides it.
+
+**Why — measured** (2026-12-18, `c7371c311`).
+
+- **The acceptance.** The three planted defects, run through `node scripts/verify.mjs --stage pre-push` with a registry of `lint:workflows` and `lint:shell`: exit 0 before the change, exit 1 after it, with one finding in each home.
+- **The first reading.** shellcheck 0.12.0 at `warning` found 9 findings in the 20 files: the eight SC2337 and the SC2064. It found none in the composite steps, and none in the 1 096 scripts, read as sh or as bash, with SC2154 on or off. Replayed over history, 2 of the 147 commits that changed a shell file carried a warning (SC2034 in `scripts/publint-filter.sh` at `31bcf0700`, SC2064 at `cee814b95`), and none of the 22 that changed a composite action.
+- **actionlint reads no composite action.** 1.7.8 and 1.7.12 exit 0 on a defect planted in a step of an action, and 1 on the same defect in a workflow. The workflow the check writes reuses actionlint's reading of a `run:` instead of a copy of it: a step whose `run:` holds `${{ inputs.x }}` gives no finding there, where shellcheck over the raw text would read a substitution.
+- **The cost.** `lint:shell` takes 1.8 to 2.3 s on macOS and `lint:workflows` 0.4 s, inside Repo Lints, which takes 118 to 179 s and already installs. The `actionlint` job took 9 to 14 s of a runner, 2 to 4 s of it pulling the image. The Linux x64 assets add 3.8 MB to an install: shellcheck 1 446 328 B, actionlint 2 353 908 B.
+- **The first reading of the pins**, against the releases of 2026-12-18: none is due. Vale 3.32.0 (2026-12-15) and osv-scanner 2.8.0 (2026-12-17) are younger than the cooldown; read as of 2026-12-28, the same code reports both.
+- **Mutants.** 38 against `check-shell.test.mjs`: 34 killed, 4 survived by design — the path anchor of `action.yml`, which `runs.using` decides after it; a `run:` that is no string, which no well-formed step has; actionlint's exit 2 or 3, whose empty output `JSON.parse` refuses as well; and the caller's `GIT_*` variables, which `verify` takes off before. 25 against `dependabot-failures.test.mjs`: 24 killed, and the `GIT_*` variables survived for the same reason. 9 of the two registry entries against `checks-registry.test.mjs`: 9 killed.
+
+⚠ **A root devDependency moves every task's key.** Turbo hashes the root's external dependencies into each task (`globalCacheInputs.hashOfExternalDependencies`), so the commit that adds or moves an `aqua:` pin runs every task again. From a worktree its hooks run under `TURBO_CACHE=local:rw` with a `TURBO_CACHE_DIR` of their own; under `local:r` the pre-push repeats what the pre-commit ran.
+
+**Not done.**
+
+- Info and style findings stay out. At every level the tree holds 6 SC2086 in `scripts/check-semgrep.sh` and an SC2001 in `scripts/resolve-dependabot.sh`, and the workflows 31 SC2086 and 1 SC2129.
+- Shell held in another file is not read: a heredoc in Markdown, a `sh -c` string in JavaScript, a `bash -c` in a workflow's YAML outside `run:`.
+- **Not measured.** Whether Dependency Review passes a pull request that moves one of the two entries, which GitHub's graph lists as npm packages whose version is the specifier. Its source fails a forbidden or unresolved license alone.
+- **First real runs.** pre-push: the push of this change. `codspeed-gate.mjs` answers skip for its range, so CodSpeed does not run on it. Repo Lints: the next pull request. `dependabot-failures.yml`: Monday 2026-12-21, which finds no pin due, and 2026-12-28, which opens the tracker with Vale and osv-scanner unless they move first.

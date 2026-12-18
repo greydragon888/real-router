@@ -1545,43 +1545,6 @@ jobs:
             core.summary.addRaw(body).write();
 
   # ============================================
-  # WORKFLOW LINT: actionlint — runs on every PR but Dependabot's for a package
-  # (no should_run gate). A PR touching only .github/workflows/*.yml sets
-  # should_run=false → pipeline/smoke/sonar skip, and nothing else in CI runs a
-  # general linter over the syntax, expressions or shell of the highest-risk
-  # code class (executable workflows with secret/publish access). Pinned by
-  # digest (rhysd/actionlint 1.7.8); the image bundles shellcheck + pyflakes,
-  # so it also catches shell bugs in `run:` blocks.
-  # SHELLCHECK_OPTS=--severity=warning drops the benign SC2086/SC2001 info/style
-  # noise on `>> $GITHUB_OUTPUT`-style writes while keeping warnings, errors, and
-  # actionlint's own expression/script-injection checks gating. Result is folded
-  # into "CI Result" below, which the ruleset requires.
-  # ============================================
-  actionlint:
-    name: Lint Workflows (actionlint)
-    # Skipped on a Dependabot PR for a package; `ci` counts that skip as a pass
-    # there only. One for a GitHub Action changes the workflows, so the job runs
-    # on it, as Analyze in codeql.yml does.
-    if: >-
-      github.event.pull_request.user.login != 'dependabot[bot]' ||
-      startsWith(github.head_ref, 'dependabot/github_actions/')
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      - name: Run actionlint
-        uses: docker://rhysd/actionlint@sha256:96d4a8c87dbbfb3bdd324f8fdc285fc3df5261e2decc619a4dd7e8ee52bbfd46
-        with:
-          args: -color
-        env:
-          SHELLCHECK_OPTS: --severity=warning
-
-
-  # ============================================
   # PROSE-LINT: Vale over the Markdown a PR changes, on every PR, a PR of
   # Markdown alone included. A range that edits the rules
   # (.vale.ini, vale-styles/, scripts/check-prose.sh) or moves the `vale` entry
@@ -1845,12 +1808,11 @@ jobs:
     # "CI Result" (`gh api repos/greydragon888/real-router/rules/branches/master`
     # lists every required context). So a red quality gate blocks the merge
     # without its ~90s scan sitting on this job's critical path.
-    needs: [check, pipeline-leaf, base-bundle, base-test, base-lint, base-coverage, base-properties, pipeline-sharded, repo-lints, smoke, coverage, actionlint, prose-lint, examples-build, benchmarks-lint, adapter-bench, cross-router-lint, overrides-lint]
+    needs: [check, pipeline-leaf, base-bundle, base-test, base-lint, base-coverage, base-properties, pipeline-sharded, repo-lints, smoke, coverage, prose-lint, examples-build, benchmarks-lint, adapter-bench, cross-router-lint, overrides-lint]
     if: always()
     steps:
       - name: Determine result
         env:
-          DEPENDABOT_PR: ${{ github.event.pull_request.user.login == 'dependabot[bot]' && !startsWith(github.head_ref, 'dependabot/github_actions/') }}
           NEEDS: ${{ toJSON(needs) }}
         run: | # zizmor: ignore[template-injection] outputs of the check job
           # Every job the gate waits for must have passed or been skipped: a
@@ -1876,24 +1838,9 @@ jobs:
             exit 1
           fi
 
-          # actionlint runs on every PR but Dependabot's for a package (no
-          # should_run gate), so check it before the docs/CI-only short-circuit —
-          # that's the whole point: a workflow-only PR must not pass the gate
-          # without workflow validation. DEPENDABOT_PR holds on a Dependabot PR
-          # for a package, which changes no workflow; there, and nowhere else,
-          # the skip counts as a pass.
-          ACTIONLINT="${{ needs.actionlint.result }}"
-          if [[ "$ACTIONLINT" == "skipped" && "$DEPENDABOT_PR" == "true" ]]; then
-            ACTIONLINT="success"
-          fi
-          if [[ "$ACTIONLINT" != "success" ]]; then
-            echo "❌ actionlint failed (workflow lint)"
-            exit 1
-          fi
-
           # prose-lint runs on every PR, Dependabot's included, and is where CI
           # runs `lint:prose`, which is not in the ci stage. Checked before the
-          # short-circuit, like actionlint.
+          # short-circuit.
           if [[ "${{ needs.prose-lint.result }}" != "success" ]]; then
             echo "❌ prose-lint failed (Markdown prose)"
             exit 1
@@ -1901,7 +1848,9 @@ jobs:
 
           # repo-lints runs on every PR, Dependabot's included, and each of its
           # checks keeps its own `ciSkip`. Required before the short-circuit,
-          # like actionlint, so that its skip fails the gate on every path.
+          # so that its skip fails the gate on every path: a PR of workflows
+          # alone sets should_run=false, and its workflows meet actionlint
+          # (`lint:workflows`) among these checks alone.
           if [[ "${{ needs.repo-lints.result }}" != "success" ]]; then
             echo "❌ repo-lints failed (repository checks)"
             exit 1
@@ -1919,7 +1868,7 @@ jobs:
           fi
 
           if [[ "${{ needs.check.outputs.should_run }}" != "true" ]]; then
-            echo "✅ Skipped — no code changes (actionlint, prose-lint and repo-lints passed)"
+            echo "✅ Skipped — no code changes (prose-lint and repo-lints passed)"
             exit 0
           fi
 

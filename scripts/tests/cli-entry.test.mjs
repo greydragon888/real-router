@@ -62,6 +62,10 @@ const CLIS = {
     args: [],
     ran: /✓ no site counts a record's own keys/,
   },
+  "scripts/check-shell.mjs": {
+    args: ["--help"],
+    ran: /usage: check-shell\.mjs/,
+  },
   "scripts/checkout-tarballs.mjs": {
     args: [],
     ran: /usage: checkout-tarballs\.mjs <workspace>/,
