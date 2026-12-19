@@ -268,7 +268,7 @@ describe("Validation Pipeline (forwardState interceptor)", () => {
 
     try {
       await fc.assert(
-        fc.asyncProperty(
+        fc.property(
           arbValidatedParams,
           arbExtraParams,
           arbAnswerForm,
@@ -327,7 +327,7 @@ describe("Validation Pipeline (forwardState interceptor)", () => {
 
     try {
       await fc.assert(
-        fc.asyncProperty(
+        fc.property(
           arbValidatedParams,
           fc.subarray(EXTRA_KEYS, { minLength: 1 }),
           arbRepairOutcome,
@@ -397,7 +397,7 @@ describe("Validation Pipeline (forwardState interceptor)", () => {
 
     try {
       await fc.assert(
-        fc.asyncProperty(
+        fc.property(
           arbValidatedParams,
           fc.subarray(EXTRA_KEYS, { minLength: 1 }),
           fc.dictionary(fc.constantFrom(...EXTRA_KEYS), arbParamValue, {
@@ -486,7 +486,7 @@ describe("Validation Pipeline (forwardState interceptor)", () => {
 
     try {
       await fc.assert(
-        fc.asyncProperty(
+        fc.property(
           arbValidatedParams,
           arbExtraParams,
           fc.boolean(),
@@ -553,7 +553,7 @@ describe("Validation Pipeline (forwardState interceptor)", () => {
 
     try {
       await fc.assert(
-        fc.asyncProperty(
+        fc.property(
           arbValidatedParams,
           arbExtraParams,
           arbAnswerForm,
@@ -635,7 +635,7 @@ describe("Validation Pipeline (forwardState interceptor)", () => {
 
     try {
       await fc.assert(
-        fc.asyncProperty(
+        fc.property(
           arbAllParams,
           fc.constantFrom("resolves", "rejects"),
           fc.constantFrom("development", "production"),
@@ -728,7 +728,7 @@ const arbAppData = fc.dictionary(
 describe("Channel isolation (#1564, #3154)", () => {
   it("the schema is handed the query channel alone, and the params bag commits as the caller gave it", async () => {
     await fc.assert(
-      fc.asyncProperty(
+      fc.property(
         arbPathValues,
         arbQueryValues,
         arbAppData,
@@ -1064,7 +1064,7 @@ describe("Decoded text (#2725)", () => {
     const answered = noAnswers();
 
     await fc.assert(
-      fc.asyncProperty(
+      fc.property(
         arbTextQuery,
         fc.func(fc.boolean()),
         arbAnswerForm,
@@ -1120,7 +1120,7 @@ describe("Decoded text (#2725)", () => {
     };
 
     await fc.assert(
-      fc.asyncProperty(
+      fc.property(
         arbTextQuery,
         fc.func(fc.boolean()),
         fc.func(
@@ -1198,7 +1198,7 @@ describe("Decoded text (#2725)", () => {
 });
 
 describe("Answer forms (#2851)", () => {
-  it("each form answers as its library does, and every form is drawn", () => {
+  it("each form answers as its library does, and every form is drawn", async () => {
     const schema = createRejectingUppercaseSchema();
     const rejected = { a: "x", b: INVALID };
     const issues = [{ message: "b is invalid", path: ["b"] }];
@@ -1222,7 +1222,7 @@ describe("Answer forms (#2851)", () => {
       issues: undefined,
     });
     expect(
-      new Set(fc.sample(arbAnswerForm, { numRuns: 100, seed: 2851 })),
+      new Set(await fc.sample(arbAnswerForm, { numRuns: 100, seed: 2851 })),
     ).toStrictEqual(new Set(["zod", "valibot", "spec"]));
   });
 });

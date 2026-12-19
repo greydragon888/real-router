@@ -359,7 +359,7 @@ describe("core/state — search ↔ path consistency (#1548/#1549)", () => {
   // slot of `item` that `item` does not declare with `?`: a declared `?id`
   // prints in every mode, and a key named like no slot prints whether or not
   // a build skips slot names.
-  test("block 6's route and draw keep `id` a query key named like `item`'s slot", () => {
+  test("block 6's route and draw keep `id` a query key named like `item`'s slot", async () => {
     expect(pluginApi.getUrlParams("item")).toStrictEqual(["id"]);
     // Under `default` an undeclared key is dropped and a declared one printed.
     expect(
@@ -369,11 +369,10 @@ describe("core/state — search ↔ path consistency (#1548/#1549)", () => {
         { id: "q" },
       ),
     ).toBe("/item/z?ref=home");
-    expect(
-      fc
-        .sample(arbItemSearch, { numRuns: 100, seed: 1 })
-        .some((draw) => draw.id !== undefined),
-    ).toBe(true);
+
+    const draws = await fc.sample(arbItemSearch, { numRuns: 100, seed: 1 });
+
+    expect(draws.some((draw) => draw.id !== undefined)).toBe(true);
   });
 
   // 7. A decoder owns BOTH channels of its own route and must write each into

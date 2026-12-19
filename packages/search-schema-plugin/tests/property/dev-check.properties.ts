@@ -128,13 +128,13 @@ function reported(callback: Mock<LogCallback>): string[] {
 // =============================================================================
 
 describe("Dev-time defaultSearch check", () => {
-  it("replace() warns as usePlugin() does on the new table (#3126)", () => {
+  it("replace() warns as usePlugin() does on the new table (#3126)", async () => {
     // Routes of the new table the old one had by name, their default rejected —
     // the routes a check of `added` alone never reaches — at the top level and
     // below it.
     const reached = { top: 0, nested: 0 };
 
-    fc.assert(
+    await fc.assert(
       fc.property(arbTable(3), arbTable(3), (before, after) => {
         const replaced = registered(toRoutes(before));
 

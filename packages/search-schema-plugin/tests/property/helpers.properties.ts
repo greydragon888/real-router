@@ -93,8 +93,8 @@ const arbParamsWithKeys = arbParams.chain((params) =>
 // =============================================================================
 
 describe("getInvalidKeys", () => {
-  it("Exact equality with expected keys", () => {
-    fc.assert(
+  it("Exact equality with expected keys", async () => {
+    await fc.assert(
       fc.property(arbIssues, (issues) => {
         const result = getInvalidKeys(issues);
 
@@ -117,8 +117,8 @@ describe("getInvalidKeys", () => {
     );
   });
 
-  it("Path-less issues ignored", () => {
-    fc.assert(
+  it("Path-less issues ignored", async () => {
+    await fc.assert(
       fc.property(
         fc.array(fc.oneof(arbIssueWithoutPath, arbIssueWithEmptyPath), {
           minLength: 1,
@@ -133,8 +133,8 @@ describe("getInvalidKeys", () => {
     );
   });
 
-  it("Object segment extraction", () => {
-    fc.assert(
+  it("Object segment extraction", async () => {
+    await fc.assert(
       fc.property(arbIssueWithPath, (issue) => {
         const result = getInvalidKeys([issue]);
         const segment = issue.path![0];
@@ -148,8 +148,8 @@ describe("getInvalidKeys", () => {
     );
   });
 
-  it("Idempotency", () => {
-    fc.assert(
+  it("Idempotency", async () => {
+    await fc.assert(
       fc.property(arbIssues, (issues) => {
         const first = getInvalidKeys(issues);
         const second = getInvalidKeys(issues);
@@ -159,8 +159,8 @@ describe("getInvalidKeys", () => {
     );
   });
 
-  it("Issues without path produce no keys stripped", () => {
-    fc.assert(
+  it("Issues without path produce no keys stripped", async () => {
+    await fc.assert(
       fc.property(
         fc.array(arbIssueWithoutPath, { minLength: 1, maxLength: 10 }),
         arbParams,
@@ -189,8 +189,8 @@ describe("getInvalidKeys", () => {
 // =============================================================================
 
 describe("omitKeys", () => {
-  it("Exclusion guarantee", () => {
-    fc.assert(
+  it("Exclusion guarantee", async () => {
+    await fc.assert(
       fc.property(arbParamsWithKeys, ([params, keys]) => {
         const result = omitKeys(params, keys);
 
@@ -201,8 +201,8 @@ describe("omitKeys", () => {
     );
   });
 
-  it("Retention guarantee", () => {
-    fc.assert(
+  it("Retention guarantee", async () => {
+    await fc.assert(
       fc.property(arbParamsWithKeys, ([params, keys]) => {
         const result = omitKeys(params, keys);
 
@@ -215,8 +215,8 @@ describe("omitKeys", () => {
     );
   });
 
-  it("No mutation", () => {
-    fc.assert(
+  it("No mutation", async () => {
+    await fc.assert(
       fc.property(arbParamsWithKeys, ([params, keys]) => {
         const before = Object.entries(params);
 
@@ -227,8 +227,8 @@ describe("omitKeys", () => {
     );
   });
 
-  it("Empty exclusion is identity", () => {
-    fc.assert(
+  it("Empty exclusion is identity", async () => {
+    await fc.assert(
       fc.property(arbParams, (params) => {
         const result = omitKeys(params, new Set());
         const ownKeys = Object.keys(params);
@@ -254,8 +254,8 @@ describe("omitKeys", () => {
 describe("pickKeys", () => {
   const cmp = (a: string, b: string): number => a.localeCompare(b);
 
-  it("Selection guarantee", () => {
-    fc.assert(
+  it("Selection guarantee", async () => {
+    await fc.assert(
       fc.property(arbParamsWithKeys, ([params, keys]) => {
         const result = pickKeys(params, keys);
         const selected = Object.keys(params).filter((key) => keys.has(key));
@@ -271,8 +271,8 @@ describe("pickKeys", () => {
     );
   });
 
-  it("Complement of omitKeys", () => {
-    fc.assert(
+  it("Complement of omitKeys", async () => {
+    await fc.assert(
       fc.property(arbParamsWithKeys, ([params, keys]) => {
         const joined = { ...omitKeys(params, keys), ...pickKeys(params, keys) };
 

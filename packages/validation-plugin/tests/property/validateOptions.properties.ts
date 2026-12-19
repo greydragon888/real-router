@@ -76,8 +76,8 @@ describe("validateOptions — property-based", () => {
 
   test.prop([limitKeyArbitrary], { numRuns: 3000 })(
     "limit values outside bounds always throw RangeError",
-    (key) => {
-      fc.assert(
+    async (key) => {
+      await fc.assert(
         fc.property(outOfBoundsLimitArbitrary(key), (badValue) => {
           const options = { limits: { [key]: badValue } };
 

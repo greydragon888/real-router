@@ -149,7 +149,7 @@ describe("a forward's param check reads each end's params by core's grammar (#25
     },
   );
 
-  it("the pool draws names core reads as one param, of each kind a word pattern reads wrongly", () => {
+  it("the pool draws names core reads as one param, of each kind a word pattern reads wrongly", async () => {
     const SAMPLES = 500;
     const reached = {
       hyphen: 0,
@@ -167,7 +167,7 @@ describe("a forward's param check reads each end's params by core's grammar (#25
     expect(coreReadsOne("a/b")).toBe(false);
     expect(coreReadsOneQuery("a&b")).toBe(false);
 
-    for (const [source, needed] of fc.sample(endsArbitrary, {
+    for (const [source, needed] of await fc.sample(endsArbitrary, {
       numRuns: SAMPLES,
       seed: 2569,
     })) {

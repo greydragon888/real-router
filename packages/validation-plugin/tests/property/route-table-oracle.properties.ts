@@ -719,7 +719,7 @@ describe("the plugin's verdict on a route table, against bare core's runtime (#2
     },
   );
 
-  it("the oracle answers both ways, every door is run, and every row is still reached", () => {
+  it("the oracle answers both ways, every door is run, and every row is still reached", async () => {
     const SAMPLES = 2000;
     const seen = new Map<string, number>();
     const doors = new Map<string, number>();
@@ -727,7 +727,7 @@ describe("the plugin's verdict on a route table, against bare core's runtime (#2
       tally.set(key, (tally.get(key) ?? 0) + 1);
     };
 
-    for (const input of fc.sample(caseArbitrary, {
+    for (const input of await fc.sample(caseArbitrary, {
       numRuns: SAMPLES,
       seed: 2577,
     })) {

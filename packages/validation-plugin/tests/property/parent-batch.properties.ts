@@ -248,7 +248,7 @@ describe("add(batch, { parent }) judges the batch in the table's name space (#25
     );
   });
 
-  it("the generator reaches all four ways, and a non-word name read through both doors", () => {
+  it("the generator reaches all four ways, and a non-word name read through both doors", async () => {
     const SAMPLES = 500;
     const reached: Record<Way, number> = {
       forwardsIntoBatch: 0,
@@ -259,7 +259,7 @@ describe("add(batch, { parent }) judges the batch in the table's name space (#25
     };
     let kept = 0;
 
-    for (const [table, batch] of fc.sample(caseArbitrary, {
+    for (const [table, batch] of await fc.sample(caseArbitrary, {
       numRuns: SAMPLES,
       seed: 2566,
     })) {

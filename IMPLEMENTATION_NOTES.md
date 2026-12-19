@@ -19138,3 +19138,32 @@ The first run of `post-merge.yml` with the plugin comes after the push. `changes
 
 - `vale test` (3.24) runs cases kept beside each rule, and `vale audit` (3.32) reports that none of the three rules has one.
 - Vale publishes `@vale-cli/vale` to npm since 3.29, with each platform's binary as an optional dependency; Dependabot reads such an entry. The `vale` entry stays `aqua:`.
+
+## fast-check 5.0.1: the property tests await `fc.assert` and `fc.sample` (2026-12-19)
+
+**Problem.**
+
+- fast-check 5 runs every property as an asynchronous one: `fc.assert` answers with a `Promise` for a synchronous predicate too, and `fc.sample` answers with a `Promise` and takes its run count as `{ numRuns }`. `fc.asyncProperty` stays, as a deprecated name of `fc.property`.
+- Nineteen `fc.assert` calls were not awaited, eighteen in `search-schema-plugin` and one in `validation-plugin`. Under 5.0.1 such a test ends before its property has run, and a counterexample would reach Vitest as an unhandled rejection, not as that test's failure.
+- Nine `fc.sample` calls read the answer as an array — `.some`, `.every`, `for … of`, `new Set(…)`. Under 5.0.1 each of the nine tests failed with a `TypeError`, and `type-check` refused each call.
+- The nine `fc.asyncProperty` calls of `search-schema-plugin`'s `pipeline.properties.ts` draw `@typescript-eslint/no-deprecated` under 5.0.1.
+
+**Solution.**
+
+- The root's `fast-check` moves from 4.11.0 to 5.0.1. `@fast-check/vitest` 0.6.2 stays: its range takes `^5.0.0`, and the lockfile holds one fast-check. `pure-rand` stays at 8.4.2.
+- Each `fc.assert` is awaited in an `async` test; in `validateOptions.properties.ts` it sits in a `test.prop` predicate, which becomes `async`. Each `fc.sample` is awaited, with `{ numRuns: N }` for a bare count, and the two in `core` that a member was read from go to a variable first (`unicorn/no-await-expression-member`). `pipeline.properties.ts` calls `fc.property`.
+- The examples of `/pbt-scenarios` and `/audit-pbt` await `fc.assert` and `fc.sample`.
+
+**Why.**
+
+- **The gates refuse the 4.x forms.** A `fc.assert` that is not awaited draws `@typescript-eslint/no-floating-promises` (7 errors on two unmigrated files under 5.0.1), and a `fc.sample` read as an array fails `type-check`, the call wrapped over two lines (`fc` / `.sample(`) included.
+- **The rest of the major reaches nothing here.** Of the 34 `fc.*` functions the tests call, 5.0.1 exports each; of the seven exports of 4.11.0 it drops (`check`, `stream`, `Stream`, `infiniteStream`, `defaultReportMessage`, `asyncDefaultReportMessage`, the default export), the tests call none. No test passes a runner parameter that moved to a plugin, sets `randomType`, hooks `beforeEach` on a property, implements an `Arbitrary`, or calls `statistics`, `falsy` or `withTypedArray`. The constraint interfaces the tests pass differ only in taking `readonly` arrays.
+- **The predicate's new last argument meets no parameter.** fast-check 5 hands each predicate an execution context after its values. No `test.prop` or `fc.property` predicate has a rest, optional or default parameter or reads `arguments`, and `@fast-check/vitest`'s `Prop` type refuses a predicate with more parameters than arbitraries.
+- **Node ≥ 22.12, TypeScript ≥ 5.8, ESM only.** The repository runs Node 26 and TypeScript 6.0, and Vitest loads the ESM build.
+
+**Measured** — A on `HEAD` with 4.11.0, B with 5.0.1, two worktrees.
+
+- `test:properties` of the 23 packages: 2413 tests in each arm, the same count per package. B before the migration failed the nine `fc.sample` tests and nothing else. After it, B passed in three runs with fresh seeds, and A in three. Summed Vitest durations over runs ordered A, B, A, B: A 114.7 s and 133.6 s, B 117.2 s and 112.4 s.
+- `core`'s `test`, whose coverage gate includes the engine property tier: 7828 tests in A, B and a repeat of A, and the covered/uncovered status of each of the 141 files of `lcov.info` is the same in all three. A control that zeroes one line hit in one file is told apart.
+- ESLint over the 230 files that import fast-check: no finding in B. The 4.11.0 form of `pipeline.properties.ts` under 5.0.1 draws 9 `no-deprecated` errors.
+- `lint:dedupe`, `lint:audit`, `lint:deps` and the root's overrides judgement pass. `scripts/codspeed-gate.mjs` answers `skip` for the change, and `RUN` for a control that adds an export to `packages/core/src/constants.ts`.

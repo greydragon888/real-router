@@ -246,7 +246,7 @@ describe("navigate() → transition.segments Properties", () => {
     );
   });
 
-  it("the object domain prints by its key, apart from every scalar form (#2905)", () => {
+  it("the object domain prints by its key, apart from every scalar form (#2905)", async () => {
     const objects = [dayAt(1), dayAt(2), labelOf("p"), labelOf("q")];
     const scalarForms = new Set(QUERY_VALUES.map((value) => printed(value)));
 
@@ -258,9 +258,10 @@ describe("navigate() → transition.segments Properties", () => {
     expect(
       objects.filter((value) => scalarForms.has(printed(value))),
     ).toStrictEqual([]);
-    expect(
-      fc.sample(arbObjectValue, 20).every((v) => typeof v === "object"),
-    ).toBe(true);
+
+    const samples = await fc.sample(arbObjectValue, { numRuns: 20 });
+
+    expect(samples.every((v) => typeof v === "object")).toBe(true);
   });
 
   test.prop(

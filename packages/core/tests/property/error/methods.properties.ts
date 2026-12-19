@@ -444,7 +444,7 @@ describe("RouterError Methods Properties", () => {
       },
     );
 
-    it("CONTROL — the generator actually reaches the chain names", () => {
+    it("CONTROL — the generator actually reaches the chain names", async () => {
       // Without this the widening above can be reverted, or the arbitrary can
       // start producing only its random half, and the property goes back to
       // guarding nothing while still passing.
@@ -453,7 +453,7 @@ describe("RouterError Methods Properties", () => {
       expect(CHAIN_ONLY_NAMES).toContain("hasField");
       expect(CHAIN_ONLY_NAMES.length).toBeGreaterThan(15);
 
-      const samples = fc.sample(absentKeyArbitrary, 500);
+      const samples = await fc.sample(absentKeyArbitrary, { numRuns: 500 });
 
       expect(samples.some((key) => CHAIN_ONLY_NAMES.includes(key))).toBe(true);
       expect(samples.some((key) => key.startsWith("__non_existent_"))).toBe(

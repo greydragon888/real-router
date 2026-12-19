@@ -297,7 +297,7 @@ describe("lazy sources — the read before the first subscribe (#2909)", () => {
     for (const [name, row] of Object.entries(LAZY)) {
       let stale = 0;
 
-      for (const [args, connected, missed] of fc.sample(
+      for (const [args, connected, missed] of await fc.sample(
         fc.tuple(row.args ?? arbArgs, arbNavigationSeq, arbNavigationSeq),
         { numRuns: 30, seed: 2909 },
       )) {

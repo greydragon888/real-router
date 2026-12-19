@@ -38,8 +38,8 @@ const arbInvalidOnError: fc.Arbitrary<unknown> = fc.oneof(
 // =============================================================================
 
 describe("Factory Options Validation", () => {
-  it("Valid mode accepted", () => {
-    fc.assert(
+  it("Valid mode accepted", async () => {
+    await fc.assert(
       fc.property(arbDefinedValidMode, (mode) => {
         expect(() => {
           validateOptions({ mode });
@@ -52,8 +52,8 @@ describe("Factory Options Validation", () => {
     }).not.toThrow();
   });
 
-  it("Invalid mode rejected", () => {
-    fc.assert(
+  it("Invalid mode rejected", async () => {
+    await fc.assert(
       fc.property(arbInvalidMode, (mode) => {
         expect(() => {
           validateOptions({ mode: mode as "development" });
@@ -62,8 +62,8 @@ describe("Factory Options Validation", () => {
     );
   });
 
-  it("Valid strict accepted", () => {
-    fc.assert(
+  it("Valid strict accepted", async () => {
+    await fc.assert(
       fc.property(fc.boolean(), (strict) => {
         expect(() => {
           validateOptions({ strict });
@@ -76,8 +76,8 @@ describe("Factory Options Validation", () => {
     }).not.toThrow();
   });
 
-  it("Invalid strict rejected", () => {
-    fc.assert(
+  it("Invalid strict rejected", async () => {
+    await fc.assert(
       fc.property(arbInvalidStrict, (strict) => {
         expect(() => {
           validateOptions({ strict: strict as boolean });
@@ -86,8 +86,8 @@ describe("Factory Options Validation", () => {
     );
   });
 
-  it("Valid onError accepted", () => {
-    fc.assert(
+  it("Valid onError accepted", async () => {
+    await fc.assert(
       fc.property(fc.func(fc.constant({})), (fn) => {
         expect(() => {
           validateOptions({
@@ -102,8 +102,8 @@ describe("Factory Options Validation", () => {
     }).not.toThrow();
   });
 
-  it("Invalid onError rejected", () => {
-    fc.assert(
+  it("Invalid onError rejected", async () => {
+    await fc.assert(
       fc.property(arbInvalidOnError, (onError) => {
         expect(() => {
           validateOptions({

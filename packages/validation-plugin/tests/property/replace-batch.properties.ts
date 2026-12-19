@@ -196,11 +196,11 @@ describe("replace() judges its batch as the whole new table (#2562)", () => {
     );
   });
 
-  it("the generator reaches each way the replaced table reached the verdict", () => {
+  it("the generator reaches each way the replaced table reached the verdict", async () => {
     const SAMPLES = 500;
     const reached = { redeclares: 0, forwardsToDropped: 0, reversesForward: 0 };
 
-    for (const [before, batch] of fc.sample(replacementArbitrary, {
+    for (const [before, batch] of await fc.sample(replacementArbitrary, {
       numRuns: SAMPLES,
       seed: 2562,
     })) {
