@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { defer, isDeferred } from "../../src";
-import { DEFER_BRAND } from "../../src/shared-ssr";
+import { defer, isDeferred } from "@real-router/ssr-data-plugin";
+
+/**
+ * The brand of a `defer()` payload, read from the global symbol registry as
+ * another copy of this package reads it: the brand is `Symbol.for`, so two
+ * copies in one realm agree on it.
+ */
+const DEFER_BRAND = Symbol.for("@real-router/ssr-data-plugin/defer");
 
 describe("defer()", () => {
   describe("happy path", () => {

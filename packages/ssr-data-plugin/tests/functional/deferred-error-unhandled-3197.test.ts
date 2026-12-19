@@ -3,8 +3,8 @@
  * json)` script `injectDeferredScripts` streams, and it rejects the registry
  * entry's promise — the promise `useDeferred(key)` hands to a component
  * (#3197, class D′ #3195). That promise has a handler from the moment it is
- * created: in the bootstrap's `E(k)` when the error script runs first, in
- * `ensureRegistryPromise` when hydration does.
+ * created: in the bootstrap's `E(k)` when the error script runs first, in the
+ * plugin's client registry when hydration does.
  *
  * - No rejection is left unhandled and nothing is logged, whether a component
  *   reads the key later or never.
@@ -23,13 +23,10 @@ import { createRouter } from "@real-router/core";
 import { hydrateRouter } from "@real-router/ssr-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { ssrDataPluginFactory } from "../../src";
-import { injectDeferredScripts } from "../../src/server";
-import {
-  __resetRegistryForTests,
-  ensureRegistryPromise,
-  REGISTRY_GLOBAL_KEY,
-} from "../../src/shared-ssr/deferRegistryClient";
+import { ssrDataPluginFactory } from "@real-router/ssr-data-plugin";
+import { injectDeferredScripts } from "@real-router/ssr-data-plugin/server";
+
+import { deferPage, resetDeferPage } from "../helpers";
 
 import type { Router } from "@real-router/core";
 
@@ -137,10 +134,9 @@ const settlementOf = (promise: Promise<unknown>): Promise<string> =>
   promise.then(() => "a value", describeReason);
 
 /** The page's registry, as the bootstrap and the client registry share it. */
-const pageRegistry = (): Map<string, object> | undefined =>
-  (globalThis as { [REGISTRY_GLOBAL_KEY]?: Map<string, object> })[
-    REGISTRY_GLOBAL_KEY
-  ];
+const pageRegistry = ():
+  Map<string, { promise: Promise<unknown> }> | undefined =>
+  deferPage.__rrDeferRegistry__;
 
 /** The entries a CONTROL put in the page's registry, by what it put. */
 const SEEDED = new WeakMap<object, Seeded>();
@@ -163,13 +159,12 @@ function seed(key: string, creator: Seeded): void {
   }
 
   const entry = { promise, resolve: () => undefined, reject };
-  const registry = pageRegistry() ?? new Map<string, object>();
+  const registry =
+    pageRegistry() ?? new Map<string, { promise: Promise<unknown> }>();
 
   SEEDED.set(entry, creator);
   registry.set(key, entry);
-  (globalThis as { [REGISTRY_GLOBAL_KEY]?: Map<string, object> })[
-    REGISTRY_GLOBAL_KEY
-  ] = registry;
+  deferPage.__rrDeferRegistry__ = registry;
 }
 
 /**
@@ -254,13 +249,13 @@ async function failedDeferredValue(
     unhandled,
     logged,
     read,
-    settled: await settlementOf(ensureRegistryPromise(key)),
+    settled: await settlementOf(pageRegistry()!.get(key)!.promise),
   };
 }
 
 describe("a deferred value that fails, on the client (#3197)", () => {
   afterEach(() => {
-    __resetRegistryForTests();
+    resetDeferPage();
   });
 
   it.each([

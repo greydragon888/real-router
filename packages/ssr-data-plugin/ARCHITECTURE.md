@@ -87,8 +87,10 @@ ssrDataPluginFactory(loaders)                ← factory.ts
         │  2. createSsrLoaderPlugin<unknown, Dependencies>(loaders, {
         │       namespace: "data",
         │       modeNamespace: "ssrDataMode",
-        │       deferredNamespace: "ssrDataDeferred",
-        │       deferredKeysNamespace: "ssrDataDeferredKeys",
+        │       deferred: {
+        │         valueNamespace: "ssrDataDeferred",
+        │         keysNamespace: "ssrDataDeferredKeys",
+        │       },
         │       errorPrefix,
         │       registered: REGISTERED,    ← factory.ts's WeakSet of the routers it is registered on
         │     })

@@ -9,7 +9,10 @@ import { createRouter } from "@real-router/core";
 import { getLifecycleApi } from "@real-router/core/api";
 import { describe, expect, it } from "vitest";
 
-import { invalidate, rscServerPluginFactory } from "../../src";
+import {
+  invalidate,
+  rscServerPluginFactory,
+} from "@real-router/rsc-server-plugin";
 
 const routes = [{ name: "users", path: "/users/:id" }];
 

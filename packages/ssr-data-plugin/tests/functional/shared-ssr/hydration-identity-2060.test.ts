@@ -2,7 +2,8 @@ import { createRouter } from "@real-router/core";
 import { hydrateRouter, serializeRouterState } from "@real-router/ssr-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { ssrDataPluginFactory } from "../../../src";
+import { ssrDataPluginFactory } from "@real-router/ssr-data-plugin";
+
 import { MISS, missWarning, recordingLogger } from "../../helpers";
 
 import type { Route, Router, SearchParams } from "@real-router/core";

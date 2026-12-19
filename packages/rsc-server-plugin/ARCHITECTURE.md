@@ -374,7 +374,7 @@ Same as `ssr-data-plugin`: `Object.entries(loaders)` at compilation time only it
 
 ### Error-safe compilation (all-or-nothing claim rollback)
 
-The claim acquisitions and the `compile()` call (whose per-route loop lives in `compile()` in `shared-ssr/createSsrLoaderPlugin.ts`) run inside a shared `try/catch` (the one wrapping the `claim()` calls and `compile()` in `createSsrLoaderPlugin.ts`, whose `catch` calls `rollback()` and rethrows) with an `acquired: ContextNamespaceClaim[]` array. Claims are pushed onto `acquired` as they're successfully obtained from `api.claimContextNamespace(...)` — `"rsc"` first, then `"ssrRscMode"` (and, in the `ssr-data-plugin` build of the same shared factory, additional `value`/`keys` claims under a configured `deferredNamespace`).
+The claim acquisitions and the `compile()` call (whose per-route loop lives in `compile()` in `shared-ssr/createSsrLoaderPlugin.ts`) run inside a shared `try/catch` (the one wrapping the `claim()` calls and `compile()` in `createSsrLoaderPlugin.ts`, whose `catch` calls `rollback()` and rethrows) with an `acquired: ContextNamespaceClaim[]` array. Claims are pushed onto `acquired` as they're successfully obtained from `api.claimContextNamespace(...)` — `"rsc"` first, then `"ssrRscMode"` (and, in the `ssr-data-plugin` build of the same shared factory, additional `value`/`keys` claims under a configured `deferred` channel).
 
 If a claim collides, any factory throws, or a factory returns a non-function:
 
@@ -385,7 +385,7 @@ If a claim collides, any factory throws, or a factory returns a non-function:
 
 This prevents permanently blocking ANY of the plugin's namespaces when a factory has a bug. A single `claim.release()` would leak the partner namespace on factory failure: the plugin holds two, `"rsc"` and `"ssrRscMode"`.
 
-For `rsc-server-plugin` specifically, `acquired.length` is 2 once both claims have succeeded (no `deferredNamespace` configured). The `ssr-data-plugin` path can grow it to 4 — see the `if (deferredConfig !== null)` branch inside that same `try` in `shared-ssr/createSsrLoaderPlugin.ts` (the `value`/`keys` claims acquired when `deferredConfig !== null`).
+For `rsc-server-plugin` specifically, `acquired.length` is 2 once both claims have succeeded (no `deferred` channel configured). The `ssr-data-plugin` path can grow it to 4 — see the `if (config.deferred !== undefined)` branch inside that same `try` in `shared-ssr/createSsrLoaderPlugin.ts` (the `value`/`keys` claims acquired when the config names a `deferred` channel).
 
 ### No bundler dependency
 

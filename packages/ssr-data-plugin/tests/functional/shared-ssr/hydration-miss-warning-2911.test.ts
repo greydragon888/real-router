@@ -2,7 +2,8 @@ import { createRouter } from "@real-router/core";
 import { hydrateRouter, serializeRouterState } from "@real-router/ssr-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { ssrDataPluginFactory } from "../../../src";
+import { ssrDataPluginFactory } from "@real-router/ssr-data-plugin";
+
 import {
   MISS,
   PLUGIN_CONTEXT,
@@ -10,8 +11,8 @@ import {
   recordingLogger,
 } from "../../helpers";
 
-import type { DataLoaderFactoryMap } from "../../../src";
 import type { LoggerConfig, Router } from "@real-router/core";
+import type { DataLoaderFactoryMap } from "@real-router/ssr-data-plugin";
 
 /**
  * #2911 — a hydration payload the plugin does not use is reported: once, on

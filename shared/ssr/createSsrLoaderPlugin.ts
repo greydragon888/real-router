@@ -458,28 +458,6 @@ export function createSsrLoaderPlugin<
   loaders: SsrLoaderFactoryMap<T, SsrMode, Dependencies>,
   config: SsrLoaderPluginConfig,
 ): PluginFactory<Dependencies> {
-  if (
-    (config.deferredNamespace !== undefined) !==
-    (config.deferredKeysNamespace !== undefined)
-  ) {
-    throw new TypeError(
-      `${config.errorPrefix} \`deferredNamespace\` and \`deferredKeysNamespace\` must be set together`,
-    );
-  }
-
-  // Bundle the two namespace strings into a single nullable object so
-  // downstream code narrows via `if (deferredConfig !== null)` instead
-  // of the `config.deferredNamespace!` non-null assertion that TS can't
-  // derive from the XOR check above.
-  const deferredConfig =
-    config.deferredNamespace === undefined ||
-    config.deferredKeysNamespace === undefined
-      ? null
-      : {
-          valueNamespace: config.deferredNamespace,
-          keysNamespace: config.deferredKeysNamespace,
-        };
-
   return (router, getDependency): Plugin => {
     if (config.registered.has(router)) {
       throw new Error(
@@ -512,6 +490,7 @@ export function createSsrLoaderPlugin<
     let deferredClaims: {
       value: ContextNamespaceClaim;
       keys: ContextNamespaceClaim;
+      keysNamespace: string;
     } | null = null;
     let compiled: Map<string, CompiledEntry<T>>;
     // One object per plugin instance, i.e. per router. Identity is all it is
@@ -522,10 +501,13 @@ export function createSsrLoaderPlugin<
       dataClaim = claim(config.namespace);
       modeClaim = claim(config.modeNamespace);
 
-      if (deferredConfig !== null) {
+      if (config.deferred !== undefined) {
+        const { valueNamespace, keysNamespace } = config.deferred;
+
         deferredClaims = {
-          value: claim(deferredConfig.valueNamespace),
-          keys: claim(deferredConfig.keysNamespace),
+          value: claim(valueNamespace),
+          keys: claim(keysNamespace),
+          keysNamespace,
         };
       }
 
@@ -584,19 +566,21 @@ export function createSsrLoaderPlugin<
       state: State,
       hydrated: Record<string, unknown>,
     ): void => {
-      if (deferredConfig === null || deferredClaims === null) {
+      if (deferredClaims === null) {
         return;
       }
+
+      const { keysNamespace } = deferredClaims;
 
       // ⚑ Own key (#1835). The scratchpad comes from `JSON.parse`, so its
       // prototype is `Object.prototype`, and the keys namespace is a
       // developer-chosen string — an inherited array passes `Array.isArray`
       // and reconstructs promises the server never sent.
-      if (!hasOwn(hydrated, deferredConfig.keysNamespace)) {
+      if (!hasOwn(hydrated, keysNamespace)) {
         return;
       }
 
-      const keysRaw = hydrated[deferredConfig.keysNamespace];
+      const keysRaw = hydrated[keysNamespace];
 
       if (!Array.isArray(keysRaw)) {
         return;

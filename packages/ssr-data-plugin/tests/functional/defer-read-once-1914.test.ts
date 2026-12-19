@@ -19,7 +19,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { defer } from "../../src";
+import { defer } from "@real-router/ssr-data-plugin";
 
 /** A bag whose single key counts its reads and answers the same promise. */
 function countingBag(promise: Promise<unknown>): {
