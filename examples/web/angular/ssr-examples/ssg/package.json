@@ -34,7 +34,7 @@
     "@angular/compiler-cli": "~22.3.0",
     "@playwright/test": "1.65.2",
     "@types/express": "5.0.6",
-    "@types/node": "26.6.11",
+    "@types/node": "26.6.12",
     "sirv-cli": "3.0.1",
     "tsx": "4.23.15",
     "typescript": "6.0.3"

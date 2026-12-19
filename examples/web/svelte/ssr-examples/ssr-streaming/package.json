@@ -21,12 +21,12 @@
   },
   "devDependencies": {
     "@playwright/test": "1.65.2",
-    "@sveltejs/vite-plugin-svelte": "7.3.2",
+    "@sveltejs/vite-plugin-svelte": "7.3.3",
     "@types/express": "5.0.6",
-    "@types/node": "26.6.11",
+    "@types/node": "26.6.12",
     "svelte-check": "4.7.9",
     "tsx": "4.23.15",
     "typescript": "6.0.3",
-    "vite": "8.4.1"
+    "vite": "8.4.2"
   }
 }
