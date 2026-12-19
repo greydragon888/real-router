@@ -2,8 +2,9 @@
 # `allow-ghsas` in .github/dependency-review-config.yml: after an edit here,
 # `node scripts/sync-config.mjs --write` copies the GHSA ids of these
 # entries there, and `lint:config-sync` fails while the two differ.
-# Each entry holds an `id`, and at most a `reason` and an `ignoreUntil`, a
-# TOML local date; the generator refuses any other key.
+# Each entry holds an `id`, and at most a `reason` and an `effectiveUntil`, a
+# TOML local date; the generator refuses any other key, the deprecated
+# `ignoreUntil` among them.
 
 # workaround: pkg:cargo/glib@0.20.0
 [[IgnoredVulns]]

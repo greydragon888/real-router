@@ -6,12 +6,13 @@
 // its own: comments, quoting and the two forms of a record are the parser's.
 // What this adds is closed. At the top level only `IgnoredVulns`, an array of
 // tables; in a record only `id`, a string, and at most `reason`, a string, and
-// `ignoreUntil`, a TOML local date; an `id` that starts with `GHSA-` has the
+// `effectiveUntil`, a TOML local date; an `id` that starts with `GHSA-` has the
 // form `GHSA-xxxx-xxxx-xxxx`, which YAML reads as itself. Any other key, type or
 // id, a file that is not UTF-8 and one the parser cannot read are refused by
-// name, not skipped. `allow-ghsas` takes the `GHSA-*` ids alone: GitHub
-// Dependency Review reads no other kind, and the `RUSTSEC-*` entries are there
-// for osv-scanner.
+// name, not skipped. `ignoreUntil` is one: osv-scanner reads it as the
+// deprecated name of `effectiveUntil` and prints a warning on each scan.
+// `allow-ghsas` takes the `GHSA-*` ids alone: GitHub Dependency Review reads no
+// other kind, and the `RUSTSEC-*` entries are there for osv-scanner.
 //
 // The parse is `smol-toml`'s strict one, `useLegacyDate: false`: it reads a
 // date as a `Temporal.PlainDate`, through the global `Temporal` that Node 26
@@ -27,7 +28,7 @@ import { parse } from "smol-toml";
 export const SOURCE = "scripts/osv-scanner.toml";
 
 /** The keys a record may hold. */
-const RECORD_KEYS = ["id", "reason", "ignoreUntil"];
+const RECORD_KEYS = ["id", "reason", "effectiveUntil"];
 
 /** A GHSA id, as the advisory database writes one. */
 const GHSA = /^GHSA(?:-[0-9a-z]{4}){3}$/;
@@ -92,11 +93,11 @@ export function records(root) {
       throw new Error(`${name}: \`reason\` is not a string`);
     }
     if (
-      record.ignoreUntil !== undefined &&
-      !(record.ignoreUntil instanceof Temporal.PlainDate)
+      record.effectiveUntil !== undefined &&
+      !(record.effectiveUntil instanceof Temporal.PlainDate)
     ) {
       throw new Error(
-        `${name}: \`ignoreUntil\` is not a TOML local date such as 2026-11-09`,
+        `${name}: \`effectiveUntil\` is not a TOML local date such as 2026-11-09`,
       );
     }
     if (record.id.startsWith("GHSA-") && !GHSA.test(record.id)) {

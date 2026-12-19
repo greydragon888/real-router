@@ -15423,6 +15423,8 @@ Three rounds of review of the fix found the same order of the text in two more p
 
 > **Updated (2026-12-03).** Five mutants of the wiring cell passed every test: its `allow-ghsas`, `INPUT_ALLOW-GHSAS`, `config-file` or version departure taken out, or the keys compared in their letter case. The mutants under "Measured" that concern the cell changed the workflow it reads, not the cell, and its two forms had only to give some departure. Each departure now has forms of its own, beside the steps the tree holds, each to give that departure alone: another version of the action, no `config-file` and one naming another file, `allow-ghsas` in `with:` in either letter case, and `INPUT_ALLOW-GHSAS` in the `env:` of the workflow, of the job and of the step, beside the step in another letter case and the one in a composite action. Measured: each of the five fails a form, and so does taking out the value check of `config-file` or any one of the three `env:` levels; the three mutants that failed before still fail.
 
+> **Updated (2026-12-19).** A record's date key is `effectiveUntil`, and `ignoreUntil` is refused as a key the reading does not take: osv-scanner 2.7.1 made `ignoreUntil` a deprecated name of `effectiveUntil`, and 2.8.0 warns on each scan of a file that holds it. The checks below that name `ignoreUntil` hold for `effectiveUntil` ("osv-scanner 2.8.0, and an allowlist record's date key is `effectiveUntil`").
+
 **Problem.** The advisories the repository accepts lived twice: in `scripts/osv-scanner.toml`, which osv-scanner reads for `lint:audit`, and in the `allow-ghsas` input of the Dependency Review step of `codeql.yml`, a comma-separated copy with an explanation per id above it. A comment asked to keep the two in step, and nothing checked it.
 
 **Solution.**
@@ -19167,3 +19169,36 @@ The first run of `post-merge.yml` with the plugin comes after the push. `changes
 - `core`'s `test`, whose coverage gate includes the engine property tier: 7828 tests in A, B and a repeat of A, and the covered/uncovered status of each of the 141 files of `lcov.info` is the same in all three. A control that zeroes one line hit in one file is told apart.
 - ESLint over the 230 files that import fast-check: no finding in B. The 4.11.0 form of `pipeline.properties.ts` under 5.0.1 draws 9 `no-deprecated` errors.
 - `lint:dedupe`, `lint:audit`, `lint:deps` and the root's overrides judgement pass. `scripts/codspeed-gate.mjs` answers `skip` for the change, and `RUN` for a control that adds an export to `packages/core/src/constants.ts`.
+
+## osv-scanner 2.8.0, and an allowlist record's date key is `effectiveUntil` (2026-12-19)
+
+**Problem.**
+
+- The `osv-scanner` entry of `package.json` pinned 2.6.0, three releases behind 2.8.0 (2.7.0, 2.7.1, 2.8.0). Dependabot skips an `aqua:` entry ("Vale and osv-scanner are `aqua:` devDependencies …"), and `dependabot-failures.yml` reports a pin only behind a release older than its seven-day `COOLDOWN`; 2.8.0 was two days old.
+- 2.7.1 makes `ignoreUntil` a deprecated name of `effectiveUntil`. 2.8.0 still reads it, and prints `warning: <config> has at least one ignore entry using 'ignoreUntil' which has been deprecated in favor of 'effectiveUntil'` under `--verbosity warn`, which `check-deps-audit.sh` passes. The reading of `scripts/osv-allowlist.mjs` took `ignoreUntil` as a record's only date key. No record holds either key.
+
+**Solution.**
+
+- `package.json` pins `aqua:google/osv-scanner@2.8.0` (`pnpm update --latest osv-scanner`). In the lockfile only the `osv-scanner` entry moves — its version, URLs and checksums, for the same six assets.
+- `scripts/osv-allowlist.mjs` takes `effectiveUntil`, a TOML local date, and refuses `ignoreUntil` as a key it does not read; a cell of `osv-allowlist.test.mjs` holds the refusal. The head of `scripts/osv-scanner.toml` names the key.
+- `OSV_SCANNER_FLOOR` stays 2.6.0. 2.6.0 refuses a record with `effectiveUntil` as an unknown key and exits 127, which the script reports as an audit that did not run.
+
+**Why.**
+
+- **The findings are the same.** Over the five lockfiles both releases report no finding and filter the same 22 through the allowlist, line for line, in runs ordered A, B, A, B, on the tree before the bump and again on the tree after it.
+- **One kind of package leaves the scan.** 2.8.0 reads 4272 packages to 2.6.0's 4274. The two it leaves out are the Tauri examples' own crates, `real-router-tauri-browser-demo` and `real-router-tauri-navigation-demo` 0.0.0, which have no `source` in their `Cargo.lock` (osv-scalibr#2748). Every other package is the same by lockfile, ecosystem, name and version.
+- **The new lockfile moves one package of the scan**, npm `osv-scanner` 2.6.0 to 2.8.0, under either release. OSV holds no advisory for npm `osv-scanner` at either version or with none; the same query for npm `lodash` 4.17.20 returns four.
+- **The exit codes are the same.** A planted `lodash` 4.17.20 exits 1 under both, with byte-identical output, the `has unused ignores:` list included. A proxy that refuses the connection, a malformed lockfile, a tracked lockfile that is missing, a TOML syntax error and a day its month lacks exit 127 under both, and an empty lockfile 128. Only the error text differs: 2.8.0 names the plugin (`Error running javascript/pnpmlock extractor`). The script reads the code, and the first line of `--version` keeps the form the floor's `sed` reads.
+- **The script's explicit lockfiles stay.** Under an ignored ancestor, `scan source -r` visits one inode, extracts nothing and exits 128 under 2.8.0 as under 2.6.0; without the `.gitignore` both extract the lockfile. google/osv-scanner#286 is closed as completed.
+- **What else reaches this repository.** 2.8.0 gives its HTTP client a 75-second response header timeout (google/osv-scanner#3337), so a stalled reply of osv.dev ends a pre-push scan with an error, per the release notes; not measured here. The rest of the three releases — SARIF, CycloneDX, HTML reports, container images, guided remediation, the MCP server, the experimental extractors — lies on no path the script takes: `scan source`, table output, `--lockfile` per file.
+
+**Measured.**
+
+- The sha256 the lockfile records for each of the six assets equals `osv-scanner_SHA256SUMS` of the release; a control with one byte changed differs.
+- Under 2.8.0 a record with `effectiveUntil` in the future hides its advisory and one in the past lets it through, as `ignoreUntil` does; `effectiveUntil = 2027-02-30` exits 127, as the cells of the reading say.
+- `osv-allowlist.test.mjs` passes its 32 cells. A key list that keeps `ignoreUntil` beside `effectiveUntil` fails the refusal cell, a date check that reads `ignoreUntil` fails the cell of the kinds that are no local date, and the old key list fails five.
+- `lint:dedupe`, `lint:audit`, `lint:deps`, the overrides check, `sync-config.mjs --check` and the tooling tests of the audit, the allowlist, `dependabot-failures` and the store cache pass. `scripts/codspeed-gate.mjs` answers `skip` for the change, and `RUN` for a control that adds an export to `packages/core/src/index.ts`.
+
+**Not measured.**
+
+- Whether Dependency Review passes a pull request that moves an `aqua:` entry: this change goes to `master` directly.

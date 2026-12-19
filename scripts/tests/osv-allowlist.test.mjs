@@ -127,7 +127,7 @@ test("the parser reads comments, quotes and both forms of a record; the order ho
       "",
       "[[IgnoredVulns]]",
       `id = '${A}'`,
-      "ignoreUntil = 2026-11-09",
+      "effectiveUntil = 2026-11-09",
       "",
     ].join("\n"),
     `IgnoredVulns = [{ id = "${B}" }, { id = "${A}" }]\n`,
@@ -160,6 +160,11 @@ test("a key, a type or an id this does not read is refused by name", () => {
     [
       `[[IgnoredVulns]]\nid = "${A}"\nwhy = "x"\n`,
       `${SOURCE}: record 1 (${A}): "why", a key this does not read`,
+    ],
+    // osv-scanner reads it as the deprecated name of `effectiveUntil`.
+    [
+      `[[IgnoredVulns]]\nid = "${A}"\nignoreUntil = 2026-11-09\n`,
+      `${SOURCE}: record 1 (${A}): "ignoreUntil", a key this does not read`,
     ],
     [
       '[[IgnoredVulns]]\nreason = "x"\n',
@@ -201,13 +206,13 @@ test("a GHSA id YAML would read as another value is refused", () => {
   }
 });
 
-/** The region of a file whose one record holds `ignoreUntil = <value>`. */
-const withIgnoreUntil = (value) =>
-  rendered(`[[IgnoredVulns]]\nid = "${A}"\nignoreUntil = ${value}\n`);
+/** The region of a file whose one record holds `effectiveUntil = <value>`. */
+const withEffectiveUntil = (value) =>
+  rendered(`[[IgnoredVulns]]\nid = "${A}"\neffectiveUntil = ${value}\n`);
 
 for (const date of ["2026-11-09", "2028-02-29"]) {
-  test(`ignoreUntil = ${date} is read as a TOML local date`, () => {
-    assert.deepEqual(withIgnoreUntil(date), ["allow-ghsas:", `  - ${A}`]);
+  test(`effectiveUntil = ${date} is read as a TOML local date`, () => {
+    assert.deepEqual(withEffectiveUntil(date), ["allow-ghsas:", `  - ${A}`]);
   });
 }
 
@@ -223,14 +228,14 @@ for (const date of [
   "2026-00-10",
   "2026-01-00",
 ]) {
-  test(`ignoreUntil = ${date} is refused by the parser, as osv-scanner refuses it`, () => {
+  test(`effectiveUntil = ${date} is refused by the parser, as osv-scanner refuses it`, () => {
     assert.equal(
       typeof Temporal,
       "object",
       "without a global Temporal the parser refuses every date",
     );
     assert.throws(
-      () => withIgnoreUntil(date),
+      () => withEffectiveUntil(date),
       (error) => {
         assert.ok(
           error.message.startsWith(`${SOURCE}: Invalid TOML document: `),
@@ -242,7 +247,7 @@ for (const date of [
   });
 }
 
-test("an ignoreUntil that is no local date is refused by name", () => {
+test("an effectiveUntil that is no local date is refused by name", () => {
   for (const value of [
     '"2026-11-09"',
     "2026-11-09T10:00:00Z",
@@ -250,9 +255,9 @@ test("an ignoreUntil that is no local date is refused by name", () => {
     "10:00:00",
   ]) {
     assert.throws(
-      () => withIgnoreUntil(value),
+      () => withEffectiveUntil(value),
       {
-        message: `${SOURCE}: record 1 (${A}): \`ignoreUntil\` is not a TOML local date such as 2026-11-09`,
+        message: `${SOURCE}: record 1 (${A}): \`effectiveUntil\` is not a TOML local date such as 2026-11-09`,
       },
       value,
     );

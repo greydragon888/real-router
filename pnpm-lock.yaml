@@ -139,8 +139,8 @@ importers:
         specifier: 6.55.0
         version: 6.55.0(@clack/prompts@1.9.0)
       osv-scanner:
-        specifier: aqua:google/osv-scanner@2.6.0
-        version: aqua:google/osv-scanner@2.6.0
+        specifier: aqua:google/osv-scanner@2.8.0
+        version: aqua:google/osv-scanner@2.8.0
       prettier:
         specifier: 3.10.2
         version: 3.10.2
@@ -6243,7 +6243,7 @@ packages:
   ordered-binary@1.6.3:
     resolution: {integrity: sha512-Bc8LnA2x4ZHRQ9LjCm/NOdD3+CTQPhGNu8m7/6+ERtiB6Bb/fn7nCySwcmAC+5WCqwelpSAQgo1VX9BGpsC0tQ==}
 
-  osv-scanner@aqua:google/osv-scanner@2.6.0:
+  osv-scanner@aqua:google/osv-scanner@2.8.0:
     resolution:
       type: variations
       variants:
@@ -6251,9 +6251,9 @@ packages:
             archive: file
             bin:
               osv-scanner: osv-scanner
-            integrity: sha256-ymmz080I+ImkncCjgxIvccxSi4OANnHfX9h02XSFsQg=
+            integrity: sha256-jvL4ZF5InYgBz6ZYxue6yipR6JchcKCegL7dTMt2hJQ=
             type: binary
-            url: https://github.com/google/osv-scanner/releases/download/v2.6.0/osv-scanner_linux_amd64
+            url: https://github.com/google/osv-scanner/releases/download/v2.8.0/osv-scanner_linux_amd64
           targets:
             - cpu: x64
               os: linux
@@ -6264,9 +6264,9 @@ packages:
             archive: file
             bin:
               osv-scanner: osv-scanner
-            integrity: sha256-LHFAPrRD0FiRxPJow613HPTxblRDRj/XhR749FTTx+Q=
+            integrity: sha256-7A+oClQ9fZMrnbwujatcz2g6EMojbd5RBwUJuwSkP2M=
             type: binary
-            url: https://github.com/google/osv-scanner/releases/download/v2.6.0/osv-scanner_linux_arm64
+            url: https://github.com/google/osv-scanner/releases/download/v2.8.0/osv-scanner_linux_arm64
           targets:
             - cpu: arm64
               os: linux
@@ -6277,9 +6277,9 @@ packages:
             archive: file
             bin:
               osv-scanner: osv-scanner
-            integrity: sha256-YMUpZjfpd7KO7aXH8TVz5EdlmmMpInN/lNEfp+MK1so=
+            integrity: sha256-UGYUcr6TWGxCfpvLKFZjVw4UmPH6ZSTj3lOc9v4jt4Q=
             type: binary
-            url: https://github.com/google/osv-scanner/releases/download/v2.6.0/osv-scanner_darwin_amd64
+            url: https://github.com/google/osv-scanner/releases/download/v2.8.0/osv-scanner_darwin_amd64
           targets:
             - cpu: x64
               os: darwin
@@ -6287,9 +6287,9 @@ packages:
             archive: file
             bin:
               osv-scanner: osv-scanner
-            integrity: sha256-mMRg3NN94lgZur11fQRUIEW2JDET4gntzU2J/tsCVrQ=
+            integrity: sha256-Q9riz9RePM3e71AhigmKibNeb3Kq1QC5QJXOpY+tPug=
             type: binary
-            url: https://github.com/google/osv-scanner/releases/download/v2.6.0/osv-scanner_darwin_arm64
+            url: https://github.com/google/osv-scanner/releases/download/v2.8.0/osv-scanner_darwin_arm64
           targets:
             - cpu: arm64
               os: darwin
@@ -6297,9 +6297,9 @@ packages:
             archive: file
             bin:
               osv-scanner: osv-scanner.exe
-            integrity: sha256-4O12RBGLcXsCjCSe6dNRUCTlXoUQdHygiQbrlnZTVNY=
+            integrity: sha256-qy+2GamNMoj5nSdeQHYFSr9w0KzcebJ6iMCDUz0q7Uc=
             type: binary
-            url: https://github.com/google/osv-scanner/releases/download/v2.6.0/osv-scanner_windows_amd64.exe
+            url: https://github.com/google/osv-scanner/releases/download/v2.8.0/osv-scanner_windows_amd64.exe
           targets:
             - cpu: x64
               os: win32
@@ -6307,13 +6307,13 @@ packages:
             archive: file
             bin:
               osv-scanner: osv-scanner.exe
-            integrity: sha256-yhN52g5AgnnvLIXN4IRqkDSVc4qRx7BloggEhDfBaGw=
+            integrity: sha256-rVGoI+91UPKc1tfTEWfuSUPh+X2Kz9zGhkM0OBqk/R4=
             type: binary
-            url: https://github.com/google/osv-scanner/releases/download/v2.6.0/osv-scanner_windows_arm64.exe
+            url: https://github.com/google/osv-scanner/releases/download/v2.8.0/osv-scanner_windows_arm64.exe
           targets:
             - cpu: arm64
               os: win32
-    version: 2.6.0
+    version: 2.8.0
     hasBin: true
 
   override-require@1.1.1:
@@ -12852,7 +12852,7 @@ snapshots:
   ordered-binary@1.6.3:
     optional: true
 
-  osv-scanner@aqua:google/osv-scanner@2.6.0: {}
+  osv-scanner@aqua:google/osv-scanner@2.8.0: {}
 
   override-require@1.1.1: {}
 
