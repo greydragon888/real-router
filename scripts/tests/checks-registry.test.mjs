@@ -210,6 +210,10 @@ const NOT_A_CHECK = new Map([
     AFTER_THE_FACT,
   ],
   [
+    "examples.yml#lint  node scripts/examples-plan.mjs --unlinted",
+    AFTER_THE_FACT,
+  ],
+  [
     'examples.yml#examples  node scripts/examples-server-output.mjs "$RUNNER_TEMP/e2e.log"',
     AFTER_THE_FACT,
   ],

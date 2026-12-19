@@ -6,7 +6,7 @@ Layout is organized by **runtime platform**, not by framework. Each platform sub
 
 ```
 examples/
-  shared/                   ← framework-agnostic: store, api, abilities, styles
+  shared/                   ← framework-agnostic: store, api, abilities, styles — the package examples-shared, whose lint reads them
   web/                      ← standard browser runtime, Vite-based apps
     react/ preact/ solid/ vue/ svelte/
       shared/Layout.tsx     ← per-framework shell (header + sidebar + content)
@@ -124,7 +124,8 @@ The glob `web/*/*/*` in `examples/pnpm-workspace.yaml` registers subgrouped pack
 - ⚠ `verifyDepsBeforeRun: false` in `pnpm-workspace.yaml` is load-bearing. With pnpm's default, the next `pnpm run` finds `node_modules` out of step with the lockfile and reinstalls the releases over the tarballs.
 - `pnpm -r` orchestrates here, not turbo: `pnpm --dir examples -r --no-bail run --if-present build`.
 - The weekly `examples.yml` is the only place the examples are linted, in a job nothing waits on that files its own issue. Locally: `pnpm lint:example` in an example. The same job runs `tests/` (`pnpm test:lint-config` here), which checks what the ESLint config gives each component kind — a green lint cannot show that.
-- On a pull request, `ci.yml` builds the examples the diff edits (`scripts/examples-plan.mjs`), against this checkout's tarballs.
+- A lint reads only the paths its `lint:example` names, so code no example holds sits in a package whose script names it: `shared/` is `examples-shared`, and a framework's `shared/` belongs to its aggregator. The weekly job fails on a file the ESLint config lints that no `lint:example` names (`scripts/examples-plan.mjs --unlinted`).
+- On a pull request, `ci.yml` builds the examples a change reaches (`scripts/examples-plan.mjs`), against this checkout's tarballs: an example whose directory it edits; for a file in no example's directory, every example under the closest directory that holds one — all of them for `shared/` and the workspace's own files, a framework's for its `shared/`, a subgroup's for its README; and every example that names a changed file by a relative path, a deleted one included, as the desktop examples name React's `Layout`. A diff of Markdown alone runs no pipeline and builds no example.
 
 ## Desktop-specific notes (`desktop/electron/`, `desktop/tauri/`)
 

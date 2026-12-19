@@ -60,6 +60,14 @@ jobs:
         if: ${{ !cancelled() && steps.lint.outcome != 'skipped' }}
         run: pnpm --dir examples run test:lint-config
 
+      # The files the config lints against the paths each lint:example names:
+      # `pnpm -r` lints only those paths, so code no package holds goes unread
+      # without a word. After the lint, whose own result an unread file leaves
+      # standing; not when the lint never ran.
+      - name: Every file the config lints is named by a lint
+        if: ${{ !cancelled() && steps.lint.outcome != 'skipped' }}
+        run: node scripts/examples-plan.mjs --unlinted
+
   examples:
     name: Build & Test Examples
     # Not on the self-hosted VPS: the build ran no faster there and held the

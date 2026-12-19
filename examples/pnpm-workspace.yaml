@@ -5,6 +5,7 @@
 # scripts/checkout-tarballs.mjs, which installs this checkout's packages in
 # their place through .pnpmfile.mjs and restores the committed lockfile.
 packages:
+  - "shared" # the modules examples of every framework import; its lint reads them
   - "web/*"
   - "web/*/*"
   - "web/*/*/*" # subgroups (e.g. web/react/animation-examples/)
