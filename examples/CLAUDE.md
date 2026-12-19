@@ -13,6 +13,7 @@ examples/
       basic/                ← each example is a standalone Vite app
       nested-routes/
       navigation-api/       ← (react only) navigation-plugin exclusive extensions, 5 UX scenarios
+      search-list/          ← (react only) a list its ?q, ?page and ?sort load: onNavigate on the hook's signal, the previous rows kept
       hash-examples/        ← (react only) thematic subgroup — hash-fragment + scroll coordination
         link-hash/          ← <Link hash> + state.context.url tab UI demo (#532)
         scroll-restoration/ ← createScrollRestoration behavior matrix (scenario table in its README)

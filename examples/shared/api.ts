@@ -29,6 +29,15 @@ export interface ProductQuery {
   sort?: ProductSort;
 }
 
+/**
+ * A `ProductQuery` with a text to look for: `q` keeps the products whose name
+ * or description holds it, case ignored, before `sort` and `page` apply.
+ * Without `q`, or with an empty one, every product.
+ */
+export interface ProductSearch extends ProductQuery {
+  q?: string;
+}
+
 export const PRODUCTS_PAGE_SIZE = 2;
 
 const users: User[] = [
@@ -67,8 +76,20 @@ const order: Record<ProductSort, (a: Product, b: Product) => number> = {
   date: (a, b) => b.added.localeCompare(a.added),
 };
 
-function listProducts({ page, sort }: ProductQuery): Product[] {
-  const sorted = sort === undefined ? products : products.toSorted(order[sort]);
+function matches(product: Product, q: string): boolean {
+  const text = q.toLowerCase();
+
+  return (
+    product.name.toLowerCase().includes(text) ||
+    product.description.toLowerCase().includes(text)
+  );
+}
+
+function listProducts({ q, page, sort }: ProductSearch): Product[] {
+  const found = q
+    ? products.filter((product) => matches(product, q))
+    : products;
+  const sorted = sort === undefined ? found : found.toSorted(order[sort]);
 
   if (page === undefined) {
     return sorted;
@@ -114,7 +135,7 @@ export const api = {
       signal,
     ),
   getProducts: (
-    query: ProductQuery = {},
+    query: ProductSearch = {},
     signal?: AbortSignal,
   ): Promise<Product[]> => delay(listProducts(query), signal),
   getProduct: (
