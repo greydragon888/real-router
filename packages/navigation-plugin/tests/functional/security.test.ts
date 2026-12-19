@@ -1,7 +1,8 @@
 import { createRouter } from "@real-router/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { navigationPluginFactory } from "../../src/factory";
+import { navigationPluginFactory } from "@real-router/navigation-plugin";
+
 import { MockNavigation } from "../helpers/mockNavigation";
 import {
   createMockNavigationBrowser,

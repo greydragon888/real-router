@@ -1,15 +1,16 @@
 import { createRouter } from "@real-router/core";
 import { describe, it, expect } from "vitest";
 
-import { navigationPluginFactory } from "../../src";
+import { navigationPluginFactory } from "@real-router/navigation-plugin";
+
 import { MockNavigation } from "../helpers/mockNavigation";
 import {
   createMockNavigationBrowser,
   routerConfig,
 } from "../helpers/testUtils";
 
-import type { NavigationBrowser } from "../../src/types";
 import type { Route, Router } from "@real-router/core";
+import type { NavigationBrowser } from "@real-router/navigation-plugin";
 
 /**
  * #1802 — every way `traverseToLast`'s inner `navigateToState()` can fail must
@@ -19,8 +20,8 @@ import type { Route, Router } from "@real-router/core";
  * The discriminating shape is core's reentrancy refusal: it emits no
  * lifecycle hook at all, so no hook can retire the record — the call that
  * staged it drops it when it returns. `ROUTE_NOT_FOUND` is absent from the table on purpose —
- * `resolveEntryToMatchedState` throws above the record's assignment, so an
- * unmatched entry never reaches `navigateToState()`. So is `SAME_STATES`:
+ * `findLastEntryForRoute` finds no entry whose URL no route matches, and
+ * `traverseToLast` throws above the record's assignment. So is `SAME_STATES`:
  * `findLastEntryForRoute` skips every entry of the page the router shows
  * (#3048, #3051), and with no other entry the same throw rejects the call.
  */

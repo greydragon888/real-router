@@ -2,15 +2,16 @@ import { createRouter } from "@real-router/core";
 import { getLifecycleApi } from "@real-router/core/api";
 import { describe, afterEach, it, expect } from "vitest";
 
-import { navigationPluginFactory } from "../../src";
+import { navigationPluginFactory } from "@real-router/navigation-plugin";
+
 import { MockNavigation } from "../helpers/mockNavigation";
 import {
   createMockNavigationBrowser,
   routerConfig,
 } from "../helpers/testUtils";
 
-import type { NavigationMeta } from "../../src/types";
 import type { Router, Unsubscribe } from "@real-router/core";
+import type { NavigationMeta } from "@real-router/navigation-plugin";
 
 /**
  * #531 — cross-document load priming via navigation.activation.

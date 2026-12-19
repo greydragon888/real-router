@@ -7,13 +7,10 @@ import {
 import { getLifecycleApi, getPluginApi } from "@real-router/core/api";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { navigationPluginFactory } from "../../src";
-import { PLUGIN_SYNC_INFO } from "../../src/navigation-browser";
+import { PLUGIN_SYNC_INFO } from "@real-router/navigation-plugin";
+
 import { MockNavigation } from "../helpers/mockNavigation";
-import {
-  createNavigationBrowserOver,
-  routerConfig,
-} from "../helpers/testUtils";
+import { navigationPluginOver, routerConfig } from "../helpers/testUtils";
 
 import type { Router } from "@real-router/core";
 
@@ -24,7 +21,7 @@ import type { Router } from "@real-router/core";
  * commits: in that moment its write waits for the landing, so it lands on the
  * entry the router stands on, and in WebKit it does not abort the return.
  *
- * It runs on the plugin's own `createNavigationBrowser`, which owns the wait,
+ * It runs on the plugin's own browser, which owns the wait,
  * over a `MockNavigation` that commits `traverseTo()` a task after the call.
  * History: `/`, `/home`, `/users/view/42`. A Back leaves `users.view` for
  * `home`; a Forward, made after a Back the router took, leaves `home` for
@@ -112,9 +109,7 @@ async function setup(): Promise<{ mock: MockNavigation; router: Router }> {
     defaultRoute: "home",
     allowNotFound: true,
   });
-  router.usePlugin(
-    navigationPluginFactory({}, createNavigationBrowserOver(mock)),
-  );
+  router.usePlugin(navigationPluginOver(mock));
   await router.start("/");
   await router.navigate("home");
   await router.navigate("users.view", { id: "42" });
@@ -441,6 +436,7 @@ describe("#2879 — a return the plugin started does not take the router off a n
 
     it("a commit to the URL the return lands on updates that entry's state", async () => {
       const { mock, router: r } = await setup();
+      const landingId = mock.entries()[2].id;
 
       onFirstLeave(r, "users.view", refuse);
       afterTraverse = () => {
@@ -461,6 +457,76 @@ describe("#2879 — a return the plugin started does not take the router off a n
           .entries()
           .map((entry) => (entry.getState() as { name: string }).name),
       ).toStrictEqual(["index", "home", "users.view"]);
+      expect(mock.entries()[2].id).toBe(landingId);
+    });
+
+    it("a commit to the URL a held write gives the landing entry updates it, and writes no second navigation", async () => {
+      const { mock, router: r } = await setup();
+      const navigate = vi.spyOn(mock, "navigate");
+
+      onFirstLeave(r, "users.view", refuse);
+      afterTraverse = () => {
+        void r
+          .navigate("index", {}, undefined, { replace: true })
+          .then(() => r.navigate("index", {}, undefined, { reload: true }))
+          .catch(() => undefined);
+      };
+      mock.back();
+      await settle();
+
+      expect(where(mock)).toStrictEqual(LANDED.Back.replace);
+      expect(
+        navigate.mock.calls.filter(
+          ([, options]) => options?.info === PLUGIN_SYNC_INFO,
+        ),
+      ).toHaveLength(1);
+    });
+
+    it("an update held for the landing keeps its own state when a navigation after it reuses the plugin's buffer", async () => {
+      const { mock, router: r } = await setup();
+
+      onFirstLeave(r, "users.view", refuse);
+      afterTraverse = () => {
+        void r
+          .navigate("users.view", { id: "42" }, undefined, { reload: true })
+          .then(() => r.navigate("home"))
+          .catch(() => undefined);
+      };
+      mock.back();
+      await settle();
+
+      expect(where(mock)).toStrictEqual({
+        entries: ["/", "/home", "/users/view/42", "/home"],
+        index: 3,
+        route: "home",
+      });
+      expect(
+        mock
+          .entries()
+          .map((entry) => (entry.getState() as { name: string }).name),
+      ).toStrictEqual(["index", "home", "users.view", "home"]);
+    });
+
+    it("while the return travels, the history extensions answer from the entry it goes to", async () => {
+      const { mock, router: r } = await setup();
+      let seen: unknown;
+
+      onFirstLeave(r, "users.view", refuse);
+      afterTraverse = () => {
+        seen = {
+          canGoBack: r.canGoBack(),
+          canGoForward: r.canGoForward(),
+          back: r.peekBack()?.name,
+        };
+      };
+      mock.back();
+      await settle();
+
+      expect(seen).toStrictEqual({
+        canGoBack: true,
+        canGoForward: false,
+        back: "home",
+      });
     });
 
     it("a Back refused after the landing returns to the entry the navigation wrote", async () => {
@@ -529,6 +595,53 @@ describe("#2879 — a return the plugin started does not take the router off a n
         route: undefined,
       });
       expect(mock.crossDocumentNavigations).toStrictEqual([]);
+    });
+
+    it("a stop after a write the return holds drops the write: the document stays, and a restart writes at once", async () => {
+      const { mock, router: r } = await setup();
+
+      onFirstLeave(r, "users.view", refuse);
+      afterTraverse = () => {
+        void r
+          .navigate("index", {}, undefined, { replace: true })
+          .then(() => {
+            r.stop();
+          })
+          .catch(() => undefined);
+      };
+      mock.back();
+      await settle();
+
+      expect(where(mock)).toStrictEqual({
+        entries: ["/", "/home", "/users/view/42"],
+        index: 2,
+        route: undefined,
+      });
+      expect(mock.crossDocumentNavigations).toStrictEqual([]);
+
+      // The stop ended the hold: a restart writes at once.
+      await r.start("/users/list");
+
+      expect(mock.currentUrl).toBe("http://localhost/users/list");
+    });
+
+    it("a stop ends the wait of a return that never commits: a restart reads the entry the browser stands on", async () => {
+      const { mock, router: r } = await setup();
+
+      mock.hangTraversals();
+      onFirstLeave(r, "users.view", refuse);
+      mock.back();
+      await settle();
+      r.stop();
+      await r.start("/home");
+
+      expect(r.canGoForward()).toBe(true);
+      expect(r.peekForward()?.name).toBe("users.view");
+      expect(where(mock)).toStrictEqual({
+        entries: ["/", "/home", "/users/view/42"],
+        index: 1,
+        route: "home",
+      });
     });
 
     it("a return that never commits lets the write out once its bound passes", async () => {

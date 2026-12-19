@@ -2,12 +2,13 @@ import { createRouter, errorCodes, UNKNOWN_ROUTE } from "@real-router/core";
 import { getLifecycleApi, getPluginApi } from "@real-router/core/api";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { navigationPluginFactory } from "../../src";
+import { navigationPluginFactory } from "@real-router/navigation-plugin";
+
 import { MockNavigation } from "../helpers/mockNavigation";
 import { createMockNavigationBrowser } from "../helpers/testUtils";
 
-import type { NavigationMeta } from "../../src/types";
 import type { Router } from "@real-router/core";
+import type { NavigationMeta } from "@real-router/navigation-plugin";
 
 /**
  * #3234 — `getLocation()` reads the address, and `holdAddress()` keeps the

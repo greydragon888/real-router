@@ -3,11 +3,9 @@ import { createRouter, errorCodes, RouterError } from "@real-router/core";
 import { getLifecycleApi } from "@real-router/core/api";
 import { describe, expect } from "vitest";
 
-import { navigationPluginFactory } from "@real-router/navigation-plugin";
-
 import { PLUGIN_SYNC_INFO } from "../../src/navigation-browser";
 import { MockNavigation } from "../helpers/mockNavigation";
-import { createNavigationBrowserOver } from "../helpers/testUtils";
+import { navigationPluginOver } from "../helpers/testUtils";
 import { NUM_RUNS, ROUTES, createPluginRouterWithMock } from "./helpers";
 
 import type { Router } from "@real-router/core";
@@ -333,9 +331,7 @@ describe("refused browser navigation — navigation-plugin (#2740)", () => {
       const mock = new MockNavigation("http://localhost/");
       const router = createRouter(ROUTES, { defaultRoute: "home" });
 
-      router.usePlugin(
-        navigationPluginFactory({}, createNavigationBrowserOver(mock)),
-      );
+      router.usePlugin(navigationPluginOver(mock));
       await router.start("/");
 
       try {

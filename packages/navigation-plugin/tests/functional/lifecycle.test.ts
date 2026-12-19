@@ -2,7 +2,8 @@ import { createRouter, errorCodes } from "@real-router/core";
 import { getLifecycleApi } from "@real-router/core/api";
 import { describe, beforeEach, afterEach, it, expect, vi } from "vitest";
 
-import { navigationPluginFactory } from "../../src";
+import { navigationPluginFactory } from "@real-router/navigation-plugin";
+
 import { MockNavigation } from "../helpers/mockNavigation";
 import {
   createMockNavigationBrowser,
@@ -10,8 +11,8 @@ import {
   noop,
 } from "../helpers/testUtils";
 
-import type { NavigationBrowser } from "../../src/types";
 import type { Router, Unsubscribe } from "@real-router/core";
+import type { NavigationBrowser } from "@real-router/navigation-plugin";
 
 let router: Router;
 let mockNav: MockNavigation;

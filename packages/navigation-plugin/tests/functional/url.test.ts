@@ -1,8 +1,8 @@
 import { createRouter } from "@real-router/core";
 import { describe, expect, it } from "vitest";
 
-import { navigationPluginFactory } from "../../src/factory";
-import { createNavigationFallbackBrowser } from "../../src/ssr-fallback";
+import { navigationPluginFactory } from "@real-router/navigation-plugin";
+
 import { MockNavigation } from "../helpers/mockNavigation";
 import {
   createMockNavigationBrowser,
@@ -13,8 +13,8 @@ import {
 // owned and unit-tested to 100% by the shared test node. This file drives the
 // navigation-plugin's URL *wiring* through its public surface rather than
 // calling those functions directly:
-//   - extractPath → the real browser's getLocation (navigation-browser.test.ts,
-//     base-stripping precision).
+//   - extractPath → router.getLocation() over the plugin's own browser
+//     (navigation-browser.test.ts, base-stripping precision).
 //   - buildUrl    → router.buildUrl(...) below.
 //   - urlToPath   → router.matchUrl(...) below.
 // Pure-function edge cases (empty pathname, "//"-preservation) stay in the
@@ -162,55 +162,5 @@ describe("matchUrl extension (via plugin)", () => {
     await router.start("/home");
 
     expect(router.matchUrl("ftp://files.example.com/doc")).toBeUndefined();
-  });
-});
-
-describe("SSR Fallback", () => {
-  it("createNavigationFallbackBrowser returns no-op browser", () => {
-    const browser = createNavigationFallbackBrowser("test-context");
-
-    expect(browser.getLocation()).toBe("/");
-    expect(browser.getHash()).toBe("");
-    expect(browser.currentEntry).toBeNull();
-    expect(browser.entries()).toStrictEqual([]);
-
-    browser.navigate("http://localhost/foo", { state: {}, history: "push" });
-    browser.replaceState({}, "http://localhost/bar");
-    browser.updateCurrentEntry({ state: {} });
-    browser.traverseTo("some-key");
-
-    // noop methods must not mutate state
-    expect(browser.getLocation()).toBe("/");
-    expect(browser.getHash()).toBe("");
-    expect(browser.currentEntry).toBeNull();
-    expect(browser.entries()).toStrictEqual([]);
-
-    const cleanup = browser.addNavigateListener(() => {});
-
-    expect(typeof cleanup).toBe("function");
-
-    cleanup();
-  });
-
-  it("warns once in SSR context", () => {
-    const warnings: string[] = [];
-    const origWarn = console.warn;
-
-    console.warn = (...args: unknown[]) => {
-      warnings.push(String(args[0]));
-    };
-
-    try {
-      const browser = createNavigationFallbackBrowser("ssr-test");
-
-      browser.getLocation();
-      browser.getHash();
-      browser.navigate("http://localhost/x", { state: {}, history: "push" });
-
-      expect(warnings).toHaveLength(1);
-      expect(warnings[0]).toContain("ssr-test");
-    } finally {
-      console.warn = origWarn;
-    }
   });
 });

@@ -672,7 +672,7 @@ function syncUrlToRouterState(
     const ctxHash = (
       currentState.context as { url?: { hash?: string } } | undefined
     )?.url?.hash;
-    const url = buildEntryUrl(currentState.path, ctxHash ?? "", base);
+    const url = buildEntryUrl(currentState.path, ctxHash, base);
 
     // An entry whose URL already is the router's is left alone, as
     // `onTransitionSuccess` leaves it (#580): the write would abort the
