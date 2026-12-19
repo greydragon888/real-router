@@ -1,18 +1,16 @@
+import { createRouter } from "@real-router/core";
 import { describe, expect, it } from "vitest";
 
-import { validateLimits, validateOptions } from "../../src/validators/options";
+import { validationPlugin } from "@real-router/validation-plugin";
 
 /**
- * The option validators judge a bag by its PROTOTYPE, on the same pair every
- * other site in the tree tests (#2217).
+ * A null-prototype option bag installs the plugin (#2217).
  *
- * ⚠ **The door cannot state this, which is why the cells are on the functions.**
- * `validateOptions` has one non-test caller — the plugin's retrospective pass
- * over `api.getOptions()`, core's own copy — so a caller's prototype never
- * reaches here today. Measured: a router built with a null-prototype
- * `defaultParams` installs the plugin without a throw both before and after this
- * change. The cells below therefore pin the PREDICATE, which is the thing that
- * would be wrong the day a door hands these functions a bag the caller owns.
+ * The retrospective pass at `usePlugin` judges the options core stored, and core
+ * copies an object `limits`, `defaultParams` or `defaultSearch` into an object of
+ * its own: the caller's prototype never reaches the pass. What still reaches it
+ * is what the copy keeps — an array stays an array, and a primitive or `null`
+ * stays itself — so those are the bags it refuses.
  */
 
 const nullProtoBag = (
@@ -20,23 +18,16 @@ const nullProtoBag = (
 ): Record<string, unknown> =>
   Object.assign(Object.create(null) as Record<string, unknown>, source);
 
-/** Both plain prototypes, which is what "plain bag" means everywhere else. */
-const ACCEPTED: readonly (readonly [string, () => Record<string, unknown>])[] =
-  [
-    ["an ordinary literal", () => ({ maxListeners: 50 })],
-    ["a null-prototype bag", () => nullProtoBag({ maxListeners: 50 })],
-    [
-      "a literal demoted with setPrototypeOf",
-      () =>
-        Object.setPrototypeOf({ maxListeners: 50 }, null) as Record<
-          string,
-          unknown
-        >,
-    ],
-  ];
+const SLOTS = ["limits", "defaultParams", "defaultSearch"] as const;
 
-/** Anything else, and the refusal is unchanged. */
-const REFUSED: readonly (readonly [string, () => unknown])[] = [
+/** Every object bag, whatever its prototype: core's copy is what is judged. */
+const ACCEPTED: readonly (readonly [string, () => unknown])[] = [
+  ["an ordinary literal", () => ({ maxListeners: 50 })],
+  ["a null-prototype bag", () => nullProtoBag({ maxListeners: 50 })],
+  [
+    "a literal demoted with setPrototypeOf",
+    () => Object.setPrototypeOf({ maxListeners: 50 }, null) as unknown,
+  ],
   ["a Date", () => new Date(0)],
   [
     "a class instance",
@@ -45,50 +36,48 @@ const REFUSED: readonly (readonly [string, () => unknown])[] = [
         readonly maxListeners = 50;
       })(),
   ],
+];
+
+/** What core's copy keeps as it was handed. */
+const REFUSED: readonly (readonly [string, () => unknown])[] = [
   ["an array", () => [50]],
   ["a string", () => "maxListeners=50"],
   ["null", () => null],
 ];
 
-describe("option bags are judged by prototype, not by their own constructor (#2217)", () => {
+function install(slot: (typeof SLOTS)[number], bag: unknown): void {
+  createRouter([{ name: "home", path: "/" }], {
+    [slot]: bag,
+  }).usePlugin(validationPlugin());
+}
+
+describe("option bags at the retrospective pass (#2217)", () => {
   it("CONTROL — every table below registers the cells it claims to", () => {
-    expect(ACCEPTED).toHaveLength(3);
-    expect(REFUSED).toHaveLength(5);
+    expect(SLOTS).toHaveLength(3);
+    expect(ACCEPTED).toHaveLength(5);
+    expect(REFUSED).toHaveLength(3);
   });
 
-  it.each(ACCEPTED)("validateLimits accepts %s", (_label, build) => {
+  describe.each(SLOTS)("%s", (slot) => {
+    it.each(ACCEPTED)("installs over %s", (_label, build) => {
+      expect(() => {
+        install(slot, build());
+      }).not.toThrow();
+    });
+
+    it.each(REFUSED)("refuses %s", (_label, build) => {
+      expect(() => {
+        install(slot, build());
+      }).toThrow(TypeError);
+    });
+  });
+
+  it("a function still passes where a defaults bag is expected — the other accepted shape", () => {
     expect(() => {
-      validateLimits(build(), "test");
+      install("defaultParams", () => ({}));
     }).not.toThrow();
-  });
-
-  it.each(REFUSED)("validateLimits refuses %s", (_label, build) => {
     expect(() => {
-      validateLimits(build(), "test");
-    }).toThrow(TypeError);
-  });
-
-  it.each(ACCEPTED)(
-    "validateOptions accepts %s as defaultParams",
-    (_label, build) => {
-      expect(() => {
-        validateOptions({ defaultParams: build() }, "test");
-      }).not.toThrow();
-    },
-  );
-
-  it.each(ACCEPTED)(
-    "validateOptions accepts %s as defaultSearch",
-    (_label, build) => {
-      expect(() => {
-        validateOptions({ defaultSearch: build() }, "test");
-      }).not.toThrow();
-    },
-  );
-
-  it("a function still passes where a bag is expected — the other accepted shape", () => {
-    expect(() => {
-      validateOptions({ defaultParams: () => ({}) }, "test");
+      install("defaultSearch", () => ({}));
     }).not.toThrow();
   });
 });

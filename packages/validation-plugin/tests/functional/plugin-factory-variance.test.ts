@@ -1,7 +1,7 @@
 import { createRouter } from "@real-router/core";
 import { describe, expect, expectTypeOf, it } from "vitest";
 
-import { validationPlugin } from "../../src/validationPlugin";
+import { validationPlugin } from "@real-router/validation-plugin";
 
 import type { PluginFactory } from "@real-router/core";
 

@@ -2746,8 +2746,6 @@ describe("how many times core reads a caller-owned SCALAR slot (#2085)", () => {
       // is judged on one answer and registered on another. Moving the validator
       // onto the same snapshot is #1911's door change.
       "packages/core/src/engine/validation/route-batch.ts · validateRouteName · route.name": 3,
-      "packages/validation-plugin/src/validators/forwardTo.ts · validateRouteProperties · route.canActivate": 3,
-      "packages/validation-plugin/src/validators/forwardTo.ts · validateRouteProperties · route.canDeactivate": 3,
       "packages/validation-plugin/src/validators/forwardTo.ts · validateRouteProperties · route.children": 2,
 
       // ── mutually exclusive ARMS: one read per execution ──────────────────

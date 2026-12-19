@@ -4,14 +4,16 @@ Invariants verified by property-based tests (`tests/property/`). Each invariant 
 
 ## validateOptions
 
-| #   | Invariant                                                                                    | Runs   |
-| --- | -------------------------------------------------------------------------------------------- | ------ |
-| 1   | Any combination of valid enum values and valid types never throws                            | 10,000 |
-| 2   | Unknown option keys always throw `TypeError` ("Unknown option")                              | 5,000  |
-| 3   | Invalid values of the three enum domains below always throw `TypeError`                      | 5,000  |
-| 4   | Non-object inputs (null, undefined, array, string, number, boolean) always throw `TypeError` | 5,000  |
-| 5   | Any subset of valid fields (partial options) never throws                                    | 5,000  |
-| 6   | Limit values outside `[min, max]` bounds always throw `RangeError`                           | 3,000  |
+| #   | Invariant                                                               | Runs   |
+| --- | ----------------------------------------------------------------------- | ------ |
+| 1   | Any combination of valid enum values and valid types never throws       | 10,000 |
+| 2   | Unknown option keys always throw `TypeError` ("Unknown option")         | 5,000  |
+| 3   | Invalid values of the three enum domains below always throw `TypeError` | 5,000  |
+| 4   | Any subset of valid fields (partial options) never throws               | 5,000  |
+| 5   | Limit values outside `[min, max]` bounds always throw `RangeError`      | 3,000  |
+
+The bag itself is never refused: the retrospective pass reads the options core
+stored, and core stores them as an object of its own.
 
 ### Valid enum domains
 
@@ -161,14 +163,13 @@ refusal itself; this page does not mirror the members (#2088).
 
 ## Lifecycle namespace
 
-| #   | Invariant                                                                       | Runs |
-| --- | ------------------------------------------------------------------------------- | ---- |
-| 1   | `validateHandler`: boolean or function never throws                             | 50   |
-| 2   | `validateHandler`: non-boolean non-function always throws `TypeError`           | 50   |
-| 3   | `validateHandlerLimit`: count below default limit (200) never throws            | 50   |
-| 4   | `validateHandlerLimit`: count at/above default limit always throws `RangeError` | 50   |
-| 5   | `validateHandlerLimit`: count at custom limit always throws `RangeError`        | 50   |
-| 6   | `validateHandlerLimit`: `maxLifecycleHandlers=0` disables limit (never throws)  | —    |
+| #   | Invariant                                                                      | Runs |
+| --- | ------------------------------------------------------------------------------ | ---- |
+| 1   | `validateHandler`: boolean or function never throws                            | 50   |
+| 2   | `validateHandler`: non-boolean non-function always throws `TypeError`          | 50   |
+| 3   | `validateHandlerLimit`: count below the limit never throws                     | 50   |
+| 4   | `validateHandlerLimit`: count at/above the limit always throws `RangeError`    | 50   |
+| 5   | `validateHandlerLimit`: `maxLifecycleHandlers=0` disables limit (never throws) | —    |
 
 ## Dependencies namespace
 
@@ -197,11 +198,14 @@ The retrospective pass checks committed **state** (re-run on `usePlugin` and eve
 
 ## Options — validateLimitValue
 
-| #   | Invariant                                                                          | Runs |
-| --- | ---------------------------------------------------------------------------------- | ---- |
-| 1   | Valid `maxDependencies` integer in `[0, 10000]` never throws                       | 50   |
-| 2   | Non-integer values (float, NaN, Infinity, string, boolean, null) throw `TypeError` | 50   |
-| 3   | `maxDependencies` out of bounds always throws `RangeError`                         | 50   |
+| #   | Invariant                                                                      | Runs |
+| --- | ------------------------------------------------------------------------------ | ---- |
+| 1   | Valid `maxDependencies` integer in `[0, 10000]` never throws                   | 50   |
+| 2   | Non-number values (string, boolean, null, undefined, object) throw `TypeError` | 50   |
+| 3   | `maxDependencies` out of bounds always throws `RangeError`                     | 50   |
+
+A non-integer NUMBER is refused earlier in the same pass, by
+`validateDependenciesStructure` over the limits core resolved.
 
 ## Cross-cutting: Idempotency
 

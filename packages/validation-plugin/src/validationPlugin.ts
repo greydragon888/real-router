@@ -50,10 +50,8 @@ import {
   warnPluginAfterStart,
 } from "./validators/plugins";
 import {
-  validateExistingRoutes,
   validateForwardToConsistency,
   validateRoutePropertiesStore,
-  validateForwardToTargetsStore,
   validateDependenciesStructure,
   validateLimitsConsistency,
   validateConfiguredDefaultRoute,
@@ -260,13 +258,10 @@ export function validationPlugin<
       const limits = api.getResolvedLimits();
       const options = api.getOptions();
 
-      validateExistingRoutes(routes);
       validateForwardToConsistency(forwardMap, lookup);
       validateRoutePropertiesStore(routes);
-      validateForwardToTargetsStore(forwardMap, lookup);
       validateDependenciesStructure(limits);
       validateLimitsConsistency(
-        options,
         api.getDependencyKeys().length,
         limits.maxDependencies,
       );
@@ -640,8 +635,8 @@ export function validationPlugin<
     // the plugin is already installed by the time core reports.
     const removePluginAfterStartDiagnostic = api.subscribeDiagnostic(
       "PLUGIN_AFTER_START",
-      (methodName) => {
-        warnPluginAfterStart(methodName, api.logger);
+      () => {
+        warnPluginAfterStart(api.logger);
       },
     );
 

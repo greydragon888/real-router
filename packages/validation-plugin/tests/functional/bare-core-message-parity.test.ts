@@ -4,8 +4,6 @@ import { describe, expect, it } from "vitest";
 
 import { validationPlugin } from "@real-router/validation-plugin";
 
-import { throwIfInternalRoute } from "../../src/validators/routes";
-
 import type { RoutesApi } from "@real-router/core/api";
 
 /**
@@ -24,11 +22,10 @@ import type { RoutesApi } from "@real-router/core/api";
  * bare-core registration and the `validateRoute` this plugin runs both call —
  * there is no second string to hold against it.
  *
- * ⚑ **A mirrored wording is compared by CALLING the plugin's copy directly.**
- * Core refuses first at every one of these doors, so driving the door twice
- * compares one code path with itself; what the reserved-prefix cell below does
- * instead is put core's live message beside the string this plugin would have
- * produced.
+ * ⚑ **The reserved-prefix copy speaks at `replace`.** There the plugin's
+ * batch check refuses before core does and names the door called, while core
+ * names `addRoute`, so the door heads tell the two strings apart and the cell
+ * below compares the wording after them.
  *
  * ⚑ It lives HERE and not in core because core devDepends only on
  * `@real-router/ssr-utils` — the two layers can only be compared from this side.
@@ -109,33 +106,40 @@ describe("bare core matches the validated build, message for message (#1896)", (
     expect(withoutPlugin).toMatch(/^\[router\.[a-zA-Z]+Route]/);
   });
 
-  it.each(DOORS)(
+  it.each([
+    ...DOORS,
+    [
+      "replace (a child)",
+      (api: RoutesApi, name: unknown) => {
+        api.replace([
+          { name: "kid", path: "/kid", children: [{ name, path: "/k" }] },
+        ] as never);
+      },
+    ] as const,
+  ])(
     "%s: both layers refuse a reserved @@ name with one wording",
     (door, call) => {
       // ⚠ The door core NAMES, which is not always the door called: its refusal
       // for a batch lives inside the add path, so `replace` reports `addRoute`.
-      // This plugin's own copy names `replaceRoutes` there, and
-      // `validator-boundary-authority-2322` owns that divergence; here the
-      // mapping is what keeps this cell comparing wordings rather than doors.
-      const coreMethod: Record<string, string> = {
-        add: "addRoute",
-        replace: "addRoute",
-        remove: "removeRoute",
-        update: "updateRoute",
+      // This plugin's copy refuses a `replace` batch first and names
+      // `replaceRoutes`; `validator-boundary-authority-2322` owns that divergence.
+      const heads: Record<string, readonly [string, string]> = {
+        add: ["addRoute", "addRoute"],
+        replace: ["addRoute", "replaceRoutes"],
+        "replace (a child)": ["addRoute", "replaceRoutes"],
+        remove: ["removeRoute", "removeRoute"],
+        update: ["updateRoute", "updateRoute"],
       };
-
+      const [bareHead, validatedHead] = heads[door];
       const reserved = "@@internal";
-      const bareMessage = messageOf(() => call(bare(), reserved));
+      const wording = `Route name "${reserved}" uses the reserved "@@" prefix. Routes with this prefix are internal and cannot be modified through the public API.`;
 
-      expect(bareMessage).toContain('uses the reserved "@@" prefix');
-
-      // CONTROL — the plugin's own copy is reached only when core lets it
-      // through, so this compares the two WORDINGS, not the two code paths.
-      expect(
-        messageOf(() => {
-          throwIfInternalRoute(reserved, coreMethod[door]);
-        }),
-      ).toBe(bareMessage);
+      expect(messageOf(() => call(bare(), reserved))).toBe(
+        `[router.${bareHead}] ${wording}`,
+      );
+      expect(messageOf(() => call(withPlugin(), reserved))).toBe(
+        `[router.${validatedHead}] ${wording}`,
+      );
     },
   );
 

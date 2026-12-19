@@ -414,9 +414,9 @@ whole suite green.
 
 ### Core's limit defaults live in ONE place here (#1879)
 
-`helpers.ts` exports `CORE_LIMIT_DEFAULTS`, and every reader takes its fallback from it, in one of two shapes: a `?? …` (in `validationPlugin.ts`) or a defaulted parameter (`eventBus.ts`, `lifecycle.ts`, `plugins.ts`). Core keeps `DEFAULT_LIMITS` internal, so this is a copy by decision, not by accident.
+`helpers.ts` declares `CORE_LIMIT_DEFAULTS`, and every reader takes its fallback from it, as a `?? …` in `validationPlugin.ts`; the validators take the limit as a required argument. Core keeps `DEFAULT_LIMITS` internal, so this is a copy by decision, not by accident.
 
-Two things keep it honest, and they answer different questions. `Readonly<LimitsConfig>` — core's own interface — is what a **key** added in core hits, as a TS2741 here and in `LIMIT_BOUNDS`. `tests/functional/limit-defaults-authority-1879.test.ts` is what a **value** hits: it reads the resolved bag off a router built with no `limits`, so it compares against what core enforces rather than what any file says. The same file scans `src/` for a re-inlined literal, which is what stops the eight-copies shape coming back.
+Two things keep it honest, and they answer different questions. `Readonly<LimitsConfig>` — core's own interface — is what a **key** added in core hits, as a TS2741 here and in `LIMIT_BOUNDS`. `tests/functional/limit-defaults-authority-1879.test.ts` is what a **value** hits: it reads the resolved bag off a router built with no `limits` and compares it with the copy it reads off `helpers.ts`'s syntax tree, so the core side is what core enforces rather than what any file says. The same file scans `src/` for a re-inlined literal, which is what stops the eight-copies shape coming back.
 
 ### Every declared limit is OPT-IN — except the listener pair, which bare core enforces
 

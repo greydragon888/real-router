@@ -1,5 +1,8 @@
 // packages/validation-plugin/src/type-guards/guards/primitives.ts
 
+/** Captured at module load, as `options.ts` captures it (#1971). */
+const hasOwn = Object.hasOwn;
+
 /**
  * Type guard for string type.
  *
@@ -24,13 +27,16 @@ export function isBoolean(value: unknown): value is boolean {
  * Type guard for object key existence.
  * Narrows the key type to a valid key of the object.
  *
+ * An OWN key only: a name the prototype chain answers to — `toString`,
+ * `constructor` — is no key of the table.
+ *
  * @param key - Key to check
  * @param obj - Object to check in
- * @returns true if key exists in object
+ * @returns true if key is an own key of the object
  */
 export function isObjKey<T extends object>(
   key: string,
   obj: T,
 ): key is Extract<keyof T, string> {
-  return key in obj;
+  return hasOwn(obj, key);
 }

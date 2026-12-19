@@ -3,7 +3,7 @@
 import { createRouter } from "@real-router/core";
 import { describe, expect, it } from "vitest";
 
-import { validationPlugin } from "../../src";
+import { validationPlugin } from "@real-router/validation-plugin";
 
 /**
  * An error this plugin THROWS stays open to the tools that write into an error

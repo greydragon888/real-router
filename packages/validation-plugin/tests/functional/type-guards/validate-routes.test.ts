@@ -1,10 +1,34 @@
-import { describe, it, expect, expectTypeOf } from "vitest";
+import { createRouter } from "@real-router/core";
+import { getRoutesApi } from "@real-router/core/api";
+import { describe, it, expect } from "vitest";
 
-import { validateRouteName } from "../../../src/type-guards";
+import { validationPlugin } from "@real-router/validation-plugin";
+
+/**
+ * The plugin's route-name rule, asked through the doors that hand it the
+ * caller's name: `getRoutesApi(router).has` and `router.canNavigateTo`. Each
+ * refusal names the door it came from.
+ */
+const router = ((): ReturnType<typeof createRouter> => {
+  const built = createRouter([{ name: "home", path: "/home" }]);
+
+  built.usePlugin(validationPlugin());
+
+  return built;
+})();
+
+const DOORS = {
+  hasRoute: (name: unknown) => getRoutesApi(router).has(name as string),
+  canNavigateTo: (name: unknown) => router.canNavigateTo(name as string),
+} as const;
+
+function judgeName(name: unknown, door: keyof typeof DOORS): void {
+  DOORS[door](name);
+}
 
 describe("Route Validators", () => {
   describe("isRouteName", () => {
-    const methodName = "testMethod";
+    const methodName = "hasRoute";
 
     describe("Type validation", () => {
       it("should throw TypeError for non-string values", () => {
@@ -21,10 +45,10 @@ describe("Route Validators", () => {
 
         nonStringValues.forEach(({ value, type }) => {
           expect(() => {
-            validateRouteName(value, methodName);
+            judgeName(value, methodName);
           }).toThrow(TypeError);
           expect(() => {
-            validateRouteName(value, methodName);
+            judgeName(value, methodName);
           }).toThrow(
             `[router.${methodName}] Route name must be a string, got ${type}`,
           );
@@ -33,7 +57,7 @@ describe("Route Validators", () => {
 
       it("should not throw for valid string values", () => {
         expect(() => {
-          validateRouteName("validRoute", methodName);
+          judgeName("validRoute", methodName);
         }).not.toThrow();
       });
     });
@@ -41,7 +65,7 @@ describe("Route Validators", () => {
     describe("Empty and whitespace validation", () => {
       it("should accept empty string (root node)", () => {
         expect(() => {
-          validateRouteName("", methodName);
+          judgeName("", methodName);
         }).not.toThrow();
       });
 
@@ -58,7 +82,7 @@ describe("Route Validators", () => {
 
         whitespaceStrings.forEach((str) => {
           expect(() => {
-            validateRouteName(str, methodName);
+            judgeName(str, methodName);
           }).toThrow(
             `[router.${methodName}] Route name cannot contain only whitespace`,
           );
@@ -71,7 +95,7 @@ describe("Route Validators", () => {
         const maxLengthRoute = "a".repeat(10_000);
 
         expect(() => {
-          validateRouteName(maxLengthRoute, methodName);
+          judgeName(maxLengthRoute, methodName);
         }).not.toThrow();
       });
 
@@ -79,10 +103,10 @@ describe("Route Validators", () => {
         const tooLongRoute = "a".repeat(10_001);
 
         expect(() => {
-          validateRouteName(tooLongRoute, methodName);
+          judgeName(tooLongRoute, methodName);
         }).toThrow(TypeError);
         expect(() => {
-          validateRouteName(tooLongRoute, methodName);
+          judgeName(tooLongRoute, methodName);
         }).toThrow(
           `[router.${methodName}] Route name exceeds maximum length of 10000 characters. This is a technical safety limit.`,
         );
@@ -104,17 +128,17 @@ describe("Route Validators", () => {
 
         systemRoutes.forEach((route) => {
           expect(() => {
-            validateRouteName(route, methodName);
+            judgeName(route, methodName);
           }).not.toThrow();
         });
       });
 
       it("should not treat @ as system route", () => {
         expect(() => {
-          validateRouteName("@notSystem", methodName);
+          judgeName("@notSystem", methodName);
         }).toThrow();
         expect(() => {
-          validateRouteName("@", methodName);
+          judgeName("@", methodName);
         }).toThrow();
       });
     });
@@ -125,7 +149,7 @@ describe("Route Validators", () => {
 
         routesStartingWithDot.forEach((route) => {
           expect(() => {
-            validateRouteName(route, methodName);
+            judgeName(route, methodName);
           }).toThrow(TypeError);
         });
       });
@@ -135,7 +159,7 @@ describe("Route Validators", () => {
 
         routesEndingWithDot.forEach((route) => {
           expect(() => {
-            validateRouteName(route, methodName);
+            judgeName(route, methodName);
           }).toThrow(TypeError);
         });
       });
@@ -150,7 +174,7 @@ describe("Route Validators", () => {
 
         routesWithConsecutiveDots.forEach((route) => {
           expect(() => {
-            validateRouteName(route, methodName);
+            judgeName(route, methodName);
           }).toThrow(TypeError);
         });
       });
@@ -165,7 +189,7 @@ describe("Route Validators", () => {
 
         validDottedRoutes.forEach((route) => {
           expect(() => {
-            validateRouteName(route, methodName);
+            judgeName(route, methodName);
           }).not.toThrow();
         });
       });
@@ -186,7 +210,7 @@ describe("Route Validators", () => {
 
         validSegments.forEach((segment) => {
           expect(() => {
-            validateRouteName(segment, methodName);
+            judgeName(segment, methodName);
           }).not.toThrow();
         });
       });
@@ -202,7 +226,7 @@ describe("Route Validators", () => {
 
         validSegments.forEach((segment) => {
           expect(() => {
-            validateRouteName(segment, methodName);
+            judgeName(segment, methodName);
           }).not.toThrow();
         });
       });
@@ -222,7 +246,7 @@ describe("Route Validators", () => {
 
         validSegments.forEach((segment) => {
           expect(() => {
-            validateRouteName(segment, methodName);
+            judgeName(segment, methodName);
           }).not.toThrow();
         });
       });
@@ -232,10 +256,10 @@ describe("Route Validators", () => {
 
         invalidSegments.forEach((segment) => {
           expect(() => {
-            validateRouteName(segment, methodName);
+            judgeName(segment, methodName);
           }).toThrow(TypeError);
           expect(() => {
-            validateRouteName(segment, methodName);
+            judgeName(segment, methodName);
           }).toThrow(/Invalid route name/);
         });
       });
@@ -245,10 +269,10 @@ describe("Route Validators", () => {
 
         invalidSegments.forEach((segment) => {
           expect(() => {
-            validateRouteName(segment, methodName);
+            judgeName(segment, methodName);
           }).toThrow(TypeError);
           expect(() => {
-            validateRouteName(segment, methodName);
+            judgeName(segment, methodName);
           }).toThrow(/Invalid route name/);
         });
       });
@@ -272,10 +296,10 @@ describe("Route Validators", () => {
 
         invalidSegments.forEach((segment) => {
           expect(() => {
-            validateRouteName(segment, methodName);
+            judgeName(segment, methodName);
           }).toThrow(TypeError);
           expect(() => {
-            validateRouteName(segment, methodName);
+            judgeName(segment, methodName);
           }).toThrow(/Invalid route name/);
         });
       });
@@ -293,10 +317,10 @@ describe("Route Validators", () => {
 
         invalidRoutes.forEach((route) => {
           expect(() => {
-            validateRouteName(route, methodName);
+            judgeName(route, methodName);
           }).toThrow(TypeError);
           expect(() => {
-            validateRouteName(route, methodName);
+            judgeName(route, methodName);
           }).toThrow(/Invalid route name/);
         });
       });
@@ -313,7 +337,7 @@ describe("Route Validators", () => {
 
         validRoutes.forEach((route) => {
           expect(() => {
-            validateRouteName(route, methodName);
+            judgeName(route, methodName);
           }).not.toThrow();
         });
       });
@@ -325,21 +349,21 @@ describe("Route Validators", () => {
         const almostMaxRoute = "a".repeat(9999);
 
         expect(() => {
-          validateRouteName(almostMaxRoute, methodName);
+          judgeName(almostMaxRoute, methodName);
         }).not.toThrow();
 
         // Route with exactly 10000 characters
         const exactMaxRoute = "a".repeat(10_000);
 
         expect(() => {
-          validateRouteName(exactMaxRoute, methodName);
+          judgeName(exactMaxRoute, methodName);
         }).not.toThrow();
 
         // Route with 10001 characters (just over limit)
         const overMaxRoute = "a".repeat(10_001);
 
         expect(() => {
-          validateRouteName(overMaxRoute, methodName);
+          judgeName(overMaxRoute, methodName);
         }).toThrow("exceeds maximum length");
       });
 
@@ -348,7 +372,7 @@ describe("Route Validators", () => {
 
         validSingleChars.forEach((char) => {
           expect(() => {
-            validateRouteName(char, methodName);
+            judgeName(char, methodName);
           }).not.toThrow();
         });
 
@@ -356,22 +380,22 @@ describe("Route Validators", () => {
 
         invalidSingleChars.forEach((char) => {
           expect(() => {
-            validateRouteName(char, methodName);
+            judgeName(char, methodName);
           }).toThrow();
         });
       });
 
       it("should accept empty string as special root node case", () => {
         expect(() => {
-          validateRouteName("", methodName);
+          judgeName("", methodName);
         }).not.toThrow();
 
         // Empty string should be treated as string after validation
         const value: unknown = "";
 
-        validateRouteName(value, methodName);
-
-        expectTypeOf(value).toBeString();
+        expect(() => {
+          judgeName(value, methodName);
+        }).not.toThrow();
       });
 
       it("should handle Unicode characters", () => {
@@ -385,26 +409,26 @@ describe("Route Validators", () => {
 
         unicodeRoutes.forEach((route) => {
           expect(() => {
-            validateRouteName(route, methodName);
+            judgeName(route, methodName);
           }).toThrow(/Invalid route name/);
         });
       });
 
       it("should preserve error message method name", () => {
-        const customMethodName = "customMethod";
+        const customMethodName = "canNavigateTo";
 
         expect(() => {
-          validateRouteName(123, customMethodName);
+          judgeName(123, customMethodName);
         }).toThrow(`[router.${customMethodName}] Route name must be a string`);
 
         expect(() => {
-          validateRouteName(" ".repeat(3), customMethodName);
+          judgeName(" ".repeat(3), customMethodName);
         }).toThrow(
           `[router.${customMethodName}] Route name cannot contain only whitespace`,
         );
 
         expect(() => {
-          validateRouteName("123invalid", customMethodName);
+          judgeName("123invalid", customMethodName);
         }).toThrow(`[router.${customMethodName}] Invalid route name`);
       });
     });

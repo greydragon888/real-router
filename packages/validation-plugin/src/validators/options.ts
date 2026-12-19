@@ -26,7 +26,6 @@ import type {
 const objectEntries = Object.entries;
 const hasOwn = Object.hasOwn;
 const objectKeys = Object.keys;
-const getPrototypeOf = Object.getPrototypeOf;
 
 const VALID_OPTION_VALUES = {
   trailingSlash: ["strict", "never", "always", "preserve"] as const,
@@ -125,7 +124,9 @@ export function validateLimitValue(
   value: unknown,
   methodName: string,
 ): void {
-  if (typeof value !== "number" || !Number.isInteger(value)) {
+  // A number reaches here as an integer: the pass refuses a limit core resolved
+  // to anything else first, in `validateDependenciesStructure`.
+  if (typeof value !== "number") {
     const at = raiser("router", methodName);
 
     throw at.type`limit "${limitName}" must be an integer, got ${String(value)}`;
@@ -140,32 +141,13 @@ export function validateLimitValue(
   }
 }
 
-/**
- * Is `value` a bag the router takes — `Object.prototype` or no prototype at all?
- *
- * ⚠ The PROTOTYPE, not `value.constructor` (#2217). A constructor read walks the
- * value's own chain, so `Object.create(null)` answers `undefined` and a bag
- * carrying no chain at all — the most conformant shape `packages/core/CLAUDE.md`
- * › Supported Input Shapes admits — reads as non-plain. It also resolves through
- * the writable `Object.prototype.constructor`, and against the live `Object`
- * where every other intrinsic here is captured at module load.
- *
- * ⚠ NOT the `proto.constructor` term `core/guards.ts` uses at the dependency
- * door. That one is deliberate and its `⚠` states the constraint it exists for;
- * this door has no such constraint. `prototype-term-authority-2197` owns the
- * per-site mapping.
- */
-function isPlainBag(value: object): boolean {
-  const proto = getPrototypeOf(value) as object | null;
-
-  return proto === null || proto === Object.prototype;
-}
-
 export function validateLimits(
   limits: unknown,
   methodName: string,
 ): asserts limits is Partial<LimitsConfig> {
-  if (!limits || typeof limits !== "object" || !isPlainBag(limits)) {
+  // Core stores its own copy of an object bag, so a prototype never reaches
+  // here: what does is an array, which the copy keeps.
+  if (!limits || typeof limits !== "object" || Array.isArray(limits)) {
     const at = raiser("router", methodName);
 
     throw at.type`invalid limits: expected plain object, got ${typeof limits}`;
@@ -176,10 +158,6 @@ export function validateLimits(
       const at = raiser("router", methodName);
 
       throw at.type`unknown limit: "${key}"`;
-    }
-
-    if (value === undefined) {
-      continue;
     }
 
     validateLimitValue(key as keyof LimitsConfig, value, methodName);
@@ -250,12 +228,7 @@ function validateDefaultBag(
     return;
   }
 
-  if (
-    !value ||
-    typeof value !== "object" ||
-    Array.isArray(value) ||
-    !isPlainBag(value)
-  ) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
     const at = raiser("router", methodName);
 
     throw at.type`Invalid "${optionName}": expected plain object or function, got ${typeof value}`;
@@ -293,13 +266,11 @@ function validateQueryParamsOptions(
   }
 }
 
+/**
+ * Judges the options core stored, at the retrospective pass. Core stores them
+ * as an object of its own, so the bag itself is never refused here.
+ */
 export function validateOptions(options: unknown, methodName: string): void {
-  if (!options || typeof options !== "object" || Array.isArray(options)) {
-    const at = raiser("router", methodName);
-
-    throw at.type`Invalid options: expected plain object`;
-  }
-
   const opts = options as Record<string, unknown>;
 
   for (const key of objectKeys(opts)) {

@@ -4,383 +4,15 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 
 import { validationPlugin } from "@real-router/validation-plugin";
 
-import {
-  throwIfInternalRoute,
-  throwIfInternalRouteInArray,
-  validateAddRouteArgs,
-  validateParentOption,
-  validateIsActiveRouteArgs,
-  validateUpdateRouteBasicArgs,
-  validateUpdateRoutePropertyTypes,
-  validateBuildPathArgs,
-  validateSetRootPathArgs,
-  validateRoutes,
-  validateForwardToParamCompatibility,
-  validateForwardToCycle,
-  validateUpdateRoute,
-} from "../../../src/validators/routes";
-import { lookupOf } from "../../helpers";
-
 import type { Router } from "@real-router/core";
 import type { RoutesApi } from "@real-router/core/api";
 
-describe("throwIfInternalRoute — direct", () => {
-  it("throws when name starts with @@", () => {
-    expect(() => {
-      throwIfInternalRoute("@@internal", "test");
-    }).toThrow(/reserved.*prefix|@@/i);
-  });
-
-  it("does not throw for regular route names", () => {
-    expect(() => {
-      throwIfInternalRoute("home", "test");
-    }).not.toThrow();
-  });
-});
-
-describe("throwIfInternalRouteInArray — direct", () => {
-  it("throws for route with @@ prefix", () => {
-    expect(() => {
-      throwIfInternalRouteInArray(
-        [{ name: "@@internal", path: "/x" }] as never,
-        "test",
-      );
-    }).toThrow();
-  });
-
-  it("throws when child route has @@ prefix — children recursion", () => {
-    expect(() => {
-      throwIfInternalRouteInArray(
-        [
-          {
-            name: "parent",
-            path: "/parent",
-            children: [{ name: "@@child", path: "/child" }],
-          },
-        ] as never,
-        "test",
-      );
-    }).toThrow();
-  });
-
-  it("does not throw for routes without @@ prefix", () => {
-    expect(() => {
-      throwIfInternalRouteInArray([{ name: "home", path: "/home" }], "test");
-    }).not.toThrow();
-  });
-});
-
-describe("validateAddRouteArgs — direct", () => {
-  it("throws TypeError for null route", () => {
-    expect(() => {
-      validateAddRouteArgs([null as never]);
-    }).toThrow(TypeError);
-  });
-
-  it("throws TypeError for array route", () => {
-    expect(() => {
-      validateAddRouteArgs([[] as never]);
-    }).toThrow(TypeError);
-  });
-
-  it("passes for valid route object", () => {
-    expect(() => {
-      validateAddRouteArgs([{ name: "test", path: "/test" }]);
-    }).not.toThrow();
-  });
-});
-
-describe("validateParentOption — direct", () => {
-  it("throws TypeError when parent is not a string", () => {
-    expect(() => {
-      validateParentOption(123);
-    }).toThrow(TypeError);
-    expect(() => {
-      validateParentOption(null);
-    }).toThrow(TypeError);
-  });
-
-  it("throws TypeError when parent is empty string", () => {
-    expect(() => {
-      validateParentOption("");
-    }).toThrow(TypeError);
-  });
-
-  it("passes for valid parent string", () => {
-    expect(() => {
-      validateParentOption("admin");
-    }).not.toThrow();
-  });
-});
-
-describe("validateIsActiveRouteArgs — direct", () => {
-  it("throws TypeError when name is not a string", () => {
-    expect(() => {
-      validateIsActiveRouteArgs(123, undefined, undefined, undefined);
-    }).toThrow(TypeError);
-    expect(() => {
-      validateIsActiveRouteArgs(null, undefined, undefined, undefined);
-    }).toThrow(TypeError);
-  });
-
-  it("passes for valid route name", () => {
-    expect(() => {
-      validateIsActiveRouteArgs("home", undefined, undefined, undefined);
-    }).not.toThrow();
-  });
-});
-
-describe("validateUpdateRouteBasicArgs — direct", () => {
-  it("throws ReferenceError for empty name string", () => {
-    expect(() => {
-      validateUpdateRouteBasicArgs("", {});
-    }).toThrow(ReferenceError);
-  });
-
-  it("throws TypeError for null updates", () => {
-    expect(() => {
-      validateUpdateRouteBasicArgs("home", null);
-    }).toThrow(TypeError);
-  });
-
-  it("throws TypeError for array updates", () => {
-    expect(() => {
-      validateUpdateRouteBasicArgs("home", ["array"]);
-    }).toThrow(TypeError);
-  });
-
-  it("passes for valid name and updates object", () => {
-    expect(() => {
-      validateUpdateRouteBasicArgs("home", {});
-    }).not.toThrow();
-  });
-});
-
-describe("validateUpdateRoutePropertyTypes — direct", () => {
-  const NOTHING = {
-    forwardTo: undefined,
-    defaultParams: undefined,
-    defaultSearch: undefined,
-    decodeParams: undefined,
-    encodeParams: undefined,
-    canActivate: undefined,
-    canDeactivate: undefined,
-  };
-  const withField = (field: string, value: unknown) => ({
-    ...NOTHING,
-    [field]: value,
-  });
-
-  // ⚑ One cell per (slot, shape). The record replaced seven positional
-  // `unknown`s, where a transposition compiled fine (#1787).
-  it.each([
-    ["forwardTo", "a number", 123],
-    ["forwardTo", "an async callback", async () => "home"],
-    ["defaultParams", "a string", "string"],
-    ["defaultParams", "an array", [1, 2, 3]],
-    ["defaultSearch", "a string", "string"],
-    ["defaultSearch", "an array", [1, 2, 3]],
-    ["decodeParams", "a string", "not-fn"],
-    ["encodeParams", "a number", 123],
-    ["canActivate", "a boolean", false],
-    ["canDeactivate", "a boolean", true],
-  ])("refuses %s that is %s", (field, _shape, value) => {
-    expect(() => {
-      validateUpdateRoutePropertyTypes(withField(field, value));
-    }).toThrow(TypeError);
-  });
-
-  it.each([
-    ["forwardTo", "a route name", "home"],
-    ["forwardTo", "a sync callback", () => "home"],
-    ["forwardTo", "null", null],
-    ["defaultParams", "a bag", { a: "1" }],
-    ["defaultSearch", "a bag", { q: "1" }],
-    ["defaultSearch", "null", null],
-    ["decodeParams", "a function", (c: unknown) => c],
-    ["encodeParams", "a function", (c: unknown) => c],
-    ["canActivate", "a factory", () => () => true],
-    ["canDeactivate", "null", null],
-  ])("accepts %s that is %s", (field, _shape, value) => {
-    expect(() => {
-      validateUpdateRoutePropertyTypes(withField(field, value));
-    }).not.toThrow();
-  });
-
-  it("accepts an empty patch", () => {
-    expect(() => {
-      validateUpdateRoutePropertyTypes(NOTHING);
-    }).not.toThrow();
-  });
-});
-
-describe("validateBuildPathArgs — direct", () => {
-  it("throws TypeError for empty string", () => {
-    expect(() => {
-      validateBuildPathArgs("");
-    }).toThrow(TypeError);
-  });
-
-  it("passes for valid route name", () => {
-    expect(() => {
-      validateBuildPathArgs("home");
-    }).not.toThrow();
-  });
-});
-
-describe("validateSetRootPathArgs — direct", () => {
-  it("throws TypeError for non-string rootPath", () => {
-    expect(() => {
-      validateSetRootPathArgs(null);
-    }).toThrow(TypeError);
-    expect(() => {
-      validateSetRootPathArgs(123);
-    }).toThrow(TypeError);
-    expect(() => {
-      validateSetRootPathArgs({});
-    }).toThrow(TypeError);
-  });
-
-  it("passes for string rootPath", () => {
-    expect(() => {
-      validateSetRootPathArgs("/api");
-    }).not.toThrow();
-    expect(() => {
-      validateSetRootPathArgs("");
-    }).not.toThrow();
-  });
-});
-
-describe("validateRoutes — direct calls", () => {
-  // ⚑ The "no tree" and "undefined tree and forwardMap" arms are GONE with the
-  // store parameter (#2382): the tree, the lookup and the one-hop map are
-  // required, because the wrapper always has all three from `PluginApi`.
-
-  it("throws when parentName segment not found in tree", () => {
-    const mockTree = {
-      children: new Map(),
-      paramMeta: { urlParams: [] },
-    };
-
-    expect(() => {
-      validateRoutes(
-        [{ name: "child", path: "/child" }],
-        mockTree as never,
-        lookupOf({}),
-        {},
-        "nonexistent",
-      );
-    }).toThrow(/does not exist/i);
-  });
-
-  it("passes when parentName resolves in tree — uses real router tree", () => {
-    const r = createRouter([
-      { name: "home", path: "/home" },
-      { name: "items", path: "/items/:id" },
-    ]);
-
-    r.usePlugin(validationPlugin());
-    const api = getPluginApi(r);
-
-    expect(() => {
-      validateRoutes(
-        [{ name: "child", path: "/child" }],
-        api.getTree(),
-        { hasRoute: () => true, getUrlParams: (n) => api.getUrlParams(n) },
-        api.getForwardMap(),
-        "home",
-      );
-    }).not.toThrow();
-
-    r.stop();
-  });
-});
-
-describe("validateForwardToParamCompatibility — direct", () => {
-  it("throws when target requires params not in source", () => {
-    expect(() => {
-      validateForwardToParamCompatibility(
-        "source",
-        "target",
-        lookupOf({ source: [], target: ["id"] }),
-      );
-    }).toThrow(/params/i);
-  });
-
-  it("passes when source has all required params of target", () => {
-    expect(() => {
-      validateForwardToParamCompatibility(
-        "source",
-        "target",
-        lookupOf({ source: ["id"], target: ["id"] }),
-      );
-    }).not.toThrow();
-  });
-});
-
-describe("validateForwardToCycle — direct", () => {
-  it("throws when cycle is created", () => {
-    expect(() => {
-      validateForwardToCycle("a", "b", { a: "b", b: "a" });
-    }).toThrow(/[Cc]ircular|[Cc]ycle/);
-  });
-
-  it("passes when no cycle exists", () => {
-    expect(() => {
-      validateForwardToCycle("a", "b", {});
-    }).not.toThrow();
-  });
-});
-
-describe("validateUpdateRoute — direct", () => {
-  it("throws ReferenceError when route does not exist", () => {
-    expect(() => {
-      validateUpdateRoute("nonexistent", undefined, lookupOf({}), {});
-    }).toThrow(ReferenceError);
-  });
-
-  it("throws when forwardTo target does not exist", () => {
-    expect(() => {
-      validateUpdateRoute("home", "nonexistent", lookupOf({ home: [] }), {});
-    }).toThrow(/does not exist/);
-  });
-
-  it("throws when forwardTo target requires params not in source", () => {
-    expect(() => {
-      validateUpdateRoute(
-        "home",
-        "items",
-        lookupOf({ home: [], items: ["id"] }),
-        {},
-      );
-    }).toThrow(/params/i);
-  });
-
-  it("throws when forwardTo creates a cycle", () => {
-    expect(() => {
-      validateUpdateRoute("b", "a", lookupOf({ a: [], b: [] }), { a: "b" });
-    }).toThrow(/[Cc]ircular|[Cc]ycle/);
-  });
-
-  it("passes when route exists with no forwardTo", () => {
-    expect(() => {
-      validateUpdateRoute("home", undefined, lookupOf({ home: [] }), {});
-    }).not.toThrow();
-  });
-
-  it("passes when route exists with valid forwardTo", () => {
-    expect(() => {
-      validateUpdateRoute(
-        "home",
-        "about",
-        lookupOf({ home: [], about: [] }),
-        {},
-      );
-    }).not.toThrow();
-  });
-});
-
-describe("routes validators — via router API integration", () => {
+/**
+ * The route validators, each driven through the door whose check runs it:
+ * `add`'s parent option, `isActiveRoute`, `update`, `buildPath` and
+ * `setRootPath`.
+ */
+describe("routes validators — through the doors", () => {
   let router: Router;
   let routes: RoutesApi;
 
@@ -388,7 +20,9 @@ describe("routes validators — via router API integration", () => {
     router = createRouter(
       [
         { name: "home", path: "/home" },
+        { name: "about", path: "/about" },
         { name: "items", path: "/items/:id" },
+        { name: "users", path: "/users/:id" },
       ],
       { defaultRoute: "home" },
     );
@@ -400,43 +34,224 @@ describe("routes validators — via router API integration", () => {
     router.stop();
   });
 
-  it("throwIfInternalRoute wrapper — remove internal route throws", () => {
-    const raw = routes as unknown as { remove: (n: unknown) => void };
+  describe("add — the parent option", () => {
+    it.each([
+      ["a number", 123, "number"],
+      ["null", null, "null"],
+      ["an empty string", "", "string"],
+    ])("refuses %s as the parent", (_label, parent, described) => {
+      expect(() => {
+        routes.add([{ name: "child", path: "/child" }], {
+          parent: parent as never,
+        });
+      }).toThrow(
+        `[router.addRoute] parent option must be a non-empty string, got ${described}`,
+      );
+    });
 
-    expect(() => {
-      raw.remove("@@internal");
-    }).toThrow();
+    it("refuses a parent the table does not hold", () => {
+      expect(() => {
+        routes.add([{ name: "child", path: "/child" }], { parent: "nope" });
+      }).toThrow('[router.addRoute] Parent route "nope" does not exist');
+    });
+
+    it("passes for a parent the table holds", () => {
+      expect(() => {
+        routes.add([{ name: "child", path: "/child" }], { parent: "home" });
+      }).not.toThrow();
+      expect(routes.has("home.child")).toBe(true);
+    });
   });
 
-  it("throwIfInternalRoute wrapper — update internal route throws", () => {
-    expect(() => {
-      routes.update("@@internal", {});
-    }).toThrow();
+  describe("add — a batch route's guards", () => {
+    // ⚑ Bare core registers a guard that is not a function; the plugin refuses
+    // it, at every depth of the batch.
+    it.each(["canActivate", "canDeactivate"])(
+      "refuses a %s that is not a function",
+      (guard) => {
+        expect(() => {
+          routes.add([{ name: "guarded", path: "/guarded", [guard]: true }]);
+        }).toThrow(
+          new TypeError(
+            `[router.addRoute] ${guard} must be a function, got boolean`,
+          ),
+        );
+        expect(() => {
+          routes.add([
+            {
+              name: "parent",
+              path: "/parent",
+              children: [{ name: "child", path: "/child", [guard]: 1 }],
+            },
+          ]);
+        }).toThrow(`${guard} must be a function, got number`);
+      },
+    );
+
+    it("accepts guard factories", () => {
+      expect(() => {
+        routes.add([
+          {
+            name: "guarded",
+            path: "/guarded",
+            canActivate: () => () => true,
+            canDeactivate: () => () => true,
+          },
+        ]);
+      }).not.toThrow();
+    });
   });
 
-  it("validateParentOption wrapper — nonexistent parent throws does not exist", () => {
-    expect(() => {
-      routes.add([{ name: "child", path: "/child" }], {
-        parent: "nonexistent",
-      });
-    }).toThrow(/does not exist/i);
+  describe("isActiveRoute — the name", () => {
+    it.each([123, null])("refuses %s", (name) => {
+      expect(() => router.isActiveRoute(name as never)).toThrow(
+        `[router.isActiveRoute] name must be a string, got ${typeof name}`,
+      );
+    });
+
+    it("passes for a route name", () => {
+      expect(router.isActiveRoute("home")).toBe(false);
+    });
   });
 
-  it("validateParentOption wrapper — valid parent does not throw", () => {
-    expect(() => {
-      routes.add([{ name: "child", path: "/child" }], { parent: "home" });
-    }).not.toThrow();
+  describe("update — the name and the patch", () => {
+    it("refuses the root", () => {
+      expect(() => {
+        routes.update("", {});
+      }).toThrow(
+        "[router.updateRoute] Invalid name: empty string. Cannot update root node.",
+      );
+    });
+
+    it("refuses a null patch", () => {
+      expect(() => {
+        routes.update("home", null as never);
+      }).toThrow("[router.updateRoute] updates must be an object, got null");
+    });
+
+    it("refuses an array patch", () => {
+      expect(() => {
+        routes.update("home", ["array"] as never);
+      }).toThrow(
+        "[router.updateRoute] updates must be an object, got array[1]",
+      );
+    });
+
+    // ⚑ One cell per (slot, shape) (#1787).
+    it.each([
+      ["forwardTo", "a number", 123],
+      ["forwardTo", "an async callback", async () => "home"],
+      ["defaultParams", "a string", "string"],
+      ["defaultParams", "an array", [1, 2, 3]],
+      ["defaultSearch", "a string", "string"],
+      ["defaultSearch", "an array", [1, 2, 3]],
+      ["decodeParams", "a string", "not-fn"],
+      ["decodeParams", "an async function", async (c: unknown) => c],
+      ["encodeParams", "a number", 123],
+      ["canActivate", "a boolean", false],
+      ["canDeactivate", "a boolean", true],
+    ])("refuses %s that is %s", (field, _shape, value) => {
+      expect(() => {
+        routes.update("about", { [field]: value });
+      }).toThrow(/^\[router\.updateRoute] /);
+    });
+
+    it.each([
+      ["forwardTo", "a route name", "home"],
+      ["forwardTo", "a sync callback", () => "home"],
+      ["forwardTo", "null", null],
+      ["defaultParams", "a bag", { a: "1" }],
+      ["defaultSearch", "a bag", { q: "1" }],
+      ["defaultSearch", "null", null],
+      ["decodeParams", "a function", (c: unknown) => c],
+      ["decodeParams", "null", null],
+      ["encodeParams", "a function", (c: unknown) => c],
+      ["canActivate", "a factory", () => () => true],
+      ["canDeactivate", "null", null],
+    ])("accepts %s that is %s", (field, _shape, value) => {
+      expect(() => {
+        routes.update("about", { [field]: value });
+      }).not.toThrow();
+    });
+
+    it("accepts an empty patch", () => {
+      expect(() => {
+        routes.update("home", {});
+      }).not.toThrow();
+    });
+
+    it("refuses a route the table does not hold", () => {
+      expect(() => {
+        routes.update("nonexistent", {});
+      }).toThrow(
+        new ReferenceError(
+          '[router.updateRoute] route "nonexistent" does not exist',
+        ),
+      );
+    });
+
+    it("refuses a forwardTo target the table does not hold", () => {
+      expect(() => {
+        routes.update("home", { forwardTo: "nonexistent" });
+      }).toThrow(
+        '[router.updateRoute] forwardTo target "nonexistent" does not exist',
+      );
+    });
+
+    it("refuses a forwardTo target that requires params the source lacks", () => {
+      expect(() => {
+        routes.update("home", { forwardTo: "items" });
+      }).toThrow(
+        '[router.updateRoute] forwardTo target "items" requires params [id] that are not available in source route "home"',
+      );
+    });
+
+    it("passes a forwardTo target whose params the source has", () => {
+      expect(() => {
+        routes.update("users", { forwardTo: "items" });
+      }).not.toThrow();
+    });
+
+    it("refuses a forwardTo that closes a cycle, walking it from the updated route", () => {
+      routes.update("about", { forwardTo: "home" });
+
+      // Core walks the same cycle from where its table starts; the plugin walks
+      // it from the route the patch names, before core is asked.
+      expect(() => {
+        routes.update("home", { forwardTo: "about" });
+      }).toThrow("Circular forwardTo: home → about → home");
+    });
   });
 
-  it("validateUpdateRoute wrapper — route not found throws", () => {
-    expect(() => {
-      routes.update("nonexistent", {});
-    }).toThrow(ReferenceError);
+  describe("buildPath — the route name", () => {
+    it("refuses an empty name", () => {
+      expect(() => router.buildPath("")).toThrow(
+        '[router.buildPath] route must be a non-empty string, got ""',
+      );
+    });
+
+    it("refuses a non-string name by its type", () => {
+      expect(() => router.buildPath(42 as never)).toThrow(
+        "[router.buildPath] route must be a non-empty string, got number",
+      );
+    });
+
+    it("passes for a route name", () => {
+      expect(router.buildPath("home")).toBe("/home");
+    });
   });
 
-  it("validateUpdateRoute wrapper — valid update does not throw", () => {
-    expect(() => {
-      routes.update("home", {});
-    }).not.toThrow();
+  describe("setRootPath — the root path", () => {
+    it.each([null, 123, {}])("refuses %s", (rootPath) => {
+      expect(() => {
+        getPluginApi(router).setRootPath(rootPath as never);
+      }).toThrow(/^\[router\.setRootPath] rootPath must be a string, got /);
+    });
+
+    it.each(["/api", ""])("passes %j", (rootPath) => {
+      expect(() => {
+        getPluginApi(router).setRootPath(rootPath);
+      }).not.toThrow();
+    });
   });
 });

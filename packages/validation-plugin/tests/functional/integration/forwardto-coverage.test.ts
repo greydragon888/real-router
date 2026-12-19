@@ -4,67 +4,69 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 
 import { validationPlugin } from "@real-router/validation-plugin";
 
-import { validateRouteProperties } from "../../../src/validators/forwardTo";
-
 import type { Router } from "@real-router/core";
 import type { RoutesApi } from "@real-router/core/api";
 
-describe("validateRouteProperties — direct calls (covers lines unreachable via router due to core crash guards)", () => {
-  it("canActivate not a function throws TypeError", () => {
-    expect(() => {
-      validateRouteProperties(
-        { name: "test", path: "/test", canActivate: "not-fn" as never },
-        "test",
-      );
-    }).toThrow(TypeError);
+describe("a batch route's own properties, judged at add", () => {
+  let router: Router;
+  let routesApi: RoutesApi;
+
+  beforeEach(() => {
+    router = createRouter([{ name: "home", path: "/home" }]);
+    router.usePlugin(validationPlugin());
+    routesApi = getRoutesApi(router);
   });
 
-  it("canDeactivate not a function throws TypeError", () => {
-    expect(() => {
-      validateRouteProperties(
-        { name: "test", path: "/test", canDeactivate: 123 as never },
-        "test",
-      );
-    }).toThrow(TypeError);
+  afterEach(() => {
+    router.stop();
   });
 
   it("a forwardTo function passes the type check", () => {
-    const syncForward = () => "home";
-
     expect(() => {
-      validateRouteProperties(
-        { name: "test", path: "/test", forwardTo: syncForward },
-        "test",
-      );
+      routesApi.add([{ name: "test", path: "/test", forwardTo: () => "home" }]);
     }).not.toThrow();
   });
 
-  it("valid defaultParams object does NOT throw — covers FALSE branch of params check", () => {
+  it("a defaultParams object and a defaultSearch object pass", () => {
     expect(() => {
-      validateRouteProperties(
-        { name: "test", path: "/test", defaultParams: { tab: "main" } },
-        "test",
-      );
+      routesApi.add([
+        {
+          name: "test",
+          path: "/test",
+          defaultParams: { tab: "main" },
+          defaultSearch: { q: "x" },
+        },
+      ]);
     }).not.toThrow();
   });
 
-  it("children with invalid canActivate — covers children recursion in validateRouteProperties", () => {
+  it("a child's default bag is judged too, under the child's full name", () => {
     expect(() => {
-      validateRouteProperties(
+      routesApi.add([
         {
           name: "parent",
           path: "/parent",
           children: [
-            {
-              name: "child",
-              path: "/child",
-              canActivate: "not-fn" as never,
-            },
+            { name: "child", path: "/child", defaultParams: null as never },
           ],
         },
-        "parent",
-      );
-    }).toThrow(TypeError);
+      ]);
+    }).toThrow(
+      '[router.addRoute] defaultParams must be an object for route "parent.child", got null',
+    );
+    expect(() => {
+      routesApi.add([
+        {
+          name: "parent",
+          path: "/parent",
+          children: [
+            { name: "child", path: "/child", defaultSearch: [] as never },
+          ],
+        },
+      ]);
+    }).toThrow(
+      '[router.addRoute] defaultSearch must be an object for route "parent.child", got array[0]',
+    );
   });
 });
 

@@ -1,7 +1,7 @@
 import { createRouter } from "@real-router/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { validationPlugin } from "../../src";
+import { validationPlugin } from "@real-router/validation-plugin";
 
 import type { Route, Router } from "@real-router/core";
 

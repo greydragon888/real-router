@@ -147,16 +147,10 @@ export function validateAddRouteArgs(
   routes: readonly Route<any>[],
   parentName?: string,
 ): void {
+  // ⚑ A route that is not an object never reaches here: core refuses it in the
+  // batch it snapshots before it asks the batch position.
   for (const route of routes) {
-    // First check if route is an object (before accessing route.name)
-    // Runtime check for invalid types passed via `as any`
-    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- runtime check
-    if (route === null || typeof route !== "object" || Array.isArray(route)) {
-      throw atAddRoute.type`Route must be an object, got ${getTypeDescription(route)}`;
-    }
-
-    // Validate route properties (canActivate, canDeactivate, defaultParams, async checks)
-    // Note: validateRouteProperties handles children recursively
+    // validateRouteProperties walks the children itself.
     validateRouteProperties(route, nameInTable(parentName, route.name));
   }
 }
@@ -484,7 +478,7 @@ export function validateShouldUpdateNodeArgs(
 
 /**
  * Validates a batch against the table it joins.
- * Checks parent existence, duplicates, and forwardTo targets/cycles.
+ * Checks duplicates and forwardTo targets/cycles.
  *
  * The table is the registered one for `add`, and an empty one under the kept
  * root for `replace` (#2562) — `validationPlugin.ts` picks it per door.
@@ -502,18 +496,8 @@ export function validateRoutes<Dependencies extends DefaultDependencies>(
   forwardMap: Readonly<Record<string, string>>,
   parentName?: string,
 ): void {
-  // Validate parent route exists in tree
-  if (parentName) {
-    let node: RouteTree | undefined = tree;
-
-    for (const segment of parentName.split(".")) {
-      node = node.children.get(segment);
-
-      if (!node) {
-        throw atAddRoute.ref`Parent route "${parentName}" does not exist`;
-      }
-    }
-  }
+  // ⚑ The parent exists: the check at the batch position refuses one the
+  // table does not hold before this walk runs.
 
   // Tracking sets for duplicate detection
   const seenNames = new Set<string>();

@@ -1,110 +1,147 @@
+import { createRouter } from "@real-router/core";
 import { describe, it, expect } from "vitest";
 
-import { isRouteName } from "../../../src/type-guards/guards/routes";
+import { validationPlugin } from "@real-router/validation-plugin";
+
+/**
+ * The plugin's verdict on a state, asked through `areStatesEqual`, whose
+ * `:entry` check judges each state the caller hands it with `isState`.
+ */
+const router = ((): ReturnType<typeof createRouter> => {
+  const built = createRouter([{ name: "home", path: "/home" }]);
+
+  built.usePlugin(validationPlugin());
+
+  return built;
+})();
+
+const HOME = { name: "home", params: {}, path: "/home" };
+
+function admitsState(state: unknown): boolean {
+  try {
+    router.areStatesEqual(state as never, HOME as never);
+
+    return true;
+  } catch (error) {
+    if (
+      error instanceof TypeError &&
+      error.message.startsWith("[router.areStatesEqual] Invalid state1")
+    ) {
+      return false;
+    }
+
+    throw error;
+  }
+}
+
+/** A state name the plugin admits: `isState` asks `isRouteName` of it. */
+function admitsStateName(name: unknown): boolean {
+  return admitsState({ name, params: {}, path: "/home" });
+}
 
 describe("Route Type Guards", () => {
   describe("isRouteName", () => {
     describe("valid route names", () => {
       it("accepts simple route name", () => {
-        expect(isRouteName("home")).toBe(true);
+        expect(admitsStateName("home")).toBe(true);
       });
 
       it("accepts hierarchical route names", () => {
-        expect(isRouteName("users.profile")).toBe(true);
-        expect(isRouteName("admin.users.list")).toBe(true);
+        expect(admitsStateName("users.profile")).toBe(true);
+        expect(admitsStateName("admin.users.list")).toBe(true);
       });
 
       it("accepts route names with underscores", () => {
-        expect(isRouteName("admin_panel")).toBe(true);
-        expect(isRouteName("user_profile")).toBe(true);
+        expect(admitsStateName("admin_panel")).toBe(true);
+        expect(admitsStateName("user_profile")).toBe(true);
       });
 
       it("accepts route names with hyphens", () => {
-        expect(isRouteName("api-v2")).toBe(true);
-        expect(isRouteName("some-route")).toBe(true);
+        expect(admitsStateName("api-v2")).toBe(true);
+        expect(admitsStateName("some-route")).toBe(true);
       });
 
       it("accepts route names starting with uppercase", () => {
-        expect(isRouteName("Home")).toBe(true);
-        expect(isRouteName("AdminPanel")).toBe(true);
+        expect(admitsStateName("Home")).toBe(true);
+        expect(admitsStateName("AdminPanel")).toBe(true);
       });
 
       it("accepts route names with numbers (not at start)", () => {
-        expect(isRouteName("route123")).toBe(true);
-        expect(isRouteName("api2")).toBe(true);
+        expect(admitsStateName("route123")).toBe(true);
+        expect(admitsStateName("api2")).toBe(true);
       });
 
       it("accepts system routes starting with @@", () => {
-        expect(isRouteName("@@router/UNKNOWN_ROUTE")).toBe(true);
-        expect(isRouteName("@@system")).toBe(true);
+        expect(admitsStateName("@@router/UNKNOWN_ROUTE")).toBe(true);
+        expect(admitsStateName("@@system")).toBe(true);
       });
     });
 
     describe("invalid route names", () => {
       it("rejects non-string values", () => {
-        expect(isRouteName(123)).toBe(false);
-        expect(isRouteName(null)).toBe(false);
-        expect(isRouteName(undefined)).toBe(false);
-        expect(isRouteName({})).toBe(false);
-        expect(isRouteName([])).toBe(false);
-        expect(isRouteName(true)).toBe(false);
+        expect(admitsStateName(123)).toBe(false);
+        expect(admitsStateName(null)).toBe(false);
+        expect(admitsStateName(undefined)).toBe(false);
+        expect(admitsStateName({})).toBe(false);
+        expect(admitsStateName([])).toBe(false);
+        expect(admitsStateName(true)).toBe(false);
       });
 
       it("accepts empty string (root node)", () => {
-        expect(isRouteName("")).toBe(true);
+        expect(admitsStateName("")).toBe(true);
       });
 
       it("rejects whitespace-only strings", () => {
-        expect(isRouteName(" ")).toBe(false);
-        expect(isRouteName("  ")).toBe(false);
-        expect(isRouteName("\t")).toBe(false);
-        expect(isRouteName("\n")).toBe(false);
+        expect(admitsStateName(" ")).toBe(false);
+        expect(admitsStateName("  ")).toBe(false);
+        expect(admitsStateName("\t")).toBe(false);
+        expect(admitsStateName("\n")).toBe(false);
       });
 
       it("rejects names with leading dot", () => {
-        expect(isRouteName(".users")).toBe(false);
+        expect(admitsStateName(".users")).toBe(false);
       });
 
       it("rejects names with trailing dot", () => {
-        expect(isRouteName("users.")).toBe(false);
+        expect(admitsStateName("users.")).toBe(false);
       });
 
       it("rejects names with consecutive dots", () => {
-        expect(isRouteName("users..profile")).toBe(false);
+        expect(admitsStateName("users..profile")).toBe(false);
       });
 
       it("rejects names with segments starting with numbers", () => {
-        expect(isRouteName("123route")).toBe(false);
-        expect(isRouteName("users.123profile")).toBe(false);
+        expect(admitsStateName("123route")).toBe(false);
+        expect(admitsStateName("users.123profile")).toBe(false);
       });
 
       it("rejects names with segments starting with hyphens", () => {
-        expect(isRouteName("-route")).toBe(false);
-        expect(isRouteName("users.-profile")).toBe(false);
+        expect(admitsStateName("-route")).toBe(false);
+        expect(admitsStateName("users.-profile")).toBe(false);
       });
 
       it("rejects names containing spaces", () => {
-        expect(isRouteName("users profile")).toBe(false);
-        expect(isRouteName("admin panel")).toBe(false);
+        expect(admitsStateName("users profile")).toBe(false);
+        expect(admitsStateName("admin panel")).toBe(false);
       });
 
       it("rejects names containing special characters", () => {
-        expect(isRouteName("users@profile")).toBe(false);
-        expect(isRouteName("users#profile")).toBe(false);
-        expect(isRouteName("users/profile")).toBe(false);
+        expect(admitsStateName("users@profile")).toBe(false);
+        expect(admitsStateName("users#profile")).toBe(false);
+        expect(admitsStateName("users/profile")).toBe(false);
       });
 
       it("rejects names exceeding MAX_ROUTE_NAME_LENGTH", () => {
         const longName = "a".repeat(10_001);
 
-        expect(isRouteName(longName)).toBe(false);
+        expect(admitsStateName(longName)).toBe(false);
       });
 
       it("accepts name exactly at MAX_ROUTE_NAME_LENGTH (kills >= mutant)", () => {
         // This ensures the boundary check is correct (> not >=)
         const maxLengthName = "a".repeat(10_000);
 
-        expect(isRouteName(maxLengthName)).toBe(true);
+        expect(admitsStateName(maxLengthName)).toBe(true);
       });
     });
   });

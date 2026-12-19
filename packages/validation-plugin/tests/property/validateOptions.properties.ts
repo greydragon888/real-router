@@ -4,7 +4,6 @@ import { describe, expect } from "vitest";
 import { validateOptions } from "../../src/validators/options";
 import {
   validOptionsArbitrary,
-  nonObjectArbitrary,
   unknownKeyArbitrary,
   invalidEnumFieldArbitrary,
   invalidEnumValueArbitrary,
@@ -19,15 +18,6 @@ describe("validateOptions — property-based", () => {
       expect(() => {
         validateOptions(options, "test");
       }).not.toThrow();
-    },
-  );
-
-  test.prop([nonObjectArbitrary], { numRuns: 5000 })(
-    "non-object inputs always throw TypeError",
-    (value) => {
-      expect(() => {
-        validateOptions(value, "test");
-      }).toThrow(TypeError);
     },
   );
 

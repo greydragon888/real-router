@@ -2,7 +2,7 @@ import { createRouter } from "@real-router/core";
 import { getDependenciesApi } from "@real-router/core/api";
 import { describe, expect, it } from "vitest";
 
-import { validationPlugin } from "../../src";
+import { validationPlugin } from "@real-router/validation-plugin";
 
 /**
  * #1859, through the logger callback.
