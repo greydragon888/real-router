@@ -3,7 +3,10 @@
   "version": "0.0.0",
   "private": true,
   "type": "commonjs",
-  "description": "Shared source modules (browser-env, dom-utils, ssr) — symlinked into consumer packages. Inert workspace entry (no scripts): exists only so pnpm materializes shared/node_modules for transitive @real-router/* (core, sources, ssr-utils) resolution during consumer bundling. Type-check / lint / tests + 100% coverage are owned by the consumers via the symlinks.",
+  "description": "Shared source modules (browser-env, dom-utils, ssr) — symlinked into consumer packages. Exists so pnpm materializes shared/node_modules for transitive @real-router/* (core, sources, ssr-utils) resolution during consumer bundling. Type-check, lint and tests are the consumers', through the symlinks; the one script, test, sums the consumers' coverage of shared/ and holds it at 100% (scripts/shared-coverage.mjs, wired in shared/turbo.json).",
+  "scripts": {
+    "test": "node ../scripts/shared-coverage.mjs"
+  },
   "devDependencies": {
     "@real-router/core": "workspace:^",
     "@real-router/sources": "workspace:^",

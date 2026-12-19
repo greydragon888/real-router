@@ -12,12 +12,18 @@ import { commonConfig } from "./vitest.config.common.mjs";
  * because it IS a symlink, so a package whose `src/<alias>` is a real directory
  * keeps it in its own report.
  *
- * Why exclude them at all: each shared dir is measured once, by the owner
- * package that re-includes it through its real `shared/<dir>/**` path under
- * `coverage.allowExternal` — a form this exclusion does not touch. Without it a
- * root-relative `src/**` include walks into the symlink and every consumer
- * measures sources it does not own (`navigation-plugin`: 268 statements → 687 at
- * 39 %). `lint:coverage-scope` owns the one-owner-per-shared-dir rule.
+ * Why exclude them at all: a package that links a shared dir reports it through
+ * the dir's real path, which this exclusion does not touch. Its config adds an
+ * `include` entry under `../../shared/<dir>/` and sets `allowExternal`: v8
+ * names the files by their real path, outside the package root, and the entry
+ * starts at the package root because Vitest globs `include` from there to report
+ * a file no test loads. Its thresholds hold `src/**` alone, and
+ * `scripts/shared-coverage.mjs`, the `test` task of the `shared` workspace,
+ * sums every consumer's report of a dir and requires each statement, branch and
+ * function to be taken by one of them. Without this exclusion a root-relative
+ * `src/**` include walks into the symlink and reports the dir a second time,
+ * inside the package's own threshold (`navigation-plugin`: 268 statements → 687
+ * at 39 %). `lint:coverage-scope` holds that every consumer measures its dir.
  */
 function symlinkedSharedDirs(): string[] {
   const src = join(process.cwd(), "src");
@@ -93,9 +99,9 @@ export default mergeConfig(
         include: ["src/**/*.ts", "src/**/*.tsx"],
         // By the ROLE of a file, never by its name: tests and their support
         // files, configs, declarations, build and tool output, dependencies,
-        // and the symlinks into `shared/`, which their owner measures. What a
-        // file is called — `index.ts`, `constants.ts`, `types.ts` — leaves
-        // nothing out.
+        // and the symlinks into `shared/`, which a consumer reports by the real
+        // path. What a file is called — `index.ts`, `constants.ts`, `types.ts` —
+        // leaves nothing out.
         exclude: [
           ...symlinkedSharedDirs(),
           "**/node_modules/**",

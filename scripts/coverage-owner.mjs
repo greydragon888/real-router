@@ -1,10 +1,10 @@
-// The predicate behind `lint:coverage-scope`'s "does this shared dir have a
-// measuring owner?" check, split out so it can be unit-tested without running
-// the CLI script's top-level body (#1838).
+// The predicate behind `lint:coverage-scope`'s "does this config measure the
+// shared dir?" check, split out so it can be unit-tested without running the
+// CLI script's top-level body (#1838).
 //
 // ⚠ It exists as a separate module for a reason worth keeping: the check it
 // replaces was `configText.includes("**/shared/<dir>/")` over the WHOLE file,
-// comments included — and every owner config spelled that exact glob in prose,
+// comments included — and every config that measured a dir spelled that exact glob in prose,
 // deliberately, because a comment there explained that the literal form was
 // grepped by this very script. So the guard was reading the sentence that
 // described the include rather than the include. Measured on `browser-plugin`:
@@ -111,16 +111,16 @@ function arrayElementLiterals(body) {
   return [...flat.matchAll(/["'`]([^"'`]*)["'`]/g)].map((m) => m[1]);
 }
 
-/**
- * Whether this config measures `shared/<dir>`: `allowExternal` set in CODE, and
- * an actual `coverage.include` ENTRY naming the dir.
- */
-/** Back-compat alias: the include array is the one the owner check reads. */
+/** The string literals of the `coverage.include` array. */
 export function coverageIncludeEntries(configText) {
   return coverageArrayEntries(configText, "include");
 }
 
-export function declaresSharedOwner(configText, dir) {
+/**
+ * Whether this config measures `shared/<dir>`: `allowExternal` set in CODE, and
+ * an actual `coverage.include` ENTRY naming the dir.
+ */
+export function measuresSharedDir(configText, dir) {
   const code = stripComments(configText);
 
   if (!code.includes("allowExternal")) {

@@ -21,9 +21,9 @@ find packages shared -path '*/coverage/lcov.info' -print0 2>/dev/null |
   while IFS= read -r -d '' lcov; do
     pkg_dir="${lcov%/coverage/lcov.info}"
     sed -i "s|^SF:|SF:${pkg_dir}/|" "$lcov"
-    # Shared-source owners (#809) emit SF:../../shared/<dir>/x.ts — the prefix
-    # above turns those into packages/<owner>/../../shared/…; collapse the
-    # parent-dir hops to repo-root-relative shared/<dir>/x.ts so Codecov and
-    # Sonar score them at their real location.
+    # A package that links shared/<dir> emits SF:../../shared/<dir>/x.ts —
+    # the prefix above turns those into packages/<pkg>/../../shared/…; collapse
+    # the parent-dir hops to repo-root-relative shared/<dir>/x.ts so Codecov and
+    # Sonar score them at their real location, summing the consumers' reports.
     sed -i -E 's|^SF:packages/[^/]+/\.\./\.\./|SF:|' "$lcov"
   done

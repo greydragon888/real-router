@@ -180,6 +180,10 @@ const NOT_A_CHECK = new Map([
   ],
   ["ci.yml#smoke  pnpm turbo run bundle --filter='./packages/*'", PIPELINE],
   [
+    "ci.yml#shared-coverage  pnpm turbo run test --filter=@real-router/shared-sources",
+    PIPELINE,
+  ],
+  [
     "ci.yml#bundle-size  pnpm turbo run bundle --filter='./packages/*'",
     PIPELINE,
   ],

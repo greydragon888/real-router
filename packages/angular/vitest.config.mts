@@ -54,41 +54,10 @@ const aotScope: AnalogIntegrationPlugin = {
 // projects, so AOT-only hits count toward the thresholds below. That merge is
 // the load-bearing property — a separate `test:aot` config would produce a
 // separate report and the `v8 ignore` in RouteView.ts could never be removed.
-export default mergeConfig(
+const config = mergeConfig(
   unitConfig,
   defineConfig({
     test: {
-      coverage: {
-        // These floors measure angular's own code. `src/dom-utils` is the
-        // `shared/dom-utils` symlink, which `vitest.config.unit.mts` leaves
-        // out of every consumer's coverage; react measures it as its owner.
-        // What keeps the floors below 100: the dual-tested files (RouteView,
-        // RealLink, RealLinkActive) reach the merged report twice. The jit
-        // (esbuild) copy maps every statement, the paths only AOT runs
-        // among them, and those stay untaken; the aot (Angular) copy maps few
-        // statements and does not hold those lines, so it cannot show them
-        // run — the aot tests assert what the paths produce. Compiling these
-        // files with the Angular compiler in the jit project too only makes
-        // the jit copy as coarse. The floors are measured and locked to catch
-        // regressions.
-        thresholds: {
-          statements: 96,
-          branches: 86,
-          functions: 98,
-          lines: 97,
-          // Each file of the server's start and the browser's provider holds
-          // 100 on its own: the floors above are the package's sum, which
-          // one file's untaken branch moves by less than a point.
-          "src/ssr/{functions/startServerRouter,functions/provideClientRouter,internal/handoff}.ts":
-            {
-              statements: 100,
-              branches: 100,
-              functions: 100,
-              lines: 100,
-              perFile: true,
-            },
-        },
-      },
       projects: [
         {
           // Inherits the merged root config: workspace src aliases,
@@ -154,3 +123,36 @@ export default mergeConfig(
     },
   }),
 );
+
+// Own code is `src/**`, which the thresholds hold. The report also takes
+// shared/dom-utils, which this package links, ungated here: the gate of
+// shared/ sums every consumer's report of it (vitest.config.unit.mts).
+//
+// What keeps the `src/**` floors below 100: the dual-tested files (RouteView,
+// RealLink, RealLinkActive) reach the merged report twice. The jit (esbuild)
+// copy maps every statement, the paths only AOT runs among them, and those stay
+// untaken; the aot (Angular) copy maps few statements and does not hold those
+// lines, so it cannot show them run — the aot tests assert what the paths
+// produce. Compiling these files with the Angular compiler in the jit project
+// too only makes the jit copy as coarse. The floors are measured and locked to
+// catch regressions. Each file of the server's start and the browser's
+// provider holds 100 on its own: the floors are the package's sum, which one
+// file's untaken branch moves by less than a point.
+config.test.coverage.allowExternal = true;
+config.test.coverage.include = [
+  ...config.test.coverage.include,
+  "../../shared/dom-utils/**/*.ts",
+];
+config.test.coverage.thresholds = {
+  "src/**": { statements: 96, branches: 86, functions: 98, lines: 97 },
+  "src/ssr/{functions/startServerRouter,functions/provideClientRouter,internal/handoff}.ts":
+    {
+      statements: 100,
+      branches: 100,
+      functions: 100,
+      lines: 100,
+      perFile: true,
+    },
+};
+
+export default config;

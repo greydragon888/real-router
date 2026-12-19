@@ -283,7 +283,7 @@ name skipped: the skip converts a `[[DefineOwnProperty]]` into a `[[Set]]`, whic
 is the OTHER axis of the same class and throws on an inherited accessor under an
 ordinary name (#1856). `computed-key-write-authority-1852` derives the site set
 and owns the rule; `shared/` is held by one `authority-1838` guard per directory,
-in that directory's coverage owner (#1838).
+in the tests of one package that links it (#1838).
 
 ### The two enforcement postures
 

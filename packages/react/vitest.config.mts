@@ -16,19 +16,16 @@ const config = mergeConfig(
   }),
 );
 
-// react measures the whole shared/dom-utils tree; its white-box tests live under
-// tests/{functional,property,stress}/dom-utils/. `allowExternal` admits files
-// outside the package root. The `src/**` entries name react's own sources and
-// leave out the core and sources files its tests execute (via the
-// internal-source condition) but do not fully cover. The shared entry starts at
-// the package root, because Vitest globs `include` from there to report a file
-// no test loads. scripts/check-coverage-scope.mjs identifies the dom-utils
-// owner by the `../../shared/dom-utils/` entry.
+// Own code is `src/**`, which the thresholds hold. The report also takes
+// shared/dom-utils, which this package links, ungated here: the gate of
+// shared/ sums every consumer's report of it (vitest.config.unit.mts).
 config.test.coverage.allowExternal = true;
 config.test.coverage.include = [
-  "src/**/*.ts",
-  "src/**/*.tsx",
+  ...config.test.coverage.include,
   "../../shared/dom-utils/**/*.ts",
 ];
+config.test.coverage.thresholds = {
+  "src/**": { statements: 100, branches: 100, functions: 100, lines: 100 },
+};
 
 export default config;

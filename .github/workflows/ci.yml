@@ -1318,6 +1318,47 @@ jobs:
           disable_search: true
           fail_ci_if_error: true
 
+  # The coverage gate of `shared/`: the `test` task of the `shared` workspace,
+  # which sums each consumer's report of the dir it links
+  # (`scripts/shared-coverage.mjs`). build-matrix.mjs puts no workspace outside
+  # `packages/` in a shard, so no pipeline job runs it. This job runs it after
+  # the pipeline, when the `test` of each consumer the pull request reaches has
+  # written its outputs to the remote cache, and turbo restores every
+  # consumer's `coverage/**` from there, as Coverage (master) does; a miss runs
+  # that consumer's tests here. A Dependabot run reaches the cache through the
+  # Dependabot copy of `TURBO_TOKEN`, a fork's does not and runs them all.
+  # `!cancelled()` rather than `always()`: GitHub keeps a running job whose
+  # `if:` still holds when the run is cancelled, and this one's holds once
+  # the pipeline passed, so a push that supersedes the run would leave it
+  # running.
+  shared-coverage:
+    name: Shared coverage
+    needs: [check, pipeline-leaf, pipeline-sharded]
+    if: >-
+      !cancelled() &&
+      needs.check.outputs.should_run == 'true' &&
+      (
+        (needs.check.outputs.mode == 'leaf' &&
+          needs.pipeline-leaf.result == 'success') ||
+        (needs.check.outputs.mode == 'sharded' &&
+          (needs.pipeline-sharded.result == 'success' || needs.pipeline-sharded.result == 'skipped'))
+      )
+    runs-on: ubuntu-latest
+    # A cold run — every consumer's tests on this runner, as on a fork's pull
+    # request — takes the longest.
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Setup (pnpm + Node + install)
+        uses: ./.github/actions/setup
+
+      - name: Sum the consumers' coverage of shared/
+        run: pnpm turbo run test --filter=@real-router/shared-sources
+
   bundle-size:
     name: Bundle Size
     # bundle-size starts from dist artifacts (dist-base + dist-<shard>) plus a
@@ -1812,7 +1853,7 @@ jobs:
     # "CI Result" (`gh api repos/greydragon888/real-router/rules/branches/master`
     # lists every required context). So a red quality gate blocks the merge
     # without its ~90s scan sitting on this job's critical path.
-    needs: [check, pipeline-leaf, base-bundle, base-test, base-lint, base-coverage, base-properties, pipeline-sharded, repo-lints, smoke, coverage, prose-lint, examples-build, benchmarks-lint, adapter-bench, cross-router-lint, overrides-lint]
+    needs: [check, pipeline-leaf, base-bundle, base-test, base-lint, base-coverage, base-properties, pipeline-sharded, repo-lints, smoke, coverage, shared-coverage, prose-lint, examples-build, benchmarks-lint, adapter-bench, cross-router-lint, overrides-lint]
     if: always()
     steps:
       - name: Determine result
@@ -1890,9 +1931,10 @@ jobs:
           EXAMPLES="${{ needs.examples-build.result }}"
           BENCHMARKS_LINT="${{ needs.benchmarks-lint.result }}"
           ADAPTER_BENCH="${{ needs.adapter-bench.result }}"
+          SHARED_COVERAGE="${{ needs.shared-coverage.result }}"
           CROSS_ROUTER_LINT="${{ needs.cross-router-lint.result }}"
           OVERRIDES_LINT="${{ needs.overrides-lint.result }}"
-          echo "plan=$PLAN mode=$MODE leaf=$LEAF base_bundle=$BASE_BUNDLE base_test=$BASE_TEST base_lint=$BASE_LINT base_cov=$BASE_COV base_props=$BASE_PROPS sharded=$SHARDED smoke=$SMOKE coverage=$COVERAGE examples=$EXAMPLES benchmarks_lint=$BENCHMARKS_LINT adapter_bench=$ADAPTER_BENCH cross_router_lint=$CROSS_ROUTER_LINT overrides_lint=$OVERRIDES_LINT"
+          echo "plan=$PLAN mode=$MODE leaf=$LEAF base_bundle=$BASE_BUNDLE base_test=$BASE_TEST base_lint=$BASE_LINT base_cov=$BASE_COV base_props=$BASE_PROPS sharded=$SHARDED smoke=$SMOKE coverage=$COVERAGE examples=$EXAMPLES benchmarks_lint=$BENCHMARKS_LINT adapter_bench=$ADAPTER_BENCH shared_coverage=$SHARED_COVERAGE cross_router_lint=$CROSS_ROUTER_LINT overrides_lint=$OVERRIDES_LINT"
 
           # Defensive belt-and-suspenders on the shard-plan output: the aggregate
           # and the check-result guard above already exit on any `check` result
@@ -1906,6 +1948,14 @@ jobs:
           # the short-circuit above its skip fails the gate, as a failure does.
           if [[ "$ADAPTER_BENCH" != "success" ]]; then
             echo "❌ adapter-bench did not pass (the adapter benchmark's bundles)"
+            exit 1
+          fi
+
+          # shared-coverage runs on every pull request that carries code once
+          # the pipeline passed, so here its skip fails the gate, as a failure
+          # does.
+          if [[ "$SHARED_COVERAGE" != "success" ]]; then
+            echo "❌ shared-coverage did not pass (the coverage of shared/)"
             exit 1
           fi
 

@@ -447,7 +447,7 @@ Despite the `subscribe` method name and `output()` source, the boundary's `onErr
 
 ## Coverage Ceiling — JIT Limitation, not Poor Testing
 
-Coverage thresholds sit below 100% — the values are in `vitest.config.mts` — and they measure angular's own code: `src/dom-utils` is the `shared/dom-utils` symlink, which `vitest.config.unit.mts` leaves out of every consumer's coverage and react measures as its owner (#2552). The gap is **not untested code**: the ordinary non-JIT gaps are closed in the jit suite, and the aot project exercises every JIT-unreachable path (`RouteView` fallback resolution, `RealLink` / `RealLinkActive` active flips, href writes, class transitions) with mutation-validated assertions.
+Coverage thresholds sit below 100% — the values are in `vitest.config.mts` — and they measure angular's own code, the `src/**` glob. The report also takes `shared/dom-utils`, by its real path rather than the `src/dom-utils` symlink, and no threshold of angular's reads it: the `test` task of the `shared` workspace sums it with the other adapters' reports (#2552). The gap is **not untested code**: the ordinary non-JIT gaps are closed in the jit suite, and the aot project exercises every JIT-unreachable path (`RouteView` fallback resolution, `RealLink` / `RealLinkActive` active flips, href writes, class transitions) with mutation-validated assertions.
 
 What keeps the floor below 100 is structural: **merge duplicates** (files tested in BOTH projects reach the merged report twice; the jit copy keeps the paths only AOT runs untaken, and the aot copy's map is too coarse to record them — see the gotcha below) and a few **AOT-emit phantom branches** (the angular#64583 class: branch records on lines whose every semantic path executes). Closing those would require evicting each Angular-entity file's tests wholly into the aot project and would still not guarantee 100% branches — measured and deliberately not pursued.
 
@@ -478,7 +478,7 @@ Gotchas baked into the setup (RFC `.claude/rfc-1512-aot-unit-coverage-ru.md`):
 - `sourceToSignal` bridge including rapid emissions and destroy-during-emission
 - All public `inject*` functions with positive and negative cases
 - `RouterErrorBoundary` 100% coverage via public API access (`boundary.errorContext()`, `boundary.onError.subscribe()`)
-- `src/dom-utils/` — the `shared/dom-utils` symlink: angular's own dom-utils tests still run against it, and react's coverage gates it
+- `src/dom-utils/` — the `shared/dom-utils` symlink: angular's tests run against it, and its report of the dir counts toward the sum the `test` task of the `shared` workspace holds at 100%
 
 **Paths to true 100% (deliberately not pursued):**
 

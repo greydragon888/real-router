@@ -534,6 +534,7 @@ const SKIP_FORBIDDEN = {
   "pipeline-sharded": "never",
   smoke: "never",
   coverage: "never",
+  "shared-coverage": "when should_run",
   "examples-build": "never",
   "benchmarks-lint": "never",
   "adapter-bench": "when should_run",

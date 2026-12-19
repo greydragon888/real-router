@@ -298,9 +298,8 @@ export function groupAffected(affected, dirOf, readers = defaultReaders) {
  * pipeline-leaf job runs INSTEAD of `--filter='...[origin/master]'`. The git-ref
  * filter treats a root-file change (pnpm-lock.yaml, root tsconfig) as touching
  * EVERY workspace, so a Dependabot lockfile bump — routed here as a 1-package
- * leaf — would still execute the whole-repo graph; with Remote Cache off in the
- * Dependabot context (repo secrets are withheld) that graph runs COLD (~8m vs
- * ~2m). `query affected --packages` (this set) attributes the root lockfile to
+ * leaf — would still execute the whole-repo graph. `query affected --packages`
+ * (this set) attributes the root lockfile to
  * the actually-affected package, so leaf EXECUTION scope matches the ROUTING
  * decision. Empty only on a root-config PR touching zero packages; pipeline-leaf
  * falls back to the git-ref filter there (which yields zero tasks on such a PR).

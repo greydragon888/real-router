@@ -1,13 +1,15 @@
 // `lint:coverage-scope` guards a real hole: `shared/` has no test node of its
-// own, so each shared dir is measured by exactly ONE consumer package, and a
-// dir that loses its owner is measured NOWHERE while every gate stays green
-// (#809). This file guards the guard.
+// own, so each shared dir is measured by the reports of the packages that link
+// it, summed by the `test` task of the `shared` workspace — and a consumer that
+// stops reporting its dir drops out of the sum while every gate stays green.
+// This file guards the guard.
 //
 // ⚠ It exists because that check was VACUOUS for two of the three dirs (#1838).
 // It asked `configText.includes("**/shared/<dir>/")` over the whole file, and
-// every owner config spelled that exact glob in a COMMENT — deliberately, because
-// the comment explained that the literal form was grepped by the script. So the
-// guard was reading the sentence that described the include.
+// every config that measured a dir spelled that exact glob in a COMMENT —
+// deliberately, because the comment explained that the literal form was
+// grepped by the script. So the guard was reading the sentence that described
+// the include.
 //
 // Measured on `browser-plugin` before the fix: delete the real
 // `coverage.include` entry, keep the comment, and `lint:coverage-scope` exits 0
@@ -40,7 +42,7 @@ import assert from "node:assert/strict";
 import {
   coverageArrayEntries,
   coverageIncludeEntries,
-  declaresSharedOwner,
+  measuresSharedDir,
   stripComments,
 } from "../coverage-owner.mjs";
 import { isPhantom } from "../coverage-exclusions.mjs";
@@ -48,28 +50,45 @@ import { isPhantom } from "../coverage-exclusions.mjs";
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const read = (p) => readFileSync(join(ROOT, p), "utf8");
 
-/** The three dirs and the package that measures each (#809 / #1086). */
-const OWNERS = [
-  ["browser-env", "packages/browser-plugin/vitest.config.mts"],
-  ["dom-utils", "packages/react/vitest.config.mts"],
-  ["ssr", "packages/ssr-data-plugin/vitest.config.mts"],
-];
+/**
+ * Each package whose `src/` links a shared dir, with the dir and its config:
+ * read from the symlinks, as the script reads them.
+ */
+const CONSUMERS = readdirSync(join(ROOT, "packages")).flatMap((pkg) => {
+  const src = join(ROOT, "packages", pkg, "src");
 
-test("the real owner configs are recognised", () => {
-  for (const [dir, cfg] of OWNERS) {
+  return existsSync(src)
+    ? readdirSync(src, { withFileTypes: true })
+        .filter((entry) => entry.isSymbolicLink())
+        .map((entry) => [
+          readlinkSync(join(src, entry.name)).split("/").at(-1),
+          `packages/${pkg}/vitest.config.mts`,
+        ])
+    : [];
+});
+
+test("every consumer's config is recognised as measuring its dir", () => {
+  // Non-vacuity: each of the three dirs has consumers.
+  assert.deepEqual([...new Set(CONSUMERS.map(([dir]) => dir))].sort(), [
+    "browser-env",
+    "dom-utils",
+    "ssr",
+  ]);
+  for (const [dir, cfg] of CONSUMERS) {
     assert.equal(
-      declaresSharedOwner(read(cfg), dir),
+      measuresSharedDir(read(cfg), dir),
       true,
-      `${cfg} should be recognised as the owner of shared/${dir}`,
+      `${cfg} should be recognised as measuring shared/${dir}`,
     );
   }
 });
 
-test("the premise holds — owners DO spell the glob in prose", () => {
+test("the premise holds — consumers DO spell the glob in prose", () => {
   // If a config stops mentioning the glob in a comment, the vacuum cell below
   // stops discriminating, and it would stop SILENTLY. So the premise is pinned:
-  // stripping comments must remove at least one mention for at least one owner.
-  const withProse = OWNERS.filter(([dir, cfg]) => {
+  // stripping comments must remove at least one mention for at least one
+  // consumer.
+  const withProse = CONSUMERS.filter(([dir, cfg]) => {
     const raw = read(cfg);
     const code = stripComments(raw);
     const count = (t) => t.split(`shared/${dir}`).length - 1;
@@ -79,12 +98,12 @@ test("the premise holds — owners DO spell the glob in prose", () => {
 
   assert.ok(
     withProse.length >= 2,
-    `expected at least two owner configs to mention their glob in prose, got ${withProse.length}`,
+    `expected at least two consumer configs to mention their glob in prose, got ${withProse.length}`,
   );
 });
 
-test("a glob mentioned ONLY in a comment does not make an owner", () => {
-  // The defect, as a fixture: an owner config whose shared entry survives only
+test("a glob mentioned ONLY in a comment does not measure the dir", () => {
+  // The defect, as a fixture: a config whose shared entry survives only
   // in its comment.
   const commentOnly = `
     // react measures the whole shared/dom-utils tree through
@@ -93,20 +112,20 @@ test("a glob mentioned ONLY in a comment does not make an owner", () => {
     config.test.coverage.include = ["src/**/*.ts", "src/**/*.tsx"];
   `;
 
-  assert.equal(declaresSharedOwner(commentOnly, "dom-utils"), false);
+  assert.equal(measuresSharedDir(commentOnly, "dom-utils"), false);
   assert.deepEqual(coverageIncludeEntries(commentOnly), [
     "src/**/*.ts",
     "src/**/*.tsx",
   ]);
 });
 
-test("`allowExternal` in a comment alone does not make an owner either", () => {
+test("`allowExternal` in a comment alone does not measure the dir either", () => {
   const commentedFlag = `
     // allowExternal is set by the base config
     config.test.coverage.include = ["../../shared/dom-utils/**/*.ts"];
   `;
 
-  assert.equal(declaresSharedOwner(commentedFlag, "dom-utils"), false);
+  assert.equal(measuresSharedDir(commentedFlag, "dom-utils"), false);
 });
 
 /**
@@ -278,8 +297,10 @@ test("every package's coverage options resolve by role, and isPhantom reads its 
   // A name in `exclude`, or an `include` that narrows by name, leaves out a
   // file with code in that package — a name in the base list does it in all of
   // them at once (#1838). This cell holds the options; the next one, the files
-  // they take. An owner — `allowExternal`, to measure its `shared/<dir>` —
-  // names that dir in an `include` entry.
+  // they take. A package that links a shared dir measures it — `allowExternal`
+  // and an `include` entry naming the dir — and holds its own code by the
+  // `src/**` glob alone, with no threshold of the whole report: the gate of
+  // `shared/` sums the dir's reports.
   const { names, resolved } = resolvePackages();
   const metrics = ["branches", "functions", "lines", "statements"];
 
@@ -287,11 +308,15 @@ test("every package's coverage options resolve by role, and isPhantom reads its 
   for (const name of names) {
     const options = resolved[name];
     const src = join(ROOT, "packages", name, "src");
-    const links = existsSync(src)
-      ? readdirSync(src, { withFileTypes: true })
-          .filter((entry) => entry.isSymbolicLink())
-          .map((entry) => `src/${entry.name}/**`)
+    const symlinks = existsSync(src)
+      ? readdirSync(src, { withFileTypes: true }).filter((entry) =>
+          entry.isSymbolicLink(),
+        )
       : [];
+    const links = symlinks.map((entry) => `src/${entry.name}/**`);
+    const linked = symlinks.map((entry) =>
+      readlinkSync(join(src, entry.name)).split("/").at(-1),
+    );
 
     assert.equal(
       options.configFile,
@@ -312,14 +337,37 @@ test("every package's coverage options resolve by role, and isPhantom reads its 
       exclude,
       `${name}: exclude`,
     );
-    assert.equal(
-      options.allowExternal,
-      sharedDirsOf(options).length > 0,
-      `${name}: an owner owns a shared dir`,
+    assert.deepEqual(
+      sharedDirsOf(options),
+      linked,
+      `${name}: it measures the shared dirs it links`,
     );
     assert.equal(
+      options.allowExternal,
+      linked.length > 0,
+      `${name}: allowExternal admits a shared dir`,
+    );
+    if (linked.length > 0) {
+      for (const metric of metrics) {
+        assert.equal(
+          options.thresholds[metric],
+          undefined,
+          `${name}: no ${metric} threshold over a report that holds shared/`,
+        );
+        assert.equal(
+          typeof options.thresholds["src/**"]?.[metric],
+          "number",
+          `${name}: the src/** glob holds its own ${metric}`,
+        );
+      }
+    }
+    assert.equal(
       isPhantom(ROOT, name),
-      metrics.some((metric) => options.thresholds[metric] < 100),
+      metrics.some(
+        (metric) =>
+          options.thresholds[metric] < 100 ||
+          options.thresholds["src/**"]?.[metric] < 100,
+      ),
       `${name}: isPhantom's reading of its thresholds`,
     );
   }
@@ -339,7 +387,7 @@ test("every package's report takes its own code files and its shared dir's, whet
   // matching of the vitest installed. A file no test loads enters the report
   // only through the glob of `include` from the package's directory, and a
   // form that reaches no file from there leaves it out with the run at 100 %.
-  // A file a test loads enters through its path, and an owner's tests load
+  // A file a test loads enters through its path, and a consumer's tests load
   // files of core and sources too.
   const { code, names, resolved } = resolvePackages();
   let shared = 0;
@@ -364,9 +412,9 @@ test("every package's report takes its own code files and its shared dir's, whet
     );
     shared += files.filter((file) => file.startsWith("shared/")).length;
   }
-  // Both halves discriminate: owners hold shared files, and the list asked
+  // Both halves discriminate: consumers hold shared files, and the list asked
   // about holds files that every package's report refuses.
-  assert.ok(shared > 0, "no owner holds a shared file");
+  assert.ok(shared > 0, "no consumer holds a shared file");
   for (const name of names) {
     assert.ok(
       code.length > resolved[name].admitted.length,
@@ -388,7 +436,7 @@ test("the parser reads the ARRAY, not the file", () => {
     config.test.coverage.include = ["src/**/*.ts"];
   `;
 
-  assert.equal(declaresSharedOwner(elsewhere, "dom-utils"), false);
+  assert.equal(measuresSharedDir(elsewhere, "dom-utils"), false);
 
   // (2) No `coverage.include` at all. Without the `-1` guard the bracket search
   // starts at 0 and picks the first array in the file, whatever it is.
@@ -398,7 +446,7 @@ test("the parser reads the ARRAY, not the file", () => {
   `;
 
   assert.deepEqual(coverageArrayEntries(noInclude, "include"), []);
-  assert.equal(declaresSharedOwner(noInclude, "dom-utils"), false);
+  assert.equal(measuresSharedDir(noInclude, "dom-utils"), false);
 
   // (3) A shape the parser does not understand must yield nothing rather than
   // a partial list — a half-read array is worse than an unread one.
@@ -416,64 +464,37 @@ test("the parser reads the ARRAY, not the file", () => {
   assert.deepEqual(coverageArrayEntries(filtered, "include"), ["src/**/*.ts"]);
 });
 
-test("every shared owner passes its symlink alias to lint (#1913)", () => {
+test("some consumer of each shared dir passes its symlink alias to lint (#1913)", () => {
   // eslint's globs do not descend into a symlinked dir while walking a parent,
-  // so `eslint src/` linted the owner's own files and none of the shared ones.
+  // so `eslint src/` linted a consumer's own files and none of the shared ones.
   // Measured before the fix: ssr-data-plugin reported 0 problems over 8 files;
   // rooted at the alias, 49 over 9.
-  const sharedDirs = readdirSync(join(ROOT, "shared")).filter(
-    (d) =>
-      !d.startsWith(".") &&
-      d !== "node_modules" &&
-      d !== "tests" &&
-      d !== "coverage" &&
-      lstatSync(join(ROOT, "shared", d)).isDirectory(),
-  );
+  const dirs = [...new Set(CONSUMERS.map(([dir]) => dir))];
 
   // Non-vacuity: an empty list would satisfy every assertion in the loop.
-  assert.ok(sharedDirs.length >= 3, "expected at least three shared dirs");
+  assert.ok(dirs.length >= 3, "expected at least three shared dirs");
 
-  let checked = 0;
-
-  for (const dir of sharedDirs) {
-    for (const pkg of readdirSync(join(ROOT, "packages"))) {
-      const cfg = join(ROOT, "packages", pkg, "vitest.config.mts");
-
-      if (!existsSync(cfg)) {
-        continue;
-      }
-
-      if (!declaresSharedOwner(readFileSync(cfg, "utf8"), dir)) {
-        continue;
-      }
-
-      const srcDir = join(ROOT, "packages", pkg, "src");
+  for (const dir of dirs) {
+    const linting = CONSUMERS.filter(([of]) => of === dir).filter(([, cfg]) => {
+      const pkgDir = join(ROOT, dirname(cfg));
+      const srcDir = join(pkgDir, "src");
       const alias = readdirSync(srcDir).find(
         (entry) =>
           lstatSync(join(srcDir, entry)).isSymbolicLink() &&
           join(srcDir, readlinkSync(join(srcDir, entry))) ===
             join(ROOT, "shared", dir),
       );
-
-      assert.ok(alias, `no src/* symlink to shared/${dir} in ${pkg}`);
-
       const { scripts } = JSON.parse(
-        readFileSync(join(ROOT, "packages", pkg, "package.json"), "utf8"),
+        readFileSync(join(pkgDir, "package.json"), "utf8"),
       );
 
-      for (const key of ["lint", "lint:fix"]) {
-        assert.ok(
-          scripts[key].includes(`src/${alias}/`),
-          `${pkg} "${key}" does not pass src/${alias}/`,
-        );
-      }
+      return ["lint", "lint:fix"].every((key) =>
+        scripts[key].includes(`src/${alias}/`),
+      );
+    });
 
-      checked += 1;
-    }
+    assert.ok(linting.length > 0, `no consumer of shared/${dir} lints it`);
   }
-
-  // The loop above is silent when no owner matches; this is what says it ran.
-  assert.equal(checked, sharedDirs.length);
 });
 
 test("the alias is DERIVED from the symlink, not hardcoded", () => {
@@ -497,12 +518,12 @@ test("the CLI script delegates to this predicate", () => {
   const script = read("scripts/check-coverage-scope.mjs");
 
   assert.match(script, /from "\.\/coverage-owner\.mjs"/);
-  assert.match(script, /declaresSharedOwner\(/);
+  assert.match(script, /measuresSharedDir\(/);
 });
 
 // ── The script, run the way its callers run it (#2541) ──────────────────────
 //
-// The cells above hold the owner predicate and read the script's text; none of
+// The cells above hold the predicate and read the script's text; none of
 // them runs it. `pnpm lint:coverage-scope` (both hooks, Repo Lints) and
 // `--emit` (the coverage and Sonar steps of CI) run the FILE, so these cells do: the real
 // script, with `cwd` at a fixture tree, because it takes its root from the
@@ -519,8 +540,9 @@ const SCRIPT = join(ROOT, "scripts/check-coverage-scope.mjs");
  * A tree the script accepts: `a` produces coverage; `b` (private) and `svelte`
  * have no tests; `b` builds a second
  * entry, `./extra`, from `src/extra/`, as angular builds `./ssr` from
- * `src/ssr/`; `owner` measures `shared/dx` and lints it through the
- * `src/dx-alias` symlink.
+ * `src/ssr/`; `consumer` links `shared/dx` through
+ * `src/dx-alias`, measures it and lints it, and the `test` task of the
+ * `shared` workspace sums its report.
  */
 const acceptedTree = () => ({
   "packages/a/package.json": JSON.stringify({ name: "@fx/a" }),
@@ -540,21 +562,29 @@ const acceptedTree = () => ({
   "packages/b/src/extra/index.ts": "export const extra = 1;\n",
   "packages/svelte/package.json": JSON.stringify({ name: "@fx/svelte" }),
   "packages/svelte/src/index.ts": "export const svelte = 1;\n",
-  "packages/owner/package.json": JSON.stringify({
-    name: "@fx/owner",
+  "packages/consumer/package.json": JSON.stringify({
+    name: "@fx/consumer",
     scripts: {
       lint: "eslint src/ src/dx-alias/",
       "lint:fix": "eslint --fix src/ src/dx-alias/",
     },
   }),
-  "packages/owner/src/index.ts": "export const owner = 1;\n",
-  "packages/owner/tests/owner.test.ts": "\n",
-  "packages/owner/vitest.config.mts":
+  "packages/consumer/src/index.ts": "export const consumer = 1;\n",
+  "packages/consumer/tests/consumer.test.ts": "\n",
+  "packages/consumer/vitest.config.mts":
     "config.test.coverage.allowExternal = true;\n" +
     'config.test.coverage.include = ["src/**/*.ts", "../../shared/dx/**/*.ts"];\n',
   "shared/dx/index.ts": "export const dx = 1;\n",
+  "shared/package.json": JSON.stringify({
+    name: "@fx/shared",
+    scripts: { test: "node ../scripts/shared-coverage.mjs" },
+  }),
+  "shared/turbo.json": JSON.stringify({
+    extends: ["//"],
+    tasks: { test: { dependsOn: ["@fx/consumer#test"] } },
+  }),
   ".size-limit.js":
-    'export default [esm("a", "1 kB"), esm("owner", "1 kB")];\n',
+    'export default [esm("a", "1 kB"), esm("consumer", "1 kB")];\n',
   "turbo.json": JSON.stringify({
     tasks: Object.fromEntries(
       ["bundle", "lint", "test", "type-check"].map((task) => [
@@ -563,7 +593,7 @@ const acceptedTree = () => ({
       ]),
     ),
   }),
-  "packages/owner/turbo.json": JSON.stringify({
+  "packages/consumer/turbo.json": JSON.stringify({
     extends: ["//"],
     tasks: Object.fromEntries(
       ["bundle", "lint", "test", "type-check"].map((task) => [
@@ -574,7 +604,7 @@ const acceptedTree = () => ({
   }),
 });
 
-const ALIAS_PATH = "packages/owner/src/dx-alias";
+const ALIAS_PATH = "packages/consumer/src/dx-alias";
 const ALIAS_TARGET = "../../../shared/dx";
 const LCOV = "TN:\nend_of_record\n";
 
@@ -635,6 +665,32 @@ test("CONTROL — the script accepts the tree every drift cell departs from", ()
   );
 });
 
+test("CONTROL — a tree without a shared dir needs no gate of shared/", () => {
+  // A fork's tree as the trusted Sonar job may meet it: no `shared/` at all.
+  const run = runScript({
+    alias: null,
+    plant: (tree) => {
+      for (const file of Object.keys(tree)) {
+        if (
+          file.startsWith("shared/") ||
+          file === "packages/consumer/turbo.json"
+        ) {
+          delete tree[file];
+        }
+      }
+      tree["packages/consumer/package.json"] = JSON.stringify({
+        name: "@fx/consumer",
+        scripts: { lint: "eslint src/", "lint:fix": "eslint --fix src/" },
+      });
+      tree["packages/consumer/vitest.config.mts"] =
+        'config.test.coverage.include = ["src/**/*.ts"];\n';
+    },
+  });
+
+  assert.equal(run.status, 0, run.stderr);
+  assert.deepEqual(driftLines(run.stderr), []);
+});
+
 test("CONTROL — on the repository, check 6 walks every package and every src/ link", () => {
   // Check 6 passes by finding nothing when its walk stops reaching the tree,
   // and the fixture above cannot tell. The repository can: the counts the
@@ -666,6 +722,44 @@ test("CONTROL — on the repository, check 6 walks every package and every src/ 
   );
 });
 
+test("CONTROL — one consumer that lints a shared dir is enough", () => {
+  // Two more consumers of `shared/dx`, measuring it, keyed on it and awaited
+  // by the gate, and read before `consumer`: one has no scripts, one no lint
+  // script.
+  const run = runScript({
+    links: [
+      ["packages/bare/src/dx", "../../../shared/dx"],
+      ["packages/blank/src/dx", "../../../shared/dx"],
+    ],
+    plant: (tree) => {
+      for (const [name, scripts] of [
+        ["bare", undefined],
+        ["blank", { test: "vitest" }],
+      ]) {
+        tree[`packages/${name}/package.json`] = JSON.stringify({
+          name: `@fx/${name}`,
+          private: true,
+          scripts,
+        });
+        tree[`packages/${name}/src/index.ts`] = "export const one = 1;\n";
+        tree[`packages/${name}/vitest.config.mts`] =
+          tree["packages/consumer/vitest.config.mts"];
+        tree[`packages/${name}/turbo.json`] =
+          tree["packages/consumer/turbo.json"];
+      }
+      tree["shared/turbo.json"] = JSON.stringify({
+        tasks: {
+          test: {
+            dependsOn: ["@fx/consumer#test", "@fx/bare#test", "@fx/blank#test"],
+          },
+        },
+      });
+    },
+  });
+
+  assert.equal(run.status, 0, run.stderr);
+});
+
 test("generated and dot-directories and symlinks are not walked", () => {
   const run = runScript({
     links: [
@@ -686,7 +780,6 @@ test("generated and dot-directories and symlinks are not walked", () => {
       tree["shared/node_modules/x/index.js"] = "\n";
       tree["shared/coverage/lcov-report/prettify.js"] = "\n";
       tree["shared/.claude/hook.js"] = "\n";
-      tree["shared/package.json"] = "{}\n";
     },
   });
 
@@ -734,52 +827,152 @@ const DRIFTS = [
     // The #1838 shape through the CLI: the include glob survives only in a
     // comment, which is what the text match this script delegates away from
     // would have accepted.
-    name: "an owner that names the shared dir only in a comment",
+    name: "a consumer that names its shared dir only in a comment",
     plant: (tree) => {
-      tree["packages/owner/vitest.config.mts"] =
+      tree["packages/consumer/vitest.config.mts"] =
         "config.test.coverage.allowExternal = true;\n" +
         '// "../../shared/dx/**/*.ts" is measured here\n' +
         'config.test.coverage.include = ["src/**/*.ts"];\n';
     },
-    line: /shared\/dx: no measuring owner/,
+    line: /packages\/consumer: links shared\/dx but its vitest\.config\.mts does not measure it/,
   },
   {
-    // Without the symlink the owner links no shared dir, so its turbo.json goes
-    // too: kept, its inputs are what check 5 reports as stale.
-    name: "an owner with no src/* symlink",
+    // Without the symlink the package links no shared dir: its turbo.json and
+    // the gate's wait for it go too, and so does its measuring config.
+    name: "a shared dir no package links",
     alias: null,
     plant: (tree) => {
-      delete tree["packages/owner/turbo.json"];
+      delete tree["packages/consumer/turbo.json"];
+      tree["packages/consumer/vitest.config.mts"] = "\n";
+      tree["shared/turbo.json"] = JSON.stringify({
+        tasks: { test: { dependsOn: [] } },
+      });
     },
-    line: /packages\/owner: measures shared\/dx for coverage but has no src\/\* symlink pointing at it/,
+    line: /shared\/dx: no package's src\/ links it, so no report measures it/,
   },
   {
-    name: "an owner whose src/* symlink points at another dir",
-    alias: "../../../shared/other",
+    name: "a package that measures a shared dir its src/ does not link",
     plant: (tree) => {
-      delete tree["packages/owner/turbo.json"];
+      tree["packages/a/vitest.config.mts"] =
+        "config.test.coverage.allowExternal = true;\n" +
+        'config.test.coverage.include = ["src/**/*.ts", "../../shared/dx/**/*.ts"];\n';
     },
-    line: /packages\/owner: measures shared\/dx for coverage but has no src\/\* symlink pointing at it/,
+    line: /packages\/a: measures shared\/dx for coverage but its src\/ links no shared\/dx/,
   },
   {
-    name: "an owner whose lint script does not pass the alias",
+    name: "a shared dir no consumer lints: lint does not pass the alias",
     plant: (tree) => {
-      const pkg = JSON.parse(tree["packages/owner/package.json"]);
+      const pkg = JSON.parse(tree["packages/consumer/package.json"]);
 
       pkg.scripts.lint = "eslint src/";
-      tree["packages/owner/package.json"] = JSON.stringify(pkg);
+      tree["packages/consumer/package.json"] = JSON.stringify(pkg);
     },
-    line: /packages\/owner: "lint" does not pass src\/dx-alias\//,
+    line: /shared\/dx: no consumer passes its src\/ link to both "lint" and "lint:fix"/,
   },
   {
-    name: "an owner whose lint:fix script does not pass the alias",
+    name: "a shared dir no consumer lints: lint:fix does not pass the alias",
     plant: (tree) => {
-      const pkg = JSON.parse(tree["packages/owner/package.json"]);
+      const pkg = JSON.parse(tree["packages/consumer/package.json"]);
 
       pkg.scripts["lint:fix"] = "eslint --fix src/";
-      tree["packages/owner/package.json"] = JSON.stringify(pkg);
+      tree["packages/consumer/package.json"] = JSON.stringify(pkg);
     },
-    line: /packages\/owner: "lint:fix" does not pass src\/dx-alias\//,
+    line: /shared\/dx: no consumer passes its src\/ link to both "lint" and "lint:fix"/,
+  },
+  {
+    name: "a gate that does not wait for a consumer's test",
+    plant: (tree) => {
+      tree["shared/turbo.json"] = JSON.stringify({
+        tasks: { test: { dependsOn: [] } },
+      });
+    },
+    line: /shared\/turbo\.json: task "test" does not wait for @fx\/consumer#test/,
+  },
+  {
+    name: "a gate with no turbo.json",
+    plant: (tree) => {
+      delete tree["shared/turbo.json"];
+    },
+    line: /shared\/turbo\.json: task "test" does not wait for @fx\/consumer#test/,
+  },
+  {
+    name: "a gate that waits for the test of a package that links nothing",
+    plant: (tree) => {
+      tree["shared/turbo.json"] = JSON.stringify({
+        tasks: { test: { dependsOn: ["@fx/consumer#test", "@fx/a#test"] } },
+      });
+    },
+    line: /shared\/turbo\.json: task "test" waits for @fx\/a#test, which is not the test of a package that links a shared\/ dir/,
+  },
+  {
+    name: "a shared workspace whose test does not run the gate",
+    plant: (tree) => {
+      tree["shared/package.json"] = JSON.stringify({
+        name: "@fx/shared",
+        scripts: { test: "vitest" },
+      });
+    },
+    line: /shared\/package\.json: "test" is not "node \.\.\/scripts\/shared-coverage\.mjs"/,
+  },
+  {
+    name: "a gate whose turbo.json has no tasks",
+    plant: (tree) => {
+      tree["shared/turbo.json"] = JSON.stringify({ extends: ["//"] });
+    },
+    line: /shared\/turbo\.json: task "test" does not wait for @fx\/consumer#test/,
+  },
+  {
+    name: "a gate whose turbo.json has no test task",
+    plant: (tree) => {
+      tree["shared/turbo.json"] = JSON.stringify({ tasks: {} });
+    },
+    line: /shared\/turbo\.json: task "test" does not wait for @fx\/consumer#test/,
+  },
+  {
+    name: "a gate whose test task waits for nothing",
+    plant: (tree) => {
+      tree["shared/turbo.json"] = JSON.stringify({ tasks: { test: {} } });
+    },
+    line: /shared\/turbo\.json: task "test" does not wait for @fx\/consumer#test/,
+  },
+  {
+    name: "a shared workspace without a manifest",
+    plant: (tree) => {
+      delete tree["shared/package.json"];
+    },
+    line: /shared\/package\.json: "test" is not "node \.\.\/scripts\/shared-coverage\.mjs"/,
+  },
+  {
+    name: "a shared workspace without scripts",
+    plant: (tree) => {
+      tree["shared/package.json"] = JSON.stringify({ name: "@fx/shared" });
+    },
+    line: /shared\/package\.json: "test" is not "node \.\.\/scripts\/shared-coverage\.mjs"/,
+  },
+  {
+    // `consumer` lints the link to `shared/ex` and not the one to `shared/dx`.
+    name: "a consumer that lints the link to another of its dirs",
+    links: [["packages/consumer/src/ex-alias", "../../../shared/ex"]],
+    plant: (tree) => {
+      tree["shared/ex/index.ts"] = "export const ex = 1;\n";
+      const pkg = JSON.parse(tree["packages/consumer/package.json"]);
+
+      pkg.scripts = {
+        lint: "eslint src/ src/ex-alias/",
+        "lint:fix": "eslint --fix src/ src/ex-alias/",
+      };
+      tree["packages/consumer/package.json"] = JSON.stringify(pkg);
+      tree["packages/consumer/vitest.config.mts"] =
+        "config.test.coverage.allowExternal = true;\n" +
+        'config.test.coverage.include = ["src/**/*.ts", "../../shared/dx/**/*.ts", "../../shared/ex/**/*.ts"];\n';
+      const turbo = JSON.parse(tree["packages/consumer/turbo.json"]);
+
+      for (const task of Object.values(turbo.tasks)) {
+        task.inputs.push("../../shared/ex/**/*.ts");
+      }
+      tree["packages/consumer/turbo.json"] = JSON.stringify(turbo);
+    },
+    line: /shared\/dx: no consumer passes its src\/ link to both "lint" and "lint:fix"/,
   },
   {
     name: "a package with tests but no vitest.config.mts",
@@ -791,7 +984,7 @@ const DRIFTS = [
   {
     name: "a public package with no bundle-size entry",
     plant: (tree) => {
-      tree[".size-limit.js"] = 'export default [esm("owner", "1 kB")];\n';
+      tree[".size-limit.js"] = 'export default [esm("consumer", "1 kB")];\n';
     },
     line: /\.size-limit\.js: npm-public package "a" has no bundle-size entry/,
   },
@@ -799,7 +992,7 @@ const DRIFTS = [
     name: "a size-limit exception that also has a size entry",
     plant: (tree) => {
       tree[".size-limit.js"] =
-        'export default [esm("a", "1 kB"), esm("owner", "1 kB"), esm("svelte", "1 kB")];\n';
+        'export default [esm("a", "1 kB"), esm("consumer", "1 kB"), esm("svelte", "1 kB")];\n';
     },
     line: /\.size-limit\.js: "svelte" has a size entry yet is also in SIZE_LIMIT_EXCEPTIONS/,
   },
@@ -814,30 +1007,30 @@ const DRIFTS = [
   {
     name: "a shared consumer with no turbo.json",
     plant: (tree) => {
-      delete tree["packages/owner/turbo.json"];
+      delete tree["packages/consumer/turbo.json"];
     },
-    line: /packages\/owner: src\/ links shared\/dx but the package has no turbo\.json/,
+    line: /packages\/consumer: src\/ links shared\/dx but the package has no turbo\.json/,
   },
   {
     name: "a shared consumer whose task does not list the dir",
     plant: (tree) => {
-      const turbo = JSON.parse(tree["packages/owner/turbo.json"]);
+      const turbo = JSON.parse(tree["packages/consumer/turbo.json"]);
 
       turbo.tasks.lint.inputs = ["$TURBO_EXTENDS$"];
-      tree["packages/owner/turbo.json"] = JSON.stringify(turbo);
+      tree["packages/consumer/turbo.json"] = JSON.stringify(turbo);
     },
-    line: /packages\/owner\/turbo\.json: task "lint" does not list \.\.\/\.\.\/shared\/dx\//,
+    line: /packages\/consumer\/turbo\.json: task "lint" does not list \.\.\/\.\.\/shared\/dx\//,
   },
   {
     // `type-check:tests` is keyed only where the package has the script.
     name: "a shared consumer with a type-check:tests task that does not list the dir",
     plant: (tree) => {
-      const pkg = JSON.parse(tree["packages/owner/package.json"]);
+      const pkg = JSON.parse(tree["packages/consumer/package.json"]);
 
       pkg.scripts["type-check:tests"] = "tsc --noEmit";
-      tree["packages/owner/package.json"] = JSON.stringify(pkg);
+      tree["packages/consumer/package.json"] = JSON.stringify(pkg);
     },
-    line: /packages\/owner\/turbo\.json: task "type-check:tests" does not list \.\.\/\.\.\/shared\/dx\//,
+    line: /packages\/consumer\/turbo\.json: task "type-check:tests" does not list \.\.\/\.\.\/shared\/dx\//,
   },
   {
     name: "a package that lists a shared dir its src/ does not link",
@@ -1004,14 +1197,14 @@ test("--emit prints the three lines CI reads into $GITHUB_OUTPUT", () => {
     args: ["--emit"],
     plant: (tree) => {
       tree["packages/a/coverage/lcov.info"] = LCOV;
-      tree["packages/owner/coverage/lcov.info"] = LCOV;
+      tree["packages/consumer/coverage/lcov.info"] = LCOV;
     },
   });
 
   assert.equal(run.status, 0, run.stderr);
   assert.deepEqual(run.stdout.trimEnd().split("\n"), [
-    "sources=packages/a/src,packages/b/src,packages/owner/src,packages/svelte/src,shared/dx",
-    "tests=packages/a/tests,packages/owner/tests",
-    "reports=packages/a/coverage/lcov.info,packages/owner/coverage/lcov.info",
+    "sources=packages/a/src,packages/b/src,packages/consumer/src,packages/svelte/src,shared/dx",
+    "tests=packages/a/tests,packages/consumer/tests",
+    "reports=packages/a/coverage/lcov.info,packages/consumer/coverage/lcov.info",
   ]);
 });

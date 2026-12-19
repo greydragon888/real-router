@@ -129,6 +129,29 @@ test("a glob's thresholds are read, and only the package's own decide", () => {
   }
 });
 
+test("the `src/**` glob decides as the package's own thresholds do", () => {
+  // A package that links a shared dir reports its files beside its own and
+  // holds its own code by this glob alone.
+  for (const [config, expected] of [
+    [
+      'config.test.coverage.thresholds = {\n  "src/**": { statements: 100, branches: 99, functions: 100, lines: 100 },\n};\n',
+      true,
+    ],
+    [
+      'config.test.coverage.thresholds = {\n  "src/**": { statements: 100, branches: 100, functions: 100, lines: 100 },\n};\n',
+      false,
+    ],
+    ['thresholds: { "src/**": { lines: 90 } }\n', true],
+    [
+      "thresholds: { 'src/**': { statements: 96, perFile: false }, \"src/a.ts\": { 100: true } }\n",
+      true,
+    ],
+    ['thresholds: { "src/**": { 100: true } }\n', false],
+  ]) {
+    assert.equal(phantom(config), expected, config);
+  }
+});
+
 test("the words of a threshold outside a thresholds object are not read", () => {
   for (const config of [
     `// branches: 94 is the floor elsewhere\n${FULL}`,
@@ -147,7 +170,7 @@ test("the words of a threshold outside a thresholds object are not read", () => 
 
 test("a threshold isPhantom does not read throws, naming the file, the line and the text", () => {
   const refused = (line, words) =>
-    `packages/phantom-x/vitest.config.mts:${line}: "${words}" — isPhantom reads a coverage threshold only as \`thresholds: { <key>: <number>, … }\`, and a glob's as \`"<glob>": { <key>: <number>, perFile: <boolean>, … }\``;
+    `packages/phantom-x/vitest.config.mts:${line}: "${words}" — isPhantom reads a coverage threshold only as \`thresholds: { <key>: <number>, … }\` or \`thresholds = { … }\`, and a glob's as \`"<glob>": { <key>: <number>, perFile: <boolean>, … }\``;
 
   for (const [config, line, words] of [
     ["thresholds: { branches: FLOOR }\n", 1, "branches: FLOOR"],
@@ -197,6 +220,7 @@ test("a threshold isPhantom does not read throws, naming the file, the line and 
     ],
     ["thresholds: { 100: true }\n", 1, "100: true"],
     ["thresholds: base,\n", 1, "thresholds: base,"],
+    ["config.test.coverage.thresholds = base;\n", 1, "thresholds = base;"],
     ["coverage.thresholds.lines = 90;\n", 1, "thresholds.lines = 90;"],
     [
       'config.test.coverage["thresholds"] = { lines: 90 };\n',

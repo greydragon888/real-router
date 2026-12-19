@@ -50,7 +50,8 @@ const SRC_DIR = path.resolve(__dirname, "../../src");
 /**
  * Every OTHER package's `src` (#1901). `packages/*` minus core — the glob does
  * not descend into a symlinked directory, so the `shared/` aliases are absent
- * from it by construction and stay with their coverage owners (#1838).
+ * from it by construction and stay with each dir's `authority-1838` guard
+ * (#1838).
  */
 const PACKAGES_DIR = path.resolve(__dirname, "../../..");
 

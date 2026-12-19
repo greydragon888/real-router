@@ -34,9 +34,9 @@
  * package cannot see `shared/`: `globSync` over a parent returns zero files
  * from a symlinked directory (#1838), and `shared/dom-utils` reaches every
  * adapter that way. From the repo root `shared/` is an ordinary directory. The
- * alternative — one guard per coverage owner — would be a copy of this
- * predicate per owner, all of which must stay identical, which is the class it
- * guards, one level up.
+ * alternative — one guard per package that links a shared dir — would be a
+ * copy of this predicate per package, all of which must stay identical, which
+ * is the class it guards, one level up.
  *
  * ⚑ Files come from `git ls-files`, so each shared source is visited ONCE: git
  * stores a consumer's `src/dom-utils` as a symlink entry, not as its contents.

@@ -38,6 +38,9 @@ const THRESHOLD =
  */
 const GLOB = /^(["'`]) *\1\s*:\s*\{([^{}]*)\}$/;
 
+/** The glob that holds a package's own code when its report holds more. */
+const OWN_CODE = "src/**";
+
 /** A member of a glob's thresholds. */
 const GLOB_MEMBER =
   /^(?:(?:branches|functions|lines|statements)\s*:\s*-?\d+(?:\.\d+)?|(?:perFile|100)\s*:\s*(?:true|false))$/;
@@ -60,11 +63,12 @@ const NOT_A_GLOB = new Set([
 /**
  * Whether the coverage thresholds a package's `vitest.config.mts` writes go
  * below 100. Read closed, from the config's code with its comments and the text
- * of its strings turned into spaces: each `thresholds` opens an object whose
- * members are `branches`, `functions`, `lines` or `statements` with a number
- * literal, or a glob's thresholds — a string key that names a glob, not an
- * option of `thresholds`, and an object of those members and of `perFile` and
- * `100` with `true` or `false`. A `thresholds` that opens no such object, a
+ * of its strings turned into spaces: each `thresholds` opens an object, after
+ * a `:` or an `=`, whose members are `branches`, `functions`, `lines` or
+ * `statements` with a number literal, or a glob's thresholds — a string key
+ * that names a glob, not an option of `thresholds`, and an object of those
+ * members and of `perFile` and `100` with `true` or `false`. A `thresholds`
+ * that opens no such object, a
  * member of another form, `thresholds` written as a string, a `\` outside a
  * string and a `/` that opens no comment throw, naming the file and the line.
  * A threshold that comes from another module is not read here:
@@ -73,9 +77,10 @@ const NOT_A_GLOB = new Set([
  * `scripts/tests/check-coverage-scope.test.mjs` compares this answer with the
  * thresholds vitest resolves for each package.
  *
- * A glob's numbers do not decide: vitest counts the files a glob names into
- * the package's own thresholds as well, so those alone say whether the
- * package goes below 100.
+ * The package's own numbers decide, and so do those of the `src/**` glob: a
+ * package that links a shared dir reports the dir's files beside its own and
+ * holds its own code by that glob alone. Another glob's numbers do not decide:
+ * vitest counts the files it names into the package's own thresholds as well.
  *
  * @param {string} root the repository root
  * @param {string} name the package's directory name under `packages/`
@@ -94,7 +99,7 @@ export function isPhantom(root, name) {
 
   for (const match of code.matchAll(/\bthresholds\b/g)) {
     const after = match.index + match[0].length;
-    const open = /^\s*:\s*\{/.exec(code.slice(after));
+    const open = /^\s*[:=]\s*\{/.exec(code.slice(after));
     const start = open ? after + open[0].length : -1;
     const close = open ? closingBrace(code, start) : -1;
 
@@ -126,8 +131,16 @@ export function isPhantom(root, name) {
         inner,
         inner + glob[2].length,
       )) {
-        if (!GLOB_MEMBER.test(code.slice(innerFrom, innerEnd))) {
+        const innerMember = code.slice(innerFrom, innerEnd);
+
+        if (!GLOB_MEMBER.test(innerMember)) {
           refuse(at(innerFrom), text.slice(innerFrom, innerEnd));
+        }
+
+        const own = THRESHOLD.exec(innerMember)?.[2];
+
+        if (key === OWN_CODE && Number(own) < 100) {
+          phantom = true;
         }
       }
     }
@@ -193,7 +206,7 @@ function membersOf(code, start, close) {
  */
 function refuse(where, text) {
   throw new Error(
-    `${where}: "${text.trim()}" — isPhantom reads a coverage threshold only as \`thresholds: { <key>: <number>, … }\`, and a glob's as \`"<glob>": { <key>: <number>, perFile: <boolean>, … }\``,
+    `${where}: "${text.trim()}" — isPhantom reads a coverage threshold only as \`thresholds: { <key>: <number>, … }\` or \`thresholds = { … }\`, and a glob's as \`"<glob>": { <key>: <number>, perFile: <boolean>, … }\``,
   );
 }
 

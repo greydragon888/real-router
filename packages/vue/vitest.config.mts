@@ -1,7 +1,7 @@
 import { mergeConfig, defineConfig } from "vitest/config";
 import unitConfig from "../../vitest.config.unit.mjs";
 
-export default mergeConfig(
+const config = mergeConfig(
   unitConfig,
   defineConfig({
     test: {
@@ -11,3 +11,17 @@ export default mergeConfig(
     },
   }),
 );
+
+// Own code is `src/**`, which the thresholds hold. The report also takes
+// shared/dom-utils, which this package links, ungated here: the gate of
+// shared/ sums every consumer's report of it (vitest.config.unit.mts).
+config.test.coverage.allowExternal = true;
+config.test.coverage.include = [
+  ...config.test.coverage.include,
+  "../../shared/dom-utils/**/*.ts",
+];
+config.test.coverage.thresholds = {
+  "src/**": { statements: 100, branches: 100, functions: 100, lines: 100 },
+};
+
+export default config;

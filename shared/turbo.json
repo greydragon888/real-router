@@ -1,0 +1,30 @@
+{
+  "$schema": "../node_modules/turbo/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    "test": {
+      "dependsOn": [
+        "@real-router/angular#test",
+        "@real-router/browser-plugin#test",
+        "@real-router/hash-plugin#test",
+        "@real-router/navigation-plugin#test",
+        "@real-router/preact#test",
+        "@real-router/react#test",
+        "@real-router/rsc-server-plugin#test",
+        "@real-router/solid#test",
+        "@real-router/ssr-data-plugin#test",
+        "@real-router/svelte#test",
+        "@real-router/vue#test"
+      ],
+      "inputs": [
+        "package.json",
+        "../scripts/shared-coverage.mjs",
+        "!$TURBO_ROOT$/eslint.config.*",
+        "!$TURBO_ROOT$/prettier.config.*",
+        "!$TURBO_ROOT$/tsdown.base.*",
+        "!$TURBO_ROOT$/vitest.config.*"
+      ],
+      "outputs": []
+    }
+  }
+}

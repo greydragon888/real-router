@@ -11,11 +11,15 @@
  * `scripts/checks.mjs` says where it runs).
  * The checks keep the numbers other files cite them by, so the list starts
  * at 2b:
- *   2b. Every shared/<dir> must have a measuring owner vitest config — a new
- *      shared dir cannot silently reopen the pre-#809 blind spot.
- *   2c. The owner passes the `src/<alias>/` symlink that leads to the dir in
- *      its `lint` and `lint:fix` scripts: ESLint does not descend into a
- *      symlinked directory while walking `src/`, so without it the dir goes
+ *   2b. A shared/<dir> is measured by the sum of its consumers' reports
+ *      (`scripts/shared-coverage.mjs`, the `test` task of the `shared`
+ *      workspace). Every shared/<dir> has a consumer, a package whose `src/`
+ *      links it; every consumer's `vitest.config.mts` measures it, and no other
+ *      package's does; `shared/turbo.json` makes the gate wait for the `test`
+ *      of every consumer and of nothing else.
+ *   2c. Some consumer of each shared/<dir> passes its `src/<alias>/` symlink
+ *      to both its `lint` and `lint:fix` scripts: ESLint does not descend into
+ *      a symlinked directory while walking `src/`, so without one the dir goes
  *      unlinted.
  *   3. Every tests-having package has its own `vitest.config.mts` — phantom
  *      detection reads only that file, so its absence must be loud, not a
@@ -61,7 +65,7 @@ import {
 } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 
-import { declaresSharedOwner } from "./coverage-owner.mjs";
+import { measuresSharedDir } from "./coverage-owner.mjs";
 import * as repoModel from "./repo-model.mjs";
 
 const ROOT = process.cwd();
@@ -109,7 +113,7 @@ const sharedDirs = existsSync(SHARED_DIR)
           // Generated / non-source dirs excluded defensively: `shared/coverage`
           // is transient lcov output (gitignored); `shared/tests` was the shared
           // test node's spec dir, removed in #1065/#1086. Neither is a shipped
-          // source dir with a measuring owner.
+          // source dir a consumer links.
           n !== "tests" &&
           n !== "coverage" &&
           isRealDir(join(SHARED_DIR, n)),
@@ -123,95 +127,143 @@ const sonarSources = [
   ...sharedDirs.map((d) => `shared/${d}`),
 ];
 const sonarTests = coverageProducing.map((p) => `packages/${p}/tests`);
-// #1065/#1086: each shared/<dir> is measured by its owner package (check 2b
-// below) and rides in that package's coverage/lcov.info, its paths normalized
-// to shared/… in CI.
+// A shared/<dir> rides in the coverage/lcov.info of each of its consumers
+// (check 2b below), its paths normalized to shared/… in CI; Codecov and Sonar
+// sum the reports of one file.
 const lcovReports = packages
   .filter((p) => model.get(p).hasLcov)
   .map((p) => `packages/${p}/coverage/lcov.info`);
 
-// --- Check 2b: every shared dir has a measuring owner (#809) -----------------
-// Each shared dir is owner-measured (allowExternal + shared/<dir> include in
-// some package's vitest.config.mts) and its lcov is normalized to shared/<dir>
-// paths in CI; a shared dir without an owner is measured nowhere.
+// Readers checks 2b, 2c and 5 share.
+/** @param {string} file */
+const readTurbo = (file) =>
+  existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : undefined;
 
-const ownerConfigs = packages
-  .filter((p) => model.get(p).hasVitestConfig)
-  .map((p) => ({
-    pkg: p,
-    text: readFileSync(join(PKG_DIR, p, "vitest.config.mts"), "utf8"),
-  }));
+/** @param {string} pkg */
+const readManifest = (pkg) =>
+  JSON.parse(readFileSync(join(PKG_DIR, pkg, "package.json"), "utf8"));
 
-// #1065/#1086: shared sources have no test node of their own — each shared dir
-// is measured by a CONSUMER package's vitest.config.mts (allowExternal + an
-// include entry under shared/<dir>/), so its measuring owner is found among
-// the ownerConfigs (package configs) collected above.
+/** Where the symlink at `path` leads, or `undefined` for a file that is none. */
+const linkTarget = (path) => {
+  try {
+    return join(dirname(path), readlinkSync(path));
+  } catch {
+    // `readlinkSync` throws EINVAL on a regular file: no lstat needed.
+    return undefined;
+  }
+};
+
+/** The shared dirs a package's src/ links, from its symlinks. */
+const linkedSharedDirs = (pkg) => {
+  const srcDir = join(PKG_DIR, pkg, "src");
+
+  if (!isRealDir(srcDir)) return [];
+
+  return readdirSync(srcDir).flatMap((entry) => {
+    try {
+      const target = join(srcDir, readlinkSync(join(srcDir, entry)));
+
+      return sharedDirs.filter((dir) => target === join(SHARED_DIR, dir));
+    } catch {
+      return [];
+    }
+  });
+};
+
+// --- Check 2b: the consumers measure each shared dir, and the gate sums them -
+// A shared dir is code of each package whose src/ links it. Each of them
+// reports the dir's files ungated — its thresholds hold its own `src/**` — and
+// the `test` task of the `shared` workspace sums those reports per source
+// location (scripts/shared-coverage.mjs). The consumers are DERIVED from the
+// symlinks, as for checks 2c and 5; a consumer's config is matched by its
+// `coverage.include` ENTRY, not by its text (#1838): every config names its dir
+// in a comment too.
+const configText = (pkg) =>
+  model.get(pkg).hasVitestConfig
+    ? readFileSync(join(PKG_DIR, pkg, "vitest.config.mts"), "utf8")
+    : "";
+const consumersOf = (dir) =>
+  packages.filter((pkg) => linkedSharedDirs(pkg).includes(dir));
+const GATE_SCRIPT = "node ../scripts/shared-coverage.mjs";
+const gateManifest = readTurbo(join(SHARED_DIR, "package.json"));
+const gateWaitsFor = new Set(
+  readTurbo(join(SHARED_DIR, "turbo.json"))?.tasks?.test?.dependsOn,
+);
+const consumerTests = new Set();
+
+if (sharedDirs.length > 0 && gateManifest?.scripts?.test !== GATE_SCRIPT) {
+  errors.push(
+    `shared/package.json: "test" is not "${GATE_SCRIPT}" — nothing sums the consumers' coverage of shared/`,
+  );
+}
+
 for (const dir of sharedDirs) {
-  // ⚠ Match the `coverage.include` ENTRY, not the file text (#1838). The
-  // previous form asked `c.text.includes("**/shared/<dir>/")` over the whole
-  // file — and every owner config spelled that exact glob in a COMMENT, on
-  // purpose, because the comment explained that the literal form was grepped by
-  // this script. So the guard was reading the sentence describing the include.
-  // Measured on `browser-plugin`: delete the real include, keep the comment, and
-  // this script exited 0 while the package's own coverage run went from 16 files
-  // to 2 with zero `shared/*` rows.
-  const owner = ownerConfigs.find((c) => declaresSharedOwner(c.text, dir));
-  if (!owner) {
+  const consumers = consumersOf(dir);
+
+  if (consumers.length === 0) {
     errors.push(
-      `shared/${dir}: no measuring owner — no packages/*/vitest.config.mts sets coverage.allowExternal with an include entry under shared/${dir}/ (see #809; without an owner this dir is measured nowhere)`,
+      `shared/${dir}: no package's src/ links it, so no report measures it`,
     );
   }
 
-  // --- Check 2c: the owner's LINT must see the dir too (#1913) --------------
-  // ESLint's globs do not descend into a symlinked directory while walking a
-  // parent, so `eslint src/` scans the owner's own files and none of the
-  // shared ones. Measured before the fix: ssr-data-plugin's lint reported 0
-  // problems over 8 files, while the same run rooted at the alias reported 49
-  // over 9 — a REQUIRED gate, green because it never looked.
-  //
-  // The alias is DERIVED from the symlink rather than hardcoded: renaming
-  // `src/shared-ssr` fails here instead of silently un-linting the dir.
-  if (owner) {
-    const srcDir = join(PKG_DIR, owner.pkg, "src");
-    const alias = readdirSync(srcDir).find((entry) => {
-      try {
-        // No `isSymbolicLink()` pre-check: `readlinkSync` throws EINVAL on a
-        // regular file, so the guard below already covers it — measured, the
-        // pre-check was an equivalent mutant (removing it left this script
-        // green) and a second syscall per entry.
-        //
-        // ⚠ The target comparison, by contrast, is INERT TODAY and kept on
-        // purpose: every owner has exactly ONE symlink under src/, so "first
-        // symlink found" happens to be the right one and dropping the
-        // comparison also leaves this green. It stops being inert the moment a
-        // package owns two shared dirs — at which point the wrong alias would
-        // be handed to the lint check with nothing to say so.
-        return (
-          join(srcDir, readlinkSync(join(srcDir, entry))) ===
-          join(SHARED_DIR, dir)
-        );
-      } catch {
-        return false;
-      }
-    });
+  for (const pkg of consumers) {
+    consumerTests.add(`${readManifest(pkg).name}#test`);
 
-    if (alias === undefined) {
+    if (!measuresSharedDir(configText(pkg), dir)) {
       errors.push(
-        `packages/${owner.pkg}: measures shared/${dir} for coverage but has no src/* symlink pointing at it — the lint alias cannot be derived, so the dir would go unlinted (#1913)`,
+        `packages/${pkg}: links shared/${dir} but its vitest.config.mts does not measure it — set coverage.allowExternal and an include entry under ../../shared/${dir}/, which the gate of shared/ sums`,
       );
-    } else {
-      const scripts = JSON.parse(
-        readFileSync(join(PKG_DIR, owner.pkg, "package.json"), "utf8"),
-      ).scripts;
-
-      for (const key of ["lint", "lint:fix"]) {
-        if (!(scripts[key] ?? "").includes(`src/${alias}/`)) {
-          errors.push(
-            `packages/${owner.pkg}: "${key}" does not pass src/${alias}/ — eslint does not descend into a symlinked dir while walking src/, so shared/${dir} would go unlinted (#1913)`,
-          );
-        }
-      }
     }
+  }
+
+  for (const pkg of packages) {
+    if (!consumers.includes(pkg) && measuresSharedDir(configText(pkg), dir)) {
+      errors.push(
+        `packages/${pkg}: measures shared/${dir} for coverage but its src/ links no shared/${dir}`,
+      );
+    }
+  }
+
+  // --- Check 2c: some consumer's LINT sees the dir (#1913) -------------------
+  // ESLint's globs do not descend into a symlinked directory while walking a
+  // parent, so `eslint src/` scans a consumer's own files and none of the
+  // shared ones. Measured: ssr-data-plugin's lint reported 0 problems over 8
+  // files, while the same run rooted at the alias reported 49 over 9 — a
+  // REQUIRED gate, green because it never looked. One consumer passing the
+  // alias is enough; the alias is DERIVED from the symlink, so renaming one
+  // fails here instead of silently un-linting the dir.
+  const linted = consumers.some((pkg) => {
+    const srcDir = join(PKG_DIR, pkg, "src");
+    const scripts = readManifest(pkg).scripts ?? {};
+
+    return readdirSync(srcDir).some(
+      (entry) =>
+        linkTarget(join(srcDir, entry)) === join(SHARED_DIR, dir) &&
+        ["lint", "lint:fix"].every((key) =>
+          (scripts[key] ?? "").includes(`src/${entry}/`),
+        ),
+    );
+  });
+
+  if (consumers.length > 0 && !linted) {
+    errors.push(
+      `shared/${dir}: no consumer passes its src/ link to both "lint" and "lint:fix" — eslint does not descend into a symlinked dir while walking src/, so the dir would go unlinted (#1913)`,
+    );
+  }
+}
+
+for (const test of consumerTests) {
+  if (!gateWaitsFor.has(test)) {
+    errors.push(
+      `shared/turbo.json: task "test" does not wait for ${test} — the gate of shared/ would read that consumer's report missing or stale`,
+    );
+  }
+}
+for (const test of gateWaitsFor) {
+  if (!consumerTests.has(test)) {
+    errors.push(
+      `shared/turbo.json: task "test" waits for ${test}, which is not the test of a package that links a shared/ dir`,
+    );
   }
 }
 
@@ -287,14 +339,6 @@ for (const pkg of SIZE_LIMIT_EXCEPTIONS.keys()) {
 const KEYED_TASKS = ["bundle", "lint", "test", "type-check"];
 const SHARED_PREFIX = "../../shared/";
 
-/** @param {string} file */
-const readTurbo = (file) =>
-  existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : undefined;
-
-/** @param {string} pkg */
-const readManifest = (pkg) =>
-  JSON.parse(readFileSync(join(PKG_DIR, pkg, "package.json"), "utf8"));
-
 /**
  * The cached tasks that read a package's sources: KEYED_TASKS, and
  * `type-check:tests` where the package has the script. Checks 5 and 6 key them.
@@ -310,23 +354,6 @@ const keyedTasksOf = (pkg) => [
 /** @param {{ inputs?: string[] } | undefined} task @returns {string[]} */
 const sharedInputsOf = (task) =>
   (task?.inputs ?? []).filter((glob) => glob.startsWith(SHARED_PREFIX));
-
-/** The shared dirs a package's src/ links, from its symlinks. */
-const linkedSharedDirs = (pkg) => {
-  const srcDir = join(PKG_DIR, pkg, "src");
-
-  if (!isRealDir(srcDir)) return [];
-
-  return readdirSync(srcDir).flatMap((entry) => {
-    try {
-      const target = join(srcDir, readlinkSync(join(srcDir, entry)));
-
-      return sharedDirs.filter((dir) => target === join(SHARED_DIR, dir));
-    } catch {
-      return [];
-    }
-  });
-};
 
 let sharedConsumers = 0;
 

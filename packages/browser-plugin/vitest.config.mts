@@ -15,18 +15,16 @@ const config = mergeConfig(
   }),
 );
 
-// browser-plugin measures the whole shared/browser-env tree; its white-box tests
-// live under tests/{functional,property}/browser-env/. `allowExternal` admits
-// files outside the package root. `src/**/*.ts` names the plugin's own sources
-// and leaves out the core files its tests execute (via the internal-source
-// condition) but do not fully cover. The shared entry starts at the package
-// root, because Vitest globs `include` from there to report a file no test
-// loads. scripts/check-coverage-scope.mjs identifies the browser-env owner by
-// the `../../shared/browser-env/` entry.
+// Own code is `src/**`, which the thresholds hold. The report also takes
+// shared/browser-env, which this package links, ungated here: the gate of
+// shared/ sums every consumer's report of it (vitest.config.unit.mts).
 config.test.coverage.allowExternal = true;
 config.test.coverage.include = [
-  "src/**/*.ts",
+  ...config.test.coverage.include,
   "../../shared/browser-env/**/*.ts",
 ];
+config.test.coverage.thresholds = {
+  "src/**": { statements: 100, branches: 100, functions: 100, lines: 100 },
+};
 
 export default config;
