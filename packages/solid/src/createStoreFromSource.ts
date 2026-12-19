@@ -15,11 +15,10 @@ import type { RouterSource } from "@real-router/sources";
  * **Ownership**: calls `onCleanup` — must be called inside a reactive owner
  * (component body or `createRoot`). Same contract as `createSignalFromSource`.
  *
- * **Re-read after subscribe**: a defensive re-read
- * (`setState(reconcile(source.getSnapshot()))`) mirrors the one in
- * `createSignalFromSource`. A snapshot the subscribe changes also reaches the
- * listener, and Solid's `reconcile` is a no-op when the snapshot is
- * structurally unchanged, so there is no spurious reactivity cost.
+ * The store starts at the snapshot read here. A source of
+ * `@real-router/sources` notifies its listener of a snapshot its first
+ * subscribe changes (`BaseSource.subscribe`), so no read follows the
+ * subscribe.
  */
 export function createStoreFromSource<T extends object>(
   source: RouterSource<T>,
@@ -27,13 +26,11 @@ export function createStoreFromSource<T extends object>(
   const initialSnapshot = source.getSnapshot();
   const [state, setState] = createStore<T>({ ...initialSnapshot });
 
-  // Track the last reconciled snapshot reference to short-circuit redundant
-  // `reconcile` calls. Cached lazy sources (e.g. `createRouteNodeSource`)
-  // stabilize their snapshot — the same reference flows through multiple
-  // emits when nothing in the node's slice changed. `reconcile` itself
-  // handles identity (no-ops on structurally-equal input), but a reference
-  // check is cheaper than the structural walk and avoids the function call
-  // entirely on every navigation × N store consumers (§8b H10 audit fix).
+  // The snapshot the store last took. A store mounted while its source is
+  // notifying — a component shown on that source's change — is called with the
+  // snapshot it was built from: `BaseSource` also calls a listener added during
+  // the notification. `reconcile` would write nothing for it; the reference
+  // check skips the walk.
   let lastSnapshot: T = initialSnapshot;
 
   const unsubscribe = source.subscribe(() => {
@@ -46,16 +43,6 @@ export function createStoreFromSource<T extends object>(
     lastSnapshot = nextSnapshot;
     setState(reconcile(nextSnapshot));
   });
-
-  // Re-read after subscribe, as createSignalFromSource does: a defensive no-op
-  // when the listener already took the snapshot, guarded by the same reference
-  // check.
-  const afterSubscribe = source.getSnapshot();
-
-  if (afterSubscribe !== lastSnapshot) {
-    lastSnapshot = afterSubscribe;
-    setState(reconcile(afterSubscribe));
-  }
 
   onCleanup(unsubscribe);
 

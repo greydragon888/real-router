@@ -1,10 +1,18 @@
 import { getRoutesApi } from "@real-router/core/api";
-import { renderHook } from "@solidjs/testing-library";
+import { render, renderHook } from "@solidjs/testing-library";
+import { createEffect, Show } from "solid-js";
 import { describe, beforeEach, afterEach, it, expect } from "vitest";
 
-import { RouterProvider, useRouteNodeStore } from "@real-router/solid";
+import {
+  RouterProvider,
+  useRouteNode,
+  useRouteNodeStore,
+} from "@real-router/solid";
 
-import { createTestRouterWithADefaultRouter } from "../helpers";
+import {
+  countLiveSubscriptions,
+  createTestRouterWithADefaultRouter,
+} from "../helpers";
 
 import type { Router } from "@real-router/core";
 import type { JSX } from "solid-js";
@@ -12,6 +20,12 @@ import type { JSX } from "solid-js";
 const wrapper = (router: Router) => (props: { children: JSX.Element }) => (
   <RouterProvider router={router}>{props.children}</RouterProvider>
 );
+
+function RouteNodeStoreProbe(props: Readonly<{ name: string }>): JSX.Element {
+  const state = useRouteNodeStore(props.name);
+
+  return <span>{state.route?.name}</span>;
+}
 
 describe("useRouteNodeStore hook", () => {
   let router: Router;
@@ -219,6 +233,77 @@ describe("useRouteNodeStore hook", () => {
 
     // reload keeps the active route unchanged
     expect(result.route?.name).toBe("users.list");
+  });
+
+  // The stores of one node share its cached source, and the source holds one
+  // router subscription while any of them is mounted.
+  it("unmounting the stores of a node releases its router subscription", () => {
+    const live = countLiveSubscriptions(router);
+    const mountTree = (stores: number): ReturnType<typeof render> =>
+      render(() => (
+        <RouterProvider router={router}>
+          {Array.from({ length: stores }, () => (
+            <RouteNodeStoreProbe name="users" />
+          ))}
+        </RouterProvider>
+      ));
+
+    const bare = mountTree(0);
+    const providerOwn = live();
+
+    bare.unmount();
+
+    const tree = mountTree(2);
+
+    expect(live()).toBe(providerOwn + 1);
+
+    tree.unmount();
+
+    expect(live()).toBe(0);
+  });
+
+  // A component shown on a node's change mounts while that node's source is
+  // still notifying: the source then calls the listener it just added, with the
+  // snapshot the store was built from.
+  it("a store mounted during its node's notification reads each route once", async () => {
+    router.stop();
+    await router.start("/users/list");
+
+    const reads: (string | undefined)[] = [];
+    const Child = () => {
+      const state = useRouteNodeStore("users");
+
+      createEffect(() => {
+        reads.push(state.route?.name);
+      });
+
+      return null;
+    };
+    const Parent = () => {
+      const node = useRouteNode("users");
+
+      return (
+        <Show when={node().route?.params.id !== undefined}>
+          <Child />
+        </Show>
+      );
+    };
+
+    render(() => (
+      <RouterProvider router={router}>
+        <Parent />
+      </RouterProvider>
+    ));
+
+    expect(reads).toStrictEqual([]);
+
+    await router.navigate("users.view", { id: "1" });
+
+    expect(reads).toStrictEqual(["users.view"]);
+
+    await router.navigate("users.edit", { id: "1" });
+
+    expect(reads).toStrictEqual(["users.view", "users.edit"]);
   });
 
   it("should throw error if router instance was not passed to provider", () => {

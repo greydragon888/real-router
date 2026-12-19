@@ -8,12 +8,6 @@
  * Invariants:
  *
  * - **Initial value mirrors getSnapshot()** for any snapshot type.
- * - **Re-sync after subscribe (lazy reconciliation):** if the source's
- *   `getSnapshot` value changes between signal init and `subscribe` returning
- *   AND Solid's default `===` equality considers them distinct, the bridge
- *   must re-read once. A source that changes inside `subscribe()` without
- *   notifying is that case — the bridge compensates via `setValue(sync)` after
- *   `subscribe(...)` returns.
  * - **Each emit propagates to the accessor** at most one settle step later.
  * - **Default `===` equality is preserved** — re-emit of the SAME reference
  *   is a no-op. Used as a regression guard against a future refactor
@@ -49,50 +43,7 @@ describe("createSignalFromSource — Property Tests (Solid)", () => {
     );
   });
 
-  describe("Invariant 2: re-sync after subscribe (lazy reconciliation)", () => {
-    // A source can change its snapshot inside `subscribe()` without
-    // notifying the listener it was handed. The bridge calls `setValue(sync)`
-    // AFTER `subscribe(...)` to catch that exact window: simulate it by
-    // changing the snapshot inside the `subscribe` callback (before it
-    // returns).
-    test.prop([arbExtendedPrimitive, arbExtendedPrimitive], {
-      numRuns: NUM_RUNS.thorough,
-    })(
-      "snapshot change inside subscribe() is reflected without a notify",
-      (initial, reconciled) => {
-        // Solid `createSignal` uses `===` (not Object.is) for default equality.
-        // The invariant only holds when the new value is `!==` to the initial:
-        // `0 === -0` and `NaN !== NaN` are the two edges. Filter on `!==` to
-        // align the property with the equality semantics Solid actually uses.
-        fc.pre(initial !== reconciled);
-
-        let current = initial;
-        const source: RouterSource<unknown> = {
-          subscribe: (_cb) => {
-            // Simulate lazy-reconcile: snapshot mutates during subscribe(),
-            // but the bridge's listener is NOT invoked.
-            current = reconciled;
-
-            return () => {};
-          },
-          getSnapshot: () => current,
-          destroy: () => {},
-        };
-
-        createRoot((dispose) => {
-          const accessor = createSignalFromSource(source);
-
-          // Without the `setValue(sync)` call after subscribe(...), this would
-          // still equal `initial` — the listener was never called.
-          expect(accessor()).toBe(reconciled);
-
-          dispose();
-        });
-      },
-    );
-  });
-
-  describe("Invariant 3: each emit propagates to the accessor", () => {
+  describe("Invariant 2: each emit propagates to the accessor", () => {
     test.prop(
       [arbExtendedPrimitive, fc.array(arbExtendedPrimitive, { maxLength: 5 })],
       { numRuns: NUM_RUNS.thorough },
@@ -134,7 +85,7 @@ describe("createSignalFromSource — Property Tests (Solid)", () => {
     });
 
     // Sprint C.1 — explicit pin-test for the 0 / -0 dropout that
-    // Invariant 3 above filters away via `fc.pre`. The bridge uses
+    // Invariant 2 above filters away via `fc.pre`. The bridge uses
     // Solid's default `createSignal` equality (`===`, not Object.is),
     // so emitting `-0` over a `0` (or vice versa) is silently
     // suppressed. Lock both directions: even after the source has
@@ -182,7 +133,7 @@ describe("createSignalFromSource — Property Tests (Solid)", () => {
     });
   });
 
-  describe("Invariant 4: default `===` equality — no spurious notify on same-reference re-emit", () => {
+  describe("Invariant 3: default `===` equality — no spurious notify on same-reference re-emit", () => {
     // Solid `createSignal` default equality is `===`, not Object.is. The
     // bridge does not override it, so re-emitting the same reference is a
     // no-op at the signal level. A regression flipping to `{ equals: false }`
@@ -227,7 +178,7 @@ describe("createSignalFromSource — Property Tests (Solid)", () => {
     );
   });
 
-  describe("Invariant 5: cleanup unsubscribes from the source", () => {
+  describe("Invariant 4: cleanup unsubscribes from the source", () => {
     test.prop([arbExtendedPrimitive, arbExtendedPrimitive], {
       numRuns: NUM_RUNS.thorough,
     })(
@@ -260,20 +211,14 @@ describe("createSignalFromSource — Property Tests (Solid)", () => {
     );
   });
 
-  describe("Invariant 6: error propagation from source (§5.7 edge-cases)", () => {
+  describe("Invariant 5: error propagation from source (§5.7 edge-cases)", () => {
     // The bridge does NOT defensively wrap getSnapshot/subscribe in try/catch
     // — exceptions must bubble to the reactive owner unchanged. This is
     // intentional: a thrown source error is a contract violation, not a
     // recoverable runtime state, so swallowing it would hide bugs. Lock the
     // throw-through behaviour so a future defensive `try { … } catch { }`
     // refactor surfaces here.
-    test("getSnapshot() throw at init is CAUGHT — accessor defaults to undefined (Mini-sprint E.5)", () => {
-      // Behaviour change: pre-E.5, an init-phase getSnapshot throw
-      // bubbled up to the createRoot owner and tore down the entire
-      // reactive subtree. Post-E.5, the bridge catches + logs + falls
-      // back to `undefined` so the accessor still constructs; the
-      // next emit refreshes the value. Documented in
-      // `createSignalFromSource.ts`.
+    test("getSnapshot() throw at init bubbles up", () => {
       const boom = new Error("snapshot boom");
       const source: RouterSource<unknown> = {
         subscribe: () => () => {},
@@ -283,29 +228,12 @@ describe("createSignalFromSource — Property Tests (Solid)", () => {
         destroy: () => {},
       };
 
-      const consoleError = vi
-        .spyOn(console, "error")
-        .mockImplementation(() => {});
-      let accessor: (() => unknown) | undefined;
-
       expect(() => {
         createRoot((dispose) => {
-          accessor = createSignalFromSource(source);
+          createSignalFromSource(source);
           dispose();
         });
-      }).not.toThrow();
-
-      // Init-phase fallback in action.
-      expect(accessor).toBeDefined();
-      // The defensive guard logged so the throw isn't silent.
-      // (Two logs may fire — initial + post-subscribe re-sync.)
-      expect(consoleError.mock.calls.length).toBeGreaterThanOrEqual(1);
-      expect(consoleError).toHaveBeenCalledWith(
-        expect.stringContaining("getSnapshot threw"),
-        boom,
-      );
-
-      consoleError.mockRestore();
+      }).toThrow(boom);
     });
 
     test("subscribe() throw after createSignal is constructed bubbles up", () => {
@@ -330,7 +258,7 @@ describe("createSignalFromSource — Property Tests (Solid)", () => {
     });
   });
 
-  describe("Invariant 7: double subscribe in one owner (§5.7 documented behaviour)", () => {
+  describe("Invariant 6: double subscribe in one owner (§5.7 documented behaviour)", () => {
     // Calling createSignalFromSource(source) twice on the SAME source in the
     // SAME reactive owner is allowed and produces TWO independent listeners.
     // Sources contract guarantees fan-out support (Set/Map of callbacks in
@@ -358,17 +286,11 @@ describe("createSignalFromSource — Property Tests (Solid)", () => {
     });
   });
 
-  describe("Invariant 8: subscribe-then-emit ordering — value between subscribe and post-subscribe re-sync is NOT lost (Sprint B.5 — audit-6 Stage-2 #12)", () => {
-    // Race window: the bridge does
-    //   const unsubscribe = source.subscribe(() => setValue(sync));
-    //   setValue(sync);   // ← post-subscribe re-sync
-    // If a cached lazy source reconciles its snapshot synchronously
-    // inside `subscribe()` (lazy onFirstSubscribe pattern), the
-    // listener fires BEFORE `subscribe()` returns. The bridge's
-    // explicit post-subscribe re-sync (`setValue(sync)`) is then a
-    // no-op due to Solid's `===` equality. The accessor must
-    // converge to the post-reconcile value regardless of which path
-    // delivered it. This invariant pins both code paths.
+  describe("Invariant 7: a snapshot the subscribe changes and notifies reaches the accessor", () => {
+    // A lazy source of `@real-router/sources` catches up inside its first
+    // `subscribe()` and notifies the listener it was just handed
+    // (`BaseSource.subscribe`). The bridge reads once, before subscribing, so
+    // the accessor converges through that notification.
 
     test("source emits synchronously inside subscribe() — accessor reflects post-emit snapshot", () => {
       let current = 1;
@@ -397,37 +319,6 @@ describe("createSignalFromSource — Property Tests (Solid)", () => {
         // setValue(sync) → reads `99`). The accessor MUST reflect
         // the latest value, not the stale initial.
         expect(accessor()).toBe(99);
-
-        dispose();
-      });
-    });
-
-    test("source mutates state inside subscribe() WITHOUT notifying — post-subscribe re-sync catches it", () => {
-      // Legacy / racy lazy source: mutates current snapshot during
-      // `subscribe()` but does NOT call back the listener. The
-      // bridge's explicit `setValue(sync)` after `subscribe()`
-      // returns picks up the new value.
-      let current = 5;
-      const source: RouterSource<number> = {
-        subscribe: () => {
-          // Mutate snapshot but DON'T notify — silent reconcile.
-          current = 42;
-
-          return () => {
-            /* no-op */
-          };
-        },
-        getSnapshot: () => current,
-        destroy: vi.fn(),
-      };
-
-      createRoot((dispose) => {
-        const accessor = createSignalFromSource(source);
-
-        // Initial getSnapshot returned `5` → signal value was `5`.
-        // Inside subscribe(), source mutated to `42` but did NOT
-        // notify. Post-subscribe `setValue(sync)` re-reads → `42`.
-        expect(accessor()).toBe(42);
 
         dispose();
       });

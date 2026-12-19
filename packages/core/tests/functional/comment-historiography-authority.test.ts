@@ -1245,11 +1245,6 @@ const MEASUREMENT_BASELINE: readonly Row[] = [
     count: 1,
   },
   {
-    file: "packages/solid/tests/property/createSignalFromSource.properties.ts",
-    form: "WORD tree-artifacts",
-    count: 1,
-  },
-  {
     file: "packages/solid/tests/property/helpers.ts",
     form: "N tests/files/sends",
     count: 1,
