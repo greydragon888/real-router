@@ -12,6 +12,7 @@
   import Login from "./pages/Login.svelte";
   import Services from "./pages/Services.svelte";
   import Settings from "./pages/Settings.svelte";
+  import { openReturnTo } from "./returnTo";
   import { publicRoutes, privateRoutes } from "./routes";
 
   import type { User } from "../../../../shared/api";
@@ -44,6 +45,9 @@
   );
 
   const onLogin = async (loggedInUser: User) => {
+    // Read before the swap: the login page leaves with the public tree.
+    const returnTo = router.getState()?.search.returnTo;
+
     store.set("user", loggedInUser);
     getDependenciesApi(router).set(
       "abilities",
@@ -53,7 +57,7 @@
     // has to be atomic and has to notify subscribers. `clear()` is a teardown
     // primitive and refuses while a state is committed (#1612).
     getRoutesApi(router).replace(privateRoutes);
-    await router.navigate("dashboard");
+    await openReturnTo(router, returnTo);
   };
 
   const onLogout = async () => {
@@ -92,7 +96,7 @@
         <h1>404 — Page Not Found</h1>
         <p>This route does not exist in the current route tree.</p>
         <p>
-          Try logging in or out — the available routes change based on
+          Try logging out — the available routes change based on
           authentication state.
         </p>
       {/snippet}

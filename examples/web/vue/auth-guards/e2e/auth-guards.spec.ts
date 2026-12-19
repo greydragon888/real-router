@@ -1,10 +1,14 @@
 import { expect, test, type Page } from "@playwright/test";
 
-async function loginAs(page: Page, email: string) {
-  await page.goto("/login");
+async function submitLogin(page: Page, email: string) {
   await page.getByPlaceholder("alice@example.com").fill(email);
   await page.getByPlaceholder("any password").fill("password");
   await page.getByRole("button", { name: "Login" }).click();
+}
+
+async function loginAs(page: Page, email: string) {
+  await page.goto("/login");
+  await submitLogin(page, email);
   await page.waitForURL(/\/dashboard/);
 }
 
@@ -148,6 +152,47 @@ test.describe("canDeactivate — Settings", () => {
   });
 });
 
+test.describe("Return after sign-in", () => {
+  test("a private page opened signed out returns after sign-in, query included", async ({
+    page,
+  }) => {
+    await page.goto("/settings?section=profile");
+    await expect(page).toHaveURL(
+      "/login?returnTo=%2Fsettings%3Fsection%3Dprofile",
+    );
+    await expect(page.getByRole("heading", { name: "Login" })).toBeVisible();
+
+    await submitLogin(page, "alice@example.com");
+    await expect(page).toHaveURL("/settings?section=profile");
+    await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
+  });
+
+  test("Back after the return skips the login page", async ({ page }) => {
+    await page.goto("/services");
+    await page.goto("/settings");
+    await expect(page).toHaveURL("/login?returnTo=%2Fsettings");
+
+    await submitLogin(page, "alice@example.com");
+    await expect(page).toHaveURL("/settings");
+
+    await page.goBack();
+    await expect(page).toHaveURL("/services");
+  });
+
+  test("a page the role is refused lands on the dashboard", async ({
+    page,
+  }) => {
+    await page.goto("/admin");
+    await expect(page).toHaveURL("/login?returnTo=%2Fadmin");
+
+    await submitLogin(page, "bob@example.com");
+    await expect(page).toHaveURL("/dashboard");
+    await expect(
+      page.getByRole("heading", { name: "Dashboard" }),
+    ).toBeVisible();
+  });
+});
+
 test.describe("Logout", () => {
   test("logout navigates to home and shows public routes", async ({ page }) => {
     await loginAs(page, "alice@example.com");
@@ -171,13 +216,12 @@ test.describe("Logout", () => {
 });
 
 test.describe("404 and route tree behavior", () => {
-  test("private route /dashboard shows 404 when not logged in", async ({
+  test("an address the public tree does not hold sends a signed-out visitor to sign in", async ({
     page,
   }) => {
     await page.goto("/dashboard");
-    await expect(
-      page.getByRole("heading", { name: "404 — Page Not Found" }),
-    ).toBeVisible();
+    await expect(page).toHaveURL("/login?returnTo=%2Fdashboard");
+    await expect(page.getByRole("heading", { name: "Login" })).toBeVisible();
   });
 
   test("navigating to non-existent private route shows 404 when logged in", async ({

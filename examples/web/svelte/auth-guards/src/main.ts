@@ -3,6 +3,7 @@ import { createRouter } from "@real-router/core";
 import { mount } from "svelte";
 
 import App from "./App.svelte";
+import { signInRedirectPluginFactory } from "./returnTo";
 import { publicRoutes } from "./routes";
 
 import "../../../../shared/styles.css";
@@ -14,7 +15,7 @@ export const router = createRouter<AppDependencies>(publicRoutes, {
   allowNotFound: true,
 });
 
-router.usePlugin(browserPluginFactory());
+router.usePlugin(browserPluginFactory(), signInRedirectPluginFactory);
 
 await router.start();
 

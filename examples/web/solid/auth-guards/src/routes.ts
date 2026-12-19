@@ -26,7 +26,8 @@ export const publicRoutes: Route[] = [
   { name: "home", path: "/" },
   { name: "services", path: "/services" },
   { name: "contacts", path: "/contacts" },
-  { name: "login", path: "/login" },
+  // `?returnTo`: the address a signed-out visitor asked for (returnTo.ts).
+  { name: "login", path: "/login?returnTo" },
 ];
 
 export const privateRoutes: Route<AppDependencies>[] = [

@@ -12,6 +12,7 @@ import { Home } from "./pages/Home";
 import { Login } from "./pages/Login";
 import { Services } from "./pages/Services";
 import { Settings } from "./pages/Settings";
+import { openReturnTo } from "./returnTo";
 import { router } from "./router";
 import { publicRoutes, privateRoutes } from "./routes";
 
@@ -48,6 +49,9 @@ export function App(): JSX.Element {
         ];
 
   const onLogin = async (loggedInUser: User) => {
+    // Read before the swap: the login page leaves with the public tree.
+    const returnTo = router.getState()?.search.returnTo;
+
     // `replace()`, not `clear() + add()`: the router is running, so the swap
     // has to be atomic and has to notify subscribers. `clear()` is a teardown
     // primitive and refuses while a state is committed (#1612).
@@ -57,7 +61,7 @@ export function App(): JSX.Element {
       defineAbilities(loggedInUser.role),
     );
     store.set("user", loggedInUser);
-    await navigator.navigate("dashboard");
+    await openReturnTo(router, returnTo);
   };
 
   const onLogout = async () => {
@@ -95,7 +99,7 @@ export function App(): JSX.Element {
           <h1>404 — Page Not Found</h1>
           <p>This route does not exist in the current route tree.</p>
           <p>
-            Try logging in or out — the available routes change based on
+            Try logging out — the available routes change based on
             authentication state.
           </p>
         </RouteView.NotFound>

@@ -13,6 +13,7 @@ import Home from "./pages/Home.vue";
 import Login from "./pages/Login.vue";
 import Services from "./pages/Services.vue";
 import Settings from "./pages/Settings.vue";
+import { openReturnTo } from "./returnTo";
 import { router } from "./router";
 import { publicRoutes, privateRoutes } from "./routes";
 
@@ -49,6 +50,9 @@ const links = computed(() =>
 );
 
 async function onLogin(loggedInUser: User) {
+  // Read before the swap: the login page leaves with the public tree.
+  const returnTo = router.getState()?.search.returnTo;
+
   store.set("user", loggedInUser);
   getDependenciesApi(router).set(
     "abilities",
@@ -58,7 +62,7 @@ async function onLogin(loggedInUser: User) {
   // has to be atomic and has to notify subscribers. `clear()` is a teardown
   // primitive and refuses while a state is committed (#1612).
   getRoutesApi(router).replace(privateRoutes);
-  await navigator.navigate("dashboard");
+  await openReturnTo(router, returnTo);
 }
 
 async function onLogout() {
@@ -97,8 +101,8 @@ async function onLogout() {
         <h1>404 — Page Not Found</h1>
         <p>This route does not exist in the current route tree.</p>
         <p>
-          Try logging in or out — the available routes change based on
-          authentication state.
+          Try logging out — the available routes change based on authentication
+          state.
         </p>
       </RouteView.NotFound>
     </RouteView>

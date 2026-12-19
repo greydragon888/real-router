@@ -4,12 +4,41 @@ import { afterEach, describe, it, expect } from "vitest";
 
 import { defineAbilities } from "../../../../shared/abilities";
 import { store } from "../../../../shared/store";
+import { openReturnTo, signInRedirectPluginFactory } from "../src/returnTo";
 import { publicRoutes, privateRoutes } from "../src/routes";
 
+import type { User } from "../../../../shared/api";
 import type { AppDependencies } from "../src/types";
-import type { Router } from "@real-router/core";
+import type { Router, State } from "@real-router/core";
 
 let router: Router<AppDependencies>;
+
+// The sign-in redirect waits a microtask; a macrotask runs after it.
+const flushRedirect = () =>
+  new Promise((resolve) => {
+    setTimeout(resolve, 0);
+  });
+
+async function startSignedOut(path: string): Promise<void> {
+  router = createRouter<AppDependencies>(publicRoutes, {
+    defaultRoute: "home",
+    allowNotFound: true,
+  });
+  router.usePlugin(signInRedirectPluginFactory);
+  await router.start(path);
+  await flushRedirect();
+}
+
+// What App's onLogin does on the login page.
+function signIn(role: User["role"]): Promise<State> {
+  const returnTo = router.getState()?.search.returnTo;
+
+  store.set("user", { id: "1", name: "Test", role, email: "t@example.com" });
+  getDependenciesApi(router).set("abilities", defineAbilities(role));
+  getRoutesApi(router).replace(privateRoutes);
+
+  return openReturnTo(router, returnTo);
+}
 
 describe("preact/auth-guards — router", () => {
   afterEach(() => {
@@ -60,6 +89,101 @@ describe("preact/auth-guards — router", () => {
       const state = await router.navigate("dashboard");
 
       expect(state.name).toBe("dashboard");
+    });
+  });
+
+  describe("Return after sign-in", () => {
+    it("sends a signed-out visitor on a private address to login, the address in ?returnTo", async () => {
+      await startSignedOut("/settings?section=profile");
+
+      expect(router.getState()?.name).toBe("login");
+      expect(router.getState()?.search.returnTo).toBe(
+        "/settings?section=profile",
+      );
+    });
+
+    it("opens that address, path and query, after sign-in", async () => {
+      await startSignedOut("/settings?section=profile");
+
+      const state = await signIn("admin");
+
+      expect(state.name).toBe("settings");
+      expect(state.path).toBe("/settings?section=profile");
+    });
+
+    it("opens the dashboard when the role guard refuses the address", async () => {
+      await startSignedOut("/admin");
+
+      const state = await signIn("editor");
+
+      expect(state.name).toBe("dashboard");
+    });
+
+    it("opens the dashboard for an address the private tree does not hold", async () => {
+      await startSignedOut("/missing");
+
+      expect(router.getState()?.search.returnTo).toBe("/missing");
+
+      const state = await signIn("admin");
+
+      expect(state.name).toBe("dashboard");
+    });
+
+    it("opens the dashboard after a sign-in with no ?returnTo", async () => {
+      await startSignedOut("/login");
+
+      const state = await signIn("admin");
+
+      expect(state.name).toBe("dashboard");
+    });
+
+    it("leaves a signed-in user on the 404 of an address the private tree does not hold", async () => {
+      router = createRouter<AppDependencies>(privateRoutes, {
+        defaultRoute: "home",
+        allowNotFound: true,
+      });
+      const errors: string[] = [];
+
+      router.usePlugin(signInRedirectPluginFactory, () => ({
+        onTransitionError(_toState, _fromState, error) {
+          errors.push(error.code);
+        },
+      }));
+      store.set("user", {
+        id: "1",
+        name: "Test",
+        role: "admin",
+        email: "t@example.com",
+      });
+      await router.start("/missing");
+      await flushRedirect();
+
+      expect(router.getState()?.name).toBe(UNKNOWN_ROUTE);
+      // No attempt at the login page, which the private tree does not hold.
+      expect(errors).toStrictEqual([]);
+    });
+
+    it("leaves sign-out on home, not on login", async () => {
+      router = createRouter<AppDependencies>(privateRoutes, {
+        defaultRoute: "home",
+        allowNotFound: true,
+      });
+      router.usePlugin(signInRedirectPluginFactory);
+      store.set("user", {
+        id: "1",
+        name: "Test",
+        role: "admin",
+        email: "t@example.com",
+      });
+      await router.start("/dashboard");
+
+      // What App's onLogout does.
+      store.set("user", null);
+      getRoutesApi(router).replace(publicRoutes);
+      await router.navigate("home");
+      await flushRedirect();
+
+      expect(router.getState()?.name).toBe("home");
     });
   });
 
