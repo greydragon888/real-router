@@ -12,6 +12,7 @@ examples/
       shared/Layout.tsx     ← per-framework shell (header + sidebar + content)
       basic/                ← each example is a standalone Vite app
       nested-routes/
+      nested-data/          ← (react only) orders › order › payments, each level's data loaded by a plugin over transition.segments.activated
       navigation-api/       ← (react only) navigation-plugin exclusive extensions, 5 UX scenarios
       search-list/          ← (react only) a list its ?q, ?page and ?sort load: onNavigate on the hook's signal, the previous rows kept
       hash-examples/        ← (react only) thematic subgroup — hash-fragment + scroll coordination

@@ -40,6 +40,36 @@ export interface ProductSearch extends ProductQuery {
 
 export const PRODUCTS_PAGE_SIZE = 2;
 
+export type OrderStatus = "pending" | "paid" | "refunded";
+
+/** An order as the list shows it. */
+export interface OrderSummary {
+  id: string;
+  customer: string;
+  status: OrderStatus;
+  total: number;
+}
+
+export interface OrderLine {
+  product: string;
+  quantity: number;
+  price: number;
+}
+
+/** An order as its page shows it: the summary and its lines. */
+export interface Order extends OrderSummary {
+  lines: OrderLine[];
+}
+
+export interface Payment {
+  id: string;
+  /** Negative for a refund. */
+  amount: number;
+  method: "card" | "transfer";
+  /** `YYYY-MM-DD`. */
+  date: string;
+}
+
 const users: User[] = [
   { id: "1", name: "Alice", role: "admin", email: "alice@example.com" },
   { id: "2", name: "Bob", role: "editor", email: "bob@example.com" },
@@ -69,6 +99,42 @@ const products: Product[] = [
     added: "2026-01-20",
   },
 ];
+
+const orders: Order[] = [
+  {
+    id: "1",
+    customer: "Alice",
+    status: "paid",
+    total: 999,
+    lines: [{ product: "Laptop", quantity: 1, price: 999 }],
+  },
+  {
+    id: "2",
+    customer: "Bob",
+    status: "pending",
+    total: 607,
+    lines: [
+      { product: "Keyboard", quantity: 2, price: 79 },
+      { product: "Monitor", quantity: 1, price: 449 },
+    ],
+  },
+  {
+    id: "3",
+    customer: "Carol",
+    status: "refunded",
+    total: 449,
+    lines: [{ product: "Monitor", quantity: 1, price: 449 }],
+  },
+];
+
+const payments: Record<string, Payment[]> = {
+  "1": [{ id: "p1", amount: 999, method: "card", date: "2026-05-02" }],
+  "2": [{ id: "p2", amount: 300, method: "transfer", date: "2026-05-14" }],
+  "3": [
+    { id: "p3", amount: 449, method: "card", date: "2026-04-11" },
+    { id: "p4", amount: -449, method: "card", date: "2026-04-20" },
+  ],
+};
 
 const order: Record<ProductSort, (a: Product, b: Product) => number> = {
   name: (a, b) => a.name.localeCompare(b.name),
@@ -146,6 +212,24 @@ export const api = {
       products.find((product) => product.id === id),
       signal,
     ),
+  getOrders: (signal?: AbortSignal): Promise<OrderSummary[]> =>
+    delay(
+      orders.map(({ id, customer, status, total }) => ({
+        id,
+        customer,
+        status,
+        total,
+      })),
+      signal,
+    ),
+  getOrder: (id: string, signal?: AbortSignal): Promise<Order | undefined> =>
+    delay(
+      orders.find((candidate) => candidate.id === id),
+      signal,
+    ),
+  /** The payments of an order, oldest first; none for an unknown order. */
+  getPayments: (orderId: string, signal?: AbortSignal): Promise<Payment[]> =>
+    delay(payments[orderId] ?? [], signal),
   checkCartNotEmpty: (signal?: AbortSignal): Promise<boolean> => {
     const isNotEmpty = Math.random() > 0.5;
 
