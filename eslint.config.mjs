@@ -1489,9 +1489,6 @@ const blocks = tsEslint.config(
   // 16. TURBO CONFIGURATION (must be last)
   // ============================================
   // eslint-config-turbo — co-versioned with the turbo CLI, so it moves with it.
-  // ⚠ Its `turbo/no-undeclared-env-vars` does not read `global.env` from
-  // turbo.json under `futureFlags.globalConfiguration`: a variable declared
-  // there is still reported, so it also needs an `allowList` entry here.
   ...turboConfig,
 );
 
