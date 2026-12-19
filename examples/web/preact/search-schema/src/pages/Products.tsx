@@ -1,6 +1,10 @@
 import { Link, useNavigator, useRoute } from "@real-router/preact";
+import { useLayoutEffect, useRef, useState } from "preact/hooks";
 
 import type { JSX } from "preact";
+
+// Typing navigates once the user pauses for this long.
+const SEARCH_DEBOUNCE_MS = 300;
 
 export function Products(): JSX.Element {
   const { route } = useRoute();
@@ -10,10 +14,43 @@ export function Products(): JSX.Element {
   const page = (route.search.page as number | undefined) ?? 1;
   const sort = (route.search.sort as string | undefined) ?? "name";
 
+  // The input shows what is typed; the URL's `q` follows after the pause.
+  const [draft, setDraft] = useState(q);
+  const timer = useRef<ReturnType<typeof setTimeout>>();
+
+  // A new `q` — this input's own navigation, Back/Forward or a link — shows
+  // in the input and drops a navigation still waiting on the debounce.
+  // ⚠ A layout effect: Preact runs `useEffect` after the next paint, and a
+  // keystroke before it would have its text reset and its navigation dropped.
+  useLayoutEffect(() => {
+    setDraft(q);
+
+    return () => {
+      clearTimeout(timer.current);
+    };
+  }, [q]);
+
   const navigate = (
     search: Record<string, string | number | boolean | undefined>,
   ) => {
     void navigator.navigate("products", {}, { ...route.search, ...search });
+  };
+
+  const search = (value: string): void => {
+    const current = navigator.getState()?.search ?? {};
+
+    if (value === (current.q ?? "")) {
+      return;
+    }
+
+    // The first query pushes an entry, so Back returns to the list without
+    // it; every edit after that replaces the entry.
+    void navigator.navigate(
+      "products",
+      {},
+      { ...current, q: value || undefined, page: 1 },
+      { replace: current.q !== undefined },
+    );
   };
 
   return (
@@ -52,14 +89,16 @@ export function Products(): JSX.Element {
           <input
             id="search-input"
             type="text"
-            value={q}
+            value={draft}
             placeholder="Search products..."
             onInput={(event) => {
               const value = (event.target as HTMLInputElement).value;
 
-              navigate(
-                value ? { q: value, page: 1 } : { q: undefined, page: 1 },
-              );
+              setDraft(value);
+              clearTimeout(timer.current);
+              timer.current = setTimeout(() => {
+                search(value);
+              }, SEARCH_DEBOUNCE_MS);
             }}
           />
         </div>

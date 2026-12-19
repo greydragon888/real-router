@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { useNavigator, useRoute } from "@real-router/vue";
-import { computed } from "vue";
+import { computed, onBeforeUnmount, ref, watch } from "vue";
+
+// Typing navigates once the user pauses for this long.
+const SEARCH_DEBOUNCE_MS = 300;
 
 const { route } = useRoute();
 const navigator = useNavigator();
@@ -12,15 +15,42 @@ const sort = computed(
   () => (search.value.sort as string | undefined) ?? "name",
 );
 
+// The input shows what is typed; the URL's `q` follows after the pause.
+const draft = ref(query.value);
+let timer: ReturnType<typeof setTimeout> | undefined;
+
+// A new `q` — this input's own navigation, Back/Forward or a link — shows in
+// the input and drops a navigation still waiting on the debounce.
+watch(query, (value) => {
+  clearTimeout(timer);
+  draft.value = value;
+});
+onBeforeUnmount(() => {
+  clearTimeout(timer);
+});
+
+function onSearchInput(value: string) {
+  draft.value = value;
+  clearTimeout(timer);
+  timer = setTimeout(() => {
+    setSearch(value);
+  }, SEARCH_DEBOUNCE_MS);
+}
+
 function setSearch(value: string) {
+  const current = search.value;
+
+  if (value === (current.q ?? "")) {
+    return;
+  }
+
+  // The first query pushes an entry, so Back returns to the list without it;
+  // every edit after that replaces the entry.
   void navigator.navigate(
     "products",
     {},
-    {
-      ...search.value,
-      q: value || undefined,
-      page: 1,
-    },
+    { ...current, q: value || undefined, page: 1 },
+    { replace: current.q !== undefined },
   );
 }
 
@@ -83,8 +113,8 @@ function tryInvalid() {
           id="search-input"
           type="text"
           placeholder="Search products…"
-          :value="query"
-          @input="setSearch(($event.target as HTMLInputElement).value)"
+          :value="draft"
+          @input="onSearchInput(($event.target as HTMLInputElement).value)"
         />
       </div>
 

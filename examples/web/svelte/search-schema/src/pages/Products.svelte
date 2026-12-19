@@ -1,6 +1,9 @@
 <script lang="ts">
   import { useRoute, useNavigator } from "@real-router/svelte";
 
+  // Typing navigates once the user pauses for this long.
+  const SEARCH_DEBOUNCE_MS = 300;
+
   const { route } = useRoute();
   const navigator = useNavigator();
 
@@ -9,15 +12,43 @@
   let page = $derived((params.page as number | undefined) ?? 1);
   let sort = $derived((params.sort as string | undefined) ?? "name");
 
+  // The input shows what is typed; a new `q` — this input's own navigation,
+  // Back/Forward or a link — shows in it again.
+  let draft = $derived(query);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  // A new `q`, or leaving the page, drops a navigation still waiting on the
+  // debounce.
+  $effect(() => {
+    void query;
+
+    return () => {
+      clearTimeout(timer);
+    };
+  });
+
+  function onSearchInput(value: string) {
+    draft = value;
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      setSearch(value);
+    }, SEARCH_DEBOUNCE_MS);
+  }
+
   function setSearch(value: string) {
+    const current = navigator.getState()?.search ?? {};
+
+    if (value === (current.q ?? "")) {
+      return;
+    }
+
+    // The first query pushes an entry, so Back returns to the list without
+    // it; every edit after that replaces the entry.
     void navigator.navigate(
       "products",
       {},
-      {
-        ...navigator.getState()?.search,
-        q: value || undefined,
-        page: 1,
-      },
+      { ...current, q: value || undefined, page: 1 },
+      { replace: current.q !== undefined },
     );
   }
 
@@ -69,8 +100,8 @@
         id="search-input"
         type="text"
         placeholder="Search products…"
-        value={query}
-        oninput={(e) => { setSearch((e.target as HTMLInputElement).value); }}
+        value={draft}
+        oninput={(e) => { onSearchInput((e.target as HTMLInputElement).value); }}
       />
     </div>
 

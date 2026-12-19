@@ -1,16 +1,44 @@
 import { Link, useNavigator, useRoute } from "@real-router/solid";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  on,
+  onCleanup,
+} from "solid-js";
 
 import type { JSX } from "solid-js";
+
+// Typing navigates once the user pauses for this long.
+const SEARCH_DEBOUNCE_MS = 300;
 
 export function Products(): JSX.Element {
   const routeState = useRoute();
   const navigator = useNavigator();
 
-  const q = () => (routeState().route.search.q as string | undefined) ?? "";
+  const q = createMemo(
+    () => (routeState().route.search.q as string | undefined) ?? "",
+  );
   const page = () =>
     (routeState().route.search.page as number | undefined) ?? 1;
   const sort = () =>
     (routeState().route.search.sort as string | undefined) ?? "name";
+
+  // The input shows what is typed; the URL's `q` follows after the pause.
+  const [draft, setDraft] = createSignal(q());
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  // A new `q` — this input's own navigation, Back/Forward or a link — shows
+  // in the input and drops a navigation still waiting on the debounce.
+  createEffect(
+    on(q, (value) => {
+      clearTimeout(timer);
+      setDraft(value);
+    }),
+  );
+  onCleanup(() => {
+    clearTimeout(timer);
+  });
 
   const navigate = (
     params: Record<string, string | number | boolean | undefined>,
@@ -21,6 +49,23 @@ export function Products(): JSX.Element {
       ...route.search,
       ...params,
     });
+  };
+
+  const search = (value: string): void => {
+    const current = routeState().route.search;
+
+    if (value === (current.q ?? "")) {
+      return;
+    }
+
+    // The first query pushes an entry, so Back returns to the list without
+    // it; every edit after that replaces the entry.
+    void navigator.navigate(
+      "products",
+      {},
+      { ...current, q: value || undefined, page: 1 },
+      { replace: current.q !== undefined },
+    );
   };
 
   return (
@@ -59,14 +104,16 @@ export function Products(): JSX.Element {
           <input
             id="search-input"
             type="text"
-            value={q()}
+            value={draft()}
             placeholder="Search products..."
             onInput={(event) => {
               const value = event.currentTarget.value;
 
-              navigate(
-                value ? { q: value, page: 1 } : { q: undefined, page: 1 },
-              );
+              setDraft(value);
+              clearTimeout(timer);
+              timer = setTimeout(() => {
+                search(value);
+              }, SEARCH_DEBOUNCE_MS);
             }}
           />
         </div>

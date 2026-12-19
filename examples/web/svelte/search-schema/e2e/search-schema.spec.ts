@@ -104,5 +104,31 @@ test.describe("Search schema plugin", () => {
       await expect(page).toHaveURL(/q=17/);
       await expect(page.locator("code")).toContainText("q=17");
     });
+
+    test("typing navigates only once the user pauses", async ({ page }) => {
+      await page.clock.install({ time: new Date("2026-01-01T00:00:00") });
+      await page.goto("/products?page=1&sort=name");
+      await page.clock.pauseAt(new Date("2026-01-01T00:01:00"));
+      await page.locator("#search-input").pressSequentially("lap");
+      await expect(page.locator("#search-input")).toHaveValue("lap");
+      await expect(page).not.toHaveURL(/q=/);
+      await page.clock.runFor(300);
+      await expect(page).toHaveURL(/q=lap/);
+    });
+
+    test("the first query pushes an entry and an edit replaces it", async ({
+      page,
+    }) => {
+      await page.goto("/");
+      await page.click(".sidebar a:has-text('Products')");
+      await expect(page).toHaveURL(/\/products\?page=1&sort=name$/);
+      await page.fill("#search-input", "lap");
+      await expect(page).toHaveURL(/q=lap/);
+      await page.fill("#search-input", "laptop");
+      await expect(page).toHaveURL(/q=laptop/);
+      await page.goBack();
+      await expect(page).toHaveURL(/\/products\?page=1&sort=name$/);
+      await expect(page.locator("#search-input")).toHaveValue("");
+    });
   });
 });
