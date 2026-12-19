@@ -121,9 +121,40 @@ test.describe("Combined Example", () => {
       );
       await page.getByRole("link", { name: "View Details" }).first().click();
       await expect(page).toHaveURL(/\/products\/\d/);
-      await expect(page.getByRole("heading", { name: "Laptop" })).toBeVisible({
+      await expect(page.getByRole("heading", { name: "Keyboard" })).toBeVisible(
+        {
+          timeout: 5000,
+        },
+      );
+    });
+
+    test("?sort and ?page pick the list", async ({ page }) => {
+      await login(page);
+      await page.click(".sidebar a:has-text('Products')");
+      await expect(page.locator("main .card:visible")).toHaveCount(2, {
         timeout: 5000,
       });
+
+      await page.selectOption("#sort-select", "price");
+      await expect(page).toHaveURL(/sort=price/);
+      await expect(page.locator("main .card:visible").nth(1)).toContainText(
+        "Monitor",
+        {
+          timeout: 5000,
+        },
+      );
+
+      await page.getByRole("button", { name: "Next →" }).click();
+      await expect(page).toHaveURL(/page=2/);
+      await expect(page.locator("main .card:visible")).toHaveCount(1, {
+        timeout: 5000,
+      });
+      await expect(page.locator("main .card:visible")).toContainText("Laptop");
+      await expect(page.getByRole("button", { name: "Next →" })).toBeDisabled();
+
+      await page.goBack();
+      await expect(page).toHaveURL(/page=1/);
+      await expect(page.locator("main .card:visible")).toHaveCount(2);
     });
   });
 
@@ -245,7 +276,6 @@ test.describe("Combined Example", () => {
       await expect(page).toHaveURL(/page=1/);
       await expect(page).toHaveURL(/sort=name/);
     });
-
   });
 
   // -----------------------------------------------------------------------
@@ -318,7 +348,9 @@ test.describe("Combined Example", () => {
       page,
     }) => {
       await page.goto("/login");
-      await page.getByPlaceholder("alice@example.com").fill("alice@example.com");
+      await page
+        .getByPlaceholder("alice@example.com")
+        .fill("alice@example.com");
       await page.getByPlaceholder("any password").fill("password");
 
       const button = page.getByRole("button", { name: /Login|Logging in/ });
@@ -340,9 +372,9 @@ test.describe("Combined Example", () => {
       await login(page);
 
       await page.click(".sidebar a:has-text('Checkout')");
-      await expect(
-        page.locator("[data-testid='progress-bar']"),
-      ).toBeVisible({ timeout: 1000 });
+      await expect(page.locator("[data-testid='progress-bar']")).toBeVisible({
+        timeout: 1000,
+      });
 
       await page.click(".sidebar a:has-text('Dashboard')");
 
@@ -351,9 +383,9 @@ test.describe("Combined Example", () => {
         page.getByRole("heading", { name: "Dashboard" }),
       ).toBeVisible();
       await expect(page).not.toHaveURL(/\/checkout/);
-      await expect(
-        page.locator("[data-testid='progress-bar']"),
-      ).toBeHidden({ timeout: 2000 });
+      await expect(page.locator("[data-testid='progress-bar']")).toBeHidden({
+        timeout: 2000,
+      });
     });
   });
 
@@ -428,9 +460,9 @@ test.describe("Combined Example", () => {
     test("product detail shows spinner while data loads", async ({ page }) => {
       await login(page);
       await page.click(".sidebar a:has-text('Products')");
-      await expect(
-        page.getByRole("heading", { name: "Products" }),
-      ).toBeVisible({ timeout: 5000 });
+      await expect(page.getByRole("heading", { name: "Products" })).toBeVisible(
+        { timeout: 5000 },
+      );
 
       await page.getByRole("link", { name: "View Details" }).first().click();
 
@@ -439,9 +471,11 @@ test.describe("Combined Example", () => {
       });
       await expect(page.locator("main")).toContainText(/Loading…/);
 
-      await expect(page.getByRole("heading", { name: "Laptop" })).toBeVisible({
-        timeout: 5000,
-      });
+      await expect(page.getByRole("heading", { name: "Keyboard" })).toBeVisible(
+        {
+          timeout: 5000,
+        },
+      );
       await expect(page.locator("main .spinner")).toBeHidden();
     });
   });
@@ -455,9 +489,9 @@ test.describe("Combined Example", () => {
     }) => {
       await login(page);
       await page.click(".sidebar a:has-text('Products')");
-      await expect(
-        page.getByRole("heading", { name: "Products" }),
-      ).toBeVisible({ timeout: 5000 });
+      await expect(page.getByRole("heading", { name: "Products" })).toBeVisible(
+        { timeout: 5000 },
+      );
 
       await page
         .locator(".card", { hasText: "Keyboard" })
@@ -465,25 +499,25 @@ test.describe("Combined Example", () => {
         .click();
 
       await expect(page).toHaveURL(/\/products\/2/);
-      await expect(
-        page.getByRole("heading", { name: "Keyboard" }),
-      ).toBeVisible({ timeout: 5000 });
+      await expect(page.getByRole("heading", { name: "Keyboard" })).toBeVisible(
+        { timeout: 5000 },
+      );
       await expect(page.locator("main")).toContainText("Mechanical keyboard");
     });
 
     test("back link returns to products list", async ({ page }) => {
       await login(page);
       await page.click(".sidebar a:has-text('Products')");
-      await expect(
-        page.getByRole("heading", { name: "Products" }),
-      ).toBeVisible({ timeout: 5000 });
+      await expect(page.getByRole("heading", { name: "Products" })).toBeVisible(
+        { timeout: 5000 },
+      );
 
       await page
-        .locator(".card", { hasText: "Monitor" })
+        .locator(".card", { hasText: "Laptop" })
         .getByRole("link", { name: /View Details/i })
         .click();
-      await expect(page).toHaveURL(/\/products\/3/);
-      await expect(page.getByRole("heading", { name: "Monitor" })).toBeVisible({
+      await expect(page).toHaveURL(/\/products\/1/);
+      await expect(page.getByRole("heading", { name: "Laptop" })).toBeVisible({
         timeout: 5000,
       });
 
@@ -558,7 +592,9 @@ test.describe("Combined Example", () => {
       await expect(page.locator("main")).toContainText("Profile for user 2");
     });
 
-    test("navigating between :id values rerenders profile", async ({ page }) => {
+    test("navigating between :id values rerenders profile", async ({
+      page,
+    }) => {
       await login(page);
       await page.click(".sidebar a:has-text('Users')");
       await page.getByRole("link", { name: /User #1/ }).click();
@@ -605,9 +641,9 @@ test.describe("Combined Example", () => {
       ).toBeVisible();
 
       await page.click(".sidebar a:has-text('Products')");
-      await expect(
-        page.getByRole("heading", { name: "Products" }),
-      ).toBeVisible({ timeout: 5000 });
+      await expect(page.getByRole("heading", { name: "Products" })).toBeVisible(
+        { timeout: 5000 },
+      );
 
       await page.click(".sidebar a:has-text('Dashboard')");
       await expect(page).toHaveURL(/\/dashboard/);
@@ -627,7 +663,9 @@ test.describe("Combined Example", () => {
       await page.goto("/login?lang=ru");
       await expect(page).toHaveURL(/lang=ru/);
 
-      await page.getByPlaceholder("alice@example.com").fill("alice@example.com");
+      await page
+        .getByPlaceholder("alice@example.com")
+        .fill("alice@example.com");
       await page.getByPlaceholder("any password").fill("password");
       await page.getByRole("button", { name: "Login" }).click();
 
@@ -657,21 +695,21 @@ test.describe("Combined Example", () => {
       await login(page);
       await page.click(".sidebar a:has-text('Products')");
       await expect(page).toHaveURL(/\/products/);
-      await expect(
-        page.getByRole("heading", { name: "Products" }),
-      ).toBeVisible({ timeout: 5000 });
+      await expect(page.getByRole("heading", { name: "Products" })).toBeVisible(
+        { timeout: 5000 },
+      );
 
       await page.click(".sidebar a:has-text('Checkout')");
-      await expect(
-        page.locator("[data-testid='progress-bar']"),
-      ).toBeVisible({ timeout: 1000 });
+      await expect(page.locator("[data-testid='progress-bar']")).toBeVisible({
+        timeout: 1000,
+      });
 
       await page.goBack();
 
       await expect(page).not.toHaveURL(/\/checkout/);
-      await expect(
-        page.locator("[data-testid='progress-bar']"),
-      ).toBeHidden({ timeout: 2000 });
+      await expect(page.locator("[data-testid='progress-bar']")).toBeHidden({
+        timeout: 2000,
+      });
     });
   });
 });

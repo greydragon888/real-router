@@ -147,7 +147,8 @@ describe("svelte/combined — components", () => {
       });
 
       expect(screen.getByText("Keyboard")).toBeInTheDocument();
-      expect(screen.getByText("Monitor")).toBeInTheDocument();
+      // Third by name: the second page of the list.
+      expect(screen.queryByText("Monitor")).not.toBeInTheDocument();
     });
   });
 });

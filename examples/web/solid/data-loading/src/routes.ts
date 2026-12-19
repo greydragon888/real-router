@@ -102,7 +102,7 @@ export const routes: Route[] = [
     path: "/products",
     preload: () => () => preload(PRODUCTS_KEY, () => api.getProducts()),
     onNavigate: () => (_toState, _fromState, signal) =>
-      load(PRODUCTS_KEY, () => api.getProducts(signal), signal),
+      load(PRODUCTS_KEY, () => api.getProducts({}, signal), signal),
     children: [
       {
         name: "detail",

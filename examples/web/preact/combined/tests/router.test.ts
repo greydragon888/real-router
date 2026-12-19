@@ -8,13 +8,17 @@ import { api } from "../../../../shared/api";
 import { store } from "../../../../shared/store";
 import {
   errorKey,
-  PRODUCTS_KEY,
   privateRoutes,
+  productsKey,
+  productsQuery,
   publicRoutes,
 } from "../src/routes";
 
 import type { AppDependencies } from "../src/types";
 import type { Router } from "@real-router/core";
+
+/** The store key of the list the `products` route opens on. */
+const FIRST_PAGE = productsKey(productsQuery({}));
 
 // =========================================================================
 // a) Setup/teardown boilerplate
@@ -212,18 +216,55 @@ describe("Custom plugin — lifecyclePluginFactory", () => {
     await router.navigate("products");
 
     // Not in the store yet: the page reads it as loading.
-    expect(store.get(PRODUCTS_KEY)).toBeUndefined();
+    expect(store.get(FIRST_PAGE)).toBeUndefined();
 
     await vi.advanceTimersByTimeAsync(300);
 
-    // eslint-disable-next-line vitest/prefer-strict-equal -- arrayContaining/objectContaining matchers require .toEqual
-    expect(store.get(PRODUCTS_KEY)).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ name: "Laptop" }),
-        expect.objectContaining({ name: "Keyboard" }),
-        expect.objectContaining({ name: "Monitor" }),
-      ]),
-    );
+    // The first page of the list, sorted by name.
+    // eslint-disable-next-line vitest/prefer-strict-equal -- objectContaining matchers require .toEqual
+    expect(store.get(FIRST_PAGE)).toEqual([
+      expect.objectContaining({ name: "Keyboard" }),
+      expect.objectContaining({ name: "Laptop" }),
+    ]);
+  });
+
+  it("loads the page and the order that ?page and ?sort name", async () => {
+    router = createRouter<AppDependencies>(privateRoutes, {
+      defaultRoute: "dashboard",
+    });
+    router.usePlugin(lifecyclePluginFactory());
+    await router.start("/dashboard");
+
+    vi.useFakeTimers();
+
+    await router.navigate("products", {}, { page: 2, sort: "price" });
+    await vi.advanceTimersByTimeAsync(300);
+
+    // eslint-disable-next-line vitest/prefer-strict-equal -- objectContaining matchers require .toEqual
+    expect(store.get(productsKey({ page: 2, sort: "price" }))).toEqual([
+      expect.objectContaining({ name: "Laptop" }),
+    ]);
+  });
+
+  it("aborts the load of the page before when ?sort changes", async () => {
+    router = createRouter<AppDependencies>(privateRoutes, {
+      defaultRoute: "dashboard",
+    });
+    router.usePlugin(lifecyclePluginFactory());
+    await router.start("/dashboard");
+
+    vi.useFakeTimers();
+
+    await router.navigate("products");
+    await router.navigate("products", {}, { page: 1, sort: "date" });
+    await vi.advanceTimersByTimeAsync(300);
+
+    expect(store.get(FIRST_PAGE)).toBeUndefined();
+    // eslint-disable-next-line vitest/prefer-strict-equal -- objectContaining matchers require .toEqual
+    expect(store.get(productsKey({ page: 1, sort: "date" }))).toEqual([
+      expect.objectContaining({ name: "Keyboard" }),
+      expect.objectContaining({ name: "Laptop" }),
+    ]);
   });
 
   it("keeps the load of the page when the next navigation is refused", async () => {
@@ -245,7 +286,7 @@ describe("Custom plugin — lifecyclePluginFactory", () => {
     await vi.advanceTimersByTimeAsync(300);
 
     expect(router.getState()?.name).toBe("products");
-    expect(store.get(PRODUCTS_KEY)).toHaveLength(3);
+    expect(store.get(FIRST_PAGE)).toHaveLength(2);
   });
 
   it("aborts a load still in flight when the next navigation commits", async () => {
@@ -261,8 +302,8 @@ describe("Custom plugin — lifecyclePluginFactory", () => {
     await router.navigate("dashboard");
     await vi.advanceTimersByTimeAsync(300);
 
-    expect(store.get(PRODUCTS_KEY)).toBeUndefined();
-    expect(store.get(errorKey(PRODUCTS_KEY))).toBeNull();
+    expect(store.get(FIRST_PAGE)).toBeUndefined();
+    expect(store.get(errorKey(FIRST_PAGE))).toBeNull();
   });
 
   describe("after a preload", () => {
@@ -292,7 +333,7 @@ describe("Custom plugin — lifecyclePluginFactory", () => {
       await preloaded;
       await router.navigate("products");
 
-      expect(store.get(PRODUCTS_KEY)).toHaveLength(3);
+      expect(store.get(FIRST_PAGE)).toHaveLength(2);
       expect(getProducts).toHaveBeenCalledTimes(1);
     });
 
@@ -310,11 +351,11 @@ describe("Custom plugin — lifecyclePluginFactory", () => {
       void preloadProducts();
       await router.navigate("products");
 
-      expect(store.get(PRODUCTS_KEY)).toBeUndefined();
+      expect(store.get(FIRST_PAGE)).toBeUndefined();
 
       await vi.advanceTimersByTimeAsync(300);
 
-      expect(store.get(PRODUCTS_KEY)).toHaveLength(3);
+      expect(store.get(FIRST_PAGE)).toHaveLength(2);
       expect(getProducts).toHaveBeenCalledTimes(1);
     });
   });

@@ -4,8 +4,14 @@ import { can } from "../../../../shared/abilities";
 import { api } from "../../../../shared/api";
 import { store } from "../../../../shared/store";
 
+import type { ProductQuery } from "../../../../shared/api";
 import type { AppDependencies } from "./types";
-import type { GuardFnFactory, Params, Route } from "@real-router/core";
+import type {
+  GuardFnFactory,
+  Params,
+  Route,
+  SearchParams,
+} from "@real-router/core";
 
 const productsListSchema = z.object({
   page: z.number().int().positive().default(1),
@@ -56,8 +62,20 @@ function settingsDeactivateGuardFn(): boolean {
 
 const settingsDeactivateGuard: GuardFnFactory = () => settingsDeactivateGuardFn;
 
+/**
+ * The list's `?page` and `?sort`, as `productsListSchema` reads them; its
+ * defaults when they do not parse.
+ */
+export function productsQuery(search: SearchParams): Required<ProductQuery> {
+  const parsed = productsListSchema.safeParse(search);
+
+  return parsed.success ? parsed.data : productsListSchema.parse({});
+}
+
 /** The store keys: the route hooks load under them, and the pages read them. */
-export const PRODUCTS_KEY = "products";
+export function productsKey({ page, sort }: Required<ProductQuery>): string {
+  return `products?page=${page}&sort=${sort}`;
+}
 
 export function productKey(id: string): string {
   return `product:${id}`;
@@ -161,9 +179,24 @@ export const privateRoutes: Route<AppDependencies>[] = [
     path: "/products?page&sort&lang",
     defaultSearch: { page: 1, sort: "name" },
     searchSchema: productsListSchema,
-    preload: () => () => preload(PRODUCTS_KEY, () => api.getProducts()),
-    onNavigate: () => (_toState, _fromState, signal) =>
-      load(PRODUCTS_KEY, () => api.getProducts(signal), signal),
+    // Runs on a change of `?page` or `?sort` too: the commit aborts the load
+    // of the page before.
+    preload:
+      () =>
+      ({ search }) => {
+        const query = productsQuery(search);
+
+        return preload(productsKey(query), () => api.getProducts(query));
+      },
+    onNavigate: () => (toState, _fromState, signal) => {
+      const query = productsQuery(toState.search);
+
+      return load(
+        productsKey(query),
+        () => api.getProducts(query, signal),
+        signal,
+      );
+    },
     children: [
       {
         name: "detail",

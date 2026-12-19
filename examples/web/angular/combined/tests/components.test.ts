@@ -10,8 +10,9 @@ import { store } from "../../../../shared/store";
 import { AppComponent } from "../src/app.component";
 import {
   errorKey,
-  PRODUCTS_KEY,
   privateRoutes,
+  productsKey,
+  productsQuery,
   publicRoutes,
 } from "../src/routes";
 
@@ -24,8 +25,8 @@ describe("angular/combined — components", () => {
   beforeEach(() => {
     store.set("user", null);
     store.set("settings:unsaved", false);
-    store.set(PRODUCTS_KEY, undefined);
-    store.set(errorKey(PRODUCTS_KEY), null);
+    store.set(productsKey(productsQuery({})), undefined);
+    store.set(errorKey(productsKey(productsQuery({}))), null);
   });
 
   afterEach(() => {

@@ -1,53 +1,109 @@
-import { Link } from "@real-router/solid";
-import { createEffect, createSignal, For, onCleanup, Show } from "solid-js";
+import { Link, useNavigator, useRoute } from "@real-router/solid";
+import { createSignal, For, Match, onCleanup, Switch } from "solid-js";
 
+import { PRODUCTS_PAGE_SIZE } from "../../../../../shared/api";
 import { store } from "../../../../../shared/store";
-import { errorKey, PRODUCTS_KEY } from "../routes";
+import { errorKey, productsKey, productsQuery } from "../routes";
 
 import type { Product } from "../../../../../shared/api";
 import type { JSX } from "solid-js";
 
 export function ProductList(): JSX.Element {
-  const [products, setProducts] = createSignal<Product[] | undefined>(
-    store.get(PRODUCTS_KEY) as Product[] | undefined,
-  );
-  const [error, setError] = createSignal<string | null | undefined>(
-    store.get(errorKey(PRODUCTS_KEY)) as string | null | undefined,
+  const routeState = useRoute();
+  const navigator = useNavigator();
+  // Bumped on every store change, so the reads below run again; the key
+  // follows the route's `?page` and `?sort`.
+  const [revision, setRevision] = createSignal(0);
+
+  onCleanup(
+    store.subscribe(() => {
+      setRevision((value) => value + 1);
+    }),
   );
 
-  createEffect(() => {
-    const unsub = store.subscribe(() => {
-      setProducts(store.get(PRODUCTS_KEY) as Product[] | undefined);
-      setError(store.get(errorKey(PRODUCTS_KEY)) as string | null | undefined);
-    });
+  const query = () => productsQuery(routeState().route.search);
+  const key = () => productsKey(query());
+  const products = () => {
+    revision();
 
-    onCleanup(unsub);
-  });
+    return store.get(key()) as Product[] | undefined;
+  };
+  const error = () => {
+    revision();
+
+    return store.get(errorKey(key())) as string | null | undefined;
+  };
+
+  // The URL names the page: the route's hook loads it, and `?lang` stays.
+  const show = (search: { page?: number; sort?: string }): void => {
+    void navigator.navigate(
+      "products",
+      {},
+      { ...routeState().route.search, ...search },
+    );
+  };
 
   return (
-    <Show
-      when={!error()}
-      fallback={
-        <div>
-          <h1>Products</h1>
-          <p>Error: {error()}</p>
+    <div>
+      <h1>Products</h1>
+      <div
+        style={{
+          display: "flex",
+          gap: "12px",
+          "align-items": "flex-end",
+          "margin-bottom": "16px",
+        }}
+      >
+        <div class="form-group">
+          <label for="sort-select">Sort by</label>
+          <select
+            id="sort-select"
+            value={query().sort}
+            onChange={(event) => {
+              show({ sort: event.currentTarget.value, page: 1 });
+            }}
+          >
+            <option value="name">Name</option>
+            <option value="price">Price</option>
+            <option value="date">Newest</option>
+          </select>
         </div>
-      }
-    >
-      <Show
-        when={products()}
-        fallback={
+        <button
+          disabled={query().page <= 1}
+          onClick={() => {
+            show({ page: query().page - 1 });
+          }}
+        >
+          ← Previous
+        </button>
+        <span>
+          Page <strong>{query().page}</strong>
+        </span>
+        <button
+          disabled={(products()?.length ?? 0) < PRODUCTS_PAGE_SIZE}
+          onClick={() => {
+            show({ page: query().page + 1 });
+          }}
+        >
+          Next →
+        </button>
+      </div>
+      <Switch>
+        <Match when={error()}>
+          <p>Error: {error()}</p>
+        </Match>
+        <Match when={products() === undefined}>
           <div>
-            <h1>Products</h1>
             <span class="spinner" />
             <span style={{ "margin-left": "12px" }}>Loading products…</span>
           </div>
-        }
-      >
-        {(prods) => (
-          <div>
-            <h1>Products</h1>
-            <For each={prods()}>
+        </Match>
+        <Match when={products()?.length === 0}>
+          <p>No products on this page.</p>
+        </Match>
+        <Match when={products()}>
+          {(list) => (
+            <For each={list()}>
               {(product) => (
                 <div class="card">
                   <strong>{product.name}</strong>
@@ -64,9 +120,9 @@ export function ProductList(): JSX.Element {
                 </div>
               )}
             </For>
-          </div>
-        )}
-      </Show>
-    </Show>
+          )}
+        </Match>
+      </Switch>
+    </div>
   );
 }

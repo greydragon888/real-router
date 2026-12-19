@@ -1,36 +1,85 @@
 <script lang="ts">
-  import { Link } from "@real-router/svelte";
+  import { Link, useNavigator, useRoute } from "@real-router/svelte";
 
+  import { PRODUCTS_PAGE_SIZE } from "../../../../../shared/api";
   import { store } from "../../../../../shared/store";
-  import { errorKey, PRODUCTS_KEY } from "../routes";
+  import { errorKey, productsKey, productsQuery } from "../routes";
 
   import type { Product } from "../../../../../shared/api";
 
-  let products = $state(store.get(PRODUCTS_KEY) as Product[] | undefined);
-  let error = $state(store.get(errorKey(PRODUCTS_KEY)) as string | null | undefined);
+  const { route } = useRoute();
+  const navigator = useNavigator();
 
-  $effect(() => {
-    return store.subscribe(() => {
-      products = store.get(PRODUCTS_KEY) as Product[] | undefined;
-      error = store.get(errorKey(PRODUCTS_KEY)) as string | null | undefined;
-    });
+  const query = $derived(productsQuery(route.current.search));
+  const key = $derived(productsKey(query));
+
+  let products = $state<Product[] | undefined>();
+  let error = $state<string | null | undefined>();
+
+  // Runs before the first render, and again when `?page` or `?sort` changes.
+  $effect.pre(() => {
+    const current = key;
+    const read = (): void => {
+      products = store.get(current) as Product[] | undefined;
+      error = store.get(errorKey(current)) as string | null | undefined;
+    };
+
+    read();
+
+    return store.subscribe(read);
   });
+
+  // The URL names the page: the route's hook loads it, and `?lang` stays.
+  function show(search: { page?: number; sort?: string }): void {
+    void navigator.navigate("products", {}, { ...route.current.search, ...search });
+  }
 </script>
 
-{#if error}
-  <div>
-    <h1>Products</h1>
+<div>
+  <h1>Products</h1>
+  <div style="display: flex; gap: 12px; align-items: flex-end; margin-bottom: 16px">
+    <div class="form-group">
+      <label for="sort-select">Sort by</label>
+      <select
+        id="sort-select"
+        value={query.sort}
+        onchange={(event) => {
+          show({ sort: (event.target as HTMLSelectElement).value, page: 1 });
+        }}
+      >
+        <option value="name">Name</option>
+        <option value="price">Price</option>
+        <option value="date">Newest</option>
+      </select>
+    </div>
+    <button
+      disabled={query.page <= 1}
+      onclick={() => {
+        show({ page: query.page - 1 });
+      }}
+    >
+      ← Previous
+    </button>
+    <span>Page <strong>{query.page}</strong></span>
+    <button
+      disabled={products === undefined || products.length < PRODUCTS_PAGE_SIZE}
+      onclick={() => {
+        show({ page: query.page + 1 });
+      }}
+    >
+      Next →
+    </button>
+  </div>
+  {#if error}
     <p>Error: {error}</p>
-  </div>
-{:else if products === undefined}
-  <div>
-    <h1>Products</h1>
-    <span class="spinner"></span>
-    <span style="margin-left: 12px">Loading products…</span>
-  </div>
-{:else}
-  <div>
-    <h1>Products</h1>
+  {:else if products === undefined}
+    <div>
+      <span class="spinner"></span>
+      <span style="margin-left: 12px">Loading products…</span>
+    </div>
+  {:else if products.length === 0}
+    <p>No products on this page.</p>
+  {:else}
     {#each products as product (product.id)}
       <div class="card">
         <strong>{product.name}</strong>
@@ -38,10 +87,8 @@
           ${product.price}
         </span>
         <p>{product.description}</p>
-        <Link routeName="products.detail" routeParams={{ id: product.id }}>
-          View Details →
-        </Link>
+        <Link routeName="products.detail" routeParams={{ id: product.id }}>View Details →</Link>
       </div>
     {/each}
-  </div>
-{/if}
+  {/if}
+</div>

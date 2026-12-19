@@ -1,8 +1,9 @@
-import { Component, effect, signal } from "@angular/core";
-import { RealLink } from "@real-router/angular";
+import { Component, computed, effect, signal } from "@angular/core";
+import { injectNavigator, injectRoute, RealLink } from "@real-router/angular";
 
+import { PRODUCTS_PAGE_SIZE } from "../../../../../shared/api";
 import { store } from "../../../../../shared/store";
-import { errorKey, PRODUCTS_KEY } from "../routes";
+import { errorKey, productsKey, productsQuery } from "../routes";
 
 import type { Product } from "../../../../../shared/api";
 
@@ -10,14 +11,42 @@ import type { Product } from "../../../../../shared/api";
   selector: "products-list",
   imports: [RealLink],
   template: `
-    @if (error()) {
-      <div>
-        <h1>Products</h1>
-        <p>Error: {{ error() }}</p>
+    <div>
+      <h1>Products</h1>
+      <div
+        style="display: flex; gap: 12px; align-items: flex-end; margin-bottom: 16px;"
+      >
+        <div class="form-group">
+          <label for="sort-select">Sort by</label>
+          <select
+            id="sort-select"
+            [value]="query().sort"
+            (change)="sortBy($event)"
+          >
+            <option value="name">Name</option>
+            <option value="price">Price</option>
+            <option value="date">Newest</option>
+          </select>
+        </div>
+        <button
+          [disabled]="query().page <= 1"
+          (click)="show({ page: query().page - 1 })"
+        >
+          ← Previous
+        </button>
+        <span>
+          Page <strong>{{ query().page }}</strong>
+        </span>
+        <button
+          [disabled]="lastPage()"
+          (click)="show({ page: query().page + 1 })"
+        >
+          Next →
+        </button>
       </div>
-    } @else if (products(); as list) {
-      <div>
-        <h1>Products</h1>
+      @if (error()) {
+        <p>Error: {{ error() }}</p>
+      } @else if (products(); as list) {
         @for (product of list; track product.id) {
           <div class="card">
             <strong>{{ product.name }}</strong>
@@ -33,31 +62,46 @@ import type { Product } from "../../../../../shared/api";
               View Details →
             </a>
           </div>
+        } @empty {
+          <p>No products on this page.</p>
         }
-      </div>
-    } @else {
-      <div>
-        <h1>Products</h1>
-        <span class="spinner"></span>
-        <span style="margin-left: 12px;">Loading products…</span>
-      </div>
-    }
+      } @else {
+        <div>
+          <span class="spinner"></span>
+          <span style="margin-left: 12px;">Loading products…</span>
+        </div>
+      }
+    </div>
   `,
 })
 export class ProductsListComponent {
-  readonly products = signal<Product[] | undefined>(
-    store.get(PRODUCTS_KEY) as Product[] | undefined,
+  private readonly state = injectRoute();
+  private readonly navigator = injectNavigator();
+  // Bumped on every store change, so the reads below run again; the key
+  // follows the route's `?page` and `?sort`.
+  private readonly revision = signal(0);
+  private readonly key = computed(() => productsKey(this.query()));
+
+  readonly query = computed(() =>
+    productsQuery(this.state.routeState().route.search),
   );
-  readonly error = signal<string | null | undefined>(
-    store.get(errorKey(PRODUCTS_KEY)) as string | null | undefined,
+  readonly products = computed(() => {
+    this.revision();
+
+    return store.get(this.key()) as Product[] | undefined;
+  });
+  readonly error = computed(() => {
+    this.revision();
+
+    return store.get(errorKey(this.key())) as string | null | undefined;
+  });
+  readonly lastPage = computed(
+    () => (this.products()?.length ?? 0) < PRODUCTS_PAGE_SIZE,
   );
 
   constructor() {
     const unsub = store.subscribe(() => {
-      this.products.set(store.get(PRODUCTS_KEY) as Product[] | undefined);
-      this.error.set(
-        store.get(errorKey(PRODUCTS_KEY)) as string | null | undefined,
-      );
+      this.revision.update((value) => value + 1);
     });
 
     effect((onCleanup) => {
@@ -65,5 +109,18 @@ export class ProductsListComponent {
         unsub();
       });
     });
+  }
+
+  sortBy(event: Event): void {
+    this.show({ sort: (event.target as HTMLSelectElement).value, page: 1 });
+  }
+
+  // The URL names the page: the route's hook loads it, and `?lang` stays.
+  show(search: { page?: number; sort?: string }): void {
+    void this.navigator.navigate(
+      "products",
+      {},
+      { ...this.state.routeState().route.search, ...search },
+    );
   }
 }

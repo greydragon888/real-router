@@ -12,7 +12,24 @@ export interface Product {
   name: string;
   price: number;
   description: string;
+  /** The day the product was added, `YYYY-MM-DD`. */
+  added: string;
 }
+
+export type ProductSort = "name" | "price" | "date";
+
+/**
+ * What `getProducts` answers: `sort` orders the list — by name, by price from
+ * the lowest, by date from the newest — and `page` picks `PRODUCTS_PAGE_SIZE`
+ * products of it, counted from 1. Without `sort`, the catalog's order; without
+ * `page`, every product.
+ */
+export interface ProductQuery {
+  page?: number;
+  sort?: ProductSort;
+}
+
+export const PRODUCTS_PAGE_SIZE = 2;
 
 const users: User[] = [
   { id: "1", name: "Alice", role: "admin", email: "alice@example.com" },
@@ -26,10 +43,41 @@ const products: Product[] = [
     name: "Laptop",
     price: 999,
     description: "High-performance laptop",
+    added: "2026-03-02",
   },
-  { id: "2", name: "Keyboard", price: 79, description: "Mechanical keyboard" },
-  { id: "3", name: "Monitor", price: 449, description: '27" 4K display' },
+  {
+    id: "2",
+    name: "Keyboard",
+    price: 79,
+    description: "Mechanical keyboard",
+    added: "2026-05-14",
+  },
+  {
+    id: "3",
+    name: "Monitor",
+    price: 449,
+    description: '27" 4K display',
+    added: "2026-01-20",
+  },
 ];
+
+const order: Record<ProductSort, (a: Product, b: Product) => number> = {
+  name: (a, b) => a.name.localeCompare(b.name),
+  price: (a, b) => a.price - b.price,
+  date: (a, b) => b.added.localeCompare(a.added),
+};
+
+function listProducts({ page, sort }: ProductQuery): Product[] {
+  const sorted = sort === undefined ? products : products.toSorted(order[sort]);
+
+  if (page === undefined) {
+    return sorted;
+  }
+
+  const start = (page - 1) * PRODUCTS_PAGE_SIZE;
+
+  return sorted.slice(start, start + PRODUCTS_PAGE_SIZE);
+}
 
 function delay<T>(data: T, signal?: AbortSignal): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -65,8 +113,10 @@ export const api = {
       users.find((user) => user.id === id),
       signal,
     ),
-  getProducts: (signal?: AbortSignal): Promise<Product[]> =>
-    delay(products, signal),
+  getProducts: (
+    query: ProductQuery = {},
+    signal?: AbortSignal,
+  ): Promise<Product[]> => delay(listProducts(query), signal),
   getProduct: (
     id: string,
     signal?: AbortSignal,
