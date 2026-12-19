@@ -1,25 +1,30 @@
 <script setup lang="ts">
-import { Link } from "@real-router/vue";
-import { onMounted, onUnmounted, shallowRef } from "vue";
+import { Link, useRoute } from "@real-router/vue";
+import { computed, onMounted, onUnmounted, shallowRef, watch } from "vue";
 
 import { store } from "../../../../../shared/store";
+import { errorKey, productId, productKey } from "../routes";
 
 import type { Product } from "../../../../../shared/api";
 
-const product = shallowRef<Product | null | undefined>(
-  store.get("products.detail") as Product | null | undefined,
-);
-const loading = shallowRef<boolean | undefined>(
-  store.get("products.detail:loading") as boolean | undefined,
-);
+const { route } = useRoute();
+
+const key = computed(() => productKey(productId(route.value.params)));
+const product = shallowRef<Product | null | undefined>();
+const error = shallowRef<string | null | undefined>();
+
+function read(): void {
+  product.value = store.get(key.value) as Product | null | undefined;
+  error.value = store.get(errorKey(key.value)) as string | null | undefined;
+}
+
+// Read now, and again when the route's `:id` changes.
+watch(key, read, { immediate: true });
 
 let unsub: (() => void) | undefined;
 
 onMounted(() => {
-  unsub = store.subscribe(() => {
-    product.value = store.get("products.detail") as Product | null | undefined;
-    loading.value = store.get("products.detail:loading") as boolean | undefined;
-  });
+  unsub = store.subscribe(read);
 });
 
 onUnmounted(() => {
@@ -28,12 +33,17 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div v-if="loading">
+  <div v-if="error">
+    <h1>Product Detail</h1>
+    <p>Error: {{ error }}</p>
+    <Link routeName="products">← Back to Products</Link>
+  </div>
+  <div v-else-if="product === undefined">
     <h1>Product Detail</h1>
     <span class="spinner" />
     <span :style="{ marginLeft: '12px' }">Loading…</span>
   </div>
-  <div v-else-if="!product">
+  <div v-else-if="product === null">
     <h1>Product Detail</h1>
     <p>No product data.</p>
     <Link routeName="products">← Back to Products</Link>

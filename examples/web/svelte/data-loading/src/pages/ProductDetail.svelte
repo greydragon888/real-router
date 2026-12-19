@@ -1,36 +1,45 @@
 <script lang="ts">
-  import { Link } from "@real-router/svelte";
+  import { Link, useRoute } from "@real-router/svelte";
 
   import { store } from "../../../../../shared/store";
+  import { errorKey, productId, productKey } from "../routes";
 
   import type { Product } from "../../../../../shared/api";
 
-  let product = $state(store.get("products.detail") as Product | null | undefined);
-  let loading = $state(store.get("products.detail:loading") as boolean | undefined);
-  let error = $state(store.get("products.detail:error") as string | null | undefined);
+  const { route } = useRoute();
 
-  $effect(() => {
-    return store.subscribe(() => {
-      product = store.get("products.detail") as Product | null | undefined;
-      loading = store.get("products.detail:loading") as boolean | undefined;
-      error = store.get("products.detail:error") as string | null | undefined;
-    });
+  const key = $derived(productKey(productId(route.current.params)));
+
+  let product = $state<Product | null | undefined>();
+  let error = $state<string | null | undefined>();
+
+  // Runs before the first render, and again when the route's `:id` changes.
+  $effect.pre(() => {
+    const current = key;
+    const read = (): void => {
+      product = store.get(current) as Product | null | undefined;
+      error = store.get(errorKey(current)) as string | null | undefined;
+    };
+
+    read();
+
+    return store.subscribe(read);
   });
 </script>
 
-{#if loading}
-  <div>
-    <h1>Product</h1>
-    <span class="spinner"></span>
-    <span style="margin-left: 12px">Loading product…</span>
-  </div>
-{:else if error}
+{#if error}
   <div>
     <h1>Product</h1>
     <p>Error: {error}</p>
     <Link routeName="products">← Back to Products</Link>
   </div>
-{:else if !product}
+{:else if product === undefined}
+  <div>
+    <h1>Product</h1>
+    <span class="spinner"></span>
+    <span style="margin-left: 12px">Loading product…</span>
+  </div>
+{:else if product === null}
   <div>
     <h1>Product</h1>
     <p>Product not found.</p>

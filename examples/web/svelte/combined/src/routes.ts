@@ -6,29 +6,11 @@ import { store } from "../../../../shared/store";
 
 import type { AppDependencies } from "./types";
 import type { GuardFnFactory, Params, Route } from "@real-router/core";
-import type { PreloadTarget } from "@real-router/preload-plugin";
 
 const productsListSchema = z.object({
   page: z.number().int().positive().default(1),
   sort: z.enum(["name", "price", "date"]).default("name"),
 });
-
-function loadRoute(routeName: string, fetcher: () => Promise<unknown>): void {
-  store.set(`${routeName}:loading`, true);
-  store.set(`${routeName}:error`, null);
-
-  void (async () => {
-    try {
-      store.set(routeName, await fetcher());
-      store.set(`${routeName}:loading`, false);
-    } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : String(error);
-
-      store.set(`${routeName}:error`, message);
-      store.set(`${routeName}:loading`, false);
-    }
-  })();
-}
 
 const adminGuard: GuardFnFactory<AppDependencies> = (_router, getDep) => {
   return () => {
@@ -74,34 +56,96 @@ function settingsDeactivateGuardFn(): boolean {
 
 const settingsDeactivateGuard: GuardFnFactory = () => settingsDeactivateGuardFn;
 
-async function preloadProducts(): Promise<void> {
-  const data = await api.getProducts();
+/** The store keys: the route hooks load under them, and the pages read them. */
+export const PRODUCTS_KEY = "products";
 
-  store.set("products", data);
+export function productKey(id: string): string {
+  return `product:${id}`;
 }
 
-function fetchProducts(): Promise<unknown> {
-  return api.getProducts();
+/** The key of the error a failed load of `key` leaves for its page. */
+export function errorKey(key: string): string {
+  return `${key}:error`;
 }
 
-function onEnterProducts(): void {
-  loadRoute("products", fetchProducts);
-}
-
-async function preloadProductDetail(target: PreloadTarget): Promise<void> {
-  const data = await api.getProduct(getParamId(target.params));
-
-  store.set("products.detail", data);
-}
-
-function getParamId(params: Params): string {
+/** The `:id` of `products.detail`, or `""` when it is not a string. */
+export function productId(params: Params): string {
   return typeof params.id === "string" ? params.id : "";
 }
 
-function onEnterProductDetail(toState: { params: Params }): void {
-  const id = getParamId(toState.params);
+/** The preloads in flight, by key. */
+const preloads = new Map<string, Promise<void>>();
 
-  loadRoute("products.detail", () => api.getProduct(id));
+function save(key: string, value: unknown): void {
+  // `null` keeps a missing product in the store: `undefined` reads as not
+  // loaded yet.
+  store.set(key, value ?? null);
+}
+
+/**
+ * Fetches `key` ahead of the click, unless the store holds it or a preload of
+ * it is in flight. preload-plugin discards what this returns.
+ */
+function preload(
+  key: string,
+  fetchValue: () => Promise<unknown>,
+): Promise<void> {
+  if (store.get(key) !== undefined) {
+    return Promise.resolve();
+  }
+
+  let work = preloads.get(key);
+
+  if (work === undefined) {
+    work = fetchValue()
+      .then((value) => {
+        save(key, value);
+      })
+      .finally(() => {
+        preloads.delete(key);
+      });
+    preloads.set(key, work);
+  }
+
+  return work;
+}
+
+/**
+ * Loads `key` for the page that reads it, unless the store holds it already —
+ * a preload or an earlier visit fetched it. A preload still in flight is
+ * waited for, not sent again. A page reads `undefined` as loading.
+ *
+ * `signal` is the hook's: it aborts when the next navigation commits, and an
+ * aborted load leaves no error. The hook returns the load, so lifecycle-plugin
+ * reports a failed one to the router's logger and leaves out its own abort.
+ */
+function load(
+  key: string,
+  fetchValue: () => Promise<unknown>,
+  signal: AbortSignal,
+): Promise<void> | undefined {
+  if (store.get(key) !== undefined) {
+    return undefined;
+  }
+
+  store.set(errorKey(key), null);
+
+  const work =
+    preloads.get(key) ??
+    fetchValue().then((value) => {
+      save(key, value);
+    });
+
+  return work.catch((error: unknown) => {
+    if (!signal.aborted) {
+      store.set(
+        errorKey(key),
+        error instanceof Error ? error.message : String(error),
+      );
+    }
+
+    throw error;
+  });
 }
 
 export const publicRoutes: Route[] = [
@@ -117,14 +161,27 @@ export const privateRoutes: Route<AppDependencies>[] = [
     path: "/products?page&sort&lang",
     defaultSearch: { page: 1, sort: "name" },
     searchSchema: productsListSchema,
-    preload: () => preloadProducts,
-    onEnter: () => onEnterProducts,
+    preload: () => () => preload(PRODUCTS_KEY, () => api.getProducts()),
+    onNavigate: () => (_toState, _fromState, signal) =>
+      load(PRODUCTS_KEY, () => api.getProducts(signal), signal),
     children: [
       {
         name: "detail",
         path: "/:id",
-        preload: () => preloadProductDetail,
-        onEnter: () => onEnterProductDetail,
+        // Two-channel preload target (RFC-4 M2 / #1548): `id` is a path
+        // param, so it lives in `params`, not in `search`.
+        preload:
+          () =>
+          ({ params }) => {
+            const id = productId(params);
+
+            return preload(productKey(id), () => api.getProduct(id));
+          },
+        onNavigate: () => (toState, _fromState, signal) => {
+          const id = productId(toState.params);
+
+          return load(productKey(id), () => api.getProduct(id, signal), signal);
+        },
       },
     ],
   },

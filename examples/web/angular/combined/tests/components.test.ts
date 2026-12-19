@@ -8,7 +8,12 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { defineAbilities } from "../../../../shared/abilities";
 import { store } from "../../../../shared/store";
 import { AppComponent } from "../src/app.component";
-import { privateRoutes, publicRoutes } from "../src/routes";
+import {
+  errorKey,
+  PRODUCTS_KEY,
+  privateRoutes,
+  publicRoutes,
+} from "../src/routes";
 
 import type { AppDependencies } from "../src/types";
 import type { Router } from "@real-router/core";
@@ -19,9 +24,8 @@ describe("angular/combined — components", () => {
   beforeEach(() => {
     store.set("user", null);
     store.set("settings:unsaved", false);
-    store.set("products", null);
-    store.set("products:loading", undefined);
-    store.set("products:error", null);
+    store.set(PRODUCTS_KEY, undefined);
+    store.set(errorKey(PRODUCTS_KEY), null);
   });
 
   afterEach(() => {

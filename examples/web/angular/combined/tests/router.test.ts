@@ -4,8 +4,14 @@ import { lifecyclePluginFactory } from "@real-router/lifecycle-plugin";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { defineAbilities } from "../../../../shared/abilities";
+import { api } from "../../../../shared/api";
 import { store } from "../../../../shared/store";
-import { privateRoutes, publicRoutes } from "../src/routes";
+import {
+  errorKey,
+  PRODUCTS_KEY,
+  privateRoutes,
+  publicRoutes,
+} from "../src/routes";
 
 import type { AppDependencies } from "../src/types";
 import type { Router } from "@real-router/core";
@@ -173,6 +179,8 @@ describe("Custom plugin — lifecyclePluginFactory", () => {
   afterEach(() => {
     router.stop();
     vi.useRealTimers();
+    vi.restoreAllMocks();
+    store.clear();
   });
 
   it("loads data into the store after navigation", async () => {
@@ -186,19 +194,112 @@ describe("Custom plugin — lifecyclePluginFactory", () => {
 
     await router.navigate("products");
 
-    expect(store.get("products:loading")).toBe(true);
+    // Not in the store yet: the page reads it as loading.
+    expect(store.get(PRODUCTS_KEY)).toBeUndefined();
 
     await vi.advanceTimersByTimeAsync(300);
 
-    expect(store.get("products:loading")).toBe(false);
     // eslint-disable-next-line vitest/prefer-strict-equal -- arrayContaining/objectContaining matchers require .toEqual
-    expect(store.get("products")).toEqual(
+    expect(store.get(PRODUCTS_KEY)).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ name: "Laptop" }),
         expect.objectContaining({ name: "Keyboard" }),
         expect.objectContaining({ name: "Monitor" }),
       ]),
     );
+  });
+
+  it("keeps the load of the page when the next navigation is refused", async () => {
+    router = createRouter<AppDependencies>(privateRoutes, {
+      defaultRoute: "dashboard",
+    });
+    getDependenciesApi(router).set("abilities", []);
+    router.usePlugin(lifecyclePluginFactory());
+    await router.start("/dashboard");
+
+    vi.useFakeTimers();
+
+    await router.navigate("products");
+
+    await expect(router.navigate("admin")).rejects.toMatchObject({
+      code: errorCodes.CANNOT_ACTIVATE,
+    });
+
+    await vi.advanceTimersByTimeAsync(300);
+
+    expect(router.getState()?.name).toBe("products");
+    expect(store.get(PRODUCTS_KEY)).toHaveLength(3);
+  });
+
+  it("aborts a load still in flight when the next navigation commits", async () => {
+    router = createRouter<AppDependencies>(privateRoutes, {
+      defaultRoute: "dashboard",
+    });
+    router.usePlugin(lifecyclePluginFactory());
+    await router.start("/dashboard");
+
+    vi.useFakeTimers();
+
+    await router.navigate("products");
+    await router.navigate("dashboard");
+    await vi.advanceTimersByTimeAsync(300);
+
+    expect(store.get(PRODUCTS_KEY)).toBeUndefined();
+    expect(store.get(errorKey(PRODUCTS_KEY))).toBeNull();
+  });
+
+  describe("after a preload", () => {
+    function preloadProducts(): Promise<unknown> | undefined {
+      return privateRoutes
+        .find((route) => route.name === "products")
+        ?.preload?.(router, (name) => getDependenciesApi(router).get(name))({
+        params: {},
+        search: {},
+      });
+    }
+
+    it("shows what the preload fetched without fetching it again", async () => {
+      router = createRouter<AppDependencies>(privateRoutes, {
+        defaultRoute: "dashboard",
+      });
+      router.usePlugin(lifecyclePluginFactory());
+      await router.start("/dashboard");
+
+      const getProducts = vi.spyOn(api, "getProducts");
+
+      vi.useFakeTimers();
+
+      const preloaded = preloadProducts();
+
+      await vi.advanceTimersByTimeAsync(300);
+      await preloaded;
+      await router.navigate("products");
+
+      expect(store.get(PRODUCTS_KEY)).toHaveLength(3);
+      expect(getProducts).toHaveBeenCalledTimes(1);
+    });
+
+    it("waits for a preload still in flight instead of fetching again", async () => {
+      router = createRouter<AppDependencies>(privateRoutes, {
+        defaultRoute: "dashboard",
+      });
+      router.usePlugin(lifecyclePluginFactory());
+      await router.start("/dashboard");
+
+      const getProducts = vi.spyOn(api, "getProducts");
+
+      vi.useFakeTimers();
+
+      void preloadProducts();
+      await router.navigate("products");
+
+      expect(store.get(PRODUCTS_KEY)).toBeUndefined();
+
+      await vi.advanceTimersByTimeAsync(300);
+
+      expect(store.get(PRODUCTS_KEY)).toHaveLength(3);
+      expect(getProducts).toHaveBeenCalledTimes(1);
+    });
   });
 });
 

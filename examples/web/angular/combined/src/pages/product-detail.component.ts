@@ -1,7 +1,8 @@
-import { Component, effect, signal } from "@angular/core";
-import { RealLink } from "@real-router/angular";
+import { Component, computed, effect, signal } from "@angular/core";
+import { injectRoute, RealLink } from "@real-router/angular";
 
 import { store } from "../../../../../shared/store";
+import { errorKey, productId, productKey } from "../routes";
 
 import type { Product } from "../../../../../shared/api";
 
@@ -9,17 +10,17 @@ import type { Product } from "../../../../../shared/api";
   selector: "product-detail",
   imports: [RealLink],
   template: `
-    @if (loading()) {
+    @if (error()) {
+      <div>
+        <h1>Product Detail</h1>
+        <p>Error: {{ error() }}</p>
+        <a realLink routeName="products">← Back to Products</a>
+      </div>
+    } @else if (product() === undefined) {
       <div>
         <h1>Product Detail</h1>
         <span class="spinner"></span>
         <span style="margin-left: 12px;">Loading…</span>
-      </div>
-    } @else if (!product()) {
-      <div>
-        <h1>Product Detail</h1>
-        <p>No product data.</p>
-        <a realLink routeName="products">← Back to Products</a>
       </div>
     } @else if (product(); as p) {
       <div>
@@ -30,25 +31,38 @@ import type { Product } from "../../../../../shared/api";
         </div>
         <a realLink routeName="products">← Back to Products</a>
       </div>
+    } @else {
+      <div>
+        <h1>Product Detail</h1>
+        <p>No product data.</p>
+        <a realLink routeName="products">← Back to Products</a>
+      </div>
     }
   `,
 })
 export class ProductDetailComponent {
-  readonly product = signal<Product | null | undefined>(
-    store.get("products.detail") as Product | null | undefined,
+  private readonly state = injectRoute();
+  // Bumped on every store change, so the reads below run again; the key
+  // follows the route's `:id`.
+  private readonly revision = signal(0);
+  private readonly key = computed(() =>
+    productKey(productId(this.state.routeState().route.params)),
   );
-  readonly loading = signal<boolean | undefined>(
-    store.get("products.detail:loading") as boolean | undefined,
-  );
+
+  readonly product = computed(() => {
+    this.revision();
+
+    return store.get(this.key()) as Product | null | undefined;
+  });
+  readonly error = computed(() => {
+    this.revision();
+
+    return store.get(errorKey(this.key())) as string | null | undefined;
+  });
 
   constructor() {
     const unsub = store.subscribe(() => {
-      this.product.set(
-        store.get("products.detail") as Product | null | undefined,
-      );
-      this.loading.set(
-        store.get("products.detail:loading") as boolean | undefined,
-      );
+      this.revision.update((value) => value + 1);
     });
 
     effect((onCleanup) => {

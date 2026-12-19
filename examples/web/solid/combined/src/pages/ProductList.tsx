@@ -2,26 +2,23 @@ import { Link } from "@real-router/solid";
 import { createEffect, createSignal, For, onCleanup, Show } from "solid-js";
 
 import { store } from "../../../../../shared/store";
+import { errorKey, PRODUCTS_KEY } from "../routes";
 
 import type { Product } from "../../../../../shared/api";
 import type { JSX } from "solid-js";
 
 export function ProductList(): JSX.Element {
-  const [products, setProducts] = createSignal<Product[] | null>(
-    store.get("products") as Product[] | null,
-  );
-  const [loading, setLoading] = createSignal<boolean | undefined>(
-    store.get("products:loading") as boolean | undefined,
+  const [products, setProducts] = createSignal<Product[] | undefined>(
+    store.get(PRODUCTS_KEY) as Product[] | undefined,
   );
   const [error, setError] = createSignal<string | null | undefined>(
-    store.get("products:error") as string | null | undefined,
+    store.get(errorKey(PRODUCTS_KEY)) as string | null | undefined,
   );
 
   createEffect(() => {
     const unsub = store.subscribe(() => {
-      setProducts(store.get("products") as Product[] | null);
-      setLoading(store.get("products:loading") as boolean | undefined);
-      setError(store.get("products:error") as string | null | undefined);
+      setProducts(store.get(PRODUCTS_KEY) as Product[] | undefined);
+      setError(store.get(errorKey(PRODUCTS_KEY)) as string | null | undefined);
     });
 
     onCleanup(unsub);
@@ -29,56 +26,46 @@ export function ProductList(): JSX.Element {
 
   return (
     <Show
-      when={!loading()}
+      when={!error()}
       fallback={
         <div>
           <h1>Products</h1>
-          <span class="spinner" />
-          <span style={{ "margin-left": "12px" }}>Loading products…</span>
+          <p>Error: {error()}</p>
         </div>
       }
     >
       <Show
-        when={!error()}
+        when={products()}
         fallback={
           <div>
             <h1>Products</h1>
-            <p>Error: {error()}</p>
+            <span class="spinner" />
+            <span style={{ "margin-left": "12px" }}>Loading products…</span>
           </div>
         }
       >
-        <Show
-          when={products()}
-          fallback={
-            <div>
-              <h1>Products</h1>
-              <p>No data yet.</p>
-            </div>
-          }
-        >
-          {(prods) => (
-            <div>
-              <h1>Products</h1>
-              <For each={prods()}>
-                {(product) => (
-                  <div class="card">
-                    <strong>{product.name}</strong>
-                    <span style={{ "margin-left": "8px", color: "#888" }}>
-                      ${product.price}
-                    </span>
-                    <p>{product.description}</p>
-                    <Link
-                      routeName="products.detail"
-                      routeParams={{ id: product.id }}
-                    >
-                      View Details →
-                    </Link>
-                  </div>
-                )}
-              </For>
-            </div>
-          )}
-        </Show>
+        {(prods) => (
+          <div>
+            <h1>Products</h1>
+            <For each={prods()}>
+              {(product) => (
+                <div class="card">
+                  <strong>{product.name}</strong>
+                  <span style={{ "margin-left": "8px", color: "#888" }}>
+                    ${product.price}
+                  </span>
+                  <p>{product.description}</p>
+                  <Link
+                    routeName="products.detail"
+                    routeParams={{ id: product.id }}
+                  >
+                    View Details →
+                  </Link>
+                </div>
+              )}
+            </For>
+          </div>
+        )}
       </Show>
     </Show>
   );

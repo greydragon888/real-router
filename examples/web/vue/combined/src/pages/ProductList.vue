@@ -3,26 +3,24 @@ import { Link } from "@real-router/vue";
 import { onMounted, onUnmounted, shallowRef } from "vue";
 
 import { store } from "../../../../../shared/store";
+import { errorKey, PRODUCTS_KEY } from "../routes";
 
 import type { Product } from "../../../../../shared/api";
 
-const products = shallowRef<Product[] | null>(
-  store.get("products") as Product[] | null,
-);
-const loading = shallowRef<boolean | undefined>(
-  store.get("products:loading") as boolean | undefined,
+const products = shallowRef<Product[] | undefined>(
+  store.get(PRODUCTS_KEY) as Product[] | undefined,
 );
 const error = shallowRef<string | null | undefined>(
-  store.get("products:error") as string | null | undefined,
+  store.get(errorKey(PRODUCTS_KEY)) as string | null | undefined,
 );
 
 let unsub: (() => void) | undefined;
 
 onMounted(() => {
   unsub = store.subscribe(() => {
-    products.value = store.get("products") as Product[] | null;
-    loading.value = store.get("products:loading") as boolean | undefined;
-    error.value = store.get("products:error") as string | null | undefined;
+    products.value = store.get(PRODUCTS_KEY) as Product[] | undefined;
+    error.value = store.get(errorKey(PRODUCTS_KEY)) as
+      string | null | undefined;
   });
 });
 
@@ -32,18 +30,14 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div v-if="loading">
-    <h1>Products</h1>
-    <span class="spinner" />
-    <span :style="{ marginLeft: '12px' }">Loading products…</span>
-  </div>
-  <div v-else-if="error">
+  <div v-if="error">
     <h1>Products</h1>
     <p>Error: {{ error }}</p>
   </div>
-  <div v-else-if="!products">
+  <div v-else-if="products === undefined">
     <h1>Products</h1>
-    <p>No data yet.</p>
+    <span class="spinner" />
+    <span :style="{ marginLeft: '12px' }">Loading products…</span>
   </div>
   <div v-else>
     <h1>Products</h1>

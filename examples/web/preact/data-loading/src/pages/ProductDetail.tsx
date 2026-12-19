@@ -1,34 +1,23 @@
-import { Link } from "@real-router/preact";
+import { Link, useRoute } from "@real-router/preact";
 import { useSyncExternalStore } from "preact/compat";
 
 import { store } from "../../../../../shared/store";
+import { errorKey, productId, productKey } from "../routes";
 
 import type { Product } from "../../../../../shared/api";
 import type { JSX } from "preact";
 
 export function ProductDetail(): JSX.Element {
+  const { route } = useRoute();
+  const key = productKey(productId(route.params));
   const product = useSyncExternalStore(
     store.subscribe,
-    () => store.get("products.detail") as Product | null | undefined,
-  );
-  const loading = useSyncExternalStore(
-    store.subscribe,
-    () => store.get("products.detail:loading") as boolean | undefined,
+    () => store.get(key) as Product | null | undefined,
   );
   const error = useSyncExternalStore(
     store.subscribe,
-    () => store.get("products.detail:error") as string | null | undefined,
+    () => store.get(errorKey(key)) as string | null | undefined,
   );
-
-  if (loading) {
-    return (
-      <div>
-        <h1>Product</h1>
-        <span className="spinner" />
-        <span style={{ marginLeft: "12px" }}>Loading product…</span>
-      </div>
-    );
-  }
 
   if (error) {
     return (
@@ -40,7 +29,17 @@ export function ProductDetail(): JSX.Element {
     );
   }
 
-  if (!product) {
+  if (product === undefined) {
+    return (
+      <div>
+        <h1>Product</h1>
+        <span className="spinner" />
+        <span style={{ marginLeft: "12px" }}>Loading product…</span>
+      </div>
+    );
+  }
+
+  if (product === null) {
     return (
       <div>
         <h1>Product</h1>

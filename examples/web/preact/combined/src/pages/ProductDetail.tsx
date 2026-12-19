@@ -1,22 +1,35 @@
-import { Link } from "@real-router/preact";
+import { Link, useRoute } from "@real-router/preact";
 import { useSyncExternalStore } from "preact/compat";
 
 import { store } from "../../../../../shared/store";
+import { errorKey, productId, productKey } from "../routes";
 
 import type { Product } from "../../../../../shared/api";
 import type { JSX } from "preact";
 
 export function ProductDetail(): JSX.Element {
+  const { route } = useRoute();
+  const key = productKey(productId(route.params));
   const product = useSyncExternalStore(
     store.subscribe,
-    () => store.get("products.detail") as Product | null | undefined,
+    () => store.get(key) as Product | null | undefined,
   );
-  const loading = useSyncExternalStore(
+  const error = useSyncExternalStore(
     store.subscribe,
-    () => store.get("products.detail:loading") as boolean | undefined,
+    () => store.get(errorKey(key)) as string | null | undefined,
   );
 
-  if (loading) {
+  if (error) {
+    return (
+      <div>
+        <h1>Product Detail</h1>
+        <p>Error: {error}</p>
+        <Link routeName="products">← Back to Products</Link>
+      </div>
+    );
+  }
+
+  if (product === undefined) {
     return (
       <div>
         <h1>Product Detail</h1>
@@ -26,7 +39,7 @@ export function ProductDetail(): JSX.Element {
     );
   }
 
-  if (!product) {
+  if (product === null) {
     return (
       <div>
         <h1>Product Detail</h1>

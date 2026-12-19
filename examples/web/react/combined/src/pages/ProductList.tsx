@@ -2,6 +2,7 @@ import { Link } from "@real-router/react";
 import { useSyncExternalStore } from "react";
 
 import { store } from "../../../../../shared/store";
+import { errorKey, PRODUCTS_KEY } from "../routes";
 
 import type { Product } from "../../../../../shared/api";
 import type { JSX } from "react";
@@ -9,26 +10,12 @@ import type { JSX } from "react";
 export function ProductList(): JSX.Element {
   const products = useSyncExternalStore(
     store.subscribe,
-    () => store.get("products") as Product[] | null,
-  );
-  const loading = useSyncExternalStore(
-    store.subscribe,
-    () => store.get("products:loading") as boolean | undefined,
+    () => store.get(PRODUCTS_KEY) as Product[] | undefined,
   );
   const error = useSyncExternalStore(
     store.subscribe,
-    () => store.get("products:error") as string | null | undefined,
+    () => store.get(errorKey(PRODUCTS_KEY)) as string | null | undefined,
   );
-
-  if (loading) {
-    return (
-      <div>
-        <h1>Products</h1>
-        <span className="spinner" />
-        <span style={{ marginLeft: "12px" }}>Loading products…</span>
-      </div>
-    );
-  }
 
   if (error) {
     return (
@@ -39,11 +26,12 @@ export function ProductList(): JSX.Element {
     );
   }
 
-  if (!products) {
+  if (products === undefined) {
     return (
       <div>
         <h1>Products</h1>
-        <p>No data yet.</p>
+        <span className="spinner" />
+        <span style={{ marginLeft: "12px" }}>Loading products…</span>
       </div>
     );
   }
