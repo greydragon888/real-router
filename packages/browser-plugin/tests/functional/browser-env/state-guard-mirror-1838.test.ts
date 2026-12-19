@@ -1,6 +1,6 @@
 // A guard must CHECK what it ASSERTS (#1838).
 //
-// `isStateStrict` declared `value is State<P>` while validating three members —
+// `isState` declared `value is State<P>` while validating three members —
 // `name`, `path`, `params` — of the six `State` declares (`search`, `transition`
 // and `context` are the other three). It is the shape
 // `packages/core/tests/functional/type-mirror-authority.test.ts` exists to
@@ -21,22 +21,22 @@
 // ⚠ `search` may legitimately be ABSENT: entries written before RFC-4 M2 (#1548)
 // have no query channel, and `popstate-utils` documents that `makeState` reuses
 // the frozen empty bag for them. So the rule is "absent is fine, present must be
-// an object", and the ASSERTION is narrowed to match — `isStateStrict` promises
+// an object", and the ASSERTION is narrowed to match — `isState` promises
 // a restorable entry, not a full `State`.
 
 import { describe, expect, it } from "vitest";
 
-import { isStateStrict } from "../../../src/browser-env/state-guard";
+import { isState } from "@real-router/browser-plugin";
 
 const base = { name: "a", path: "/a", params: {} };
 
-describe("isStateStrict checks what it asserts (#1838)", () => {
+describe("isState checks what it asserts (#1838)", () => {
   it.each([
     ["a full State", { ...base, search: {}, transition: {}, context: {} }],
     ["no search at all (pre-M2 entry)", base],
     ["an explicit undefined search", { ...base, search: undefined }],
   ])("accepts %s", (_label, value) => {
-    expect(isStateStrict(value)).toBe(true);
+    expect(isState(value)).toBe(true);
   });
 
   it.each([
@@ -46,13 +46,13 @@ describe("isStateStrict checks what it asserts (#1838)", () => {
     ["a string transition", { ...base, transition: "x" }],
     ["a null context", { ...base, context: null }],
   ])("rejects %s", (_label, value) => {
-    expect(isStateStrict(value)).toBe(false);
+    expect(isState(value)).toBe(false);
   });
 
   it("CONTROL — the required members are still required", () => {
     // Without this, `return false` would pass every rejection cell above.
-    expect(isStateStrict({ path: "/a", params: {} })).toBe(false);
-    expect(isStateStrict({ name: "a", params: {} })).toBe(false);
-    expect(isStateStrict({ name: "a", path: "/a" })).toBe(false);
+    expect(isState({ path: "/a", params: {} })).toBe(false);
+    expect(isState({ name: "a", params: {} })).toBe(false);
+    expect(isState({ name: "a", path: "/a" })).toBe(false);
   });
 });

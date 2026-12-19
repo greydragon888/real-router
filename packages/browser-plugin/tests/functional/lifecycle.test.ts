@@ -19,7 +19,7 @@ import {
   noop,
 } from "../helpers/testUtils";
 
-import type { Browser } from "../../src/browser-env";
+import type { Browser } from "@real-router/browser-plugin";
 import type { Router, State, Unsubscribe } from "@real-router/core";
 
 let router: Router;
@@ -193,6 +193,40 @@ describe("Browser Plugin — Lifecycle", () => {
       router2.stop();
       unsub1();
     });
+
+    it("factory pool: r1.stop() and r1's teardown leave the last-wins router's popstate listener (#1213)", async () => {
+      const popstateRemovers: ReturnType<typeof vi.fn>[] = [];
+
+      vi.spyOn(mockedBrowser, "addPopstateListener").mockImplementation(() => {
+        const remove = vi.fn();
+
+        popstateRemovers.push(remove);
+
+        return remove;
+      });
+
+      const sharedFactory = browserPluginFactory({}, mockedBrowser);
+      const router1 = createRouter(routerConfig, { defaultRoute: "home" });
+      const unsub1 = router1.usePlugin(sharedFactory);
+
+      await router1.start();
+
+      const router2 = createRouter(routerConfig, { defaultRoute: "home" });
+
+      router2.usePlugin(sharedFactory);
+      await router2.start(); // last-wins: removes r1's listener
+      const r2Remover = popstateRemovers[1];
+
+      router1.stop();
+      unsub1();
+
+      expect(popstateRemovers).toHaveLength(2);
+      expect(r2Remover).not.toHaveBeenCalled();
+
+      router2.stop();
+
+      expect(r2Remover).toHaveBeenCalledTimes(1);
+    });
   });
 
   describe("Configuration Validation", () => {
@@ -342,6 +376,34 @@ describe("Browser Plugin — Lifecycle", () => {
 
       expect(state.name).toBe("users.view");
       expect(router.getState()?.params.id).toBe("1");
+    });
+
+    it("a reload onto another path pushes", async () => {
+      const pushSpy = vi.spyOn(mockedBrowser, "pushState");
+      const replaceSpy = vi.spyOn(mockedBrowser, "replaceState");
+
+      await router.navigate("users.list", {}, undefined, { reload: true });
+
+      expect(pushSpy).toHaveBeenCalledTimes(1);
+      expect(replaceSpy).not.toHaveBeenCalled();
+    });
+
+    it("a forced navigation onto the same path without reload pushes", async () => {
+      // A new fragment on the page the router shows: an entry of its own, as
+      // an in-page anchor makes.
+      const pushSpy = vi.spyOn(mockedBrowser, "pushState");
+      const replaceSpy = vi.spyOn(mockedBrowser, "replaceState");
+
+      const here = router.getState()!;
+
+      await router.navigate(here.name, here.params, undefined, {
+        force: true,
+        hash: "a",
+      });
+
+      expect(pushSpy).toHaveBeenCalledTimes(1);
+      expect(pushSpy.mock.calls[0]?.[1]).toBe(`${here.path}#a`);
+      expect(replaceSpy).not.toHaveBeenCalled();
     });
   });
 
@@ -608,6 +670,45 @@ describe("Browser Plugin — Lifecycle", () => {
         source: "popstate",
         direction: "back",
       });
+    });
+  });
+
+  describe("a navigation that commits while start() waits", () => {
+    it.each([
+      [undefined, 0],
+      [false, 1],
+    ] as const)("replace %s: %i entries pushed", async (replace, pushed) => {
+      globalThis.history.replaceState(null, "", "/home");
+      const r = createRouter(routerConfig, { defaultRoute: "home" });
+      let release: ((allowed: boolean) => void) | undefined;
+
+      getLifecycleApi(r).addActivateGuard(
+        "home",
+        () => () =>
+          new Promise<boolean>((resolve) => {
+            release = resolve;
+          }),
+      );
+      r.usePlugin(browserPluginFactory({}));
+
+      const length = globalThis.history.length;
+      const started = r.start().catch(() => undefined);
+
+      await r.navigate(
+        "users.list",
+        {},
+        undefined,
+        replace === undefined ? {} : { replace },
+      );
+      release?.(true);
+      await started;
+
+      expect({
+        path: globalThis.location.pathname,
+        pushed: globalThis.history.length - length,
+      }).toStrictEqual({ path: "/users/list", pushed });
+
+      r.stop();
     });
   });
 });

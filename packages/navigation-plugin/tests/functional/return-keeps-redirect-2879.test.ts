@@ -673,6 +673,39 @@ describe("#2879 — a return the plugin started does not take the router off a n
       );
     });
 
+    it("a second traversal that never commits starts the bound over", async () => {
+      const { mock, router: r } = await setup();
+
+      mock.hangTraversals();
+      await r.traverseToLast("home");
+      await new Promise((resolve) => {
+        setTimeout(resolve, 500);
+      });
+      await r.traverseToLast("users.view");
+      await r.navigate("index");
+      await new Promise((resolve) => {
+        setTimeout(resolve, 700);
+      });
+
+      // A second has passed since the first traversal, not since the second.
+      expect(where(mock).entries).toStrictEqual([
+        "/",
+        "/home",
+        "/users/view/42",
+      ]);
+
+      await vi.waitFor(
+        () => {
+          expect(where(mock)).toStrictEqual({
+            entries: ["/", "/home", "/users/view/42", "/"],
+            index: 3,
+            route: "index",
+          });
+        },
+        { timeout: 3000, interval: 50 },
+      );
+    });
+
     it("a traversal the router starts drops the writes held before it", async () => {
       const { mock, router: r } = await setup();
 

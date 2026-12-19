@@ -11,7 +11,6 @@ export { normalizeBase, safelyEncodePath } from "./utils.js";
 export { createWarnOnce } from "./ssr-fallback.js";
 
 export {
-  getRouteFromEvent,
   updateBrowserState,
   createUpdateBrowserState,
   canSkipPopstateHistoryWrite,
@@ -19,8 +18,6 @@ export {
 
 export {
   createEntryPositions,
-  distanceBetween,
-  readPosition,
   withEntryPositions,
 } from "./history-position.js";
 
@@ -34,7 +31,6 @@ export {
   createOptionsValidator,
   safeBaseRule,
   safeHashPrefixRule,
-  nonNegativeIntegerRule,
 } from "./validation.js";
 
 export { createSafeBrowser } from "./safe-browser.js";
@@ -49,11 +45,7 @@ export {
   createHashSyncLifecycle,
 } from "./popstate-handler.js";
 
-export type {
-  PopstateHandler,
-  PopstateHandlerDeps,
-  PopstateTransitionOptions,
-} from "./popstate-handler.js";
+export type { PopstateTransitionOptions } from "./popstate-handler.js";
 
 export {
   createStartInterceptor,
@@ -61,8 +53,6 @@ export {
   createPluginBuildUrl,
   shouldReplaceHistory,
 } from "./plugin-utils.js";
-
-export type { ReplaceStateBrowser } from "./plugin-utils.js";
 
 export { safeParseUrl } from "./url-parsing.js";
 

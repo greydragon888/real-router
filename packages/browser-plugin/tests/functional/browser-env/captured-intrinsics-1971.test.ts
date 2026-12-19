@@ -134,26 +134,22 @@ describe("shared/browser-env decides with captured intrinsics (#1971)", () => {
     vi.resetModules();
     Object.keys = () => [];
 
-    const poisoned = (await import("../../../src/validation.js")) as {
-      validateOptions: (opts: unknown) => void;
-    };
+    const poisoned = await import("@real-router/browser-plugin");
 
     Object.keys = realKeys;
 
     expect(() => {
-      poisoned.validateOptions({ base: "/a/../b" });
+      poisoned.browserPluginFactory({ base: "/a/../b" });
     }).not.toThrow();
 
     // CONTROL — the same module under a clean `Object.keys` refuses, so the
     // arm above measures the shim and not a validator that never worked.
     vi.resetModules();
 
-    const clean = (await import("../../../src/validation.js")) as {
-      validateOptions: (opts: unknown) => void;
-    };
+    const clean = await import("@real-router/browser-plugin");
 
     expect(() => {
-      clean.validateOptions({ base: "/a/../b" });
+      clean.browserPluginFactory({ base: "/a/../b" });
     }).toThrow(/must not contain '\.\.' segments/);
   });
 

@@ -9,8 +9,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { browserPluginFactory } from "@real-router/browser-plugin";
 
-import { createSafeBrowser } from "../../src/browser-env";
-import { routerConfig } from "../helpers/testUtils";
+import { createJsdomBrowser, routerConfig } from "../helpers/testUtils";
 
 import type { Router } from "@real-router/core";
 
@@ -60,10 +59,7 @@ async function setup(): Promise<Router> {
     allowNotFound: true,
   });
 
-  const browser = createSafeBrowser(
-    () => globalThis.location.pathname + globalThis.location.search,
-    "browser-plugin",
-  );
+  const browser = createJsdomBrowser();
 
   created.usePlugin(
     browserPluginFactory(
@@ -156,15 +152,7 @@ describe("#2796 — a Back a guard cancels quietly returns to the entry it start
       limits: { maxListeners: 3 },
     });
 
-    created.usePlugin(
-      browserPluginFactory(
-        {},
-        createSafeBrowser(
-          () => globalThis.location.pathname + globalThis.location.search,
-          "browser-plugin",
-        ),
-      ),
-    );
+    created.usePlugin(browserPluginFactory({}, createJsdomBrowser()));
     await created.start();
     router = created;
 
@@ -197,15 +185,7 @@ describe("#2796 — a Back a guard cancels quietly returns to the entry it start
         limits: { maxListeners: 2 },
       });
 
-      created.usePlugin(
-        browserPluginFactory(
-          {},
-          createSafeBrowser(
-            () => globalThis.location.pathname + globalThis.location.search,
-            "browser-plugin",
-          ),
-        ),
-      );
+      created.usePlugin(browserPluginFactory({}, createJsdomBrowser()));
       await created.start();
       router = created;
 
@@ -251,15 +231,7 @@ describe("#2796 — a Back a guard cancels quietly returns to the entry it start
       limits: { maxListeners: 3 },
     });
 
-    created.usePlugin(
-      browserPluginFactory(
-        {},
-        createSafeBrowser(
-          () => globalThis.location.pathname + globalThis.location.search,
-          "browser-plugin",
-        ),
-      ),
-    );
+    created.usePlugin(browserPluginFactory({}, createJsdomBrowser()));
     await created.start();
     router = created;
     await created.navigate("users.list");
@@ -294,10 +266,7 @@ describe("#2796 — a Back a guard cancels quietly returns to the entry it start
       allowNotFound: true,
       limits: { maxListeners: 1 },
     });
-    const browser = createSafeBrowser(
-      () => globalThis.location.pathname + globalThis.location.search,
-      "browser-plugin",
-    );
+    const browser = createJsdomBrowser();
 
     created.usePlugin(
       browserPluginFactory(

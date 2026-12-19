@@ -2,7 +2,7 @@ import { createRouter } from "@real-router/core";
 import { getPluginApi } from "@real-router/core/api";
 import { describe, expect, it } from "vitest";
 
-import { createPluginBuildUrl } from "../../../src/browser-env/plugin-utils";
+import { browserPluginFactory } from "@real-router/browser-plugin";
 
 import type { Route, Router } from "@real-router/core";
 
@@ -12,7 +12,8 @@ import type { Route, Router } from "@real-router/core";
  *
  * ⚑ **This is the arm every application takes.** `buildHref` prefers
  * `router.buildUrl`, and TWO of the three URL plugins register that extension
- * from this one factory — hash-plugin builds its own locally, pinned in
+ * from one shared factory (`createPluginBuildUrl`) — hash-plugin builds its own
+ * locally, pinned in
  * `packages/hash-plugin/tests/functional/forwarding-build-url-2250.test.ts`. The
  * `router.buildPath` fallback in `shared/dom-utils` is reached only when no URL
  * plugin is installed. A fix that lands on the fallback alone is
@@ -20,10 +21,8 @@ import type { Route, Router } from "@real-router/core";
  * are pinned separately; the sibling file is
  * `packages/react/tests/functional/dom-utils/forwarding-link-href-2250.test.ts`.
  *
- * ⚠ **The door is the one `createReplaceHistoryState` already takes.** That
- * function, next to this one in the same file, resolves through
- * `buildNavigationState` for the same reason (#1585 / #1574). These two were the
- * sibling pair and only one of them had it.
+ * ⚠ **The door is the one `replaceHistoryState` already takes**: it resolves
+ * through `buildNavigationState` for the same reason (#1585 / #1574).
  */
 const ROUTES: readonly Route[] = [
   { name: "home", path: "/home" },
@@ -35,20 +34,20 @@ const ROUTES: readonly Route[] = [
 
 const PARAMS = { id: "1" };
 
-async function started(): Promise<Router> {
+async function started(base = ""): Promise<Router> {
   const router = createRouter([...ROUTES]);
 
+  router.usePlugin(browserPluginFactory({ base }));
   await router.start("/home");
 
   return router;
 }
 
-describe("createPluginBuildUrl on a forwarding route (#2250)", () => {
+describe("browser-plugin buildUrl on a forwarding route (#2250)", () => {
   it("builds the URL the same intent commits", async () => {
     const router = await started();
-    const buildUrl = createPluginBuildUrl(router, "");
 
-    const url = buildUrl("old", PARAMS);
+    const url = router.buildUrl("old", PARAMS);
     const committed = await getPluginApi(router).navigateToState(
       getPluginApi(router).buildNavigationState("old", PARAMS)!,
     );
@@ -60,13 +59,11 @@ describe("createPluginBuildUrl on a forwarding route (#2250)", () => {
   });
 
   it("keeps the base prefix while resolving", async () => {
-    // The prefixing half must survive the door change — it is the only thing this
-    // factory adds over the builder it wraps.
-    const router = await started();
+    // The prefixing half must survive the door change — it is the only thing
+    // the plugin adds over the builder it wraps.
+    const router = await started("/app");
 
-    expect(createPluginBuildUrl(router, "/app")("old", PARAMS)).toBe(
-      "/app/fresh/1?tab=a",
-    );
+    expect(router.buildUrl("old", PARAMS)).toBe("/app/fresh/1?tab=a");
 
     router.stop();
   });
@@ -75,20 +72,22 @@ describe("createPluginBuildUrl on a forwarding route (#2250)", () => {
     // The slot is optional on this builder and REQUIRED on `forwardState`, so
     // the omitted case travels a default the supplied case never reaches
     // (#2248). A route with no path slot is what makes the call legal.
-    const buildUrl = createPluginBuildUrl(await started(), "");
+    const router = await started();
 
-    expect(buildUrl("q")).toBe("/q");
+    expect(router.buildUrl("q")).toBe("/q");
+
+    router.stop();
   });
 
   it("CONTROL — a non-forwarding route is untouched, base and all", async () => {
     const router = await started();
+    const underBase = await started("/app");
 
-    expect(createPluginBuildUrl(router, "")("plain", PARAMS)).toBe("/plain/1");
-    expect(createPluginBuildUrl(router, "/app")("plain", PARAMS)).toBe(
-      "/app/plain/1",
-    );
+    expect(router.buildUrl("plain", PARAMS)).toBe("/plain/1");
+    expect(underBase.buildUrl("plain", PARAMS)).toBe("/app/plain/1");
 
     router.stop();
+    underBase.stop();
   });
 
   it("CONTROL — an unknown route still THROWS, the failure shape is unchanged", async () => {
@@ -97,9 +96,8 @@ describe("createPluginBuildUrl on a forwarding route (#2250)", () => {
     // throws for one too (#2248). The adapters' "Route is not defined" path is
     // pinned on that throw (`packages/react/INVARIANTS.md` row 3).
     const router = await started();
-    const buildUrl = createPluginBuildUrl(router, "");
 
-    expect(() => buildUrl("nope", PARAMS)).toThrow();
+    expect(() => router.buildUrl("nope", PARAMS)).toThrow();
 
     router.stop();
   });
@@ -112,18 +110,14 @@ describe("createPluginBuildUrl on a forwarding route (#2250)", () => {
     // still answers "/q", this door and `navigate` both throw.
     const router = await started();
 
-    expect(() => createPluginBuildUrl(router, "")("q", { page: "2" })).toThrow(
-      TypeError,
-    );
+    expect(() => router.buildUrl("q", { page: "2" })).toThrow(TypeError);
     expect(router.buildPath("q", { page: "2" })).toBe("/q");
     // The guard runs ahead of the promise, so `navigate` throws SYNCHRONOUSLY —
     // `rejects` never sees it.
     expect(() => router.navigate("q", { page: "2" })).toThrow(TypeError);
 
     // CONTROL — the channel the split declares still builds.
-    expect(createPluginBuildUrl(router, "")("q", {}, { page: "2" })).toBe(
-      "/q?page=2",
-    );
+    expect(router.buildUrl("q", {}, { page: "2" })).toBe("/q?page=2");
 
     router.stop();
   });
@@ -131,9 +125,9 @@ describe("createPluginBuildUrl on a forwarding route (#2250)", () => {
   it("CONTROL — the hash slot still rides on the resolved URL", async () => {
     const router = await started();
 
-    expect(
-      createPluginBuildUrl(router, "")("old", PARAMS, undefined, { hash: "s" }),
-    ).toBe("/fresh/1?tab=a#s");
+    expect(router.buildUrl("old", PARAMS, undefined, { hash: "s" })).toBe(
+      "/fresh/1?tab=a#s",
+    );
 
     router.stop();
   });

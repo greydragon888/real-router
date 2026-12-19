@@ -19,7 +19,7 @@
 // to `matchPath`". A wrong classification, not a crash.
 import { describe, expect, it } from "vitest";
 
-import { isStateStrict } from "../../../src/browser-env/state-guard";
+import { isState } from "@real-router/browser-plugin";
 
 const BOOM = new Error("from the entry's accessor");
 
@@ -49,7 +49,7 @@ describe("#1837 — a throwing accessor on the entry is REFUSED, not rethrown", 
     const verdicts = ["name", "path", "params", "search", "transition"].map(
       (member) => {
         try {
-          return [member, isStateStrict(throwingAt(member))];
+          return [member, isState(throwingAt(member))];
         } catch (error) {
           return [member, `RETHREW: ${(error as Error).message}`];
         }
@@ -78,8 +78,8 @@ describe("#1837 — a throwing accessor on the entry is REFUSED, not rethrown", 
       },
     );
 
-    expect(() => isStateStrict(trapped)).not.toThrow();
-    expect(isStateStrict(trapped)).toBe(false);
+    expect(() => isState(trapped)).not.toThrow();
+    expect(isState(trapped)).toBe(false);
   });
 
   it("survives a throwing getter INSIDE the params bag — the #1052 boundary", () => {
@@ -91,7 +91,7 @@ describe("#1837 — a throwing accessor on the entry is REFUSED, not rethrown", 
     // and the honest reason is worth more than the pretence. Measured twice:
     // making that `catch` rethrow left the whole suite GREEN before this file
     // existed, and leaves it green WITH this cell — because the outer
-    // boundary added for #1837 subsumes it. Through `isStateStrict` the inner
+    // boundary added for #1837 subsumes it. Through `isState` the inner
     // one is now unobservable BY CONSTRUCTION, so no test reachable from here
     // can hold it.
     //
@@ -116,16 +116,16 @@ describe("#1837 — a throwing accessor on the entry is REFUSED, not rethrown", 
     expect(() => bag.id).toThrow(BOOM);
 
     expect(() =>
-      isStateStrict({ name: "users.view", params: bag, path: "/users/1" }),
+      isState({ name: "users.view", params: bag, path: "/users/1" }),
     ).not.toThrow();
-    expect(
-      isStateStrict({ name: "users.view", params: bag, path: "/users/1" }),
-    ).toBe(false);
+    expect(isState({ name: "users.view", params: bag, path: "/users/1" })).toBe(
+      false,
+    );
 
     // ...and the same one level down again, in `search`, which reaches the same
     // validator since this issue's first commit.
     expect(
-      isStateStrict({
+      isState({
         name: "users.view",
         params: {},
         path: "/users/1",
@@ -139,20 +139,20 @@ describe("#1837 — a throwing accessor on the entry is REFUSED, not rethrown", 
     // `try { … } catch { return false }` around the whole body would do if it
     // also swallowed the real verdict.
     expect(
-      isStateStrict({ name: "users.list", params: {}, path: "/users/list" }),
+      isState({ name: "users.list", params: {}, path: "/users/list" }),
     ).toBe(true);
     expect(
-      isStateStrict({
+      isState({
         name: "users.list",
         params: {},
         path: "/users/list",
         search: { tab: "a" },
       }),
     ).toBe(true);
-    expect(
-      isStateStrict({ name: "users.list", params: "bad", path: "/u" }),
-    ).toBe(false);
-    expect(isStateStrict(null)).toBe(false);
+    expect(isState({ name: "users.list", params: "bad", path: "/u" })).toBe(
+      false,
+    );
+    expect(isState(null)).toBe(false);
   });
 
   it("CONTROL — the accessor is genuinely reached, not skipped by an earlier refusal", () => {

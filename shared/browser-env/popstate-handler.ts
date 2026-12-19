@@ -42,24 +42,24 @@ export interface PopstateHandlerDeps {
    * ⚠ **One argument, because a slot is a place to reslot (#1586).** `{ hash }`
    * is structurally a `SearchParams`, so a name-based dep whose arity drifts
    * from the injected builder's accepts the call, lands the fragment in the
-   * query slot and loses both. A `path` has no slots. Type-pinned in
-   * `packages/browser-plugin/tests/functional/browser-env/popstate-handler.test.ts`.
+   * query slot and loses both. A `path` has no slots.
    */
   pathToUrl: (path: string) => string;
   /**
-   * Decoded hash of the current browser location (no leading "#"). Defaults
-   * to a no-op (returns "") for plugins that do not participate in URL
-   * fragment tracking — namely hash-plugin, where `#` is the route delimiter.
-   * (#532)
+   * The URL fragment, for a plugin that tracks it apart from the route (#532).
+   * hash-plugin, where `#` is the route delimiter, wires none, and its
+   * traversals carry no fragment options.
    */
-  getCurrentHash?: () => string;
-  /**
-   * Decoded hash from the previous transition's `state.context.url.hash`
-   * (no leading "#"). Used by the popstate handler to detect hash-only
-   * navigation and add `force: true, hashChange: true` to bypass SAME_STATES.
-   * Defaults to no-op (returns "") for hash-plugin. (#532)
-   */
-  getCurrentContextHash?: () => string;
+  fragment?: {
+    /** Decoded hash of the browser location (no leading "#"). */
+    readonly read: () => string;
+    /**
+     * Decoded hash the router published with its state
+     * (`state.context.url.hash`): a traversal to another fragment of the
+     * router's path adds `force: true, hashChange: true` to pass SAME_STATES.
+     */
+    readonly published: () => string;
+  };
   /**
    * The positions the plugin's writes stamp — the same object its `browser`
    * was wrapped with by `withEntryPositions`. A refused traversal returns to
@@ -70,32 +70,36 @@ export interface PopstateHandlerDeps {
 }
 
 /**
+ * The fragment a traversal reached, read when its event fired (#1210), with
+ * the reader of the one the router published.
+ */
+interface FragmentRead {
+  readonly hash: string;
+  readonly published: () => string;
+}
+
+/**
  * Hash augmentation for popstate-driven navigateToState (#532).
  * Returns a partial options object that the caller spreads on top of
- * `deps.transitionOptions`. When the handler is wired without hash support
- * (hash-plugin), both deps default to undefined and an empty object is
- * returned: that plugin contributes no hash options.
+ * `deps.transitionOptions`. A handler wired without `fragment` (hash-plugin)
+ * reads none, and contributes no hash options.
  */
 function resolveHashOptions(
-  deps: PopstateHandlerDeps,
+  router: Router,
   matchedPath: string,
-  newHash: string | undefined,
+  fragment: FragmentRead | undefined,
 ): { hash?: string; force?: true; hashChange?: true } {
-  // `newHash` is the fragment snapshotted at the event's fire time (#1210), or
-  // `undefined` for plugins without hash support (hash-plugin).
-  if (newHash === undefined) {
+  if (fragment === undefined) {
     return {};
   }
 
-  const prevHash = deps.getCurrentContextHash
-    ? deps.getCurrentContextHash()
-    : "";
   const hashChange =
-    newHash !== prevHash && deps.router.getState()?.path === matchedPath;
+    fragment.hash !== fragment.published() &&
+    router.getState()?.path === matchedPath;
 
   return hashChange
-    ? { hash: newHash, force: true, hashChange: true }
-    : { hash: newHash };
+    ? { hash: fragment.hash, force: true, hashChange: true }
+    : { hash: fragment.hash };
 }
 
 /**
@@ -152,7 +156,7 @@ export function createPopstateHandler(
   let deferred: {
     evt: PopStateEvent | HashChangeEvent;
     location: string;
-    hash: string | undefined;
+    fragment: FragmentRead | undefined;
   } | null = null;
   // The watch the last cancelled traversal is left to: the end of the
   // navigations it watches decides that traversal (#2802). Stopping a watch
@@ -162,13 +166,13 @@ export function createPopstateHandler(
 
   function processDeferredEvent(): void {
     if (deferred) {
-      const { evt, location, hash } = deferred;
+      const { evt, location, fragment } = deferred;
 
       deferred = null;
       console.warn(
         `[${deps.loggerContext}] Processing deferred popstate event`,
       );
-      void onPopState(evt, location, hash);
+      void onPopState(evt, location, fragment);
     }
   }
 
@@ -194,8 +198,8 @@ export function createPopstateHandler(
     // ⚠ **The 404 arm is where the two answers differ, not merely duplicate.**
     // A state named `@@router/UNKNOWN_ROUTE` has no route to build from, so a
     // name rebuild yields the bare base while `path` still holds the address
-    // that did not match. Owned by "rollback keeps the 404's own URL" in
-    // `packages/browser-plugin/tests/functional/browser-env/popstate-handler.test.ts`.
+    // that did not match. Owned by "keeps the address of a not-found the
+    // router shows" in `packages/browser-plugin/tests/functional/popstate.test.ts`.
     const url = ctxHash
       ? `${deps.pathToUrl(currentState.path)}#${encodeHashFragment(
           normalizeHashInput(ctxHash),
@@ -384,7 +388,7 @@ export function createPopstateHandler(
   async function onPopState(
     evt: PopStateEvent | HashChangeEvent,
     location: string,
-    hash: string | undefined,
+    fragment: FragmentRead | undefined,
   ): Promise<void> {
     if (belongsToReturn(evt)) {
       return;
@@ -394,7 +398,7 @@ export function createPopstateHandler(
       console.warn(
         `[${deps.loggerContext}] Transition in progress, deferring popstate event`,
       );
-      deferred = { evt, location, hash };
+      deferred = { evt, location, fragment };
 
       return;
     }
@@ -454,7 +458,7 @@ export function createPopstateHandler(
         // extracted into resolveHashOptions so this branch stays readable.
         await deps.api.navigateToState(matched, {
           ...deps.transitionOptions,
-          ...resolveHashOptions(deps, matched.path, hash),
+          ...resolveHashOptions(deps.router, matched.path, fragment),
         });
         adoptLanded();
       } else if (deps.allowNotFound) {
@@ -506,11 +510,15 @@ export function createPopstateHandler(
   // in-flight navigation can overwrite them via replaceState (#757 for the
   // path/query location; #1210 for the fragment). A deferred replay must resolve
   // the target the event referred to, not the live URL a since-committed
-  // in-flight navigation rewrote. `getCurrentHash?.()` is undefined for
-  // hash-less plugins (hash-plugin), which `resolveHashOptions` reads as "no
-  // hash augmentation".
+  // in-flight navigation rewrote.
   const handler: PopstateHandler = (evt: PopStateEvent | HashChangeEvent) => {
-    void onPopState(evt, deps.browser.getLocation(), deps.getCurrentHash?.());
+    const { fragment } = deps;
+
+    void onPopState(
+      evt,
+      deps.browser.getLocation(),
+      fragment && { hash: fragment.read(), published: fragment.published },
+    );
   };
 
   handler.discard = () => {

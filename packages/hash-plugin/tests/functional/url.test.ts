@@ -10,8 +10,8 @@ import {
   createMockedBrowser,
 } from "../helpers/testUtils";
 
-import type { Browser } from "../../src/browser-env";
 import type { Router } from "@real-router/core";
+import type { Browser } from "@real-router/hash-plugin";
 
 let router: Router;
 let mockedBrowser: Browser;

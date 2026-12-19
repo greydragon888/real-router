@@ -2,7 +2,7 @@ import { createRouter } from "@real-router/core";
 import { getPluginApi } from "@real-router/core/api";
 import { describe, expect, it } from "vitest";
 
-import { createPluginBuildUrl } from "../../../src/browser-env/plugin-utils";
+import { browserPluginFactory } from "@real-router/browser-plugin";
 
 import type { Params, Route, SearchParams } from "@real-router/core";
 
@@ -13,13 +13,13 @@ import type { Params, Route, SearchParams } from "@real-router/core";
  * ⚑ **This is the arm every application takes, and it is the reason this file
  * exists beside the `shared/dom-utils` one.** `buildHref` prefers
  * `router.buildUrl`, and browser- and navigation-plugin register that extension
- * from this one factory — hash-plugin builds its own, which is why it carries its
- * own count. The `buildPath` pair in `shared/dom-utils` is reached only when no
+ * from one shared factory (`createPluginBuildUrl`) — hash-plugin builds its own,
+ * which is why it carries its own count. The `buildPath` pair in `shared/dom-utils` is reached only when no
  * URL plugin is installed. The factory's own docblock says a fix landing on the
  * fallback alone is "green in tests and dead in production" — which is exactly
  * what the first pass at #2260 did, until this cell was written.
  *
- * ⚠ **Counted, not read.** This builder resolves through `forwardState` and then
+ * ⚠ **Counted, not read.** The builder resolved through `forwardState` and then
  * printed through `router.buildPath`, which runs the same chain one door lower
  * (#2087) — so one URL invoked every registered interceptor twice. Neither door
  * says "twice"; the second pass is what two individually-correct doors compose
@@ -48,6 +48,7 @@ async function countedUrl(
 ): Promise<Counted> {
   const router = createRouter([...ROUTES]);
 
+  router.usePlugin(browserPluginFactory());
   await router.start("/home");
 
   const api = getPluginApi(router);
@@ -62,7 +63,7 @@ async function countedUrl(
     },
   );
 
-  const url = createPluginBuildUrl(router, "")(routeName, params, search);
+  const url = router.buildUrl(routeName, params, search);
 
   remove();
   router.stop();

@@ -1,10 +1,6 @@
 import { fc, test } from "@fast-check/vitest";
 
-import {
-  createOptionsValidator,
-  nonNegativeIntegerRule,
-  safeBaseRule,
-} from "../../../src/browser-env";
+import { createOptionsValidator, safeBaseRule } from "../../../src/browser-env";
 import {
   NUM_RUNS,
   testDefaults,
@@ -69,31 +65,6 @@ describe("createOptionsValidator Properties", () => {
       numRuns: NUM_RUNS.fast,
     })("rejects strings containing control chars", (value: string) => {
       expect(safeBaseRule.validate(value)).not.toBeNull();
-    });
-  });
-
-  describe("nonNegativeIntegerRule", () => {
-    test.prop([fc.integer({ min: 0, max: 1_000_000 })], {
-      numRuns: NUM_RUNS.standard,
-    })("accepts non-negative integers", (n: number) => {
-      expect(nonNegativeIntegerRule.validate(n)).toBeNull();
-    });
-
-    test.prop([fc.integer({ min: -1_000_000, max: -1 })], {
-      numRuns: NUM_RUNS.fast,
-    })("rejects negative integers", (n: number) => {
-      expect(nonNegativeIntegerRule.validate(n)).not.toBeNull();
-    });
-
-    test.prop(
-      [
-        fc
-          .double({ noNaN: false, noDefaultInfinity: false })
-          .filter((n) => !Number.isInteger(n) || !Number.isFinite(n)),
-      ],
-      { numRuns: NUM_RUNS.standard },
-    )("rejects non-integer or non-finite numbers", (n: number) => {
-      expect(nonNegativeIntegerRule.validate(n)).not.toBeNull();
     });
   });
 

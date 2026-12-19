@@ -1412,10 +1412,10 @@
       "c9e041842cd5"
     ],
     "shared/browser-env/popstate-handler.ts": [
-      "3482c49ee0b4",
+      "c58ae8750742",
       "05b020fa4da8",
       "6b22375c123b",
-      "67938c2c4b4e",
+      "523bbfbca969",
       "44ec8d34e62b",
       "93e6e4904da0",
       "79228d1fdaa1",
@@ -2023,10 +2023,10 @@
       "c1f7607fb817"
     ],
     "packages/browser-plugin/CLAUDE.md": [
-      "5782bce19551",
+      "0e3f2797b8cf",
       "097ec3f7ea70",
       "007dabc0db1c",
-      "923ae521e129"
+      "de1627b26b54"
     ],
     "packages/browser-plugin/INVARIANTS.md": [
       "407e3b75ce2f"
