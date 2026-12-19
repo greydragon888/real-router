@@ -187,8 +187,8 @@ importers:
         specifier: 0.3.1
         version: 0.3.1
       vale:
-        specifier: aqua:vale-cli/vale@3.20.0
-        version: aqua:vale-cli/vale@3.20.0
+        specifier: aqua:vale-cli/vale@3.32.0
+        version: aqua:vale-cli/vale@3.32.0
       vitest:
         specifier: 5.1.2
         version: 5.1.2(@types/node@26.6.11)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.2.0)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(less@4.6.4)(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.15)(yaml@2.9.1))
@@ -7545,7 +7545,7 @@ packages:
   util-deprecate@1.0.2:
     resolution: {integrity: sha512-EPD5q1uXyFxJpCrLnCc1nHnq3gOa6DZBocAIiI2TaSCA7VCJ1UJDMagCzIkXNsUYfD1daK//LTEQ8xiIbrHtcw==}
 
-  vale@aqua:vale-cli/vale@3.20.0:
+  vale@aqua:vale-cli/vale@3.32.0:
     resolution:
       type: variations
       variants:
@@ -7553,9 +7553,9 @@ packages:
             archive: tarball
             bin:
               vale: vale
-            integrity: sha256-9Z5wMMXUrObPkVSX0NB2oWmdYeh2FCdlljI35oZ8lxI=
+            integrity: sha256-LvFx/pErqUs9DEFGCSAUBIRwTHjV/LISB7cnmTgSQlI=
             type: binary
-            url: https://github.com/vale-cli/vale/releases/download/v3.20.0/vale_3.20.0_Linux_64-bit.tar.gz
+            url: https://github.com/vale-cli/vale/releases/download/v3.32.0/vale_3.32.0_Linux_64-bit.tar.gz
           targets:
             - cpu: x64
               os: linux
@@ -7566,9 +7566,9 @@ packages:
             archive: tarball
             bin:
               vale: vale
-            integrity: sha256-1J6JR5pA2+am/kSiljq+8O452JRT88cQC90cXdBwiWE=
+            integrity: sha256-XFGWTizaxVKpYGA6ZvCKm8EXhDdh26/FeapwE5C/5/M=
             type: binary
-            url: https://github.com/vale-cli/vale/releases/download/v3.20.0/vale_3.20.0_Linux_arm64.tar.gz
+            url: https://github.com/vale-cli/vale/releases/download/v3.32.0/vale_3.32.0_Linux_arm64.tar.gz
           targets:
             - cpu: arm64
               os: linux
@@ -7579,9 +7579,9 @@ packages:
             archive: tarball
             bin:
               vale: vale
-            integrity: sha256-jVHL6cpidPreiQ/JQ7MNxWQHHcuP2IFKvOLQ3KN/u6c=
+            integrity: sha256-XUUy0rTIr6UmMcUbRgloOmT07vbViQ24CcwNPcjWUPU=
             type: binary
-            url: https://github.com/vale-cli/vale/releases/download/v3.20.0/vale_3.20.0_macOS_64-bit.tar.gz
+            url: https://github.com/vale-cli/vale/releases/download/v3.32.0/vale_3.32.0_macOS_64-bit.tar.gz
           targets:
             - cpu: x64
               os: darwin
@@ -7589,9 +7589,9 @@ packages:
             archive: tarball
             bin:
               vale: vale
-            integrity: sha256-azLfGn17KrAcB8HE3V/YTXdax6j0EBCEy1zH33a9xl4=
+            integrity: sha256-iQqdA9IuNVL1CG9Fb2+eh91NUP+3dhmhE/40EMMr4mA=
             type: binary
-            url: https://github.com/vale-cli/vale/releases/download/v3.20.0/vale_3.20.0_macOS_arm64.tar.gz
+            url: https://github.com/vale-cli/vale/releases/download/v3.32.0/vale_3.32.0_macOS_arm64.tar.gz
           targets:
             - cpu: arm64
               os: darwin
@@ -7599,15 +7599,15 @@ packages:
             archive: zip
             bin:
               vale: vale.exe
-            integrity: sha256-GJs1EYE6Qo8Ior4NdpLlDdbpDdgbL44E2/v+Qsr9mYA=
+            integrity: sha256-fSAVrC5XsLYDudL/NvS4xtvKCCGWkCiFy0uSaimpPLc=
             type: binary
-            url: https://github.com/vale-cli/vale/releases/download/v3.20.0/vale_3.20.0_Windows_64-bit.zip
+            url: https://github.com/vale-cli/vale/releases/download/v3.32.0/vale_3.32.0_Windows_64-bit.zip
           targets:
             - cpu: x64
               os: win32
             - cpu: arm64
               os: win32
-    version: 3.20.0
+    version: 3.32.0
     hasBin: true
 
   validate-npm-package-name@5.0.1:
@@ -14095,7 +14095,7 @@ snapshots:
 
   util-deprecate@1.0.2: {}
 
-  vale@aqua:vale-cli/vale@3.20.0: {}
+  vale@aqua:vale-cli/vale@3.32.0: {}
 
   validate-npm-package-name@5.0.1: {}
 

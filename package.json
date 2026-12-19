@@ -145,7 +145,7 @@
     "typescript": "6.0.3",
     "typescript-eslint": "8.75.0",
     "unrun": "0.3.1",
-    "vale": "aqua:vale-cli/vale@3.20.0",
+    "vale": "aqua:vale-cli/vale@3.32.0",
     "vitest": "5.1.2",
     "yaml": "2.9.1"
   },

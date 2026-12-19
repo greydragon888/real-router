@@ -16117,6 +16117,8 @@ Two kinds of ignored paths under `.claude/` stay visible to knip, none of them c
 
 ## `lint:prose` fails on a record number in an ARCHITECTURE.md (2026-10-23)
 
+> **Updated (2026-12-19).** `.vale.ini` sets no `TokenIgnores`: code spans stay out by Vale's default `IgnoredScopes`, and the pattern hid prose after fenced blocks ("Vale 3.32.0, and `.vale.ini` sets no `TokenIgnores`").
+
 **Problem.** `.claude/rules/docs.md` holds every ARCHITECTURE.md to the present tense, with no issue, pull-request or RFC numbers, and no check held the files to it. On 2026-10-23 a sweep took the numbers out by hand: its commits rewrote 159 lines that carried one. Its own search, `#[0-9]{2,5}`, missed three single-digit references (`(#4)`, `(#1)`, `"Action #5"`), which a `#\d+` search found afterwards. Nothing would have stopped the next number from coming back.
 
 **Solution.** A Vale rule, `vale-styles/Architecture/RecordNumber.yml`, reports `#\d+` and the repository's own `RFC-\d{1,2}` as errors, and `.vale.ini` turns it on in a section of its own, `[{ARCHITECTURE.md,*/ARCHITECTURE.md}]`. `lint:prose` runs it with the rest of the corpus: in pre-push, and in the `prose-lint` job of every pull request.
@@ -19102,3 +19104,37 @@ The first run of `post-merge.yml` with the plugin comes after the push. `changes
 
 - The white-box tests of the dirs and the comments in consumer tests that call a package the dir's "coverage owner" stay; the `shared/` slices of #3290 take them.
 - The first real run of the `shared-coverage` job comes with the next pull request that carries code.
+
+## Vale 3.32.0, and `.vale.ini` sets no `TokenIgnores` (2026-12-19)
+
+**Problem.**
+
+- The `vale` entry of `package.json` pinned 3.20.0, fourteen releases behind 3.32.0. Dependabot skips an `aqua:` entry ("Vale and osv-scanner are `aqua:` devDependencies …").
+- `TokenIgnores = (\x60[^\x60]+\x60)` in `[*.md]` hid prose from every rule. Vale applies a `TokenIgnores` pattern by wrapping each match in backticks, and `[^\x60]+` crosses lines, so a match could start at the backtick of one fence and end at another's. In a file with a fence indented in a list item, a paragraph, then a fence of its own, a `used to be` after the second fence drew no alert; with the line removed, it did.
+- A `used to be` planted at the end of each of the 123 files of the corpus drew no error in nine: `IMPLEMENTATION_NOTES.md`, whose section turns the rules off, and eight the pattern hid — the root `README.md`, `CONTRIBUTING.md`, `SECURITY.md`, `packages/core/src/utils/logger/README.md`, `packages/logger-plugin/README.md`, `packages/sources/CLAUDE.md` and the ARCHITECTURE.md of `memory-plugin` and `validation-plugin`. 3.20.0 and 3.32.0 missed the same nine.
+
+**Solution.**
+
+- `package.json` pins `aqua:vale-cli/vale@3.32.0` (`pnpm update --latest vale`). In the lockfile only the `vale` entry moves — its version, URLs and checksums, for the same five assets.
+- `.vale.ini` sets no `TokenIgnores`, and its comment on ignore patterns names both that swallowed prose.
+
+**Why.**
+
+- **Code spans stay out without the pattern.** `IgnoredScopes` defaults to `tt`, `code`, `kbd` and `samp` (docs.vale.sh, "IgnoredScopes"). With the line removed, `` `used to be` ``, `` `three call sites` `` and `` `4 of the 10` `` in code spans draw nothing under either release, and two of them, written as prose below, draw their alerts.
+- **Removed, not narrowed.** `[^\x60\n]+` closes the census too, but it still pairs backticks within a line, and the pattern exempts nothing the default does not.
+- **The corpus reports the same.** Over the 123 files, both releases report 0 errors, 0 warnings and the same 55 suggestions of `CountNeedsAuthority` (`--minAlertLevel=suggestion`), each by file, line, column and match, in runs ordered A, B, A, B. Without `TokenIgnores` the 55 are the same again: the eight hidden tails held no finding.
+- **The comparison tells the releases apart.** "A phrase in a rule matches across a line wrap" (3.25.1): a `used to be` broken by a line wrap draws an error from 3.32.0 alone, in a paragraph and in a list item. On a copy of `IMPLEMENTATION_NOTES.md`, which the corpus leaves out, 3.32.0 reports 39 errors to 3.20.0's 36. The corpus holds no wrapped phrase.
+- **A failure still exits 2.** An invalid token, a `StylesPath` that does not exist and a path argument that does not exist exit 2 under both releases, and a planted error exits 1, so `check-prose.sh` fails on each. 3.32.0 names the line and column of the token it refuses and writes no ANSI codes to a log.
+- **What else reaches this repository.** A corpus run takes 0.37 s against 0.60 s on macOS arm64. A run writes nothing into the tree. The rest of the fourteen releases — formats, `vale sync`, languages, script rules, the MCP server, the WebAssembly build — lies on no path `.vale.ini` takes.
+
+**Measured.**
+
+- Every token of `Historiography`, `CountNeedsAuthority` and `Architecture.RecordNumber` planted in a probe draws its alert under both releases, and `RecordNumber` fires in a nested ARCHITECTURE.md and in the root one given as `ARCHITECTURE.md`. A code span, a fenced block, `RFC-3986` and the link target `(#1234)` draw none.
+- With the new `.vale.ini` the census finds 122 of the 123 plants under both releases, each on its own line; `IMPLEMENTATION_NOTES.md` is the one left.
+- The sha256 the lockfile records for the Linux x64 and macOS arm64 assets equals `vale_3.32.0_checksums.txt` of the release.
+- `scripts/codspeed-gate.mjs` answers `skip` for the change, and `RUN` for a control that adds an export to `packages/core/src/index.ts`.
+
+**Not done.**
+
+- `vale test` (3.24) runs cases kept beside each rule, and `vale audit` (3.32) reports that none of the three rules has one.
+- Vale publishes `@vale-cli/vale` to npm since 3.29, with each platform's binary as an optional dependency; Dependabot reads such an entry. The `vale` entry stays `aqua:`.
