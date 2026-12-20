@@ -4,9 +4,12 @@ import { act, render, renderHook, screen } from "@testing-library/preact";
 import { useContext } from "preact/hooks";
 import { describe, beforeEach, afterEach, it, expect } from "vitest";
 
-import { RouterProvider } from "@real-router/preact";
+import {
+  RouteContext,
+  RouterContext,
+  RouterProvider,
+} from "@real-router/preact";
 
-import { RouteContext, RouterContext } from "../../src/context";
 import { createTestRouterWithADefaultRouter } from "../helpers";
 
 import type { Router } from "@real-router/core";

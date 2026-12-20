@@ -48,11 +48,7 @@ export function RouterErrorBoundary({
   // — keyed per-router, identity stable across renders. `useMemo` would wrap
   // a call that already memoizes downstream.
   const store = createDismissableError(router);
-  const snapshot = useSyncExternalStore(
-    store.subscribe,
-    store.getSnapshot,
-    store.getSnapshot,
-  );
+  const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot);
 
   const onErrorRef = useRef(onError);
 

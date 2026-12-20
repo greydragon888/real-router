@@ -157,13 +157,12 @@ export const RouterProvider: FunctionComponent<RouteProviderProps> = ({
   const { route, previousRoute } = useSyncExternalStore(
     store.subscribe,
     store.getSnapshot,
-    store.getSnapshot, // SSR: router returns same state on server and client
   );
 
   // Stable-ref against parent re-renders: when parent re-renders RouterProvider
   // without a route change (e.g. consumer re-renders the root), navigator /
-  // route / previousRoute references stay identical (useSyncExternalStore +
-  // Object.is bail-out). Without `useMemo` the object literal is fresh every
+  // route / previousRoute references stay identical (the polyfill hands back
+  // the snapshot it holds). Without `useMemo` the object literal is fresh every
   // render, propagating spurious re-renders to every `useRoute()` consumer.
   // The memo bails out whenever the three deps are referentially equal.
   const routeContextValue = useMemo(

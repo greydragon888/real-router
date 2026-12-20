@@ -19,7 +19,6 @@ export function useRouteNode(nodeName: string): RouteContext {
   const { route, previousRoute } = useSyncExternalStore(
     store.subscribe,
     store.getSnapshot,
-    store.getSnapshot,
   );
 
   // Public stable-ref contract (locked by `useRouteNode.test.tsx` "should

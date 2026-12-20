@@ -10,9 +10,7 @@ import {
 import { useState } from "preact/hooks";
 import { describe, beforeEach, afterEach, it, expect } from "vitest";
 
-import { RouterProvider } from "@real-router/preact";
-
-import { useRouterTransition } from "../../src/hooks/useRouterTransition";
+import { RouterProvider, useRouterTransition } from "@real-router/preact";
 
 import type { Router } from "@real-router/core";
 import type { FunctionComponent, VNode } from "preact";
