@@ -42,7 +42,7 @@ $ARGUMENTS
 
 ## Шаг 4 — Коммит
 
-1. До коммита — то, чего нет в pre-commit, по виду тронутых файлов: `pnpm -F <pkg> test:properties`, `test:stress`; `node scripts/scripts-tests.mjs guards` и `tooling`; `pnpm lint:prose`, `lint:doc-dup`, `lint:doc-code` — для Markdown, `IMPLEMENTATION_NOTES.md` и докблоков. Полный перечень — записи `scripts/checks.mjs` со стадией `pre-push` без `pre-commit`.
+1. До коммита — то, чего нет в pre-commit, по виду тронутых файлов: `pnpm -F <pkg> test:properties`, `test:stress`; `node scripts/scripts-tests.mjs guards` и `tooling`; `pnpm lint:prose`, `lint:doc-dup`, `lint:doc-code` — для Markdown и докблоков; `pnpm lint:unused` — и для диффа из одних тестов: удалённый тест бывает последним читателем экспорта. Полный перечень — записи `scripts/checks.mjs` со стадией `pre-push` без `pre-commit`.
 2. Сообщение — `/commit-msg` (Skill); коммит идёт прямо в `master`.
 3. Коммит — с хуками: `TURBO_CACHE=local:r git -C <wt> commit -F <msg> > <log> 2>&1; echo "rc=$?"` — файлом-скриптом (Шаг 1); `local:r` не пишет в кеш основного чекаута, а дифф с `turbo.json` или файлом из его `global.inputs` — под `TURBO_CACHE=local:rw TURBO_CACHE_DIR=<scratchpad>/turbo-cache`, иначе pre-push заново прогонит задачи pre-commit. Провал хука оставляет индекс — перед повтором `git status --short`.
 4. Один коммит на задачу; устаревший комментарий в `src` — своим коммитом, без changeset.
