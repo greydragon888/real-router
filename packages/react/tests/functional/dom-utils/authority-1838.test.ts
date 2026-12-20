@@ -1,10 +1,10 @@
-// CLASS guard for `shared/dom-utils`, the dir this package is the coverage owner
-// of (#1065 / #1086) and now the authority owner of too (#1838).
+// CLASS guard for `shared/dom-utils`, the dir this package is the authority
+// owner of (#1838).
 //
-// ⚠ This dir feeds SIX packages — five by symlink and Angular by a git-tracked
-// copy — so one unguarded site here multiplies by six. And none of core's ten
-// scanning authority suites can reach it: `globSync` with a `**` segment does
-// not descend into a symlinked directory, so a scan rooted at
+// ⚠ This dir feeds SIX packages, each by a symlink, so one unguarded site here
+// multiplies by six. And none of core's ten scanning authority suites can reach
+// it: `globSync` with a `**` segment does not descend into a symlinked
+// directory, so a scan rooted at
 // `packages/<pkg>/src` returns zero rows from `src/dom-utils`. Rooting the
 // pattern AT the symlink works, which is what this file does.
 //

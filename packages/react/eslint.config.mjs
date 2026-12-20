@@ -83,4 +83,39 @@ export default tsEslint.config(
     files: ["tests/**/*.a11y.test.tsx"],
     rules: { "testing-library/no-node-access": "off" },
   },
+
+  // ── White-box guard ────────────────────────────────────────────────────
+  //    A functional test reaches the adapter the way a consumer does: through
+  //    an entry of `@real-router/react` (`/ssr`, `/legacy`, `/legacy/ssr`,
+  //    `/ink`), never a `src` path. `tests/helpers/**` is held too, so a helper
+  //    cannot carry an internal into a functional test. A branch no public path
+  //    reaches is a dead-code finding, not a reason for a direct test. The
+  //    other tiers (`integration`, `performance`, `property`, `stress`) are out
+  //    of scope. A genuine exception is an `ignores` entry here with its reason.
+  //    ⚠ The rule reads static imports and re-exports only: a path inside
+  //    `import()` or `vi.mock(…)` passes it.
+  {
+    files: ["tests/functional/**/*.{ts,tsx}", "tests/helpers/**/*.{ts,tsx}"],
+    ignores: [
+      // Imports the RSC entry, `src/index.react-server.ts`, by its path: the
+      // package name reaches that file only under the `react-server`
+      // condition, and the vitest alias maps `@real-router/react` to
+      // `src/index.ts`. The file it imports is an entry, not an internal.
+      "tests/functional/react-server-entry.test.ts",
+    ],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              regex: "(^|/)src(/.*)?$",
+              message:
+                "White-box: functional tests import @real-router/react (or a subpath entry), as a consumer does, not a src path. A branch unreachable through it is a dead-code finding; a genuine exception is a documented `ignores` entry in packages/react/eslint.config.mjs.",
+            },
+          ],
+        },
+      ],
+    },
+  },
 );

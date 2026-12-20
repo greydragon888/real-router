@@ -3,11 +3,11 @@ import { createRouter } from "@real-router/core";
 import { getRoutesApi } from "@real-router/core/api";
 import { render, screen, act } from "@testing-library/react";
 import { lazy, memo, useEffect, useReducer, useRef } from "react";
+import { jsx } from "react/jsx-runtime";
 import { describe, beforeEach, afterEach, it, expect, vi } from "vitest";
 
 import { RouteView, RouterProvider } from "@real-router/react";
 
-import * as routeViewHelpers from "../../src/components/modern/RouteView/helpers";
 import { createTestRouterWithADefaultRouter } from "../helpers";
 
 import type { Router } from "@real-router/core";
@@ -25,18 +25,24 @@ describe("RouteView", () => {
   });
 
   describe("Render-list memoization (#1251)", () => {
-    it("does not re-walk buildRenderList on a non-route parent re-render", async () => {
+    it("does not re-walk the Match elements on a non-route parent re-render", async () => {
       await router.start("/users/list");
 
       let forceParent: () => void = () => {};
-      // Stable `children` reference → the `elements` memo stays hit across the
-      // parent re-render, which is the precondition for the buildRenderList memo
-      // to hit as well (elements + routeName + nodeName all unchanged).
-      const routeViewChildren = (
-        <RouteView.Match segment="users">
-          <div>users</div>
-        </RouteView.Match>
-      );
+      // `jsx` keeps a key-less config object as the element's props, so this
+      // getter counts the reads of `segment`: one each time the render walk
+      // visits the Match. A stable `children` reference keeps the `elements`
+      // memo hit across the parent re-render, the precondition for the walk's
+      // memo to hit as well (elements + routeName + nodeName all unchanged).
+      let segmentReads = 0;
+      const routeViewChildren = jsx(RouteView.Match, {
+        get segment() {
+          segmentReads++;
+
+          return "users";
+        },
+        children: <div>users</div>,
+      });
       const Parent: FC = () => {
         const [, force] = useReducer((n: number) => n + 1, 0);
 
@@ -51,17 +57,28 @@ describe("RouteView", () => {
         </RouterProvider>,
       );
 
-      const buildRenderListSpy = vi.spyOn(routeViewHelpers, "buildRenderList");
+      const afterMount = segmentReads;
 
       act(() => {
         forceParent();
       });
 
-      // #1251 — with elements / routeName / nodeName all unchanged, the render
-      // walk is memoized and must NOT re-run. Before the fix, buildRenderList
-      // re-walked on every render because it mutated the keepAlive Set inline,
-      // coupling the pure winner computation to a side effect and blocking memo.
-      expect(buildRenderListSpy).not.toHaveBeenCalled();
+      const afterParentRender = segmentReads;
+
+      await act(() => router.navigate("home"));
+
+      // #1251 — with elements / routeName / nodeName all unchanged, the walk is
+      // memoized and must NOT re-run; a route change re-runs it, which proves
+      // the counter sees a walk.
+      expect({
+        mountWalked: afterMount > 0,
+        parentRenderWalked: afterParentRender > afterMount,
+        navigationWalked: segmentReads > afterParentRender,
+      }).toStrictEqual({
+        mountWalked: true,
+        parentRenderWalked: false,
+        navigationWalked: true,
+      });
     });
   });
 

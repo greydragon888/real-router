@@ -31,9 +31,12 @@ describe(
 
     describe("Initial Render", () => {
       it("should render exactly once on initial mount", () => {
-        const { ProfiledHook } = profileHook(() => useIsActiveRoute("home"), {
-          renderOptions: { wrapper },
-        });
+        const { ProfiledHook } = profileHook(
+          () => useIsActiveRoute("home", undefined, undefined, false, true),
+          {
+            renderOptions: { wrapper },
+          },
+        );
 
         expect(ProfiledHook).toHaveRenderedTimes(1);
         expect(ProfiledHook).toHaveMountedOnce();
@@ -42,9 +45,12 @@ describe(
       it("should return correct active state on mount", async () => {
         await router.navigate("home");
 
-        const { result } = profileHook(() => useIsActiveRoute("home"), {
-          renderOptions: { wrapper },
-        });
+        const { result } = profileHook(
+          () => useIsActiveRoute("home", undefined, undefined, false, true),
+          {
+            renderOptions: { wrapper },
+          },
+        );
 
         expect(result.current).toBe(true);
       });
@@ -54,9 +60,12 @@ describe(
       it("should re-render only on active-state transition", async () => {
         await router.navigate("home");
 
-        const { ProfiledHook } = profileHook(() => useIsActiveRoute("home"), {
-          renderOptions: { wrapper },
-        });
+        const { ProfiledHook } = profileHook(
+          () => useIsActiveRoute("home", undefined, undefined, false, true),
+          {
+            renderOptions: { wrapper },
+          },
+        );
 
         ProfiledHook.snapshot();
 
@@ -78,9 +87,12 @@ describe(
       it("should re-render when returning to active route", async () => {
         await router.navigate("home");
 
-        const { ProfiledHook } = profileHook(() => useIsActiveRoute("home"), {
-          renderOptions: { wrapper },
-        });
+        const { ProfiledHook } = profileHook(
+          () => useIsActiveRoute("home", undefined, undefined, false, true),
+          {
+            renderOptions: { wrapper },
+          },
+        );
 
         ProfiledHook.snapshot();
 
@@ -102,7 +114,13 @@ describe(
 
         const { ProfiledHook, rerender } = profileHook(
           (props: { params: Record<string, string> }) =>
-            useIsActiveRoute("items.item", props.params),
+            useIsActiveRoute(
+              "items.item",
+              props.params,
+              undefined,
+              false,
+              true,
+            ),
           { params: { id: "1" } },
           { renderOptions: { wrapper } },
         );
