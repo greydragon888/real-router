@@ -34,6 +34,14 @@ const HEADER_ACTION_ID = "x-rsc-action";
 
 const baseRouter = createAppRouter();
 
+function escapeHtml(value: string): string {
+  return value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
+
 async function handler(request: Request): Promise<Response> {
   const url = new URL(request.url);
 
@@ -233,7 +241,7 @@ async function handler(request: Request): Promise<Response> {
     console.error(error);
 
     const message = error instanceof Error ? error.message : "Unknown error";
-    const html = `<!doctype html><html><body><div data-testid="server-error"><h1>Server Error</h1><p>${message}</p></div></body></html>`;
+    const html = `<!doctype html><html><body><div data-testid="server-error"><h1>Server Error</h1><p>${escapeHtml(message)}</p></div></body></html>`;
 
     return new Response(html, {
       status: 500,

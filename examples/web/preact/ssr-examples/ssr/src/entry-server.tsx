@@ -85,7 +85,7 @@ function wrapInScript(json: string): string {
 }
 
 function renderErrorPage(message: string): string {
-  return `<div data-testid="server-error"><h1>Server Error</h1><p>${message}</p></div>`;
+  return `<div data-testid="server-error"><h1>Server Error</h1><p>${escapeHtml(message)}</p></div>`;
 }
 
 export async function render(
