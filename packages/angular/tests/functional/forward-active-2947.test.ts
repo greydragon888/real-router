@@ -3,8 +3,7 @@ import { TestBed } from "@angular/core/testing";
 import { createRouter } from "@real-router/core";
 import { describe, expect, it } from "vitest";
 
-import { injectIsActiveRoute } from "../../src/functions/injectIsActiveRoute";
-import { provideRealRouter } from "../../src/providers";
+import { injectIsActiveRoute, provideRealRouter } from "@real-router/angular";
 
 import type { Signal } from "@angular/core";
 

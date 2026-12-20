@@ -43,7 +43,7 @@ Most factories return a cached instance keyed by router and, where applicable, b
 
 **Non-cached paths:** `createActiveRouteSource` bypasses the cache and returns a fresh source for that call in two cases — a NON-STRING route name, because the cache key coerces it and a non-string would share a slot with a well-typed name; and `canonicalJson` throwing on either the params or the search bag: on `BigInt` (native `JSON.stringify`), on circular references (path-based detector in `canonicalize()`), and on every value it cannot key the way core compares it, which the `canonicalJson.ts` docblock lists.
 
-**`destroy()` on cached wrappers is a no-op** — the shared source lives until the router is garbage-collected, releasing the WeakMap entry automatically. Required so that adapter code like Angular `sourceToSignal` can call `destroy()` in `DestroyRef.onDestroy` without tearing down a shared instance.
+**`destroy()` on cached wrappers is a no-op** — the shared source lives until the router is garbage-collected, releasing the WeakMap entry automatically. Required so that no consumer's `destroy()` tears down a shared instance.
 
 ## Two Subscription Patterns
 

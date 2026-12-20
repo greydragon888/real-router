@@ -75,7 +75,7 @@ interface RouterSource<T> {
 | `createDismissableError` | `(router,)` | **No-op** — wraps `getErrorSource` with integrated dismissal state. |
 | `createActiveNameSelector` | `(router,)` | **No-op** — shared selector, disconnects from router on last unsubscribe. |
 
-**Why two factories for transition/error:** framework adapters share one source across all mount/unmount cycles — `get*` returns the same instance, safe when multiple consumers call `destroy()` (e.g. Angular `sourceToSignal` in `DestroyRef.onDestroy`). `create*` stays as an escape hatch for advanced cases requiring isolated instances with working teardown.
+**Why two factories for transition/error:** framework adapters share one source across all mount/unmount cycles — `get*` returns the same instance, and its `destroy()` is a no-op, so no consumer's teardown ends it for the others. `create*` stays as an escape hatch for advanced cases requiring isolated instances with working teardown.
 
 **Cached sources live as long as the router.** The WeakMap entry releases automatically when the router is garbage-collected.
 

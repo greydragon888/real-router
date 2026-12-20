@@ -14,10 +14,13 @@ import { createRouter } from "@real-router/core";
 import { hydrateRouter, serializeRouterState } from "@real-router/ssr-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { NavigationAnnouncer } from "../../src/components/NavigationAnnouncer";
-import { injectRoute } from "../../src/functions/injectRoute";
-import { ROUTER, provideRealRouter } from "../../src/providers";
-import { provideClientRouter } from "../../src/ssr/functions/provideClientRouter";
+import {
+  injectRoute,
+  NavigationAnnouncer,
+  provideRealRouter,
+  ROUTER,
+} from "@real-router/angular";
+import { provideClientRouter } from "@real-router/angular/ssr";
 
 import type { Options, Router } from "@real-router/core";
 

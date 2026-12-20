@@ -5,9 +5,11 @@ import { createRouter } from "@real-router/core";
 import { createActiveRouteSource } from "@real-router/sources";
 import { describe, beforeEach, afterEach, it, expect } from "vitest";
 
-import { RealLink } from "../../src/directives/RealLink";
-import { RealLinkActive } from "../../src/directives/RealLinkActive";
-import { provideRealRouter } from "../../src/providers";
+import {
+  provideRealRouter,
+  RealLink,
+  RealLinkActive,
+} from "@real-router/angular";
 
 const routes = [
   { name: "home", path: "/" },
