@@ -15015,6 +15015,8 @@ In the main checkout a push that leaves the tooling alone now spends about 8 s o
 
 > **Updated (2026-10-07).** Check 2 is gone; `scripts/sync-config.mjs` writes `sonar.coverage.exclusions` from the package walk: "Coverage leaves files out by role, and Sonar's coverage exclusions are generated".
 
+> **Updated (2026-12-21).** The `idx !== -1` guard of the directive router stack and its cell are gone: each release runs at most once, so its router is on the stack when it runs; only that cell and a command of the stack property test ran one twice (#3290).
+
 **Problem.** Codecov put the repository at 99.58 %: 44 lines, all of them in four framework adapters. Vue's six were branches no test took, and its thresholds were lowered for a reason that no longer held — `branches: 95, functions: 97`, put down to `defineComponent`'s type guards. Measured before this change: statements 411/411, lines 400/400, functions 114/114, branches 197/203. The six branches:
 
 - the descriptor form of `<Link>` (`to`, #1548) was never rendered, so the `routeName ?? ""` fallback of the active watch, the href and the click never ran;

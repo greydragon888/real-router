@@ -2,8 +2,8 @@ import { mount } from "@vue/test-utils";
 import { describe, beforeEach, afterEach, it, expect } from "vitest";
 import { defineComponent, h } from "vue";
 
-import { useRouter } from "../../src/composables/useRouter";
-import { RouterProvider } from "../../src/RouterProvider";
+import { RouterProvider, useRouter } from "@real-router/vue";
+
 import { createTestRouter } from "../helpers";
 
 import type { Router } from "@real-router/core";

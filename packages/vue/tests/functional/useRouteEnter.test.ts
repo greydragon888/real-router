@@ -25,20 +25,23 @@ import {
   watch,
 } from "vue";
 
-import { RouteView } from "../../src/components/RouteView";
-import { useRoute } from "../../src/composables/useRoute";
-import { useRouteEnter } from "../../src/composables/useRouteEnter";
-import { useRouteExit } from "../../src/composables/useRouteExit";
-import { createRouterPlugin } from "../../src/createRouterPlugin";
-import { RouterProvider } from "../../src/RouterProvider";
+import {
+  createRouterPlugin,
+  RouterProvider,
+  RouteView,
+  useRoute,
+  useRouteEnter,
+  useRouteExit,
+} from "@real-router/vue";
+
 import { createTestRouterWithADefaultRouter } from "../helpers";
 
+import type { Router } from "@real-router/core";
 import type {
   RouteEnterContext,
   RouteEnterHandler,
   UseRouteEnterOptions,
-} from "../../src/composables/useRouteEnter";
-import type { Router } from "@real-router/core";
+} from "@real-router/vue";
 import type { Component, VNodeChild } from "vue";
 
 /** What a logging handler accepts, so that a call the gate should have stopped still reaches the log. */

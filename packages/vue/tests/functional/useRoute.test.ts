@@ -2,7 +2,8 @@ import { mount, flushPromises } from "@vue/test-utils";
 import { describe, beforeEach, afterEach, it, expect } from "vitest";
 import { defineComponent, h, watchSyncEffect } from "vue";
 
-import { useRoute, RouterProvider } from "../../src";
+import { RouterProvider, useRoute } from "@real-router/vue";
+
 import { createTestRouterWithADefaultRouter } from "../helpers";
 
 import type { Params, Router } from "@real-router/core";

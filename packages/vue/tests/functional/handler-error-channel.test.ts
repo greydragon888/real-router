@@ -16,17 +16,22 @@ import {
 } from "vitest";
 import { KeepAlive, defineComponent, h, onErrorCaptured, ref } from "vue";
 
-import { Link } from "../../src/components/Link";
-import { RouterErrorBoundary } from "../../src/components/RouterErrorBoundary";
-import { RouteView } from "../../src/components/RouteView";
-import { useRoute } from "../../src/composables/useRoute";
-import { useRouteEnter } from "../../src/composables/useRouteEnter";
-import { RouterProvider } from "../../src/RouterProvider";
+import {
+  Link,
+  RouterErrorBoundary,
+  RouterProvider,
+  RouteView,
+  useRoute,
+  useRouteEnter,
+} from "@real-router/vue";
+
 import { createTestRouterWithADefaultRouter } from "../helpers";
 
-import type { RouterErrorBoundaryProps } from "../../src/components/RouterErrorBoundary";
-import type { RouteEnterHandler } from "../../src/composables/useRouteEnter";
 import type { Router } from "@real-router/core";
+import type {
+  RouteEnterHandler,
+  RouterErrorBoundaryProps,
+} from "@real-router/vue";
 import type { VueWrapper } from "@vue/test-utils";
 import type { Component, ComponentPublicInstance } from "vue";
 
