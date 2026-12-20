@@ -108,8 +108,8 @@ describe(
       });
     });
 
-    describe("Stable params reference (useStableValue)", () => {
-      it("should not re-render when params reference changes but JSON stable", async () => {
+    describe("Stable params reference", () => {
+      it("re-renders only with its parent when params change reference, not content", async () => {
         await router.navigate("items.item", { id: "1" });
 
         const { ProfiledHook, rerender } = profileHook(
@@ -132,9 +132,8 @@ describe(
         rerender({ params: { id: "1" } });
         rerender({ params: { id: "1" } });
 
-        // Parent re-renders propagate, but internal source does NOT recreate
-        // (useStableValue keeps the same params reference in deps).
-        // Hook still renders (parent propagation), but active state is stable.
+        // Three parent re-renders, three renders of the hook: a new params
+        // reference with the same content adds none.
         expect(ProfiledHook).toHaveRerendered(3);
       });
     });
