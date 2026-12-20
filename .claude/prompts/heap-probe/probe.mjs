@@ -12,8 +12,9 @@
 // files, checks them against git, and ends with a control run. A battery is a
 // JSON array of `{ "label", "file", "find", "replace" }`, or of
 // `{ "label", "edits": [{ "file", "find", "replace" }, …] }` for a mutant that
-// changes more than one place; each `find` occurs exactly once in its file, and
-// the edits apply in order. `mutate --config FILE` runs that config of the
+// changes more than one place; `file` is relative to the repository root, each
+// `find` occurs exactly once in its file, and the edits apply in order.
+// `mutate --config FILE` runs that config of the
 // package instead of the stress config — its functional or property tier, or
 // the tier of another package that tests the mutated code — with coverage off.
 // A mutant can hold one test for the config's testTimeout, and the default
@@ -366,7 +367,11 @@ async function mutate(pkg, args, outDir, config) {
     m.edits ??= [{ file: m.file, find: m.find, replace: m.replace }];
     for (const edit of m.edits) {
       const file = resolve(ROOT, edit.file);
-      const text = existsSync(file) ? readFileSync(file, "utf8") : "";
+      if (!existsSync(file))
+        fail(
+          `"${m.label}": ${edit.file} not found — a battery path is relative to the repository root`,
+        );
+      const text = readFileSync(file, "utf8");
       if (text.split(edit.find).length !== 2)
         fail(`"${m.label}": find must occur exactly once in ${edit.file}`);
       if (
