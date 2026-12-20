@@ -82,10 +82,9 @@ describe("S32: reentrant + concurrent subscribe()", () => {
 
     // THROUGHPUT ceiling, NOT a leak detector: listeners are stable (never
     // unsubscribed), so there is no add/remove cycle to leak; the emit path is
-    // a tight fan-out. Probed healthy ≈ 16 KB over 1,000,000 invocations. A
-    // generous 8 MB ceiling catches only a catastrophic per-emit retention,
-    // not a subtle leak (which this shape cannot exhibit).
-    expect(delta, `heap delta: ${formatBytes(delta)}`).toBeLessThan(8 * MB);
+    // a tight fan-out. The ceiling is max(8–10× healthy, 256 KB): it catches
+    // only a catastrophic per-emit retention.
+    expect(delta, `heap delta: ${formatBytes(delta)}`).toBeLessThan(3.5 * MB);
 
     for (const u of unsubs) {
       u();

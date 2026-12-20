@@ -1230,11 +1230,6 @@ const MEASUREMENT_BASELINE: readonly Row[] = [
     count: 1,
   },
   {
-    file: "packages/core/tests/stress/tree-changed.stress.ts",
-    form: "N/M",
-    count: 1,
-  },
-  {
     file: "packages/react/tests/property/navigateWithHash.properties.ts",
     form: "N/M",
     count: 1,

@@ -27,6 +27,13 @@ describe("S14: Rapid stop/start cycles", () => {
 
     router.usePlugin(fullPluginFactory);
 
+    // Warm-up: the first cycles pay the path's one-time costs (JIT, lazy
+    // caches), which the reading below must not carry.
+    for (let i = 0; i < 1000; i++) {
+      await router.start("/route0");
+      router.stop();
+    }
+
     const heapBefore = takeHeapSnapshot();
 
     for (let i = 0; i < 8000; i++) {
@@ -45,9 +52,13 @@ describe("S14: Rapid stop/start cycles", () => {
 
     expect(router.getState()?.name).toBe("route0");
 
-    // Throughput guard: a single reused router with last-write-wins state and
-    // plugins added once → no accumulation (hard-capped, not a leak detector).
-    expect(delta, `Heap grew by ${formatBytes(delta)}`).toBeLessThan(1.5 * MB);
+    // Genuine leak guard: every start commits a state, and a router that
+    // retained each one instead of rolling them over grows with the cycles.
+    // The threshold sits between max(3× healthy, 256 KB) and a third of the
+    // delta with every committed state retained.
+    expect(delta, `Heap grew by ${formatBytes(delta)}`).toBeLessThan(
+      0.625 * MB,
+    );
 
     router.dispose();
   }, 30_000);
@@ -143,10 +154,13 @@ describe("S14: Rapid stop/start cycles", () => {
       expect(stopCounts[p]).toBe(8000);
     }
 
-    // Throughput guard (single reused router, last-write-wins state, plugins
-    // added once — hard-capped); the per-plugin ===8000 counts above are the
-    // discriminating invariant.
-    expect(delta, `Heap grew by ${formatBytes(delta)}`).toBeLessThan(1.5 * MB);
+    // Genuine leak guard: every start commits a state, and a router that
+    // retained each one instead of rolling them over grows with the cycles.
+    // The threshold sits between max(3× healthy, 256 KB) and a third of the
+    // delta with every committed state retained.
+    expect(delta, `Heap grew by ${formatBytes(delta)}`).toBeLessThan(
+      0.625 * MB,
+    );
 
     router.dispose();
   }, 30_000);

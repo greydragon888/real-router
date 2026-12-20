@@ -20,14 +20,14 @@ describe("S26: extendRouter() mass extension/removal", () => {
     router.dispose();
   });
 
-  it("S26.1: 10000 extend/remove cycles — no leftover properties, heap stable", async () => {
+  it("S26.1: 20000 extend/remove cycles — no leftover properties, heap stable", async () => {
     router = createStressRouter(5);
     await router.start("/route0");
 
     const pluginApi = getPluginApi(router);
     const before = takeHeapSnapshot();
 
-    for (let i = 0; i < 10_000; i++) {
+    for (let i = 0; i < 20_000; i++) {
       const key = `ext_${i}`;
 
       const remove = pluginApi.extendRouter({
@@ -44,6 +44,10 @@ describe("S26: extendRouter() mass extension/removal", () => {
     const after = takeHeapSnapshot();
     const delta = after - before;
 
+    // Genuine leak guard: the router tracks each extension until its remover
+    // runs, and a remover that left the record grows with the cycles. The
+    // threshold sits between max(3× healthy, 256 KB) and a third of the delta
+    // with every record left.
     expect(delta, `heap delta: ${formatBytes(delta)}`).toBeLessThan(0.75 * MB);
   });
 

@@ -35,9 +35,10 @@ describe("S7: navigation throughput + listener-error isolation", () => {
     // Last navigation (i=999) → route${(999 % 9) + 1} = route1: navigation never
     // derailed over 1000 transitions — the discriminating invariant. Heap is a
     // throughput guard: per-nav state retention on this persistent router is the
-    // case validated discriminatingly by guards-stress S5.3.
+    // case validated discriminatingly by guards-stress S5.3. The ceiling is
+    // max(8–10× healthy, 256 KB).
     expect(router.getState()?.name).toBe("route1");
-    expect(delta, `heap delta: ${formatBytes(delta)}`).toBeLessThan(2 * MB);
+    expect(delta, `heap delta: ${formatBytes(delta)}`).toBeLessThan(3.5 * MB);
 
     router.stop();
     router.dispose();

@@ -22,6 +22,38 @@ const alwaysAllowGuardFn = () => true;
 
 const alwaysAllowGuard = () => alwaysAllowGuardFn;
 
+// Creates, starts, navigates, stops and disposes `count` routers; counts the
+// ones that reached their target and the ones whose dispose then refused a
+// navigation.
+async function mountUnmount(
+  count: number,
+): Promise<{ advanced: number; terminated: number }> {
+  let advanced = 0;
+  let terminated = 0;
+
+  for (let i = 0; i < count; i++) {
+    const r = createStressRouter(10);
+    const target = `route${(i % 9) + 1}`;
+
+    r.usePlugin(noopPluginFactory);
+    await r.start("/route0");
+    await r.navigate(target);
+
+    advanced += Number(r.getState()?.name === target);
+
+    r.stop();
+    r.dispose();
+
+    try {
+      await r.navigate("route0");
+    } catch {
+      terminated++;
+    }
+  }
+
+  return { advanced, terminated };
+}
+
 describe("S9: Combined load scenarios", () => {
   it("S9.1: SPA simulation — 50 routes, 5 plugins, 10 guards, 20 listeners, 500 navigations", async () => {
     const router = createStressRouter(50);
@@ -79,6 +111,16 @@ describe("S9: Combined load scenarios", () => {
 
     await router.start("/route0");
 
+    // Warm-up: the first clones pay the clone path's one-time costs (JIT, lazy
+    // caches), which the reading below must not carry.
+    for (let i = 0; i < 20; i++) {
+      const clone = cloneRouter(router);
+
+      await clone.start("/route0");
+      await clone.navigate("route1");
+      clone.dispose();
+    }
+
     const heapBefore = takeHeapSnapshot();
 
     for (let i = 0; i < 200; i++) {
@@ -89,8 +131,7 @@ describe("S9: Combined load scenarios", () => {
       await clone.navigate(target);
 
       // Each clone resolves its own navigation independently — discriminates a
-      // clone-wiring regression the bare heap ceiling can't (create→dispose
-      // loop is GC-masked, so the heap line below is a throughput guard only).
+      // clone-wiring regression the heap line below can't see.
       expect(clone.getState()?.name).toBe(target);
 
       clone.stop();
@@ -107,7 +148,10 @@ describe("S9: Combined load scenarios", () => {
     router.stop();
     router.dispose();
 
-    expect(delta, `heap delta: ${formatBytes(delta)}`).toBeLessThan(4 * MB);
+    // Each clone is dropped, so only a reference from module scope keeps it
+    // alive. Genuine leak guard for that: the threshold sits between
+    // max(3× healthy, 256 KB) and a third of the delta with every clone kept.
+    expect(delta, `heap delta: ${formatBytes(delta)}`).toBeLessThan(1 * MB);
   }, 60_000);
 
   it("S9.3: Hot reload simulation — 50 replace cycles, navigate after each, state stays tree-consistent", async () => {
@@ -137,40 +181,25 @@ describe("S9: Combined load scenarios", () => {
   }, 30_000);
 
   it("S9.4: Mount/unmount storm — 100 create/start/navigate/stop/dispose cycles", async () => {
+    // Warm-up with the same body: the first lifecycles pay the path's one-time
+    // costs (JIT, lazy caches), which the reading below must not carry.
+    await mountUnmount(100);
+
     const heapBefore = takeHeapSnapshot();
-
-    for (let i = 0; i < 100; i++) {
-      const r = createStressRouter(10);
-      const target = `route${(i % 9) + 1}`;
-
-      r.usePlugin(noopPluginFactory);
-      await r.start("/route0");
-      await r.navigate(target);
-
-      // Each lifecycle actually advances state to the target...
-      expect(r.getState()?.name).toBe(target);
-
-      r.stop();
-      r.dispose();
-
-      // ...and dispose really terminates the router (mutating it now throws).
-      let disposedThrew = false;
-
-      try {
-        await r.navigate("route0");
-      } catch {
-        disposedThrew = true;
-      }
-
-      expect(disposedThrew).toBe(true);
-    }
-
+    const { advanced, terminated } = await mountUnmount(100);
     const heapAfter = takeHeapSnapshot();
     const delta = heapAfter - heapBefore;
 
-    // Create→dispose loop is GC-masked (each router is dropped, reclaimed
-    // regardless of dispose correctness) — this heap line is a throughput guard;
-    // dispose correctness is asserted by the disposed-throws check above.
-    expect(delta, `heap delta: ${formatBytes(delta)}`).toBeLessThan(2 * MB);
+    // Each lifecycle actually advanced to its target, and dispose really
+    // terminated the router (mutating it now throws). Counted rather than
+    // asserted per iteration: the runner keeps every `expect` until the test
+    // ends, and the heap reading would carry them.
+    expect(advanced).toBe(100);
+    expect(terminated).toBe(100);
+
+    // Each router is dropped, so only a reference from module scope keeps it
+    // alive: genuine leak guard for that, the threshold between max(3×
+    // healthy, 256 KB) and a third of the delta with every router kept.
+    expect(delta, `heap delta: ${formatBytes(delta)}`).toBeLessThan(0.625 * MB);
   }, 60_000);
 });

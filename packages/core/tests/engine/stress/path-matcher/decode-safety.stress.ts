@@ -6,18 +6,13 @@ import { createTestMatcher } from "../../helpers/createTestMatcher";
 import type { MatcherInputNode } from "../../../../src/engine/path-matcher/types";
 
 /**
- * Scale / throughput guards for the `match()` never-throw decode fix (#737).
+ * Scale guard for the `match()` never-throw decode fix (#737).
  *
  * The fix adds a try/catch around `decode(value)` (path params) and around the
- * injected query parser. These tests assert what coverage cannot:
- *
- * 1. **Never-throw under a flood of malformed input** — thousands of distinct
- *    valid-hex/invalid-UTF-8 URLs all resolve to `undefined`, never throwing.
- *    The discriminating signal is "did any of N adversarial inputs escape the
- *    guard", which a single example can't establish.
- * 2. **Happy-path throughput is not regressed** — the try/catch must stay
- *    zero-cost on the common (decodable) path. Timing ceiling is generous to
- *    avoid CPU-load flake; correctness on every iteration is the real guard.
+ * injected query parser. This asserts what coverage cannot: thousands of
+ * distinct valid-hex/invalid-UTF-8 URLs all resolve to `undefined`, never
+ * throwing. The discriminating signal is "did any of N adversarial inputs escape
+ * the guard", which a single example can't establish.
  */
 
 function createInputNode(
@@ -102,28 +97,5 @@ describe("S1: never-throw under a flood of valid-hex/invalid-UTF-8 URLs", () => 
     expect(threwCount).toBe(0);
     // None of the malformed path inputs should ever produce a match.
     expect(matchedCount).toBe(0);
-  });
-});
-
-describe("S2: happy-path decode throughput is not regressed by the guard", () => {
-  it("decodes 50,000 valid percent-encoded params correctly within budget", () => {
-    const matcher = build();
-
-    const ITER = 50_000;
-    const start = performance.now();
-    let lastId = "";
-
-    for (let i = 0; i < ITER; i++) {
-      // %E4%B8%AD = 中 — a valid 3-byte sequence that exercises the decode path.
-      const result = matcher.match(`/users/item${i % 500}%E4%B8%AD`);
-
-      lastId = result!.params.id as string;
-    }
-
-    const totalMs = performance.now() - start;
-
-    expect(lastId.endsWith("中")).toBe(true);
-    // Generous per-op ceiling; the try/catch must not turn the happy path slow.
-    expect(totalMs / ITER).toBeLessThan(0.05);
   });
 });

@@ -85,10 +85,9 @@ describe("TREE_CHANGED memory", () => {
 
     const before = takeHeapSnapshot();
 
-    // Alternate add+clear so BOTH payloads are non-empty (the previous version
-    // cleared an already-empty tree 999/1000 times, exercising nothing).
-    // 1,000 × (add + clear) × 50 subscribers = 100,000 invocations.
-    for (let i = 0; i < 1000; i++) {
+    // Alternate add+clear so BOTH payloads are non-empty.
+    // 3,000 × (add + clear) × 50 subscribers = 300,000 invocations.
+    for (let i = 0; i < 3000; i++) {
       routes.add([
         { name: `a${i}`, path: `/a${i}` },
         { name: `b${i}`, path: `/b${i}` },
@@ -99,12 +98,13 @@ describe("TREE_CHANGED memory", () => {
     const after = takeHeapSnapshot();
     const delta = after - before;
 
-    // invocations === 100_000 (1000 × 2 ops × 50 subscribers) is the
-    // discriminating fan-out invariant. The heap line is a throughput guard —
-    // the tree is add+clear (replaced, not accumulated) and payloads are
-    // transient, so it is hard-capped below the threshold.
-    expect(invocations).toBe(100_000);
-    expect(delta, `Heap grew by ${formatBytes(delta)}`).toBeLessThan(5 * MB);
+    // invocations === 300_000 (3000 × 2 ops × 50 subscribers) is the
+    // discriminating fan-out invariant. The heap line is a genuine leak guard:
+    // every mutation builds a new tree, and a store that kept the previous one
+    // grows with the cycles. The threshold sits between max(3× healthy,
+    // 256 KB) and a third of the delta with every previous tree kept.
+    expect(invocations).toBe(300_000);
+    expect(delta, `Heap grew by ${formatBytes(delta)}`).toBeLessThan(0.75 * MB);
 
     for (const unsub of unsubs) {
       unsub();

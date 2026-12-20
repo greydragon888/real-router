@@ -12,8 +12,8 @@ import { build, parseQuery } from "../../../../src/engine/search-params";
  *
  * The wide-build case adds a catastrophe timing ceiling: `build` accumulates with
  * `parts.push(...).join("&")`, and a regression turning the join into a
- * re-scanning concat (calibrated: an `indexOf` dedup) is O(n²) — tens of seconds
- * vs ~10 ms healthy, far below the 800 ms ceiling so it cannot flake. The
+ * re-scanning concat (an `indexOf` dedup) is O(n²). The ceiling sits at least
+ * 100× above the healthy time and at most a third of that regression's. The
  * large-array case has no timing ceiling: its `+=` accumulation is rope-linear in
  * V8 with no realistic O(n²) regression, so the round-trip alone guards it.
  *
@@ -27,7 +27,7 @@ import { build, parseQuery } from "../../../../src/engine/search-params";
 const STRING_SAFE = { numberFormat: "none", booleanFormat: "none" } as const;
 
 describe("build: wide breadth round-trips losslessly", () => {
-  const N = 50_000;
+  const N = 80_000;
   const params: Record<string, string> = {};
 
   for (let i = 0; i < N; i++) {
@@ -46,9 +46,9 @@ describe("build: wide breadth round-trips losslessly", () => {
     expect(Object.keys(parsed)).toHaveLength(N);
     expect(parsed).toStrictEqual(params);
 
-    // Catastrophe-guard against an O(n²) build regression (calibrated: a join
-    // replaced by an `indexOf` dedup runs ~16 s here vs ~10 ms healthy).
-    expect(ms).toBeLessThan(800);
+    // Catastrophe-guard against an O(n²) build regression: a join replaced by
+    // an `indexOf` dedup.
+    expect(ms).toBeLessThan(7000);
   });
 });
 

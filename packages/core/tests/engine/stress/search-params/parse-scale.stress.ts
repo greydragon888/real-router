@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { build, parseQuery } from "../../../../src/engine/search-params";
 
@@ -10,10 +10,10 @@ import { build, parseQuery } from "../../../../src/engine/search-params";
  * property tests (small inputs, ≤5 keys) cannot: across tens of thousands of
  * params, parseQuery (a) drops/merges/cross-wires no key and accumulates arrays in
  * order, and (b) stays well below quadratic. The precise, non-flaky guard is the
- * structural correctness at scale (count + sampled identity); the timing ceiling
- * is a generous catastrophe-guard for a severe super-linear regression (e.g.
- * replacing the `Object.hasOwn` collision check with an `Object.keys().includes`
- * scan → O(n²)), sized far above the healthy time so it does not flake.
+ * structural correctness at scale (count + sampled identity). Each timing ceiling
+ * names the O(n²) regression it catches and sits at least 100× above the healthy
+ * time and at most a third of that regression's time, so it neither flakes under
+ * load nor passes the regression; the key-only case counts its scans instead.
  *
  * **No heap tests:** `parseQuery` returns a fresh object and retains nothing (the only
  * caches are the fixed `DEFAULT_OPTIONS`/strategy singletons), so a create→drop
@@ -39,17 +39,15 @@ describe("parseQuery: wide breadth (distinct keys)", () => {
       expect(parsed[`k${i}`]).toBe(`v${i}`);
     }
 
-    // Catastrophe-guard for an O(n²) collision-detection regression (calibrated:
-    // replacing `Object.hasOwn` with an `Object.keys().includes` rescan runs into
-    // tens of seconds here). Healthy is ~8 ms, so the 800 ms ceiling has ~100×
-    // margin below and ≫10× above the quadratic — it cannot flake. The no-drop
+    // Catastrophe-guard for an O(n²) collision-detection regression: an
+    // `Object.keys().includes` rescan in place of `Object.hasOwn`. The no-drop
     // count above is the precise discriminating guard.
-    expect(ms).toBeLessThan(800);
+    expect(ms).toBeLessThan(4000);
   });
 });
 
 describe("parseQuery: repeated-key array accumulation", () => {
-  const K = 80_000;
+  const K = 150_000;
   const qs = Array.from({ length: K }, (_, i) => `tag=v${i}`).join("&");
 
   it(`accumulates ${K} repeats of one key into an ordered array of length ${K}`, () => {
@@ -69,10 +67,9 @@ describe("parseQuery: repeated-key array accumulation", () => {
       expect((tag as string[])[i]).toBe(`v${i}`);
     }
 
-    // Guards the O(1)-amortized push path (calibrated: a copy-per-append
-    // regression — `[...currentValue, v]` per repeat — is O(n²), ~6.7 s at this K
-    // vs ~7 ms healthy, so the 800 ms ceiling separates them cleanly).
-    expect(ms).toBeLessThan(800);
+    // Guards the O(1)-amortized push path against a copy-per-append regression
+    // — `[...currentValue, v]` per repeat, O(n²).
+    expect(ms).toBeLessThan(7000);
   });
 });
 
@@ -81,11 +78,7 @@ describe("parseQuery: key-only chunks (no '=')", () => {
   const qs = "a&".repeat(N); // N repeats of the key-only chunk `a` (a&a&a&…)
 
   it(`parses ${N} key-only chunks in O(n) — the missing-'=' scan does not go quadratic`, () => {
-    parseQuery(qs); // warm up
-
-    const t0 = performance.now();
     const parsed = parseQuery(qs);
-    const ms = performance.now() - t0;
 
     // Precise guard: a key-only chunk decodes to null (auto boolean), and the
     // repeated key accumulates one null per chunk in order (#1155/#1156).
@@ -96,13 +89,23 @@ describe("parseQuery: key-only chunks (no '=')", () => {
     expect(a[0]).toBeNull();
     expect(a[N - 1]).toBeNull();
 
-    // Catastrophe-guard for the O(n²) key-only regression (#1316): the former
-    // per-chunk `indexOf("=", start)` scanned to the end of the string on every
-    // chunk without an `=`, so `"a&"×N` was quadratic (~1.5 s at this N pre-fix).
-    // The monotonic `=`-cursor makes it O(n) (~12 ms healthy) — the 300 ms ceiling
-    // has ~25× margin below and ~5× above the quadratic. The length count above is
-    // the precise discriminating guard; this is the throughput backstop.
-    expect(ms).toBeLessThan(300);
+    // The O(n²) regression (#1316) is a per-chunk `indexOf("=", start)` that
+    // scans to the end of a string holding no `=`. The parse keeps one cursor
+    // for the next `=`, so a string without one is searched for it once. The
+    // count needs no scale, so it runs on a shorter input of the same shape.
+    const indexOf = vi.spyOn(String.prototype, "indexOf");
+
+    try {
+      parseQuery("a&".repeat(10_000));
+
+      const equalsScans = indexOf.mock.calls.filter(
+        ([search]) => search === "=",
+      ).length;
+
+      expect(equalsScans).toBe(1);
+    } finally {
+      indexOf.mockRestore();
+    }
   });
 });
 

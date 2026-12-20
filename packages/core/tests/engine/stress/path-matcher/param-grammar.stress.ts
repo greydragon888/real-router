@@ -6,19 +6,16 @@ import { createTestMatcher } from "../../helpers/createTestMatcher";
 import type { MatcherInputNode } from "../../../../src/engine/path-matcher/types";
 
 /**
- * Scale / throughput guards for the unified param grammar (#738).
+ * Scale guard for the unified param grammar (#738).
  *
  * The fix derives the build-path name class from the same source as the
  * match-path class and builds `compileBuildParts`'s `paramRgx` via `new RegExp`
- * per registration. These tests assert what coverage cannot:
- *
- * 1. **Round-trip at scale** — across thousands of routes with diverse
- *    non-`\w` param names, every `match → buildPath` round-trip is stable; the
- *    discriminating signal is "did any name in the population fall out of grammar
- *    sync", which one example can't establish.
- * 2. **Registration throughput** — building a fresh `RegExp` per route must not
- *    introduce a perf cliff. Generous ceiling guards against accidental
- *    quadratic behavior, not micro-timing.
+ * per registration. This asserts what coverage cannot: across thousands of
+ * routes with diverse non-`\w` param names, every `match → buildPath`
+ * round-trip is stable; the discriminating signal is "did any name in the
+ * population fall out of grammar sync", which one example can't establish.
+ * Registration time is not asserted: no regression it names separates from the
+ * healthy time by a margin a ceiling could hold without flaking.
  */
 
 function createInputNode(
@@ -67,11 +64,7 @@ describe("S1: build/match round-trip holds across thousands of non-word names", 
       );
     }
 
-    const start = performance.now();
-
     matcher.registerTree(createRoot(routes));
-
-    const registerMs = performance.now() - start;
 
     // Sample across the whole population: match key must equal build key.
     for (let i = 0; i < WIDTH; i += 131) {
@@ -85,11 +78,5 @@ describe("S1: build/match round-trip holds across thousands of non-word names", 
         `/seg${i}/${value}`,
       );
     }
-
-    // Catastrophe-guard (healthy ~20 ms, ≈100× margin): catches a severe
-    // super-linear blowup in per-route RegExp construction, not a mild O(n²)
-    // (under this ceiling at 5k). The build/match round-trip sampled above is
-    // the precise #738 guard.
-    expect(registerMs).toBeLessThan(2000);
   });
 });

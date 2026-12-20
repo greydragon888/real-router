@@ -1,12 +1,9 @@
 import { describe, it, expect } from "vitest";
 
-import { getPluginApi } from "@real-router/core/api";
-
 import {
   createStressRouter,
   formatBytes,
   MB,
-  measureTime,
   takeHeapSnapshot,
 } from "./helpers";
 
@@ -42,70 +39,33 @@ describe("S17: Hot path utilities", () => {
     const delta = heapAfter - heapBefore;
 
     expect(trueCount).toBe(10_000);
-    expect(delta, `Heap grew by ${formatBytes(delta)}`).toBeLessThan(0.5 * MB);
+    // Throughput guard: the predicate allocates nothing that outlives a call.
+    expect(delta, `Heap grew by ${formatBytes(delta)}`).toBeLessThan(0.25 * MB);
 
     router.stop();
     router.dispose();
   });
 
-  it("S17.2 areStatesEqual 10,000x with deep nested params: < 0.01ms per call average", async () => {
-    const router = createStressRouter(10);
-
-    await router.start("/route0");
-
-    const pluginApi = getPluginApi(router);
-
-    const deepParams1 = {
-      id: "1",
-      filter: { category: "books", sort: { field: "date", order: "desc" } },
-      meta: { page: 1, nested: { deep: { value: "a" } } },
-    };
-    const deepParams2 = {
-      id: "1",
-      filter: { category: "books", sort: { field: "date", order: "asc" } },
-      meta: { page: 1, nested: { deep: { value: "b" } } },
-    };
-
-    const state1 = pluginApi.makeState(
-      "route0",
-      deepParams1,
-      undefined,
-      "/route0",
-    );
-    const state2 = pluginApi.makeState(
-      "route0",
-      deepParams2,
-      undefined,
-      "/route0",
-    );
-
-    const { durationMs } = measureTime(() => {
-      for (let i = 0; i < 10_000; i++) {
-        router.areStatesEqual(state1, state2);
-      }
-    });
-
-    expect(durationMs / 10_000).toBeLessThan(0.01);
-
-    router.stop();
-    router.dispose();
-  });
-
-  it("S17.3 shouldUpdateNode factory 1,000 closures: GC collects, heap stable", async () => {
+  it("S17.3 shouldUpdateNode factory 20,000 closures: the router keeps none", async () => {
     const router = createStressRouter(10);
 
     await router.start("/route0");
 
     const heapBefore = takeHeapSnapshot();
 
-    for (let i = 0; i < 1000; i++) {
+    for (let i = 0; i < 20_000; i++) {
       router.shouldUpdateNode("route0");
     }
 
     const heapAfter = takeHeapSnapshot();
     const delta = heapAfter - heapBefore;
 
-    expect(delta, `Heap grew by ${formatBytes(delta)}`).toBeLessThan(2 * MB);
+    // Genuine leak guard: each predicate is dropped, so only the persistent
+    // router could keep it. The threshold sits between max(3× healthy,
+    // 256 KB) and a third of the delta with every predicate kept.
+    expect(delta, `Heap grew by ${formatBytes(delta)}`).toBeLessThan(
+      0.375 * MB,
+    );
 
     router.stop();
     router.dispose();

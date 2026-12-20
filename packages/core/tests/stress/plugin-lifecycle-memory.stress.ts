@@ -25,11 +25,18 @@ const extendRouterFactory: PluginFactory = (r) => {
   return { teardown: removeExtension };
 };
 
+// How many times an interceptor `addInterceptorFactory` registered has run.
+const interceptor = { calls: 0 };
+
 const addInterceptorFactory: PluginFactory = (r) => {
   const api = getPluginApi(r);
   const removeInterceptor = api.addInterceptor(
     "forwardState",
-    (next, name, params) => next(name, params),
+    (next, name, params) => {
+      interceptor.calls++;
+
+      return next(name, params);
+    },
   );
 
   return { teardown: removeInterceptor };
@@ -84,10 +91,10 @@ describe("S3. Plugin lifecycle memory leaks", () => {
     const after = takeHeapSnapshot();
     const delta = after - before;
 
-    // Throughput guard: emptyPluginFactory registers no interceptor/extension/
-    // listener, so there is almost no router-side surface to accumulate even if
-    // unsub were a no-op (thin reachable surface). Genuine reachable-leak
-    // detection lives in the addInterceptor test below.
+    // Genuine leak guard for the plugin's own registration: a skipped
+    // unsubscribe keeps the record usePlugin made for it on the persistent
+    // router. The threshold sits between max(3× healthy, 256 KB) and a third of
+    // the delta with that record kept.
     expect(delta, `Heap grew by ${formatBytes(delta)}`).toBeLessThan(0.8 * MB);
 
     router.stop();
@@ -111,12 +118,12 @@ describe("S3. Plugin lifecycle memory leaks", () => {
     const delta = after - before;
 
     // `"stressExt" in router === false` is the discriminating cleanup invariant
-    // (a skipped teardown leaves the extension on the instance). The heap line is
-    // secondary: a fully-broken teardown would actually CRASH on the 2nd cycle
-    // (PLUGIN_CONFLICT on the duplicate key), so reaching 4000 cycles already
-    // proves per-cycle cleanup ran.
+    // (a skipped teardown leaves the extension on the instance; a fully-broken
+    // one CRASHES on the 2nd cycle with PLUGIN_CONFLICT on the duplicate key).
+    // The heap line holds the plugin's own registration, as the test above
+    // does; the extension's tracking record is S26.1's.
     expect("stressExt" in router).toBe(false);
-    expect(delta, `Heap grew by ${formatBytes(delta)}`).toBeLessThan(0.9 * MB);
+    expect(delta, `Heap grew by ${formatBytes(delta)}`).toBeLessThan(0.75 * MB);
 
     router.stop();
     router.dispose();
@@ -138,11 +145,23 @@ describe("S3. Plugin lifecycle memory leaks", () => {
     const after = takeHeapSnapshot();
     const delta = after - before;
 
-    // GENUINE reachable-leak guard (mutationally validated 2026-06-22): a skipped
-    // removeInterceptor retains every interceptor in the chain (reachable via the
-    // persistent router), no hard cap. Measured: healthy ~106 KB, leak (skip
-    // unsub, 3000 interceptors) ~1.7 MB. Threshold 0.5 MB sits ~4.8x above
-    // healthy and ~3.4x below the leak — discriminating on both sides.
+    // The chain holds no churned interceptor: one forwardState call runs every
+    // interceptor in it once, so only the live one counts. The live one is the
+    // CONTROL — it proves the count reaches the chain at all. A skipped
+    // removeInterceptor alone leaves each closure in the chain, too small for
+    // the heap line below to see.
+    const live = router.usePlugin(addInterceptorFactory);
+
+    interceptor.calls = 0;
+    getPluginApi(router).forwardState("route1", {});
+    live();
+
+    expect(interceptor.calls).toBe(1);
+
+    // Genuine leak guard for a skipped plugin unsubscribe, which keeps the
+    // plugin's record and its interceptor on the persistent router. The
+    // threshold sits between max(3× healthy, 256 KB) and a third of the delta
+    // with that unsubscribe skipped.
     expect(delta, `Heap grew by ${formatBytes(delta)}`).toBeLessThan(0.5 * MB);
 
     router.stop();
@@ -179,11 +198,11 @@ describe("S3. Plugin lifecycle memory leaks", () => {
 
     expect(fired).toBe(1);
 
-    // Heap is a throughput guard: EventEmitter caps at 10k listeners/event and
-    // the closures are noops, so a removal-leak is hard-capped below any MB
-    // threshold; listener-removal correctness is covered by the addEventListener
-    // functional suite.
-    expect(delta, `Heap grew by ${formatBytes(delta)}`).toBeLessThan(1 * MB);
+    // Genuine leak guard: 2000 cycles stay under the emitter's 10k-per-event
+    // cap, so a listener the teardown fails to remove accumulates. The threshold
+    // sits between max(3× healthy, 256 KB) and a third of the delta with the
+    // removal skipped.
+    expect(delta, `Heap grew by ${formatBytes(delta)}`).toBeLessThan(0.75 * MB);
 
     router.stop();
     router.dispose();
