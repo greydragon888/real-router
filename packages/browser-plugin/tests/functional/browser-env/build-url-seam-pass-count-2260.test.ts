@@ -24,7 +24,7 @@ import type { Params, Route, SearchParams } from "@real-router/core";
  * (#2087) — so one URL invoked every registered interceptor twice. Neither door
  * says "twice"; the second pass is what two individually-correct doors compose
  * to. The sibling count lives in
- * `packages/react/tests/functional/dom-utils/href-seam-pass-count-2260.test.ts`.
+ * `packages/react/tests/functional/dom-utils/link.test.tsx`.
  */
 const ROUTES: readonly Route[] = [
   { name: "home", path: "/home" },

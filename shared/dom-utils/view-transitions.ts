@@ -24,7 +24,6 @@ export function createViewTransitions(router: Router): ViewTransitions {
   // distinguish "benign cleanup abort" (router's async path aborts its own
   // controller in a finally block after successful navigation) from "real
   // cancellation" (concurrent navigate, guard rejection, dispose).
-  let successFired = false;
 
   const resolveAndClear = (): void => {
     closeVT?.();
@@ -39,9 +38,6 @@ export function createViewTransitions(router: Router): ViewTransitions {
     if (signal.aborted) {
       return;
     }
-
-    successFired = false;
-    resolveAndClear();
 
     // Return a Promise so the router awaits until the browser invokes
     // updateCallback. This ensures old DOM snapshot is captured BEFORE the
@@ -62,18 +58,11 @@ export function createViewTransitions(router: Router): ViewTransitions {
       signal.addEventListener(
         "abort",
         () => {
-          if (successFired) {
-            // Router's async path (#finishAsyncNavigation) aborts its own
-            // controller in a finally block AFTER completeTransition (and
-            // thus AFTER subscribe fired). This is cleanup, not
-            // cancellation — VT is progressing normally, do nothing.
-            return;
-          }
-
-          // Real cancellation (concurrent navigate, dispose). Resolve the
-          // deferred so updateCallback can complete, skip the VT so no
-          // stale animation leaks, and unblock the router if the abort
-          // fires before updateCallback was invoked.
+          // Core aborts the signal of a navigation that does not succeed —
+          // a cancel, a refusal, dispose — and never of one that does. Resolve
+          // the deferred so updateCallback can complete, skip the VT so no
+          // stale animation leaks, and unblock the router if the abort fires
+          // before updateCallback was invoked.
           resolveAndClear();
           currentVT?.skipTransition?.();
           resolveLeave();
@@ -106,7 +95,6 @@ export function createViewTransitions(router: Router): ViewTransitions {
   const offSuccess = router.subscribe(() => {
     const resolver = closeVT;
 
-    successFired = true;
     closeVT = null;
 
     if (resolver === null) {

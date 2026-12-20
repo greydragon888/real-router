@@ -9020,6 +9020,8 @@ The three resources are genuinely heterogeneous across three packages — a `Cac
 
 **Sweep-2 (2026-07-10, read-only) confirmed no residual sites:** the only `SharedFactoryState` consumers are browser/hash/navigation (all fixed in #1213); `scroll-restore` / `view-transitions` hold per-instance closure state (no module-shared resource); `rx` has no generation/shared-slot pattern. The class is closed by construction, not by hope.
 
+**Update 2026-12-20 (#3290): the announcer keeps its identity token and drops the generation.** Since #1924 the count lives on the element, and an instance counts down and removes the element it captured, so an instance whose element a host wiped acts on a detached node only. The generation check decided nothing: a mutant battery over the public tests of the six adapters left it green, and it was removed with the token.
+
 ## Reactive-source-lifecycle sync contract — one guarantee, three axes (#1356) (2026-07-10)
 
 ### Problem
@@ -12255,8 +12257,8 @@ against spoofing.
 ⚑ Re-declared in `shared/dom-utils` rather than exported, the way core already
 declares `CONFIG_FAULT` twice across a boundary it cannot import over. That
 file's own rule applies: **the STRING is the contract** — and the drift is pinned
-behaviourally (mutating the string in one place reds
-`foreign-router-href-2294.test.ts`), so no text scan was added.
+behaviourally (mutating the string in one place reds vue's
+`Link.reactive-router-2294.test.ts`), so no text scan was added.
 
 ### What the probe overturned in the issue's own body
 

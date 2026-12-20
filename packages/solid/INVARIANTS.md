@@ -175,14 +175,13 @@ These properties drive a structural double: its own `isActiveRoute` decides, and
 
 ## applyLinkA11y (`shared/dom-utils/link-utils.ts`)
 
-`tests/property/applyLinkA11y.properties.ts` (jsdom-backed PBT — `@vitest-environment jsdom` magic comment) + `tests/property/linkUtils.properties.ts` (null/undefined defensive guard) + `tests/functional/link-directive.test.tsx` (DOM interactions).
+`tests/property/applyLinkA11y.properties.ts` (jsdom-backed PBT — `@vitest-environment jsdom` magic comment) + `tests/functional/link-directive.test.tsx` (DOM interactions).
 
 | # | Invariant | Why it must hold |
 |---|-----------|-----------------|
-| 1 | **Null/undefined element → no-op (no throw)** — `applyLinkA11y(null)` and `applyLinkA11y(undefined)` do not throw | Defensive guard for unmounted DOM nodes or pre-mount calls |
-| 2 | **Idempotency** — `applyLinkA11y(el)` followed by `applyLinkA11y(el)` yields the same attribute state as a single call (role="link", tabindex="0") | `hasAttribute` guard ensures second application reads the attributes set by the first and short-circuits |
-| 3 | **HTMLAnchorElement / HTMLButtonElement skip** — `<a>` and `<button>` get NEITHER `role` NOR `tabindex` injected; non-focusable elements (div, span, li, section, article, p, header, nav, …) DO get role="link" + tabindex="0" | Anchors and buttons are natively accessible; injecting `role="link"` would break native a11y semantics |
-| 4 | **Existing `role` / `tabindex` preserved** — pre-set role (e.g. `"button"`, `"menuitem"`, `"tab"`, `"switch"`, `"checkbox"`) or tabindex (e.g. `"-1"`, `"0"`, `"1"`, `"5"`) survives `applyLinkA11y` call; only the unset attribute is filled with the default | Consumer-supplied a11y attributes must not be silently overwritten — defensive `hasAttribute` guard is the contract |
+| 1 | **Idempotency** — `applyLinkA11y(el)` followed by `applyLinkA11y(el)` yields the same attribute state as a single call (role="link", tabindex="0") | `hasAttribute` guard ensures second application reads the attributes set by the first and short-circuits |
+| 2 | **HTMLAnchorElement / HTMLButtonElement skip** — `<a>` and `<button>` get NEITHER `role` NOR `tabindex` injected; non-focusable elements (div, span, li, section, article, p, header, nav, …) DO get role="link" + tabindex="0" | Anchors and buttons are natively accessible; injecting `role="link"` would break native a11y semantics |
+| 3 | **Existing `role` / `tabindex` preserved** — pre-set role (e.g. `"button"`, `"menuitem"`, `"tab"`, `"switch"`, `"checkbox"`) or tabindex (e.g. `"-1"`, `"0"`, `"1"`, `"5"`) survives `applyLinkA11y` call; only the unset attribute is filled with the default | Consumer-supplied a11y attributes must not be silently overwritten — defensive `hasAttribute` guard is the contract |
 
 ## keyOf (`shared/dom-utils/scroll-restore.ts` — test-only export)
 

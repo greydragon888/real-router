@@ -443,7 +443,7 @@ Despite the `subscribe` method name and `output()` source, the boundary's `onErr
 
 ### `history.scrollRestoration` setter may throw — defensively caught
 
-`createScrollRestoration` toggles `history.scrollRestoration = "manual"` inside a `try { ... } catch { /* ignore */ }`. Some embedded browsers (older Android WebView, certain JSDOM versions) declare the property non-writable; the setter throws `TypeError`. The catch keeps the rest of the scroll-restore wiring functional and falls back to native browser scroll restoration. Pinned by `tests/functional/scroll-restore.test.ts`.
+`createScrollRestoration` toggles `history.scrollRestoration = "manual"` inside a `try { ... } catch { /* ignore */ }`. Some embedded browsers (older Android WebView, certain JSDOM versions) declare the property non-writable; the setter throws `TypeError`. The catch keeps the rest of the scroll-restore wiring functional and falls back to native browser scroll restoration. The code is `shared/dom-utils/scroll-restore.ts`, and react's `tests/functional/RouterProvider.scroll.test.tsx` pins it.
 
 ## Coverage Ceiling — JIT Limitation, not Poor Testing
 

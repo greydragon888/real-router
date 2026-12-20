@@ -100,9 +100,8 @@ These properties drive a structural double: its own `isActiveRoute` decides, and
 
 | # | Invariant | Why it must hold |
 |---|-----------|-----------------|
-| 1 | **Null / undefined no-op** — does not throw, does not touch the document | Angular directive lifecycle may invoke with null before view init |
-| 2 | **`<a>` / `<button>` skipped** — native role/tabindex semantics preserved | Stamping `role="link"` on a native `<a>` fights the implicit role on some screen readers |
-| 3 | **Injectable tags receive `role="link"` + `tabindex="0"`** — `<div>`, `<span>`, etc. become keyboard-focusable links | Consumers writing `<div realLink>` get a11y for free |
-| 4 | **Pre-existing `role` preserved** — `hasAttribute` guard, not `getAttribute` | Empty-string role still counts as "set"; respects intentional `role="presentation"` overrides |
-| 5 | **Pre-existing `tabindex` preserved** — same `hasAttribute` guard | `tabindex="-1"` for "skip in tab order" must survive |
-| 6 | **Idempotent** — applying twice yields the same DOM state | The directive's update path may run on every change detection cycle |
+| 1 | **`<a>` / `<button>` skipped** — native role/tabindex semantics preserved | Stamping `role="link"` on a native `<a>` fights the implicit role on some screen readers |
+| 2 | **Injectable tags receive `role="link"` + `tabindex="0"`** — `<div>`, `<span>`, etc. become keyboard-focusable links | Consumers writing `<div realLink>` get a11y for free |
+| 3 | **Pre-existing `role` preserved** — `hasAttribute` guard, not `getAttribute` | Empty-string role still counts as "set"; respects intentional `role="presentation"` overrides |
+| 4 | **Pre-existing `tabindex` preserved** — same `hasAttribute` guard | `tabindex="-1"` for "skip in tab order" must survive |
+| 5 | **Idempotent** — applying twice yields the same DOM state | The directive's update path may run on every change detection cycle |

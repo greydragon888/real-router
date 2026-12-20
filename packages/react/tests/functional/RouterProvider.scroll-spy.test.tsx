@@ -880,6 +880,74 @@ describe("RouterProvider — scrollSpy", () => {
     expect(ioInstances.at(-1)?.options?.root).toBeNull();
   });
 
+  // #1216: the container-scoped MutationObserver cannot see the container's
+  // own removal, a mutation of its parent; a navigation, when a route-tied
+  // container mounts or unmounts, re-resolves it.
+  it("re-observes a remounted scroll container after a navigation (#1216)", async () => {
+    let container = document.createElement("div");
+    const a1 = document.createElement("section");
+
+    a1.id = "a1";
+    container.append(a1);
+    document.body.append(container);
+
+    render(
+      <RouterProvider
+        router={router}
+        scrollSpy={{ selector: "[id]", scrollContainer: () => container }}
+      >
+        <div />
+      </RouterProvider>,
+    );
+
+    const base = ioInstances.length;
+
+    expect(ioInstances.at(-1)?.observed.has(a1)).toBe(true);
+
+    container.remove();
+
+    const remounted = document.createElement("div");
+    const b1 = document.createElement("section");
+
+    b1.id = "b1";
+    remounted.append(b1);
+    document.body.append(remounted);
+    container = remounted;
+
+    await act(async () => {
+      await router.navigate("about");
+    });
+
+    expect({
+      rebuilt: ioInstances.length - base,
+      root: ioInstances.at(-1)?.options?.root,
+      observesB1: ioInstances.at(-1)?.observed.has(b1),
+    }).toStrictEqual({ rebuilt: 1, root: remounted, observesB1: true });
+  });
+
+  it("CONTROL — a navigation with the container still attached rebuilds nothing", async () => {
+    const container = document.createElement("div");
+
+    document.body.append(container);
+
+    render(
+      <RouterProvider
+        router={router}
+        scrollSpy={{ selector: "[id]", scrollContainer: () => container }}
+      >
+        <div />
+      </RouterProvider>,
+    );
+
+    const base = ioInstances.length;
+
+    await act(async () => {
+      await router.navigate("about");
+    });
+
+    expect(ioInstances).toHaveLength(base);
+  });
+
   it("does NOT recreate the IO when the container is unchanged across reconciles", () => {
     const container = document.createElement("div");
 

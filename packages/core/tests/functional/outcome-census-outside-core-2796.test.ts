@@ -1306,7 +1306,6 @@ const GENERATION = "identity:generation";
 const LANDED = "identity:landed-position";
 const EQ_END =
   "equivalent:Ф1–Ф3 — an end event ends the transition whose start the listener heard last";
-const EQ_LEAVE = "equivalent:Ф3 — a success never aborts its leave signal";
 const EQ_VT =
   "equivalent:Ф2–Ф3 — every success follows its own leave or a cancel that cleared the slot";
 const EQ_RESTART =
@@ -1779,7 +1778,6 @@ const LEDGER: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "createViewTransitions › sign:subscribeLeave": SIGNAL,
     "createViewTransitions › slot:closeVT": EQ_VT,
     "createViewTransitions › slot:currentVT": OBJECT,
-    "createViewTransitions › slot:successFired": EQ_LEAVE,
   },
   "shared/ssr/createSsrLoaderPlugin.ts": {
     "answersCompletion › slot:counted": NO,
@@ -1804,6 +1802,10 @@ const LEDGER: Readonly<Record<string, Readonly<Record<string, string>>>> = {
 const NAV_PLUGIN = "packages/navigation-plugin/tests/functional";
 const BROWSER_PLUGIN = "packages/browser-plugin/tests/functional";
 const REACT_DOM = "packages/react/tests/functional/dom-utils";
+const REACT_VT =
+  "packages/react/tests/functional/RouterProvider.viewTransitions.test.tsx";
+const REACT_ANNOUNCER =
+  "packages/react/tests/functional/RouterProvider.a11y-initial-load.test.tsx";
 const MEMORY =
   "packages/memory-plugin/tests/functional/restore-belongs-to-its-go.test.ts";
 const HYDRATION_TESTS =
@@ -1870,10 +1872,10 @@ const CELL = {
   trackerError: `${REACT_DOM}/direction-tracker-early-refusal-2779.test.ts › a SAME_STATES refusal equal to a held reload in all but its context leaves a Back that cancels the reload labelled back`,
   trackerHeld: `${REACT_DOM}/direction-tracker-overlapping-traversals.test.ts › a Back held before its leave and a second one behind it are both labelled back`,
   trackerAddress: `${REACT_DOM}/direction-tracker-overlapping-traversals.test.ts › a refusal that names another address leaves a Back behind a held one labelled back`,
-  announcer: `${REACT_DOM}/route-announcer-initial-load.test.ts › an announcer created after start() announces the first navigation it sees`,
-  announcerRestart: `${REACT_DOM}/route-announcer-initial-load.test.ts › an announcer created %s start() announces the start() of a restart`,
-  vtSignal: `${REACT_DOM}/view-transitions.test.ts › reentrant abort — signal aborted before listener runs, utility skips VT entirely`,
-  vtCurrent: `${REACT_DOM}/view-transitions.test.ts › control: when the success resolver runs BEFORE the next leave, cancellation skips VT-2`,
+  announcer: `${REACT_ANNOUNCER} › a provider mounted after start() announces the first navigation it sees`,
+  announcerRestart: `${REACT_ANNOUNCER} › a provider mounted %s start() announces the start() of a restart`,
+  vtSignal: `${REACT_VT} › opens no transition for a navigation an earlier leave listener has aborted`,
+  vtCurrent: `${REACT_VT} › skips a cancelled transition opened %s the previous success closed its own`,
   ssrSignal:
     "packages/ssr-data-plugin/tests/functional/data-loader.test.ts › preserves the flag when navigation is cancelled mid-loader — next nav refreshes",
   ssrStale:
@@ -1882,7 +1884,6 @@ const CELL = {
   f1: `${CORE_NAV}/quiet-cancel-leaves-the-band-2787.test.ts › a quiet-cancelling guard superseded by a navigation still in flight: only the superseded one is cancelled`,
   f2: `${CORE_NAV}/transition-event-order-1732.test.ts › orders a supersede: the loser starts, then cancels, then the winner starts`,
   f3: `${CORE_NAV}/navigateToNotFound.test.ts › should emit TRANSITION_SUCCESS for navigateToNotFound after cancel`,
-  leaveSignal: `${CORE_NAV}/navigate/leave-signal-cancellation.test.ts › guard path, async guard: signal stays unaborted after success`,
   restart: `${CORE_NAV}/reentrant-start-and-abort-2778.test.ts › leaves the router startable after it refuses a restart`,
   aborted: `${CORE_NAV}/navigate/abort-signal.test.ts › 2. navigate() with signal aborted during async guard → reject with TRANSITION_CANCELLED`,
   bootInterceptor: `${CORE_NAV}/pre-commit-refusal-1644.test.ts › refuses from an async start interceptor, and says NOT_STARTED rather than DISPOSED`,
@@ -1898,7 +1899,6 @@ const CELL = {
 /** The cells that hold each exception's fact. */
 const HELD_BY = new Map<string, readonly string[]>([
   [EQ_END, [CELL.f1, CELL.f2, CELL.f3]],
-  [EQ_LEAVE, [CELL.leaveSignal]],
   [EQ_VT, [CELL.f2, CELL.f3]],
   [EQ_RESTART, [CELL.restart]],
   [EQ_FIRST_START, [CELL.bootInterceptor, CELL.bootHook]],
@@ -2216,7 +2216,6 @@ const SLOT_SAMPLE = [
   `${POSITIONS} › createEntryPositions › slot:current`,
   `${POSITIONS} › createEntryPositions › slot:awaited`,
   `${POSITIONS} › createEntryPositions › slot:arrived`,
-  `${VT} › slot:successFired`,
   `${VT} › slot:closeVT`,
   `${SSR} › createSsrLoaderPlugin › slot:refreshes`,
 ];

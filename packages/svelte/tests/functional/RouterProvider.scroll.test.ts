@@ -8,8 +8,13 @@ import { createTestRouterWithADefaultRouter } from "../helpers";
 import RouterProviderScrollReactivity from "../helpers/RouterProviderScrollReactivity.svelte";
 import RouterProviderScrollTest from "../helpers/RouterProviderScrollTest.svelte";
 
-import type { ScrollRestorationOptions } from "../../src/dom-utils";
 import type { Router } from "@real-router/core";
+import type { ComponentProps } from "svelte";
+
+/** The `scrollRestoration` prop, as `RouterProvider` takes it. */
+type ScrollRestorationOptions = NonNullable<
+  ComponentProps<typeof RouterProviderScrollTest>["scrollRestoration"]
+>;
 
 // A router whose navigation metadata (`state.context.navigation`) is written by
 // a minimal test plugin — exactly how navigation-plugin publishes direction /

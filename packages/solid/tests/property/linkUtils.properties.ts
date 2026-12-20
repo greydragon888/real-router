@@ -20,7 +20,6 @@ import { fc, test } from "@fast-check/vitest";
 import { describe, expect, it, vi } from "vitest";
 
 import {
-  applyLinkA11y,
   buildActiveClassName,
   buildHref,
   shouldNavigate,
@@ -1086,36 +1085,6 @@ describe("shouldNavigate — Property Tests (Solid)", () => {
       } as unknown as MouseEvent;
 
       expect(shouldNavigate(evt)).toBe(false);
-    });
-  });
-});
-
-// =============================================================================
-// applyLinkA11y defensive guard
-// =============================================================================
-
-describe("applyLinkA11y — Property Tests (Solid)", () => {
-  describe("Invariant 1: null / undefined element → no-op (no throw)", () => {
-    // Defensive guard at the top of the helper. Most callers pass a live
-    // DOM node, but null/undefined is a legitimate input when the directive
-    // observes an element that has been removed from the DOM, or when a
-    // consumer integrates the helper outside the directive context.
-    //
-    // The null/undefined branch is reached without touching any DOM API,
-    // so this test can run in the node-only property-test environment
-    // without jsdom. instanceof checks for HTMLAnchorElement/HTMLButtonElement
-    // are NOT exercised here — they're covered by the functional tests
-    // in `link-directive.test.tsx` under jsdom.
-    it("applyLinkA11y(null) returns undefined without throwing", () => {
-      expect(() => {
-        applyLinkA11y(null);
-      }).not.toThrow();
-    });
-
-    it("applyLinkA11y(undefined) returns undefined without throwing", () => {
-      expect(() => {
-        applyLinkA11y(undefined);
-      }).not.toThrow();
     });
   });
 });

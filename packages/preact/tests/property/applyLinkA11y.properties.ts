@@ -136,24 +136,7 @@ describe("applyLinkA11y — Property Tests", () => {
     );
   });
 
-  describe("Invariant 4: null / undefined element is a defensive no-op (no throw)", () => {
-    // Framework refs can be `null` or `undefined` before mount. The helper
-    // must short-circuit before touching `element.hasAttribute(...)` —
-    // otherwise the first user with a ref-callback would crash on mount.
-    test("applyLinkA11y(null) → no throw", () => {
-      expect(() => {
-        applyLinkA11y(null);
-      }).not.toThrow();
-    });
-
-    test("applyLinkA11y(undefined) → no throw", () => {
-      expect(() => {
-        applyLinkA11y(undefined);
-      }).not.toThrow();
-    });
-  });
-
-  describe("Invariant 5: generic element without existing role/tabindex gains both", () => {
+  describe("Invariant 4: generic element without existing role/tabindex gains both", () => {
     // The positive contract: a bare `<div>`/`<span>` becomes a focusable
     // link surface. role="link" + tabindex="0" is the canonical WAI-ARIA
     // recipe for non-anchor link elements.

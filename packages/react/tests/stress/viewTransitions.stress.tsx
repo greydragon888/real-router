@@ -24,8 +24,8 @@ import { createStressRouter } from "./helpers";
  * the same shape used by `tests/functional/RouterProvider.viewTransitions.test.tsx`
  * — synchronous invocation of the update callback so the router unblocks
  * immediately, plus a tracked `skipTransition` mock for leak detection.
- * `router.stop()` and teardown while a VT is pending are held by
- * `tests/functional/dom-utils/view-transitions.test.ts`.
+ * A cancel and an unmount while a VT is pending are held by
+ * `tests/functional/RouterProvider.viewTransitions.test.tsx`.
  */
 
 interface FakeViewTransition {

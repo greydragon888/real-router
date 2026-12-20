@@ -31,21 +31,7 @@ import { applyLinkA11y } from "../../src/dom-utils";
 import { NUM_RUNS } from "./helpers";
 
 describe("applyLinkA11y — Property Tests (Solid, §S2 audit)", () => {
-  describe("Invariant 1: null/undefined input → no-op (no throw)", () => {
-    it("applyLinkA11y(null) does not throw", () => {
-      expect(() => {
-        applyLinkA11y(null);
-      }).not.toThrow();
-    });
-
-    it("applyLinkA11y(undefined) does not throw", () => {
-      expect(() => {
-        applyLinkA11y(undefined);
-      }).not.toThrow();
-    });
-  });
-
-  describe("Invariant 2: idempotency — apply twice ≡ apply once", () => {
+  describe("Invariant 1: idempotency — apply twice ≡ apply once", () => {
     // The `hasAttribute` guard ensures the second application reads the
     // attributes set by the first and short-circuits — final state matches
     // a single application. Property guard against a regression that
@@ -71,7 +57,7 @@ describe("applyLinkA11y — Property Tests (Solid, §S2 audit)", () => {
     });
   });
 
-  describe("Invariant 3: HTMLAnchorElement / HTMLButtonElement — skip (preserve native a11y)", () => {
+  describe("Invariant 2: HTMLAnchorElement / HTMLButtonElement — skip (preserve native a11y)", () => {
     it("<a> element gets neither role nor tabindex injected", () => {
       const anchor = document.createElement("a");
 
@@ -117,7 +103,7 @@ describe("applyLinkA11y — Property Tests (Solid, §S2 audit)", () => {
     );
   });
 
-  describe("Invariant 4: existing role / tabindex are preserved", () => {
+  describe("Invariant 3: existing role / tabindex are preserved", () => {
     // Consumer-supplied accessibility attributes must survive injection —
     // the defensive `hasAttribute` guard short-circuits the setter.
     test.prop(

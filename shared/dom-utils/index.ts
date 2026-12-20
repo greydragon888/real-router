@@ -28,4 +28,4 @@ export type { RouteAnnouncerOptions } from "./route-announcer.js";
 
 export type { ScrollRestorationOptions } from "./scroll-restore.js";
 
-export type { ScrollSpy, ScrollSpyOptions } from "./scroll-spy.js";
+export type { ScrollSpyOptions } from "./scroll-spy.js";

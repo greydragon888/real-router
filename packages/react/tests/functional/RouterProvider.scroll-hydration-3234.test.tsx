@@ -1,23 +1,25 @@
-// @vitest-environment jsdom
-/**
- * `createScrollRestoration` while hydration holds the address (#3234). The
- * router stands on the state the server rendered, and the browser shows the
- * entry it opened, whose address shows another state: the position saved on
- * leaving that page, or on `pagehide`, goes under the key of that address's
- * state as well as under the router's, and Back to the entry reads it from
- * there. A commit that keeps the server's state keeps the entry, and the hold
- * ends at a commit of another state or at one after which the address has
- * changed.
- */
 import { browserPluginFactory } from "@real-router/browser-plugin";
 import { createRouter } from "@real-router/core";
 import { getLifecycleApi, getPluginApi } from "@real-router/core/api";
 import { hydrateRouter, serializeRouterState } from "@real-router/ssr-utils";
+import { render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { createScrollRestoration } from "../../../src/dom-utils";
+import { RouterProvider } from "@real-router/react";
 
 import type { Plugin, PluginFactory, Router, State } from "@real-router/core";
+
+/**
+ * #3234 — scroll restoration while hydration holds the address. The router
+ * stands on the state the server rendered and the browser on the entry it
+ * opened, whose address shows another state, until the step the provider takes
+ * after its first render. A position saved on leaving that page, or on
+ * `pagehide`, goes under the key of that address's state as well as under the
+ * router's, and Back to the entry reads it from there.
+ *
+ * The step's body runs a microtask after the provider calls it, so code right
+ * after `render()` runs while the address is held.
+ */
 
 const routes = [
   { name: "home", path: "/" },
@@ -74,15 +76,6 @@ async function until(predicate: () => boolean): Promise<void> {
   throw new Error("the awaited navigation did not land");
 }
 
-// Runs the queued frames, and the frames they queue in turn.
-function flush(frames: FrameRequestCallback[]): void {
-  for (let i = 0; i < 20 && frames.length > 0; i++) {
-    for (const cb of frames.splice(0)) {
-      cb(0);
-    }
-  }
-}
-
 /** The positions saved, by key. */
 const saved = (): Record<string, number> =>
   JSON.parse(sessionStorage.getItem("real-router:scroll") ?? "{}") as Record<
@@ -90,24 +83,9 @@ const saved = (): Record<string, number> =>
     number
   >;
 
-/** Holds the step's navigation on its guard for 20 ms. */
-function slowStep(router: Router): void {
-  getLifecycleApi(router).addActivateGuard(
-    "products",
-    () => (toState: State) =>
-      toState.search.page === 2
-        ? new Promise<boolean>((resolve) => {
-            setTimeout(() => {
-              resolve(true);
-            }, 20);
-          })
-        : true,
-  );
-}
-
 /**
  * Publishes the page load's `"reload"` on the commit of the step, as
- * navigation-plugin hands the load's record to it (#3234).
+ * navigation-plugin hands the load's record to it.
  */
 const loadedByReload: PluginFactory = (client) => {
   const claim = getPluginApi(client).claimContextNamespace("navigation");
@@ -124,11 +102,10 @@ const loadedByReload: PluginFactory = (client) => {
   } satisfies Plugin;
 };
 
-describe("createScrollRestoration while hydration holds the address (#3234)", () => {
+describe("RouterProvider scrollRestoration while hydration holds the address (#3234)", () => {
   let y: number;
   let frames: FrameRequestCallback[];
   let router: Router;
-  let sr: { destroy: () => void } | undefined;
 
   /** A client the browser opened at `opened`, the server's `/products` page. */
   const client = (opened: string): Router => {
@@ -139,29 +116,63 @@ describe("createScrollRestoration while hydration holds the address (#3234)", ()
     return router;
   };
 
+  /** A client opened at `opened`, hydrated. */
+  const hydrated = async (opened: string): Promise<Router> => {
+    await hydrateRouter(client(opened), await payload());
+
+    return router;
+  };
+
+  /** The provider over `router`, which takes the step after this render. */
+  const mount = (): void => {
+    render(
+      <RouterProvider router={router} scrollRestoration={{ mode: "restore" }}>
+        <div />
+      </RouterProvider>,
+    );
+  };
+
+  // Runs the queued frames, and the frames they queue in turn.
+  const flush = (): void => {
+    for (let i = 0; i < 20 && frames.length > 0; i++) {
+      for (const cb of frames.splice(0)) {
+        cb(0);
+      }
+    }
+  };
+
   /** Back to the entry the browser opened, and the frames after it. */
   const backToOpened = async (): Promise<void> => {
     history.back();
     await until(() => router.getState()?.name === "products");
-    flush(frames);
+    flush();
   };
 
   /**
-   * A client opened at `opened` and hydrated, with scroll restoration
-   * installed after `hydrateRouter`, as the five web adapters install it, or
-   * before it, as Angular does.
+   * Holds the step's navigation, to `?page=2`, on its guard until the
+   * returned function releases it; a navigation there after the release
+   * passes.
    */
-  const hydrated = async (
-    order: "after" | "before",
-    opened: string,
-  ): Promise<void> => {
-    if (order === "before") {
-      sr = createScrollRestoration(client(opened), { mode: "restore" });
-      await hydrateRouter(router, await payload());
-    } else {
-      await hydrateRouter(client(opened), await payload());
-      sr = createScrollRestoration(router, { mode: "restore" });
-    }
+  const holdStep = (): (() => void) => {
+    let released = false;
+    let pending = (): void => undefined;
+
+    getLifecycleApi(router).addActivateGuard(
+      "products",
+      () => (toState: State) =>
+        toState.search.page === 2 && !released
+          ? new Promise<boolean>((resolve) => {
+              pending = () => {
+                resolve(true);
+              };
+            })
+          : true,
+    );
+
+    return () => {
+      released = true;
+      pending();
+    };
   };
 
   beforeEach(() => {
@@ -189,8 +200,6 @@ describe("createScrollRestoration while hydration holds the address (#3234)", ()
   });
 
   afterEach(() => {
-    sr?.destroy();
-    sr = undefined;
     router.dispose();
     vi.unstubAllGlobals();
     Object.defineProperty(globalThis, "scrollY", {
@@ -203,12 +212,12 @@ describe("createScrollRestoration while hydration holds the address (#3234)", ()
   });
 
   it("Back returns to the position the page was left at when the application leaves it before the step", async () => {
-    await hydrateRouter(client("/products?page=2"), await payload());
-    sr = createScrollRestoration(router, { mode: "restore" });
+    await hydrated("/products?page=2");
+    mount();
     y = 500;
     await router.navigate("home");
     await router.completeHydration?.();
-    flush(frames);
+    flush();
     await backToOpened();
 
     expect({ path: router.getState()?.path, y }).toStrictEqual({
@@ -217,11 +226,64 @@ describe("createScrollRestoration while hydration holds the address (#3234)", ()
     });
   });
 
+  // A campaign link puts its own key first; the router prints the route's
+  // declared key first, and Back lands on the state the address matches.
+  it("Back returns to the position the page was left at when the address orders its query unlike the router", async () => {
+    await hydrated("/products?utm_source=mail&page=2");
+    mount();
+    y = 500;
+    await router.navigate("home");
+    await router.completeHydration?.();
+    flush();
+    await backToOpened();
+
+    expect({ path: router.getState()?.path, y }).toStrictEqual({
+      path: "/products?page=2&utm_source=mail",
+      y: 500,
+    });
+  });
+
+  it("a provider mounted while the start runs saves a pagehide under the entry the browser shows and under the router's state", async () => {
+    const served = await payload();
+
+    // The start commits the server's page a moment after the provider
+    // mounts, and the step's move waits on its guard.
+    getLifecycleApi(client("/products?page=2")).addActivateGuard(
+      "products",
+      () => (toState: State) =>
+        new Promise<boolean>((resolve) => {
+          setTimeout(
+            () => {
+              resolve(true);
+            },
+            toState.search.page === 2 ? 20 : 5,
+          );
+        }),
+    );
+
+    const hydrating = hydrateRouter(router, served);
+
+    mount();
+    await hydrating;
+    y = 700;
+    globalThis.dispatchEvent(new Event("pagehide"));
+
+    const atPageHide = saved();
+
+    await until(() => router.getState()?.path === "/products?page=2");
+
+    expect(atPageHide).toStrictEqual({
+      "/products?page=2": 700,
+      "/products": 700,
+    });
+  });
+
   it("a navigation that leaves the page before the step saves the position under the address when no route matches it, and under the router's state", async () => {
-    // The step commits the not-found page there, whose path is the address.
-    // The router's key takes it too, for an address rewritten in place.
-    await hydrateRouter(client("/nowhere"), await payload());
-    sr = createScrollRestoration(router, { mode: "restore" });
+    // The step would commit the not-found page there, whose path is the
+    // address. The router's key takes it too, for an address rewritten in
+    // place.
+    await hydrated("/nowhere");
+    mount();
     y = 500;
     await router.navigate("home");
 
@@ -229,9 +291,11 @@ describe("createScrollRestoration while hydration holds the address (#3234)", ()
   });
 
   it("Back returns to the position the page was left at when a click supersedes the step", async () => {
-    await hydrateRouter(client("/products?page=2"), await payload());
-    sr = createScrollRestoration(router, { mode: "restore" });
-    slowStep(router);
+    await hydrated("/products?page=2");
+
+    const releaseStep = holdStep();
+
+    mount();
 
     const step = router.completeHydration?.();
 
@@ -239,8 +303,9 @@ describe("createScrollRestoration while hydration holds the address (#3234)", ()
     await new Promise((resolve) => setTimeout(resolve, 0));
     y = 500;
     await router.navigate("home");
+    releaseStep();
     await step;
-    flush(frames);
+    flush();
     await backToOpened();
 
     expect({ path: router.getState()?.path, y }).toStrictEqual({
@@ -249,36 +314,17 @@ describe("createScrollRestoration while hydration holds the address (#3234)", ()
     });
   });
 
-  it("Back returns to that position when scroll restoration is installed before hydration", async () => {
-    sr = createScrollRestoration(client("/products?page=2"), {
-      mode: "restore",
-    });
-    await hydrateRouter(router, await payload());
-    flush(frames);
-    y = 500;
-    await router.navigate("home");
-    flush(frames);
-    await backToOpened();
+  it("a pagehide while the address is held saves the position under the entry the browser shows and under the router's state", async () => {
+    await hydrated("/products?page=2");
+    mount();
+    y = 700;
+    globalThis.dispatchEvent(new Event("pagehide"));
 
-    expect({ path: router.getState()?.path, y }).toStrictEqual({
-      path: "/products?page=2",
-      y: 500,
+    expect(saved()).toStrictEqual({
+      "/products?page=2": 700,
+      "/products": 700,
     });
   });
-
-  it.each(["after", "before"] as const)(
-    "a pagehide while the address is held saves the position under the entry the browser shows and under the router's state, scroll restoration installed %s hydration",
-    async (order) => {
-      await hydrated(order, "/products?page=2");
-      y = 700;
-      globalThis.dispatchEvent(new Event("pagehide"));
-
-      expect(saved()).toStrictEqual({
-        "/products?page=2": 700,
-        "/products": 700,
-      });
-    },
-  );
 
   it("a pagehide while the address is held saves the position under the address when matching it throws, and under the router's state", async () => {
     history.replaceState(null, "", "/products?page=x");
@@ -299,7 +345,7 @@ describe("createScrollRestoration while hydration holds the address (#3234)", ()
     ]);
     router.usePlugin(browserPluginFactory());
     await hydrateRouter(router, await payload());
-    sr = createScrollRestoration(router, { mode: "restore" });
+    mount();
     y = 700;
     globalThis.dispatchEvent(new Event("pagehide"));
 
@@ -310,37 +356,37 @@ describe("createScrollRestoration while hydration holds the address (#3234)", ()
   });
 
   it("a reload of the server's state while the address is held keeps the position", async () => {
-    await hydrateRouter(client("/products?page=2"), await payload());
-    sr = createScrollRestoration(router, { mode: "restore" });
-    flush(frames);
+    await hydrated("/products?page=2");
+    mount();
     y = 500;
     await router.navigate("products", {}, {}, { reload: true });
-    flush(frames);
+    flush();
 
+    // The reload keeps the entry, and the step moves the router after it.
     expect({ path: router.getState()?.path, y }).toStrictEqual({
-      path: "/products",
+      path: "/products?page=2",
       y: 500,
     });
   });
 
   it("after a step that fails, positions go under the address a later commit writes", async () => {
-    await hydrateRouter(client("/products?page=2"), await payload());
-    sr = createScrollRestoration(router, { mode: "restore" });
+    await hydrated("/products?page=2");
     getLifecycleApi(router).addActivateGuard(
       "products",
       () => (toState: State) => toState.search.page === undefined,
     );
+    mount();
     await router.completeHydration?.().catch(() => undefined);
-    flush(frames);
+    flush();
     y = 500;
     await router.navigate("products", {}, {}, { reload: true });
-    flush(frames);
+    flush();
     y = 400;
     await router.navigate("home");
-    flush(frames);
+    flush();
     history.back();
     await until(() => router.getState()?.name === "products");
-    flush(frames);
+    flush();
 
     expect({
       path: router.getState()?.path,
@@ -353,52 +399,24 @@ describe("createScrollRestoration while hydration holds the address (#3234)", ()
     });
   });
 
-  it("installed while the start runs, it saves a pagehide under the entry the browser shows and under the router's state", async () => {
-    getLifecycleApi(client("/products?page=2")).addActivateGuard(
-      "products",
-      () => (toState: State) =>
-        toState.search.page === undefined
-          ? new Promise<boolean>((resolve) => {
-              setTimeout(() => {
-                resolve(true);
-              }, 5);
-            })
-          : true,
-    );
+  it("Back returns to the position the page was left at after the address is rewritten in place to the server's path", async () => {
+    await hydrated("/products?utm_source=mail");
+    mount();
+    // A script strips the campaign query it has read. The address then shows
+    // the server's state, and the step ends without a commit.
+    history.replaceState(history.state, "", "/products");
+    await router.completeHydration?.();
+    flush();
+    y = 500;
+    await router.navigate("home");
+    flush();
+    await backToOpened();
 
-    const hydrating = hydrateRouter(router, await payload());
-
-    sr = createScrollRestoration(router, { mode: "restore" });
-    await hydrating;
-    y = 700;
-    globalThis.dispatchEvent(new Event("pagehide"));
-
-    expect(saved()).toStrictEqual({
-      "/products?page=2": 700,
-      "/products": 700,
+    expect({ path: router.getState()?.path, y }).toStrictEqual({
+      path: "/products",
+      y: 500,
     });
   });
-
-  it.each(["after", "before"] as const)(
-    "Back returns to the position the page was left at after the address is rewritten in place to the server's path, scroll restoration installed %s hydration",
-    async (order) => {
-      await hydrated(order, "/products?utm_source=mail");
-      // A script strips the campaign query it has read. The address then
-      // shows the server's state, and the step ends without a commit.
-      history.replaceState(history.state, "", "/products");
-      await router.completeHydration?.();
-      flush(frames);
-      y = 500;
-      await router.navigate("home");
-      flush(frames);
-      await backToOpened();
-
-      expect({ path: router.getState()?.path, y }).toStrictEqual({
-        path: "/products",
-        y: 500,
-      });
-    },
-  );
 
   it.each([
     ["before the step", async (): Promise<void> => undefined],
@@ -411,7 +429,8 @@ describe("createScrollRestoration while hydration holds the address (#3234)", ()
   ])(
     "a pagehide after the address is rewritten in place to the server's path saves the position under the router's state, the address the entry shows, %s",
     async (_moment, settle) => {
-      await hydrated("after", "/products?utm_source=mail");
+      await hydrated("/products?utm_source=mail");
+      mount();
       history.replaceState(history.state, "", "/products");
       await settle();
       y = 700;
@@ -431,7 +450,7 @@ describe("createScrollRestoration while hydration holds the address (#3234)", ()
   it("a pagehide while a Back the router has not committed shows another address saves no position under that address", async () => {
     history.replaceState(null, "", "/");
     history.pushState(null, "", "/products?page=2");
-    await hydrated("after", "/products?page=2");
+    await hydrated("/products?page=2");
 
     let guarded = false;
     let release = (_allowed: boolean): void => undefined;
@@ -443,6 +462,8 @@ describe("createScrollRestoration while hydration holds the address (#3234)", ()
         release = resolve;
       });
     });
+    holdStep();
+    mount();
     history.back();
     await until(() => guarded);
     y = 700;
@@ -460,17 +481,18 @@ describe("createScrollRestoration while hydration holds the address (#3234)", ()
   });
 
   it("after a step that fails, Back returns to the position the page was left at once the application writes the router's URL in place", async () => {
-    await hydrated("after", "/products?page=2");
+    await hydrated("/products?page=2");
     getLifecycleApi(router).addActivateGuard(
       "products",
       () => (toState: State) => toState.search.page === undefined,
     );
+    mount();
     await router.completeHydration?.().catch(() => undefined);
     router.replaceHistoryState("products");
-    flush(frames);
+    flush();
     y = 500;
     await router.navigate("home");
-    flush(frames);
+    flush();
     await backToOpened();
 
     expect({ path: router.getState()?.path, y }).toStrictEqual({
@@ -487,9 +509,9 @@ describe("createScrollRestoration while hydration holds the address (#3234)", ()
     );
     client("/products?page=2").usePlugin(loadedByReload);
     await hydrateRouter(router, await payload());
-    sr = createScrollRestoration(router, { mode: "restore" });
+    mount();
     await router.completeHydration?.();
-    flush(frames);
+    flush();
 
     expect({ path: router.getState()?.path, y }).toStrictEqual({
       path: "/products?page=2",
@@ -500,7 +522,7 @@ describe("createScrollRestoration while hydration holds the address (#3234)", ()
   it("CONTROL: without a hydration, a pagehide saves the position under the router's state whatever the address shows, and throws nothing", async () => {
     await client("/products").start();
     history.replaceState(null, "", "/elsewhere");
-    sr = createScrollRestoration(router, { mode: "restore" });
+    mount();
     y = 700;
 
     // jsdom reports a listener's exception as an `error` event on the window.
@@ -521,13 +543,13 @@ describe("createScrollRestoration while hydration holds the address (#3234)", ()
   });
 
   it("CONTROL: once the step has moved the router, the position goes under the router's state", async () => {
-    await hydrateRouter(client("/products?page=2"), await payload());
-    sr = createScrollRestoration(router, { mode: "restore" });
+    await hydrated("/products?page=2");
+    mount();
     await router.completeHydration?.();
-    flush(frames);
+    flush();
     y = 500;
     await router.navigate("home");
-    flush(frames);
+    flush();
 
     expect(saved()).toStrictEqual({ "/products?page=2": 500 });
   });

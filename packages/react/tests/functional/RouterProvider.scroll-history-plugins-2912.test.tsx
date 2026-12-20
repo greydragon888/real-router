@@ -1,11 +1,8 @@
 /**
- * `createScrollRestoration` under the real plugins that publish a step through
- * history (#2912).
- *
- * The cells in `scroll-restore.test.ts` hand the utility the context a plugin
- * writes. Here the plugin writes it, so a change to its namespace, to what a
- * traversal commits or to the state browser-plugin stamps into an entry shows
- * up as a failure. A cell runs the frames itself, after the traversal's
+ * `RouterProvider`'s scroll restoration under the real plugins that publish a
+ * step through history (#2912). The plugin writes the context the utility
+ * reads, so a change to its namespace, to what a traversal commits or to the
+ * state browser-plugin stamps into an entry shows up as a failure. A cell runs the frames itself, after the traversal's
  * listeners have run, which is when a browser runs them.
  *
  * navigation-plugin is absent: it needs the Navigation API, which jsdom lacks.
@@ -15,9 +12,10 @@ import { browserPluginFactory } from "@real-router/browser-plugin";
 import { createRouter } from "@real-router/core";
 import { getLifecycleApi } from "@real-router/core/api";
 import { memoryPluginFactory } from "@real-router/memory-plugin";
+import { render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { createScrollRestoration } from "../../../src/dom-utils";
+import { RouterProvider } from "@real-router/react";
 
 import type { Router } from "@real-router/core";
 import type { Mock } from "vitest";
@@ -80,11 +78,19 @@ function contextOf(router: Router) {
   return router.getState()?.context;
 }
 
-describe("createScrollRestoration under the real history plugins (#2912)", () => {
+/** The provider over `target`, with scroll restoration on. */
+function mount(target: Router): void {
+  render(
+    <RouterProvider router={target} scrollRestoration={{ mode: "restore" }}>
+      <div />
+    </RouterProvider>,
+  );
+}
+
+describe("RouterProvider scrollRestoration under the real history plugins (#2912)", () => {
   let y: number;
   let frames: FrameRequestCallback[];
   let router: Router;
-  let sr: { destroy: () => void };
   let scrollTo: Mock<(opts: ScrollToOptions) => void>;
 
   beforeEach(() => {
@@ -110,7 +116,6 @@ describe("createScrollRestoration under the real history plugins (#2912)", () =>
   });
 
   afterEach(() => {
-    sr.destroy();
     router.stop();
     vi.unstubAllGlobals();
     Object.defineProperty(globalThis, "scrollY", {
@@ -127,7 +132,28 @@ describe("createScrollRestoration under the real history plugins (#2912)", () =>
       router = createRouter(routes, { defaultRoute: "cars" });
       router.usePlugin(browserPluginFactory());
       await router.start();
-      sr = createScrollRestoration(router, { mode: "restore" });
+      mount(router);
+    });
+
+    // #1923: a position is keyed by the location. The URL parses `?page=2`
+    // into the number `2`, and a link keeps the string `"2"` it wrote; both
+    // name one location, so a reload the link asks for reads the position the
+    // parsed page was left at.
+    it("a page the URL parsed and a link that writes it as a string share one position", async () => {
+      router.stop();
+      history.replaceState(null, "", "/cars?page=2");
+      await router.start();
+      flush(frames);
+
+      const parsed = router.getState()?.search.page;
+
+      y = 900;
+      await router.navigate("car", { id: "x" });
+      flush(frames);
+      await router.navigate("cars", {}, { page: "2" }, { reload: true });
+      flush(frames);
+
+      expect({ parsed, y }).toStrictEqual({ parsed: 2, y: 900 });
     });
 
     it("Back and Forward return to the position each location was left at", async () => {
@@ -248,7 +274,7 @@ describe("createScrollRestoration under the real history plugins (#2912)", () =>
       router = createRouter(routes, { defaultRoute: "cars" });
       router.usePlugin(memoryPluginFactory());
       await router.start("/cars");
-      sr = createScrollRestoration(router, { mode: "restore" });
+      mount(router);
     });
 
     it("back() and forward() return to the position each location was left at", async () => {

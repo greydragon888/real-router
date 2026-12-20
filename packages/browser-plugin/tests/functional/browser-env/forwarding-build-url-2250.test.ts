@@ -19,7 +19,7 @@ import type { Route, Router } from "@real-router/core";
  * plugin is installed. A fix that lands on the fallback alone is
  * green in the adapter suites and dead in production, which is why the two arms
  * are pinned separately; the sibling file is
- * `packages/react/tests/functional/dom-utils/forwarding-link-href-2250.test.ts`.
+ * `packages/react/tests/functional/dom-utils/link.test.tsx`.
  *
  * ⚠ **The door is the one `replaceHistoryState` already takes**: it resolves
  * through `buildNavigationState` for the same reason (#1585 / #1574).

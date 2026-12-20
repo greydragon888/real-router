@@ -149,8 +149,7 @@ adapters and for consumers who build their own custom Link surface.)
 | 1 | **Idempotency** — calling twice yields the same attribute state on the element | Re-mounts and parent re-renders must not duplicate or thrash attributes; a regression that dropped the `!element.hasAttribute(...)` guard would surface as attribute writes on every effect re-run |
 | 2 | **Pre-existing `role` / `tabindex` is preserved** — values set by the consumer (including empty string) are never overwritten | Consumers may declare `role="menuitem"` / `tabindex="-1"` on the wrapper. Uses `hasAttribute` (not `getAttribute`), so any present value counts as "consumer-owned" |
 | 3 | **Anchor / button are no-op** — `<a>` and `<button>` never gain `role` or `tabindex` | `<a>` is natively focusable and announces as a link; adding `role="link"` causes screen readers to double-announce. `<button>` is similarly self-describing — `instanceof HTMLAnchorElement` / `HTMLButtonElement` short-circuits both |
-| 4 | **Null / undefined element is a defensive no-op** — never throws | Framework refs can be `null` / `undefined` before mount; a throw here would crash the first user with a ref-callback on mount |
-| 5 | **Generic element gains `role="link"` + `tabindex="0"`** when neither attribute pre-exists | Canonical WAI-ARIA recipe for non-anchor link surfaces; the positive contract that justifies the helper's existence |
+| 4 | **Generic element gains `role="link"` + `tabindex="0"`** when neither attribute pre-exists | Canonical WAI-ARIA recipe for non-anchor link surfaces; the positive contract that justifies the helper's existence |
 
 ## keyOf (scroll-restore storage key)
 

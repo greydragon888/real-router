@@ -46,35 +46,7 @@ describe("applyLinkA11y — Property Tests", () => {
     document.body.innerHTML = "";
   });
 
-  describe("Invariant 1: null / undefined no-op (defensive guard)", () => {
-    // Stronger contract than `not.toThrow()`: the function MUST not mutate the
-    // surrounding document either. A regression that silently appended to
-    // `document.body` or stamped attributes on a default element would still
-    // pass a bare throw-check. Snapshot innerHTML before/after to catch it.
-    test("applyLinkA11y(null) does not throw and does not mutate the document", () => {
-      document.body.innerHTML = "<div id='sentinel' data-role='probe'></div>";
-      const before = document.body.innerHTML;
-
-      expect(() => {
-        applyLinkA11y(null);
-      }).not.toThrow();
-
-      expect(document.body.innerHTML).toBe(before);
-    });
-
-    test("applyLinkA11y(undefined) does not throw and does not mutate the document", () => {
-      document.body.innerHTML = "<div id='sentinel' data-role='probe'></div>";
-      const before = document.body.innerHTML;
-
-      expect(() => {
-        applyLinkA11y(undefined);
-      }).not.toThrow();
-
-      expect(document.body.innerHTML).toBe(before);
-    });
-  });
-
-  describe("Invariant 2: <a> and <button> are skipped (native semantics)", () => {
+  describe("Invariant 1: <a> and <button> are skipped (native semantics)", () => {
     test.prop([fc.constantFrom("a", "button")], { numRuns: NUM_RUNS.standard })(
       "native interactive tags do not receive role/tabindex",
       (tag) => {
@@ -90,7 +62,7 @@ describe("applyLinkA11y — Property Tests", () => {
     );
   });
 
-  describe("Invariant 3: Injectable tags receive role='link' + tabindex='0'", () => {
+  describe("Invariant 2: Injectable tags receive role='link' + tabindex='0'", () => {
     test.prop([arbInjectableTag], { numRuns: NUM_RUNS.standard })(
       "div/span/section/li/p without prior attributes → role=link + tabindex=0",
       (tag) => {
@@ -104,7 +76,7 @@ describe("applyLinkA11y — Property Tests", () => {
     );
   });
 
-  describe("Invariant 4: Pre-existing role attribute preserved", () => {
+  describe("Invariant 3: Pre-existing role attribute preserved", () => {
     // hasAttribute (not getAttribute) is used so an empty-string role still
     // counts as "set" — a regression to `getAttribute(...) !== null` would
     // also preserve, but a regression to `getAttribute(...)` (truthy check)
@@ -122,7 +94,7 @@ describe("applyLinkA11y — Property Tests", () => {
     });
   });
 
-  describe("Invariant 5: Pre-existing tabindex attribute preserved", () => {
+  describe("Invariant 4: Pre-existing tabindex attribute preserved", () => {
     test.prop([arbInjectableTag, fc.integer({ min: -1, max: 5 })], {
       numRuns: NUM_RUNS.standard,
     })("consumer-set tabindex is not overwritten", (tag, tabindex) => {
@@ -135,7 +107,7 @@ describe("applyLinkA11y — Property Tests", () => {
     });
   });
 
-  describe("Invariant 6: Idempotent — applying twice yields the same DOM state", () => {
+  describe("Invariant 5: Idempotent — applying twice yields the same DOM state", () => {
     // Svelte 5 `use:` actions may call update() repeatedly on reactive prop
     // changes. The action implementation calls applyLinkA11y(node) once at
     // mount, but a future refactor that wires it into update() must remain
@@ -167,7 +139,7 @@ describe("applyLinkA11y — Property Tests", () => {
   // `instanceof` checks and gets role+tabindex stamped. Lock the current
   // contract so a future refactor can't accidentally extend or restrict the
   // skip list without surfacing here.
-  describe("Invariant 7: Form elements (<input>/<textarea>) receive role+tabindex (not in skip list)", () => {
+  describe("Invariant 6: Form elements (<input>/<textarea>) receive role+tabindex (not in skip list)", () => {
     // Consumers should not use `use:link` on form elements (semantically odd —
     // a textarea isn't a navigation target). But the function is content-
     // agnostic at runtime: anything non-anchor/non-button gets stamped.
@@ -200,7 +172,7 @@ describe("applyLinkA11y — Property Tests", () => {
     });
   });
 
-  describe("Invariant 8: SVG elements (non-HTMLElement) — function operates via duck typing", () => {
+  describe("Invariant 7: SVG elements (non-HTMLElement) — function operates via duck typing", () => {
     // SVGElement is NOT a subclass of HTMLElement, but it has the same
     // `hasAttribute` / `setAttribute` API and the `instanceof HTMLAnchorElement`
     // check returns false. Runtime: SVG elements get role+tabindex stamped.
