@@ -1,3 +1,4 @@
+import { errorCodes, RouterError } from "@real-router/core";
 import {
   getDependenciesApi,
   getLifecycleApi,
@@ -147,8 +148,19 @@ export const permissionsPluginFactory: PluginFactory<AppDependencies> = (
     teardown() {
       unsubscribe();
 
-      for (const name of guarded) {
-        lifecycle.removeActivateGuard(name);
+      try {
+        for (const name of guarded) {
+          lifecycle.removeActivateGuard(name);
+        }
+      } catch (error) {
+        // dispose() refuses the lifecycle API before it tears the plugins
+        // down, and it drops the guards itself.
+        if (
+          !(error instanceof RouterError) ||
+          error.code !== errorCodes.ROUTER_DISPOSED
+        ) {
+          throw error;
+        }
       }
     },
   };

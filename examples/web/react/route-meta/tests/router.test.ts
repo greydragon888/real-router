@@ -250,6 +250,29 @@ describe("one guard per route reads requiredPermissions", () => {
 
     await expect(refusedAt("reports")).resolves.toBe("allowed");
   });
+
+  it("is torn down by dispose() with nothing in the log", async () => {
+    const logged: string[] = [];
+
+    router = createRouter(
+      routes,
+      {
+        ...routerOptions,
+        logger: {
+          level: "all",
+          callback: (level, context, message) => {
+            logged.push(`${level} ${context} ${message}`);
+          },
+        },
+      },
+      { permissions: rolePermissions.viewer },
+    );
+    router.usePlugin(permissionsPluginFactory);
+    await router.start("/");
+    router.dispose();
+
+    expect(logged.filter((line) => !line.startsWith("log "))).toStrictEqual([]);
+  });
 });
 
 describe("an address the role may not open", () => {
@@ -318,7 +341,7 @@ describe("a role switch on a page the new role may not open", () => {
     expect(notice?.state).toBe(onScreen());
     expect(onScreen().name).toBe("home");
     // In place of the page's history entry.
-    expect(onScreen().transition?.replace).toBe(true);
+    expect(onScreen().transition.replace).toBe(true);
   });
 
   it("a parent's requirement counts too", async () => {
