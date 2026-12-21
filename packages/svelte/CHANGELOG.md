@@ -1,5 +1,23 @@
 # @real-router/svelte
 
+## 0.25.5
+
+### Patch Changes
+
+- [#3316](https://github.com/greydragon888/real-router/pull/3316) [`89bb50e`](https://github.com/greydragon888/real-router/commit/89bb50ed99ee80ddc440125e40de18572388c0a4) Thanks [@greydragon888](https://github.com/greydragon888)! - Remove code in the DOM helpers that no use of the adapter reaches ([#3290](https://github.com/greydragon888/real-router/issues/3290))
+
+  - The `<Link>` warning about a router this copy of core did not build no longer catches a throw from reading the router's brand.
+  - The accessibility attributes the `use:link` action sets no longer guard against a missing element: the action always gets the node it is attached to.
+  - With `announceNavigation`, the announcer no longer stamps a generation on `<html>` and on its region, and its teardown no longer guards a second call: each provider releases the region it captured, once.
+  - The announcer region goes into `<body>` with no fallback to `<html>`: on a document without `<body>`, creating the region throws.
+  - With `viewTransitions`, the helper no longer tracks whether the navigation succeeded: core aborts the leave signal of a navigation that does not succeed, and never of one that does.
+  - With `scrollSpy`, the spy no longer checks for `document` or for an empty `selector`: the provider creates no spy for an empty `selector`, and the `IntersectionObserver` check covers a server.
+  - With `scrollRestoration`, a replace is read from `transition.replace` alone: under `navigation-plugin` every `"replace"` navigation type comes with it.
+
+- [#3316](https://github.com/greydragon888/real-router/pull/3316) [`89bb50e`](https://github.com/greydragon888/real-router/commit/89bb50ed99ee80ddc440125e40de18572388c0a4) Thanks [@greydragon888](https://github.com/greydragon888)! - Remove code in the `RouteView` segment walk that no use of the adapter reaches ([#3290](https://github.com/greydragon888/real-router/issues/3290))
+
+  - The walk no longer skips the snippet names `self` and `notFound`: both are named props of `RouteView`, so the rest of its props, which the walk reads, never holds them. A route literally named `self` or `notFound` still never selects its snippet as a segment.
+
 ## 0.25.4
 
 ### Patch Changes

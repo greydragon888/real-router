@@ -1,5 +1,24 @@
 # @real-router/vue
 
+## 0.28.4
+
+### Patch Changes
+
+- [#3316](https://github.com/greydragon888/real-router/pull/3316) [`89bb50e`](https://github.com/greydragon888/real-router/commit/89bb50ed99ee80ddc440125e40de18572388c0a4) Thanks [@greydragon888](https://github.com/greydragon888)! - Remove code in the `v-link` router stack that no use of the adapter reaches ([#3290](https://github.com/greydragon888/real-router/issues/3290))
+
+  - The internal `setDirectiveRouter`, which no entry of the package exports, is gone. An app without a `RouterProvider` gives its `v-link` elements a router by installing `createRouterPlugin(router)`.
+  - The release that `RouterProvider` and `createRouterPlugin` keep for their router no longer checks that the router is still on the stack: each runs it at most once, `RouterProvider` when its scope is disposed and the plugin from `app.onUnmount`, so the router always is.
+
+- [#3316](https://github.com/greydragon888/real-router/pull/3316) [`89bb50e`](https://github.com/greydragon888/real-router/commit/89bb50ed99ee80ddc440125e40de18572388c0a4) Thanks [@greydragon888](https://github.com/greydragon888)! - Remove code in the DOM helpers that no use of the adapter reaches ([#3290](https://github.com/greydragon888/real-router/issues/3290))
+
+  - The `<Link>` warning about a router this copy of core did not build no longer catches a throw from reading the router's brand.
+  - The accessibility attributes the `v-link` directive sets no longer guard against a missing element: the directive always gets the element it is bound to.
+  - With `announceNavigation`, the announcer no longer stamps a generation on `<html>` and on its region, and its teardown no longer guards a second call: each provider releases the region it captured, once.
+  - The announcer region goes into `<body>` with no fallback to `<html>`: on a document without `<body>`, creating the region throws.
+  - With `viewTransitions`, the helper no longer tracks whether the navigation succeeded: core aborts the leave signal of a navigation that does not succeed, and never of one that does.
+  - With `scrollSpy`, the spy no longer checks for `document` or for an empty `selector`: the provider creates no spy for an empty `selector`, and the `IntersectionObserver` check covers a server.
+  - With `scrollRestoration`, a replace is read from `transition.replace` alone: under `navigation-plugin` every `"replace"` navigation type comes with it.
+
 ## 0.28.3
 
 ### Patch Changes

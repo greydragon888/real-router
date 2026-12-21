@@ -1,5 +1,13 @@
 # @real-router/rsc-server-plugin
 
+## 0.8.2
+
+### Patch Changes
+
+- [#3316](https://github.com/greydragon888/real-router/pull/3316) [`89bb50e`](https://github.com/greydragon888/real-router/commit/89bb50ed99ee80ddc440125e40de18572388c0a4) Thanks [@greydragon888](https://github.com/greydragon888)! - Remove code the plugin never runs ([#3290](https://github.com/greydragon888/real-router/issues/3290))
+
+  The loader plugin this package shares with `@real-router/ssr-data-plugin` no longer checks that the two namespaces of a deferred channel are set together: this plugin sets neither, and `ssr-data-plugin` sets both. The plugin's behaviour is unchanged.
+
 ## 0.8.1
 
 ### Patch Changes

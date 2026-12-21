@@ -1,5 +1,14 @@
 # ssr-data-plugin
 
+## 0.10.2
+
+### Patch Changes
+
+- [#3316](https://github.com/greydragon888/real-router/pull/3316) [`89bb50e`](https://github.com/greydragon888/real-router/commit/89bb50ed99ee80ddc440125e40de18572388c0a4) Thanks [@greydragon888](https://github.com/greydragon888)! - Remove code no use of the plugin reaches ([#3290](https://github.com/greydragon888/real-router/issues/3290))
+
+  - `ssrDataPluginFactory` hands the loader plugin it shares with `@real-router/rsc-server-plugin` its deferred channel as one setting, so the check that the channel's two namespaces were set together goes: the factory always sets both. The plugin claims, writes and releases the same four namespaces.
+  - The client registry of deferred values always receives the plugin that asks it for a key, and no longer checks for a request without one. A key two routers on one page share warns as before.
+
 ## 0.10.1
 
 ### Patch Changes

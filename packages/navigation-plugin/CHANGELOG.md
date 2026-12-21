@@ -1,5 +1,22 @@
 # @real-router/navigation-plugin
 
+## 0.22.1
+
+### Patch Changes
+
+- [#3316](https://github.com/greydragon888/real-router/pull/3316) [`89bb50e`](https://github.com/greydragon888/real-router/commit/89bb50ed99ee80ddc440125e40de18572388c0a4) Thanks [@greydragon888](https://github.com/greydragon888)! - Remove the path encoder's error fallback and the held writes' handling of a state that is not an object ([#3290](https://github.com/greydragon888/real-router/issues/3290))
+
+  The plugin behaves as in the released version.
+
+  - The default browser's `getLocation` no longer catches an error from encoding the path. It encodes the path of the address the browser shows, which the URL parser has already percent-encoded, so the encoding does not throw.
+  - The writes held while the plugin's own traversal travels no longer handle a state that is not an object: the plugin writes objects only.
+
+- [#3316](https://github.com/greydragon888/real-router/pull/3316) [`89bb50e`](https://github.com/greydragon888/real-router/commit/89bb50ed99ee80ddc440125e40de18572388c0a4) Thanks [@greydragon888](https://github.com/greydragon888)! - Remove code no navigation through the plugin reaches ([#3290](https://github.com/greydragon888/real-router/issues/3290))
+
+  - `traverseToLast()` matches each history entry once: the lookup hands back the state it matched the entry by, and a second match of that entry, with its two refusals, goes. The call commits the same state and rejects with the same error.
+  - The plugin's own traversal reads only the `committed` promise `navigation.traverseTo()` returns, and no longer marks its `finished` promise as handled: the browser marks it for every traversal it starts, and the plugin's keys come from `navigation.entries()`. A stand-in for `globalThis.navigation`, in a test environment without the Navigation API, returns from `traverseTo()` what the browser returns: without a `committed` promise, the writes the plugin holds for the traversal wait out its time limit, and a call that returns nothing throws.
+  - On the server, `traverseTo` of the fallback browser no longer warns: `traverseToLast()` rejects before it, and no navigate event reaches the plugin there.
+
 ## 0.22.0
 
 ### Minor Changes
