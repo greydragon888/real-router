@@ -11,11 +11,12 @@
  * cases. PBT here exhaustively explores the truth table so a regression that
  * flips any axis (e.g. accepting middle-clicks, or dropping the metaKey
  * guard) is caught immediately. Closes review §5.1 / §6 — `shouldNavigate`
- * gap noted as "MISSING — нужен PBT" in the audit-2026-05-16 edge-case map.
+ * gap noted as "MISSING — нужен PBT" in the edge-case map of the
+ * 2026-05-16 audit.
  *
  * Closes review-2026-05-16 §5/§6 — `shouldNavigate` gap: the cartesian
- * surface was previously only sampled by three hand-written cases in
- * `tests/functional/dom-utils-link.test.ts` (altKey, shiftKey, bare click);
+ * surface was previously only sampled by hand-written cases (altKey,
+ * shiftKey, bare click);
  * metaKey, ctrlKey, and middle/right-button paths had no coverage at all.
  */
 

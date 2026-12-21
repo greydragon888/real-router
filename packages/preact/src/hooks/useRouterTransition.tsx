@@ -9,9 +9,5 @@ export function useRouterTransition(): RouterTransitionSnapshot {
   const router = useRouter();
   const store = getTransitionSource(router);
 
-  return useSyncExternalStore(
-    store.subscribe,
-    store.getSnapshot,
-    store.getSnapshot,
-  );
+  return useSyncExternalStore(store.subscribe, store.getSnapshot);
 }

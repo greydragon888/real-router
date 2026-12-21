@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { useRouterTransition } from "../../src/composables/useRouterTransition.svelte";
+  import { useRouterTransition } from "@real-router/svelte";
 
   let { onCapture }: { onCapture: (result: unknown) => void } = $props();
 

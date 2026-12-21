@@ -13,9 +13,12 @@ import { createRouter } from "@real-router/core";
 import { createActiveRouteSource } from "@real-router/sources";
 import { describe, beforeEach, afterEach, it, expect, vi } from "vitest";
 
-import { RouterErrorBoundary } from "../../src/components/RouterErrorBoundary";
-import { injectRouteNode } from "../../src/functions/injectRouteNode";
-import { provideRealRouter, ROUTER } from "../../src/providers";
+import {
+  injectRouteNode,
+  provideRealRouter,
+  ROUTER,
+  RouterErrorBoundary,
+} from "@real-router/angular";
 
 import type { Params, Router } from "@real-router/core";
 

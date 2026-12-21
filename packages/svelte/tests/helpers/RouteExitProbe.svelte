@@ -1,10 +1,10 @@
 <script lang="ts">
-  import { useRouteExit } from "../../src/composables/useRouteExit.svelte";
+  import { useRouteExit } from "@real-router/svelte";
 
   import type {
     RouteExitHandler,
     UseRouteExitOptions,
-  } from "../../src/composables/useRouteExit.svelte";
+  } from "@real-router/svelte";
 
   let {
     handler,

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import Streamed from "../../src/components/Streamed.svelte";
+  import { Streamed } from "@real-router/svelte/ssr";
 
   interface Props {
     pending: Promise<string[]>;

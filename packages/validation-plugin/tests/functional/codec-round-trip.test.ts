@@ -5,7 +5,7 @@ import { createRouter } from "@real-router/core";
 import { cloneRouter, getPluginApi } from "@real-router/core/api";
 import { describe, it, expect, vi } from "vitest";
 
-import { validationPlugin } from "../../src";
+import { validationPlugin } from "@real-router/validation-plugin";
 
 import type {
   Params,

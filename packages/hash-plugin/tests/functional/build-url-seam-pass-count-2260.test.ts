@@ -6,8 +6,8 @@ import { hashPluginFactory } from "@real-router/hash-plugin";
 
 import { noop, createMockedBrowser } from "../helpers/testUtils";
 
-import type { Browser } from "../../src/browser-env";
 import type { Params, Route, Router, SearchParams } from "@real-router/core";
+import type { Browser } from "@real-router/hash-plugin";
 
 /**
  * One hash URL is ONE operation, so a plugin's `forwardState` interceptor runs

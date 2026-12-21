@@ -30,25 +30,6 @@ const TRAVERSE_OPTS: NavigationOptions = Object.freeze({
   info: PLUGIN_SYNC_INFO,
 });
 
-/**
- * Calls `landed` once the traversal's `committed` settles, and at once for a
- * test double that returns nothing. An unknown key rejects both promises, and
- * the browser marks neither handled (measured on Chromium 153, Firefox 155 and
- * WebKit 26.6).
- */
-function onLanding(
-  result: NavigationResult | undefined,
-  landed: () => void,
-): void {
-  if (result?.committed) {
-    void result.committed.then(landed, landed);
-  } else {
-    landed();
-  }
-
-  void result?.finished?.catch(() => undefined);
-}
-
 /** The entry a traversal in flight goes to; held writes move its `url`. */
 interface LandingEntry extends CurrentEntry {
   url: string | null;
@@ -127,15 +108,18 @@ export function createNavigationBrowser(base: string): NavigationBrowser {
 
     traverseTo: (key) => {
       const target = landingOn(key);
+      const landed = (): void => {
+        if (landing === target) {
+          settle();
+        }
+      };
 
       landing = target;
       writes.hold(settle);
 
-      onLanding(nav.traverseTo(key, TRAVERSE_OPTS), () => {
-        if (landing === target) {
-          settle();
-        }
-      });
+      // `committed` settles once the traversal lands or the browser gives it
+      // up. The browser returns it on every call; lib.dom types it optional.
+      void nav.traverseTo(key, TRAVERSE_OPTS).committed?.then(landed, landed);
     },
 
     addNavigateListener: (fn) => {

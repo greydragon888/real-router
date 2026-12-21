@@ -1,10 +1,10 @@
 <script lang="ts">
-  import { useRouteEnter } from "../../src/composables/useRouteEnter.svelte";
+  import { useRouteEnter } from "@real-router/svelte";
 
   import type {
     RouteEnterHandler,
     UseRouteEnterOptions,
-  } from "../../src/composables/useRouteEnter.svelte";
+  } from "@real-router/svelte";
 
   let {
     handler,

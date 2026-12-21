@@ -2,7 +2,8 @@ import { createRouter, errorCodes, UNKNOWN_ROUTE } from "@real-router/core";
 import { getLifecycleApi } from "@real-router/core/api";
 import { describe, beforeEach, afterEach, it, expect } from "vitest";
 
-import { navigationPluginFactory } from "../../src";
+import { navigationPluginFactory } from "@real-router/navigation-plugin";
+
 import { MockNavigation } from "../helpers/mockNavigation";
 import {
   createMockNavigationBrowser,

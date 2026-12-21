@@ -3,7 +3,7 @@ import { createRouter, errorCodes, RouterError } from "@real-router/core";
 import { getLifecycleApi } from "@real-router/core/api";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { createDirectionTracker } from "../../../src/dom-utils";
+import { createDirectionTracker } from "@real-router/react";
 
 import type { Options, Route, Router } from "@real-router/core";
 

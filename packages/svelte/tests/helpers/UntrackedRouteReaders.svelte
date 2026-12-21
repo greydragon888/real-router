@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { useRoute } from "../../src/composables/useRoute.svelte";
-  import { useRouteNode } from "../../src/composables/useRouteNode.svelte";
+  import { useRoute } from "@real-router/svelte";
+  import { useRouteNode } from "@real-router/svelte";
 
-  import type { RouteContext } from "../../src/types";
+  import type { RouteContext } from "@real-router/svelte";
 
   // #2909 fixture: hands the readers out without reading them in the template,
   // so no reactive context subscribes their sources.

@@ -10,7 +10,7 @@
 import { createRouter } from "@real-router/core";
 import { describe, expect, it } from "vitest";
 
-import { invalidate, ssrDataPluginFactory } from "../../src";
+import { invalidate, ssrDataPluginFactory } from "@real-router/ssr-data-plugin";
 
 const BRAND = Symbol.for("@real-router/ssr-data-plugin/defer");
 const routes = [{ name: "users", path: "/users/:id" }];

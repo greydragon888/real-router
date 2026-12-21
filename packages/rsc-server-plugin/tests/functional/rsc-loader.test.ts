@@ -1,13 +1,20 @@
 import { createRouter } from "@real-router/core";
 import { cloneRouter, getPluginApi } from "@real-router/core/api";
+import { invalidate as invalidateData } from "@real-router/ssr-data-plugin";
 import { hydrateRouter, serializeRouterState } from "@real-router/ssr-utils";
 import { describe, beforeEach, afterEach, it, expect, vi } from "vitest";
 
-import { getSsrRscMode, invalidate, rscServerPluginFactory } from "../../src";
-import { markStale } from "../../src/shared-ssr";
+import {
+  getSsrRscMode,
+  invalidate,
+  rscServerPluginFactory,
+} from "@real-router/rsc-server-plugin";
 
-import type { RscLoaderFactoryMap, RscSsrMode } from "../../src";
 import type { Router, State } from "@real-router/core";
+import type {
+  RscLoaderFactoryMap,
+  RscSsrMode,
+} from "@real-router/rsc-server-plugin";
 import type { ReactNode } from "react";
 
 const routes = [
@@ -1672,7 +1679,7 @@ describe("@real-router/rsc-server-plugin", () => {
       childB.dispose();
     });
 
-    it("does not leak across namespaces — markStale on a foreign namespace is ignored by this plugin", async () => {
+    it("does not leak across namespaces — ssr-data-plugin's invalidate marks a namespace this plugin ignores", async () => {
       const loader = vi.fn().mockResolvedValue(node("X"));
 
       router.usePlugin(
@@ -1681,8 +1688,8 @@ describe("@real-router/rsc-server-plugin", () => {
       await router.start("/users/42");
       loader.mockClear();
 
-      // What ssr-data-plugin's invalidate would do:
-      markStale(router, "data");
+      // The "data" mark; no plugin on this router answers it.
+      invalidateData(router, "data");
 
       await router.navigate("users.profile", { id: "42" }, undefined, {
         reload: true,

@@ -4,7 +4,8 @@ import { userEvent } from "@testing-library/user-event";
 import { flushSync } from "svelte";
 import { describe, beforeEach, afterEach, it, expect, vi } from "vitest";
 
-import Link from "../../src/components/Link.svelte";
+import { Link } from "@real-router/svelte";
+
 import {
   createTestRouterWithADefaultRouter,
   renderWithRouter,

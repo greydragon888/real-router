@@ -35,9 +35,8 @@ interface VTStub {
 /**
  * Async-capturing VT stub: holds the `startViewTransition` callback so the
  * test can dispose the router BEFORE the browser would have invoked the
- * callback. Mirrors `stubStartViewTransitionAsync` in
- * `tests/functional/view-transitions.test.ts` but with a flush helper that
- * yields a microtask afterwards so the router's setTimeout(0) resolver runs.
+ * callback, with a flush helper that yields a microtask afterwards so the
+ * router's setTimeout(0) resolver runs.
  */
 function stubStartViewTransition(): VTStub {
   const instances: FakeVTInstance[] = [];

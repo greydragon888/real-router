@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { injectDeferredScripts } from "../../src/server";
+import { injectDeferredScripts } from "@real-router/ssr-data-plugin/server";
 
 const decoder = new TextDecoder();
 

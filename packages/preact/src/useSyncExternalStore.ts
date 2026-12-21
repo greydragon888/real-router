@@ -12,18 +12,13 @@ import { useEffect, useState } from "preact/hooks";
  * We synchronize by calling `setValue(getSnapshot())` before
  * subscribing in the effect.
  *
- * The updater uses `Object.is` to bail out when the snapshot
- * is referentially stable, preventing redundant re-renders.
+ * Preact's state setter skips the re-render when the snapshot is
+ * the reference it already holds.
  *
- * SSR semantics: `_getServerSnapshot` is intentionally ignored.
- * Preact's `preact-render-to-string` runs `useState(getSnapshot)`
- * on the server and does not commit effects, so the initial
- * render already uses `getSnapshot()`. Real-Router's `createRouteSource`
- * (and friends) return the same value on server and client given the
- * same `router` instance, so passing `getSnapshot` itself as the third
- * argument at every call site is the symmetric SSR contract; a separate
- * `getServerSnapshot` would diverge during hydration. Consumers that
- * truly need a different server value should branch in `getSnapshot`.
+ * SSR: there is no server-snapshot argument. `preact-render-to-string`
+ * runs `useState(getSnapshot)` on the server and commits no effects,
+ * and Real-Router's sources return the same value on server and client
+ * for the same `router`, so the first render already reads it.
  *
  * Stable-reference contract: `subscribe` and `getSnapshot` are deps of
  * the subscription effect. If a consumer passes inline closures, every
@@ -38,17 +33,12 @@ import { useEffect, useState } from "preact/hooks";
 export function useSyncExternalStore<T>(
   subscribe: (onStoreChange: () => void) => () => void,
   getSnapshot: () => T,
-  _getServerSnapshot?: () => T,
 ): T {
   const [value, setValue] = useState(getSnapshot);
 
   useEffect(() => {
     const sync = (): void => {
-      setValue((prev) => {
-        const next = getSnapshot();
-
-        return Object.is(prev, next) ? prev : next;
-      });
+      setValue(getSnapshot());
     };
 
     sync();

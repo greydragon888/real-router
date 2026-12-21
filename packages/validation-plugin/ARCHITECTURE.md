@@ -66,14 +66,12 @@ router.usePlugin(validationPlugin())
     ├── INSTALLED.add(router)  ← the installation's mark
     │
     ├── Retrospective pass (try/catch with rollback)
-    │       ├── retroV.validateExistingRoutes(routes)
     │       ├── retroV.validateForwardToConsistency(forwardMap, lookup)
     │       ├── retroV.validateRoutePropertiesStore(routes)
-    │       ├── retroV.validateForwardToTargetsStore(forwardMap, lookup)
     │       ├── retroV.validateDependenciesStructure(limits)
-    │       ├── retroV.validateLimitsConsistency(options, dependencyCount, maxDependencies)
+    │       ├── retroV.validateLimitsConsistency(dependencyCount, maxDependencies)
     │       ├── validateOptions(options, "constructor (retrospective)")
-    │       │       └── cross-field: warnListeners ≤ maxListeners, callbackIgnoresLevel requires callback
+    │       │       └── cross-field: warnListeners ≤ maxListeners
     │       └── retroV.validateConfiguredDefaultRoute(options.defaultRoute, lookup)  ← string defaultRoute only
     │               (a callback defaultRoute is judged by the check at navigateToDefault:route,
     │                which core asks in resolveDefault() on each navigateToDefault())
@@ -95,7 +93,7 @@ getRoutesApi(router).add(routes)
 
 The plugin registers after `createRouter()` returns, so routes and dependencies are already in the store. The retrospective pass validates the existing state before the router starts.
 
-This is intentional: routes and dependencies are often written before `usePlugin()` — at `createRouter()`, or through `getRoutesApi(router).add()` and `getDependenciesApi(router).set()`. Those early writes meet bare core's checks only: core still refuses a dotted name, a duplicate name or a declared query key in `defaultParams`, and the plugin's own checks are skipped. The retrospective pass catches what only the plugin would have refused, accumulated before it was installed.
+This is intentional: routes and dependencies are often written before `usePlugin()` — at `createRouter()`, or through `getRoutesApi(router).add()` and `getDependenciesApi(router).set()`. Those early writes meet bare core's checks only: core still refuses a dotted name, a duplicate name or a declared query key in `defaultParams`, and the plugin's own checks are skipped. The retrospective pass catches what only the plugin would have refused, accumulated before it was installed. What core refuses at every door that populates the table — a route without a name or a string path, a forwardTo cycle, a chain past core's depth — the pass does not judge again.
 
 The pass runs inside a `try/catch`. If any check fails, the router leaves the mark before the error propagates. The router is left in a clean state — no partial validation active.
 

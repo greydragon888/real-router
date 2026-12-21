@@ -25,18 +25,20 @@ const NOOP_INSTANCE: { destroy: () => void } = Object.freeze({
 // destroy() would detach the shared node while sibling providers (micro-
 // frontends — the same multi-provider scenario `scroll-restore`'s `storageKey`
 // exists for) keep writing to the now-orphaned node → silent screen reader (#783).
-// ⚑ The ref-count and the generation live ON THE ELEMENT (#1924). The element
-// is found with `document.querySelector`, so it is document-scoped, while a
-// module variable is bundle-scoped — and a page carrying a second adapter
-// bundle, the micro-frontend case the ref-count exists for, shares the element
-// and not the scope.
+// ⚑ The ref-count lives ON THE ELEMENT (#1924). The element is found with
+// `document.querySelector`, so it is document-scoped, while a module variable
+// is bundle-scoped — and a page carrying a second adapter bundle, the
+// micro-frontend case the ref-count exists for, shares the element and not the
+// scope.
 //
-// ⚠ Module-scoped counters reach #783 verbatim through that seam: the second
-// bundle takes the `existing` branch, reads its own generation, passes the
-// #1217 ownership guard, decrements its own count to zero and removes the live
-// element.
+// ⚠ A module-scoped counter reaches #783 verbatim through that seam: the
+// second bundle takes the `existing` branch, decrements its own count to zero
+// and removes the live element.
+//
+// An instance acts on the element it captured, never on a selector's answer: a
+// host that wipes the element leaves its instances counting down a detached
+// node, and a fresh element keeps its own count (#1217).
 const REFS_ATTR = "data-rr-announcer-refs";
-const GENERATION_ATTR = "data-rr-announcer-generation";
 
 function readCount(element: HTMLElement): number {
   // `Number(null)` is 0, so an absent attribute needs no fallback term.
@@ -46,12 +48,6 @@ function readCount(element: HTMLElement): number {
 function writeCount(element: HTMLElement, value: number): void {
   element.setAttribute(REFS_ATTR, String(value));
 }
-// Generation token (#1217): bumped each time a FRESH shared element is created.
-// Each instance captures the generation live at construction; on destroy it
-// touches the shared refcount / element ONLY if its generation is still current.
-// A stale instance — whose element a host wiped without calling destroy() — must
-// not decrement the new generation's refcount (→ negative) or remove its live
-// element (a selector-based removeAnnouncer takes whoever is in the DOM).
 
 export function createRouteAnnouncer(
   router: Router,
@@ -79,8 +75,7 @@ export function createRouteAnnouncer(
   let pendingText: string | null = null;
   let clearTimeoutId: ReturnType<typeof setTimeout> | undefined;
 
-  const { element: announcer, generation: myGeneration } =
-    getOrCreateAnnouncer();
+  const announcer = getOrCreateAnnouncer();
 
   writeCount(announcer, readCount(announcer) + 1);
 
@@ -103,7 +98,7 @@ export function createRouteAnnouncer(
   const safariTimeoutId = setTimeout(() => {
     isReady = true;
 
-    if (pendingText !== null && !isDestroyed) {
+    if (pendingText !== null) {
       const text = pendingText;
 
       pendingText = null;
@@ -156,30 +151,10 @@ export function createRouteAnnouncer(
 
   return {
     destroy() {
-      // Idempotency guard — required so the ref-count is decremented EXACTLY
-      // once per instance. A double destroy() must not drop the count below the
-      // number of live holders (which would detach a sibling's element, or
-      // leave it attached forever).
-      if (isDestroyed) {
-        return;
-      }
-
       isDestroyed = true;
       unsubscribe();
       clearTimeout(clearTimeoutId);
       clearTimeout(safariTimeoutId);
-
-      // Ownership guard (#1217): if a host wiped the shared element out from
-      // under us, the next getOrCreateAnnouncer bumped the generation for the
-      // fresh element. A stale instance must NOT decrement the new generation's
-      // refcount (→ negative) or remove its live element — bail if not current.
-      // ⚠ Against the DOCUMENT's generation, never the captured element's: the
-      // element a stale instance holds was removed, and its own attribute
-      // still reads its own generation, so comparing the two can only ever be
-      // equal and the guard would be dead.
-      if (myGeneration !== currentGeneration()) {
-        return;
-      }
 
       const remaining = readCount(announcer) - 1;
 
@@ -187,7 +162,7 @@ export function createRouteAnnouncer(
 
       // Only the last holder tears down the shared element — via our captured
       // ref, not a selector query (which would delete whoever's element is
-      // currently in the DOM, i.e. a newer generation's).
+      // currently in the DOM).
       if (remaining === 0) {
         removeAnnouncer(announcer);
       }
@@ -195,34 +170,11 @@ export function createRouteAnnouncer(
   };
 }
 
-/**
- * The next generation, derived from the document rather than a module counter:
- * a wiped element leaves no node to read, so the value is kept on `<html>`.
- */
-function currentGeneration(): number {
-  return Number(document.documentElement.getAttribute(GENERATION_ATTR));
-}
-
-function nextGeneration(): number {
-  const root = document.documentElement;
-  const next = currentGeneration() + 1;
-
-  root.setAttribute(GENERATION_ATTR, String(next));
-
-  return next;
-}
-
-function getOrCreateAnnouncer(): {
-  element: HTMLElement;
-  generation: number;
-} {
+function getOrCreateAnnouncer(): HTMLElement {
   const existing = document.querySelector<HTMLElement>(`[${ANNOUNCER_ATTR}]`);
 
   if (existing) {
-    return {
-      element: existing,
-      generation: Number(existing.getAttribute(GENERATION_ATTR)),
-    };
+    return existing;
   }
 
   // Creating a FRESH element means no live instance is validly sharing one, so
@@ -231,8 +183,6 @@ function getOrCreateAnnouncer(): {
   // wiping the subtree, or a consumer test whose teardown clears the DOM
   // without calling every instance's destroy() — would leave a stale positive
   // count that prevents the new element from ever being torn down (#783).
-  // The generation bump (#1217) lets the wiped element's instances recognize
-  // themselves as stale so their destroy() does not touch this fresh element.
   const element = document.createElement("div");
 
   element.setAttribute("style", VISUALLY_HIDDEN);
@@ -240,32 +190,11 @@ function getOrCreateAnnouncer(): {
   element.setAttribute("aria-atomic", "true");
   element.setAttribute(ANNOUNCER_ATTR, "");
   // A fresh element restarts the count at zero (the caller increments straight
-  // after) and takes the next generation, so instances holding the element a
-  // host wiped recognise themselves as stale. Both live on the node, so every
-  // bundle reads the same values.
+  // after). The count lives on the node, so every bundle reads the same value.
   writeCount(element, 0);
-  element.setAttribute(GENERATION_ATTR, String(nextGeneration()));
+  document.body.prepend(element);
 
-  // Defensive SSR / pre-`<body>` guard: in some environments (early
-  // injection, deferred-body documents, certain SSR rehydration paths)
-  // `document.body` can be null when the announcer is constructed.
-  // `document.body.prepend(...)` would throw `TypeError: Cannot read
-  // properties of null`, tearing down the consumer's RouterProvider /
-  // NavigationAnnouncer mount. Fallback to `documentElement` keeps the
-  // announcer working for SR users; visual-hidden styling means there is
-  // no visible artifact regardless of mount point.
-  //
-  // TS dom lib types `document.body` as `HTMLElement` (non-null), but
-  // runtime can return null per spec. The `as` cast narrows the type to
-  // include null so the `??` short-circuit is type-safe.
-  ((document.body as HTMLElement | null) ?? document.documentElement).prepend(
-    element,
-  );
-
-  return {
-    element,
-    generation: Number(element.getAttribute(GENERATION_ATTR)),
-  };
+  return element;
 }
 
 function removeAnnouncer(element: HTMLElement): void {

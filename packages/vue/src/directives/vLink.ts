@@ -29,42 +29,18 @@ const routerStack: Router[] = [];
  * removes that exact router from the stack regardless of position — safe
  * across out-of-order provider unmount sequences.
  *
- * @internal Used by RouterProvider during setup/teardown.
+ * Each release runs at most once — RouterProvider's from `onScopeDispose`,
+ * createRouterPlugin's from `app.onUnmount` — so its router is on the stack
+ * when it runs. A second call, its router gone, would remove the last one.
+ *
+ * @internal Used by RouterProvider and createRouterPlugin.
  */
 export function pushDirectiveRouter(router: Router): () => void {
   routerStack.push(router);
 
   return () => {
-    const idx = routerStack.lastIndexOf(router);
-
-    if (idx !== -1) {
-      routerStack.splice(idx, 1);
-    }
+    routerStack.splice(routerStack.lastIndexOf(router), 1);
   };
-}
-
-/**
- * Backwards-compatible alias. Replaces the active router unconditionally and
- * does NOT participate in the stack — use {@link pushDirectiveRouter} from
- * provider code instead. Not exported from the package entry; retained for
- * unit tests and rare standalone-directive setups (where v-link is mounted
- * outside any RouterProvider).
- *
- * @internal
- */
-export function setDirectiveRouter(router: Router | null): void {
-  if (router === null) {
-    routerStack.length = 0;
-
-    return;
-  }
-  if (routerStack.length === 0) {
-    routerStack.push(router);
-
-    return;
-  }
-
-  routerStack[routerStack.length - 1] = router;
 }
 
 export function getDirectiveRouter(): Router {

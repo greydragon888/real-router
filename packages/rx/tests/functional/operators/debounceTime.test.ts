@@ -1,6 +1,6 @@
 import { afterEach, describe, it, expect, vi } from "vitest";
 
-import { RxObservable, debounceTime } from "../../../src";
+import { RxObservable, debounceTime } from "@real-router/rx";
 
 describe("debounceTime()", () => {
   afterEach(() => {

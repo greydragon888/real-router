@@ -23,10 +23,6 @@ export interface GroupManager {
    * Closes a group if it's open
    */
   close: () => void;
-  /**
-   * Checks if a group is currently open
-   */
-  isOpen: () => boolean;
 }
 
 /**
@@ -56,19 +52,13 @@ export const createGroupManager = (enabled: boolean): GroupManager => {
      * Closes a group if it's open.
      */
     close(): void {
-      if (!enabled || !isOpened) {
+      // Only `open()` sets the flag, and only when groups are enabled.
+      if (!isOpened) {
         return;
       }
 
       console.groupEnd();
       isOpened = false;
-    },
-
-    /**
-     * Checks if a group is currently open.
-     */
-    isOpen(): boolean {
-      return isOpened;
     },
   };
 };

@@ -3,8 +3,8 @@ import { Text } from "ink";
 import { render } from "ink-testing-library";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { InkLink } from "../../src/components/InkLink";
-import { InkRouterProvider } from "../../src/components/InkRouterProvider";
+import { InkLink, InkRouterProvider } from "@real-router/react/ink";
+
 import { createTestRouterWithADefaultRouter } from "../helpers";
 
 import type { Router } from "@real-router/core";

@@ -424,7 +424,7 @@ describe("core/limits — with validationPlugin", () => {
       r.stop();
     });
 
-    it("usePlugin passes when depCount already equals maxDependencies", () => {
+    it("usePlugin passes when the dependency count already equals maxDependencies", () => {
       // deps seeded via the constructor's 3rd arg — no live limiter runs, so the
       // store sits at exactly the limit when the plugin's retrospective fires.
       const r = createRouter<NumDeps>(

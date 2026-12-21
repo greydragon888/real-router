@@ -49,10 +49,8 @@ export function hashUrlToPath(url: string, prefixRegex: RegExp | null): string {
  * path itself does not already carry a `?` — otherwise the outer search
  * would be duplicated (see `url.test.ts` — "well-formed path (no double '?')").
  *
- * Used by the `createSafeBrowser` `getLocation` callback both in the
- * production factory and in functional/stress test helpers, so the
- * production path and the test mocks run one function and cannot drift
- * apart.
+ * The `getLocation` callback of the browser the factory builds with
+ * `createSafeBrowser`.
  */
 export function buildHashLocation(
   hash: string,

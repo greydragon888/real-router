@@ -5,7 +5,7 @@ import {
   rscActionPluginFactory,
   rscServerPluginFactory,
   type RscActionResult,
-} from "../../src";
+} from "@real-router/rsc-server-plugin";
 
 import type { Router } from "@real-router/core";
 import type { ReactNode } from "react";

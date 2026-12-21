@@ -3,12 +3,12 @@ import { mount, flushPromises } from "@vue/test-utils";
 import { describe, beforeEach, afterEach, it, expect, vi } from "vitest";
 import { defineComponent, h } from "vue";
 
-import { useRouteNode } from "../../src/composables/useRouteNode";
-import { RouterProvider } from "../../src/RouterProvider";
+import { RouterProvider, useRouteNode } from "@real-router/vue";
+
 import { createTestRouterWithADefaultRouter } from "../helpers";
 
-import type { RouteContext } from "../../src/types";
 import type { Router } from "@real-router/core";
+import type { RouteContext } from "@real-router/vue";
 
 function mountWithRouter(router: Router, composable: () => RouteContext) {
   let result: RouteContext;

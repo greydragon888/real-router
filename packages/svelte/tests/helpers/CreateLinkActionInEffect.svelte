@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { createLinkAction } from "../../src/actions/link.svelte";
+  import { createLinkAction } from "@real-router/svelte";
 
   let { onCapture }: { onCapture: (action: unknown, err: unknown) => void } =
     $props();

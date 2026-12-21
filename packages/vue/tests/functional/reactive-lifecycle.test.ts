@@ -2,9 +2,12 @@ import { mount, flushPromises } from "@vue/test-utils";
 import { describe, afterEach, it, expect } from "vitest";
 import { defineComponent, h, KeepAlive, nextTick, ref } from "vue";
 
-import { RouterErrorBoundary } from "../../src/components/RouterErrorBoundary";
-import { useRouteNode } from "../../src/composables/useRouteNode";
-import { RouterProvider } from "../../src/RouterProvider";
+import {
+  RouterErrorBoundary,
+  RouterProvider,
+  useRouteNode,
+} from "@real-router/vue";
+
 import { createTestRouterWithADefaultRouter } from "../helpers";
 
 import type { Router, RouterError } from "@real-router/core";

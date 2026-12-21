@@ -3,11 +3,10 @@ import { TestBed } from "@angular/core/testing";
 import { createRouter } from "@real-router/core";
 import { describe, it, expect, expectTypeOf } from "vitest";
 
-import { RouteView } from "../../src/components/RouteView";
-import { provideRealRouter } from "../../src/providers";
+import { provideRealRouter, RouteView } from "@real-router/angular";
 
-import type { ErrorContext, RouteSignals } from "../../src/types";
 import type { Signal } from "@angular/core";
+import type { ErrorContext, RouteSignals } from "@real-router/angular";
 import type { Navigator, RouterError } from "@real-router/core";
 import type { RouteSnapshot } from "@real-router/sources";
 

@@ -4,24 +4,15 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { browserPluginFactory } from "@real-router/browser-plugin";
 
-import { createSafeBrowser } from "../../src/browser-env";
-import { routerConfig } from "../helpers/testUtils";
+import { createJsdomBrowser, routerConfig } from "../helpers/testUtils";
 
-import type { Browser } from "../../src/browser-env";
+import type { Browser } from "@real-router/browser-plugin";
 import type { Router } from "@real-router/core";
 
-/**
- * jsdom's own history: a traversal fires `popstate` on a later task, as a
- * browser does. jsdom keeps the object a write is given where a browser
- * stores a clone, and the plugin copies what it writes (#2741), so no harness
- * stands between them.
- */
-function createJsdomBrowser(): Browser {
-  return createSafeBrowser(
-    () => globalThis.location.pathname + globalThis.location.search,
-    "browser-plugin",
-  );
-}
+// jsdom's own history (`createJsdomBrowser`): a traversal fires `popstate` on
+// a later task, as a browser does. jsdom keeps the object a write is given
+// where a browser stores a clone, and the plugin copies what it writes
+// (#2741), so no harness stands between them.
 
 // The traversal, the transition and the plugin's own return each take a task.
 const settle = async (): Promise<void> => {
@@ -375,15 +366,18 @@ describe("a traversal the router refuses returns to the entry it started from (#
   });
 
   it("a custom Browser written as a class starts, and its refused Back returns", async () => {
+    // Every member reads a private field, so one detached from the instance
+    // throws.
     class ClassBrowser implements Browser {
       readonly #history = globalThis.history;
+      readonly #location = globalThis.location;
 
       getLocation(): string {
-        return globalThis.location.pathname + globalThis.location.search;
+        return this.#location.pathname + this.#location.search;
       }
 
       getHash(): string {
-        return globalThis.location.hash;
+        return this.#location.hash;
       }
 
       getState(): unknown {
@@ -558,6 +552,13 @@ describe("a traversal the router refuses returns to the entry it started from (#
 
     expect(at()).toStrictEqual({ path: "/users/view/42", route: "users.view" });
 
+    // The router stands on the entry the return reached, so a second refused
+    // Back returns there as well.
+    globalThis.history.back();
+    await settle();
+
+    expect(at()).toStrictEqual({ path: "/users/view/42", route: "users.view" });
+
     r.stop();
     globalThis.history.back();
     await settle();
@@ -629,6 +630,40 @@ describe("a traversal the router refuses returns to the entry it started from (#
   });
 
   describe("where the distance cannot be measured, the entry the browser stands on is rewritten", () => {
+    it.each([
+      ["a run that is not a string", { run: 1, index: 0 }],
+      ["a negative index", { run: "other", index: -1 }],
+      ["an index that is not whole", { run: "other", index: 0.5 }],
+      ["no object", "other.0"],
+    ])(
+      "an entry whose position other code rewrote with %s",
+      async (_name, position) => {
+        const r = await setup();
+
+        globalThis.history.replaceState(
+          { ...(globalThis.history.state as object), position },
+          "",
+        );
+        await r.navigate("users.view", { id: "42" });
+        refuse(r, "leave", "users.view");
+
+        globalThis.history.back();
+        await settle();
+
+        expect(at()).toStrictEqual({
+          path: "/users/view/42",
+          route: "users.view",
+        });
+
+        // The browser stands on /home's entry, rewritten.
+        r.stop();
+        globalThis.history.back();
+        await settle();
+
+        expect(globalThis.location.pathname).toBe("/sentinel");
+      },
+    );
+
     it("a browser that cannot travel", async () => {
       const browser = createJsdomBrowser();
 
@@ -732,6 +767,44 @@ describe("a traversal the router refuses returns to the entry it started from (#
     await settle();
 
     expect(globalThis.location.pathname).toBe("/users/list");
+  });
+
+  it("a traversal whose state throws from its position getter is taken, and the next one too", async () => {
+    const r = await setup();
+
+    await r.navigate("users.view", { id: "42" });
+    globalThis.dispatchEvent(
+      new PopStateEvent("popstate", {
+        state: {
+          name: "home",
+          params: {},
+          path: "/home",
+          get position(): never {
+            throw new Error("unreadable");
+          },
+        },
+      }),
+    );
+    await settle();
+
+    const first = r.getState()?.name;
+
+    await r.navigate("users.list");
+    globalThis.dispatchEvent(
+      new PopStateEvent("popstate", {
+        state: {
+          name: "users.view",
+          params: { id: "42" },
+          path: "/users/view/42",
+        },
+      }),
+    );
+    await settle();
+
+    expect({ first, second: r.getState()?.name }).toStrictEqual({
+      first: "home",
+      second: "users.view",
+    });
   });
 
   describe("controls", () => {

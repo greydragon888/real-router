@@ -24,8 +24,8 @@ import { hashPluginFactory } from "@real-router/hash-plugin";
 
 import { noop, routerConfig, createMockedBrowser } from "../helpers/testUtils";
 
-import type { Browser } from "../../src/browser-env";
 import type { Router } from "@real-router/core";
+import type { Browser } from "@real-router/hash-plugin";
 
 let mockedBrowser: Browser;
 

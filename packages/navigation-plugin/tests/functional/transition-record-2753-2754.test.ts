@@ -2,13 +2,17 @@ import { UNKNOWN_ROUTE, createRouter, errorCodes } from "@real-router/core";
 import { getLifecycleApi } from "@real-router/core/api";
 import { describe, expect, it, vi } from "vitest";
 
-import { navigationPluginFactory } from "../../src";
+import { navigationPluginFactory } from "@real-router/navigation-plugin";
+
 import { MockNavigation } from "../helpers/mockNavigation";
 import { createMockNavigationBrowser, noop } from "../helpers/testUtils";
 
-import type { NavigationBrowser, NavigationMeta } from "../../src/types";
 import type { Router, State } from "@real-router/core";
 import type { LoggerConfig } from "@real-router/core/types";
+import type {
+  NavigationBrowser,
+  NavigationMeta,
+} from "@real-router/navigation-plugin";
 
 /**
  * A navigation's record — its metadata and, for `traverseToLast`, the entry to

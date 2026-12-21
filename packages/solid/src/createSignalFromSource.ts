@@ -3,34 +3,23 @@ import { createSignal, onCleanup } from "solid-js";
 import type { RouterSource } from "@real-router/sources";
 import type { Accessor } from "solid-js";
 
+/**
+ * Bridges a `RouterSource<T>` into a Solid accessor (`createSignal` +
+ * `onCleanup`).
+ *
+ * The accessor starts at the snapshot read here. A source of
+ * `@real-router/sources` notifies its listener of a snapshot its first
+ * subscribe changes (`BaseSource.subscribe`), so no read follows the
+ * subscribe. A throw from `getSnapshot()` or `subscribe()` reaches the
+ * reactive owner.
+ *
+ * **Ownership**: calls `onCleanup` — must be called inside a reactive owner
+ * (component body or `createRoot`).
+ */
 export function createSignalFromSource<T>(
   source: Pick<RouterSource<T>, "getSnapshot" | "subscribe">,
 ): Accessor<T> {
-  // Mini-sprint E.5 (audit-5 §4.2 #7) — defensive init-phase snapshot
-  // reads. A throwing `getSnapshot()` during construction would
-  // propagate up through `createSignal<T>(...)` (or the post-subscribe
-  // re-sync below) into the reactive owner, tearing down the entire
-  // RouterProvider subtree (and any siblings sharing the owner). Catch
-  // + log + fall back to `undefined` (initial) or skip-update (post-
-  // subscribe re-sync) so the accessor still constructs; the next
-  // emit refreshes the value.
-  //
-  // Post-init emit-time throws are NOT wrapped — they bubble to Solid's
-  // `<ErrorBoundary>` (or surface as unhandled errors in dev) so
-  // genuine source bugs aren't silently masked.
-  let initial: T;
-
-  try {
-    initial = source.getSnapshot();
-  } catch (error) {
-    console.error(
-      "[real-router] createSignalFromSource: initial getSnapshot threw — accessor defaulting to undefined.",
-      error,
-    );
-    initial = undefined as T;
-  }
-
-  const [value, setValue] = createSignal<T>(initial);
+  const [value, setValue] = createSignal<T>(source.getSnapshot());
 
   // `sync` is a stable reference (defined once at outer scope) so the
   // subscribe callback below does not re-allocate it per emit. Solid's
@@ -47,23 +36,6 @@ export function createSignalFromSource<T>(
   const unsubscribe = source.subscribe(() => {
     setValue(sync);
   });
-
-  // Re-read after subscribe — a defensive safety net, NOT a notification fix.
-  // A lazy source of @real-router/sources answers the read above from the
-  // router, and a snapshot its subscribe still changes reaches the listener, so
-  // the setValue here is a no-op (signal equality check). It shields us from a
-  // source whose snapshot changes at subscribe time without an emit, at the
-  // cost of one equality-checked no-op. Do NOT "optimize it away".
-  // Wrapped because this is still init-phase: a throw here ALSO tears down the
-  // owner, same as the initial read above.
-  try {
-    setValue(sync);
-  } catch (error) {
-    console.error(
-      "[real-router] createSignalFromSource: post-subscribe getSnapshot threw — accessor retains initial value.",
-      error,
-    );
-  }
 
   onCleanup(() => {
     unsubscribe();

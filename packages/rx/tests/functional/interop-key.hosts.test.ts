@@ -5,11 +5,12 @@ import { describe, it, expect, afterEach, vi } from "vitest";
  * `Symbol.observable` — at the moment the module is evaluated, and at every
  * construction after that.
  *
- * Every arm loads its own fresh copy of the module through `vi.resetModules()`
- * plus a dynamic `import()`. That is a precondition, not a convenience: several
- * arms expect a prototype byte-identical to the bare-host one, so a module
- * evaluated under some *other* host would satisfy them without testing
- * anything. The first test is the control that re-evaluation really happens.
+ * Every arm loads its own fresh copy of the package through `vi.resetModules()`
+ * plus a dynamic `import("@real-router/rx")`, as a consumer imports it. That
+ * is a precondition, not a convenience: several arms expect a prototype
+ * byte-identical to the bare-host one, so a module evaluated under some
+ * *other* host would satisfy them without testing anything. The first test is
+ * the control that re-evaluation really happens.
  *
  * ⚠ The readers below fall into two families and the difference is the whole
  * subject of the late-polyfill arms: `ownNames`/`ownSymbols` construct an
@@ -18,7 +19,7 @@ import { describe, it, expect, afterEach, vi } from "vitest";
  * without constructing.
  */
 
-type Loaded = typeof import("../../src/RxObservable");
+type Loaded = typeof import("@real-router/rx");
 
 /** A host with no `Symbol.observable` at all, as opposed to one holding `undefined`. */
 const ABSENT = Symbol("absent");
@@ -47,7 +48,7 @@ async function loadUnderHost(value: unknown): Promise<Loaded> {
   vi.resetModules();
   setHost(value);
 
-  return import("../../src/RxObservable.js");
+  return import("@real-router/rx");
 }
 
 /** Evaluates a fresh copy under a bare host, then installs `value`. */
@@ -55,7 +56,7 @@ async function loadThenInstall(value: unknown): Promise<Loaded> {
   vi.resetModules();
   setHost(ABSENT);
 
-  const loaded = await import("../../src/RxObservable.js");
+  const loaded = await import("@real-router/rx");
 
   setHost(value);
 
@@ -167,7 +168,7 @@ describe("TC39 interop key — as a function of the host, at evaluation and afte
     vi.resetModules();
     setHost(ABSENT);
 
-    const module_ = await import("../../src/RxObservable.js");
+    const module_ = await import("@real-router/rx");
     const held = new module_.RxObservable(() => {});
     const late = Symbol("late");
 
@@ -228,7 +229,7 @@ describe("TC39 interop key — as a function of the host, at evaluation and afte
     vi.resetModules();
     setHost(ABSENT);
 
-    const module_ = await import("../../src/RxObservable.js");
+    const module_ = await import("@real-router/rx");
     let reads = 0;
 
     Object.defineProperty(Symbol, "observable", {
@@ -266,7 +267,7 @@ describe("TC39 interop key — as a function of the host, at evaluation and afte
       configurable: true,
     });
 
-    const module_ = await import("../../src/RxObservable.js");
+    const module_ = await import("@real-router/rx");
     const obs = new module_.RxObservable(() => {});
 
     expect(

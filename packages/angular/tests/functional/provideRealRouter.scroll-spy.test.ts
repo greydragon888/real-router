@@ -12,7 +12,7 @@ import {
   type Mock,
 } from "vitest";
 
-import { provideRealRouter } from "../../src/providers";
+import { provideRealRouter } from "@real-router/angular";
 
 import type { Plugin, PluginFactory } from "@real-router/core";
 

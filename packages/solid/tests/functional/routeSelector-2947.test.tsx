@@ -19,6 +19,8 @@ import {
   useRoute,
 } from "@real-router/solid";
 
+import { countLiveSubscriptions } from "../helpers";
+
 import type { Route, Router } from "@real-router/core";
 import type { RouterContextValue } from "@real-router/solid";
 
@@ -36,29 +38,6 @@ const routes: Route[] = [
   },
   { name: "settings", path: "/settings" },
 ];
-
-function countLiveSubscriptions(router: Router): () => number {
-  const original = router.subscribe.bind(router);
-  let live = 0;
-
-  vi.spyOn(router, "subscribe").mockImplementation((listener) => {
-    const unsubscribe = original(listener);
-    let released = false;
-
-    live++;
-
-    return () => {
-      if (!released) {
-        released = true;
-        live--;
-      }
-
-      unsubscribe();
-    };
-  });
-
-  return () => live;
-}
 
 function isLit(testId: string): boolean {
   return screen.getByTestId(testId).classList.contains("active");

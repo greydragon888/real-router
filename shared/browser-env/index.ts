@@ -1,26 +1,16 @@
-export type { HistoryBrowser, Browser, SharedFactoryState } from "./types.js";
+export type { Browser, SharedFactoryState } from "./types.js";
 
 export { sharedUrlPluginDefaults } from "./defaults.js";
 
 export { isBrowserEnvironment } from "./detect.js";
 
-export {
-  pushState,
-  replaceState,
-  addPopstateListener,
-  addHashChangeListener,
-  getHash,
-} from "./history-api.js";
+export { pushState, replaceState } from "./history-api.js";
 
 export { normalizeBase, safelyEncodePath } from "./utils.js";
 
-export {
-  createWarnOnce,
-  createHistoryFallbackBrowser,
-} from "./ssr-fallback.js";
+export { createWarnOnce } from "./ssr-fallback.js";
 
 export {
-  getRouteFromEvent,
   updateBrowserState,
   createUpdateBrowserState,
   canSkipPopstateHistoryWrite,
@@ -28,16 +18,10 @@ export {
 
 export {
   createEntryPositions,
-  distanceBetween,
-  readPosition,
   withEntryPositions,
 } from "./history-position.js";
 
-export type { EntryPosition, EntryPositions } from "./history-position.js";
-
 export { createHeldWrites } from "./held-writes.js";
-
-export type { HeldWrites } from "./held-writes.js";
 
 export { watchNewerNavigations } from "./newer-navigations.js";
 
@@ -47,10 +31,7 @@ export {
   createOptionsValidator,
   safeBaseRule,
   safeHashPrefixRule,
-  nonNegativeIntegerRule,
 } from "./validation.js";
-
-export type { OptionRule, OptionRules } from "./validation.js";
 
 export { createSafeBrowser } from "./safe-browser.js";
 
@@ -64,24 +45,13 @@ export {
   createHashSyncLifecycle,
 } from "./popstate-handler.js";
 
-export type {
-  PopstateHandler,
-  PopstateHandlerDeps,
-  PopstateLifecycleDeps,
-  PopstateTransitionOptions,
-} from "./popstate-handler.js";
+export type { PopstateTransitionOptions } from "./popstate-handler.js";
 
 export {
   createStartInterceptor,
   createReplaceHistoryState,
   createPluginBuildUrl,
   shouldReplaceHistory,
-} from "./plugin-utils.js";
-
-export type {
-  LocationSource,
-  ReplaceStateBrowser,
-  ReplaceHistoryStateOptions,
 } from "./plugin-utils.js";
 
 export { safeParseUrl } from "./url-parsing.js";

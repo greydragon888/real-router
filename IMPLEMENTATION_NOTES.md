@@ -9020,6 +9020,8 @@ The three resources are genuinely heterogeneous across three packages — a `Cac
 
 **Sweep-2 (2026-07-10, read-only) confirmed no residual sites:** the only `SharedFactoryState` consumers are browser/hash/navigation (all fixed in #1213); `scroll-restore` / `view-transitions` hold per-instance closure state (no module-shared resource); `rx` has no generation/shared-slot pattern. The class is closed by construction, not by hope.
 
+**Update 2026-12-20 (#3290): the announcer keeps its identity token and drops the generation.** Since #1924 the count lives on the element, and an instance counts down and removes the element it captured, so an instance whose element a host wiped acts on a detached node only. The generation check decided nothing: a mutant battery over the public tests of the six adapters left it green, and it was removed with the token.
+
 ## Reactive-source-lifecycle sync contract — one guarantee, three axes (#1356) (2026-07-10)
 
 ### Problem
@@ -12255,8 +12257,8 @@ against spoofing.
 ⚑ Re-declared in `shared/dom-utils` rather than exported, the way core already
 declares `CONFIG_FAULT` twice across a boundary it cannot import over. That
 file's own rule applies: **the STRING is the contract** — and the drift is pinned
-behaviourally (mutating the string in one place reds
-`foreign-router-href-2294.test.ts`), so no text scan was added.
+behaviourally (mutating the string in one place reds vue's
+`Link.reactive-router-2294.test.ts`), so no text scan was added.
 
 ### What the probe overturned in the issue's own body
 
@@ -15012,6 +15014,8 @@ In the main checkout a push that leaves the tooling alone now spends about 8 s o
 ## Vue reaches full coverage: its gaps were untested branches (2026-10-05)
 
 > **Updated (2026-10-07).** Check 2 is gone; `scripts/sync-config.mjs` writes `sonar.coverage.exclusions` from the package walk: "Coverage leaves files out by role, and Sonar's coverage exclusions are generated".
+
+> **Updated (2026-12-21).** The `idx !== -1` guard of the directive router stack and its cell are gone: each release runs at most once, so its router is on the stack when it runs; only that cell and a command of the stack property test ran one twice (#3290).
 
 **Problem.** Codecov put the repository at 99.58 %: 44 lines, all of them in four framework adapters. Vue's six were branches no test took, and its thresholds were lowered for a reason that no longer held — `branches: 95, functions: 97`, put down to `defineComponent`'s type guards. Measured before this change: statements 411/411, lines 400/400, functions 114/114, branches 197/203. The six branches:
 

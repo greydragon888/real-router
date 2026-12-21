@@ -1,11 +1,15 @@
 import { createRouter } from "@real-router/core";
 import { getRoutesApi } from "@real-router/core/api";
 import { renderHook, render } from "@solidjs/testing-library";
+import { createEffect, Show } from "solid-js";
 import { describe, beforeEach, afterEach, it, expect, vi } from "vitest";
 
 import { RouterProvider, useRouteNode } from "@real-router/solid";
 
-import { createTestRouterWithADefaultRouter } from "../helpers";
+import {
+  countLiveSubscriptions,
+  createTestRouterWithADefaultRouter,
+} from "../helpers";
 
 import type { Router } from "@real-router/core";
 import type { JSX } from "solid-js";
@@ -20,33 +24,6 @@ function RouteNodeProbe(props: Readonly<{ name: string }>): JSX.Element {
   const node = useRouteNode(props.name);
 
   return <span data-name={props.name}>{node().route?.name ?? "—"}</span>;
-}
-
-/**
- * Counts the live router subscriptions: `router.subscribe` adds one, and the
- * first call of the unsubscribe it returned takes it away.
- */
-function countLiveSubscriptions(router: Router): () => number {
-  const subscribe = router.subscribe;
-  let live = 0;
-
-  vi.spyOn(router, "subscribe").mockImplementation((listener) => {
-    const unsubscribe = subscribe(listener);
-    let active = true;
-
-    live++;
-
-    return () => {
-      if (active) {
-        active = false;
-        live--;
-      }
-
-      unsubscribe();
-    };
-  });
-
-  return () => live;
 }
 
 describe("useRouteNode", () => {
@@ -465,6 +442,51 @@ describe("useRouteNode", () => {
       ));
 
       expect(subscribeSpy).toHaveBeenCalledTimes(6);
+    });
+  });
+
+  // A component shown on a node's change mounts while that node's source is
+  // still notifying: the source then calls the listener it just added, with the
+  // route the component already read.
+  describe("a consumer mounted during its node's notification", () => {
+    it("runs its effect once for the route it mounted on", async () => {
+      await router.start("/users/list");
+
+      const reads: (string | undefined)[] = [];
+      const Child = () => {
+        const node = useRouteNode("users");
+
+        createEffect(() => {
+          reads.push(node().route?.name);
+        });
+
+        return null;
+      };
+      const Parent = () => {
+        const node = useRouteNode("users");
+
+        return (
+          <Show when={node().route?.params.id !== undefined}>
+            <Child />
+          </Show>
+        );
+      };
+
+      render(() => (
+        <RouterProvider router={router}>
+          <Parent />
+        </RouterProvider>
+      ));
+
+      expect(reads).toStrictEqual([]);
+
+      await router.navigate("users.view", { id: "1" });
+
+      expect(reads).toStrictEqual(["users.view"]);
+
+      await router.navigate("users.edit", { id: "1" });
+
+      expect(reads).toStrictEqual(["users.view", "users.edit"]);
     });
   });
 

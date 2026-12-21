@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { buildRscPayload, type RscActionResult } from "../../src";
+import {
+  buildRscPayload,
+  type RscActionResult,
+} from "@real-router/rsc-server-plugin";
 
 import type { State } from "@real-router/core";
 import type { ReactNode } from "react";

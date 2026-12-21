@@ -22,7 +22,6 @@ import {
   getVisitedRoutes,
   getRouteVisitCount,
   findLastEntryForRoute,
-  resolveEntryToMatchedState,
   canGoBack,
   canGoForward,
   canGoBackTo,
@@ -257,7 +256,7 @@ export class NavigationPlugin {
     try {
       const entries = this.#browser.entries();
       const currentKey = this.#browser.currentEntry?.key;
-      const candidate = findLastEntryForRoute(
+      const found = findLastEntryForRoute(
         entries,
         routeName,
         this.#api,
@@ -266,12 +265,11 @@ export class NavigationPlugin {
         this.#router.getState()?.path,
       );
 
-      const { entry, entryUrl, matchedState } = resolveEntryToMatchedState(
-        candidate,
-        routeName,
-        this.#api,
-        this.#options.base,
-      );
+      if (!found) {
+        throw new Error(`No history entry for route "${routeName}"`);
+      }
+
+      const { entry, url: entryUrl, state: matchedState } = found;
 
       const currentEntry = this.#browser.currentEntry;
 
@@ -623,10 +621,7 @@ function readPublishedHash(fromState: State | undefined): string {
 
 /**
  * Decodes the URL fragment from a NavigationHistoryEntry's url string.
- * Returns `""` when no fragment is present. The caller (NavigationPlugin's
- * `traverseToLast`) only reaches here AFTER `resolveEntryToMatchedState`,
- * which has already rejected `entry.url === null`, so the input is guaranteed
- * non-null at runtime.
+ * Returns `""` when no fragment is present.
  */
 function extractHashFromEntryUrl(entryUrl: string): string {
   const rawHash = safeParseUrl(entryUrl).hash;

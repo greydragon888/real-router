@@ -4,40 +4,11 @@ import type { NavigationBrowser } from "./types";
 import type { State } from "@real-router/core";
 import type { PluginApi } from "@real-router/core/api";
 
-/**
- * Validates a candidate history entry for `traverseToLast(routeName)` and
- * returns both the entry (now known non-null) and the matched router state.
- *
- * Throws a descriptive Error for a missing entry, an entry without a URL and
- * a URL no route matches; `traverseToLast` hands it back as its rejection.
- */
-export function resolveEntryToMatchedState(
-  entry: NavigationHistoryEntry | undefined,
-  routeName: string,
-  api: PluginApi,
-  base: string,
-): { entry: NavigationHistoryEntry; entryUrl: string; matchedState: State } {
-  if (!entry) {
-    throw new Error(`No history entry for route "${routeName}"`);
-  }
-
-  const entryUrl = entry.url;
-
-  if (!entryUrl) {
-    throw new Error(`No matching route for entry URL "${entryUrl}"`);
-  }
-
-  const path = extractPathFromAbsoluteUrl(entryUrl, base);
-  const matchedState = api.matchPath(path);
-
-  if (!matchedState) {
-    throw new Error(`No matching route for entry URL "${entryUrl}"`);
-  }
-
-  // entryUrl is returned alongside `entry` so callers can read the validated
-  // URL without re-doing the null check — TypeScript cannot narrow a property
-  // access through a control-flow guard on `entry.url`.
-  return { entry, entryUrl, matchedState };
+/** An entry `findLastEntryForRoute` found, its URL and the state it matches. */
+export interface RouteEntry {
+  entry: NavigationHistoryEntry;
+  url: string;
+  state: State;
 }
 
 /**
@@ -149,6 +120,7 @@ export function getRouteVisitCount(
  * an entry of that page (#3048). The page is read as every entry is, through
  * `matchPath`, and an entry is of that page when its state prints the path the
  * page's state prints — whatever trailing slash either path keeps (#3051).
+ * It answers with the URL and the state it matched the entry by.
  */
 export function findLastEntryForRoute(
   entries: NavigationHistoryEntry[],
@@ -157,21 +129,22 @@ export function findLastEntryForRoute(
   base: string,
   currentKey: string | undefined,
   shownPath: string | undefined,
-): NavigationHistoryEntry | undefined {
+): RouteEntry | undefined {
   const page =
     shownPath === undefined ? undefined : printedPagePath(shownPath, api);
 
   for (let i = entries.length - 1; i >= 0; i--) {
     const entry = entries[i];
+    const url = entry.url;
 
-    if (entry.key === currentKey) {
+    if (entry.key === currentKey || !url) {
       continue;
     }
 
-    const state = entryToState(entry, api, base);
+    const state = api.matchPath(extractPathFromAbsoluteUrl(url, base));
 
     if (state?.name === routeName && printedPath(state, api) !== page) {
-      return entry;
+      return { entry, url, state };
     }
   }
 

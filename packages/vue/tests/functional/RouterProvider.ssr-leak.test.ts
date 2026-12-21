@@ -1,60 +1,48 @@
-// @vitest-environment node
 import { createRouter } from "@real-router/core";
-import { describe, it, expect, beforeEach } from "vitest";
-import { createSSRApp, h } from "vue";
+import { mount } from "@vue/test-utils";
+import { afterEach, describe, it, expect, vi } from "vitest";
+import { createSSRApp, defineComponent, h, withDirectives } from "vue";
 import { renderToString } from "vue/server-renderer";
 
-import {
-  getDirectiveRouter,
-  setDirectiveRouter,
-} from "../../src/directives/vLink";
-import { RouterProvider } from "../../src/RouterProvider";
+import { RouterProvider, vLink } from "@real-router/vue";
 
 import type { Router } from "@real-router/core";
 
-// This file runs under `node` (see the @vitest-environment docblock above), so
-// `document`/`window` are undefined — exactly like a real SSR process. The rest
-// of the vue suite runs in jsdom, where the CLIENT push/release path is
-// exercised (vLink.test.ts "nested provider isolation" mounts + unmounts a real
-// RouterProvider; RouterProvider.test.ts "should call unsubscribe on unmount").
+// The server renders below run with `document` undefined, which is what tells
+// RouterProvider it is on a server, then the client part mounts in jsdom. The
+// v-link directive reads the router stack only when it mounts in client DOM,
+// so a bare v-link mounted afterwards shows what the server renders left
+// there: nothing, so it refuses to mount without a RouterProvider around it.
 const ssrHost = (router: Router) =>
   createSSRApp({ render: () => h(RouterProvider, { router }) });
 
+const BareVLink = defineComponent({
+  setup: () => () =>
+    withDirectives(h("div", "Go"), [[vLink, { name: "home" }]]),
+});
+
 describe("RouterProvider — SSR v-link directive-stack leak (#779)", () => {
-  beforeEach(() => {
-    // The directive stack is module-level state; start each test from empty.
-    setDirectiveRouter(null);
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
-  it("does not retain per-request routers on the v-link stack across SSR renders", async () => {
-    // Confirms we are genuinely on the server path the fix guards.
-    expect(typeof document).toBe("undefined");
-
+  it("leaves no per-request router on the v-link stack across server renders", async () => {
     const r1 = createRouter([{ name: "home", path: "/" }]);
     const r2 = createRouter([{ name: "home", path: "/" }]);
 
+    vi.stubGlobal("document", undefined);
+
     // Canonical per-request SSR: a fresh app per request, renderToString, and
-    // NO app.unmount() — so onScopeDispose (the directive-stack release hook)
-    // never fires. Before the fix, setup() pushed unconditionally: the
-    // module-level stack grew +1 per request, strong-referenced every
-    // per-request router (route tree, plugins, subscriptions), and
-    // getDirectiveRouter() returned the last one instead of throwing.
-    await renderToString(ssrHost(r1));
-    await renderToString(ssrHost(r2));
+    // NO app.unmount(), so the release hook of the stack never fires.
+    await expect(renderToString(ssrHost(r1))).resolves.toBe("<!---->");
+    await expect(renderToString(ssrHost(r2))).resolves.toBe("<!---->");
 
-    // Fixed: the server never pushes, so the stack stays empty and the
-    // directive's "no RouterProvider ancestor" guard still fires.
-    expect(() => getDirectiveRouter()).toThrow(
-      /requires a RouterProvider ancestor/,
-    );
-
-    // router.dispose() cannot clear a module-level array (the issue's core
-    // point). The fix sidesteps that entirely by never growing the stack, so
-    // disposal is irrelevant — the stack was already empty.
     r1.dispose();
     r2.dispose();
+    vi.unstubAllGlobals();
 
-    expect(() => getDirectiveRouter()).toThrow(
+    // `mount` of @vue/test-utils rethrows what the app reported while mounting.
+    expect(() => mount(BareVLink)).toThrow(
       /requires a RouterProvider ancestor/,
     );
   });

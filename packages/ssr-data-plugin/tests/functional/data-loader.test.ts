@@ -8,17 +8,24 @@ import {
   getSsrDataMode,
   invalidate,
   ssrDataPluginFactory,
-} from "../../src";
-import { markStale } from "../../src/shared-ssr";
-import {
-  __resetRegistryForTests,
-  ensureRegistryPromise,
-} from "../../src/shared-ssr/deferRegistryClient";
-import { getDeferBootstrapScript } from "../../src/shared-ssr/deferWireFormat";
-import { MISS, PLUGIN_CONTEXT, missWarning } from "../helpers";
+} from "@real-router/ssr-data-plugin";
+import { getDeferBootstrapScript } from "@real-router/ssr-data-plugin/server";
 
-import type { DataLoaderFactoryMap, SsrMode } from "../../src";
+import {
+  MISS,
+  PLUGIN_CONTEXT,
+  deferPage,
+  missWarning,
+  resetDeferPage,
+  runPageScript,
+  settledNow,
+} from "../helpers";
+
 import type { Router, State } from "@real-router/core";
+import type {
+  DataLoaderFactoryMap,
+  SsrMode,
+} from "@real-router/ssr-data-plugin";
 
 const routes = [
   { name: "home", path: "/" },
@@ -104,6 +111,20 @@ describe("@real-router/ssr-data-plugin", () => {
 
     it("should accept empty loaders object", () => {
       expect(() => ssrDataPluginFactory({})).not.toThrow();
+    });
+
+    it("accepts an object entry with a loader and no ssr key, and runs the loader", async () => {
+      const loader = vi.fn().mockResolvedValue({ ok: true });
+
+      router.usePlugin(
+        ssrDataPluginFactory({ "users.profile": { loader: () => loader } }),
+      );
+
+      const state = await router.start("/users/42");
+
+      expect(loader).toHaveBeenCalledTimes(1);
+      expect(state.context.data).toStrictEqual({ ok: true });
+      expect(getSsrDataMode(state)).toBe("full");
     });
   });
 
@@ -1405,32 +1426,6 @@ describe("@real-router/ssr-data-plugin", () => {
       expect(router.getState()!.context.data).toStrictEqual({ v: 2 });
     });
 
-    it("does not leak across namespaces — markStale on a foreign namespace is ignored by this plugin", async () => {
-      const loader = vi.fn().mockResolvedValue({ v: 1 });
-
-      router.usePlugin(ssrDataPluginFactory({ "users.profile": () => loader }));
-      await router.start("/users/42");
-      loader.mockClear();
-
-      // Mark a foreign namespace (e.g. what rsc-server-plugin's invalidate
-      // would do). The ssr-data-plugin's listener checks "data" — sees no flag.
-      markStale(router, "rsc");
-
-      await router.navigate("users.profile", { id: "42" }, undefined, {
-        reload: true,
-      });
-
-      expect(loader).not.toHaveBeenCalled();
-
-      // Own namespace still works.
-      invalidate(router, "data");
-      await router.navigate("users.profile", { id: "42" }, undefined, {
-        reload: true,
-      });
-
-      expect(loader).toHaveBeenCalledTimes(1);
-    });
-
     it("preserves the flag when destination is client-only — next entry-with-loader nav refreshes", async () => {
       const homeLoader = vi
         .fn()
@@ -1738,7 +1733,7 @@ describe("@real-router/ssr-data-plugin", () => {
 
   describe("defer() — critical/deferred split", () => {
     afterEach(() => {
-      __resetRegistryForTests();
+      resetDeferPage();
     });
 
     it("writes critical to context.data and promises to context.ssrDataDeferred", async () => {
@@ -1828,14 +1823,21 @@ describe("@real-router/ssr-data-plugin", () => {
         "related",
       ]);
 
-      const deferred = state.context.ssrDataDeferred;
+      const deferred = state.context.ssrDataDeferred!;
 
-      // Reference identity with the registry-backed promise is strictly
-      // stronger than `toBeInstanceOf(Promise)` (every registry entry IS a
-      // Promise, so the `instanceof` check is implied). The `!.` below also
-      // covers the undefined case — no separate `toBeDefined()` needed.
-      expect(deferred!.reviews).toBe(ensureRegistryPromise("reviews"));
-      expect(deferred!.related).toBe(ensureRegistryPromise("related"));
+      // Each slot is the page's entry for its own key: the settle script of a
+      // key resolves that slot and no other, in whichever order they land.
+      runPageScript(getDeferBootstrapScript());
+      deferPage.__rrDefer__!("related", JSON.stringify(["k1"]));
+      deferPage.__rrDefer__!("reviews", JSON.stringify(["r1"]));
+
+      expect({
+        reviews: await settledNow(deferred.reviews),
+        related: await settledNow(deferred.related),
+      }).toStrictEqual({
+        reviews: { resolved: ["r1"] },
+        related: { resolved: ["k1"] },
+      });
     });
 
     it("settles registry-backed promises when bootstrap+settle scripts run", async () => {
@@ -1865,20 +1867,15 @@ describe("@real-router/ssr-data-plugin", () => {
       // pending forever). The bootstrap therefore early-returns when
       // `globalThis.__rrDeferRegistry__` already exists, which is what we
       // implicitly rely on here. If a future refactor flips the bootstrap
-      // to "always rebuild", this test will hang on the final
-      // `await deferred.reviews` — that hang IS the regression signal.
-      // eslint-disable-next-line @typescript-eslint/no-implied-eval, sonarjs/code-eval -- const bootstrap script
-      new Function(getDeferBootstrapScript())();
+      // to "always rebuild", `deferred.reviews` stays pending and the cell
+      // reads "pending".
+      runPageScript(getDeferBootstrapScript());
 
-      const settle = (
-        globalThis as {
-          __rrDefer__?: (k: string, j: string) => void;
-        }
-      ).__rrDefer__;
+      deferPage.__rrDefer__!("reviews", JSON.stringify([{ id: "r1" }]));
 
-      settle!("reviews", JSON.stringify([{ id: "r1" }]));
-
-      await expect(deferred.reviews).resolves.toStrictEqual([{ id: "r1" }]);
+      await expect(settledNow(deferred.reviews)).resolves.toStrictEqual({
+        resolved: [{ id: "r1" }],
+      });
     });
 
     it("ignores non-array ssrDataDeferredKeys in hydrated state", async () => {
@@ -2030,68 +2027,6 @@ describe("@real-router/ssr-data-plugin", () => {
       expect(Object.getPrototypeOf(deferred)).toBeNull();
       expect((deferred as Record<string, unknown>).then).toBeUndefined();
       expect((deferred as Record<string, unknown>).constructor).toBeUndefined();
-    });
-
-    it("rejects when only one of deferredNamespace / deferredKeysNamespace is configured", async () => {
-      // We can't easily call createSsrLoaderPlugin here since factory.ts hardcodes both,
-      // so call createSsrLoaderPlugin directly via shared-ssr import.
-      const { createSsrLoaderPlugin } =
-        await import("../../src/shared-ssr/index.js");
-
-      expect(() =>
-        createSsrLoaderPlugin(
-          {},
-          {
-            namespace: "data",
-            modeNamespace: "ssrDataMode",
-            deferredNamespace: "ssrDataDeferred",
-            // missing deferredKeysNamespace
-            errorPrefix: "[test]",
-            loggerContext: "test",
-            registered: new WeakSet(),
-          },
-        ),
-      ).toThrow(/must be set together/);
-
-      expect(() =>
-        createSsrLoaderPlugin(
-          {},
-          {
-            namespace: "data",
-            modeNamespace: "ssrDataMode",
-            deferredKeysNamespace: "ssrDataDeferredKeys",
-            // missing deferredNamespace
-            errorPrefix: "[test]",
-            loggerContext: "test",
-            registered: new WeakSet(),
-          },
-        ),
-      ).toThrow(/must be set together/);
-    });
-  });
-
-  describe("markStale edge cases", () => {
-    it("markStale(router, '') is a silent no-op for the 'data' namespace", async () => {
-      // Document the contract: `markStale` does not validate the namespace
-      // string. An empty-string namespace successfully lands in the per-
-      // router registry (a `Map` accepts any string key), but the plugin's
-      // `subscribeLeave` listener is keyed on its own namespace and never
-      // observes a foreign mark. The shape mirrors the broader
-      // per-namespace orthogonality guarantee documented in CLAUDE.md.
-      const loader = vi.fn().mockResolvedValue({ page: "v1" });
-
-      router.usePlugin(ssrDataPluginFactory({ home: () => loader }));
-      await router.start("/");
-
-      expect(loader).toHaveBeenCalledTimes(1);
-
-      // A no-op mark — leave-listener gate is "data", not "".
-      markStale(router, "");
-
-      // A regular navigation must NOT re-run the loader.
-      await router.navigate("home", {}, undefined, { reload: true });
-
-      expect(loader).toHaveBeenCalledTimes(1);
     });
   });
 });

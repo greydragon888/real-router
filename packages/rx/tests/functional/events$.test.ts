@@ -2,10 +2,10 @@ import { createRouter } from "@real-router/core";
 import { getLifecycleApi } from "@real-router/core/api";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 
-import { events$, filter } from "../../src";
+import { events$, filter } from "@real-router/rx";
 
-import type { RouterEvent } from "../../src";
 import type { Router } from "@real-router/core";
+import type { RouterEvent } from "@real-router/rx";
 
 describe("events$()", () => {
   let router: Router;

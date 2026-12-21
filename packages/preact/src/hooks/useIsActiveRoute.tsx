@@ -8,10 +8,10 @@ import type { Params, SearchParams } from "@real-router/core";
 
 export function useIsActiveRoute(
   routeName: string,
-  params?: Params,
-  search?: SearchParams,
-  strict = false,
-  ignoreQueryParams = true,
+  params: Params | undefined,
+  search: SearchParams | undefined,
+  strict: boolean,
+  ignoreQueryParams: boolean,
   hash?: string,
 ): boolean {
   const router = useRouter();
@@ -39,9 +39,5 @@ export function useIsActiveRoute(
     [router, routeName, params, search, strict, ignoreQueryParams, hash],
   );
 
-  return useSyncExternalStore(
-    store.subscribe,
-    store.getSnapshot,
-    store.getSnapshot,
-  );
+  return useSyncExternalStore(store.subscribe, store.getSnapshot);
 }

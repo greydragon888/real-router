@@ -14,8 +14,8 @@ import { hashPluginFactory } from "@real-router/hash-plugin";
 
 import { noop, routerConfig, createMockedBrowser } from "../helpers/testUtils";
 
-import type { Browser } from "../../src/browser-env";
 import type { Router, State } from "@real-router/core";
+import type { Browser } from "@real-router/hash-plugin";
 
 const STUB_TRANSITION = Object.freeze({
   phase: "activating",
@@ -296,6 +296,57 @@ describe("Hash Plugin — Popstate & Error Recovery", async () => {
     beforeEach(async () => {
       router.usePlugin(hashPluginFactory({}, mockedBrowser));
       await router.start();
+    });
+
+    it("a stop drops a popstate queued behind the transition (#1922)", async () => {
+      const warnings: string[] = [];
+
+      vi.spyOn(console, "warn").mockImplementation((...args: unknown[]) => {
+        warnings.push(String(args[0]));
+      });
+
+      let release: ((allowed: boolean) => void) | undefined;
+      let asked = 0;
+
+      getLifecycleApi(router).addActivateGuard("users.view", () => () => {
+        asked++;
+
+        return asked > 1
+          ? true
+          : new Promise<boolean>((resolve) => {
+              release = resolve;
+            });
+      });
+
+      globalThis.dispatchEvent(
+        new PopStateEvent("popstate", {
+          state: {
+            name: "users.view",
+            params: { id: "1" },
+            path: "/users/view/1",
+          },
+        }),
+      );
+      await Promise.resolve();
+      globalThis.dispatchEvent(
+        new PopStateEvent("popstate", {
+          state: {
+            name: "users.view",
+            params: { id: "2" },
+            path: "/users/view/2",
+          },
+        }),
+      );
+      await Promise.resolve();
+
+      router.stop();
+      warnings.length = 0;
+      release?.(true);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+
+      expect(
+        warnings.some((line) => line.includes("Processing deferred")),
+      ).toBe(false);
     });
 
     it("defers popstate events during active transition", async () => {
@@ -734,6 +785,39 @@ describe("Hash Plugin — Popstate & Error Recovery", async () => {
       await new Promise((resolve) => setTimeout(resolve, 10));
 
       expect(router.getState()?.name).toBe("home");
+    });
+
+    it("a lone hashchange after a traversal's pair is handled too", async () => {
+      // The pair's guard resets once the pair is over: a later fragment
+      // navigation is a gesture of its own.
+      globalThis.history.replaceState({}, "", "/#/users/list");
+      globalThis.dispatchEvent(new PopStateEvent("popstate", { state: null }));
+      globalThis.dispatchEvent(new HashChangeEvent("hashchange"));
+
+      await new Promise((resolve) => setTimeout(resolve, 10));
+
+      globalThis.history.replaceState({}, "", "/#/home");
+      globalThis.dispatchEvent(new HashChangeEvent("hashchange"));
+
+      await new Promise((resolve) => setTimeout(resolve, 10));
+
+      expect(router.getState()?.name).toBe("home");
+    });
+
+    it("a traversal hands the plugins no fragment option: the fragment is the route", async () => {
+      const seen: unknown[] = [];
+
+      router.usePlugin(() => ({
+        onTransitionSuccess: (_toState, _fromState, opts) => {
+          seen.push({ hash: opts.hash, force: opts.force });
+        },
+      }));
+      globalThis.history.replaceState({}, "", "/#/users/list");
+      globalThis.dispatchEvent(new PopStateEvent("popstate", { state: null }));
+
+      await new Promise((resolve) => setTimeout(resolve, 10));
+
+      expect(seen).toStrictEqual([{ hash: undefined, force: undefined }]);
     });
 
     it("removes the hashchange listener on stop", async () => {

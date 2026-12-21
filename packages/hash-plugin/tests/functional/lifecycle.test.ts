@@ -19,8 +19,8 @@ import {
   createMockedBrowser,
 } from "../helpers/testUtils";
 
-import type { Browser } from "../../src/browser-env";
 import type { Router, State, Unsubscribe } from "@real-router/core";
+import type { Browser } from "@real-router/hash-plugin";
 
 let router: Router;
 let currentHistoryState: State | undefined;
@@ -252,6 +252,48 @@ describe("Hash Plugin — Lifecycle & Configuration", async () => {
         expect.objectContaining({ name: "users.list" }),
         "/app#/users/list",
       );
+    });
+
+    it("factory pool: an earlier router's stop and teardown leave the last-wins router's listeners (#1213)", async () => {
+      const removers: ReturnType<typeof vi.fn>[] = [];
+      const record = (): (() => void) => {
+        const remove = vi.fn();
+
+        removers.push(remove);
+
+        return remove;
+      };
+
+      vi.spyOn(mockedBrowser, "addPopstateListener").mockImplementation(record);
+      vi.spyOn(mockedBrowser, "addHashChangeListener").mockImplementation(
+        record,
+      );
+
+      const sharedFactory = hashPluginFactory({}, mockedBrowser);
+      const router1 = createRouter(routerConfig, { defaultRoute: "home" });
+      const unsub1 = router1.usePlugin(sharedFactory);
+
+      await router1.start();
+
+      const router2 = createRouter(routerConfig, { defaultRoute: "home" });
+
+      router2.usePlugin(sharedFactory);
+      await router2.start();
+
+      const live = removers.slice(2);
+
+      router1.stop();
+      unsub1();
+
+      expect(live.map((remove) => remove.mock.calls.length)).toStrictEqual([
+        0, 0,
+      ]);
+
+      router2.stop();
+
+      expect(live.map((remove) => remove.mock.calls.length)).toStrictEqual([
+        1, 1,
+      ]);
     });
   });
 

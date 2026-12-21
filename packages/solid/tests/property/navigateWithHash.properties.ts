@@ -61,7 +61,7 @@ function makeRouter(
     // both sides carry it, and compares the query — so the two part on `0`
     // against `-0`, and on such a key when one side alone carries it. The
     // properties below hold the helper to the answer it gets, and react's
-    // `tests/functional/dom-utils/link-utils.test.ts` drives it on a real
+    // react's `tests/functional/dom-utils/link.test.tsx` drives it on a real
     // router.
     isActiveRoute: (name: string, params: Params) =>
       current?.name === name && shallowEqual(current.params, params),

@@ -1130,11 +1130,6 @@ const MEASUREMENT_FORMS: readonly {
  */
 const MEASUREMENT_BASELINE: readonly Row[] = [
   {
-    file: "packages/angular/tests/functional/sourceToSignal.test.ts",
-    form: "N tests/files/sends",
-    count: 1,
-  },
-  {
     file: "packages/angular/tests/property/helpers.ts",
     form: "N/M",
     count: 3,
@@ -1237,11 +1232,6 @@ const MEASUREMENT_BASELINE: readonly Row[] = [
   {
     file: "packages/rsc-server-plugin/tests/stress/rsc-stress.stress.ts",
     form: "N/M",
-    count: 1,
-  },
-  {
-    file: "packages/solid/tests/property/createSignalFromSource.properties.ts",
-    form: "WORD tree-artifacts",
     count: 1,
   },
   {

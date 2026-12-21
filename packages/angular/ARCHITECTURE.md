@@ -205,7 +205,7 @@ injectIsActiveRoute(...)    — createActiveSource(router, ...): shared selector
 provideRealRouter (ROUTE)   — createRouteSource(router)                     → Signal<RouteSnapshot>
 ```
 
-**`sourceToSignal.destroy()` safety:** `sourceToSignal` calls `source.destroy()` in `DestroyRef.onDestroy`. For cached sources from `@real-router/sources` (`getTransitionSource`, `createDismissableError`, cached `createRouteNodeSource`, cached `createActiveRouteSource`), the returned wrapper has a no-op `destroy()` — so multiple components can safely share the same cached source without tearing it down on the first unmount. For non-cached sources (`createRouteSource`, `createTransitionSource`, `createErrorSource` called directly), `destroy()` performs real teardown.
+**Teardown is the unsubscribe.** `sourceToSignal` never calls `source.destroy()`: each source above is cached — shared by every consumer, its `destroy()` a no-op — or lazy, its router subscription ending with its last listener (`createRouteSource`). `RouteView`, the directives' `subscribeSourceToSignal` and `injectRoute`'s sync-commit source tear down the same way.
 
 ## Component Architecture
 
@@ -220,7 +220,7 @@ RouteView (@Component, selector: route-view)
 ├── selfs = contentChildren(RouteSelf)                     # ng-template[routeSelf] directives (exact-match for the node itself)
 ├── notFounds = contentChildren(RouteNotFound)             # ng-template[routeNotFound] directives
 ├── routeState = signal<RouteSnapshot>(EMPTY_SNAPSHOT)     # local state, updated by source subscription
-├── effect((onCleanup) => createRouteNodeSource + subscribeSourceToSignal + onCleanup)  # reactive to nodeName()
+├── effect((onCleanup) => createRouteNodeSource + subscribe (detectChanges per emission) + onCleanup(unsub))  # reactive to nodeName()
 ├── matchedTemplate = computed(() => /* Match priority loop */)
 ├── fallbackTemplate = computed(() => /* Self → NotFound fallback chain */)
 └── activeTemplate = computed(() => matchedTemplate() ?? fallbackTemplate())

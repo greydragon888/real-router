@@ -3,10 +3,12 @@ import { flushPromises, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { defineComponent, h } from "vue";
 
-import { RouteView } from "../../src/components/RouteView";
-import { useRouteEnter } from "../../src/composables/useRouteEnter";
-import { useRouteExit } from "../../src/composables/useRouteExit";
-import { RouterProvider } from "../../src/RouterProvider";
+import {
+  RouterProvider,
+  RouteView,
+  useRouteEnter,
+  useRouteExit,
+} from "@real-router/vue";
 
 import type { Router } from "@real-router/core";
 

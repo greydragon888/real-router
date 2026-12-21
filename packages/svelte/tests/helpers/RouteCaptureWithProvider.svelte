@@ -2,8 +2,8 @@
   import RouteCapture from "./RouteCapture.svelte";
   import TestRouterProvider from "./TestRouterProvider.svelte";
 
-  import type { RouteContext } from "../../src/types";
   import type { Router } from "@real-router/core";
+  import type { RouteContext } from "@real-router/svelte";
 
   let { router, onCapture }: { router: Router; onCapture: (result: RouteContext) => void } = $props();
 </script>

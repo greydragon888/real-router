@@ -788,7 +788,7 @@ describe("consumer census (#2303)", () => {
         tests: ["name", "params"],
       },
       "getPluginApi.matchPath()": {
-        src: [],
+        src: ["name", "params", "search"],
         tests: ["name", "params", "path", "search"],
       },
       "getRoutesApi.get()": {

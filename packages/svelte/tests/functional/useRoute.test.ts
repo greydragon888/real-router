@@ -9,8 +9,8 @@ import {
 } from "../helpers";
 import RouteCapture from "../helpers/RouteCapture.svelte";
 
-import type { RouteContext } from "../../src";
 import type { Params, Router } from "@real-router/core";
+import type { RouteContext } from "@real-router/svelte";
 
 describe("useRoute composable", () => {
   let router: Router;

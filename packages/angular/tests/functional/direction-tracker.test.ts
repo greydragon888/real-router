@@ -1,13 +1,6 @@
-// Closes review-2026-05-10 §5.5 ⚠ КРИТИЧНО — `direction-tracker.ts` is
-// publicly exported from `dom-utils/index.ts` (`createDirectionTracker`,
-// `DirectionTracker`) and the Angular package needs its own pin-tests:
-//
-//   - `src/dom-utils/direction-tracker.ts` is a COPY (not a symlink) —
-//     drift between shared/ and angular/ would not surface without local
-//     tests.
-//   - The audit's `vitest.config.mts` exclude list omits this file
-//     from coverage thresholds; this test file makes the exclusion
-//     unnecessary by exercising every line.
+// `createDirectionTracker` is exported from the package entry with its type
+// `DirectionTracker` (#2587); these cells reach it through
+// `@real-router/angular`, as an application does.
 //
 // ⚑ Driven by a REAL router (#1924). The tracker resolves the instance in
 // core's internals registry to observe the transition lifecycle, so a
@@ -18,7 +11,7 @@
 import { createRouter } from "@real-router/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { createDirectionTracker } from "../../src/dom-utils";
+import { createDirectionTracker } from "@real-router/angular";
 
 import type { Router } from "@real-router/core";
 

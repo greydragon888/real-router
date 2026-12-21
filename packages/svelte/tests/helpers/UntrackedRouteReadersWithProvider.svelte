@@ -2,8 +2,8 @@
   import TestRouterProvider from "./TestRouterProvider.svelte";
   import UntrackedRouteReaders from "./UntrackedRouteReaders.svelte";
 
-  import type { RouteContext } from "../../src/types";
   import type { Router } from "@real-router/core";
+  import type { RouteContext } from "@real-router/svelte";
 
   let {
     router,

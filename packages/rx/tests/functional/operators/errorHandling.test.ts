@@ -1,6 +1,11 @@
 import { describe, it, expect } from "vitest";
 
-import { RxObservable, map, filter, distinctUntilChanged } from "../../../src";
+import {
+  RxObservable,
+  map,
+  filter,
+  distinctUntilChanged,
+} from "@real-router/rx";
 
 describe("Operator error handling", () => {
   describe("map error handling", () => {

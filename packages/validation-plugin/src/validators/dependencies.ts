@@ -287,6 +287,6 @@ export function warnRemoveNonExistent(
 ): void {
   logger.warn(
     "router.removeDependency",
-    `Attempted to remove non-existent dependency: "${typeof name === "string" ? name : String(name)}"`,
+    `Attempted to remove non-existent dependency: "${String(name)}"`,
   );
 }

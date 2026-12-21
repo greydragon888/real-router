@@ -1,5 +1,5 @@
 import { fc, test } from "@fast-check/vitest";
-import { afterAll, beforeAll, describe, expect, vi } from "vitest";
+import { describe, expect } from "vitest";
 
 import {
   safeParseUrl,
@@ -268,23 +268,11 @@ describe("safeParseUrl Properties (totality)", () => {
 });
 
 describe("safelyEncodePath Properties (totality)", () => {
-  // safelyEncodePath must be total: never throws, always returns a string,
-  // for any input (including malformed percent-sequences, Unicode, control
-  // chars). The try/catch fallback is the safety net; this property pins
-  // that contract down so regressions surface as assertion failures.
-  //
-  // Suppress the legitimate warnings the fallback emits for malformed
-  // percent-sequences — totality testing intentionally exercises that path.
-  let warnSpy: ReturnType<typeof vi.spyOn>;
-
-  beforeAll(() => {
-    warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
-  });
-
-  afterAll(() => {
-    warnSpy.mockRestore();
-  });
-
+  // safelyEncodePath must be total over the strings `fc.string()` draws —
+  // malformed percent-sequences and control characters included: it never
+  // throws and always returns a string. Its callers hand it a serialised
+  // location, which holds no lone surrogate (the one input `encodeURI`
+  // throws on).
   test.prop([fc.string()], { numRuns: 2000 })(
     "never throws on any string input",
     (anyStr) => {

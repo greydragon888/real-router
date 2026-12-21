@@ -10,8 +10,8 @@ import {
   type MockInstance,
 } from "vitest";
 
-import { InkRouterProvider } from "../../src/components/InkRouterProvider";
-import { useRouter } from "../../src/hooks/useRouter";
+import { InkRouterProvider, useRouter } from "@real-router/react/ink";
+
 import { createTestRouterWithADefaultRouter } from "../helpers";
 
 import type { Router } from "@real-router/core";

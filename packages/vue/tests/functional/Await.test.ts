@@ -2,9 +2,9 @@ import { flushPromises, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { defineComponent, h } from "vue";
 
-import { Await } from "../../src/components/Await";
-import { Streamed } from "../../src/components/Streamed";
-import { RouterProvider } from "../../src/RouterProvider";
+import { RouterProvider } from "@real-router/vue";
+import { Await, Streamed } from "@real-router/vue/ssr";
+
 import { createTestRouterWithADefaultRouter } from "../helpers";
 
 import type { Router } from "@real-router/core";

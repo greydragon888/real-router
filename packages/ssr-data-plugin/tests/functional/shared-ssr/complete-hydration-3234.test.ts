@@ -4,9 +4,13 @@ import { createRouter } from "@real-router/core";
 import { hydrateRouter, serializeRouterState } from "@real-router/ssr-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { defer, invalidate, ssrDataPluginFactory } from "../../../src";
-import { __resetRegistryForTests } from "../../../src/shared-ssr/deferRegistryClient";
-import { recordingLogger } from "../../helpers";
+import {
+  defer,
+  invalidate,
+  ssrDataPluginFactory,
+} from "@real-router/ssr-data-plugin";
+
+import { recordingLogger, resetDeferPage } from "../../helpers";
 
 import type { Route, Router } from "@real-router/core";
 import type { ParamsSearch } from "@real-router/core/types";
@@ -104,7 +108,7 @@ describe("completeHydration takes the payload's answer or the loader's (#3234)",
     loadProducts.mockImplementation(products);
     loadProduct.mockClear();
     loadItem.mockClear();
-    __resetRegistryForTests();
+    resetDeferPage();
     history.replaceState(null, "", "/");
   });
 

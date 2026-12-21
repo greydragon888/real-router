@@ -140,12 +140,12 @@ These properties drive a structural double: its own `isActiveRoute` decides, and
 | # | Invariant | Why it must hold |
 |---|-----------|-----------------|
 | 1 | **Initial value mirrors `getSnapshot()`** | The accessor's first read must match the source's current snapshot |
-| 2 | **Re-sync after subscribe (lazy reconciliation)** — if `getSnapshot()` changes between init read and the moment `subscribe` returns AND the new value is `!==` to the initial, the bridge picks up the change without a notify | A source may change its snapshot inside `subscribe()` without notifying the listener it was handed — the bridge calls `setValue(sync)` after `subscribe(...)` to compensate; the lazy sources of `@real-router/sources` notify such a change, so for them it is a no-op. Filtered on `!==` because Solid's default equality is strict (`0 === -0`, `NaN !== NaN`) |
-| 3 | **Each emit propagates** — after N source emits, the accessor returns the last emitted value | Defines the bridge's primary purpose |
-| 4 | **Default `===` equality — no spurious notify on same-reference re-emit** (verified via `createRenderEffect` run counter) — 3 same-reference emits produce `runs === 1` (baseline run only) | Solid `createSignal` default equality is strict `===` (not Object.is). A regression flipping to `{ equals: false }` would notify on every set and cascade spurious re-renders. The render-effect counter catches this — an accessor()-only check would not, because under `{equals: false}` accessor() still returns the same value |
-| 5 | **Cleanup unsubscribes** — once the owner disposes, source emits no longer change the accessor | `onCleanup` contract; required for Solid's fine-grained ownership model to release subscriptions |
-| 6 | **Error propagation from source** (2 tests) — `getSnapshot()` throw at init → bubbles to `createRoot`; `subscribe()` throw after `createSignal(getSnapshot())` → bubbles unchanged | Intentional: no defensive `try/catch`. A thrown source error is a contract violation, not recoverable; swallowing would hide bugs |
-| 7 | **Double subscribe in one owner** — two calls on same source produce two independent listeners (`listeners() === 2`); both cleaned up together when shared owner disposes | Sources contract guarantees fan-out support. Locks the "no dedupe by source identity" behaviour |
+| 2 | **Each emit propagates** — after N source emits, the accessor returns the last emitted value | Defines the bridge's primary purpose |
+| 3 | **Default `===` equality — no spurious notify on same-reference re-emit** (verified via `createRenderEffect` run counter) — 3 same-reference emits produce `runs === 1` (baseline run only) | Solid `createSignal` default equality is strict `===` (not Object.is). A regression flipping to `{ equals: false }` would notify on every set and cascade spurious re-renders. The render-effect counter catches this — an accessor()-only check would not, because under `{equals: false}` accessor() still returns the same value |
+| 4 | **Cleanup unsubscribes** — once the owner disposes, source emits no longer change the accessor | `onCleanup` contract; required for Solid's fine-grained ownership model to release subscriptions |
+| 5 | **Error propagation from source** (2 tests) — `getSnapshot()` throw at init → bubbles to `createRoot`; `subscribe()` throw after `createSignal(getSnapshot())` → bubbles unchanged | Intentional: no defensive `try/catch`. A thrown source error is a contract violation, not recoverable; swallowing would hide bugs |
+| 6 | **Double subscribe in one owner** — two calls on same source produce two independent listeners (`listeners() === 2`); both cleaned up together when shared owner disposes | Sources contract guarantees fan-out support. Locks the "no dedupe by source identity" behaviour |
+| 7 | **A snapshot the subscribe changes and notifies reaches the accessor** — a source that bumps its snapshot inside `subscribe()` and calls the listener it was handed leaves the accessor on the bumped value | The lazy sources of `@real-router/sources` catch up inside their first `subscribe()` and notify (`BaseSource.subscribe`); the bridge reads once, before subscribing, and takes a change made there from that notification |
 
 ## createStoreFromSource
 
@@ -157,8 +157,10 @@ These properties drive a structural double: its own `isActiveRoute` decides, and
 | 2 | **Reconcile preserves identity for unchanged paths** — re-emitting a structurally-equal but freshly-allocated sub-object keeps the store's reference stable | Core granular-reactivity guarantee — readers of an unchanged path don't see a new reference and don't re-run. Without `reconcile`, every emit would invalidate every reader |
 | 3 | **Changes are visible per-property** — emitting a snapshot with a single field change propagates the new value at that path | Defines the bridge's primary purpose |
 | 4 | **Cleanup unsubscribes** — once the owner disposes, source emits do not mutate the store | `onCleanup` contract; required to release router subscriptions on component unmount |
-| 5 | **Lazy reconcile after subscribe** — snapshot mutates during `subscribe()` without notifying; bridge picks up the change via `setState(reconcile(getSnapshot()))` after `subscribe(...)` returns | Mirrors createSignalFromSource Inv 2: a source that changes inside `subscribe()` without notifying |
-| 6 | **Null/non-object snapshot — behaviour-pin** (2 tests) — `getSnapshot: () => null` → empty store, no throw; `getSnapshot: () => 42` → empty store, no throw | `T extends object` defends at compile time; `as unknown as object` cast can sneak null/primitive. Solid `reconcile` is tolerant — silently no-ops on the empty store. Locks behaviour so a future defensive `if (typeof snapshot !== "object") throw` change surfaces as a test diff |
+| 5 | **Null/non-object snapshot — behaviour-pin** (2 tests) — `getSnapshot: () => null` → empty store, no throw; `getSnapshot: () => 42` → empty store, no throw | `T extends object` defends at compile time; `as unknown as object` cast can sneak null/primitive. Solid `reconcile` is tolerant — silently no-ops on the empty store. Locks behaviour so a future defensive `if (typeof snapshot !== "object") throw` change surfaces as a test diff |
+| 6 | **Same-snapshot-ref emit** — re-emitting the snapshot the store already took keeps `store.route` reference-equal and throws nothing | A store mounted while its source is notifying is called with the snapshot it was built from, and the reference check skips that `reconcile`. `reconcile` keeps the references on its own, so the cells hold the outcome, not the skip |
+| 7 | **Initial spread is shallow** — at construction `store.route` deep-equals `initial.route`; a later snapshot carrying the same `params` object reads the same values | The bridge spreads the snapshot (`{ ...initialSnapshot }`) and does not clone it |
+| 8 | **Array element identity preserved by reconcile** (2 tests) — structurally equal elements keep their proxy; changing one element keeps the other's | Granular reactivity for list consumers: writing the snapshot without `reconcile` replaces every element |
 
 ## shouldNavigate (`shared/dom-utils/link-utils.ts`)
 
@@ -173,14 +175,13 @@ These properties drive a structural double: its own `isActiveRoute` decides, and
 
 ## applyLinkA11y (`shared/dom-utils/link-utils.ts`)
 
-`tests/property/applyLinkA11y.properties.ts` (jsdom-backed PBT — `@vitest-environment jsdom` magic comment) + `tests/property/linkUtils.properties.ts` (null/undefined defensive guard) + `tests/functional/link-directive.test.tsx` (DOM interactions).
+`tests/property/applyLinkA11y.properties.ts` (jsdom-backed PBT — `@vitest-environment jsdom` magic comment) + `tests/functional/link-directive.test.tsx` (DOM interactions).
 
 | # | Invariant | Why it must hold |
 |---|-----------|-----------------|
-| 1 | **Null/undefined element → no-op (no throw)** — `applyLinkA11y(null)` and `applyLinkA11y(undefined)` do not throw | Defensive guard for unmounted DOM nodes or pre-mount calls |
-| 2 | **Idempotency** — `applyLinkA11y(el)` followed by `applyLinkA11y(el)` yields the same attribute state as a single call (role="link", tabindex="0") | `hasAttribute` guard ensures second application reads the attributes set by the first and short-circuits |
-| 3 | **HTMLAnchorElement / HTMLButtonElement skip** — `<a>` and `<button>` get NEITHER `role` NOR `tabindex` injected; non-focusable elements (div, span, li, section, article, p, header, nav, …) DO get role="link" + tabindex="0" | Anchors and buttons are natively accessible; injecting `role="link"` would break native a11y semantics |
-| 4 | **Existing `role` / `tabindex` preserved** — pre-set role (e.g. `"button"`, `"menuitem"`, `"tab"`, `"switch"`, `"checkbox"`) or tabindex (e.g. `"-1"`, `"0"`, `"1"`, `"5"`) survives `applyLinkA11y` call; only the unset attribute is filled with the default | Consumer-supplied a11y attributes must not be silently overwritten — defensive `hasAttribute` guard is the contract |
+| 1 | **Idempotency** — `applyLinkA11y(el)` followed by `applyLinkA11y(el)` yields the same attribute state as a single call (role="link", tabindex="0") | `hasAttribute` guard ensures second application reads the attributes set by the first and short-circuits |
+| 2 | **HTMLAnchorElement / HTMLButtonElement skip** — `<a>` and `<button>` get NEITHER `role` NOR `tabindex` injected; non-focusable elements (div, span, li, section, article, p, header, nav, …) DO get role="link" + tabindex="0" | Anchors and buttons are natively accessible; injecting `role="link"` would break native a11y semantics |
+| 3 | **Existing `role` / `tabindex` preserved** — pre-set role (e.g. `"button"`, `"menuitem"`, `"tab"`, `"switch"`, `"checkbox"`) or tabindex (e.g. `"-1"`, `"0"`, `"1"`, `"5"`) survives `applyLinkA11y` call; only the unset attribute is filled with the default | Consumer-supplied a11y attributes must not be silently overwritten — defensive `hasAttribute` guard is the contract |
 
 ## keyOf (`shared/dom-utils/scroll-restore.ts` — test-only export)
 

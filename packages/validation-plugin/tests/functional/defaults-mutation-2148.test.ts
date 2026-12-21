@@ -1,9 +1,11 @@
+import { setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
+
 import { createRouter } from "@real-router/core";
 import { cloneRouter } from "@real-router/core/api";
 import { describe, it, expect } from "vitest";
 
-import { validationPlugin } from "../../src";
-import { DefaultsMutationWatch } from "../../src/validators/defaultsMutation";
+import { validationPlugin } from "@real-router/validation-plugin";
 
 import type { Router } from "@real-router/core";
 
@@ -273,47 +275,48 @@ describe("a mutated defaults bag is reported once (#2148)", () => {
     }
   });
 
-  it("a bag COLLECTED between install and check is silence, not a report", () => {
+  it("a bag COLLECTED between install and check is silence, not a report", async () => {
     // ⚑ The application dropped its own bag, so there is no mutation left for it
-    // to make and nothing to tell anyone about. Driven by a reference that
-    // answers once and then goes empty — which is what collection looks like
-    // from this code's side, without asking a test to schedule a GC.
-    const bag: Record<string, unknown> = { id: "1" };
-    let handed = false;
-    const ref = {
-      deref: () => {
-        if (handed) {
-          return;
-        }
+    // to make and nothing to tell anyone about. An inline literal is the common
+    // shape: nothing but the router's weak reference points at it once
+    // `createRouter()` returns.
+    setFlagsFromString("--expose-gc");
+    const gc = runInNewContext("gc") as () => void;
+    const seen: string[] = [];
+    const { router, held } = ((): { router: Router; held: WeakRef<object> } => {
+      const bag = { id: "1" };
+      const built = createRouter(
+        ROUTES as never,
+        {
+          defaultRoute: "u",
+          defaultParams: bag,
+          logger: {
+            level: "all",
+            callback: (...args: unknown[]) =>
+              seen.push(args.map(String).join(" ")),
+          },
+        } as never,
+      );
 
-        handed = true;
+      built.usePlugin(validationPlugin());
 
-        return bag;
-      },
-    } as unknown as WeakRef<object>;
+      return { router: built, held: new WeakRef(bag) };
+    })();
 
-    const said: string[] = [];
-    const logger = {
-      warn: (_ctx: string, message: string) => said.push(message),
-    } as never;
+    // A weak target is kept alive to the end of the job that read it.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    gc();
 
-    const watch = new DefaultsMutationWatch();
+    // CONTROL — the bag is gone, so the silence below is the collection's.
+    expect(held.deref()).toBeUndefined();
 
-    watch.watch({ defaultParams: ref });
-    bag.id = "999";
-    watch.check(logger);
+    try {
+      await router.start("/h");
+      await router.navigateToDefault();
 
-    expect(said).toStrictEqual([]);
-
-    // CONTROL — the same watcher DOES speak when the reference still answers,
-    // so the silence above is the collection and not a watcher that never works.
-    const live: Record<string, unknown> = { id: "1" };
-    const watch2 = new DefaultsMutationWatch();
-
-    watch2.watch({ defaultParams: new WeakRef(live) });
-    live.id = "999";
-    watch2.check(logger);
-
-    expect(said).toHaveLength(1);
+      expect(seen).toStrictEqual([]);
+    } finally {
+      router.dispose();
+    }
   });
 });

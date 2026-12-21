@@ -40,10 +40,20 @@ export function createHeldWrites(): HeldWrites {
   let held: (() => void)[] | undefined;
   let tick: ReturnType<typeof setTimeout> | undefined;
 
+  // Ends the hold, and hands back the writes it kept.
+  const end = (): (() => void)[] => {
+    const writes = held ?? [];
+
+    held = undefined;
+    clearTimeout(tick);
+
+    return writes;
+  };
+
   return {
     hold: (elapsed) => {
+      end();
       held = [];
-      clearTimeout(tick);
 
       let ticks = BOUND_TICKS;
       const spend = (): void => {
@@ -66,7 +76,8 @@ export function createHeldWrites(): HeldWrites {
         return;
       }
 
-      const kept = copyOf(state);
+      // The plugins write a state object, never a primitive.
+      const kept = { ...(state as object) } as typeof state;
 
       held.push(() => {
         write(kept);
@@ -74,12 +85,7 @@ export function createHeldWrites(): HeldWrites {
     },
 
     release: () => {
-      const writes = held ?? [];
-
-      clearTimeout(tick);
-      held = undefined;
-
-      for (const write of writes) {
+      for (const write of end()) {
         try {
           write();
         } catch (error) {
@@ -91,17 +97,6 @@ export function createHeldWrites(): HeldWrites {
       }
     },
 
-    drop: () => {
-      const dropped = held !== undefined && held.length > 0;
-
-      clearTimeout(tick);
-      held = undefined;
-
-      return dropped;
-    },
+    drop: () => end().length > 0,
   };
-}
-
-function copyOf<S>(state: S): S {
-  return state !== null && typeof state === "object" ? { ...state } : state;
 }

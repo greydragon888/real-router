@@ -3,8 +3,7 @@ import { mount } from "@vue/test-utils";
 import { describe, expect, it } from "vitest";
 import { defineComponent, h, nextTick } from "vue";
 
-import { Link } from "../../src/components/Link";
-import { RouterProvider } from "../../src/RouterProvider";
+import { Link, RouterProvider } from "@real-router/vue";
 
 import type { Component } from "vue";
 

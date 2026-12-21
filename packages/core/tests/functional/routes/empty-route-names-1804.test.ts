@@ -26,10 +26,9 @@ describe('a route named "" is refused at registration (#1804)', () => {
 
   it("names the constructor, as the dotted rule does at the same door", () => {
     // The wording is `validateRoute`'s, so with the plugin installed `add()`
-    // reports the identical sentence. Measured: the plugin's RETROSPECTIVE
-    // path reports its own `validateExistingRoutes` message instead, so the
-    // claim here is about the two always-on name rules agreeing, not about
-    // matching the plugin at this door.
+    // reports the identical sentence. The plugin's retrospective pass never
+    // meets such a route — construction refuses it before a plugin exists — so
+    // the claim here is about the two always-on name rules agreeing.
     expect(() => createRouter([{ name: "", path: "/a" }])).toThrow(
       "[router] Route name cannot be empty",
     );

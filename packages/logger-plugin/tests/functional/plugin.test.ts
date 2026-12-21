@@ -2,7 +2,7 @@ import { createRouter, errorCodes } from "@real-router/core";
 import { getLifecycleApi } from "@real-router/core/api";
 import { describe, beforeEach, afterEach, it, expect, vi } from "vitest";
 
-import { loggerPluginFactory } from "../../src";
+import { loggerPluginFactory } from "@real-router/logger-plugin";
 
 import type { Router } from "@real-router/core";
 import type { LifecycleApi } from "@real-router/core/api";
@@ -285,36 +285,6 @@ describe("@real-router/logger-plugin", () => {
   });
 
   describe("Edge Cases", () => {
-    it("should handle missing console.group gracefully", async () => {
-      const originalGroup = console.group;
-
-      delete (console as any).group;
-
-      router.usePlugin(loggerPluginFactory());
-      await router.start("/");
-
-      await router.navigate("users");
-
-      expect(loggerSpy).toHaveBeenCalled();
-
-      console.group = originalGroup;
-    });
-
-    it("should handle missing console.groupEnd gracefully", async () => {
-      const originalGroupEnd = console.groupEnd;
-
-      delete (console as any).groupEnd;
-
-      router.usePlugin(loggerPluginFactory());
-      await router.start("/");
-
-      await router.navigate("users", {}, undefined, {});
-
-      expect(loggerSpy).toHaveBeenCalled();
-
-      console.groupEnd = originalGroupEnd;
-    });
-
     it("should handle missing console object gracefully", () => {
       const originalConsole = globalThis.console;
 

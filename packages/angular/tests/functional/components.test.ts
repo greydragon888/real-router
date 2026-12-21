@@ -6,13 +6,16 @@ import { createRouter } from "@real-router/core";
 import { createErrorSource } from "@real-router/sources";
 import { describe, beforeEach, afterEach, it, expect, vi } from "vitest";
 
-import { NavigationAnnouncer } from "../../src/components/NavigationAnnouncer";
-import { RouterErrorBoundary } from "../../src/components/RouterErrorBoundary";
-import { RouteView } from "../../src/components/RouteView";
-import { RouteMatch } from "../../src/directives/RouteMatch";
-import { RouteNotFound } from "../../src/directives/RouteNotFound";
-import { RouteSelf } from "../../src/directives/RouteSelf";
-import { provideRealRouter } from "../../src/providers";
+import {
+  NavigationAnnouncer,
+  provideRealRouter,
+  RouteMatch,
+  RouteNotFound,
+  RouterErrorBoundary,
+  RouteSelf,
+  RouteView,
+} from "@real-router/angular";
+
 import { countLiveSubscriptions } from "./helpers";
 
 import type { State } from "@real-router/core";

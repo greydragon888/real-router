@@ -10,8 +10,8 @@ import RouteCapture from "../helpers/RouteCapture.svelte";
 import RouteCaptureWithProvider from "../helpers/RouteCaptureWithProvider.svelte";
 import RouterCapture from "../helpers/RouterCapture.svelte";
 
-import type { RouteContext } from "../../src/types";
 import type { Router } from "@real-router/core";
+import type { RouteContext } from "@real-router/svelte";
 
 describe("RouterProvider component", () => {
   let router: Router;
@@ -136,5 +136,37 @@ describe("RouterProvider component", () => {
 
     expect(screen.getByTestId("route-name")).toHaveTextContent("home");
     expect(screen.getByTestId("previous-route")).toHaveTextContent("test");
+  });
+
+  it("keeps one route and one previousRoute object for the provider's life", async () => {
+    // A consumer keeps `{ route, previousRoute }` from one useRoute() call and
+    // reads `.current` on every navigation: the objects stay, the values move.
+    let routeContext!: RouteContext;
+
+    render(RouteCaptureWithProvider, {
+      props: {
+        router,
+        onCapture: (r: RouteContext) => {
+          routeContext = r;
+        },
+      },
+    });
+
+    const { route, previousRoute } = routeContext;
+
+    await router.navigate("home");
+    flushSync();
+
+    expect({
+      sameRoute: routeContext.route === route,
+      samePreviousRoute: routeContext.previousRoute === previousRoute,
+      route: route.current?.name,
+      previousRoute: previousRoute.current?.name,
+    }).toStrictEqual({
+      sameRoute: true,
+      samePreviousRoute: true,
+      route: "home",
+      previousRoute: "test",
+    });
   });
 });

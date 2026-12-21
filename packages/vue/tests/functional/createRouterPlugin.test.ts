@@ -2,14 +2,19 @@ import { mount } from "@vue/test-utils";
 import { describe, beforeEach, afterEach, it, expect, vi } from "vitest";
 import { createApp, defineComponent, h, inject } from "vue";
 
-import { useRoute } from "../../src/composables/useRoute";
-import { useRouter } from "../../src/composables/useRouter";
-import { RouterKey, NavigatorKey, RouteKey } from "../../src/context";
-import { createRouterPlugin } from "../../src/createRouterPlugin";
+import {
+  createRouterPlugin,
+  NavigatorKey,
+  RouteKey,
+  RouterKey,
+  useRoute,
+  useRouter,
+} from "@real-router/vue";
+
 import { createTestRouterWithADefaultRouter } from "../helpers";
 
-import type { RouteContext } from "../../src/types";
 import type { Router } from "@real-router/core";
+import type { RouteContext } from "@real-router/vue";
 
 describe("createRouterPlugin", () => {
   let router: Router;

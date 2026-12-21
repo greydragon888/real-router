@@ -1,54 +1,104 @@
-import { createRouter } from "@real-router/core";
-import { describe, it, expect, vi } from "vitest";
+// @vitest-environment node
 
-import { navigationPluginFactory } from "../../src/factory";
+import { createRouter, UNKNOWN_ROUTE } from "@real-router/core";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { navigationPluginFactory } from "@real-router/navigation-plugin";
+
 import { routerConfig } from "../helpers/testUtils";
 
-vi.mock(import("../../src/browser-env/index.js"), async (importOriginal) => {
-  const actual = await importOriginal();
+import type { Router } from "@real-router/core";
 
-  return {
-    ...actual,
-    isBrowserEnvironment: () => false,
-  };
-});
+/**
+ * On a server — no `window`, no `navigation` — the factory builds a browser
+ * that writes nothing and answers an empty history: the router runs, and the
+ * plugin warns once that it is not in a browser.
+ */
 
-describe("navigationPluginFactory — SSR environment", () => {
-  it("uses SSR fallback when not in browser environment", () => {
-    const factory = navigationPluginFactory();
-    const router = createRouter(routerConfig);
+let router: Router | undefined;
 
-    router.usePlugin(factory);
+function serverRouter(allowNotFound = false): Router {
+  router = createRouter(routerConfig, { defaultRoute: "home", allowNotFound });
+  router.usePlugin(navigationPluginFactory());
 
-    expect(router.buildUrl("home")).toBe("/home");
-    expect(router.matchUrl("/home")).toBeDefined();
-    expect(router.matchUrl("/home")!.name).toBe("home");
+  return router;
+}
 
-    // Navigation API history extensions must not throw in SSR (empty entries)
-    expect(router.peekBack()).toBeUndefined();
-    expect(router.peekForward()).toBeUndefined();
-    expect(router.hasVisited("home")).toBe(false);
-    expect(router.canGoBack()).toBe(false);
-    expect(router.canGoForward()).toBe(false);
-    expect(router.canGoBackTo("home")).toBe(false);
-    expect(router.getRouteVisitCount("home")).toBe(0);
-    expect(router.getVisitedRoutes()).toStrictEqual([]);
-
-    router.stop();
+describe("navigationPluginFactory() on a server", () => {
+  afterEach(() => {
+    router?.stop();
+    router = undefined;
+    vi.restoreAllMocks();
   });
 
-  it("traverseToLast rejects with a descriptive error under SSR fallback", async () => {
-    const factory = navigationPluginFactory();
-    const router = createRouter(routerConfig);
+  it("CONTROL — the environment has neither a window nor a navigation", () => {
+    expect("window" in globalThis).toBe(false);
+    expect("navigation" in globalThis).toBe(false);
+  });
 
-    router.usePlugin(factory);
+  it("start() without a path starts from the root, with no fragment", async () => {
+    const r = serverRouter();
 
-    // Empty entries() → findLastEntryForRoute returns undefined →
-    // resolveEntryToMatchedState throws "No history entry for route ...".
-    await expect(router.traverseToLast("home")).rejects.toThrow(
+    expect(r.getLocation()).toBe("/");
+
+    const state = await r.start();
+
+    expect(state.name).toBe("index");
+    expect(state.context.url?.hash).toBe("");
+    // The browser reports no activation: the start derives its type.
+    expect(state.context.navigation?.navigationType).toBe("replace");
+  });
+
+  it("the router navigates, and the history stays empty", async () => {
+    const r = serverRouter();
+
+    await r.start("/home");
+    await r.navigate("users.list");
+    r.replaceHistoryState("home");
+
+    expect(r.getState()?.name).toBe("users.list");
+    expect(r.getLocation()).toBe("/");
+    expect(r.buildUrl("home")).toBe("/home");
+    expect(r.matchUrl("/home")?.name).toBe("home");
+    expect(r.peekBack()).toBeUndefined();
+    expect(r.peekForward()).toBeUndefined();
+    expect(r.hasVisited("home")).toBe(false);
+    expect(r.canGoBack()).toBe(false);
+    expect(r.canGoForward()).toBe(false);
+    expect(r.canGoBackTo("home")).toBe(false);
+    expect(r.getRouteVisitCount("home")).toBe(0);
+    expect(r.getVisitedRoutes()).toStrictEqual([]);
+  });
+
+  it("a path no route matches commits the not-found state (a 404 page), with no error", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const state = await serverRouter(true).start("/nowhere");
+
+    expect(state.name).toBe(UNKNOWN_ROUTE);
+    expect(state.path).toBe("/nowhere");
+    expect(error).not.toHaveBeenCalled();
+  });
+
+  it("traverseToLast() rejects: there is no entry to go to", async () => {
+    const r = serverRouter();
+
+    await r.start("/home");
+
+    await expect(r.traverseToLast("home")).rejects.toThrow(
       'No history entry for route "home"',
     );
+  });
 
-    router.stop();
+  it("warns once, naming the plugin", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const r = serverRouter();
+
+    await r.start();
+    await r.navigate("users.list");
+    r.replaceHistoryState("home");
+    r.stop();
+
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0][0]).toContain('(context: "navigation-plugin")');
   });
 });

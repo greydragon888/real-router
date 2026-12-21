@@ -2,7 +2,7 @@ import { mount } from "@vue/test-utils";
 import { describe, expect, it } from "vitest";
 import { h } from "vue";
 
-import { Streamed } from "../../src/components/Streamed";
+import { Streamed } from "@real-router/vue/ssr";
 
 describe("<Streamed>", () => {
   it("renders default slot when no descendant suspends", () => {

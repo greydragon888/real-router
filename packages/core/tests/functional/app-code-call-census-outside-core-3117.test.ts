@@ -370,7 +370,6 @@ const HOPS = new Map<string, string>([
   ["packages/logger-plugin/src/internal", OWN],
   ["packages/memory-plugin/src/plugin.ts", OWN],
   ["packages/navigation-plugin/src/navigate-handler.ts", OWN],
-  ["packages/navigation-plugin/src/navigation-browser.ts › onLanding()", OWN],
   ["packages/navigation-plugin/src/plugin.ts", OWN],
   ["packages/navigation-plugin/src/types.ts › NavigationSharedState", OWN],
   ["packages/persistent-params-plugin/src/plugin.ts", OWN],
@@ -494,11 +493,7 @@ const OWN_PROTOCOL = new Map<string, string>([
     NAVIGATIONS,
   ],
   [
-    "packages/navigation-plugin/src/navigation-browser.ts › onLanding › then:catch",
-    PLATFORMS,
-  ],
-  [
-    "packages/navigation-plugin/src/navigation-browser.ts › onLanding › then:then",
+    "packages/navigation-plugin/src/navigation-browser.ts › traverseTo › then:then",
     PLATFORMS,
   ],
   [

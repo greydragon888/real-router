@@ -142,4 +142,43 @@ describe("browser-plugin: getLocation and holdAddress (#3234)", () => {
 
     expect(address()).toBe("/products");
   });
+
+  it("a hold the next holdAddress() replaced is not ended by its own release", async () => {
+    const held = routerAt("/products?page=2");
+    const first = held.holdAddress();
+
+    held.holdAddress();
+    first();
+    await held.start("/products");
+
+    expect(address()).toBe("/products?page=2");
+  });
+
+  it("holds a not-found start and each not-found of its path, and ends at one of another path", async () => {
+    history.replaceState(null, "", "/missing?x=1");
+    router = createRouter(routes, { allowNotFound: true });
+    router.usePlugin(browserPluginFactory());
+    router.holdAddress();
+    await router.start("/missing");
+    router.navigateToNotFound("/missing");
+
+    const same = address();
+
+    router.navigateToNotFound("/gone");
+
+    expect({ same, other: address() }).toStrictEqual({
+      same: "/missing?x=1",
+      other: "/gone",
+    });
+  });
+
+  it("a commit of the held route with another query is another state, and ends the hold", async () => {
+    const held = routerAt("/products?page=2");
+
+    held.holdAddress();
+    await held.start("/products");
+    await held.navigate("products", {}, { page: "3" });
+
+    expect(address()).toBe("/products?page=3");
+  });
 });

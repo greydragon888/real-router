@@ -99,20 +99,8 @@ function assertPlainBag(
 export function validateRouteProperties<
   Dependencies extends DefaultDependencies,
 >(route: Route<Dependencies>, fullName: string): void {
-  if (
-    route.canActivate !== undefined &&
-    typeof route.canActivate !== "function"
-  ) {
-    throw atAddRoute.type`canActivate must be a function for route "${fullName}", got ${getTypeDescription(route.canActivate)}`;
-  }
-
-  if (
-    route.canDeactivate !== undefined &&
-    typeof route.canDeactivate !== "function"
-  ) {
-    throw atAddRoute.type`canDeactivate must be a function for route "${fullName}", got ${getTypeDescription(route.canDeactivate)}`;
-  }
-
+  // ⚑ A guard that is not a function never reaches here: the check at each
+  // batch position runs `guardRouteCallbacks` over the batch first.
   assertPlainBag(route.defaultParams, "defaultParams", fullName);
   // ⚑ `Route.defaultSearch` is a `SearchParams` bag, unlike `Options.defaultSearch`
   // which may legally be a callback — the two slots spell the same name and the

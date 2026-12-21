@@ -10,8 +10,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { browserPluginFactory } from "@real-router/browser-plugin";
 
-import { createSafeBrowser } from "../../src/browser-env";
-import { routerConfig } from "../helpers/testUtils";
+import { createJsdomBrowser, routerConfig } from "../helpers/testUtils";
 
 import type { Router } from "@real-router/core";
 
@@ -69,11 +68,14 @@ let travelled: number;
 let afterGo: (() => void) | undefined;
 // Whether `history.go()` travels: a browser may ignore the call (MDN).
 let goes: boolean;
+// How many of the next pushes the browser refuses.
+let failingWrites: number;
 
 async function setup(): Promise<Router> {
   travelled = 0;
   afterGo = undefined;
   goes = true;
+  failingWrites = 0;
   globalThis.history.replaceState(null, "", "/sentinel");
   globalThis.history.pushState(null, "", "/sentinel");
   globalThis.history.pushState(null, "", "/home");
@@ -82,16 +84,22 @@ async function setup(): Promise<Router> {
     defaultRoute: "home",
     allowNotFound: true,
   });
-  const browser = createSafeBrowser(
-    () => globalThis.location.pathname + globalThis.location.search,
-    "browser-plugin",
-  );
+  const browser = createJsdomBrowser();
 
   created.usePlugin(
     browserPluginFactory(
       {},
       {
         ...browser,
+        pushState: (state, url) => {
+          if (failingWrites > 0) {
+            failingWrites--;
+
+            throw new Error("DataCloneError");
+          }
+
+          browser.pushState(state, url);
+        },
         go: (delta) => {
           travelled++;
 
@@ -436,6 +444,32 @@ describe("#2879 — a return the plugin started does not take the router off a n
       expect(r.getState()?.name).toBe("users.view");
       expect(travelled).toBe(1);
     });
+
+    it("a held write that fails is reported, and the writes after it run", async () => {
+      const r = await setup();
+      const report = vi
+        .spyOn(console, "error")
+        .mockImplementation(() => undefined);
+
+      onFirstLeave(r, "users.view", refuse);
+      afterGo = () => {
+        failingWrites = 1;
+        redirect(r, "push");
+        redirect(r, "push", "home");
+      };
+      globalThis.history.back();
+      await settle();
+
+      expect({
+        path: globalThis.location.pathname,
+        route: r.getState()?.name,
+        reports: report.mock.calls.filter(
+          ([message]) =>
+            message ===
+            "[real-router] A history write held for a traversal failed",
+        ).length,
+      }).toStrictEqual({ path: "/home", route: "home", reports: 1 });
+    });
   });
 
   describe("what the wait does not do", () => {
@@ -555,6 +589,28 @@ describe("#2879 — a return the plugin started does not take the router off a n
       });
     });
 
+    it("a refusal after a dropped write rewrites the entry the browser stands on", async () => {
+      // The dropped write was the only record of the router's state, so no
+      // entry holds it and no distance leads back to one.
+      const r = await setup();
+
+      await r.navigate("users.list");
+      goes = false;
+      onFirstLeave(r, "users.list", refuse);
+      afterGo = () => {
+        onFirstLeave(r, "index", refuse);
+        redirect(r, "replace");
+        globalThis.history.back();
+      };
+      globalThis.history.back();
+      await settle();
+
+      expect({ ...at(), travelled }).toStrictEqual({
+        ...AT_THE_REDIRECT,
+        travelled: 1,
+      });
+    });
+
     it("a return the browser ignored lets the write out once its bound passes", async () => {
       const r = await setup();
 
@@ -563,6 +619,8 @@ describe("#2879 — a return the plugin started does not take the router off a n
       afterGo = () => {
         redirect(r, "replace");
       };
+      const sent = Date.now();
+
       globalThis.history.back();
       await settle();
 
@@ -575,6 +633,8 @@ describe("#2879 — a return the plugin started does not take the router off a n
         { timeout: 3000, interval: 50 },
       );
 
+      // The bound is ten ticks of 100 ms.
+      expect(Date.now() - sent).toBeGreaterThanOrEqual(900);
       expect(r.getState()?.name).toBe("index");
     });
 

@@ -225,7 +225,7 @@ describe("Link - Performance Tests", { tags: ["performance"] }, () => {
     });
   });
 
-  describe("Object Stability (useStableValue)", () => {
+  describe("Object Stability", () => {
     it("should use stable params reference internally even with new object prop", () => {
       const ProfiledLink = withProfiler(Link);
 

@@ -12,7 +12,7 @@
 import { createRouter } from "@real-router/core";
 import { describe, expect, it } from "vitest";
 
-import { ssrDataPluginFactory } from "../../src";
+import { ssrDataPluginFactory } from "@real-router/ssr-data-plugin";
 
 const routes = [{ name: "p", path: "/p" }];
 

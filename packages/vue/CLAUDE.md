@@ -728,14 +728,7 @@ The `v-link` directive uses a module-level router stack maintained by `RouterPro
 <a v-link="{ name: 'home' }">Home</a>
 ```
 
-For the rare case of using `v-link` outside any `RouterProvider`, `src/directives/vLink.ts` keeps an `@internal` `setDirectiveRouter(router)`. Nothing outside the package can reach it — `exports` lists only `.` and `./ssr`, and `files` publishes only `dist/` — so only the package's own tests call it, by relative path:
-
-```typescript
-// @internal — as in tests/functional/vLink.test.ts
-import { setDirectiveRouter } from "../../src/directives/vLink";
-
-setDirectiveRouter(router);
-```
+An app without a `RouterProvider` installs `createRouterPlugin(router)` with `app.use()`: the plugin pushes its router onto the same stack when it installs and releases it from `app.onUnmount`.
 
 ## SSR
 

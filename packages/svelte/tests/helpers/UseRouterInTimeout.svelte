@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { useRouter } from "../../src/composables/useRouter.svelte";
+  import { useRouter } from "@real-router/svelte";
 
   let {
     onCapture,

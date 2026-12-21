@@ -19,7 +19,7 @@ import {
   noop,
 } from "../helpers/testUtils";
 
-import type { Browser } from "../../src/browser-env";
+import type { Browser } from "@real-router/browser-plugin";
 import type { Router, State, Unsubscribe } from "@real-router/core";
 
 let router: Router;
@@ -881,6 +881,109 @@ describe("Browser Plugin — URL", () => {
           warnSpy.mockRestore();
         }
       });
+    });
+  });
+
+  describe("The fragment of the address", () => {
+    it.each([
+      ["decoded", "/home#sec%20one", "sec one"],
+      [
+        "as the address carries it when it does not decode",
+        "/home#%E0%A4%A",
+        "%E0%A4%A",
+      ],
+    ])("start() takes the fragment %s", async (_name, address, hash) => {
+      globalThis.history.replaceState({}, "", address);
+      router.usePlugin(browserPluginFactory({}));
+
+      await router.start();
+
+      expect(router.getState()?.context.url?.hash).toBe(hash);
+    });
+
+    it("start() takes a custom browser's fragment that comes without its '#'", async () => {
+      router.usePlugin(
+        browserPluginFactory(
+          {},
+          { ...mockedBrowser, getHash: () => "sec%20one" },
+        ),
+      );
+
+      await router.start("/home");
+
+      expect(router.getState()?.context.url?.hash).toBe("sec one");
+    });
+  });
+
+  describe("A not-found path the application names", () => {
+    it.each([
+      ["", "/app/users/list", "", "/app/users/list"],
+      ["", "/users/list", "abc", "/abc"],
+      ["/app", "/app/users/list", "abc", "/app/abc"],
+      ["/app", "/app/users/list", "", "/app"],
+    ])(
+      "under base %j at %s, navigateToNotFound(%j) writes %s",
+      async (base, from, path, written) => {
+        globalThis.history.replaceState({}, "", from);
+        router = createRouter(routerConfig, {
+          defaultRoute: "home",
+          allowNotFound: true,
+        });
+        router.usePlugin(browserPluginFactory({ base }));
+        await router.start();
+
+        router.navigateToNotFound(path);
+
+        expect(globalThis.location.pathname).toBe(written);
+      },
+    );
+  });
+
+  describe("replaceHistoryState: the fragment it is given", () => {
+    beforeEach(async () => {
+      router.usePlugin(browserPluginFactory({}, mockedBrowser));
+      await router.start("/home");
+      globalThis.history.replaceState(
+        globalThis.history.state,
+        "",
+        "/home#section",
+      );
+    });
+
+    it.each(["", "#", "##"])("clears the fragment for %j", (hash) => {
+      const replaceStateSpy = vi.spyOn(mockedBrowser, "replaceState");
+
+      router.replaceHistoryState("users.view", { id: "7" }, undefined, {
+        hash,
+      });
+
+      expect(replaceStateSpy.mock.calls.at(-1)?.[1]).toBe("/users/view/7");
+    });
+
+    it("strips the leading '#' of a fragment, and escapes the rest", () => {
+      const replaceStateSpy = vi.spyOn(mockedBrowser, "replaceState");
+
+      router.replaceHistoryState("users.view", { id: "7" }, undefined, {
+        hash: "##a b#c",
+      });
+
+      expect(replaceStateSpy.mock.calls.at(-1)?.[1]).toBe(
+        "/users/view/7#a%20b%23c",
+      );
+    });
+  });
+
+  describe("matchUrl of a URL other than a path from the root", () => {
+    it.each([
+      ["a query alone", "?tab=1", "index"],
+      ["a fragment alone", "#top", "index"],
+      ["the empty string", "", "index"],
+      ["a path without its leading '/'", "users/list", "users.list"],
+      ["a scheme in capitals", "HTTPS://EXAMPLE.COM/users/list", "users.list"],
+    ])("%s (%j) matches %s", (_name, url, route) => {
+      router.usePlugin(browserPluginFactory({}));
+
+      expect(router.matchUrl(url)?.name).toBe(route);
     });
   });
 });

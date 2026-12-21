@@ -1,7 +1,7 @@
 import { createRouter } from "@real-router/core";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 
-import { observable, RxObservable } from "../../src";
+import { observable, RxObservable } from "@real-router/rx";
 
 import type { Router } from "@real-router/core";
 

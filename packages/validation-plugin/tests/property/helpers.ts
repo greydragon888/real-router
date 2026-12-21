@@ -240,15 +240,6 @@ export const validOptionsArbitrary = fc
     return result;
   });
 
-export const nonObjectArbitrary = fc.oneof(
-  fc.constant(null),
-  fc.constant(undefined),
-  fc.string(),
-  fc.integer(),
-  fc.boolean(),
-  fc.constant([1, 2]),
-);
-
 export const unknownKeyArbitrary = fc
   .string({ minLength: 1, maxLength: 20 })
   .filter((key) => !KNOWN_OPTIONS.includes(key));

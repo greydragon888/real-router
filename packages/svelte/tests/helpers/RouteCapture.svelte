@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { useRoute } from "../../src/composables/useRoute.svelte";
+  import { useRoute } from "@real-router/svelte";
 
-  import type { RouteContext } from "../../src/types";
+  import type { RouteContext } from "@real-router/svelte";
 
   let { onCapture }: { onCapture: (result: RouteContext) => void } = $props();
 

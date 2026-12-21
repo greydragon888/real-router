@@ -1,8 +1,8 @@
 <script lang="ts">
-  import HttpStatusCode from "../../src/components/HttpStatusCode.svelte";
-  import HttpStatusProvider from "../../src/components/HttpStatusProvider.svelte";
+  import { HttpStatusCode } from "@real-router/svelte/ssr";
+  import { HttpStatusProvider } from "@real-router/svelte/ssr";
 
-  import type { HttpStatusSink } from "../../src/utils/createHttpStatusSink";
+  import type { HttpStatusSink } from "@real-router/svelte/ssr";
 
   interface Props {
     sink: HttpStatusSink;

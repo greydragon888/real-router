@@ -5,19 +5,12 @@ import { userEvent } from "@testing-library/user-event";
 import { flushSync } from "svelte";
 import { describe, beforeEach, afterEach, it, expect, vi } from "vitest";
 
-import { renderWithRouter } from "../helpers";
 import ErrorBoundaryBasicTest from "../helpers/ErrorBoundaryBasicTest.svelte";
 import ErrorBoundaryNestedTest from "../helpers/ErrorBoundaryNestedTest.svelte";
 import ErrorBoundaryWithDismiss from "../helpers/ErrorBoundaryWithDismiss.svelte";
 import ErrorBoundaryWithOnError from "../helpers/ErrorBoundaryWithOnError.svelte";
-import ErrorCapture from "../helpers/ErrorCapture.svelte";
 
 import type { Router, RouterError, State } from "@real-router/core";
-import type { RouterErrorSnapshot } from "@real-router/sources";
-
-interface ErrorState {
-  readonly current: RouterErrorSnapshot;
-}
 
 describe("RouterErrorBoundary", () => {
   let router: Router;
@@ -33,90 +26,6 @@ describe("RouterErrorBoundary", () => {
 
   afterEach(() => {
     router.stop();
-  });
-
-  describe("getErrorSource through createReactiveSource", () => {
-    it("error === null initially", () => {
-      let result!: ErrorState;
-
-      renderWithRouter(router, ErrorCapture, {
-        onCapture: (r: unknown) => {
-          result = r as ErrorState;
-        },
-      });
-
-      expect(result.current.error).toBeNull();
-      expect(result.current.version).toBe(0);
-    });
-
-    it("error is set on TRANSITION_ERROR", async () => {
-      const lifecycle = getLifecycleApi(router);
-
-      lifecycle.addActivateGuard("dashboard", () => () => false);
-
-      let result!: ErrorState;
-
-      renderWithRouter(router, ErrorCapture, {
-        onCapture: (r: unknown) => {
-          result = r as ErrorState;
-        },
-      });
-
-      let rejection: RouterError | undefined;
-
-      await router.navigate("dashboard").catch((error: unknown) => {
-        rejection = error as RouterError;
-      });
-      flushSync();
-
-      expect(rejection?.code).toBe(errorCodes.CANNOT_ACTIVATE);
-
-      const err = result.current.error;
-
-      expect(err).not.toBeNull();
-      expect(err!.code).toBe(errorCodes.CANNOT_ACTIVATE);
-      expect(result.current.version).toBe(1);
-    });
-
-    it("error cleared on TRANSITION_SUCCESS", async () => {
-      const lifecycle = getLifecycleApi(router);
-
-      lifecycle.addActivateGuard("dashboard", () => () => false);
-
-      let result!: ErrorState;
-
-      renderWithRouter(router, ErrorCapture, {
-        onCapture: (r: unknown) => {
-          result = r as ErrorState;
-        },
-      });
-
-      await router.navigate("dashboard").catch(() => {});
-      flushSync();
-
-      expect(result.current.error).not.toBeNull();
-
-      await router.navigate("settings");
-      flushSync();
-
-      expect(result.current.error).toBeNull();
-    });
-
-    it("SSR: returns initial snapshot", () => {
-      const freshRouter = createRouter([{ name: "home", path: "/" }]);
-      let result!: ErrorState;
-
-      renderWithRouter(freshRouter, ErrorCapture, {
-        onCapture: (r: unknown) => {
-          result = r as ErrorState;
-        },
-      });
-
-      expect(result.current.error).toBeNull();
-      expect(result.current.toRoute).toBeNull();
-      expect(result.current.fromRoute).toBeNull();
-      expect(result.current.version).toBe(0);
-    });
   });
 
   describe("rendering", () => {

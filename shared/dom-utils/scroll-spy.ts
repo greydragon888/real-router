@@ -564,23 +564,15 @@ export function createScrollSpy(
   router: Router,
   options: ScrollSpyOptions,
 ): ScrollSpy {
-  // SSR guard (RFC §7.5) — return early without warnings.
-  if (typeof document === "undefined") {
-    return NOOP_INSTANCE;
-  }
-
-  // Feature-detect IntersectionObserver — no polyfill ships (RFC §4).
+  // Feature-detect IntersectionObserver — no polyfill ships (RFC §4). A
+  // server has none either, so this is the SSR guard too (RFC §7.5).
   if (typeof IntersectionObserver === "undefined") {
     return NOOP_INSTANCE;
   }
 
+  // An empty selector is the documented opt-out (RFC §5.4); the adapters
+  // create no spy for it.
   const { selector } = options;
-
-  // Empty selector → disabled. Documented opt-out for conditional enabling
-  // (RFC §5.4 `scrollSpy={{ selector: enable ? "[id]" : "" }}`).
-  if (!selector) {
-    return NOOP_INSTANCE;
-  }
 
   const rootMargin = options.rootMargin ?? DEFAULT_ROOT_MARGIN;
   const getContainer = options.scrollContainer;
@@ -636,7 +628,7 @@ export function createScrollSpy(
   );
 
   flush = (): void => {
-    if (destroyed || silenced) {
+    if (silenced) {
       observers.pending.clear();
 
       return;
