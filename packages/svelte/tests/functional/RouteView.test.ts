@@ -197,12 +197,6 @@ describe("RouteView", () => {
     });
   });
 
-  // #1439 — Svelte's structural exemption from the duplicate-<NotFound>
-  // first-vs-last question. A RouteView marker is a named snippet, which
-  // compiles to a lexical binding, so two same-named snippets are a duplicate
-  // declaration — a COMPILE error, never a runtime last-wins/first-wins choice.
-  // The other five adapters resolve duplicates in JS (React/Preact/Solid/Vue
-  // first-wins via a guard, #1439); Svelte cannot express the duplicate at all.
   describe("prototype extensions reach the render (#1853)", () => {
     const PLANTED = "items";
 
@@ -213,11 +207,11 @@ describe("RouteView", () => {
     });
 
     it("renders nothing instead of throwing when a slot name is inherited", async () => {
-      // ⚑ The end-to-end half. `getActiveSegment` returning "" is only half the
-      // story: `RouteView.svelte` then indexes the bag with whatever it got, and
-      // that index resolves through the prototype chain too — so before the fix
-      // the component rendered the inherited value as if it were a snippet and
-      // died with `TypeError: snippet is not a function`.
+      // ⚑ The walk reads the bag's own keys, and `RouteView.svelte` then
+      // indexes the bag with the name it took. That index resolves through the
+      // prototype chain, so a walk that took an inherited name would render
+      // the inherited value as a snippet and die with
+      // `TypeError: snippet is not a function`.
       //
       // ⚠ Started BEFORE planting, deliberately. An enumerable member of
       // `Object.prototype` is also walked by `match()`'s own chain walk
@@ -255,6 +249,12 @@ describe("RouteView", () => {
     });
   });
 
+  // #1439 — Svelte's structural exemption from the duplicate-<NotFound>
+  // first-vs-last question. A RouteView marker is a named snippet, which
+  // compiles to a lexical binding, so two same-named snippets are a duplicate
+  // declaration — a COMPILE error, never a runtime last-wins/first-wins choice.
+  // The other five adapters resolve duplicates in JS (React/Preact/Solid/Vue
+  // first-wins via a guard, #1439); Svelte cannot express the duplicate at all.
   describe("duplicate marker exemption (#1439)", () => {
     it("two identically-named marker snippets fail to compile (declaration_duplicate)", async () => {
       const { compile } = await import("svelte/compiler");
