@@ -20,6 +20,24 @@ export type UserFieldErrors = Partial<Record<keyof UserInput, string>>;
 export type SaveUserResult =
   { ok: true; user: User } | { ok: false; errors: UserFieldErrors };
 
+/** A signed-in session: the token the API asks for, and whose session it is. */
+export interface Session {
+  token: string;
+  user: User;
+}
+
+/**
+ * What the API answers a request whose session has ended — the body of a 401.
+ */
+export class SessionExpiredError extends Error {
+  readonly status = 401;
+
+  constructor() {
+    super("Session expired");
+    this.name = "SessionExpiredError";
+  }
+}
+
 export interface Product {
   id: string;
   name: string;
@@ -141,6 +159,10 @@ const orders: Order[] = [
     lines: [{ product: "Monitor", quantity: 1, price: 449 }],
   },
 ];
+
+// The tokens of the sessions the API accepts.
+const sessions = new Set<string>();
+let lastSessionId = 0;
 
 const payments: Record<string, Payment[]> = {
   "1": [{ id: "p1", amount: 999, method: "card", date: "2026-05-02" }],
@@ -324,5 +346,50 @@ export const api = {
     const user = users.find((candidate) => candidate.email === email);
 
     return delay(user ?? null, signal);
+  },
+  /**
+   * Starts a session for the user with `email`, once the API answers; `null`
+   * for an email no user has. Any password is accepted.
+   */
+  signIn: async (
+    email: string,
+    _password: string,
+    signal?: AbortSignal,
+  ): Promise<Session | null> => {
+    const user = await delay(
+      users.find((candidate) => candidate.email === email),
+      signal,
+    );
+
+    if (user === undefined) {
+      return null;
+    }
+
+    lastSessionId += 1;
+
+    const token = `session-${lastSessionId}`;
+
+    sessions.add(token);
+
+    return { token, user };
+  },
+  /** Ends the session of `token`: a sign-out, a timeout or a revocation. */
+  endSession: (token: string): void => {
+    sessions.delete(token);
+  },
+  /**
+   * Answers what `request` answers while the session of `token` is on, and
+   * rejects with `SessionExpiredError` once it is not. The API checks when it
+   * answers, so a session that ends while the request is in flight answers 401
+   * too.
+   */
+  authorized: async <T>(token: string, request: Promise<T>): Promise<T> => {
+    const answer = await request;
+
+    if (!sessions.has(token)) {
+      throw new SessionExpiredError();
+    }
+
+    return answer;
   },
 };
