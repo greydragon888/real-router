@@ -14,7 +14,7 @@ Orders, an order and its payments: three nested routes, each with data of its ow
 
 ## Tests
 
-- `tests/router.test.ts` — the router and the plugin without a DOM, on fake timers: a deep link, a tab change, an order change, the store hit, the aborts on re-entry, on leaving, on `stop()`, and none on a refused navigation
+- `tests/router.test.ts` — the router and the plugin without a DOM, on fake timers: a deep link, a tab change, an order change, the store hit, the aborts on re-entry, on leaving, on `stop()`, and none on a refused navigation; Back and Forward over `memory-plugin`: no request for what the store holds, and an order Back aborts requested again on Forward
 - `e2e/nested-data.spec.ts` — Playwright against the built app, with the page's clock paused where the test needs a load in flight
 
 ## Structure

@@ -27,6 +27,7 @@
   "devDependencies": {
     "@playwright/test": "1.65.2",
     "@preact/preset-vite": "2.10.6",
+    "@real-router/memory-plugin": "*",
     "@testing-library/jest-dom": "~8.0.0",
     "@testing-library/preact": "~3.2.4",
     "@testing-library/user-event": "~14.6.1",

@@ -294,3 +294,97 @@ describe("a session the API ends under an open page", () => {
     ]);
   });
 });
+
+describe("Back and Forward inside a session", () => {
+  /** The state the next navigation commits: `back()` and `forward()` return nothing. */
+  function nextCommit(): Promise<State> {
+    return new Promise((resolve) => {
+      const unsubscribe = router.subscribe(({ route }) => {
+        unsubscribe();
+        resolve(route);
+      });
+    });
+  }
+
+  beforeEach(async () => {
+    vi.useFakeTimers();
+    vi.resetModules();
+    ({ api } = await import("../../../../shared/api"));
+    ({ store } = await import("../../../../shared/store"));
+    ({ cache } = await import("../src/cache"));
+    data = await import("../src/data");
+    session = await import("../src/session");
+    signIn = await import("../src/signIn");
+
+    const { createAppRouter } = await import("../src/router");
+    // Imported after the reset, as the router is: the plugin reads the copy
+    // of core the router was built by.
+    const { memoryPluginFactory } = await import("@real-router/memory-plugin");
+
+    router = createAppRouter();
+    router.usePlugin(memoryPluginFactory());
+    await router.start("/login");
+    await signInAs("alice@example.com");
+    await vi.advanceTimersByTimeAsync(LOAD_MS);
+  });
+
+  afterEach(() => {
+    router.stop();
+    vi.useRealTimers();
+  });
+
+  it("shows each page from the cache, without a request", async () => {
+    await router.navigate("products", {}, { sort: "name", page: 2 });
+    await vi.advanceTimersByTimeAsync(LOAD_MS);
+
+    let commit = nextCommit();
+
+    router.back();
+
+    await expect(commit).resolves.toMatchObject({ path: "/products" });
+    expect(shown("name", 1)).toStrictEqual(["Keyboard", "Laptop"]);
+
+    commit = nextCommit();
+    router.forward();
+
+    await expect(commit).resolves.toMatchObject({
+      path: "/products?sort=name&page=2",
+    });
+    expect(shown("name", 2)).toStrictEqual(["Monitor"]);
+    expect(requests()).toStrictEqual([
+      ["products?sort=name&page=1", "done"],
+      ["products?sort=name&page=2", "done"],
+    ]);
+  });
+
+  it("aborts the page it leaves on Back, and signs out to it on the 401 of Forward", async () => {
+    await router.navigate("products", {}, { sort: "name", page: 2 });
+
+    let commit = nextCommit();
+
+    router.back();
+    await commit;
+    await vi.advanceTimersByTimeAsync(LOAD_MS);
+
+    expect(shown("name", 2)).toBeUndefined();
+
+    const signIns = trackSignIns();
+
+    api.endSession(token());
+    commit = nextCommit();
+    router.forward();
+
+    await expect(commit).resolves.toMatchObject({
+      path: "/products?sort=name&page=2",
+    });
+
+    await vi.advanceTimersByTimeAsync(LOAD_MS);
+
+    expect(signIns).toStrictEqual(["/products?sort=name&page=2"]);
+    expect(requests()).toStrictEqual([
+      ["products?sort=name&page=1", "done"],
+      ["products?sort=name&page=2", "aborted"],
+      ["products?sort=name&page=2", "401"],
+    ]);
+  });
+});

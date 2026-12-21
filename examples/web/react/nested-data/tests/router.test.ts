@@ -1,4 +1,5 @@
 import { createRouter } from "@real-router/core";
+import { memoryPluginFactory } from "@real-router/memory-plugin";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { store } from "../../../../shared/store";
@@ -13,7 +14,7 @@ import {
 import { routerOptions, routes } from "../src/routes";
 
 import type { DataRequest } from "../src/data";
-import type { Route, Router } from "@real-router/core";
+import type { Route, Router, State } from "@real-router/core";
 
 /** How long the shared API takes to answer. */
 const LOAD_MS = 300;
@@ -156,6 +157,92 @@ describe("each level loads its own data once its navigation commits", () => {
     expect(requests().map(([, status]) => status)).toStrictEqual([
       "aborted",
       "aborted",
+    ]);
+  });
+});
+
+describe("Back and Forward show what each level holds", () => {
+  let router: Router;
+
+  /** The state the next navigation commits: `back()` and `forward()` return nothing. */
+  function nextCommit(): Promise<State> {
+    return new Promise((resolve) => {
+      const unsubscribe = router.subscribe(({ route }) => {
+        unsubscribe();
+        resolve(route);
+      });
+    });
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    router = createRouter(routes, routerOptions);
+    router.usePlugin(
+      segmentDataPluginFactory(segmentData),
+      memoryPluginFactory(),
+    );
+  });
+
+  afterEach(() => {
+    router.stop();
+    store.clear();
+    vi.useRealTimers();
+  });
+
+  it("requests nothing again on Back and Forward between pages it holds", async () => {
+    await router.start("/orders/1/payments");
+    await vi.advanceTimersByTimeAsync(LOAD_MS);
+    await router.navigate("orders.order", { id: "3" });
+    await vi.advanceTimersByTimeAsync(LOAD_MS);
+
+    let commit = nextCommit();
+
+    router.back();
+
+    await expect(commit).resolves.toMatchObject({ path: "/orders/1/payments" });
+    expect(store.get(orderKey("1"))).toMatchObject({ customer: "Alice" });
+    expect(store.get(paymentsKey("1"))).toHaveLength(1);
+
+    commit = nextCommit();
+    router.forward();
+
+    await expect(commit).resolves.toMatchObject({ path: "/orders/3" });
+    expect(store.get(orderKey("3"))).toMatchObject({ customer: "Carol" });
+    expect(requests()).toStrictEqual([
+      [ORDERS_KEY, "done"],
+      [orderKey("1"), "done"],
+      [paymentsKey("1"), "done"],
+      [orderKey("3"), "done"],
+    ]);
+  });
+
+  it("aborts the order it leaves on Back, and requests it again on Forward", async () => {
+    await router.start("/orders/1");
+    await vi.advanceTimersByTimeAsync(LOAD_MS);
+    await router.navigate("orders.order", { id: "3" });
+
+    let commit = nextCommit();
+
+    router.back();
+
+    await expect(commit).resolves.toMatchObject({ path: "/orders/1" });
+
+    await vi.advanceTimersByTimeAsync(LOAD_MS);
+
+    expect(store.get(orderKey("3"))).toBeUndefined();
+
+    commit = nextCommit();
+    router.forward();
+
+    await expect(commit).resolves.toMatchObject({ path: "/orders/3" });
+
+    await vi.advanceTimersByTimeAsync(LOAD_MS);
+
+    expect(requests()).toStrictEqual([
+      [ORDERS_KEY, "done"],
+      [orderKey("1"), "done"],
+      [orderKey("3"), "aborted"],
+      [orderKey("3"), "done"],
     ]);
   });
 });

@@ -1,10 +1,11 @@
 import { createRouter } from "@real-router/core";
 import { lifecyclePluginFactory } from "@real-router/lifecycle-plugin";
+import { memoryPluginFactory } from "@real-router/memory-plugin";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { UserInput } from "../../../../shared/api";
 import type { DataRequest } from "../src/data";
-import type { Router } from "@real-router/core";
+import type { Router, State } from "@real-router/core";
 
 /** How long the shared API takes to answer. */
 const LOAD_MS = 300;
@@ -39,19 +40,22 @@ const bobby: UserInput = {
   role: "admin",
 };
 
+/** Imports the modules again and creates the router over them. */
+async function setUp(): Promise<void> {
+  vi.useFakeTimers();
+  vi.resetModules();
+  ({ api } = await import("../../../../shared/api"));
+  ({ store } = await import("../../../../shared/store"));
+  data = await import("../src/data");
+
+  const { routerOptions, routes } = await import("../src/routes");
+
+  router = createRouter(routes, routerOptions);
+  router.usePlugin(lifecyclePluginFactory());
+}
+
 describe("a save refreshes what the screen shows, without a navigation", () => {
-  beforeEach(async () => {
-    vi.useFakeTimers();
-    vi.resetModules();
-    ({ api } = await import("../../../../shared/api"));
-    ({ store } = await import("../../../../shared/store"));
-    data = await import("../src/data");
-
-    const { routerOptions, routes } = await import("../src/routes");
-
-    router = createRouter(routes, routerOptions);
-    router.usePlugin(lifecyclePluginFactory());
-  });
+  beforeEach(setUp);
 
   afterEach(() => {
     router.stop();
@@ -223,5 +227,92 @@ describe("a save refreshes what the screen shows, without a navigation", () => {
       "No user #9",
     );
     expect(requests().slice(2)).toStrictEqual([["save user:9", "failed"]]);
+  });
+});
+
+describe("Back and Forward show what the store holds after a save", () => {
+  /** The state the next navigation commits: `back()` and `forward()` return nothing. */
+  function nextCommit(): Promise<State> {
+    return new Promise((resolve) => {
+      const unsubscribe = router.subscribe(({ route }) => {
+        unsubscribe();
+        resolve(route);
+      });
+    });
+  }
+
+  beforeEach(async () => {
+    await setUp();
+    router.usePlugin(memoryPluginFactory());
+  });
+
+  afterEach(() => {
+    router.stop();
+    vi.useRealTimers();
+  });
+
+  it("requests nothing again on Back and Forward between users it holds", async () => {
+    await router.start("/users/1");
+    await vi.advanceTimersByTimeAsync(LOAD_MS);
+    await router.navigate("users.user", { id: "2" });
+    await vi.advanceTimersByTimeAsync(LOAD_MS);
+
+    let commit = nextCommit();
+
+    router.back();
+
+    await expect(commit).resolves.toMatchObject({ path: "/users/1" });
+    expect(store.get(data.userKey("1"))).toMatchObject({ name: "Alice" });
+
+    commit = nextCommit();
+    router.forward();
+
+    await expect(commit).resolves.toMatchObject({ path: "/users/2" });
+    expect(store.get(data.userKey("2"))).toMatchObject({ name: "Bob" });
+    expect(requests()).toStrictEqual([
+      ["users", "done"],
+      ["user:1", "done"],
+      ["user:2", "done"],
+    ]);
+  });
+
+  it("drops the user a save left on Back, and loads the saved one on Forward", async () => {
+    await router.start("/users/1");
+    await vi.advanceTimersByTimeAsync(LOAD_MS);
+    await router.navigate("users.user", { id: "2" });
+    await vi.advanceTimersByTimeAsync(LOAD_MS);
+
+    const saving = data.saveUser(router, "2", bobby);
+    let commit = nextCommit();
+
+    router.back();
+
+    await expect(commit).resolves.toMatchObject({ path: "/users/1" });
+
+    await vi.advanceTimersByTimeAsync(LOAD_MS);
+
+    await expect(saving).resolves.toMatchObject({ ok: true });
+    expect(store.get(data.userKey("2"))).toBeUndefined();
+
+    await vi.advanceTimersByTimeAsync(LOAD_MS);
+
+    expect(names()).toStrictEqual(["Alice", "Bobby", "Carol"]);
+
+    commit = nextCommit();
+    router.forward();
+
+    await expect(commit).resolves.toMatchObject({ path: "/users/2" });
+
+    await vi.advanceTimersByTimeAsync(LOAD_MS);
+
+    expect(store.get(data.userKey("2"))).toMatchObject({ name: "Bobby" });
+    expect(requests()).toStrictEqual([
+      ["users", "done"],
+      ["user:1", "done"],
+      ["user:2", "done"],
+      ["save user:2", "done"],
+      ["users", "done"],
+      ["user:2", "done"],
+    ]);
   });
 });

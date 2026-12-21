@@ -13,7 +13,7 @@ A session the API ends under a page that is already open: the next request answe
 
 ## Tests
 
-- `tests/router.test.ts` — the router, the hooks and the requests without a DOM, on fake timers: a signed-out deep link and the return, a 401 of a navigation's load, of a load in flight and of a Refresh, several 401s of one session, a sign-out, a cached page, a signed-in user's 404
+- `tests/router.test.ts` — the router, the hooks and the requests without a DOM, on fake timers: a signed-out deep link and the return, a 401 of a navigation's load, of a load in flight and of a Refresh, several 401s of one session, a sign-out, a cached page, a signed-in user's 404; Back and Forward inside a session over `memory-plugin`: each page from the cache, and the 401 of a page Back aborted
 - `e2e/session-expiry.spec.ts` — Playwright against the built app: the return and the history entries, a load in flight with the page's clock paused, a reload, a sign-out
 
 ## Structure

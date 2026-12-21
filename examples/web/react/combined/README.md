@@ -20,7 +20,7 @@ Sign in as `alice@example.com` (admin), `bob@example.com` (editor) or `carol@exa
 
 ## Tests
 
-- `tests/router.test.ts` — the router without a DOM: guards, the route tree swap, the data hooks with preload and abort, `AbortSignal` cancellation
+- `tests/router.test.ts` — the router without a DOM: guards, the route tree swap, the data hooks with preload and abort, `AbortSignal` cancellation, Back and Forward over `memory-plugin`
 - `tests/components.test.tsx` — the pages through Testing Library
 - `e2e/combined.spec.ts` — Playwright against the built app
 

@@ -13,7 +13,7 @@ A product list that is what its URL names: `?q`, `?page` and `?sort` are the req
 
 ## Tests
 
-- `tests/router.test.ts` — the router without a DOM, on fake timers: what the hook loads for a query, a rejected query, a change of the query alone, the list kept until the next arrives, the aborts and the store hit
+- `tests/router.test.ts` — the router without a DOM, on fake timers: what the hook loads for a query, a rejected query, a change of the query alone, the list kept until the next arrives, the aborts and the store hit; Back and Forward over `memory-plugin`: each page at once, and a page Back aborts requested again on Forward
 - `e2e/search-list.spec.ts` — Playwright against the built app, with the page's clock paused where the test needs a load in flight
 
 ## Structure

@@ -1,7 +1,8 @@
 import { createRouter, errorCodes, UNKNOWN_ROUTE } from "@real-router/core";
 import { getDependenciesApi, getRoutesApi } from "@real-router/core/api";
 import { lifecyclePluginFactory } from "@real-router/lifecycle-plugin";
-import { describe, afterEach, it, expect } from "vitest";
+import { memoryPluginFactory } from "@real-router/memory-plugin";
+import { describe, afterEach, beforeEach, it, expect } from "vitest";
 
 import { defineAbilities } from "../../../../shared/abilities";
 import { api } from "../../../../shared/api";
@@ -15,7 +16,7 @@ import {
 } from "../src/routes";
 
 import type { AppDependencies } from "../src/types";
-import type { Router } from "@real-router/core";
+import type { Router, State } from "@real-router/core";
 
 /** The store key of the list the `products` route opens on. */
 const FIRST_PAGE = productsKey(productsQuery({}));
@@ -450,5 +451,89 @@ describe("AbortSignal cancellation", () => {
       code: errorCodes.TRANSITION_CANCELLED,
     });
     expect(router.getState()?.name).toBe("dashboard");
+  });
+});
+
+// =========================================================================
+// j) History steps — memoryPluginFactory
+// =========================================================================
+describe("History steps — memoryPluginFactory", () => {
+  let router: Router<AppDependencies>;
+
+  /** The state the next navigation commits: `back()` and `forward()` return nothing. */
+  function nextCommit(): Promise<State> {
+    return new Promise((resolve) => {
+      const unsubscribe = router.subscribe(({ route }) => {
+        unsubscribe();
+        resolve(route);
+      });
+    });
+  }
+
+  beforeEach(async () => {
+    router = createRouter<AppDependencies>(privateRoutes, {
+      defaultRoute: "dashboard",
+    });
+    router.usePlugin(lifecyclePluginFactory(), memoryPluginFactory());
+    await router.start("/dashboard");
+
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    router.stop();
+    vi.useRealTimers();
+  });
+
+  it("shows each page from the store on Back and Forward, without loading it again", async () => {
+    await router.navigate("products");
+    await vi.advanceTimersByTimeAsync(300);
+    await router.navigate("products", {}, { page: 2, sort: "name" });
+    await vi.advanceTimersByTimeAsync(300);
+
+    const getProducts = vi.spyOn(api, "getProducts");
+    let commit = nextCommit();
+
+    router.back();
+
+    await expect(commit).resolves.toMatchObject({
+      path: "/products?page=1&sort=name",
+    });
+    expect(store.get(FIRST_PAGE)).toHaveLength(2);
+
+    commit = nextCommit();
+    router.forward();
+
+    await expect(commit).resolves.toMatchObject({
+      path: "/products?page=2&sort=name",
+    });
+    expect(store.get(productsKey({ page: 2, sort: "name" }))).toHaveLength(1);
+    expect(getProducts).not.toHaveBeenCalled();
+  });
+
+  it("aborts the load of the page it leaves on Back, and loads it again on Forward", async () => {
+    await router.navigate("products");
+
+    let commit = nextCommit();
+
+    router.back();
+
+    await expect(commit).resolves.toMatchObject({ name: "dashboard" });
+
+    await vi.advanceTimersByTimeAsync(300);
+
+    // Aborted: neither the list nor an error.
+    expect(store.get(FIRST_PAGE)).toBeUndefined();
+    expect(store.get(errorKey(FIRST_PAGE))).toBeNull();
+
+    commit = nextCommit();
+    router.forward();
+
+    await expect(commit).resolves.toMatchObject({ name: "products" });
+    expect(store.get(FIRST_PAGE)).toBeUndefined();
+
+    await vi.advanceTimersByTimeAsync(300);
+
+    expect(store.get(FIRST_PAGE)).toHaveLength(2);
   });
 });

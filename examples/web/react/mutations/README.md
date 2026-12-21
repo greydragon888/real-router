@@ -15,7 +15,7 @@ A React Server Component app writes through a server action instead: [ssr-rsc](.
 
 ## Tests
 
-- `tests/router.test.ts` — the router, the hooks and the save without a DOM, on fake timers: a deep link, the aborts of a committed navigation, a refused save, the refresh and the old values meanwhile, a save the user navigates away from, a load in flight that a refresh aborts, a save of an unknown user
+- `tests/router.test.ts` — the router, the hooks and the save without a DOM, on fake timers: a deep link, the aborts of a committed navigation, a refused save, the refresh and the old values meanwhile, a save the user navigates away from, a load in flight that a refresh aborts, a save of an unknown user; Back and Forward over `memory-plugin`: no request for what the store holds, and a save answered after Back
 - `e2e/mutations.spec.ts` — Playwright against the built app, with the page's clock paused where the test needs a save or a load in flight
 
 ## Structure

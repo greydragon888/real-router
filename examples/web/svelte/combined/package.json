@@ -26,6 +26,7 @@
   },
   "devDependencies": {
     "@playwright/test": "1.65.2",
+    "@real-router/memory-plugin": "*",
     "@sveltejs/vite-plugin-svelte": "7.3.2",
     "@testing-library/jest-dom": "~8.0.0",
     "@testing-library/svelte": "~5.4.2",
