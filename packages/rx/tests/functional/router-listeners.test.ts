@@ -1,10 +1,10 @@
 import { createRouter } from "@real-router/core";
 import { describe, it, expect } from "vitest";
 
-import { events$, state$ } from "../../src";
+import { events$, state$ } from "@real-router/rx";
 
-import type { RxObservable } from "../../src";
 import type { Router } from "@real-router/core";
+import type { RxObservable } from "@real-router/rx";
 
 /**
  * The router's cap counts the listeners a stream registers: with

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { distinctUntilChanged, map, RxObservable } from "../../../src";
+import { distinctUntilChanged, map, RxObservable } from "@real-router/rx";
 
 describe("distinctUntilChanged", () => {
   it("should filter consecutive duplicate values with default comparator", () => {
