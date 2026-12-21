@@ -2,7 +2,8 @@ import { render, screen } from "@testing-library/svelte";
 import { flushSync } from "svelte";
 import { describe, it, expect, vi } from "vitest";
 
-import { createHttpStatusSink } from "../../src/utils/createHttpStatusSink";
+import { createHttpStatusSink } from "@real-router/svelte/ssr";
+
 import HttpStatusCodeBasicTest from "../helpers/HttpStatusCodeBasicTest.svelte";
 import HttpStatusCodeMultipleTest from "../helpers/HttpStatusCodeMultipleTest.svelte";
 import HttpStatusCodeNestedTest from "../helpers/HttpStatusCodeNestedTest.svelte";

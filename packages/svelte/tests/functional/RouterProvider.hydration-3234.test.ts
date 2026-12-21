@@ -9,8 +9,8 @@ import RouteCaptureWithProvider from "../helpers/RouteCaptureWithProvider.svelte
 import RouterProviderAnnounceTest from "../helpers/RouterProviderAnnounceTest.svelte";
 import RouterProviderViewTransitionsTest from "../helpers/RouterProviderViewTransitionsTest.svelte";
 
-import type { RouteContext } from "../../src/types";
 import type { Router } from "@real-router/core";
+import type { RouteContext } from "@real-router/svelte";
 
 /**
  * #3234 — after its first render the provider takes the step that ends

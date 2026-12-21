@@ -1,5 +1,6 @@
 <script lang="ts">
-  import RouteView from "../../src/components/RouteView.svelte";
+  import { RouteView } from "@real-router/svelte";
+
   import TestRouterProvider from "./TestRouterProvider.svelte";
 
   import type { Router } from "@real-router/core";

@@ -2,7 +2,8 @@ import { createRouter } from "@real-router/core";
 import { flushSync } from "svelte";
 import { describe, expect, it } from "vitest";
 
-import Link from "../../src/components/Link.svelte";
+import { Link } from "@real-router/svelte";
+
 import { renderWithRouter } from "../helpers";
 
 // #2947: a <Link> to a route that forwards answers what `router.isActiveRoute`

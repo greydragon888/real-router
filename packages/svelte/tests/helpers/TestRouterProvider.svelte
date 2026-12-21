@@ -1,5 +1,5 @@
 <script lang="ts">
-  import RouterProvider from "../../src/RouterProvider.svelte";
+  import { RouterProvider } from "@real-router/svelte";
 
   import type { Router } from "@real-router/core";
   import type { Snippet } from "svelte";

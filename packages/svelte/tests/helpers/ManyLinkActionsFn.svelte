@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { createLinkAction } from "../../src/actions/link.svelte";
+  import { createLinkAction } from "@real-router/svelte";
 
   // Mounts N `use:link` anchors sharing one createLinkAction factory — used to
   // assert event delegation (#1253): N nodes register ZERO per-node listeners.

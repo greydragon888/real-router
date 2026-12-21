@@ -117,20 +117,18 @@ These properties drive a structural double: its own `isActiveRoute` decides, and
 | 5 | **Concurrent requests — N sinks isolate writes** — N distinct sinks written with distinct codes (sequentially OR via `Promise.all` with microtask yields) each retain their own value, no cross-contamination | Stronger form of Inv1 pinning realistic SSR-render semantics; a regression toward module-level state would silently leak status codes between concurrent requests |
 | 6 | **All HTTP status codes (1xx-5xx) round-trip** — every realistic status code (101, 200, 201, 204, 301, 302, 304, 4xx, 5xx) is stored and read back verbatim; `undefined` is a valid reset value | Value-preservation lock across the full HTTP code surface; some prior implementations clamped or validated codes — this contract is "store whatever the consumer writes" |
 
-## getActiveSegment (RouteView component-local helper)
+## getActiveSegment (RouteView's segment walk)
 
-Helper lives inside the `<script module>` block of `RouteView.svelte`. Property tests use an inline replica that depends on the production `startsWithSegment` from `@real-router/route-utils`.
+`src/components/RouteView.helpers.ts`; the property tests import it. `RouteView` passes it the segment snippets alone: `self` and `notFound` are named props of the component, so a route literally named either never selects its snippet — a contract of the component, held by its functional tests.
 
 | # | Invariant | Why it must hold |
 |---|-----------|-----------------|
-| 1 | **Reserved names `notFound` / `self` never returned** — even when the route literally starts with `notFound.` / `self.` and a snippet of that name is registered; the result is always typed `string` (never `undefined` / `null`) | `notFound` is the UNKNOWN_ROUTE fallback slot; `self` is the exact-match slot for the node. Confusing them with regular segments would silently route unmatched URLs to a wrong page |
-| 2 | **Dotted reserved-prefix routes (`notFound.detail`) are excluded** — the route does not unintentionally pick up the reserved snippet | Locks the contract that reserved slots are render-time only, never segment-match targets |
-| 3 | **Empty result when no segment matches** — returns `""`, not `undefined`, not `notFound` | Sentinel for `RouteView` to fall through to the `notFound`/`self` branches |
-| 4 | **First-match wins** — `for…in` insertion order (ES2015+ spec) is observable; the first non-reserved snippet whose name forms a segment prefix is returned | Consumers expect deterministic resolution; out-of-order iteration would cause flicker between hot-reloads |
-| 5 | **Nested `node` prefix composition** — segment `s` under `node="users"` matches `users.s`, not `s` or `<other>.s` | Nested `<RouteView nodeName="users">` must only see routes under that node |
-| 6 | **Snippet keys with `undefined` / `null` values still matched by key** — the function inspects KEYS only (via `for…in`), not values; reserved-name check still applies even when value is `undefined` | Consumers sometimes pass `notFound: undefined` for conditional rendering; locks iteration semantics so a future refactor that filtered by truthy values doesn't silently change matching |
-| 7 | **100-segment route names — no stack overflow, O(N) iteration** — the function uses `for…in` over snippets (constant N) and `startsWithSegment` on each; depth of the route name does not change complexity | Pathological-depth lock; pins the linear-in-snippets contract against any matcher refactor that re-introduced per-segment recursion |
-| 8 | **Leading dot (`.foo`) — no match for `foo` snippet (literal `.foo` ≠ `foo`)** — `startsWithSegment(".foo", "foo")` is false because the leading dot is not a valid segment separator | Boundary-parser lock for real-router's "route names never start with `.`" convention; surfaces drift if `startsWithSegment` ever started accepting dot-prefixed inputs |
+| 1 | **Empty result when no segment matches** — returns `""`, not `undefined` | Sentinel for `RouteView` to fall through to the `notFound`/`self` branches |
+| 2 | **First-match wins** — own keys come in insertion order (ES2015+ spec); the first snippet whose name forms a segment prefix is returned | Consumers expect deterministic resolution; out-of-order iteration would cause flicker between hot-reloads |
+| 3 | **Nested `node` prefix composition** — segment `s` under `node="users"` matches `users.s`, not `s` or `<other>.s` | Nested `<RouteView nodeName="users">` must only see routes under that node |
+| 4 | **Snippet keys with `undefined` / `null` values still matched by key** — the function inspects KEYS only, not values | Locks iteration semantics so a future refactor that filtered by truthy values doesn't silently change matching |
+| 5 | **100-segment route names — no stack overflow, O(N) iteration** — the function walks the snippets' own keys (constant N) with `startsWithSegment` on each; depth of the route name does not change complexity | Pathological-depth lock; pins the linear-in-snippets contract against any matcher refactor that re-introduced per-segment recursion |
+| 6 | **Leading dot (`.foo`) — no match for `foo` snippet (literal `.foo` ≠ `foo`)** — `startsWithSegment(".foo", "foo")` is false because the leading dot is not a valid segment separator | Boundary-parser lock for real-router's "route names never start with `.`" convention; surfaces drift if `startsWithSegment` ever started accepting dot-prefixed inputs |
 
 ## createReactiveSource
 

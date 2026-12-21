@@ -1,5 +1,5 @@
 <script lang="ts">
-  import Link from "../../src/components/Link.svelte";
+  import { Link } from "@real-router/svelte";
 
   import type { Params } from "@real-router/core";
 

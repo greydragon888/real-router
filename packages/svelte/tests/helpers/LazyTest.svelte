@@ -1,5 +1,6 @@
 <script lang="ts">
-  import Lazy from "../../src/components/Lazy.svelte";
+  import { Lazy } from "@real-router/svelte";
+
   import TestRouterProvider from "./TestRouterProvider.svelte";
 
   import type { Router } from "@real-router/core";

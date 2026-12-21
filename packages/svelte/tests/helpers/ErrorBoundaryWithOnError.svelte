@@ -1,5 +1,6 @@
 <script lang="ts">
-  import RouterErrorBoundary from "../../src/components/RouterErrorBoundary.svelte";
+  import { RouterErrorBoundary } from "@real-router/svelte";
+
   import TestRouterProvider from "./TestRouterProvider.svelte";
 
   import type { Router, RouterError, State } from "@real-router/core";

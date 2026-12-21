@@ -6,6 +6,9 @@
 
   import type { Snippet } from "svelte";
 
+  // `self` and `notFound` are named props, so the rest — the segment
+  // snippets the walk reads — never holds them: a route literally named
+  // either never selects its snippet as a segment.
   let {
     nodeName,
     self,

@@ -1,9 +1,10 @@
 <script lang="ts">
-  import RouterProvider from "../../src/RouterProvider.svelte";
+  import { RouterProvider } from "@real-router/svelte";
+
   import RouteCapture from "./RouteCapture.svelte";
 
-  import type { RouteContext } from "../../src/types";
   import type { Router } from "@real-router/core";
+  import type { RouteContext } from "@real-router/svelte";
 
   // #778 P1 fixture: a `route.current` reader (RouteCapture) gated behind a
   // plain `{#if show}` under the REAL RouterProvider (so the lazy

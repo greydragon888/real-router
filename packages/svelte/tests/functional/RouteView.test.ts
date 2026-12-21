@@ -1,10 +1,11 @@
+import { getRoutesApi } from "@real-router/core/api";
 import { render, screen } from "@testing-library/svelte";
 import { flushSync } from "svelte";
 import { describe, beforeEach, afterEach, it, expect } from "vitest";
 
-import { getActiveSegment } from "../../src/components/RouteView.helpers";
 import { createTestRouterWithADefaultRouter } from "../helpers";
 import RouteViewBasicTest from "../helpers/RouteViewBasicTest.svelte";
+import RouteViewBoundaryTest from "../helpers/RouteViewBoundaryTest.svelte";
 import RouteViewNestedTest from "../helpers/RouteViewNestedTest.svelte";
 import RouteViewNoNotFoundTest from "../helpers/RouteViewNoNotFoundTest.svelte";
 import RouteViewSelfTest from "../helpers/RouteViewSelfTest.svelte";
@@ -136,120 +137,63 @@ describe("RouteView", () => {
     });
   });
 
-  describe("getActiveSegment (pure helper)", () => {
-    it("returns the matching segment for a top-level node", () => {
-      expect(
-        getActiveSegment("users.list", "", { users: () => {}, home: () => {} }),
-      ).toBe("users");
+  // RouteView hands the walk its segment snippets alone: `nodeName`, `self`
+  // and `notFound` are named props, so neither reserved snippet is a segment,
+  // whatever the routes are called.
+  describe("Segment matching", () => {
+    it("matches a snippet at a segment boundary, not a route name that only starts with it", async () => {
+      getRoutesApi(router).add([{ name: "user", path: "/user" }]);
+      await router.start("/users/list");
+
+      render(RouteViewBoundaryTest, { props: { router } });
+
+      expect(screen.queryByTestId("user")).toBeNull();
+      expect(screen.getByTestId("users")).toHaveTextContent("Users Page");
     });
 
-    it("returns the matching segment for a nested node", () => {
-      expect(
-        getActiveSegment("users.list", "users", {
-          list: () => {},
-          view: () => {},
-        }),
-      ).toBe("list");
+    it("CONTROL — the snippet named like the route renders", async () => {
+      getRoutesApi(router).add([{ name: "user", path: "/user" }]);
+      await router.start("/user");
+
+      render(RouteViewBoundaryTest, { props: { router } });
+
+      expect(screen.getByTestId("user")).toHaveTextContent("User Page");
+      expect(screen.queryByTestId("users")).toBeNull();
     });
 
-    it("returns empty string when no segment matches", () => {
-      expect(
-        getActiveSegment("about", "", { home: () => {}, users: () => {} }),
-      ).toBe("");
-    });
-
-    it("returns empty string for an empty routeName", () => {
-      expect(getActiveSegment("", "", { home: () => {} })).toBe("");
-    });
-
-    it("ignores enumerable Object.prototype extensions instead of treating them as slots (#1853)", () => {
-      const name = "__real_router_test_extension__";
-
-      (Object.prototype as any)[name] = () => {};
-      try {
-        // An enumerable member some library left on Object.prototype walks in
-        // with for...in; it is not a slot and must never match a route.
-        expect(getActiveSegment(`${name}.list`, "", { home: () => {} })).toBe(
-          "",
-        );
-        expect(getActiveSegment("home", "", { home: () => {} })).toBe("home");
-      } finally {
-        delete (Object.prototype as any)[name];
-      }
-    });
-
-    it("pins WHY the walk is Object.keys and not Object.hasOwn (#1853)", () => {
-      // ⚑ The cell above cannot tell the two apart: on a plain object
-      // `for…in` + `Object.hasOwn` enumerates exactly what `Object.keys` does,
-      // so it stays green under either spelling. This one discriminates.
-      //
-      // The real bag is the rest of `$props()`, and it contradicts itself:
-      // its descriptor lookup reads THROUGH to the source props while its
-      // own-keys list does not. So `Object.hasOwn` answers `true` for a name
-      // only the prototype carries, and a `hasOwn` gate lets it past;
-      // `Object.keys` consults the own-keys list first and never puts such a
-      // name to the descriptor lookup at all. Reproduced here from a live
-      // render.
-      const source: Record<string, unknown> = Object.assign(
-        Object.create({ users: 1 }) as Record<string, unknown>,
-        { about: () => undefined },
-      );
-      const bag = new Proxy(source, {
-        getOwnPropertyDescriptor(target, key) {
-          const value = (target as Record<string | symbol, unknown>)[key];
-
-          return value === undefined
-            ? undefined
-            : { value, enumerable: true, configurable: true, writable: true };
+    it("a route named notFound, or under it, does not render the notFound snippet", async () => {
+      getRoutesApi(router).add([
+        {
+          name: "notFound",
+          path: "/not-found",
+          children: [{ name: "detail", path: "/detail" }],
         },
+      ]);
+      await router.start("/home");
+      await router.navigate("notFound");
+
+      render(RouteViewBasicTest, { props: { router } });
+
+      const rendered = [document.body.textContent.trim()];
+
+      await router.navigate("notFound.detail");
+      flushSync();
+      rendered.push(document.body.textContent.trim());
+
+      expect(rendered).toStrictEqual(["", ""]);
+    });
+
+    it("a child route named self renders neither the self snippet nor a segment", async () => {
+      getRoutesApi(router).add([{ name: "self", path: "/self" }], {
+        parent: "users",
       });
+      await router.start("/home");
+      await router.navigate("users.self");
 
-      // The contradiction, asserted rather than described.
-      expect(Object.getOwnPropertyNames(bag)).toStrictEqual(["about"]);
-      expect(Object.hasOwn(bag, "users")).toBe(true);
+      render(RouteViewSelfTest, { props: { router } });
 
-      // So a `hasOwn` gate would admit `users`; an own-keys walk does not.
-      expect(getActiveSegment("users.detail", "", bag)).toBe("");
-      expect(getActiveSegment("about", "", bag)).toBe("about"); // CONTROL
-    });
-
-    it("treats hyphens as part of the segment, not as boundaries", () => {
-      // "one-more-test" must NOT match snippet "one"
-      expect(getActiveSegment("one-more-test", "", { one: () => {} })).toBe("");
-    });
-
-    it("matches a segment that itself contains hyphens", () => {
-      expect(
-        getActiveSegment("users-extra.list", "users-extra", {
-          list: () => {},
-        }),
-      ).toBe("list");
-    });
-
-    it("is case-sensitive", () => {
-      expect(getActiveSegment("users.list", "", { Users: () => {} })).toBe("");
-    });
-
-    // Critical: a snippet named "notFound" must NEVER be picked as a regular
-    // segment match — it is reserved for the UNKNOWN_ROUTE fallback. Even if a
-    // route is literally named "notFound", the snippet must not be returned
-    // from getActiveSegment.
-    it("never returns 'notFound' even when the route name matches it exactly", () => {
-      expect(getActiveSegment("notFound", "", { notFound: () => {} })).toBe("");
-    });
-
-    it("never returns 'notFound' for a child route under a 'notFound' parent", () => {
-      expect(
-        getActiveSegment("notFound.detail", "", { notFound: () => {} }),
-      ).toBe("");
-    });
-
-    it("never returns 'self' even when the route name matches it exactly", () => {
-      expect(getActiveSegment("self", "", { self: () => {} })).toBe("");
-    });
-
-    it("never returns 'self' for a child route under a 'self' parent", () => {
-      expect(getActiveSegment("self.detail", "", { self: () => {} })).toBe("");
+      expect(router.getState()?.name).toBe("users.self");
+      expect(document.body.textContent.trim()).toBe("");
     });
   });
 

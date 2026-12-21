@@ -1,5 +1,5 @@
 <script lang="ts">
-  import ClientOnly from "../../src/components/ClientOnly.svelte";
+  import { ClientOnly } from "@real-router/svelte/ssr";
 </script>
 
 <ClientOnly>

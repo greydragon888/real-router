@@ -55,7 +55,7 @@ src/
 ├── components/                           # Svelte components (.svelte) — 10 total (4 client + 6 SSR)
 │   ├── Link.svelte
 │   ├── RouteView.svelte                  # Declarative route matching via named snippets
-│   ├── RouteView.helpers.ts              # getActiveSegment + RESERVED_SLOT_NAMES (`self`, `notFound`)
+│   ├── RouteView.helpers.ts              # getActiveSegment — the walk over the segment snippets
 │   ├── Lazy.svelte                       # Lazy-load route content with fallback
 │   ├── RouterErrorBoundary.svelte        # Declarative error handling — uses createDismissableError
 │   ├── ClientOnly.svelte                 # /ssr — server fallback → client children swap
@@ -578,7 +578,7 @@ An anchor's `target` names the browsing context the URL should load into. Three 
 
 ### Snippet Names `self` and `notFound` Are Reserved in `RouteView`
 
-`self` renders when the active route name equals `nodeName`, and `notFound` is the fallback for `UNKNOWN_ROUTE`. `RESERVED_SLOT_NAMES` in `components/RouteView.helpers.ts` keeps both out of segment matching: even with a literal route named `self` or `notFound` (or `notFound.detail`), the snippet is **never** picked as a regular segment match. Use a different snippet name if you need to render a route literally called `self` or `notFound`.
+`self` renders when the active route name equals `nodeName`, and `notFound` is the fallback for `UNKNOWN_ROUTE`. Both are named props of `RouteView`, so the rest of its props — the segment snippets the walk reads — never holds them: even with a literal route named `self` or `notFound` (or `notFound.detail`), the snippet is **never** picked as a regular segment match. Use a different snippet name if you need to render a route literally called `self` or `notFound`.
 
 ### `RouterErrorBoundary.onError` Throws Are Swallowed
 
@@ -666,7 +666,7 @@ Verified end-to-end by the SSR examples under `examples/web/svelte/ssr-examples/
 - **`{#await}` blocks ship pending UI on the server, real content lands on the client.** Svelte 5 stable does NOT block the SSR response on `{#await}` resolution. The server emits the `{#await}` template's pending branch and returns immediately; the deferred resolution happens after hydration. This is RSC-like (server shell + client data), not React 19/Solid streaming (chunked HTTP + OOO placeholders)
 - **`<svelte:head>` content lands in `RenderOutput.head`.** Components contribute declaratively to `<head>`; `render()` collects everything into the `head` field so the server splices it via `<!--ssr-head-->`. This is the alternative to manual `meta.ts` injection
 - **`<Lazy>` is not for SSR data.** `<Lazy>` uses `$effect` to fire its loader, and `$effect` does not run on the server — SSR HTML contains only the fallback. For SSR-critical data, use `state.context.data` (via `ssr-data-plugin`) or top-level `await` in `<script>`
-- **Snippet names `notFound` and `self` are reserved** in `RouteView` (see `RESERVED_SLOT_NAMES`). Use a different name if you need a regular route segment literally called `notFound`
+- **Snippet names `notFound` and `self` are reserved** in `RouteView` (see the gotcha above). Use a different name if you need a regular route segment literally called `notFound`
 - **No `browser-plugin` on the server.** Register it only in `entry-client.ts`; the server uses bare `cloneRouter(...).start(url)` with the explicit URL string
 
 See also: [Svelte Integration — Server-Side Rendering](https://github.com/greydragon888/real-router/wiki/Svelte-Integration#server-side-rendering) for full server + client entry shapes, [Streaming SSR — Svelte Counterpart](https://github.com/greydragon888/real-router/wiki/Streaming-SSR#svelte-counterpart) for the React/Vue/Solid/Svelte streaming-model comparison, and [SSR Hydration — Same flow in Svelte 5](https://github.com/greydragon888/real-router/wiki/SSR-Hydration#same-flow-in-svelte-5) for the path-only hydration round-trip.
