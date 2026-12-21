@@ -17,6 +17,7 @@ examples/
       session-expiry/       ← (react only) the API ends the session under an open page: one place reads the 401, sign-in opens with the page's ?returnTo and returns to it
       route-meta/           ← (react only) routes carry title, breadcrumb and requiredPermissions; getRouteConfig feeds the heading, the crumbs, the menu and one guard per route
       lazy-routes/          ← (react only) a feature module loaded by import() adds its routes under the mount route the shell declares; a deep link loads it at start()
+      rx/                   ← (react only) @real-router/rx: events$ and state$ with the package's operators feed the status, the log and the title; observable(router) hands the state to RxJS's switchMap
       navigation-api/       ← (react only) navigation-plugin exclusive extensions, 5 UX scenarios
       search-list/          ← (react only) a list its ?q, ?page and ?sort load: onNavigate on the hook's signal, the previous rows kept
       hash-examples/        ← (react only) thematic subgroup — hash-fragment + scroll coordination
