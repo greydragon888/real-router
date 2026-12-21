@@ -15,6 +15,7 @@ examples/
       nested-data/          ← (react only) orders › order › payments, each level's data loaded by a plugin over transition.segments.activated
       mutations/            ← (react only) a form saves a user outside the router: the API's field errors, then the list and the user on screen requested again
       session-expiry/       ← (react only) the API ends the session under an open page: one place reads the 401, sign-in opens with the page's ?returnTo and returns to it
+      route-meta/           ← (react only) routes carry title, breadcrumb and requiredPermissions; getRouteConfig feeds the heading, the crumbs, the menu and one guard per route
       navigation-api/       ← (react only) navigation-plugin exclusive extensions, 5 UX scenarios
       search-list/          ← (react only) a list its ?q, ?page and ?sort load: onNavigate on the hook's signal, the previous rows kept
       hash-examples/        ← (react only) thematic subgroup — hash-fragment + scroll coordination

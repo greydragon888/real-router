@@ -7,7 +7,7 @@ Sign in as `alice@example.com` (admin), `bob@example.com` (editor) or `carol@exa
 ## What it covers
 
 - **Route tree swap.** The router starts with the public routes, `home` and `login`. Login swaps them for the private ones with `getRoutesApi(router).replace(privateRoutes)` and sets the `abilities` dependency through `getDependenciesApi(router)`; logout swaps them back. With `allowNotFound: true` a private URL opened while signed out renders the 404 page. In the private tree `home` forwards to `dashboard` (`forwardTo`).
-- **`canActivate` with DI.** `admin`'s guard factory reads `abilities` through `getDep` and admits the admin role only.
+- **`canActivate` with DI.** `admin`'s guard factory reads `abilities` through `getDep` and admits the admin role only. [route-meta](../route-meta) keeps such a rule on the route instead, in a `requiredPermissions` field that one guard per route reads.
 - **Async guard.** `checkout`'s `canActivate` resolves after 600 ms and rejects when its `signal` aborts, as it does when another navigation starts. `useRouterTransition()` shows the progress bar meanwhile.
 - **`canDeactivate`.** `settings` asks `confirm()` before leaving while its display-name field is not empty, a flag `Settings` keeps in the store. The guard answers a boolean, not a promise: a Back onto a URL no route matches ends in `navigateToNotFound()`, which cannot wait for one.
 - **Lazy page kept alive.** `dashboard` is a `React.lazy` component under `RouteView.Match keepAlive` with a fallback. Its button toggles `?lang` with `reload: true`.
