@@ -21,6 +21,7 @@
     "@real-router/preload-plugin": "*",
     "@real-router/react": "*",
     "@real-router/search-schema-plugin": "*",
+    "@real-router/validation-plugin": "*",
     "react": "~19.3.0",
     "react-dom": "~19.3.0",
     "zod": "4.6.7"

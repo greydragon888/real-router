@@ -20,6 +20,7 @@
     "@real-router/persistent-params-plugin": "*",
     "@real-router/preload-plugin": "*",
     "@real-router/search-schema-plugin": "*",
+    "@real-router/validation-plugin": "*",
     "@real-router/vue": "*",
     "vue": "~3.5.39",
     "zod": "4.6.7"

@@ -21,6 +21,7 @@
     "@real-router/preload-plugin": "*",
     "@real-router/search-schema-plugin": "*",
     "@real-router/svelte": "*",
+    "@real-router/validation-plugin": "*",
     "svelte": "~5.60.0",
     "zod": "4.6.7"
   },

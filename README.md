@@ -310,7 +310,7 @@ await router.start();
 await router.navigate("users.profile", { id: "123" });
 ```
 
-> **Recommended for development:** [`@real-router/validation-plugin`](https://www.npmjs.com/package/@real-router/validation-plugin) adds descriptive runtime errors on every API call. Falsy values in `usePlugin()` are silently skipped, so `__DEV__ && validationPlugin()` registers it only in development; `__DEV__` stands for your bundler's development flag (`import.meta.env.DEV` in Vite).
+> **Recommended for development:** [`@real-router/validation-plugin`](https://www.npmjs.com/package/@real-router/validation-plugin) adds descriptive runtime errors on every API call. Falsy values in `usePlugin()` are silently skipped, so `__DEV__ && validationPlugin()` registers it only in development; `__DEV__` stands for your build's development flag: `import.meta.env.DEV` in Vite, others in [Installation and Setup](https://github.com/greydragon888/real-router/wiki/validation-plugin#2-installation-and-setup).
 
 > **Route-level lifecycle hooks:** [`@real-router/lifecycle-plugin`](https://www.npmjs.com/package/@real-router/lifecycle-plugin) attaches `onNavigate`, `onEnter`, `onStay` and `onLeave` hooks directly to route definitions — see the [example above](#declarative-route-config).
 

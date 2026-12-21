@@ -2,6 +2,7 @@ import { createRouter, errorCodes, UNKNOWN_ROUTE } from "@real-router/core";
 import { getDependenciesApi, getRoutesApi } from "@real-router/core/api";
 import { lifecyclePluginFactory } from "@real-router/lifecycle-plugin";
 import { memoryPluginFactory } from "@real-router/memory-plugin";
+import { validationPlugin } from "@real-router/validation-plugin";
 import { describe, afterEach, beforeEach, it, expect } from "vitest";
 
 import { defineAbilities } from "../../../../shared/abilities";
@@ -535,5 +536,43 @@ describe("History steps — memoryPluginFactory", () => {
     await vi.advanceTimersByTimeAsync(300);
 
     expect(store.get(FIRST_PAGE)).toHaveLength(2);
+  });
+});
+
+// =========================================================================
+// k) Development checks — validationPlugin
+// =========================================================================
+describe("Development checks — validationPlugin", () => {
+  let router: Router<AppDependencies>;
+
+  beforeEach(() => {
+    // The options of src/router.ts. The plugin checks what the router already
+    // holds when it registers, so a mistake in the public routes throws here.
+    router = createRouter<AppDependencies>(publicRoutes, {
+      defaultRoute: "home",
+      allowNotFound: true,
+      queryParams: { numberFormat: "auto" },
+    });
+    router.usePlugin(validationPlugin());
+  });
+
+  afterEach(() => {
+    router.stop();
+  });
+
+  it("accepts the private routes the sign-in swaps in", () => {
+    expect(() => {
+      getRoutesApi(router).replace(privateRoutes);
+    }).not.toThrow();
+  });
+
+  it("refuses a param the URL cannot hold, and the page stays", async () => {
+    getRoutesApi(router).replace(privateRoutes);
+    await router.start("/dashboard");
+
+    expect(() => router.navigate("users.profile", { id: Number.NaN })).toThrow(
+      /\[router\.navigate\]/,
+    );
+    expect(router.getState()?.name).toBe("dashboard");
   });
 });
