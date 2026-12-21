@@ -5,6 +5,198 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2026-12-21]
+
+### @real-router/angular@0.26.1
+
+### Patch Changes
+
+- [#3316](https://github.com/greydragon888/real-router/pull/3316) [`89bb50e`](https://github.com/greydragon888/real-router/commit/89bb50ed99ee80ddc440125e40de18572388c0a4) Thanks [@greydragon888](https://github.com/greydragon888)! - Remove code in the DOM helpers that no use of the adapter reaches ([#3290](https://github.com/greydragon888/real-router/issues/3290))
+
+  - The `RealLink` warning about a router this copy of core did not build no longer catches a throw from reading the router's brand.
+  - The accessibility attributes `RealLinkActive` sets no longer guard against a missing element: the directive always gets its host element.
+  - `NavigationAnnouncer` no longer stamps a generation on `<html>` and on its region, and its teardown no longer guards a second call: each component releases the region it captured, once.
+  - The announcer region goes into `<body>` with no fallback to `<html>`: on a document without `<body>`, creating the region throws.
+  - With `viewTransitions`, the helper no longer tracks whether the navigation succeeded: core aborts the leave signal of a navigation that does not succeed, and never of one that does.
+  - With `scrollSpy`, the spy no longer checks for `document` or for an empty `selector`: `provideRealRouter` creates no spy for an empty `selector`, and the `IntersectionObserver` check covers a server.
+  - With `scrollRestoration`, a replace is read from `transition.replace` alone: under `navigation-plugin` every `"replace"` navigation type comes with it.
+
+- [#3316](https://github.com/greydragon888/real-router/pull/3316) [`89bb50e`](https://github.com/greydragon888/real-router/commit/89bb50ed99ee80ddc440125e40de18572388c0a4) Thanks [@greydragon888](https://github.com/greydragon888)! - Remove code in the adapter's internal helpers that no use of the adapter reaches ([#3290](https://github.com/greydragon888/real-router/issues/3290))
+
+  - The signal bridge behind `injectRouteNode`, `injectIsActiveRoute`, `injectRouterTransition`, `RouterErrorBoundary` and the `ROUTE` token unsubscribes on destroy and no longer calls the source's `destroy()` inside a `try`/`finally`. `RealLink`, `RealLinkActive`, `RouteView` and the source `injectRoute` uses to commit its component tear down the same way. Every source they take is cached, its `destroy()` a no-op, or lazy, leaving the router with its last listener, so nothing a consumer sees changes.
+  - `injectRouter`, `injectNavigator` and `injectRoute` throw outside a `provideRealRouter` context on the `null` Angular answers for a token no injector provides. A provider whose value is `undefined` no longer counts as a missing one.
+  - The content-stable `routeParams` of `RealLink` and `RealLinkActive` no longer checks for a first value: two absent params compare equal on their own.
+
+### @real-router/browser-plugin@0.30.1
+
+### Patch Changes
+
+- [#3316](https://github.com/greydragon888/real-router/pull/3316) [`89bb50e`](https://github.com/greydragon888/real-router/commit/89bb50ed99ee80ddc440125e40de18572388c0a4) Thanks [@greydragon888](https://github.com/greydragon888)! - Remove code no use of the plugin reaches ([#3290](https://github.com/greydragon888/real-router/issues/3290))
+
+  The plugin behaves as in the released version.
+
+  - The default browser's `getLocation` no longer catches an error from encoding the path. It encodes the path of the address the browser shows, which the URL parser has already percent-encoded, so the encoding does not throw.
+  - The `position` stamp and the writes held while the plugin's own return travels no longer handle a history state that is not an object: the plugin writes objects only.
+  - The popstate handler reads the fragment the address shows and the one the router published through one dependency.
+
+### @real-router/hash-plugin@0.20.1
+
+### Patch Changes
+
+- [#3316](https://github.com/greydragon888/real-router/pull/3316) [`89bb50e`](https://github.com/greydragon888/real-router/commit/89bb50ed99ee80ddc440125e40de18572388c0a4) Thanks [@greydragon888](https://github.com/greydragon888)! - Remove code no use of the plugin reaches ([#3290](https://github.com/greydragon888/real-router/issues/3290))
+
+  The plugin behaves as in the released version.
+
+  - The default browser's `getLocation` no longer catches an error from encoding the path. It encodes the path in the fragment the browser shows, which the URL parser has already percent-encoded, so the encoding does not throw.
+  - The `position` stamp and the writes held while the plugin's own return travels no longer handle a history state that is not an object: the plugin writes objects only.
+
+### @real-router/logger-plugin@0.8.1
+
+### Patch Changes
+
+- [#3316](https://github.com/greydragon888/real-router/pull/3316) [`89bb50e`](https://github.com/greydragon888/real-router/commit/89bb50ed99ee80ddc440125e40de18572388c0a4) Thanks [@greydragon888](https://github.com/greydragon888)! - Remove the unused `isOpen()` method from the plugin's internal console-group manager ([#3290](https://github.com/greydragon888/real-router/issues/3290))
+
+  Nothing changes for a consumer. The method was not exported and nothing in the plugin called it. `close()` also stops checking whether groups are enabled, because `open()` records an open group only when they are. Transitions open and close their console groups as in the released version.
+
+### @real-router/navigation-plugin@0.22.1
+
+### Patch Changes
+
+- [#3316](https://github.com/greydragon888/real-router/pull/3316) [`89bb50e`](https://github.com/greydragon888/real-router/commit/89bb50ed99ee80ddc440125e40de18572388c0a4) Thanks [@greydragon888](https://github.com/greydragon888)! - Remove the path encoder's error fallback and the held writes' handling of a state that is not an object ([#3290](https://github.com/greydragon888/real-router/issues/3290))
+
+  The plugin behaves as in the released version.
+
+  - The default browser's `getLocation` no longer catches an error from encoding the path. It encodes the path of the address the browser shows, which the URL parser has already percent-encoded, so the encoding does not throw.
+  - The writes held while the plugin's own traversal travels no longer handle a state that is not an object: the plugin writes objects only.
+
+- [#3316](https://github.com/greydragon888/real-router/pull/3316) [`89bb50e`](https://github.com/greydragon888/real-router/commit/89bb50ed99ee80ddc440125e40de18572388c0a4) Thanks [@greydragon888](https://github.com/greydragon888)! - Remove code no navigation through the plugin reaches ([#3290](https://github.com/greydragon888/real-router/issues/3290))
+
+  - `traverseToLast()` matches each history entry once: the lookup hands back the state it matched the entry by, and a second match of that entry, with its two refusals, goes. The call commits the same state and rejects with the same error.
+  - The plugin's own traversal reads only the `committed` promise `navigation.traverseTo()` returns, and no longer marks its `finished` promise as handled: the browser marks it for every traversal it starts, and the plugin's keys come from `navigation.entries()`. A stand-in for `globalThis.navigation`, in a test environment without the Navigation API, returns from `traverseTo()` what the browser returns: without a `committed` promise, the writes the plugin holds for the traversal wait out its time limit, and a call that returns nothing throws.
+  - On the server, `traverseTo` of the fallback browser no longer warns: `traverseToLast()` rejects before it, and no navigate event reaches the plugin there.
+
+### @real-router/preact@0.25.5
+
+### Patch Changes
+
+- [#3316](https://github.com/greydragon888/real-router/pull/3316) [`89bb50e`](https://github.com/greydragon888/real-router/commit/89bb50ed99ee80ddc440125e40de18572388c0a4) Thanks [@greydragon888](https://github.com/greydragon888)! - Remove code in the DOM helpers that no use of the adapter reaches ([#3290](https://github.com/greydragon888/real-router/issues/3290))
+
+  - The `<Link>` warning about a router this copy of core did not build no longer catches a throw from reading the router's brand.
+  - With `announceNavigation`, the announcer no longer stamps a generation on `<html>` and on its region, and its teardown no longer guards a second call: each provider releases the region it captured, once.
+  - The announcer region goes into `<body>` with no fallback to `<html>`: on a document without `<body>`, creating the region throws.
+  - With `viewTransitions`, the helper no longer tracks whether the navigation succeeded: core aborts the leave signal of a navigation that does not succeed, and never of one that does.
+  - With `scrollSpy`, the spy no longer checks for `document` or for an empty `selector`: the provider creates no spy for an empty `selector`, and the `IntersectionObserver` check covers a server.
+  - With `scrollRestoration`, a replace is read from `transition.replace` alone: under `navigation-plugin` every `"replace"` navigation type comes with it.
+
+- [#3316](https://github.com/greydragon888/real-router/pull/3316) [`89bb50e`](https://github.com/greydragon888/real-router/commit/89bb50ed99ee80ddc440125e40de18572388c0a4) Thanks [@greydragon888](https://github.com/greydragon888)! - Remove code in the internal subscription hooks that no use of the adapter reaches ([#3290](https://github.com/greydragon888/real-router/issues/3290))
+
+  - The hook behind the active state of `<Link>` no longer defaults its `strict` and `ignoreQueryParams` arguments. `<Link>` defaults its own `activeStrict` (`false`) and `ignoreQueryParams` (`true`) props and always passes a boolean, so the active state of a link is unchanged.
+  - The `useSyncExternalStore` polyfill behind `<RouterProvider>`, `<Link>`, `<RouterErrorBoundary>`, `useRouteNode` and `useRouterTransition` no longer compares a new snapshot with `Object.is` before it sets it: Preact's state setter already skips the snapshot it holds, so an unchanged snapshot still re-renders nothing. It also drops its third parameter, a server snapshot it ignored.
+
+### @real-router/react@0.39.4
+
+### Patch Changes
+
+- [#3316](https://github.com/greydragon888/real-router/pull/3316) [`89bb50e`](https://github.com/greydragon888/real-router/commit/89bb50ed99ee80ddc440125e40de18572388c0a4) Thanks [@greydragon888](https://github.com/greydragon888)! - Remove the defaults of the internal active-route hook that no use of the adapter reaches ([#3290](https://github.com/greydragon888/real-router/issues/3290))
+
+  - The hook behind the active state of `<Link>` and `<InkLink>` no longer defaults its `strict` and `ignoreQueryParams` arguments. Both components default their own `activeStrict` (`false`) and `ignoreQueryParams` (`true`) props and always pass a boolean, so the active state of a link is unchanged.
+
+- [#3316](https://github.com/greydragon888/real-router/pull/3316) [`89bb50e`](https://github.com/greydragon888/real-router/commit/89bb50ed99ee80ddc440125e40de18572388c0a4) Thanks [@greydragon888](https://github.com/greydragon888)! - Remove code in the DOM helpers that no use of the adapter reaches ([#3290](https://github.com/greydragon888/real-router/issues/3290))
+
+  - The `<Link>` warning about a router this copy of core did not build no longer catches a throw from reading the router's brand.
+  - With `announceNavigation`, the announcer no longer stamps a generation on `<html>` and on its region, and its teardown no longer guards a second call: each provider releases the region it captured, once.
+  - The announcer region goes into `<body>` with no fallback to `<html>`: on a document without `<body>`, creating the region throws.
+  - With `viewTransitions`, the helper no longer tracks whether the navigation succeeded: core aborts the leave signal of a navigation that does not succeed, and never of one that does.
+  - With `scrollSpy`, the spy no longer checks for `document` or for an empty `selector`: the provider creates no spy for an empty `selector`, and the `IntersectionObserver` check covers a server.
+  - With `scrollRestoration`, a replace is read from `transition.replace` alone: under `navigation-plugin` every `"replace"` navigation type comes with it.
+
+### @real-router/rsc-server-plugin@0.8.2
+
+### Patch Changes
+
+- [#3316](https://github.com/greydragon888/real-router/pull/3316) [`89bb50e`](https://github.com/greydragon888/real-router/commit/89bb50ed99ee80ddc440125e40de18572388c0a4) Thanks [@greydragon888](https://github.com/greydragon888)! - Remove code the plugin never runs ([#3290](https://github.com/greydragon888/real-router/issues/3290))
+
+  The loader plugin this package shares with `@real-router/ssr-data-plugin` no longer checks that the two namespaces of a deferred channel are set together: this plugin sets neither, and `ssr-data-plugin` sets both. The plugin's behaviour is unchanged.
+
+### @real-router/solid@0.28.2
+
+### Patch Changes
+
+- [#3316](https://github.com/greydragon888/real-router/pull/3316) [`89bb50e`](https://github.com/greydragon888/real-router/commit/89bb50ed99ee80ddc440125e40de18572388c0a4) Thanks [@greydragon888](https://github.com/greydragon888)! - Remove unreachable code from the internal bridges behind the hooks ([#3290](https://github.com/greydragon888/real-router/issues/3290))
+
+  - The signal and store bridges no longer read the source a second time after subscribing. Every source the hooks build notifies its listener of a snapshot its first subscribe changes, so that read never found a new one.
+  - The signal bridge no longer catches a throw from the source's snapshot read: the throw reaches the reactive owner, as one from `subscribe()` does. Of the sources the hooks build, only a `<Link>`'s active-state source can throw there, on arguments a validation check refuses, and with the check in place such a link already throws when it mounts.
+
+- [#3316](https://github.com/greydragon888/real-router/pull/3316) [`89bb50e`](https://github.com/greydragon888/real-router/commit/89bb50ed99ee80ddc440125e40de18572388c0a4) Thanks [@greydragon888](https://github.com/greydragon888)! - Remove code in the DOM helpers that no use of the adapter reaches ([#3290](https://github.com/greydragon888/real-router/issues/3290))
+
+  - The `<Link>` warning about a router this copy of core did not build no longer catches a throw from reading the router's brand.
+  - The accessibility attributes the `use:link` directive sets no longer guard against a missing element: the directive always gets the element it is attached to.
+  - With `announceNavigation`, the announcer no longer stamps a generation on `<html>` and on its region, and its teardown no longer guards a second call: each provider releases the region it captured, once.
+  - The announcer region goes into `<body>` with no fallback to `<html>`: on a document without `<body>`, creating the region throws.
+  - With `viewTransitions`, the helper no longer tracks whether the navigation succeeded: core aborts the leave signal of a navigation that does not succeed, and never of one that does.
+  - With `scrollSpy`, the spy no longer checks for `document` or for an empty `selector`: the provider creates no spy for an empty `selector`, and the `IntersectionObserver` check covers a server.
+  - With `scrollRestoration`, a replace is read from `transition.replace` alone: under `navigation-plugin` every `"replace"` navigation type comes with it.
+
+### @real-router/ssr-data-plugin@0.10.2
+
+### Patch Changes
+
+- [#3316](https://github.com/greydragon888/real-router/pull/3316) [`89bb50e`](https://github.com/greydragon888/real-router/commit/89bb50ed99ee80ddc440125e40de18572388c0a4) Thanks [@greydragon888](https://github.com/greydragon888)! - Remove code no use of the plugin reaches ([#3290](https://github.com/greydragon888/real-router/issues/3290))
+
+  - `ssrDataPluginFactory` hands the loader plugin it shares with `@real-router/rsc-server-plugin` its deferred channel as one setting, so the check that the channel's two namespaces were set together goes: the factory always sets both. The plugin claims, writes and releases the same four namespaces.
+  - The client registry of deferred values always receives the plugin that asks it for a key, and no longer checks for a request without one. A key two routers on one page share warns as before.
+
+### @real-router/svelte@0.25.5
+
+### Patch Changes
+
+- [#3316](https://github.com/greydragon888/real-router/pull/3316) [`89bb50e`](https://github.com/greydragon888/real-router/commit/89bb50ed99ee80ddc440125e40de18572388c0a4) Thanks [@greydragon888](https://github.com/greydragon888)! - Remove code in the DOM helpers that no use of the adapter reaches ([#3290](https://github.com/greydragon888/real-router/issues/3290))
+
+  - The `<Link>` warning about a router this copy of core did not build no longer catches a throw from reading the router's brand.
+  - The accessibility attributes the `use:link` action sets no longer guard against a missing element: the action always gets the node it is attached to.
+  - With `announceNavigation`, the announcer no longer stamps a generation on `<html>` and on its region, and its teardown no longer guards a second call: each provider releases the region it captured, once.
+  - The announcer region goes into `<body>` with no fallback to `<html>`: on a document without `<body>`, creating the region throws.
+  - With `viewTransitions`, the helper no longer tracks whether the navigation succeeded: core aborts the leave signal of a navigation that does not succeed, and never of one that does.
+  - With `scrollSpy`, the spy no longer checks for `document` or for an empty `selector`: the provider creates no spy for an empty `selector`, and the `IntersectionObserver` check covers a server.
+  - With `scrollRestoration`, a replace is read from `transition.replace` alone: under `navigation-plugin` every `"replace"` navigation type comes with it.
+
+- [#3316](https://github.com/greydragon888/real-router/pull/3316) [`89bb50e`](https://github.com/greydragon888/real-router/commit/89bb50ed99ee80ddc440125e40de18572388c0a4) Thanks [@greydragon888](https://github.com/greydragon888)! - Remove code in the `RouteView` segment walk that no use of the adapter reaches ([#3290](https://github.com/greydragon888/real-router/issues/3290))
+
+  - The walk no longer skips the snippet names `self` and `notFound`: both are named props of `RouteView`, so the rest of its props, which the walk reads, never holds them. A route literally named `self` or `notFound` still never selects its snippet as a segment.
+
+### @real-router/validation-plugin@0.46.1
+
+### Patch Changes
+
+- [#3316](https://github.com/greydragon888/real-router/pull/3316) [`89bb50e`](https://github.com/greydragon888/real-router/commit/89bb50ed99ee80ddc440125e40de18572388c0a4) Thanks [@greydragon888](https://github.com/greydragon888)! - Refuse a `queryParams` key that only `Object.prototype` answers to, and remove checks no input through the plugin reaches ([#3290](https://github.com/greydragon888/real-router/issues/3290))
+
+  - The retrospective pass at `usePlugin` refuses a `queryParams` key such as `toString` or `constructor` as an unknown option, as it refuses any other key `QueryParamsOptions` does not declare: `Invalid "queryParams.toString": unknown option`. It accepted such a key before, because the check asked the prototype chain as well as the bag's own keys.
+
+  The removed checks each sat behind a refusal that runs first, so the plugin refuses the same inputs with the same messages as before:
+
+  - The retrospective pass no longer checks route names and paths, `forwardTo` cycles and chain depth, or a `forwardTo` target a second time. Core refuses each of these at every door that populates the route table.
+  - The options checks no longer judge the options bag itself, or the prototype of a `limits`, `defaultParams` or `defaultSearch` bag: core stores its own plain copy of each. A limit that is a non-integer number is refused, as before, by the check of the resolved limits that runs earlier in the same pass.
+  - The batch checks of `add` and `replace` no longer repeat the route-object, parent and guard-function checks that refuse before them.
+
+### @real-router/vue@0.28.4
+
+### Patch Changes
+
+- [#3316](https://github.com/greydragon888/real-router/pull/3316) [`89bb50e`](https://github.com/greydragon888/real-router/commit/89bb50ed99ee80ddc440125e40de18572388c0a4) Thanks [@greydragon888](https://github.com/greydragon888)! - Remove code in the `v-link` router stack that no use of the adapter reaches ([#3290](https://github.com/greydragon888/real-router/issues/3290))
+
+  - The internal `setDirectiveRouter`, which no entry of the package exports, is gone. An app without a `RouterProvider` gives its `v-link` elements a router by installing `createRouterPlugin(router)`.
+  - The release that `RouterProvider` and `createRouterPlugin` keep for their router no longer checks that the router is still on the stack: each runs it at most once, `RouterProvider` when its scope is disposed and the plugin from `app.onUnmount`, so the router always is.
+
+- [#3316](https://github.com/greydragon888/real-router/pull/3316) [`89bb50e`](https://github.com/greydragon888/real-router/commit/89bb50ed99ee80ddc440125e40de18572388c0a4) Thanks [@greydragon888](https://github.com/greydragon888)! - Remove code in the DOM helpers that no use of the adapter reaches ([#3290](https://github.com/greydragon888/real-router/issues/3290))
+
+  - The `<Link>` warning about a router this copy of core did not build no longer catches a throw from reading the router's brand.
+  - The accessibility attributes the `v-link` directive sets no longer guard against a missing element: the directive always gets the element it is bound to.
+  - With `announceNavigation`, the announcer no longer stamps a generation on `<html>` and on its region, and its teardown no longer guards a second call: each provider releases the region it captured, once.
+  - The announcer region goes into `<body>` with no fallback to `<html>`: on a document without `<body>`, creating the region throws.
+  - With `viewTransitions`, the helper no longer tracks whether the navigation succeeded: core aborts the leave signal of a navigation that does not succeed, and never of one that does.
+  - With `scrollSpy`, the spy no longer checks for `document` or for an empty `selector`: the provider creates no spy for an empty `selector`, and the `IntersectionObserver` check covers a server.
+  - With `scrollRestoration`, a replace is read from `transition.replace` alone: under `navigation-plugin` every `"replace"` navigation type comes with it.
+
 ## [2026-12-18]
 
 ### @real-router/sources@0.19.1

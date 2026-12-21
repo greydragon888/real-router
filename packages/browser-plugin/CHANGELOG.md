@@ -1,5 +1,17 @@
 # @real-router/browser-plugin
 
+## 0.30.1
+
+### Patch Changes
+
+- [#3316](https://github.com/greydragon888/real-router/pull/3316) [`89bb50e`](https://github.com/greydragon888/real-router/commit/89bb50ed99ee80ddc440125e40de18572388c0a4) Thanks [@greydragon888](https://github.com/greydragon888)! - Remove code no use of the plugin reaches ([#3290](https://github.com/greydragon888/real-router/issues/3290))
+
+  The plugin behaves as in the released version.
+
+  - The default browser's `getLocation` no longer catches an error from encoding the path. It encodes the path of the address the browser shows, which the URL parser has already percent-encoded, so the encoding does not throw.
+  - The `position` stamp and the writes held while the plugin's own return travels no longer handle a history state that is not an object: the plugin writes objects only.
+  - The popstate handler reads the fragment the address shows and the one the router published through one dependency.
+
 ## 0.30.0
 
 ### Minor Changes

@@ -1,5 +1,25 @@
 # @real-router/angular
 
+## 0.26.1
+
+### Patch Changes
+
+- [#3316](https://github.com/greydragon888/real-router/pull/3316) [`89bb50e`](https://github.com/greydragon888/real-router/commit/89bb50ed99ee80ddc440125e40de18572388c0a4) Thanks [@greydragon888](https://github.com/greydragon888)! - Remove code in the DOM helpers that no use of the adapter reaches ([#3290](https://github.com/greydragon888/real-router/issues/3290))
+
+  - The `RealLink` warning about a router this copy of core did not build no longer catches a throw from reading the router's brand.
+  - The accessibility attributes `RealLinkActive` sets no longer guard against a missing element: the directive always gets its host element.
+  - `NavigationAnnouncer` no longer stamps a generation on `<html>` and on its region, and its teardown no longer guards a second call: each component releases the region it captured, once.
+  - The announcer region goes into `<body>` with no fallback to `<html>`: on a document without `<body>`, creating the region throws.
+  - With `viewTransitions`, the helper no longer tracks whether the navigation succeeded: core aborts the leave signal of a navigation that does not succeed, and never of one that does.
+  - With `scrollSpy`, the spy no longer checks for `document` or for an empty `selector`: `provideRealRouter` creates no spy for an empty `selector`, and the `IntersectionObserver` check covers a server.
+  - With `scrollRestoration`, a replace is read from `transition.replace` alone: under `navigation-plugin` every `"replace"` navigation type comes with it.
+
+- [#3316](https://github.com/greydragon888/real-router/pull/3316) [`89bb50e`](https://github.com/greydragon888/real-router/commit/89bb50ed99ee80ddc440125e40de18572388c0a4) Thanks [@greydragon888](https://github.com/greydragon888)! - Remove code in the adapter's internal helpers that no use of the adapter reaches ([#3290](https://github.com/greydragon888/real-router/issues/3290))
+
+  - The signal bridge behind `injectRouteNode`, `injectIsActiveRoute`, `injectRouterTransition`, `RouterErrorBoundary` and the `ROUTE` token unsubscribes on destroy and no longer calls the source's `destroy()` inside a `try`/`finally`. `RealLink`, `RealLinkActive`, `RouteView` and the source `injectRoute` uses to commit its component tear down the same way. Every source they take is cached, its `destroy()` a no-op, or lazy, leaving the router with its last listener, so nothing a consumer sees changes.
+  - `injectRouter`, `injectNavigator` and `injectRoute` throw outside a `provideRealRouter` context on the `null` Angular answers for a token no injector provides. A provider whose value is `undefined` no longer counts as a missing one.
+  - The content-stable `routeParams` of `RealLink` and `RealLinkActive` no longer checks for a first value: two absent params compare equal on their own.
+
 ## 0.26.0
 
 ### Minor Changes
