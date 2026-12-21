@@ -9,6 +9,16 @@
 # then STOPS for review and prints the exact force-push + squash-merge commands.
 # Nothing destructive (force-push / merge) happens unless you pass --merge.
 #
+# It works in a worktree of its own, .claude/worktrees/dependabot-<PR> of the
+# main checkout, so the checkout it is typed in stays as it was, whether the run
+# succeeds or stops. Its `pnpm install` and `pnpm update` run under the
+# release-age gate Dependabot built the PR with, the cooldown of the
+# workspace's entry in .github/dependabot.yml (scripts/dependabot-release-age.mjs),
+# so a transitive dependency published inside the cooldown stays out of the
+# lockfile, as it stayed out of Dependabot's. `pnpm dedupe` runs without it:
+# under the gate it resolves master's own entries younger than the cooldown to
+# older releases, and without it it picks among the versions the lockfile holds.
+#
 # Three workspaces, three lockfiles: the root's, examples/'s and
 # cross-router-bench/'s. Each step runs in the workspace the PR touches;
 # the root validates with `pnpm build`, the examples by building every example
@@ -37,12 +47,6 @@ fi
 for tool in gh pnpm node git; do
   command -v "$tool" >/dev/null 2>&1 || { echo "❌ '$tool' is required but not found." >&2; exit 1; }
 done
-
-# Refuse to run on a dirty tree (untracked files are fine).
-if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
-  echo "❌ Working tree has uncommitted changes — commit or stash first." >&2
-  exit 1
-fi
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 
@@ -76,7 +80,32 @@ if [ "${#UPDATES[@]}" -gt 0 ]; then
   echo "📋 The PR's updates: ${UPDATES[*]}"
 fi
 
-git checkout -B "$BRANCH" "origin/$BRANCH"
+WT="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/.claude/worktrees/dependabot-$PR"
+if [ -e "$WT" ]; then
+  echo "❌ $WT exists: an earlier run for #$PR stopped there, or is still going." >&2
+  echo "   Finish it there, or remove it: git worktree remove --force \"$WT\"" >&2
+  exit 1
+fi
+git worktree add --detach "$WT" "origin/$BRANCH"
+stopped_in_worktree() {
+  local rc=$?
+  if [ "$rc" -ne 0 ]; then
+    echo "" >&2
+    echo "⚠ Stopped in $WT; the checkout you ran this in is as it was." >&2
+    echo "   Inspect it there, or remove it: git worktree remove --force \"$WT\"" >&2
+  fi
+}
+trap stopped_in_worktree EXIT
+cd "$WT"
+echo "📂 Working in $WT"
+
+# The release-age gate of a workspace, into GATE: Dependabot's arguments.
+release_age_gate() {
+  local text arg
+  text="$(node "$SCRIPT_DIR/dependabot-release-age.mjs" "$1")"
+  GATE=()
+  while IFS= read -r arg; do GATE+=("$arg"); done <<<"$text"
+}
 
 rebase_in_progress() {
   [ -d "$(git rev-parse --git-path rebase-merge 2>/dev/null)" ] || \
@@ -92,14 +121,14 @@ while rebase_in_progress; do
   if [ -n "$OTHER" ]; then
     echo "❌ Non-dependency conflicts need manual resolution:" >&2
     echo "$OTHER" | sed 's/^/    /' >&2
-    echo "   The rebase is left in progress. Resolve, then \`git rebase --continue\`." >&2
+    echo "   The rebase is left in progress in $WT. Resolve, then \`git rebase --continue\`." >&2
     exit 1
   fi
 
   echo "🧩 Auto-resolving package.json conflicts (newest-of-each) ..."
   if ! node "$SCRIPT_DIR/resolve-dep-conflicts.mjs"; then
     echo "❌ Resolver could not safely resolve every conflict (see above)." >&2
-    echo "   The rebase is left in progress for manual resolution." >&2
+    echo "   The rebase is left in progress in $WT for manual resolution." >&2
     exit 1
   fi
 
@@ -107,10 +136,11 @@ while rebase_in_progress; do
     if grep -qx "$lock" <<<"$CONFLICTED"; then
       echo "🔒 Regenerating $lock from merged manifests ..."
       git checkout origin/master -- "$lock"
-      pnpm --dir "$(dirname "$lock")" install
+      release_age_gate "$(dirname "$lock")"
+      pnpm --dir "$(dirname "$lock")" install "${GATE[@]}"
       if [ "${#UPDATES[@]}" -gt 0 ]; then
         echo "↻ Re-applying the PR's updates in $(dirname "$lock") ..."
-        pnpm --dir "$(dirname "$lock")" update -r "${UPDATES[@]}" --no-save
+        pnpm --dir "$(dirname "$lock")" update -r "${UPDATES[@]}" --no-save "${GATE[@]}"
       fi
       pnpm --dir "$(dirname "$lock")" dedupe
     fi
@@ -130,11 +160,23 @@ if grep -q '^examples/' <<<"$CHANGED"; then WORKSPACES="$WORKSPACES examples"; f
 if grep -q '^cross-router-bench/' <<<"$CHANGED"; then WORKSPACES="$WORKSPACES cross-router-bench"; fi
 [ -n "$WORKSPACES" ] || WORKSPACES="."
 
+# The amend below runs the pre-commit hook, and the hook runs the root's tools.
+# The reconcile installs the root when the PR touches it; otherwise the root's
+# lockfile is master's, and a frozen install puts its tools in the worktree.
+case " $WORKSPACES " in
+  *" . "*) ;;
+  *)
+    echo "📦 Installing the root's tools for the hooks ..."
+    pnpm install --frozen-lockfile
+    ;;
+esac
+
 # Normalize each lockfile to the final rebased manifests (covers clean-rebase case
 # and any residual dedupe), folding the result into the (single) dep-bump commit.
 for dir in $WORKSPACES; do
   echo "🔒 Reconciling the lockfile in $dir ..."
-  pnpm --dir "$dir" install
+  release_age_gate "$dir"
+  pnpm --dir "$dir" install "${GATE[@]}"
   pnpm --dir "$dir" dedupe
 done
 if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
@@ -179,18 +221,22 @@ git diff origin/master -- '**/package.json' | grep -E '^[+-]\s+"' | grep -vE '^[
 echo
 
 # Printed as copy-paste hints in the review path below; in --merge they're run
-# directly with quoted args, never via eval (#814).
-PUSH_CMD="git push --force-with-lease origin \"$BRANCH\""
+# directly with quoted args, never via eval (#814). The resolved commit is the
+# worktree's detached HEAD, so the push names the PR's branch on the remote.
+PUSH_CMD="git -C \"$WT\" push --force-with-lease origin \"HEAD:refs/heads/$BRANCH\""
 MERGE_CMD="gh pr merge $PR --squash --delete-branch"
+REMOVE_CMD="git worktree remove --force \"$WT\""
 
 if [ "$DO_MERGE" -eq 1 ]; then
   echo "🚀 --merge: force-pushing and squash-merging ..."
-  git push --force-with-lease origin "$BRANCH"
+  git push --force-with-lease origin "HEAD:refs/heads/$BRANCH"
   gh pr merge "$PR" --squash --delete-branch
+  git worktree remove --force "$WT"
   echo "✅ PR #$PR squash-merged."
 else
   echo "🛑 Stopping for review (no force-push, no merge)."
-  echo "   Inspect the rebased branch, then run:"
+  echo "   Inspect the rebased commit in $WT, then run:"
   echo "     $PUSH_CMD"
   echo "     $MERGE_CMD"
+  echo "     $REMOVE_CMD"
 fi

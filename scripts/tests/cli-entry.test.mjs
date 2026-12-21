@@ -80,6 +80,10 @@ const CLIS = {
     args: ["--bogus"],
     ran: /usage: dependabot-failures\.mjs/,
   },
+  "scripts/dependabot-release-age.mjs": {
+    args: [],
+    ran: /usage: dependabot-release-age\.mjs <workspace dir>/,
+  },
   "scripts/dependabot-updates.mjs": {
     args: [],
     ran: /no updated-dependencies in the input/,

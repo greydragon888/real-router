@@ -19206,3 +19206,43 @@ The first run of `post-merge.yml` with the plugin comes after the push. `changes
 **Not measured.**
 
 - Whether Dependency Review passes a pull request that moves an `aqua:` entry: this change goes to `master` directly.
+
+## `resolve:dependabot` resolves under Dependabot's cooldown, in a worktree of its own (2026-12-21)
+
+**Problem.** `pnpm resolve:dependabot 3318`, on the examples `real-router` group after a lockfile edit on `master` made it conflict, failed and left the main checkout broken.
+
+- The script rebuilds a conflicted lockfile from `master`'s and re-applies the PR's updates with `pnpm update -r <updates> --no-save`, and it passed no release-age gate. Dependabot builds the PR's lockfile under one: dependabot-core's `pnpm_lockfile_updater.rb` runs `update` and `install` with `--config.minimum-release-age=<minutes>` and `--config.minimum-release-age-strict=false`. The minutes are the cooldown of the directory's npm entry in days × 1440, or the workspace's own `minimumReleaseAge` when that is longer.
+- Without the gate, `@real-router/react@0.39.3`, which depends on `@real-router/sources: ^0.19.0`, took `sources@0.19.1`. That release was published 2026-12-18, and its peer is core `>=0.188.0`, while the PR pins core 0.185. `strictPeerDependencies: true` refused it with `ERR_PNPM_PEER_DEP_ISSUES`. Dependabot's lockfile holds `sources@0.19.0`, whose peer is core `>=0.183.0`.
+- The script checked the PR's branch out and rebased it in the checkout it was typed in, here the main one. The `set -e` exit left that checkout detached in the middle of the rebase, and the failed `pnpm update` had relinked the examples to the PR's versions.
+
+**Solution.**
+
+- `scripts/dependabot-release-age.mjs <workspace>` prints Dependabot's two arguments, read off the workspace's npm entry in `.github/dependabot.yml` and its `pnpm-workspace.yaml`. A workspace without exactly one npm entry, or whose entry has no `cooldown.default-days` of a day or more, stops the run before anything resolves.
+- `resolve-dependabot.sh` passes them to every `pnpm install` and `pnpm update` of its lockfile steps, as Dependabot does.
+- Its `pnpm dedupe` runs without them, as `lint:dedupe`, the pre-commit auto-dedupe and `dependabot-dedupe.yml` do.
+- The script works in a detached worktree, `.claude/worktrees/dependabot-<PR>` of the main checkout:
+  - it refuses to start when that directory exists, and names the command that removes it;
+  - a run that stops says where, and leaves the worktree for inspection;
+  - when the PR does not install the root, a frozen install puts the root's tools in the worktree, since the amend runs the pre-commit hook;
+  - the push is `HEAD:refs/heads/<branch>` from the worktree, and `--merge` removes the worktree after the merge.
+- The dirty-tree guard is gone: the script no longer touches the tree it was typed in.
+
+**Why — measured** (pnpm 12.29.0, `origin/master` at `323dd7ccc`, #3318's head `5a2b87579`).
+
+- **The re-apply alone, lockfile only.** Ungated, it exits 1 with `ERR_PNPM_PEER_DEP_ISSUES` and names `sources@0.19.1`. Under the gate it exits 0 and holds `sources@0.19.0`.
+- **The lockfile steps replayed on #3318 rebased onto `origin/master`, lockfile only.** With `install` and `update` under the gate and `dedupe` without it, `pnpm dedupe --check` and the check of the PR's updates pass. The package keys equal those of Dependabot's lockfile, with two exceptions. Core is 0.185.1 rather than 0.185.2 ("Not done" below). The other is `validation-plugin@0.44.0`, which `master` added after the PR's base.
+- **`dedupe` under the gate rolls `master`'s young entries back.** It moved eight `@babel/*` packages from `master`'s 8.1.8, published 2026-12-15, to 8.1.5–8.1.7: dedupe resolves the tree again, and the gate drops candidates younger than the cooldown. `install` and `update` under the gate kept 8.1.8. Without the gate, `dedupe` and `install` left out what the lockfile did not hold: started from a lockfile without `@babel/parser@8.1.8`, they did not bring it back, and on the replay they kept `sources@0.19.0`.
+- **Strict mode off, as Dependabot passes it.** With the gate on the command line, pnpm defaults to strict. A named version younger than the window then fails `update --no-save` with `ERR_PNPM_STRICT_MIN_RELEASE_AGE_REQUIRES_SAVE`, and with strict off it is taken (core 0.188.0, published 2026-12-18). A security update's fix can be younger than the cooldown.
+- **Hooks in the worktree.** In a scratch repository, `git rebase --continue` after a resolved conflict ran no pre-commit hook, and `git commit --amend` ran it. The hook runs the root's tools.
+- **A real run on #3313** (2026-12-22, head `285cd5b03`), the examples `patches` group, which conflicted on its lockfile. `bash scripts/resolve-dependabot.sh 3313`, typed in the main checkout, exited 0 and stopped for review.
+  - The rebase conflicted on `examples/pnpm-lock.yaml`. `pnpm dedupe --check` and the check of the PR's four updates passed, and so did the build of each of the 119 workspace packages that have one.
+  - The package keys of its lockfile are those of Dependabot's, plus the two `master` added after the PR's base: `@real-router/rx@0.5.0` and `@real-router/validation-plugin@0.44.0`.
+  - The main checkout's `HEAD`, branch, status and rebase state were the same after the run as before it.
+- **Tests.**
+  - `scripts/tests/resolve-dependabot.test.mjs` runs the script under bash, from a clone of a bare origin whose `master` and Dependabot branch conflict on a lockfile. git is real; `gh` and `pnpm` are stand-ins that log each call. It runs under macOS's bash 3.2.
+  - Its 9 cells were red on the script before the change, a cell for each defect included. `scripts/tests/dependabot-release-age.test.mjs` has 6 cells.
+  - 35 mutants of the two files ran against both tests, and all were killed. One `cd` back to the caller's directory before `git worktree remove` survived and was dropped: git removes the worktree it runs in.
+
+**Not done.**
+
+- **The version the script re-applies is the metadata's.** #3318's commit metadata names core 0.185.1, and its table and lockfile 0.185.2. 0.185.2 passed the 7-day cooldown at 2026-12-21 09:57 UTC, between the PR's creation at 07:16 and its last rebase at 14:41. The script reads the metadata, so the replay holds 0.185.1, one patch below what the PR states. #3322, the PR that replaced #3318, names 0.185.2 in both.
