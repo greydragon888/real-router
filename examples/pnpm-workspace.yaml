@@ -100,7 +100,6 @@ trustPolicy: no-downgrade
 trustPolicyExcludePrune: true
 trustPolicyExclude:
   - chokidar@4.0.3 # 3.6.0 carried provenance
-  - solid-js@1.9.20 # 2.0.0 carried a trusted publisher
 trustLockfile: true
 # ⚠ `false`: under the default pnpm 12.4 checks the dependencies before every
 # `pnpm run` and installs when node_modules differs from the lockfile — and
