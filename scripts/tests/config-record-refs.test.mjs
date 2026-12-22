@@ -28,7 +28,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const CONFIG_NAME = [
   /\.config(?:\.[\w-]+)*\.[cm]?[jt]s$/u,
   /^tsconfig[\w.-]*\.json$/u,
-  /^(?:turbo|knip|ng-package)\.json$/u,
+  /^(?:turbo|knip)\.json$/u,
   /^pnpm-workspace\.yaml$/u,
   /^\.pnpmfile\.[cm]?js$/u,
   /^\.size-limit\.[cm]?js$/u,

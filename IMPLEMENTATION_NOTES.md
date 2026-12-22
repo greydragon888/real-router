@@ -10847,6 +10847,8 @@ The half that is new is `scripts/check-sarif-paths.mjs`, run between the scan an
 
 ## publint and attw never ran on angular or svelte, and one of the findings was real (#2155, 2026-09-07)
 
+> **Superseded in part (2026-12-22, #3239).** No manifest is written under angular's `dist/` any more, and `finalize-dist-manifest.mjs` is gone: the declarations are `.d.mts`, which are ES modules whatever the manifest says — "`ngc` compiles the Angular adapter and tsdown bundles it".
+
 **Problem.** `tsdown.base.ts` validates every package it builds, and its comment said the three non-tsdown packages "keep their own validation". Only `solid` did. `angular` (ng-packagr) and `svelte` (svelte-package) declared neither `lint:package` nor `lint:types`, so `turbo run lint:package lint:types` — the pre-push step and CI's "Validate published artifacts" alike — ran **zero** tasks for them. Run by hand, both exited 1.
 
 **The control arm did the work here, twice, and it flipped once.** Reading the shapes suggested svelte's four `InternalResolutionError` rows were a defect and angular's `Masquerading as CJS` was the ecosystem's price. Both readings were wrong-ended. `@angular/router` — `"type": "module"` — is 🟢 on node16-from-ESM where this package was 🎭, so the masquerade was **ours**. And `@mateothegreat/svelte5-router`, which re-exports 27 `.svelte` specifiers from its declarations exactly as this package does, reproduces the 🥴 table cell for cell, so those rows are **the ecosystem's**. ⚠ The first svelte control tried, `sv-router`, is green there and proves nothing: it ships **zero** `.svelte` specifiers, so it is not the same shape — a control has to match the shape being judged, not merely the framework.
@@ -10894,6 +10896,8 @@ Measured on this commit: **52 inside, 93 outside** — 41 of the outsiders in `p
 ⚠ **Delivery working is not analysis happening.** The 41 outsiders under `packages/` include `ng-packagr`, `rollup`, `rollup-plugin-dts` and `@sveltejs/vite-plugin-svelte` — the tooling that produces published artifacts. #2155 measured how long a defect in a published artifact survives when nothing looks at it; these bump through a channel that reads no release notes at all.
 
 ## Node ignores a nested `exports` from outside and honours it from within, and ng-packagr's cross-entry import rides on the second half (2026-09-09)
+
+> **Superseded in part (2026-12-22, #3239).** Angular's `dist/` holds no manifest, so the `/ssr` bundle's import of `@real-router/angular` resolves through the `exports` of the package's own — "`ngc` compiles the Angular adapter and tsdown bundles it". What Node does with a nested `exports` still holds.
 
 **Problem.** The scheduled `Examples` run went red on `ssr-angular-example:test:e2e`: `ng build` could not resolve `@real-router/angular`, three times, from `packages/angular/dist/fesm2022/real-router-angular-ssr.mjs`. The specifier is not a mistake — `ssr/functions/injectDeferred.ts` imports `injectRoute` from the primary entry point by package name, which is the form ng-packagr documents for cross-entry imports (it wires tsconfig `paths` during compilation and leaves the bare specifier in the FESM).
 
@@ -14344,6 +14348,8 @@ Code in either step reaches the later steps through `$GITHUB_ENV` and `$GITHUB_P
 
 ## Angular ships `dist/` only (#2628, 2026-09-30)
 
+> **Superseded in part (2026-12-22, #3239).** `files` stays `["dist"]`. The copied README, `dist/ssr/package.json` and the script that removed the first are gone with ng-packagr — "`ngc` compiles the Angular adapter and tsdown bundles it".
+
 **Problem.** #728 dropped `src/` from every package's `files` and set angular aside to "treat separately", so `@real-router/angular` kept `["dist", "ssr"]`. `ssr/` is the TypeScript source of the `/ssr` entry, which resolves through `exports` to `dist/`, and that entry's FESM sourcemap embeds all 8 of its sources — #728's argument for dropping `src/` applies unchanged. Separately, ng-packagr copies `README.md` into `dist/` as a default asset of every entry point (`copyAssets` in `write-package.transform.js`), with no option to turn it off. The package publishes its parent directory, so the 0.24.0 tarball carried the README twice.
 
 **Solution.**
@@ -14359,6 +14365,8 @@ Code in either step reaches the later steps through `$GITHUB_ENV` and `$GITHUB_P
 ⚠ **`dist/ssr/package.json` (111 B) still ships.** ng-packagr's own `dist/.npmignore` lists it, and `pnpm pack` includes it anyway. It is ng-packagr's stub for the secondary entry point, left out of #2628.
 
 ## Every package's code lives under `src/`, and a list that names the src root names `shared/` too (#2627, 2026-09-30)
+
+> **Superseded in part (2026-12-22, #3239).** `packages/angular/ssr/`, its `ng-package.json` and `finalize-dist-manifest.mjs` are gone: the entry points are read from the package's `exports` — "`ngc` compiles the Angular adapter and tsdown bundles it". The layout and its check hold.
 
 **Problem.** Tool scopes name a package's code as a literal `src/`: turbo's root inputs, the coverage `include`, the Sonar sources, the Codecov components, the CodeQL `paths`, the jscpd roots, the repository scans in `packages/*/tests`. Two code roots sat outside it. `packages/angular/ssr/` held the seven source files of the `/ssr` entry. `shared/<dir>` enters its consumers' `src/` only through symlinks, which Node's `globSync` and CodeQL's extractor do not follow. Every new literal list was therefore born blind to one or both, and nothing said so: over 112 days, 14 detections (11 `shared/`, 3 `ssr/`), none of them by a guard, 11 fixed in the one list that surfaced them, 3 in a few, none at the level of the class. On 2026-09-30 one directory produced three issues in a day — the turbo keys (#2626), coverage (#2627), the tarball (#2628).
 
@@ -19525,3 +19533,42 @@ No record had these:
 ### `coverage-master.yml`
 
 - "Codecov gets a report for every master commit", "Every `workflow_run` trigger names a workflow that exists".
+
+## `ngc` compiles the Angular adapter and tsdown bundles it (#3239, 2026-12-22)
+
+**Problem.** `packages/angular` was built by ng-packagr, and npm marks ng-packagr deprecated in favour of `@angular/build:library`. A maintainer calls its future a "controlled sunset" (ng-packagr/ng-packagr#3445). Nothing was broken, but the adapter's release depended on a tool on its way out.
+
+**Solution.** The `bundle` script runs two steps:
+
+- `ngc -p tsconfig.lib.json` compiles `src/` in partial mode into `.ngc/`, which git ignores and no package ships.
+- tsdown bundles `.ngc/` under `packages/angular/tsdown.config.mts`: one FESM file and one declaration file per entry point. The entry points come from the `exports` of `package.json`, so no second list names them.
+
+Gone with ng-packagr: both `ng-package.json` files, `scripts/finalize-dist-manifest.mjs`, the manifests under `dist/`, and 26 packages of the lockfile, `image-size` 0.5.5 among them, which is deprecated too. The root `turbo.json` no longer lists `ng-package.json` in the inputs of `bundle`.
+
+**What the consumer sees.** Both FESM bundles are byte-identical to ng-packagr's. The declarations lose the "Generated bundle index" banner and are named `.d.mts`. That name is what makes the nested manifest unnecessary: `dist/package.json` existed to say `"type": "module"` over the `.d.ts` files. One application, built by `@angular/build:application` from the tarball of each build, comes out the same.
+
+**Why not the builder the notice names.** Measured on `@angular/build` 22.3.2:
+
+| Variant | What it costs |
+| --- | --- |
+| `@angular/build:library`, publishing the package as it is | The builder reads its entry points from the `default` condition of `exports` and refuses a target that is not TypeScript; ours is the published `.mjs`. A script has to write it another manifest in a temporary directory. Two more direct dependencies: `@angular-devkit/architect` and `tslib` |
+| `@angular/build:library`, publishing `dist/` as Angular documents | The layout of the tarball changes. `attw --pack .` packs with npm, which ignores `publishConfig.directory`, and fails. The adapter bench, which resolves the package to its build, would get the sources |
+| `ngc` and tsdown | A tsdown config of the package's own. Nobody but us watches the Angular Package Format |
+
+The Angular part of the work is `ngc`'s in every variant, and the last one depends on nothing else of the Angular CLI: neither on Architect nor on `angular.json`.
+
+**Why the settings of `tsdown.config.mts` are there.** Each was taken out or changed in a copy of the package:
+
+| Setting | Without it |
+| --- | --- |
+| `failOnWarn: true` | an import rolldown cannot resolve is published as written, exit 0 |
+| `onlyBundle: []` | a package the manifest does not declare is inlined, exit 0 |
+| `neverBundle` with the package's own name | the build fails on `/ssr` |
+| the source-map plugin | the published maps lead to `.ngc/`, which nobody has |
+| `treeshake: false`, `attachDebugInfo: "none"` | the bundles differ from ng-packagr's |
+
+A type error, an error in a template and an entry of `exports` that `tsconfig.lib.json` does not compile each fail the build.
+
+⚠ **No check compares `dist` with the Angular Package Format.** After an Angular major or a tsdown bump, build the commits before and after and run `diff -r` over the two `dist` directories. Falling behind the format does not break a consumer: Angular documents partial-Ivy code as usable by an application on any version from 12.
+
+⚠ **A checkout that holds a `dist/` of ng-packagr keeps its extra files when turbo restores this build from its cache.** The stale `dist/package.json` then answers for the bundles beside it. Delete `packages/angular/dist` once.

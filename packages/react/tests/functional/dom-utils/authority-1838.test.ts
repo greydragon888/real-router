@@ -29,7 +29,7 @@ import { describe, expect, it } from "vitest";
 const SRC = path.resolve(__dirname, "../../../src/dom-utils");
 
 const files = (): string[] =>
-  // eslint-disable-next-line unicorn/no-array-sort -- ng-packagr pins a pre-ES2023 lib for the shared sources; `toSorted` is unavailable
+  // eslint-disable-next-line unicorn/no-array-sort -- angular's tsconfig.lib.json pins a pre-ES2023 lib for the shared sources; `toSorted` is unavailable
   globSync(`${SRC}/**/*.ts`).sort((left, right) => left.localeCompare(right));
 
 const parse = (file: string): ts.SourceFile =>

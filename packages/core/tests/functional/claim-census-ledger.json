@@ -1563,9 +1563,9 @@
       "71e57e860a4e",
       "a417c270bd66",
       "d46204beacb8",
-      "e640cb872bbe",
+      "c85bdc830023",
       "eff9adb98c03",
-      "ff95465ccd33",
+      "51b3f257d0d0",
       "508da06be954",
       "5be01a5066c1",
       "1bbe26330639",
@@ -2014,14 +2014,17 @@
       "187cba6ca62e",
       "9cc71623d02f",
       "a0195ad83994",
-      "8a5550f384bf"
+      "8a5550f384bf",
+      "1cfdc04957a9",
+      "79e5b3e24250"
     ],
     "packages/angular/CLAUDE.md": [
       "b1af9733937e",
-      "7ad959a27a8f",
+      "c443dd89ccbf",
+      "c98dc02e8edd",
+      "78fee6639e0e",
       "209506b2a07d",
-      "520b6368f7d2",
-      "c1f7607fb817"
+      "520b6368f7d2"
     ],
     "packages/browser-plugin/CLAUDE.md": [
       "0e3f2797b8cf",

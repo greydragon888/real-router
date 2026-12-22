@@ -4,7 +4,7 @@ import { adapterBuild } from "./base.mts";
 
 // internalSource: false — see base.mts: the analog plugin strips exports from
 // out-of-scope workspace src, so this suite resolves every @real-router
-// package to built dist (adapter = ng-packagr FESM linked by the plugin,
+// package to built dist (adapter = partial-Ivy FESM linked by the plugin,
 // core/plugins = tsdown dist). Prebuild runs the bundle graph first.
 // Angular gates its dev assertions on the `ngDevMode` global, NOT NODE_ENV:
 // `typeof ngDevMode === 'undefined' || ngDevMode` — so a bench build that

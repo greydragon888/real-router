@@ -24,24 +24,21 @@ depend on Angular SSR plumbing (`afterNextRender`, `TransferState`,
 @real-router/angular/ssr    →  src/ssr/public_api.ts →  SSR-feature surface
 ```
 
-**Build output** (ng-packagr, partial compilation):
+**Build output** (`ngc` in partial compilation mode, bundled by tsdown):
 
 ```
 dist/
 ├── fesm2022/
 │   ├── real-router-angular.mjs
 │   └── real-router-angular-ssr.mjs
-├── types/
-│   ├── real-router-angular.d.ts
-│   └── real-router-angular-ssr.d.ts
-├── package.json
-└── ssr/
-    └── package.json            # ng-packagr secondary entry manifest
+└── types/
+    ├── real-router-angular.d.mts
+    └── real-router-angular-ssr.d.mts
 ```
 
-ng-packagr produces FESM2022 bundles (ESM-only, no CJS). `src/dom-utils/` is a symlink to `shared/dom-utils/`, as in the other framework adapters; ng-packagr compiles the shared sources through it.
+The bundles are FESM2022, ESM only: there is no CJS build. `src/dom-utils/` is a symlink to `shared/dom-utils/`, as in the other framework adapters, and `ngc` compiles the shared sources through it.
 
-The `/ssr` subpath is built as a ng-packagr secondary entry point: ng-packagr names it after the directory of `ssr/ng-package.json`, whose `entryFile` is `src/ssr/public_api.ts`, so every source file lives under `src/`. Importing from `@real-router/angular/ssr` does not pull SSR-only dependencies into client bundles.
+The `/ssr` subpath is an entry point of its own, and every source file lives under `src/`. Its bundle imports the main entry by the package's name, so both share one set of injection tokens. Importing from `@real-router/angular/ssr` does not pull SSR-only dependencies into client bundles.
 
 ## Source Structure
 
@@ -103,9 +100,6 @@ src/                            # Main entry — client API
     │   └── handoff.ts          # The TransferState key and the SERVER_ROUTER mark, not exported
     └── utils/
         └── createHttpStatusSink.ts # HTTP_STATUS_SINK + createHttpStatusSink — request-scoped sink
-
-ssr/
-└── ng-package.json             # ng-packagr secondary entry config — names the /ssr subpath
 ```
 
 ## Key Differences from React, Preact, Solid, and Vue Adapters
@@ -120,7 +114,7 @@ ssr/
 | Components            | JSX (.tsx)                                   | JSX (.tsx)                       | `defineComponent` + `h()` (.ts)       | `@Component` decorators (.ts)                                                   |
 | Directives            | N/A                                          | N/A                              | `v-link` (custom directive)           | `realLink`, `realLinkActive`, `routeMatch`, `routeNotFound`                     |
 | Route matching        | `RouteView.Match` (JSX children)             | `RouteView.Match` (JSX children) | `RouteView.Match` (VNode type check)  | `ng-template[routeMatch]` (content children)                                    |
-| Build tool            | tsdown                                       | rollup + babel-preset-solid      | tsdown                                | ng-packagr (partial compilation)                                                |
+| Build tool            | tsdown                                       | rollup + babel-preset-solid      | tsdown                                | ngc (partial compilation) + tsdown                                              |
 | Output format         | ESM + CJS                                    | ESM + CJS                        | ESM + CJS                             | FESM2022 (ESM-only)                                                             |
 | Peer dependency       | `react` >= 18.0.0 (19.2+ for the main entry) | `solid-js` >= 1.7.0              | `vue` >= 3.3.0                        | `@angular/core`, `@angular/common` >= 22.0.0; optional `@angular/ssr` >= 22.2.6 |
 | `keepAlive`           | React 19.2+ Activity                         | Not available                    | Vue native `<KeepAlive>`              | Not available                                                                   |
@@ -290,13 +284,13 @@ Same subscription pattern as `RealLink` (constructor `effect()` + `subscribeSour
 
 ## Build Notes
 
-**ng-packagr** compiles the package in partial compilation mode (Ivy linker format). This produces:
+Two steps build the package. `ngc`, Angular's compiler, compiles `src/` in partial compilation mode (Ivy linker format) into `.ngc/`, which is not published. tsdown bundles that output, one file per entry point of `exports`, and knows nothing about Angular. This produces:
 
 - FESM2022 bundles — flat ESM, no CommonJS output
 - Partial compilation artifacts — linked at application build time by the consumer's Angular compiler
 - No Zone.js dependency — signal-first, compatible with `provideZonelessChangeDetection()`
 
-**dom-utils symlink:** `src/dom-utils/` is a symlink to `shared/dom-utils/`, and ng-packagr compiles through it. The artifact is the one a copy of the same sources produces.
+**Undeclared dependencies:** the bundle inlines nothing. An import of a package the manifest does not declare fails the build, and so does an import tsdown cannot resolve.
 
 **JIT mode limitation:** Angular 22 JIT mode (used in TestBed without a compiler transform) does not support signal-based `input()` in template bindings, and `contentChildren()` queries never populate. Paths that need real template compilation are unit-tested in the dedicated **aot** vitest project (`tests/aot/**`, compiled by `@analogjs/vite-plugin-angular`) — see Testing Strategy below.
 

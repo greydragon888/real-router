@@ -88,7 +88,7 @@ export class HttpStatusCode implements OnInit {
       // Dev-only validation (parity with the other adapters, #1441): Node's
       // res.end() throws `Invalid status code` on NaN / 0 / non-integer / >999.
       // Surface the bad value at the source instead of at the response boundary.
-      // Angular uses `isDevMode()` rather than `process.env.NODE_ENV` — ng-packagr
+      // Angular uses `isDevMode()` rather than `process.env.NODE_ENV` — the build
       // does not replace the latter and `process` is undefined in the browser.
       if (
         isDevMode() &&

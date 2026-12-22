@@ -3,11 +3,7 @@
   "extends": ["//"],
   "tasks": {
     "bundle": {
-      "inputs": [
-        "$TURBO_EXTENDS$",
-        "../../shared/dom-utils/**/*.ts",
-        "ssr/ng-package.json"
-      ]
+      "inputs": ["$TURBO_EXTENDS$", "../../shared/dom-utils/**/*.ts"]
     },
     "lint": {
       "inputs": [

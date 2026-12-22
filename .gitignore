@@ -12,6 +12,7 @@ examples/**/src-tauri/target
 examples/**/src-tauri/gen/schemas
 
 # TypeScript compiled artifacts
+packages/angular/.ngc
 *.tsbuildinfo
 .tsbuildinfo*
 

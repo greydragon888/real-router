@@ -136,9 +136,9 @@ export const createConfig = (opts: CreateConfigOptions = {}): UserConfig[] => {
     // publint: package.json exports + file existence; attw: .d.ts resolution
     // across node10 / node16-cjs / node16-esm / bundler (same coverage as the
     // old `attw --pack .`). tsdown runs each ONCE after the full dist (verified
-    // on the core pilot — not per ESM/CJS config). Non-tsdown packages (solid =
-    // rollup, angular = ng-packagr, svelte = svelte-package) are NOT covered
-    // here and declare their own `lint:package` / `lint:types` scripts instead —
+    // on the core pilot — not per ESM/CJS config). Packages built without this
+    // config (solid = rollup, angular = ngc and a tsdown config of its own,
+    // svelte = svelte-package) are NOT covered here and declare their own `lint:package` / `lint:types` scripts instead —
     // all three do. ⚠ Those two pass `--ignore-rules` for findings
     // judged intended against a reference library of the same build (see each
     // package's CLAUDE.md); this config ignores nothing.

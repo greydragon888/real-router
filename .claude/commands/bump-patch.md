@@ -25,7 +25,7 @@ $ARGUMENTS
 1. **0.x** — major `0` в `current`: semver не даёт версиям `0.y.z` гарантий (`tsdown` в их числе). → `/bump-dep`.
 2. **turbo** — по имени: его патчи несут поведение. `eslint-config-turbo` выходит с ним одной версией. → `/bump-dep turbo@<v> eslint-config-turbo@<v>`.
 3. **Семья** — члены ставятся только вместе: цель объявляет другую нашу прямую зависимость в `peerDependencies` или `dependencies` точной версией, или наоборот (`npm view <pkg>@<target> peerDependencies dependencies --json`); связка из `ignore` (Фаза 0, п. 3). → одна команда на всех членов.
-4. **Сборщик публикуемых `dist`:** бинарь, который вызывает скрипт `bundle` публичного пакета и который пишет `dist` (`rimraf` только удаляет каталог — он не сборщик); пакет, который импортирует или называет строкой конфиг сборки (`tsdown.base.ts`, `packages/*/rollup.config.mjs`, `packages/*/svelte.config.js`, `packages/angular/ng-package.json`); движок такого пакета, объявленный у нас напрямую (`@babel/core` под `@rollup/plugin-babel`). → `/bump-dep`.
+4. **Сборщик публикуемых `dist`:** бинарь, который вызывает скрипт `bundle` публичного пакета и который пишет `dist` (`rimraf` только удаляет каталог — он не сборщик); пакет, который импортирует или называет строкой конфиг сборки (`tsdown.base.ts`, `packages/*/rollup.config.mjs`, `packages/*/svelte.config.js`, `packages/angular/tsdown.config.mts`); движок такого пакета, объявленный у нас напрямую (`@babel/core` под `@rollup/plugin-babel`). → `/bump-dep`.
 5. **Двигает числа CodSpeed** — это показывает проба гейта CodSpeed на партии (Фаза 4, п. 5). → `/bump-dep`.
 
 Ещё две роли идут в партию на своих условиях:

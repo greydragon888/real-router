@@ -30,7 +30,6 @@
         "tsdown.*",
         "rollup.*",
         "svelte.config.*",
-        "ng-package.json",
         "scripts/**/*.mjs",
         "tsconfig.json",
         "tsconfig.build.json",

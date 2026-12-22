@@ -27,7 +27,7 @@ import {
 
 **Peer dependencies:** `@real-router/core`, `@angular/core` >= 22.0.0, `@angular/common` >= 22.0.0, and `@angular/ssr` >= 22.2.6 — optional (`peerDependenciesMeta`), for server-side rendering. Below `@angular/ssr` 22.2.6 — from 22.1.6 under `AngularNodeAppEngine`, on every 22.x before it under `AngularAppEngine` — Angular calls the bootstrap function even for a request whose client left before Angular took it, and that function's rejection (`CANCELLED`, from `startServerRouter`) reaches no handler: `AngularNodeAppEngine` prints it as an `unhandledRejection`, and under `AngularAppEngine` a process with no `unhandledRejection` handler of its own exits. Angular's full set of fixes for a client that leaves early is `@angular/ssr` 22.3.1 with `@angular/core` 22.3.2.
 
-**Architecture:** Flat structure with two entry points (main + `/ssr` ng-packagr secondary entry). All code lives in `src/`, the `/ssr` entry's in `src/ssr/`; `ssr/` holds only the entry's `ng-package.json` (#2627). Built with ng-packagr (partial compilation mode). Signal-first, zoneless-compatible.
+**Architecture:** Flat structure with two entry points (main + `/ssr`). All code lives in `src/`, the `/ssr` entry's in `src/ssr/` (#2627). `ngc` compiles it in partial mode, tsdown bundles the result. Signal-first, zoneless-compatible.
 
 ### Source Structure
 
@@ -88,9 +88,6 @@ src/                            # Main entry — client API
     │   └── handoff.ts          # The TransferState key and the SERVER_ROUTER mark the two functions share
     └── utils/
         └── createHttpStatusSink.ts # HTTP_STATUS_SINK + createHttpStatusSink
-
-ssr/
-└── ng-package.json             # ng-packagr secondary entry config — names the /ssr subpath, entryFile: ../src/ssr/public_api.ts
 ```
 
 ## Exports
@@ -145,17 +142,21 @@ the same two:
 | node16 (from ESM) | 🟢 (ESM)                     | 🟢 (ESM)                     |
 | bundler           | 🟢                           | 🟢                           |
 
-⚠ **`🎭 Masquerading as CJS` was a real defect and is fixed, not ignored.**
-ng-packagr copies this manifest into `dist/package.json`, and Node reads a file's
-module format from the NEAREST manifest above it — so `dist/types/*.d.ts` read as
-CommonJS while `dist/fesm2022/*.mjs` is ESM. `scripts/finalize-dist-manifest.mjs`
-sets `"type": "module"` on the generated manifest after every build. It keeps
-that manifest's `exports`, minus the `@real-router/internal-source` condition: in
-this workspace the `/ssr` entry's import of `@real-router/angular` resolves only
-through them, and the script fails the build when it does not.
+⚠ **The declarations are `.d.mts`, never `.d.ts`.** The manifest is
+`"type": "commonjs"`, so a `.d.ts` reads as CommonJS beside the `.mjs` it
+describes, and attw reports `🎭 Masquerading as CJS`.
 
-`files` is `["dist"]`, and the same script deletes ng-packagr's copy of the
-README, so the tarball carries the build and one README (#2628).
+⚠ **No `package.json` goes under `dist/`.** The `/ssr` bundle imports the main
+entry by the package's name. In this workspace that resolves through the
+`exports` of the nearest manifest, which is this package's own.
+
+`files` is `["dist"]`: the tarball carries the build, the README and the
+license, and no sources (#2628).
+
+⚠ **Compare `dist` before and after an Angular major or a tsdown bump**
+(`diff -r` over the two builds). `ngc` writes the partial declarations; the
+layout and the bundling are `tsdown.config.mts`'s, and no check compares them
+with the Angular Package Format.
 
 ⚠ **The source manifest deliberately stays `"type": "commonjs"`.** Flipping it
 costs 419 `tsc` errors across 87 files (measured 2026-09-30), because every relative import in `src/`
@@ -182,7 +183,7 @@ under the same rule. That is the price of the two rows above, not a blanket pass
 ## SSR-feature surface — `@real-router/angular/ssr`
 
 All SSR-aware components and SSR functions live at the `/ssr` subpath
-(ng-packagr secondary entry-point); `src/ssr/public_api.ts` holds the list:
+(an entry point of its own); `src/ssr/public_api.ts` holds the list:
 
 | Export                           | Kind           | Purpose                                                                                                                                                                                                                    |
 | -------------------------------- | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -243,8 +244,8 @@ export class Reviews {
 - `<client-only>`/`<server-only>`: `signal(false)` + `afterNextRender(() => mounted.set(true))`. `afterNextRender` is a no-op on the server (Angular runtime guarantees), so SSR emits the SSR-side branch — projected children for `<server-only>`, the bound `[fallback]` `TemplateRef` for `<client-only>`. After the first browser render the signal flips and the `@if` branch swaps.
 - `<http-status-code>`: writes to `inject(HTTP_STATUS_SINK, { optional: true })` in `ngOnInit` (after the input binding has fired). `code` is declared as optional `input<number>()` rather than `input.required<number>()` to keep the JIT/TestBed test path safe (`NG0950` would fire under JIT signal-input limitations) — the body skips the write when the value is `undefined`. Loader-driven errors (`LoaderNotFound` → 404, `LoaderRedirect` → 30x) keep working as before; this component covers render-time decisions only.
 - **Asymmetric Angular**: no `<Await>` / `<Streamed>` adapter components. Angular has no native `<Suspense>` / `use(promise)` analogue, so `injectDeferred()` returns a `Signal<T | undefined>` (starts undefined, updates on settle) instead. Compose with `@if (signal()) { … } @else { … }`, the `async` pipe (`from(deferredPromise)`), or native `@defer` blocks for chunk-level lazy hydration.
-- Built as a ng-packagr secondary entry-point: ng-packagr names the subpath after the directory of `ssr/ng-package.json`, whose `entryFile` is `../src/ssr/public_api.ts` — produces `dist/fesm2022/real-router-angular-ssr.mjs` + `dist/types/real-router-angular-ssr.d.ts`.
-- The sources sit in `src/ssr/` so that every list naming the package's code reaches them. `ssr/ng-package.json` is the one file outside `src/`, and `turbo.json` names it in the `bundle` inputs. ⚠ Nothing in ng-packagr checks where `entryFile` points: `scripts/finalize-dist-manifest.mjs` fails the build when the built manifest's subpaths differ from the package's, and check 6 of `pnpm lint:coverage-scope` fails code outside `src/` (#2627).
+- Built in one pass with the main entry, into `dist/fesm2022/real-router-angular-ssr.mjs` + `dist/types/real-router-angular-ssr.d.mts`. `tsdown.config.mts` takes the entry points from the `exports` of `package.json` and names each file after its `default` target. A new entry point also goes into `files` of `tsconfig.lib.json`: the build fails without it.
+- The sources sit in `src/ssr/` so that every list naming the package's code reaches them; check 6 of `pnpm lint:coverage-scope` fails code outside `src/` (#2627).
 
 ## Gotchas
 

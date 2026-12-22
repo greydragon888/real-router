@@ -72,10 +72,6 @@ const VI_LOADERS = new Set([
 /** The files that may load by a path this test cannot read, and why each may. */
 const COMPUTED_LOADS = new Map([
   [
-    "packages/angular/scripts/finalize-dist-manifest.mjs",
-    "resolves the package's own name from its dist/ through createRequire, and loads nothing",
-  ],
-  [
     "packages/core/tests/functional/validation-bundle-isolation.test.ts",
     "loads rolldown from tsdown's own dependency tree",
   ],
@@ -412,10 +408,6 @@ test("CONTROL — on the repository, the keys are turbo's, and the exemptions ar
   assert.deepEqual(
     findViolations(tasks, lib, new Set(), new Map(), readRepo).sort(),
     [
-      computed(
-        "packages/angular/scripts/finalize-dist-manifest.mjs",
-        "`createRequire`",
-      ),
       computed(
         "packages/core/tests/functional/repo-scan-authority-2241.test.ts",
         "`import()` of a computed path",

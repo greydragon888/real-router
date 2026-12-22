@@ -145,7 +145,7 @@ The glob `web/*/*/*` in `examples/pnpm-workspace.yaml` registers subgrouped pack
 
 ## Angular-specific notes
 
-- Angular examples use `@angular/build:application` builder (the standard Angular CLI tool) instead of the bare Vite config used by other frameworks. Reason: `@real-router/angular` is published by ng-packagr in partial-AOT mode (`ɵɵngDeclareComponent`), which requires the Angular linker step during application build. Only `@angular/build` integrates the linker automatically; `@analogjs/vite-plugin-angular` alone leaves the linker off for external node_modules and throws `JIT compiler unavailable` at runtime.
+- Angular examples use `@angular/build:application` builder (the standard Angular CLI tool) instead of the bare Vite config used by other frameworks. Reason: `@real-router/angular` is published in partial-AOT mode (`ɵɵngDeclareComponent`), which requires the Angular linker step during application build. Only `@angular/build` integrates the linker automatically; `@analogjs/vite-plugin-angular` alone leaves the linker off for external node_modules and throws `JIT compiler unavailable` at runtime.
 - Unit tests in Angular examples still use `vitest` + `@analogjs/vitest-angular` (via `vite.config.ts` / `vitest.config.ts`), which is decoupled from the `ng build` pipeline.
 - Preview for Playwright runs via `sirv --single` (not `vite preview`) because ng build output is a standalone `dist/<name>/browser/` directory without a Vite dev server.
 - `index.html` must include `<base href="/" />` so nested deep links (e.g. `/users/1`) load `main.js` via an absolute path.
