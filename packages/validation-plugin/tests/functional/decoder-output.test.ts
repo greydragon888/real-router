@@ -2,7 +2,7 @@ import { createRouter } from "@real-router/core";
 import { getPluginApi } from "@real-router/core/api";
 import { describe, afterEach, it, expect } from "vitest";
 
-import { validationPlugin } from "../../src";
+import { validationPlugin } from "@real-router/validation-plugin";
 
 import type { Params, Router } from "@real-router/core";
 

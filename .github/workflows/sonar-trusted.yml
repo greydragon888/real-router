@@ -1,57 +1,24 @@
 name: Sonar (trusted)
 
-# ⚠ **The gate this exists for is one a fork PR cannot pass**. GitHub
-# gives a `pull_request` workflow from a fork a read-only token and NO repository
-# secrets, deliberately, so `SONAR_TOKEN` is absent and a scan run from inside
-# `ci.yml` fails at "Secret source: None". Measured on the only fork PR
-# this repository has received: every other required check passed and that one
-# did not, so the practical position was "no outside contribution merges without
-# an admin bypass".
+# The SonarCloud verdict on a fork's pull request. A run of `ci.yml` for a fork
+# gets no secrets and cannot scan; a `workflow_run` workflow has them.
 #
-# ⚑ `workflow_run` is the documented-safe shape, and the two facts that decide
-# its design are both from GitHub's own docs:
-#
-#   1. "The workflow started by the `workflow_run` event is able to access
-#      secrets and write tokens, even if the previous workflow was not."
-#   2. `GITHUB_SHA` here is the LAST COMMIT ON THE DEFAULT BRANCH, not the PR's
-#      head. So a job's own check run lands on `master` and can never satisfy a
-#      required check on the PR — the verdict has to be POSTED to the head SHA
-#      as a commit status, which is what the `gh api` steps below do.
-#
-# ⚠ **This workflow holds secrets, so the boundary is: it EXECUTES only
-# base-repository code, and the PR's tree is DATA.** The analysis config
-# (`sonar-project.properties`) and the scope script are checked out from
-# `master` into `.trusted/`, and the script RUNS FROM THERE, so every module it
-# imports resolves inside `.trusted/` as well: a module missing from the sparse
-# list fails to load rather than loading the PR's copy. The PR's files are read
-# as text, never through `require` or `import` — a `.json` path the PR controls
-# can be a symlink to a `.js` file, and `require` executes it. There is no
-# `pnpm install`, so no lifecycle script from the PR runs, and the scanner parses
-# the source rather than executing it. `scripts/tests/sonar-trusted-boundary.test.mjs`
-# holds the sparse list to the import closure of what the job runs, and every
-# import in that closure to a relative path or one of three built-ins
-# (`node:fs`, `node:path`, `node:url`): any other can resolve in the PR's tree,
-# or start code from it. The script runs on `master`'s Node (`.trusted/.nvmrc`)
-# under Node's permission model, with no grant but reading the workspace: a
-# write, to `$GITHUB_ENV` and `$GITHUB_PATH` too, a child process, a worker,
-# an addon and WASI are refused at run time. That is a second layer, not the
-# first: Node calls the model a seat belt, not a defence against malicious
-# code, and a read follows a symlink out of the workspace.
-# `ci.yml`'s own comment names the trap this avoids: a workflow with
-# `pull-requests: write` executing attacker-shaped JS.
-#
-# ⚠ **`SonarCloud` is a required status check, and for a fork's pull request
-# this workflow is its only producer.** A verdict that is never posted is not a
-# pass — it leaves the PR blocked on a context nobody produces. Every path out
-# of `gate` below therefore ends in a status, the "nothing to analyse" one
-# included.
+# ⚠ Only master's code runs here, and the pull request's tree is data. The
+# script and the scanner's config come from master, in `.trusted/`; nothing of
+# the tree is installed, required or imported. `sonar-trusted-boundary.test.mjs`
+# holds the checkout to what the job loads. Node's permission model is a second
+# layer, not the boundary.
+# ⚠ `GITHUB_SHA` here is the tip of master, so a check of this run never reaches
+# the pull request: the verdict is posted to its head commit as a status. The
+# status is required and for a fork nothing else posts it, so every path has to
+# end in one.
 
 on:
   workflow_run:
     workflows: [CI]
     types: [completed]
 
-# Least privilege: none for the workflow; each job names the ones it uses.
+# Each job names its permissions.
 permissions: {}
 
 concurrency:
@@ -59,23 +26,14 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # The context named in the `protect-master` ruleset. Required checks match by
-  # context, and the ruleset pins the GitHub Actions app (integration 15368) —
-  # which is what `GITHUB_TOKEN` posts as — so the producer moved here without
-  # the ruleset changing.
+  # The context the ruleset requires, and requires from the GitHub Actions app:
+  # `GITHUB_TOKEN` posts as that app.
   STATUS_CONTEXT: SonarCloud
 
 jobs:
-  # A CI run that did not succeed produced no artifacts to read, so `gate` below
-  # refuses it — and a refusal that posts nothing leaves the required context on
-  # `Expected` for good, because nothing else will ever report on that commit.
-  # This job is that report, and it is a SEPARATE job for the same reason `gate`
-  # is separate from `sonar`: a skip cannot report.
-  #
-  # ⚠ It reads no artifact. `pr-meta` is written by the LAST two steps of
-  # `check`, so a run that died earlier never uploaded one — the arm would be
-  # unreachable in exactly the case it exists for. The head SHA comes from the
-  # payload instead, the same address the gate's own `failure()` arm uses.
+  # A CI run that did not succeed is not analysed, and without this status its
+  # pull request would wait for good. ⚠ The commit comes from the payload: a run
+  # that died early uploaded no `pr-meta`.
   ci-failed:
     name: Sonar gate (CI did not succeed)
     runs-on: ubuntu-latest
@@ -83,9 +41,8 @@ jobs:
     permissions:
       contents: read
       statuses: write
-    # The exact complement of `gate`'s condition on `conclusion`, so the two
-    # cannot both fire or both stay silent; `sonar-producer.test.mjs` refuses a
-    # state where they stop being complements.
+    # The complement of `gate`'s condition: `sonar-producer.test.mjs` refuses a
+    # state where both run, or neither.
     if: >-
       github.event.workflow_run.event == 'pull_request' &&
       github.event.workflow_run.conclusion != 'success' &&
@@ -98,8 +55,7 @@ jobs:
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
           set -euo pipefail
-          # `cancelled` is usually the concurrency group retiring a commit a
-          # newer push replaced, which is not a failure and does not read as one.
+          # Mostly a commit that a newer push replaced.
           if [[ "$CONCLUSION" == "cancelled" ]]; then
             WHY="Not analysed: CI cancelled"
           else
@@ -111,8 +67,8 @@ jobs:
             -f description="$WHY" \
             -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
 
-  # Owns the two verdicts that need no scanner. Split from `sonar` because a job
-  # cannot end early and still report: a skip has to be a different job's success.
+  # The verdicts that need no scan. A job of its own, since a skipped `sonar`
+  # cannot report.
   gate:
     name: Sonar gate
     runs-on: ubuntu-latest
@@ -120,14 +76,8 @@ jobs:
     permissions:
       actions: read
       statuses: write
-    # `ci.yml` triggers on `pull_request` only; the event test keeps this true if
-    # a trigger is ever added there. A CI run that did not succeed produced no
-    # artifacts to read, and its PR is already blocked by `CI Result`.
-    # ⚠ FORKS ONLY. A pull request from this repository is analysed
-    # inside `ci.yml`, where the secrets are and where the analysis overlaps the
-    # tail of the pipeline instead of following it. The two conditions are
-    # mirror images on the head repository and `sonar-producer.test.mjs` refuses
-    # a state where both, or neither, would produce the `SonarCloud` context.
+    # ⚠ Forks alone: `ci.yml` analyses a pull request of this repository.
+    # `sonar-producer.test.mjs` refuses a state where both report, or neither.
     if: >-
       github.event.workflow_run.event == 'pull_request' &&
       github.event.workflow_run.conclusion == 'success' &&
@@ -137,9 +87,8 @@ jobs:
       sha: ${{ steps.meta.outputs.sha }}
       pr: ${{ steps.meta.outputs.pr }}
     steps:
-      # ⚠ The PR number is NOT in `github.event.workflow_run.pull_requests` for a
-      # fork — GitHub leaves that array empty across repositories, which is the
-      # single most common way this pattern breaks. `ci.yml` uploads it instead.
+      # ⚠ The payload's `pull_requests` is empty for a fork, so `ci.yml` uploads
+      # the number.
       - name: Download PR metadata
         uses: actions/download-artifact@v8
         with:
@@ -152,9 +101,8 @@ jobs:
         id: meta
         run: |
           set -euo pipefail
-          # Written by a run the PR author controls, so validated rather than
-          # trusted: a PR number is digits, a SHA is 40 hex characters. Anything
-          # else stops here instead of reaching `gh api`.
+          # The pull request's author controls the run that wrote these, so only
+          # digits and 40 hex characters pass.
           PR=$(tr -dc '0-9' < pr-meta/pr-number.txt | head -c 10)
           SHA=$(tr -dc '0-9a-f' < pr-meta/head-sha.txt | head -c 40)
           if [[ -z "$PR" || ${#SHA} -ne 40 ]]; then
@@ -171,11 +119,9 @@ jobs:
           RUN_ID: ${{ github.event.workflow_run.id }}
         run: |
           set -euo pipefail
-          # No coverage artifact means CI built nothing to analyse — a docs-only
-          # PR, or one whose turbo filter selected zero packages. `ci.yml`'s job
-          # said this by skipping, and GitHub read a skip as a pass; said here it
-          # has to be an explicit success. The `gh api` failure is NOT swallowed:
-          # only the empty `grep` is, or an outage would report a green gate.
+          # No coverage: CI tested nothing, so there is nothing to analyse. ⚠
+          # Only the empty `grep` is forgiven: a failed `gh api` must not end in
+          # a green status.
           NAMES=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/artifacts" \
             --paginate --jq '.artifacts[].name')
           FOUND=$(printf '%s\n' "$NAMES" | grep -c '^coverage-reports-' || true)
@@ -211,11 +157,9 @@ jobs:
             -f description='Analysis running' \
             -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
 
-      # ⚠ A `gate` that dies posts nothing, and nothing is not a pass — the PR
-      # sits on `Expected` with no way to read why. The reachable death is the
-      # download: `pr-meta` is kept for a day, so re-running this workflow later
-      # finds it gone. Addressed to `workflow_run.head_sha`, which is the PR's
-      # head commit and not the merge commit (measured: identical).
+      # ⚠ A `gate` that dies would post nothing, and the pull request would
+      # wait. It can: `pr-meta` is kept for a day, and a later re-run finds it
+      # gone.
       - name: Report a gate that could not decide
         if: failure()
         env:
@@ -239,7 +183,7 @@ jobs:
       actions: read
       statuses: write
     steps:
-      # ── The PR's tree, as DATA. Nothing here is executed.
+      # The pull request's tree: data, nothing of it runs.
       - name: Checkout PR head
         uses: actions/checkout@v7
         with:
@@ -248,14 +192,13 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      # A PR's tree can carry a `.trusted/` of its own; a module left out of the
-      # sparse list below would then load from it.
+      # ⚠ The tree can bring a `.trusted/` of its own, and a module missing from
+      # the list below would load from it.
       - name: Clear the trusted checkout path
         run: rm -rf .trusted
 
-      # ── Base-repository code, which IS executed — in place, from `.trusted/`.
-      #    The list is every file the job runs plus everything those files
-      #    import; the boundary test holds it to that closure.
+      # Master's code, which runs from `.trusted/`: every file the job runs and
+      # all they import.
       - name: Checkout trusted analysis config
         uses: actions/checkout@v7
         with:
@@ -270,18 +213,17 @@ jobs:
             scripts/repo-model.mjs
           sparse-checkout-cone-mode: false
 
-      # The scanner reads its config from the working directory, so this one
-      # file is copied — over the PR's, which could redirect the scanner
-      # (`sonar.host.url`). Removed first: `cp` onto a symlink writes through it.
+      # Over the pull request's copy, which could send the scanner elsewhere
+      # (`sonar.host.url`). ⚠ Removed first: `cp` onto a symlink writes through
+      # it.
       - name: Install trusted scanner config over the PR's
         run: |
           set -euo pipefail
           rm -f sonar-project.properties
           cp .trusted/sonar-project.properties sonar-project.properties
 
-      # `master`'s `.nvmrc`: the PR's would choose which Node runs the trusted
-      # script, and so which permission model holds it. No package-manager
-      # cache: it reads the working directory's `package.json`, the PR's.
+      # ⚠ Master's `.nvmrc`: the pull request's would choose the Node that
+      # guards the script. The cache would read its `package.json`.
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
@@ -303,9 +245,8 @@ jobs:
           path: ~/.sonar/cache
           key: ${{ runner.os }}-sonar
 
-      # Read from the commit, not the working tree: a PR can make the path a
-      # symlink, and `require` of a `.json` that links to a `.js` executes it
-      # (measured). `git show` prints a symlink's target path, which is not JSON.
+      # ⚠ From the commit: in the working tree the path can be a symlink to a
+      # `.js`, which `require` would run.
       - name: Get version from core package
         id: version
         run: |
@@ -313,28 +254,19 @@ jobs:
           git show "HEAD:packages/core/package.json" | jq -er '.version' > version.txt
           echo "version=$(head -c 40 version.txt)" >> "$GITHUB_OUTPUT"
 
-      # Same derivation as `ci.yml`'s job used, run from the TRUSTED copy — the
-      # script walks the working directory, which is the PR's tree, so its
-      # OUTPUT is data. Under the permission model it is granted reads of the
-      # workspace and nothing else, so it writes nothing: the shell appends
-      # what it prints. `NODE_OPTIONS` is cleared, since options there would
-      # widen the flags.
+      # The trusted script walks the pull request's tree and may only read the
+      # workspace; the shell writes what it prints. ⚠ `NODE_OPTIONS` is cleared:
+      # options there would widen the flags.
       - name: Compute Sonar scope
         id: scope
         env:
           NODE_OPTIONS: ""
         run: node --permission --allow-fs-read="$GITHUB_WORKSPACE" .trusted/scripts/check-coverage-scope.mjs --emit >> "$GITHUB_OUTPUT"
 
-      # ⚠ Every value below reaches the scanner's ARGV, and the PR shapes each
-      # one — `packages/<name>/src` from a directory it can name,
-      # `projectVersion` from a file it can write, the branch by its name. The
-      # action splits `args` at any whitespace, a no-break space included, and
-      # a branch name may hold one, so whitespace in any of them makes a second
-      # argument: a `-Dsonar.host.url` arriving that way would send the
-      # analysis, authenticated with `SONAR_TOKEN`, wherever the PR asked, and a
-      # `-Dsonar.qualitygate.wait=false` would pass the gate whatever it found.
-      # Refused rather than escaped: a path, a version and a branch name have
-      # no reason to carry anything outside this set.
+      # ⚠ The pull request shapes each of these, and the action splits `args` at
+      # whitespace: a value with a space in it could add a `-Dsonar.host.url`
+      # and send `SONAR_TOKEN` there. Anything but the characters of a plain
+      # path, version or branch name is refused.
       - name: Refuse scanner arguments the PR could have shaped
         env:
           VERSION: ${{ steps.version.outputs.version }}
@@ -351,10 +283,8 @@ jobs:
             fi
           done
 
-      # ⚠ The PR coordinates are passed explicitly. On a `pull_request` event the
-      # action derives them from the payload; on `workflow_run` there is no PR in
-      # the payload at all, so without these the scan would be filed as a branch
-      # analysis of whatever `sonar.branch.name` defaulted to.
+      # ⚠ By hand: the payload of a `workflow_run` has no pull request, and the
+      # scan would be filed as one of a branch.
       - name: SonarCloud Scan
         uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
         with:
@@ -370,11 +300,9 @@ jobs:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
           SONAR_HOST_URL: https://sonarcloud.io
 
-      # A red quality gate must be REPORTED, not swallowed — `sonar.qualitygate
-      # .wait=true` in the properties fails the step above, and this turns that
-      # into the PR's verdict. Not `always()`: a CANCELLED run has been
-      # superseded by a newer one for the same SHA, and posting `failure` from it
-      # would overwrite that one's answer.
+      # The scan fails on a red quality gate (`sonar.qualitygate.wait=true`),
+      # and this reports it. ⚠ Not `always()`: a newer run for the same commit
+      # cancels this one, and its verdict would be overwritten.
       - name: Report result
         if: ${{ !cancelled() }}
         env:

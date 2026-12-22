@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { createLinkAction } from "../../src/actions/link.svelte";
+  import { createLinkAction } from "@real-router/svelte";
 
   // A `use:link` anchor wrapping a child element — used to assert the delegated
   // handler walks up from a descendant target to the registered link (#1253).

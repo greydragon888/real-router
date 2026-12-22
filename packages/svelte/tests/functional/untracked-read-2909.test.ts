@@ -6,8 +6,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { createTestRouterWithADefaultRouter } from "../helpers";
 import UntrackedRouteReadersWithProvider from "../helpers/UntrackedRouteReadersWithProvider.svelte";
 
-import type { RouteContext } from "../../src/types";
 import type { Router } from "@real-router/core";
+import type { RouteContext } from "@real-router/svelte";
 
 interface Readers {
   route: RouteContext;

@@ -114,12 +114,11 @@ export interface SsrLoaderPluginConfig {
   /**
    * When set, the plugin recognises `defer()` payloads from loaders.
    * Critical data is written to `<namespace>`, deferred promises to
-   * `<deferredNamespace>`, and the deferred key list (for client-side
-   * registry hydration) to `<deferredKeysNamespace>`.
-   *
-   * Both fields must be set together; one without the other rejects at
-   * factory-time.
+   * `<valueNamespace>`, and the deferred key list (for client-side registry
+   * hydration) to `<keysNamespace>`.
    */
-  deferredNamespace?: string;
-  deferredKeysNamespace?: string;
+  deferred?: {
+    readonly valueNamespace: string;
+    readonly keysNamespace: string;
+  };
 }

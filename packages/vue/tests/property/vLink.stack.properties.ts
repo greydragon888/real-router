@@ -6,7 +6,7 @@
  *
  * Closes §6.2 Invariant 8 — "vLink stack pop identity safety".
  *
- * ⚑ **The four invariants are NOT restated here.** `packages/vue/INVARIANTS.md`
+ * ⚑ **The invariants are NOT restated here.** `packages/vue/INVARIANTS.md`
  * owns them under the directive's own section, and a second copy beside the
  * cells goes stale on its own schedule while reading as authority. What this
  * file adds is the INSTRUMENT.
@@ -27,7 +27,6 @@ import { describe, expect } from "vitest";
 import {
   getDirectiveRouter,
   pushDirectiveRouter,
-  setDirectiveRouter,
 } from "../../src/directives/vLink";
 import { NUM_RUNS } from "./helpers";
 
@@ -60,8 +59,6 @@ interface StackModel {
    * by identity — its index is irrelevant.
    */
   pending: Map<FakeRouter, () => void>;
-  /** Routers we have already released (idempotency tracking). */
-  released: Set<FakeRouter>;
   /** Monotonic id counter for new fake routers. */
   nextId: number;
 }
@@ -104,7 +101,6 @@ class ReleaseTopCommand implements fc.Command<StackModel, unknown> {
 
     m.stack.pop();
     m.pending.delete(top);
-    m.released.add(top);
 
     // Invariant 1 — after pop, top reflects the next router (or stack is
     // empty and `getDirectiveRouter` throws).
@@ -140,7 +136,7 @@ class ReleaseByIndexCommand implements fc.Command<StackModel, unknown> {
     expect(release).toBeDefined();
 
     // Snapshot the directive's view of "who else is in the stack" BEFORE the
-    // release fires, so we can verify Invariant 4 (no cross-contamination).
+    // release fires, so we can verify Invariant 3 (no cross-contamination).
     const others = m.stack.filter((r) => r !== target);
 
     release!();
@@ -148,9 +144,8 @@ class ReleaseByIndexCommand implements fc.Command<StackModel, unknown> {
     // Mutate the model in lockstep.
     m.stack.splice(idx, 1);
     m.pending.delete(target);
-    m.released.add(target);
 
-    // Invariant 1 + Invariant 4 — top-of-stack must mirror the next-surviving
+    // Invariant 1 + Invariant 3 — top-of-stack must mirror the next-surviving
     // router under model semantics, and every previously-pushed-but-still-
     // unreleased router remains present (we can only observe the top
     // directly, so we drain via repeated peeks if needed; here we just check
@@ -164,7 +159,7 @@ class ReleaseByIndexCommand implements fc.Command<StackModel, unknown> {
       expect(getDirectiveRouter()).toBe(newTop as unknown as Router);
     }
 
-    // Invariant 4 — every surviving router is still tracked (i.e., its
+    // Invariant 3 — every surviving router is still tracked (i.e., its
     // release function is still callable; we don't assert it directly here
     // because the only safe observation is via getDirectiveRouter, which the
     // top-of-stack check above already covers).
@@ -173,52 +168,6 @@ class ReleaseByIndexCommand implements fc.Command<StackModel, unknown> {
 
   toString(): string {
     return `ReleaseByIndex(${this.indexHint})`;
-  }
-}
-
-class IdempotentReleaseCommand implements fc.Command<StackModel, unknown> {
-  // Re-invokes a release function that has already fired. The directive
-  // documents this case explicitly via `idx !== -1` guard (line 36) — the
-  // second call must be a no-op.
-  check(m: Readonly<StackModel>): boolean {
-    return m.released.size > 0;
-  }
-
-  run(m: StackModel): void {
-    // Pick any already-released router; we kept its release closure pinned
-    // in `m.pending` until release fired and deleted it. Re-running it
-    // requires re-capturing it via pushDirectiveRouter — but we can't do
-    // that without mutating real state. So we use the canonical alternative:
-    // call release functions we kept references to via a side channel.
-    //
-    // Trick: push a new throwaway router, capture its release, release it
-    // (now in `released`), then call its release function a SECOND time.
-    // The second call must not affect any router currently on the stack.
-    const before = m.stack.length;
-    const throwaway = makeFakeRouter(m.nextId++);
-    const release = pushDirectiveRouter(throwaway);
-
-    release();
-
-    // First release pops the throwaway → stack length should equal `before`.
-    expect(m.stack).toHaveLength(before);
-
-    // Second release — idempotent no-op. Must NOT pop a surviving router.
-    release();
-    // Top must reflect whatever was on top BEFORE the throwaway round-trip;
-    // we model this by reading directly. If `before === 0`, stack must
-    // remain empty.
-    if (before === 0) {
-      expect(() => getDirectiveRouter()).toThrow();
-    } else {
-      const newTop = m.stack.at(-1)!;
-
-      expect(getDirectiveRouter()).toBe(newTop as unknown as Router);
-    }
-  }
-
-  toString(): string {
-    return "IdempotentRelease()";
   }
 }
 
@@ -252,7 +201,6 @@ const arbCommand = fc.oneof(
     weight: 3,
     arbitrary: fc.nat({ max: 16 }).map((idx) => new ReleaseByIndexCommand(idx)),
   },
-  { weight: 1, arbitrary: fc.constant(new IdempotentReleaseCommand()) },
   { weight: 1, arbitrary: fc.constant(new AssertTopCommand()) },
 );
 
@@ -263,28 +211,23 @@ describe("vLink router stack — Stateful Property Tests", () => {
   test.prop([fc.commands([arbCommand], { size: "+1" })], {
     numRuns: NUM_RUNS.thorough,
   })(
-    "any push/release interleaving preserves top-of-stack identity + idempotent release",
+    "any push/release interleaving preserves top-of-stack identity",
     (cmds) => {
-      // Module-level reset between runs. setDirectiveRouter(null) clears the
-      // entire stack, which is the only public way to bring the state back
-      // to a clean baseline (the stack is private to the vLink module).
-      setDirectiveRouter(null);
+      const model: StackModel = {
+        stack: [],
+        pending: new Map<FakeRouter, () => void>(),
+        nextId: 0,
+      };
 
-      const setup = (): { model: StackModel; real: unknown } => ({
-        model: {
-          stack: [],
-          pending: new Map<FakeRouter, () => void>(),
-          released: new Set<FakeRouter>(),
-          nextId: 0,
-        },
-        real: undefined,
-      });
-
-      fc.modelRun(setup, cmds);
-
-      // Cleanup after every iteration so a later run doesn't inherit stale
-      // pushes from the previous one.
-      setDirectiveRouter(null);
+      // The stack is module state: a run releases what it still holds, so
+      // the next one starts on an empty stack.
+      try {
+        fc.modelRun(() => ({ model, real: undefined }), cmds);
+      } finally {
+        for (const release of model.pending.values()) {
+          release();
+        }
+      }
     },
   );
 });

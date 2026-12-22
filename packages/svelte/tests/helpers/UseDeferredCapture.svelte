@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { useDeferred } from "../../src/composables/useDeferred.svelte";
+  import { useDeferred } from "@real-router/svelte/ssr";
 
   interface Props {
     keyName: string;

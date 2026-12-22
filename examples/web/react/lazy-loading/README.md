@@ -9,6 +9,7 @@ Demonstrates code splitting with `React.lazy()` and `RouteView.Match fallback` f
 - Three separate lazy chunks: Dashboard, Analytics, Settings
 - Home page in the main bundle (no lazy loading overhead)
 - Cached chunks — spinner only on first visit, instant on return
+- Components only: every route is declared up front. [lazy-routes](../lazy-routes) loads a feature's routes with its code
 
 ## Structure
 

@@ -15,6 +15,35 @@ describe("ClientOnly", () => {
   // Adding a dedicated SSR vitest project just for this contract is more
   // surface than the marginal regression risk justifies.
 
+  // The first paint is what hydration matches against the server's HTML, and
+  // the server renders the fallback: `onMount` never runs there.
+  it("renders the fallback first and the children once mounted", async () => {
+    const rendered: string[] = [];
+    const Fallback = () => {
+      rendered.push("fallback");
+
+      return <span data-testid="fallback">loading</span>;
+    };
+    const Children = () => {
+      rendered.push("children");
+
+      return <span data-testid="children">client content</span>;
+    };
+
+    render(() => (
+      <ClientOnly fallback={<Fallback />}>
+        <Children />
+      </ClientOnly>
+    ));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("children")).toBeInTheDocument();
+    });
+
+    expect(rendered).toStrictEqual(["fallback", "children"]);
+    expect(screen.queryByTestId("fallback")).not.toBeInTheDocument();
+  });
+
   it("renders children after mount", async () => {
     render(() => (
       <ClientOnly fallback={<span data-testid="fallback">loading</span>}>

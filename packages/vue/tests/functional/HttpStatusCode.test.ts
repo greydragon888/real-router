@@ -3,11 +3,13 @@ import { describe, it, expect, vi } from "vitest";
 import { createSSRApp, defineComponent, h } from "vue";
 import { renderToString } from "vue/server-renderer";
 
-import { HttpStatusCode } from "../../src/components/HttpStatusCode";
-import { HttpStatusProvider } from "../../src/components/HttpStatusProvider";
-import { createHttpStatusSink } from "../../src/utils/createHttpStatusSink";
+import {
+  createHttpStatusSink,
+  HttpStatusCode,
+  HttpStatusProvider,
+} from "@real-router/vue/ssr";
 
-import type { HttpStatusSink } from "../../src/utils/createHttpStatusSink";
+import type { HttpStatusSink } from "@real-router/vue/ssr";
 
 const buildHost = (sink: HttpStatusSink, code = 404) =>
   defineComponent({

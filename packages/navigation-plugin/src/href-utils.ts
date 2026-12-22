@@ -2,14 +2,15 @@ import { buildUrl, encodeHashFragment } from "./browser-env";
 
 /**
  * The URL the plugin gives an entry for a router state: the state's path
- * under `base`, and the fragment, encoded as the plugin publishes it.
+ * under `base`, and the fragment, encoded as the plugin publishes it. An
+ * empty or absent fragment adds nothing.
  * `onTransitionSuccess` writes it, a recovery writes it, and the navigate
  * handler redirects a navigation to it before its commit (#2751). One
  * builder, so the URL a redirect commits is the URL the write compares with.
  */
 export function buildEntryUrl(
   path: string,
-  hash: string,
+  hash: string | undefined,
   base: string,
 ): string {
   const url = buildUrl(path, base);

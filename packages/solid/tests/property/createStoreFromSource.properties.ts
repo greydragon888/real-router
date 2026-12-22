@@ -147,49 +147,7 @@ describe("createStoreFromSource — Property Tests (Solid)", () => {
     );
   });
 
-  describe("Invariant 5: lazy reconcile after subscribe (§5.8 audit, mirrors createSignalFromSource Inv 2)", () => {
-    // Cached lazy sources can reconcile their snapshot inside
-    // `onFirstSubscribe` without notifying the just-added listener. The
-    // bridge calls `setState(reconcile(source.getSnapshot()))` AFTER
-    // `subscribe(...)` to catch that exact window. Mirrors the
-    // createSignalFromSource Invariant 2 for store semantics.
-    test("snapshot change inside subscribe() is reflected in the store without a notify", () => {
-      let current: RouteSnapshotLike = {
-        route: { name: "home", params: {} },
-        previousRoute: undefined,
-      };
-      const reconciled: RouteSnapshotLike = {
-        route: { name: "users", params: { id: "1" } },
-        previousRoute: { name: "home" },
-      };
-
-      const source = {
-        subscribe: () => {
-          // Simulate lazy-reconcile: snapshot mutates during subscribe(),
-          // but the bridge's listener is NOT invoked.
-          current = reconciled;
-
-          return () => {};
-        },
-        getSnapshot: () => current,
-        destroy: () => {},
-      };
-
-      createRoot((dispose) => {
-        const store = createStoreFromSource(source);
-
-        // Without the `setState(reconcile(...))` call after subscribe(...),
-        // this would still equal "home" — the listener was never called.
-        expect(store.route?.name).toBe("users");
-        expect(store.route?.params).toStrictEqual({ id: "1" });
-        expect(store.previousRoute?.name).toBe("home");
-
-        dispose();
-      });
-    });
-  });
-
-  describe("Invariant 6: runtime null/non-object snapshot (§5.8 defensive — actual behaviour pin)", () => {
+  describe("Invariant 5: runtime null/non-object snapshot (§5.8 defensive — actual behaviour pin)", () => {
     // The signature `<T extends object>` defends at compile time, but a
     // raw `as unknown as object` cast can sneak `null` or a primitive in
     // at runtime. Empirically Solid is more tolerant than the audit
@@ -246,15 +204,12 @@ describe("createStoreFromSource — Property Tests (Solid)", () => {
     });
   });
 
-  describe("Invariant 7: same-snapshot-ref emit skips reconcile (audit-2026-05-17 §6 P3 #3.10)", () => {
-    // The `lastSnapshot` reference check (lines 38-49 of
-    // createStoreFromSource.ts) short-circuits when the source emits a
-    // change-event but returns the SAME snapshot ref via getSnapshot()
-    // (cached lazy sources stabilise the snapshot — same ref through
-    // multiple emits when nothing in the node's slice changed). A
-    // regression that always calls reconcile would do redundant work on
-    // every emit × N store consumers — invisible in functional tests
-    // but expensive at scale.
+  describe("Invariant 6: same-snapshot-ref emit skips reconcile (audit-2026-05-17 §6 P3 #3.10)", () => {
+    // The `lastSnapshot` reference check in createStoreFromSource.ts
+    // short-circuits when the listener is called with the snapshot the store
+    // already took — a store mounted while its source is notifying is called
+    // with the snapshot it was built from. A regression that always calls
+    // reconcile would walk a snapshot that writes nothing.
     //
     // We probe the skip indirectly: the store's `state.route` proxy
     // maintains *its own* identity stability across same-ref emits (the
@@ -276,7 +231,7 @@ describe("createStoreFromSource — Property Tests (Solid)", () => {
           const store = createStoreFromSource(source);
 
           // Read the proxy identity AFTER the bridge has stabilised
-          // (initial spread + first re-read inside the bridge).
+          // (the initial spread).
           const proxyBefore = store.route;
 
           // Emit WITHOUT changing the snapshot value — `current` in the
@@ -329,7 +284,7 @@ describe("createStoreFromSource — Property Tests (Solid)", () => {
     });
   });
 
-  describe("Invariant 8: initial-spread is shallow — nested objects keep input ref-equivalence (Sprint B.4 — audit-6 Stage-2 #13)", () => {
+  describe("Invariant 7: initial-spread is shallow — nested objects keep input ref-equivalence (Sprint B.4 — audit-6 Stage-2 #13)", () => {
     // The bridge does `{ ...initialSnapshot }` at construction —
     // shallow spread, not deep clone. Nested objects (route, params)
     // should structurally equal the source values. A regression to
@@ -351,7 +306,7 @@ describe("createStoreFromSource — Property Tests (Solid)", () => {
 
           // Structural equality covers both "same ref" (shallow) and
           // "deep clone but same values" — we accept either. What we
-          // EXPLICITLY reject (via Invariant 7's `not.toThrow`) is a
+          // EXPLICITLY reject (via Invariant 6's `not.toThrow`) is a
           // deep clone that fails on non-cloneable inputs (functions,
           // symbols, classes).
           expect(store.route).toStrictEqual(initial.route);
@@ -397,7 +352,7 @@ describe("createStoreFromSource — Property Tests (Solid)", () => {
     });
   });
 
-  describe("Invariant 9: array element identity preserved by reconcile (Sprint B.4 — audit-6 Stage-2 #15)", () => {
+  describe("Invariant 8: array element identity preserved by reconcile (Sprint B.4 — audit-6 Stage-2 #15)", () => {
     // Solid's `reconcile` algorithm preserves unchanged-element
     // identity inside arrays — a new-array with structurally-equal
     // elements has its inner items kept by reference. This is the

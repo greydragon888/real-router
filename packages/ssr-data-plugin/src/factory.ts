@@ -23,8 +23,10 @@ export function ssrDataPluginFactory<
   return createSsrLoaderPlugin<unknown, Dependencies>(loaders, {
     namespace: "data",
     modeNamespace: "ssrDataMode",
-    deferredNamespace: "ssrDataDeferred",
-    deferredKeysNamespace: "ssrDataDeferredKeys",
+    deferred: {
+      valueNamespace: "ssrDataDeferred",
+      keysNamespace: "ssrDataDeferredKeys",
+    },
     errorPrefix: ERROR_PREFIX,
     loggerContext: LOGGER_CONTEXT,
     registered: REGISTERED,

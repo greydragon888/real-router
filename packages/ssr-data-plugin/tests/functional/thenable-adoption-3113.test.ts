@@ -18,11 +18,11 @@ import { runInNewContext } from "node:vm";
 import { createRouter } from "@real-router/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { defer, ssrDataPluginFactory } from "../../src";
-import { injectDeferredScripts } from "../../src/server";
+import { defer, ssrDataPluginFactory } from "@real-router/ssr-data-plugin";
+import { injectDeferredScripts } from "@real-router/ssr-data-plugin/server";
 
-import type { DataLoaderFactoryMap } from "../../src";
 import type { Router } from "@real-router/core";
+import type { DataLoaderFactoryMap } from "@real-router/ssr-data-plugin";
 
 const boom = new Error("factory body failed");
 

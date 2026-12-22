@@ -119,7 +119,9 @@ describe("S2. Event listener memory leaks", () => {
     const delta = after - before;
 
     expect(invocations).toBe(250_000);
-    expect(delta, `Heap grew by ${formatBytes(delta)}`).toBeLessThan(10 * MB);
+    // Throughput guard: the 50 listeners stay subscribed, so there is no
+    // release to skip; the ceiling is max(8–10× healthy, 256 KB).
+    expect(delta, `Heap grew by ${formatBytes(delta)}`).toBeLessThan(3.5 * MB);
 
     for (const unsub of unsubs) {
       unsub();
@@ -129,14 +131,14 @@ describe("S2. Event listener memory leaks", () => {
     router.dispose();
   });
 
-  it("should not leak memory during 9,000 add/remove cycles of a single subscribeLeave listener", async () => {
+  it("should not leak memory during 30,000 add/remove cycles of a single subscribeLeave listener", async () => {
     const router = createStressRouter(5);
 
     await router.start("/route0");
 
     const before = takeHeapSnapshot();
 
-    for (let i = 0; i < 9000; i++) {
+    for (let i = 0; i < 30_000; i++) {
       const unsub = router.subscribeLeave(() => {});
 
       unsub();
@@ -147,11 +149,12 @@ describe("S2. Event listener memory leaks", () => {
 
     // subscribeLeave listeners live in a FLAT array (`#leaveListeners`) with NO
     // hard cap (unlike the EventEmitter's add/remove path the tests above cover),
-    // so a broken unsubscribe would grow it without bound. Mutation-validated
-    // 2026-06-28: healthy (cleanup runs) ~28 KB, leak (skip unsub → 9,000 live
-    // closures) ~597 KB. Threshold 0.15 MB sits >3x below the leak (×3.9) and
-    // >3x above healthy (×5.5).
-    expect(delta, `Heap grew by ${formatBytes(delta)}`).toBeLessThan(0.15 * MB);
+    // so a broken unsubscribe would grow it without bound. Genuine leak guard:
+    // the threshold sits between max(3× healthy, 256 KB) and a third of the
+    // delta with the unsubscribe skipped; N is what opens that interval.
+    expect(delta, `Heap grew by ${formatBytes(delta)}`).toBeLessThan(
+      0.375 * MB,
+    );
 
     router.stop();
     router.dispose();
@@ -174,13 +177,9 @@ describe("S2. Event listener memory leaks", () => {
     const after = takeHeapSnapshot();
     const delta = after - before;
 
-    // Healthy (cleanup runs): ~390 KB of inherent retained navigation state.
-    // Leak (skip unsub): ~1.9 MB. The fixed navigation baseline caps the
-    // achievable margin (~2x each side) — narrower than the pure-subscribe
-    // tests above, but still strictly discriminating between the two regimes.
-    expect(delta, `Heap grew by ${formatBytes(delta)}`).toBeLessThan(
-      0.875 * MB,
-    );
+    // Genuine leak guard: the threshold sits between max(3× healthy, 256 KB)
+    // and a third of the delta with the unsubscribe skipped.
+    expect(delta, `Heap grew by ${formatBytes(delta)}`).toBeLessThan(0.5 * MB);
 
     router.stop();
     router.dispose();

@@ -241,6 +241,8 @@ The cause is V8's, fixed upstream in `93cd21e8254b` (2026-09-17, Chromium bug 52
 
 ## A red CI gets its own Sonar verdict, on both paths (#2441, 2026-09-20)
 
+> **Superseded in part (2026-12-22).** `sonar-producer.test.mjs` no longer pins the arms by position: it runs them ("The producers of the `SonarCloud` status run in their test, and a dead decision is red").
+
 **Problem.** The `SonarCloud` status had four verdicts and none of them fitted a failed run. Reproduced against the predicate as it stood, with fixture inputs:
 
 | the run                                  | what it said                                                              |
@@ -2792,6 +2794,8 @@ pnpm turbo run bundle --filter='./packages/*'
 
 `$TURBO_BASE` is computed by the `check` job: `github.event.before` for push events, `origin/master` for PRs.
 
+> **Superseded (2026-12-22).** No job computes a base: `ci.yml` runs on pull requests alone, so the step that set it never did, and the filter names `origin/master` itself. A `push` trigger would need `github.event.before` there.
+
 **Why not `--affected`:** Turbo does not allow `--affected` with `--filter`. The `--filter='!./examples/**'` exclusion is required — without it, ~90 example apps run their lint/test/build, adding ~20 minutes to CI. The `...[ref]` syntax provides equivalent git-diff filtering while allowing combination with exclusion filters.
 
 **Check job:** Pre-filters by changed files (skips the build and test jobs for docs/CI-only changes; a `changeset-release/*` PR is **not** skipped — see "Release PRs run the pipeline"). Computes `turbo_base` as a job output consumed by all downstream jobs.
@@ -3333,6 +3337,11 @@ folds everything into the single dep-bump commit, validates with `pnpm build`,
 then **stops for review** and prints the exact `git push --force-with-lease` +
 `gh pr merge <PR> --squash` commands (or runs them with `--merge`). The reviewer's
 squash-merge lands **one linear commit** — no merge commit.
+
+> **Updated (2026-12-22).** The resolver merges each manifest three ways, key by
+> key, so an added or removed key is no longer a refusal, and what it still
+> refuses has changed — see "`resolve:dependabot` merges the manifests three ways,
+> key by key" at the end of this file.
 
 **`scripts/resolve-dep-conflicts.mjs`** is a semver-union resolver: for each
 conflict block it keeps the **newest** version of every dependency (so a PR's
@@ -9020,6 +9029,8 @@ The three resources are genuinely heterogeneous across three packages — a `Cac
 
 **Sweep-2 (2026-07-10, read-only) confirmed no residual sites:** the only `SharedFactoryState` consumers are browser/hash/navigation (all fixed in #1213); `scroll-restore` / `view-transitions` hold per-instance closure state (no module-shared resource); `rx` has no generation/shared-slot pattern. The class is closed by construction, not by hope.
 
+**Update 2026-12-20 (#3290): the announcer keeps its identity token and drops the generation.** Since #1924 the count lives on the element, and an instance counts down and removes the element it captured, so an instance whose element a host wiped acts on a detached node only. The generation check decided nothing: a mutant battery over the public tests of the six adapters left it green, and it was removed with the token.
+
 ## Reactive-source-lifecycle sync contract — one guarantee, three axes (#1356) (2026-07-10)
 
 ### Problem
@@ -12255,8 +12266,8 @@ against spoofing.
 ⚑ Re-declared in `shared/dom-utils` rather than exported, the way core already
 declares `CONFIG_FAULT` twice across a boundary it cannot import over. That
 file's own rule applies: **the STRING is the contract** — and the drift is pinned
-behaviourally (mutating the string in one place reds
-`foreign-router-href-2294.test.ts`), so no text scan was added.
+behaviourally (mutating the string in one place reds vue's
+`Link.reactive-router-2294.test.ts`), so no text scan was added.
 
 ### What the probe overturned in the issue's own body
 
@@ -14900,6 +14911,8 @@ zizmor did not report one more: `sonar-trusted.yml` holds four scanner arguments
 
 ## The tooling tests of `scripts/tests/` replay from turbo's cache while their inputs hold (2026-10-05)
 
+> **Updated (2026-12-22).** The tools of `toolchain/*` are outside the root's dependencies. The task depends on `toolchain-lint#versions` and `toolchain-repo#versions`, so a bump of one still runs the group again ("The lint and repository tools leave the root manifest, and turbo keys each task by the tools it loads").
+
 > **Updated (2026-10-06).** The key also moves with turbo's hash of the root's external dependencies: the root lockfile with smol-toml 1.8.0 gave the task another hash than with 1.9.0, and the same lockfile gave the same hash back.
 
 > **Updated (2026-10-05).** The default is the other way now: `TOOLING` names the tests the task runs, and a new test runs in place. A test that finds what it checks by a listing can pass in the copy over an empty set, so the copy need not show such a test misplaced ("A new test of `scripts/tests/` runs in place until `TOOLING` names it").
@@ -15012,6 +15025,8 @@ In the main checkout a push that leaves the tooling alone now spends about 8 s o
 ## Vue reaches full coverage: its gaps were untested branches (2026-10-05)
 
 > **Updated (2026-10-07).** Check 2 is gone; `scripts/sync-config.mjs` writes `sonar.coverage.exclusions` from the package walk: "Coverage leaves files out by role, and Sonar's coverage exclusions are generated".
+
+> **Updated (2026-12-21).** The `idx !== -1` guard of the directive router stack and its cell are gone: each release runs at most once, so its router is on the stack when it runs; only that cell and a command of the stack property test ran one twice (#3290).
 
 **Problem.** Codecov put the repository at 99.58 %: 44 lines, all of them in four framework adapters. Vue's six were branches no test took, and its thresholds were lowered for a reason that no longer held — `branches: 95, functions: 97`, put down to `defineComponent`'s type guards. Measured before this change: statements 411/411, lines 400/400, functions 114/114, branches 197/203. The six branches:
 
@@ -18543,6 +18558,8 @@ The release job under 12.29.0: the OIDC exchange and provenance. `scripts/checko
 
 ## Vale and osv-scanner are `aqua:` devDependencies, and the setup action caches the pnpm store with a fallback (#3237, 2026-12-16)
 
+> **Updated (2026-12-22).** The four `aqua:` tools are declared in `toolchain/repo/package.json`, and `prose-lint` installs Vale with `--filter ./toolchain/repo>vale` ("The lint and repository tools leave the root manifest, and turbo keys each task by the tools it loads").
+
 > **Updated (2026-12-18).** shellcheck and actionlint are `aqua:` devDependencies as well. Dependabot still skips all four, and `dependabot-failures.yml` reads each against its repository's latest release every week, once the release is older than Dependabot's cooldown ("shellcheck reads the shell code outside the workflows, and actionlint runs in Repo Lints").
 
 ### Problem
@@ -19202,3 +19219,309 @@ The first run of `post-merge.yml` with the plugin comes after the push. `changes
 **Not measured.**
 
 - Whether Dependency Review passes a pull request that moves an `aqua:` entry: this change goes to `master` directly.
+
+## `resolve:dependabot` resolves under Dependabot's cooldown, in a worktree of its own (2026-12-21)
+
+**Problem.** `pnpm resolve:dependabot 3318`, on the examples `real-router` group after a lockfile edit on `master` made it conflict, failed and left the main checkout broken.
+
+- The script rebuilds a conflicted lockfile from `master`'s and re-applies the PR's updates with `pnpm update -r <updates> --no-save`, and it passed no release-age gate. Dependabot builds the PR's lockfile under one: dependabot-core's `pnpm_lockfile_updater.rb` runs `update` and `install` with `--config.minimum-release-age=<minutes>` and `--config.minimum-release-age-strict=false`. The minutes are the cooldown of the directory's npm entry in days × 1440, or the workspace's own `minimumReleaseAge` when that is longer.
+- Without the gate, `@real-router/react@0.39.3`, which depends on `@real-router/sources: ^0.19.0`, took `sources@0.19.1`. That release was published 2026-12-18, and its peer is core `>=0.188.0`, while the PR pins core 0.185. `strictPeerDependencies: true` refused it with `ERR_PNPM_PEER_DEP_ISSUES`. Dependabot's lockfile holds `sources@0.19.0`, whose peer is core `>=0.183.0`.
+- The script checked the PR's branch out and rebased it in the checkout it was typed in, here the main one. The `set -e` exit left that checkout detached in the middle of the rebase, and the failed `pnpm update` had relinked the examples to the PR's versions.
+
+**Solution.**
+
+- `scripts/dependabot-release-age.mjs <workspace>` prints Dependabot's two arguments, read off the workspace's npm entry in `.github/dependabot.yml` and its `pnpm-workspace.yaml`. A workspace without exactly one npm entry, or whose entry has no `cooldown.default-days` of a day or more, stops the run before anything resolves.
+- `resolve-dependabot.sh` passes them to every `pnpm install` and `pnpm update` of its lockfile steps, as Dependabot does.
+- Its `pnpm dedupe` runs without them, as `lint:dedupe`, the pre-commit auto-dedupe and `dependabot-dedupe.yml` do.
+- The script works in a detached worktree, `.claude/worktrees/dependabot-<PR>` of the main checkout:
+  - it refuses to start when that directory exists, and names the command that removes it;
+  - a run that stops says where, and leaves the worktree for inspection;
+  - when the PR does not install the root, a frozen install puts the root's tools in the worktree, since the amend runs the pre-commit hook;
+  - the push is `HEAD:refs/heads/<branch>` from the worktree, and `--merge` removes the worktree after the merge.
+- The dirty-tree guard is gone: the script no longer touches the tree it was typed in.
+
+**Why — measured** (pnpm 12.29.0, `origin/master` at `323dd7ccc`, #3318's head `5a2b87579`).
+
+- **The re-apply alone, lockfile only.** Ungated, it exits 1 with `ERR_PNPM_PEER_DEP_ISSUES` and names `sources@0.19.1`. Under the gate it exits 0 and holds `sources@0.19.0`.
+- **The lockfile steps replayed on #3318 rebased onto `origin/master`, lockfile only.** With `install` and `update` under the gate and `dedupe` without it, `pnpm dedupe --check` and the check of the PR's updates pass. The package keys equal those of Dependabot's lockfile, with two exceptions. Core is 0.185.1 rather than 0.185.2 ("Not done" below). The other is `validation-plugin@0.44.0`, which `master` added after the PR's base.
+- **`dedupe` under the gate rolls `master`'s young entries back.** It moved eight `@babel/*` packages from `master`'s 8.1.8, published 2026-12-15, to 8.1.5–8.1.7: dedupe resolves the tree again, and the gate drops candidates younger than the cooldown. `install` and `update` under the gate kept 8.1.8. Without the gate, `dedupe` and `install` left out what the lockfile did not hold: started from a lockfile without `@babel/parser@8.1.8`, they did not bring it back, and on the replay they kept `sources@0.19.0`.
+- **Strict mode off, as Dependabot passes it.** With the gate on the command line, pnpm defaults to strict. A named version younger than the window then fails `update --no-save` with `ERR_PNPM_STRICT_MIN_RELEASE_AGE_REQUIRES_SAVE`, and with strict off it is taken (core 0.188.0, published 2026-12-18). A security update's fix can be younger than the cooldown.
+- **Hooks in the worktree.** In a scratch repository, `git rebase --continue` after a resolved conflict ran no pre-commit hook, and `git commit --amend` ran it. The hook runs the root's tools.
+- **A real run on #3313** (2026-12-22, head `285cd5b03`), the examples `patches` group, which conflicted on its lockfile. `bash scripts/resolve-dependabot.sh 3313`, typed in the main checkout, exited 0 and stopped for review.
+  - The rebase conflicted on `examples/pnpm-lock.yaml`. `pnpm dedupe --check` and the check of the PR's four updates passed, and so did the build of each of the 119 workspace packages that have one.
+  - The package keys of its lockfile are those of Dependabot's, plus the two `master` added after the PR's base: `@real-router/rx@0.5.0` and `@real-router/validation-plugin@0.44.0`.
+  - The main checkout's `HEAD`, branch, status and rebase state were the same after the run as before it.
+- **Tests.**
+  - `scripts/tests/resolve-dependabot.test.mjs` runs the script under bash, from a clone of a bare origin whose `master` and Dependabot branch conflict on a lockfile. git is real; `gh` and `pnpm` are stand-ins that log each call. It runs under macOS's bash 3.2.
+  - Its 9 cells were red on the script before the change, a cell for each defect included. `scripts/tests/dependabot-release-age.test.mjs` has 6 cells.
+  - 35 mutants of the two files ran against both tests, and all were killed. One `cd` back to the caller's directory before `git worktree remove` survived and was dropped: git removes the worktree it runs in.
+
+**Not done.**
+
+- **The version the script re-applies is the metadata's.** #3318's commit metadata names core 0.185.1, and its table and lockfile 0.185.2. 0.185.2 passed the 7-day cooldown at 2026-12-21 09:57 UTC, between the PR's creation at 07:16 and its last rebase at 14:41. The script reads the metadata, so the replay holds 0.185.1, one patch below what the PR states. #3322, the PR that replaced #3318, names 0.185.2 in both. Done on 2026-12-22: the next section.
+
+## `resolve:dependabot` re-applies the version the PR's own lockfile reached (2026-12-22)
+
+**Problem.** The script re-applied a group PR's updates at the versions of the `updated-dependencies` block of Dependabot's commit. When Dependabot rebuilds a PR, it rewrites the lockfile and the table of the commit message, and can leave that block at the version it opened the PR with. On #3318 the block named core 0.185.1, and the table and the lockfile 0.185.2. The script then rebuilt the PR one patch below what it states, and its own check of the updates passed, since it asked for the block's version or above.
+
+**Solution.**
+
+- `dependabot-updates.mjs` takes the PR's lockfile and its base's (`--pr-lockfile`, `--base-lockfile`). Each update takes the highest of its block's version and the versions of its package that the PR's lockfile holds and the base's does not.
+- `resolve-dependabot.sh` writes the workspace's lockfile at `origin/<branch>` and at the commit the PR branched from (`git merge-base`) into the worktree's git directory. It passes both to the re-apply and to the final check, which asks for that version.
+
+**Why — measured.**
+
+- **Against the base, not `master`.** A version `master` took after the PR branched is still the PR's, and a cell holds it. A version the base already held, such as a second major another importer holds, is not the PR's.
+- **The lockfile, not the table.** The table names the same versions, but in prose whose wording differs by kind of update. The lockfile is what the script rebuilds, and on #3322 the script's resolved tree and Dependabot's own rebase of the PR were the same, file for file.
+- **Replayed on real PRs**, the lockfiles at their heads against their bases:
+  - #3318 (`5a2b87579`): of the block's 17 versions, core rose from 0.185.1 to 0.185.2, and all 17 equal the table's.
+  - #3322 (`14d20c344`) and #3313 (`e68c288d8`): no version rose, and all equal the block's and the table's.
+- **Tests.** `dependabot-updates.test.mjs` holds the rule and the CLI. The fixture of `resolve-dependabot.test.mjs` has #3318's shape; its cells hold the version the re-apply takes, the check's refusal of an update that lands below it, `master` holding the version since, and a clean rebase. On the script before the change, 7 of its 12 cells were red, and the unit test file failed at import. 17 mutants of the two files were killed.
+
+## `resolve:dependabot` merges the manifests three ways, key by key (2026-12-22)
+
+**Problem.** `scripts/resolve-dep-conflicts.mjs` read the two sides of a conflict hunk and nothing else, so it could not tell a key one side added from a key the other removed, or a key `master` moved from one the PR moved.
+
+- It refused a hunk whose sides declare different keys. #3315 stopped on seven manifests of the examples, in each of which `master` had added `"@real-router/memory-plugin": "*"` on the line next to `@playwright/test`, which the PR bumps. A refusal costs the rest of the script: nothing resumes it, so the lockfile steps are left to a person as well.
+- It took the newer version of every key in a hunk, a key the PR never touched included. Where `master` had lowered a pin, it put the old one back: `@types/node` 24.13.2 became 25.9.3 again in the replay of #1092.
+- It called a manifest `master` had deleted resolved. A modify/delete conflict has no markers, so it printed `✓ resolved`, and the script's `git add -u` brought the file back (replayed on #2597).
+
+**Solution.** The resolver merges each conflicted manifest from the three index stages of the stopped rebase: the base, `master`'s side and the PR's.
+
+- A key only one side changed takes that side's value, a removal included.
+- A version both sides moved, `x.y.z` or `~x.y.z`, takes the newer one in `master`'s spelling.
+- A key or a manifest `master` removed stays removed when the PR bumped it, and the run prints each. The PR moves a version; whether the dependency is there is `master`'s to say.
+- It refuses the rest and leaves git's markers: any other value both sides changed, a version `master` lowered and the PR raised, a key `master` moved to another map, a key or a manifest the PR removed and `master` changed, a manifest without a base.
+
+`dependabot-updates.mjs` follows the removals, for the re-apply and for the final check. An update is left out when the base's lockfile declares its package in `importers` and the rebuilt one does not. `pnpm update` fails as a whole on a package no manifest declares (`ERR_PNPM_UPDATE_VERSION_ON_INDIRECT_DEP`), and no lockfile would hold it. A PR of which nothing is left on top of `master` stops with a message to close it.
+
+The re-apply also leaves out an update whose minor `master`'s lockfile holds at a later patch. `pnpm update semver@7.6.1 --no-save` under `~7.6.0` took a lockfile from 7.6.3 to 7.6.1, `pnpm dedupe` kept it there, and the script's check passed.
+
+**Why — measured.** This repository's 529 npm pull requests of Dependabot were each merged with up to seven commits `master` took after the PR's base, and 1,445 of those merges conflict in a manifest. They are replays, not a log of real runs. A second pass, over up to thirteen commits each, collected the distinct conflicts of single manifests, 9,257 of them: the corpus below.
+
+| Variant                                               | Merges that get past every manifest, of 1,445 | Since 2026-09-22, of 567 |
+| ----------------------------------------------------- | --------------------------------------------- | ------------------------ |
+| Two sides, as before                                  | 772                                           | 321                      |
+| Three ways, the dependency maps only                  | 1,201                                         | 513                      |
+| Three ways, the whole manifest, the issue's refusals  | 1,248                                         | 513                      |
+| The same, with the `~` and the removal rules (chosen) | 1,419                                         | 558                      |
+
+- **The two extra rules, an owner decision.** The issue asked to refuse a `~` range both sides moved and a key `master` removed and the PR bumped. Neither leaves a choice to a person. Over the 10,226 manifest changes of those PRs, none adds or removes a dependency. In 438 of the corpus's 448 conflicts over a `~` range, `master`'s floor was the newer or the same. The two were the only refusals left since 2026-09-22: 23 merges in 12 PRs, and 22 in 4.
+- **What still stops.** 20 merges conflict outside the manifests, in files a person had committed to the PR's branch. The other 6 are #1070, which raised `@types/node` to 26 after `master` had lowered it to 24. A key `master` moved to another map occurs in none.
+- **The result is `master`'s text plus the PR's bumps.** Over the corpus, every line that differs from `master`'s manifest is a line of a key the PR changed. The manifest is written by `JSON.stringify` with two spaces, which reproduces each of the corpus's 3,612 `master` manifests. A `\u2014` escape, which two `package.json` files here hold, would come out as the character.
+- **#3315 through the whole script**, in a clone whose `master` was at `fce82056b`, with real pnpm on the lockfile alone, `gh` a stand-in and the examples' builds left out. It resolved the seven manifests, passed `pnpm dedupe --check` and the check of the 23 updates, and stopped for review. Every manifest and all 1,322 package keys of the lockfile equal those of `1425abe03`, the commit that was merged. There a one-off script had merged the seven manifests key by key, and the lockfile steps of `resolve-dependabot.sh` had built the rest, so the match confirms the manifests against a second implementation and the lockfile against the same steps.
+- **`importers`, not a walk of the manifests.** In all three lockfiles the section declares exactly the packages the workspace's manifests do (122, 106 and 61).
+- **Tests.** `scripts/tests/resolve-dep-conflicts.test.mjs` rebases a PR onto a moved `master` in a repository of its own and runs the resolver as the script does; 16 of its first 18 cells were red on the old resolver. `resolve-dependabot.test.mjs` takes three cells through the whole script, and all three were red on the old one. 63 mutants of the three files ran against the three tests, and 62 were killed. The one that lives matches an `importers` entry at any depth, which is the same check: the line after it fixes the depth.
+
+**Not done.**
+
+- A refusal still ends the run: there is no way to resume the script after a resolution by hand.
+
+## The lint and repository tools leave the root manifest, and turbo keys each task by the tools it loads (#2664, 2026-12-22)
+
+**Problem.** turbo folds the dependencies of the root `package.json` into the hash of every task, and no setting takes one out: the schema of 2.11.17 has none. So a bump of any root devDependency ran the whole graph, whatever loads it. Eight bumps from the history of `master` — knip, syncpack, changesets, danger, ESLint, typescript-eslint, tsdown, Prettier — each moved 206 of 206 hashes. A Dependabot pull request for ESLint plugins took 25 jobs and about 32 runner-minutes, and all 15 red ones since 2026-10-04 failed in `lint` and `lint:bench` alone. Most bumps never meet a pull request: 57 of the root bumps since that date went straight to `master`, 31 of them of a tool no test, type-check or bundle loads, and each re-ran the graph in the local hooks, about 936 task-seconds.
+
+**Solution.**
+
+- **Two workspace members that hold a manifest and nothing else.** `toolchain/lint` declares ESLint, its plugins and parsers and Prettier, `toolchain/repo` the tools no package task loads. The root keeps what a test, a type-check or a bundle loads.
+- **turbo derives the key.** `lint` and `lint:bench` depend on `toolchain-lint#versions`, a task without a command. Its hash holds the member's manifest and the closure of its dependencies in the lockfile, and a task's hash holds the hashes of the tasks it depends on. `//#test:tooling` depends on both members, since its tests run their tools.
+- **The tools still resolve from the root.** `publicHoistPattern` links each into the root `node_modules` and its `.bin`, so no config, script or hook changed. The list is a region of `pnpm-workspace.yaml` that `sync-config.mjs` renders from the two manifests.
+- **The CI planners look for the member.** `turbo query affected --packages` attributes a lint-tool bump to `toolchain-lint` and to the packages whose own closure moved with it, never to the packages it lints. With the prototype, `build-matrix.mjs` planned #3310, eight ESLint updates, as a leaf of angular alone, and the pull request would have passed with 22 packages unlinted. `build-matrix.mjs` now gives such a leaf the git-range filter, which works on tasks, and its membership query names `lint`; `benchmarks-lint-filter.mjs` plans every workspace that has a lint task of its own.
+- **`toolchain-authority.test.mjs` holds the placement.** No code a package task reads loads a tool of `toolchain/`, a cached task runs a lint tool only with the dependency, a tool is declared once and the root resolves that version, and each tool has a reader. knip gave the last answer before and cannot for a hoisted dependency, so `knip.json` names the tools in `ignoreDependencies`.
+
+**Why this and not a table of classes.** The issue proposed to class each root devDependency by name and to plan the pull request by the widest class.
+
+- **A name does not say what a bump moves.** In 6 of 32 bumps of a lint or repository tool the lockfile moved the closure of something else: knip 6.54 took `oxc-resolver` along, an optional peer of tsdown and of `ng-packagr`; `eslint-plugin-jsdoc` 65 moved `vitest`; typescript-eslint moved `@typescript-eslint/types`, which the Svelte compiler depends on. A class would have skipped the build and the tests. turbo reads the closure, so here such a bump runs them.
+- **The table serves pull requests alone.** Its class `none` would have narrowed none of the 51 pull requests since 2026-10-08 that change the root manifest, because Dependabot sends those tools in one group with others, and it does nothing for the hooks.
+- **It needs a third mode of the required gate.** The gate is unchanged here.
+
+**Measured** on the final tree, with real versions from the registry:
+
+| Bump                                                       | Hashes moved, of 150 tasks with a command        | What the leaf job plans                      |
+| ---------------------------------------------------------- | ------------------------------------------------ | -------------------------------------------- |
+| The eight ESLint updates of #3310                          | 25: `lint` × 23, `lint:bench`, `//#test:tooling` | `lint` of 23 packages, 11 `type-check` tasks |
+| `eslint-plugin-security` alone                             | the same 25                                      | the same                                     |
+| A transitive dependency of a plugin, in the lockfile alone | `lint` × 23, `lint:bench`                        | —                                            |
+| `syncpack`                                                 | 1: `//#test:tooling`                             | nothing                                      |
+
+- Outside `importers` the root lockfile is byte for byte the one before the move.
+- 21 mutants of the planners, the region and the tree ran against the four test files, and all 21 were killed.
+
+⚠ **`size-limit` stays in the root manifest.** It loads the plugins that the `package.json` of its directory declares. With the pair moved, it printed "Install Size Limit preset" and measured nothing, and the Bundle Size job ignores its exit code and only warns.
+
+⚠ **Post-Merge Build is no net for a misplaced tool.** It reads the remote cache the pull requests write, so a stale entry replays there too. The authority test is the only guard.
+
+**Not covered.** A bump of what stays in the root — TypeScript, turbo, vitest, tsdown, fast-check, jsdom — still runs the whole graph, and so does a grouped Dependabot pull request that holds one. A lint-tool pull request lints the packages on one runner instead of eleven, so its wall time need not fall.
+
+## The producers of the `SonarCloud` status run in their test, and a dead decision is red (#2665, 2026-12-22)
+
+**Problem.** Two workflows post the required `SonarCloud` context: the `sonar` job of `ci.yml` for a pull request from this repository, `sonar-trusted.yml` for a fork's. What they post is decided in inline bash, and `sonar-producer.test.mjs` read that bash as text: the order of its `verdict` lines, the names of its variables, the spelling of the two `if:`.
+
+- **The text said little about the logic.** Of 13 faults put into the job of `ci.yml` the test caught one, a deleted arm. Of seven put into `sonar-trusted.yml` it caught one, a flipped `if:`. A flipped `should_run`, a loop that lost a job and a red scan posted as a success all passed.
+- **A dead decision was green.** The last step posted a success for any `ANALYSE` but `true`. A Decide step that died leaves it empty, so the required context went green with no analysis behind it. No run of the last 40 had done so.
+
+**Solution.**
+
+- **The test runs the producers.** A case is a pull request: whose it is, the results and outputs of the jobs of `ci.yml`, the artifacts it left, and the steps that end badly. The test evaluates the `if:` of each producer, runs its steps under bash with a stub for `gh` and gives each action the outcome of the case. Each case ends in exactly one verdict, from one workflow, on the head commit, and the case names it. The decision of `ci.yml` also runs over 2,856 states: each input in each of its values, on both shard plans, on none and on an unknown one.
+- **A success without a scan needs the decision's own `false`.** Anything else that is not `true` is a failure, "Could not decide whether to analyse". A re-run of the job clears it.
+- **The text pins are gone.** What is still read rather than run: which jobs post a status at all, over every workflow, and that no job is named after the context.
+
+**Why the steps run where they are written, and not from a script.** A script would need a checkout before the decision, and 38 of the last 40 runs decide not to analyse without one; a checkout takes 6 to 8 s in a job that takes 4 to 9. It would also leave the `env:` of the step, both `if:` and the posting step in YAML, so the harness would be needed anyway. And a checkout that fails is a decision that never ran, which makes the hole above reachable.
+
+⚠ **GitHub's side is a model.** The harness implements the implicit `success()` of an `if:`, the status functions and the empty string of an output nobody wrote. The expression reader is closed: a function, a name or a form it does not know throws, and so does a `needs.<job>` the job does not list. A step that only prepares the scan is not run; `sonar-trusted-boundary.test.mjs` holds those of the fork path.
+
+**Measured.** 45 mutants of the two workflows, one of them a comment that must survive. The first run left one more alive, a swallowed outage of the artifact list: the case meant for it failed one step earlier, for another reason. With the case fixed all 44 are killed. The file takes about 4 s.
+
+## A workflow's comment names the purpose or warns of a trap, and the reasons live here (#2665, 2026-12-22)
+
+**Problem.** The 16 workflows and the setup action held 2,181 comment lines, 722 of them in `ci.yml`, where they were 36 % of the file. Each is a claim somebody has to keep true, and the files are edited all the time: since 2026-10-04 a commit touched comments in `ci.yml` 30 times and in the others 63 times, counted per file. Most of the text repeated a record of this file.
+
+The rewrite read each comment against the code. In `ci.yml` these no longer held:
+
+- The `check` job "always runs to satisfy required status checks". `Check Changes` is no required context.
+- Taking `lint` off the test line "does not fail anything". `checks-registry.test.mjs` fails on it, in the leaf and in the shards.
+- A `workflow_run` workflow cannot obtain the head commit of a fork's pull request. `sonar-trusted.yml` reads it from the payload; only the number is missing there.
+- The `coverage` job is "a HARD requirement" of the gate. The gate passes its skip, as another comment of the same file said.
+
+**Solution.** A comment stays when it says in a line what a job or a step is for, or when it warns of an edit that looks natural and breaks something. The rest went: of the 2,181 lines, 701 are left. CLAUDE.md has the rule, in "Docblocks and Code Comments".
+
+**Why the whole directory and not `ci.yml` alone, as the issue asked.** Two thirds of the lines and of the edits are in the other files, so the claims left there would have gone stale at twice the rate.
+
+**Why no check on the length.** A limit would refuse a long warning that is right and pass a short sentence that is wrong. From 2026-10-04 to this change `ci.yml` gained 26 comment lines.
+
+**How the edit was proved.** Each file was parsed before and after. The two trees are equal once the lines that hold a comment alone are taken out of the `run:` scripts, and each block kept its directives for shellcheck and zizmor. Two tests had read the comments: a cell of `ci-gate-completeness.test.mjs` cut the gate's script at two of them, and one of `self-hosted-triggers.test.mjs` put its trigger before a third. Both go by the code now.
+
+A config may not point at a record, so the way here is the name of the job. Where the reasons of each are:
+
+### `ci.yml`
+
+| Job or step                            | Section                                                                                                                                                                                                                      |
+| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| telemetry in `env:`                    | "turbo's OTLP metrics go through a collector on the runner host"                                                                                                                                                             |
+| `check`, code and source               | "The check job's skip facts come from a predicate's exact answer", "The checks that read code ask the diff whether there is any"                                                                                             |
+| `check`, the lockfiles                 | "pnpm refuses a trust downgrade in every workspace"                                                                                                                                                                          |
+| `check`, the benchmarks                | "CI lints the examples and benchmarks a change reaches from outside them, by turbo's attribution", "A pull request that edits `benchmarks/` is linted in CI"                                                                 |
+| `check`, the metadata; `sonar`         | "A required check a fork PR cannot pass, and the two GitHub facts that shape the fix", "The Sonar analysis overlaps CI again, for a pull request from this repository", "A red CI gets its own Sonar verdict, on both paths" |
+| `pipeline-leaf`, the filter            | "CI leaf EXECUTION scope must equal the ROUTING decision"                                                                                                                                                                    |
+| `pipeline-leaf`, the test line         | "`lint` left the test dependency chain", "CI: `test:stress` lives only in pre-push", "Local SonarCloud parity"                                                                                                               |
+| `pipeline-leaf`, `built`               | "CI: artifact-gated downstream jobs"                                                                                                                                                                                         |
+| publint and attw                       | "CI parity for publint / attw / knip"                                                                                                                                                                                        |
+| `base-bundle`                          | "CI runtime: base-bundle no longer gates base-test/shards"                                                                                                                                                                   |
+| `base-test`, `base-coverage`           | "`core#test` is sharded four ways, and its 100 % gate moved to the merged report", "base-test tested only `core`, not the rest of the `base` layer"                                                                          |
+| `base-lint`                            | "`base-lint` left `base-test`'s runner, so either can be measured", "`base-lint` gets ESLint's worker threads, and only `base-lint`"                                                                                         |
+| `base-properties`                      | "The gate's critical path was a serial chain, and the property tier left it"                                                                                                                                                 |
+| `repo-lints`                           | "One check registry runs the hooks and Repo Lints", "Repo Lints runs on every pull request", "Repo Lints passes the run's facts", "What the steps before the skip machinery write to the environment does not reach it"      |
+| `repo-lints`, uv and semgrep           | "The CI tool installs read a cache that master fills", "zizmor guards the workflows from the registry"                                                                                                                       |
+| `pipeline-sharded`                     | "An empty shard plan skips `pipeline-sharded` instead of failing it", "2026-08-02 audit batch 6" (§3.3, the uploads)                                                                                                         |
+| `examples-build`                       | "`examples/shared/` is a package of the examples workspace, and a pull request builds every example a change reaches", "The examples are a pnpm workspace of their own"                                                      |
+| `benchmarks-lint`                      | "A pull request that edits `benchmarks/` is linted in CI"                                                                                                                                                                    |
+| `adapter-bench`                        | "The adapter benchmark's bundles build on every pull request with code and in pre-push"                                                                                                                                      |
+| `cross-router-lint`, `overrides-lint`  | "The cross-router bench lints in its own workspace"; the follow-up of 2026-11-12, "CI runs it on a pull request that changes a lockfile"                                                                                     |
+| `smoke`, `bundle-size` on a release PR | "Three jobs a release PR cannot give a subject"                                                                                                                                                                              |
+| `coverage`                             | "Coverage scope is generated, not hardcoded", "2026-08-02 audit batch 4" (§1.7, Codecov)                                                                                                                                     |
+| `shared-coverage`                      | "The coverage of `shared/` is the sum of its consumers' reports"                                                                                                                                                             |
+| `bundle-size`                          | "CI minute savings", "Post-audit low-severity sweep", "2026-08-01 audit batch 2" (the payloads through `env:`)                                                                                                               |
+| `prose-lint`                           | "The prose gate could only be armed over an empty floor: `lint:prose`"                                                                                                                                                       |
+| `ci`                                   | "The gate fails on any job in needs that neither passed nor was skipped", "CI Result gate hardening", "The gate's script reads only its step's env and what it sets"                                                         |
+
+Two reasons had no record:
+
+- **The shard plan is made in `check`.** A job of its own would put its checkout and install in front of the leaf and of the shards alike.
+- **The smoke test does not wait for `base-test`.** It needs bundles, not test results. Behind `base-test` it ran after the longest job of the sharded path; the gate requires `base-test` by itself.
+
+### `codspeed.yml`
+
+- One workflow, one slot, no `needs` between the suites, the authentication: "The two benchmark suites are one workflow, because CodSpeed only aggregates within one".
+- The runner, `clean: false`, the store, the cargo install, one process, `simulation`: "CodSpeed benchmark gate — consolidated record". Maglev: "CodSpeed simulation runs without Maglev".
+- `gate` and its base: "CodSpeed runs only when the measured program changes — a content gate", "The CodSpeed gate asks each commit for its own run". The clause on a release merge: "CodSpeed: the release-merge clause is gone".
+- The path filter: "CodSpeed does not start for `examples/` or `cross-router-bench/`".
+- The report of the base: "A CodSpeed comparison names the sample it is read against". The memory limit: `scripts/cgroup-sample.sh`, in its header.
+
+Two reasons had no record:
+
+- **The pause after the setup.** Measured on 2026-08-10, the first run of a branch the runner had not seen came back with `sysSeconds` of 1.4 to 3.9 s instead of about 0.0002, in six of six, and its re-run was clean in four of four. The checkout writes files and the install does real work there, and the tail of that I/O fell into the first task, `navigate/sync-baseline`. Such a run inflates `cpuTotal` by about 4 % and reads like a regression. It had cost one investigation about thirty dispatches.
+- **`core` as the default of a dispatch.** GitHub gave the one slot to `adapters` first, so `core` waited 4 m 14 s for a run of its own of about 2 m 45 s. A dispatch mostly measures a branch of core.
+
+### `changesets.yml`
+
+- The trigger, the job and its recovery by hand: "Workflow: `.github/workflows/changesets.yml`", "2026-08-02 audit batch 4".
+- The checkout and `HEAD_SHA`: "Post-audit low-severity sweep". `--ignore-scripts`: "2026-08-02 audit batch 6".
+- The release PR, the names of the inputs, the push and the event stream: "Changesets 2 → 3: the release job stopped being able to read its own tags". The count at the tip: "The release job counted changesets in a tree its own action then discarded".
+- The check for unpublished packages and the post-mortem: "Release preflight".
+- The GitHub Releases, their pages, the late check and the timeouts: "Idempotent GitHub-Release reconciliation", "Reconcile reads the whole release set".
+- The tags that are missing and the verdict at the end: "Post-review hardening" and the sections before it.
+
+Two statements no longer held. "Nothing to alert on" when the build before it fails: `post-merge.yml` opens an issue then, and `stranded-release.yml` looks every day. "npm >= 11.5.1": pnpm publishes, npm does not take part.
+
+No record had `registry-url`: setup-node writes an .npmrc with `${NODE_AUTH_TOKEN}` for it, and that line conflicts with OIDC.
+
+### `sonar-trusted.yml`
+
+- Why there is such a workflow, and the status on the head commit: "A required check a fork PR cannot pass, and the two GitHub facts that shape the fix".
+- The boundary between master's code and the tree, `.trusted/`, the permission model, the arguments of the scanner: "The trusted Sonar job ran code from the fork's tree".
+- `ci-failed`: "A red CI gets its own Sonar verdict, on both paths".
+
+### `post-merge.yml`
+
+- `notify-failure`: "2026-08-02 audit batch 4". The sizes: "The Bundle Size base is picked by commit, not by the first run the API lists". The summaries: "Run summaries are kept 90 days, and post-merge keeps its own". `test:stress`: "CI: `test:stress` lives only in pre-push".
+
+No record had these:
+
+- **A release commit has a concurrency group of its own.** A cancelled build of one left versions that never reached npm: 51 of them over 20 packages when it was measured, and one more the next day. Taking `cancel-in-progress` away altogether gives the same protection for a wasted build on every push.
+- **The path filter.** The tasks of the job read neither `examples/` nor `cross-router-bench/` nor `.claude/`, so such a build replayed the cache, while its start cancelled the build of the push before it.
+
+### `stranded-release.yml`
+
+- "The stranded-release watcher never ran: `setup-node`'s automatic cache went looking for pnpm", "The stranded-release watch read an npm failure as", "A release PR merged behind a changeset strands its versions too".
+
+No record had the reason for reading every version: whether the current one is published answers yes again with the next release, which came 35 minutes later in the case measured, so a daily run would miss the gap.
+
+### `actions/setup/action.yml`
+
+- The store, its key, the fallback and the prune: "Vale and osv-scanner are `aqua:` devDependencies, and the setup action caches the pnpm store with a fallback". Node: "Node 26 is the runtime". pnpm: "pnpm 12.4 with `pmOnFail: ignore`".
+
+### `cross-router-bench.yml`
+
+- The host, the browser, the publishing, the watch on RME: "Cross-router benchmarks in CI — scheduled Playwright snapshot". The PDF: "Cross-router deck — print/PDF edition, one source two outputs".
+- The processes and their memory: "Cross-router bench: per-cohort processes instead of one whole-matrix process", "The bench process is OOM-killed at the cohort boundary". The memory limit: "The bench runner reclaims under its cgroup ceiling, and nothing read the counter".
+- The timeouts and `!success()`: "2026-08-02 audit batch 5". The release it measures: "The examples declare `@real-router/*` as `*`". The lint: "The cross-router bench lints in its own workspace".
+
+One statement did not hold: the steps after the deck had "no `if:`", and three of them have one.
+
+### `examples.yml`
+
+- The workspace and the tarballs: "The examples are a pnpm workspace of their own". The files no script names: "`lint:reach` asks each package's own config about the files its lint command names". The server output: "The examples' green e2e fails on a line no scenario prints on purpose". `--no-bail`: "Example e2e runs to completion despite failures".
+- Electron and its display: the sections around "Second layer: headless runner has no display". `!success()`: "2026-08-02 audit batch 5".
+
+No record had these:
+
+- **The key of the Electron cache.** By a lockfile it made a new entry of about 128 MB with every change of the lockfile, out of a quota of 10 GB that the pnpm stores share.
+- **The hosted runner.** On the self-hosted one the build ran no faster, and it held the only slot.
+
+### `wiki-checkers.yml`
+
+- "The wiki's checkers run on a schedule and on a wiki edit, and block nothing", and the follow-ups below it. The code of the pages: "The TypeScript fences compile".
+
+### `dependabot-dedupe.yml`
+
+- "Auto-dedupe Dependabot PR lockfiles in CI", "2026-08-01 CI/CD audit fixes — dedupe push blocked the merge", "zizmor guards the workflows from the registry". The pruned exclusions: "pnpm refuses a trust downgrade in every workspace".
+
+### `changeset-check.yml`
+
+- The skip of Dependabot: "Dependabot PRs skip every metric". The renames and the validator that died: "2026-08-01 CI/CD audit fixes — dedupe push blocked the merge", "The validator's registry is the workspace".
+
+### `workarounds.yml`
+
+- "A workaround carries its removal condition, and a report reads it".
+
+### `codeql.yml` and `danger.yml`
+
+- The skips by author and by the release PR: "Dependabot PRs skip every metric", "Three jobs a release PR cannot give a subject". `Dependency Review` and its config: `scripts/sync-config.mjs`, in its header.
+
+### `dependabot-failures.yml`
+
+- The header of `scripts/dependabot-failures.mjs`. The `aqua:` dependencies: "Vale and osv-scanner are `aqua:` devDependencies".
+
+### `coverage-master.yml`
+
+- "Codecov gets a report for every master commit", "Every `workflow_run` trigger names a workflow that exists".

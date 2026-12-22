@@ -1,8 +1,8 @@
 /**
  * `shared/ssr` reads caller-supplied bags by own key (#1835).
  *
- * The factory is generic and symlinked into two packages, and this one is the
- * coverage owner of `shared/ssr` (#809), so the cells live here.
+ * The factory is generic and symlinked into two packages; the cells live in
+ * this one.
  *
  * ⚠ They exercise the shared code, not a shared SYMPTOM. `rsc-server-plugin`
  * configures no deferred namespaces, so the forged-brand cell short-circuits
@@ -19,7 +19,8 @@ import { createRouter } from "@real-router/core";
 import { hydrateRouter } from "@real-router/ssr-utils";
 import { describe, afterEach, it, expect } from "vitest";
 
-import { ssrDataPluginFactory } from "../../../src";
+import { ssrDataPluginFactory } from "@real-router/ssr-data-plugin";
+
 import { MISS, missWarning, recordingLogger } from "../../helpers";
 
 const routes = [{ name: "profile", path: "/users/:id" }];

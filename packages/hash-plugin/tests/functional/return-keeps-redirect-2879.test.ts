@@ -4,8 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { hashPluginFactory } from "@real-router/hash-plugin";
 
-import { createSafeBrowser } from "../../src/browser-env";
-import { routerConfig } from "../helpers/testUtils";
+import { createMockedBrowser, routerConfig } from "../helpers/testUtils";
 
 import type { Router } from "@real-router/core";
 
@@ -49,10 +48,7 @@ async function setup(): Promise<Router> {
     defaultRoute: "home",
     allowNotFound: true,
   });
-  const browser = createSafeBrowser(
-    () => globalThis.location.hash.slice(1),
-    "hash-plugin",
-  );
+  const browser = createMockedBrowser();
 
   created.usePlugin(
     hashPluginFactory(

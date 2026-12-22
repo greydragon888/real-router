@@ -11,18 +11,10 @@ export function sourceToSignal<T>(source: RouterSource<T>): Signal<T> {
     sig.set(source.getSnapshot());
   });
 
-  destroyRef.onDestroy(() => {
-    // `try/finally` guarantees `source.destroy()` runs even if `unsubscribe`
-    // throws. Cached sources from `@real-router/sources` keep `destroy()` as
-    // a no-op (so they survive multi-consumer teardown), but non-cached
-    // sources rely on this call to release their router subscription —
-    // skipping it on an unsubscribe throw would leak the listener.
-    try {
-      unsubscribe();
-    } finally {
-      source.destroy();
-    }
-  });
+  // Unsubscribing is the whole teardown: every caller passes a source that is
+  // cached, shared by the other consumers, or lazy, whose router subscription
+  // ends with its last listener.
+  destroyRef.onDestroy(unsubscribe);
 
   return sig.asReadonly();
 }

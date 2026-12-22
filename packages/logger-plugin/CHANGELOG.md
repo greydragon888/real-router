@@ -1,5 +1,13 @@
 # @real-router/logger-plugin
 
+## 0.8.1
+
+### Patch Changes
+
+- [#3316](https://github.com/greydragon888/real-router/pull/3316) [`89bb50e`](https://github.com/greydragon888/real-router/commit/89bb50ed99ee80ddc440125e40de18572388c0a4) Thanks [@greydragon888](https://github.com/greydragon888)! - Remove the unused `isOpen()` method from the plugin's internal console-group manager ([#3290](https://github.com/greydragon888/real-router/issues/3290))
+
+  Nothing changes for a consumer. The method was not exported and nothing in the plugin called it. `close()` also stops checking whether groups are enabled, because `open()` records an open group only when they are. Transitions open and close their console groups as in the released version.
+
 ## 0.8.0
 
 ### Minor Changes

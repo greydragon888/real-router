@@ -1,29 +1,23 @@
-# The updates Dependabot does not make. Dependabot ends most of its runs in
-# failure for failures it already had, so a new one changes nothing anyone
-# sees, and it skips an `aqua:` dependency altogether.
-# `scripts/dependabot-failures.mjs` reads the latest full run of each npm entry
-# and the jobs that refresh the group pull requests it left to them, against
-# `scripts/dependabot-failures-baseline.json`, and each `aqua:` dependency
-# against its repository's latest release; its header names what it reads and
-# what it reports as unread.
+# The updates Dependabot does not make: its failures outside the baseline, and
+# the `aqua:` dependencies, which it skips (`scripts/dependabot-failures.mjs`).
+# One issue holds what a run finds, and the first run that finds nothing closes
+# it.
 #
-# One tracking issue: a run from master, the schedule's or a manual one, that
-# finds something opens it or rewrites it, comments the lines the issue did not
-# hold before, and the first such run that finds nothing closes it. A manual run
-# from another branch, whose baseline can differ, reports in its summary alone.
+# ⚠ Only a run from master writes the issue: another branch can have another
+# baseline.
 name: Dependabot Failures
 
 on:
   schedule:
-    # Mondays, after Dependabot's 04:00 runs of the weekly entries.
+    # Mondays, after Dependabot's runs.
     - cron: "53 8 * * 1"
   workflow_dispatch:
 
 permissions:
   contents: read
 
-# Runs queue rather than cancel: two never write the issue at once, the later
-# reading is written last, and a manual run never cancels a scheduled one.
+# ⚠ Queue, do not cancel: two runs must not write the issue at once, and a
+# manual one must not cancel the weekly one.
 concurrency:
   group: dependabot-failures-${{ github.ref }}
   cancel-in-progress: false
@@ -52,8 +46,8 @@ jobs:
           node scripts/dependabot-failures.mjs --json "$RUNNER_TEMP/reading.json" >> "$GITHUB_STEP_SUMMARY"
         env:
           GITHUB_TOKEN: ${{ github.token }}
-      # A reader that failed is a finding too: without one, the issue would
-      # read as a week without a new failure.
+      # ⚠ After a reader that failed too: otherwise the issue would read as a
+      # week without failures.
       - name: Keep the tracking issue
         if: ${{ !cancelled() && (github.event_name == 'schedule' || github.ref == 'refs/heads/master') }}
         uses: actions/github-script@v9

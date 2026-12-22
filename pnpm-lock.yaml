@@ -10,6 +10,7 @@ overrides:
   '@sonar/scan>node-forge': ~1.4.4
   minimatch@10: ~11.0.8
   glob@13: ~14.0.6
+  parse5@7: '>=8.1.1 <9'
 
 importers:
 
@@ -18,153 +19,42 @@ importers:
       '@arethetypeswrong/cli':
         specifier: 0.18.6
         version: 0.18.6
-      '@changesets/changelog-github':
-        specifier: 2.0.1
-        version: 2.0.1
-      '@changesets/cli':
-        specifier: 3.2.0
-        version: 3.2.0
       '@codspeed/tinybench-plugin':
         specifier: 6.1.1
         version: 6.1.1(debug@4.4.3(supports-color@10.2.2))(supports-color@10.2.2)(tinybench@6.2.5)
-      '@commitlint/cli':
-        specifier: 21.3.0
-        version: 21.3.0(typescript@6.0.3)
-      '@commitlint/config-conventional':
-        specifier: 21.3.0
-        version: 21.3.0
-      '@eslint-react/eslint-plugin':
-        specifier: 5.30.8
-        version: 5.30.8(eslint@10.16.0(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2)(typescript@6.0.3)
-      '@eslint/js':
-        specifier: 10.0.1
-        version: 10.0.1(eslint@10.16.0(jiti@2.7.0)(supports-color@10.2.2))
       '@fast-check/vitest':
         specifier: 0.6.2
         version: 0.6.2(vitest@5.1.2)
       '@size-limit/preset-small-lib':
         specifier: 14.3.0
         version: 14.3.0(size-limit@14.3.0)
-      '@sonar/scan':
-        specifier: 5.1.0
-        version: 5.1.0(debug@4.4.3(supports-color@10.2.2))(supports-color@10.2.2)
-      '@stryker-mutator/core':
-        specifier: 10.1.1
-        version: 10.1.1(@types/node@26.6.11)
-      '@stryker-mutator/typescript-checker':
-        specifier: 10.1.1
-        version: 10.1.1(@stryker-mutator/core@10.1.1(@types/node@26.6.11))(typescript@6.0.3)
-      '@stryker-mutator/vitest-runner':
-        specifier: 10.1.1
-        version: 10.1.1(@stryker-mutator/core@10.1.1(@types/node@26.6.11))(vitest@5.1.2)
-      '@stylistic/eslint-plugin':
-        specifier: 6.0.1
-        version: 6.0.1(eslint@10.16.0(jiti@2.7.0)(supports-color@10.2.2))
       '@types/node':
         specifier: 26.6.11
         version: 26.6.11
-      '@typescript-eslint/parser':
-        specifier: 8.75.0
-        version: 8.75.0(eslint@10.16.0(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2)(typescript@6.0.3)
       '@vitest/coverage-v8':
         specifier: 5.1.2
         version: 5.1.2(vitest@5.1.2)
-      '@vitest/eslint-plugin':
-        specifier: 1.6.28
-        version: 1.6.28(@typescript-eslint/eslint-plugin@8.75.0(@typescript-eslint/parser@8.75.0(eslint@10.16.0(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2)(typescript@6.0.3))(eslint@10.16.0(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2)(typescript@6.0.3))(eslint@10.16.0(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2)(typescript@6.0.3)(vitest@5.1.2)
       '@vitest/ui':
         specifier: 5.1.2
         version: 5.1.2(vitest@5.1.2)
-      actionlint:
-        specifier: aqua:rhysd/actionlint@1.7.12
-        version: aqua:rhysd/actionlint@1.7.12
-      czg:
-        specifier: 1.14.1
-        version: 1.14.1
-      danger:
-        specifier: 14.2.0
-        version: 14.2.0(supports-color@10.2.2)
-      dotenv-cli:
-        specifier: 11.1.0
-        version: 11.1.0
-      eslint:
-        specifier: 10.16.0
-        version: 10.16.0(jiti@2.7.0)(supports-color@10.2.2)
-      eslint-config-prettier:
-        specifier: 10.1.9
-        version: 10.1.9(eslint@10.16.0(jiti@2.7.0)(supports-color@10.2.2))
-      eslint-config-turbo:
-        specifier: 2.11.17
-        version: 2.11.17(eslint@10.16.0(jiti@2.7.0)(supports-color@10.2.2))(turbo@2.11.17)
-      eslint-import-resolver-typescript:
-        specifier: 4.4.5
-        version: 4.4.5(eslint-plugin-import-x@4.19.0(@typescript-eslint/parser@8.75.0(eslint@10.16.0(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2)(typescript@6.0.3))(@typescript-eslint/utils@8.75.0(eslint@10.16.0(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2)(typescript@6.0.3))(eslint@10.16.0(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2))(eslint@10.16.0(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2)
-      eslint-plugin-import-x:
-        specifier: 4.19.0
-        version: 4.19.0(@typescript-eslint/parser@8.75.0(eslint@10.16.0(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2)(typescript@6.0.3))(@typescript-eslint/utils@8.75.0(eslint@10.16.0(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2)(typescript@6.0.3))(eslint@10.16.0(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2)
-      eslint-plugin-jsdoc:
-        specifier: 65.7.1
-        version: 65.7.1(eslint@10.16.0(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2)(typescript@6.0.3)
-      eslint-plugin-no-only-tests:
-        specifier: 3.4.0
-        version: 3.4.0
-      eslint-plugin-prettier:
-        specifier: 5.5.7
-        version: 5.5.7(eslint-config-prettier@10.1.9(eslint@10.16.0(jiti@2.7.0)(supports-color@10.2.2)))(eslint@10.16.0(jiti@2.7.0)(supports-color@10.2.2))(prettier@3.10.2)
-      eslint-plugin-security:
-        specifier: 4.2.1
-        version: 4.2.1
-      eslint-plugin-sonarjs:
-        specifier: 4.2.3
-        version: 4.2.3(eslint@10.16.0(jiti@2.7.0)(supports-color@10.2.2))
-      eslint-plugin-svelte:
-        specifier: 3.24.1
-        version: 3.24.1(eslint@10.16.0(jiti@2.7.0)(supports-color@10.2.2))(svelte@5.60.0(@typescript-eslint/types@8.75.0))
-      eslint-plugin-testing-library:
-        specifier: 7.16.3
-        version: 7.16.3(eslint@10.16.0(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2)(typescript@6.0.3)
-      eslint-plugin-unicorn:
-        specifier: 80.0.0
-        version: 80.0.0(eslint@10.16.0(jiti@2.7.0)(supports-color@10.2.2))(typescript@6.0.3)
       fast-check:
         specifier: 5.0.1
         version: 5.0.1
-      jscpd:
-        specifier: 5.4.3
-        version: 5.4.3
       jsdom:
         specifier: 31.2.0
         version: 31.2.0
-      knip:
-        specifier: 6.55.0
-        version: 6.55.0(@clack/prompts@1.9.0)
-      osv-scanner:
-        specifier: aqua:google/osv-scanner@2.8.0
-        version: aqua:google/osv-scanner@2.8.0
-      prettier:
-        specifier: 3.10.2
-        version: 3.10.2
       publint:
         specifier: 0.3.25
         version: 0.3.25
       semver:
         specifier: 7.8.6
         version: 7.8.6
-      shellcheck:
-        specifier: aqua:koalaman/shellcheck@0.12.0
-        version: aqua:koalaman/shellcheck@0.12.0
       size-limit:
         specifier: 14.3.0
         version: 14.3.0
       smol-toml:
         specifier: 1.9.1
         version: 1.9.1
-      svelte-eslint-parser:
-        specifier: 1.13.0
-        version: 1.13.0(svelte@5.60.0(@typescript-eslint/types@8.75.0))
-      syncpack:
-        specifier: 15.5.0
-        version: 15.5.0
       tinybench:
         specifier: 6.2.5
         version: 6.2.5
@@ -180,15 +70,9 @@ importers:
       typescript:
         specifier: 6.0.3
         version: 6.0.3
-      typescript-eslint:
-        specifier: 8.75.0
-        version: 8.75.0(eslint@10.16.0(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2)(typescript@6.0.3)
       unrun:
         specifier: 0.3.1
         version: 0.3.1
-      vale:
-        specifier: aqua:vale-cli/vale@3.32.0
-        version: aqua:vale-cli/vale@3.32.0
       vitest:
         specifier: 5.1.2
         version: 5.1.2(@types/node@26.6.11)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.2.0)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(less@4.6.4)(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.15)(yaml@2.9.1))
@@ -788,6 +672,129 @@ importers:
       '@real-router/ssr-utils':
         specifier: workspace:^
         version: link:../packages/ssr-utils
+
+  toolchain/lint:
+    devDependencies:
+      '@eslint-react/eslint-plugin':
+        specifier: 5.30.8
+        version: 5.30.8(eslint@10.16.0(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2)(typescript@6.0.3)
+      '@eslint/js':
+        specifier: 10.0.1
+        version: 10.0.1(eslint@10.16.0(jiti@2.7.0)(supports-color@10.2.2))
+      '@stylistic/eslint-plugin':
+        specifier: 6.0.1
+        version: 6.0.1(eslint@10.16.0(jiti@2.7.0)(supports-color@10.2.2))
+      '@typescript-eslint/parser':
+        specifier: 8.75.0
+        version: 8.75.0(eslint@10.16.0(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2)(typescript@6.0.3)
+      '@vitest/eslint-plugin':
+        specifier: 1.6.28
+        version: 1.6.28(@typescript-eslint/eslint-plugin@8.75.0(@typescript-eslint/parser@8.75.0(eslint@10.16.0(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2)(typescript@6.0.3))(eslint@10.16.0(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2)(typescript@6.0.3))(eslint@10.16.0(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2)(typescript@6.0.3)(vitest@5.1.2)
+      eslint:
+        specifier: 10.16.0
+        version: 10.16.0(jiti@2.7.0)(supports-color@10.2.2)
+      eslint-config-prettier:
+        specifier: 10.1.9
+        version: 10.1.9(eslint@10.16.0(jiti@2.7.0)(supports-color@10.2.2))
+      eslint-config-turbo:
+        specifier: 2.11.17
+        version: 2.11.17(eslint@10.16.0(jiti@2.7.0)(supports-color@10.2.2))(turbo@2.11.17)
+      eslint-import-resolver-typescript:
+        specifier: 4.4.5
+        version: 4.4.5(eslint-plugin-import-x@4.19.0(@typescript-eslint/parser@8.75.0(eslint@10.16.0(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2)(typescript@6.0.3))(@typescript-eslint/utils@8.75.0(eslint@10.16.0(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2)(typescript@6.0.3))(eslint@10.16.0(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2))(eslint@10.16.0(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2)
+      eslint-plugin-import-x:
+        specifier: 4.19.0
+        version: 4.19.0(@typescript-eslint/parser@8.75.0(eslint@10.16.0(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2)(typescript@6.0.3))(@typescript-eslint/utils@8.75.0(eslint@10.16.0(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2)(typescript@6.0.3))(eslint@10.16.0(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2)
+      eslint-plugin-jsdoc:
+        specifier: 65.7.1
+        version: 65.7.1(eslint@10.16.0(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2)(typescript@6.0.3)
+      eslint-plugin-no-only-tests:
+        specifier: 3.4.0
+        version: 3.4.0
+      eslint-plugin-prettier:
+        specifier: 5.5.7
+        version: 5.5.7(eslint-config-prettier@10.1.9(eslint@10.16.0(jiti@2.7.0)(supports-color@10.2.2)))(eslint@10.16.0(jiti@2.7.0)(supports-color@10.2.2))(prettier@3.10.2)
+      eslint-plugin-security:
+        specifier: 4.2.1
+        version: 4.2.1
+      eslint-plugin-sonarjs:
+        specifier: 4.2.3
+        version: 4.2.3(eslint@10.16.0(jiti@2.7.0)(supports-color@10.2.2))
+      eslint-plugin-svelte:
+        specifier: 3.24.1
+        version: 3.24.1(eslint@10.16.0(jiti@2.7.0)(supports-color@10.2.2))(svelte@5.60.0(@typescript-eslint/types@8.75.0))
+      eslint-plugin-testing-library:
+        specifier: 7.16.3
+        version: 7.16.3(eslint@10.16.0(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2)(typescript@6.0.3)
+      eslint-plugin-unicorn:
+        specifier: 80.0.0
+        version: 80.0.0(eslint@10.16.0(jiti@2.7.0)(supports-color@10.2.2))(typescript@6.0.3)
+      prettier:
+        specifier: 3.10.2
+        version: 3.10.2
+      svelte-eslint-parser:
+        specifier: 1.13.0
+        version: 1.13.0(svelte@5.60.0(@typescript-eslint/types@8.75.0))
+      typescript-eslint:
+        specifier: 8.75.0
+        version: 8.75.0(eslint@10.16.0(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2)(typescript@6.0.3)
+
+  toolchain/repo:
+    devDependencies:
+      '@changesets/changelog-github':
+        specifier: 2.0.1
+        version: 2.0.1
+      '@changesets/cli':
+        specifier: 3.2.0
+        version: 3.2.0
+      '@commitlint/cli':
+        specifier: 21.3.0
+        version: 21.3.0(typescript@6.0.3)
+      '@commitlint/config-conventional':
+        specifier: 21.3.0
+        version: 21.3.0
+      '@sonar/scan':
+        specifier: 5.1.0
+        version: 5.1.0(debug@4.4.3(supports-color@10.2.2))(supports-color@10.2.2)
+      '@stryker-mutator/core':
+        specifier: 10.1.1
+        version: 10.1.1(@types/node@26.6.11)
+      '@stryker-mutator/typescript-checker':
+        specifier: 10.1.1
+        version: 10.1.1(@stryker-mutator/core@10.1.1(@types/node@26.6.11))(typescript@6.0.3)
+      '@stryker-mutator/vitest-runner':
+        specifier: 10.1.1
+        version: 10.1.1(@stryker-mutator/core@10.1.1(@types/node@26.6.11))(vitest@5.1.2)
+      actionlint:
+        specifier: aqua:rhysd/actionlint@1.7.12
+        version: aqua:rhysd/actionlint@1.7.12
+      czg:
+        specifier: 1.14.1
+        version: 1.14.1
+      danger:
+        specifier: 14.2.0
+        version: 14.2.0(supports-color@10.2.2)
+      dotenv-cli:
+        specifier: 11.1.0
+        version: 11.1.0
+      jscpd:
+        specifier: 5.4.3
+        version: 5.4.3
+      knip:
+        specifier: 6.55.0
+        version: 6.55.0(@clack/prompts@1.9.0)
+      osv-scanner:
+        specifier: aqua:google/osv-scanner@2.8.0
+        version: aqua:google/osv-scanner@2.8.0
+      shellcheck:
+        specifier: aqua:koalaman/shellcheck@0.12.0
+        version: aqua:koalaman/shellcheck@0.12.0
+      syncpack:
+        specifier: 15.5.0
+        version: 15.5.0
+      vale:
+        specifier: aqua:vale-cli/vale@3.32.0
+        version: aqua:vale-cli/vale@3.32.0
 
 packages:
 
@@ -4941,10 +4948,6 @@ packages:
     resolution: {integrity: sha512-AnfC1ATldl49/cvZdLPDjBfrRNwbDO05aibiOtzQu3qtlbJtomNLhF30HEtn/7iBz50dlMECqATo3fG0LrdEgw==}
     engines: {node: '>=14'}
 
-  entities@6.0.1:
-    resolution: {integrity: sha512-aN97NXWF6AWBTahfVOIrB/NShkzi5H7F9r1s9mD3cDj4Ko5f2qhhVoYMibXF7GlLveb/D2ioWay8lxI97Ven3g==}
-    engines: {node: '>=0.12'}
-
   entities@7.0.1:
     resolution: {integrity: sha512-TWrgLOFUQTH994YUyl1yT4uyavY5nNB5muff+RtWaqNVCAK408b5ZnnbNAUEWLTCpum9w6arT70i1XdQ4UeOPA==}
     engines: {node: '>=0.12'}
@@ -6411,9 +6414,6 @@ packages:
 
   parse5@6.0.1:
     resolution: {integrity: sha512-Ofn/CTFzRGTTxwpNEs9PP93gXShHcTq255nzRYSKe8AkVpZY7e1fpmTfOyoIvjP5HG7Z2ZM7VS9PPhQGW2pOpw==}
-
-  parse5@7.3.0:
-    resolution: {integrity: sha512-IInvU7fabl34qmi9gY8XOVxhYyMyuH2xUNpb2q8/Y+7552KlejkRvqvD19nMoUW/uQGGbqNpA6Tufu5FL5BZgw==}
 
   parse5@8.1.1:
     resolution: {integrity: sha512-EcR/6WDcU7b2N3vQSxKALCk9lXGtUMQxXio008OEMBE0kavu/7JLfBEeFPzi43nMqVDSbEn3QCK+BMCc9zO//w==}
@@ -11033,7 +11033,7 @@ snapshots:
       '@babel/plugin-syntax-jsx': 7.29.17(@babel/core@7.29.17(supports-color@10.2.2))
       '@babel/types': 7.29.17
       html-entities: 2.3.3
-      parse5: 7.3.0
+      parse5: 8.1.1
 
   babel-preset-solid@1.9.19(@babel/core@7.29.17(supports-color@10.2.2))(solid-js@1.9.20):
     dependencies:
@@ -11474,8 +11474,6 @@ snapshots:
   emojilib@2.4.0: {}
 
   empathic@2.1.0: {}
-
-  entities@6.0.1: {}
 
   entities@7.0.1: {}
 
@@ -13048,10 +13046,6 @@ snapshots:
   parse5@5.1.1: {}
 
   parse5@6.0.1: {}
-
-  parse5@7.3.0:
-    dependencies:
-      entities: 6.0.1
 
   parse5@8.1.1:
     dependencies:

@@ -4,11 +4,11 @@ import { createRouter, getNavigator } from "@real-router/core";
 import { describe, beforeEach, afterEach, it, expect } from "vitest";
 
 import {
-  provideRealRouter,
-  ROUTER,
   NAVIGATOR,
+  provideRealRouter,
   ROUTE,
-} from "../../src/providers";
+  ROUTER,
+} from "@real-router/angular";
 
 const routes = [
   { name: "home", path: "/" },

@@ -4,8 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { browserPluginFactory } from "@real-router/browser-plugin";
 
-import { createSafeBrowser } from "../../src/browser-env";
-import { routerConfig } from "../helpers/testUtils";
+import { createJsdomBrowser, routerConfig } from "../helpers/testUtils";
 
 import type { Router } from "@real-router/core";
 
@@ -38,15 +37,7 @@ async function setup(): Promise<Router> {
     allowNotFound: true,
   });
 
-  created.usePlugin(
-    browserPluginFactory(
-      {},
-      createSafeBrowser(
-        () => globalThis.location.pathname + globalThis.location.search,
-        "browser-plugin",
-      ),
-    ),
-  );
+  created.usePlugin(browserPluginFactory({}, createJsdomBrowser()));
   await created.start();
   router = created;
 

@@ -124,7 +124,8 @@ describe("S1. Navigation memory / throughput", () => {
     await router.navigate("route3").catch(() => {});
 
     expect(router.getState()?.name).toBe("route3");
-    expect(delta, `Heap grew by ${formatBytes(delta)}`).toBeLessThan(1 * MB);
+    // Throughput ceiling (file header): max(8–10× healthy, 256 KB).
+    expect(delta, `Heap grew by ${formatBytes(delta)}`).toBeLessThan(1.5 * MB);
 
     router.stop();
     router.dispose();

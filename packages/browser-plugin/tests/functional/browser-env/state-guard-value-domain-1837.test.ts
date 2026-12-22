@@ -29,7 +29,7 @@
 // `history.pushState` does.
 import { describe, expect, it } from "vitest";
 
-import { isStateStrict } from "../../../src/browser-env/state-guard";
+import { isState } from "@real-router/browser-plugin";
 
 const BASE = { name: "users.list", params: {}, path: "/users/list" };
 
@@ -52,7 +52,7 @@ describe("#1837 — the query channel is screened like the path channel", () => 
       ["bigint", { tab: 10n }],
       ["cycle", cyclicBag()],
       ["Map instance", { tab: new Map() }],
-    ].map(([label, search]) => [label, isStateStrict({ ...BASE, search })]);
+    ].map(([label, search]) => [label, isState({ ...BASE, search })]);
 
     // A `Date` survives a history write and is a state value (#2834):
     // `state-guard-date-2834.test.ts` owns its cell.
@@ -80,7 +80,7 @@ describe("#1837 — the query channel is screened like the path channel", () => 
       { b: true },
       { nested: { deep: "1" } },
       {},
-    ].map((search) => isStateStrict({ ...BASE, search }));
+    ].map((search) => isState({ ...BASE, search }));
 
     expect(accepted).toStrictEqual([
       true,
@@ -98,16 +98,16 @@ describe("#1837 — the query channel is screened like the path channel", () => 
     // Entries written before RFC-4 M2 (#1548) carry no query channel at all;
     // `makeState` reuses the frozen empty bag for them. Requiring `search`
     // would break every Back to such an entry.
-    expect(isStateStrict(BASE)).toBe(true);
-    expect(isStateStrict({ ...BASE, search: undefined })).toBe(true);
+    expect(isState(BASE)).toBe(true);
+    expect(isState({ ...BASE, search: undefined })).toBe(true);
   });
 
   it("CONTROL — the shape half #1838 closed is still closed", () => {
     // Not a duplicate of `state-guard-mirror-1838`: it pins that those two are
     // refused; this pins that the value-level check did not REPLACE the shape
     // check when it composed with it.
-    expect(isStateStrict({ ...BASE, search: "NOT-AN-OBJECT" })).toBe(false);
-    expect(isStateStrict({ ...BASE, search: ["a", "b"] })).toBe(false);
+    expect(isState({ ...BASE, search: "NOT-AN-OBJECT" })).toBe(false);
+    expect(isState({ ...BASE, search: ["a", "b"] })).toBe(false);
   });
 
   it("CONTROL — the path channel is unchanged, and was never the defect", () => {
@@ -116,11 +116,9 @@ describe("#1837 — the query channel is screened like the path channel", () => 
       { id: (): number => 1 },
       { id: 10n },
       { id: Symbol("s") },
-    ].map((bag) => isStateStrict({ name: "u", path: "/u", params: bag }));
+    ].map((bag) => isState({ name: "u", path: "/u", params: bag }));
 
     expect(params).toStrictEqual([false, false, false]);
-    expect(isStateStrict({ name: "u", path: "/u", params: { id: "1" } })).toBe(
-      true,
-    );
+    expect(isState({ name: "u", path: "/u", params: { id: "1" } })).toBe(true);
   });
 });

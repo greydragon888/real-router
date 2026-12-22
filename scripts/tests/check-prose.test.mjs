@@ -70,7 +70,10 @@ const OUT_OF_SCOPE = [
   "packages/core/CHANGELOG.md",
 ];
 
-/** A root `package.json` whose `devDependencies` hold `entries`, as prettier lays it out. */
+/** The manifest that declares Vale. */
+const MANIFEST = "toolchain/repo/package.json";
+
+/** A manifest whose `devDependencies` hold `entries`, as prettier lays it out. */
 const manifest = (entries) =>
   `${JSON.stringify({ name: "fixture", private: true, devDependencies: entries }, null, 2)}\n`;
 
@@ -78,11 +81,11 @@ const manifest = (entries) =>
 const pinned = (version) =>
   manifest({ prettier: "3.10.2", vale: `aqua:vale-cli/vale@${version}` });
 
-/** The rules, as `.vale.ini` and `vale-styles/` hold them, and the Vale floor, as `package.json` pins it. */
+/** The rules, as `.vale.ini` and `vale-styles/` hold them, and the Vale floor, as `toolchain/repo/package.json` pins it. */
 const RULES = {
   ".vale.ini": "StylesPath = vale-styles\n",
   "vale-styles/RealRouter/Rule.yml": "extends: existence\n",
-  "package.json": pinned("3.20.0"),
+  [MANIFEST]: pinned("3.20.0"),
 };
 
 const git = (root, ...args) =>
@@ -253,9 +256,9 @@ test("a Vale below the floor, or one that cannot say its version, refuses with 3
   }
 });
 
-test("the floor is the version the `vale` entry of package.json pins", () => {
+test("the floor is the version the `vale` entry of the manifest pins", () => {
   const root = fixture();
-  writeFileSync(join(root, "package.json"), pinned("3.25.0"));
+  writeFileSync(join(root, MANIFEST), pinned("3.25.0"));
 
   const below = run(root, { version: "3.21.0" });
   assert.equal(below.status, 3, below.output);
@@ -277,7 +280,7 @@ test("a `vale` entry that pins no exact aqua release, or none at all, refuses wi
     "{}\n",
   ]) {
     const root = fixture();
-    writeFileSync(join(root, "package.json"), text);
+    writeFileSync(join(root, MANIFEST), text);
     const { status, output, argv } = run(root);
 
     assert.equal(status, 3, `${text}: ${output}`);
@@ -348,7 +351,7 @@ test("--changed: a range that edits what decides the result lints the whole corp
     { ".vale.ini": "StylesPath = vale-styles\nMinAlertLevel = error\n" },
     { "vale-styles/RealRouter/Rule.yml": "extends: substitution\n" },
     { "vale-styles/RealRouter/Rule.yml": null },
-    { "package.json": pinned("3.21.0") },
+    { [MANIFEST]: pinned("3.21.0") },
     { "scripts/check-prose.sh": `${readFileSync(SCRIPT, "utf8")}\n# edited\n` },
   ]) {
     const root = fixture({ commit: true });
@@ -366,10 +369,10 @@ test("--changed: a range that edits what decides the result lints the whole corp
   }
 });
 
-test("--changed: a package.json edit that leaves the `vale` entry alone lints only the Markdown the range edits", () => {
+test("--changed: an edit of the manifest that leaves the `vale` entry alone lints only the Markdown the range edits", () => {
   const root = fixture({ commit: true });
   const base = commitChanges(root, {
-    "package.json": manifest({ prettier: "3.11.0", vale: "aqua:vale-cli/vale@3.20.0" }),
+    [MANIFEST]: manifest({ prettier: "3.11.0", vale: "aqua:vale-cli/vale@3.20.0" }),
     "README.md": "# edited\n",
   });
   const { status, output, argv } = run(root, { args: ["--changed", base] });

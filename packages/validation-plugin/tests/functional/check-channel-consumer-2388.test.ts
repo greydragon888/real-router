@@ -6,7 +6,7 @@ import {
 } from "@real-router/core/api";
 import { describe, it, expect } from "vitest";
 
-import { validationPlugin } from "../../src/validationPlugin";
+import { validationPlugin } from "@real-router/validation-plugin";
 
 /**
  * `buildPath`'s path-bag VALUE walk, a check at `buildPath:params` (#2388).

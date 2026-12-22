@@ -3,7 +3,7 @@ import { TestBed } from "@angular/core/testing";
 import { createRouter } from "@real-router/core";
 import { describe, beforeEach, afterEach, it, expect, vi } from "vitest";
 
-import { provideRealRouter } from "../../src/providers";
+import { provideRealRouter } from "@real-router/angular";
 
 const STORAGE_KEY = "real-router:scroll";
 

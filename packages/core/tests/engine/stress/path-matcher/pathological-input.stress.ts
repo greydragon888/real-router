@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { createMatcher } from "../../helpers/buildTree";
 
@@ -9,9 +9,10 @@ import { createMatcher } from "../../helpers/buildTree";
  * (`#traverseFrom`), and parses the query into `search` (`#parseSearch`) — all
  * linear in input size. These assert that a huge input stays linear: an
  * accidental O(n²) (a re-scan per segment, an array `includes` per query key
- * instead of `Set.has`, etc.) would blow the generous ceilings, which are
- * anchored to measured healthy timings with a large margin (so CPU load can't
- * flake them). Correctness of the capture is asserted alongside.
+ * instead of `Set.has`, etc.) would blow the ceilings, which sit at least 100×
+ * above the healthy time, so CPU load can't flake them. The strict-mode case
+ * counts its lookups instead of timing them. Correctness of the capture is
+ * asserted alongside.
  */
 
 describe("S1: a 10,000-segment splat path is captured in linear time", () => {
@@ -59,17 +60,17 @@ describe("S3: a large query string parses in linear time (10k loose, 50k strict)
     // path params, so `.params` is empty and all 10k keys are in `.search`.
     expect(Object.keys(result!.search)).toHaveLength(10_000);
     expect(result!.search.k9999).toBe("v9999");
-    expect(elapsedMs).toBeLessThan(500); // healthy ~6 ms
+    // An `Object.keys().includes` rescan in place of the parser's
+    // `Object.hasOwn` collision check is O(n²) here.
+    expect(elapsedMs).toBeLessThan(800);
   });
 
   it("strict mode with 50k declared keys stays O(1)-per-key (Set, not array scan)", () => {
-    // The discriminating case: strict mode checks each query key against the
-    // declared set. With 50k declared × 50k query, a `Set.has` lookup is linear
-    // (~27 ms measured healthy); an array `includes` regression is O(n²)
-    // (~1000 ms measured). N=50k anchors the ceiling between them: 300 ms is 11×
-    // over healthy (flake-proof) and 3.3× under the mutant. At the old N=10k the
-    // includes-regression measured ~440 ms and slipped under a 500 ms ceiling —
-    // the test passed on the very bug it exists to catch.
+    // Strict mode checks each query key against the declared set. An array
+    // `includes` in place of `Set.has` makes that O(n²), and at any N a timing
+    // ceiling can afford, its time is too close to the healthy one to separate
+    // without flaking. So the lookups are counted: one `Set.has` per query key,
+    // and nothing else on the match path calls `Set.prototype.has`.
     const declared = Array.from({ length: 50_000 }, (_, i) => `k${i}`).join(
       "&",
     );
@@ -80,13 +81,20 @@ describe("S3: a large query string parses in linear time (10k loose, 50k strict)
       "&",
     );
 
-    const start = performance.now();
-    const result = matcher.match(`/s?${query}`);
-    const elapsedMs = performance.now() - start;
+    const has = vi.spyOn(Set.prototype, "has");
+    let result: ReturnType<typeof matcher.match>;
+    let lookups: number;
+
+    try {
+      result = matcher.match(`/s?${query}`);
+      lookups = has.mock.calls.length;
+    } finally {
+      has.mockRestore();
+    }
 
     expect(result).toBeDefined();
     // Declared query params land in `MatchResult.search` (RFC-4 M2 / #1548).
     expect(Object.keys(result!.search)).toHaveLength(50_000);
-    expect(elapsedMs).toBeLessThan(300);
+    expect(lookups).toBe(50_000);
   });
 });

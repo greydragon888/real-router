@@ -7,7 +7,7 @@ import {
 } from "@real-router/core/api";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { createDirectionTracker } from "../../../src/dom-utils";
+import { createDirectionTracker } from "@real-router/react";
 
 import type { Route, Router, State } from "@real-router/core";
 

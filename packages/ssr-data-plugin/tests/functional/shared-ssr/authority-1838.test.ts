@@ -1,5 +1,5 @@
-// CLASS guard for `shared/ssr`, the dir this package is the coverage owner of
-// (#809) and now the authority owner of too (#1838).
+// CLASS guard for `shared/ssr`, which this package links and is the authority
+// owner of (#1838).
 //
 // ⚠ None of core's ten scanning authority suites can see this code: `globSync`
 // with a `**` segment does not descend into a symlinked directory, so a scan
@@ -89,9 +89,9 @@ const WRITE_REASONS: Record<string, string> = {
  * computed write reaches the setter, and this directory had two of them.
  */
 const READ_REASONS: Record<string, string> = {
-  "createSsrLoaderPlugin.ts :: hydrated[deferredConfig.keysNamespace]":
-    "GATED — the `hasOwn(hydrated, deferredConfig.keysNamespace)` immediately " +
-    "above refuses an inherited array before this read happens.",
+  "createSsrLoaderPlugin.ts :: hydrated[keysNamespace]":
+    "GATED — the `hasOwn(hydrated, keysNamespace)` immediately above refuses " +
+    "an inherited array before this read happens.",
   "createSsrLoaderPlugin.ts :: context[config.namespace]":
     "GATED — the branch condition proves the context is a non-null object AND " +
     "that `hasOwn` holds for this namespace.",

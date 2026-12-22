@@ -1,5 +1,23 @@
 # @real-router/preact
 
+## 0.25.5
+
+### Patch Changes
+
+- [#3316](https://github.com/greydragon888/real-router/pull/3316) [`89bb50e`](https://github.com/greydragon888/real-router/commit/89bb50ed99ee80ddc440125e40de18572388c0a4) Thanks [@greydragon888](https://github.com/greydragon888)! - Remove code in the DOM helpers that no use of the adapter reaches ([#3290](https://github.com/greydragon888/real-router/issues/3290))
+
+  - The `<Link>` warning about a router this copy of core did not build no longer catches a throw from reading the router's brand.
+  - With `announceNavigation`, the announcer no longer stamps a generation on `<html>` and on its region, and its teardown no longer guards a second call: each provider releases the region it captured, once.
+  - The announcer region goes into `<body>` with no fallback to `<html>`: on a document without `<body>`, creating the region throws.
+  - With `viewTransitions`, the helper no longer tracks whether the navigation succeeded: core aborts the leave signal of a navigation that does not succeed, and never of one that does.
+  - With `scrollSpy`, the spy no longer checks for `document` or for an empty `selector`: the provider creates no spy for an empty `selector`, and the `IntersectionObserver` check covers a server.
+  - With `scrollRestoration`, a replace is read from `transition.replace` alone: under `navigation-plugin` every `"replace"` navigation type comes with it.
+
+- [#3316](https://github.com/greydragon888/real-router/pull/3316) [`89bb50e`](https://github.com/greydragon888/real-router/commit/89bb50ed99ee80ddc440125e40de18572388c0a4) Thanks [@greydragon888](https://github.com/greydragon888)! - Remove code in the internal subscription hooks that no use of the adapter reaches ([#3290](https://github.com/greydragon888/real-router/issues/3290))
+
+  - The hook behind the active state of `<Link>` no longer defaults its `strict` and `ignoreQueryParams` arguments. `<Link>` defaults its own `activeStrict` (`false`) and `ignoreQueryParams` (`true`) props and always passes a boolean, so the active state of a link is unchanged.
+  - The `useSyncExternalStore` polyfill behind `<RouterProvider>`, `<Link>`, `<RouterErrorBoundary>`, `useRouteNode` and `useRouterTransition` no longer compares a new snapshot with `Object.is` before it sets it: Preact's state setter already skips the snapshot it holds, so an unchanged snapshot still re-renders nothing. It also drops its third parameter, a server snapshot it ignored.
+
 ## 0.25.4
 
 ### Patch Changes

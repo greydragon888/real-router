@@ -7,6 +7,37 @@ export interface User {
   email: string;
 }
 
+/** The fields of a user that `updateUser` saves. */
+export type UserInput = Omit<User, "id">;
+
+/** A message for each field the API refused. */
+export type UserFieldErrors = Partial<Record<keyof UserInput, string>>;
+
+/**
+ * What `updateUser` answers: the user as saved, or the fields it refused and
+ * nothing saved — the body of a 422.
+ */
+export type SaveUserResult =
+  { ok: true; user: User } | { ok: false; errors: UserFieldErrors };
+
+/** A signed-in session: the token the API asks for, and whose session it is. */
+export interface Session {
+  token: string;
+  user: User;
+}
+
+/**
+ * What the API answers a request whose session has ended — the body of a 401.
+ */
+export class SessionExpiredError extends Error {
+  readonly status = 401;
+
+  constructor() {
+    super("Session expired");
+    this.name = "SessionExpiredError";
+  }
+}
+
 export interface Product {
   id: string;
   name: string;
@@ -70,7 +101,9 @@ export interface Payment {
   date: string;
 }
 
-const users: User[] = [
+// A save replaces the array and the user it changes, so what a read answered
+// before the save stays as it was.
+let users: User[] = [
   { id: "1", name: "Alice", role: "admin", email: "alice@example.com" },
   { id: "2", name: "Bob", role: "editor", email: "bob@example.com" },
   { id: "3", name: "Carol", role: "viewer", email: "carol@example.com" },
@@ -127,6 +160,10 @@ const orders: Order[] = [
   },
 ];
 
+// The tokens of the sessions the API accepts.
+const sessions = new Set<string>();
+let lastSessionId = 0;
+
 const payments: Record<string, Payment[]> = {
   "1": [{ id: "p1", amount: 999, method: "card", date: "2026-05-02" }],
   "2": [{ id: "p2", amount: 300, method: "transfer", date: "2026-05-14" }],
@@ -166,6 +203,41 @@ function listProducts({ q, page, sort }: ProductSearch): Product[] {
   return sorted.slice(start, start + PRODUCTS_PAGE_SIZE);
 }
 
+/** `name@domain.tld`: one `@`, a dotted domain, no spaces. */
+function isEmail(value: string): boolean {
+  const parts = value.split("@");
+
+  if (parts.length !== 2 || value.includes(" ")) {
+    return false;
+  }
+
+  const [local, domain] = parts;
+  const labels = domain.split(".");
+
+  return (
+    local !== "" && labels.length > 1 && labels.every((label) => label !== "")
+  );
+}
+
+/** The fields of `input` the API refuses for user `id`. */
+function userErrors(id: string, input: UserInput): UserFieldErrors {
+  const errors: UserFieldErrors = {};
+
+  if (input.name === "") {
+    errors.name = "Name is required";
+  }
+
+  if (!isEmail(input.email)) {
+    errors.email = "Enter an email address";
+  } else if (
+    users.some((user) => user.id !== id && user.email === input.email)
+  ) {
+    errors.email = `${input.email} is taken`;
+  }
+
+  return errors;
+}
+
 function delay<T>(data: T, signal?: AbortSignal): Promise<T> {
   return new Promise((resolve, reject) => {
     signal?.throwIfAborted();
@@ -200,6 +272,35 @@ export const api = {
       users.find((user) => user.id === id),
       signal,
     ),
+  /**
+   * Saves user `id` with the name trimmed and the email trimmed and
+   * lowercased. A refused field saves nothing; an unknown user rejects.
+   */
+  updateUser: (
+    id: string,
+    input: UserInput,
+    signal?: AbortSignal,
+  ): Promise<SaveUserResult> => {
+    if (users.every((user) => user.id !== id)) {
+      return Promise.reject(new Error(`No user #${id}`));
+    }
+
+    const saved: User = {
+      id,
+      name: input.name.trim(),
+      email: input.email.trim().toLowerCase(),
+      role: input.role,
+    };
+    const errors = userErrors(id, saved);
+
+    if (Object.keys(errors).length > 0) {
+      return delay<SaveUserResult>({ ok: false, errors }, signal);
+    }
+
+    users = users.map((user) => (user.id === id ? saved : user));
+
+    return delay<SaveUserResult>({ ok: true, user: saved }, signal);
+  },
   getProducts: (
     query: ProductSearch = {},
     signal?: AbortSignal,
@@ -245,5 +346,50 @@ export const api = {
     const user = users.find((candidate) => candidate.email === email);
 
     return delay(user ?? null, signal);
+  },
+  /**
+   * Starts a session for the user with `email`, once the API answers; `null`
+   * for an email no user has. Any password is accepted.
+   */
+  signIn: async (
+    email: string,
+    _password: string,
+    signal?: AbortSignal,
+  ): Promise<Session | null> => {
+    const user = await delay(
+      users.find((candidate) => candidate.email === email),
+      signal,
+    );
+
+    if (user === undefined) {
+      return null;
+    }
+
+    lastSessionId += 1;
+
+    const token = `session-${lastSessionId}`;
+
+    sessions.add(token);
+
+    return { token, user };
+  },
+  /** Ends the session of `token`: a sign-out, a timeout or a revocation. */
+  endSession: (token: string): void => {
+    sessions.delete(token);
+  },
+  /**
+   * Answers what `request` answers while the session of `token` is on, and
+   * rejects with `SessionExpiredError` once it is not. The API checks when it
+   * answers, so a session that ends while the request is in flight answers 401
+   * too.
+   */
+  authorized: async <T>(token: string, request: Promise<T>): Promise<T> => {
+    const answer = await request;
+
+    if (!sessions.has(token)) {
+      throw new SessionExpiredError();
+    }
+
+    return answer;
   },
 };

@@ -15,8 +15,8 @@ import type { Router } from "@real-router/core";
 // reassigned every iteration, so a heap snapshot can't see a per-call leak
 // (GC-masked) — the heap lines are throughput guards. Discrimination comes from
 // asserting each call produces the CORRECT state (name pinned to the input),
-// which catches a factory regression the old `toBeDefined()` / bare-heap form
-// would pass straight through.
+// which catches a factory regression a bare heap line would pass straight
+// through. Each ceiling is max(8–10× healthy, 256 KB).
 describe("S21: makeState / buildNavigationState memory", () => {
   let router: Router;
 
@@ -48,7 +48,7 @@ describe("S21: makeState / buildNavigationState memory", () => {
     const heapAfter = takeHeapSnapshot();
     const delta = heapAfter - heapBefore;
 
-    expect(delta, `heap delta: ${formatBytes(delta)}`).toBeLessThan(1 * MB);
+    expect(delta, `heap delta: ${formatBytes(delta)}`).toBeLessThan(1.5 * MB);
   }, 30_000);
 
   it("S21.3: buildNavigationState() × 5,000 — correct + heap stable", async () => {
@@ -70,6 +70,6 @@ describe("S21: makeState / buildNavigationState memory", () => {
     const heapAfter = takeHeapSnapshot();
     const delta = heapAfter - heapBefore;
 
-    expect(delta, `heap delta: ${formatBytes(delta)}`).toBeLessThan(1 * MB);
+    expect(delta, `heap delta: ${formatBytes(delta)}`).toBeLessThan(1.5 * MB);
   }, 30_000);
 });

@@ -1,6 +1,38 @@
+import { createRouter } from "@real-router/core";
 import { describe, it, expect } from "vitest";
 
-import { isState } from "../../../src/type-guards";
+import { validationPlugin } from "@real-router/validation-plugin";
+
+/**
+ * The plugin's verdict on a state, asked through `areStatesEqual`, whose
+ * `:entry` check judges each state the caller hands it with `isState`.
+ */
+const router = ((): ReturnType<typeof createRouter> => {
+  const built = createRouter([{ name: "home", path: "/home" }]);
+
+  built.usePlugin(validationPlugin());
+
+  return built;
+})();
+
+const HOME = { name: "home", params: {}, path: "/home" };
+
+function admitsState(state: unknown): boolean {
+  try {
+    router.areStatesEqual(state as never, HOME as never);
+
+    return true;
+  } catch (error) {
+    if (
+      error instanceof TypeError &&
+      error.message.startsWith("[router.areStatesEqual] Invalid state1")
+    ) {
+      return false;
+    }
+
+    throw error;
+  }
+}
 
 describe("State Type Guards", () => {
   describe("isState", () => {
@@ -11,7 +43,7 @@ describe("State Type Guards", () => {
         path: "/home",
       };
 
-      expect(isState(validState)).toBe(true);
+      expect(admitsState(validState)).toBe(true);
     });
 
     it("validates state with meta", () => {
@@ -25,7 +57,7 @@ describe("State Type Guards", () => {
         },
       };
 
-      expect(isState(stateWithMeta)).toBe(true);
+      expect(admitsState(stateWithMeta)).toBe(true);
     });
 
     it("validates state with primitive params", () => {
@@ -39,24 +71,24 @@ describe("State Type Guards", () => {
         path: "/users/view/123",
       };
 
-      expect(isState(state)).toBe(true);
+      expect(admitsState(state)).toBe(true);
     });
 
     it("rejects null and undefined", () => {
-      expect(isState(null)).toBe(false);
-      expect(isState(undefined)).toBe(false);
+      expect(admitsState(null)).toBe(false);
+      expect(admitsState(undefined)).toBe(false);
     });
 
     it("rejects non-object", () => {
-      expect(isState("string")).toBe(false);
-      expect(isState(123)).toBe(false);
-      expect(isState(true)).toBe(false);
+      expect(admitsState("string")).toBe(false);
+      expect(admitsState(123)).toBe(false);
+      expect(admitsState(true)).toBe(false);
     });
 
     it("rejects object without required fields", () => {
-      expect(isState({ params: {}, path: "/home" })).toBe(false);
-      expect(isState({ name: "home", path: "/home" })).toBe(false);
-      expect(isState({ name: "home", params: {} })).toBe(false);
+      expect(admitsState({ params: {}, path: "/home" })).toBe(false);
+      expect(admitsState({ name: "home", path: "/home" })).toBe(false);
+      expect(admitsState({ name: "home", params: {} })).toBe(false);
     });
   });
 });

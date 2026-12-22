@@ -14,7 +14,7 @@
 # `in_corpus` names — `.claude/` among them, by owner decision; `.vale.ini`
 # holds the rules.
 #
-# Vale is the `vale` entry of the root package.json, an `aqua:` devDependency:
+# Vale is the `vale` entry of toolchain/repo/package.json, an `aqua:` devDependency:
 # `pnpm install` links the pinned release into node_modules/.bin, which
 # `pnpm lint:prose` puts first on PATH. Without it the script skips, matching
 # lint:audit and lint:security: a fresh clone is never wedged.
@@ -35,11 +35,13 @@
 #   repository's, from any directory. `--changed` lints the corpus files that
 #   `<base>..HEAD` adds or edits — or the whole corpus, when the range edits
 #   what decides the result: `.vale.ini`, `vale-styles/`, this script or the
-#   `vale` entry of package.json.
+#   `vale` entry of toolchain/repo/package.json.
 
 set -e
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+# The manifest that declares Vale, from the root.
+MANIFEST=toolchain/repo/package.json
 
 if ! command -v vale >/dev/null 2>&1; then
   if [ -n "${VALE_REQUIRED:-}" ]; then
@@ -49,23 +51,23 @@ if ! command -v vale >/dev/null 2>&1; then
   fi
 
   echo "⚠️  vale not found — skipping prose lint."
-  echo "    Install with: pnpm install (package.json pins it)"
+  echo "    Install with: pnpm install ($MANIFEST pins it)"
   echo "    (Hook stays non-blocking; CI runs it with VALE_REQUIRED=1.)"
   exit 0
 fi
 
-# The `vale` entry of the package.json given as an argument or on stdin.
+# The `vale` entry of the manifest given as an argument or on stdin.
 vale_entry() {
   sed -n 's/^[[:space:]]*"vale":[[:space:]]*"\([^"]*\)".*$/\1/p' "$@"
 }
 
-VALE_FLOOR="$(vale_entry "$ROOT/package.json" 2>/dev/null |
+VALE_FLOOR="$(vale_entry "$ROOT/$MANIFEST" 2>/dev/null |
   sed -n 's/^aqua:[^@]*@\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)$/\1/p')"
 vale_version="$(vale --version 2>/dev/null |
   sed -n 's/^vale version \([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\).*/\1/p')"
 if [ -z "$VALE_FLOOR" ] || [ -z "$vale_version" ]; then
   echo "❌ Could not read the Vale version or its floor — the prose lint did NOT run."
-  echo "   It must be ${VALE_FLOOR:-the release the vale entry of package.json pins} or newer: pnpm install"
+  echo "   It must be ${VALE_FLOOR:-the release the vale entry of $MANIFEST pins} or newer: pnpm install"
   exit 3
 fi
 # The lower of the two, field by field as numbers: as strings, 3.9.0 sorts
@@ -73,7 +75,7 @@ fi
 lower="$(printf '%s\n%s\n' "$VALE_FLOOR" "$vale_version" |
   sort -t . -k 1,1n -k 2,2n -k 3,3n | head -n 1)"
 if [ "$lower" != "$VALE_FLOOR" ]; then
-  echo "❌ vale $vale_version is below $VALE_FLOOR, the release package.json pins — the prose lint did NOT run."
+  echo "❌ vale $vale_version is below $VALE_FLOOR, the release $MANIFEST pins — the prose lint did NOT run."
   echo "   Run it as pnpm lint:prose after pnpm install."
   exit 3
 fi
@@ -118,9 +120,9 @@ if [ "${1:-}" = "--changed" ]; then
   fi
   # A new Vale release is a new rule engine: the range that moves the entry
   # lints what the old one passed.
-  if [ "$(git show "$base:package.json" 2>/dev/null | vale_entry)" != \
-    "$(git show HEAD:package.json 2>/dev/null | vale_entry)" ]; then
-    rules="${rules:+$rules }package.json"
+  if [ "$(git show "$base:$MANIFEST" 2>/dev/null | vale_entry)" != \
+    "$(git show "HEAD:$MANIFEST" 2>/dev/null | vale_entry)" ]; then
+    rules="${rules:+$rules }$MANIFEST"
   fi
   if [ -n "$rules" ]; then
     echo "The range edits what decides the result — linting the whole corpus."

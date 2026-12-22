@@ -14,11 +14,16 @@ import {
 } from "@real-router/core/api";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { RouterErrorBoundary } from "../../src/components/RouterErrorBoundary";
-import { injectRoute } from "../../src/functions/injectRoute";
-import { injectRouter } from "../../src/functions/injectRouter";
-import { provideClientRouter } from "../../src/ssr/functions/provideClientRouter";
-import { startServerRouter } from "../../src/ssr/functions/startServerRouter";
+import {
+  injectRoute,
+  injectRouter,
+  RouterErrorBoundary,
+} from "@real-router/angular";
+import {
+  provideClientRouter,
+  startServerRouter,
+} from "@real-router/angular/ssr";
+
 import { destroyServerPlatforms, serverPlatform } from "./helpers";
 
 import type {

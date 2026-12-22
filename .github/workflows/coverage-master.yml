@@ -1,12 +1,7 @@
 name: Coverage (master)
 
-# Codecov compares a pull request with the report of its base commit on master,
-# and master had none: every upload came from the coverage job in `ci.yml`,
-# which runs on pull requests only. After each successful Post-Merge Build, this
-# workflow restores that run's `coverage/**` from the turbo remote cache and
-# uploads it for the commit the run tested. That is not every master commit:
-# Post-Merge Build runs once per push, skips a push its `paths-ignore` covers,
-# and a newer push cancels it.
+# Uploads the coverage of master to Codecov, which compares a pull request with
+# the report of its base commit: `ci.yml` uploads from pull requests alone.
 on:
   workflow_run:
     workflows: [Post-Merge Build]
@@ -16,7 +11,6 @@ on:
 permissions:
   contents: read
 
-# Self-hosted ducktors/turborepo-remote-cache, as in post-merge.yml.
 env:
   TURBO_API: ${{ vars.TURBO_API }}
   TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
@@ -27,8 +21,7 @@ jobs:
     name: Upload master coverage
     if: github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
-    # A remote-cache miss runs the tests themselves; Post-Merge Build's p90 is
-    # about 14 minutes.
+    # A miss of the remote cache runs the tests.
     timeout-minutes: 30
     steps:
       - name: Checkout
@@ -37,16 +30,13 @@ jobs:
           ref: ${{ github.event.workflow_run.head_sha }}
           persist-credentials: false
 
-      # The store Post-Merge Build saved for this commit; a workflow_run run
-      # saves no cache.
       - name: Setup (pnpm + Node + install)
         uses: ./.github/actions/setup
         with:
           store-cache: restore
 
-      # Post-Merge Build ran these tasks at this commit, so each is a remote-cache
-      # hit that restores its `coverage/**` output. A miss runs the test, which is
-      # slower and yields the same report.
+      # Post-Merge Build ran these tasks at this commit, so the cache restores
+      # their reports.
       - name: Restore coverage from the remote cache
         run: pnpm turbo run test --filter='./packages/*' --output-logs=errors-only
 
@@ -57,8 +47,8 @@ jobs:
         id: lcov
         run: node scripts/check-coverage-scope.mjs --emit >> "$GITHUB_OUTPUT"
 
-      # The commit and branch are given explicitly: on `workflow_run`, GITHUB_SHA
-      # is the newest commit on master, not the one Post-Merge Build tested.
+      # ⚠ By hand: on a `workflow_run`, `GITHUB_SHA` is the tip of master and
+      # not the commit that was tested.
       - name: Upload coverage to Codecov
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:

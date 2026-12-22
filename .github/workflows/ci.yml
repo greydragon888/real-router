@@ -8,45 +8,34 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-# Least-privilege default. A job that needs more declares its own job-level
-# `permissions:`, which fully overrides this. No-op today (repo
-# default_workflow_permissions is already `read`) — this is insurance against a
-# future flip of that global setting silently over-permissioning every job.
+# Least privilege: a job that needs more declares its own `permissions:`, which
+# replace these.
 permissions:
   contents: read
 
-# Turbo Remote Cache - shared across all jobs
-# Self-hosted ducktors/turborepo-remote-cache on Cloud Run + Cloudflare R2
+# turbo's remote cache, self-hosted, and its telemetry.
 env:
   TURBO_API: ${{ vars.TURBO_API }}
   TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
   TURBO_TEAM: ${{ vars.TURBO_TEAM }}
-  # turbo's OTLP metrics go to the collector in ops/telemetry, which
-  # turns turbo's delta temporality into what Grafana Cloud accepts. A fork PR
-  # gets empty secrets, and turbo starts no exporter without an endpoint. A
-  # Dependabot run reads the Dependabot copies of the two secrets, so a new
-  # ingest token goes to both stores and to the collector's `.env`. The
-  # resource attributes come from the setup action's stamp step.
+  # ⚠ A Dependabot run reads the Dependabot copies of the two telemetry secrets:
+  # a new ingest token goes to both stores and to the collector's `.env`.
   TURBO_EXPERIMENTAL_OTEL_ENABLED: "true"
   TURBO_EXPERIMENTAL_OTEL_PROTOCOL: http-protobuf
   TURBO_EXPERIMENTAL_OTEL_ENDPOINT: ${{ secrets.TELEMETRY_OTLP_ENDPOINT }}
   TURBO_EXPERIMENTAL_OTEL_HEADERS: authorization=Bearer ${{ secrets.TELEMETRY_OTLP_AUTH }}
   TURBO_EXPERIMENTAL_OTEL_METRICS_TASK_DETAILS: "true"
 
-# Every job declares `timeout-minutes`, sized from its measured durations with
-# a 10-minute floor: without one, a hung job holds the pull request for
-# GitHub's 360-minute default. `scripts/tests/workflow-timeouts.test.mjs`
-# refuses a job without it.
+# Every job declares `timeout-minutes`: GitHub's default is 360.
+# `workflow-timeouts.test.mjs` refuses a job without it.
 jobs:
-  # Fast check to determine if CI should run
-  # Always runs to satisfy required status checks
+  # Reads the diff and plans the jobs below.
   check:
     name: Check Changes
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
       should_run: ${{ steps.changes.outputs.should_run }}
-      turbo_base: ${{ steps.turbo.outputs.base }}
       mode: ${{ steps.plan.outputs.mode }} # 'leaf' | 'sharded'; empty for docs/CI-only PRs
       matrix: ${{ steps.plan.outputs.matrix }} # always-valid JSON; {"include":[]} for leaf
       leaf_filter: ${{ steps.plan.outputs.leaf_filter }} # explicit --filter set for pipeline-leaf; empty on a zero-package leaf
@@ -63,20 +52,12 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
 
-      # Does the diff hold anything the pipeline checks? Markdown and `.github/`
-      # outside `.github/actions/` do not — the composite actions run in every
-      # build job — and `scripts/diff-carries-no-code.mjs` answers. With
-      # `should_run` not `true` the gate requires no job of the pipeline to have
-      # run, so the step takes "no code" only from the predicate's exact answer
-      # line: a crash before that line, a run that never answers and an empty
-      # diff all run the pipeline, and a missing answer is a warning.
-      # `--no-renames` lists a renamed file's old path as well, so code moved
-      # into Markdown is still code. A release PR is not skipped here,
-      # deliberately: its tree is the one that lands on master; CodeQL and
-      # danger keep their own head-ref skips, and Repo Lints skips `lint:audit`
-      # on it (`release-pr`). `git diff` runs on its own line, so its failure
-      # fails the step, and with it `check` and the gate.
-      # diff-carries-no-code.test.mjs pins this step and runs it.
+      # ⚠ "No code" comes from the predicate's exact answer line alone: with
+      # `should_run` not `true` the gate requires no job of the pipeline.
+      # `--no-renames` lists a renamed file's old path, so code moved into
+      # Markdown is still code. A release PR is not skipped: its tree is the one
+      # that lands on master. `diff-carries-no-code.test.mjs` pins this step and
+      # the next, and runs them.
       - name: Check for code changes
         id: changes
         run: |
@@ -93,16 +74,10 @@ jobs:
             echo "should_run=true" >> "$GITHUB_OUTPUT"
           fi
 
-      # Does this PR's diff hold anything a code reader reads? A release
-      # PR's does not — `changeset version` writes manifests, CHANGELOGs and the
-      # lockfile — and neither does a manifest-only bump. The jobs below read the
-      # answer as `needs.check.outputs.no_source`. `sonar-trusted.yml`, which
-      # analyses a fork's PR, does not: there it would arrive in an artifact the
-      # fork's run writes.
-      #
-      # As in the step above, "no source" comes only from the predicate's exact
-      # answer line, a renamed file's old path is listed too, and `git diff`
-      # runs on its own line.
+      # The same for source, which a release PR and a bump of manifests do not
+      # hold.
+      # ⚠ `sonar-trusted.yml` does not read `no_source`: it would come from an
+      # artifact a fork's run writes.
       - name: Check for source in the diff
         id: source
         run: |
@@ -119,49 +94,24 @@ jobs:
             echo "no_source=false" >> "$GITHUB_OUTPUT"
           fi
 
-      # Turbo `--affected` base. This is a pull_request-only workflow, so the
-      # step below is currently inert: its push branch never runs, `turbo_base`
-      # stays empty, and the pipeline/bundle filters use their
-      # `|| 'origin/master'` fallback — i.e. affected packages are computed
-      # relative to origin/master, NOT auto-detected per the old comment.
-      # The push branch is retained so the step keeps working if a push trigger
-      # is ever added.
-      - name: Set Turbo SCM base
-        id: turbo
-        run: |
-          if [ "${{ github.event_name }}" = "push" ]; then
-            echo "base=${{ github.event.before }}" >> $GITHUB_OUTPUT
-          fi
-
-      # The shard plan (formerly a separate compute-plan job) is folded
-      # into check so the leaf/sharded paths don't pay a serial job-prefix.
-      # Classify affected → leaf | sharded matrix via build-matrix.mjs (native
-      # `turbo query affected`). Runs only when there is code to build; for
-      # docs/CI-only PRs `mode`/`matrix` stay empty and every downstream
-      # `if: …mode == …` job is skipped.
+      # From here to the metadata, the plan of the jobs. Without code to build
+      # these steps are skipped, and so are the jobs that read their outputs.
       - name: Point master at origin/master for Turbo comparison
         if: steps.changes.outputs.should_run == 'true' && github.event_name == 'pull_request'
         run: git branch -f master origin/master
 
-      # Minimal install: turbo builds the affected graph from package.json +
-      # lockfile, not node_modules. --ignore-scripts is safe — @turbo/<platform>
-      # ships its binary via optionalDependencies with no postinstall.
+      # No lifecycle script: turbo needs none, and the next step has not judged
+      # the lockfiles yet.
       - name: Setup (pnpm + Node + minimal install)
         if: steps.changes.outputs.should_run == 'true'
         uses: ./.github/actions/setup
         with:
           install-args: --frozen-lockfile --ignore-scripts
 
-      # Each workspace's pnpm-workspace.yaml sets `trustLockfile: true`, so no
-      # install verifies a lockfile entry against its `trustPolicy`: pnpm judges
-      # a version when it resolves one. A pull request that changes a
-      # workspace's lockfile or pnpm-workspace.yaml has that lockfile verified
-      # here, after the install above, which runs no script, and before the
-      # next step runs turbo, the first dependency the job runs. Every job that
-      # installs a workspace whole waits for this one. The checkout is the
-      # pull request's merge commit, so `HEAD^1` is its base, and `git diff`
-      # runs on its own line. lockfile-trust.test.mjs pins this step and runs
-      # it.
+      # Each workspace sets `trustLockfile: true`, so no install judges a
+      # lockfile's entries: a changed lockfile is judged here, before the job
+      # runs a dependency. Every job that installs a workspace whole waits for
+      # this one. `lockfile-trust.test.mjs` pins this step and runs it.
       - name: Verify the changed lockfiles against the trust policy
         id: lockfile_trust
         if: steps.changes.outputs.should_run == 'true'
@@ -179,18 +129,15 @@ jobs:
         if: steps.changes.outputs.should_run == 'true'
         run: node scripts/build-matrix.mjs >> "$GITHUB_OUTPUT"
 
-      # The benchmarks this PR edits or reaches from outside them. The examples
-      # are a workspace of their own and lint only in the weekly examples.yml.
-      # The checkout is the PR's merge commit, so `HEAD^1` is the base it is
-      # built on.
+      # The checkout is the PR's merge commit, so `HEAD^1` is its base, here and
+      # in the steps below.
       - name: Plan benchmarks lint
         id: benchmarks_lint
         if: steps.changes.outputs.should_run == 'true'
         run: node scripts/benchmarks-lint-filter.mjs HEAD^1 HEAD >> "$GITHUB_OUTPUT"
 
-      # cross-router-bench is a workspace of its own, which turbo does not
-      # see: its lint runs when the PR edits it. `git diff` on its own line, so
-      # its failure fails the step instead of reading as an empty diff.
+      # A workspace of its own, which turbo does not see. `git diff` has a line
+      # of its own, so its failure fails the step.
       - name: Plan cross-router lint
         id: cross_router
         if: steps.changes.outputs.should_run == 'true'
@@ -203,11 +150,9 @@ jobs:
             echo "changed=false" >> "$GITHUB_OUTPUT"
           fi
 
-      # The overrides check reads each workspace's `pnpm-workspace.yaml` and
-      # the tree its lockfile installs: it runs when the PR changes one of the
-      # two in any workspace, the root among them. A `:(glob)` pathspec, whose
-      # `**/` also matches the top level. Same base as above, and `git diff` on
-      # its own line.
+      # ⚠ `:(glob)` is what makes `**/` match the top level: without it the
+      # root's own lockfile goes unseen. `overrides-plan.test.mjs` runs this
+      # step.
       - name: Plan the overrides check
         id: overrides
         if: steps.changes.outputs.should_run == 'true'
@@ -221,18 +166,14 @@ jobs:
             echo "changed=false" >> "$GITHUB_OUTPUT"
           fi
 
-      # The examples this PR reaches, for "Examples (affected)". Same base as above.
       - name: Plan examples
         id: examples_plan
         if: steps.changes.outputs.should_run == 'true'
         run: node scripts/examples-plan.mjs HEAD^1 HEAD >> "$GITHUB_OUTPUT"
 
-      # ⚠ The PR number and head SHA, written to an artifact because a
-      # `workflow_run` workflow cannot obtain them for a FORK: GitHub leaves
-      # `github.event.workflow_run.pull_requests` empty across repositories, and
-      # `workflow_run`'s own `GITHUB_SHA` is the default branch's tip rather than
-      # the PR's head. `sonar-trusted.yml` reads this and validates both values
-      # before they reach any API call — they originate in a fork-authored run.
+      # For `sonar-trusted.yml`: GitHub leaves `workflow_run.pull_requests`
+      # empty for a fork's PR. ⚠ That workflow validates both values, since a
+      # fork's run writes them.
       - name: Write PR metadata
         run: |
           set -euo pipefail
@@ -248,15 +189,8 @@ jobs:
           retention-days: 1
           path: pr-meta/
 
-  # ============================================
-  # PIPELINE-LEAF: monolithic path for small, non-core PRs (mode=leaf).
-  # Its artifacts carry a `-leaf` suffix; the coverage merge and bundle-size
-  # read them by name.
-  # turbo run test triggers type-check as a dep; `lint` is a SIBLING task on the
-  # run line, not a `test` dependency.
-  # turbo run bundle produces dist/ (cache-shared with build).
-  # ============================================
-
+  # The whole pipeline in one job, for a small change outside core:
+  # `scripts/build-matrix.mjs` decides which.
   pipeline-leaf:
     name: Pipeline (leaf)
     runs-on: ubuntu-latest
@@ -264,12 +198,9 @@ jobs:
     needs: [check]
     if: needs.check.outputs.mode == 'leaf'
     outputs:
-      # 'true' when turbo's affected filter actually produced package outputs.
-      # A root config/docs change (e.g. package.json scripts, .jscpd.json) passes
-      # the `check` heuristic (should_run=true) yet affects ZERO packages, so
-      # test/bundle run nothing and no dist/coverage artifacts exist. Downstream
-      # artifact consumers gate on this to skip instead of failing on a missing
-      # download.
+      # 'true' when the run produced package files. A change of root
+      # configuration can affect no package, and the jobs that download the
+      # artifacts skip on it.
       built: ${{ steps.artifacts.outputs.built }}
     steps:
       - name: Checkout
@@ -285,52 +216,18 @@ jobs:
       - name: Setup (pnpm + Node + install)
         uses: ./.github/actions/setup
 
-      # Leaf EXECUTION scope = the ROUTING decision. build-matrix.mjs emits
-      # leaf_filter as explicit `--filter=<pkg>` tokens from `turbo query affected
-      # --packages`, which attributes a ROOT-file change (pnpm-lock.yaml, root
-      # tsconfig) to its real package. The git-ref filter `--filter='...[ref]'`
-      # instead treats ANY root-file change as touching every workspace, so a
-      # Dependabot lockfile bump — routed here as a 1-package leaf — used to
-      # execute the whole-repo graph; with Remote Cache off in the Dependabot
-      # context (repo secrets withheld) that ran COLD (~8m vs ~2m). Fall back to
-      # the git-ref filter only when leaf_filter is empty (a root-config PR
-      # touching zero packages — yields zero tasks there, as before). Resolved
-      # once into $GITHUB_ENV and reused (word-split, unquoted) by the steps below.
+      # ⚠ The filter is the plan's: a git range takes a change of the lockfile
+      # for a change of every package. The range is the fallback for a plan that
+      # names no package.
       - name: Resolve leaf filter
         env:
           LEAF_FILTER: ${{ needs.check.outputs.leaf_filter }}
-          TURBO_BASE: ${{ needs.check.outputs.turbo_base || 'origin/master' }}
-        run: echo "LEAF_FILTER=${LEAF_FILTER:-"--filter=...[$TURBO_BASE]"}" >> "$GITHUB_ENV"
+        run: echo "LEAF_FILTER=${LEAF_FILTER:-"--filter=...[origin/master]"}" >> "$GITHUB_ENV"
 
-      # Full validation: test, test:properties and lint; the type-checks they
-      # need come from their `dependsOn` in turbo.json.
-      #
-      # `test:stress` intentionally NOT included on PR CI — its leak/race-condition
-      # signal is low-frequency and the iterations are CPU-expensive (saves
-      # ≈5 min of wall time per run, mostly visible on lockfile-bump PRs where
-      # the whole project rebuilds). Stress tests still run locally via the
-      # pre-push hook, as a dedicated `test:stress --concurrency=1` step,
-      # isolated from the concurrent build so heap thresholds don't flake.
-      # Re-introduce them here if a memory-leak regression
-      # from a framework adapter bump (React/Vue/Solid/Svelte) ever slips
-      # through pre-push.
-      #
-      # Coverage is enabled in `vitest.config.unit.mts` (coverage.enabled: true)
-      # and disabled in property configs (coverage.enabled: false).
-      # Passing `-- --coverage` here overrides `enabled: false` for property
-      # tasks, which then run with vitest's default reporter set (html,
-      # clover, json) — no lcov — and their `clean: true` default wipes the
-      # lcov.info that `test` produced a moment earlier. The resulting coverage/
-      # directory ends up without lcov.info, which in turn makes SonarCloud see
-      # 0% coverage on any new source lines in those packages. Don't add the
-      # `-- --coverage` passthrough back — each config controls its own
-      # coverage.enabled.
-      # `lint` is listed EXPLICITLY here and in every other test invocation: it
-      # used to arrive as a `test` dependency, which serialised it AHEAD of the
-      # tests (measured: core#lint 0→70 s, core#test only
-      # 70→118 s — three of the runner's cores idle the whole time). As a sibling
-      # task it overlaps the tests instead. Removing it from this line does not
-      # fail anything — it silently stops linting the PR.
+      # ⚠ `lint` is a task of its own: `test` does not bring it.
+      # ⚠ No `--coverage` passed on to vitest: it turns coverage on in the
+      # property tier too, whose run then wipes the `lcov.info` that `test`
+      # wrote. `test:stress` runs in pre-push alone.
       - name: Test with coverage
         run: >-
           pnpm turbo run test test:properties lint
@@ -338,9 +235,6 @@ jobs:
           --filter='!./benchmarks'
           --summarize
 
-      # Bundle the affected packages, each with its own bundler. `bundle`
-      # depends on `^bundle`, so upstream packages bundle too; any of them
-      # replays from the Remote Cache when an earlier run built the same inputs.
       - name: Bundle
         run: >-
           pnpm turbo run bundle
@@ -348,44 +242,22 @@ jobs:
           --filter='!./benchmarks'
           --summarize
 
-      # Per-task execution timings (.turbo/runs/*.json), mirroring the shards'
-      # step: without them a job's wall-clock is a single opaque number and any
-      # "which task dominates?" question is guesswork.
-      # Each turbo invocation writes its OWN summary, so this uploads the
-      # whole directory — the test run and the bundle run are separate files.
+      # The whole directory: each turbo call writes a summary of its own.
       - name: Upload turbo run summaries (per-task timings)
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          # NOT `turbo-summary-leaf`: `leaf` is also one of build-matrix.mjs's
-          # GROUP_NAMES, so a sharded run can emit `turbo-summary-leaf` for the
-          # catch-all shard. The two modes never coexist in one run (so artifact
-          # names can't actually collide), but comparing runs later would.
+          # Not `turbo-summary-leaf`: a shard can be named `leaf` too.
           name: turbo-summary-pipeline-leaf
           path: .turbo/runs/
           retention-days: 90
 
-      # Did turbo's affected filter actually build/test any package? On a
-      # root config/docs-only PR the answer is no — and there are no dist/
-      # or coverage/ dirs to upload, so downstream jobs must skip rather than
-      # fail on a missing artifact download.
       - name: Detect produced artifacts
         id: artifacts
         run: |
-          # Gate on real FILES, not directory existence. A root config
-          # change that isn't a turbo input (.jscpd.json, codecov.yml, knip.json,
-          # …) passes the `check` heuristic yet affects ZERO packages, so
-          # test/bundle produce nothing — but empty packages/*/dist and
-          # packages/*/coverage dirs can still be present. The old
-          # nullglob-on-directories check saw those empty dirs and set
-          # built=true, while upload-artifact (which needs files inside) created
-          # nothing — leaving coverage/bundle-size to fail on a
-          # missing artifact download and blocking the config-only PR via the
-          # required CI Result gate.
-          #
-          # The grouped \( … \) is required: `-path A -o -path B -type f` binds
-          # as `A OR (B AND -type f AND -print)`, so a lcov.info match on branch
-          # A would never print. Grouping applies -type f/-print/-quit to BOTH.
+          # ⚠ Files, not directories: an empty `dist/` or `coverage/` can be
+          # there when nothing was built. ⚠ The group is needed: without it
+          # `-type f -print` belongs to the second path alone.
           produced="$(find packages \( -path '*/coverage/lcov.info' -o -path '*/dist/*' \) -type f -print -quit)"
           if [ -n "$produced" ]; then
             echo "built=true" >> "$GITHUB_OUTPUT"
@@ -395,14 +267,7 @@ jobs:
             echo "ℹ️ No packages affected — downstream artifact jobs will skip"
           fi
 
-      # publint (lint:package) + attw (lint:types) validate the published tarball
-      # shape and the type resolution of the dist just built. Both dependsOn
-      # bundle, which ran above with the same filter → cache hit, so this is
-      # seconds. Previously pre-push only — which Dependabot automerge,
-      # `--no-verify`, and web edits all bypass, so a dep/build bump that broke
-      # export or .d.ts validity could merge green. Gated on built:
-      # nothing bundled → nothing to validate (the affected filter would run zero
-      # tasks anyway). Folds into the required CI Result via this job.
+      # publint and attw over the `dist` built above.
       - name: Validate published artifacts (publint + attw)
         if: steps.artifacts.outputs.built == 'true'
         run: >-
@@ -429,19 +294,9 @@ jobs:
           path: packages/*/dist/
           retention-days: 1
 
-  # ============================================
-  # BASE — since turbo `test` dropped its `^bundle` dependency, TESTS need no
-  # dists at all, so base-bundle gates NOTHING via `needs` anymore: base-test
-  # and the shards start straight after `check`, and base-bundle runs in
-  # PARALLEL with them. base-bundle exists for:
-  #   1. the dist-base artifact, which bundle-size downloads,
-  #   2. core's publication lints (publint/attw),
-  #   3. Remote-Cache warm of core#bundle — the shards' SECOND turbo invocation
-  #      (`turbo run bundle`, after their tests) hits it instead of each shard
-  #      rebuilding core (a lost race is a benign duplicate build, not a failure).
-  # Repo-global lints live in the separate parallel repo-lints job.
-  # ============================================
-
+  # The core layer's `dist`: the artifact `bundle-size` downloads, its publint
+  # and attw, and the cache entry the shards' own `bundle` reads. The tests do
+  # not wait for it.
   base-bundle:
     name: Base bundle (core layer)
     runs-on: ubuntu-latest
@@ -468,7 +323,6 @@ jobs:
       - name: Validate core published artifacts (publint + attw)
         run: pnpm turbo run lint:package lint:types --filter='@real-router/core...'
 
-      # Per-task timings — see the note in pipeline-leaf.
       - name: Upload turbo run summaries (per-task timings)
         if: always()
         uses: actions/upload-artifact@v7
@@ -484,14 +338,7 @@ jobs:
           path: packages/*/dist/
           retention-days: 1
 
-  # ============================================
-  # BASE-TEST: core-layer test, PARALLEL to the shards AND to
-  # base-bundle. It starts straight after `check`: turbo `test` no longer
-  # depends on `^bundle`, so the former `needs: base-bundle` edge ("purely for
-  # the upstream ^bundle Remote-Cache HIT") lost its premise and was removed —
-  # it was delaying the heaviest test job by base-bundle's full duration for
-  # nothing. Its coverage blobs go to base-coverage, which merges them.
-  # ============================================
+  # The core layer's tests, a quarter of the files per shard.
   base-test:
     name: Base test (core layer, shard ${{ matrix.shard }}/4)
     runs-on: ubuntu-latest
@@ -499,16 +346,10 @@ jobs:
     needs: [check]
     if: needs.check.outputs.mode == 'sharded'
     strategy:
-      # Every shard's result is wanted: the merged coverage in `base-coverage`
-      # is only correct when all four blobs are present, and a cancelled shard
-      # would make the 100 % thresholds fail for a reason that is not a defect.
+      # `base-coverage` needs the coverage of all four.
       fail-fast: false
       matrix:
-        # Four, measured. Local walls for the slowest shard: 23.5 s at 4, 20.5 s
-        # at 6, 18.7 s at 8 — while the summed work goes 66.5 -> 72.9 -> 83.4 s
-        # and the imbalance grows 1.41x -> 1.69x -> 1.79x, because `--shard`
-        # splits by a hash of the file path and one heavy file dominates whatever
-        # shard it lands in. Past four, more jobs buy less.
+        # Past four, one heavy file sets the slowest shard's time.
         shard: [1, 2, 3, 4]
     env:
       # Keeps the four shards apart in turbo's telemetry.
@@ -527,56 +368,17 @@ jobs:
       - name: Setup (pnpm + Node + install)
         uses: ./.github/actions/setup
 
-      # base-test OWNS the "base" layer: build-matrix.mjs classifies the
-      # CORE_LAYER set as the `base` group and EXCLUDES it from the dynamic
-      # shards, delegating its test+coverage to this job. Today the set is
-      # `@real-router/core` alone — the fold-into-core waves dissolved every
-      # other former member (engine, fsm, logger, types, event-emitter,
-      # type-guards) into core itself.
-      #
-      # The filter still enumerates CORE_LAYER members EXPLICITLY rather than
-      # using `--filter='@real-router/core...'`: turbo's `pkg...` expands the
-      # package *scope* to core+deps but runs the requested task (`test`) ONLY
-      # on the matched package, and `test` has no `^test` — so when the base
-      # layer had multiple members, every non-core member was tested NOWHERE
-      # (shards exclude them too), emitted no lcov, and SonarCloud scored its
-      # changed lines 0% (event-emitter hit exactly this —
-      # new_coverage 76.1% < 80%, gate FAILED). With core alone the two forms
-      # coincide, but the explicit-member form stays: the list is sourced from
-      # build-matrix.mjs CORE_LAYER (the single source of truth that also
-      # decides shard exclusion), so a future base-layer member is tested here
-      # automatically instead of reopening that gap. $FILTERS is intentionally
-      # unquoted (bash word-splitting into separate --filter=<pkg> tokens) —
-      # same pattern as the shards' $SHARD_FILTER.
+      # ⚠ The members come from `CORE_LAYER`, the set the shards leave to this
+      # job. `@real-router/core...` would not do: turbo runs `test` on the
+      # package it names, not on that package's dependencies. $FILTERS is
+      # unquoted: one `--filter` token per member.
       - name: Test core layer
         run: |
           FILTERS=$(node -e 'import("./scripts/build-matrix.mjs").then((m) => process.stdout.write([...m.CORE_LAYER].map((p) => "--filter=" + p).join(" ")))')
           echo "Core-layer filters: $FILTERS"
-          # A shared/<dir> is measured by the package that owns it (check 2b of
-          # `pnpm lint:coverage-scope`), in that package's job, not here.
-          # shellcheck disable=SC2086
-          # `lint` is NOT here: it is `base-lint`'s job. It never gated the
-          # tests — the two ran concurrently on one 4-vCPU runner, at 197 s and
-          # 196 s, which is why neither could be optimised without the other's
-          # contention confounding the measurement.
-          #
-          # `test:properties` is NOT here: it is `base-properties`' job.
-          # Measured over five runs, this job's wall was the serial chain
-          # type-check → test → test:properties (medians 13 + 197 + 67 = 277 of a
-          # 278 s job), with `lint` (196 s) fitting inside it. The tier left the
-          # chain in turbo.json; running it here in parallel instead would put two
-          # vitest processes on one 4-vCPU runner, which is the contention the
-          # property-suite timeouts were measured under.
-          # ⚠ Thresholds OFF here, and the 100 % gate moves to `base-coverage`.
-          # A shard's own report counts every file `coverage.include` names —
-          # measured, shard 1 of 4 reads 85.64 % (3519/4109) because the other
-          # three shards' files are present at 0 %. Vitest checks thresholds on
-          # every coverage-enabled run, so they have to be off per shard and on
-          # once, on the merged report.
-          #
-          # `--` forwards to `vitest`, and turbo hashes what it forwards
-          # (`cliArguments`), so the four shards have four distinct cache keys
-          # rather than replaying each other.
+          # ⚠ The thresholds are off here and checked once, in `base-coverage`:
+          # a shard reports the files of the other three at 0 %.
+          # `coverage-threshold-authority.test.mjs` holds both halves.
           # shellcheck disable=SC2086
           pnpm turbo run test $FILTERS --summarize -- \
             --shard=${{ matrix.shard }}/4 \
@@ -587,10 +389,6 @@ jobs:
             --coverage.thresholds.functions=0 \
             --coverage.thresholds.lines=0
 
-      # These summaries are what made the base-test split measurable: they exist
-      # because nothing said how this job's time split between core#test,
-      # core#test:properties and their lint/type-check dependencies. They now
-      # also carry the after-numbers of the split.
       - name: Upload turbo run summaries (per-task timings)
         if: always()
         uses: actions/upload-artifact@v7
@@ -599,9 +397,7 @@ jobs:
           path: .turbo/runs/
           retention-days: 90
 
-      # The shard's raw V8 coverage, not a report. `--merge-reports` in
-      # `base-coverage` merges these before the Istanbul conversion, so the
-      # merged numbers are one measurement rather than four averaged ones.
+      # Raw V8 coverage: `base-coverage` merges it before it is converted.
       - name: Upload coverage blob
         uses: actions/upload-artifact@v7
         with:
@@ -610,21 +406,9 @@ jobs:
           path: packages/core/.vitest/blob/
           retention-days: 1
 
-  # ============================================
-  # BASE COVERAGE: where core's 100 % thresholds are checked. They used
-  # to run inside `base-test`'s single `vitest run`; with that job split four
-  # ways they cannot, because a shard sees only its own quarter — measured,
-  # shard 1 of 4 reports 85.64 % (3519/4109) with the other three shards' files
-  # present at 0 % through `coverage.include`.
-  #
-  # ⚠ Its own job, and a HARD requirement in `CI Result`. The existing
-  # `coverage` job is read through `ok()` — a skip counts as a pass there, and
-  # it skips on a Dependabot PR and on a diff with no source — so the 100 %
-  # gate cannot live in it without becoming skippable.
-  #
-  # The merge itself is cheap: measured locally at 0.91 s for four blobs, and it
-  # prints the same 4109/2250/813/4078 an unsharded run does.
-  # ============================================
+  # Merges the shards' coverage and checks core's 100 % thresholds on it.
+  # ⚠ Not in `coverage`, which may skip: the gate passes a skip there and
+  # requires this job to pass.
   base-coverage:
     name: Base coverage (core layer)
     runs-on: ubuntu-latest
@@ -647,8 +431,7 @@ jobs:
           merge-multiple: true
           path: packages/core/.vitest/blob/
 
-      # Fail loud on a missing blob rather than merging three quarters and
-      # reporting a number that looks like a coverage regression.
+      # A missing part would read as a drop in coverage.
       - name: Verify all four blobs arrived
         run: |
           set -euo pipefail
@@ -674,17 +457,8 @@ jobs:
             packages/*/coverage/
           retention-days: 1
 
-  # ============================================
-  # BASE LINT: the core layer's lint, off base-test's runner. It never
-  # gated the tests — `test` and `lint` ran concurrently inside base-test at
-  # 197 s and 196 s — so this split does not shorten the gate by itself. What it
-  # buys is a runner each: measured locally, `eslint --concurrency=4` on core
-  # takes 0.57x the wall for 2.23x the CPU, and on a shared 4-vCPU runner that
-  # CPU comes out of the concurrent vitest. The same reasoning put
-  # `base-properties` on its own runner.
-  #
-  # No coverage upload: `lint` writes none.
-  # ============================================
+  # The core layer's lint, on a runner of its own: beside the tests the two
+  # share its CPU.
   base-lint:
     name: Base lint (core layer)
     runs-on: ubuntu-latest
@@ -705,26 +479,13 @@ jobs:
       - name: Setup (pnpm + Node + install)
         uses: ./.github/actions/setup
 
-      # Same CORE_LAYER filter as base-test, from the same single source of
-      # truth, and unquoted for the same word-splitting reason.
       - name: Lint core layer
         run: |
           FILTERS=$(node -e 'import("./scripts/build-matrix.mjs").then((m) => process.stdout.write([...m.CORE_LAYER].map((p) => "--filter=" + p).join(" ")))')
           echo "Core-layer filters: $FILTERS"
-          # ESLint's worker threads, and ONLY here. This job lints one
-          # package alone on its own runner; `turbo run lint` across the
-          # packages already saturates the machine, and adding workers inside
-          # each of them is over-subscription — measured, 74.7 s -> 83.0 s of
-          # wall for 1.73x the CPU. So the flag is a passthrough here rather
-          # than a change to the packages' `lint` scripts.
-          #
-          # `auto`, not a number: eslint@10.11 resolves it to
-          # `min(ceil(files / 50), floor(availableParallelism() / 2))`, which is
-          # 2 workers on a 4-vCPU runner — and 2 workers want 2.8 cores, which
-          # fit. An explicit 4 wants 5.6 on a runner that has four.
-          #
-          # ⚠ turbo hashes what `--` forwards, so this job's `core#lint` entries
-          # no longer share a cache key with the ones pre-push writes.
+          # ⚠ Worker threads here alone: this job lints one package on its own
+          # runner, while `turbo run lint` over many packages already fills the
+          # machine.
           # shellcheck disable=SC2086
           pnpm turbo run lint $FILTERS --summarize -- --concurrency=auto
 
@@ -736,19 +497,8 @@ jobs:
           path: .turbo/runs/
           retention-days: 90
 
-  # ============================================
-  # BASE PROPERTIES: the property tier of the base layer, off base-test's
-  # critical path. It used to run inside base-test, behind
-  # `test:properties.dependsOn: ["test"]`, which made that job a serial chain —
-  # medians over five runs: type-check 13 s → test 197 s → test:properties 67 s,
-  # 277 of a 278 s job. The edge is gone from turbo.json; a separate job rather
-  # than the same runner, because two vitest processes on one 4-vCPU runner is
-  # the contention the property suite timed out under.
-  #
-  # No coverage upload: `vitest.config.properties.mts` sets
-  # `coverage.enabled: false` — the tier asserts invariants, and core's 100 %
-  # comes from the `test` tier in base-test.
-  # ============================================
+  # The core layer's property tests, on a runner of their own: two vitest
+  # processes on one slow each other into timeouts.
   base-properties:
     name: Base properties (core layer)
     runs-on: ubuntu-latest
@@ -769,9 +519,6 @@ jobs:
       - name: Setup (pnpm + Node + install)
         uses: ./.github/actions/setup
 
-      # Same CORE_LAYER source as base-test, for the same reason its comment
-      # gives: the list comes from build-matrix.mjs, so a future base-layer
-      # member runs its property tier here instead of nowhere.
       - name: Property-test core layer
         run: |
           FILTERS=$(node -e 'import("./scripts/build-matrix.mjs").then((m) => process.stdout.write([...m.CORE_LAYER].map((p) => "--filter=" + p).join(" ")))')
@@ -787,26 +534,16 @@ jobs:
           path: .turbo/runs/
           retention-days: 90
 
-  # ============================================
-  # REPO-LINTS: the `ci` stage of the check registry, `scripts/checks.mjs`, run
-  # in one step by `scripts/verify.mjs`: repository-wide checks, not per-package;
-  # of them only the tooling tests of `scripts/tests/` run as a turbo task,
-  # `//#test:tooling`, cached. It runs beside the pipeline on both paths, so it adds
-  # nothing to the base→shards Amdahl prefix. It needs the install — which
-  # links osv-scanner, an `aqua:` devDependency — and uv, and no build. It runs
-  # on every PR, and the CI gate
-  # requires it before the gate's exit for a PR without code.
-  # ============================================
+  # The `ci` stage of `scripts/checks.mjs`. It runs on every PR, and the gate
+  # requires it before its exit for a PR without code.
   repo-lints:
     name: Repo Lints
     runs-on: ubuntu-latest
     timeout-minutes: 30
     needs: [check]
     steps:
-      # Full history: three cells of `diff-carries-no-source.test.mjs` read real
-      # commits — release commits, dependency bumps, commits that touch source —
-      # and in the default `fetch-depth: 1` clone there is no parent to diff
-      # against, so they skip. Measured on this job: 3 s → 6 s for the checkout.
+      # Cells of `diff-carries-no-source.test.mjs` read real commits, and skip
+      # in a shallow clone.
       - name: Checkout
         uses: actions/checkout@v7
         with:
@@ -816,50 +553,29 @@ jobs:
       - name: Setup (pnpm + Node + install)
         uses: ./.github/actions/setup
 
-      # lint:security and lint:workflow-security run semgrep and zizmor through
-      # uvx, which fetches each only when its check runs: a skipped semgrep
-      # downloads nothing, and zizmor, which no context skips, is fetched on
-      # every pull request. No cache: a tool that cannot be fetched is red, and
-      # uv's `enable-cache: auto` would keep ~570 MB of semgrep under one key on
-      # every pull request.
+      # For semgrep and zizmor, which `uvx` fetches when their checks run. No
+      # cache: it would hold hundreds of megabytes of semgrep.
       - name: Install uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.13.4"
           enable-cache: false
 
-      # The tests of what decides the skips — the check job's skip facts, the
-      # `no_source` predicate, and the next step's bindings, contexts and plan —
-      # run here, outside verify, so no context and no plan can skip them. They
-      # are `node:skip-facts` of `scripts/checks.mjs`; the registry's tests hold
-      # this step to that command, and `verify.test.mjs` to its shape. `sh`
-      # reads no BASH_ENV, and node gets PATH and HOME alone: of what the steps
-      # above write to $GITHUB_ENV only those two reach the tests, and a
-      # NODE_TEST_CONTEXT under which a failing suite exits 0 does not;
-      # `verify.test.mjs` holds those steps key for key.
+      # ⚠ The tests of what decides the skips, outside `verify`, so that no
+      # context skips them. `sh` and `env -i` keep what an earlier step writes
+      # to $GITHUB_ENV from turning a failing suite green. `verify.test.mjs`
+      # holds this step.
       - name: Hold the skip machinery
         shell: sh
         run: /usr/bin/env -i PATH="$PATH" HOME="$HOME" node --test scripts/tests/diff-carries-no-code.test.mjs scripts/tests/diff-carries-no-source.test.mjs scripts/tests/verify.test.mjs
 
-      # Every check of the ci stage of `scripts/checks.mjs`, in its order, each
-      # in a ::group:: and a row of the step summary. The step passes the facts
-      # of the run in its own `env:`, which an earlier step's $GITHUB_ENV cannot
-      # override, and `contextsOf` in `scripts/verify.mjs` derives the contexts
-      # from them; `verify` skips the checks whose `ciSkip` names one, and says
-      # why. On a Dependabot PR for a package, and on the release PR, whose diff
-      # has the shape of a bump, only the checks that shape can fail run. A
-      # Dependabot PR for a GitHub Action changes the workflows the tests of
-      # scripts/ read, and takes no `dependabot-pr`.
-      #
-      # HAS_DEDUPE_FIXER asks the Dependabot secret store on a run Dependabot
-      # started, the only store such a run can see. On every other run — the one
-      # the dedupe workflow's PAT push retriggers included — the secret is empty
-      # and the variable `false`, so its context holds only where the fixer can
-      # push.
-      #
-      # The semgrep pins take effect in the ci stage alone: the version, and a
-      # time no dependency may be newer than (RFC 3339 — a bare date is read in
-      # the runner's time zone).
+      # ⚠ The facts of the run are in this step's own `env:`, which an earlier
+      # step's $GITHUB_ENV cannot override. `contextsOf` in `scripts/verify.mjs`
+      # derives from them which checks to skip. HAS_DEDUPE_FIXER is true only on
+      # a run Dependabot started: such a run reads the Dependabot secret store,
+      # and no other store holds that name.
+      # ⚠ SEMGREP_EXCLUDE_NEWER is a full RFC 3339 time: a bare date is read in
+      # the runner's time zone.
       - name: Run the checks
         env:
           PR_AUTHOR: ${{ github.event.pull_request.user.login }}
@@ -874,23 +590,15 @@ jobs:
         run: |
           node scripts/verify.mjs --stage ci
 
-  # ============================================
-  # PIPELINE-SHARDED: one runner per affected class (mode=sharded). The matrix
-  # comes from check; empty groups never enter matrix.include → their
-  # runner is not spawned. core arrives from base-bundle / Remote Cache as a
-  # HIT (not a rebuild). Coverage is a disjoint partition (turbo `test` has no
-  # `^test`), so per-shard lcov never overlaps base-test's.
-  # ============================================
-
+  # One runner per group of affected packages, from the matrix `check` planned.
   pipeline-sharded:
     name: Pipeline (shard ${{ matrix.name }})
     runs-on: ubuntu-latest
     timeout-minutes: 30
     needs: [check]
-    # ⚠ An empty plan must be refused HERE. A matrix with no entries does not
-    # skip the job: GitHub fails it without creating it, and every job that
-    # needs this one reads `skipped` as the empty-plan result. The planner emits
-    # an empty `include` for a core-layer-only change, which base-* cover.
+    # ⚠ An empty plan must be refused here: GitHub fails a job whose matrix has
+    # no entries instead of skipping it. The plan is empty when only the core
+    # layer changed.
     if: >-
       needs.check.outputs.mode == 'sharded' &&
       needs.check.outputs.matrix != '{"include":[]}'
@@ -914,18 +622,9 @@ jobs:
       - name: Setup (pnpm + Node + install)
         uses: ./.github/actions/setup
 
-      # matrix.filter is one or more `--filter=<pkg>` tokens. Route it through an
-      # env var (no ${{ }} inside run: — keeps actionlint clean) and leave it
-      # UNQUOTED so the shell word-splits multiple filters.
-      #
-      # Tests and bundling are SEPARATE invocations on purpose: tests need no
-      # dists (turbo `test` has no `^bundle`), so they start immediately — the
-      # shard no longer waits for base-bundle (`needs: [check]`). By the time
-      # the tests finish, the parallel base-bundle job has published core#bundle
-      # to the Remote Cache, so this shard's `bundle` (whose `^bundle` chain
-      # reaches core) resolves it as a HIT. A lost race just re-executes the
-      # upstream bundle here — a benign duplicate, never a failure.
-      # `lint` explicit — see the note in pipeline-leaf's test step.
+      # Unquoted: one `--filter` token per package.
+      # ⚠ Tests and bundling are two calls: the tests need no `dist`, and by the
+      # time they end `base-bundle` has put core's into the remote cache.
       - name: Test shard
         env:
           SHARD_FILTER: ${{ matrix.filter }}
@@ -936,16 +635,7 @@ jobs:
           SHARD_FILTER: ${{ matrix.filter }}
         run: pnpm turbo run bundle $SHARD_FILTER --summarize
 
-      # Per-task execution timings (.turbo/runs/*.json) — perf diagnostics to
-      # localize which shard task dominates (e.g. solid#test vs react#test under
-      # vite-plugin-solid's on-the-fly babel compile). if: always() so a failing
-      # shard still uploads what ran.
-      #
-      # 90 days, the repository's maximum, not 1. At one day these are
-      # per-run records you can read only while the run is still fresh. A
-      # trend such as "is this shard slower than it was?" needs weeks of runs.
-      # They are tens of KB each. The coverage/dist uploads below stay at
-      # 1 day, because only downstream jobs of the SAME run consume them.
+      # 90 days, for trends. The artifacts below serve this run alone.
       - name: Upload turbo run summary (per-task timings)
         if: always()
         uses: actions/upload-artifact@v7
@@ -969,13 +659,10 @@ jobs:
           path: packages/*/coverage/
           retention-days: 1
 
-      # Only THIS shard's packages. `packages/*/dist/` also swept up everything
-      # `^bundle` built upstream, so core's dist was uploaded once per shard and
-      # `merge-multiple: true` overwrote the copies on download. `base-bundle`
-      # still uploads the full set, so no consumer loses anything.
-      # The lines are narrowed GLOBS (`packages/[rR]eact/dist/`), not plain paths:
-      # that keeps a solo shard's artifact rooted at `packages/` too, which
-      # `bundle-size`'s download into `packages/` relies on.
+      # ⚠ This shard's packages alone: `packages/*/dist/` would also upload what
+      # `^bundle` built upstream. The paths are globs
+      # (`packages/[rR]eact/dist/`), so that one package's artifact is rooted at
+      # `packages/` too, where `bundle-size` unpacks it.
       - name: Upload build artifacts
         uses: actions/upload-artifact@v7
         with:
@@ -983,24 +670,10 @@ jobs:
           path: ${{ matrix.distPaths }}
           retention-days: 1
 
-  # ============================================
-  # EXAMPLES: the dogfooding surface. The examples are a pnpm workspace of their
-  # own that installs npm releases of @real-router/*; this job installs THIS PR's
-  # packages in their place (scripts/checkout-tarballs.mjs) and builds the
-  # examples the diff reaches, so a PR that adds an API together with its
-  # example is checked as one. `scripts/examples-plan.mjs` picks the set: an
-  # example whose directory the diff touches; for a file in no example's
-  # directory — a file of the workspace itself, `examples/shared/`, a
-  # framework's `shared/` — every example under the closest directory that
-  # holds one; and every example that names a changed file by a relative path,
-  # a deleted one included.
-  # Library dependents are not followed — measured: a core-only diff put
-  # 156 tasks and 5m23s on the gate's critical path — so a library change that
-  # breaks an example stays the weekly examples.yml's job. No lint here: the
-  # examples lint only in examples.yml. Skipped — and `ok()`-tolerated by the
-  # gate — when the diff changes nothing under `examples/`, which is most PRs,
-  # or carries no code: a diff of Markdown alone plans nothing.
-  # ============================================
+  # Builds the examples the diff reaches against THIS PR's packages, which
+  # `checkout-tarballs.mjs` installs in place of the npm releases.
+  # `examples-plan.mjs` picks them. A library change that breaks an example is
+  # for the weekly `examples.yml` to find.
   examples-build:
     name: Examples (affected)
     runs-on: ubuntu-latest
@@ -1019,9 +692,8 @@ jobs:
       - name: Install the examples with this PR's packages
         run: node scripts/checkout-tarballs.mjs examples
 
-      # Unquoted on purpose: the filter carries one `--filter=<pkg>` token per
-      # affected example and must word-split, same pattern as $SHARD_FILTER.
-      # `build:app` is the SSR examples' build.
+      # Unquoted: one `--filter` token per example. `build:app` is the SSR
+      # examples' build.
       - name: Build affected examples
         env:
           EXAMPLES_FILTER: ${{ needs.check.outputs.examples_filter }}
@@ -1029,19 +701,10 @@ jobs:
           pnpm --dir examples $EXAMPLES_FILTER --no-bail run --if-present build
           pnpm --dir examples $EXAMPLES_FILTER --no-bail run --if-present build:app
 
-  # ============================================
-  # BENCHMARKS LINT: what the pipeline cannot see. The pipeline runs no
-  # `lint:bench`, so an edit to benchmarks/ lints here. So does a change OUTSIDE
-  # benchmarks/ — an ESLint bump in the lockfile, the root eslint.config.mjs,
-  # turbo.json — which edits none of it, while `lint:bench` imports the root
-  # config: one such change merged green on a base whose lint was red.
-  # `scripts/benchmarks-lint-filter.mjs` takes the set from turbo's own attribution.
-  #
-  # ⚠ This is the only CI arm that runs BEFORE a merge — on a Dependabot PR,
-  # which no local hook sees, the only arm at all — and it has no Dependabot
-  # skip on purpose: the incident is an ESLint bump going green here and then
-  # failing every branch's pre-push, which lints the benchmarks too.
-  # ============================================
+  # `lint:bench`, which the pipeline does not run, for the benchmarks a change
+  # edits or reaches from outside, an ESLint bump included.
+  # ⚠ No Dependabot skip: no hook lints them for its PRs, and a bump merged red
+  # fails every branch's pre-push.
   benchmarks-lint:
     name: Benchmarks lint
     runs-on: ubuntu-latest
@@ -1057,8 +720,7 @@ jobs:
       - name: Setup (pnpm + Node + install)
         uses: ./.github/actions/setup
 
-      # Unquoted on purpose: one `--filter=<pkg>` token per workspace, word-split
-      # like $EXAMPLES_FILTER above.
+      # Unquoted: one `--filter` token per workspace.
       - name: Lint the benchmarks
         env:
           BENCHMARKS_LINT_FILTER: ${{ needs.check.outputs.benchmarks_lint_filter }}
@@ -1067,16 +729,8 @@ jobs:
           echo "Reached from outside — turbo's reasons: $BENCHMARKS_LINT_REASONS"
           pnpm turbo run lint:bench $BENCHMARKS_LINT_FILTER
 
-  # ============================================
-  # ADAPTER BENCH: the six bundles of the adapter benchmark, built and run
-  # before the merge. `codspeed.yml` builds them only after it, on master,
-  # so a change that breaks one — two copies of a framework, a global the
-  # jsdom shim does not set — would show there first. Plain Node, nothing
-  # measured: each suite's self-check and benches throw when a navigation
-  # does not commit. It runs on every pull request that carries code,
-  # Dependabot's included, which meet no pre-push, and `.husky/pre-push`
-  # runs the same script, so a direct push meets it too.
-  # ============================================
+  # Builds the adapter benchmark's bundles and runs their suites, unmeasured.
+  # `codspeed.yml` does it only after the merge.
   adapter-bench:
     name: Adapter bench (bundles + self-checks)
     runs-on: ubuntu-latest
@@ -1095,12 +749,8 @@ jobs:
       - name: Build the bundles and run the suites
         run: pnpm test:adapter-bench
 
-  # ============================================
-  # CROSS-ROUTER LINT: cross-router-bench is a workspace of its own, with
-  # its own config and plugins, so nothing outside it changes what it reports
-  # and turbo does not see it. It runs when the PR edits it; `.husky/pre-push`
-  # runs the same script on every push.
-  # ============================================
+  # The lint of cross-router-bench, a workspace of its own, when the PR edits
+  # it.
   cross-router-lint:
     name: Cross-router lint
     runs-on: ubuntu-latest
@@ -1121,16 +771,9 @@ jobs:
       - name: Lint the cross-router bench
         run: pnpm lint:cross-router
 
-  # ============================================
-  # OVERRIDES LINT: `lint:overrides` judges each workspace's `overrides`
-  # against the ranges its installed tree declares. A dependency bump can make
-  # an override dead or leave its floor under a parent's minimum without
-  # touching the override, and a Dependabot PR meets no pre-push, which runs
-  # the same script on every push. It runs when the PR changes a lockfile or a
-  # `pnpm-workspace.yaml` of any workspace. The setup action installs the root
-  # workspace, and the script installs the examples and cross-router-bench
-  # before the check reads them.
-  # ============================================
+  # Judges each workspace's `overrides` against its installed tree: a bump can
+  # leave one dead without touching it. The script installs the examples and
+  # cross-router-bench itself.
   overrides-lint:
     name: Overrides lint
     runs-on: ubuntu-latest
@@ -1149,38 +792,18 @@ jobs:
       - name: Judge the overrides
         run: pnpm lint:overrides
 
-  # ============================================
-  # DOWNSTREAM: Smoke, Coverage, Bundle Size
-  # ============================================
-
-  # Smoke test: pack all public packages, install from tarballs
-  # into an isolated project, verify every export resolves and check the
-  # loader errors of ssr-utils in its builds and copies.
-  # Uses `bundle` (not `build`) — no test/lint overhead.
+  # Installs the tarballs of every public package in a project of its own and
+  # resolves every export.
   smoke:
     name: Package Smoke Test
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    # smoke bundles every package (base-bundle + shards warm the cache) and
-    # resolves exports — it needs BUNDLES, not test results, so it does NOT depend
-    # on base-test. Dropping base-test lets smoke run in PARALLEL with the core
-    # property-tests instead of serialized behind the heaviest job (~2-4 min
-    # wall-clock on a sharded PR). Gating integrity is unchanged: the CI
-    # Result gate still requires base-test == success independently (job `ci`).
+    # Not base-test: the smoke test needs bundles, and the gate requires
+    # base-test by itself.
     needs: [check, pipeline-leaf, base-bundle, pipeline-sharded]
-    # Active path succeeded: leaf → pipeline-leaf; sharded → base-bundle
-    # + all shards (empty matrix.include → pipeline-sharded 'skipped', carried by base-bundle).
-    #
-    # Not on a diff that holds no source — a release PR, where the tarballs are
-    # packed from master's code and every assertion here (exports resolve, no
-    # private package in `dependencies`, no source shipped, no
-    # missing `dist`, the loader errors of ssr-utils) is independent of the
-    # version being bumped. It is
-    # also the wrong address: a `changeset-release/*` PR is regenerated from
-    # master, so a failure there cannot be answered there.
-    # ⚠ That leaves the packaging guard off the master → npm path entirely —
-    # neither `post-merge.yml` nor `changesets.yml` runs it. Its home in front of
-    # the irreversible step is a separate issue.
+    # The path that ran has passed; `skipped` is an empty shard plan.
+    # ⚠ A release PR skips this job, and nothing runs the smoke test between
+    # master and npm.
     if: >-
       always() &&
       needs.check.outputs.should_run == 'true' &&
@@ -1201,9 +824,6 @@ jobs:
       - name: Setup (pnpm + Node + install)
         uses: ./.github/actions/setup
 
-      # bundle (not build) — the packages' bundlers only, no test/lint/type-check.
-      # Affected + upstream → remote cache from pipeline.
-      # Non-affected → remote cache from previous CI runs.
       - name: Bundle all packages
         run: pnpm turbo run bundle --filter='./packages/*'
 
@@ -1213,10 +833,8 @@ jobs:
   coverage:
     name: Coverage (Codecov)
     needs: [check, pipeline-leaf, base-bundle, base-test, base-coverage, pipeline-sharded]
-    # Skipped on a Dependabot PR, which changes manifests and the lockfile but
-    # never a covered line, and on any diff that holds no source — a release PR
-    # uploads the lcov the shards just produced from master's code. `ci` reads
-    # either skip through `ok`.
+    # Skipped where no covered line can have moved: on a Dependabot PR and
+    # without source.
     if: >-
       always() &&
       github.event.pull_request.user.login != 'dependabot[bot]' &&
@@ -1244,17 +862,13 @@ jobs:
         with:
           persist-credentials: false
 
-      # Pin Node for the --emit script (fs-only, no pnpm install) instead of
-      # relying on the runner image's system node.
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
 
-      # Merge every per-path coverage artifact into one tree: leaf emits a single
-      # `coverage-reports-leaf`; sharded emits `coverage-reports-base` + one
-      # `coverage-reports-<shard>` each. Coverage is a disjoint partition (turbo
-      # `test` has no `^test`), so no lcov collides on merge.
+      # The leaf's report, or the base's and each shard's. No two hold the same
+      # package: `test` has no `^test`.
       - name: Download coverage artifacts
         uses: actions/download-artifact@v8
         with:
@@ -1262,8 +876,7 @@ jobs:
           merge-multiple: true
           path: packages
 
-      # A silently-lost shard upload would understate coverage and mask a
-      # gap. Assert every expected coverage artifact exists (base + one per shard).
+      # A lost upload would read as lower coverage.
       - name: Verify all coverage shards uploaded
         if: needs.check.outputs.mode == 'sharded'
         uses: actions/github-script@v9
@@ -1283,32 +896,15 @@ jobs:
             const missing = expected.filter((n) => !present.has(n));
             if (missing.length) core.setFailed(`Missing coverage artifacts: ${missing.join(', ')}`);
 
-      # Collect every produced lcov dynamically — a hardcoded `files:` list drifts
-      # out of sync as packages are added: it had 16 stale paths (several
-      # private) and missed ~14 public packages. The list comes from
-      # `check-coverage-scope.mjs --emit`: the `coverage/lcov.info` of every
-      # package that has one. It fails loudly if there is none after the
-      # artifact download.
+      # From the tree: a written list goes stale as packages are added.
       - name: Collect coverage reports
         id: lcov
         run: node scripts/check-coverage-scope.mjs --emit >> "$GITHUB_OUTPUT"
 
-      # The TRANSPORT to Codecov is an external dependency — the action downloads
-      # its uploader binary and verifies a GPG signature against a keyserver — and
-      # this job is a HARD requirement of the `CI Result` gate (`ok "$COVERAGE"`
-      # in the `ci` job). So a keyserver outage turned a green codebase red:
-      # one run died with `gpg: no valid OpenPGP data found` →
-      # `Coverage (Codecov)` failed → `CI Result` failed, while all ten shards,
-      # base-test, smoke and repo-lints were green.
-      #
-      # `continue-on-error` puts the transport outside the merge decision WITHOUT
-      # softening what actually protects coverage: `fail_ci_if_error` stays on, so a
-      # failed upload is still reported (visible as a tolerated failure, not a silent
-      # pass); the integrity guard above ("Verify all coverage shards uploaded")
-      # stays HARD, so a silently-lost shard still reds the gate; and the coverage
-      # thresholds are enforced by vitest — core's in base-coverage, every other
-      # package's in its own test job — not by this upload.
-      # What is lost is dashboard freshness on a Codecov outage — not a gate.
+      # ⚠ This upload alone may fail: the uploader and its signature come from
+      # servers of others, and a failure of this job fails the gate. What
+      # protects coverage stays hard: the check of the shards above, and
+      # vitest's thresholds.
       - name: Upload coverage to Codecov
         continue-on-error: true
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
@@ -1318,19 +914,10 @@ jobs:
           disable_search: true
           fail_ci_if_error: true
 
-  # The coverage gate of `shared/`: the `test` task of the `shared` workspace,
-  # which sums each consumer's report of the dir it links
-  # (`scripts/shared-coverage.mjs`). build-matrix.mjs puts no workspace outside
-  # `packages/` in a shard, so no pipeline job runs it. This job runs it after
-  # the pipeline, when the `test` of each consumer the pull request reaches has
-  # written its outputs to the remote cache, and turbo restores every
-  # consumer's `coverage/**` from there, as Coverage (master) does; a miss runs
-  # that consumer's tests here. A Dependabot run reaches the cache through the
-  # Dependabot copy of `TURBO_TOKEN`, a fork's does not and runs them all.
-  # `!cancelled()` rather than `always()`: GitHub keeps a running job whose
-  # `if:` still holds when the run is cancelled, and this one's holds once
-  # the pipeline passed, so a push that supersedes the run would leave it
-  # running.
+  # The coverage gate of `shared/`, which no shard runs. The consumers' reports
+  # come from the remote cache, and a miss runs their tests here.
+  # ⚠ `!cancelled()`, not `always()`, under which GitHub would keep the job
+  # running after a newer push cancelled the run.
   shared-coverage:
     name: Shared coverage
     needs: [check, pipeline-leaf, pipeline-sharded]
@@ -1344,8 +931,7 @@ jobs:
           (needs.pipeline-sharded.result == 'success' || needs.pipeline-sharded.result == 'skipped'))
       )
     runs-on: ubuntu-latest
-    # A cold run — every consumer's tests on this runner, as on a fork's pull
-    # request — takes the longest.
+    # For a cold cache, as on a fork's PR: every consumer's tests run here.
     timeout-minutes: 30
     steps:
       - name: Checkout
@@ -1361,19 +947,9 @@ jobs:
 
   bundle-size:
     name: Bundle Size
-    # bundle-size starts from dist artifacts (dist-base + dist-<shard>) plus a
-    # cache-fill bundle — base-test produces NO dist (coverage only), so it does
-    # not belong on this job's path. Same class as smoke; the win here is
-    # an earlier PR size comment, not gate wall-clock (bundle-size is not in the
-    # `ci` gate). coverage keeps base-test and base-coverage in its `needs`:
-    # it reads base-coverage's coverage-reports-base artifact.
-    #
-    # Skipped on a Dependabot PR: no published package has a third-party
-    # runtime dependency, so only a bundler bump could move a size, and that
-    # case is accepted as rare. Skipped on a diff that holds no source for a
-    # stronger reason than rarity: nothing inlines a version into a bundle, so
-    # on a release PR the bytes are master's bytes and the delta is zero by
-    # construction.
+    # A comment with the size changes; it gates nothing. Skipped without source,
+    # where the bytes are master's, and on a Dependabot PR, where only a bundler
+    # bump could move them.
     needs: [check, pipeline-leaf, base-bundle, pipeline-sharded]
     if: >-
       always() &&
@@ -1396,17 +972,11 @@ jobs:
       pull-requests: write
       actions: read # gh run list/download of the master bundle-size artifact
     steps:
-      # ── PR sizes: start from pipeline's dist artifact (affected + upstream),
-      #    then fill in non-affected packages from turbo remote cache so
-      #    size-limit sees every dist/. Symmetric with the base-branch step
-      #    below (`pnpm turbo run bundle --filter='./packages/*'`).
       - name: Checkout PR
         uses: actions/checkout@v7
         with:
           persist-credentials: false
 
-      # Merge dist from whichever path ran (dist-leaf OR dist-base + dist-<shard>);
-      # the cache-fill bundle step below fills any non-affected packages.
       - name: Download PR dist artifacts
         uses: actions/download-artifact@v8
         with:
@@ -1417,18 +987,13 @@ jobs:
       - name: Setup (pnpm + Node + install)
         uses: ./.github/actions/setup
 
-      # Fill in dist/ for packages that pipeline skipped (non-affected).
-      # Affected packages already have dist from the downloaded artifact;
-      # everything else is a turbo remote-cache hit.
+      # The packages the pipeline did not build, from the remote cache.
       - name: Bundle remaining packages (cache-hit for non-affected)
         run: pnpm turbo run bundle --filter='./packages/*'
 
-      # size-limit exits non-zero when a limit is exceeded but still prints the
-      # JSON report, so the exit code is not the signal here — the report is. On a
-      # CONFIG error it prints `{"error": …}` to that same stdout: valid JSON, but
-      # an object, so a `${output:-[]}` guard passes it straight through and the
-      # comparator below throws on `.filter`. Same shape as post-merge.yml's base
-      # measurement: keep stderr in the log, and announce an unusable report.
+      # ⚠ The report is the signal, not the exit code: size-limit fails over a
+      # limit with the report printed, and on a config error it prints
+      # `{"error": …}`, valid JSON but no array.
       - name: Get PR sizes
         id: pr_sizes
         run: |
@@ -1441,12 +1006,8 @@ jobs:
           cat pr-bundle-sizes.json >> $GITHUB_OUTPUT
           echo "EOF" >> $GITHUB_OUTPUT
 
-      # ── Base sizes: master's sizes as post-merge.yml publishes them, for
-      #    the commit this PR's sizes were built on — the first parent of the
-      #    merge commit checked out above. scripts/bundle-size-base.mjs picks the
-      #    run by that commit, falls back to its closest built ancestor, and
-      #    otherwise reports no base instead of diffing; it writes `sizes` and
-      #    the line the report opens with, `note`.
+      # The sizes `post-merge.yml` published for the commit this PR was built
+      # on, or for its closest built ancestor; without either, no diff.
       - name: Download base sizes from master
         id: base_sizes
         env:
@@ -1454,14 +1015,9 @@ jobs:
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: node scripts/bundle-size-base.mjs
 
-      # Both size payloads arrive through `env:`, never spliced into the script
-      # body. `JSON.parse(\`${{ … }}\`)` embedded the values in a JS TEMPLATE
-      # LITERAL, so a backtick or `${` anywhere in them changed the program: the
-      # names come from .size-limit.js (a file any PR can edit) and the base
-      # payload from a downloaded artifact. Failure mode ranged from a syntax
-      # error to executing attacker-shaped JS with this job's `pull-requests:
-      # write` token. actionlint does not flag it — `steps.*.outputs.*` is not in
-      # its untrusted-input list — so nothing else would have caught the drift.
+      # ⚠ Through `env:`, never spliced into the script: a backtick or `${` in
+      # an entry's name would run as code with this job's write token, and
+      # actionlint does not flag it.
       - name: Compare and comment
         uses: actions/github-script@v9
         env:
@@ -1589,69 +1145,44 @@ jobs:
 
             core.summary.addRaw(body).write();
 
-  # ============================================
-  # PROSE-LINT: Vale over the Markdown a PR changes, on every PR, a PR of
-  # Markdown alone included. A range that edits the rules
-  # (.vale.ini, vale-styles/, scripts/check-prose.sh) or moves the `vale` entry
-  # of package.json lints the whole corpus.
-  # No Dependabot skip: a bump changes no Markdown the corpus holds, so the job
-  # passes on its own, and so does a release PR, whose CHANGELOGs are out of it.
-  # ============================================
+  # Vale over the Markdown a PR changes, and over the whole corpus when it
+  # changes the rules or Vale. On every PR, one of Markdown alone included.
   prose-lint:
     name: Lint Markdown prose (Vale)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      # Depth 2: the checkout is the PR's merge commit, and `HEAD^1`, the base it
-      # is built on, must be in it for the diff.
+      # Two commits: the diff is against `HEAD^1`, the base.
       - name: Checkout
         uses: actions/checkout@v7
         with:
           persist-credentials: false
           fetch-depth: 2
 
-      # Vale is the `vale` entry of package.json, an `aqua:` devDependency, and
-      # the install takes it alone: `scripts/check-prose.sh` needs Vale, git and
-      # bash. Its store holds less than a full install's, so the job restores
-      # the store and saves none.
+      # Vale alone. The store is restored and not saved: it holds less than a
+      # full install's.
       - name: Setup (pnpm + Node + Vale)
         uses: ./.github/actions/setup
         with:
-          install-args: --frozen-lockfile --filter .>vale
+          install-args: --frozen-lockfile --filter ./toolchain/repo>vale
           store-cache: restore
 
-      # `pnpm lint:prose`, not a bare call of the script: the check registry
-      # sees this job run it (`ciBy`). pnpm installs every dependency before a
-      # script by default, and this job installed Vale alone. VALE_REQUIRED turns
-      # a missing Vale into a failure rather than a skip.
+      # ⚠ `pnpm lint:prose`, not the script: the check registry looks for it.
+      # Without the two variables pnpm would install every dependency first, and
+      # a missing Vale would be a skip.
       - name: Check Markdown prose
         env:
           VALE_REQUIRED: "1"
           pnpm_config_verify_deps_before_run: "false"
         run: pnpm lint:prose --changed HEAD^1
-  # ============================================
-  # SONAR, for a pull request from THIS repository. The analysis needs
-  # only the coverage artifacts, which are ready when the pipeline's test jobs
-  # are — about 122 s in — so running it here overlaps it with the tail of CI
-  # instead of appending it. Measured: the verdict lands at ~122 + 97 s through
-  # `sonar-trusted.yml`, against ~180 s from here.
-  #
-  # ⚠ A fork's run has no secrets, so `SONAR_TOKEN` is absent there and the scan
-  # dies at "Secret source: None" (measured). That path stays on
-  # `sonar-trusted.yml`, whose gate carries the mirror condition. The two are
-  # mutually exclusive by the head repository, and `sonar-producer.test.mjs`
-  # refuses a state where both or neither would produce.
-  #
-  # ⚠ The job is NOT named `SonarCloud` and does not rely on its own check run.
-  # `SonarCloud` is a required context in `protect-master`, and a skipped job on
-  # the fork path would put a second entry under that name beside the status the
-  # trusted workflow posts. This job POSTS the status, exactly as the gate does,
-  # so the context has one producer whichever path a pull request takes.
-  #
-  # ⚠ `if: always()` and only the head-repository test: every other condition is
-  # decided INSIDE, because a context nobody produces blocks the pull request
-  # forever. A skip here is a posted success with a reason, never an absence.
-  # ============================================
+  # SonarCloud's analysis of a PR from this repository. A fork's run gets no
+  # secrets, so `sonar-trusted.yml` analyses its PR. `sonar-producer.test.mjs`
+  # runs both.
+  # ⚠ The job POSTS the required `SonarCloud` status and is not named after it:
+  # on a fork's PR its skipped check run would stand beside the status.
+  # ⚠ The `if:` holds nothing but the repository: a skipped job posts nothing,
+  # and a context nobody posts blocks the PR. Every other reason not to analyse
+  # is decided inside.
   sonar:
     name: Sonar (same-repository PR)
     needs:
@@ -1670,9 +1201,6 @@ jobs:
       contents: read
       statuses: write
     steps:
-      # Decided from what `check` and the pipeline jobs already published, with
-      # no API call. Of these verdicts the fork gate in `sonar-trusted.yml`
-      # reaches one, no coverage produced, by counting artifacts.
       - name: Decide whether there is anything to analyse
         id: decide
         env:
@@ -1699,34 +1227,25 @@ jobs:
           # A bump changes manifests and the lockfile, never a line this reads.
           [[ "$AUTHOR" == "dependabot[bot]" ]] && verdict "Not analysed: dependabot"
 
-          # ⚠ Every arm below reads an OUTPUT of `check`, and a job that did not
-          # succeed publishes the empty string rather than `false` — so the state
-          # of the pipeline is settled first, from job RESULTS, which are
-          # readable whatever happened. Measured before this arm existed: with
-          # `check` failed, `should_run` was empty and a pull request of nothing
-          # but source was told "docs or CI only".
+          # ⚠ Results before outputs: a job that did not succeed publishes empty
+          # outputs, which the arms below would misread.
           for result in "$CHECK" "$LEAF" "$BASE_BUNDLE" "$BASE_TEST" "$BASE_COV" "$SHARDED"; do
             if [[ "$result" == "failure" ]]; then
               verdict "Not analysed: CI failed"
             fi
           done
 
-          # Separate from a failure, and separate from "no coverage produced":
-          # a cancelled run is usually the concurrency group retiring a commit
-          # that a newer push replaced.
+          # Not a failure: usually a newer push replaced the run.
           for result in "$CHECK" "$LEAF" "$BASE_BUNDLE" "$BASE_TEST" "$BASE_COV" "$SHARDED"; do
             if [[ "$result" == "cancelled" ]]; then
               verdict "Not analysed: CI cancelled"
             fi
           done
 
-          # `check`'s `no_source`: the jobs that skip on it name it in their `if:`.
           [[ "$NO_SOURCE" == "true" ]] && verdict "Not analysed: no source changed"
 
           [[ "$SHOULD_RUN" != "true" ]] && verdict "Not analysed: docs or CI only"
 
-          # No coverage means the pipeline built nothing to analyse — the arm the
-          # gate reaches by counting `coverage-reports-*` artifacts.
           case "$MODE" in
             leaf)
               [[ "$LEAF" == "success" && "$LEAF_BUILT" == "true" ]] \
@@ -1751,16 +1270,12 @@ jobs:
           # Sonar blames the changed lines; a shallow tree has nothing to blame.
           fetch-depth: 0
 
-      # Pin Node for the `node -p` version read and the --emit scope script
-      # (fs-only, no pnpm install) instead of relying on the runner's system node.
       - name: Setup Node.js
         if: steps.decide.outputs.analyse == 'true'
         uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
 
-      # Same per-path coverage merge as the Codecov job (leaf single artifact OR
-      # base + per-shard). check-coverage-scope --emit rescans after the merge.
       - name: Download coverage artifacts
         if: steps.decide.outputs.analyse == 'true'
         uses: actions/download-artifact@v8
@@ -1784,9 +1299,7 @@ jobs:
           VERSION=$(node -p 'require("./packages/core/package.json").version')
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
-      # Generate analysis scope from the filesystem: `check-coverage-scope.mjs
-      # --emit` derives it from the packages and the source dirs of `shared/`.
-      # Scanner CLI args override the properties file.
+      # From the tree. The scanner's arguments override the properties file.
       - name: Compute Sonar scope
         id: scope
         if: steps.decide.outputs.analyse == 'true'
@@ -1807,9 +1320,8 @@ jobs:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
           SONAR_HOST_URL: https://sonarcloud.io
 
-      # ⚠ `always()`: this step IS the required context. A scan that fails, a
-      # step that dies and a verdict of "nothing to analyse" all have to end in a
-      # posted status — the rule `sonar-trusted.yml` states for its own paths.
+      # ⚠ `always()`: a step that died and a scan that failed end in a posted
+      # status too.
       - name: Report the verdict
         if: always()
         env:
@@ -1821,9 +1333,14 @@ jobs:
         run: |
           set -euo pipefail
 
-          if [[ "$ANALYSE" != "true" ]]; then
+          # ⚠ A success without a scan needs the decision's own `false`: a
+          # Decide step that died leaves ANALYSE empty.
+          if [[ "$ANALYSE" == "false" ]]; then
             STATE=success
-            DESC="${WHY:-Not analysed}"
+            DESC="$WHY"
+          elif [[ "$ANALYSE" != "true" ]]; then
+            STATE=failure
+            DESC='Could not decide whether to analyse'
           elif [[ "$SCAN" == "success" ]]; then
             STATE=success
             DESC='Quality gate passed'
@@ -1838,21 +1355,14 @@ jobs:
             -f description="$DESC" \
             -f target_url="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
 
-  # ============================================
-  # GATE: "CI Result", a status context the `protect-master` ruleset requires
-  # ============================================
-
+  # The gate: the required check `CI Result`.
   ci:
     name: CI Result
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    # ⚠ Sonar is not on this gate's path. The `sonar` job above (a pull
-    # request from this repository) or `sonar-trusted.yml` (a fork's, once
-    # this workflow completes) posts the verdict to the head SHA, where it
-    # gates on its own: the `protect-master` ruleset requires "SonarCloud" beside
-    # "CI Result" (`gh api repos/greydragon888/real-router/rules/branches/master`
-    # lists every required context). So a red quality gate blocks the merge
-    # without its ~90s scan sitting on this job's critical path.
+    # ⚠ Not every job: `sonar` gates through a required context of its own, and
+    # `bundle-size` gates nothing. `ci-gate-completeness.test.mjs` holds the
+    # list.
     needs: [check, pipeline-leaf, base-bundle, base-test, base-lint, base-coverage, base-properties, pipeline-sharded, repo-lints, smoke, coverage, shared-coverage, prose-lint, examples-build, benchmarks-lint, adapter-bench, cross-router-lint, overrides-lint]
     if: always()
     steps:
@@ -1860,17 +1370,12 @@ jobs:
         env:
           NEEDS: ${{ toJSON(needs) }}
         run: | # zizmor: ignore[template-injection] outputs of the check job
-          # Every job the gate waits for must have passed or been skipped: a
-          # failure, a cancellation or any other result fails the gate here,
-          # before a branch below can leave a job unread. Whose skip is
-          # forbidden is decided below; ci-gate-completeness.test.mjs runs this
-          # script over every result of every job and holds it to its table.
-          # It reads the script closed too (`scripts/gate-script.mjs`): only
-          # this step's env and the variables set here, each first set at the
-          # top level, outside any branch; only the forms used here — a new
-          # form fails the test until the reader takes it.
-          # `--slurp` with the one-object guard turns an empty or malformed
-          # context into an error, not into zero inputs that print nothing.
+          # Any result but a pass or a skip fails the gate here, before a branch
+          # below can leave it unread; whose skip is forbidden is decided after.
+          # `ci-gate-completeness.test.mjs` runs this script over every result
+          # of every job, and `scripts/gate-script.mjs` reads it closed: a form
+          # it does not know fails the test. `--slurp` and the guard turn an
+          # empty or malformed context into an error.
           NOT_PASSED=$(jq -r --slurp '
             if length == 1 and (.[0] | type) == "object" and (.[0] | length) > 0
             then .[0] | to_entries[]
@@ -1883,30 +1388,21 @@ jobs:
             exit 1
           fi
 
-          # prose-lint runs on every PR, Dependabot's included, and is where CI
-          # runs `lint:prose`, which is not in the ci stage. Checked before the
-          # short-circuit.
+          # On every PR, so a skip of these two fails the gate on every path, a
+          # PR without code included.
           if [[ "${{ needs.prose-lint.result }}" != "success" ]]; then
             echo "❌ prose-lint failed (Markdown prose)"
             exit 1
           fi
 
-          # repo-lints runs on every PR, Dependabot's included, and each of its
-          # checks keeps its own `ciSkip`. Required before the short-circuit,
-          # so that its skip fails the gate on every path: a PR of workflows
-          # alone sets should_run=false, and its workflows meet actionlint
-          # (`lint:workflows`) among these checks alone.
           if [[ "${{ needs.repo-lints.result }}" != "success" ]]; then
             echo "❌ repo-lints failed (repository checks)"
             exit 1
           fi
 
-          # check must have SUCCEEDED before ANY of its outputs can be trusted.
-          # The aggregate above fails a failed or cancelled check; a skipped one
-          # passes it, and its outputs are empty — which the docs-only
-          # short-circuit below would read as a green skip, passing this required
-          # gate while every functional job was skipped (vacuous pass). So this
-          # guard stays before the short-circuit.
+          # ⚠ Before any output of `check` is read: a skipped `check` passes the
+          # test above with empty outputs, which the exit below takes for a PR
+          # without code.
           if [[ "${{ needs.check.result }}" != "success" ]]; then
             echo "❌ check job failed — cannot trust its outputs (mode/should_run)"
             exit 1
@@ -1936,39 +1432,30 @@ jobs:
           OVERRIDES_LINT="${{ needs.overrides-lint.result }}"
           echo "plan=$PLAN mode=$MODE leaf=$LEAF base_bundle=$BASE_BUNDLE base_test=$BASE_TEST base_lint=$BASE_LINT base_cov=$BASE_COV base_props=$BASE_PROPS sharded=$SHARDED smoke=$SMOKE coverage=$COVERAGE examples=$EXAMPLES benchmarks_lint=$BENCHMARKS_LINT adapter_bench=$ADAPTER_BENCH shared_coverage=$SHARED_COVERAGE cross_router_lint=$CROSS_ROUTER_LINT overrides_lint=$OVERRIDES_LINT"
 
-          # Defensive belt-and-suspenders on the shard-plan output: the aggregate
-          # and the check-result guard above already exit on any `check` result
-          # but success, so this never fires — kept as a cheap guard.
+          # Never fires: the tests above have exited.
           if [[ "$PLAN" != "success" ]]; then
             echo "❌ check / shard plan failed"
             exit 1
           fi
 
-          # adapter-bench runs on every pull request that carries code, so past
-          # the short-circuit above its skip fails the gate, as a failure does.
+          # Past the exit above these two run on every PR, so a skip of either
+          # fails the gate.
           if [[ "$ADAPTER_BENCH" != "success" ]]; then
             echo "❌ adapter-bench did not pass (the adapter benchmark's bundles)"
             exit 1
           fi
 
-          # shared-coverage runs on every pull request that carries code once
-          # the pipeline passed, so here its skip fails the gate, as a failure
-          # does.
           if [[ "$SHARED_COVERAGE" != "success" ]]; then
             echo "❌ shared-coverage did not pass (the coverage of shared/)"
             exit 1
           fi
 
-          # ok(): success OR skipped — only for a job that may legitimately
-          # skip while the active path ran; its own `if:` says when, and the
-          # path-filtered ones are also explained at the final verdict below.
-          # NEVER for a job that DEFINES the active path — pipeline-leaf, or
-          # every base-* job in sharded mode — so a real failure there cannot
-          # be masked as a skip.
+          # ⚠ For a job that may skip while its path ran, never for one that is
+          # the path, pipeline-leaf or a base-* job: its skip means the path did
+          # not run.
           ok() { [[ "$1" == "success" || "$1" == "skipped" ]]; }
 
-          # PATH_OK is first set here, at the top level, as the closed reading
-          # requires; each branch below sets it again or exits.
+          # At the top level, as the closed reading requires.
           PATH_OK=0
           case "$MODE" in
             leaf)
@@ -1980,13 +1467,7 @@ jobs:
               exit 1 ;;
           esac
 
-          # examples-build is ok()-skippable: it runs only when a PR touches an
-          # example, which most PRs do not. When it DOES run, a failure is hard.
-          # benchmarks-lint likewise: it runs only when a PR edits the
-          # benchmarks or a change reaches them from outside;
-          # cross-router-lint only when the PR edits cross-router-bench;
-          # overrides-lint only when it changes a lockfile or a
-          # pnpm-workspace.yaml.
+          # Each of these may skip; its own `if:` says when.
           if [[ "$PATH_OK" == "1" ]] && ok "$SMOKE" && ok "$COVERAGE" && ok "$EXAMPLES" && ok "$BENCHMARKS_LINT" && ok "$CROSS_ROUTER_LINT" && ok "$OVERRIDES_LINT"; then
             echo "✅ All checks passed"
             exit 0

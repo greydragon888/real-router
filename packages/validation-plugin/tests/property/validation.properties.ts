@@ -472,28 +472,21 @@ describe("validateHandler — property-based", () => {
 });
 
 describe("validateHandlerLimit — property-based", () => {
-  test.prop([fc.integer({ min: 0, max: 199 })], { numRuns: NUM_RUNS.standard })(
-    "count below default limit (200) never throws",
-    (count) => {
-      expect(() => {
-        validateHandlerLimit(count, "canActivate");
-      }).not.toThrow();
-    },
-  );
-
-  test.prop([fc.integer({ min: 200, max: 10_000 })], {
-    numRuns: NUM_RUNS.standard,
-  })("count at or above default limit always throws RangeError", (count) => {
+  test.prop(
+    [fc.integer({ min: 1, max: 10_000 }), fc.integer({ min: 0, max: 10_000 })],
+    { numRuns: NUM_RUNS.standard },
+  )("count below the limit never throws", (max, offset) => {
     expect(() => {
-      validateHandlerLimit(count, "canActivate");
-    }).toThrow(RangeError);
+      validateHandlerLimit(Math.max(0, max - 1 - offset), "canActivate", max);
+    }).not.toThrow();
   });
 
-  test.prop([fc.integer({ min: 1, max: 10_000 })], {
-    numRuns: NUM_RUNS.standard,
-  })("count at custom limit always throws RangeError", (max) => {
+  test.prop(
+    [fc.integer({ min: 1, max: 10_000 }), fc.integer({ min: 0, max: 10_000 })],
+    { numRuns: NUM_RUNS.standard },
+  )("count at or above the limit always throws RangeError", (max, offset) => {
     expect(() => {
-      validateHandlerLimit(max, "canActivate", max);
+      validateHandlerLimit(max + offset, "canActivate", max);
     }).toThrow(RangeError);
   });
 
@@ -643,20 +636,20 @@ describe("validateLimitValue — property-based", () => {
     }).not.toThrow();
   });
 
+  // ⚑ Non-numbers only: a non-integer NUMBER is refused earlier in the same
+  // pass, by `validateDependenciesStructure` over the limits core resolved.
   test.prop(
     [
       fc.oneof(
-        fc.double().filter((n) => !Number.isInteger(n)),
-        fc.constant(Number.NaN),
-        fc.constant(Infinity),
-        fc.constant(-Infinity),
         fc.string(),
         fc.boolean(),
         fc.constant(null),
+        fc.constant(undefined),
+        fc.object(),
       ),
     ],
     { numRuns: NUM_RUNS.standard },
-  )("non-integer values always throw TypeError", (value) => {
+  )("non-number values always throw TypeError", (value) => {
     expect(() => {
       validateLimitValue("maxDependencies", value, "test");
     }).toThrow(TypeError);
@@ -685,11 +678,7 @@ describe("validateLimitsConsistency — dependency-count boundary (#1225)", () =
     "a store at exactly maxDependencies never throws (plugin ⊇ core)",
     (max) => {
       expect(() => {
-        validateLimitsConsistency(
-          { limits: { maxDependencies: max } },
-          max,
-          max,
-        );
+        validateLimitsConsistency(max, max);
       }).not.toThrow();
     },
   );
@@ -698,11 +687,7 @@ describe("validateLimitsConsistency — dependency-count boundary (#1225)", () =
     "a store strictly over maxDependencies always throws RangeError",
     (max) => {
       expect(() => {
-        validateLimitsConsistency(
-          { limits: { maxDependencies: max } },
-          max + 1,
-          max,
-        );
+        validateLimitsConsistency(max + 1, max);
       }).toThrow(RangeError);
     },
   );

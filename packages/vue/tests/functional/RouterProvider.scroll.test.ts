@@ -4,10 +4,10 @@ import { mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defineComponent, h, ref } from "vue";
 
-import { RouterProvider } from "../../src/RouterProvider";
+import { RouterProvider } from "@real-router/vue";
+
 import { createTestRouterWithADefaultRouter } from "../helpers";
 
-import type { ScrollRestorationOptions } from "../../src/dom-utils";
 import type { Router } from "@real-router/core";
 
 // A router whose navigation metadata (`state.context.navigation`) is written by
@@ -131,6 +131,11 @@ function unmountAll(): void {
 
   mountedWrappers.length = 0;
 }
+
+/** The `scrollRestoration` prop of the public `RouterProvider`. */
+type ScrollRestorationOptions = NonNullable<
+  InstanceType<typeof RouterProvider>["$props"]["scrollRestoration"]
+>;
 
 describe("RouterProvider — scrollRestoration", () => {
   let router: Router;

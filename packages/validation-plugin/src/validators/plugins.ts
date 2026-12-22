@@ -2,7 +2,7 @@
 
 import { raiser } from "@real-router/core/utils";
 
-import { computeThresholds, CORE_LIMIT_DEFAULTS } from "../helpers";
+import { computeThresholds } from "../helpers";
 
 import type { RouterLogger } from "@real-router/core";
 
@@ -38,7 +38,7 @@ const PLUGIN_EVENTS_MAP: Record<string, true> = {
 export function validatePluginLimit(
   currentCount: number,
   newCount: number,
-  maxPlugins: number = CORE_LIMIT_DEFAULTS.maxPlugins,
+  maxPlugins: number,
 ): void {
   if (maxPlugins === 0) {
     return;
@@ -119,14 +119,7 @@ export function warnPluginMethodType(
   );
 }
 
-export function warnPluginAfterStart(
-  methodName: string,
-  logger: RouterLogger,
-): void {
-  if (methodName === "onStart") {
-    logger.warn(
-      LOGGER_CTX,
-      "Router already started, onStart will not be called",
-    );
-  }
+/** Core raises `PLUGIN_AFTER_START` for a plugin's `onStart` alone. */
+export function warnPluginAfterStart(logger: RouterLogger): void {
+  logger.warn(LOGGER_CTX, "Router already started, onStart will not be called");
 }

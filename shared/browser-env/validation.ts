@@ -113,21 +113,3 @@ export const safeHashPrefixRule: OptionRule<string> = {
     return null;
   },
 };
-
-export const nonNegativeIntegerRule: OptionRule<number> = {
-  validate: (value) => {
-    if (!Number.isFinite(value)) {
-      return `expected finite number, got ${String(value)}`;
-    }
-
-    if (!Number.isInteger(value)) {
-      return `expected integer, got ${String(value)}`;
-    }
-
-    if (value < 0) {
-      return `expected non-negative integer, got ${value}`;
-    }
-
-    return null;
-  },
-};

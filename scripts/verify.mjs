@@ -15,7 +15,7 @@
 //   - Each check sees VERIFY_STAGE, the stage it runs in.
 //   - Each check runs with `node_modules/.bin` of the repository root ahead of
 //     the PATH verify inherits, as `pnpm run` gives a script, and its tools are
-//     looked up on that PATH: the root pins some as `aqua:` devDependencies.
+//     looked up on that PATH: `toolchain/repo` pins some as `aqua:` ones.
 //   - A tool of `tools` that is not on that PATH: a loud SKIP in a hook, a FAIL
 //     (exit 127) in CI. An element that is a list is alternatives.
 //   - --context names the CI contexts of this run: a check whose `ciSkip` names

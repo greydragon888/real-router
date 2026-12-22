@@ -4,10 +4,10 @@ import { createRouter } from "@real-router/core";
 import { hydrateRouter, serializeRouterState } from "@real-router/ssr-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { rscServerPluginFactory } from "../../src";
+import { rscServerPluginFactory } from "@real-router/rsc-server-plugin";
 
-import type { RscLoaderFn } from "../../src";
 import type { Route, Router } from "@real-router/core";
+import type { RscLoaderFn } from "@real-router/rsc-server-plugin";
 import type { ReactNode } from "react";
 
 /**

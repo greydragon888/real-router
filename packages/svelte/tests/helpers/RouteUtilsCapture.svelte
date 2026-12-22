@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { useRouteUtils } from "../../src/composables/useRouteUtils.svelte";
+  import { useRouteUtils } from "@real-router/svelte";
 
   let { onCapture }: { onCapture: (result: unknown) => void } = $props();
 

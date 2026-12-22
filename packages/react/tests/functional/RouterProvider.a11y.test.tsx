@@ -265,6 +265,41 @@ describe("RouterProvider — announceNavigation", () => {
     expect(announcer()).toBeNull();
   });
 
+  // #1217: a host can remove the shared element while providers hold it — a
+  // subtree cleared, an HMR swap. A provider mounted after that creates a
+  // fresh element, and the earlier providers' teardown leaves it alone.
+  it("keeps the element a later provider created when the providers of a removed one unmount", () => {
+    const provider = () =>
+      render(
+        <RouterProvider router={router} announceNavigation>
+          <div />
+        </RouterProvider>,
+      );
+    const { unmount: unmountFirst } = provider();
+    const { unmount: unmountSecond } = provider();
+    const original = announcer();
+
+    original?.remove();
+
+    const { unmount: unmountLater } = provider();
+    const recreated = announcer();
+
+    unmountFirst();
+    unmountSecond();
+
+    const afterEarlier = {
+      fresh: recreated !== null && recreated !== original,
+      kept: announcer() === recreated && recreated?.isConnected === true,
+    };
+
+    unmountLater();
+
+    expect({ afterEarlier, afterLast: announcer() }).toStrictEqual({
+      afterEarlier: { fresh: true, kept: true },
+      afterLast: null,
+    });
+  });
+
   // ── announceNavigation options (getAnnouncementText / prefix) ─────────────
 
   it("uses a custom getAnnouncementText", async () => {

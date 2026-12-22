@@ -1,9 +1,14 @@
+// @vitest-environment jsdom
+import { browserPluginFactory } from "@real-router/browser-plugin";
+import { createRouter } from "@real-router/core";
+import { hydrateRouter } from "@real-router/ssr-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import {
-  __resetRegistryForTests,
-  ensureRegistryPromise,
-} from "../../src/shared-ssr/deferRegistryClient";
+import { ssrDataPluginFactory } from "@real-router/ssr-data-plugin";
+
+import { resetDeferPage } from "../helpers";
+
+import type { Router } from "@real-router/core";
 
 /**
  * A deferred key claimed by two routers on one page says so (#2061).
@@ -24,98 +29,139 @@ import {
  * identity surviving SSR → client that `SerializedRouterState` does not carry.
  *
  * ⚠ **Idempotency is the property this must not break.** One router asking for
- * the same key twice is the documented case `useDeferred` depends on — React
- * `use()` tracks resolution by promise reference — and it must stay silent.
+ * the same key twice — its hydration, then the step `completeHydration()` makes
+ * — is the documented case `useDeferred` depends on: React `use()` tracks
+ * resolution by promise reference, and it must stay silent.
  */
-const ROUTER_A: object = { router: "a" };
-const ROUTER_B: object = { router: "b" };
+
+const routes = [{ name: "products", path: "/products" }];
+
+/** The state a server that deferred `keys` on `/products` serialises. */
+const payload = (keys: readonly string[]): string =>
+  JSON.stringify({
+    name: "products",
+    params: {},
+    search: {},
+    path: "/products",
+    context: { data: { page: 1 }, ssrDataDeferredKeys: keys },
+  });
+
+const mounted: Router[] = [];
+
+/** A router of its own mount on this page, hydrated from `payload(keys)`. */
+async function mount(keys: readonly string[]): Promise<Router> {
+  const router = createRouter(routes);
+
+  mounted.push(router);
+  router.usePlugin(ssrDataPluginFactory({ products: () => () => ({}) }));
+  await hydrateRouter(router, payload(keys));
+
+  return router;
+}
+
+const deferredOf = (router: Router): Record<string, Promise<unknown>> =>
+  router.getState()!.context.ssrDataDeferred!;
 
 describe("a deferred key claimed twice on one page (#2061)", () => {
   let warn: ReturnType<typeof vi.spyOn>;
 
   beforeEach(() => {
-    __resetRegistryForTests();
+    resetDeferPage();
     warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
   });
 
   afterEach(() => {
     warn.mockRestore();
-    __resetRegistryForTests();
+
+    for (const router of mounted.splice(0)) {
+      router.dispose();
+    }
+
+    resetDeferPage();
+    history.replaceState(null, "", "/");
   });
 
-  it("stays silent when ONE claimant asks repeatedly, and returns one promise", () => {
-    const first = ensureRegistryPromise("reviews", ROUTER_A);
-    const second = ensureRegistryPromise("reviews", ROUTER_A);
+  it("stays silent when ONE router claims a key again, and returns one promise", async () => {
+    // The address carries a key the route does not declare, so
+    // `completeHydration()` moves the router there and answers the step from
+    // the payload: the plugin claims "reviews" a second time.
+    history.replaceState(null, "", "/products?utm_source=mail");
 
-    expect(second).toBe(first);
-    expect(warn).not.toHaveBeenCalled();
+    const router = createRouter(routes);
+
+    mounted.push(router);
+    router.usePlugin(
+      browserPluginFactory(),
+      ssrDataPluginFactory({ products: () => () => ({}) }),
+    );
+    await hydrateRouter(router, payload(["reviews"]));
+
+    const first = deferredOf(router).reviews;
+
+    await router.completeHydration?.();
+
+    expect({
+      path: router.getState()?.path,
+      same: deferredOf(router).reviews === first,
+      warnings: warn.mock.calls.length,
+    }).toStrictEqual({
+      path: "/products?utm_source=mail",
+      same: true,
+      warnings: 0,
+    });
   });
 
-  it("warns when a SECOND claimant asks for the same key", () => {
-    void ensureRegistryPromise("reviews", ROUTER_A);
-    void ensureRegistryPromise("reviews", ROUTER_B);
+  it("warns when a SECOND router claims the same key", async () => {
+    await mount(["reviews"]);
+    await mount(["reviews"]);
 
     expect(warn).toHaveBeenCalledTimes(1);
     expect(warn.mock.calls[0]?.[0]).toContain('Deferred key "reviews"');
   });
 
-  it("still hands the second claimant the SAME promise — a diagnostic, not a split", () => {
+  it("still hands the second router the SAME promise — a diagnostic, not a split", async () => {
     // The load-bearing half of the decision: a separate promise for the second
     // claimant would never settle, because the settle script carries the bare
     // key and resolves one entry.
-    const a = ensureRegistryPromise("reviews", ROUTER_A);
-    const b = ensureRegistryPromise("reviews", ROUTER_B);
+    const a = await mount(["reviews"]);
+    const b = await mount(["reviews"]);
 
-    expect(b).toBe(a);
+    expect(deferredOf(b).reviews).toBe(deferredOf(a).reviews);
   });
 
-  it("reports once per KEY, not once per render", () => {
-    void ensureRegistryPromise("reviews", ROUTER_A);
-    void ensureRegistryPromise("reviews", ROUTER_B);
-    void ensureRegistryPromise("reviews", ROUTER_B);
-    void ensureRegistryPromise("reviews", ROUTER_A);
+  it("reports once per KEY, not once per claim", async () => {
+    await mount(["reviews"]);
+    await mount(["reviews"]);
+    await mount(["reviews"]);
 
     expect(warn).toHaveBeenCalledTimes(1);
   });
 
-  it("reports each colliding key separately", () => {
-    void ensureRegistryPromise("reviews", ROUTER_A);
-    void ensureRegistryPromise("related", ROUTER_A);
-    void ensureRegistryPromise("reviews", ROUTER_B);
-    void ensureRegistryPromise("related", ROUTER_B);
+  it("reports each colliding key separately", async () => {
+    await mount(["reviews", "related"]);
+    await mount(["reviews", "related"]);
 
     expect(warn).toHaveBeenCalledTimes(2);
   });
 
-  it("the de-dup flag dies with the registry, not with the process", () => {
+  it("says nothing for keys the routers do not share", async () => {
+    await mount(["reviews"]);
+    await mount(["related"]);
+
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("the de-dup flag dies with the registry, not with the process", async () => {
     // ⚠ A module-level `Set` here would be the #1583 shape: process-global
     // de-dup goes silent after the first router under SSR/SSG, which for a
     // diagnostic is exactly backwards. The flag lives on the entry, so a fresh
-    // registry reports again.
-    void ensureRegistryPromise("reviews", ROUTER_A);
-    void ensureRegistryPromise("reviews", ROUTER_B);
-    __resetRegistryForTests();
-    void ensureRegistryPromise("reviews", ROUTER_A);
-    void ensureRegistryPromise("reviews", ROUTER_B);
+    // page reports again.
+    await mount(["reviews"]);
+    await mount(["reviews"]);
+    resetDeferPage();
+    await mount(["reviews"]);
+    await mount(["reviews"]);
 
     expect(warn).toHaveBeenCalledTimes(2);
-  });
-
-  it("says nothing when the caller supplies no claimant", () => {
-    // The parameter is optional, so a consumer calling the re-exported helper
-    // directly keeps the old behaviour rather than being told off for it.
-    void ensureRegistryPromise("reviews");
-    void ensureRegistryPromise("reviews");
-
-    expect(warn).not.toHaveBeenCalled();
-  });
-
-  it("says nothing when the FIRST claim carried no claimant", () => {
-    // Nothing to compare against — an unclaimed entry cannot say whose it is,
-    // and guessing would report a collision that may not exist.
-    void ensureRegistryPromise("reviews");
-    void ensureRegistryPromise("reviews", ROUTER_B);
-
-    expect(warn).not.toHaveBeenCalled();
   });
 });

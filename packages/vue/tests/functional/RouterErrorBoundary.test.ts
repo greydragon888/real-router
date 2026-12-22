@@ -4,9 +4,7 @@ import { mount, flushPromises } from "@vue/test-utils";
 import { describe, beforeEach, afterEach, it, expect, vi } from "vitest";
 import { defineComponent, h, ref } from "vue";
 
-import { Link } from "../../src/components/Link";
-import { RouterErrorBoundary } from "../../src/components/RouterErrorBoundary";
-import { RouterProvider } from "../../src/RouterProvider";
+import { Link, RouterErrorBoundary, RouterProvider } from "@real-router/vue";
 
 import type { Router, RouterError } from "@real-router/core";
 

@@ -551,7 +551,7 @@ class AssertFindLastEntryForRouteCommand implements fc.AsyncCommand<
         // model predicts — not just "some" matching entry.
         const expectedEntry = entries[expectedIndex];
 
-        expect(result?.key).toBe(expectedEntry.key);
+        expect(result?.entry.key).toBe(expectedEntry.key);
         expect(result?.url).toBe(expectedEntry.url);
       }
     }

@@ -20,11 +20,11 @@
     "solid-js": "~1.9.14"
   },
   "devDependencies": {
-    "@playwright/test": "1.65.2",
-    "@types/node": "26.6.11",
-    "tsx": "4.23.15",
+    "@playwright/test": "1.66.0",
+    "@types/node": "26.6.12",
+    "tsx": "4.23.16",
     "typescript": "6.0.3",
-    "vite": "8.4.1",
+    "vite": "8.4.2",
     "vite-plugin-solid": "2.11.17"
   }
 }

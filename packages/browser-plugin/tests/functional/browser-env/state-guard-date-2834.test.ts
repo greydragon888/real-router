@@ -12,9 +12,8 @@ import { runInNewContext } from "node:vm";
 import { createRouter } from "@real-router/core";
 import { describe, expect, it, vi } from "vitest";
 
-import { browserPluginFactory } from "@real-router/browser-plugin";
+import { browserPluginFactory, isState } from "@real-router/browser-plugin";
 
-import { isStateStrict } from "../../../src/browser-env/state-guard";
 import { createMockedBrowser, noop } from "../../helpers/testUtils";
 
 import type { Route, Router } from "@real-router/core";
@@ -26,7 +25,7 @@ class AppDate extends Date {
   format = (): string => "";
 }
 
-describe("#2834 — isStateStrict admits a Date in both channels", () => {
+describe("#2834 — isState admits a Date in both channels", () => {
   // The `Date`s `isParams` admits too (`date-param-value-2834.test.ts`,
   // `params-edge-cases.properties.ts`): the guard judges neither the time nor
   // the instance's own fields.
@@ -36,15 +35,15 @@ describe("#2834 — isStateStrict admits a Date in both channels", () => {
     ["a subclass's instance with an own function field", new AppDate(0)],
   ])("accepts %s in params and in search", (_label, date) => {
     expect(
-      isStateStrict({ ...BASE, params: { day: date }, search: { from: date } }),
+      isState({ ...BASE, params: { day: date }, search: { from: date } }),
     ).toBe(true);
   });
 
   it("CONTROL — still refuses another class instance", () => {
-    expect(isStateStrict({ ...BASE, params: { day: new Map() } })).toBe(false);
-    expect(
-      isStateStrict({ ...BASE, params: {}, search: { from: new Map() } }),
-    ).toBe(false);
+    expect(isState({ ...BASE, params: { day: new Map() } })).toBe(false);
+    expect(isState({ ...BASE, params: {}, search: { from: new Map() } })).toBe(
+      false,
+    );
   });
 
   // None of the three is a date this realm made: the first two make `getTime`
@@ -54,10 +53,10 @@ describe("#2834 — isStateStrict admits a Date in both channels", () => {
     ["a Proxy over a Date", new Proxy(new Date(2024, 2, 15), {})],
     ["a Date of another realm", runInNewContext("new Date(0)")],
   ])("refuses %s, which only looks like a Date", (_label, value) => {
-    expect(isStateStrict({ ...BASE, params: { day: value } })).toBe(false);
-    expect(
-      isStateStrict({ ...BASE, params: {}, search: { from: value } }),
-    ).toBe(false);
+    expect(isState({ ...BASE, params: { day: value } })).toBe(false);
+    expect(isState({ ...BASE, params: {}, search: { from: value } })).toBe(
+      false,
+    );
   });
 });
 

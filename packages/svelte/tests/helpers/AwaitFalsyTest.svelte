@@ -1,5 +1,5 @@
 <script lang="ts">
-  import Await from "../../src/components/Await.svelte";
+  import { Await } from "@real-router/svelte/ssr";
 </script>
 
 <Await name="count">

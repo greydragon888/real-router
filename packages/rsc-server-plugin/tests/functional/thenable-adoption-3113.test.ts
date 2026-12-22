@@ -17,10 +17,16 @@ import { runInNewContext } from "node:vm";
 import { createRouter } from "@real-router/core";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { rscActionPluginFactory, rscServerPluginFactory } from "../../src";
+import {
+  rscActionPluginFactory,
+  rscServerPluginFactory,
+} from "@real-router/rsc-server-plugin";
 
-import type { RscActionResult, RscLoaderFactoryMap } from "../../src";
 import type { Router } from "@real-router/core";
+import type {
+  RscActionResult,
+  RscLoaderFactoryMap,
+} from "@real-router/rsc-server-plugin";
 
 const boom = new Error("async body failed");
 

@@ -13,6 +13,8 @@ Demonstrates runtime route tree replacement for authentication, role-based acces
 - `openReturnTo()` — after the swap, matches `?returnTo` against the private tree and opens that page; the dashboard opens instead when there is no address, the private tree does not hold it, or the role guard refuses it. Matching against the router's own tree keeps the address inside the app, and both navigations replace the history entry, so Back skips the login page
 - `allowNotFound: true` — shows 404 to a logged-in user for a URL no route of the private tree matches
 
+A session the API ends under a page that is already open — a 401, then sign-in and the return to that page — is [session-expiry](../session-expiry).
+
 ## Structure
 
 ```

@@ -2,10 +2,10 @@ import { createRouter, events } from "@real-router/core";
 import { getLifecycleApi, getPluginApi } from "@real-router/core/api";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { loggerPluginFactory } from "../../src";
+import { loggerPluginFactory } from "@real-router/logger-plugin";
 
-import type { LoggerPluginConfig } from "../../src";
 import type { Router, State } from "@real-router/core";
+import type { LoggerPluginConfig } from "@real-router/logger-plugin";
 
 // Core reports a refusal that starts no transition on `TRANSITION_ERROR`, with
 // no `TRANSITION_START` before it (#2779). "home" is the committed route.

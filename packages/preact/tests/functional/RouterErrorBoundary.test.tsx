@@ -10,9 +10,7 @@ import {
 import { useState } from "preact/hooks";
 import { describe, beforeEach, afterEach, it, expect, vi } from "vitest";
 
-import { Link } from "../../src/components/Link";
-import { RouterErrorBoundary } from "../../src/components/RouterErrorBoundary";
-import { RouterProvider } from "../../src/RouterProvider";
+import { Link, RouterErrorBoundary, RouterProvider } from "@real-router/preact";
 
 import type { Router, RouterError, State } from "@real-router/core";
 import type { ComponentChildren, VNode } from "preact";

@@ -9,8 +9,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { browserPluginFactory } from "@real-router/browser-plugin";
 
-import { createSafeBrowser } from "../../src/browser-env";
-import { routerConfig } from "../helpers/testUtils";
+import { createJsdomBrowser, routerConfig } from "../helpers/testUtils";
 
 import type { Router } from "@real-router/core";
 
@@ -56,7 +55,13 @@ let travelled: number;
 async function setup({
   maxListeners,
   via,
-}: { maxListeners?: number; via?: string } = {}): Promise<Router> {
+  landsLate = false,
+}: {
+  maxListeners?: number;
+  via?: string;
+  // The plugin's return lands a task later than jsdom's traversal does.
+  landsLate?: boolean;
+} = {}): Promise<Router> {
   travelled = 0;
   globalThis.history.replaceState(null, "", "/sentinel");
   globalThis.history.pushState(null, "", "/sentinel");
@@ -67,10 +72,7 @@ async function setup({
     allowNotFound: true,
     ...(maxListeners !== undefined && { limits: { maxListeners } }),
   });
-  const browser = createSafeBrowser(
-    () => globalThis.location.pathname + globalThis.location.search,
-    "browser-plugin",
-  );
+  const browser = createJsdomBrowser();
 
   created.usePlugin(
     browserPluginFactory(
@@ -79,7 +81,14 @@ async function setup({
         ...browser,
         go: (delta) => {
           travelled++;
-          browser.go?.(delta);
+
+          if (landsLate) {
+            setTimeout(() => {
+              browser.go?.(delta);
+            }, 0);
+          } else {
+            browser.go?.(delta);
+          }
         },
       },
     ),
@@ -758,40 +767,46 @@ describe("#2802 — a Back a newer navigation cancels leaves what that navigatio
     },
   );
 
-  it("a Back while the newer navigation runs decides in its place: one return, and the entry the first Back reached keeps its page", async () => {
-    const r = await setup({ via: "index" });
-    const end = gate(r);
-    let leaves = 0;
+  it.each(["at jsdom's pace", "a task later"] as const)(
+    "a Back while the newer navigation runs decides in its place: one return, and the entry the first Back reached keeps its page — the return landing %s",
+    async (landing) => {
+      const r = await setup({
+        via: "index",
+        landsLate: landing === "a task later",
+      });
+      const end = gate(r);
+      let leaves = 0;
 
-    // The first Back's leave holds, the newer navigation's is allowed, and the
-    // second Back's is refused.
-    getLifecycleApi(r).addDeactivateGuard("users.view", () => () => {
-      leaves++;
+      // The first Back's leave holds, the newer navigation's is allowed, and
+      // the second Back's is refused.
+      getLifecycleApi(r).addDeactivateGuard("users.view", () => () => {
+        leaves++;
 
-      if (leaves === 1) {
-        return new Promise<boolean>(() => {});
-      }
+        if (leaves === 1) {
+          return new Promise<boolean>(() => {});
+        }
 
-      return leaves !== 3;
-    });
-    globalThis.history.back(); // onto `/`
-    await settle();
+        return leaves !== 3;
+      });
+      globalThis.history.back(); // onto `/`
+      await settle();
 
-    void r.navigate("users.list").catch(() => undefined);
-    await settle();
+      void r.navigate("users.list").catch(() => undefined);
+      await settle();
 
-    // Onto `/home`: it cancels the newer navigation, is refused, and returns.
-    globalThis.history.back();
-    await settle();
-    end(false);
-    await settle();
+      // Onto `/home`: it cancels the newer navigation, is refused, and returns.
+      globalThis.history.back();
+      await settle();
+      end(false);
+      await settle();
 
-    await expect(walk()).resolves.toStrictEqual({
-      end: { path: "/users/view/42", route: "users.view" },
-      travelled: 1,
-      back: "/",
-    });
-  });
+      await expect(walk()).resolves.toStrictEqual({
+        end: { path: "/users/view/42", route: "users.view" },
+        travelled: 1,
+        back: "/",
+      });
+    },
+  );
 
   it("a navigation refused before it starts while the newer one runs decides nothing", async () => {
     const r = await setup();
@@ -839,10 +854,7 @@ describe("#2802 — a Back a newer navigation cancels leaves what that navigatio
     travelled = 0;
 
     const r = createRouter(routerConfig, { defaultRoute: "home" });
-    const browser = createSafeBrowser(
-      () => globalThis.location.pathname + globalThis.location.search,
-      "browser-plugin",
-    );
+    const browser = createJsdomBrowser();
     const remove = r.usePlugin(
       browserPluginFactory(
         {},
@@ -898,15 +910,7 @@ describe("#2802 — a Back a newer navigation cancels leaves what that navigatio
         }
       },
     }));
-    r.usePlugin(
-      browserPluginFactory(
-        {},
-        createSafeBrowser(
-          () => globalThis.location.pathname + globalThis.location.search,
-          "browser-plugin",
-        ),
-      ),
-    );
+    r.usePlugin(browserPluginFactory({}, createJsdomBrowser()));
     router = r;
     await r.start();
     await r.navigate("users.list");

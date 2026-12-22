@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 
-import { loggerPluginFactory } from "../../src";
+import { loggerPluginFactory } from "@real-router/logger-plugin";
 
 describe("loggerPluginFactory — option validation", () => {
   it("should accept undefined options", () => {

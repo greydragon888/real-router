@@ -33,7 +33,7 @@ import { browserPluginFactory } from "@real-router/browser-plugin";
 
 import { createMockedBrowser, routerConfig, noop } from "../helpers/testUtils";
 
-import type { Browser } from "../../src/browser-env";
+import type { Browser } from "@real-router/browser-plugin";
 import type { Router } from "@real-router/core";
 
 let mockedBrowser: Browser;

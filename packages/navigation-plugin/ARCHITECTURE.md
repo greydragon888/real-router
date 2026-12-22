@@ -216,9 +216,9 @@ interface NavigationBrowser {
 
 `createNavigationBrowser(base)` in `navigation-browser.ts` creates the real implementation wrapping `globalThis.navigation`. Only called when `"navigation" in globalThis` is true.
 
-`createNavigationFallbackBrowser(context)` in `ssr-fallback.ts` creates a no-op implementation for SSR. Each method logs a one-time warning via `createWarnOnce` from `browser-env`.
+`createNavigationFallbackBrowser(context)` in `ssr-fallback.ts` creates a no-op implementation for SSR. The first call that warns logs the browser's one warning (`createWarnOnce` from `browser-env`); `getActivationType`, which answers that no activation is known, and `traverseTo`, which no server reaches — `traverseToLast()` rejects first — never warn.
 
-Tests pass a mock `NavigationBrowser` directly — no need to mock globals.
+Tests pass a mock `NavigationBrowser` as the factory's second argument, or install `MockNavigation` as `globalThis.navigation` to run the plugin's own browser (`navigationPluginOver` in `tests/helpers/testUtils.ts`).
 
 ## Start Interceptor Integration
 
@@ -770,7 +770,7 @@ The bare `return` is not enough — per Navigation API spec, a same-origin `canI
 
 `writes` is the hold of a traversal: while a `traverseTo` travels, `navigate`, `replaceState` and `updateCurrentEntry` wait, each with a copy of its state, until `committed` settles or ten ticks of 100 ms pass (`createHeldWrites`). `currentEntry` answers a snapshot of the entry the traversal goes to meanwhile, at the URL the held writes leave it. A later `traverseTo` drops what was held before it, and so does removing the navigate listener.
 
-Of the promises a call returns, the browser marks only `finished` of a navigation it starts as handled, and a call it refuses at once rejects both unmarked. `traverseTo` takes both of its own and counts a double that returns none as landed. A write's `committed` stays the browser's to report: it rejects only for a write that did not happen.
+Of the promises a call returns, the browser marks only `finished` of a navigation it starts as handled, and a call it refuses at once rejects both unmarked. `traverseTo` takes the `committed` of its own, whose key comes from `entries()`. A write's `committed` stays the browser's to report: it rejects only for a write that did not happen.
 
 ## Same-URL guard in onTransitionSuccess
 

@@ -5,7 +5,7 @@
  *
  * Preact has no native `useSyncExternalStore`. The polyfill in
  * `src/useSyncExternalStore.ts` reads `getSnapshot()` at render, then
- * defensively re-reads inside `useEffect` (line 34: `sync()` before
+ * defensively re-reads inside `useEffect` (`sync()` before
  * `subscribe(sync)`). The race: the store can mutate between the render
  * read and the effect read; without the in-effect `sync()`, the very first
  * commit would be stale for that one render only — silently desyncing
@@ -161,11 +161,10 @@ describe("R — useSyncExternalStore polyfill race (§7.3)", () => {
     view?.unmount();
   });
 
-  it("Object.is bail-out: the mount-time sync of an unchanged snapshot does NOT re-render", async () => {
-    // The polyfill's updater uses `Object.is`:
-    //   setValue(prev => Object.is(prev, next) ? prev : next)
-    // Its effect re-reads the snapshot before subscribing; at mount that is
-    // the snapshot the render read, and the updater keeps it.
+  it("the mount-time sync of an unchanged snapshot does NOT re-render", async () => {
+    // The polyfill's effect re-reads the snapshot before subscribing; at
+    // mount that is the snapshot the render read, and Preact's state setter
+    // skips a value it already holds.
     let renderCount = 0;
 
     const Consumer: FunctionComponent = () => {

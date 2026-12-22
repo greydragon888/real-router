@@ -18,3 +18,13 @@ export const LINT_TASK_ROLES = {
   lint: "pipeline",
   "lint:bench": "outside-pipeline",
 };
+
+/**
+ * The workspace member whose manifest declares the tools these tasks load:
+ * ESLint, its plugins and parsers, Prettier. Each task above depends on its
+ * `versions` in turbo.json, so a bump of a tool moves the hash of the lint
+ * tasks and of no other. No workspace depends on the member, so turbo's
+ * package-level answers name it and none of the packages it lints: a planner
+ * that reads such an answer looks for this name.
+ */
+export const LINT_TOOLCHAIN = "toolchain-lint";

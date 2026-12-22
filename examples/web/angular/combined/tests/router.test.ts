@@ -1,7 +1,9 @@
 import { createRouter, errorCodes, UNKNOWN_ROUTE } from "@real-router/core";
 import { getDependenciesApi, getRoutesApi } from "@real-router/core/api";
 import { lifecyclePluginFactory } from "@real-router/lifecycle-plugin";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { memoryPluginFactory } from "@real-router/memory-plugin";
+import { validationPlugin } from "@real-router/validation-plugin";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { defineAbilities } from "../../../../shared/abilities";
 import { api } from "../../../../shared/api";
@@ -15,7 +17,7 @@ import {
 } from "../src/routes";
 
 import type { AppDependencies } from "../src/types";
-import type { Router } from "@real-router/core";
+import type { Router, State } from "@real-router/core";
 
 /** The store key of the list the `products` route opens on. */
 const FIRST_PAGE = productsKey(productsQuery({}));
@@ -420,6 +422,123 @@ describe("AbortSignal cancellation", () => {
     await expect(navPromise).rejects.toMatchObject({
       code: errorCodes.TRANSITION_CANCELLED,
     });
+    expect(router.getState()?.name).toBe("dashboard");
+  });
+});
+
+describe("History steps — memoryPluginFactory", () => {
+  let router: Router<AppDependencies>;
+
+  /** The state the next navigation commits: `back()` and `forward()` return nothing. */
+  function nextCommit(): Promise<State> {
+    return new Promise((resolve) => {
+      const unsubscribe = router.subscribe(({ route }) => {
+        unsubscribe();
+        resolve(route);
+      });
+    });
+  }
+
+  beforeEach(async () => {
+    router = createRouter<AppDependencies>(privateRoutes, {
+      defaultRoute: "dashboard",
+    });
+    router.usePlugin(lifecyclePluginFactory(), memoryPluginFactory());
+    await router.start("/dashboard");
+
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    router.stop();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    store.clear();
+  });
+
+  it("shows each page from the store on Back and Forward, without loading it again", async () => {
+    await router.navigate("products");
+    await vi.advanceTimersByTimeAsync(300);
+    await router.navigate("products", {}, { page: 2, sort: "name" });
+    await vi.advanceTimersByTimeAsync(300);
+
+    const getProducts = vi.spyOn(api, "getProducts");
+    let commit = nextCommit();
+
+    router.back();
+
+    await expect(commit).resolves.toMatchObject({
+      path: "/products?page=1&sort=name",
+    });
+    expect(store.get(FIRST_PAGE)).toHaveLength(2);
+
+    commit = nextCommit();
+    router.forward();
+
+    await expect(commit).resolves.toMatchObject({
+      path: "/products?page=2&sort=name",
+    });
+    expect(store.get(productsKey({ page: 2, sort: "name" }))).toHaveLength(1);
+    expect(getProducts).not.toHaveBeenCalled();
+  });
+
+  it("aborts the load of the page it leaves on Back, and loads it again on Forward", async () => {
+    await router.navigate("products");
+
+    let commit = nextCommit();
+
+    router.back();
+
+    await expect(commit).resolves.toMatchObject({ name: "dashboard" });
+
+    await vi.advanceTimersByTimeAsync(300);
+
+    expect(store.get(FIRST_PAGE)).toBeUndefined();
+    expect(store.get(errorKey(FIRST_PAGE))).toBeNull();
+
+    commit = nextCommit();
+    router.forward();
+
+    await expect(commit).resolves.toMatchObject({ name: "products" });
+    expect(store.get(FIRST_PAGE)).toBeUndefined();
+
+    await vi.advanceTimersByTimeAsync(300);
+
+    expect(store.get(FIRST_PAGE)).toHaveLength(2);
+  });
+});
+
+describe("Development checks — validationPlugin", () => {
+  let router: Router<AppDependencies>;
+
+  beforeEach(() => {
+    // The options of src/router.ts. The plugin checks what the router already
+    // holds when it registers, so a mistake in the public routes throws here.
+    router = createRouter<AppDependencies>(publicRoutes, {
+      defaultRoute: "home",
+      allowNotFound: true,
+      queryParams: { numberFormat: "auto" },
+    });
+    router.usePlugin(validationPlugin());
+  });
+
+  afterEach(() => {
+    router.stop();
+  });
+
+  it("accepts the private routes the sign-in swaps in", () => {
+    expect(() => {
+      getRoutesApi(router).replace(privateRoutes);
+    }).not.toThrow();
+  });
+
+  it("refuses a param the URL cannot hold, and the page stays", async () => {
+    getRoutesApi(router).replace(privateRoutes);
+    await router.start("/dashboard");
+
+    expect(() => router.navigate("users.profile", { id: Number.NaN })).toThrow(
+      /\[router\.navigate\]/,
+    );
     expect(router.getState()?.name).toBe("dashboard");
   });
 });

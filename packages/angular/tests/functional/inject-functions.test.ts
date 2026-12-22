@@ -11,14 +11,17 @@ import { createRouter, getNavigator } from "@real-router/core";
 import { createActiveNameSelector } from "@real-router/sources";
 import { describe, beforeEach, afterEach, it, expect, vi } from "vitest";
 
-import { injectIsActiveRoute } from "../../src/functions/injectIsActiveRoute";
-import { injectNavigator } from "../../src/functions/injectNavigator";
-import { injectRoute } from "../../src/functions/injectRoute";
-import { injectRouteNode } from "../../src/functions/injectRouteNode";
-import { injectRouter } from "../../src/functions/injectRouter";
-import { injectRouterTransition } from "../../src/functions/injectRouterTransition";
-import { injectRouteUtils } from "../../src/functions/injectRouteUtils";
-import { provideRealRouter } from "../../src/providers";
+import {
+  injectIsActiveRoute,
+  injectNavigator,
+  injectRoute,
+  injectRouteNode,
+  injectRouter,
+  injectRouterTransition,
+  injectRouteUtils,
+  provideRealRouter,
+} from "@real-router/angular";
+
 import { countLiveSubscriptions } from "./helpers";
 
 import type { Params } from "@real-router/core";

@@ -1,9 +1,8 @@
 import { createRouter } from "@real-router/core";
-import { getPluginApi } from "@real-router/core/api";
 import { describe, beforeEach, afterEach, it, expect, vi } from "vitest";
 
-import { navigationPluginFactory } from "../../src";
-import { resolveEntryToMatchedState } from "../../src/history-extensions";
+import { navigationPluginFactory } from "@real-router/navigation-plugin";
+
 import { MockNavigation } from "../helpers/mockNavigation";
 import {
   createMockNavigationBrowser,
@@ -11,8 +10,8 @@ import {
   routerConfig,
 } from "../helpers/testUtils";
 
-import type { NavigationBrowser } from "../../src/types";
 import type { Router, Unsubscribe } from "@real-router/core";
+import type { NavigationBrowser } from "@real-router/navigation-plugin";
 
 let router: Router;
 let mockNav: MockNavigation;
@@ -404,9 +403,9 @@ describe("Navigation Plugin — History Extensions", () => {
       unsubscribe?.();
 
       // Craft a browser whose currentEntry is null but entries() still has
-      // the captured history. findLastEntryForRoute will find "users.list",
-      // resolveEntryToMatchedState will succeed (URLs still match route
-      // config), and then the direction calculation blows up.
+      // the captured history. findLastEntryForRoute will find "users.list"
+      // (its URL still matches the route config), and then the direction
+      // calculation blows up.
       const nullCurrentBrowser: NavigationBrowser = {
         ...browser,
         currentEntry: null,
@@ -448,7 +447,7 @@ describe("Navigation Plugin — History Extensions", () => {
 
     it("commits the destination entry's query, not just its path (#1586)", async () => {
       // The output arm of the journey #449 fixed on the input side: since that
-      // fix `resolveEntryToMatchedState` hands back a matchedState carrying
+      // fix `findLastEntryForRoute` hands back a matched state carrying
       // `search`, and traverseToLast used to throw that half away by calling
       // `navigate(name, params)` with nothing in the query slot.
       //
@@ -481,126 +480,31 @@ describe("Navigation Plugin — History Extensions", () => {
     });
   });
 
-  describe("resolveEntryToMatchedState — direct unit tests (DI replacement for vi.spyOn)", () => {
-    // These tests replace a trio of fragile `vi.spyOn(namespace, ...)` tests
-    // that depended on Vitest transforming star-import bindings at module
-    // boundaries. Extracting the helper from NavigationPlugin eliminates the
-    // reliance on spy transformation and lets us pin the three error branches
-    // (missing entry, null url, unmatched url) with plain synchronous calls.
-
-    it("throws when entry is undefined", async () => {
-      await router.start();
-
-      const api = getPluginApi(router);
-
-      expect(() =>
-        resolveEntryToMatchedState(undefined, "users.list", api, ""),
-      ).toThrow('No history entry for route "users.list"');
-    });
-
-    it("throws when entry has null url", async () => {
+  describe("traverseToLast — an entry without a URL", () => {
+    it("is skipped, and the lookup goes on to an earlier entry of the route", async () => {
       await router.start();
       await router.navigate("users.list");
+      await router.navigate("home");
+      await router.navigate("users.view", { id: "42" });
 
-      const api = getPluginApi(router);
       const entries = browser.entries();
-      const userListEntry = entries[1];
-      const entryWithNullUrl = Object.assign(
-        Object.create(Object.getPrototypeOf(userListEntry)),
-        userListEntry,
+      const entryWithoutUrl = Object.assign(
+        Object.create(Object.getPrototypeOf(entries[2])),
+        entries[2],
         { url: null },
       ) as NavigationHistoryEntry;
 
-      expect(() =>
-        resolveEntryToMatchedState(entryWithNullUrl, "users.list", api, ""),
-      ).toThrow('No matching route for entry URL "null"');
-    });
+      vi.spyOn(browser, "entries").mockReturnValue([
+        entries[0],
+        entries[1],
+        entryWithoutUrl,
+        entries[3],
+      ]);
 
-    it("throws when entry URL exists but does not match any route", async () => {
-      await router.start();
-      await router.navigate("users.list");
+      const state = await router.traverseToLast("users.list");
 
-      const api = getPluginApi(router);
-      const entries = browser.entries();
-      const userListEntry = entries[1];
-      const entryWithUnknownUrl = Object.assign(
-        Object.create(Object.getPrototypeOf(userListEntry)),
-        userListEntry,
-        { url: "http://localhost/no-such-route" },
-      ) as NavigationHistoryEntry;
-
-      expect(() =>
-        resolveEntryToMatchedState(entryWithUnknownUrl, "users.list", api, ""),
-      ).toThrow(
-        'No matching route for entry URL "http://localhost/no-such-route"',
-      );
-    });
-
-    it("throws when entry URL uses arbitrary scheme with unmatchable path", async () => {
-      await router.start();
-      await router.navigate("users.list");
-
-      const api = getPluginApi(router);
-      const entries = browser.entries();
-      const userListEntry = entries[1];
-      // Arbitrary scheme (Tauri/Electron custom protocols are now accepted by
-      // safeParseUrl); the path /evil doesn't match the users.list route.
-      const entryWithUnknownPath = Object.assign(
-        Object.create(Object.getPrototypeOf(userListEntry)),
-        userListEntry,
-        { url: "ftp://example.com/evil" },
-      ) as NavigationHistoryEntry;
-
-      expect(() =>
-        resolveEntryToMatchedState(entryWithUnknownPath, "users.list", api, ""),
-      ).toThrow("No matching route");
-    });
-
-    it("returns {entry, matchedState} on success", async () => {
-      await router.start();
-      await router.navigate("users.list");
-
-      const api = getPluginApi(router);
-      const entries = browser.entries();
-      const userListEntry = entries[1];
-
-      const result = resolveEntryToMatchedState(
-        userListEntry,
-        "users.list",
-        api,
-        "",
-      );
-
-      expect(result.entry).toBe(userListEntry);
-      expect(result.matchedState.name).toBe("users.list");
-    });
-
-    it("strips base path before matching", async () => {
-      router.stop();
-      unsubscribe?.();
-
-      mockNav = new MockNavigation("http://localhost/app/");
-      browser = createMockNavigationBrowser(mockNav);
-      router = createRouter(routerConfig, { defaultRoute: "home" });
-      unsubscribe = router.usePlugin(
-        navigationPluginFactory({ base: "/app" }, browser),
-      );
-      await router.start();
-      await router.navigate("users.list");
-
-      const api = getPluginApi(router);
-      const entries = browser.entries();
-      const userListEntry = entries.at(-1);
-
-      const result = resolveEntryToMatchedState(
-        userListEntry,
-        "users.list",
-        api,
-        "/app",
-      );
-
-      expect(result.matchedState.name).toBe("users.list");
-      expect(result.matchedState.path).toBe("/users/list");
+      expect(state.name).toBe("users.list");
+      expect(mockNav.currentEntry?.key).toBe(entries[1].key);
     });
   });
 

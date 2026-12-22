@@ -108,8 +108,8 @@ describe("scroll-restore keyOf — Property Tests", () => {
     });
 
     // The converse, and it is deliberate: two states that print one URL share
-    // one bucket, whatever their bags hold. That is the #1923 trade — the
-    // functional suite (`scroll-restore-key-1923.test.ts`) owns the case it
+    // one bucket, whatever their bags hold. That is the #1923 trade — react's
+    // `RouterProvider.scroll-history-plugins-2912.test.tsx` owns the case it
     // exists for, a <Link>'s `"2"` and a URL's parsed `2`.
     test("two states printing one path share one bucket", () => {
       const fromLink = {

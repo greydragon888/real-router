@@ -19,7 +19,7 @@ import {
   noop,
 } from "../helpers/testUtils";
 
-import type { Browser } from "../../src/browser-env";
+import type { Browser } from "@real-router/browser-plugin";
 import type { Router, State, Unsubscribe } from "@real-router/core";
 
 const STUB_TRANSITION = Object.freeze({
@@ -31,6 +31,15 @@ const STUB_TRANSITION = Object.freeze({
     intersection: "",
   }),
 }) as unknown as State["transition"];
+
+// The traversal, the transition and the plugin's own return each take a task.
+const settle = async (): Promise<void> => {
+  for (let i = 0; i < 8; i++) {
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
+  }
+};
 
 let router: Router;
 let mockedBrowser: Browser;
@@ -1007,6 +1016,468 @@ describe("Browser Plugin — Popstate", () => {
       // The deferred B replays from its snapshot regardless of A's skipped
       // write — final state is home, proving #757 is unaffected.
       expect(router.getState()?.name).toBe("home");
+    });
+
+    it("a Back onto an entry written before the query channel skips the write and still publishes its source", async () => {
+      // A pre-M2 entry carries no `search`. Compared as it is, it would throw
+      // inside `onTransitionSuccess`, after the URL claim and before the
+      // plugin's own claim: the transition commits without `context.browser`.
+      await router.navigate("users.view", { id: "1" });
+
+      const restored = {
+        name: "index",
+        params: {},
+        path: "/",
+        position: { run: "r", index: 0 },
+      };
+
+      globalThis.history.replaceState(restored, "", "/");
+
+      const replaceSpy = vi.spyOn(mockedBrowser, "replaceState");
+
+      globalThis.dispatchEvent(
+        new PopStateEvent("popstate", { state: restored }),
+      );
+      await new Promise((resolve) => setTimeout(resolve, 10));
+
+      expect(router.getState()?.name).toBe("index");
+      expect(router.getState()?.context.browser?.source).toBe("popstate");
+      expect(replaceSpy).not.toHaveBeenCalled();
+    });
+
+    it("KEEPS replaceState for a positioned entry whose recorded path is stale", async () => {
+      await router.navigate("users.view", { id: "1" });
+      await router.navigate("users.list");
+
+      // Name and params agree with the target; only the recorded path drifted.
+      const staleLive = {
+        name: "users.view",
+        params: { id: "1" },
+        search: {},
+        path: "/stale",
+        position: { run: "r", index: 1 },
+      };
+
+      globalThis.history.replaceState(staleLive, "", "/users/view/1");
+
+      const replaceSpy = vi.spyOn(mockedBrowser, "replaceState");
+
+      // The event carries the entry the browser navigated back to; the live
+      // record was edited after it.
+      globalThis.dispatchEvent(
+        new PopStateEvent("popstate", {
+          state: { ...staleLive, path: "/users/view/1" },
+        }),
+      );
+      await new Promise((resolve) => setTimeout(resolve, 10));
+
+      expect(router.getState()?.name).toBe("users.view");
+      expect(replaceSpy).toHaveBeenCalled();
+      expect((globalThis.history.state as { path?: string } | null)?.path).toBe(
+        "/users/view/1",
+      );
+    });
+
+    it("KEEPS replaceState for a positioned entry whose params differ from the target's", async () => {
+      router.stop();
+      const dpRouter = createRouter(
+        [
+          ...routerConfig,
+          { name: "def", path: "/def", defaultParams: { tab: "home" } },
+        ],
+        { defaultRoute: "home", queryParamsMode: "default" },
+      );
+
+      dpRouter.usePlugin(browserPluginFactory({}, mockedBrowser));
+      await dpRouter.start();
+      await dpRouter.navigate("users.view", { id: "1" });
+
+      // Same path, different params: only the final comparison tells them
+      // apart.
+      const restored = {
+        name: "def",
+        params: {},
+        search: {},
+        path: "/def",
+        position: { run: "r", index: 0 },
+      };
+
+      globalThis.history.replaceState(restored, "", "/def");
+
+      const replaceSpy = vi.spyOn(mockedBrowser, "replaceState");
+
+      globalThis.dispatchEvent(
+        new PopStateEvent("popstate", { state: restored }),
+      );
+      await new Promise((resolve) => setTimeout(resolve, 10));
+
+      expect(dpRouter.getState()?.params).toStrictEqual({ tab: "home" });
+      expect(replaceSpy).toHaveBeenCalled();
+
+      dpRouter.stop();
+    });
+
+    it("KEEPS replaceState for an equal entry that carries no position, and stamps one (#2740)", async () => {
+      await router.navigate("users.view", { id: "1" });
+
+      const restored = { name: "index", params: {}, search: {}, path: "/" };
+
+      globalThis.history.replaceState(restored, "", "/");
+
+      const replaceSpy = vi.spyOn(mockedBrowser, "replaceState");
+
+      globalThis.dispatchEvent(
+        new PopStateEvent("popstate", { state: restored }),
+      );
+      await new Promise((resolve) => setTimeout(resolve, 10));
+
+      expect(router.getState()?.name).toBe("index");
+      expect(replaceSpy).toHaveBeenCalled();
+      expect(
+        (globalThis.history.state as { position?: unknown } | null)?.position,
+      ).toStrictEqual({ run: expect.any(String), index: expect.any(Number) });
+    });
+  });
+
+  describe("a traversal between two fragments of one path (#532)", () => {
+    it("is forced past SAME_STATES and lands on the fragment it reached", async () => {
+      globalThis.history.replaceState({}, "", "/home");
+      router.usePlugin(browserPluginFactory({}));
+      await router.start();
+      await router.navigate("home", {}, undefined, { hash: "a", force: true });
+      await router.navigate("home", {}, undefined, { hash: "b", force: true });
+
+      globalThis.history.back();
+      await settle();
+
+      expect({
+        address: globalThis.location.pathname + globalThis.location.hash,
+        url: router.getState()?.context.url,
+        source: router.getState()?.context.browser?.source,
+      }).toStrictEqual({
+        address: "/home#a",
+        url: { hash: "a", hashChanged: true },
+        source: "popstate",
+      });
+    });
+
+    it("reaches the plugins as a forced hash change; a Back to another path as neither", async () => {
+      // Plugins read the traversal's options in their hooks: a hash-only
+      // traversal is a hash change, one that changes the path is not.
+      const seen: Record<string, unknown>[] = [];
+
+      globalThis.history.replaceState({}, "", "/home");
+      router.usePlugin(browserPluginFactory({}), () => ({
+        onTransitionSuccess: (_toState, _fromState, opts) => {
+          if (opts.source === "popstate") {
+            seen.push({
+              force: opts.force,
+              hashChange: opts.hashChange,
+              hash: opts.hash,
+            });
+          }
+        },
+      }));
+      await router.start();
+      await router.navigate("users.list", {}, undefined, { hash: "top" });
+      await router.navigate("home", {}, undefined, { hash: "a" });
+      await router.navigate("home", {}, undefined, { hash: "b", force: true });
+
+      globalThis.history.back();
+      await settle();
+      globalThis.history.back();
+      await settle();
+
+      expect(seen).toStrictEqual([
+        { force: true, hashChange: true, hash: "a" },
+        { force: undefined, hashChange: undefined, hash: "top" },
+      ]);
+    });
+
+    it("a Back from an entry the page pushed at the address the router shows starts no transition", async () => {
+      // A history-backed modal on a page with a fragment: Back lands on the
+      // router's own entry, path and fragment as published.
+      let transitions = 0;
+
+      globalThis.history.replaceState({}, "", "/home");
+      router.usePlugin(browserPluginFactory({}));
+      await router.start();
+      await router.navigate("home", {}, undefined, { hash: "a", force: true });
+      globalThis.history.pushState({ modal: true }, "", "/home#a");
+      unsubscribe = router.subscribe(() => {
+        transitions++;
+      });
+
+      globalThis.history.back();
+      await settle();
+
+      expect({
+        transitions,
+        address: globalThis.location.pathname + globalThis.location.hash,
+        url: router.getState()?.context.url,
+      }).toStrictEqual({
+        transitions: 0,
+        address: "/home#a",
+        url: { hash: "a", hashChanged: true },
+      });
+    });
+
+    it("a traversal to another path carries the fragment it reached", async () => {
+      globalThis.history.replaceState({}, "", "/home");
+      router.usePlugin(browserPluginFactory({}));
+      await router.start();
+      await router.navigate("users.list", {}, undefined, { hash: "top" });
+      await router.navigate("home", {}, undefined, { hash: "" });
+
+      globalThis.history.back();
+      await settle();
+
+      expect({
+        route: router.getState()?.name,
+        url: router.getState()?.context.url,
+      }).toStrictEqual({
+        route: "users.list",
+        url: { hash: "top", hashChanged: true },
+      });
+    });
+  });
+
+  describe("a Back queued behind a guard resolves the entry it fired on (#757, #1210)", () => {
+    // Entries other code wrote carry no position, so the first Back's write
+    // lands on the entry the browser has moved on to, and overwrites its URL
+    // before the queued Back is replayed.
+    it("its path and its fragment are the ones read when it fired", async () => {
+      const warn = vi.spyOn(console, "warn").mockImplementation(noop);
+
+      globalThis.history.replaceState(null, "", "/home");
+      globalThis.history.pushState(null, "", "/users/view/2#target");
+      globalThis.history.pushState(null, "", "/users/view/1");
+      globalThis.history.pushState(null, "", "/users/list");
+
+      router.usePlugin(browserPluginFactory({}));
+      await router.start();
+
+      let release: ((allowed: boolean) => void) | undefined;
+
+      getLifecycleApi(router).addDeactivateGuard(
+        "users.list",
+        () => () =>
+          new Promise<boolean>((resolve) => {
+            release = resolve;
+          }),
+      );
+
+      globalThis.history.back();
+      await settle();
+      globalThis.history.back();
+      await settle();
+      release?.(true);
+      await settle();
+
+      expect({
+        route: router.getState()?.name,
+        params: router.getState()?.params,
+        hash: router.getState()?.context.url?.hash,
+        address: globalThis.location.pathname + globalThis.location.hash,
+      }).toStrictEqual({
+        route: "users.view",
+        params: { id: "2" },
+        hash: "target",
+        address: "/users/view/2#target",
+      });
+
+      warn.mockRestore();
+    });
+  });
+
+  describe("the rewrite of a refused traversal's entry (#532, #2740)", () => {
+    // A browser without `go` cannot travel back, so a refused traversal
+    // rewrites the entry it reached with the router's own URL.
+    const stayingBrowser = (): Browser => {
+      const browser = createMockedBrowser(noop);
+
+      delete (browser as { go?: unknown }).go;
+
+      return browser;
+    };
+
+    it("keeps the router's fragment, encoded", async () => {
+      const browser = stayingBrowser();
+
+      router.usePlugin(browserPluginFactory({}, browser));
+      await router.start();
+      await router.navigate("users.view", { id: "1" }, undefined, {
+        hash: "a b",
+      });
+      getLifecycleApi(router).addDeactivateGuard(
+        "users.view",
+        () => () => false,
+      );
+
+      const replaceSpy = vi.spyOn(browser, "replaceState");
+
+      globalThis.dispatchEvent(
+        new PopStateEvent("popstate", {
+          state: { name: "home", params: {}, path: "/home" },
+        }),
+      );
+      await settle();
+
+      expect(router.getState()?.name).toBe("users.view");
+      expect(replaceSpy.mock.calls.at(-1)?.[1]).toBe("/users/view/1#a%20b");
+    });
+
+    it("keeps the router's query", async () => {
+      const browser = stayingBrowser();
+
+      router.stop();
+      router = createRouter(queryRouterConfig, { defaultRoute: "home" });
+      router.usePlugin(browserPluginFactory({}, browser));
+      await router.start();
+      await router.navigate("users.list", {}, { tab: "a" });
+      getLifecycleApi(router).addDeactivateGuard(
+        "users.list",
+        () => () => false,
+      );
+
+      const replaceSpy = vi.spyOn(browser, "replaceState");
+
+      globalThis.dispatchEvent(
+        new PopStateEvent("popstate", {
+          state: { name: "home", params: {}, path: "/home" },
+        }),
+      );
+      await settle();
+
+      expect(replaceSpy.mock.calls.at(-1)?.[1]).toBe("/users/list?tab=a");
+    });
+
+    it("keeps the address of a not-found the router shows", async () => {
+      // A not-found has no route to build a URL from: its own path is the
+      // address.
+      const browser = stayingBrowser();
+
+      router.stop();
+      router = createRouter(routerConfig, {
+        defaultRoute: "home",
+        allowNotFound: true,
+      });
+      router.usePlugin(browserPluginFactory({}, browser));
+      await router.start();
+      router.navigateToNotFound("/gone");
+      getLifecycleApi(router).addActivateGuard("home", () => () => false);
+
+      const replaceSpy = vi.spyOn(browser, "replaceState");
+
+      globalThis.dispatchEvent(
+        new PopStateEvent("popstate", {
+          state: { name: "home", params: {}, path: "/home" },
+        }),
+      );
+      await settle();
+
+      expect(router.getState()?.path).toBe("/gone");
+      expect(replaceSpy.mock.calls.at(-1)?.[1]).toBe("/gone");
+    });
+
+    it("a rewrite the browser refuses is swallowed, and the next Back is taken", async () => {
+      // Safari refuses a burst of history writes with a SecurityError.
+      const browser = stayingBrowser();
+      const rejections: unknown[] = [];
+      const onRejection = (reason: unknown): void => {
+        rejections.push(reason);
+      };
+
+      process.on("unhandledRejection", onRejection);
+      router.usePlugin(browserPluginFactory({}, browser));
+      await router.start();
+      await router.navigate("users.view", { id: "1" });
+
+      let refusing = true;
+
+      getLifecycleApi(router).addDeactivateGuard(
+        "users.view",
+        () => () => !refusing,
+      );
+      browser.replaceState = () => {
+        throw new DOMException("Too many calls", "SecurityError");
+      };
+
+      globalThis.dispatchEvent(
+        new PopStateEvent("popstate", {
+          state: { name: "home", params: {}, path: "/home" },
+        }),
+      );
+      await settle();
+
+      const refused = router.getState()?.name;
+
+      refusing = false;
+      globalThis.dispatchEvent(
+        new PopStateEvent("popstate", {
+          state: { name: "home", params: {}, path: "/home" },
+        }),
+      );
+      await settle();
+      process.off("unhandledRejection", onRejection);
+
+      expect({
+        refused,
+        taken: router.getState()?.name,
+        rejections,
+      }).toStrictEqual({
+        refused: "users.view",
+        taken: "home",
+        rejections: [],
+      });
+    });
+  });
+
+  describe("a traversal onto a not-found entry under allowNotFound (#1448)", () => {
+    const commitsOf = (target: Router): string[] => {
+      const commits: string[] = [];
+
+      target.subscribe(({ route }) => {
+        commits.push(route.path);
+      });
+
+      return commits;
+    };
+
+    const traverseTo = async (url: string): Promise<void> => {
+      globalThis.history.replaceState(null, "", url);
+      globalThis.dispatchEvent(new PopStateEvent("popstate", { state: null }));
+      await settle();
+    };
+
+    beforeEach(async () => {
+      router.stop();
+      router = createRouter(routerConfig, {
+        defaultRoute: "home",
+        allowNotFound: true,
+      });
+      router.usePlugin(browserPluginFactory({}, mockedBrowser));
+      await router.start();
+    });
+
+    it("the not-found the router already shows for that path commits nothing", async () => {
+      await traverseTo("/gone");
+
+      const commits = commitsOf(router);
+
+      await traverseTo("/gone");
+
+      expect(commits).toStrictEqual([]);
+    });
+
+    it("a not-found of another path commits", async () => {
+      await traverseTo("/gone");
+
+      const commits = commitsOf(router);
+
+      await traverseTo("/elsewhere");
+
+      expect(commits).toStrictEqual(["/elsewhere"]);
     });
   });
 });

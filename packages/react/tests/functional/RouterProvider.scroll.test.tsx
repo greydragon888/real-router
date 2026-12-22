@@ -269,6 +269,41 @@ describe("RouterProvider — scrollRestoration", () => {
     expect(Object.values(saved)).toContain(250);
   });
 
+  // Some embedded browsers declare the property read-only, and the
+  // assignment throws there.
+  it("mounts where history.scrollRestoration rejects the assignment, and still captures", async () => {
+    Object.defineProperty(history, "scrollRestoration", {
+      configurable: true,
+      get: () => "auto",
+      set: () => {
+        throw new TypeError("scrollRestoration is read-only");
+      },
+    });
+
+    try {
+      setScrollY(250);
+
+      render(
+        <RouterProvider router={router} scrollRestoration={{ mode: "restore" }}>
+          <div />
+        </RouterProvider>,
+      );
+
+      await act(async () => {
+        await router.navigate("about");
+      });
+
+      const saved = JSON.parse(sessionStorage.getItem(STORAGE_KEY)!) as Record<
+        string,
+        number
+      >;
+
+      expect(Object.values(saved)).toContain(250);
+    } finally {
+      delete (history as { scrollRestoration?: unknown }).scrollRestoration;
+    }
+  });
+
   it("in-place replace navigation leaves scroll untouched (restore skipped)", async () => {
     const scrollTo = vi.spyOn(globalThis, "scrollTo");
 

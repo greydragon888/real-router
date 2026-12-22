@@ -387,10 +387,12 @@ export function createScrollRestoration(
     // plugin arm. A flag is read for truthiness: core commits a JS caller's
     // non-boolean flag unchanged.
     const transition = route.transition as State["transition"] | undefined;
+    // `navigation-plugin` commits a reload with no `transition.reload`, so its
+    // `navigationType` decides; its `"replace"` always comes with
+    // `transition.replace`.
     const reload =
       (transition?.reload ?? false) || nav?.navigationType === "reload";
-    const replace =
-      (transition?.replace ?? false) || nav?.navigationType === "replace";
+    const replace = transition?.replace ?? false;
     const settled = scrollSettled;
 
     // Browsers dispatch reload as the initial navigation after refresh, so

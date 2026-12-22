@@ -55,8 +55,8 @@ export function normalizeBase(base: string): string {
  * never emits such an escape in the first place, so the class is only reachable
  * from a hand-typed URL, where the address bar now keeps what was typed.
  *
- * `encodeURI` still throws on a lone surrogate — measured, not assumed — so the
- * guard below stays reachable and keeps its warning.
+ * Every caller hands it a location the URL parser serialised, which holds no
+ * lone surrogate, so `encodeURI` does not throw on it.
  *
  * ⚑ The `includes` is a fast path, and it is load-bearing: only browser-plugin
  * memoizes this call (`createDefaultBrowser`), while `navigation-plugin`'s
@@ -69,16 +69,9 @@ export function normalizeBase(base: string): string {
  * Without the `includes` the common path is only −18.2 %, so the branch buys
  * more than half the win.
  */
-export const safelyEncodePath = (path: string): string => {
-  try {
-    return path.includes("%")
-      ? path.replaceAll(/%[0-9A-Fa-f]{2}|[^%]+|%/g, (chunk) =>
-          chunk.startsWith("%") ? chunk : encodeURI(chunk),
-        )
-      : encodeURI(path);
-  } catch (error) {
-    console.warn(`[browser-env] Could not encode path "${path}"`, error);
-
-    return path;
-  }
-};
+export const safelyEncodePath = (path: string): string =>
+  path.includes("%")
+    ? path.replaceAll(/%[0-9A-Fa-f]{2}|[^%]+|%/g, (chunk) =>
+        chunk.startsWith("%") ? chunk : encodeURI(chunk),
+      )
+    : encodeURI(path);

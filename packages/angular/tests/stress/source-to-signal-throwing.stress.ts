@@ -12,8 +12,8 @@ import type { RouterSource } from "@real-router/sources";
  * unspecified behavior — does the cached signal value stay readable, or
  * does a stale subscription fire and crash on the next emit?
  *
- * Expected: `destroyRef.onDestroy` already calls `unsubscribe()` + `source.destroy()`
- * inside `sourceToSignal`, so the signal must hold the last good value, and
+ * Expected: `destroyRef.onDestroy` runs the unsubscribe inside
+ * `sourceToSignal`, so the signal must hold the last good value, and
  * post-destroy `getSnapshot()` calls inside the source itself must not be
  * triggered by the bridge (no listener remains).
  */
@@ -44,10 +44,7 @@ function createThrowAfterDestroySource<T>(initial: T): RouterSource<T> & {
         listener = null;
       };
     },
-    destroy: () => {
-      // marks the source as torn down — any subsequent getSnapshot must throw
-      shouldThrow = true;
-    },
+    destroy: () => {},
     emit: (value: T) => {
       current = value;
       listener?.();
@@ -78,10 +75,11 @@ describe("sourceToSignal — source throws in getSnapshot after destroy", () => 
     expect(fixture.componentInstance.sig()).toBe(1);
 
     fixture.destroy();
+    source.triggerThrow();
 
-    // Source.destroy() flips shouldThrow=true. Any future emit() that reaches
-    // the listener would call getSnapshot() and throw. The bridge MUST have
-    // unsubscribed in onDestroy, so this emit must be a no-op.
+    // Any emit() that reaches the listener now calls getSnapshot() and throws.
+    // The bridge MUST have unsubscribed in onDestroy, so this emit must be a
+    // no-op.
     expect(() => {
       source.emit(99);
     }).not.toThrow();

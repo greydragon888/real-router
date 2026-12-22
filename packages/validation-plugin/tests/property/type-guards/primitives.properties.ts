@@ -77,17 +77,18 @@ describe("Primitive Type Guards Properties", () => {
         fc.string({ minLength: 1, maxLength: 20 }),
       ],
       { numRuns: 10_000 },
-    )("returns false for non-existing keys", (obj, nonExistingKey) => {
-      // Ensure the key doesn't exist (neither own nor inherited)
-      if (Object.hasOwn(obj, nonExistingKey)) {
-        delete obj[nonExistingKey];
+    )("returns false for any key the object does not own", (obj, key) => {
+      if (Object.hasOwn(obj, key)) {
+        delete obj[key];
       }
 
-      // isObjKey uses 'in' operator, which checks inherited properties too
-      // So if the key is inherited (e.g., "valueOf", "toString"), it returns true
-      const expectedResult = nonExistingKey in obj;
+      expect(isObjKey(key, obj)).toBe(false);
+    });
 
-      expect(isObjKey(nonExistingKey, obj)).toBe(expectedResult);
+    it("returns false for a name only the prototype chain answers to", () => {
+      for (const key of ["toString", "constructor", "hasOwnProperty"]) {
+        expect(isObjKey(key, { arrayFormat: true })).toBe(false);
+      }
     });
 
     test.prop([fc.string(), fc.dictionary(fc.string(), fc.anything())], {

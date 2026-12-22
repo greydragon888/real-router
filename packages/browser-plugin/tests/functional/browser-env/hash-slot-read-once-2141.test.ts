@@ -1,20 +1,17 @@
-// #2141 — the plugin `buildUrl` asks the caller's options for the fragment
-// slot, then takes it from a second read.
+// #2141 — `buildUrl` and `replaceHistoryState` read the caller's fragment slot
+// once: the tri-state is decided on the value that is then printed.
 //
-// `createPluginBuildUrl` gates on `opts?.hash === undefined` and then normalises
-// `opts.hash`. Two reads of a slot on an object the APPLICATION owns, so a
-// value that answers differently between them is gated on one and printed from
-// the other — the #1899 ask-then-take shape, on the URL a plugin hands back.
+// Two reads of a slot on an object the APPLICATION owns would let a value that
+// answers differently between them be gated on one and printed from the other
+// — the #1899 ask-then-take shape, on the URL a plugin hands back.
 import { createRouter } from "@real-router/core";
-import { getPluginApi } from "@real-router/core/api";
 import { describe, expect, it, vi } from "vitest";
 
-import {
-  createPluginBuildUrl,
-  createReplaceHistoryState,
-} from "../../../src/browser-env/plugin-utils";
-import { routerConfig } from "../../helpers/testUtils";
+import { browserPluginFactory } from "@real-router/browser-plugin";
 
+import { createMockedBrowser, routerConfig } from "../../helpers/testUtils";
+
+import type { Browser } from "@real-router/browser-plugin";
 import type { Router } from "@real-router/core";
 
 describe("#2141 — the fragment slot is gated and printed from one read", () => {
@@ -34,11 +31,22 @@ describe("#2141 — the fragment slot is gated and printed from one read", () =>
       },
     );
 
-  it("prints the fragment the gate admitted", () => {
-    const router: Router = createRouter(routerConfig, {});
-    const buildUrl = createPluginBuildUrl(router, "");
+  const routerOver = (browser?: Browser): Router => {
+    const router = createRouter(routerConfig, {});
+
+    router.usePlugin(browserPluginFactory({}, browser));
+
+    return router;
+  };
+
+  it("buildUrl prints the fragment the gate admitted", () => {
     const counter = { n: 0 };
-    const url = buildUrl("users.list", {}, {}, driftingOpts(counter));
+    const url = routerOver().buildUrl(
+      "users.list",
+      {},
+      {},
+      driftingOpts(counter),
+    );
 
     expect({ url, reads: counter.n }).toStrictEqual({
       url: "/users/list#FIRST",
@@ -46,38 +54,39 @@ describe("#2141 — the fragment slot is gated and printed from one read", () =>
     });
   });
 
-  it("replaceHistoryState decides the tri-state on the read it uses", () => {
+  it("replaceHistoryState decides the tri-state on the read it uses", async () => {
     // ⚠ The SECOND site, and it needed its own cell: reverting this one alone
     // left the whole browser-plugin suite green. `forwardState` taught the same
     // lesson in #2143 — a sibling call site is not covered by analogy.
-    const router: Router = createRouter(routerConfig, {});
-    const replaceState = vi.fn((_state: unknown, _url: string) => undefined);
-    const replace = createReplaceHistoryState(
-      getPluginApi(router),
-      { replaceState, getHash: () => "#current" },
-      (path) => path,
-      true,
-    );
+    const browser = createMockedBrowser(() => undefined);
+    const router = routerOver(browser);
+
+    globalThis.history.replaceState(null, "", "/home#current");
+    await router.start();
+
+    const replaceState = vi.spyOn(browser, "replaceState");
     const counter = { n: 0 };
 
-    replace("users.list", {}, {}, driftingOpts(counter));
+    router.replaceHistoryState("users.list", {}, {}, driftingOpts(counter));
 
     expect({
-      url: replaceState.mock.calls[0]?.[1],
+      url: replaceState.mock.calls.at(-1)?.[1],
       reads: counter.n,
     }).toStrictEqual({ url: "/users/list#FIRST", reads: 1 });
+
+    router.stop();
+    globalThis.history.replaceState(null, "", "/");
   });
 
   it("CONTROL — an absent slot still prints no fragment, and a real one prints", () => {
     // Without this the row above passes on a `buildUrl` that stopped consulting
     // the slot at all.
-    const router: Router = createRouter(routerConfig, {});
-    const buildUrl = createPluginBuildUrl(router, "");
+    const router = routerOver();
 
     expect({
-      absent: buildUrl("users.list", {}, {}, undefined),
-      empty: buildUrl("users.list", {}, {}, {}),
-      real: buildUrl("users.list", {}, {}, { hash: "section" }),
+      absent: router.buildUrl("users.list", {}, {}, undefined),
+      empty: router.buildUrl("users.list", {}, {}, {}),
+      real: router.buildUrl("users.list", {}, {}, { hash: "section" }),
     }).toStrictEqual({
       absent: "/users/list",
       empty: "/users/list",

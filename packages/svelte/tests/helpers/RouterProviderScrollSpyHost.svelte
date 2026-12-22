@@ -1,5 +1,5 @@
 <script lang="ts">
-  import RouterProvider from "../../src/RouterProvider.svelte";
+  import { RouterProvider } from "@real-router/svelte";
 
   import type { ScrollSpyOptions } from "../../src/dom-utils";
   import type { Router } from "@real-router/core";

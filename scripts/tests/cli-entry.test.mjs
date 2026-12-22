@@ -80,6 +80,10 @@ const CLIS = {
     args: ["--bogus"],
     ran: /usage: dependabot-failures\.mjs/,
   },
+  "scripts/dependabot-release-age.mjs": {
+    args: [],
+    ran: /usage: dependabot-release-age\.mjs <workspace dir>/,
+  },
   "scripts/dependabot-updates.mjs": {
     args: [],
     ran: /no updated-dependencies in the input/,
@@ -114,6 +118,11 @@ const CLIS = {
   "scripts/refusal-census.mjs": {
     args: [],
     ran: /REFUSALS with a bracketed head: \d+/,
+  },
+  // An argument stops it before it reads the index, whose conflicts it resolves.
+  "scripts/resolve-dep-conflicts.mjs": {
+    args: ["--bogus"],
+    ran: /usage: resolve-dep-conflicts\.mjs/,
   },
   "scripts/scripts-tests.mjs": {
     args: [],

@@ -26,6 +26,14 @@ describe("S19: Route CRUD under load", () => {
 
     const routesApi = getRoutesApi(router);
 
+    // Warm-up: the first cycles pay the CRUD path's one-time costs (JIT, lazy
+    // caches), which the reading below must not carry.
+    for (let i = 0; i < 1500; i++) {
+      routesApi.add({ name: `warm${i}`, path: `/warm${i}` });
+      await router.navigate(`route${(i % 9) + 1}`);
+      routesApi.remove(`warm${i}`);
+    }
+
     const heapBefore = takeHeapSnapshot();
 
     for (let i = 0; i < 3000; i++) {
@@ -48,10 +56,11 @@ describe("S19: Route CRUD under load", () => {
     // ago is gone — `has() === false` is the discriminating remove() invariant.
     expect(router.getState()?.name).toBe("route3");
     expect(routesApi.has("dynamic0")).toBe(false);
-    // Borderline-genuine heap (unique route names → a remove() leak WOULD
-    // accumulate, no hard cap), kept as a throughput ceiling; the has() check
-    // above is the precise discriminator.
-    expect(delta, `Heap grew by ${formatBytes(delta)}`).toBeLessThan(2 * MB);
+    // Genuine leak guard: every add and remove builds a new tree, and a store
+    // that kept the previous one grows with the cycles (unique route names, no
+    // hard cap). The threshold sits between max(3× healthy, 256 KB) and a
+    // third of the delta with every previous tree kept.
+    expect(delta, `Heap grew by ${formatBytes(delta)}`).toBeLessThan(0.5 * MB);
   }, 30_000);
 
   it("S19.2: update() route config during 200 navigations", async () => {

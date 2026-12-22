@@ -10,9 +10,7 @@ import {
 import { useState } from "react";
 import { describe, beforeEach, afterEach, it, expect } from "vitest";
 
-import { RouterProvider } from "@real-router/react";
-
-import { useRouterTransition } from "../../src/hooks/useRouterTransition";
+import { RouterProvider, useRouterTransition } from "@real-router/react";
 
 import type { Router } from "@real-router/core";
 import type { FC, PropsWithChildren } from "react";

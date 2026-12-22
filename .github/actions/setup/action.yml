@@ -9,7 +9,7 @@ description: Shared CI setup — pnpm, Node (from `.nvmrc`), the pnpm store from
 inputs:
   install-args:
     description: Arguments passed to `pnpm install` (e.g. `--frozen-lockfile --ignore-scripts`).
-      They word-split unquoted, so a value carries no quotes (`--filter .>vale`).
+      They word-split unquoted, so a value carries no quotes (`--filter ./toolchain/repo>vale`).
     required: false
     default: "--frozen-lockfile"
   install:
@@ -41,37 +41,25 @@ runs:
   using: composite
   steps:
     - name: Install pnpm
-      # Pinned by commit, as `.github/zizmor.yml` requires of an action outside
-      # `actions/*` and `github/*`. pnpm 12 support landed in v6.1.0: a pin below
-      # it installs a launcher that cannot bootstrap the pnpm 12 pin in
-      # `packageManager`, and its setup step fails. Dependabot bumps it from here.
+      # ⚠ From v6.1.0 on: an older one cannot start the pnpm 12 that
+      # `packageManager` pins.
       uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
     - name: Setup Node.js
-      # Kept in lockstep with the workflows' pin by hand until 2026-08-01: this
-      # file was outside Dependabot's scan (see the `directories` note in
-      # dependabot.yml), so it sat on v6 while every workflow moved to v7.
-      # Now covered — Dependabot bumps it with the rest.
       uses: actions/setup-node@v7
       with:
-        # Read from `.nvmrc` (repo root, resolved against GITHUB_WORKSPACE): CI
-        # runs the release the file pins, to the patch, whichever one the
-        # runner image caches — the one `.husky/pre-commit` compares a dev
-        # machine against. Safe here because every caller checks out first, as
-        # documented above.
+        # The release CI runs, to the patch.
         node-version-file: .nvmrc
-        # The store cache is the steps below. setup-node keys a cache of its
-        # own by the lockfile alone, with no fallback to an older entry.
+        # ⚠ Off: setup-node keys its cache by the lockfile alone, with no older
+        # entry to fall back on. The steps below cache the store.
         package-manager-cache: false
 
     - name: Stamp CI identity for turbo telemetry
       shell: bash
       run: bash "$GITHUB_ACTION_PATH/stamp.sh"
 
-    # The key: the OS, the architecture, the workspace and the sha256 of its
-    # lockfile. The prefix without the hash is the fallback, so a lockfile
-    # change restores the latest store of the workspace and fetches only what
-    # is new — the `aqua:` tools of the root among what it already holds.
+    # The prefix is the fallback: a changed lockfile restores the workspace's
+    # latest store and fetches only what is new.
     - name: Locate the pnpm store
       id: store
       if: inputs.store-cache != 'off'
@@ -106,13 +94,11 @@ runs:
       working-directory: ${{ inputs.working-directory }}
       env:
         INSTALL_ARGS: ${{ inputs.install-args }}
-      # Unquoted on purpose: install-args may carry multiple flags that must
-      # word-split (e.g. `--frozen-lockfile --ignore-scripts`).
+      # ⚠ Unquoted: the arguments have to split.
       run: pnpm install $INSTALL_ARGS
 
-    # After a miss of the exact key only: an exact hit is that store already.
-    # Prune drops what the restored store held for an older lockfile and this
-    # install links nothing of, so an entry holds one lockfile's packages.
+    # Only after a miss of the exact key: a hit is that store already. Prune
+    # drops what an older lockfile left, so an entry holds the packages of one.
     - name: Prune the pnpm store
       if: inputs.store-cache == 'save' && steps.restore.outputs.cache-hit != 'true'
       shell: bash

@@ -14,8 +14,8 @@ import type { RouteDefinition } from "../../../src/engine/types";
  *
  * Duplicate detection is O(n): names via a `Set`, paths via a
  * `Map<parent, Set<path>>`. No heap assertions (validation allocates only the
- * tracking Set/Map, GC'd after); the signals are anti-quadratic timing and
- * buried-conflict correctness.
+ * tracking Set/Map, GC'd after); the signals are the operations `validateRoute`
+ * performs on those structures, counted, and buried-conflict correctness.
  *
  * `validateRoute` also recurses into `children`, so S5 adds a recursion-depth
  * guard for deeply nested batches — the third recursive function in the package
@@ -25,14 +25,107 @@ import type { RouteDefinition } from "../../../src/engine/types";
  * coverage despite being the opt-in validation hot path on every nested config.
  */
 
-function validateBatch(routes: RouteDefinition[]): Set<string> {
+interface TrackingOps {
+  lookups: number;
+  scans: number;
+}
+
+// A batch tracking Set that counts what is done to it: `has` / `add` are
+// lookups, any iteration is a scan. Seeded through `super.add`, so seeding is
+// neither.
+class CountingSet extends Set<string> {
+  readonly #ops: TrackingOps;
+
+  constructor(ops: TrackingOps, values: Iterable<string> = []) {
+    super();
+    this.#ops = ops;
+
+    for (const value of values) {
+      super.add(value);
+    }
+  }
+
+  override has(value: string): boolean {
+    this.#ops.lookups++;
+
+    return super.has(value);
+  }
+
+  override add(value: string): this {
+    this.#ops.lookups++;
+
+    return super.add(value);
+  }
+
+  override [Symbol.iterator](): SetIterator<string> {
+    this.#ops.scans++;
+
+    return super[Symbol.iterator]();
+  }
+
+  override values(): SetIterator<string> {
+    this.#ops.scans++;
+
+    return super.values();
+  }
+
+  override keys(): SetIterator<string> {
+    this.#ops.scans++;
+
+    return super.keys();
+  }
+
+  override entries(): SetIterator<[string, string]> {
+    this.#ops.scans++;
+
+    return super.entries();
+  }
+
+  override forEach(
+    callback: (value: string, key: string, set: Set<string>) => void,
+    thisArg?: unknown,
+  ): void {
+    this.#ops.scans++;
+    super.forEach(callback, thisArg);
+  }
+}
+
+// The per-parent path Map: `get` / `set` are lookups. A Set `validateRoute`
+// stores in it is swapped for a CountingSet, so the per-level path lookups and
+// scans count too.
+class CountingMap extends Map<string, Set<string>> {
+  readonly #ops: TrackingOps;
+
+  constructor(ops: TrackingOps) {
+    super();
+    this.#ops = ops;
+  }
+
+  override get(key: string): Set<string> | undefined {
+    this.#ops.lookups++;
+
+    return super.get(key);
+  }
+
+  override set(key: string, value: Set<string>): this {
+    this.#ops.lookups++;
+
+    return super.set(key, new CountingSet(this.#ops, value));
+  }
+}
+
+function validateBatch(
+  routes: RouteDefinition[],
+  ops?: TrackingOps,
+): Set<string> {
   // Mirrors validation-plugin's batch loop (validators/routes.ts): shared
   // tracking structures and no registered route, as on its `replaceRoutes`
   // batch, which it judges under an emptied root, so only the batch-level
   // Set/Map checks run. Returns `seenNames` so callers can assert
   // full-recursion traversal (S5); the S4 duplicate tests ignore the return.
-  const seenNames = new Set<string>();
-  const seenPathsByParent = new Map<string, Set<string>>();
+  const counted = ops ?? { lookups: 0, scans: 0 };
+  const seenNames = new CountingSet(counted);
+  const seenPathsByParent = new CountingMap(counted);
 
   for (const route of routes) {
     validateRoute(
@@ -48,32 +141,24 @@ function validateBatch(routes: RouteDefinition[]): Set<string> {
   return seenNames;
 }
 
-// N is deliberately large. The targeted regression is `seenNames` (Set.has) /
-// `seenPathsByParent` (Map<parent,Set>) → array + `.includes`, i.e. O(n²). But
-// the quadratic *constant* is tiny, so the signal must be large enough to clear
-// the ceiling with margin. Mutationally measured under the `forks` pool:
-//   N      healthy (Set)   broken (array, O(n²))
-//   10 000     5 ms            138 ms   ← a 1 s ceiling here would be THEATRE
-//   30 000     9 ms          1 250 ms
-//   50 000    15 ms          3 734 ms   ← chosen
-// At N=50 000 the ceiling sits ~33× above healthy and ~7.5× below the broken
-// signal — discriminating on both sides, non-flaky under CPU load.
 const ROUTES = 50_000;
-const VALIDATE_MS_CEILING = 500;
 
 describe("S4: validate scale — 50k-route duplicate detection stays linear", () => {
-  it(`validates ${ROUTES} unique routes under ${VALIDATE_MS_CEILING}ms`, () => {
+  it(`validates ${ROUTES} unique routes with O(1) lookups per route and no scan`, () => {
     const routes: RouteDefinition[] = Array.from(
       { length: ROUTES },
       (_, i) => ({ name: `r${i}`, path: `/r${i}` }),
     );
+    const ops: TrackingOps = { lookups: 0, scans: 0 };
 
-    const t0 = performance.now();
+    validateBatch(routes, ops);
 
-    validateBatch(routes);
-    const ms = performance.now() - t0;
-
-    expect(ms).toBeLessThan(VALIDATE_MS_CEILING);
+    // An O(n²) duplicate check is a scan of what the batch has seen so far, on
+    // every route. Each flat route costs `has` + `add` on the names, `get` on
+    // the path Map, and `has` + `add` on its level's paths — except the first,
+    // whose level does not exist yet and is stored with one `set`.
+    expect(ops.scans).toBe(0);
+    expect(ops.lookups).toBe(5 * ROUTES - 1);
   });
 
   // Correctness-at-scale: a conflict buried mid-batch must still be caught (not

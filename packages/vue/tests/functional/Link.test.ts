@@ -4,9 +4,8 @@ import { mount, flushPromises } from "@vue/test-utils";
 import { describe, beforeEach, afterEach, it, expect, vi } from "vitest";
 import { defineComponent, h, ref } from "vue";
 
-import { Link } from "../../src/components/Link";
-import { EMPTY_PARAMS } from "../../src/constants";
-import { RouterProvider } from "../../src/RouterProvider";
+import { Link, RouterProvider } from "@real-router/vue";
+
 import { createTestRouterWithADefaultRouter } from "../helpers";
 
 import type { Router } from "@real-router/core";
@@ -418,8 +417,7 @@ describe("Link component", () => {
       ).mock.calls[0] as [string, object, undefined, object];
 
       expect(name).toBe("one-more-test");
-      // params identity is preserved through navigateWithHash → singleton.
-      expect(params).toBe(EMPTY_PARAMS);
+      expect(params).toStrictEqual({});
       // navigateWithHash spreads `extraOptions` into a fresh object, so we
       // assert the structural shape rather than identity.
       expect(options).toStrictEqual({});
@@ -866,8 +864,29 @@ describe("Link component", () => {
       ).mock.calls[0] as [string, object, undefined, object];
 
       expect(name).toBe("one-more-test");
-      expect(params).toBe(EMPTY_PARAMS);
+      expect(params).toStrictEqual({});
       expect(options).toStrictEqual({});
+    });
+
+    // An omitted `routeParams` navigates with one shared frozen bag: no click
+    // allocates its own, and nothing downstream can write into it.
+    it("navigates every click of a Link without routeParams with one frozen empty bag", async () => {
+      vi.spyOn(router, "navigate");
+
+      const wrapper = mountLink(router, { routeName: "one-more-test" });
+
+      await wrapper.find("a").trigger("click");
+      await flushPromises();
+      await wrapper.find("a").trigger("click");
+      await flushPromises();
+
+      const calls = (router.navigate as ReturnType<typeof vi.fn>).mock
+        .calls as [string, object][];
+
+      expect(calls).toHaveLength(2);
+      expect(calls[0][1]).toStrictEqual({});
+      expect(Object.isFrozen(calls[0][1])).toBe(true);
+      expect(calls[1][1]).toBe(calls[0][1]);
     });
 
     it("should render correctly without routeParams and routeOptions props", () => {

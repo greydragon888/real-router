@@ -157,10 +157,7 @@ export class RouteView {
         this.cdr.detectChanges();
       });
 
-      onCleanup(() => {
-        unsub();
-        source.destroy();
-      });
+      onCleanup(unsub);
     });
   }
 }

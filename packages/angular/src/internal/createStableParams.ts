@@ -31,7 +31,7 @@ export function createStableParams(
   return computed(() => {
     const next = read();
 
-    if (cached !== undefined && shallowEqual(cached, next)) {
+    if (shallowEqual(cached, next)) {
       return cached;
     }
 

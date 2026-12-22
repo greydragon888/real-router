@@ -20,20 +20,22 @@
     "@real-router/persistent-params-plugin": "*",
     "@real-router/preload-plugin": "*",
     "@real-router/search-schema-plugin": "*",
+    "@real-router/validation-plugin": "*",
     "@real-router/vue": "*",
     "vue": "~3.5.39",
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@playwright/test": "1.65.2",
+    "@playwright/test": "1.66.0",
+    "@real-router/memory-plugin": "*",
     "@testing-library/jest-dom": "~8.0.0",
     "@testing-library/user-event": "~14.6.1",
     "@testing-library/vue": "~8.1.0",
     "@vitejs/plugin-vue": "6.1.1",
-    "jsdom": "31.2.0",
+    "jsdom": "31.3.0",
     "typescript": "6.0.3",
-    "vite": "8.4.1",
+    "vite": "8.4.2",
     "vitest": "5.1.2",
-    "vue-tsc": "3.3.14"
+    "vue-tsc": "3.4.1"
   }
 }

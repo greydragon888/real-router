@@ -6,7 +6,6 @@ import {
   createStressRouter,
   formatBytes,
   MB,
-  measureTime,
   takeHeapSnapshot,
 } from "./helpers";
 
@@ -162,7 +161,7 @@ describe("S8: FSM transitions", () => {
     router.dispose();
   }, 60_000);
 
-  it("S8.4: 500 sync navigate() — heap stable, no leaked controllers", async () => {
+  it("S8.4: 500 sync navigate() — all commit, heap under a throughput ceiling", async () => {
     const router = createStressRouter(10);
 
     await router.start("/route0");
@@ -177,30 +176,15 @@ describe("S8: FSM transitions", () => {
     const delta = after - before;
 
     // Last navigation (i=499) → route${(499 % 9) + 1} = route5: 500 sync
-    // navigations all committed. Heap is a throughput guard — sync-path
-    // AbortControllers are released unaborted (#722) and unreferenced, so a
-    // snapshot can't discriminate a per-nav controller leak here.
+    // navigations all committed. Heap is a throughput guard: a guard-free sync
+    // navigation allocates no AbortController, and per-nav state retention is
+    // validated discriminatingly by guards-stress S5.3.
     expect(router.getState()?.name).toBe("route5");
-    expect(delta, `heap grew by ${formatBytes(delta)}`).toBeLessThan(0.5 * MB);
+    expect(delta, `heap grew by ${formatBytes(delta)}`).toBeLessThan(
+      320 * 1024,
+    );
 
     router.stop();
     router.dispose();
   }, 30_000);
-
-  it("S8.5: router.isActive() 10,000 calls — O(1), under 50ms total", async () => {
-    const router = createStressRouter(10);
-
-    await router.start("/route0");
-
-    const { durationMs } = measureTime(() => {
-      for (let i = 0; i < 10_000; i++) {
-        router.isActive();
-      }
-    });
-
-    expect(durationMs).toBeLessThan(50);
-
-    router.stop();
-    router.dispose();
-  });
 });

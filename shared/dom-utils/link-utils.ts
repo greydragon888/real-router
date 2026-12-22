@@ -34,29 +34,21 @@ const hasOwn = Object.hasOwn;
  * ⚑ `Symbol.for` makes the two the same symbol, so **the STRING is the
  * contract** — change it in one place and this warning silently stops firing.
  * The same shape core already uses for `CONFIG_FAULT`, declared twice across a
- * boundary it cannot import over, and pinned the same way: the guard is
- * `foreign-router-href-2294.test.ts`, whose cells fail on exactly that drift.
+ * boundary it cannot import over, and pinned the same way: the guard is vue's
+ * `Link.reactive-router-2294.test.ts`, whose cell fails on exactly that drift.
  */
 const ROUTER_BRAND = Symbol.for("real-router.router");
 
 /**
  * Is this a real router that core cannot read — as opposed to the `Router`-SHAPED
  * double this helper accepts by contract?
- *
- * ⚠ Read defensively: the argument is the caller's object and may be a `Proxy`
- * whose `get` trap throws. A diagnostic that throws would change where the error
- * comes FROM, which is the #1572 class, so a throwing read means "cannot tell".
  */
 function isUnreadableRouter(candidate: unknown): boolean {
-  try {
-    return (
-      (candidate as Record<symbol, unknown> | null | undefined)?.[
-        ROUTER_BRAND
-      ] === true
-    );
-  } catch {
-    return false;
-  }
+  return (
+    (candidate as Record<symbol, unknown> | null | undefined)?.[
+      ROUTER_BRAND
+    ] === true
+  );
 }
 
 /**
@@ -325,9 +317,8 @@ export function buildHref(
     // is handed a `Router`-shaped object, not necessarily a registered one, and
     // `getPluginApi` resolves it through `getInternals` — a WeakMap keyed on
     // identity, which REFUSES a test double or a `Proxy` wrapper. Such a router
-    // keeps the literal path; the stub-router CONTROL in
-    // `packages/react/tests/functional/dom-utils/forwarding-link-href-2250.test.ts`
-    // owns that.
+    // keeps the literal path; vue's `Link.reactive-router-2294.test.ts`, a
+    // router behind `reactive()`, owns that.
     let resolved: string | undefined;
     const api = readPluginApi(router, routeName);
 
@@ -720,8 +711,9 @@ export function shallowEqual(
     // `getOwnPropertyDescriptor` trap answers.
     //
     // ⚠ `key in next`, `Object.hasOwn` and `propertyIsEnumerable` are the same
-    // family, and none of them is the fix: each leaves a cell of this file's
-    // own suites red. `lint:membership` is the ratchet over the class.
+    // family, and none of them is the fix. `lint:membership` is the ratchet
+    // over the class; react's `tests/functional/dom-utils/link.test.tsx`
+    // holds the membership itself.
     //
     // The second array is free: the count already built it and threw it away.
     if (
@@ -735,11 +727,7 @@ export function shallowEqual(
   return true;
 }
 
-export function applyLinkA11y(element: HTMLElement | null | undefined): void {
-  if (!element) {
-    return;
-  }
-
+export function applyLinkA11y(element: HTMLElement): void {
   // Cross-realm safety (audit-2026-05-17 §5 HIGH #4):
   // `instanceof HTMLAnchorElement` compares against the constructor from
   // the CURRENT realm. An element created in a different window (iframe

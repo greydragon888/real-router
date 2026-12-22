@@ -1721,14 +1721,13 @@ test("a wrapper built by a call is a function of its own, and the census names i
 });
 
 test("the closed reading is a rule of forms: blocks swapped, a new job in today's shapes, or a variable set again in a branch, still read", () => {
-  const prose = STEP.run.slice(
-    STEP.run.indexOf("# prose-lint runs on every PR"),
-    STEP.run.indexOf("# repo-lints runs on every PR"),
-  );
-  const repoLints = STEP.run.slice(
-    STEP.run.indexOf("# repo-lints runs on every PR"),
-    STEP.run.indexOf("# check must have SUCCEEDED"),
-  );
+  const ifOf = (job) => {
+    const at = STEP.run.indexOf(`if [[ "\${{ needs.${job}.result }}"`);
+    assert.notEqual(at, -1, `no if over ${job}`);
+    return at;
+  };
+  const prose = STEP.run.slice(ifOf("prose-lint"), ifOf("repo-lints"));
+  const repoLints = STEP.run.slice(ifOf("repo-lints"), ifOf("check"));
   const swapped = STEP.run.replace(prose + repoLints, () => repoLints + prose);
   const lastResult = 'OVERRIDES_LINT="${{ needs.overrides-lint.result }}"\n';
   const lastOk = 'ok "$OVERRIDES_LINT"; then';

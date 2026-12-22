@@ -1,12 +1,11 @@
 import { createRouter } from "@real-router/core";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
-import { navigationPluginFactory } from "../../src";
-import { createNavigateHandler } from "../../src/navigate-handler";
+import { navigationPluginFactory } from "@real-router/navigation-plugin";
+
 import { MockNavigation } from "../helpers/mockNavigation";
 import { createMockNavigationBrowser } from "../helpers/testUtils";
 
-import type { NavigationBrowser } from "../../src/types";
 import type { Route, Router } from "@real-router/core";
 
 const ORIGIN = "http://localhost";
@@ -215,37 +214,31 @@ describe("a History API write that keeps the path and the query gets no scroll (
     });
   });
 
-  it("a custom NavigationBrowser with no current entry leaves a write the browser's scroll", () => {
+  it("a custom NavigationBrowser with no current entry leaves a write the browser's scroll", async () => {
     // Nothing tells the path and the query the write leaves.
-    const intercept = vi.fn();
-    const handler = createNavigateHandler({
-      router: {
-        isActive: () => true,
-        getState: () => undefined,
-      } as unknown as Router,
-      api: {
-        getOptions: () => ({ allowNotFound: true }),
-        matchPath: () => undefined,
-      } as unknown as Parameters<typeof createNavigateHandler>[0]["api"],
-      browser: { currentEntry: null } as unknown as NavigationBrowser,
-      stage: (_meta, start) => start(),
-      stageCommit: (_meta, commit) => commit(),
-      base: "",
-      transitionOptions: { source: "navigate", replace: true as const },
+    const write = WRITES[0];
+    const mock = new MockNavigation(urlOf(write, write.at));
+    const router = createRouter(ROUTES, {
+      defaultRoute: "home",
+      allowNotFound: true,
     });
 
-    handler({
-      canIntercept: true,
-      destination: { url: `${ORIGIN}/nowhere`, sameDocument: true },
-      hashChange: false,
-      sourceElement: null,
-      intercept,
-      signal: new AbortController().signal,
-      navigationType: "push",
-      userInitiated: false,
-    } as unknown as NavigateEvent);
+    routers.push(router);
+    router.usePlugin(
+      navigationPluginFactory(
+        {},
+        { ...createMockNavigationBrowser(mock), currentEntry: null },
+      ),
+    );
+    await router.start();
 
-    expect(intercept).toHaveBeenCalledTimes(1);
-    expect(intercept.mock.calls[0][0]).not.toHaveProperty("scroll");
+    const before = mock.scrolls.length;
+
+    write.make(mock);
+    await settle();
+
+    expect(mock.scrolls.slice(before)).toStrictEqual([
+      urlOf(write, write.lands),
+    ]);
   });
 });

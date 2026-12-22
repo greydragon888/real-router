@@ -31,9 +31,12 @@ describe(
 
     describe("Initial Render", () => {
       it("should render exactly once on initial mount", () => {
-        const { ProfiledHook } = profileHook(() => useIsActiveRoute("home"), {
-          renderOptions: { wrapper },
-        });
+        const { ProfiledHook } = profileHook(
+          () => useIsActiveRoute("home", undefined, undefined, false, true),
+          {
+            renderOptions: { wrapper },
+          },
+        );
 
         expect(ProfiledHook).toHaveRenderedTimes(1);
         expect(ProfiledHook).toHaveMountedOnce();
@@ -42,9 +45,12 @@ describe(
       it("should return correct active state on mount", async () => {
         await router.navigate("home");
 
-        const { result } = profileHook(() => useIsActiveRoute("home"), {
-          renderOptions: { wrapper },
-        });
+        const { result } = profileHook(
+          () => useIsActiveRoute("home", undefined, undefined, false, true),
+          {
+            renderOptions: { wrapper },
+          },
+        );
 
         expect(result.current).toBe(true);
       });
@@ -54,9 +60,12 @@ describe(
       it("should re-render only on active-state transition", async () => {
         await router.navigate("home");
 
-        const { ProfiledHook } = profileHook(() => useIsActiveRoute("home"), {
-          renderOptions: { wrapper },
-        });
+        const { ProfiledHook } = profileHook(
+          () => useIsActiveRoute("home", undefined, undefined, false, true),
+          {
+            renderOptions: { wrapper },
+          },
+        );
 
         ProfiledHook.snapshot();
 
@@ -78,9 +87,12 @@ describe(
       it("should re-render when returning to active route", async () => {
         await router.navigate("home");
 
-        const { ProfiledHook } = profileHook(() => useIsActiveRoute("home"), {
-          renderOptions: { wrapper },
-        });
+        const { ProfiledHook } = profileHook(
+          () => useIsActiveRoute("home", undefined, undefined, false, true),
+          {
+            renderOptions: { wrapper },
+          },
+        );
 
         ProfiledHook.snapshot();
 
@@ -96,13 +108,19 @@ describe(
       });
     });
 
-    describe("Stable params reference (useStableValue)", () => {
-      it("should not re-render when params reference changes but JSON stable", async () => {
+    describe("Stable params reference", () => {
+      it("re-renders only with its parent when params change reference, not content", async () => {
         await router.navigate("items.item", { id: "1" });
 
         const { ProfiledHook, rerender } = profileHook(
           (props: { params: Record<string, string> }) =>
-            useIsActiveRoute("items.item", props.params),
+            useIsActiveRoute(
+              "items.item",
+              props.params,
+              undefined,
+              false,
+              true,
+            ),
           { params: { id: "1" } },
           { renderOptions: { wrapper } },
         );
@@ -114,9 +132,8 @@ describe(
         rerender({ params: { id: "1" } });
         rerender({ params: { id: "1" } });
 
-        // Parent re-renders propagate, but internal source does NOT recreate
-        // (useStableValue keeps the same params reference in deps).
-        // Hook still renders (parent propagation), but active state is stable.
+        // Three parent re-renders, three renders of the hook: a new params
+        // reference with the same content adds none.
         expect(ProfiledHook).toHaveRerendered(3);
       });
     });

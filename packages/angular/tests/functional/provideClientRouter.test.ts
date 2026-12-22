@@ -18,9 +18,13 @@ import { createRouter } from "@real-router/core";
 import { getDependenciesApi } from "@real-router/core/api";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { RouterErrorBoundary } from "../../src/components/RouterErrorBoundary";
-import { NAVIGATOR, ROUTE, ROUTER } from "../../src/providers";
-import { provideClientRouter } from "../../src/ssr/functions/provideClientRouter";
+import {
+  NAVIGATOR,
+  ROUTE,
+  ROUTER,
+  RouterErrorBoundary,
+} from "@real-router/angular";
+import { provideClientRouter } from "@real-router/angular/ssr";
 
 import type { PluginFactory, Router } from "@real-router/core";
 

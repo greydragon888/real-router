@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { createLinkAction } from "../../src/actions/link.svelte";
+  import { createLinkAction } from "@real-router/svelte";
 
-  import type { LinkActionParams } from "../../src/actions/link.svelte";
+  import type { LinkActionParams } from "@real-router/svelte";
 
   let { params1, params2 }: { params1: LinkActionParams; params2: LinkActionParams } = $props();
 

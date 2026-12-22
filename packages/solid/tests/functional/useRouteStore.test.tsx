@@ -1,11 +1,14 @@
 import { errorCodes } from "@real-router/core";
-import { renderHook } from "@solidjs/testing-library";
+import { render, renderHook } from "@solidjs/testing-library";
 import { createEffect } from "solid-js";
 import { describe, beforeEach, afterEach, it, expect } from "vitest";
 
 import { RouterProvider, useRouteStore } from "@real-router/solid";
 
-import { createTestRouterWithADefaultRouter } from "../helpers";
+import {
+  countLiveSubscriptions,
+  createTestRouterWithADefaultRouter,
+} from "../helpers";
 
 import type { Router, RouterError } from "@real-router/core";
 import type { JSX } from "solid-js";
@@ -13,6 +16,12 @@ import type { JSX } from "solid-js";
 const wrapper = (router: Router) => (props: { children: JSX.Element }) => (
   <RouterProvider router={router}>{props.children}</RouterProvider>
 );
+
+function RouteStoreProbe(): JSX.Element {
+  const state = useRouteStore();
+
+  return <span>{state.route?.name}</span>;
+}
 
 describe("useRouteStore hook", () => {
   let router: Router;
@@ -47,6 +56,33 @@ describe("useRouteStore hook", () => {
     await router.navigate("items");
 
     expect(result.route?.name).toStrictEqual("items");
+  });
+
+  // `useRouteStore` builds a route source per call, so each store holds a
+  // router subscription of its own.
+  it("unmounting releases the router subscription of each store", () => {
+    const live = countLiveSubscriptions(router);
+    const mountTree = (stores: number): ReturnType<typeof render> =>
+      render(() => (
+        <RouterProvider router={router}>
+          {Array.from({ length: stores }, () => (
+            <RouteStoreProbe />
+          ))}
+        </RouterProvider>
+      ));
+
+    const bare = mountTree(0);
+    const providerOwn = live();
+
+    bare.unmount();
+
+    const tree = mountTree(2);
+
+    expect(live()).toBe(providerOwn + 2);
+
+    tree.unmount();
+
+    expect(live()).toBe(0);
   });
 
   it("should throw error if router instance was not passed to provider", () => {

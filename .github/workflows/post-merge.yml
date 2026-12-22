@@ -3,51 +3,27 @@ name: Post-Merge Build
 on:
   push:
     branches: [master]
-    # A push confined to these starts no build. No task this job runs reads
-    # them — `examples/` and `cross-router-bench/` are pnpm workspaces of their
-    # own, `.claude/` is agent configuration — so the build would only replay
-    # the cache, while its start cancelled the run still building the previous
-    # push (`cancel-in-progress` below).
-    # ⚠ Never widen this to `**/*.md`: a changeset is a `.md` file under
-    # `.changeset/`, and a push that only adds one must still reach
+    # No task of this job reads these, and a start would cancel the build of the
+    # push before.
+    # ⚠ Not `**/*.md`: a push that only adds a changeset must reach
     # `changesets.yml`, which starts on this workflow's success.
-    # ⚠ Such a push no longer re-runs a failed build either: re-run the failed
-    # run, or dispatch Changesets (see `notify-failure`).
     paths-ignore:
       - ".claude/**"
       - "cross-router-bench/**"
       - "examples/**"
 
-# ⚠ A RELEASE commit is the one build that must not be treated as superseded.
-# `cancel-in-progress` is right for ordinary pushes and wrong for exactly this
-# one: `changesets.yml` fires on a `workflow_run` whose conclusion is
-# `success`, so a cancelled release build means `changeset publish` never runs
-# and the versions that commit allocated exist only in their own CHANGELOG
-# sections — no npm release, no tag. Measured: 51 such versions across
-# 20 packages, and a 52nd appeared the next day.
-#
-# ⚑ Giving release commits their own group keyed by SHA costs nothing on the
-# ordinary path — those pushes still share one group and still cancel. The
-# alternative (dropping `cancel-in-progress` outright) pays
-# for the same protection with a wasted build on every push, which is the
-# thing the setting exists to avoid. The prefix is not a guess:
-# `changesets.yml` sets "release: version packages…" as the PR's
-# `pr-title:` and `commit-message:`, and a squash-merge of that PR keeps it.
+# ⚠ A release commit has a group of its own, so that no later push cancels its
+# build: `changesets.yml` starts on a green one alone, and the versions of a
+# cancelled one never reach npm. The prefix is the title `changesets.yml` gives
+# the release PR.
 concurrency:
-  # ⚠ DOUBLE-quoted, and that is not style: the expression contains
-  # `release: version packages`, and a colon-space inside a plain scalar makes
-  # YAML read the value as a nested key. Measured — the unquoted multi-line form
-  # fails to parse with MULTILINE_IMPLICIT_KEY.
+  # ⚠ Keep the double quotes: a plain scalar cannot hold the `: ` of that title.
   group: "post-merge-${{ github.ref }}${{ startsWith(github.event.head_commit.message, 'release: version packages') && format('-{0}', github.sha) || '' }}"
   cancel-in-progress: true
 
-# Least-privilege default (the single build job only checks out + uploads an
-# artifact). No-op today (repo default is `read`) — insurance against a future
-# flip of default_workflow_permissions.
 permissions:
   contents: read
 
-# Self-hosted ducktors/turborepo-remote-cache on Cloud Run + Cloudflare R2
 env:
   TURBO_API: ${{ vars.TURBO_API }}
   TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
@@ -70,27 +46,18 @@ jobs:
         with:
           persist-credentials: false
 
-      # A push to master saves the store master's entry holds, which every pull
-      # request restores: the setup action's default `store-cache: save`.
+      # Saves the store that every pull request restores.
       - name: Setup (pnpm + Node + install)
         uses: ./.github/actions/setup
 
-      # `test:stress` intentionally NOT included — mirrors PR CI (`ci.yml`).
-      # Leak/race-condition coverage stays in the pre-push hook, which runs
-      # `test:stress` as a dedicated `--concurrency=1` step. If a leak
-      # ever lands on master through a bot-push that bypasses pre-push (e.g.
-      # auto-merged changeset release), re-add `test:stress` to the run line.
-      # `lint` is EXPLICIT since it stopped being a `test` dependency — as a
-      # sibling task it runs in parallel with the tests instead of gating them.
+      # ⚠ `lint` is named, since `test` does not depend on it. `test:stress` is
+      # left out: it runs in pre-push.
       - name: Build
         run: >-
           pnpm turbo run bundle test test:properties lint
           --summarize
 
-      # Per-task timings of master's own build (.turbo/runs/*.json). A direct
-      # push to master gets no PR run, so this is the only record of what it
-      # rebuilt and for how long. `if: always()` makes a failing build still
-      # upload what ran. The 90 days match ci.yml's summaries.
+      # What master rebuilt and for how long, a failed build included.
       - name: Upload turbo run summary (per-task timings)
         if: always()
         uses: actions/upload-artifact@v7
@@ -99,16 +66,10 @@ jobs:
           path: .turbo/runs/
           retention-days: 90
 
-      # Publish master's bundle sizes so each PR's `bundle-size` job can diff
-      # against them via artifact download — instead of re-checking-out,
-      # re-installing, and re-bundling the base branch on every PR.
-      # size-limit exits non-zero when a limit is exceeded but still prints the
-      # JSON report, so the exit code is not the signal here — the report is.
-      # The step stays green either way (this is a measurement, not a gate), but
-      # it no longer stays SILENT: size-limit's stderr reaches the log, and a
-      # report that is missing or is not a non-empty array is announced before
-      # the fallback. An empty base is not free — it makes every package in
-      # every PR's size diff read as "new".
+      # Master's sizes, which the `bundle-size` job of a pull request compares
+      # with. ⚠ size-limit exits non-zero over a limit and still prints its
+      # report, so the report is checked and not the exit code. Without a base
+      # every package would read as new.
       - name: Measure bundle sizes (base for PR diffs)
         run: |
           npx size-limit --json > master-bundle-sizes.json || true
@@ -124,12 +85,9 @@ jobs:
           path: master-bundle-sizes.json
           retention-days: 90
 
-  # A failed build here is not just a red run — it BREAKS THE RELEASE CHAIN.
-  # changesets.yml triggers on `workflow_run` with conclusion == 'success', so a
-  # failure means no release run is created at all and pending version bumps sit
-  # on master unpublished, with no signal anywhere. Same tracking-issue pattern as
-  # examples.yml / cross-router-bench.yml, which already guard their scheduled
-  # runs this way. Recovery is a `workflow_dispatch` of Changesets (see its `on:`).
+  # A failed build starts no release run, and the pending versions stay
+  # unpublished. ⚠ `failure()`, not `!success()`: a push cancels the build
+  # before it all the time, and each would open an issue.
   notify-failure:
     name: Open issue on failure
     runs-on: ubuntu-latest

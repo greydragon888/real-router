@@ -1,5 +1,6 @@
 <script lang="ts">
-  import RouterProvider from "../../src/RouterProvider.svelte";
+  import { RouterProvider } from "@real-router/svelte";
+
   import RouteNodeCapture from "./RouteNodeCapture.svelte";
 
   import type { Router } from "@real-router/core";

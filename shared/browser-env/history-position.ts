@@ -266,10 +266,7 @@ export function withEntryPositions(
   };
 }
 
+// The plugin writes a state object, never a primitive.
 function stamp(state: unknown, position: EntryPosition): unknown {
-  if (state !== null && typeof state === "object") {
-    return { ...state, position };
-  }
-
-  return state;
+  return { ...(state as object), position };
 }

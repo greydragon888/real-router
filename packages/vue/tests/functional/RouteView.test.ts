@@ -5,13 +5,8 @@ import { mount, flushPromises } from "@vue/test-utils";
 import { describe, beforeEach, afterEach, it, expect, vi } from "vitest";
 import { Fragment, defineComponent, h } from "vue";
 
-import { RouteView } from "../../src/components/RouteView";
-import { Match, NotFound } from "../../src/components/RouteView/components";
-import {
-  collectElements,
-  isKeepAliveEnabled,
-} from "../../src/components/RouteView/helpers";
-import { RouterProvider } from "../../src/RouterProvider";
+import { RouterProvider, RouteView } from "@real-router/vue";
+
 import { createTestRouterWithADefaultRouter } from "../helpers";
 
 import type { Router } from "@real-router/core";
@@ -585,76 +580,79 @@ describe("RouteView", () => {
       expect(wrapper.find("[data-testid='users']").exists()).toBe(true);
     });
 
-    it("should collect Match from a single VNode (not array)", () => {
-      const matchVNode = h(Match, { segment: "users" });
-      const result: any[] = [];
+    it("renders nothing when the RouteView has no default slot", async () => {
+      await router.start("/users/list");
 
-      collectElements(matchVNode, result);
+      const wrapper = mountRouteView(router, h(RouteView, { nodeName: "" }));
 
-      expect(result).toHaveLength(1);
-      expect(result[0].type).toBe(Match);
+      expect(wrapper.html()).toBe("");
     });
 
-    it("should collect Match from nested arrays", () => {
-      const matchVNode = h(Match, { segment: "users" });
-      const result: any[] = [];
+    it("renders nothing when the default slot returns null", async () => {
+      await router.start("/users/list");
 
-      collectElements([[matchVNode]], result);
+      const wrapper = mountRouteView(
+        router,
+        h(RouteView, { nodeName: "" }, { default: () => null }),
+      );
 
-      expect(result).toHaveLength(1);
-      expect(result[0].type).toBe(Match);
+      expect(wrapper.html()).toBe("");
     });
 
-    it("should collect NotFound from nested arrays", () => {
-      const nfVNode = h(NotFound);
-      const result: any[] = [];
+    it("finds a Match nested in arrays", async () => {
+      await router.start("/users/list");
 
-      collectElements([[nfVNode]], result);
+      const wrapper = mountRouteView(
+        router,
+        h(
+          RouteView,
+          { nodeName: "" },
+          {
+            default: () => [
+              [
+                [
+                  h(
+                    RouteView.Match,
+                    { segment: "users" },
+                    {
+                      default: () =>
+                        h("div", { "data-testid": "users" }, "Users"),
+                    },
+                  ),
+                ],
+              ],
+            ],
+          },
+        ),
+      );
 
-      expect(result).toHaveLength(1);
-      expect(result[0].type).toBe(NotFound);
+      expect(wrapper.find("[data-testid='users']").exists()).toBe(true);
     });
 
-    it("should handle non-VNode non-array children gracefully", () => {
-      const result: any[] = [];
+    it("skips an empty Fragment among the children", async () => {
+      await router.start("/users/list");
 
-      collectElements("just a string", result);
+      const wrapper = mountRouteView(
+        router,
+        h(
+          RouteView,
+          { nodeName: "" },
+          {
+            default: () => [
+              h(Fragment),
+              h(
+                RouteView.Match,
+                { segment: "users" },
+                {
+                  default: () => h("div", { "data-testid": "users" }, "Users"),
+                },
+              ),
+            ],
+          },
+        ),
+      );
 
-      expect(result).toHaveLength(0);
-    });
-
-    it("should handle undefined children gracefully", () => {
-      const result: any[] = [];
-
-      collectElements(undefined, result);
-
-      expect(result).toHaveLength(0);
-    });
-
-    // Review §5.3 — null children. Vue's slot functions may return `null`
-    // explicitly (e.g., conditional slots resolving to nothing). The helper
-    // must treat null identically to undefined — no throw, empty result.
-    it("should handle null children gracefully", () => {
-      const result: any[] = [];
-
-      collectElements(null, result);
-
-      expect(result).toHaveLength(0);
-    });
-
-    // Review §5.3 — Fragment whose `.children` is null. Vue normalises this
-    // shape when a Fragment receives an empty / nullish slot. The recursive
-    // `collectElements(child.children, result)` branch must tolerate it.
-    // Constructed manually because Vue's `h(Fragment, null, null)` is
-    // rejected by the typed overload signatures — runtime accepts it but
-    // TS does not.
-    it("should handle Fragment with null children gracefully", () => {
-      const fragVNode = { type: Fragment, children: null };
-      const result: any[] = [];
-
-      collectElements([fragVNode], result);
-
-      expect(result).toHaveLength(0);
+      expect(wrapper.find("[data-testid='users']").exists()).toBe(true);
     });
 
     it("should support Match wrapped in Fragment", async () => {
@@ -1276,39 +1274,81 @@ describe("RouteView", () => {
     });
   });
 
-  // Review §5.7 — `isKeepAliveEnabled` accepts only the three Vue-shorthand
-  // truthy forms: `true`, `""` (boolean-attr shorthand), `"keep-alive"`
-  // (kebab-case attribute). Every other value — including truthy ones like
-  // `1`, `"true"`, `{}`, `[]` — must be rejected via strict `===`. Locks the
-  // narrow contract so a refactor to `Boolean(value)` doesn't silently widen
-  // acceptance.
-  describe("isKeepAliveEnabled — accepted vs rejected values", () => {
-    it("accepts the three documented truthy forms", () => {
-      expect(isKeepAliveEnabled(true)).toBe(true);
-      expect(isKeepAliveEnabled("")).toBe(true);
-      expect(isKeepAliveEnabled("keep-alive")).toBe(true);
-    });
+  // A `<RouteView.Match>` is a marker that never renders, so Vue never casts
+  // its `keepAlive` prop: RouteView reads the raw value. It keeps the page
+  // alive for exactly the forms Vue's runtime treats as a set boolean — `true`,
+  // `""` (the `<Match keepAlive>` shorthand) and `"keep-alive"` (the kebab
+  // attribute) — and for no other truthy value.
+  describe("per-Match keepAlive — accepted vs rejected values", () => {
+    async function setupsAcrossALeaveAndReturn(
+      keepAlive: unknown,
+    ): Promise<number> {
+      await router.start("/users/list");
 
-    it("rejects every other value (no truthy-coercion path)", () => {
-      const rejected: unknown[] = [
-        false,
-        undefined,
-        null,
-        0,
-        1,
-        "true",
-        "1",
-        "keepAlive",
-        " ", // single space is not the empty-string shorthand
-        {},
-        [],
-        () => true,
-        Symbol("ka"),
-      ];
+      let setups = 0;
+      const Page = defineComponent({
+        setup() {
+          setups++;
 
-      for (const value of rejected) {
-        expect(isKeepAliveEnabled(value)).toBe(false);
-      }
+          return () => h("div", { "data-testid": "users" }, "Users");
+        },
+      });
+
+      const wrapper = mountRouteView(
+        router,
+        h(
+          RouteView,
+          { nodeName: "" },
+          {
+            default: () => [
+              h(RouteView.Match, { segment: "users", keepAlive } as never, {
+                default: () => h(Page),
+              }),
+              h(
+                RouteView.Match,
+                { segment: "about" },
+                { default: () => h("div", "About") },
+              ),
+            ],
+          },
+        ),
+      );
+
+      await router.navigate("about");
+      await flushPromises();
+      await router.navigate("users.list");
+      await flushPromises();
+
+      expect(wrapper.find("[data-testid='users']").exists()).toBe(true);
+
+      wrapper.unmount();
+
+      return setups;
+    }
+
+    it.each([[true], [""], ["keep-alive"]])(
+      "keeps the page alive for keepAlive=%o",
+      async (value) => {
+        await expect(setupsAcrossALeaveAndReturn(value)).resolves.toBe(1);
+      },
+    );
+
+    it.each([
+      [false],
+      [undefined],
+      [null],
+      [0],
+      [1],
+      ["true"],
+      ["1"],
+      ["keepAlive"],
+      [" "],
+      [{}],
+      [[]],
+      [() => true],
+      [Symbol("ka")],
+    ])("remounts the page for keepAlive=%o", async (value) => {
+      await expect(setupsAcrossALeaveAndReturn(value)).resolves.toBe(2);
     });
   });
 
@@ -1518,46 +1558,48 @@ describe("RouteView", () => {
   });
 
   describe("Nested array children", () => {
-    it("should handle nested arrays in children via normalizeChildren", () => {
-      const matchVNode = h(Match, { segment: "users" });
-      const result: any[] = [];
+    it("finds a NotFound nested in an array beside a Match, past values that are no VNodes", async () => {
+      const notFoundRouter = createRouter([{ name: "users", path: "/users" }], {
+        allowNotFound: true,
+      });
 
-      collectElements([[matchVNode]], result);
+      await notFoundRouter.start("/nowhere");
 
-      expect(result).toHaveLength(1);
-      expect(result[0].type).toBe(Match);
-    });
+      const wrapper = mountRouteView(
+        notFoundRouter,
+        h(
+          RouteView,
+          { nodeName: "" },
+          {
+            default: () => [
+              h(
+                RouteView.Match,
+                { segment: "users" },
+                {
+                  default: () => h("div", { "data-testid": "users" }, "Users"),
+                },
+              ),
+              [
+                "string",
+                123,
+                null,
+                undefined,
+                [
+                  h(RouteView.NotFound, null, {
+                    default: () =>
+                      h("div", { "data-testid": "not-found" }, "Not Found"),
+                  }),
+                ],
+              ],
+            ],
+          },
+        ),
+      );
 
-    it("should handle deeply nested arrays", () => {
-      const matchVNode = h(Match, { segment: "users" });
-      const result: any[] = [];
+      expect(wrapper.find("[data-testid='users']").exists()).toBe(false);
+      expect(wrapper.find("[data-testid='not-found']").exists()).toBe(true);
 
-      collectElements([[[matchVNode]]], result);
-
-      expect(result).toHaveLength(1);
-      expect(result[0].type).toBe(Match);
-    });
-
-    it("should handle mixed array and VNode content", () => {
-      const matchVNode = h(Match, { segment: "users" });
-      const notFoundVNode = h(NotFound);
-      const result: any[] = [];
-
-      collectElements([matchVNode, [notFoundVNode]], result);
-
-      expect(result).toHaveLength(2);
-      expect(result[0].type).toBe(Match);
-      expect(result[1].type).toBe(NotFound);
-    });
-
-    it("should skip non-VNode values in arrays", () => {
-      const matchVNode = h(Match, { segment: "users" });
-      const result: any[] = [];
-
-      collectElements([matchVNode, "string", 123, null, undefined], result);
-
-      expect(result).toHaveLength(1);
-      expect(result[0].type).toBe(Match);
+      notFoundRouter.stop();
     });
   });
 

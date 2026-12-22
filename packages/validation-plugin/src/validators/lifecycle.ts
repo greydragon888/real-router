@@ -2,7 +2,7 @@
 
 import { raiser } from "@real-router/core/utils";
 
-import { computeThresholds, CORE_LIMIT_DEFAULTS } from "../helpers";
+import { computeThresholds } from "../helpers";
 import { isBoolean, getTypeDescription } from "../type-guards";
 
 import type {
@@ -25,7 +25,7 @@ export function validateHandler<D extends DefaultDependencies>(
 export function validateHandlerLimit(
   currentCount: number,
   methodName: string,
-  maxLifecycleHandlers: number = CORE_LIMIT_DEFAULTS.maxLifecycleHandlers,
+  maxLifecycleHandlers: number,
 ): void {
   if (maxLifecycleHandlers === 0) {
     return;

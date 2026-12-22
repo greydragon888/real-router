@@ -25,8 +25,9 @@
 // not move with the files it would list. The key also holds what no input does:
 // the versions of Node, bash, git and jq and the OS release
 // (`TOOLING_RUNTIME`), a GitHub runner's image (`ImageOS`, `ImageVersion`), and
-// turbo's hash of the root's external dependencies, so a bump in the root
-// lockfile runs the group again.
+// turbo's hashes of the external dependencies of the root and, through the
+// task's `dependsOn`, of `toolchain/*`, so a bump in the root lockfile runs the
+// group again.
 
 import { execFileSync, spawnSync } from "node:child_process";
 import {

@@ -6,8 +6,8 @@ import { hashPluginFactory } from "@real-router/hash-plugin";
 
 import { noop, createMockedBrowser } from "../helpers/testUtils";
 
-import type { Browser } from "../../src/browser-env";
 import type { Route, Router } from "@real-router/core";
+import type { Browser } from "@real-router/hash-plugin";
 
 /**
  * The hash URL a `<Link>` renders is where its click goes, `forwardTo` included

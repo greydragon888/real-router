@@ -5,8 +5,8 @@ import { describe, expect, it } from "vitest";
 
 import { hashPluginFactory } from "@real-router/hash-plugin";
 
-import type { Browser } from "../../src/browser-env";
 import type { PluginFactory, Router } from "@real-router/core";
+import type { Browser } from "@real-router/hash-plugin";
 
 /**
  * A registration on a router that already carries the plugin throws the

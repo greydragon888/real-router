@@ -672,8 +672,37 @@ test("the regions this repository keeps", () => {
       "sonar-project.properties#cpd-exclusions",
       "sonar-project.properties#coverage-exclusions",
       ".github/dependency-review-config.yml#allow-ghsas",
+      "pnpm-workspace.yaml#toolchain-hoist",
     ],
   );
+});
+
+const HOIST = REGIONS.find((region) => region.name === "toolchain-hoist");
+
+test("toolchain-hoist holds each tool of toolchain/ by its exact name, sorted", () => {
+  const manifest = (devDependencies) => JSON.stringify({ devDependencies });
+  withTree(
+    {
+      "package.json": manifest({ root: "1.0.0" }),
+      "toolchain/b/package.json": manifest({ zed: "1.0.0", "@s/a": "1.0.0" }),
+      "toolchain/a/package.json": manifest({ mid: "aqua:o/mid@1.0.0" }),
+      "toolchain/a/nested/package.json": manifest({ deep: "1.0.0" }),
+      "toolchain/empty/package.json": "{}",
+    },
+    (root) => {
+      assert.deepEqual(HOIST.render(root), [
+        '  - "@s/a"',
+        '  - "mid"',
+        '  - "zed"',
+      ]);
+    },
+  );
+});
+
+test("toolchain-hoist refuses a tree with no tool: an empty list would unlink them all", () => {
+  withTree({ "toolchain/a/package.json": "{}" }, (root) => {
+    assert.throws(() => HOIST.render(root), /declares no tool/);
+  });
 });
 
 const COVERAGE = REGIONS.find(

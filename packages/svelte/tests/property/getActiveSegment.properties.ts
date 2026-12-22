@@ -1,72 +1,31 @@
 // packages/svelte/tests/property/getActiveSegment.properties.ts
 
 /**
- * Property-based tests for `getActiveSegment` from `RouteView.svelte`.
+ * Property-based tests for `getActiveSegment`
+ * (`src/components/RouteView.helpers.ts`), the walk `RouteView` runs over its
+ * segment snippets. `self` and `notFound` are named props of `RouteView`, so
+ * they never reach the walk; that contract is the component's, and its
+ * functional tests hold it.
  *
- * `getActiveSegment` lives inside the `<script module>` block of
- * `RouteView.svelte` (component-local helper). Property tests run under
- * `environment: "node"` without vite-plugin-svelte, so a direct `import` from
- * the `.svelte` file is not possible. We replicate the function inline here —
- * the SAME pattern Preact's `link.properties.ts` uses for `areLinkPropsEqual`.
- * The replica mirrors `RouteView.svelte:6-23` verbatim and depends on the
- * production `startsWithSegment` from `@real-router/route-utils` — so any
- * regex/segment-boundary regression in the route-utils package surfaces here
- * just as it would in the component.
+ * Invariants (`INVARIANTS.md`, "getActiveSegment"):
  *
- * Invariants (closes review §6 Invariant 6):
- *
- * 1. **Reserved names never matched** — `notFound` and `self` are never
- *    returned as the active segment, even when the route literally starts
- *    with `notFound.` or `self.` and a snippet by that name is registered.
- * 2. **Dotted reserved names also excluded** — `notFound.detail` /
- *    `self.profile` routes do not match the reserved snippets either.
- * 3. **Empty result when no segment matches** — the function returns `""`
- *    (not `undefined`, not `notFound`) when no non-reserved snippet matches.
- * 4. **First-match wins** — iteration order over snippets is deterministic
- *    (`for…in` on a plain object), and the first non-reserved match is
- *    returned.
- * 5. **Empty `node` prefix vs nested** — the function correctly composes the
- *    `node.` prefix for nested RouteView (e.g. `node="users"` looking for
- *    segment "list" matches route name `"users.list"`).
+ * 1. **Empty result when no segment matches** — `""`, not `undefined`.
+ * 2. **First-match wins** — own keys in insertion order; the first snippet
+ *    whose name is a segment prefix of the route is returned.
+ * 3. **Nested `node` prefix composition** — under `node="users"`, segment
+ *    "list" matches route name `"users.list"`.
  */
 
 import { fc, test } from "@fast-check/vitest";
 import { startsWithSegment } from "@real-router/route-utils";
 import { describe, expect } from "vitest";
 
+import { getActiveSegment } from "../../src/components/RouteView.helpers";
 import {
   NUM_RUNS,
   arbDottedNameExtended,
   arbSegmentNameExtended,
 } from "./helpers";
-
-// =============================================================================
-// Inline replica of getActiveSegment (NOT exported from RouteView.svelte)
-//
-// Mirrors RouteView.svelte:6-23 verbatim. Any divergence is a bug — keep this
-// definition byte-identical with the original.
-// =============================================================================
-
-const RESERVED_SLOT_NAMES = new Set(["self", "notFound"]);
-
-function getActiveSegment(
-  routeName: string,
-  node: string,
-  snippets: Record<string, unknown>,
-): string {
-  const prefix = node ? `${node}.` : "";
-
-  for (const segment in snippets) {
-    if (RESERVED_SLOT_NAMES.has(segment)) {
-      continue;
-    }
-    if (startsWithSegment(routeName, prefix + segment)) {
-      return segment;
-    }
-  }
-
-  return "";
-}
 
 // =============================================================================
 // Arbitraries
@@ -90,78 +49,7 @@ const arbSnippets: fc.Arbitrary<Record<string, unknown>> = fc.dictionary(
 // =============================================================================
 
 describe("getActiveSegment — Property Tests", () => {
-  describe("Invariant 1: Reserved names `notFound` / `self` never returned", () => {
-    // Even when the route literally starts with `notFound.` or `self.` AND a
-    // snippet of that name is registered, the function must skip it. The
-    // reserved-name check (`RESERVED_SLOT_NAMES.has(segment) → continue`) is
-    // the only thing standing between consumers writing `notFound`-routed
-    // pages and getting the fallback fallback for "real" notFound URLs.
-    test.prop([fc.constantFrom("notFound", "self"), arbDottedNameExtended], {
-      numRuns: NUM_RUNS.standard,
-    })(
-      "reserved-name routes do not return the reserved name",
-      (reservedName, suffix) => {
-        const snippets = {
-          [reservedName]: noop,
-          foo: noop,
-        };
-        const routeName = `${reservedName}.${suffix}`;
-        const result = getActiveSegment(routeName, "", snippets);
-
-        // Tightened from a pair of `.not.toBe(reserved)` assertions: the
-        // function is typed `string` and must never return `undefined` /
-        // `null` / a non-string value, regardless of input shape. Without
-        // the type check, a regression that returned `undefined` for
-        // reserved names would pass both negative assertions silently.
-        expect(typeof result).toBe("string");
-        expect(result).not.toBe("notFound");
-        expect(result).not.toBe("self");
-      },
-    );
-
-    test("literal 'notFound' route + notFound snippet → still skipped", () => {
-      const result = getActiveSegment("notFound", "", {
-        notFound: noop,
-        foo: noop,
-      });
-
-      expect(result).not.toBe("notFound");
-    });
-
-    test("literal 'self' route + self snippet → still skipped", () => {
-      const result = getActiveSegment("self", "", { self: noop, foo: noop });
-
-      expect(result).not.toBe("self");
-    });
-  });
-
-  describe("Invariant 2: Reserved-prefix routes (`notFound.detail`) are excluded", () => {
-    // The skip is on the SNIPPET name, not the route name — a route like
-    // `notFound.detail` could in principle match a non-reserved snippet whose
-    // name matches the segment under `notFound.` But there's no way for the
-    // function to enter that branch because RESERVED_SLOT_NAMES is hard-coded.
-    test.prop([arbDottedNameExtended], { numRuns: NUM_RUNS.standard })(
-      "notFound.<suffix> route + only notFound snippet → returns ''",
-      (suffix) => {
-        const result = getActiveSegment(`notFound.${suffix}`, "", {
-          notFound: noop,
-        });
-
-        expect(result).toBe("");
-      },
-    );
-
-    test.prop([arbDottedNameExtended], { numRuns: NUM_RUNS.standard })(
-      "self.<suffix> route + only self snippet → returns ''",
-      (suffix) => {
-        const result = getActiveSegment(`self.${suffix}`, "", { self: noop });
-
-        expect(result).toBe("");
-      },
-    );
-  });
-
-  describe("Invariant 3: Empty result when no non-reserved segment matches", () => {
+  describe("Invariant 1: Empty result when no segment matches", () => {
     test.prop([arbDottedNameExtended], { numRuns: NUM_RUNS.standard })(
       "route name unrelated to all snippets → returns ''",
       (routeName) => {
@@ -181,11 +69,11 @@ describe("getActiveSegment — Property Tests", () => {
     });
   });
 
-  describe("Invariant 4: First-match wins (deterministic iteration order)", () => {
-    // `for…in` on a plain object iterates string-keyed properties in their
-    // insertion order (per ES2015+ spec, for non-integer keys). When two
-    // snippets could both match the route, the first one inserted wins.
-    test("first non-reserved match wins over later matches", () => {
+  describe("Invariant 2: First-match wins (deterministic iteration order)", () => {
+    // Own string keys come in insertion order (ES2015+, for non-integer keys).
+    // When two snippets could both match the route, the first one inserted
+    // wins.
+    test("the first match wins over later matches", () => {
       const snippets = {
         users: noop,
         "users.list": noop,
@@ -197,23 +85,19 @@ describe("getActiveSegment — Property Tests", () => {
     });
 
     test.prop([arbSnippets], { numRuns: NUM_RUNS.standard })(
-      "if any non-reserved snippet exists and matches by prefix, it's returned",
+      "the first snippet that matches by segment prefix is returned",
       (snippets) => {
-        const names = Object.keys(snippets).filter(
-          (k) => !RESERVED_SLOT_NAMES.has(k),
-        );
+        const names = Object.keys(snippets);
 
         fc.pre(names.length > 0);
 
-        // Pick the FIRST non-reserved snippet and craft a matching route.
-        const firstNonReserved = names[0];
-        const routeName = firstNonReserved;
+        // Craft a route the first snippet matches exactly.
+        const routeName = names[0];
         const result = getActiveSegment(routeName, "", snippets);
 
-        // The function may return ANY non-reserved snippet whose name forms a
-        // segment prefix of routeName — but at minimum, the exact-match one
-        // (firstNonReserved) qualifies. Since 'for…in' iterates in insertion
-        // order, the first match seen is returned.
+        // Any snippet whose name is a segment prefix of routeName qualifies,
+        // the exact one among them; own keys come in insertion order, so the
+        // first match seen is returned.
         const expected =
           names.find((n) => startsWithSegment(routeName, n)) ?? "";
 
@@ -222,7 +106,7 @@ describe("getActiveSegment — Property Tests", () => {
     );
   });
 
-  describe("Invariant 5: Nested `node` prefix composition", () => {
+  describe("Invariant 3: Nested `node` prefix composition", () => {
     // When RouteView is nested (`<RouteView nodeName="users">`), the function
     // composes `${node}.${segment}` to test against the route name. A route
     // `"users.list"` with `node="users"` and snippet `"list"` must match.
@@ -230,8 +114,6 @@ describe("getActiveSegment — Property Tests", () => {
       numRuns: NUM_RUNS.standard,
     })("nested node: segment 's' matches route '<node>.s'", (node, segment) => {
       fc.pre(node !== segment);
-      fc.pre(!RESERVED_SLOT_NAMES.has(segment));
-      fc.pre(!RESERVED_SLOT_NAMES.has(node));
 
       const snippets = { [segment]: noop };
       const routeName = `${node}.${segment}`;
@@ -246,8 +128,6 @@ describe("getActiveSegment — Property Tests", () => {
       "nested node: foreign route '<other>.s' does not match under node",
       (node, other) => {
         fc.pre(node !== other);
-        fc.pre(!RESERVED_SLOT_NAMES.has(node));
-        fc.pre(!RESERVED_SLOT_NAMES.has(other));
 
         const snippets = { s: noop };
         // route is `<other>.s` but RouteView is nested under `<node>` — the
@@ -281,10 +161,9 @@ describe("getActiveSegment — Property Tests", () => {
       expect(result).toBe("");
     });
 
-    it("'.foo' route with empty node and empty-string snippet name → no match (RESERVED check passes, but Snippet is not iterated when key is '')", () => {
-      // `for…in` on `{ "": noop }` does iterate the empty-string key, and
-      // RESERVED_SLOT_NAMES doesn't contain "", so the function proceeds to
-      // check startsWithSegment(".foo", "" + "") === startsWithSegment(".foo", "").
+    it("'.foo' route with empty node and empty-string snippet name → ''", () => {
+      // The own keys of `{ "": noop }` include the empty-string key, so the
+      // function checks startsWithSegment(".foo", "" + "") === startsWithSegment(".foo", "").
       // Empty prefix matches anything → would return "".
       // Lock this corner: a snippet named "" wins on ANY route, which is why
       // consumers cannot register such a snippet at the Svelte syntax level.
@@ -299,11 +178,9 @@ describe("getActiveSegment — Property Tests", () => {
   });
 
   // Closes review §5.8 row 11: snippets dict with `undefined` / `null` values.
-  // The function inspects KEYS only (via `for…in`), not values. A snippet
-  // whose value is `undefined` or `null` still has its key iterated, the
-  // RESERVED check still applies, and startsWithSegment still runs. So
-  // such snippets match like any other. Lock this behavior — consumers
-  // sometimes pass `notFound: undefined` for conditional rendering.
+  // The function inspects KEYS only, not values. A snippet whose value is
+  // `undefined` or `null` still has its key walked, and startsWithSegment
+  // still runs, so such snippets match like any other.
   describe("Edge case: snippets dict with undefined / null values", () => {
     it("snippet with undefined value still matched by key", () => {
       const snippets = { users: undefined };
@@ -320,19 +197,11 @@ describe("getActiveSegment — Property Tests", () => {
 
       expect(result).toBe("admin");
     });
-
-    it("only undefined-valued snippets with reserved names → no match (RESERVED still skipped)", () => {
-      const snippets = { notFound: undefined, self: undefined };
-      const result = getActiveSegment("notFound.detail", "", snippets);
-
-      // RESERVED_SLOT_NAMES check fires before the iteration value matters.
-      expect(result).toBe("");
-    });
   });
 
   // Closes review §5.8 row 13: 100-segment route names exercise the
-  // startsWithSegment matcher under pathological depth. The function uses
-  // `for…in` over snippets (constant N) and startsWithSegment on each — O(N)
+  // startsWithSegment matcher under pathological depth. The function walks
+  // the snippets' own keys (constant N) with startsWithSegment on each — O(N)
   // not O(N × depth). Locks the linear-in-snippets contract.
   describe("Edge case: very long routes (100 segments)", () => {
     it("100-segment route + matching first-segment snippet → returns segment", () => {

@@ -22,9 +22,8 @@
  * check). The rest of the property suite runs under `node` — see
  * `vitest.config.properties.mts`.
  *
- * Closes the review-2026-05-10 LOW gap for `applyLinkA11y`. There is also a
- * directive-level test in `directives.test.ts` that pinned the
- * `<input>` "stamped" behaviour; this file generalises it.
+ * Closes the review-2026-05-10 LOW gap for `applyLinkA11y`, the `<input>`
+ * "stamped" behaviour included.
  */
 
 import { fc, test } from "@fast-check/vitest";
@@ -40,21 +39,7 @@ describe("applyLinkA11y — Property Tests", () => {
     document.body.innerHTML = "";
   });
 
-  describe("Invariant 1: null / undefined no-op (defensive guard)", () => {
-    it("applyLinkA11y(null) does not throw", () => {
-      expect(() => {
-        applyLinkA11y(null);
-      }).not.toThrow();
-    });
-
-    it("applyLinkA11y(undefined) does not throw", () => {
-      expect(() => {
-        applyLinkA11y(undefined);
-      }).not.toThrow();
-    });
-  });
-
-  describe("Invariant 2: <a> and <button> are skipped (native semantics)", () => {
+  describe("Invariant 1: <a> and <button> are skipped (native semantics)", () => {
     test.prop([fc.constantFrom("a", "button")], { numRuns: NUM_RUNS.standard })(
       "native interactive tags do not receive role/tabindex",
       (tag) => {
@@ -68,7 +53,7 @@ describe("applyLinkA11y — Property Tests", () => {
     );
   });
 
-  describe("Invariant 3: Injectable tags receive role='link' + tabindex='0'", () => {
+  describe("Invariant 2: Injectable tags receive role='link' + tabindex='0'", () => {
     test.prop([arbInjectableTag], { numRuns: NUM_RUNS.standard })(
       "div/span/section/li/p without prior attributes → role=link + tabindex=0",
       (tag) => {
@@ -82,7 +67,7 @@ describe("applyLinkA11y — Property Tests", () => {
     );
   });
 
-  describe("Invariant 4: Pre-existing role attribute preserved", () => {
+  describe("Invariant 3: Pre-existing role attribute preserved", () => {
     // hasAttribute (not getAttribute) — empty-string role still counts as
     // "set". A regression to `getAttribute(...)` truthy-check would overwrite
     // empty-string roles and break consumers using `role=""` as an explicit
@@ -100,7 +85,7 @@ describe("applyLinkA11y — Property Tests", () => {
     });
   });
 
-  describe("Invariant 5: Pre-existing tabindex attribute preserved", () => {
+  describe("Invariant 4: Pre-existing tabindex attribute preserved", () => {
     test.prop([arbInjectableTag, fc.integer({ min: -1, max: 5 })], {
       numRuns: NUM_RUNS.standard,
     })("consumer-set tabindex is not overwritten", (tag, tabindex) => {
@@ -113,7 +98,7 @@ describe("applyLinkA11y — Property Tests", () => {
     });
   });
 
-  describe("Invariant 6: Idempotent — applying twice yields the same DOM state", () => {
+  describe("Invariant 5: Idempotent — applying twice yields the same DOM state", () => {
     test.prop([arbInjectableTag], { numRuns: NUM_RUNS.standard })(
       "apply twice → same final attributes as apply once",
       (tag) => {
@@ -135,9 +120,8 @@ describe("applyLinkA11y — Property Tests", () => {
   });
 
   // Pin-tests against accidental scope changes — the skip list is exactly
-  // `<a>` / `<button>` and nothing else, matching `directives.test.ts`
-  // which already pins the `<input>` case.
-  describe("Invariant 7: Form elements (<input>/<textarea>) receive role+tabindex (not in skip list)", () => {
+  // `<a>` / `<button>` and nothing else.
+  describe("Invariant 6: Form elements (<input>/<textarea>) receive role+tabindex (not in skip list)", () => {
     it("<input> receives role='link' + tabindex='0'", () => {
       const element = document.createElement("input");
 
@@ -166,7 +150,7 @@ describe("applyLinkA11y — Property Tests", () => {
     });
   });
 
-  describe("Invariant 8: SVG elements (non-HTMLElement) — function operates via duck typing", () => {
+  describe("Invariant 7: SVG elements (non-HTMLElement) — function operates via duck typing", () => {
     it("<svg> element receives role+tabindex via duck-typed attribute API", () => {
       const svg = document.createElementNS(
         "https://www.w3.org/2000/svg",
@@ -200,7 +184,7 @@ describe("applyLinkA11y — Property Tests", () => {
   // The wider tag matrix here covers <details>/<summary>/<input>/<form>/<svg>,
   // which are the realistic regression targets.
   // ===========================================================================
-  describe("Invariant 7: skip-or-fully-apply — never partial (audit §6.2 #7)", () => {
+  describe("Invariant 6: skip-or-fully-apply — never partial (audit §6.2 #7)", () => {
     const arbAnyTag = fc.constantFrom(
       "a",
       "button",
@@ -264,7 +248,7 @@ describe("applyLinkA11y — Property Tests", () => {
   // The two bins must not overlap, and the bin assignment must be stable
   // across repeated invocations on fresh elements with the same tag.
   // ===========================================================================
-  describe("Invariant 9: skip-list ∩ injectable = ∅ — classification is deterministic and disjoint (audit §6.1)", () => {
+  describe("Invariant 8: skip-list ∩ injectable = ∅ — classification is deterministic and disjoint (audit §6.1)", () => {
     const arbAnyTag = fc.constantFrom(
       "a",
       "button",

@@ -1,29 +1,15 @@
-# Workarounds of defects outside the repository, and the ones whose removal
-# condition holds. Each workaround carries a `workaround:` marker at its site,
-# and `scripts/workarounds.mjs` reads them from the tree; its header lists the
-# conditions.
+# The workarounds of defects elsewhere whose removal condition holds
+# (`scripts/workarounds.mjs`). A pull request that moves a lockfile,
+# `packageManager` or `.nvmrc` gets one comment with the conditions it makes
+# true. Weekly, one issue lists every condition that holds, and a run that finds
+# none closes it.
 #
-# Two reports, and neither is a gate: a release, an upstream issue closed or a
-# date turns a condition true, and the outside world must not turn a run red.
-# Both jobs stay green on a finding.
-#
-# - On a pull request that moves what a `pkg:` or `tool:` condition reads — a
-#   lockfile, the `packageManager` pin, `.nvmrc` — one comment, updated in
-#   place, names the conditions THIS pull request makes true: the merge commit
-#   against its first parent, the base it merges into. The report goes where
-#   the change is made, so a workaround can leave with it. Dependabot's pull
-#   requests are the main case — they deliver most dependency updates — and a
-#   run Dependabot starts has a read-only token unless `permissions` raises it,
-#   which the job does for its comment.
-# - Weekly and by hand, one tracking issue lists every condition that holds,
-#   upstream issues and dates included, and the first run where none holds
-#   closes it. It catches what lands without a pull request: a direct push to
-#   master, an upstream event, a date.
+# ⚠ No gate: what happens elsewhere must not turn a run red.
 name: Workarounds
 
 on:
   schedule:
-    # Mondays, after Dependabot's 04:00 runs and clear of codeql.yml's 03:00.
+    # Mondays, after Dependabot's runs.
     - cron: "37 7 * * 1"
   workflow_dispatch:
   pull_request:
@@ -34,15 +20,14 @@ on:
       - "**/Cargo.lock"
       - "package.json"
       - ".nvmrc"
-      # The report itself, so a change to it runs where it can be seen.
       - "scripts/workarounds.mjs"
       - ".github/workflows/workarounds.yml"
 
 permissions:
   contents: read
 
-# A later run supersedes an earlier one: both jobs write one comment or one
-# issue, and an earlier run that finished last would write an older answer.
+# ⚠ Cancel the older run: both write the same comment or issue, and it could
+# finish last.
 concurrency:
   group: workarounds-${{ github.ref }}
   cancel-in-progress: true
@@ -50,8 +35,7 @@ concurrency:
 jobs:
   pull-request:
     name: Conditions this pull request makes true
-    # ⚠ Same-repository pull requests only: a fork's token cannot write the
-    # comment, and the job would fail on something the author cannot fix.
+    # ⚠ Not for a fork: its token cannot comment.
     if: >-
       github.event_name == 'pull_request' &&
       github.event.pull_request.head.repo.full_name == github.repository
@@ -61,8 +45,7 @@ jobs:
       contents: read
       pull-requests: write
     steps:
-      # Depth 2: the merge commit and both its parents, so `HEAD^1` is the base
-      # this pull request merges into, at the commit it would merge into now.
+      # The merge commit and its parents: `HEAD^1` is the base.
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
@@ -143,8 +126,7 @@ jobs:
         with:
           node-version-file: .nvmrc
           package-manager-cache: false
-      # The token reads the state of upstream issues, which are public: it
-      # raises the rate limit and nothing else.
+      # For the rate limit: the issues it reads are public.
       - name: Ask every condition
         run: |
           set -euo pipefail

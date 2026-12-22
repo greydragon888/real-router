@@ -1,12 +1,13 @@
 import { createRouter } from "@real-router/core";
 import { describe, expect, it } from "vitest";
 
-import { navigationPluginFactory } from "../../src";
+import { navigationPluginFactory } from "@real-router/navigation-plugin";
+
 import { MockNavigation } from "../helpers/mockNavigation";
 import { createMockNavigationBrowser } from "../helpers/testUtils";
 
-import type { NavigationBrowser } from "../../src/types";
 import type { Route, Router } from "@real-router/core";
+import type { NavigationBrowser } from "@real-router/navigation-plugin";
 
 /**
  * A superseded traverse must not retire its SUCCESSOR's record (#2067).

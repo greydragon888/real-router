@@ -24,17 +24,17 @@ import {
   watch,
 } from "vue";
 
-import { RouteView } from "../../src/components/RouteView";
-import { useRoute } from "../../src/composables/useRoute";
-import { useRouteExit } from "../../src/composables/useRouteExit";
-import { RouterProvider } from "../../src/RouterProvider";
+import {
+  RouterProvider,
+  RouteView,
+  useRoute,
+  useRouteExit,
+} from "@real-router/vue";
+
 import { createTestRouterWithADefaultRouter } from "../helpers";
 
-import type {
-  RouteExitHandler,
-  UseRouteExitOptions,
-} from "../../src/composables/useRouteExit";
 import type { Router } from "@real-router/core";
+import type { RouteExitHandler, UseRouteExitOptions } from "@real-router/vue";
 import type { Component, VNodeChild } from "vue";
 
 /**

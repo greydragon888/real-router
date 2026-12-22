@@ -16,7 +16,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { browserPluginFactory } from "../../../src";
+import { browserPluginFactory } from "@real-router/browser-plugin";
 
 /** Derived, not listed — a hand-written list stops covering a member the runtime adds. */
 const PROTOTYPE_MEMBERS = Object.getOwnPropertyNames(Object.prototype);

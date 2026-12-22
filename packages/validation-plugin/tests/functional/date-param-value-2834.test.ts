@@ -4,8 +4,7 @@ import { createRouter } from "@real-router/core";
 import { getPluginApi } from "@real-router/core/api";
 import { describe, it, expect } from "vitest";
 
-import { validationPlugin } from "../../src";
-import { isParams } from "../../src/type-guards";
+import { validationPlugin } from "@real-router/validation-plugin";
 
 import type { Params, Route, Router } from "@real-router/core";
 
@@ -113,6 +112,29 @@ describe("#2834 — the plugin admits a Date in params at each door that walks t
   });
 });
 
+/**
+ * The plugin's verdict on a params bag, asked through `forwardState`, whose
+ * `:entry` check judges the caller's own bag with `isParams`.
+ */
+function admits(params: unknown): boolean {
+  const api = getPluginApi(validated());
+
+  try {
+    api.forwardState("home", params as never);
+
+    return true;
+  } catch (error) {
+    if (
+      error instanceof TypeError &&
+      error.message.startsWith("[router.forwardState] Invalid routeParams")
+    ) {
+      return false;
+    }
+
+    throw error;
+  }
+}
+
 describe("#2834 — isParams", () => {
   it.each<[string, Params]>([
     ["a Date value", { day: MARCH_15 }],
@@ -125,7 +147,7 @@ describe("#2834 — isParams", () => {
       { day: Object.assign(new Date(0), { format: () => "" }) },
     ],
   ])("accepts %s", (_label, params) => {
-    expect(isParams(params)).toBe(true);
+    expect(admits(params)).toBe(true);
   });
 
   it.each<[string, unknown]>([
@@ -134,7 +156,7 @@ describe("#2834 — isParams", () => {
     ["a function value", { day: () => MARCH_15 }],
     ["a Date as the bag", MARCH_15],
   ])("still refuses %s", (_label, value) => {
-    expect(isParams(value)).toBe(false);
+    expect(admits(value)).toBe(false);
   });
 
   // None of the three is a date this realm made, which is what core compares by
@@ -144,7 +166,7 @@ describe("#2834 — isParams", () => {
     ["a Proxy over a Date", new Proxy(MARCH_15, {})],
     ["a Date of another realm", runInNewContext("new Date(0)")],
   ])("refuses %s, which only looks like a Date", (_label, value) => {
-    expect(isParams({ day: value })).toBe(false);
+    expect(admits({ day: value })).toBe(false);
   });
 
   it("still refuses a Map in params at navigate", async () => {

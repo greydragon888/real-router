@@ -2,13 +2,14 @@ import { createRouter, RouterError } from "@real-router/core";
 import { getLifecycleApi, getPluginApi } from "@real-router/core/api";
 import { describe, expect, it } from "vitest";
 
+import { navigationPluginFactory } from "@real-router/navigation-plugin";
+
 import {
   describeValue,
   handedPromiseCells,
   leftBehind,
   linesLogger,
 } from "../../../core/tests/helpers/handedPromiseCells";
-import { navigationPluginFactory } from "../../src";
 import { MockNavigation } from "../helpers/mockNavigation";
 import { createMockNavigationBrowser, noop } from "../helpers/testUtils";
 
@@ -16,8 +17,8 @@ import type {
   PolicyEnv,
   PolicyOutcome,
 } from "../../../core/tests/helpers/handedPromiseCells";
-import type { NavigationBrowser } from "../../src/types";
 import type { Route, Router } from "@real-router/core";
+import type { NavigationBrowser } from "@real-router/navigation-plugin";
 
 /**
  * An application drops the promise `router.traverseToLast()` hands it — a

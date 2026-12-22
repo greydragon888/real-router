@@ -228,8 +228,8 @@ for (const [name, insert] of Object.entries({
 })) {
   test(`red: pull_request back in codspeed.yml while its jobs are self-hosted${name}`, () => {
     const text = REAL["codspeed.yml"].replace(
-      "  # Manual re-seed / backtest",
-      `${insert}  # Manual re-seed / backtest`,
+      /^ {2}workflow_dispatch:\n/m,
+      `${insert}  workflow_dispatch:\n`,
     );
 
     assert.notEqual(text, REAL["codspeed.yml"]);

@@ -6,8 +6,6 @@ import { getPluginApi } from "@real-router/core/api";
 import * as ts from "typescript";
 import { describe, expect, it } from "vitest";
 
-import { CORE_LIMIT_DEFAULTS } from "../../src/helpers";
-
 /**
  * The plugin's copy of core's limit defaults agrees with core (#1879).
  *
@@ -22,6 +20,10 @@ import { CORE_LIMIT_DEFAULTS } from "../../src/helpers";
  * ⚑ The scan below is the other half. Equality pins the ONE copy; the scan pins
  * that there is only one, so a literal re-inlined at a call site cannot drift
  * behind a green mirror.
+ *
+ * ⚑ The copy is read off `helpers.ts`'s syntax tree, as the scan reads the rest
+ * of `src/`: the package exports no such constant, so a test that imported it
+ * would reach past the entry a consumer has.
  */
 
 const SRC = path.resolve(__dirname, "../../src");
@@ -82,6 +84,67 @@ function collectNumericDefaults(sourceText: string, fileName: string): Hit[] {
 
   return hits;
 }
+
+/**
+ * The plugin's copy: the numeric properties of the object literal
+ * `CORE_LIMIT_DEFAULTS` is initialised with, `Object.freeze(…)` around it or not.
+ */
+function pluginDefaults(): Readonly<Record<string, number>> {
+  const sourceFile = ts.createSourceFile(
+    OWNER,
+    readFileSync(OWNER, "utf8"),
+    ts.ScriptTarget.Latest,
+    true,
+  );
+  const values: Record<string, number> = {};
+  const declarations: ts.VariableDeclaration[] = [];
+
+  const visit = (node: ts.Node): void => {
+    if (
+      ts.isVariableDeclaration(node) &&
+      ts.isIdentifier(node.name) &&
+      node.name.text === "CORE_LIMIT_DEFAULTS" &&
+      node.initializer !== undefined
+    ) {
+      declarations.push(node);
+
+      const literal: ts.Expression | undefined = ts.isCallExpression(
+        node.initializer,
+      )
+        ? node.initializer.arguments.at(0)
+        : node.initializer;
+
+      if (literal !== undefined && ts.isObjectLiteralExpression(literal)) {
+        for (const property of literal.properties) {
+          if (
+            ts.isPropertyAssignment(property) &&
+            ts.isIdentifier(property.name) &&
+            ts.isNumericLiteral(property.initializer)
+          ) {
+            values[property.name.text] = Number(
+              property.initializer.text.replaceAll("_", ""),
+            );
+          }
+        }
+      }
+    }
+
+    ts.forEachChild(node, visit);
+  };
+
+  visit(sourceFile);
+
+  // CONTROL: the declaration was found, so an empty copy is not a renamed one.
+  if (declarations.length !== 1) {
+    throw new Error(
+      `${String(declarations.length)} CORE_LIMIT_DEFAULTS declarations in ${OWNER}`,
+    );
+  }
+
+  return values;
+}
+
+const CORE_LIMIT_DEFAULTS = pluginDefaults();
 
 function coreEnforcedLimits(): Readonly<Record<string, number>> {
   const router = createRouter([{ name: "home", path: "/" }]);

@@ -29,9 +29,9 @@ export const createNavigationFallbackBrowser = (
     updateCurrentEntry: () => {
       warnOnce("updateCurrentEntry");
     },
-    traverseTo: () => {
-      warnOnce("traverseTo");
-    },
+    // No entry to go to: `traverseToLast` refuses first, and no navigate
+    // event reaches the plugin.
+    traverseTo: NOOP,
     addNavigateListener: () => {
       warnOnce("addNavigateListener");
 

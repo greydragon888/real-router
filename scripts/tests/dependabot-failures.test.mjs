@@ -1082,7 +1082,10 @@ test("the aqua: dependencies are read from every package.json git tracks", () =>
   const names = aquaDependencies(ROOT).map(
     ({ directory, name }) => `${directory} ${name}`,
   );
-  for (const name of ["/ shellcheck", "/ actionlint"]) {
+  for (const name of [
+    "/toolchain/repo shellcheck",
+    "/toolchain/repo actionlint",
+  ]) {
     assert.ok(names.includes(name), name);
   }
 });

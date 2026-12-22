@@ -11,8 +11,8 @@ import {
 import RouteNodeCapture from "../helpers/RouteNodeCapture.svelte";
 import RouteNodeTree from "../helpers/RouteNodeTree.svelte";
 
-import type { RouteContext } from "../../src/types";
 import type { Router } from "@real-router/core";
+import type { RouteContext } from "@real-router/svelte";
 
 /**
  * Counts the live router subscriptions: `router.subscribe` adds one, and the
@@ -284,6 +284,37 @@ describe("useRouteNode", () => {
     // NOT the previous "users.*" route ("users.list").
     expect(result!.route.current?.name).toBe("users.view");
     expect(result!.previousRoute.current?.name).toBe("items");
+  });
+
+  // Last of the cells that start the router from the URL: it leaves the
+  // address on /users/1.
+  it("keeps one route and one previousRoute object for the consumer's life", async () => {
+    let result!: RouteContext;
+
+    renderWithRouter(router, RouteNodeCapture, {
+      nodeName: "users",
+      onCapture: (r: RouteContext) => {
+        result = r;
+      },
+    });
+
+    const { route, previousRoute } = result;
+
+    await router.start("/home");
+    await router.navigate("users.view", { id: "1" });
+    flushSync();
+
+    expect({
+      sameRoute: result.route === route,
+      samePreviousRoute: result.previousRoute === previousRoute,
+      route: route.current?.name,
+      previousRoute: previousRoute.current?.name,
+    }).toStrictEqual({
+      sameRoute: true,
+      samePreviousRoute: true,
+      route: "users.view",
+      previousRoute: "home",
+    });
   });
 
   // Two trees: a node source cached per provider rather than per router would

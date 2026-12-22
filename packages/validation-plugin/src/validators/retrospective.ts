@@ -1,6 +1,5 @@
 // packages/validation-plugin/src/validators/retrospective.ts
 
-import { resolveForwardChain as coreResolveForwardChain } from "@real-router/core";
 import { raiser } from "@real-router/core/utils";
 import { isAsyncFunction } from "@real-router/core/validation";
 
@@ -25,7 +24,6 @@ const atValidationPlugin = raiser("validation-plugin");
  * (#1798), which is the doctrine's own caveat and travels with it.
  */
 const objectEntries = Object.entries;
-const objectKeys = Object.keys;
 
 /**
  * Retrospective validators — run once, at `usePlugin()` time, over what the
@@ -95,29 +93,6 @@ function collectSlot<Value>(
 }
 
 /**
- * Wraps core's `resolveForwardChain` so a retrospective refusal names the pass
- * that raised it. The retrospective walk is not a `router.*` call — it runs over
- * a table that is already registered — and the package's wiki page documents
- * `[validation-plugin]` for this pass.
- *
- * ⚠ Core's own message opens with `[router] ` (#2456), and that head is
- * REPLACED rather than stacked: two prefixes on one message name two subsystems
- * for one fault.
- */
-function resolveForwardChainWithPrefix(
-  startRoute: string,
-  forwardMap: Readonly<Record<string, string>>,
-): string {
-  try {
-    return coreResolveForwardChain(startRoute, forwardMap);
-  } catch (error) {
-    const bare = (error as Error).message.replace(/^\[router\] /u, "");
-
-    throw atValidationPlugin.plain({ cause: error })`${bare}`;
-  }
-}
-
-/**
  * Asserts that a function value is not async (native or transpiled), as
  * {@link isAsyncFunction} reads it.
  */
@@ -129,58 +104,20 @@ function assertNotAsync(fn: Function, label: string, routeName: string): void {
 }
 
 // =============================================================================
-// 1. validateExistingRoutes
+// 1. validateForwardToConsistency
 // =============================================================================
 
 /**
- * Validates the existing routes for structural integrity.
- * Walks every route, checking each name and path shape.
- * Adapted from: validateRoutes() in RoutesNamespace/validators.ts
+ * Validates every one-hop forward: the target exists, and the source has every
+ * path slot the target requires.
  *
- * Duplicate route names are intentionally NOT checked here. Bare core rejects a
- * duplicate name on every route-population entry point — `createRouter([...])`
- * initial routes (#1351), `add()` (within-batch #953 + the "already exists"
- * guard for cross-batch collisions), and `replace()` (#968) — so a built store
- * can never carry a duplicate for the retrospective pass to catch. Core is the
- * sole authority for the name-uniqueness invariant; a mirror here would be
- * reachable only from a white-box unit test (#1226).
- *
- * @param routes - Every top-level route, nested, as `RoutesApi.get` reports it
- * @throws {TypeError} If a route has structural issues
- */
-export function validateExistingRoutes(routes: readonly RouteFacts[]): void {
-  walkRoutes(routes, (route, fullName) => {
-    if (typeof route.name !== "string" || !route.name) {
-      throw atValidationPlugin.type`validateExistingRoutes: route has invalid name: ${route.name}`;
-    }
-
-    // ⚑ No dotted-name check here, and its absence is load-bearing rather
-    // than a cleanup. Bare core refuses a dotted route name at registration
-    // (#1763), with the one message core's `assertNoDottedRouteName` carries,
-    // so `createRouter` throws before a plugin exists and nothing dotted can
-    // reach this pass. The names walked here come off the TREE, whose nested
-    // children carry bare names by construction.
-
-    if (typeof route.path !== "string") {
-      throw atValidationPlugin.type`validateExistingRoutes: route "${fullName}" has non-string path (${typeof route.path})`;
-    }
-  });
-}
-
-// =============================================================================
-// 2. validateForwardToConsistency
-// =============================================================================
-
-/**
- * Validates forwardTo consistency across all chains.
- * Checks target existence, param compatibility, and circular chain detection.
- * Adapted from: validateForwardToTargets() in forwardToValidation.ts
+ * ⚠ No cycle walk: core refuses a forwardTo cycle, and a chain past its depth,
+ * at every door that populates the table, so a registered table holds neither.
  *
  * @param forwardMap - The ONE-HOP forward map, from `PluginApi.getForwardMap()`
  * @param lookup - Existence and path slots of routes that already exist
  * @throws {Error} If any forwardTo target does not exist in the tree
  * @throws {Error} If param incompatibility is detected across a forwardTo pair
- * @throws {Error} If a circular forwardTo chain is detected
  */
 export function validateForwardToConsistency(
   forwardMap: Readonly<Record<string, string>>,
@@ -194,23 +131,20 @@ export function validateForwardToConsistency(
 
     // Validate param compatibility: target must not require params absent in source
     const sourceParams = new Set(lookup.getUrlParams(fromRoute));
-    const missingParams = [...new Set(lookup.getUrlParams(targetRoute))].filter(
-      (param) => !sourceParams.has(param),
-    );
+    // A registered route lists each slot once: core refuses a name it declares
+    // twice.
+    const missingParams = lookup
+      .getUrlParams(targetRoute)
+      .filter((param) => !sourceParams.has(param));
 
     if (missingParams.length > 0) {
       throw atValidationPlugin.plain`validateForwardToConsistency: forwardTo target "${targetRoute}" requires params [${missingParams.join(", ")}] not available in source route "${fromRoute}"`;
     }
   }
-
-  // Detect cycles in the full forwardMap (catches multi-hop cycles)
-  for (const fromRoute of objectKeys(forwardMap)) {
-    resolveForwardChainWithPrefix(fromRoute, forwardMap);
-  }
 }
 
 // =============================================================================
-// 3. validateRouteProperties
+// 2. validateRouteProperties
 // =============================================================================
 
 /** Every entry of a default-bag slot is a plain object, or the route is bad. */
@@ -268,31 +202,7 @@ export function validateRoutePropertiesStore(
 }
 
 // =============================================================================
-// 4. validateForwardToTargets
-// =============================================================================
-
-/**
- * Validates that all static forwardTo targets exist in the route tree.
- * This is a focused existence-only check (param compat is in validateForwardToConsistency).
- * Adapted from: validateForwardToTargets() in forwardToValidation.ts
- *
- * @param forwardMap - The ONE-HOP forward map, from `PluginApi.getForwardMap()`
- * @param lookup - Existence of routes that already exist
- * @throws {Error} If any forwardTo target route does not exist in the tree
- */
-export function validateForwardToTargetsStore(
-  forwardMap: Readonly<Record<string, string>>,
-  lookup: RouteLookup,
-): void {
-  for (const [fromRoute, targetRoute] of objectEntries(forwardMap)) {
-    if (!lookup.hasRoute(targetRoute)) {
-      throw atValidationPlugin.plain`validateForwardToTargetsStore: forwardTo target "${targetRoute}" does not exist for route "${fromRoute}"`;
-    }
-  }
-}
-
-// =============================================================================
-// 5. validateDependenciesStructure
+// 3. validateDependenciesStructure
 // =============================================================================
 
 /**
@@ -323,38 +233,21 @@ export function validateDependenciesStructure(
 }
 
 // =============================================================================
-// 6. validateLimitsConsistency
+// 4. validateLimitsConsistency
 // =============================================================================
 
 /**
- * Validates that the dependency count does not exceed the configured limit.
- * Adapted from: validateLimits() in OptionsNamespace/validators.ts
+ * Validates that the dependency count does not exceed the resolved limit.
  *
- * @param options - Router options (typed as unknown to avoid core coupling)
  * @param dependencyCount - How many dependencies the router holds
- * @param resolvedMaxDependencies - `maxDependencies` from the resolved limits
+ * @param maxDeps - `maxDependencies` from the resolved limits
  * @throws {RangeError} If dependency count exceeds maxDependencies limit (#1225:
  *   `>` not `>=` — an at-limit store is legal, mirroring the live limiter)
  */
 export function validateLimitsConsistency(
-  options: unknown,
   dependencyCount: number,
-  resolvedMaxDependencies: number,
+  maxDeps: number,
 ): void {
-  const opts =
-    options && typeof options === "object"
-      ? (options as Record<string, unknown>)
-      : {};
-  const configuredLimits =
-    opts.limits && typeof opts.limits === "object"
-      ? (opts.limits as Record<string, unknown>)
-      : {};
-  const maxDepsFromOptions = configuredLimits.maxDependencies;
-  const maxDeps =
-    typeof maxDepsFromOptions === "number"
-      ? maxDepsFromOptions
-      : resolvedMaxDependencies;
-
   // `>`, not `>=` (#1225): the live limiter (`validateDependencyLimit`) counts
   // BEFORE the insert, so a store may legally REACH exactly maxDependencies. This
   // retrospective pass checks committed STATE (re-run on usePlugin AND every
@@ -367,7 +260,7 @@ export function validateLimitsConsistency(
 }
 
 // =============================================================================
-// 7. validateResolvedDefaultRoute
+// 5. validateResolvedDefaultRoute
 // =============================================================================
 
 /**

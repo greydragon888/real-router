@@ -1,11 +1,14 @@
 import {
-  createNavigationBrowser,
+  navigationPluginFactory,
   PLUGIN_SYNC_INFO,
-} from "../../src/navigation-browser";
+} from "@real-router/navigation-plugin";
 
-import type { NavigationBrowser } from "../../src/types";
 import type { MockNavigation } from "./mockNavigation";
-import type { State } from "@real-router/core";
+import type { PluginFactory, State } from "@real-router/core";
+import type {
+  NavigationBrowser,
+  NavigationPluginOptions,
+} from "@real-router/navigation-plugin";
 
 export const noop = (): void => undefined;
 
@@ -103,23 +106,25 @@ export function createMockNavigationBrowser(
 }
 
 /**
- * The plugin's own `NavigationBrowser` over `mock`, where
- * `createMockNavigationBrowser` is a stand-in for it. It reads
- * `globalThis.navigation` once, when created; `getLocation` and `getHash` read
- * the document's location, so a router over it starts from an explicit path.
+ * The plugin over `mock` as the page's `globalThis.navigation`, with the
+ * browser the factory builds when it is given none, where
+ * `createMockNavigationBrowser` is a stand-in for that browser. The factory
+ * reads `globalThis.navigation` once; `getLocation` and `getHash` read the
+ * document's location, so a router over it starts from an explicit path.
  */
-export function createNavigationBrowserOver(
+export function navigationPluginOver(
   mock: MockNavigation,
-): NavigationBrowser {
+  options?: Partial<NavigationPluginOptions>,
+): PluginFactory {
   const scope = globalThis as unknown as Record<string, unknown>;
 
   scope.navigation = mock;
 
-  const browser = createNavigationBrowser("");
-
-  delete scope.navigation;
-
-  return browser;
+  try {
+    return navigationPluginFactory(options);
+  } finally {
+    delete scope.navigation;
+  }
 }
 
 export const withoutMeta = (

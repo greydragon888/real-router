@@ -1,125 +1,257 @@
 #!/usr/bin/env node
-// Resolve `package.json` merge conflicts created by a Dependabot dep bump
-// rebased onto master, by keeping the NEWEST version of each dependency
-// (semver-union). Designed for the grouped-bump conflicts where one side bumped
-// some deps and the other side bumped adjacent deps in the same block.
+// resolve-dep-conflicts.mjs — merges the `package.json` conflicts of a
+// Dependabot PR rebased onto master, key by key and three ways: master's side
+// and the PR's, against the base git keeps in the index during the rebase.
 //
-// SAFETY: only auto-resolves a key when BOTH sides are plain `x.y.z` versions
-// and both sides declare the SAME set of keys in the block. Anything else
-// (ranges like ">=4.59.0", protocols like "workspace:^", export maps, added /
-// removed keys, non-dependency conflicts) is left untouched and reported, and
-// the process exits non-zero so a human resolves it.
+//   node scripts/resolve-dep-conflicts.mjs
+//     run at the root of a checkout whose rebase stopped, as
+//     scripts/resolve-dependabot.sh does; exit 1 when a manifest needs a person
 //
-// Usage:
-//   node scripts/resolve-dep-conflicts.mjs [file ...]
-// With no args, auto-detects conflicted `package.json` files via
-// `git diff --name-only --diff-filter=U`.
+// A key only one side changed takes that side's value, a removal included. A
+// key of a dependency map that both sides changed:
+//   - versions, `x.y.z` or `~x.y.z`: the newer one, spelled as on master;
+//   - removed on master, bumped by the PR: stays removed. The PR moves a
+//     version; whether the dependency is there is master's to say. A manifest
+//     master deleted stays deleted for the same reason.
+//
+// SAFETY: what the merge cannot place is reported, and its manifest is left
+// with git's conflict markers:
+//   - any other value both sides changed: a range like ">=4.59.0", a protocol
+//     like "workspace:^", a field outside the dependency maps;
+//   - a version master lowered and the PR raised;
+//   - a key master moved to another map and the PR bumped in the old one;
+//   - a key or a manifest the PR removed and master changed;
+//   - a manifest without a base in the index, which both sides added.
 
 import { execFileSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { rmSync, writeFileSync } from "node:fs";
 
-const CONFLICT_RE =
-  /<<<<<<< [^\n]*\n([\s\S]*?)\n=======\n([\s\S]*?)\n>>>>>>> [^\n]*\n/g;
-const DEP_RE = /^(\s*)"([^"]+)":\s*"([^"]+)"(,?)\s*$/;
-const PLAIN_SEMVER_RE = /^[0-9]+(\.[0-9]+)*$/;
+import { atLeast } from "./dependabot-updates.mjs";
 
-/** Parse a conflict side into ordered [{indent,key,version,comma}], or null if
- *  any line is not a plain `"name": "version"` dependency line. */
-function parseSide(side) {
-  const out = [];
-  for (const line of side.split("\n")) {
-    if (line.trim() === "") continue;
-    const m = DEP_RE.exec(line);
-    if (!m) return null; // non-dependency line in the block — bail to manual
-    out.push({ indent: m[1], key: m[2], version: m[3], comma: m[4] });
-  }
-  return out;
+/** @typedef {Record<string, unknown>} Manifest */
+/** @typedef {Map<string, unknown>} Fields */
+/** @typedef {{ base: Fields, master: Fields, pr: Fields }} Sides */
+
+const MAPS = [
+  "dependencies",
+  "devDependencies",
+  "peerDependencies",
+  "optionalDependencies",
+];
+const VERSION_RE = /^(~?)(\d+(?:\.\d+)*)$/u;
+
+/** @returns {Fields} the own keys of `value`; none when it is absent */
+const fieldsOf = (/** @type {unknown} */ value) =>
+  new Map(Object.entries(value ?? {}));
+
+const same = (/** @type {unknown} */ a, /** @type {unknown} */ b) =>
+  JSON.stringify(a) === JSON.stringify(b);
+
+/** A version or a `~` range, split; `undefined` for any other value. */
+function versionOf(/** @type {unknown} */ value) {
+  const match = VERSION_RE.exec(String(value));
+
+  return match ? { tilde: match[1], version: match[2] } : undefined;
 }
 
-/** Compare plain dotted-numeric versions. Returns >0 if a newer than b. */
-function cmpVersion(a, b) {
-  const pa = a.split(".").map(Number);
-  const pb = b.split(".").map(Number);
-  const len = Math.max(pa.length, pb.length);
-  for (let i = 0; i < len; i++) {
-    const d = (pa[i] ?? 0) - (pb[i] ?? 0);
-    if (d !== 0) return d;
+/**
+ * Merges the keys of one object. A key both sides changed goes to `both`.
+ *
+ * @param {Sides} sides
+ * @param {(key: string) => unknown} both the value of a key both sides changed
+ */
+function mergeFields({ base, master, pr }, both) {
+  // Master's order, with a key only the PR has after the one it follows there.
+  const keys = [...master.keys()];
+  let at = 0;
+
+  for (const key of pr.keys()) {
+    if (!master.has(key)) keys.splice(at, 0, key);
+    at = keys.indexOf(key) + 1;
   }
-  return 0;
+
+  /** @type {[string, unknown][]} */
+  const merged = [];
+
+  for (const key of keys) {
+    const [was, ours, theirs] = [base, master, pr].map((side) => side.get(key));
+    let value = ours;
+
+    if (same(was, ours)) value = theirs;
+    else if (!same(was, theirs) && !same(ours, theirs)) value = both(key);
+    if (value !== undefined) merged.push([key, value]);
+  }
+
+  return Object.fromEntries(merged);
 }
 
-function resolveFile(file) {
-  const original = readFileSync(file, "utf8");
+/**
+ * Merges a manifest three ways.
+ *
+ * @param {Manifest} base the commit the PR's commit was made on
+ * @param {Manifest} master
+ * @param {Manifest} pr
+ * @returns {{ manifest: Manifest, problems: string[], notes: string[] }}
+ *   `problems` names each key the merge could not place, `notes` each bump it
+ *   dropped with the key master removed
+ */
+function mergeManifests(base, master, pr) {
+  /** @type {string[]} */
   const problems = [];
+  /** @type {string[]} */
+  const notes = [];
+  const sides = {
+    base: fieldsOf(base),
+    master: fieldsOf(master),
+    pr: fieldsOf(pr),
+  };
+  const mapOf = (/** @type {keyof Sides} */ side, /** @type {string} */ map) =>
+    fieldsOf(sides[side].get(map));
 
-  const resolved = original.replace(CONFLICT_RE, (match, headRaw, baseRaw) => {
-    const head = parseSide(headRaw);
-    const base = parseSide(baseRaw);
-    if (!head || !base) {
-      problems.push("block contains non-dependency lines");
-      return match; // leave markers
-    }
-    const headKeys = head.map((d) => d.key).join("\0");
-    const baseMap = new Map(base.map((d) => [d.key, d.version]));
-    if (headKeys !== base.map((d) => d.key).join("\0")) {
-      problems.push("conflict sides declare different dependency keys");
-      return match;
-    }
-    const lines = [];
-    for (const { indent, key, version: hv, comma } of head) {
-      const bv = baseMap.get(key);
-      if (!PLAIN_SEMVER_RE.test(hv) || !PLAIN_SEMVER_RE.test(bv)) {
-        problems.push(`"${key}" is not a plain version (${hv} vs ${bv})`);
-        return match; // leave the whole block for manual resolution
+  const dependency = (/** @type {string} */ map, /** @type {string} */ key) => {
+    const name = `${map}.${key}`;
+    const [was, ours, theirs] = /** @type {const} */ ([
+      "base",
+      "master",
+      "pr",
+    ]).map((side) => mapOf(side, map).get(key));
+
+    if (ours === undefined) {
+      const movedTo = MAPS.find(
+        (other) =>
+          mapOf("master", other).has(key) && !mapOf("base", other).has(key),
+      );
+
+      if (movedTo === undefined) {
+        notes.push(
+          `${name} stays removed, as on master (the PR had ${theirs})`,
+        );
+      } else {
+        problems.push(
+          `${name} moved to ${movedTo} on master, and the PR bumped it`,
+        );
       }
-      const win = cmpVersion(hv, bv) >= 0 ? hv : bv;
-      lines.push(`${indent}"${key}": "${win}"${comma}`);
+
+      return undefined;
     }
-    return lines.join("\n") + "\n";
+
+    const [from, onMaster, bumped] = [was, ours, theirs].map(versionOf);
+
+    if (!onMaster || !bumped) {
+      problems.push(
+        `${name}: both sides changed it (master ${ours}, the PR ${theirs ?? "nothing"})`,
+      );
+      return ours;
+    }
+    if (atLeast(onMaster.version, bumped.version)) return ours;
+    if (from && !atLeast(onMaster.version, from.version)) {
+      problems.push(
+        `${name}: master lowered it to ${ours}, and the PR raised it to ${theirs}`,
+      );
+    }
+
+    return `${onMaster.tilde}${bumped.version}`;
+  };
+
+  const manifest = mergeFields(sides, (field) => {
+    if (!MAPS.includes(field)) {
+      problems.push(`${field}: both sides changed it`);
+      return undefined;
+    }
+
+    const map = mergeFields(
+      {
+        base: mapOf("base", field),
+        master: mapOf("master", field),
+        pr: mapOf("pr", field),
+      },
+      (key) => dependency(field, key),
+    );
+
+    // A map that master removed, and that the PR added nothing to.
+    return sides.master.has(field) || Object.keys(map).length > 0
+      ? map
+      : undefined;
   });
 
-  if (problems.length > 0) {
-    return { file, ok: false, problems };
-  }
-  if (resolved.includes("<<<<<<<") || resolved.includes(">>>>>>>")) {
-    return { file, ok: false, problems: ["conflict markers remain"] };
-  }
-  try {
-    JSON.parse(resolved);
-  } catch (e) {
-    return { file, ok: false, problems: [`invalid JSON after resolve: ${e.message}`] };
-  }
-  if (resolved !== original) writeFileSync(file, resolved);
-  return { file, ok: true, problems: [] };
+  return { manifest, problems, notes };
 }
 
-function detectConflicted() {
-  const out = execFileSync(
-    "git",
-    ["diff", "--name-only", "--diff-filter=U"],
-    { encoding: "utf8" },
-  );
-  return out.split("\n").filter((f) => f.endsWith("package.json"));
+const git = (/** @type {string[]} */ ...args) =>
+  execFileSync("git", args, { encoding: "utf8" });
+
+/**
+ * The blobs of each conflicted manifest by index stage: 1 the base, 2 master's
+ * side of a rebase, 3 the PR's. A side without the file has no stage.
+ */
+function conflictedManifests() {
+  /** @type {Map<string, Map<string, string>>} */
+  const files = new Map();
+
+  for (const entry of git("ls-files", "-u", "-z").split("\0")) {
+    const match = /^\d+ ([\da-f]+) ([123])\t(.+)$/su.exec(entry);
+
+    if (!match || !/(?:^|\/)package\.json$/u.test(match[3])) continue;
+
+    const stages = files.get(match[3]) ?? new Map();
+
+    stages.set(match[2], match[1]);
+    files.set(match[3], stages);
+  }
+
+  return files;
 }
 
-const args = process.argv.slice(2);
-const files = args.length > 0 ? args : detectConflicted();
+/** Resolves one manifest in the working tree, and returns what is left to a person. */
+function resolveFile(
+  /** @type {string} */ file,
+  /** @type {Map<string, string>} */ stages,
+) {
+  const [base, master, pr] = ["1", "2", "3"].map((stage) => {
+    const blob = stages.get(stage);
 
-if (files.length === 0) {
-  console.log("No conflicted package.json files to resolve.");
-  process.exit(0);
+    return blob && JSON.parse(git("cat-file", "blob", blob));
+  });
+
+  if (!base) return ["the index holds no base for it"];
+  if (!pr) return ["the PR deleted it, and master changed it"];
+  if (!master) {
+    rmSync(file);
+    console.log(`✓ ${file} stays deleted, as on master`);
+    return [];
+  }
+
+  const { manifest, problems, notes } = mergeManifests(base, master, pr);
+
+  if (problems.length === 0) {
+    writeFileSync(file, `${JSON.stringify(manifest, null, 2)}\n`);
+    console.log([`✓ resolved ${file}`, ...notes].join("\n    - "));
+  }
+
+  return problems;
 }
 
-let failed = false;
-for (const file of files) {
-  const r = resolveFile(file);
-  if (r.ok) {
-    console.log(`✓ resolved ${file}`);
-  } else {
-    failed = true;
-    console.error(`✗ ${file} — needs manual resolution:`);
-    for (const p of [...new Set(r.problems)]) console.error(`    - ${p}`);
+if (import.meta.main) {
+  // It writes to whatever the index says is in conflict, so an argument, which
+  // it does not take, stops it.
+  if (process.argv.length > 2) {
+    console.error("usage: resolve-dep-conflicts.mjs");
+    process.exit(2);
+  }
+
+  const files = conflictedManifests();
+
+  if (files.size === 0) {
+    console.log("No conflicted package.json files to resolve.");
+  }
+  for (const [file, stages] of files) {
+    const problems = resolveFile(file, stages);
+
+    if (problems.length > 0) {
+      process.exitCode = 1;
+      console.error(
+        [`✗ ${file} — needs manual resolution:`, ...problems].join("\n    - "),
+      );
+    }
   }
 }
-
-process.exit(failed ? 1 : 0);

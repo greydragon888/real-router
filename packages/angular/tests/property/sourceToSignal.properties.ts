@@ -11,7 +11,7 @@
  *   2. Each emit (source subscribe callback) maps to exactly one `signal.set`
  *      call (no batching, no skip).
  *   3. After the injection context is destroyed (`DestroyRef.onDestroy`), the
- *      source receives `destroy()` exactly once and no further emits leak.
+ *      source's unsubscribe runs exactly once and no further emits leak.
  *
  * Uses jsdom + Angular `TestBed` for the injection context — the bridge
  * itself is pure, but it depends on `inject(DestroyRef)` which only works
@@ -35,13 +35,11 @@ import type { RouterSource } from "@real-router/sources";
 
 function createInstrumentedSource<T>(initial: T): RouterSource<T> & {
   emit: (value: T) => void;
-  readonly destroyCount: number;
   readonly subscribeCount: number;
   readonly unsubscribeCount: number;
 } {
   let current = initial;
   let listener: (() => void) | null = null;
-  let destroyCount = 0;
   let subscribeCount = 0;
   let unsubscribeCount = 0;
 
@@ -56,15 +54,10 @@ function createInstrumentedSource<T>(initial: T): RouterSource<T> & {
         listener = null;
       };
     },
-    destroy: () => {
-      destroyCount++;
-    },
+    destroy: () => {},
     emit: (value: T) => {
       current = value;
       listener?.();
-    },
-    get destroyCount() {
-      return destroyCount;
     },
     get subscribeCount() {
       return subscribeCount;
@@ -203,11 +196,11 @@ describe("sourceToSignal — Property Tests (audit §6.2 #5 HIGH)", () => {
     );
   });
 
-  describe("Invariant 3: cleanup — destroy() called once, no leaks after teardown", () => {
+  describe("Invariant 3: cleanup — one unsubscribe, no leaks after teardown", () => {
     test.prop([fc.integer({ min: -1000, max: 1000 })], {
       numRuns: NUM_RUNS.standard,
     })(
-      "injector.destroy() triggers source.destroy() exactly once and source.unsubscribeCount === 1",
+      "injector.destroy() runs the source's unsubscribe exactly once",
       (initial) => {
         const source = createInstrumentedSource(initial);
         const injector = createEnvironmentInjector([], root);
@@ -216,11 +209,10 @@ describe("sourceToSignal — Property Tests (audit §6.2 #5 HIGH)", () => {
           sourceToSignal(source);
         });
 
-        expect(source.destroyCount).toBe(0);
+        expect(source.unsubscribeCount).toBe(0);
 
         injector.destroy();
 
-        expect(source.destroyCount).toBe(1);
         expect(source.unsubscribeCount).toBe(1);
       },
     );

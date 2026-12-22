@@ -35,6 +35,10 @@ import { render as cpdExclusions } from "./cpd-exclusions.mjs";
 import { withoutGitEnv } from "./git-env.mjs";
 import { render as osvAllowlist } from "./osv-allowlist.mjs";
 import { REFUSED_CHARACTERS } from "./refused-characters.mjs";
+import {
+  render as toolchainHoist,
+  TOOLCHAIN_MANIFESTS,
+} from "./toolchain-hoist.mjs";
 
 /**
  * @typedef {object} Region
@@ -65,6 +69,12 @@ export const REGIONS = [
     file: ".github/dependency-review-config.yml",
     source: "scripts/osv-scanner.toml",
     render: osvAllowlist,
+  },
+  {
+    name: "toolchain-hoist",
+    file: "pnpm-workspace.yaml",
+    source: TOOLCHAIN_MANIFESTS,
+    render: toolchainHoist,
   },
 ];
 

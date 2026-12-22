@@ -101,7 +101,7 @@ done <<< "$DIRS"
  */
 const PARTIAL = {
   // The root's `vale` alone, an `aqua:` binary that scripts/check-prose.sh runs.
-  "prose-lint": "--frozen-lockfile --filter .>vale",
+  "prose-lint": "--frozen-lockfile --filter ./toolchain/repo>vale",
 };
 
 test("every pnpm workspace refuses a trust downgrade, trusts its lockfile, prunes its exclusions and opens no age window", () => {

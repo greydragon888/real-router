@@ -1,11 +1,11 @@
 import { createRouter } from "@real-router/core";
 import { getLifecycleApi } from "@real-router/core/api";
+import { getTransitionSource } from "@real-router/sources";
 import { mount, flushPromises } from "@vue/test-utils";
 import { describe, beforeEach, afterEach, it, expect } from "vitest";
 import { defineComponent, h } from "vue";
 
-import { useRouterTransition } from "../../src/composables/useRouterTransition";
-import { RouterProvider } from "../../src/RouterProvider";
+import { RouterProvider, useRouterTransition } from "@real-router/vue";
 
 import type { Router } from "@real-router/core";
 import type { RouterTransitionSnapshot } from "@real-router/sources";
@@ -78,6 +78,30 @@ describe("useRouterTransition", () => {
     await flushPromises();
 
     expect(result.value.isTransitioning).toBe(true);
+
+    resolveGuard(true);
+    await flushPromises();
+  });
+
+  // The snapshot of a transition is not frozen: held in a deep `ref`, it would
+  // come back as a reactive proxy instead of the source's own object.
+  it("hands out the transition source's own snapshot during a transition", async () => {
+    const lifecycle = getLifecycleApi(router);
+    let resolveGuard!: (value: boolean) => void;
+
+    lifecycle.addActivateGuard("dashboard", () => () => {
+      return new Promise<boolean>((resolve) => {
+        resolveGuard = resolve;
+      });
+    });
+
+    const { result } = mountWithRouter(router, () => useRouterTransition());
+
+    void router.navigate("dashboard");
+    await flushPromises();
+
+    expect(result.value.isTransitioning).toBe(true);
+    expect(result.value).toBe(getTransitionSource(router).getSnapshot());
 
     resolveGuard(true);
     await flushPromises();

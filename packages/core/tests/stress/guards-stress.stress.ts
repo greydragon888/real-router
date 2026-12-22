@@ -99,24 +99,17 @@ describe("S5: Guards under load", () => {
     const heapAfter = takeHeapSnapshot();
     const delta = heapAfter - heapBefore;
 
-    // Auto-cleanup: each navigation fires the target route's activate guard
-    // exactly once. If guards re-accumulated (re-registered per navigation
-    // instead of last-add-wins in the Map<routeName> store), the count would
-    // exceed NAV.
-    expect(guardCallCount).toBeGreaterThan(0);
-    expect(guardCallCount).toBeLessThanOrEqual(NAV);
+    // Each navigation enters exactly one guarded route, so its activate guard
+    // fires exactly once. Guards that re-accumulated (re-registered per
+    // navigation instead of last-add-wins in the Map<routeName> store) would
+    // fire more, and a dropped guard less.
+    expect(guardCallCount).toBe(NAV);
 
-    // Heap guard with PROVEN discrimination (measured under --expose-gc + 2-pass
-    // GC). Healthy: states roll over (current/previous), so retention saturates
-    // at ~0.48 MB and is deterministic run-to-run. Leak (StateNamespace retains
-    // every state instead of rolling over): ~7.0 MB at NAV=20k. THRESHOLD = 2 MB
-    // sits ~4× above healthy and ~3.5× below the leak. NAV is 20k (not a few
-    // hundred) on purpose: at NAV=200 the whole retain-all leak is only ~0.18 MB
-    // — below any threshold that clears healthy+jitter, so the gate could not
-    // discriminate (theatre). Validated mutationally by retaining
-    // `router.getState()` each iteration → delta jumps to ~7 MB and the gate
-    // trips. Runtime ~50 ms.
-    expect(delta).toBeLessThan(2 * MB);
+    // Genuine leak guard: committed states roll over (current/previous), so a
+    // router that retained every state instead grows with NAV. The threshold
+    // sits between max(3× healthy, 256 KB) and a third of the delta with every
+    // committed state retained; NAV is what opens that interval.
+    expect(delta).toBeLessThan(1.25 * MB);
   }, 30_000);
 
   it("S5.4: Guard blocks + concurrent navigation cancels — 100 pairs, no leaked promises", async () => {

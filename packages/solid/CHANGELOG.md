@@ -1,5 +1,24 @@
 # @real-router/solid
 
+## 0.28.2
+
+### Patch Changes
+
+- [#3316](https://github.com/greydragon888/real-router/pull/3316) [`89bb50e`](https://github.com/greydragon888/real-router/commit/89bb50ed99ee80ddc440125e40de18572388c0a4) Thanks [@greydragon888](https://github.com/greydragon888)! - Remove unreachable code from the internal bridges behind the hooks ([#3290](https://github.com/greydragon888/real-router/issues/3290))
+
+  - The signal and store bridges no longer read the source a second time after subscribing. Every source the hooks build notifies its listener of a snapshot its first subscribe changes, so that read never found a new one.
+  - The signal bridge no longer catches a throw from the source's snapshot read: the throw reaches the reactive owner, as one from `subscribe()` does. Of the sources the hooks build, only a `<Link>`'s active-state source can throw there, on arguments a validation check refuses, and with the check in place such a link already throws when it mounts.
+
+- [#3316](https://github.com/greydragon888/real-router/pull/3316) [`89bb50e`](https://github.com/greydragon888/real-router/commit/89bb50ed99ee80ddc440125e40de18572388c0a4) Thanks [@greydragon888](https://github.com/greydragon888)! - Remove code in the DOM helpers that no use of the adapter reaches ([#3290](https://github.com/greydragon888/real-router/issues/3290))
+
+  - The `<Link>` warning about a router this copy of core did not build no longer catches a throw from reading the router's brand.
+  - The accessibility attributes the `use:link` directive sets no longer guard against a missing element: the directive always gets the element it is attached to.
+  - With `announceNavigation`, the announcer no longer stamps a generation on `<html>` and on its region, and its teardown no longer guards a second call: each provider releases the region it captured, once.
+  - The announcer region goes into `<body>` with no fallback to `<html>`: on a document without `<body>`, creating the region throws.
+  - With `viewTransitions`, the helper no longer tracks whether the navigation succeeded: core aborts the leave signal of a navigation that does not succeed, and never of one that does.
+  - With `scrollSpy`, the spy no longer checks for `document` or for an empty `selector`: the provider creates no spy for an empty `selector`, and the `IntersectionObserver` check covers a server.
+  - With `scrollRestoration`, a replace is read from `transition.replace` alone: under `navigation-plugin` every `"replace"` navigation type comes with it.
+
 ## 0.28.1
 
 ### Patch Changes

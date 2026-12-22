@@ -183,7 +183,7 @@ describe("S10: AbortController / Signal stress", () => {
     expect(errors).toHaveLength(100);
   }, 30_000);
 
-  it("S10.4: AbortController leak check — 500 navigate cycles, no accumulation", async () => {
+  it("S10.4: 500 navigations with a fresh external signal each — all commit, heap under a throughput ceiling", async () => {
     const heapBefore = takeHeapSnapshot();
 
     let lastTarget = 0;
@@ -273,8 +273,9 @@ describe("S10: AbortController / Signal stress", () => {
       ([type]) => type === "abort",
     ).length;
 
-    // The async bridge actually ran (otherwise the test proves nothing)...
-    expect(addedAbortListeners).toBeGreaterThan(0);
+    // The bridge ran once per async navigation — the 100 guarded ones; the
+    // final guard-free one commits without suspending...
+    expect(addedAbortListeners).toBe(100);
     // ...and every listener it added to the shared signal was removed on settle —
     // no accumulation on a long-lived reused signal.
     expect(removedAbortListeners).toBe(addedAbortListeners);

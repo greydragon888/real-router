@@ -2,12 +2,12 @@ import { mount, flushPromises } from "@vue/test-utils";
 import { describe, beforeEach, afterEach, it, expect, vi } from "vitest";
 import { defineComponent, h, inject, ref } from "vue";
 
-import { RouterKey, RouteKey } from "../../src/context";
-import { RouterProvider } from "../../src/RouterProvider";
+import { RouteKey, RouterKey, RouterProvider } from "@real-router/vue";
+
 import { createTestRouterWithADefaultRouter } from "../helpers";
 
-import type { RouteContext } from "../../src/types";
 import type { Router } from "@real-router/core";
+import type { RouteContext } from "@real-router/vue";
 
 describe("RouterProvider component", () => {
   let router: Router;

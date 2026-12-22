@@ -8,13 +8,14 @@ import {
   vi,
 } from "vitest";
 
-import {
-  __resetRegistryForTests,
-  ensureRegistryPromise,
-} from "../../src/shared-ssr/deferRegistryClient";
+import { ensureRegistryPromise } from "../../src/shared-ssr/deferRegistryClient";
 import { getDeferBootstrapScript } from "../../src/shared-ssr/deferWireFormat";
+import { resetDeferPage } from "../helpers";
 
 const noop = (): void => undefined;
+
+/** The one plugin instance that claims every key below. */
+const CLAIMANT: object = {};
 
 /**
  * Stress coverage for the client-side `__rrDeferRegistry__` global Map.
@@ -50,7 +51,7 @@ describe("__rrDeferRegistry__ growth and idempotency", () => {
   });
 
   afterEach(() => {
-    __resetRegistryForTests();
+    resetDeferPage();
   });
 
   afterAll(() => {
@@ -68,7 +69,7 @@ describe("__rrDeferRegistry__ growth and idempotency", () => {
     // (Map entry creation) is what's under test, not the Promise itself.
     // `void` marks the intent for the no-floating-promises rule.
     for (let i = 0; i < 1000; i++) {
-      void ensureRegistryPromise(`key-${i}`);
+      void ensureRegistryPromise(`key-${i}`, CLAIMANT);
     }
 
     const registry = (
@@ -88,10 +89,10 @@ describe("__rrDeferRegistry__ growth and idempotency", () => {
   });
 
   it("10000 repeats of the same key: Map.size stays === 1 (per-key idempotency)", () => {
-    const first = ensureRegistryPromise("only");
+    const first = ensureRegistryPromise("only", CLAIMANT);
 
     for (let i = 0; i < 10_000; i++) {
-      const each = ensureRegistryPromise("only");
+      const each = ensureRegistryPromise("only", CLAIMANT);
 
       // Per-call assertion would be 10K micro-asserts — collapse to one
       // reference-identity check at the end. A regression that creates a
@@ -113,7 +114,7 @@ describe("__rrDeferRegistry__ growth and idempotency", () => {
     // Pre-populate the registry via the SDK path — this is what
     // `reconstructDeferredFromHydration` does during the post-hydration
     // start interceptor.
-    const captured = ensureRegistryPromise("captured");
+    const captured = ensureRegistryPromise("captured", CLAIMANT);
 
     const registryBefore = (
       globalThis as { __rrDeferRegistry__?: Map<string, unknown> }
@@ -143,6 +144,6 @@ describe("__rrDeferRegistry__ growth and idempotency", () => {
     // `ensureRegistryPromise("captured")` would return — sanity check on
     // the upstream contract that the bootstrap doesn't replace entry
     // objects either.
-    expect(ensureRegistryPromise("captured")).toBe(captured);
+    expect(ensureRegistryPromise("captured", CLAIMANT)).toBe(captured);
   });
 });

@@ -1,49 +1,107 @@
-import { createRouter } from "@real-router/core";
+import { createRouter, errorCodes } from "@real-router/core";
 import { mount } from "@vue/test-utils";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { defineComponent, h, ref } from "vue";
-
 import {
-  vLink,
-  setDirectiveRouter,
-  getDirectiveRouter,
-  pushDirectiveRouter,
-} from "../../src/directives/vLink";
-import { RouterProvider } from "../../src/RouterProvider";
+  defineComponent,
+  h,
+  nextTick,
+  ref,
+  shallowRef,
+  withDirectives,
+} from "vue";
+
+import { createRouterPlugin, RouterProvider, vLink } from "@real-router/vue";
+
 import { createTestRouterWithADefaultRouter } from "../helpers";
 
-import type { LinkDirectiveValue } from "../../src/directives/vLink";
 import type { Router } from "@real-router/core";
-import type { DirectiveBinding, ObjectDirective } from "vue";
+import type { LinkDirectiveValue } from "@real-router/vue";
+import type { VueWrapper } from "@vue/test-utils";
 
-// `vLink` is declared as `Directive<HTMLElement, LinkDirectiveValue>`, a
-// type that admits either the function-form or the object-form. The tests
-// drive the object-form hooks directly without mounting a component, so we
-// widen the reference once and reuse it. Avoids `as any` at every call site.
-const vLinkAsObject = vLink as ObjectDirective<
-  HTMLElement,
-  LinkDirectiveValue | null | undefined
->;
+// The directive's value as a template can hand it: a valid target, or the
+// shapes it refuses.
+type BindingValue = LinkDirectiveValue | Record<string, unknown> | null;
 
-// Tests construct `binding` as a minimal `{ value, oldValue? }` literal —
-// the directive only reads those two fields. Casting through this alias
-// keeps the inline literals concise while staying `any`-free at call sites.
-type Binding = DirectiveBinding<LinkDirectiveValue | null | undefined>;
+const NO_PROVIDER =
+  "v-link directive requires a RouterProvider ancestor. Make sure RouterProvider is mounted.";
 
-// Vue's `ObjectDirective` hook signatures require four parameters
-// (`el, binding, vnode, prevVNode`) — the directive only reads `el` and
-// `binding`, but type-checking still demands a 4-arity signature. Narrow the
-// hooks to test-friendly 2-arity shapes (1-arity for `beforeUnmount`) so the
-// call sites stay terse and stay `as any`-free.
-const vLinkHooks: {
-  mounted: (element: HTMLElement, binding: Binding) => void;
-  updated: (element: HTMLElement, binding: Binding) => void;
-  beforeUnmount: (element: HTMLElement) => void;
-} = {
-  mounted: vLinkAsObject.mounted as (element: HTMLElement, b: Binding) => void,
-  updated: vLinkAsObject.updated as (element: HTMLElement, b: Binding) => void,
-  beforeUnmount: vLinkAsObject.beforeUnmount as (element: HTMLElement) => void,
-};
+// Every RouterProvider pushes its router on the directive's stack and
+// releases it on unmount: `mountVLink` records what it mounts, and the
+// suite unmounts it after each test.
+const mounted: VueWrapper[] = [];
+
+/**
+ * One element carrying `v-link` inside a `RouterProvider`. `setValue` hands
+ * the directive a new value (Vue runs `updated` with the old one beside it);
+ * `rerender` re-renders the element with the value it already has.
+ */
+function mountVLink(
+  router: Router,
+  value: BindingValue,
+  {
+    tag = "div",
+    attrs: attributes = {},
+  }: { tag?: string; attrs?: Record<string, string> } = {},
+) {
+  const binding = shallowRef<BindingValue>(value);
+  const renders = ref(0);
+  const wrapper = mount(
+    defineComponent({
+      setup: () => () =>
+        h(
+          RouterProvider,
+          { router },
+          {
+            default: () =>
+              withDirectives(
+                h(
+                  tag,
+                  {
+                    "data-testid": "link",
+                    "data-renders": renders.value,
+                    ...attributes,
+                  },
+                  "Go",
+                ),
+                [[vLink, binding.value]],
+              ),
+          },
+        ),
+    }),
+  );
+
+  mounted.push(wrapper);
+
+  return {
+    wrapper,
+    element: wrapper.get("[data-testid='link']").element as HTMLElement,
+    async setValue(next: BindingValue) {
+      binding.value = next;
+      await nextTick();
+    },
+    async rerender() {
+      renders.value++;
+      await nextTick();
+    },
+  };
+}
+
+function click(element: HTMLElement, init: MouseEventInit = {}): MouseEvent {
+  const event = new MouseEvent("click", {
+    bubbles: true,
+    cancelable: true,
+    button: 0,
+    ...init,
+  });
+
+  element.dispatchEvent(event);
+
+  return event;
+}
+
+function pressKey(element: HTMLElement, key: string): void {
+  element.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+}
 
 describe("v-link directive", () => {
   let router: Router;
@@ -51,103 +109,69 @@ describe("v-link directive", () => {
   beforeEach(async () => {
     router = createTestRouterWithADefaultRouter();
     await router.start("/");
-    setDirectiveRouter(router);
   });
 
   afterEach(() => {
+    for (const wrapper of mounted.splice(0)) {
+      wrapper.unmount();
+    }
+
     router.stop();
   });
 
-  describe("directive registration", () => {
-    it("should export vLink directive", () => {
-      expect(vLink).toBeDefined();
-      expect(vLinkHooks.mounted).toBeDefined();
-      expect(vLinkHooks.updated).toBeDefined();
-      expect(vLinkHooks.beforeUnmount).toBeDefined();
+  describe("the router it navigates", () => {
+    // `mount` of @vue/test-utils rethrows what the app reported while mounting.
+    it("refuses to mount a v-link outside any RouterProvider", () => {
+      expect(() =>
+        mount(
+          defineComponent({
+            setup: () => () =>
+              withDirectives(h("div", "Go"), [[vLink, { name: "home" }]]),
+          }),
+        ),
+      ).toThrow(NO_PROVIDER);
     });
 
-    it("should set and get directive router", () => {
-      const retrievedRouter = getDirectiveRouter();
+    it("navigates through the router of createRouterPlugin, and leaves the stack once the app unmounts", async () => {
+      vi.spyOn(router, "navigate");
 
-      expect(retrievedRouter).toBe(router);
+      const App = defineComponent({
+        setup: () => () =>
+          withDirectives(h("div", { "data-testid": "link" }, "Go"), [
+            [vLink, { name: "home" }],
+          ]),
+      });
+      const wrapper = mount(App, {
+        global: { plugins: [createRouterPlugin(router)] },
+      });
+
+      click(wrapper.get("[data-testid='link']").element as HTMLElement);
+
+      expect(router.navigate).toHaveBeenCalledWith("home", {}, undefined, {});
+
+      wrapper.unmount();
+
+      expect(() => mount(App)).toThrow(NO_PROVIDER);
     });
 
-    it("should clean up event listeners on beforeUnmount", () => {
-      const element = document.createElement("div");
-      const binding = { value: { name: "test" } };
-
-      vLinkHooks.mounted(element, binding as unknown as Binding);
-
-      const removeEventListenerSpy = vi.spyOn(element, "removeEventListener");
-
-      vLinkHooks.beforeUnmount(element);
-
-      expect(removeEventListenerSpy).toHaveBeenCalledTimes(2);
-    });
-
-    it("should return router when router is set", () => {
-      const newRouter = createRouter([]);
-
-      setDirectiveRouter(newRouter);
-
-      expect(getDirectiveRouter()).toBe(newRouter);
-
-      newRouter.stop();
-      setDirectiveRouter(router);
-    });
-
-    it("should throw when v-link mounted without RouterProvider (no router set)", () => {
-      // Force _router to null to simulate missing RouterProvider
-      setDirectiveRouter(null);
-
-      const element = document.createElement("div");
-      const binding = { value: { name: "home" } };
-
-      expect(() => {
-        vLinkHooks.mounted(element, binding as unknown as Binding);
-      }).toThrow(
-        "v-link directive requires a RouterProvider ancestor. Make sure RouterProvider is mounted.",
-      );
-
-      // Restore router for other tests
-      setDirectiveRouter(router);
-    });
-
-    it("should throw when v-link updated without RouterProvider (no router set)", () => {
-      // First mount with a valid router
-      const element = document.createElement("div");
-      const binding = { value: { name: "home" } };
-
-      setDirectiveRouter(router);
-      vLinkHooks.mounted(element, binding as unknown as Binding);
-
-      // Then simulate RouterProvider removal
-      setDirectiveRouter(null);
-
-      expect(() => {
-        vLinkHooks.updated(element, binding as unknown as Binding);
-      }).toThrow(
-        "v-link directive requires a RouterProvider ancestor. Make sure RouterProvider is mounted.",
-      );
-
-      // Restore router for other tests
-      setDirectiveRouter(router);
-    });
-  });
-
-  describe("nested provider isolation (router stack)", () => {
-    it("inner RouterProvider mount overrides outer; unmount restores outer", async () => {
+    it("a v-link inside an inner RouterProvider navigates the inner router; once the inner unmounts, one mounted in the outer navigates the outer", async () => {
       const outer = createTestRouterWithADefaultRouter();
       const inner = createTestRouterWithADefaultRouter();
 
       await outer.start("/");
       await inner.start("/");
+      vi.spyOn(outer, "navigate");
+      vi.spyOn(inner, "navigate");
 
       const showInner = ref(true);
+      const link = (id: string) =>
+        withDirectives(h("div", { "data-testid": id }, "Go"), [
+          [vLink, { name: "home" }],
+        ]);
 
-      const App = defineComponent({
-        setup() {
-          return () =>
+      const wrapper = mount(
+        defineComponent({
+          setup: () => () =>
             h(
               RouterProvider,
               { router: outer },
@@ -157,245 +181,220 @@ describe("v-link directive", () => {
                     ? h(
                         RouterProvider,
                         { router: inner },
-                        { default: () => h("div") },
+                        { default: () => link("inner") },
                       )
-                    : h("div"),
+                    : link("outer"),
               },
-            );
-        },
-      });
+            ),
+        }),
+      );
 
-      const wrapper = mount(App);
+      click(wrapper.get("[data-testid='inner']").element as HTMLElement);
 
-      // Inner is on top → directive sees inner.
-      expect(getDirectiveRouter()).toBe(inner);
+      expect(inner.navigate).toHaveBeenCalledTimes(1);
+      expect(outer.navigate).not.toHaveBeenCalled();
 
       showInner.value = false;
-      await wrapper.vm.$nextTick();
+      await nextTick();
 
-      // Inner unmounted → directive falls back to outer.
-      expect(getDirectiveRouter()).toBe(outer);
+      click(wrapper.get("[data-testid='outer']").element as HTMLElement);
+
+      expect(outer.navigate).toHaveBeenCalledTimes(1);
+      expect(inner.navigate).toHaveBeenCalledTimes(1);
 
       wrapper.unmount();
       outer.stop();
       inner.stop();
     });
 
-    it("out-of-order unmount removes the correct router from the stack", () => {
-      // Clear the test setup router to isolate the stack.
-      setDirectiveRouter(null);
+    it("a provider unmounted beside one that stays leaves that one's router to a v-link mounted inside it", async () => {
+      const first = createRouter([{ name: "home", path: "/" }]);
+      const second = createRouter([{ name: "home", path: "/" }]);
 
-      const a = createRouter([{ name: "a", path: "/a" }]);
-      const b = createRouter([{ name: "b", path: "/b" }]);
-      const c = createRouter([{ name: "c", path: "/c" }]);
+      await first.start("/");
+      await second.start("/");
+      vi.spyOn(first, "navigate");
+      vi.spyOn(second, "navigate");
 
-      const releaseA = pushDirectiveRouter(a);
-      const releaseB = pushDirectiveRouter(b);
-      const releaseC = pushDirectiveRouter(c);
+      const showFirst = ref(true);
+      const showLink = ref(false);
 
-      expect(getDirectiveRouter()).toBe(c);
-
-      // Release B (middle) — top should remain C.
-      releaseB();
-
-      expect(getDirectiveRouter()).toBe(c);
-
-      releaseC();
-
-      expect(getDirectiveRouter()).toBe(a);
-
-      releaseA();
-
-      expect(() => getDirectiveRouter()).toThrow(
-        "v-link directive requires a RouterProvider ancestor",
+      const wrapper = mount(
+        defineComponent({
+          setup: () => () => [
+            showFirst.value
+              ? h(RouterProvider, { router: first }, { default: () => null })
+              : null,
+            h(
+              RouterProvider,
+              { router: second },
+              {
+                default: () =>
+                  showLink.value
+                    ? withDirectives(
+                        h("div", { "data-testid": "link" }, "Go"),
+                        [[vLink, { name: "home" }]],
+                      )
+                    : null,
+              },
+            ),
+          ],
+        }),
       );
 
-      a.stop();
-      b.stop();
-      c.stop();
+      // `first` leaves while `second`, pushed after it, stays.
+      showFirst.value = false;
+      await nextTick();
+      showLink.value = true;
+      await nextTick();
 
-      // Restore router for other tests
-      setDirectiveRouter(router);
-    });
+      click(wrapper.get("[data-testid='link']").element as HTMLElement);
 
-    it("a release run a second time leaves the routers pushed after it in place", () => {
-      setDirectiveRouter(null);
+      expect(second.navigate).toHaveBeenCalledTimes(1);
+      expect(first.navigate).not.toHaveBeenCalled();
 
-      const a = createRouter([{ name: "a", path: "/a" }]);
-      const b = createRouter([{ name: "b", path: "/b" }]);
-
-      const releaseA = pushDirectiveRouter(a);
-
-      releaseA();
-
-      const releaseB = pushDirectiveRouter(b);
-
-      // A is off the stack: the second call finds nothing to remove, and must
-      // not take B, the top, with it.
-      releaseA();
-
-      expect(getDirectiveRouter()).toBe(b);
-
-      releaseB();
-      a.stop();
-      b.stop();
-      setDirectiveRouter(router);
+      wrapper.unmount();
+      first.stop();
+      second.stop();
     });
   });
 
-  describe("invalid binding values (defensive)", () => {
-    it("should not crash when binding.value is null on mount", () => {
-      const consoleError = vi
-        .spyOn(console, "error")
-        .mockImplementation(() => {});
-      const element = document.createElement("div");
+  describe("invalid binding values", () => {
+    it.each([
+      [null, "received null/undefined value"],
+      [undefined, "received null/undefined value"],
+      [{}, "value is missing a string `name` field"],
+      [{ name: 42 }, "value is missing a string `name` field"],
+    ])(
+      "logs, still marks the element as a link, and wires no navigation for %o",
+      (value, reason) => {
+        const consoleError = vi
+          .spyOn(console, "error")
+          .mockImplementation(() => {});
 
-      setDirectiveRouter(router);
+        vi.spyOn(router, "navigate");
 
-      expect(() => {
-        vLinkHooks.mounted(element, { value: null } as unknown as Binding);
-      }).not.toThrow();
+        const { element } = mountVLink(router, value as BindingValue);
 
-      // Element still receives a11y + cursor (mount-time setup before validation).
-      expect(element.style.cursor).toBe("pointer");
-      expect(element.getAttribute("role")).toBe("link");
-      expect(consoleError).toHaveBeenCalledWith(
-        "[real-router] v-link directive received null/undefined value. The element will not be wired for navigation.",
-      );
+        expect(consoleError).toHaveBeenCalledWith(
+          `[real-router] v-link directive ${reason}. The element will not be wired for navigation.`,
+        );
+        expect(element.style.cursor).toBe("pointer");
+        expect(element.getAttribute("role")).toBe("link");
 
-      consoleError.mockRestore();
-    });
+        click(element);
+        pressKey(element, "Enter");
 
-    it("should not crash when binding.value is undefined on mount", () => {
-      const consoleError = vi
-        .spyOn(console, "error")
-        .mockImplementation(() => {});
-      const element = document.createElement("div");
+        expect(router.navigate).not.toHaveBeenCalled();
 
-      setDirectiveRouter(router);
+        consoleError.mockRestore();
+      },
+    );
 
-      expect(() => {
-        vLinkHooks.mounted(element, { value: undefined } as unknown as Binding);
-      }).not.toThrow();
-      expect(consoleError).toHaveBeenCalled();
-
-      consoleError.mockRestore();
-    });
-
-    it("should not crash when binding.value.name is missing", () => {
-      const consoleError = vi
-        .spyOn(console, "error")
-        .mockImplementation(() => {});
-      const element = document.createElement("div");
-
-      setDirectiveRouter(router);
-
-      expect(() => {
-        vLinkHooks.mounted(element, { value: {} } as unknown as Binding);
-      }).not.toThrow();
-      expect(consoleError).toHaveBeenCalledWith(
-        "[real-router] v-link directive value is missing a string `name` field. The element will not be wired for navigation.",
-      );
-
-      consoleError.mockRestore();
-    });
-
-    it("should not attach click handler when binding.value is null", async () => {
+    it("a value switched to null logs and leaves the element unwired", async () => {
       const consoleError = vi
         .spyOn(console, "error")
         .mockImplementation(() => {});
 
       vi.spyOn(router, "navigate");
 
-      const element = document.createElement("div");
+      const { element, setValue } = mountVLink(router, {
+        name: "one-more-test",
+      });
 
-      setDirectiveRouter(router);
-      vLinkHooks.mounted(element, { value: null } as unknown as Binding);
+      await setValue(null);
 
-      element.dispatchEvent(
-        new MouseEvent("click", { bubbles: true, button: 0 }),
+      expect(consoleError).toHaveBeenCalledWith(
+        "[real-router] v-link directive received null/undefined value. The element will not be wired for navigation.",
       );
+
+      click(element);
 
       expect(router.navigate).not.toHaveBeenCalled();
 
       consoleError.mockRestore();
     });
 
-    it("should not crash when updated() switches to null binding", () => {
-      const consoleError = vi
-        .spyOn(console, "error")
-        .mockImplementation(() => {});
-      const element = document.createElement("div");
+    // Vue rethrows an error of a directive hook in development, so an unmount
+    // that reached for listeners the element never got would throw here.
+    it("unmounts an element left unwired", () => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
 
-      setDirectiveRouter(router);
-      vLinkHooks.mounted(element, {
-        value: { name: "one-more-test" },
-      } as unknown as Binding);
+      const { wrapper } = mountVLink(router, null);
 
       expect(() => {
-        vLinkHooks.updated(element, { value: null } as unknown as Binding);
+        wrapper.unmount();
       }).not.toThrow();
-
-      expect(consoleError).toHaveBeenCalled();
-
-      consoleError.mockRestore();
     });
   });
 
-  describe("directive lifecycle", () => {
-    it("should call mounted hook", () => {
-      const element = document.createElement("div");
-      const binding = { value: { name: "test" } };
-
-      setDirectiveRouter(router);
-      vLinkHooks.mounted(element, binding as unknown as Binding);
+  describe("the element", () => {
+    it("gives a div role=link, tabindex=0 and a pointer cursor", () => {
+      const { element } = mountVLink(router, { name: "test" });
 
       expect(element.getAttribute("role")).toBe("link");
       expect(element.getAttribute("tabindex")).toBe("0");
       expect(element.style.cursor).toBe("pointer");
     });
 
-    it("should not add role to anchor elements", () => {
-      const element = document.createElement("a");
-      const binding = { value: { name: "test" } };
-
-      setDirectiveRouter(router);
-      vLinkHooks.mounted(element, binding as unknown as Binding);
+    it.each(["a", "button"])("gives a <%s> no role", (tag) => {
+      const { element } = mountVLink(router, { name: "test" }, { tag });
 
       expect(element.getAttribute("role")).toBeNull();
     });
 
-    it("should not add role to button elements", () => {
-      const element = document.createElement("button");
-      const binding = { value: { name: "test" } };
+    it("keeps a role and a tabindex the element already has", () => {
+      const { element } = mountVLink(
+        router,
+        { name: "test" },
+        { attrs: { role: "button", tabindex: "1" } },
+      );
 
-      setDirectiveRouter(router);
-      vLinkHooks.mounted(element, binding as unknown as Binding);
-
-      expect(element.getAttribute("role")).toBeNull();
+      expect(element.getAttribute("role")).toBe("button");
+      expect(element.getAttribute("tabindex")).toBe("1");
     });
+  });
 
-    it("should handle click events", async () => {
+  describe("activation", () => {
+    it.each(["div", "a", "button"])(
+      "a click on a <%s> navigates with the value's name and empty params and options",
+      (tag) => {
+        vi.spyOn(router, "navigate");
+
+        const { element } = mountVLink(
+          router,
+          { name: "one-more-test" },
+          { tag },
+        );
+
+        const event = click(element);
+
+        expect(event.defaultPrevented).toBe(true);
+        expect(router.navigate).toHaveBeenCalledWith(
+          "one-more-test",
+          {},
+          undefined,
+          {},
+        );
+      },
+    );
+
+    it("passes the value's params and options to the navigation", () => {
       vi.spyOn(router, "navigate");
 
-      const element = document.createElement("div");
-      const binding = { value: { name: "one-more-test" } };
-
-      setDirectiveRouter(router);
-      vLinkHooks.mounted(element, binding as unknown as Binding);
-
-      const clickEvent = new MouseEvent("click", {
-        bubbles: true,
-        button: 0,
+      const { element } = mountVLink(router, {
+        name: "users.view",
+        params: { id: "1" },
+        options: { replace: true },
       });
 
-      element.dispatchEvent(clickEvent);
+      click(element);
 
       expect(router.navigate).toHaveBeenCalledWith(
-        "one-more-test",
-        {},
+        "users.view",
+        { id: "1" },
         undefined,
-        {},
+        { replace: true },
       );
     });
 
@@ -404,505 +403,213 @@ describe("v-link directive", () => {
       (target) => {
         vi.spyOn(router, "navigate");
 
-        const element = document.createElement("a");
+        const { element } = mountVLink(
+          router,
+          { name: "one-more-test" },
+          { tag: "a", attrs: { href: "/test", target } },
+        );
 
-        element.setAttribute("href", "/test");
-        element.setAttribute("target", target);
+        const event = click(element);
 
-        setDirectiveRouter(router);
-        vLinkHooks.mounted(element, {
-          value: { name: "one-more-test" },
-        } as unknown as Binding);
-
-        const clickEvent = new MouseEvent("click", {
-          bubbles: true,
-          cancelable: true,
-          button: 0,
-        });
-
-        element.dispatchEvent(clickEvent);
-
-        expect(clickEvent.defaultPrevented).toBe(false);
+        expect(event.defaultPrevented).toBe(false);
         expect(router.navigate).not.toHaveBeenCalled();
       },
     );
 
-    // Two controls in one table. An anchor naming the CURRENT browsing context
-    // navigates in-app; a NON-anchor carrying the same attribute navigates too,
-    // because `target` has no browsing-context meaning off an `<a>` — the same
-    // asymmetry `use:link` pins for buttons and divs.
-    it("navigates in-app on an anchor with no target attribute (#1834)", () => {
+    // Controls: an anchor naming the CURRENT browsing context navigates in-app,
+    // and so does a non-anchor carrying the attribute, because `target` has no
+    // browsing-context meaning off an `<a>`.
+    it.each([
+      { tag: "a", attrs: { href: "/test" } },
+      { tag: "a", attrs: { target: "" } },
+      { tag: "a", attrs: { target: "_self" } },
+      { tag: "div", attrs: { target: "_blank" } },
+      { tag: "button", attrs: { target: "_blank" } },
+    ])("navigates in-app on <$tag $attrs> (#1834)", ({ tag, attrs }) => {
       vi.spyOn(router, "navigate");
 
-      const element = document.createElement("a");
+      const { element } = mountVLink(
+        router,
+        { name: "one-more-test" },
+        { tag, attrs },
+      );
 
-      element.setAttribute("href", "/test");
+      const event = click(element);
 
-      setDirectiveRouter(router);
-      vLinkHooks.mounted(element, {
-        value: { name: "one-more-test" },
-      } as unknown as Binding);
-
-      const clickEvent = new MouseEvent("click", {
-        bubbles: true,
-        cancelable: true,
-        button: 0,
-      });
-
-      element.dispatchEvent(clickEvent);
-
-      expect(clickEvent.defaultPrevented).toBe(true);
+      expect(event.defaultPrevented).toBe(true);
       expect(router.navigate).toHaveBeenCalledTimes(1);
     });
 
     it.each([
-      { tag: "a", target: "" },
-      { tag: "a", target: "_self" },
-      { tag: "div", target: "_blank" },
-      { tag: "button", target: "_blank" },
-    ])(
-      "navigates in-app on <$tag target=$target> (#1834)",
-      ({ tag, target }) => {
-        vi.spyOn(router, "navigate");
-
-        const element = document.createElement(tag);
-
-        element.setAttribute("target", target);
-
-        setDirectiveRouter(router);
-        vLinkHooks.mounted(element, {
-          value: { name: "one-more-test" },
-        } as unknown as Binding);
-
-        const clickEvent = new MouseEvent("click", {
-          bubbles: true,
-          cancelable: true,
-          button: 0,
-        });
-
-        element.dispatchEvent(clickEvent);
-
-        expect(clickEvent.defaultPrevented).toBe(true);
-        expect(router.navigate).toHaveBeenCalledTimes(1);
-      },
-    );
-
-    it("Enter on an anchor targeting another context leaves the activation to the browser (#1834)", () => {
+      { button: 2 },
+      { ctrlKey: true },
+      { metaKey: true },
+      { shiftKey: true },
+      { altKey: true },
+    ])("leaves a click with %o to the browser", (init) => {
       vi.spyOn(router, "navigate");
 
-      const element = document.createElement("a");
+      const { element } = mountVLink(router, { name: "one-more-test" });
 
-      element.setAttribute("href", "/test");
-      element.setAttribute("target", "_blank");
+      const event = click(element, init);
 
-      setDirectiveRouter(router);
-      vLinkHooks.mounted(element, {
-        value: { name: "one-more-test" },
-      } as unknown as Binding);
-
-      element.dispatchEvent(
-        new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
-      );
-
+      expect(event.defaultPrevented).toBe(false);
       expect(router.navigate).not.toHaveBeenCalled();
     });
 
-    // Control — the same key on an anchor naming the CURRENT context still
-    // navigates, and so does a non-anchor carrying the attribute.
-    it.each([
-      { tag: "a", target: "_self" },
-      { tag: "div", target: "_blank" },
-    ])(
-      "Enter still navigates on <$tag target=$target> (#1834)",
-      ({ tag, target }) => {
-        vi.spyOn(router, "navigate");
-
-        const element = document.createElement(tag);
-
-        element.setAttribute("target", target);
-
-        setDirectiveRouter(router);
-        vLinkHooks.mounted(element, {
-          value: { name: "one-more-test" },
-        } as unknown as Binding);
-
-        element.dispatchEvent(
-          new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
-        );
-
-        expect(router.navigate).toHaveBeenCalledTimes(1);
-      },
-    );
-
-    it("should not navigate on right click", async () => {
+    it("Enter on a div navigates with the value's params", () => {
       vi.spyOn(router, "navigate");
 
-      const element = document.createElement("div");
-      const binding = { value: { name: "one-more-test" } };
-
-      setDirectiveRouter(router);
-      vLinkHooks.mounted(element, binding as unknown as Binding);
-
-      const clickEvent = new MouseEvent("click", {
-        bubbles: true,
-        button: 2,
+      const { element } = mountVLink(router, {
+        name: "users.view",
+        params: { id: "1" },
       });
 
-      element.dispatchEvent(clickEvent);
-
-      expect(router.navigate).not.toHaveBeenCalled();
-    });
-
-    it("should handle Enter key on non-button elements", async () => {
-      vi.spyOn(router, "navigate");
-
-      const element = document.createElement("div");
-      const binding = { value: { name: "one-more-test" } };
-
-      setDirectiveRouter(router);
-      vLinkHooks.mounted(element, binding as unknown as Binding);
-
-      const keyEvent = new KeyboardEvent("keydown", {
-        key: "Enter",
-        bubbles: true,
-      });
-
-      element.dispatchEvent(keyEvent);
+      pressKey(element, "Enter");
 
       expect(router.navigate).toHaveBeenCalledWith(
-        "one-more-test",
-        {},
-        undefined,
-        {},
-      );
-    });
-
-    it("should not navigate on Enter key for button elements (lifecycle)", async () => {
-      vi.spyOn(router, "navigate");
-
-      const element = document.createElement("button");
-      const binding = { value: { name: "one-more-test" } };
-
-      setDirectiveRouter(router);
-      vLinkHooks.mounted(element, binding as unknown as Binding);
-
-      const keyEvent = new KeyboardEvent("keydown", {
-        key: "Enter",
-        bubbles: true,
-      });
-
-      element.dispatchEvent(keyEvent);
-
-      expect(router.navigate).not.toHaveBeenCalled();
-    });
-
-    it("should handle Enter key on non-button div", async () => {
-      vi.spyOn(router, "navigate");
-
-      const element = document.createElement("div");
-      const binding = { value: { name: "test-route", params: { id: "1" } } };
-
-      setDirectiveRouter(router);
-      vLinkHooks.mounted(element, binding as unknown as Binding);
-
-      const keyEvent = new KeyboardEvent("keydown", {
-        key: "Enter",
-        bubbles: true,
-      });
-
-      element.dispatchEvent(keyEvent);
-
-      expect(router.navigate).toHaveBeenCalledWith(
-        "test-route",
+        "users.view",
         { id: "1" },
         undefined,
         {},
       );
     });
 
-    it("should handle Enter key on button with options", async () => {
-      vi.spyOn(router, "navigate");
-
-      const element = document.createElement("button");
-      const binding = {
-        value: {
-          name: "test-route",
-          options: { replace: true },
+    // The router refuses to navigate to the state it shows; the directive
+    // settles the refusal and reports nothing of its own.
+    it.each([
+      ["click", (element: HTMLElement) => click(element)],
+      [
+        "Enter",
+        (element: HTMLElement) => {
+          pressKey(element, "Enter");
         },
-      };
+      ],
+    ])(
+      "a %s on a v-link to the route shown leaves the router's refusal settled",
+      async (_how, activate) => {
+        vi.spyOn(router, "navigate");
 
-      setDirectiveRouter(router);
-      vLinkHooks.mounted(element, binding as unknown as Binding);
+        const { element } = mountVLink(router, { name: "test" });
 
-      const keyEvent = new KeyboardEvent("keydown", {
-        key: "Enter",
-        bubbles: true,
-      });
+        activate(element);
 
-      element.dispatchEvent(keyEvent);
+        expect(router.navigate).toHaveBeenCalledTimes(1);
+        await expect(
+          vi.mocked(router.navigate).mock.results[0].value,
+        ).rejects.toMatchObject({ code: errorCodes.SAME_STATES });
+      },
+    );
+
+    it.each([" ", "Space", "a"])("the %o key does not navigate", (key) => {
+      vi.spyOn(router, "navigate");
+
+      const { element } = mountVLink(router, { name: "one-more-test" });
+
+      pressKey(element, key);
 
       expect(router.navigate).not.toHaveBeenCalled();
     });
 
-    it("should handle click on anchor element", async () => {
+    // A button turns Enter into a click of its own, which the click handler
+    // takes: a second navigation from the key would run it twice.
+    it("Enter on a button does not navigate from the key", () => {
       vi.spyOn(router, "navigate");
 
-      const element = document.createElement("a");
-      const binding = { value: { name: "test-route" } };
-
-      setDirectiveRouter(router);
-      vLinkHooks.mounted(element, binding as unknown as Binding);
-
-      expect(element.getAttribute("role")).toBeNull();
-
-      const clickEvent = new MouseEvent("click", {
-        bubbles: true,
-        button: 0,
-      });
-
-      element.dispatchEvent(clickEvent);
-
-      expect(router.navigate).toHaveBeenCalledWith(
-        "test-route",
-        {},
-        undefined,
-        {},
+      const { element } = mountVLink(
+        router,
+        { name: "one-more-test", options: { replace: true } },
+        { tag: "button" },
       );
+
+      pressKey(element, "Enter");
+
+      expect(router.navigate).not.toHaveBeenCalled();
     });
 
-    it("should handle click on button element", async () => {
+    it("Enter on an anchor targeting another context leaves the activation to the browser (#1834)", () => {
       vi.spyOn(router, "navigate");
 
-      const element = document.createElement("button");
-      const binding = { value: { name: "test-route" } };
-
-      setDirectiveRouter(router);
-      vLinkHooks.mounted(element, binding as unknown as Binding);
-
-      expect(element.getAttribute("role")).toBeNull();
-
-      const clickEvent = new MouseEvent("click", {
-        bubbles: true,
-        button: 0,
-      });
-
-      element.dispatchEvent(clickEvent);
-
-      expect(router.navigate).toHaveBeenCalledWith(
-        "test-route",
-        {},
-        undefined,
-        {},
+      const { element } = mountVLink(
+        router,
+        { name: "one-more-test" },
+        { tag: "a", attrs: { href: "/test", target: "_blank" } },
       );
-    });
 
-    it("should preserve existing role attribute", () => {
-      const element = document.createElement("div");
-
-      element.setAttribute("role", "button");
-      const binding = { value: { name: "test" } };
-
-      setDirectiveRouter(router);
-      vLinkHooks.mounted(element, binding as unknown as Binding);
-
-      expect(element.getAttribute("role")).toBe("button");
-    });
-
-    it("should preserve existing tabindex attribute", () => {
-      const element = document.createElement("div");
-
-      element.setAttribute("tabindex", "1");
-      const binding = { value: { name: "test" } };
-
-      setDirectiveRouter(router);
-      vLinkHooks.mounted(element, binding as unknown as Binding);
-
-      expect(element.getAttribute("tabindex")).toBe("1");
-    });
-
-    it("should not navigate on right click (lifecycle)", async () => {
-      vi.spyOn(router, "navigate");
-
-      const element = document.createElement("div");
-      const binding = { value: { name: "test-route" } };
-
-      setDirectiveRouter(router);
-      vLinkHooks.mounted(element, binding as unknown as Binding);
-
-      const clickEvent = new MouseEvent("click", {
-        bubbles: true,
-        button: 2,
-      });
-
-      element.dispatchEvent(clickEvent);
+      pressKey(element, "Enter");
 
       expect(router.navigate).not.toHaveBeenCalled();
     });
 
-    it("should not navigate on other keys", async () => {
+    it.each([
+      { tag: "a", attrs: { target: "_self" } },
+      { tag: "div", attrs: { target: "_blank" } },
+    ])("Enter still navigates on <$tag $attrs> (#1834)", ({ tag, attrs }) => {
       vi.spyOn(router, "navigate");
 
-      const element = document.createElement("div");
-      const binding = { value: { name: "test-route" } };
+      const { element } = mountVLink(
+        router,
+        { name: "one-more-test" },
+        { tag, attrs },
+      );
 
-      setDirectiveRouter(router);
-      vLinkHooks.mounted(element, binding as unknown as Binding);
+      pressKey(element, "Enter");
 
-      const keyEvent = new KeyboardEvent("keydown", {
-        key: "Space",
-        bubbles: true,
-      });
-
-      element.dispatchEvent(keyEvent);
-
-      expect(router.navigate).not.toHaveBeenCalled();
+      expect(router.navigate).toHaveBeenCalledTimes(1);
     });
+  });
 
-    it("should not navigate on Ctrl+click", async () => {
+  describe("updates and unmount", () => {
+    it("a new value rebinds the click to it", async () => {
       vi.spyOn(router, "navigate");
 
-      const element = document.createElement("div");
-      const binding = { value: { name: "one-more-test" } };
+      const { element, setValue } = mountVLink(router, { name: "home" });
 
-      setDirectiveRouter(router);
-      vLinkHooks.mounted(element, binding as unknown as Binding);
+      click(element);
 
-      const clickEvent = new MouseEvent("click", {
-        bubbles: true,
-        button: 0,
-        ctrlKey: true,
-      });
-
-      element.dispatchEvent(clickEvent);
-
-      expect(router.navigate).not.toHaveBeenCalled();
-    });
-
-    it("should not navigate on Meta+click", async () => {
-      vi.spyOn(router, "navigate");
-
-      const element = document.createElement("div");
-      const binding = { value: { name: "one-more-test" } };
-
-      setDirectiveRouter(router);
-      vLinkHooks.mounted(element, binding as unknown as Binding);
-
-      const clickEvent = new MouseEvent("click", {
-        bubbles: true,
-        button: 0,
-        metaKey: true,
-      });
-
-      element.dispatchEvent(clickEvent);
-
-      expect(router.navigate).not.toHaveBeenCalled();
-    });
-
-    it("should not navigate on Space key on non-button div", async () => {
-      vi.spyOn(router, "navigate");
-
-      const element = document.createElement("div");
-      const binding = { value: { name: "one-more-test" } };
-
-      setDirectiveRouter(router);
-      vLinkHooks.mounted(element, binding as unknown as Binding);
-
-      const keyEvent = new KeyboardEvent("keydown", {
-        key: " ",
-        bubbles: true,
-      });
-
-      element.dispatchEvent(keyEvent);
-
-      expect(router.navigate).not.toHaveBeenCalled();
-    });
-
-    it("should call updated hook and update handlers", async () => {
-      vi.spyOn(router, "navigate");
-
-      const element = document.createElement("div");
-      // Widen the initial value type so the reassignment below (with `params`)
-      // type-checks without contracting `binding` to the narrow `name`-only shape.
-      let binding: { value: { name: string; params?: { id: string } } } = {
-        value: { name: "route-one" },
-      };
-
-      setDirectiveRouter(router);
-      vLinkHooks.mounted(element, binding as unknown as Binding);
-
-      const clickEvent1 = new MouseEvent("click", {
-        bubbles: true,
-        button: 0,
-      });
-
-      element.dispatchEvent(clickEvent1);
-
-      expect(router.navigate).toHaveBeenCalledWith(
-        "route-one",
+      expect(router.navigate).toHaveBeenLastCalledWith(
+        "home",
         {},
         undefined,
         {},
       );
 
-      vi.clearAllMocks();
+      await setValue({ name: "users.view", params: { id: "42" } });
+      click(element);
 
-      binding = {
-        value: { name: "route-two", params: { id: "42" } },
-      };
-      vLinkHooks.updated(element, binding as unknown as Binding);
-
-      const clickEvent2 = new MouseEvent("click", {
-        bubbles: true,
-        button: 0,
-      });
-
-      element.dispatchEvent(clickEvent2);
-
-      expect(router.navigate).toHaveBeenCalledWith(
-        "route-two",
+      expect(router.navigate).toHaveBeenCalledTimes(2);
+      expect(router.navigate).toHaveBeenLastCalledWith(
+        "users.view",
         { id: "42" },
         undefined,
         {},
       );
     });
 
-    it("should handle detach on element without handlers", () => {
-      const element = document.createElement("div");
+    // Vue runs `updated` on every re-render of the element, the value the
+    // same or not: with the same value the directive leaves its listeners.
+    it("a re-render with the same value neither removes nor adds a listener", async () => {
+      const { element, rerender } = mountVLink(router, { name: "home" });
+      const removeEventListener = vi.spyOn(element, "removeEventListener");
+      const addEventListener = vi.spyOn(element, "addEventListener");
 
-      const removeEventListenerSpy = vi.spyOn(element, "removeEventListener");
+      await rerender();
 
-      vLinkHooks.beforeUnmount(element);
-
-      expect(removeEventListenerSpy).not.toHaveBeenCalled();
+      expect(element.dataset.renders).toBe("1");
+      expect(removeEventListener).not.toHaveBeenCalled();
+      expect(addEventListener).not.toHaveBeenCalled();
     });
 
-    // Hot-path guard (audit §8.2 H6): `updated()` short-circuits when
-    // `binding.value === binding.oldValue`. Without this, every parent
-    // rerender (common case on Link-heavy pages — any unrelated state
-    // change re-runs the render fn) would detach + reattach listeners
-    // even though the binding is identical.
-    it("CLAUDE.md §8.2 H6: updated() short-circuits when binding.value === binding.oldValue", () => {
-      const element = document.createElement("div");
-      const stableValue = { name: "stable-route" };
-      const binding = { value: stableValue };
+    it("unmount detaches the listeners: a later click or Enter on the element navigates nowhere", () => {
+      vi.spyOn(router, "navigate");
 
-      setDirectiveRouter(router);
-      vLinkHooks.mounted(element, binding as unknown as Binding);
+      const { wrapper, element } = mountVLink(router, { name: "home" });
 
-      const removeEventListenerSpy = vi.spyOn(element, "removeEventListener");
-      const addEventListenerSpy = vi.spyOn(element, "addEventListener");
+      wrapper.unmount();
+      click(element);
+      pressKey(element, "Enter");
 
-      // Simulate a parent re-render that re-invokes the directive's
-      // `updated` hook with the SAME binding value reference. Vue invokes
-      // `updated` on every parent rerender regardless of binding identity.
-      vLinkHooks.updated(element, {
-        value: stableValue,
-        oldValue: stableValue,
-      } as unknown as Binding);
-
-      // No detach / no attach — the guard collapsed the work to zero.
-      expect(removeEventListenerSpy).not.toHaveBeenCalled();
-      expect(addEventListenerSpy).not.toHaveBeenCalled();
+      expect(router.navigate).not.toHaveBeenCalled();
     });
   });
 });

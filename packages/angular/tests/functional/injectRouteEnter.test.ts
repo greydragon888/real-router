@@ -16,13 +16,12 @@ import { TestBed } from "@angular/core/testing";
 import { createRouter } from "@real-router/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { injectRouteEnter } from "../../src/functions/injectRouteEnter";
-import { provideRealRouter } from "../../src/providers";
+import { injectRouteEnter, provideRealRouter } from "@real-router/angular";
 
 import type {
   RouteEnterHandler,
   UseRouteEnterOptions,
-} from "../../src/functions/injectRouteEnter";
+} from "@real-router/angular";
 import type { Router } from "@real-router/core";
 
 const routes = [

@@ -1,5 +1,6 @@
 import { createRouter } from "@real-router/core";
 import { lifecyclePluginFactory } from "@real-router/lifecycle-plugin";
+import { memoryPluginFactory } from "@real-router/memory-plugin";
 import { searchSchemaPlugin } from "@real-router/search-schema-plugin";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -14,7 +15,7 @@ import { routerOptions, routes } from "../src/routes";
 
 import type { Product } from "../../../../shared/api";
 import type { ProductsRequest } from "../src/products";
-import type { Router, SearchParams } from "@real-router/core";
+import type { Router, SearchParams, State } from "@real-router/core";
 
 /** How long the shared API takes to answer. */
 const LOAD_MS = 300;
@@ -139,5 +140,94 @@ describe("the products list loads what its URL names", () => {
 
     expect(requests()).toStrictEqual([[PAGE_1, "aborted"]]);
     expect(store.get(SHOWN_KEY)).toBeUndefined();
+  });
+});
+
+describe("Back and Forward show the list each query holds", () => {
+  let router: Router;
+
+  /** The state the next navigation commits: `back()` and `forward()` return nothing. */
+  function nextCommit(): Promise<State> {
+    return new Promise((resolve) => {
+      const unsubscribe = router.subscribe(({ route }) => {
+        unsubscribe();
+        resolve(route);
+      });
+    });
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    router = createRouter(routes, routerOptions);
+    router.usePlugin(
+      searchSchemaPlugin({ mode: "production" }),
+      lifecyclePluginFactory(),
+      memoryPluginFactory(),
+    );
+  });
+
+  afterEach(() => {
+    router.stop();
+    store.clear();
+    vi.useRealTimers();
+  });
+
+  it("shows each page at once, without requesting it again", async () => {
+    await router.start("/products");
+    await vi.advanceTimersByTimeAsync(LOAD_MS);
+    await router.navigate("products", {}, { page: 2, sort: "name" });
+    await vi.advanceTimersByTimeAsync(LOAD_MS);
+
+    let commit = nextCommit();
+
+    router.back();
+
+    await expect(commit).resolves.toMatchObject({
+      path: "/products?page=1&sort=name",
+    });
+    expect(store.get(SHOWN_KEY)).toBe(PAGE_1);
+
+    commit = nextCommit();
+    router.forward();
+
+    await expect(commit).resolves.toMatchObject({
+      path: "/products?page=2&sort=name",
+    });
+    expect(store.get(SHOWN_KEY)).toBe(PAGE_2);
+    expect(requests()).toStrictEqual([
+      [PAGE_2, "done"],
+      [PAGE_1, "done"],
+    ]);
+  });
+
+  it("aborts the page it leaves on Back, and requests it again on Forward", async () => {
+    await router.start("/products");
+    await vi.advanceTimersByTimeAsync(LOAD_MS);
+    await router.navigate("products", {}, { page: 2, sort: "name" });
+
+    let commit = nextCommit();
+
+    router.back();
+    await commit;
+    await vi.advanceTimersByTimeAsync(LOAD_MS);
+
+    expect(store.get(PAGE_2)).toBeUndefined();
+    expect(store.get(SHOWN_KEY)).toBe(PAGE_1);
+
+    commit = nextCommit();
+    router.forward();
+    await commit;
+
+    // The rows of the first page stay until the second one loads.
+    expect(store.get(SHOWN_KEY)).toBe(PAGE_1);
+
+    await vi.advanceTimersByTimeAsync(LOAD_MS);
+
+    expect(store.get(SHOWN_KEY)).toBe(PAGE_2);
+    expect(requests()).toStrictEqual([
+      [PAGE_2, "done"],
+      [PAGE_2, "aborted"],
+      [PAGE_1, "done"],
+    ]);
   });
 });

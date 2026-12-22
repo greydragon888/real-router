@@ -14,7 +14,6 @@ import {
 
 import { browserPluginFactory } from "@real-router/browser-plugin";
 
-import { createSafeBrowser } from "../../src/browser-env";
 import {
   createTrackingPlugin,
   createStateModifierPlugin,
@@ -23,8 +22,9 @@ import {
   createLoggerPlugin,
   createAsyncPlugin,
 } from "../helpers/mockPlugins";
+import { createJsdomBrowser } from "../helpers/testUtils";
 
-import type { Browser } from "../../src/browser-env";
+import type { Browser } from "@real-router/browser-plugin";
 import type { Router, State, Unsubscribe } from "@real-router/core";
 
 const noop = (): void => undefined;
@@ -35,10 +35,7 @@ let mockedBrowser: Browser;
 let unsubscribe: Unsubscribe | undefined;
 
 const createMockedBrowser = (): Browser => {
-  const safeBrowser = createSafeBrowser(
-    () => globalThis.location.pathname + globalThis.location.search,
-    "browser-plugin",
-  );
+  const safeBrowser = createJsdomBrowser();
 
   return {
     ...safeBrowser,

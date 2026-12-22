@@ -3,7 +3,7 @@ import { describe, it, expect, vi } from "vitest";
 import { createSSRApp, defineComponent, h } from "vue";
 import { renderToString } from "vue/server-renderer";
 
-import { ServerOnly } from "../../src/components/ServerOnly";
+import { ServerOnly } from "@real-router/vue/ssr";
 
 const buildHost = () =>
   defineComponent({

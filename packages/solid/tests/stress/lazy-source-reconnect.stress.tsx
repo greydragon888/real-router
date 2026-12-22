@@ -25,8 +25,8 @@ import type { JSX } from "solid-js";
  * disconnects from the router when its last listener unsubscribes, and
  * catches its snapshot up on a read made with no listener and on the
  * next subscribe (#765, #2909). The Solid bridge `createSignalFromSource`
- * reads at creation and again, via `setValue(sync)`, after
- * `subscribe(...)`.
+ * reads at creation, and the first subscribe notifies it of a snapshot the
+ * catch-up changes.
  *
  * Race surface: rapid mount → unmount → mount-one-tick-later
  * (Activity-like remount). This stress covers 100+ such cycles to ensure

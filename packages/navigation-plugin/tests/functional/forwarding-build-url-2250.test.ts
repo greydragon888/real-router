@@ -2,12 +2,13 @@ import { createRouter } from "@real-router/core";
 import { getPluginApi } from "@real-router/core/api";
 import { describe, beforeEach, afterEach, it, expect } from "vitest";
 
-import { navigationPluginFactory } from "../../src";
+import { navigationPluginFactory } from "@real-router/navigation-plugin";
+
 import { MockNavigation } from "../helpers/mockNavigation";
 import { createMockNavigationBrowser } from "../helpers/testUtils";
 
-import type { NavigationBrowser } from "../../src/types";
 import type { Route, Router } from "@real-router/core";
+import type { NavigationBrowser } from "@real-router/navigation-plugin";
 
 /**
  * The URL a `<Link>` renders through this plugin is where its click goes,

@@ -4,7 +4,7 @@ export { createLoadersValidator } from "./createLoadersValidator.js";
 
 export { clearStaleMark, markStale, staleMark } from "./staleRegistry.js";
 
-export { defer, isDeferred, DEFER_BRAND } from "./defer.js";
+export { defer, isDeferred } from "./defer.js";
 
 export type { DeferredPayload } from "./defer.js";
 

@@ -50,7 +50,8 @@ export function injectRoute<
   // same class the `RouteView` outlet swap hits. The route source notifies
   // synchronously from `router.navigate()` (OUTSIDE Angular CD), so a local
   // `detectChanges()` on the consuming component commits it in-task instead.
-  // `createRouteSource` gives this call a source of its own (destroyed below);
+  // `createRouteSource` gives this call a source of its own, whose router
+  // subscription ends with the unsubscribe below;
   // `subscribe` fires on navigations only (not initial), so no
   // in-CD re-entrancy on setup. Optional CDR: `injectRoute` in a non-component
   // (environment) injector keeps its original deferred behaviour. `@angular/router`
@@ -63,13 +64,7 @@ export function injectRoute<
       cdr.detectChanges();
     });
 
-    inject(DestroyRef).onDestroy(() => {
-      try {
-        unsub();
-      } finally {
-        source.destroy();
-      }
-    });
+    inject(DestroyRef).onDestroy(unsub);
   }
 
   return signals as NonNullRouteSignals<P>;

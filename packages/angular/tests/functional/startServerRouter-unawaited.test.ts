@@ -2,19 +2,20 @@ import { createRouter } from "@real-router/core";
 import { getLifecycleApi, getPluginApi } from "@real-router/core/api";
 import { afterAll, afterEach, beforeAll, vi } from "vitest";
 
+import { startServerRouter } from "@real-router/angular/ssr";
+
 import {
   handedPromiseCells,
   linesLogger,
 } from "../../../core/tests/helpers/handedPromiseCells";
-import { startServerRouter } from "../../src/ssr/functions/startServerRouter";
 import { destroyServerPlatforms, serverPlatform } from "./helpers";
 
 import type {
   PolicyEnv,
   PolicyOutcome,
 } from "../../../core/tests/helpers/handedPromiseCells";
-import type { ServerRouterSetup } from "../../src/ssr/functions/startServerRouter";
 import type { PlatformRef } from "@angular/core";
+import type { ServerRouterSetup } from "@real-router/angular/ssr";
 import type { PluginFactory } from "@real-router/core";
 
 /**

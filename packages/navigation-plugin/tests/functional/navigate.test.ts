@@ -2,9 +2,8 @@ import { createRouter, events, UNKNOWN_ROUTE } from "@real-router/core";
 import { getLifecycleApi, getPluginApi } from "@real-router/core/api";
 import { describe, beforeEach, afterEach, it, expect, vi } from "vitest";
 
-import { navigationPluginFactory } from "../../src";
-import { createNavigateHandler } from "../../src/navigate-handler";
-import { PLUGIN_SYNC_INFO } from "../../src/navigation-browser";
+import { navigationPluginFactory } from "@real-router/navigation-plugin";
+
 import { MockNavigation } from "../helpers/mockNavigation";
 import {
   createMockNavigationBrowser,
@@ -12,8 +11,8 @@ import {
   routerConfig,
 } from "../helpers/testUtils";
 
-import type { NavigationBrowser } from "../../src/types";
 import type { Router, Unsubscribe } from "@real-router/core";
+import type { NavigationBrowser } from "@real-router/navigation-plugin";
 
 let router: Router;
 let mockNav: MockNavigation;
@@ -510,124 +509,34 @@ describe("Navigation Plugin — Navigate", () => {
   });
 });
 
-describe("createNavigateHandler — direct", () => {
-  const makeEvent = (overrides: Partial<NavigateEvent> = {}): NavigateEvent =>
-    ({
-      canIntercept: true,
-      // Same-document, so an unmatched URL still reaches the handler's
-      // intercept branches and only the early returns under test can stop it.
-      destination: {
-        url: "http://localhost/users",
-        sameDocument: true,
-      } as NavigateEvent["destination"],
-      intercept: vi.fn(),
-      signal: new AbortController().signal,
-      navigationType: "push",
-      userInitiated: false,
-      sourceElement: null,
-      ...overrides,
-    }) as unknown as NavigateEvent;
+describe("a navigation the application starts while the router stops", () => {
+  // The router is stopped before the plugin's `onStop` removes its listener:
+  // a plugin registered before it, or a stop listener, still runs with the
+  // listener in place.
+  it("is the browser's: the plugin neither takes it nor returns from it", async () => {
+    const mock = new MockNavigation("http://localhost/");
+    const stopping = createRouter(routerConfig, { defaultRoute: "home" });
 
-  const makeHandlerDeps = (
-    overrides?: Partial<Parameters<typeof createNavigateHandler>[0]>,
-  ): Parameters<typeof createNavigateHandler>[0] => ({
-    router: {
-      isActive: () => true,
-      navigate: vi.fn(),
-      navigateToNotFound: vi.fn(),
-      navigateToDefault: vi.fn(),
-    } as unknown as Router,
-    api: {
-      getOptions: () => ({ allowNotFound: true }),
-      matchPath: vi.fn(),
-    } as unknown as Parameters<typeof createNavigateHandler>[0]["api"],
-    browser: {} as NavigationBrowser,
-    stage: (_meta, start) => start(),
-    stageCommit: (_meta, commit) => commit(),
-    base: "",
-    transitionOptions: { source: "navigate", replace: true as const },
-    ...overrides,
-  });
-
-  it("skips event when router is not active", () => {
-    const stage = vi.fn();
-    const handler = createNavigateHandler(
-      makeHandlerDeps({
-        router: {
-          isActive: () => false,
-          navigate: vi.fn(),
-          navigateToNotFound: vi.fn(),
-          navigateToDefault: vi.fn(),
-        } as unknown as Router,
-        stage,
-      }),
+    stopping.usePlugin(() => ({
+      onStop: () => {
+        mock.historyPushState("http://localhost/users/list");
+      },
+    }));
+    stopping.usePlugin(
+      navigationPluginFactory({}, createMockNavigationBrowser(mock)),
     );
-    const event = makeEvent();
+    await stopping.start("/");
 
-    handler(event);
-
-    expect(event.intercept).not.toHaveBeenCalled();
-    expect(stage).not.toHaveBeenCalled();
-  });
-
-  it("skips event when canIntercept is false", () => {
-    const stage = vi.fn();
-    const handler = createNavigateHandler(makeHandlerDeps({ stage }));
-    const event = makeEvent({ canIntercept: false });
-
-    handler(event);
-
-    expect(event.intercept).not.toHaveBeenCalled();
-    expect(stage).not.toHaveBeenCalled();
-  });
-
-  it("intercepts with noop handler when event.info === PLUGIN_SYNC_INFO — #518, #580", async () => {
-    // Regression test for #518 + #580: when the plugin itself triggers a
-    // navigate event (via browser.navigate in onTransitionSuccess), the
-    // handler MUST still call event.intercept(). Per Navigation API spec, a
-    // bare `return` leaves a same-origin canIntercept event un-intercepted,
-    // and Chromium falls back to a cross-document (full-reload) navigation —
-    // which re-runs the bootstrap and triggers an infinite loop.
-    //
-    // Detection is identity-based on `event.info` (PLUGIN_SYNC_INFO sentinel
-    // tagged at the createNavigationBrowser layer), so it works regardless
-    // of whether the navigate event is delivered synchronously (Chromium) or
-    // asynchronously on a subsequent task (Safari 26.2 WKWebView — #580).
-    const stage = vi.fn();
-    const routerNavigateMock = vi.fn();
-    const handler = createNavigateHandler(
-      makeHandlerDeps({
-        router: {
-          isActive: () => true,
-          navigate: routerNavigateMock,
-          navigateToNotFound: vi.fn(),
-          navigateToDefault: vi.fn(),
-        } as unknown as Router,
-        stage,
-      }),
-    );
-    const interceptSpy = vi.fn();
-    const event = makeEvent({
-      intercept: interceptSpy,
-      info: PLUGIN_SYNC_INFO,
+    stopping.stop();
+    await new Promise((resolve) => {
+      setTimeout(resolve, 10);
     });
 
-    handler(event);
-
-    // Must intercept to cancel the cross-document fallback.
-    expect(interceptSpy).toHaveBeenCalledTimes(1);
-
-    // Call the noop handler — must not invoke router.navigate (syncing path is a pure noop)
-    const interceptCall = interceptSpy.mock.calls[0][0] as {
-      handler: () => Promise<unknown>;
-    };
-
-    await interceptCall.handler();
-
-    expect(routerNavigateMock).not.toHaveBeenCalled();
-
-    // Must NOT stage meta — the plugin-initiated navigation already has it.
-    expect(stage).not.toHaveBeenCalled();
+    expect(mock.entries().map((entry) => entry.url)).toStrictEqual([
+      "http://localhost/",
+      "http://localhost/users/list",
+    ]);
+    expect(mock.currentEntry?.index).toBe(1);
   });
 });
 
@@ -959,73 +868,6 @@ describe("Error Recovery", () => {
     );
     // The URL agrees with the router again.
     expect(mockNav.currentUrl).toBe("http://localhost/");
-
-    consoleSpy.mockRestore();
-  });
-
-  it("recovery calls browser.navigate with replace history", async () => {
-    // With no current entry there is no origin to return to, so recovery
-    // rewrites the entry through browser.navigate; the built-in
-    // createNavigationBrowser tags that call with `info: PLUGIN_SYNC_INFO` so
-    // the navigate-event handler short-circuits it (verified separately in
-    // navigation-browser.test.ts → "navigate"/"replaceState"/"traverseTo").
-    // One state object until a commit, as a router's `getState()` answers.
-    const state = { name: "index", params: {}, path: "/" };
-    const mockRouter = {
-      isActive: () => true,
-      navigate: vi.fn().mockRejectedValue(new TypeError("crash")),
-      getState: () => state,
-      buildUrl: () => "/",
-    } as unknown as Router;
-
-    const mockBrowserNavigate = vi.fn();
-    const mockBrowser = {
-      navigate: mockBrowserNavigate,
-      entries: () => [],
-      currentEntry: null,
-    } as unknown as NavigationBrowser;
-
-    const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-
-    const handler = createNavigateHandler({
-      router: mockRouter,
-      api: {
-        getOptions: () => ({ allowNotFound: true }),
-        matchPath: () => ({
-          name: "users.list",
-          params: {},
-          path: "/users/list",
-        }),
-        // The handler watches the navigations announced while its own runs.
-        addEventListener: () => () => {},
-      } as unknown as Parameters<typeof createNavigateHandler>[0]["api"],
-      browser: mockBrowser,
-      stage: (_meta, start) => start(),
-      stageCommit: (_meta, commit) => commit(),
-      base: "",
-      transitionOptions: { source: "navigate", replace: true as const },
-    });
-
-    let interceptedHandler: (() => Promise<void>) | undefined;
-
-    handler({
-      canIntercept: true,
-      destination: { url: "http://localhost/users/list" },
-      intercept: (opts?: { handler?: () => Promise<void> }) => {
-        interceptedHandler = opts?.handler;
-      },
-      signal: new AbortController().signal,
-      navigationType: "push",
-      userInitiated: false,
-      info: undefined,
-    } as unknown as NavigateEvent);
-
-    await expect(interceptedHandler?.()).rejects.toThrow(TypeError);
-
-    expect(mockBrowserNavigate).toHaveBeenCalledWith(
-      "/",
-      expect.objectContaining({ history: "replace" }),
-    );
 
     consoleSpy.mockRestore();
   });

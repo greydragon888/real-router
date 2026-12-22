@@ -1,6 +1,6 @@
 import { createRouter } from "@real-router/core";
 import { getLifecycleApi } from "@real-router/core/api";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { browserPluginFactory } from "@real-router/browser-plugin";
 
@@ -128,5 +128,33 @@ describe("an entry keeps the state the plugin wrote (#2741)", () => {
       name: "users.view",
       params: { id: "42" },
     });
+  });
+
+  it("two copies of the plugin number their entries apart", async () => {
+    // Two copies of the package on one page — two bundles, a micro-frontend —
+    // write into one history: a refused traversal of one must not measure a
+    // distance to an entry the other wrote.
+    const ours = await start();
+
+    const run = (): string => written().position.run;
+    const prefix = (name: string): string =>
+      name.slice(0, name.lastIndexOf("."));
+    const oursRun = run();
+
+    vi.resetModules();
+    const otherCore = await import("@real-router/core");
+    const otherPlugin = await import("@real-router/browser-plugin");
+    const theirs = otherCore.createRouter(routes, { defaultRoute: "home" });
+
+    ours.stop();
+    history.pushState(null, "", "/home");
+    theirs.usePlugin(otherPlugin.browserPluginFactory());
+    await theirs.start();
+
+    const theirsRun = run();
+
+    theirs.stop();
+
+    expect(prefix(theirsRun)).not.toBe(prefix(oursRun));
   });
 });

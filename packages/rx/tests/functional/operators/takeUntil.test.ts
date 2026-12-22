@@ -1,8 +1,8 @@
 import { afterEach, describe, it, expect, vi } from "vitest";
 
-import { RxObservable, takeUntil } from "../../../src";
+import { RxObservable, takeUntil } from "@real-router/rx";
 
-import type { Observer } from "../../../src";
+import type { Observer } from "@real-router/rx";
 
 describe("takeUntil()", () => {
   afterEach(() => {

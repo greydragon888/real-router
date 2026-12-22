@@ -9,12 +9,12 @@
  *    `globalThis` before any settle script runs.
  *
  * 2. **Plugin start interceptor** (post-hydration scratchpad path) reads the
- *    `<deferredKeysNamespace>` list from the hydrated state, then calls
+ *    `<keysNamespace>` list from the hydrated state, then calls
  *    `ensureRegistryPromise(key)` once per key to obtain the promise that
  *    `useDeferred()` will return. This ensures a stable Promise reference
  *    across the initial render and any inline-script settlements.
  *
- * 3. **Adapter `useDeferred(key)`** reads from `state.context.<deferredNamespace>`
+ * 3. **Adapter `useDeferred(key)`** reads from `state.context.<valueNamespace>`
  *    which the plugin populated above. The returned Promise integrates with
  *    React `use()`, Solid `<Await/>`, Svelte `{#await}`, etc.
  *
@@ -32,9 +32,10 @@ interface RegistryEntry {
   resolve: (value: unknown) => void;
   reject: (error: unknown) => void;
   /**
-   * The plugin instance that first asked for this key, when the caller supplied
-   * one (#2061). Identity only — never read for anything but the comparison
-   * below, so it cannot keep a router alive beyond the registry entry.
+   * The plugin instance whose request created this entry (#2061); an entry the
+   * bootstrap's `E(k)` created has none. Identity only — never read for
+   * anything but the comparison below, so it cannot keep a router alive beyond
+   * the registry entry.
    */
   claimant?: object | undefined;
   /**
@@ -53,8 +54,8 @@ interface RegistryEntry {
  * Global-key + settle/reject function names — the shared protocol between the
  * client registry (this module) and the server wire-format (`deferWireFormat.ts`,
  * which imports these). Kept here because the registry owns the global it reads;
- * the two server-only names tree-shake out of the client bundle (only
- * `__resetRegistryForTests` references them, and it is unreachable from `.`).
+ * this module reads only the global key, so the two function names, which only
+ * the wire-format reads, tree-shake out of the client bundle.
  */
 export const REGISTRY_GLOBAL_KEY = "__rrDeferRegistry__";
 
@@ -64,8 +65,6 @@ export const REJECT_FN_NAME = "__rrDeferError__";
 
 interface DeferGlobal {
   [REGISTRY_GLOBAL_KEY]?: Map<string, RegistryEntry>;
-  [SETTLE_FN_NAME]?: (key: string, json: string) => void;
-  [REJECT_FN_NAME]?: (key: string, json: string) => void;
 }
 
 /** The entry's own reaction to a rejection: each reader gets the rejection through its own subscription. */
@@ -99,7 +98,7 @@ function getOrCreateRegistry(): Map<string, RegistryEntry> {
  * payload lands first resolves it for both, and the second router's
  * `useDeferred()` reads the first one's data.
  *
- * `claimant` makes that visible. Pass the per-plugin identity: the same one
+ * `claimant` makes that visible. It is the per-plugin identity: the same one
  * asking again is the documented idempotent case and stays silent, a different
  * one warns.
  *
@@ -112,15 +111,13 @@ function getOrCreateRegistry(): Map<string, RegistryEntry> {
  */
 export function ensureRegistryPromise(
   key: string,
-  claimant?: object,
+  claimant: object,
 ): Promise<unknown> {
   const registry = getOrCreateRegistry();
   let entry = registry.get(key);
 
   if (
-    entry !== undefined &&
-    claimant !== undefined &&
-    entry.claimant !== undefined &&
+    entry?.claimant !== undefined &&
     entry.claimant !== claimant &&
     entry.collisionReported !== true
   ) {
@@ -154,13 +151,4 @@ export function ensureRegistryPromise(
   }
 
   return entry.promise;
-}
-
-/** Test-only — clears the global registry. Not exported from index.ts. */
-export function __resetRegistryForTests(): void {
-  const scope = getGlobal();
-
-  delete scope[REGISTRY_GLOBAL_KEY];
-  delete scope[SETTLE_FN_NAME];
-  delete scope[REJECT_FN_NAME];
 }

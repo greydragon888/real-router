@@ -2,8 +2,9 @@ import { mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { defineComponent, h } from "vue";
 
-import { useDeferred } from "../../src/composables/useDeferred";
-import { RouterProvider } from "../../src/RouterProvider";
+import { RouterProvider } from "@real-router/vue";
+import { useDeferred } from "@real-router/vue/ssr";
+
 import { createTestRouterWithADefaultRouter } from "../helpers";
 
 import type { Router } from "@real-router/core";

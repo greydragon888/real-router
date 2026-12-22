@@ -19,6 +19,7 @@ import { fileURLToPath } from "node:url";
 import {
   LOCAL_REASONS,
   hasLintTask,
+  lintedWorkspaces,
   planBenchmarksLint,
 } from "../benchmarks-lint-filter.mjs";
 
@@ -87,6 +88,49 @@ test("#2395: a root eslint.config.mjs edit lints them all", () => {
   );
 
   assert.equal(plan.packages.length, 3);
+});
+
+test("#2664: a bump of a lint tool lints them all, though turbo names none of them", () => {
+  // turbo attributes the bump to the manifest that declares the tool. No
+  // workspace depends on that manifest, so its answer holds nothing else: the
+  // lint tasks depend on it, and this query is about packages.
+  const plan = planBenchmarksLint(
+    query(
+      item("//", "", "ConservativeRootLockfileChanged"),
+      item("toolchain-lint", "toolchain/lint", "FileChanged"),
+    ),
+    lints,
+    () => ["router-benchmarks", "vue-basic-example"],
+  );
+
+  assert.deepEqual(plan.packages, ["router-benchmarks", "vue-basic-example"]);
+  assert.deepEqual([...plan.reasons], [["LintToolchainChanged", 2]]);
+});
+
+test("#2664: a workspace a lint-tool bump also reaches by itself is planned once", () => {
+  const plan = planBenchmarksLint(
+    query(
+      item("toolchain-lint", "toolchain/lint", "LockfileChanged"),
+      item("router-benchmarks", "benchmarks", "LockfileChanged"),
+    ),
+    lints,
+    () => ["router-benchmarks"],
+  );
+
+  assert.deepEqual(plan.packages, ["router-benchmarks"]);
+  assert.deepEqual([...plan.reasons], [["LintToolchainChanged", 1]]);
+});
+
+test("without a lint-tool bump the workspaces are not listed", () => {
+  planBenchmarksLint(
+    query(item("router-benchmarks", "benchmarks", "FileChanged")),
+    lints,
+    () => assert.fail("listed"),
+  );
+});
+
+test("on the real tree the workspaces a lint-tool bump lints are the benchmarks", () => {
+  assert.deepEqual(lintedWorkspaces(), ["router-benchmarks"]);
 });
 
 test("a library change lints nothing: pre-push and the weekly lint own it", () => {

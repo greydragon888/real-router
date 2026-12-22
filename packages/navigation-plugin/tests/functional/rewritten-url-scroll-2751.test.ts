@@ -2,8 +2,11 @@ import { createRouter, errorCodes, UNKNOWN_ROUTE } from "@real-router/core";
 import { getLifecycleApi, getPluginApi } from "@real-router/core/api";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { navigationPluginFactory } from "../../src";
-import { PLUGIN_SYNC_INFO } from "../../src/navigation-browser";
+import {
+  navigationPluginFactory,
+  PLUGIN_SYNC_INFO,
+} from "@real-router/navigation-plugin";
+
 import {
   MockNavigation,
   MockNavigationPrecommitController,
