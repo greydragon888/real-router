@@ -14907,6 +14907,8 @@ zizmor did not report one more: `sonar-trusted.yml` holds four scanner arguments
 
 ## The tooling tests of `scripts/tests/` replay from turbo's cache while their inputs hold (2026-10-05)
 
+> **Updated (2026-12-22).** The tools of `toolchain/*` are outside the root's dependencies. The task depends on `toolchain-lint#versions` and `toolchain-repo#versions`, so a bump of one still runs the group again ("The lint and repository tools leave the root manifest, and turbo keys each task by the tools it loads").
+
 > **Updated (2026-10-06).** The key also moves with turbo's hash of the root's external dependencies: the root lockfile with smol-toml 1.8.0 gave the task another hash than with 1.9.0, and the same lockfile gave the same hash back.
 
 > **Updated (2026-10-05).** The default is the other way now: `TOOLING` names the tests the task runs, and a new test runs in place. A test that finds what it checks by a listing can pass in the copy over an empty set, so the copy need not show such a test misplaced ("A new test of `scripts/tests/` runs in place until `TOOLING` names it").
@@ -18552,6 +18554,8 @@ The release job under 12.29.0: the OIDC exchange and provenance. `scripts/checko
 
 ## Vale and osv-scanner are `aqua:` devDependencies, and the setup action caches the pnpm store with a fallback (#3237, 2026-12-16)
 
+> **Updated (2026-12-22).** The four `aqua:` tools are declared in `toolchain/repo/package.json`, and `prose-lint` installs Vale with `--filter ./toolchain/repo>vale` ("The lint and repository tools leave the root manifest, and turbo keys each task by the tools it loads").
+
 > **Updated (2026-12-18).** shellcheck and actionlint are `aqua:` devDependencies as well. Dependabot still skips all four, and `dependabot-failures.yml` reads each against its repository's latest release every week, once the release is older than Dependabot's cooldown ("shellcheck reads the shell code outside the workflows, and actionlint runs in Repo Lints").
 
 ### Problem
@@ -19308,3 +19312,39 @@ The re-apply also leaves out an update whose minor `master`'s lockfile holds at 
 **Not done.**
 
 - A refusal still ends the run: there is no way to resume the script after a resolution by hand.
+
+## The lint and repository tools leave the root manifest, and turbo keys each task by the tools it loads (#2664, 2026-12-22)
+
+**Problem.** turbo folds the dependencies of the root `package.json` into the hash of every task, and no setting takes one out: the schema of 2.11.17 has none. So a bump of any root devDependency ran the whole graph, whatever loads it. Eight bumps from the history of `master` — knip, syncpack, changesets, danger, ESLint, typescript-eslint, tsdown, Prettier — each moved 206 of 206 hashes. A Dependabot pull request for ESLint plugins took 25 jobs and about 32 runner-minutes, and all 15 red ones since 2026-10-04 failed in `lint` and `lint:bench` alone. Most bumps never meet a pull request: 57 of the root bumps since that date went straight to `master`, 31 of them of a tool no test, type-check or bundle loads, and each re-ran the graph in the local hooks, about 936 task-seconds.
+
+**Solution.**
+
+- **Two workspace members that hold a manifest and nothing else.** `toolchain/lint` declares ESLint, its plugins and parsers and Prettier, `toolchain/repo` the tools no package task loads. The root keeps what a test, a type-check or a bundle loads.
+- **turbo derives the key.** `lint` and `lint:bench` depend on `toolchain-lint#versions`, a task without a command. Its hash holds the member's manifest and the closure of its dependencies in the lockfile, and a task's hash holds the hashes of the tasks it depends on. `//#test:tooling` depends on both members, since its tests run their tools.
+- **The tools still resolve from the root.** `publicHoistPattern` links each into the root `node_modules` and its `.bin`, so no config, script or hook changed. The list is a region of `pnpm-workspace.yaml` that `sync-config.mjs` renders from the two manifests.
+- **The CI planners look for the member.** `turbo query affected --packages` attributes a lint-tool bump to `toolchain-lint` and to the packages whose own closure moved with it, never to the packages it lints. With the prototype, `build-matrix.mjs` planned #3310, eight ESLint updates, as a leaf of angular alone, and the pull request would have passed with 22 packages unlinted. `build-matrix.mjs` now gives such a leaf the git-range filter, which works on tasks, and its membership query names `lint`; `benchmarks-lint-filter.mjs` plans every workspace that has a lint task of its own.
+- **`toolchain-authority.test.mjs` holds the placement.** No code a package task reads loads a tool of `toolchain/`, a cached task runs a lint tool only with the dependency, a tool is declared once and the root resolves that version, and each tool has a reader. knip gave the last answer before and cannot for a hoisted dependency, so `knip.json` names the tools in `ignoreDependencies`.
+
+**Why this and not a table of classes.** The issue proposed to class each root devDependency by name and to plan the pull request by the widest class.
+
+- **A name does not say what a bump moves.** In 6 of 32 bumps of a lint or repository tool the lockfile moved the closure of something else: knip 6.54 took `oxc-resolver` along, an optional peer of tsdown and of `ng-packagr`; `eslint-plugin-jsdoc` 65 moved `vitest`; typescript-eslint moved `@typescript-eslint/types`, which the Svelte compiler depends on. A class would have skipped the build and the tests. turbo reads the closure, so here such a bump runs them.
+- **The table serves pull requests alone.** Its class `none` would have narrowed none of the 51 pull requests since 2026-10-08 that change the root manifest, because Dependabot sends those tools in one group with others, and it does nothing for the hooks.
+- **It needs a third mode of the required gate.** The gate is unchanged here.
+
+**Measured** on the final tree, with real versions from the registry:
+
+| Bump                                                       | Hashes moved, of 150 tasks with a command        | What the leaf job plans                      |
+| ---------------------------------------------------------- | ------------------------------------------------ | -------------------------------------------- |
+| The eight ESLint updates of #3310                          | 25: `lint` × 23, `lint:bench`, `//#test:tooling` | `lint` of 23 packages, 11 `type-check` tasks |
+| `eslint-plugin-security` alone                             | the same 25                                      | the same                                     |
+| A transitive dependency of a plugin, in the lockfile alone | `lint` × 23, `lint:bench`                        | —                                            |
+| `syncpack`                                                 | 1: `//#test:tooling`                             | nothing                                      |
+
+- Outside `importers` the root lockfile is byte for byte the one before the move.
+- 21 mutants of the planners, the region and the tree ran against the four test files, and all 21 were killed.
+
+⚠ **`size-limit` stays in the root manifest.** It loads the plugins that the `package.json` of its directory declares. With the pair moved, it printed "Install Size Limit preset" and measured nothing, and the Bundle Size job ignores its exit code and only warns.
+
+⚠ **Post-Merge Build is no net for a misplaced tool.** It reads the remote cache the pull requests write, so a stale entry replays there too. The authority test is the only guard.
+
+**Not covered.** A bump of what stays in the root — TypeScript, turbo, vitest, tsdown, fast-check, jsdom — still runs the whole graph, and so does a grouped Dependabot pull request that holds one. A lint-tool pull request lints the packages on one runner instead of eleven, so its wall time need not fall.

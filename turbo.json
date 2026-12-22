@@ -103,8 +103,16 @@
       "outputLogs": "errors-only",
       "cache": true
     },
+    "toolchain-lint#versions": {
+      "inputs": ["package.json"],
+      "outputs": []
+    },
+    "toolchain-repo#versions": {
+      "inputs": ["package.json"],
+      "outputs": []
+    },
     "lint": {
-      "dependsOn": ["^type-check"],
+      "dependsOn": ["^type-check", "toolchain-lint#versions"],
       "outputs": [],
       "inputs": [
         "**/*.{ts,tsx,js,jsx,svelte}",
@@ -122,7 +130,11 @@
       "cache": true
     },
     "lint:bench": {
-      "dependsOn": ["^type-check", "type-check:bench"],
+      "dependsOn": [
+        "^type-check",
+        "type-check:bench",
+        "toolchain-lint#versions"
+      ],
       "outputs": [],
       "inputs": [
         "**/*.{ts,tsx,mts,cts,js,jsx,cjs,svelte}",
@@ -195,12 +207,14 @@
       "cache": true
     },
     "//#test:tooling": {
+      "dependsOn": ["toolchain-lint#versions", "toolchain-repo#versions"],
       "inputs": [
         "scripts/**",
         ".github/**",
         ".husky/*",
         ".changeset/*.mjs",
         "package.json",
+        "toolchain/*/package.json",
         "turbo.json",
         "!$TURBO_ROOT$/eslint.config.*",
         "!$TURBO_ROOT$/prettier.config.*",

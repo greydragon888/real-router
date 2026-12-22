@@ -47,6 +47,7 @@ real-router/
 │   ├── dom-utils/                 # Shared DOM utilities for adapters: route announcer, scroll restoration, scroll spy, view transitions, direction tracker, link helpers
 │   ├── browser-env/               # Shared browser abstractions for URL plugins: history API, popstate, SSR fallback
 │   └── ssr/                       # Shared SSR plugin scaffolding: createSsrLoaderPlugin generic factory + createLoadersValidator
+├── toolchain/                      # Manifests alone: the tools the lint tasks load (lint/) and the ones no package task loads (repo/)
 ├── examples/                       # A pnpm workspace of its own; @real-router/* declared as *
 │   ├── shared/                            # Shared store, API, abilities, styles
 │   ├── web/

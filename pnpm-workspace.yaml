@@ -2,6 +2,7 @@ packages:
   - "packages/*"
   - "shared"
   - "benchmarks"
+  - "toolchain/*"
 overrides:
   '@types/node': $@types/node
   # Floor for GHSA-4mjr-xmp4-gh2g + GHSA-x5fp-wj9c-mxmx (both Medium, fixed in
@@ -42,6 +43,53 @@ overrides:
   # undici has no entry here. danger 14 declares it both as a dependency and as
   # an optional peer, and with no provider in the root pnpm installs it as
   # danger's own dependency, a 7.x. jsdom 31 takes 8.x on its own range.
+# The tools of `toolchain/*` resolve from the root `node_modules`, as they would
+# from the root manifest: the root `eslint.config.mjs` and the packages' own
+# import the plugins from there, and a script finds a binary in its `.bin`. An
+# exact name each, so nothing else of the tree becomes importable. Declaring a
+# tool in the root manifest instead puts it into the hash of every turbo task.
+publicHoistPattern:
+  # >>> sync-config: toolchain-hoist — the devDependencies of toolchain/*/package.json
+  - "@changesets/changelog-github"
+  - "@changesets/cli"
+  - "@commitlint/cli"
+  - "@commitlint/config-conventional"
+  - "@eslint-react/eslint-plugin"
+  - "@eslint/js"
+  - "@sonar/scan"
+  - "@stryker-mutator/core"
+  - "@stryker-mutator/typescript-checker"
+  - "@stryker-mutator/vitest-runner"
+  - "@stylistic/eslint-plugin"
+  - "@typescript-eslint/parser"
+  - "@vitest/eslint-plugin"
+  - "actionlint"
+  - "czg"
+  - "danger"
+  - "dotenv-cli"
+  - "eslint"
+  - "eslint-config-prettier"
+  - "eslint-config-turbo"
+  - "eslint-import-resolver-typescript"
+  - "eslint-plugin-import-x"
+  - "eslint-plugin-jsdoc"
+  - "eslint-plugin-no-only-tests"
+  - "eslint-plugin-prettier"
+  - "eslint-plugin-security"
+  - "eslint-plugin-sonarjs"
+  - "eslint-plugin-svelte"
+  - "eslint-plugin-testing-library"
+  - "eslint-plugin-unicorn"
+  - "jscpd"
+  - "knip"
+  - "osv-scanner"
+  - "prettier"
+  - "shellcheck"
+  - "svelte-eslint-parser"
+  - "syncpack"
+  - "typescript-eslint"
+  - "vale"
+  # <<< sync-config: toolchain-hoist
 # --- pnpm settings (migrated from .npmrc during the pnpm 11 upgrade) ---
 updateNotifier: false
 saveExact: true

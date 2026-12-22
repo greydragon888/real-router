@@ -167,7 +167,7 @@ test("L1: docs/empty affected derives to []", () => {
 });
 
 test("L1: deriveMembership dedups tasks[].package, keeps packages/* via turbo directory (#1067)", () => {
-  // Shape of `turbo run test test:properties bundle …[origin/master] --dry=json`:
+  // Shape of `turbo run test test:properties lint bundle …[origin/master] --dry=json`:
   // one task entry per (package, task), each with turbo's own `directory`.
   const dryJson = JSON.stringify({
     packages: ["@real-router/shared-sources"], // the changed seed — irrelevant to membership
@@ -199,6 +199,17 @@ test("L1: the membership query is a dry run that stays off the remote cache", ()
   });
   assert.match(command, /--dry=json(?:\s|$)/);
   assert.match(command, /--cache=local:rw(?:\s|$)/);
+});
+
+test("L1: the membership query asks about every task a shard runs before it bundles (#2664)", () => {
+  // The shard runs `test test:properties lint`, then `bundle`. A bump of a lint
+  // tool moves `lint` alone, so a query without it finds no package to shard.
+  let command = "";
+  runMembershipQuery((cmd) => {
+    command = cmd;
+    return "";
+  });
+  assert.match(command, / run test test:properties lint bundle /);
 });
 
 // ─── Level 2 — classify() live sweep over the real packages/* tree ───────────
@@ -831,6 +842,62 @@ test("leafFilter: empty on a zero-package leaf (ci.yml falls back to git-ref)", 
   // workflow substitutes `--filter='...[origin/master]'`, which yields zero
   // tasks on such a PR (git diff = config files, not packages).
   assert.equal(buildPlan([], realDirOf).leafFilter, "");
+});
+
+/** The affected query of a bump that moves ESLint, and what else it reaches. */
+const lintToolBump = (...others) =>
+  deriveAffected(
+    JSON.stringify({
+      data: {
+        affectedPackages: {
+          items: [
+            {
+              name: "//",
+              path: "",
+              reason: { __typename: "ConservativeRootLockfileChanged" },
+            },
+            {
+              name: "toolchain-lint",
+              path: "toolchain/lint",
+              reason: { __typename: "FileChanged" },
+            },
+            ...others.map((name) => ({
+              name,
+              path: `packages/${name.replace("@real-router/", "")}`,
+              reason: { __typename: "LockfileChanged" },
+            })),
+          ],
+        },
+      },
+    }),
+  );
+
+test("leafFilter: a bump of a lint tool lints every package, not only those it re-resolves (#2664)", () => {
+  // `query affected --packages` names the packages whose own closure moved —
+  // angular alone on #3310 — and never the ones whose `lint` depends on the
+  // manifest of the tools. A filter of those names would pass an ESLint bump
+  // that breaks the lint of every other package.
+  for (const others of [[], ["@real-router/angular"]]) {
+    const { affected, dirOf } = lintToolBump(...others);
+    const { mode, leafFilter } = buildPlan(affected, dirOf);
+
+    assert.deepEqual(affected, others);
+    assert.equal(mode, "leaf");
+    assert.equal(leafFilter, "--filter=...[origin/master]");
+  }
+});
+
+test("routing: a lint-tool bump that reaches the core shards every package of the membership (#2664)", () => {
+  const { affected, dirOf } = lintToolBump("@real-router/core");
+  const { mode, matrix, leafFilter } = buildPlan(
+    affected,
+    new Map([...realDirOf, ...dirOf]),
+    allPackages,
+  );
+
+  assert.equal(mode, "sharded");
+  assert.equal(leafFilter, "");
+  assert.equal(matrix.include.length, 11);
 });
 
 test("leafFilter: sharded emits empty leafFilter (shards use their matrix filter)", () => {

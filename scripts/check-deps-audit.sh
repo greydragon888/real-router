@@ -4,7 +4,7 @@
 # osv-scanner. Mirrors the GHSA database used by GitHub Dependency Review; its
 # entry in scripts/checks.mjs says where it runs.
 #
-# osv-scanner is the `osv-scanner` entry of the root package.json, an `aqua:`
+# osv-scanner is the `osv-scanner` entry of toolchain/repo/package.json, an `aqua:`
 # devDependency: `pnpm install` links the pinned release into node_modules/.bin,
 # which `pnpm lint:audit` puts first on PATH. Without it the script skips —
 # keeps the hook non-blocking for fresh clones. A scanner below

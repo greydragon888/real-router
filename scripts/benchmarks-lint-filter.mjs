@@ -19,6 +19,11 @@
 // `eslint.config.mjs` or `turbo.json`, a lockfile change such as an ESLint
 // bump, or a reason a later turbo adds.
 //
+// A bump of a lint tool is attributed to LINT_TOOLCHAIN, the manifest that
+// declares it, and to no workspace: the lint tasks depend on that manifest, the
+// workspaces do not. So its presence in the answer lints every workspace that
+// has a lint task here.
+//
 // ⚠ With `futureFlags.affectedUsingTaskInputs` on, turbo 2.11 reports
 // `router-benchmarks` as `DependencyChanged` even when the range edits it, and
 // nothing lints. The flag is off: IMPLEMENTATION_NOTES "turbo 2.11:
@@ -33,7 +38,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { LINT_TASK_ROLES } from "./lint-tasks.mjs";
+import { LINT_TASK_ROLES, LINT_TOOLCHAIN } from "./lint-tasks.mjs";
 
 /**
  * The lint tasks no pipeline job runs: the "outside-pipeline" keys of
@@ -55,18 +60,51 @@ export function hasLintTask(dir) {
 }
 
 /**
+ * Every workspace turbo would run one of LINT_TASKS for, sorted. A dry run off
+ * the remote cache: the plan reads no cache field.
+ *
+ * @returns {string[]}
+ */
+export function lintedWorkspaces() {
+  const { tasks } = JSON.parse(
+    execFileSync(
+      "pnpm",
+      ["exec", "turbo", "run", ...LINT_TASKS, "--dry=json", "--cache=local:rw"],
+      { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 },
+    ),
+  );
+  const linted = tasks.filter(
+    ({ task, command }) =>
+      LINT_TASKS.includes(task) && command !== "<NONEXISTENT>",
+  );
+  return [...new Set(linted.map((task) => task.package))].sort();
+}
+
+/**
  * The workspaces to lint, sorted, and how many each reason contributed.
  *
  * @param {string} queryJson raw stdout of {@link runQuery}
  * @param {(dir: string) => boolean} [lints] injectable {@link hasLintTask}
+ * @param {() => string[]} [everyLinted] injectable {@link lintedWorkspaces}
  * @returns {{ packages: string[], reasons: Map<string, number> }}
  */
-export function planBenchmarksLint(queryJson, lints = hasLintTask) {
+export function planBenchmarksLint(
+  queryJson,
+  lints = hasLintTask,
+  everyLinted = lintedWorkspaces,
+) {
   const items = JSON.parse(queryJson).data?.affectedPackages?.items;
   if (!Array.isArray(items)) {
     throw new Error(
       "benchmarks-lint-filter: turbo query returned no affectedPackages",
     );
+  }
+  if (items.some(({ name }) => name === LINT_TOOLCHAIN)) {
+    const packages = everyLinted();
+    return {
+      packages,
+      reasons: new Map([["LintToolchainChanged", packages.length]]),
+    };
   }
   const packages = [];
   const reasons = new Map();

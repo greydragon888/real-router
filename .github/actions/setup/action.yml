@@ -9,7 +9,7 @@ description: Shared CI setup — pnpm, Node (from `.nvmrc`), the pnpm store from
 inputs:
   install-args:
     description: Arguments passed to `pnpm install` (e.g. `--frozen-lockfile --ignore-scripts`).
-      They word-split unquoted, so a value carries no quotes (`--filter .>vale`).
+      They word-split unquoted, so a value carries no quotes (`--filter ./toolchain/repo>vale`).
     required: false
     default: "--frozen-lockfile"
   install:

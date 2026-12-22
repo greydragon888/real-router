@@ -47,6 +47,8 @@ import { execSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, readlinkSync } from "node:fs";
 import { basename, dirname, join, relative } from "node:path";
 
+import { LINT_TOOLCHAIN } from "./lint-tasks.mjs";
+
 /**
  * Routing threshold: PRs touching ≤ K packages AND not touching the core layer
  * take the fast monolithic (leaf) path. K=10 calibrated on the affected-count
@@ -112,6 +114,9 @@ export const MAX_PER_SHARD = 5;
  */
 export const CORE_LAYER = new Set(["@real-router/core"]);
 
+/** What the pull request reaches by turbo's tasks: each one whose inputs moved, and its dependents. */
+const RANGE_FILTER = "--filter=...[origin/master]";
+
 /** The layer buckets, in a fixed order so the emitted matrix is stable. */
 const GROUP_NAMES = [
   "base",
@@ -168,7 +173,7 @@ export function deriveAffected(queryJson) {
 
 /**
  * INPUT-AWARE shard-membership derivation (#1067). Takes the raw stdout of
- * `turbo run test test:properties bundle --filter='...[origin/master]' --dry=json`
+ * `turbo run test test:properties lint bundle --filter='...[origin/master]' --dry=json`
  * and returns the deduped `packages/*` target set plus a name→directory map from
  * turbo's own `tasks[].directory`.
  *
@@ -189,7 +194,7 @@ export function deriveMembership(dryRunJson) {
     const dir = t.directory ?? "";
     // Same filter as deriveAffected: real `packages/*` only — drops the `//` root,
     // `shared` (@real-router/shared-sources) and `benchmarks` (router-benchmarks).
-    // Multiple tasks per package (test/test:properties/bundle) → dedupe by name.
+    // Multiple tasks per package (test/test:properties/lint/bundle) → dedupe by name.
     if (!dir.startsWith("packages/") || dirOf.has(t.package)) continue;
     dirOf.set(t.package, dir);
     members.push(t.package);
@@ -304,6 +309,12 @@ export function groupAffected(affected, dirOf, readers = defaultReaders) {
  * decision. Empty only on a root-config PR touching zero packages; pipeline-leaf
  * falls back to the git-ref filter there (which yields zero tasks on such a PR).
  *
+ * A bump of a lint tool is the one leaf that runs the git-ref filter by name.
+ * The routing set cannot say what it reaches: every package's `lint` depends on
+ * the manifest that declares the tool, and no package does, so the set holds
+ * only the packages whose own dependencies moved with it. Run by that set, the
+ * bump would pass with the other packages unlinted.
+ *
  * @param {string[]} affected routing set (query-affected, packages/* only)
  * @param {Map<string,string>} dirOf name→directory (routing + membership merged)
  * @param {string[]} [membership] input-aware shard-membership set (default: affected)
@@ -383,7 +394,9 @@ export function buildPlan(
     return {
       mode: "leaf",
       matrix: { include: [] },
-      leafFilter: affected.map((p) => `--filter=${p}`).join(" "),
+      leafFilter: dirOf.has(LINT_TOOLCHAIN)
+        ? RANGE_FILTER
+        : affected.map((p) => `--filter=${p}`).join(" "),
     };
   }
 
@@ -487,9 +500,9 @@ export function runAffectedQuery() {
 }
 
 /**
- * Run the input-aware membership query (#1067) — mirrors the shard command
- * (`test test:properties bundle`) so membership = exactly the packages a shard
- * would run for the affected filter. `--dry=json` plans without executing.
+ * Run the input-aware membership query (#1067) — mirrors the shard's two
+ * commands (`test test:properties lint`, then `bundle`) so membership = exactly
+ * the packages a shard would run for the affected filter. `--dry=json` plans without executing.
  * `--cache=local:rw` keeps it off the remote cache, which a dry run asks, one
  * request at a time, about each task the local cache lacks — in CI, every task.
  * The plan reads no cache field.
@@ -500,8 +513,8 @@ export function runAffectedQuery() {
  */
 export function runMembershipQuery(exec = execSync) {
   return exec(
-    "pnpm exec turbo run test test:properties bundle " +
-      "--filter='...[origin/master]' " +
+    "pnpm exec turbo run test test:properties lint bundle " +
+      `'${RANGE_FILTER}' ` +
       "--filter='!./benchmarks' --dry=json --cache=local:rw",
     {
       encoding: "utf8",

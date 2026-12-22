@@ -1593,7 +1593,7 @@ jobs:
   # PROSE-LINT: Vale over the Markdown a PR changes, on every PR, a PR of
   # Markdown alone included. A range that edits the rules
   # (.vale.ini, vale-styles/, scripts/check-prose.sh) or moves the `vale` entry
-  # of package.json lints the whole corpus.
+  # of toolchain/repo/package.json lints the whole corpus.
   # No Dependabot skip: a bump changes no Markdown the corpus holds, so the job
   # passes on its own, and so does a release PR, whose CHANGELOGs are out of it.
   # ============================================
@@ -1610,14 +1610,14 @@ jobs:
           persist-credentials: false
           fetch-depth: 2
 
-      # Vale is the `vale` entry of package.json, an `aqua:` devDependency, and
+      # Vale is the `vale` entry of toolchain/repo, an `aqua:` devDependency, and
       # the install takes it alone: `scripts/check-prose.sh` needs Vale, git and
       # bash. Its store holds less than a full install's, so the job restores
       # the store and saves none.
       - name: Setup (pnpm + Node + Vale)
         uses: ./.github/actions/setup
         with:
-          install-args: --frozen-lockfile --filter .>vale
+          install-args: --frozen-lockfile --filter ./toolchain/repo>vale
           store-cache: restore
 
       # `pnpm lint:prose`, not a bare call of the script: the check registry
