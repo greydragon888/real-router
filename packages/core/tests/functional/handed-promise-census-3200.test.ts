@@ -1780,8 +1780,8 @@ const BATTERIES: Readonly<Record<string, Battery>> = {
 
 /**
  * The departure of `router.completeHydration()`: a refusal or a cancel the
- * router expects is one line of the router's logger, because the router then
- * stays on a state the address does not show (#3234).
+ * router expects is one line of the router's logger while the router stays on
+ * a state the address does not show (#3234).
  */
 const COMPLETE_REFUSAL_CELL: CellRef = {
   file: COMPLETE,
@@ -4620,7 +4620,7 @@ describe("the promises the router hands to the application (#3200)", () => {
     {
       group: "router.completeHydration()",
       reason:
-        "an expected refusal or cancel is one line of the router's logger: the router then stays on a state the address does not show (#3234)",
+        "an expected refusal or cancel is one line of the router's logger while the router stays on a state the address does not show (#3234)",
       broken: missingIn(COMPLETE_REFUSAL_CELL),
     },
     {

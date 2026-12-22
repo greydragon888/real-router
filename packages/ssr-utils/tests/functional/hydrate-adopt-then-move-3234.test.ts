@@ -1935,6 +1935,25 @@ describe("hydration adopts the server's state, then moves to the address (#3234)
         reports: [],
       });
     });
+
+    it("adds no line for the error of a start that throws while it waits", async () => {
+      const failure = new Error("session expired");
+      const client = clientAt(
+        "/products?page=2",
+        guardedOn("products", async () => {
+          await later();
+
+          throw failure;
+        }),
+      );
+      const hydrating = hydrateRouter(client, await payloadFor("/products"));
+      const completing = client.completeHydration?.();
+
+      await expect(hydrating).rejects.toBe(failure);
+      await expect(completing).rejects.toBe(failure);
+
+      expect(reports).toStrictEqual([]);
+    });
   });
 
   describe("a payload's channel in each container shape", () => {

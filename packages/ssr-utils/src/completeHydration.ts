@@ -74,7 +74,8 @@ export function urlRouterOf(router: Router): UrlRouter | undefined {
 
 /**
  * The same state: the same route with the same params and query, and for two
- * not-found states the same path.
+ * not-found states the same path. `left` is absent on a stopped router, and
+ * `validation-plugin` refuses to compare an absent state.
  */
 export function isSameState(
   router: Router,
@@ -83,7 +84,7 @@ export function isSameState(
 ): boolean {
   return right.name === UNKNOWN_ROUTE
     ? left?.name === UNKNOWN_ROUTE && left.path === right.path
-    : router.areStatesEqual(left, right, false);
+    : left !== undefined && router.areStatesEqual(left, right, false);
 }
 
 // A cancel, core's own or one a guard or a listener raised. An application's
@@ -230,7 +231,7 @@ export function installCompletion(
 
   // One move from `from`, the server's state. Answers the cancel of its
   // navigation when a newer navigation supersedes it, and `undefined` when
-  // the step is over. Throws when the router stays on the server's state.
+  // the step is over. Throws what the move fails with.
   const attempt = async (from: State): Promise<Cancelled | undefined> => {
     const here = router.getLocation();
 
@@ -328,10 +329,16 @@ export function installCompletion(
         supersedes += 1;
       }
     } catch (error) {
-      // Each failure is one line. The start's failure is the start's to
-      // report, and core reports an error of the step's navigation it does
-      // not expect.
-      if (failure === undefined && !reportedByCore.has(error)) {
+      // Each failure is one line at most. The start's failure is the start's
+      // to report, and core reports an error of the step's navigation it does
+      // not expect. The line for a refusal or a cancel the router expects says
+      // that the router stays on the server's state, so there is none when the
+      // application has left it by now.
+      if (
+        failure === undefined &&
+        !reportedByCore.has(error) &&
+        !(isExpectedRejection(error) && onServerState() === undefined)
+      ) {
         reportFailure(api, error);
       }
 
@@ -428,10 +435,9 @@ export function installCompletion(
 
 /**
  * The step's move to `target`. A cancel of its navigation is answered, for
- * the step to judge. Any other failure leaves the router on the server's state
- * and rejects. A rejection of its navigation core does not expect goes into
- * `reportedByCore` first, whether or not it carries a cancel's code: core
- * writes its line for it.
+ * the step to judge. Any other failure rejects. A rejection of its navigation
+ * core does not expect goes into `reportedByCore` first, whether or not it
+ * carries a cancel's code: core writes its line for it.
  */
 async function complete(
   router: UrlRouter,

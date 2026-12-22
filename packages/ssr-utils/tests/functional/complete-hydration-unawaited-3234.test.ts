@@ -2,11 +2,12 @@
 import { browserPluginFactory } from "@real-router/browser-plugin";
 import { createRouter, errorCodes, RouterError } from "@real-router/core";
 import { getLifecycleApi, getPluginApi } from "@real-router/core/api";
+import { validationPlugin } from "@real-router/validation-plugin";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { hydrateRouter, serializeRouterState } from "@real-router/ssr-utils";
 
-import type { Route, Router } from "@real-router/core";
+import type { PluginFactory, Route, Router } from "@real-router/core";
 import type { Options } from "@real-router/core/types";
 
 /**
@@ -17,8 +18,9 @@ import type { Options } from "@real-router/core/types";
  * - a step that ends with nothing to move leaves nothing behind;
  * - an error of the step's navigation the router does not expect is the one
  *   line core writes for it, and nothing is left unhandled;
- * - a refusal or a cancel the router expects is one line of the step's own:
- *   the router then stays on a state the address does not show;
+ * - a refusal or a cancel the router expects is one line of the step's own
+ *   while the router stays on a state the address does not show, and none once
+ *   the application has left it;
  * - an error of the step's own, thrown before core's navigation by a check or
  *   by the URL plugin, is the step's one error line (#3267);
  * - an awaiting caller gets the refusal and the failure, written once.
@@ -69,6 +71,7 @@ const routers: Router[] = [];
 async function hydratedAt(
   opened: string,
   options?: Partial<Options>,
+  plugins: readonly PluginFactory[] = [],
 ): Promise<Env> {
   const lines: string[] = [];
   const router = createRouter(ROUTES, {
@@ -88,7 +91,7 @@ async function hydratedAt(
 
   routers.push(router);
   history.replaceState(null, "", opened);
-  router.usePlugin(browserPluginFactory());
+  router.usePlugin(browserPluginFactory(), ...plugins);
   await hydrateRouter(router, await payload());
 
   return { router, lines };
@@ -421,8 +424,8 @@ describe("a caller that holds the promise (#3234)", () => {
     ]);
   });
 
-  it("an awaiting caller gets the refusal when the application has left for another route", async () => {
-    const { router } = await hydratedAt("/products?page=2");
+  it("an awaiting caller gets the refusal when the application has left for another route, and no line says the router stays", async () => {
+    const { router, lines } = await hydratedAt("/products?page=2");
 
     getLifecycleApi(router).addActivateGuard("products", () => () => false);
     leavesOnFailure(router);
@@ -432,6 +435,75 @@ describe("a caller that holds the promise (#3234)", () => {
     });
 
     expect(router.getState()?.name).toBe("home");
+    expect(lines).toStrictEqual([]);
+  });
+
+  it.each<{
+    answer: string;
+    act: (router: Router) => unknown;
+    lines: readonly string[];
+  }>([
+    {
+      answer: "commits the server's page once more",
+      act: (router) =>
+        router.navigate("products", {}, undefined, { reload: true }),
+      lines: [`${STAYS} — CANNOT_ACTIVATE`],
+    },
+    {
+      answer: "starts a redirect that waits for a guard",
+      act: (router) => {
+        getLifecycleApi(router).addActivateGuard("home", () => never);
+
+        return router.navigate("home");
+      },
+      lines: [`${STAYS} — CANNOT_ACTIVATE`],
+    },
+    {
+      answer: "moves to the server's route with another query",
+      act: (router) => router.navigate("products", {}, { page: "7" }),
+      lines: [],
+    },
+    { answer: "stops the router", act: (router) => router.stop(), lines: [] },
+  ])(
+    "gets the refusal under validation-plugin when the application $answer",
+    async ({ act, lines: expected }) => {
+      const { router, lines } = await hydratedAt(
+        "/products?page=2",
+        undefined,
+        [validationPlugin()],
+      );
+
+      getLifecycleApi(router).addActivateGuard(
+        "products",
+        () => (toState) => toState.path !== "/products?page=2",
+      );
+      router.usePlugin(() => ({
+        onTransitionError: () => {
+          queueMicrotask(() => {
+            act(router);
+          });
+        },
+      }));
+
+      await expect(step(router)).rejects.toMatchObject({
+        code: errorCodes.CANNOT_ACTIVATE,
+      });
+
+      expect(lines).toStrictEqual(expected);
+    },
+  );
+
+  it("a stop ends the step without a failure under validation-plugin", async () => {
+    const { router, lines } = await hydratedAt("/products?page=2", undefined, [
+      validationPlugin(),
+    ]);
+    const settled = step(router);
+
+    router.stop();
+
+    await expect(settled).resolves.toBeUndefined();
+
+    expect(lines).toStrictEqual([]);
   });
 
   it("a handler attached after the step failed still gets the rejection", async () => {

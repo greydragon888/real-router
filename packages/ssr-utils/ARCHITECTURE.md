@@ -107,10 +107,11 @@ A navigation of the application wins over the step. The step waits for a
 navigation that runs, and moves only while the router is still on the
 server's state and the browser on the address it opened; after a newer
 navigation supersedes the step's own, it moves once more. Its promise resolves
-once the router shows what the address shows, or the router has stopped, and
-rejects with what kept the router on the server's state otherwise. A failure
-of the start's own transition removes the step and ends the hold at once, so
-a navigation that commits in its place writes its URL.
+once the router shows what the address shows, or the router has stopped. A step
+that fails rejects it with the failure, also when the application then moves
+the router or stops it. A failure of the start's own transition removes the
+step and ends the hold at once, so a navigation that commits in its place
+writes its URL.
 
 ## The promise `hydrateRouter` returns
 
