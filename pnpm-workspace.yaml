@@ -121,7 +121,6 @@ trustPolicyExcludePrune: true
 trustPolicyExclude:
   - "@octokit/endpoint@9.0.6" # 10.1.0 carried provenance
   - chokidar@4.0.3 # 3.6.0 carried provenance
-  - solid-js@1.9.20 # 2.0.0 carried a trusted publisher
 # ⚠ `true`: Dependabot passes `--config.trust-lockfile=true` itself only while
 # this file sets neither trustPolicy nor trustLockfile. Without it, its lockfile
 # update fails on the entries younger than its cooldown and runs again without
