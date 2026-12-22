@@ -19487,3 +19487,13 @@ No record had the reason for reading every version: whether the current one is p
 - The timeouts and `!success()`: "2026-08-02 audit batch 5". The release it measures: "The examples declare `@real-router/*` as `*`". The lint: "The cross-router bench lints in its own workspace".
 
 One statement did not hold: the steps after the deck had "no `if:`", and three of them have one.
+
+### `examples.yml`
+
+- The workspace and the tarballs: "The examples are a pnpm workspace of their own". The files no script names: "`lint:reach` asks each package's own config about the files its lint command names". The server output: "The examples' green e2e fails on a line no scenario prints on purpose". `--no-bail`: "Example e2e runs to completion despite failures".
+- Electron and its display: the sections around "Second layer: headless runner has no display". `!success()`: "2026-08-02 audit batch 5".
+
+No record had these:
+
+- **The key of the Electron cache.** By a lockfile it made a new entry of about 128 MB with every change of the lockfile, out of a quota of 10 GB that the pnpm stores share.
+- **The hosted runner.** On the self-hosted one the build ran no faster, and it held the only slot.
