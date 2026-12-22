@@ -19371,3 +19371,60 @@ The re-apply also leaves out an update whose minor `master`'s lockfile holds at 
 ⚠ **GitHub's side is a model.** The harness implements the implicit `success()` of an `if:`, the status functions and the empty string of an output nobody wrote. The expression reader is closed: a function, a name or a form it does not know throws, and so does a `needs.<job>` the job does not list. A step that only prepares the scan is not run; `sonar-trusted-boundary.test.mjs` holds those of the fork path.
 
 **Measured.** 45 mutants of the two workflows, one of them a comment that must survive. The first run left one more alive, a swallowed outage of the artifact list: the case meant for it failed one step earlier, for another reason. With the case fixed all 44 are killed. The file takes about 4 s.
+
+## A workflow's comment names the purpose or warns of a trap, and the reasons live here (#2665, 2026-12-22)
+
+**Problem.** The 16 workflows and the setup action held 2,181 comment lines, 722 of them in `ci.yml`, where they were 36 % of the file. Each is a claim somebody has to keep true, and the files are edited all the time: since 2026-10-04 a commit touched comments in `ci.yml` 30 times and in the others 63 times, counted per file. Most of the text repeated a record of this file.
+
+The rewrite read each comment against the code. In `ci.yml` these no longer held:
+
+- The `check` job "always runs to satisfy required status checks". `Check Changes` is no required context.
+- Taking `lint` off the test line "does not fail anything". `checks-registry.test.mjs` fails on it, in the leaf and in the shards.
+- A `workflow_run` workflow cannot obtain the head commit of a fork's pull request. `sonar-trusted.yml` reads it from the payload; only the number is missing there.
+- The `coverage` job is "a HARD requirement" of the gate. The gate passes its skip, as another comment of the same file said.
+
+**Solution.** A comment stays when it says in a line what a job or a step is for, or when it warns of an edit that looks natural and breaks something. The rest went. CLAUDE.md has the rule, in "Docblocks and Code Comments".
+
+**Why the whole directory and not `ci.yml` alone, as the issue asked.** Two thirds of the lines and of the edits are in the other files, so the claims left there would have gone stale at twice the rate.
+
+**Why no check on the length.** A limit would refuse a long warning that is right and pass a short sentence that is wrong. From 2026-10-04 to this change `ci.yml` gained 26 comment lines.
+
+**How the edit was proved.** Each file was parsed before and after. The two trees are equal once the lines that hold a comment alone are taken out of the `run:` scripts, and each block kept its directives for shellcheck and zizmor. One test had read the comments: a cell of `ci-gate-completeness.test.mjs` cut the gate's script at two of them, and now cuts it at the `if` of each job.
+
+A config may not point at a record, so the way here is the name of the job. Where the reasons of each are:
+
+### `ci.yml`
+
+| Job or step                            | Section                                                                                                                                                                                                                      |
+| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| telemetry in `env:`                    | "turbo's OTLP metrics go through a collector on the runner host"                                                                                                                                                             |
+| `check`, code and source               | "The check job's skip facts come from a predicate's exact answer", "The checks that read code ask the diff whether there is any"                                                                                             |
+| `check`, the lockfiles                 | "pnpm refuses a trust downgrade in every workspace"                                                                                                                                                                          |
+| `check`, the benchmarks                | "CI lints the examples and benchmarks a change reaches from outside them, by turbo's attribution", "A pull request that edits `benchmarks/` is linted in CI"                                                                 |
+| `check`, the metadata; `sonar`         | "A required check a fork PR cannot pass, and the two GitHub facts that shape the fix", "The Sonar analysis overlaps CI again, for a pull request from this repository", "A red CI gets its own Sonar verdict, on both paths" |
+| `pipeline-leaf`, the filter            | "CI leaf EXECUTION scope must equal the ROUTING decision"                                                                                                                                                                    |
+| `pipeline-leaf`, the test line         | "`lint` left the test dependency chain", "CI: `test:stress` lives only in pre-push", "Local SonarCloud parity"                                                                                                               |
+| `pipeline-leaf`, `built`               | "CI: artifact-gated downstream jobs"                                                                                                                                                                                         |
+| publint and attw                       | "CI parity for publint / attw / knip"                                                                                                                                                                                        |
+| `base-bundle`                          | "CI runtime: base-bundle no longer gates base-test/shards"                                                                                                                                                                   |
+| `base-test`, `base-coverage`           | "`core#test` is sharded four ways, and its 100 % gate moved to the merged report", "base-test tested only `core`, not the rest of the `base` layer"                                                                          |
+| `base-lint`                            | "`base-lint` left `base-test`'s runner, so either can be measured", "`base-lint` gets ESLint's worker threads, and only `base-lint`"                                                                                         |
+| `base-properties`                      | "The gate's critical path was a serial chain, and the property tier left it"                                                                                                                                                 |
+| `repo-lints`                           | "One check registry runs the hooks and Repo Lints", "Repo Lints runs on every pull request", "Repo Lints passes the run's facts", "What the steps before the skip machinery write to the environment does not reach it"      |
+| `repo-lints`, uv and semgrep           | "The CI tool installs read a cache that master fills", "zizmor guards the workflows from the registry"                                                                                                                       |
+| `pipeline-sharded`                     | "An empty shard plan skips `pipeline-sharded` instead of failing it", "2026-08-02 audit batch 6" (§3.3, the uploads)                                                                                                         |
+| `examples-build`                       | "`examples/shared/` is a package of the examples workspace, and a pull request builds every example a change reaches", "The examples are a pnpm workspace of their own"                                                      |
+| `benchmarks-lint`                      | "A pull request that edits `benchmarks/` is linted in CI"                                                                                                                                                                    |
+| `adapter-bench`                        | "The adapter benchmark's bundles build on every pull request with code and in pre-push"                                                                                                                                      |
+| `cross-router-lint`, `overrides-lint`  | "The cross-router bench lints in its own workspace"; the follow-up of 2026-11-12, "CI runs it on a pull request that changes a lockfile"                                                                                     |
+| `smoke`, `bundle-size` on a release PR | "Three jobs a release PR cannot give a subject"                                                                                                                                                                              |
+| `coverage`                             | "Coverage scope is generated, not hardcoded", "2026-08-02 audit batch 4" (§1.7, Codecov)                                                                                                                                     |
+| `shared-coverage`                      | "The coverage of `shared/` is the sum of its consumers' reports"                                                                                                                                                             |
+| `bundle-size`                          | "CI minute savings", "Post-audit low-severity sweep", "2026-08-01 audit batch 2" (the payloads through `env:`)                                                                                                               |
+| `prose-lint`                           | "The prose gate could only be armed over an empty floor: `lint:prose`"                                                                                                                                                       |
+| `ci`                                   | "The gate fails on any job in needs that neither passed nor was skipped", "CI Result gate hardening", "The gate's script reads only its step's env and what it sets"                                                         |
+
+Two reasons had no record:
+
+- **The shard plan is made in `check`.** A job of its own would put its checkout and install in front of the leaf and of the shards alike.
+- **The smoke test does not wait for `base-test`.** It needs bundles, not test results. Behind `base-test` it ran after the longest job of the sharded path; the gate requires `base-test` by itself.

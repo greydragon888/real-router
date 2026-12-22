@@ -73,7 +73,7 @@ Notes on the first three rows:
 
 ## Docblocks and Code Comments
 
-Applies to every docblock and inline comment in `packages/*/src` and `shared/`. It is the ARCHITECTURE.md present-tense rule, extended to the code.
+Applies to every docblock and inline comment in `packages/*/src` and `shared/`, and to the comments of `.github/workflows/` and `.github/actions/`. It is the ARCHITECTURE.md present-tense rule, extended to the code.
 
 ### No historiography
 
@@ -96,6 +96,10 @@ What follows from that:
 - **If nothing could falsify a paragraph, delete it.** It is decoration that future readers must still parse.
 
 ⚠ This does NOT license deleting a load-bearing `⚠` that names a real trap, an unenforceable boundary, or a measured trade-off. Those are statements about what holds today and they stay. The target is narrative, not caution.
+
+### In a workflow or an action
+
+A comment says in a line what the job or the step is for, or warns of an edit that looks natural and breaks it. The reasons, the measurements and the choices not taken go to IMPLEMENTATION_NOTES, in a section that names the job or the step: a config may not point at a record (`config-record-refs.test.mjs`), so the name is how a reader finds it. An edit of comments alone leaves the parsed YAML equal once the comment lines inside its `run:` scripts are taken out.
 
 ## Key Commands
 
