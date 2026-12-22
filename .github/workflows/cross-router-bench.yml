@@ -1,11 +1,8 @@
 name: Cross Routers Benchmarks
 
-# Scheduled snapshot of the cross-router Playwright + CDP benchmark matrix → Pages
-# dashboard + step-summary + artifact. It measures the latest npm release of
-# @real-router/* against the competitors' releases, installed in the
-# cross-router-bench workspace; this checkout's packages/ are not built. The
-# self-hosted VPS is no quiet lab machine, so this is an HONEST SNAPSHOT with RME
-# annotation, NOT a regression gate.
+# The weekly snapshot of the cross-router bench: the npm releases of
+# `@real-router/*` against the competitors', published to Pages. A snapshot and
+# not a gate: the host runs other services too.
 
 on:
   schedule:
@@ -25,115 +22,62 @@ concurrency:
 
 jobs:
   bench:
-    # Unsharded: ONE job runs every cohort (as per-SCENARIO node processes — see the matrix
-    # step) — coherent snapshot, one honest machine stamp (same VPS → identical env stamp).
-    #
-    # ⚠ This host is NOT dedicated and NOT low-variance (measured 2026-09-10 on the
-    # box itself): it is a co-tenant PRODUCTION server (11 GiB + 2 GiB swap) running ~24
-    # always-on services —
-    # mysql / postgresql / redis / nginx / php-fpm / Next.js apps / bots — and it carries a
-    # SECOND registered GitHub runner belonging to another repository entirely
-    # (actions.runner.mavauto-hq-mavauto-crm.mavauto-prod), so a foreign CI job can be
-    # building alongside this matrix. The rme-gate is report-only (see the RME step) — it is
-    # NOT armed here, and `CONSISTENT_RUNNER=1` exists nowhere in the tree: no workflow sets
-    # it and no harness module reads it.
-    # What the host DOES give is a stable CPU model and a persistent store; what it does not
-    # give is isolation. Treat absolute sub-ms numbers accordingly.
+    # One job for every cohort, so that one machine measures them all. ⚠ The
+    # host is shared, with another repository's runner as well: do not trust an
+    # absolute number below a millisecond.
     runs-on: self-hosted # schedule/workflow_dispatch only: self-hosted-triggers.test.mjs refuses a fork-controlled trigger here.
-    # Spelled out rather than left to the invisible default (also 360): the
-    # matrix step's own cap is set relative to THIS number, and a self-hosted job
-    # holding the single shared runner for six hours should be a deliberate
-    # figure, not a platform accident.
+    # ⚠ Above the cap of the matrix step, so that a hang there fails by its
+    # name.
     timeout-minutes: 360
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      # pnpm + Node (`.nvmrc`) + `pnpm install --frozen-lockfile` of cross-router-bench ONLY: it is
-      # a pnpm workspace of its own, and nothing it runs reads the root's node_modules.
+      # `cross-router-bench` alone, a workspace of its own.
       - uses: ./.github/actions/setup
         with:
           store-cache: "off" # persistent self-hosted store survives between runs → skip the ~200 MB cache tarball (as codspeed.yml)
           working-directory: cross-router-bench
 
-      # spec-parity preflight — ~2 s static scan, fail-fast BEFORE the ~2.8h matrix.
-      # A drifted sweep constant silently drops an @N point per cohort (jagged snapshot); catch it in seconds.
+      # Seconds, before hours of matrix: a sweep constant that drifted drops a
+      # point from a cohort in silence.
       - name: Spec-parity preflight
         run: pnpm lint:spec-parity
         working-directory: cross-router-bench
 
-      # The snapshot measures the LATEST npm release of @real-router/*, as it measures the
-      # competitors' published releases. The lockfile records whichever release was current when
-      # it was written; this moves every @real-router/* to the newest, in this checkout only.
-      # `--no-save` keeps the manifest's `*` (without it pnpm writes `^x.y.z`, which on 0.x
-      # admits patches only).
+      # The latest release, in this checkout alone. ⚠ `--no-save`: pnpm would
+      # write `^x.y.z` over the `*`, which on 0.x admits patches only.
       - name: Update @real-router/* to the latest release
         run: pnpm update --no-save "@real-router/*"
         working-directory: cross-router-bench
 
-      # playwright ships NO install script → browsers don't arrive with `pnpm install` (by design);
-      # `pnpm exec` resolves playwright only inside cross-router-bench (its dep) → working-directory. On the persistent
-      # self-hosted store (store-cache: "off") the pinned Chromium survives between runs, so this is a fast no-op AFTER the
-      # one-time VPS pre-install. The browser revision is seeded out-of-band ONCE, because this VPS's network
-      # DPI-throttles the Playwright CDN. So are its system libs: NO --with-deps, which runs `apt-get update` +
-      # `apt-get install` as root on every call, on a co-tenant production host. Re-seed on a playwright bump —
-      # cross-router-bench/CLAUDE.md carries the procedure, so it is not restated here.
+      # ⚠ Chromium and its system libraries are installed on the host by hand,
+      # again after each bump of playwright (cross-router-bench/CLAUDE.md): its
+      # network throttles the download. No `--with-deps`, which would run
+      # `apt-get` as root on a shared host.
       - name: Install Chromium (expects the one-time VPS pre-install)
         run: pnpm exec playwright install chromium
         working-directory: cross-router-bench
 
-      # matcher-bench/results.json is gitignored → it is deck-extract's input and absent on a fresh checkout.
-      # Regenerate it (pure Node; after the update, so the engines load the release the matrix builds). µs absolutes
-      # are noisier on a shared VM, but the O(1)-vs-O(N) matcher-curve SHAPE is hardware-invariant.
+      # The deck reads `matcher-bench/results.json`, which git does not track.
+      # After the update, so that it measures the release the matrix builds.
       - name: Isolated matcher microbench
         run: node --expose-gc matcher-bench/run.mjs
         working-directory: cross-router-bench
 
-      # Same cgroup sampler as the CodSpeed jobs — same host, same unit,
-      # same `MemoryMax=5G` ceiling, so the same exposure. The rationale is
-      # stated once, on `codspeed.yml`'s core job.
-      #
-      # ⚠ Coarser here by construction: one pair around the whole matrix rather
-      # than per cohort, because the loop below is a single step. That answers
-      # "did this run reclaim", which is what a discarded snapshot needs;
-      # per-cohort attribution was argued and refused, on the ground
-      # that a tainted run is discarded whole.
+      # As in `codspeed.yml`, but once around the whole matrix: a run that
+      # reclaimed is thrown away whole.
       - name: Sample cgroup — before
         run: bash "$GITHUB_WORKSPACE/scripts/cgroup-sample.sh" capture "$RUNNER_TEMP/cgroup-before.txt"
 
-      # Completeness gate: all cohorts (angular last), interleaved. Exit code IS the gate —
-      # any real failure (broken adapter / contaminated run) → exit 1 → red job = "0 failed cells" failed.
+      # The exit code is the gate: a failed cell fails the job, and nothing is
+      # published.
       - name: Run the full matrix
         id: matrix
-        # Per-cohort PROCESSES (one node per cohort) instead of one process for all five.
-        # Cohorts are INDEPENDENT comparisons (react = real-router vs tanstack/react-router;
-        # svelte = real-router vs sv-router/mateo-router; …) — their numbers are never
-        # cross-compared, so splitting on the cohort boundary loses nothing methodological.
-        # The engine INTERLEAVE that DOES matter (round-robin in one browser session)
-        # lives entirely inside a single run-all invocation and is untouched.
-        #
-        # ⚠ The cap this split was expected to deliver — "peak RSS at ONE cohort (~2–3 GB)" —
-        # is REFUTED, three times over: the all-in-one process was OOM-killed at 10.6 GB on
-        # 07-21, and the per-cohort process was killed at 9.6 GB on 08-31
-        # and at 9.07 GB on 09-07 (angular, 26 min in). The cohort boundary
-        # is simply too coarse: an in-process `vite build()` retains ~105 MB RSS per call
-        # (measured on this host, linear to 24 builds) and a cohort makes 24-27 of them.
-        # run-all therefore forks ONE PROCESS PER SCENARIO — `run-scenario.mjs`, a
-        # separate module so an orchestrator and a worker cannot share a fall-through — which
-        # is where the real cap comes from: peak 1.0 GB measured for a full angular cohort,
-        # against 3.1 GB for the same cohort in the cohort-lifetime form.
-        # It also removes the memory-pressure (GC pauses / swap) the LAST scenarios measured
-        # under in the fat process.
-        # Provenance is identical across processes on the same machine (commit/cpu/runner/
-        # dirty/realRouterCore) and env.date was already per-cell → deck-data unaffected.
-        #
-        # FAIL-FAST across cohorts too. The loop used to carry on "for a
-        # full-as-possible snapshot in the log", and that trade no longer holds: `publish` is
-        # gated on a fully green job, so a matrix with one failed cell ships NOTHING, and the
-        # cohorts after the failure spend up to three hours producing numbers that are already
-        # void — on a co-tenant production host whose neighbours pay for the load. run-all
-        # stops inside a cohort for the same reason; this stops the run at the cohort that
-        # failed. Exit 137 is its "a worker was killed by a signal" code (the OOM class).
+        # A process per cohort, and `run-all.mjs` forks one per scenario: a
+        # `vite build` does not give its memory back, and a process that lived
+        # longer was killed for it. The first cohort that fails stops the run,
+        # since a partial matrix publishes nothing.
         run: |
           rc=0
           for cohort in react vue solid svelte angular; do
@@ -147,19 +91,13 @@ jobs:
           done
           exit $rc
         working-directory: cross-router-bench
-        # 300 min covers all five cohorts (~2.8 h measured) with ~1.8× headroom,
-        # and — unlike the previous 600 — it is REACHABLE: `timeout-minutes`
-        # defaults to 360 at the JOB level, so a 600-minute step cap could never
-        # fire and the real backstop was an opaque "job cancelled" at 6 h. Keep
-        # this strictly below the job value declared above so a hang in the
-        # matrix fails as a named step timeout.
+        # ⚠ Below the cap of the job, or a hang ends as a cancelled job.
         timeout-minutes: 300
         env:
           BENCH_RUNNER: "self-hosted" # machine stamp (env.cpu carries the real CPU model)
           RUNS: ${{ inputs.runs || '100' }} # via env, not inline in `run:` — a workflow_dispatch input spliced into a run-script is a shell-injection sink
 
-      # always(): a reclaim may be WHY the matrix above failed — exit 137 is its
-      # "a worker was killed" code, and reclaim is the quieter neighbour of that.
+      # On a failure too: a reclaim can be its cause.
       - name: Sample cgroup — after
         if: always()
         run: |
@@ -167,24 +105,17 @@ jobs:
           bash "$GITHUB_WORKSPACE/scripts/cgroup-sample.sh" report \
             "$RUNNER_TEMP/cgroup-before.txt" "$RUNNER_TEMP/cgroup-after.txt" "cross-router matrix"
 
-      # ── TRANSACTIONAL publish: deck / PDF / upload run ONLY after a fully-green matrix. They use
-      #    default step gating (no `if:`) — any prior failure skips them and the job goes red, so a
-      #    failed/partial run publishes NOTHING and the previous Pages deploy stays live. (This
-      #    replaces the old salvage cascade that shipped partial snapshots "in any case".) A failed
-      #    scheduled run also opens a tracking issue — see the notify-failure job. ──
+      # From here on only after a green matrix: the deck has no `if:`, and the
+      # steps that read it ask for its success.
 
-      # rebuild the deck from THIS run in the workspace (META stamp header + disclaimer).
-      # build-deck writes the gitignored deck.html + print.html (PDF edition source) + deck-data.json;
-      # the tracked source (deck-shell.html + print-shell.html + deck-config.js + deck-render.js) is
-      # read-only — build-deck never mutates it.
+      # Writes the deck of this run to `deck/out/`; its sources stay as they
+      # are.
       - name: Rebuild deck snapshot
         id: deck
         run: node deck/deck-extract.mjs && node deck/build-deck.mjs
         working-directory: cross-router-bench
 
-      # render the print/PDF edition (deck/print.html) → cross-router-report.pdf via Playwright's
-      # Chromium page.pdf (the same browser the matrix already drives). Non-fatal: a PDF failure
-      # degrades to "deck without a PDF link" — it must not red the run or block the deck publish.
+      # A PDF that fails costs the deck its link, not the run.
       - name: Render PDF report
         id: pdf
         if: ${{ !cancelled() && steps.deck.outcome == 'success' }}
@@ -192,34 +123,21 @@ jobs:
         run: node deck/render-pdf.mjs
         working-directory: cross-router-bench
 
-      # RME watch — REPORT-ONLY, never fails the run. Breaches surface here (the offenders in
-      # this step's log) and in the step summary's RME watch section, but the workflow indicator
-      # stays green. Rationale (was an armed gate until 07-19): this is an honest weekly snapshot
-      # on a shared/noisy VM, and measurement showed the armed gate mostly flagged
-      # TRANSIENT co-tenancy flares — medians healthy across sessions, not real regressions. Real
-      # breakage (broken adapter / contaminated run) is already caught by the completeness gate
-      # (run-all's exit code = "0 failed cells" → red job). So RME adds only false-reds as a hard
-      # gate; as a watch it's still useful. continue-on-error: a breach shows as a tolerated step
-      # failure, the run stays green.
+      # ⚠ A report and no gate: on this host a breach is mostly the noise of its
+      # neighbours, and a broken adapter already fails the matrix.
       - name: RME watch (report-only)
         continue-on-error: true
         working-directory: cross-router-bench
         run: node harness/rme-gate.mjs 15 40
 
-      # stamp + win/loss/parity grid (advisory competitive-ratio) + RME watch, from the fresh deck-data.json.
       - name: Step summary
-        # Gate on the deck REBUILD, not the matrix: deck-data.json/deck.html are gitignored generated
-        # artifacts (not committed), so a failed deck-extract/build-deck leaves NO deck to summarize —
-        # absent on a fresh checkout, or a stale partial from this attempt. The success gate keeps
-        # ci-summary from rendering a broken/empty snapshot.
+        # ⚠ On the deck, not on the matrix: without a fresh one there is nothing
+        # to read, or a stale one.
         if: ${{ !cancelled() && steps.deck.outcome == 'success' }}
         run: node harness/ci-summary.mjs >> "$GITHUB_STEP_SUMMARY"
         working-directory: cross-router-bench
 
-      # ONE artifact — raw numbers + matcher input + the rebuilt CI deck.
       - name: Upload results + CI deck
-        # Same gate as the summary: deck.html/deck-data.json are gitignored generated artifacts, so a
-        # failed rebuild leaves no fresh deck (or a stale partial) — don't ship it as this run's snapshot.
         if: ${{ !cancelled() && steps.deck.outcome == 'success' }}
         uses: actions/upload-artifact@v7
         with:
@@ -233,10 +151,8 @@ jobs:
             cross-router-bench/deck/out/cross-router-report.pdf
 
   publish:
-    # One snapshot → Pages. The self-contained CI deck.html is the landing page.
-    # TRANSACTIONAL: deploy ONLY a fully-successful bench run. A failed/partial bench (any red step)
-    # skips this job entirely — the previous Pages deploy is left untouched, and notify-failure
-    # opens a tracking issue. No more "publish in any case".
+    # The deck on Pages, after a green bench alone; otherwise the one before it
+    # stays.
     needs: bench
     if: needs.bench.result == 'success'
     runs-on: ubuntu-latest
@@ -255,10 +171,8 @@ jobs:
           path: site
       - name: Assemble dashboard
         id: assemble
-        # deck.html is self-contained → it IS the dashboard. Keep the raw data alongside for download.
-        # Operates only on the downloaded artifact — the repo's deck/ holds tracked SOURCE only; the rendered deck lives only in this artifact/Pages.
-        # If the bench produced no artifact (early failure / failed rebuild), skip cleanly — a truly-failed
-        # run keeps Pages' last-good deploy instead of a second opaque red job (cp on an empty $deck).
+        # `deck.html` holds all it needs, so it is the page. Without one the
+        # deploy is skipped and the last page stays.
         run: |
           deck=""
           [ -d site ] && deck="$(find site -name deck.html 2>/dev/null | head -1 || true)"
@@ -271,8 +185,8 @@ jobs:
           cp "$deck" public/index.html
           find site -name deck-data.json -exec cp {} public/deck-data.json \;
           find site -name results.json -path '*matcher-bench*' -exec cp {} public/matcher-results.json \;
-          # PDF edition next to index.html so the deck's "Open the full report — PDF" link resolves
-          # (a no-op if render-pdf failed → the button 404s but the deck still publishes).
+          # The deck links to it. Without it the link is dead and the deck still
+          # stands.
           find site -name cross-router-report.pdf -exec cp {} public/cross-router-report.pdf \;
           echo "have_deck=true" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-pages-artifact@v5
@@ -283,20 +197,15 @@ jobs:
         if: steps.assemble.outputs.have_deck == 'true'
         uses: actions/deploy-pages@v5
 
-  # Loudly surface a failed scheduled run — open (or refresh) a tracking issue, the same pattern
-  # as examples.yml, so a broken weekly benchmark can't rot unnoticed (the only other signal is an
-  # email to the workflow-file author). Skipped on manual workflow_dispatch to avoid noise during
-  # verification runs. needs both jobs, so it fires when the bench failed (publish then skipped) OR
-  # the publish deploy itself failed.
+  # An issue for a scheduled run that failed, in the bench or in the deploy. A
+  # manual run opens none.
   notify-failure:
     name: Open issue on failure
     runs-on: ubuntu-latest
     timeout-minutes: 10
     needs: [bench, publish]
-    # `!success()`, not `failure()`: a job stopped by `timeout-minutes` ends as
-    # CANCELLED, which `failure()` misses — and a wedged 2.8-hour bench is exactly
-    # what the job timeout is for. Cancellation is not routine here
-    # (`cancel-in-progress: false`, schedule/dispatch only).
+    # ⚠ `!success()`, not `failure()`: a job that hits its timeout ends as
+    # cancelled.
     if: '!success() && github.event_name == ''schedule'''
     permissions:
       issues: write
@@ -342,11 +251,9 @@ jobs:
               });
             }
 
-  # The weekly lint of both benchmark suites, beside the snapshot and not in its
-  # way: GitHub-hosted, and nothing of the snapshot waits on it. The CodSpeed
-  # suites (`router-benchmarks`) belong to the root workspace, the cross-router
-  # apps to their own. Before a merge, pre-push lints both, and ci.yml lints each
-  # when a pull request reaches it.
+  # The weekly lint of both benches: the CodSpeed suites belong to the root
+  # workspace, the cross-router apps to their own. The snapshot does not wait
+  # for it.
   lint-benchmarks:
     name: Lint router-benchmarks (the CodSpeed suites)
     runs-on: ubuntu-latest
@@ -381,9 +288,7 @@ jobs:
       - name: Lint the cross-router bench
         run: pnpm lint:cross-router
 
-  # The lint's own tracker — a separate marker, so a lint finding and a failed
-  # snapshot never share an issue. Same `!success()` and `schedule` rules as
-  # notify-failure above.
+  # The lint has an issue of its own, never shared with a failed snapshot.
   notify-lint-failure:
     name: Open issue on lint failure
     runs-on: ubuntu-latest

@@ -19479,3 +19479,11 @@ No record had the reason for reading every version: whether the current one is p
 ### `actions/setup/action.yml`
 
 - The store, its key, the fallback and the prune: "Vale and osv-scanner are `aqua:` devDependencies, and the setup action caches the pnpm store with a fallback". Node: "Node 26 is the runtime". pnpm: "pnpm 12.4 with `pmOnFail: ignore`".
+
+### `cross-router-bench.yml`
+
+- The host, the browser, the publishing, the watch on RME: "Cross-router benchmarks in CI — scheduled Playwright snapshot". The PDF: "Cross-router deck — print/PDF edition, one source two outputs".
+- The processes and their memory: "Cross-router bench: per-cohort processes instead of one whole-matrix process", "The bench process is OOM-killed at the cohort boundary". The memory limit: "The bench runner reclaims under its cgroup ceiling, and nothing read the counter".
+- The timeouts and `!success()`: "2026-08-02 audit batch 5". The release it measures: "The examples declare `@real-router/*` as `*`". The lint: "The cross-router bench lints in its own workspace".
+
+One statement did not hold: the steps after the deck had "no `if:`", and three of them have one.
