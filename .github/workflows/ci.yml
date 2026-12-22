@@ -1821,9 +1821,14 @@ jobs:
         run: |
           set -euo pipefail
 
-          if [[ "$ANALYSE" != "true" ]]; then
+          # ⚠ A success without a scan needs the decision's own `false`: a
+          # Decide step that died leaves ANALYSE empty.
+          if [[ "$ANALYSE" == "false" ]]; then
             STATE=success
-            DESC="${WHY:-Not analysed}"
+            DESC="$WHY"
+          elif [[ "$ANALYSE" != "true" ]]; then
+            STATE=failure
+            DESC='Could not decide whether to analyse'
           elif [[ "$SCAN" == "success" ]]; then
             STATE=success
             DESC='Quality gate passed'

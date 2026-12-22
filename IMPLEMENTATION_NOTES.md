@@ -241,6 +241,8 @@ The cause is V8's, fixed upstream in `93cd21e8254b` (2026-09-17, Chromium bug 52
 
 ## A red CI gets its own Sonar verdict, on both paths (#2441, 2026-09-20)
 
+> **Superseded in part (2026-12-22).** `sonar-producer.test.mjs` no longer pins the arms by position: it runs them ("The producers of the `SonarCloud` status run in their test, and a dead decision is red").
+
 **Problem.** The `SonarCloud` status had four verdicts and none of them fitted a failed run. Reproduced against the predicate as it stood, with fixture inputs:
 
 | the run                                  | what it said                                                              |
@@ -19348,3 +19350,22 @@ The re-apply also leaves out an update whose minor `master`'s lockfile holds at 
 ⚠ **Post-Merge Build is no net for a misplaced tool.** It reads the remote cache the pull requests write, so a stale entry replays there too. The authority test is the only guard.
 
 **Not covered.** A bump of what stays in the root — TypeScript, turbo, vitest, tsdown, fast-check, jsdom — still runs the whole graph, and so does a grouped Dependabot pull request that holds one. A lint-tool pull request lints the packages on one runner instead of eleven, so its wall time need not fall.
+
+## The producers of the `SonarCloud` status run in their test, and a dead decision is red (#2665, 2026-12-22)
+
+**Problem.** Two workflows post the required `SonarCloud` context: the `sonar` job of `ci.yml` for a pull request from this repository, `sonar-trusted.yml` for a fork's. What they post is decided in inline bash, and `sonar-producer.test.mjs` read that bash as text: the order of its `verdict` lines, the names of its variables, the spelling of the two `if:`.
+
+- **The text said little about the logic.** Of 13 faults put into the job of `ci.yml` the test caught one, a deleted arm. Of seven put into `sonar-trusted.yml` it caught one, a flipped `if:`. A flipped `should_run`, a loop that lost a job and a red scan posted as a success all passed.
+- **A dead decision was green.** The last step posted a success for any `ANALYSE` but `true`. A Decide step that died leaves it empty, so the required context went green with no analysis behind it. No run of the last 40 had done so.
+
+**Solution.**
+
+- **The test runs the producers.** A case is a pull request: whose it is, the results and outputs of the jobs of `ci.yml`, the artifacts it left, and the steps that end badly. The test evaluates the `if:` of each producer, runs its steps under bash with a stub for `gh` and gives each action the outcome of the case. Each case ends in exactly one verdict, from one workflow, on the head commit, and the case names it. The decision of `ci.yml` also runs over 2,856 states: each input in each of its values, on both shard plans, on none and on an unknown one.
+- **A success without a scan needs the decision's own `false`.** Anything else that is not `true` is a failure, "Could not decide whether to analyse". A re-run of the job clears it.
+- **The text pins are gone.** What is still read rather than run: which jobs post a status at all, over every workflow, and that no job is named after the context.
+
+**Why the steps run where they are written, and not from a script.** A script would need a checkout before the decision, and 38 of the last 40 runs decide not to analyse without one; a checkout takes 6 to 8 s in a job that takes 4 to 9. It would also leave the `env:` of the step, both `if:` and the posting step in YAML, so the harness would be needed anyway. And a checkout that fails is a decision that never ran, which makes the hole above reachable.
+
+⚠ **GitHub's side is a model.** The harness implements the implicit `success()` of an `if:`, the status functions and the empty string of an output nobody wrote. The expression reader is closed: a function, a name or a form it does not know throws, and so does a `needs.<job>` the job does not list. A step that only prepares the scan is not run; `sonar-trusted-boundary.test.mjs` holds those of the fork path.
+
+**Measured.** 45 mutants of the two workflows, one of them a comment that must survive. The first run left one more alive, a swallowed outage of the artifact list: the case meant for it failed one step earlier, for another reason. With the case fixed all 44 are killed. The file takes about 4 s.
