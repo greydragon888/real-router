@@ -19460,3 +19460,12 @@ No record had `registry-url`: setup-node writes an .npmrc with `${NODE_AUTH_TOKE
 - Why there is such a workflow, and the status on the head commit: "A required check a fork PR cannot pass, and the two GitHub facts that shape the fix".
 - The boundary between master's code and the tree, `.trusted/`, the permission model, the arguments of the scanner: "The trusted Sonar job ran code from the fork's tree".
 - `ci-failed`: "A red CI gets its own Sonar verdict, on both paths".
+
+### `post-merge.yml`
+
+- `notify-failure`: "2026-08-02 audit batch 4". The sizes: "The Bundle Size base is picked by commit, not by the first run the API lists". The summaries: "Run summaries are kept 90 days, and post-merge keeps its own". `test:stress`: "CI: `test:stress` lives only in pre-push".
+
+No record had these:
+
+- **A release commit has a concurrency group of its own.** A cancelled build of one left versions that never reached npm: 51 of them over 20 packages when it was measured, and one more the next day. Taking `cancel-in-progress` away altogether gives the same protection for a wasted build on every push.
+- **The path filter.** The tasks of the job read neither `examples/` nor `cross-router-bench/` nor `.claude/`, so such a build replayed the cache, while its start cancelled the build of the push before it.
