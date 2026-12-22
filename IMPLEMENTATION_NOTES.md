@@ -19509,3 +19509,7 @@ No record had these:
 ### `changeset-check.yml`
 
 - The skip of Dependabot: "Dependabot PRs skip every metric". The renames and the validator that died: "2026-08-01 CI/CD audit fixes — dedupe push blocked the merge", "The validator's registry is the workspace".
+
+### `workarounds.yml`
+
+- "A workaround carries its removal condition, and a report reads it".
