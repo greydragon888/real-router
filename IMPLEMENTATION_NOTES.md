@@ -19497,3 +19497,7 @@ No record had these:
 
 - **The key of the Electron cache.** By a lockfile it made a new entry of about 128 MB with every change of the lockfile, out of a quota of 10 GB that the pnpm stores share.
 - **The hosted runner.** On the self-hosted one the build ran no faster, and it held the only slot.
+
+### `wiki-checkers.yml`
+
+- "The wiki's checkers run on a schedule and on a wiki edit, and block nothing", and the follow-ups below it. The code of the pages: "The TypeScript fences compile".

@@ -1,76 +1,44 @@
-# The wiki's three checkers — on the pull request that can cause the drift, and on
-# a schedule and a wiki edit as the net underneath.
+# The three checkers of the wiki: its links (`check-links.mjs`), the messages it
+# quotes (`check-messages.mjs`) and its code (`check-code.mjs`), all against
+# this repository.
 #
-# They read BOTH repositories: `check-links.mjs` resolves wiki links against
-# monorepo paths and the READMEs' wiki links against the wiki's pages and
-# headings, `check-messages.mjs` compares every message a page quotes
-# against the literals in `packages/*/src`, and `check-code.mjs` type-checks every
-# TypeScript fence against `packages/*/src` with the monorepo's
-# `scripts/doc-code.mjs`. So drift arrives from either side, and a rename in the
-# monorepo makes a page wrong with nobody touching the wiki.
+# On a pull request they comment and stay green: the wiki is another repository,
+# and its page is mostly fixed after the release. On a schedule and on an edit
+# of the wiki (`gollum`) there is no author to tell, so a finding fails the job
+# and opens an issue.
 #
-# **The pull request is where the drift is CAUSED, so that is where the report
-# goes.** The author of a rename has the context and can update the page in a
-# minute; a tracking issue the next morning reaches them cold, after the merge.
-# The report is a PR comment rather than a check result, and the job stays green on
-# a finding — deliberately, because a wiki finding cannot be ANSWERED in a monorepo
-# pull request: the wiki is a separate repository with no pull requests, and the
-# page documents the npm release, so it is usually correct to fix it once this
-# merges rather than before. A check is not put at an address where it cannot be
-# answered; a comment at that address is not a check.
-#
-# On `schedule` and `gollum` the same finding DOES fail the job, because there the
-# report has no author to reach and the tracking issue is the only signal.
-#
-# `gollum` fires in THIS repository when someone edits a wiki page, which covers
-# the wiki-side direction immediately and costs nothing. It reports rather than
-# blocks, because the push has already happened by the time the event arrives.
-#
-# ⚠ **The three checkers are named here by hand, and nothing holds that list to the
-# wiki's.** A fourth checker added there runs nowhere until someone adds it to the
-# loop below. No gate can close that from this side: the monorepo's own tests never
-# see the wiki, so the only thing that could compare the lists is a job that has
-# already cloned it — this one. A renamed checker at least fails loudly rather than
-# silently passing, because `node` cannot find the file.
+# ⚠ The loop below names the checkers by hand: a fourth one in the wiki runs
+# nowhere until it is added.
 name: Wiki checkers
 
 on:
   schedule:
-    # Daily, ahead of `stranded-release.yml`'s 06:17 so the two do not start
-    # together. 12:41 ICT (UTC+7) — the drift this reports is a day old at worst.
+    # Daily, apart from `stranded-release.yml`.
     - cron: "41 5 * * *"
   gollum:
   workflow_dispatch:
   pull_request:
-    # ⚠ These are ACTIONS path globs, where `**` crosses `/` — not git pathspecs,
-    # where `packages/*/src` matches the full path and therefore nothing. The two
-    # languages look identical and disagree; measured, the git form returns 0 for a
-    # tree with 163 matching commits in thirty days.
+    # ⚠ Keep the `/**`: `packages/*/src` alone matches no file, and the workflow
+    # would never start.
     paths:
       - "packages/*/src/**"
-      # A shared dir reaches a package's src/ only through a symlink, which a
-      # path filter does not follow; `check-messages.mjs` reads it there.
+      # ⚠ By the real path: a filter does not follow the symlinks in `src/`.
       - "shared/**"
-      # `check-messages.mjs` checks its own extractor against this tree before it
-      # reads a page, so a change here changes the answer it expects.
+      # The tree on which `check-messages.mjs` tests its own extractor.
       - "packages/core/tests/fixtures/raiser-heads/**"
-      # `check-code.mjs` reads every page through this engine.
+      # The engine of `check-code.mjs`.
       - "scripts/doc-code.mjs"
-      # `check-links.mjs` resolves their links into the wiki. A finding there is
-      # this branch's own, and the comment below says so.
+      # Their links into the wiki.
       - "README.md"
       - "packages/*/README.md"
-      # So a change to this workflow is exercised by its own pull request.
       - ".github/workflows/wiki-checkers.yml"
 
 permissions:
   contents: read
 
 concurrency:
-  # ⚠ `cancel-in-progress` only on a pull request. Elsewhere a cancelled job ends
-  # as CANCELLED, which the `!success()` gate below would file an issue for — the
-  # trap `examples.yml` records and `post-merge.yml` deliberately avoids. On a pull
-  # request nothing files an issue, so superseding a run is free.
+  # ⚠ Cancel on a pull request alone: elsewhere a cancelled run would open an
+  # issue.
   group: wiki-checkers-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
@@ -81,47 +49,31 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
-      # Only for the advisory comment below; the checkers write nothing. Every
-      # permission this block leaves out is `none`.
+      # For the comment.
       pull-requests: write
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
 
-      # `--ignore-scripts`: the checkers read `packages/*/src`, never `dist`, so
-      # nothing has to be built. `check-messages.mjs` needs one thing from the
-      # install — `node_modules/typescript/lib/typescript.js`, which it imports by
-      # path. `check-code.mjs` needs the whole of it: the fences compile against
-      # the frameworks' types the adapters depend on. `check-links.mjs` needs no
-      # dependency at all.
+      # ⚠ All of the dependencies: `check-code.mjs` compiles against the types
+      # of the frameworks. Nothing is built, so no script has to run.
       - uses: ./.github/actions/setup
         with:
           install-args: "--frozen-lockfile --ignore-scripts"
 
-      # A public repository's wiki clones without credentials; embedding a token
-      # in the URL would put it in the log for nothing.
+      # A public wiki needs no credentials.
       - name: Clone the wiki
         run: git clone --depth 1 "$WIKI_REMOTE" "$RUNNER_TEMP/wiki"
         env:
           WIKI_REMOTE: https://github.com/greydragon888/real-router.wiki.git
 
-      # ⚠ The checkers resolve the wiki from their OWN location and the monorepo
-      # from `$REAL_ROUTER_ROOT`, so they run from the clone with the root passed
-      # in. Without the root, `check-messages.mjs` and `check-code.mjs` print "no
-      # checks run" and which of their reasons applies — they do not pass
-      # silently, which is what makes a summary of a broken run readable rather
-      # than green.
-      # ⚠ The output is CAPTURED rather than piped into the summary. `node … | tee`
-      # exits with tee's status, and the default shell for `run:` is `bash -e`
-      # WITHOUT pipefail — measured, that pipeline exits 0 while the checker exits
-      # 1, so a finding would have been written to the summary and the job would
-      # have stayed green. Capturing also closes the fenced block on the failing
-      # path, which a `set -e` abort mid-step does not.
-      # ⚠ The checkers run in ONE step so that one checker's finding cannot hide
-      # another's, and so that the verdict reaches the two steps below as a
-      # single answer. This step itself never fails; what to DO about a finding is
-      # the event's business, not the checker's.
+      # ⚠ The checkers find this repository by `REAL_ROUTER_ROOT`: without it
+      # two of them check nothing.
+      # ⚠ Capture the output, do not pipe it: `node … | tee` ends with the
+      # status of `tee`, and a finding would pass. One step for the three, so
+      # that none hides another. It never fails: the event decides what a
+      # finding does.
       - name: Run the checkers
         id: run
         run: |
@@ -130,20 +82,15 @@ jobs:
           fence='```'
           for checker in check-links check-messages check-code; do
             out=$(node "$RUNNER_TEMP/wiki/$checker.mjs" 2>&1) && status=0 || status=$?
-            # ⚠ The fence is a variable: a backtick inside a `printf` FORMAT string
-            # reads as legacy command substitution to shellcheck, which reports
-            # SC2016 on a line that has no expansion in it at all.
+            # A variable: shellcheck takes a backtick in the format of `printf`
+            # for a command.
             block=$(
               echo "### $checker"
               echo "$fence"
               printf '%s\n' "$out"
               echo "$fence"
             )
-            # ⚠ Also to STDOUT, because the tracking issue links the RUN and the
-            # run's LOG is where a reader lands. Capturing the checkers put their
-            # output in the summary alone, so a failed run's log read `rc=1` and
-            # nothing else. `printf` is the source here rather than the checker, so
-            # teeing costs no exit status — `rc` comes from the captured `$status`.
+            # To the log too, where the link in the issue leads.
             printf '%s\n' "$block" | tee -a "$GITHUB_STEP_SUMMARY"
             if [ "$status" -ne 0 ]; then
               printf '%s\n' "$block" >> "$RUNNER_TEMP/findings.md"
@@ -154,10 +101,7 @@ jobs:
         env:
           REAL_ROUTER_ROOT: ${{ github.workspace }}
 
-      # The report goes to the author who caused it, while the change is in hand.
-      # ⚠ Same-repo pull requests only: a fork's token cannot write a comment, and
-      # the step would fail on something the author cannot fix. The guard is the
-      # one `codspeed.yml` states for the self-hosted runner.
+      # ⚠ Not for a fork: its token cannot comment.
       - name: Tell the pull request
         if: >-
           github.event_name == 'pull_request' &&
@@ -206,28 +150,21 @@ jobs:
               });
             }
 
-      # Off a pull request there is no author to reach, so the finding fails the
-      # job and `notify-failure` files the issue.
+      # No author to tell here, so the job fails and `notify-failure` files it.
       - name: Fail on a finding
         if: github.event_name != 'pull_request' && steps.run.outputs.rc != '0'
         run: exit 1
 
-  # The same tracker shape `examples.yml` uses: one issue, a comment per
-  # subsequent failure, closed once green. A job summary would be cheaper and
-  # invisible — nobody opens a green workflow's summary, and this signal exists
-  # precisely for the days nobody looks.
+  # One issue, with a comment for each further failure.
   notify-failure:
     name: Open issue on failure
     runs-on: ubuntu-latest
     timeout-minutes: 10
     needs: [check]
-    # `!success()`, not `failure()`: a job killed by `timeout-minutes` ends as
-    # CANCELLED, which `failure()` does not match.
-    #
-    # ⚠ The two events are named rather than `!= 'workflow_dispatch'`. A pull
-    # request reports through a comment and must never open an issue — not even
-    # when the job fails for an infrastructural reason — and a manual dispatch
-    # files nothing so that verifying this workflow by hand is free.
+    # ⚠ `!success()`, not `failure()`: a job that hits its timeout ends as
+    # cancelled.
+    # ⚠ The events by name: a pull request must never open an issue, nor a
+    # manual run.
     if: >-
       !success() &&
       (github.event_name == 'schedule' || github.event_name == 'gollum')
