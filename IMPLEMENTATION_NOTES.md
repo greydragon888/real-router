@@ -19383,13 +19383,13 @@ The rewrite read each comment against the code. In `ci.yml` these no longer held
 - A `workflow_run` workflow cannot obtain the head commit of a fork's pull request. `sonar-trusted.yml` reads it from the payload; only the number is missing there.
 - The `coverage` job is "a HARD requirement" of the gate. The gate passes its skip, as another comment of the same file said.
 
-**Solution.** A comment stays when it says in a line what a job or a step is for, or when it warns of an edit that looks natural and breaks something. The rest went. CLAUDE.md has the rule, in "Docblocks and Code Comments".
+**Solution.** A comment stays when it says in a line what a job or a step is for, or when it warns of an edit that looks natural and breaks something. The rest went: of the 2,181 lines, 701 are left. CLAUDE.md has the rule, in "Docblocks and Code Comments".
 
 **Why the whole directory and not `ci.yml` alone, as the issue asked.** Two thirds of the lines and of the edits are in the other files, so the claims left there would have gone stale at twice the rate.
 
 **Why no check on the length.** A limit would refuse a long warning that is right and pass a short sentence that is wrong. From 2026-10-04 to this change `ci.yml` gained 26 comment lines.
 
-**How the edit was proved.** Each file was parsed before and after. The two trees are equal once the lines that hold a comment alone are taken out of the `run:` scripts, and each block kept its directives for shellcheck and zizmor. One test had read the comments: a cell of `ci-gate-completeness.test.mjs` cut the gate's script at two of them, and now cuts it at the `if` of each job.
+**How the edit was proved.** Each file was parsed before and after. The two trees are equal once the lines that hold a comment alone are taken out of the `run:` scripts, and each block kept its directives for shellcheck and zizmor. Two tests had read the comments: a cell of `ci-gate-completeness.test.mjs` cut the gate's script at two of them, and one of `self-hosted-triggers.test.mjs` put its trigger before a third. Both go by the code now.
 
 A config may not point at a record, so the way here is the name of the job. Where the reasons of each are:
 

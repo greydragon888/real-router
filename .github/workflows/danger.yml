@@ -15,19 +15,11 @@ jobs:
       contents: read
       pull-requests: write
       statuses: write
-    # Skip draft PRs and the release PR (it only bumps versions/changelogs).
-    # Gate by head-ref, NOT paths-ignore: the old
-    # `paths-ignore: **/package.json` skipped the workflow on ANY package.json-only
-    # PR — including the exact case `checkLockfileSync` exists to catch (a deps
-    # bump that forgot `pnpm install`), so that check could never fire.
-    # The release PR is `changeset-release/master` from this repository, as in
-    # codeql.yml: the author of a pull request picks its branch name, a fork's
-    # author included.
-    #
-    # Dependabot's PRs are skipped by author. Every rule here is advisory, and
-    # the one about bumps, `checkLockfileSync`, has nothing to find there:
-    # Dependabot changes the lockfile with the manifests. A human's deps bump
-    # still runs it.
+    # Not a draft. Not the release PR, by its exact name and this repository:
+    # the author of a pull request names its branch. Not Dependabot's, which
+    # change the lockfile with the manifests.
+    # ⚠ No `paths-ignore` on `package.json`: `checkLockfileSync` is there for
+    # the bump that forgot `pnpm install`.
     if: >-
       github.event.pull_request.draft == false &&
       github.event.pull_request.user.login != 'dependabot[bot]' &&
