@@ -24,6 +24,7 @@ import { fileURLToPath } from "node:url";
 import {
   atLeast,
   builtVersions,
+  declaredPackages,
   lockedVersions,
   missingUpdates,
   updatedDependencies,
@@ -227,8 +228,14 @@ test("--check refuses a lockfile that lost an update and passes one that holds t
     const refused = run(["--check", lockfile], PATCHES_COMMIT);
 
     assert.equal(refused.status, 1);
-    assert.match(refused.stderr, /❌ solid-js@1\.9\.15 is not in .* \(it holds 1\.9\.14\)/);
-    assert.match(refused.stderr, /❌ svelte@5\.57\.1 is not in .* \(it holds none\)/);
+    assert.match(
+      refused.stderr,
+      /❌ solid-js@1\.9\.15 is not in .* \(it holds 1\.9\.14\)/,
+    );
+    assert.match(
+      refused.stderr,
+      /❌ svelte@5\.57\.1 is not in .* \(it holds none\)/,
+    );
 
     writeFileSync(
       lockfile,
@@ -237,7 +244,10 @@ test("--check refuses a lockfile that lost an update and passes one that holds t
     const passed = run(["--check", lockfile], PATCHES_COMMIT);
 
     assert.equal(passed.status, 0, passed.stderr);
-    assert.match(passed.stdout, /✓ 4 update\(s\) in .* at their version or above/);
+    assert.match(
+      passed.stdout,
+      /✓ 4 update\(s\) in .* at their version or above/,
+    );
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -359,5 +369,153 @@ test("one of the PR's lockfile and its base's without the other is a usage error
 
     assert.equal(out.status, 2, args.join(" "));
     assert.match(out.stderr, /usage: dependabot-updates\.mjs/);
+  }
+});
+
+/** A lockfile whose `importers` declare `names` and whose `packages` hold `keys`. */
+const lockfileDeclaring = (names, ...keys) =>
+  lockfileOf(...keys).replace(
+    "packages:",
+    `importers:\n\n  .: {}\n\n  app:\n    dependencies:\n${names
+      .map(
+        (name) =>
+          `      ${name.startsWith("@") ? `'${name}'` : name}:\n        specifier: ~1.0.0\n        version: 1.0.0(peer@1.0.0)\n`,
+      )
+      .join("")}\npackages:`,
+  );
+
+test("reads the packages the manifests declare off the importers, never off a package's own dependencies", () => {
+  const lockfile = `${lockfileDeclaring(["vue", "@vue/test-utils"], "vue@1.0.0")}
+snapshots:
+
+  vue@1.0.0:
+    dependencies:
+      '@vue/shared': 1.0.0
+`;
+
+  assert.deepEqual([...declaredPackages(lockfile)], ["vue", "@vue/test-utils"]);
+});
+
+// `gone` and `held` left every manifest on master; `held` stays in the lockfile
+// as someone else's dependency. `indirect` was never in a manifest, the shape of
+// a security update of a transitive dependency.
+const MASTER_REMOVED_COMMIT = `---
+updated-dependencies:
+- dependency-name: kept
+  dependency-version: 1.1.0
+- dependency-name: gone
+  dependency-version: 1.1.0
+- dependency-name: held
+  dependency-version: 1.1.0
+- dependency-name: indirect
+  dependency-version: 1.1.0
+...
+`;
+
+test("an update of a package master removed from every manifest is dropped, from the list and from --check", () => {
+  const dir = mkdtempSync(join(tmpdir(), "dependabot-updates-"));
+
+  try {
+    const pr = join(dir, "pr.yaml");
+    const base = join(dir, "base.yaml");
+    const rebuilt = join(dir, "pnpm-lock.yaml");
+    const both = ["--pr-lockfile", pr, "--base-lockfile", base];
+
+    writeFileSync(
+      base,
+      lockfileDeclaring(["kept", "gone", "held"], "kept@1.0.0"),
+    );
+    writeFileSync(
+      pr,
+      lockfileDeclaring(["kept", "gone", "held"], "kept@1.1.0"),
+    );
+    writeFileSync(
+      rebuilt,
+      lockfileDeclaring(["kept"], "kept@1.0.0", "held@1.0.0"),
+    );
+
+    const list = run(
+      [...both, "--rebuilt-lockfile", rebuilt],
+      MASTER_REMOVED_COMMIT,
+    );
+    assert.equal(list.status, 0, list.stderr);
+    assert.equal(list.stdout, "kept@1.1.0\nindirect@1.1.0\n");
+    assert.match(
+      list.stderr,
+      /gone@1\.1\.0 is left out: master removed gone from every manifest/,
+    );
+
+    // What the manifests still declare, or never did, is still asked for.
+    const refused = run([...both, "--check", rebuilt], MASTER_REMOVED_COMMIT);
+    assert.equal(refused.status, 1);
+    assert.deepEqual(
+      refused.stderr.split("\n").filter((line) => line.startsWith("❌")),
+      [
+        `❌ kept@1.1.0 is not in ${rebuilt} (it holds 1.0.0)`,
+        `❌ indirect@1.1.0 is not in ${rebuilt} (it holds none)`,
+      ],
+    );
+
+    writeFileSync(
+      rebuilt,
+      lockfileDeclaring(["kept"], "kept@1.1.0", "held@1.0.0", "indirect@1.1.0"),
+    );
+    const passed = run([...both, "--check", rebuilt], MASTER_REMOVED_COMMIT);
+    assert.equal(passed.status, 0, passed.stderr);
+    assert.match(passed.stdout, /✓ 2 update\(s\)/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("--rebuilt-lockfile is a usage error without the base's lockfile, and with --check", () => {
+  const rebuilt = ["--rebuilt-lockfile", "pnpm-lock.yaml"];
+
+  for (const args of [
+    rebuilt,
+    [
+      ...rebuilt,
+      ...["--pr-lockfile", "pr.yaml", "--base-lockfile", "base.yaml"],
+      ...["--check", "pnpm-lock.yaml"],
+    ],
+  ]) {
+    const out = run(args, STALE_COMMIT);
+
+    assert.equal(out.status, 2, args.join(" "));
+    assert.match(out.stderr, /usage: dependabot-updates\.mjs/);
+  }
+});
+
+// `pnpm update <name>@<version>` takes the lockfile to that version wherever the
+// range admits it, down as well as up.
+test("an update below the patch master's lockfile holds is left out of the list, and one in another minor stays", () => {
+  const dir = mkdtempSync(join(tmpdir(), "dependabot-updates-"));
+
+  try {
+    const pr = join(dir, "pr.yaml");
+    const rebuilt = join(dir, "pnpm-lock.yaml");
+    const args = ["--pr-lockfile", pr, "--base-lockfile", pr];
+
+    writeFileSync(pr, BASE_LOCK);
+    writeFileSync(
+      rebuilt,
+      lockfileOf(
+        "@real-router/core@0.185.0",
+        "@real-router/core@0.185.1",
+        "preact@10.29.9",
+        "preact@11.3.0",
+        "solid-js@1.10.0",
+      ),
+    );
+
+    const list = run([...args, "--rebuilt-lockfile", rebuilt], STALE_COMMIT);
+    assert.equal(list.status, 0, list.stderr);
+    assert.equal(list.stdout, "@real-router/core@0.185.1\nsolid-js@1.9.15\n");
+    assert.match(
+      list.stderr,
+      /preact@10\.29\.8 is left out: master's lockfile holds 10\.29\.9/,
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });

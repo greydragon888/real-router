@@ -119,6 +119,11 @@ const CLIS = {
     args: [],
     ran: /REFUSALS with a bracketed head: \d+/,
   },
+  // An argument stops it before it reads the index, whose conflicts it resolves.
+  "scripts/resolve-dep-conflicts.mjs": {
+    args: ["--bogus"],
+    ran: /usage: resolve-dep-conflicts\.mjs/,
+  },
   "scripts/scripts-tests.mjs": {
     args: [],
     ran: /usage: scripts-tests\.mjs guards \| tooling \[--here\]/,

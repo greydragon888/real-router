@@ -6,7 +6,12 @@
 //   … | node scripts/dependabot-updates.mjs --check <lockfile>
 //     exit 1 when an update is not in the lockfile at its version or above
 //   either, with --pr-lockfile <file> --base-lockfile <file>
-//     each update at the version the PR's lockfile added, when that is higher
+//     each update at the version the PR's lockfile added, when that is higher,
+//     without those of a package master removed from every manifest since: the
+//     lockfile given to --check or --rebuilt-lockfile declares it no longer
+//   --rebuilt-lockfile <file>, for the list
+//     also without those whose minor that lockfile holds at a later patch, which
+//     `pnpm update <name>@<version>` would take back
 //
 // Dependabot writes the updates into its commit message as an
 // `updated-dependencies` YAML block. `resolve-dependabot.sh` re-applies them
@@ -88,6 +93,19 @@ export function lockedVersions(lockfile) {
 }
 
 /**
+ * The packages the manifests of a pnpm lockfile's workspace declare, read off its
+ * `importers` section, which `pnpm install` writes from them.
+ *
+ * @param {string} lockfile
+ * @returns {Set<string>}
+ */
+export function declaredPackages(lockfile) {
+  const entry = /^ {6}'?([^\s':]+)'?:\n {8}specifier:/gmu;
+
+  return new Set(Array.from(lockfile.matchAll(entry), ([, name]) => name));
+}
+
+/**
  * Whether version `a` is `b` or above: `major.minor.patch` compared as numbers,
  * a prerelease below its release.
  *
@@ -155,11 +173,29 @@ export function missingUpdates(updates, lockfile) {
       update,
       held: [...(versions.get(update.name) ?? [])],
     }))
-    .filter(({ update, held }) => !held.some((v) => atLeast(v, update.version)));
+    .filter(
+      ({ update, held }) => !held.some((v) => atLeast(v, update.version)),
+    );
+}
+
+/**
+ * The version in `held` that is a later patch of `version`'s minor, if any.
+ *
+ * @param {Iterable<string>} held
+ * @param {string} version
+ * @returns {string | undefined}
+ */
+function laterPatch(held, version) {
+  const minorOf = (/** @type {string} */ v) => v.split(".", 2).join(".");
+
+  return [...held].find(
+    (v) =>
+      v !== version && minorOf(v) === minorOf(version) && atLeast(v, version),
+  );
 }
 
 const USAGE =
-  "usage: dependabot-updates.mjs [--pr-lockfile <file> --base-lockfile <file>] [--check <lockfile>]\n";
+  "usage: dependabot-updates.mjs [--pr-lockfile <file> --base-lockfile <file>] [--check <lockfile> | --rebuilt-lockfile <file>]\n";
 
 /**
  * @param {string} stdin commit messages
@@ -168,7 +204,7 @@ const USAGE =
  * @returns {number} exit code
  */
 export function main(stdin, args, read = (file) => readFileSync(file, "utf8")) {
-  /** @type {{ check?: string, "pr-lockfile"?: string, "base-lockfile"?: string }} */
+  /** @type {{ check?: string, "pr-lockfile"?: string, "base-lockfile"?: string, "rebuilt-lockfile"?: string }} */
   let values;
 
   try {
@@ -178,6 +214,7 @@ export function main(stdin, args, read = (file) => readFileSync(file, "utf8")) {
         check: { type: "string" },
         "pr-lockfile": { type: "string" },
         "base-lockfile": { type: "string" },
+        "rebuilt-lockfile": { type: "string" },
       },
     }));
   } catch {
@@ -186,8 +223,13 @@ export function main(stdin, args, read = (file) => readFileSync(file, "utf8")) {
   }
   const pr = values["pr-lockfile"];
   const base = values["base-lockfile"];
+  const lockfile = values.check;
+  const rebuilt = values["rebuilt-lockfile"];
 
-  if ((pr === undefined) !== (base === undefined)) {
+  if (
+    (pr === undefined) !== (base === undefined) ||
+    (rebuilt !== undefined && (base === undefined || lockfile !== undefined))
+  ) {
     process.stderr.write(USAGE);
     return 2;
   }
@@ -201,11 +243,36 @@ export function main(stdin, args, read = (file) => readFileSync(file, "utf8")) {
     return 0;
   }
 
-  const updates =
-    pr === undefined
-      ? listed
-      : builtVersions(listed, read(pr), read(/** @type {string} */ (base)));
-  const lockfile = values.check;
+  let updates = listed;
+
+  if (pr !== undefined && base !== undefined) {
+    updates = builtVersions(listed, read(pr), read(base));
+
+    const current = rebuilt ?? lockfile;
+
+    if (current !== undefined) {
+      const before = declaredPackages(read(base));
+      const now = declaredPackages(read(current));
+      const held =
+        rebuilt === undefined ? new Map() : lockedVersions(read(rebuilt));
+
+      updates = updates.filter(({ name, version }) => {
+        const later = laterPatch(held.get(name) ?? [], version);
+        let why;
+
+        if (before.has(name) && !now.has(name)) {
+          why = `master removed ${name} from every manifest`;
+        } else if (later !== undefined) {
+          why = `master's lockfile holds ${later}`;
+        }
+        if (why !== undefined) {
+          process.stderr.write(`– ${name}@${version} is left out: ${why}\n`);
+        }
+
+        return why === undefined;
+      });
+    }
+  }
 
   if (lockfile === undefined) {
     process.stdout.write(

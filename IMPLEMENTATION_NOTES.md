@@ -3334,6 +3334,11 @@ then **stops for review** and prints the exact `git push --force-with-lease` +
 `gh pr merge <PR> --squash` commands (or runs them with `--merge`). The reviewer's
 squash-merge lands **one linear commit** — no merge commit.
 
+> **Updated (2026-12-22).** The resolver merges each manifest three ways, key by
+> key, so an added or removed key is no longer a refusal, and what it still
+> refuses has changed — see "`resolve:dependabot` merges the manifests three ways,
+> key by key" at the end of this file.
+
 **`scripts/resolve-dep-conflicts.mjs`** is a semver-union resolver: for each
 conflict block it keeps the **newest** version of every dependency (so a PR's
 testing-group bump and master's other bumps coexist). **Safety:** it only
@@ -19264,3 +19269,42 @@ The first run of `post-merge.yml` with the plugin comes after the push. `changes
   - #3318 (`5a2b87579`): of the block's 17 versions, core rose from 0.185.1 to 0.185.2, and all 17 equal the table's.
   - #3322 (`14d20c344`) and #3313 (`e68c288d8`): no version rose, and all equal the block's and the table's.
 - **Tests.** `dependabot-updates.test.mjs` holds the rule and the CLI. The fixture of `resolve-dependabot.test.mjs` has #3318's shape; its cells hold the version the re-apply takes, the check's refusal of an update that lands below it, `master` holding the version since, and a clean rebase. On the script before the change, 7 of its 12 cells were red, and the unit test file failed at import. 17 mutants of the two files were killed.
+
+## `resolve:dependabot` merges the manifests three ways, key by key (2026-12-22)
+
+**Problem.** `scripts/resolve-dep-conflicts.mjs` read the two sides of a conflict hunk and nothing else, so it could not tell a key one side added from a key the other removed, or a key `master` moved from one the PR moved.
+
+- It refused a hunk whose sides declare different keys. #3315 stopped on seven manifests of the examples, in each of which `master` had added `"@real-router/memory-plugin": "*"` on the line next to `@playwright/test`, which the PR bumps. A refusal costs the rest of the script: nothing resumes it, so the lockfile steps are left to a person as well.
+- It took the newer version of every key in a hunk, a key the PR never touched included. Where `master` had lowered a pin, it put the old one back: `@types/node` 24.13.2 became 25.9.3 again in the replay of #1092.
+- It called a manifest `master` had deleted resolved. A modify/delete conflict has no markers, so it printed `✓ resolved`, and the script's `git add -u` brought the file back (replayed on #2597).
+
+**Solution.** The resolver merges each conflicted manifest from the three index stages of the stopped rebase: the base, `master`'s side and the PR's.
+
+- A key only one side changed takes that side's value, a removal included.
+- A version both sides moved, `x.y.z` or `~x.y.z`, takes the newer one in `master`'s spelling.
+- A key or a manifest `master` removed stays removed when the PR bumped it, and the run prints each. The PR moves a version; whether the dependency is there is `master`'s to say.
+- It refuses the rest and leaves git's markers: any other value both sides changed, a version `master` lowered and the PR raised, a key `master` moved to another map, a key or a manifest the PR removed and `master` changed, a manifest without a base.
+
+`dependabot-updates.mjs` follows the removals, for the re-apply and for the final check. An update is left out when the base's lockfile declares its package in `importers` and the rebuilt one does not. `pnpm update` fails as a whole on a package no manifest declares (`ERR_PNPM_UPDATE_VERSION_ON_INDIRECT_DEP`), and no lockfile would hold it. A PR of which nothing is left on top of `master` stops with a message to close it.
+
+The re-apply also leaves out an update whose minor `master`'s lockfile holds at a later patch. `pnpm update semver@7.6.1 --no-save` under `~7.6.0` took a lockfile from 7.6.3 to 7.6.1, `pnpm dedupe` kept it there, and the script's check passed.
+
+**Why — measured.** This repository's 529 npm pull requests of Dependabot were each merged with up to seven commits `master` took after the PR's base, and 1,445 of those merges conflict in a manifest. They are replays, not a log of real runs. A second pass, over up to thirteen commits each, collected the distinct conflicts of single manifests, 9,257 of them: the corpus below.
+
+| Variant                                               | Merges that get past every manifest, of 1,445 | Since 2026-09-22, of 567 |
+| ----------------------------------------------------- | --------------------------------------------- | ------------------------ |
+| Two sides, as before                                  | 772                                           | 321                      |
+| Three ways, the dependency maps only                  | 1,201                                         | 513                      |
+| Three ways, the whole manifest, the issue's refusals  | 1,248                                         | 513                      |
+| The same, with the `~` and the removal rules (chosen) | 1,419                                         | 558                      |
+
+- **The two extra rules, an owner decision.** The issue asked to refuse a `~` range both sides moved and a key `master` removed and the PR bumped. Neither leaves a choice to a person. Over the 10,226 manifest changes of those PRs, none adds or removes a dependency. In 438 of the corpus's 448 conflicts over a `~` range, `master`'s floor was the newer or the same. The two were the only refusals left since 2026-09-22: 23 merges in 12 PRs, and 22 in 4.
+- **What still stops.** 20 merges conflict outside the manifests, in files a person had committed to the PR's branch. The other 6 are #1070, which raised `@types/node` to 26 after `master` had lowered it to 24. A key `master` moved to another map occurs in none.
+- **The result is `master`'s text plus the PR's bumps.** Over the corpus, every line that differs from `master`'s manifest is a line of a key the PR changed. The manifest is written by `JSON.stringify` with two spaces, which reproduces each of the corpus's 3,612 `master` manifests. A `\u2014` escape, which two `package.json` files here hold, would come out as the character.
+- **#3315 through the whole script**, in a clone whose `master` was at `fce82056b`, with real pnpm on the lockfile alone, `gh` a stand-in and the examples' builds left out. It resolved the seven manifests, passed `pnpm dedupe --check` and the check of the 23 updates, and stopped for review. Every manifest and all 1,322 package keys of the lockfile equal those of `1425abe03`, which Dependabot had rebuilt itself after the conflict.
+- **`importers`, not a walk of the manifests.** In all three lockfiles the section declares exactly the packages the workspace's manifests do (122, 106 and 61).
+- **Tests.** `scripts/tests/resolve-dep-conflicts.test.mjs` rebases a PR onto a moved `master` in a repository of its own and runs the resolver as the script does; 16 of its first 18 cells were red on the old resolver. `resolve-dependabot.test.mjs` takes three cells through the whole script, and all three were red on the old one. 63 mutants of the three files ran against the three tests, and 62 were killed. The one that lives matches an `importers` entry at any depth, which is the same check: the line after it fixes the depth.
+
+**Not done.**
+
+- A refusal still ends the run: there is no way to resume the script after a resolution by hand.

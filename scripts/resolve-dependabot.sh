@@ -3,7 +3,8 @@
 # linear (no merge commit — see IMPLEMENTATION_NOTES "Squash-resolve …").
 #
 # Rebases the PR branch onto origin/master, auto-resolves package.json conflicts
-# via scripts/resolve-dep-conflicts.mjs (semver-union: newest of each dep),
+# via scripts/resolve-dep-conflicts.mjs (three ways, key by key: master's changes
+# stay, the PR's bumps land, and the newer version wins where both moved one),
 # regenerates the lockfile, re-applies the updates the PR's Dependabot commits
 # name, each at the version the PR's own lockfile reached, and checks that each
 # survived (scripts/dependabot-updates.mjs), validates,
@@ -119,12 +120,13 @@ pr_lockfiles() {
   git show "$PR_BASE:$1" > "$BASE_LOCK"
 }
 
-# The PR's updates, each at the version its lockfile <path> reached, into BUILT.
+# The PR's updates, each at the version its lockfile <path> reached, into BUILT,
+# without those the rebuilt <path> has no place for or is already past.
 built_updates() {
   local text spec
   pr_lockfiles "$1"
   text="$(git log --format=%B "origin/master..origin/$BRANCH" |
-    node "$SCRIPT_DIR/dependabot-updates.mjs" --pr-lockfile "$PR_LOCK" --base-lockfile "$BASE_LOCK")"
+    node "$SCRIPT_DIR/dependabot-updates.mjs" --pr-lockfile "$PR_LOCK" --base-lockfile "$BASE_LOCK" --rebuilt-lockfile "$1")"
   BUILT=()
   while IFS= read -r spec; do
     if [ -n "$spec" ]; then BUILT+=("$spec"); fi
@@ -149,7 +151,7 @@ while rebase_in_progress; do
     exit 1
   fi
 
-  echo "🧩 Auto-resolving package.json conflicts (newest-of-each) ..."
+  echo "🧩 Auto-resolving package.json conflicts (three ways, key by key) ..."
   if ! node "$SCRIPT_DIR/resolve-dep-conflicts.mjs"; then
     echo "❌ Resolver could not safely resolve every conflict (see above)." >&2
     echo "   The rebase is left in progress in $WT for manual resolution." >&2
@@ -179,11 +181,14 @@ done
 # changed path is under it, the root when one is under neither. A Dependabot
 # block covers one directory.
 CHANGED="$(git diff --name-only origin/master...HEAD)"
+if [ -z "$CHANGED" ]; then
+  echo "❌ Nothing of PR #$PR is left on top of origin/master: close the PR." >&2
+  exit 1
+fi
 WORKSPACES=""
 if grep -qvE '^(examples|cross-router-bench)/' <<<"$CHANGED"; then WORKSPACES="."; fi
 if grep -q '^examples/' <<<"$CHANGED"; then WORKSPACES="$WORKSPACES examples"; fi
 if grep -q '^cross-router-bench/' <<<"$CHANGED"; then WORKSPACES="$WORKSPACES cross-router-bench"; fi
-[ -n "$WORKSPACES" ] || WORKSPACES="."
 
 # The amend below runs the pre-commit hook, and the hook runs the root's tools.
 # The reconcile installs the root when the PR touches it; otherwise the root's
