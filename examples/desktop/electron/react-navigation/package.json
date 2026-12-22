@@ -22,16 +22,16 @@
     "react-dom": "~19.3.0"
   },
   "devDependencies": {
-    "@playwright/test": "1.65.2",
+    "@playwright/test": "1.66.0",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.1",
     "concurrently": "10.1.0",
     "cross-env": "10.1.0",
-    "electron": "45.6.0",
+    "electron": "45.7.0",
     "electron-builder": "26.18.0",
     "typescript": "6.0.3",
-    "vite": "8.4.1",
+    "vite": "8.4.2",
     "wait-on": "9.5.1"
   },
   "build": {
