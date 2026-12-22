@@ -75,6 +75,18 @@ reason = "quick-xml < 0.41.0 uses an O(N^2) duplicate-attribute check → CPU-ex
 id = "RUSTSEC-2026-0195"  # quick-xml unbounded namespace-declaration memory DoS
 reason = "quick-xml < 0.41.0 NsReader allocates unbounded memory for namespace declarations → memory-exhaustion DoS. Same chain and rationale as RUSTSEC-2026-0194 (Tauri 2.x -> plist -> quick-xml ^0.39.2, desktop examples only, unreachable vector, bump-blocked by plist ^0.39.2)."
 
+# GHSA-rwwr-mcmf-whxp is in plist's `parseBinary`, and its range covers every
+# release before 5.0.1. plist 3.1.0, the one the examples lockfile holds, has no
+# such function: it exports `parse` and `build`, over XML alone. Its parents are
+# app-builder-lib (an exact 3.1.0), @electron/osx-sign (^3.0.5) and
+# @electron/universal (^3.1.0), and no override lifts them: plist 5 is ESM-only
+# with no default export, and @electron/universal's `import plist from 'plist'`
+# fails to link against it.
+# workaround: pkg:plist@5.0.1
+[[IgnoredVulns]]
+id = "GHSA-rwwr-mcmf-whxp"
+reason = "plist < 5.0.1: exponential reference resolution in parseBinary. The examples lockfile holds plist 3.1.0, which has no binary parser (it exports parse and build, over XML), under electron-builder's app-builder-lib, @electron/osx-sign and @electron/universal. Not in any published @real-router/* package."
+
 # Before an entry leaves this list or comes back, ask api.osv.dev for each version the lockfile
 # pins: a release that ships after an advisory can still be affected, so a newer version is not a
 # patched one. The `allow-ghsas:` of codeql.yml is generated from the GHSA ids here

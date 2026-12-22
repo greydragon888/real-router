@@ -25,6 +25,9 @@ overrides:
   # 22.2 release; 22.3.0 is the first to pin 7.8.6. Drop it when @angular/build
   # pins a fixed release: the overrides check then reports it.
   '@angular/build>semver': '>=7.8.6 <8'
+  # Fixed in parse5 8.1.1 alone; the root pnpm-workspace.yaml names the
+  # advisory and says why this reaches above what its parent declares.
+  parse5@7: '>=8.1.1 <9'
 updateNotifier: false
 saveExact: true
 # ⚠ `ignore` keeps pnpm-lock.yaml ONE YAML document: GitHub's dependency graph

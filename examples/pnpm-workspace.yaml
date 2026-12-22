@@ -37,6 +37,9 @@ overrides:
   # what their parents declare.
   minimatch@10: ~11.0.8
   glob@13: ~14.0.6
+  # Fixed in parse5 8.1.1 alone; the root pnpm-workspace.yaml names the
+  # advisory and says why this reaches above what its parent declares.
+  parse5@7: '>=8.1.1 <9'
   # These three lift electron-builder's tree off glob 7 and minimatch 9.
   # @electron/asar 3 and temp's rimraf 2 depend on glob 7, which carries
   # GHSA-c6wh-w8c3-cv3g, fixed in glob 14.0.6 alone. @electron/universal 2

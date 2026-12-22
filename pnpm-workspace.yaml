@@ -27,6 +27,13 @@ overrides:
   # next major. Drop an entry when its parents declare the fix.
   minimatch@10: ~11.0.8
   glob@13: ~14.0.6
+  # Every parse5 7 release carries GHSA-wp8c-jm64-5g84, fixed in 8.1.1 alone,
+  # which api.osv.dev answers clean. Its one parent in each workspace is
+  # babel-plugin-jsx-dom-expressions (^7.1.2), under babel-preset-solid. It calls
+  # `parse`, `parseFragment` and `serialize`, which 8 keeps; 8 is ESM-only, and
+  # the plugin's CommonJS build loads it through `require(esm)` on Node 26.
+  # Drop when the plugin asks for parse5 8.
+  parse5@7: '>=8.1.1 <9'
   # An entry stays only while the tree resolves to an affected release without
   # it: a floor that every parent's own range already clears holds nothing, and
   # the overrides check still reads it as alive while any parent's range admits
