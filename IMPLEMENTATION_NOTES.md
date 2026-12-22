@@ -2794,6 +2794,8 @@ pnpm turbo run bundle --filter='./packages/*'
 
 `$TURBO_BASE` is computed by the `check` job: `github.event.before` for push events, `origin/master` for PRs.
 
+> **Superseded (2026-12-22).** No job computes a base: `ci.yml` runs on pull requests alone, so the step that set it never did, and the filter names `origin/master` itself. A `push` trigger would need `github.event.before` there.
+
 **Why not `--affected`:** Turbo does not allow `--affected` with `--filter`. The `--filter='!./examples/**'` exclusion is required — without it, ~90 example apps run their lint/test/build, adding ~20 minutes to CI. The `...[ref]` syntax provides equivalent git-diff filtering while allowing combination with exclusion filters.
 
 **Check job:** Pre-filters by changed files (skips the build and test jobs for docs/CI-only changes; a `changeset-release/*` PR is **not** skipped — see "Release PRs run the pipeline"). Computes `turbo_base` as a job output consumed by all downstream jobs.

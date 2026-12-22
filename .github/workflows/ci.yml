@@ -46,7 +46,6 @@ jobs:
     timeout-minutes: 10
     outputs:
       should_run: ${{ steps.changes.outputs.should_run }}
-      turbo_base: ${{ steps.turbo.outputs.base }}
       mode: ${{ steps.plan.outputs.mode }} # 'leaf' | 'sharded'; empty for docs/CI-only PRs
       matrix: ${{ steps.plan.outputs.matrix }} # always-valid JSON; {"include":[]} for leaf
       leaf_filter: ${{ steps.plan.outputs.leaf_filter }} # explicit --filter set for pipeline-leaf; empty on a zero-package leaf
@@ -117,20 +116,6 @@ jobs:
             echo "no_source=true" >> "$GITHUB_OUTPUT"
           else
             echo "no_source=false" >> "$GITHUB_OUTPUT"
-          fi
-
-      # Turbo `--affected` base. This is a pull_request-only workflow, so the
-      # step below is currently inert: its push branch never runs, `turbo_base`
-      # stays empty, and the pipeline/bundle filters use their
-      # `|| 'origin/master'` fallback — i.e. affected packages are computed
-      # relative to origin/master, NOT auto-detected per the old comment.
-      # The push branch is retained so the step keeps working if a push trigger
-      # is ever added.
-      - name: Set Turbo SCM base
-        id: turbo
-        run: |
-          if [ "${{ github.event_name }}" = "push" ]; then
-            echo "base=${{ github.event.before }}" >> $GITHUB_OUTPUT
           fi
 
       # The shard plan (formerly a separate compute-plan job) is folded
@@ -299,8 +284,7 @@ jobs:
       - name: Resolve leaf filter
         env:
           LEAF_FILTER: ${{ needs.check.outputs.leaf_filter }}
-          TURBO_BASE: ${{ needs.check.outputs.turbo_base || 'origin/master' }}
-        run: echo "LEAF_FILTER=${LEAF_FILTER:-"--filter=...[$TURBO_BASE]"}" >> "$GITHUB_ENV"
+        run: echo "LEAF_FILTER=${LEAF_FILTER:-"--filter=...[origin/master]"}" >> "$GITHUB_ENV"
 
       # Full validation: test, test:properties and lint; the type-checks they
       # need come from their `dependsOn` in turbo.json.
