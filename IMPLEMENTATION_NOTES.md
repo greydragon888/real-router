@@ -19513,3 +19513,7 @@ No record had these:
 ### `workarounds.yml`
 
 - "A workaround carries its removal condition, and a report reads it".
+
+### `codeql.yml` and `danger.yml`
+
+- The skips by author and by the release PR: "Dependabot PRs skip every metric", "Three jobs a release PR cannot give a subject". `Dependency Review` and its config: `scripts/sync-config.mjs`, in its header.

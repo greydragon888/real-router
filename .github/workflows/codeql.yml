@@ -1,19 +1,11 @@
 name: CodeQL
 
 on:
-  # No workflow-level paths-ignore: `Dependency Review` is a REQUIRED status
-  # check (protect-master ruleset), and a workflow skipped at the `on:` level
-  # never reports its check → the PR blocks forever on a pending required check.
-  # The release PR (which only bumps versions/changelogs and has nothing to
-  # scan) is skipped at the JOB level via the `if:` below — a job skipped by
-  # `if:` reports a "skipped" conclusion, which branch protection treats as a
-  # pass, so the required check is satisfied without running. ⚠ That makes the
-  # skip part of the gate, so it names the release PR exactly:
-  # `changeset-release/master` from this repository. The author of a pull
-  # request picks its branch name, a fork's author included. danger.yml skips
-  # the release PR by the same condition.
-  # Dependabot dep PRs change pnpm-lock.yaml too, so they were
-  # never matched by the old `**/package.json` ignore anyway — they keep running.
+  # ⚠ No `paths-ignore`: `Dependency Review` is required, and a workflow that
+  # never starts leaves the pull request waiting. A job skipped by `if:` counts
+  # as passed, so the release PR is skipped there. ⚠ By its exact name and this
+  # repository: the author of a pull request names its branch, a fork's author
+  # too.
   pull_request:
     branches: [master]
   schedule:
@@ -24,11 +16,9 @@ jobs:
     name: Analyze
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    # Skip the release PR (no code to analyze) and Dependabot's npm PRs, which
-    # change manifests and the lockfile but no line CodeQL reads. A Dependabot
-    # GitHub Actions PR still runs: when the bump is this action, this job is
-    # the only run of the new version before it reaches master.
-    # CodeQL stays advisory (not a required check), so a skip here can't block.
+    # Not the release PR, and not Dependabot's bumps of packages, which change
+    # no line CodeQL reads. A bump of an action runs: it can be a bump of this
+    # one.
     if: >-
       github.event_name == 'schedule' ||
       (!(github.head_ref == 'changeset-release/master' &&
@@ -61,11 +51,7 @@ jobs:
     name: Dependency Review
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    # Required status check (protect-master). Runs on every PR but the release
-    # PR, so a dependency change is always scanned; the release PR is skipped →
-    # "skipped" conclusion → treated as a pass (no deadlock). A fork's branch of
-    # any name, and any other branch of this repository, still runs it. Not on
-    # schedule (no PR diff to review).
+    # ⚠ Required: every pull request runs it but the release PR.
     if: >-
       github.event_name == 'pull_request' &&
       !(github.head_ref == 'changeset-release/master' &&
@@ -83,8 +69,8 @@ jobs:
         uses: actions/dependency-review-action@v5
         with:
           fail-on-severity: moderate
-          # The license allow-list and `allow-ghsas`, which sync-config.mjs writes
-          # from scripts/osv-scanner.toml. A key set here would replace the file's.
+          # `sync-config.mjs` writes it from scripts/osv-scanner.toml. ⚠ A key
+          # set here would replace the file's.
           config-file: ./.github/dependency-review-config.yml
           comment-summary-in-pr: on-failure
           warn-on-openssf-scorecard-level: 0
