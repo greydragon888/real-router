@@ -19475,3 +19475,7 @@ No record had these:
 - "The stranded-release watcher never ran: `setup-node`'s automatic cache went looking for pnpm", "The stranded-release watch read an npm failure as", "A release PR merged behind a changeset strands its versions too".
 
 No record had the reason for reading every version: whether the current one is published answers yes again with the next release, which came 35 minutes later in the case measured, so a daily run would miss the gap.
+
+### `actions/setup/action.yml`
+
+- The store, its key, the fallback and the prune: "Vale and osv-scanner are `aqua:` devDependencies, and the setup action caches the pnpm store with a fallback". Node: "Node 26 is the runtime". pnpm: "pnpm 12.4 with `pmOnFail: ignore`".
