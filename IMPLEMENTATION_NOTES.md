@@ -19517,3 +19517,7 @@ No record had these:
 ### `codeql.yml` and `danger.yml`
 
 - The skips by author and by the release PR: "Dependabot PRs skip every metric", "Three jobs a release PR cannot give a subject". `Dependency Review` and its config: `scripts/sync-config.mjs`, in its header.
+
+### `dependabot-failures.yml`
+
+- The header of `scripts/dependabot-failures.mjs`. The `aqua:` dependencies: "Vale and osv-scanner are `aqua:` devDependencies".
