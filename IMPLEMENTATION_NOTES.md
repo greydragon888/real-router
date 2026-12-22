@@ -19521,3 +19521,7 @@ No record had these:
 ### `dependabot-failures.yml`
 
 - The header of `scripts/dependabot-failures.mjs`. The `aqua:` dependencies: "Vale and osv-scanner are `aqua:` devDependencies".
+
+### `coverage-master.yml`
+
+- "Codecov gets a report for every master commit", "Every `workflow_run` trigger names a workflow that exists".
