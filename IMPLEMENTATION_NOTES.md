@@ -19505,3 +19505,7 @@ No record had these:
 ### `dependabot-dedupe.yml`
 
 - "Auto-dedupe Dependabot PR lockfiles in CI", "2026-08-01 CI/CD audit fixes — dedupe push blocked the merge", "zizmor guards the workflows from the registry". The pruned exclusions: "pnpm refuses a trust downgrade in every workspace".
+
+### `changeset-check.yml`
+
+- The skip of Dependabot: "Dependabot PRs skip every metric". The renames and the validator that died: "2026-08-01 CI/CD audit fixes — dedupe push blocked the merge", "The validator's registry is the workspace".

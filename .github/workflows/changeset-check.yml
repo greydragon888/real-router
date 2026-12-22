@@ -4,23 +4,16 @@ on:
   pull_request:
     branches: [master]
 
-# Least-privilege default. Without it `require-changeset`, which declares
-# nothing of its own, would inherit whatever `default_workflow_permissions`
-# happens to be — a no-op today (the repo default is `read`), insurance against
-# a future flip of that global setting. `validate-changesets` keeps its own
-# block, which fully overrides this.
 permissions:
   contents: read
 
 jobs:
   require-changeset:
     name: Require Changeset
-    # Both jobs skip a Dependabot PR. It never touches `src/`, and no published
-    # package has a third-party runtime dependency, so a bump changes nothing a
-    # consumer installs.
-    # ⚠ Both are REQUIRED checks, so the skip lives HERE, on the job:
-    # a job skipped by `if:` reports success, while a filter under `on:` would
-    # report nothing and leave the PR waiting on a check that never arrives.
+    # ⚠ Both jobs are required and skip Dependabot here, not under `on:`: a job
+    # skipped by `if:` counts as passed, while a workflow that never starts
+    # would leave the pull request waiting. A bump changes nothing a consumer
+    # installs.
     if: github.event.pull_request.user.login != 'dependabot[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -36,34 +29,24 @@ jobs:
         env:
           BASE_REF: ${{ github.base_ref }}
         run: |
-          # Get files changed in PR, a rename under both its paths: with rename
-          # detection the diff lists the new path alone, and a source file moved
-          # out of a public package's src/ would read as no source change.
+          # ⚠ `--no-renames`: the diff would list a source file moved out of a
+          # package under its new path alone.
           CHANGED=$(git diff --no-renames --name-only "origin/$BASE_REF...HEAD")
-          # The changesets the PR brings are those it adds or keeps: a deleted
-          # one, or one moved out of .changeset/ (its old path, listed with
-          # --no-renames), is no changeset.
+          # A changeset that is deleted or moved away is none.
           KEPT=$(git diff --no-renames --diff-filter=d --name-only "origin/$BASE_REF...HEAD")
 
           PUBLIC_PACKAGES=""
           for dir in packages/*/; do
             [ -f "$dir/package.json" ] || continue
-            # Read the actual JSON field, not a `grep '"private"'` substring,
-            # which mislabels `"private": false` / a "private" mention as private
-            # → a silent loss of the changeset gate for that package's src (3.4).
+            # ⚠ The field, not a `grep`, which would take `"private": false` for
+            # private.
             if [ "$(node -p "require('./${dir}package.json').private === true" 2>/dev/null)" != "true" ]; then
               PUBLIC_PACKAGES="${PUBLIC_PACKAGES:+$PUBLIC_PACKAGES|}$(basename "$dir")"
             fi
           done
 
-          # Check if any source files in public packages changed.
-          # shared/<dir>/*.ts is shipped source too: shared/{browser-env,dom-utils,ssr}
-          # is symlinked into public packages, so a change there ships in a
-          # release and needs a changeset (each consumer's turbo.json hashes its
-          # dir as `../../shared/<dir>/**/*.ts`). Only .ts counts, mirroring that
-          # glob: shared docs (CLAUDE.md, .claude/), shared/package.json, and
-          # __test-helpers/ (test-only, never bundled) must not trip this
-          # REQUIRED gate — a bare `^shared/` did, on docs-only PRs.
+          # `shared/<dir>` ships with the packages that link it. ⚠ Only its
+          # `.ts` and not its test helpers: a doc there needs no changeset.
           SOURCE_CHANGED=$(echo "$CHANGED" | grep -E "^packages/($PUBLIC_PACKAGES)/src/|^shared/[^/]+/.*\.ts$" | grep -v '/__test-helpers/' || true)
 
           if [ -z "$SOURCE_CHANGED" ]; then
@@ -76,7 +59,6 @@ jobs:
           echo "$SOURCE_CHANGED"
           echo "needs_changeset=true" >> $GITHUB_OUTPUT
 
-          # Check for changeset files
           CHANGESETS=$(echo "$KEPT" | grep -E '^\.changeset/.*\.md$' | grep -v README.md || true)
 
           if [ -z "$CHANGESETS" ]; then
@@ -103,7 +85,6 @@ jobs:
 
   validate-changesets:
     name: Validate Changesets
-    # Same skip, same reason — see `require-changeset`.
     if: github.event.pull_request.user.login != 'dependabot[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -122,31 +103,19 @@ jobs:
         env:
           BASE_REF: ${{ github.base_ref }}
         run: |
-          # Single source of truth: .changeset/check-changeset.mjs — the SAME
-          # validator the pre-push hook runs (lint:changeset). `--json` emits
-          # [{ file, errors, warnings }] for every pending changeset. This
-          # replaces the former hand-rolled bash re-implementation of the
-          # PR-ref / multi-package / private / major checks, which could (and
-          # did) drift from the script's rules. Capture output even on exit 1
-          # (invalid) so the PR-comment step can report the details.
+          # The validator that pre-push runs. Its exit code waits: the comment
+          # below needs the output first, and the last step fails.
           node .changeset/check-changeset.mjs --json > changeset-result.json || true
           cat changeset-result.json
 
-          # Fail CLOSED on an unusable result. The validator prints its JSON only
-          # after a full pass (check-changeset.mjs main()), so any abnormal exit —
-          # unreadable .changeset/*.md, a renamed/missing script, a node crash —
-          # leaves this file EMPTY. The `has_issues` probe below cannot tell that
-          # apart from "no errors": `require()` throws, node exits 1, the `else`
-          # branch sets has_issues=false, and this REQUIRED check ("Validate
-          # Changesets", protect-master ruleset) goes green having validated
-          # nothing.
+          # ⚠ A validator that died leaves no JSON, which the check for issues
+          # below would read as no errors.
           if ! node -e "const r = require('./changeset-result.json'); if (!Array.isArray(r)) process.exit(1)"; then
             echo "::error::changeset validator produced no parsable JSON — failing closed instead of reporting 'all valid'"
             exit 1
           fi
 
-          # Did THIS PR add/modify changesets? Scopes the stale-comment cleanup
-          # (so a docs-only PR doesn't churn comments).
+          # Only a pull request with changesets has an old comment to remove.
           CHANGESETS=$(git diff --name-only "origin/$BASE_REF...HEAD" -- '.changeset/*.md' | grep -v README.md || true)
           if [ -n "$CHANGESETS" ]; then
             echo "has_changesets=true" >> "$GITHUB_OUTPUT"
@@ -154,7 +123,6 @@ jobs:
             echo "has_changesets=false" >> "$GITHUB_OUTPUT"
           fi
 
-          # Any file with errors → issues.
           if node -e "process.exit(require('./changeset-result.json').some((f) => f.errors.length > 0) ? 0 : 1)"; then
             echo "has_issues=true" >> "$GITHUB_OUTPUT"
             echo "::error::Changeset validation failed — see PR comment for details"
