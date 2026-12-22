@@ -39,8 +39,8 @@ const FROZEN_REPLACE_OPTS: NavigationOptions = Object.freeze({ replace: true });
 
 /**
  * Why the committed state may not be left for `path`, `undefined` when it may:
- * what a `canDeactivate` guard threw, as thrown, or the router's own refusal
- * for a guard that answered anything but `true`.
+ * what a `canDeactivate` guard threw, as {@link leaveFailure} hands it on, or
+ * the router's own refusal for a guard that answered anything but `true`.
  */
 function refusalToLeave(
   deps: NavigationDependencies,

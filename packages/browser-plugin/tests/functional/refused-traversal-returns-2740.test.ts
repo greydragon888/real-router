@@ -180,6 +180,26 @@ describe("a traversal the router refuses returns to the entry it started from (#
     expect(at()).toStrictEqual({ path: "/home", route: "home" });
   });
 
+  // Core hands such a failure on as the `cause` of an `Error` (#3244).
+  it("Back failed by a guard that throws a RouterError whose code cannot be read", async () => {
+    const r = await setup();
+
+    await r.navigate("users.view", { id: "42" });
+    getLifecycleApi(r).addDeactivateGuard("users.view", () => () => {
+      throw Object.defineProperty(new RouterError("APP"), "code", {
+        get: (): never => {
+          throw new Error("code getter");
+        },
+      });
+    });
+
+    globalThis.history.back();
+    await settle();
+
+    expect(at()).toStrictEqual({ path: "/users/view/42", route: "users.view" });
+    expect(errors).toStrictEqual(["Error"]);
+  });
+
   it("Forward refused, and the page ahead is still one Forward away", async () => {
     const r = await setup();
 

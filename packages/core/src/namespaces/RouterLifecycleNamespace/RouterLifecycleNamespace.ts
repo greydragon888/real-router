@@ -2,7 +2,6 @@
 
 import { errorCodes } from "../../constants";
 import { raiser, RouterError, markThrownError } from "../../RouterError";
-import { safely } from "../NavigationNamespace/transition/errorHandling";
 
 import type { NavigationOptions, State } from "../../types";
 import type { RouterLifecycleDependencies } from "./types";
@@ -23,9 +22,8 @@ const REPLACE_OPTS: NavigationOptions = Object.freeze({ replace: true });
  * — is not a missing route and is rethrown.
  */
 function isMissingRoute(error: unknown): boolean {
-  return safely(
-    () =>
-      error instanceof RouterError && error.code === errorCodes.ROUTE_NOT_FOUND,
+  return (
+    error instanceof RouterError && error.code === errorCodes.ROUTE_NOT_FOUND
   );
 }
 
@@ -166,10 +164,10 @@ export class RouterLifecycleNamespace {
       // matching nothing gets, and the same thing `replace()` does on a RUNNING
       // router when it drops the route the user is on (#950 / #1201).
       //
-      // ⚑ The code alone does not say the route is gone: a guard's throw arrives
-      // here as thrown (#3088), and it may be a `RouterError` the application
-      // gave that code. So the tree is asked too, and a guard's failure on a
-      // route that is still there reaches the caller.
+      // ⚑ The code alone does not say the route is gone: what a guard threw
+      // arrives here as the exit hands it on (#3088), and it may be a
+      // `RouterError` the application gave that code. So the tree is asked too,
+      // and a guard's failure on a route that is still there reaches the caller.
       //
       // ⚑ `options` is read once at the top of this method and the window cannot
       // change it: the options object is frozen per instance and `allowNotFound`

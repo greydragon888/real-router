@@ -18,17 +18,16 @@ import { watchProcess } from "../../helpers/thenables";
 import type { Options, Params, Router, State } from "@real-router/core";
 
 /**
- * Core reads what application code threw — its prototype and its `code` — and
- * a read may itself throw (#3244, class D′ #3195, requirements 3 and 4). At
- * every door the failure still reaches the caller by the channel the door
- * promises and every observer once, as one object (#3088): a value whose
- * prototype cannot be read as the `cause` of an `Error`, one whose `code`
- * cannot be read as it is.
+ * Core reads what application code threw — its prototype, and the `code` of a
+ * `RouterError` — and a read may itself throw (#3244, class D′ #3195,
+ * requirements 3 and 4). At every door below the failure still reaches the
+ * caller by the channel the door promises and every observer once, as one
+ * object (#3088): an `Error` whose `cause` the value is. The net that logs a
+ * rejection can read it, so the line goes through the router's logger.
  *
- * The net that logs a rejection reads it too. A read that throws there leaves
- * the report to `console.error`, with the rejection and the throw beside it, in
- * the `navigate` family as in `start()` (`report-unawaited-3196.test.ts`), and
- * leaves nothing unhandled, whether or not the caller catches the rejection.
+ * A line the logger cannot write goes to `console.error`, with the rejection
+ * and the throw beside it, in the `navigate` family as in `start()`
+ * (`report-unawaited-3196.test.ts`), and leaves nothing unhandled.
  *
  * The whole body of `navigate()` and `navigateToDefault()` in the namespace is
  * under the net, as `navigateToState()`'s is: a throw anywhere in it rejects
@@ -47,38 +46,19 @@ const START_LINE = "[router.start] Unexpected start error";
 const THE_VALUE = "the thrown value";
 const ITS_CARRIER = "an Error whose cause it is";
 
-interface Unreadable {
-  /** The thrown value. */
-  readonly value: unknown;
-  /** What reading its `code` throws, for a value that arrives as it is. */
-  readonly fault?: unknown;
-}
-
-/** An object on `RouterError.prototype` whose `code` getter throws. */
-function throwingCode(): Unreadable {
-  const fault = new Error("code getter");
-
-  return {
-    value: Object.create(RouterError.prototype, {
-      code: {
-        get: (): never => {
-          throw fault;
-        },
-      },
-    }) as unknown,
-    fault,
-  };
-}
+/** The descriptor of a `code` that throws when it is read. */
+const THROWING_CODE: PropertyDescriptor = {
+  get: (): never => {
+    throw new Error("code getter");
+  },
+};
 
 /** Values a read by core throws on — of the prototype, or of `code`. */
-const UNREADABLE: readonly (readonly [
-  kind: string,
-  build: () => Unreadable,
-])[] = [
+const UNREADABLE: readonly (readonly [kind: string, build: () => unknown])[] = [
   [
     "a Proxy whose getPrototypeOf trap throws",
-    () => ({
-      value: new Proxy(
+    () =>
+      new Proxy(
         {},
         {
           getPrototypeOf: (): never => {
@@ -86,7 +66,6 @@ const UNREADABLE: readonly (readonly [
           },
         },
       ),
-    }),
   ],
   [
     "a revoked Proxy",
@@ -95,10 +74,14 @@ const UNREADABLE: readonly (readonly [
 
       revoke();
 
-      return { value: proxy };
+      return proxy;
     },
   ],
-  ["an object on RouterError.prototype whose code getter throws", throwingCode],
+  [
+    "an object on RouterError.prototype whose code getter throws",
+    () =>
+      Object.create(RouterError.prototype, { code: THROWING_CODE }) as unknown,
+  ],
 ];
 
 interface Door {
@@ -124,7 +107,7 @@ const toItem = (router: Router): Promise<State> =>
 const toDefault = (router: Router): Promise<State> =>
   router.navigateToDefault();
 
-/** Each public method the navigation net serves, at each place it may throw. */
+/** The public methods the navigation net serves, by where the value is thrown. */
 const NAVIGATE_DOORS: readonly (readonly [
   door: string,
   open: (value: unknown) => Door,
@@ -166,6 +149,27 @@ const NAVIGATE_DOORS: readonly (readonly [
     }),
   ],
   [
+    "navigate(), an async guard rejects with it",
+    (value) => ({
+      arrange: (router) => {
+        getLifecycleApi(router).addActivateGuard(
+          "item",
+          () => () => Promise.reject(value),
+        );
+      },
+      call: toItem,
+    }),
+  ],
+  [
+    "navigate(), a subscribeLeave listener rejects with it",
+    (value) => ({
+      arrange: (router) => {
+        router.subscribeLeave(() => Promise.reject(value));
+      },
+      call: toItem,
+    }),
+  ],
+  [
     "navigateToDefault(), a defaultParams callback throws it",
     (value) => ({
       options: {
@@ -202,7 +206,7 @@ const NAVIGATE_DOORS: readonly (readonly [
 
 const boot = (router: Router): Promise<State> => router.start("/item/1");
 
-/** Each place of `start()` that may throw, on a router not started yet. */
+/** Places of `start()` that may throw, on a router not started yet. */
 const START_DOORS: readonly (readonly [
   door: string,
   open: (value: unknown) => Door,
@@ -230,6 +234,18 @@ const START_DOORS: readonly (readonly [
     }),
   ],
   [
+    "start(), an async guard of the start route rejects with it",
+    (value) => ({
+      arrange: (router) => {
+        getLifecycleApi(router).addActivateGuard(
+          "item",
+          () => () => Promise.reject(value),
+        );
+      },
+      call: boot,
+    }),
+  ],
+  [
     "start(), a guard of the start route throws it",
     (value) => ({
       arrange: (router) => {
@@ -248,7 +264,7 @@ const cellsOf = (
   door: string;
   kind: string;
   open: (value: unknown) => Door;
-  build: () => Unreadable;
+  build: () => unknown;
 }[] =>
   doors.flatMap(([door, open]) =>
     UNREADABLE.map(([kind, build]) => ({ door, kind, open, build })),
@@ -258,11 +274,20 @@ const NAVIGATE_CELLS = cellsOf(NAVIGATE_DOORS);
 const START_CELLS = cellsOf(START_DOORS);
 
 /**
- * Values core can read, none of them a `RouterError` of this core: the
- * containers carry a code core expects, which alone does not make them one.
+ * Values core can read. Every `Error` arrives as it is: core reads the `code`
+ * of a `RouterError` alone, and takes whatever it finds there. The containers
+ * carry a code core expects, which alone does not make them a `RouterError`.
  */
 const READABLE: readonly (readonly [shape: string, value: unknown])[] = [
   ["an Error", new Error("getter failed")],
+  [
+    "an Error, no RouterError, whose code getter throws",
+    Object.defineProperty(new Error("getter failed"), "code", THROWING_CODE),
+  ],
+  [
+    "a RouterError whose code is not a string",
+    Object.defineProperty(new RouterError("APP"), "code", { value: undefined }),
+  ],
   ...CONTAINER_SHAPES.map(
     ([label, wrap]) =>
       [`a bag ${label}`, wrap({ code: errorCodes.SAME_STATES })] as const,
@@ -328,18 +353,11 @@ const naming =
     return each instanceof Error && each.cause === value ? ITS_CARRIER : each;
   };
 
-/** The one object a failure arrives as, by whether core could read the value. */
-const arrivesAs = ({ fault }: Unreadable): string =>
-  fault === undefined ? ITS_CARRIER : THE_VALUE;
-
-/** What the net writes about it: through the logger, or past it with the fault. */
-const lineOf = (
-  line: string,
-  unreadable: Unreadable,
-): { logged: string[]; printed: unknown[][] } =>
-  unreadable.fault === undefined
-    ? { logged: [`error ${line}`], printed: [[line, ITS_CARRIER]] }
-    : { logged: [], printed: [[line, THE_VALUE, unreadable.fault]] };
+/** What the net writes about a value core cannot read, through the logger. */
+const lineOf = (line: string): { logged: string[]; printed: unknown[][] } => ({
+  logged: [`error ${line}`],
+  printed: [[line, ITS_CARRIER]],
+});
 
 type Outcome =
   | { channel: "sync"; error: unknown }
@@ -416,6 +434,24 @@ async function catchOutcome(
   };
 }
 
+/** What core refused another router's navigation with, its `code` redefined. */
+async function unreadableEnd(): Promise<unknown> {
+  const other = createRouter([
+    { name: "home", path: "/" },
+    { name: "closed", path: "/closed", canActivate: () => () => false },
+  ]);
+
+  await other.start("/");
+
+  const end: unknown = await other
+    .navigate("closed")
+    .catch((error: unknown) => error);
+
+  other.dispose();
+
+  return Object.defineProperty(end as RouterError, "code", THROWING_CODE);
+}
+
 const NOTHING_LEFT = { oneObject: true, unhandled: [], uncaught: [] };
 
 describe("a thrown value core cannot read (#3244)", () => {
@@ -431,27 +467,27 @@ describe("a thrown value core cannot read (#3244)", () => {
     expect(seen).toStrictEqual({ unhandled: [fault], uncaught: [] });
   });
 
-  it("each table registers its cells: ten doors, three values", () => {
-    expect(NAVIGATE_DOORS).toHaveLength(7);
-    expect(START_DOORS).toHaveLength(3);
+  it("each table registers its cells: thirteen doors, three values", () => {
+    expect(NAVIGATE_DOORS).toHaveLength(9);
+    expect(START_DOORS).toHaveLength(4);
     expect(UNREADABLE).toHaveLength(3);
-    expect(NAVIGATE_CELLS).toHaveLength(21);
-    expect(START_CELLS).toHaveLength(9);
+    expect(NAVIGATE_CELLS).toHaveLength(27);
+    expect(START_CELLS).toHaveLength(12);
   });
 
   it.each(NAVIGATE_CELLS)(
     "$door — $kind: left without `await`, it is one line and one report, and nothing is unhandled",
     async ({ open, build }) => {
-      const unreadable = build();
-      const door = open(unreadable.value);
+      const value = build();
+      const door = open(value);
       const watched = await startedRouter(door);
 
       await expect(
-        leaveUnawaited(watched, unreadable.value, door.call),
+        leaveUnawaited(watched, value, door.call),
       ).resolves.toStrictEqual({
         ...NOTHING_LEFT,
-        ...lineOf(NAVIGATION_LINE, unreadable),
-        observed: [arrivesAs(unreadable)],
+        ...lineOf(NAVIGATION_LINE),
+        observed: [ITS_CARRIER],
       });
 
       watched.router.dispose();
@@ -461,18 +497,18 @@ describe("a thrown value core cannot read (#3244)", () => {
   it.each(NAVIGATE_CELLS)(
     "$door — $kind: a caller that awaits it gets the rejection the observers got, and the same line is written",
     async ({ open, build }) => {
-      const unreadable = build();
-      const door = open(unreadable.value);
+      const value = build();
+      const door = open(value);
       const watched = await startedRouter(door);
 
       await expect(
-        catchOutcome(watched, unreadable.value, door.call),
+        catchOutcome(watched, value, door.call),
       ).resolves.toStrictEqual({
         ...NOTHING_LEFT,
-        ...lineOf(NAVIGATION_LINE, unreadable),
+        ...lineOf(NAVIGATION_LINE),
         channel: "rejection",
-        caught: arrivesAs(unreadable),
-        observed: [arrivesAs(unreadable)],
+        caught: ITS_CARRIER,
+        observed: [ITS_CARRIER],
       });
 
       watched.router.dispose();
@@ -482,16 +518,16 @@ describe("a thrown value core cannot read (#3244)", () => {
   it.each(START_CELLS)(
     "$door — $kind: left without `await`, it is one line and one report, and nothing is unhandled",
     async ({ open, build }) => {
-      const unreadable = build();
-      const door = open(unreadable.value);
+      const value = build();
+      const door = open(value);
       const watched = watchedRouter(door);
 
       await expect(
-        leaveUnawaited(watched, unreadable.value, door.call),
+        leaveUnawaited(watched, value, door.call),
       ).resolves.toStrictEqual({
         ...NOTHING_LEFT,
-        ...lineOf(START_LINE, unreadable),
-        observed: [arrivesAs(unreadable)],
+        ...lineOf(START_LINE),
+        observed: [ITS_CARRIER],
       });
 
       watched.router.dispose();
@@ -501,19 +537,19 @@ describe("a thrown value core cannot read (#3244)", () => {
   it.each(START_CELLS)(
     "$door — $kind: a caller that awaits it gets the rejection the observers got, and no line is written",
     async ({ open, build }) => {
-      const unreadable = build();
-      const door = open(unreadable.value);
+      const value = build();
+      const door = open(value);
       const watched = watchedRouter(door);
 
       await expect(
-        catchOutcome(watched, unreadable.value, door.call),
+        catchOutcome(watched, value, door.call),
       ).resolves.toStrictEqual({
         ...NOTHING_LEFT,
         logged: [],
         printed: [],
         channel: "rejection",
-        caught: arrivesAs(unreadable),
-        observed: [arrivesAs(unreadable)],
+        caught: ITS_CARRIER,
+        observed: [ITS_CARRIER],
       });
 
       watched.router.dispose();
@@ -523,15 +559,15 @@ describe("a thrown value core cannot read (#3244)", () => {
   it.each(UNREADABLE)(
     "navigateToNotFound(), a canDeactivate guard throws it — %s: thrown to the caller as the observers got it, and one line is written",
     async (_kind, build) => {
-      const unreadable = build();
+      const value = build();
       const { router, logged, observed } = await startedRouter({
         arrange: (started) => {
           getLifecycleApi(started).addDeactivateGuard("home", () => () => {
-            throw unreadable.value;
+            throw value;
           });
         },
       });
-      const name = naming(unreadable.value);
+      const name = naming(value);
       const printed = vi.spyOn(console, "error").mockImplementation(() => {});
       const thrown = captureSyncThrow(() =>
         router.navigateToNotFound("/nowhere"),
@@ -546,10 +582,10 @@ describe("a thrown value core cannot read (#3244)", () => {
           line.map((each) => name(each)),
         ),
       }).toStrictEqual({
-        thrown: arrivesAs(unreadable),
-        observed: [arrivesAs(unreadable)],
+        thrown: ITS_CARRIER,
+        observed: [ITS_CARRIER],
         oneObject: true,
-        ...lineOf(NOT_FOUND_LINE, unreadable),
+        ...lineOf(NOT_FOUND_LINE),
       });
 
       router.dispose();
@@ -559,22 +595,43 @@ describe("a thrown value core cannot read (#3244)", () => {
   it.each(UNREADABLE)(
     "PluginApi.emitTransitionError() handed it — %s: the observers get it once",
     async (_kind, build) => {
-      const unreadable = build();
+      const value = build();
       const { router, logged, observed } = await startedRouter();
 
-      getPluginApi(router).emitTransitionError(unreadable.value as Error);
+      getPluginApi(router).emitTransitionError(value as Error);
 
       expect({
-        observed: observed.map(naming(unreadable.value)),
+        observed: observed.map(naming(value)),
         logged,
-      }).toStrictEqual({ observed: [arrivesAs(unreadable)], logged: [] });
+      }).toStrictEqual({ observed: [ITS_CARRIER], logged: [] });
 
       router.dispose();
     },
   );
 
-  it("the readable table registers its cells: an Error, six containers, six non-objects", () => {
-    expect(READABLE).toHaveLength(13);
+  it.each(NAVIGATE_DOORS)(
+    "%s — another navigation's end whose code cannot be read: a caller that awaits it gets the rejection the observers got",
+    async (_door, open) => {
+      const value = await unreadableEnd();
+      const door = open(value);
+      const watched = await startedRouter(door);
+
+      await expect(
+        catchOutcome(watched, value, door.call),
+      ).resolves.toStrictEqual({
+        ...NOTHING_LEFT,
+        ...lineOf(NAVIGATION_LINE),
+        channel: "rejection",
+        caught: ITS_CARRIER,
+        observed: [ITS_CARRIER],
+      });
+
+      watched.router.dispose();
+    },
+  );
+
+  it("the readable table registers its cells: three Errors, six containers, six non-objects", () => {
+    expect(READABLE).toHaveLength(15);
   });
 
   it.each(READABLE)(

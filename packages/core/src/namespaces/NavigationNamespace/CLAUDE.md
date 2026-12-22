@@ -74,10 +74,10 @@ promise they return leaves `#settle` with a handler of core's attached.
 `#onSuppressed` logs once each rejection `isExpectedRejection` does not accept,
 `[router] Unexpected navigation error`, whether or not the caller catches it,
 through `reportUnexpected`, the report `start()`'s net makes: a report that
-throws — the logger's `error`, or a rejection whose prototype or `code` cannot be
-read — goes to `console.error` with the rejection and the throw, and a
-`console.error` that throws in turn is left unhandled. A guard block is an
-expected outcome — `await` the call or observe it through `onTransitionError`.
+throws — the logger's `error` — goes to `console.error` with the rejection and
+the throw, and a `console.error` that throws in turn is left unhandled. A guard
+block is an expected outcome — `await` the call or observe it through
+`onTransitionError`.
 
 #NavigationNamespace File Structure
 

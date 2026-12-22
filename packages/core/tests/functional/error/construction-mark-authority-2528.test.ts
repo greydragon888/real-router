@@ -285,7 +285,6 @@ const DEFERRED: ReadonlyMap<string, string> = new Map([
  * tag's bag reaches the error through that spread, so it is listed like a site.
  */
 const FIELDS: readonly string[] = [
-  "namespaces/EventBusNamespace/EventBusNamespace.ts · onAbort · TRANSITION_CANCELLED · reason",
   "namespaces/NavigationNamespace/NavigationNamespace.ts · #navigate · ROUTE_NOT_FOUND · routeName",
   "namespaces/NavigationNamespace/NavigationNamespace.ts · #navigateToState · ROUTE_NOT_FOUND · routeName",
   "namespaces/NavigationNamespace/NavigationNamespace.ts · #navigateToState · WRONG_CHANNEL · routeName",

@@ -846,8 +846,6 @@ const LEDGER = new Map<string, string>([
   [`${EBN} › canCancel › phase:canSend`, SLOT],
   [`${EBN} › canCommitTransition › phase:canSend`, "identity:plan"], // row 18
   [`${EBN} › canStart › phase:canSend`, NOT],
-  [`${EBN} › onAbort › code:.code`, NOT],
-  [`${EBN} › onAbort › code:instanceof RouterError`, NOT],
   [
     `${EBN} › onExternalAbort › send:sendCancelIfPossible`,
     BAN_BRIDGE, // row 12
@@ -870,6 +868,10 @@ const LEDGER = new Map<string, string>([
   ], // row 18
   [
     `${TRANSITION}/errorHandling.ts › asCancellation › call:isTransitionCancelled`,
+    NOT,
+  ],
+  [
+    `${TRANSITION}/errorHandling.ts › asFailure › code:instanceof RouterError`,
     NOT,
   ],
   [

@@ -30,6 +30,9 @@ const STAYS =
   "warn [ssr-utils] completeHydration: the router stays on the page the server rendered";
 const UNEXPECTED = "error [router] Unexpected navigation error";
 const OWN = "error [ssr-utils] Unexpected completeHydration error";
+/** What core hands on in place of a failure it cannot read (#3244). */
+const CARRIER =
+  "[router] a navigation failed with a value that is not an Error or cannot be read — see `cause`";
 
 interface Env {
   readonly router: Router;
@@ -236,6 +239,20 @@ const OUTCOMES: readonly Outcome[] = [
     },
     settled: "Error: session expired",
     lines: [`${UNEXPECTED} — Error: session expired`],
+  },
+  {
+    name: "a canActivate guard throws a RouterError whose code cannot be read",
+    arrange: (router) => {
+      getLifecycleApi(router).addActivateGuard("products", () => () => {
+        throw Object.defineProperty(new RouterError("APP"), "code", {
+          get: (): never => {
+            throw new Error("the code getter");
+          },
+        });
+      });
+    },
+    settled: `Error: ${CARRIER}`,
+    lines: [`${UNEXPECTED} — Error: ${CARRIER}`],
   },
   {
     name: "a canActivate guard refuses the step",

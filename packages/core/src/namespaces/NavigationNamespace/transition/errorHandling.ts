@@ -18,10 +18,11 @@ const { isError } = Error as {
 };
 
 /**
- * The answer of a `check` that reads a value application code threw: `false`
- * when the read itself throws (#3244) — a revoked `Proxy`, a `code` getter.
+ * The answer of a `check` that reads a value of application code, thrown or
+ * given to `abort()`: `false` when the read itself throws (#3244) — a revoked
+ * `Proxy`, a `code` getter.
  */
-export function safely(check: () => boolean): boolean {
+function safely(check: () => boolean): boolean {
   try {
     return check();
   } catch {
@@ -30,13 +31,13 @@ export function safely(check: () => boolean): boolean {
 }
 
 /**
- * Is this thrown value already the router's quiet-cancel outcome?
+ * Is this value already the router's quiet-cancel outcome?
  *
  * Asked by {@link asCancellation}, which must not re-wrap one, by
  * {@link routeTransitionError}, which sends one through `CANCEL` (#2787), and
  * by {@link failNavigation}, which reports none outside the band.
  */
-function isTransitionCancelled(error: unknown): boolean {
+function isTransitionCancelled(error: unknown): error is RouterError {
   return safely(
     () =>
       error instanceof RouterError &&
@@ -51,11 +52,12 @@ function isTransitionCancelled(error: unknown): boolean {
  * way to lose it is a cancellation the navigation already announced: its caller
  * gets `TRANSITION_CANCELLED`, not the guard's verdict. Liveness itself is asked
  * at the call sites, from different facts (`finishAsyncNavigation` off the
- * signal, `handleNavigateError` off the plan's `cancelReason`).
+ * signal, `handleNavigateError` off the plan's `cancelReason`). The leave phase
+ * hands it the reason its signal aborted with (#1197).
  *
- * A value already carrying the code is returned untouched — two pinned cells:
- * #1197's leave rejection keeps its `reason` (#943), and the resolve path's
- * cancellation is not wrapped twice.
+ * A value already carrying the code is returned untouched, and cells pin both
+ * outcomes: #1197's leave rejection keeps its `reason` (#943), and the resolve
+ * path's cancellation is not wrapped twice.
  *
  * ⚠ The table does not make this redundant: it refuses a stale `FAIL`, and
  * which error `navigate()` rejects with is a contract, not an edge. Measured:
@@ -64,7 +66,7 @@ function isTransitionCancelled(error: unknown): boolean {
  * `redirect-then-refuse-2788.test.ts` and the `dispose()` cell of
  * `commit-gate-1169.test.ts`, among others.
  */
-export function asCancellation(error: unknown): unknown {
+export function asCancellation(error: unknown): RouterError {
   return isTransitionCancelled(error)
     ? error
     : markThrownError(
@@ -104,12 +106,21 @@ function routeTransitionError(
 
 /**
  * What a failed navigation hands its caller and every observer (#3088): an
- * `Error` as it is, whoever built it, and any other value, or one whose
- * prototype throws when read (#3244), as an `Error` whose `cause` it is.
+ * `Error` as it is, whoever built it, and any other value as the `cause` of
+ * one. A value is wrapped as well when reading its prototype throws, or, on a
+ * `RouterError`, its `code` (#3244): core's nets and the URL plugins read both.
+ *
+ * ⚠ The first operand is there for the read of `code`, and selects nothing: an
+ * `Error` is returned whatever value its `code` has. It is an operand, not a
+ * statement, because a bundler may drop a property read nothing uses.
  */
 export function asFailure(error: unknown): Error {
   try {
-    if (error instanceof Error || isError?.(error) === true) {
+    if (
+      (error instanceof RouterError && typeof error.code === "string") ||
+      error instanceof Error ||
+      isError?.(error) === true
+    ) {
       return error;
     }
   } catch {
@@ -118,7 +129,7 @@ export function asFailure(error: unknown): Error {
 
   return atRouter.plain({
     cause: error,
-  })`a navigation failed with a value that is not an Error — see \`cause\``;
+  })`a navigation failed with a value that is not an Error or cannot be read — see \`cause\``;
 }
 
 /**
@@ -180,11 +191,13 @@ export function failNavigation(
  * decided by its liveness on the failure arcs, whatever the guard throws.
  */
 export function handleGuardError(error: unknown, errorCode: string): never {
-  if (isNavigationEnd(error)) {
-    throw recodedCopy(error, errorCode);
+  const failure = asFailure(error);
+
+  if (isNavigationEnd(failure)) {
+    throw recodedCopy(failure, errorCode);
   }
 
-  throw asFailure(error);
+  throw failure;
 }
 
 /**
@@ -198,9 +211,11 @@ export function handleGuardError(error: unknown, errorCode: string): never {
  * quiet cancel it raised included (#2787).
  */
 export function leaveFailure(error: unknown): Error {
-  return isNavigationEnd(error)
-    ? recodedCopy(error, errorCodes.CANNOT_DEACTIVATE)
-    : asFailure(error);
+  const failure = asFailure(error);
+
+  return isNavigationEnd(failure)
+    ? recodedCopy(failure, errorCodes.CANNOT_DEACTIVATE)
+    : failure;
 }
 
 /**

@@ -12,7 +12,10 @@ import { recordNavigationEnd } from "../../navigationEnds";
 import { raiser, RouterError, markThrownError } from "../../RouterError";
 import { routerEvents, routerStates } from "../../routerFSM";
 import { adoptThenable, IntrinsicPromise } from "../../utils/thenable";
-import { leaveFailure } from "../NavigationNamespace/transition/errorHandling";
+import {
+  asCancellation,
+  leaveFailure,
+} from "../NavigationNamespace/transition/errorHandling";
 import { SCOPE_DECIDED_TOKEN } from "./types";
 
 import type {
@@ -82,16 +85,7 @@ function settleLeavePromises(
     // (supersede/stop/dispose) already abort with such a RouterError — thread it
     // through unchanged so the #943 reason is preserved.
     const onAbort = (): void => {
-      const reason: unknown = signal.reason;
-
-      reject(
-        reason instanceof RouterError &&
-          reason.code === errorCodes.TRANSITION_CANCELLED
-          ? reason
-          : markThrownError(
-              new RouterError(errorCodes.TRANSITION_CANCELLED, { reason }),
-            ),
-      );
+      reject(asCancellation(signal.reason));
     };
 
     if (signal.aborted) {

@@ -256,15 +256,6 @@ describe("the boot window degrades rather than failing the start (#1750)", () =>
   });
 
   describe("a guard's failure is not a missing route, whatever its code says", () => {
-    const unreadable = Object.defineProperty(
-      new RouterError(errorCodes.ROUTE_NOT_FOUND),
-      "code",
-      {
-        get: () => {
-          throw new Error("code getter");
-        },
-      },
-    );
     const FAILURES: readonly (readonly [label: string, thrown: Error])[] = [
       [
         "a RouterError(ROUTE_NOT_FOUND) of its own",
@@ -276,11 +267,10 @@ describe("the boot window degrades rather than failing the start (#1750)", () =>
           code: errorCodes.ROUTE_NOT_FOUND,
         }),
       ],
-      ["a RouterError whose code throws when read", unreadable],
     ];
 
     it("the table registers its cells", () => {
-      expect(FAILURES).toHaveLength(3);
+      expect(FAILURES).toHaveLength(2);
     });
 
     it.each(FAILURES)(

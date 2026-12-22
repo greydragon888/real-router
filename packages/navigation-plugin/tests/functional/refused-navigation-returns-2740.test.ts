@@ -161,6 +161,30 @@ describe("a browser navigation the router refuses returns to the entry it starte
       expect(errors).toStrictEqual(["SAME_STATES", "CANNOT_ACTIVATE"]);
     });
 
+    // Core hands such a failure on as the `cause` of an `Error` (#3244).
+    it("Back failed by a guard that throws a RouterError whose code cannot be read", async () => {
+      const { mock, router: r, errors } = await setup();
+
+      await r.navigate("users.view", { id: "42" });
+      getLifecycleApi(r).addDeactivateGuard("users.view", () => () => {
+        throw Object.defineProperty(new RouterError("APP"), "code", {
+          get: (): never => {
+            throw new Error("code getter");
+          },
+        });
+      });
+
+      mock.back();
+      await settle();
+
+      expect(history(mock)).toStrictEqual({
+        entries: ["/home", "/users/view/42"],
+        index: 1,
+      });
+      expect(r.getState()?.name).toBe("users.view");
+      expect(errors).toStrictEqual(["Error"]);
+    });
+
     it("Forward refused, and the page ahead is still one Forward away", async () => {
       const { mock, router: r } = await setup();
 

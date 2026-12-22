@@ -1791,7 +1791,8 @@ export class Router<
    *
    * `STARTING` is the one case this method reports, so there the exit's rule
    * holds (#3088): the caller gets the object the observers get, a value that
-   * is not an `Error` as one. On `READY` it rethrows the error it was handed.
+   * is not an `Error`, or cannot be read, wrapped in one. On `READY` it rethrows
+   * the error it was handed.
    */
   #unwindFailedStart(error: unknown): never {
     this.#refuseStoppedStart();

@@ -307,8 +307,8 @@ export interface Plugin {
    * route, the same state — and otherwise what was thrown: by application or
    * plugin code, a guard's throw included, or by the router itself on input it
    * cannot use — a missing path param, a `forwardTo` callback that names no
-   * route. A value that is not an `Error` arrives as an `Error` whose `cause`
-   * it is.
+   * route. A value that is not an `Error`, or cannot be read, arrives as an
+   * `Error` whose `cause` it is.
    */
   onTransitionError?: (
     toState: State | undefined,
