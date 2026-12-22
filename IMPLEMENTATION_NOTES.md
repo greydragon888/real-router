@@ -19428,3 +19428,16 @@ Two reasons had no record:
 
 - **The shard plan is made in `check`.** A job of its own would put its checkout and install in front of the leaf and of the shards alike.
 - **The smoke test does not wait for `base-test`.** It needs bundles, not test results. Behind `base-test` it ran after the longest job of the sharded path; the gate requires `base-test` by itself.
+
+### `codspeed.yml`
+
+- One workflow, one slot, no `needs` between the suites, the authentication: "The two benchmark suites are one workflow, because CodSpeed only aggregates within one".
+- The runner, `clean: false`, the store, the cargo install, one process, `simulation`: "CodSpeed benchmark gate — consolidated record". Maglev: "CodSpeed simulation runs without Maglev".
+- `gate` and its base: "CodSpeed runs only when the measured program changes — a content gate", "The CodSpeed gate asks each commit for its own run". The clause on a release merge: "CodSpeed: the release-merge clause is gone".
+- The path filter: "CodSpeed does not start for `examples/` or `cross-router-bench/`".
+- The report of the base: "A CodSpeed comparison names the sample it is read against". The memory limit: `scripts/cgroup-sample.sh`, in its header.
+
+Two reasons had no record:
+
+- **The pause after the setup.** Measured on 2026-08-10, the first run of a branch the runner had not seen came back with `sysSeconds` of 1.4 to 3.9 s instead of about 0.0002, in six of six, and its re-run was clean in four of four. The checkout writes files and the install does real work there, and the tail of that I/O fell into the first task, `navigate/sync-baseline`. Such a run inflates `cpuTotal` by about 4 % and reads like a regression. It had cost one investigation about thirty dispatches.
+- **`core` as the default of a dispatch.** GitHub gave the one slot to `adapters` first, so `core` waited 4 m 14 s for a run of its own of about 2 m 45 s. A dispatch mostly measures a branch of core.

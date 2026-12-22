@@ -1,112 +1,21 @@
 name: CodSpeed
 
-# Hot-path benchmark gate — BOTH suites, in one workflow, on purpose.
+# The two CodSpeed suites on a push to master: job `core`, the core hot path,
+# and job `adapters`, the six framework suites and `benchmarks/plugin-seam`. The
+# threshold is set in the CodSpeed project, and CodSpeed is no required check.
 #
-#   job `core`     — the tinybench suite under packages/core/tests/benchmarks/
-#                    wired to @codspeed/tinybench-plugin via fixtures.ts
-#                    (makeBench → withCodSpeed).
-#   job `adapters` — the six framework suites (react/preact/vue/solid/svelte/
-#                    angular), pure tinybench + vite prebuild under jsdom, PLUS
-#                    `benchmarks/plugin-seam`, which is not an adapter: it is the
-#                    only suite that installs real plugins, and it rides this job
-#                    rather than a third one because the runner has a single slot
-#                    and aggregation needs both jobs in one workflow (reasons in
-#                    benchmarks/adapter-bench/codspeed.mts).
-#
-# Both run under CodSpeed's `simulation` instrument (Valgrind callgrind), so
-# each bench emits deterministic instruction counts instead of wall-clock.
-#
-# ⚑ ONE WORKFLOW IS A REQUIREMENT, NOT A TIDY-UP. CodSpeed aggregates
-# the results of several jobs into a single report ONLY when they are "split
-# within a single CI workflow" (docs: Features → Sharded benchmarks). While the
-# adapter suite lived in its own workflow file the two suites produced TWO
-# CodSpeed runs per commit, and every report bound to one of them and marked the
-# other suite SKIPPED — with three visible consequences:
-#   1. the aggregate impact oscillated ±20% between consecutive commits purely
-#      by which run a commit happened to bind to, on trees whose runtime code
-#      was byte-identical (measured: -19.71% → +19.72% → -20.23%, the
-#      middle pair cancelling to 0.01pp);
-#   2. every core benchmark's BASE value was carried over from an earlier run
-#      ("Skipped result on the base run, the displayed result ran 1 day ago"),
-#      so base and head were never measured in the same run;
-#   3. a real regression sat in the same red list as the artefacts, so the one
-#      number worth reading was the hardest to find.
-# Per-benchmark the instrument was never the problem: across three same-tree
-# runs all 66 core benchmarks agreed to within 3.5%, most of them exactly.
-#
-# What the split DID protect is preserved: neither job needs the other (both
-# need only `gate`), so an adapter-suite failure still never blocks the core
-# signal, and vice versa. They remain two independent checks — only the report
-# they upload to is now one.
-# ⚠ Their serialisation comes from the runner having a single job slot, exactly
-# as it did when they were two workflows. If a second slot is ever added they
-# could run concurrently and perturb each other's counts; the fix then is
-# `needs: core` + `if: always() && …` on `adapters`, which keeps the
-# independence above. Do not add a bare `needs` between them.
-#
-# Auth: real-router is a PUBLIC repo, so CodSpeed runs tokenless — no
-# CODSPEED_TOKEN secret is required ("token: only required for private
-# repositories"). Aggregation additionally requires both jobs to use the SAME
-# auth method (docs: "Mixing authentication methods will prevent CodSpeed from
-# aggregating the results correctly") — neither job passes `token:`, so both are
-# tokenless. Keep it that way, or make the change in both jobs at once. The one
-# external prerequisite is installing the CodSpeed GitHub App on the repo
-# (https://codspeed.io) so the run has a project to upload to.
-#
-# Push-to-master establishes the baseline, and only when the `gate` job finds
-# a change the suites can measure. There is no pull_request run while `core`
-# and `adapters` use the self-hosted runner:
-# scripts/tests/self-hosted-triggers.test.mjs refuses a self-hosted job under
-# a trigger a fork controls. The pull_request parts of this file — the fork,
-# Dependabot and release-branch clauses of each job's `if`, the pull_request
-# branch of `Decide` and the base report step — take no effect until then, and
-# the cancel expression is always false; they stay for CodSpeed's own runners.
-# The regression threshold / gate semantics live in the CodSpeed project
-# settings, not here — this workflow only runs the suites under instrumentation
-# and uploads.
+# ⚠ One workflow for both: CodSpeed joins the results of several jobs into one
+# report only within a workflow, and only when the jobs use the same action,
+# `mode`, `runner-version` and authentication. Neither passes a `token:`.
+# ⚠ No bare `needs` between the two: a failure of one would skip the other. They
+# run one after the other because the runner has one slot; with a second one,
+# `needs: core` takes `if: always() && …` along.
+# ⚠ No pull_request trigger while the jobs are self-hosted:
+# `self-hosted-triggers.test.mjs` refuses it. The parts of this file that read a
+# pull request wait for CodSpeed's own runners.
 
-# ✅ ENABLED. History: the gate was disabled because GitHub's heterogeneous
-# `ubuntu-latest` pool landed base
-# and head on different CPUs (AMD EPYC vs Intel Xeon), so callgrind emitted
-# different instruction counts and every PR red-flagged with phantom
-# ±30–4000% swings (root cause:
-# https://codspeed.io/blog/unrelated-benchmark-regression). The job moved
-# to a dedicated self-hosted VPS (consistent hardware) — but a same-sha
-# dispatch pair STILL drifted 3/56 (×5.1 / +82% / +41%): the plugin's
-# single-measured-iteration `simulation` mode occasionally drops a full-GC
-# tail into the one measured call. Fixed by BATCHING each task to ~4-6 ms of
-# operations + a pre-run `settleHeap()` (see packages/core/tests/benchmarks/
-# fixtures.ts); verified 0/56 across three same-code run pairs. The adapter
-# suite was verified
-# the same way (three K-calibration iterations; final same-sha
-# pair 18/18 unchanged, impact +0.014%). The installer download from codspeed.io
-# is unreachable from the RF VPS, so runner-version is pinned to a cargo-git rev
-# (see the action steps below).
-#
-# Current state: push:[master] seeds/updates the baseline; `gate` skips a push
-# that only moves versions and changelogs, a release merge among them. The
-# regression threshold / gate semantics live in the CodSpeed project settings,
-# not here; CodSpeed is NOT a required status check, so a red comparison
-# informs but does not block merges. SECURITY: no pull_request run reaches the
-# self-hosted VPS (public-repo RCE / resource-abuse surface) — the workflow has
-# no pull_request trigger, and self-hosted-triggers.test.mjs fails a change
-# that adds one wherever `node:scripts-tooling` runs.
-#
-# PATH FILTER. Instruction counts cannot move for a
-# change that ships no code, yet every run costs the SINGLE self-hosted runner
-# minutes of EXCLUSIVE time — measured on a one-file `.claude/`
-# commit: core 166 s + adapters 264 s = 430 s, on a runner shared with
-# the weekly cross-router bench. Over the 30 days to 2026-08-01,
-# 163 of 517 master commits touched no packages/shared/examples/benchmarks file
-# at all; `.claude/` (97) and `.github/` (52) dominate. Skipping at the `on:`
-# level is safe HERE precisely because CodSpeed is not a required status check
-# (contrast codeql.yml, where a skipped workflow would deadlock the required
-# `Dependency Review` context): a workflow that never starts reports nothing and
-# nothing waits for it. Root manifests (package.json, pnpm-lock.yaml, .nvmrc,
-# turbo.json, *.config.*) are deliberately NOT ignored — a toolchain bump does
-# move instruction counts. To exercise a change to this workflow itself, use
-# workflow_dispatch. ⚑ ONE list serves both suites: they run in this one
-# workflow.
+# What ships no code starts no run. A root manifest is not in the list: a bump
+# of the toolchain moves the counts. To run a change of this file, dispatch it.
 on:
   push:
     branches: [master]
@@ -116,36 +25,19 @@ on:
       - ".github/**"
       - ".husky/**"
       - "scripts/**"
-      # ⚠ ONE NARROW addition, and the narrowness is the point.
-      # `packages/**` is otherwise significant by default — a source change can
-      # move the numbers, so the ignore list stays conservative there.
-      # `knip.json` configures dead-code analysis and reaches no runtime.
-      # ⛔ Do NOT widen this to `packages/core/tests/benchmarks/**`: editing a
-      # real bench MUST re-seed the baseline, and swallowing that is how a
-      # comparison silently starts measuring against the wrong reference.
+      # ⚠ Not `packages/core/tests/benchmarks/**`: an edited bench must record a
+      # new baseline. `knip.json` reaches no runtime.
       - "knip.json"
-      # Each a pnpm workspace with its own lockfile: nothing the suites import
-      # lives there, and `scripts/codspeed-gate.mjs` never answers RUN for a
-      # change confined to them.
+      # Workspaces of their own, which the suites import nothing from.
       - "examples/**"
       - "cross-router-bench/**"
-  # Manual re-seed / backtest of the CodSpeed baseline.
+  # To record the baseline by hand, or to measure a branch.
   workflow_dispatch:
     inputs:
       suites:
-        # ⚑ WHY THIS EXISTS: the runner has ONE job slot, and this workflow
-        # declares TWO jobs. On a dispatch GitHub hands the slot to `adapters`
-        # FIRST, so `core` waits out its full 4 m 14 s before starting —
-        # measured on one run: adapters 14:48:53 -> 14:53:07, core
-        # 14:53:10 -> 14:56:01. The runner is idle of OTHER work the whole time;
-        # the queue is the run competing with itself, which is why the delay
-        # reproduces on every dispatch. Core's own work is ~2.75 min, so a
-        # core-only dispatch is roughly twice as fast.
-        #
-        # Default is `core` because dispatch is overwhelmingly used to measure a
-        # core probe branch. ⚠ For a deliberate BASELINE re-seed pick `both` —
-        # a `core` dispatch leaves the adapter benchmarks unmeasured for that
-        # commit.
+        # `core`, for a probe of core: on the one slot `adapters` would run
+        # first. ⚠ To record the baseline, take `both`: `core` leaves the
+        # adapter benchmarks unmeasured for that commit.
         description: "Which suites to run"
         required: false
         default: "core"
@@ -154,14 +46,9 @@ on:
           - core
           - both
 
-# One group per ref covers both suites: they belong to the same run and must
-# be superseded together, or a stale half would upload into the new run's
-# report. A running push run is never cancelled — the expression is false for
-# push. GitHub keeps one pending run per group and a newer push replaces it, so
-# in a burst `gate` measures the whole range on the newest commit, from the
-# last push run that finished green. The expression supersedes pull_request
-# runs only, which this workflow takes once its jobs leave the self-hosted
-# runner.
+# One group for both suites, which are one run. A push never cancels the run in
+# progress; it replaces the one that waits, and `gate` then measures the whole
+# range.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -170,10 +57,9 @@ permissions:
   contents: read
 
 jobs:
-  # Does this change reach the program the suites measure? Asked on a
-  # GitHub-hosted runner, so a "no" never occupies the self-hosted slot. The
-  # rules are `scripts/codspeed-gate.mjs`. A dispatch always measures — it is
-  # how a baseline is re-seeded by hand.
+  # Does the change reach what the suites measure (`scripts/codspeed-gate.mjs`)?
+  # Asked on a hosted runner, so a "no" never takes the self-hosted slot. A
+  # dispatch always measures.
   gate:
     name: CodSpeed gate
     runs-on: ubuntu-latest
@@ -188,7 +74,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           persist-credentials: false
-          # The base is an older master commit, or a pull request's merge base.
+          # The base can be an old commit.
           fetch-depth: 0
 
       - name: Setup
@@ -212,16 +98,11 @@ jobs:
               node scripts/codspeed-gate.mjs --base "$PR_BASE" --head "$PR_HEAD" --merge-base
               ;;
             *)
-              # The newest first-parent ancestor whose own CodSpeed push run
-              # finished green. A run the gate skipped counts: it certified that
-              # commit equivalent to its own base. Each commit is asked for its
-              # runs by SHA, as the Bundle Size base is: the run LIST
-              # has answered with runs weeks old, and a base that old measures
-              # every push.
-              # ⚠ On an HTTP error `gh api` prints the error body to stdout, so
-              # only an exact `true` counts. Anything else passes the commit
-              # over, which can only widen the range; no green run in 50 commits
-              # leaves BASE empty, and an empty base measures.
+              # The base: the newest ancestor whose own push run finished green,
+              # one the gate skipped included. Each commit is asked by SHA,
+              # since the run list can answer weeks late.
+              # ⚠ `gh api` prints the body of an HTTP error to stdout, so only
+              # an exact `true` counts. No base measures.
               BASE=""
               for SHA in $(git rev-list --first-parent --max-count=50 "$GITHUB_SHA~1"); do
                 GREEN=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/codspeed.yml/runs?head_sha=$SHA" \
@@ -237,208 +118,71 @@ jobs:
 
   core:
     name: Core hot-path benchmarks
-    # `checks: read` for the base-provenance step below: it asks the Checks API
-    # which `master` commit carries CodSpeed's own analysis. The workflow-level
-    # default is `contents: read` alone, under which that read 403s.
+    # `checks: read` for the last step, which asks for CodSpeed's own checks.
     permissions:
       contents: read
       checks: read
     needs: gate
-    # SECURITY (self-hosted + public repo): never run untrusted fork-PR code on
-    # the VPS. While this job is self-hosted the workflow has no pull_request
-    # trigger at all (see the header); the guard below is for the day it has
-    # one again. The pull_request guard (the second clause) lets push +
-    # workflow_dispatch through unconditionally (they carry no pull_request
-    # payload, so its first half is true), and
-    # allows a pull_request ONLY when its head is a branch in THIS repo (a
-    # collaborator's branch). A fork PR has head.repo.full_name =
-    # "<forker>/real-router" != github.repository, so the job is skipped — fork
-    # code never executes on the runner.
-    #
-    # RELEASE PRs / RELEASE MERGES: the changesets "version packages" PR (head
-    # branch changeset-release/*) only bumps versions/CHANGELOGs — runtime code
-    # is byte-identical to master — so neither its pull_request run nor its
-    # push-to-master merge run measures anything new:
-    #   - pull_request side: skipped by head_ref (changeset-release/*).
-    #   - push side: left to `gate`, which answers skip for a range that only
-    #     moves versions and changelogs (measured). A clause keyed
-    #     on the merge commit's message is deliberately absent: it could only
-    #     skip a release merge the gate asked to RUN — a range whose base a
-    #     failed run left stale — and that run would still finish green, so the
-    #     next gate would take the release commit as measured.
-    # A release therefore costs one slow run on the single self-hosted runner:
-    # the feature-merge push, which records the baseline.
-    # (github.head_ref is empty on push / workflow_dispatch, so the
-    # changeset-release/* clause is a no-op for them.)
-    #
-    # DEPENDABOT: its pull requests are skipped by author (second clause of the
-    # pull_request guard) — they arrive in batches, and each run costs two slow
-    # jobs on the single-slot runner. Its merges are left to `gate` like any
-    # other push: a bump that moves the measured dependency closure runs, one
-    # that does not is skipped.
-    #
-    # GATE: the first clause. `gate` answers whether the range reaches the
-    # measured program at all; the clauses after it are the event rules above.
-    #
-    # ⚠ The `adapters` job below carries this guard VERBATIM, after a clause of
-    # its own on the `suites` input. They gate the same runner on the same
-    # events for the same reasons; if you change one,
-    # change both: the half you forgot is the one a fork PR would use once
-    # pull_request runs here again.
+    # ⚠ The same guard as in `adapters`, which adds a clause on `suites`: change
+    # both. For the day a pull request runs here again it keeps a fork's code
+    # off the runner, and skips Dependabot's pull requests and the release PR.
+    # ⚠ No clause on the message of a release merge: it could only skip a run
+    # `gate` asked for, and that run would still end green and become a base.
     if: >-
       needs.gate.outputs.run == 'true' &&
       (github.event_name != 'pull_request' ||
       (github.event.pull_request.head.repo.full_name == github.repository &&
       github.event.pull_request.user.login != 'dependabot[bot]')) &&
       !startsWith(github.head_ref, 'changeset-release/')
-    # Self-hosted VPS runner = consistent hardware, which removes the cause:
-    # GitHub's heterogeneous ubuntu-latest pool put base/head on different CPUs
-    # (AMD EPYC vs Intel Xeon) → phantom instruction-count swings.
+    # One machine, so that base and head meet the same CPU.
     runs-on: self-hosted
-    # Bound the hold on the single self-hosted runner: measured 163 s (core) and
-    # 231 s (adapters) on real runs, so 30 min is ~10x headroom, against an
-    # invisible 360-minute default that would park the production VPS for six
-    # hours on a wedged process.
+    # About ten times a normal run: a wedged one would hold the only slot.
     timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@v7
-        # clean: false keeps the persistent runner's gitignored node_modules
-        # (and pnpm store) between dispatches — checkout still fetches + resets
-        # tracked files to the new sha, only the `git clean -ffdx` is skipped.
-        # `pnpm install --frozen-lockfile` in Setup then no-ops instead of
-        # re-linking every workspace package, cutting Setup from ~36 s to a few s.
-        # Safe here: the suite runs from src via tsx + --conditions=
-        # @real-router/internal-source (no vitest, no dist build), so leftover
-        # artifacts can't perturb resolution or the callgrind counts.
+        # `clean: false` keeps `node_modules` between runs, so the install has
+        # nothing to do. Safe: the suite runs from `src`, and no leftover `dist`
+        # reaches it.
         with:
           persist-credentials: false
           clean: false
 
       - name: Setup
         uses: ./.github/actions/setup
-        # store-cache: "off" skips the pnpm-store cache round-trip — on this
-        # persistent runner the store + node_modules already live on local disk
-        # (see clean:false above), and the restore re-downloads a ~200 MB
-        # tarball from GitHub's cache backend every run (~20 s) just to unpack
-        # it over an identical local store.
+        # The store is on this runner's disk.
         with:
           store-cache: "off"
 
-      # ⚑ SETTLE THE SETUP TAIL BEFORE ANY MEASUREMENT.
-      #
-      # Measured 2026-08-10: the FIRST run on a branch the runner has not seen
-      # comes back with `sysSeconds` of 1.4-3.9 s instead of ~0.0002 — six of
-      # six such runs in one series — while a RE-RUN of the same
-      # branch is clean, four of four. Three runs on a warm `master` (one push,
-      # two dispatches, same SHA) were clean with `cpuTotal` agreeing to four
-      # decimals. Only branch novelty differs, so it is not co-tenancy and not
-      # the sibling job (one of the clean three was a push, where `adapters`
-      # ran).
-      #
-      # What it is: on an unfamiliar ref `Checkout` writes files and `Setup`
-      # does real install work, and that I/O tail lands inside the measurement
-      # of TASK #1 — `navigate/sync-baseline` here, which is why that arc
-      # absorbed it every time. A surged run inflates `cpuTotal` by ~4 % and
-      # reads exactly like a regression: `sysCount` moves too, the neighbours
-      # look normal, and re-dispatching "fixes" it. That ritual cost one
-      # investigation roughly thirty re-dispatches.
-      #
-      # `sync` flushes the dirty pages the install left; the pause lets the
-      # kernel's writeback and the runner's own post-step work drain. Same
-      # reasoning as `settleHeap()` in fixtures.ts ("the process's first full GC
-      # is its heaviest… two gc→drain rounds settle that debt outside any
-      # measurement window") — one level up, at the job instead of the process.
-      #
-      # ⚠ Not a fix for the general run-level surge; it
-      # addresses the reproducible first-run-on-a-branch case only. Keep reading
-      # `sysSeconds` before trusting any number.
+      # ⚠ The first run of a branch writes files and installs, and that I/O
+      # would land in the first task measured, where it reads as a regression.
+      # It does not help against other noise: read `sysSeconds` before a number.
       - name: Settle the setup tail
         run: |
           sync
           sleep 10
 
-      # runner-version: rev:… installs codspeed-runner via `cargo install` into
-      # ~/.cargo/bin. Actions runs each step in a non-login, non-interactive
-      # shell (`bash --noprofile --norc`), which does NOT read the ~/.profile
-      # line rustup adds — so ~/.cargo/bin is off PATH, and the action's runner
-      # invocation dies with `codspeed: command not found` (exit 127) even
-      # though the install succeeded. Persist the dir on PATH for every later
-      # step (incl. the action's internal run step) via $GITHUB_PATH. The
-      # release/curl path installs onto PATH itself and would not need this;
-      # it is specific to the cargo-install path we switched to.
+      # `runner-version: rev:…` installs through cargo, and a step's shell does
+      # not read the profile that puts `~/.cargo/bin` on PATH.
       - name: Put cargo bin dir on PATH (for cargo-installed codspeed-runner)
         run: echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
 
-      # ⚑ SAMPLE THE CGROUP AROUND THE MEASUREMENT.
-      #
-      # The runner unit carries `MemoryMax=5G`. Reaching it makes the
-      # kernel force-RECLAIM rather than kill, so `oom_kill` stays 0, the journal
-      # records nothing, and the unit's OOMScoreAdjust / OOMPolicy guards never
-      # fire — they guard the kill path, and there is no kill. Measured on the
-      # host 2026-09-16: `memory.events max` 2208 over 5.5 days, `oom_kill` 0,
-      # `MemoryPeak` exactly `MemoryMax` + one page, 692k pages of DIRECT reclaim
-      # and 87k file refaults. cgroup v2 counts page cache against the limit and
-      # these suites read heavily, so the ceiling is reached by cache.
-      #
-      # Direct reclaim stalls the measured process mid-collection and re-faults
-      # its file pages, which moves exactly the components simulation reports.
-      # It is the leading explanation of one measured case: the same commit
-      # measured 27-39 % apart across two runs, with a degenerate call graph on
-      # one side, while every CodSpeed health field read clean.
-      #
-      # ⚠ This does NOT reduce the reclaim and does not make a measurement
-      # correct. It says which run to throw away.
+      # At the memory limit of its unit the kernel reclaims rather than kills:
+      # the run slows down, its counts move and nothing is logged. The two
+      # samples say which run to throw away; they correct nothing.
       - name: Sample cgroup — before
         run: bash "$GITHUB_WORKSPACE/scripts/cgroup-sample.sh" capture "$RUNNER_TEMP/cgroup-before.txt"
 
-      # CodSpeed injects its required V8 flags (--allow-natives-syntax, --no-opt,
-      # …) ONLY into the process it wraps directly, and those flags can't ride
-      # through NODE_OPTIONS. So we wrap a DIRECT `node` that runs the whole suite
-      # in ONE process (tests/benchmarks/codspeed.ts imports every *.bench.ts and
-      # awaits them serially) — NOT `pnpm bench`, whose pnpm → tsx → spawn-per-file
-      # hops strip the flags and crash @codspeed/core on its `%` native. Local
-      # `pnpm bench` keeps process-per-file (run.ts) for wall-clock dev.
-      #
-      # ⚠ The set is `getV8Flags()`'s `analysis` branch, and `getInstrumentMode()`
-      # maps BOTH `simulation` and `memory` onto it — so `--no-opt`,
-      # `--predictable`, `--expose-gc`, fixed seeds and no concurrent sweeping all
-      # apply.
-      # `--no-opt` is only `--no-turbofan`. What keeps an optimizing tier out of
-      # the measured call is `--no-maglev`, which @codspeed/core adds from 6.0 on
-      # Node >= 24; core only warns when a flag is missing, so `makeBench` in both
-      # suites refuses to run without it.
-      #
-      # working-directory: packages/core so `tsx` and @real-router/* resolve from
-      # the package; --conditions maps @real-router/* to live `src/` (no build).
-      #
-      # `mode` is a REQUIRED input of the action (no default) — omitting it
-      # fails the run before any bench executes. `simulation` is the
-      # deterministic instruction-count instrument (vs `walltime`, which needs
-      # dedicated runners). ⚠ It measures USER-SPACE work only — "CodSpeed CPU
-      # Simulation mode does not include system calls in the measurement" — and
-      # these navigate arms report ~70 excluded syscalls each, so a percentage
-      # here is a share of a quantity a user never experiences on its own.
-      # Whether to move them to `walltime` is an open question.
-      #
-      # runner-version: `rev:v4.18.4` forces the action's cargo-install branch
-      # (`source $HOME/.cargo/env; cargo install --locked --git
-      # https://github.com/CodSpeedHQ/codspeed --rev v4.18.4 codspeed-runner`)
-      # INSTEAD of its default release path, which curls the installer from
-      # `https://codspeed.io/v4.18.4/install.sh`. That host is intermittently
-      # unreachable from the RF-hosted self-hosted VPS — ~50% of dispatches died
-      # with `curl: (28) SSL connection timeout` after 300 s, before any bench
-      # ran. The cargo path fetches from github.com + crates.io only (no
-      # codspeed.io). v4.18.4 pins the SAME runner the release path used, so
-      # measurement is unchanged. PREREQUISITE (VPS-side, one-time): rustup/cargo
-      # must be installed for the `gh-runner` user — the action does
-      # `source $HOME/.cargo/env`; without it the step fails fast. On the
-      # PERSISTENT runner cargo compiles once (~2-3 min, needs crates.io) then
-      # reports "already installed" and skips on every later dispatch (no
-      # network), so the flake is retired after the first green run. ⚠ Keep this
-      # rev, the action version and `mode` identical in BOTH jobs: differing
-      # values are a mixed-measurement report, and a differing auth method would
-      # stop CodSpeed aggregating them at all.
+      # ⚠ One `node` that runs the whole suite: CodSpeed passes its V8 flags to
+      # the process it starts, and they do not reach a child, so `pnpm bench`
+      # fails under it.
+      # ⚠ `--no-opt` alone leaves Maglev on; `makeBench` refuses to run without
+      # `--no-maglev`.
+      # ⚠ `simulation` counts user-space instructions and no system call, so its
+      # percentage is not the share of time a user would see. `rev:v4.18.4`
+      # installs from GitHub and crates.io: the action's own installer comes
+      # from codspeed.io, which this host often cannot reach. It needs cargo on
+      # the runner.
       - name: Run core hot-path benchmarks under CodSpeed
         uses: CodSpeedHQ/action@ca909ca8b60401c041f627a1d9117aa90dce9524 # v5.8.1
         with:
@@ -447,8 +191,7 @@ jobs:
           working-directory: packages/core
           run: node --conditions=@real-router/internal-source --import tsx tests/benchmarks/codspeed.ts
 
-      # always(): a reclaim may be WHY the step above failed, so the sample is
-      # worth more on the failing path than on the green one.
+      # On a failure too: a reclaim can be its cause.
       - name: Sample cgroup — after
         if: always()
         run: |
@@ -456,20 +199,10 @@ jobs:
           bash "$GITHUB_WORKSPACE/scripts/cgroup-sample.sh" report \
             "$RUNNER_TEMP/cgroup-before.txt" "$RUNNER_TEMP/cgroup-after.txt" "core hot-path benchmarks"
 
-      # Which sample is this comparison read against, and how old is it?
-      # CodSpeed takes the most recent run that HAS data, and the gate skips the
-      # benchmark jobs while the measured program is unchanged — so one sample
-      # can answer for every pull request opened since. That is the gate working
-      # rather than a defect, but the report does not say it: CodSpeed prints a
-      # footnote only when it calls the base *unexpected*, and on one PR the
-      # second run dropped that footnote while keeping the same 13-commit base.
-      #
-      # ⚠ AFTER the cgroup sampler, never between its two halves — the pair
-      # brackets the measured step and a step inserted between them would put
-      # this script's own allocations inside the measurement's window.
-      #
-      # `if: always()`, because a base that is a day old is worth naming most on
-      # the run that just failed against it.
+      # Names the commit CodSpeed compares with and its age, which its report
+      # leaves out.
+      # ⚠ After the second sample, never between the two: they enclose the
+      # measured step alone.
       - name: Report the base this comparison reads against
         if: always() && github.event_name == 'pull_request'
         env:
@@ -479,10 +212,7 @@ jobs:
   adapters:
     name: Adapter hot-path benchmarks (6 frameworks)
     needs: gate
-    # VERBATIM copy of the `core` guard above — see it for the full rationale
-    # (gate, fork-PR security on the self-hosted VPS, release PRs/merges,
-    # Dependabot). Deliberately duplicated rather than hoisted: `if` has no
-    # workflow-level form, and the two jobs must not drift.
+    # The guard of `core`, and a clause on `suites`.
     if: >-
       needs.gate.outputs.run == 'true' &&
       (github.event_name != 'workflow_dispatch' ||
@@ -491,69 +221,45 @@ jobs:
       (github.event.pull_request.head.repo.full_name == github.repository &&
       github.event.pull_request.user.login != 'dependabot[bot]')) &&
       !startsWith(github.head_ref, 'changeset-release/')
-    # Same self-hosted VPS as the core job: consistent hardware; the runner
-    # processes one job at a time, so core/adapters queue, never race.
-    # ⚑ The second clause, after the gate's, reads the `suites` input: it only
-    # ever skips this job on a manual dispatch, so every other run takes BOTH
-    # suites whenever `gate` runs either — which is what CodSpeed's aggregation
-    # requires.
+    # As in `core`. The clause on `suites` skips this job on a dispatch alone,
+    # so on a push both suites run or neither does.
     runs-on: self-hosted
-    # Same bound and rationale as `core`: measured 231 s here, so 30 min
-    # is ~8x headroom instead of the invisible 360-minute default.
     timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@v7
-        # Same persistent-runner reuse as `core`: keep gitignored node_modules
-        # between runs (this suite's own dist/ is regenerated by the prebuild
-        # step below — emptyOutDir: true).
+        # As in `core`; the prebuild below writes this suite's bundles anew.
         with:
           persist-credentials: false
           clean: false
 
       - name: Setup
         uses: ./.github/actions/setup
-        # Skip the ~200 MB pnpm-store cache round-trip — store + node_modules
-        # live on this runner's local disk (see `core` for the numbers).
         with:
           store-cache: "off"
 
-      # Same settle as `core` above — see it for the measurement. Duplicated
-      # rather than hoisted, like every other guard in this file: `if`/steps
-      # have no workflow-level form and the two jobs must not drift.
+      # As in `core`.
       - name: Settle the setup tail
         run: |
           sync
           sleep 10
 
-      # codspeed-runner is cargo-installed (rev pin below); ~/.cargo/bin is
-      # not on Actions' non-login-shell PATH — same fix as `core`.
       - name: Put cargo bin dir on PATH (for cargo-installed codspeed-runner)
         run: echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
 
-      # OUTSIDE the CodSpeed action on purpose: vite build must not be
-      # instrumented — only the bench process is. The bench itself is a single
-      # direct `node` (no vitest, no spawn hops), the exact process shape whose
-      # V8-flag injection the core job already proved on this runner.
+      # ⚠ Outside the CodSpeed action, which would measure the build.
       - name: Prebuild the bench apps (vite ×6, production, NOT instrumented)
         working-directory: benchmarks
-        # via the workspace script (not `pnpm exec vite`) so knip resolves the
-        # vite binary against benchmarks/package.json, where it is declared.
-        # The script also bundles the angular graph first (turbo): the angular
-        # suite resolves @real-router/* to built dist — see vite/base.mts.
+        # Through the workspace's script, where knip finds the `vite` it
+        # declares. The script bundles the packages of the angular suite first,
+        # which reads their `dist`.
         run: pnpm run prebuild:adapter
 
-      # Same cgroup sampler as `core` — same unit, same ceiling, same
-      # exposure. Its rationale is stated once, on the core job's copy.
       - name: Sample cgroup — before
         run: bash "$GITHUB_WORKSPACE/scripts/cgroup-sample.sh" capture "$RUNNER_TEMP/cgroup-before.txt"
 
-      # runner-version: rev:… = cargo-install path (github.com + crates.io
-      # only; codspeed.io is unreachable from this VPS ~50% of the time).
-      # cargo self-caches the rev, so this is zero-network after the first
-      # compile the core job already paid. ⚠ Keep the rev, the action version,
-      # `mode` and the (absent) `token:` in lockstep with `core` — see that
-      # step's note on why aggregation depends on it.
+      # ⚠ The action, `mode`, `runner-version` and the absent `token:` are the
+      # ones of `core`.
       - name: Run adapter benchmarks under CodSpeed
         uses: CodSpeedHQ/action@ca909ca8b60401c041f627a1d9117aa90dce9524 # v5.8.1
         with:
@@ -562,8 +268,6 @@ jobs:
           working-directory: benchmarks
           run: node --import tsx adapter-bench/codspeed.mts
 
-      # always(): a reclaim may be WHY the step above failed, so the sample is
-      # worth more on the failing path than on the green one.
       - name: Sample cgroup — after
         if: always()
         run: |
