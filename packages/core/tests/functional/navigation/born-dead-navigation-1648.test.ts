@@ -19,8 +19,8 @@ import type { Mock } from "vitest";
  * It used to walk on regardless and get refused at the very end, by a
  * coincidence of topology rather than by anything that had decided it
  * (`COMPLETE` is not declared where it had landed). Since the identity became
- * the plan object, `startTransition` reports whether the edge fired and the
- * pipeline refuses at the seam.
+ * the plan object, `startTransition` reports whether the send left the machine
+ * in `TRANSITION_STARTED`, and the pipeline refuses at the seam.
  *
  * ⚠ **The rejection is NOT what discriminates, and neither are the guards.**
  * Both configurations reject `TRANSITION_CANCELLED`, and the liveness fence at

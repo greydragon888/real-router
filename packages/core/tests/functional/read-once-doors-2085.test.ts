@@ -14,9 +14,9 @@ import type { Router, State } from "@real-router/core/types";
  * the second answer is the one that shipped.
  *
  * ⚑ This file owns the OUTCOMES — which route commits, which slot set a
- * comparison runs on, which `cause` is attached. The read COUNTS live in
- * `read-count-authority.test.ts`, in one table with every other door, so no
- * number is written twice.
+ * comparison runs on, whose read of a thrown `cause` is the first. The read
+ * COUNTS live in `read-count-authority.test.ts`, in one table with every other
+ * door, so no number is written twice.
  *
  * ⚠ A drifting fixture is what makes these outcomes observable at all. Against
  * a plain State every cell below answers identically whether the door reads

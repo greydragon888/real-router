@@ -289,6 +289,9 @@ describe("#1643 — leaving a state always asks canDeactivate", () => {
           onTransitionError: (_toState, _fromState, error) => {
             observed.push(error);
           },
+          onTransitionCancel: (toState) => {
+            observed.push(["cancel", toState.name]);
+          },
         }));
         logged.length = 0;
 

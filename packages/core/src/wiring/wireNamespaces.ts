@@ -444,9 +444,9 @@ function wireNavigation<Dependencies extends DefaultDependencies>(
     sendTransitionFail: (fromState, error, nav) => {
       ns.eventBus.sendFail(fromState, error, nav);
     },
-    // Channel (b): early refusals (ROUTE_NOT_FOUND, the P3 channel guard,
-    // same-state) report to observers without moving the machine — there is no
-    // transition of theirs to fail.
+    // Past the machine: the exit reports here a failure met without a plan — a
+    // refusal or a throw before the announce, the 404 door's, a plugin's report.
+    // There is no transition of its own to fail.
     emitTransitionError: (toState, fromState, error) => {
       ns.eventBus.emitTransitionError(toState, fromState, error);
     },

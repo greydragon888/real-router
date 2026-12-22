@@ -246,13 +246,14 @@ export class NavigationNamespace {
   }
 
   /**
-   * The producer's own fire-and-forget guarantee (#721): whatever leaves a
-   * public method here is safe to drop on the floor. `#onSuppressed` logs once
-   * each rejection `isExpectedRejection` does not accept, whether or not the
-   * caller catches it, through `reportUnexpected`, the report `start()`'s net
-   * makes.
+   * The producer's own fire-and-forget guarantee (#721): whatever leaves
+   * `navigate`, `navigateToState` or `navigateToDefault` is safe to drop on the
+   * floor. `#onSuppressed` logs once each rejection `isExpectedRejection` does
+   * not accept, whether or not the caller catches it, through
+   * `reportUnexpected`, the report `start()`'s net makes. `bootToState` goes past
+   * this checkpoint: `start()`'s net covers what it returns.
    *
-   * ONE checkpoint per public method, deliberately — not a `.catch()` at each of
+   * ONE checkpoint per method, deliberately — not a `.catch()` at each of
    * its return sites. A forgotten site is invisible until it leaks; a
    * single choke point cannot be forgotten. And the
    * discriminator is the returned VALUE's identity, not a flag the facade reads
@@ -260,8 +261,8 @@ export class NavigationNamespace {
    * re-suppressing them buys nothing and costs a derived promise.
    *
    * A synchronously-returned `State` passes through: there is no rejection to
-   * suppress, and its caller builds the promise — `Router.#asPromise` with
-   * `Promise.resolve`, `RouterLifecycleNamespace.start` with `await`.
+   * suppress, and its caller builds the promise, `Router.#asPromise` with
+   * `Promise.resolve`.
    *
    * A promise leaves as the class the global name `Promise` holds at the call,
    * and the handler goes on what leaves (#3106): `Promise.resolve` hands core's

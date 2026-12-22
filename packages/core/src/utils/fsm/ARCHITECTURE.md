@@ -124,14 +124,10 @@ class FSM {
 The transition table is a nested record: `state → event → nextState`.
 
 ```typescript
-// Example: Router FSM
+// Two states of the router's table; the diagram under "Router FSM States" draws all of it
 {
-  IDLE:               { START: "STARTING", DISPOSE: "DISPOSED" },
-  STARTING:           { STARTED: "READY", FAIL: "IDLE" },
-  READY:              { NAVIGATE: "TRANSITION_STARTED", FAIL: "READY", STOP: "IDLE" },
-  TRANSITION_STARTED: { NAVIGATE: "TRANSITION_STARTED", LEAVE_APPROVE: "LEAVE_APPROVED", CANCEL: "READY", FAIL: "READY" },
-  LEAVE_APPROVED:     { NAVIGATE: "TRANSITION_STARTED", COMPLETE: "READY", CANCEL: "READY", FAIL: "READY" },
-  DISPOSED:           {},  // terminal — no outgoing transitions
+  STARTING: { STARTED: "READY", FAIL: "IDLE", STOP: "IDLE", DISPOSE: "DISPOSED" },
+  DISPOSED: {}, // terminal — no outgoing transitions
 }
 ```
 
@@ -343,16 +339,15 @@ This is intentional: FSM prioritizes state consistency over listener execution g
 `TPayloadMap` enforces per-event payload types at compile time:
 
 ```typescript
+// Shortened: `routerFSM.ts` declares the rest of NAVIGATE and COMPLETE
 interface RouterPayloads {
-  NAVIGATE: { toState: State; fromState: State | undefined };
-  COMPLETE: {
-    state: State;
-    fromState: State | undefined;
-    opts: NavigationOptions;
-  };
-  FAIL: { toState?: State; fromState?: State; error?: unknown };
-  CANCEL: { toState: State; fromState: State | undefined };
-  // START, STARTED, STOP not listed → no payload allowed
+  NAVIGATE: { toState: State; fromState?: State };
+  LEAVE_APPROVE: { toState: State; fromState?: State };
+  COMPLETE: { toState: State; fromState?: State; opts: NavigationOptions };
+  FAIL: { nav?: object; fromState?: State; error?: Error };
+  CANCEL: { fromState?: State; reason?: unknown };
+  SYSTEM_COMMIT: { toState: State; fromState?: State; opts: NavigationOptions };
+  // START, STARTED, STOP, DISPOSE not listed → no payload allowed
 }
 
 fsm.send("NAVIGATE", { toState, fromState }); // required
@@ -439,9 +434,9 @@ fsm.send("NAVIGATE", { toState, fromState });
 // ...
 
 // 3. Complete transition
-fsm.send("COMPLETE", { state, fromState, opts });
+fsm.send("COMPLETE", { toState, fromState, opts });
 //    → #state = READY
-//    → action: emitter.emit("$$success", state, fromState, opts)
+//    → action: emitter.emit("$$success", toState, fromState, opts)
 ```
 
 ## Performance Characteristics

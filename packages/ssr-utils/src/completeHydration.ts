@@ -382,14 +382,14 @@ export function installCompletion(
       api.addEventListener(
         events.TRANSITION_ERROR,
         (toState: State | undefined) => {
-          // Core reports a refusal that starts no transition on this event
+          // Core reports a failure that starts no transition on this event
           // too, while another transition runs (#2779): only a transition's
           // own error settles it.
           if (running === undefined || toState?.context === running.context) {
             settle(toState);
           }
 
-          // A refusal before any transition starts names no state.
+          // A failure before any transition starts names no state.
           if (toState !== undefined) {
             failsStart(toState);
           }

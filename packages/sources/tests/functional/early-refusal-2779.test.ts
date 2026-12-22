@@ -9,7 +9,7 @@ import type { Router, State } from "@real-router/core";
 
 // Core reports a refusal that starts no transition on `TRANSITION_ERROR`, with
 // no `TRANSITION_START` before it, and it may do so while another transition
-// is in flight (#2779). Each refusal below reaches a different emission site.
+// is in flight (#2779). Each refusal below comes from a door of its own.
 const REFUSALS: Record<string, (router: Router) => Promise<unknown> | void> = {
   SAME_STATES: (router) => router.navigate("home").catch(() => {}),
   ROUTE_NOT_FOUND: (router) => router.navigate("nowhere").catch(() => {}),

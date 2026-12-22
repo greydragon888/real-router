@@ -927,9 +927,9 @@ export class RouteLifecycleNamespace<
   /**
    * Shared implementation for synchronous guard checks.
    * Only `true` allows (#2823); every other answer is `false`. A thenable cannot
-   * be waited for here, so it is adopted, its rejection is logged as a throw is
-   * (#3110), and a diagnostic says which of the two it met: a thenable, or an
-   * answer that is neither a boolean nor a thenable.
+   * be waited for here, so it is adopted, its rejection is logged rather than
+   * left unhandled (#3110), and a diagnostic says which of the two it met: a
+   * thenable, or an answer that is neither a boolean nor a thenable.
    * What the guard throws leaves as it is, for each caller to answer for.
    *
    * @param functions - Map of compiled guard functions to look up

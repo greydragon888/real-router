@@ -188,7 +188,7 @@ export class LoggerPlugin {
         fromState: State | undefined,
         err: RouterError | Error,
       ) => {
-        // Core also reports a refusal that starts no transition here, and
+        // Core also reports a failure that starts no transition here, and
         // may do so while another transition runs. A transition's own error
         // carries a `toState` with that transition's `context`, so another one
         // is logged without the transition's timing or marks and leaves its

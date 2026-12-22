@@ -141,9 +141,10 @@ export function asFailure(error: unknown): Error {
  * cancellation outside it to nobody. `failure-report-authority-3088.test.ts`
  * holds the places that report a failure, `start()`'s own among them: one that
  * fails while the router is still `STARTING` is reported by
- * `STARTING --FAIL-->`. A call refused because the router is not running, or
- * made where `Router.#assertNotReentrant` bans one, is no navigation and is
- * reported to nobody.
+ * `STARTING --FAIL-->`. A call the router refuses before it has a navigation is
+ * reported to nobody: one made while the router is not running, or where
+ * `Router.#assertNotReentrant` bans one, a `start()` on a running router, and
+ * what the facade refuses synchronously.
  *
  * ⚑ What it hands out, where core built it, is the navigation's END, recorded
  * whether or not the navigation started: a guard waiting on one refused as

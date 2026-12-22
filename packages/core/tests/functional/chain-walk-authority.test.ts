@@ -53,10 +53,10 @@ import { describe, expect, it } from "vitest";
  * recorded here as an unexamined member rather than a filed defect.
  *
  * ⚠ **Neither shape is wrong by itself**, and this table does not pretend
- * otherwise. Walking the chain is CORRECT on an `Error` (`"cause" in thrown`), on
- * the router instance (methods live on the prototype), and on any bag core built
- * a line earlier. Every entry therefore carries a verdict and a reason, and the
- * assertion is on the whole set: a new site must be classified, not merely added.
+ * otherwise. Walking the chain is CORRECT on the router instance (methods live on
+ * the prototype), and on any bag core built a line earlier. Every entry therefore
+ * carries a verdict and a reason, and the assertion is on the whole set: a new
+ * site must be classified, not merely added.
  *
  * ⚠ **Addressed by file + the matched text, never by line number** — the sites
  * this file exists to watch are edited often, and a `:NNN` citation rots on the

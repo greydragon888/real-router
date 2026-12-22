@@ -29,8 +29,36 @@ router.navigate(name, params, search, opts)
   └── ASYNC PATH: finishAsyncNavigation() → await → completeTransition()
 ```
 
-On error at any step: `emitTransitionError()` → `Plugin.onTransitionError()` → the
-promise rejects with a `RouterError`.
+**A failed navigation leaves by one exit** (#3088). Every door hands the failure
+of its navigation to `failNavigation` (`transition/errorHandling.ts`) and the
+caller gets what comes back, so the caller and every observer of
+`TRANSITION_ERROR` get ONE object, reported once:
+
+- a decision of the router is a `RouterError`: a guard that answers anything but
+  `true`, a route that is not there, a cancellation;
+- what application or plugin code threw arrives as it was thrown, and so does what
+  core threw on input it cannot use, a missing path param for one;
+- a value that is not an `Error`, or cannot be read, arrives as the `cause` of
+  one. `asFailure`'s docblock says which values those are.
+
+While the machine carries the navigation, the exit reports through it: `FAIL`, or
+`CANCEL` for a cancellation. A failure before the announce, the 404 door's and a
+plugin's `emitTransitionError` go to the observers past the machine, and a
+cancellation there goes to no observer. A call the router refuses before it has a
+navigation is not reported: one made while the router is not running, or inside a
+window of the reentrancy ban, a `start()` on a running router, and what the facade
+refuses synchronously — a query key in `params`, a plugin's check, a non-string
+path for `navigateToNotFound()`. `failure-report-authority-3088.test.ts` holds the
+places that report.
+
+**`start()`'s navigation goes through `bootToState`**, which is `navigateToState`
+without the `#settle` checkpoint below: `start()` has a net of its own, which logs
+a rejection core does not expect only when nothing subscribed to it. A start that
+fails while the router is still `STARTING` is reported by `STARTING --FAIL-->`,
+from `Router.#unwindFailedStart`, with the object the caller gets, a cancellation
+included. Past `STARTING`, what a `start` interceptor throws reaches the caller as
+it was thrown, and no observer; a `stop()` during the start outranks both, and the
+start rejects with `TRANSITION_CANCELLED`.
 
 **Cached error fast paths.** `SAME_STATES` and `ROUTER_NOT_STARTED` return
 pre-allocated rejections, frozen because under the platform `Promise` every
@@ -44,20 +72,22 @@ nothing. `thrown-error-open-authority-2775.test.ts` holds that no call closes
 a `RouterError` and that every shared one is locked. `freezeThrownError` stays
 on `@real-router/core/utils` as a no-op: plugin releases already published
 import it, under peer ranges that admit this core. Internal rule: **never mutate
-a caught error you do not own** — `rethrowAsRouterError` re-codes a copy.
+a caught error you do not own** — `recodedCopy` re-codes a copy.
 
 **`navigateToNotFound()` bypasses the pipeline, but not the machine and not the
 guards.** It emits only `TRANSITION_SUCCESS`, takes a `SYSTEM_COMMIT` edge, and
 **asks the current route's `canDeactivate`** — leaving is still leaving, and this
 is the primitive URL plugins call on an unmatched Back. A refusal throws
-`CANNOT_DEACTIVATE`; an async guard cannot be answered synchronously and resolves
-to **refuse**, the fail-safe direction for a guard whose job is preventing loss,
-and its promise is adopted: a rejection is logged as a throw is
-(`async-guard-in-a-sync-check-2797.test.ts`, `thenable-adoption-3110.test.ts`). The
-door commits from the state it read before asking, so it asks inside a window
-of the reentrancy ban (`isCommittingNotFound`): a navigation the guard starts
-is refused, and the guard's own verdict decides. Pinned by
-`reentrant-doors-2786.test.ts`.
+`CANNOT_DEACTIVATE`, and what a synchronous guard throws leaves through the exit.
+The door throws past `#settle`, so it writes the log line of an unexpected failure
+itself; `not-found-deactivation-1643.test.ts` holds both. An async guard cannot be
+answered synchronously and resolves to **refuse**, the fail-safe direction for a
+guard whose job is preventing loss, and its promise is adopted: a rejection is
+logged, not left unhandled (`async-guard-in-a-sync-check-2797.test.ts`,
+`thenable-adoption-3110.test.ts`). The door commits from the state it read before
+asking, so it asks inside a window of the reentrancy ban (`isCommittingNotFound`):
+a navigation the guard starts is refused, and a synchronous guard that lets the
+refusal escape has thrown it. Pinned by `reentrant-doors-2786.test.ts`.
 
 ⚑ **`replace()`'s revalidation opts out of `canDeactivate` on every arm, and that
 is a RULE rather than two exceptions.** A tree swap is an operation the
@@ -75,15 +105,18 @@ promise they return leaves `#settle` with a handler of core's attached.
 `[router] Unexpected navigation error`, whether or not the caller catches it,
 through `reportUnexpected`, the report `start()`'s net makes: a report that
 throws — the logger's `error` — goes to `console.error` with the rejection and
-the throw, and a `console.error` that throws in turn is left unhandled. A guard
-block is an expected outcome — `await` the call or observe it through
-`onTransitionError`.
+the throw, and a `console.error` that throws in turn is left unhandled. A guard's
+refusal is an expected outcome — `await` the call or observe it through
+`onTransitionError`. What a guard throws is judged as any rejection is, so a bug
+in one is logged — unless the navigation was cancelled meanwhile: its caller then
+gets `TRANSITION_CANCELLED`, and the bug is neither reported nor logged.
 
 #NavigationNamespace File Structure
 
 ```
 namespaces/NavigationNamespace/
-├── NavigationNamespace.ts  — the four entry points, their #settle checkpoint, the DI bag
+├── NavigationNamespace.ts  — the four entry points, `start()`'s bootToState, the #settle
+│                             checkpoint, the DI bag
 ├── constants.ts · types.ts · index.ts
 └── transition/
     ├── executeNavigation.ts   — executeNavigation + the two-pass prologue, completeImmediate,
@@ -92,7 +125,8 @@ namespaces/NavigationNamespace/
     │                            adoptGuardAnswer
     ├── completeTransition.ts  — completeTransition, buildTransitionMeta
     ├── navigateToNotFound.ts  — the one commit primitive that is NOT a transition
-    └── errorHandling.ts       — handleGuardError, routeTransitionError, resolveAsyncGuard
+    └── errorHandling.ts       — failNavigation (the one exit), asFailure, asCancellation,
+                                 handleGuardError, leaveFailure, resolveAsyncGuard
 ```
 
 **The namespace holds no per-navigation state.** The controller is a field of the
@@ -177,9 +211,10 @@ measured regression on the guard-free arc. Pinned by
 event and no state.
 
 ⚑ **The window in FRONT of the earliest registration is owned by one inline check
-right after the announce.** `beginTransition` reads `opts` between the entry
-pre-check and the announce, and reading a Proxy-backed `opts` IS a call into
-application code — so a getter that aborts there would leave every bridge standing
+right after the announce.** Between the entry's read of `opts.signal` and the
+announce the entry walks the rest of the caller's `opts`, Proxy-backed by contract,
+and superseding a navigation in flight runs that one's listeners. Both ARE calls
+into application code — so an abort raised there would leave every bridge standing
 on a dead signal, and `addEventListener` never fires retroactively. The scope
 ADOPTS what the signal already says, once. **After** the announce is the whole
 constraint: `CANCEL` is declared on the band only, so asking earlier is a table
@@ -188,10 +223,10 @@ which counts `TRANSITION_CANCEL` because the navigation's OUTCOME never
 discriminated.
 
 **What cancellation stops, and what it deliberately does not.** It stops
-**guards**: the fence at the head of every guard step asks the same pair the
-asynchronous half asks — still the navigation in flight, and the controller not
-aborted — so after `TRANSITION_CANCEL` no guard of that navigation runs, on any
-source and any phase. **`aborted` is the term that decides on every source.**
+**guards**: the fence at the head of every guard step asks what the asynchronous
+half asks, one term, whether the signal of the navigation's own controller is
+`aborted`, so after `TRANSITION_CANCEL` no guard of that navigation runs, on any
+source and any phase.
 
 It does **not** stop the `subscribeLeave` dispatch, and that is the contract
 rather than a residue: a listener whose leave was approved is still called, with
@@ -207,43 +242,44 @@ invocations after the cancel, because the navigation's outcome does not
 discriminate.
 
 **Cancellation wins regardless of ORDER, and a cancelled navigation reports
-nothing.** A navigation that is no longer the one in flight is a cancellation,
-whatever its guard decided: no `TRANSITION_ERROR`, and `navigate()` rejects
-`TRANSITION_CANCELLED` carrying the original error as `reason`. ⚠ The two failure
-arcs read DIFFERENT facts about one question — did the machine cancel THIS
-navigation: `finishAsyncNavigation` holds its own controller and asks
-`!signal.aborted`; the synchronous `handleNavigateError`, which may run where no
-controller exists, asks the navigation's `cancelReason`, which only the `CANCEL`
-action writes. A phase read (`isTransitioning()`) answers for whichever
-navigation the machine holds: after a guard redirects to a route an async guard
-holds and then refuses, the redirect's. Pinned by
+nothing more.** Whatever its guard or listener did, there is no
+`TRANSITION_ERROR`, and `navigate()` rejects with `TRANSITION_CANCELLED`. What the
+guard or listener threw is that error's `reason` on the synchronous arc; on the
+asynchronous one only when it wins the race against the abort, and it is dropped
+otherwise. ⚠ The two failure arcs read DIFFERENT facts about one question — did
+the machine cancel THIS navigation: `finishAsyncNavigation` holds its own
+controller and asks `!signal.aborted`; the synchronous `handleNavigateError`,
+which may run where no controller exists, asks the navigation's `cancelReason`,
+which only the `CANCEL` action writes. A phase read (`isTransitioning()`) answers
+for whichever navigation the machine holds: after a guard redirects to a route an
+async guard holds and then refuses, the redirect's. Pinned by
 `redirect-then-refuse-2788.test.ts`.
 
 **Non-cooperative guards are bounded.** `finishAsyncNavigation` races the guard
 completion against the controller's abort, so an async guard whose Promise never
 settles and ignores `signal` cannot wedge `navigate()`.
 
-A guard cancels quietly by throwing `RouterError(TRANSITION_CANCELLED)` — it is
-**preserved**, so `onTransitionError` does not fire. Any other thrown
-`RouterError` is re-coded to `CANNOT_ACTIVATE` / `CANNOT_DEACTIVATE` **on a
-copy**, because the thrown instance may be one of the cached singletons. An
-`AbortError` is re-coded as any error is: whether the navigation itself was
+A guard cancels quietly by throwing `RouterError(TRANSITION_CANCELLED)`, and
+`onTransitionError` does not fire. Anything else it throws fails the navigation
+and arrives as thrown, an `AbortError` too: whether the navigation itself was
 cancelled is asked of its liveness on the failure arcs, never of the error's
 `name`.
 
-⚠ **Another navigation's END is re-coded too, whatever its shape.** Core
-records what it aborts a navigation's signal with and what it rejects its
-promise with (`navigationEnds.ts`), of those the values it built; a guard
-holding one was waiting on that navigation's work — a request deduplicated
-across navigations, or its promise — so the guard's own navigation fails
-rather than cancelling quietly. A guard holding its OWN navigation's end
-belongs to a navigation that is cancelled, and the failure arcs restate the
-failure as that cancellation. A value the application handed in — the reason
-of a caller's `opts.signal`, a quiet cancel a guard threw — is never another
-navigation's end, so a guard raising it again is judged as anything it throws:
-a `RouterError(TRANSITION_CANCELLED)` cancels quietly, an `AbortError` fails.
-Pinned by `another-navigations-end-in-a-guard.test.ts`. A `subscribeLeave`
-listener that throws or rejects with an end fails its navigation the same way,
+⚠ **Another navigation's END is the one value re-coded**: to the phase's
+`CANNOT_ACTIVATE` / `CANNOT_DEACTIVATE`, on a copy, because that navigation's
+caller and observers hold the original. Core records what it aborts a navigation's
+signal with and what it rejects its promise with, a refusal before the announce
+included (`navigationEnds.ts`), of those the values it built; a guard holding one
+was waiting on that navigation's work — a request deduplicated across navigations,
+or its promise — so the guard's own navigation fails, rather than being decided by
+the other one's code. A guard holding its OWN navigation's end belongs to a
+navigation that is cancelled, and the failure arcs restate the failure as that
+cancellation. A value the application handed in — the reason of a caller's
+`opts.signal`, a quiet cancel a guard threw — is never another navigation's end,
+so a guard raising it again is judged as anything it throws: a
+`RouterError(TRANSITION_CANCELLED)` cancels quietly, an `AbortError` fails. Pinned
+by `another-navigations-end-in-a-guard.test.ts`. A `subscribeLeave` listener that
+throws or rejects with an end fails its navigation the same way,
 `CANNOT_DEACTIVATE` through `leaveFailure`; pinned by
 `another-navigations-end-in-a-leave-listener.test.ts`.
 
@@ -252,10 +288,11 @@ listener that throws or rejects with an end fails its navigation the same way,
 rejects with that `RouterError`. `routeTransitionError` picks the edge by the
 outcome, and sends each only while the machine still carries the navigation:
 `sendCancelIfInFlight` compares `ctx.inflight` by reference, as `mayFail` does for
-`FAIL`, and `FAIL` is sent only inside the band, because `STARTING`'s `FAIL` edge
-asks nothing. A guard that redirects and then cancels quietly has handed the band
-to the redirect, which a band-only ask would cancel. Pinned by
-`quiet-cancel-leaves-the-band-2787.test.ts`.
+`FAIL`. `FAIL` is sent only inside the band: outside it the navigation has
+committed, and no failure follows a commit — while `STARTING`'s `FAIL` edge, which
+asks nothing, would end a restart begun inside that commit. A guard that redirects
+and then cancels quietly has handed the band to the redirect, which a band-only
+ask would cancel. Pinned by `quiet-cancel-leaves-the-band-2787.test.ts`.
 
 ---
 

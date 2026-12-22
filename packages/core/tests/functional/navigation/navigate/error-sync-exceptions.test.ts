@@ -247,7 +247,7 @@ describe("router.navigate() - error sync exceptions", () => {
     });
 
     // Test 5: Error.cause is preserved (ES2022+)
-    it("should preserve Error.cause in metadata", async () => {
+    it("should hand on a thrown Error with its cause", async () => {
       const rootCause = new Error("Root cause");
       const throwingHookFactory = () => () => {
         const error = new Error("Hook error with cause");
@@ -349,7 +349,7 @@ describe("router.navigate() - error sync exceptions", () => {
       expect(state.name).toBe("users");
     });
 
-    it("should preserve Error.cause in metadata for middleware", async () => {
+    it("should resolve when an onTransitionSuccess hook throws an Error with a cause", async () => {
       const rootCause = new Error("Root cause in middleware");
       const throwingMiddlewareFactory = () => () => {
         const error = new Error("Middleware error with cause");

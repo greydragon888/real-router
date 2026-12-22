@@ -27,9 +27,8 @@ import type { NavigationOptions, Router, State } from "@real-router/core";
  *
  * ⚠ **"Empty" is exact, and narrower than "no application code runs here".** The
  * ANNOUNCE below the verdict runs plenty — `TRANSITION_SUCCESS` goes
- * synchronously into every plugin hook and every `router.subscribe` listener,
- * and the `ROUTE_NOT_FOUND` arm does the same through `sendTransitionFail`. Both
- * stand BELOW the verdict and were never what the rule was about. The claim
+ * synchronously into every plugin hook and every `router.subscribe` listener. It
+ * stands BELOW the verdict and was never what the rule was about. The claim
  * pinned here is: between the ask and the send there is bookkeeping and nothing
  * else.
  */
@@ -179,10 +178,10 @@ describe("#1719 — the commit reads nothing off the caller's options", () => {
     expect(readsAtAnnounce).toBeGreaterThan(0);
 
     // The property. Every read the router performs stands ABOVE the announce —
-    // the prologue's (`forceReplaceFromUnknown`, `isSameNavigation`) and the
-    // entry's own snapshot. Counted rather than traced, because the navigation's
-    // OUTCOME is identical either way: a getter that merely returns a value
-    // yields the same commit wherever it is read from.
+    // the entry's read of `signal` and its walk of the other keys. Counted
+    // rather than traced, because the navigation's OUTCOME is identical either
+    // way: a getter that merely returns a value yields the same commit wherever
+    // it is read from.
     //
     // Mutationally validated: putting `buildTransitionMeta` back on `opts` makes
     // this three (`reload` / `replace` / `redirected`, read inside the commit).

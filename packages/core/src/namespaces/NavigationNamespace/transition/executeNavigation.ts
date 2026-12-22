@@ -491,12 +491,12 @@ export function executeNavigation(
     //
     // `addEventListener` never fires retroactively, so a bridge is only as good
     // as the instant it was registered, and a window stands in front of the
-    // earliest one: AFTER the entry snapshot, `forceReplaceFromUnknown`'s spread
-    // and `isSameNavigation` read the caller's object again — reads that ARE
-    // application code when `opts` is accessor- or Proxy-backed. An abort raised
-    // there is what `entry-abort-boundary` pins as announced-then-cancelled;
-    // without this line it left the bridge on a dead signal and the machine
-    // untold.
+    // earliest one. After the entry has read the signal, application code runs
+    // twice before the announce: `adoptNavigationOptions` walks the caller's
+    // object, accessor- or Proxy-backed by contract, and superseding a navigation
+    // in flight runs that one's listeners. An abort raised there leaves, without
+    // this line, the bridge on a dead signal and the machine untold;
+    // `entry-abort-boundary` pins a getter's as announced-then-cancelled.
     //
     // ⚠ Here and not beside the registration it protects: `CANCEL` is declared
     // in the band only, so asking earlier is a table no-op — moving this above
@@ -755,8 +755,8 @@ async function finishAsyncNavigation(
 
     throw outcome;
     // NB: emptying the `finally` is NOT equivalent (#1684). This IS the abort
-    // for every failure the machine never hears about — a rejecting guard, a
-    // leave listener that threw — so removing it leaves a captured leave signal
+    // for a guard that rejected and a leave listener that threw: the `FAIL`
+    // action aborts no controller, so removing it leaves a captured leave signal
     // unaborted on a navigation that failed.
   } finally {
     // Detach the abort-race listener before the release below aborts the

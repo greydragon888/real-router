@@ -108,7 +108,7 @@ Derived source that wraps `getErrorSource` with integrated "dismissed version" s
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `error` | `RouterError \| null` | Non-null only while `underlying.version > dismissedVersion` |
+| `error` | `RouterError \| Error \| null` | Non-null only while `underlying.version > dismissedVersion` |
 | `toRoute` / `fromRoute` | `State \| null` | Same as underlying error source; `null` when error is dismissed |
 | `version` | `number` | Monotonic version from `getErrorSource` |
 | `resetError` | `() => void` | Dismisses current error — `dismissedVersion = version`. Next error (new version) becomes visible. |
@@ -198,7 +198,7 @@ All cached factories use `WeakMap<Router, T>` (or `WeakMap<Router, Map<key, T>>`
 
 The `isLeaveApproved` flag is set to `true` only when `TRANSITION_LEAVE_APPROVE` event fires. It resets to `false` on `TRANSITION_SUCCESS`, the transition's own `TRANSITION_ERROR`, or `TRANSITION_CANCEL`. This allows UI to show a "loading" state during the activation phase after deactivation guards pass.
 
-A `TRANSITION_ERROR` is the transition's own when its `toState` carries the `context` of the one the snapshot shows — from its `TRANSITION_START`, or its `TRANSITION_LEAVE_APPROVE` for a source created after the start. Core reports a refusal that starts no transition on the same event, possibly while a transition is in flight, and that refusal leaves the snapshot alone (#2779); `tests/functional/early-refusal-2779.test.ts` holds the cases.
+A `TRANSITION_ERROR` is the transition's own when its `toState` carries the `context` of the one the snapshot shows — from its `TRANSITION_START`, or its `TRANSITION_LEAVE_APPROVE` for a source created after the start. Core reports a failure that starts no transition — a refusal, or a `forwardTo` callback that throws — on the same event, possibly while a transition is in flight, and that one leaves the snapshot alone (#2779); `tests/functional/early-refusal-2779.test.ts` holds the cases.
 
 ### Cached sources ignore external destroy()
 

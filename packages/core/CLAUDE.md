@@ -171,7 +171,9 @@ the criterion above:
 
 - **`PluginApi.emitTransitionError`'s argument is checked by no tier.** Core
   asserts nothing and asks no check position about it, so the plugin cannot
-  cover it either; every shape reaches `$$error` subscribers verbatim.
+  cover it either. It leaves by the exit of a failed navigation: an `Error`
+  reaches `$$error` subscribers as it is, any other value as the `cause` of one,
+  and a `RouterError(TRANSITION_CANCELLED)` reaches nobody.
   ⚠ Its sibling `navigateToNotFound` distrusts its own declared type at the same
   layer — the asymmetry is real, and it is this door that is the exception.
 
@@ -414,8 +416,8 @@ guard row 8 owns the rule.
 ⚠ **The async half is a THENABLE, not `Promise.prototype` (#2251).** A promise
 from another realm — a `vm` context, an iframe, a worker bridge, a federated
 module — is awaited exactly as a native one is, and a `then` that throws on read
-fails the navigation the way a throwing guard does rather than reaching the
-caller as a bare `TypeError`. `INVARIANTS.md` guard row 5 owns the rule.
+fails the navigation as a throw of the guard's own does: the caller gets what it
+threw. `INVARIANTS.md` guard row 5 owns the rule.
 
 ```typescript
 // WRONG — a State is not `true`: the navigation is refused, not redirected

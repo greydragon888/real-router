@@ -2340,11 +2340,11 @@ describe("the forwardTo fold's no-default arm (#1952)", () => {
 /**
  * How many times core reads a caller-owned SCALAR slot (#2085).
  *
- * These four doors read a single slot — a State's `name`, a thrown Error's three
- * fields, an array's `length` — and each of them asked once to DECIDE and again
- * to USE. The scalar shape is not new to this file (`#1882` counts a free
- * function's name reads, `#1843` a dependency name's coercions); what is new is
- * that the slot is read for one purpose and used for another.
+ * These doors read a single slot — a State's `name`, an array's `length` — and
+ * each of them asked once to DECIDE and again to USE. The scalar shape is not
+ * new to this file (`#1882` counts a free function's name reads, `#1843` a
+ * dependency name's coercions); what is new is that the slot is read for one
+ * purpose and used for another.
  *
  * ⚑ One table, one assertion, so a door that starts asking twice again reds
  * here rather than in whichever test happens to exercise it. The OUTCOMES those
@@ -2649,7 +2649,7 @@ describe("how many times core reads a caller-owned SCALAR slot (#2085)", () => {
   const liveClass = liveClassSites();
 
   it("DERIVED — the live class across every package, each site classified", () => {
-    // ⚑ The table above MEASURES four doors. This one ENUMERATES the class they
+    // ⚑ The table above MEASURES some doors. This one ENUMERATES the class they
     // belong to, by walking every package's `src` and the bare `shared/`
     // sources rather than by trusting a sweep run once.
     //

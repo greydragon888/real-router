@@ -5,14 +5,13 @@
 // `src` and reds when a site stops going through `putField`. That is exactly the
 // wrong instrument for asking whether the guard WORKS — it reads text, so a
 // present-but-broken guard passes it, and it says nothing about the outcome a
-// user would see. Measured before this file existed: reverting any one of NINE
+// user would see. Measured before this file existed: reverting any one of these
 // sites to a plain store reds the scan and NOTHING else.
 //
-// ⚠ The nine are not a random remainder. They are every door whose defect is
-// invisible in a green suite: a `<Link>` that stops printing a query key, a
-// navigation that rejects with a `TypeError` from a diagnostic, a route that
-// still MATCHES while its params come back empty. Each cell below asserts the
-// OUTCOME under all three shapes of the hazard, against the same call with a
+// ⚠ They are not a random remainder. They are every door whose defect is
+// invisible in a green suite: a `<Link>` that stops printing a query key, a route
+// that still MATCHES while its params come back empty. Each cell below asserts
+// the OUTCOME under all three shapes of the hazard, against the same call with a
 // pristine prototype.
 //
 // The hazard shapes, and why all three:

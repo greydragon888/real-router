@@ -885,8 +885,8 @@ describe("router.start() - error handling", () => {
   });
 
   // `STARTING --FAIL--> IDLE` is how a thrown start unwinds, and it is NOT a
-  // navigation failure — there is no target to name, and both of its senders
-  // (`Router.#unwindFailedStart`, `RouterLifecycleNamespace`) pass `undefined`.
+  // navigation failure — there is no target to name, and its one sender,
+  // `Router.#unwindFailedStart`, names none.
   //
   // Since #1671 that distinction is carried by the TABLE rather than by the
   // caller: the two IN-BAND FAIL edges read the target off `ctx.inflight` (the
@@ -943,13 +943,12 @@ describe("router.start() - error handling", () => {
       localRouter.stop();
     });
 
-    // The same rule, on the edge the split does NOT separate. `mayFail` admits
-    // a navigation-less FAIL from anywhere in the band, so this one does not
-    // take the `STARTING` edge above — it rides `TRANSITION_STARTED --FAIL-->
-    // READY`, whose action reads the context. The context there belongs to a
-    // LIVE navigation, and naming it would report somebody else's target as the
-    // thing that failed.
-    it("names no route when the failing start rides an IN-BAND edge either", async () => {
+    // A start that fails once the machine has moved on sends no `FAIL`:
+    // `#unwindFailedStart` asks `isStarting()`. `mayFail` admits a
+    // navigation-less FAIL from anywhere in the band, so one sent here would
+    // ride `TRANSITION_STARTED --FAIL--> READY`, report the LIVE navigation's
+    // target as the thing that failed and take the band from it.
+    it("reports nothing when the start fails inside a live navigation's band", async () => {
       // `allowNotFound: false` is load-bearing: the default fixture routes an
       // unmatched start into the 404 COMMIT, not the ROUTE_NOT_FOUND failure
       // this edge needs.
@@ -1026,9 +1025,7 @@ describe("router.start() - error handling", () => {
 
       // Nothing may be reported ABOUT the live navigation — and nothing may be
       // taken from it either.
-      for (const call of onError.mock.calls) {
-        expect(call[0]).toBeUndefined();
-      }
+      expect(onError).not.toHaveBeenCalled();
 
       releaseGuard();
 

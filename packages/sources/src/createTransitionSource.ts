@@ -51,11 +51,11 @@ export function createTransitionSource(
     source.updateSnapshot(IDLE_SNAPSHOT);
   };
 
-  // Core also reports a refusal that starts no transition (`SAME_STATES`, for
+  // Core also reports a failure that starts no transition (`SAME_STATES`, for
   // one) on `TRANSITION_ERROR`, and may do so while another transition runs.
   // A transition's own error carries a `toState` with that transition's
-  // `context` — the committed copy's, when the commit itself fails — and a
-  // refusal never does (#2779). With nothing shown the snapshot is idle.
+  // `context` — the committed copy's, when the commit itself fails — and such
+  // a failure never does (#2779). With nothing shown the snapshot is idle.
   const onTransitionError = (toState: State | undefined): void => {
     if (toState?.context === shown?.context) {
       resetToIdle();

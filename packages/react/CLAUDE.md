@@ -265,7 +265,7 @@ const handleClick = async () => {
 `RouterErrorBoundary` provides declarative error handling for navigation errors.
 Shows fallback alongside children (Fragment). Auto-resets on `TRANSITION_SUCCESS`.
 
-- `fallback: (error: RouterError, resetError: () => void) => ReactNode` — required
+- `fallback: (error: RouterError | Error, resetError: () => void) => ReactNode` — required
 - `onError?: (error, toRoute, fromRoute) => void` — side-effects (logging)
 - Subscribes to `createDismissableError(router)` from `@real-router/sources` via `useSyncExternalStore` — shared dismissal source, no local hook
 - Source cached via `WeakMap<Router, RouterSource>` — shared across multiple boundaries

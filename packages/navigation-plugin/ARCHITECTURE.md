@@ -535,7 +535,8 @@ User clicks back/forward/link, submits a form, or navigation.navigate() fires
         ├── allowNotFound?
         │     YES: event.intercept({ handler: () => router.navigateToNotFound(path) })
         │          (+ scroll: "manual" unless getsBrowserScroll(), as above)
-        │          refused (CANNOT_DEACTIVATE) → returnToOrigin(), then rethrow;
+        │          refused (CANNOT_DEACTIVATE), or a canDeactivate guard threw
+        │          → returnToOrigin(), then rethrow;
         │          otherwise a write that aborted the navigation as the router landed
         │          → event.scroll(), if getsBrowserScroll(); one a newer
         │          navigation aborted before → none

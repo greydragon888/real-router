@@ -296,11 +296,13 @@ export interface Plugin {
   onTransitionLeaveApprove?: (toState: State, fromState?: State) => unknown;
   onTransitionCancel?: (toState: State, fromState?: State) => unknown;
   /**
-   * Also called for a navigation refused before it starts — `SAME_STATES`,
-   * for one — and for a plugin's `emitTransitionError`, and that may happen
-   * while another transition is in flight. A transition's own error carries a
-   * `toState` with the `context` its `onTransitionStart` received; a refusal's
-   * `toState` is `undefined` or a state with a `context` of its own (#2779).
+   * Also called for a failure that starts no transition — a refusal
+   * (`SAME_STATES`, for one), a `forwardTo` callback that throws, a
+   * `navigateToNotFound()` that does not leave — and for a plugin's
+   * `emitTransitionError`, and that may happen while another transition is in
+   * flight. A transition's own error carries a `toState` with the `context` its
+   * `onTransitionStart` received; the `toState` of such a failure is `undefined`
+   * or a state with a `context` of its own (#2779).
    *
    * `err` is the object the caller's promise rejects with (#3088): a
    * `RouterError` when the router decided — a guard answering `false`, no
