@@ -3,7 +3,7 @@ import { describe, beforeEach, afterEach, it, expect } from "vitest";
 import { errorCodes } from "@real-router/core";
 import { getLifecycleApi } from "@real-router/core/api";
 
-import { createTestRouter } from "../../../helpers";
+import { carries, createTestRouter } from "../../../helpers";
 
 import type { Router } from "@real-router/core";
 import type { LifecycleApi } from "@real-router/core/api";
@@ -185,50 +185,29 @@ describe("router.navigate() - error sync exceptions", () => {
 
   describe("Issue #33: Unhandled Synchronous Exceptions", () => {
     // Test 1: canActivate throws synchronous exception
-    it("should catch synchronous exception from canActivate", async () => {
+    it("should reject with the exception canActivate throws synchronously", async () => {
+      const failure = new Error("canActivate failed synchronously");
+
       // Factory returns function that throws
-      const throwingHookFactory = () => () => {
-        throw new Error("canActivate failed synchronously");
-      };
+      lifecycle.addActivateGuard("users", () => () => {
+        throw failure;
+      });
 
-      lifecycle.addActivateGuard("users", throwingHookFactory);
-
-      try {
-        await router.navigate("users");
-
-        expect.fail("Should have thrown error");
-      } catch (error) {
-        expect(error).toBeDefined();
-        expect((error as any)?.code).toBe(errorCodes.CANNOT_ACTIVATE);
-        expect((error as any)?.message).toBe(
-          "canActivate failed synchronously",
-        );
-        expect((error as any)?.stack).toBeDefined();
-      }
+      await expect(router.navigate("users")).rejects.toBe(failure);
     });
 
     // Test 2: canDeactivate throws synchronous exception
-    it("should catch synchronous exception from canDeactivate", async () => {
+    it("should reject with the exception canDeactivate throws synchronously", async () => {
+      const failure = new Error("canDeactivate failed synchronously");
+
       await router.navigate("users");
 
       // Factory returns function that throws
-      const throwingHookFactory = () => () => {
-        throw new Error("canDeactivate failed synchronously");
-      };
+      lifecycle.addDeactivateGuard("users", () => () => {
+        throw failure;
+      });
 
-      lifecycle.addDeactivateGuard("users", throwingHookFactory);
-
-      try {
-        await router.navigate("index");
-
-        expect.fail("Should have thrown error");
-      } catch (error) {
-        expect(error).toBeDefined();
-        expect((error as any)?.code).toBe(errorCodes.CANNOT_DEACTIVATE);
-        expect((error as any)?.message).toBe(
-          "canDeactivate failed synchronously",
-        );
-      }
+      await expect(router.navigate("index")).rejects.toBe(failure);
     });
 
     it("should catch synchronous exception from middleware", async () => {
@@ -246,22 +225,25 @@ describe("router.navigate() - error sync exceptions", () => {
       expect(state.name).toBe("users");
     });
 
-    // Test 4: Segment name is preserved in error metadata for lifecycle hooks
-    it("should preserve segment name in error metadata for canActivate", async () => {
-      const throwingHookFactory = () => () => {
-        throw new Error("Hook error");
-      };
+    // Test 4: The segment belongs to the router's refusal, not to a guard's error
+    it("should name the segment in its own refusal and add nothing to what canActivate throws", async () => {
+      const failure = new Error("Hook error");
 
-      lifecycle.addActivateGuard("users", throwingHookFactory);
+      lifecycle.addActivateGuard("users", () => () => false);
 
-      try {
-        await router.navigate("users");
+      await expect(router.navigate("users")).rejects.toMatchObject({
+        code: errorCodes.CANNOT_ACTIVATE,
+        segment: "users",
+      });
 
-        expect.fail("Should have thrown error");
-      } catch (error) {
-        expect(error).toBeDefined();
-        expect((error as any).segment).toBe("users");
-      }
+      lifecycle.addActivateGuard("users", () => () => {
+        throw failure;
+      });
+
+      await expect(router.navigate("users")).rejects.toBe(failure);
+
+      expect(failure).not.toHaveProperty("segment");
+      expect(failure).not.toHaveProperty("code");
     });
 
     // Test 5: Error.cause is preserved (ES2022+)
@@ -310,24 +292,15 @@ describe("router.navigate() - error sync exceptions", () => {
     });
 
     // Test 7: Handling plain object instead of Error (canActivate)
-    it("should handle plain object thrown from canActivate", async () => {
-      const throwingHookFactory = () => () => {
+    it("should hand on a plain object thrown from canActivate as the cause of an Error", async () => {
+      const thrown = { custom: "error", code: 42 };
+
+      lifecycle.addActivateGuard("users", () => () => {
         // eslint-disable-next-line @typescript-eslint/only-throw-error
-        throw { custom: "error", code: 42 };
-      };
+        throw thrown;
+      });
 
-      lifecycle.addActivateGuard("users", throwingHookFactory);
-
-      try {
-        await router.navigate("users");
-
-        expect.fail("Should have thrown error");
-      } catch (error) {
-        expect(error).toBeDefined();
-        expect((error as any)?.code).toBe(errorCodes.CANNOT_ACTIVATE);
-        expect((error as any).custom).toBe("error");
-        expect((error as any).segment).toBe("users");
-      }
+      await expect(router.navigate("users")).rejects.toSatisfy(carries(thrown));
     });
 
     it("should handle plain object thrown from middleware", async () => {
@@ -347,25 +320,17 @@ describe("router.navigate() - error sync exceptions", () => {
     });
 
     // Test 9: Handling string instead of Error (canDeactivate)
-    it("should handle string thrown from canDeactivate", async () => {
+    it("should hand on a string thrown from canDeactivate as the cause of an Error", async () => {
       await router.navigate("users");
 
-      const throwingHookFactory = () => () => {
+      lifecycle.addDeactivateGuard("users", () => () => {
         // eslint-disable-next-line @typescript-eslint/only-throw-error
         throw "String error message";
-      };
+      });
 
-      lifecycle.addDeactivateGuard("users", throwingHookFactory);
-
-      try {
-        await router.navigate("index");
-
-        expect.fail("Should have thrown error");
-      } catch (error) {
-        expect(error).toBeDefined();
-        expect((error as any)?.code).toBe(errorCodes.CANNOT_DEACTIVATE);
-        expect((error as any).segment).toBe("users");
-      }
+      await expect(router.navigate("index")).rejects.toSatisfy(
+        carries("String error message"),
+      );
     });
 
     it("should handle number thrown from middleware", async () => {

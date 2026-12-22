@@ -317,7 +317,10 @@ describe("lazy sources — a read before the first subscribe (#2909)", () => {
       disconnect(source);
       await instance.navigate("blocked").catch(() => {});
 
-      expect(source.getSnapshot().error?.code).toBe("CANNOT_ACTIVATE");
+      expect(source.getSnapshot().error).toHaveProperty(
+        "code",
+        "CANNOT_ACTIVATE",
+      );
     });
 
     it("createDismissableError: an error cleared while disconnected is gone from the read", async () => {
@@ -332,7 +335,7 @@ describe("lazy sources — a read before the first subscribe (#2909)", () => {
       unsubscribe();
       await instance.navigate("cars");
 
-      expect(held.error?.code).toBe("CANNOT_ACTIVATE");
+      expect(held.error).toHaveProperty("code", "CANNOT_ACTIVATE");
       expect(source.getSnapshot().error).toBeNull();
     });
 
@@ -416,7 +419,7 @@ describe("lazy sources — a read before the first subscribe (#2909)", () => {
 
       const read = source.getSnapshot();
 
-      expect(held.error?.code).toBe("SAME_STATES");
+      expect(held.error).toHaveProperty("code", "SAME_STATES");
       expect(read.error).toBe(held.error);
       expect(read.toRoute?.name).toBe("cars");
       expect(read.version).toBeGreaterThan(held.version);

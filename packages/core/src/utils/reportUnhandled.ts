@@ -93,12 +93,12 @@ function reportUnhandled<T>(
 }
 
 /**
- * The report of both of core's nets — `reportUnawaited` and the `navigate`
- * family's `#settle` (#3244): `logger.error(context, message, error)` for a
- * rejection `isExpectedRejection` does not name, nothing for one it names. A
- * report that throws — the logger's `error`, or a rejection whose prototype
- * or `code` cannot be read — goes to `console.error` with the rejection and
- * the throw.
+ * The report of both of core's nets, `reportUnawaited` and the `navigate`
+ * family's `#settle`, and of `navigateToNotFound`, which throws its failure
+ * (#3244): `logger.error(context, message, error)` for a failure
+ * `isExpectedRejection` does not name, nothing for one it names. A report that
+ * throws — the logger's `error`, or `isExpectedRejection` reading the failure —
+ * goes to `console.error` with the failure and the throw.
  */
 export function reportUnexpected(
   error: unknown,
@@ -125,8 +125,8 @@ export function reportUnexpected(
  * the rejection.
  *
  * Pass the logger `PluginApi.logger` hands you. A report that throws — the
- * logger's `error`, or a rejection whose prototype or `code` cannot be read —
- * goes to `console.error` with the rejection and the throw.
+ * logger's `error`, or `isExpectedRejection` reading the rejection — goes to
+ * `console.error` with the rejection and the throw.
  *
  * ⚠ Not for a promise of core's `navigate` family, nor for one that rejects
  * with its rejection, as an `async` function awaiting it does: core logs that

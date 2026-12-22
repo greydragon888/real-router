@@ -1,4 +1,4 @@
-import { createRouter, events } from "@real-router/core";
+import { createRouter, events, RouterError } from "@real-router/core";
 import { getLifecycleApi, getPluginApi } from "@real-router/core/api";
 import { describe, afterEach, it, expect } from "vitest";
 
@@ -51,7 +51,7 @@ async function setup(
         started.push(toState.name);
       },
       onTransitionError: (_toState, _fromState, error) => {
-        errors.push(error.code);
+        errors.push(error instanceof RouterError ? error.code : error.name);
       },
     }),
   );
@@ -135,6 +135,30 @@ describe("a browser navigation the router refuses returns to the entry it starte
         index: 1,
       });
       expect(r.getState()?.name).toBe("users.view");
+    });
+
+    // The guard's redirect is refused as `SAME_STATES`, which is the redirect's
+    // end and not the traversal's: the router does not stand on the entry the
+    // traversal reached.
+    it("Back refused by a guard that redirects to the page the router is on", async () => {
+      const { mock, router: r, errors } = await setup();
+
+      await r.navigate("users.view", { id: "42" });
+      getLifecycleApi(r).addActivateGuard("home", (target) => async () => {
+        await target.navigate("users.view", { id: "42" });
+
+        return true;
+      });
+
+      mock.back();
+      await settle();
+
+      expect(history(mock)).toStrictEqual({
+        entries: ["/home", "/users/view/42"],
+        index: 1,
+      });
+      expect(r.getState()?.name).toBe("users.view");
+      expect(errors).toStrictEqual(["SAME_STATES", "CANNOT_ACTIVATE"]);
     });
 
     it("Forward refused, and the page ahead is still one Forward away", async () => {

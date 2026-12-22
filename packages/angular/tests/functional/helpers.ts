@@ -4,10 +4,15 @@ import {
   createPlatformFactory,
   platformCore,
 } from "@angular/core";
+import { RouterError } from "@real-router/core";
 import { vi } from "vitest";
 
 import type { PlatformRef } from "@angular/core";
 import type { Router } from "@real-router/core";
+
+/** What a fallback shows for an error: a `RouterError`'s code, another error's name. */
+export const labelOf = (error: RouterError | Error): string =>
+  error instanceof RouterError ? error.code : error.name;
 
 /**
  * Counts the live router subscriptions: `router.subscribe` adds one, and the

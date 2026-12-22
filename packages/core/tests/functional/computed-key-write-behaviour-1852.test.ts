@@ -344,12 +344,12 @@ describe("a guarded write keeps its door's OUTCOME (#1852)", () => {
   });
 
   describe("diagnostics must not become the failure", () => {
-    it("a thrown object's own field still reaches the error metadata", async () => {
+    it("a thrown object's own field still reaches the caller", async () => {
       // The keys here belong entirely to the application code that THREW, so
-      // this door has no say in them at all. Measured: the navigation rejected
-      // with a `TypeError` raised by the metadata filter — a diagnostic
-      // replacing the fault it was built to report — and under a setter the
-      // field's value was silently swapped for the accessor's.
+      // this door has no say in them at all. The object is the rejection's
+      // `cause`, and its fields are read there: a door that copied them onto an
+      // error of its own would raise a `TypeError` in place of the fault it
+      // reports, or lose the value to the accessor.
       const answers = await unaffectedBy("userId", async () => {
         const local = createRouter([
           { name: "h", path: "/h" },
@@ -359,9 +359,8 @@ describe("a guarded write keeps its door's OUTCOME (#1852)", () => {
         await local.start("/h");
         getLifecycleApi(local).addActivateGuard("g", () => () => {
           // ⚑ A plain object, not an `Error`, and that is the SUBJECT rather
-          // than sloppiness: the metadata filter this cell covers exists to copy
-          // the own fields of whatever application code threw, so its keys are
-          // entirely outside core's control.
+          // than sloppiness: it is the value core hands on inside an error of
+          // its own.
           // eslint-disable-next-line @typescript-eslint/only-throw-error -- the thrown non-Error IS the input under test
           throw { userId: "123", reason: "nope" };
         });
@@ -371,9 +370,9 @@ describe("a guarded write keeps its door's OUTCOME (#1852)", () => {
 
           return "navigated, which it must not";
         } catch (error) {
-          const err = error as Record<string, unknown>;
+          const { cause } = error as { cause?: Record<string, unknown> };
 
-          return { code: err.code, userId: err.userId, reason: err.reason };
+          return { userId: cause?.userId, reason: cause?.reason };
         } finally {
           local.dispose();
         }
@@ -383,7 +382,7 @@ describe("a guarded write keeps its door's OUTCOME (#1852)", () => {
         answers.control,
         "the control must SUCCEED with the right answer — a uniform failure agrees with itself",
       ).toStrictEqual({
-        ok: { code: "CANNOT_ACTIVATE", userId: "123", reason: "nope" },
+        ok: { userId: "123", reason: "nope" },
       });
       expect(answers).toStrictEqual(uniform(answers));
     });

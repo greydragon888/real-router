@@ -86,14 +86,16 @@ export function isSameState(
     : router.areStatesEqual(left, right, false);
 }
 
+// A cancel, core's own or one a guard or a listener raised. An application's
+// error that only carries the code is a failure.
 const isCancellation = (error: unknown): boolean =>
-  (error as { code?: unknown } | null)?.code ===
-  errorCodes.TRANSITION_CANCELLED;
+  error instanceof RouterError &&
+  error.code === errorCodes.TRANSITION_CANCELLED;
 
 /** The reaction that keeps a dropped step from being reported unhandled. */
 const ignoreRejection = (): undefined => undefined;
 
-/** What {@link complete} answers when core cancels its navigation. */
+/** What {@link complete} answers when its navigation is cancelled. */
 interface Cancelled {
   readonly error: unknown;
 }

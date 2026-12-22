@@ -8,7 +8,7 @@ import {
   useRouteNode,
 } from "@real-router/vue";
 
-import { createTestRouterWithADefaultRouter } from "../helpers";
+import { createTestRouterWithADefaultRouter, labelOf } from "../helpers";
 
 import type { Router, RouterError } from "@real-router/core";
 
@@ -124,8 +124,8 @@ describe("reactive lifecycle (#778)", () => {
                   ? h(
                       RouterErrorBoundary,
                       {
-                        fallback: (error: RouterError) =>
-                          h("div", { "data-testid": "fb" }, error.code),
+                        fallback: (error: RouterError | Error) =>
+                          h("div", { "data-testid": "fb" }, labelOf(error)),
                       },
                       { default: () => h("div", "app") },
                     )

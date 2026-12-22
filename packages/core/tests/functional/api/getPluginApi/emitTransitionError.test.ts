@@ -57,6 +57,23 @@ describe("getPluginApi().emitTransitionError()", () => {
     );
   });
 
+  it("a cancellation is no error: neither a hook nor a listener gets it", async () => {
+    const hook = vi.fn();
+    const listener = vi.fn();
+
+    router.usePlugin(() => ({
+      onTransitionError: hook,
+      onTransitionCancel: hook,
+    }));
+    api.addEventListener("$$error", listener);
+    await router.start("/home");
+
+    api.emitTransitionError(new RouterError(errorCodes.TRANSITION_CANCELLED));
+
+    expect(hook).not.toHaveBeenCalled();
+    expect(listener).not.toHaveBeenCalled();
+  });
+
   it("uses the current router state as fromState", async () => {
     const listener = vi.fn();
 

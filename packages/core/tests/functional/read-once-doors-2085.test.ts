@@ -200,8 +200,8 @@ describe("doors read a caller-owned slot once (#2085, #2786)", () => {
     });
   });
 
-  describe("wrapSyncError — the cause that is attached is the cause that was tested", () => {
-    it("attaches what the test read, not a later answer", async () => {
+  describe("failNavigation — a thrown Error is handed on with its `cause` unread", () => {
+    it("the caller's read of it is the first", async () => {
       const router = createRouter([
         { name: "home", path: "/home" },
         { name: "guarded", path: "/g" },
@@ -225,17 +225,17 @@ describe("doors read a caller-owned slot once (#2085, #2786)", () => {
         throw thrown;
       });
 
-      let attached: unknown;
+      let read: unknown;
 
       try {
         await router.navigate("guarded");
       } catch (error) {
-        attached = (error as { cause?: unknown }).cause;
+        read = (error as { cause?: unknown }).cause;
       }
 
       router.dispose();
 
-      expect(attached).toBe("FIRST");
+      expect(read).toBe("FIRST");
     });
   });
 

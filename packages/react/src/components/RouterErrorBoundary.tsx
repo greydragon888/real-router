@@ -14,9 +14,12 @@ import type { ReactElement, ReactNode } from "react";
 
 export interface RouterErrorBoundaryProps {
   readonly children: ReactNode;
-  readonly fallback: (error: RouterError, resetError: () => void) => ReactNode;
+  readonly fallback: (
+    error: RouterError | Error,
+    resetError: () => void,
+  ) => ReactNode;
   readonly onError?: (
-    error: RouterError,
+    error: RouterError | Error,
     toRoute: State | null,
     fromRoute: State | null,
   ) => void;

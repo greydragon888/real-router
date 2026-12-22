@@ -316,11 +316,6 @@ const NAME_BASELINE: readonly Row[] = [
     count: 3,
   },
   {
-    file: "packages/core/tests/functional/navigation/navigate/promise-reject.test.ts",
-    token: "processLifecycleResult",
-    count: 1,
-  },
-  {
     file: "packages/core/tests/functional/routerLifecycle/dispose.test.ts",
     token: "guardAgainstDisposed",
     count: 1,

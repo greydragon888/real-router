@@ -44,7 +44,7 @@ export interface RouterTransitionSnapshot {
 }
 
 export interface RouterErrorSnapshot {
-  error: RouterError | null;
+  error: RouterError | Error | null;
   toRoute: State | null;
   fromRoute: State | null;
   version: number;
@@ -52,7 +52,7 @@ export interface RouterErrorSnapshot {
 
 export interface DismissableErrorSnapshot {
   /** Currently visible error, or `null` if none (never seen or dismissed). */
-  error: RouterError | null;
+  error: RouterError | Error | null;
   /** Target route of the failed navigation. */
   toRoute: State | null;
   /** Source route at the time of failure. */

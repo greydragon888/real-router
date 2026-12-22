@@ -46,7 +46,7 @@ export type RouterEventMap = {
   $$error: [
     toState: State | undefined,
     fromState: State | undefined,
-    error: RouterErrorType | undefined,
+    error: RouterErrorType | Error | undefined,
   ];
   $$cancel: [toState: State, fromState: State | undefined];
   TREE_CHANGED: [event: TreeChangedEvent];

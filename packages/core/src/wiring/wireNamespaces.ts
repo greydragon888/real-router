@@ -23,7 +23,6 @@ import type { RouterLifecycleDependencies } from "../namespaces/RouterLifecycleN
 import type { RoutesDependencies } from "../namespaces/RoutesNamespace";
 import type { RouteResolver } from "../pipeline";
 import type { Router } from "../Router";
-import type { RouterError } from "../RouterError";
 import type { DefaultDependencies, DiagnosticEventMap, State } from "../types";
 import type { NamespaceBag } from "./types";
 
@@ -449,7 +448,7 @@ function wireNavigation<Dependencies extends DefaultDependencies>(
     // same-state) report to observers without moving the machine — there is no
     // transition of theirs to fail.
     emitTransitionError: (toState, fromState, error) => {
-      ns.eventBus.emitTransitionError(toState, fromState, error as RouterError);
+      ns.eventBus.emitTransitionError(toState, fromState, error);
     },
     sendLeaveApprove: (plan) => {
       ns.eventBus.sendLeaveApprove(plan);
@@ -460,16 +459,9 @@ function wireNavigation<Dependencies extends DefaultDependencies>(
     warnNonBooleanGuard: (name, answer) => {
       ns.eventBus.emitDiagnostic(DIAGNOSTIC.GUARD_NON_BOOLEAN, name, answer);
     },
-    // Deactivation half only — the 404 has no route to activate (#1643). Only
-    // `navigateToNotFound` asks, so its guard's log names it (#2821).
+    // Deactivation half only — the 404 has no route to activate (#1643).
     canDeactivateCurrent: (deactivated, toState, fromState) =>
-      ns.routeLifecycle.canNavigateTo(
-        deactivated,
-        [],
-        toState,
-        fromState,
-        "navigateToNotFound",
-      ),
+      ns.routeLifecycle.canDeactivateCurrent(deactivated, toState, fromState),
     isTransitioning: () => ns.eventBus.isTransitioning(),
     // Post-leave auto-cleanup unregisters only the EXTERNAL (component-managed)
     // guard; a route-config (definition) guard survives for re-entry (#1171).
@@ -491,12 +483,12 @@ function wireRouterLifecycle<Dependencies extends DefaultDependencies>(
 ): void {
   const deps: RouterLifecycleDependencies = {
     getOptions: () => ns.options.get(),
-    navigateToState: (state, opts) =>
-      ns.navigation.navigateToState(state, opts),
+    navigateToState: (state, opts) => ns.navigation.bootToState(state, opts),
     // No opts: `start()` commits before anything is committed, so the
     // deactivation consult (#1643) short-circuits on an absent `fromState`.
     navigateToNotFound: (path) => ns.navigation.navigateToNotFound(path),
     matchPath: (path) => ns.routes.matchPath(path, ns.options.get()),
+    hasRoute: (name) => ns.routes.hasRoute(name),
     getRootPath: () => ns.routes.getStore().rootPath,
     completeStart: () => {
       ns.eventBus.sendStarted();

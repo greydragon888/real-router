@@ -29,7 +29,7 @@ export type RouterEvent =
       type: "TRANSITION_ERROR";
       toState: State | undefined;
       fromState: State | undefined;
-      error: RouterError;
+      error: RouterError | Error;
     }
   | { type: "TRANSITION_CANCEL"; toState: State; fromState: State | undefined };
 
@@ -93,7 +93,7 @@ export function events$(router: Router): RxObservable<RouterEvent> {
           (
             toState: State | undefined,
             fromState: State | undefined,
-            error: RouterError,
+            error: RouterError | Error,
           ) => {
             observer.next?.({
               type: "TRANSITION_ERROR",

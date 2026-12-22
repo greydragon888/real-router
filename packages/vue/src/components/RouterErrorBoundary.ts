@@ -13,14 +13,14 @@ export const RouterErrorBoundary = defineComponent({
   props: {
     fallback: {
       type: Function as PropType<
-        (error: RouterError, resetError: () => void) => VNode
+        (error: RouterError | Error, resetError: () => void) => VNode
       >,
       required: true,
     },
     onError: {
       type: Function as PropType<
         (
-          error: RouterError,
+          error: RouterError | Error,
           toRoute: State | null,
           fromRoute: State | null,
         ) => unknown

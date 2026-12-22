@@ -226,13 +226,11 @@ export function concealUnsafeKey<V>(
  *   - It **silently unlocks**: an own `writable: false` key was overwritten and
  *     came back writable, and an own `enumerable: false` key came back
  *     enumerable — a "guarded write" that also removes the guard.
- *   - It **changed a shipped shape**, which is how this was caught rather than
- *     reasoned about. `RouterError`'s own `stack` is a non-enumerable accessor;
- *     `wrapSyncError` passes `stack` through here, so every error built from a
- *     thrown one gained an own enumerable `stack`. `Object.keys(err)` changed,
- *     and two errors differing only in stack stopped comparing equal under
- *     `isDeepStrictEqual` / `toEqual`. The two arms of `rethrowAsRouterError`
- *     disagreed with each other, because one of them assigns.
+ *   - It **changes a shipped shape**. `RouterError`'s own `stack` is a
+ *     non-enumerable accessor, and `setErrorInstance` writes `stack` through
+ *     here: defined, the error gains an own enumerable `stack`, `Object.keys(err)`
+ *     changes, and two errors differing only in stack stop comparing equal under
+ *     `isDeepStrictEqual` / `toEqual`.
  *
  * `in` answers `false` for a fresh bag's new key and short-circuits, so
  * `hasOwn`

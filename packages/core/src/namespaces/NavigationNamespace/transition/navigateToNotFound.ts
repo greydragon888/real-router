@@ -7,6 +7,8 @@ import {
 } from "../../../constants";
 import { raiser } from "../../../RouterError";
 import { nameToIDs } from "../../../transitionPath";
+import { reportUnexpected } from "../../../utils/reportUnhandled";
+import { failNavigation, leaveFailure } from "./errorHandling";
 import { abortPreviousNavigation } from "./executeNavigation";
 
 import type { NavigationOptions, State, TransitionMeta } from "../../../types";
@@ -34,6 +36,31 @@ const FROZEN_ACTIVATED: string[] = Object.freeze([
   constants.UNKNOWN_ROUTE,
 ]) as unknown as string[];
 const FROZEN_REPLACE_OPTS: NavigationOptions = Object.freeze({ replace: true });
+
+/**
+ * Why the committed state may not be left for `path`, `undefined` when it may:
+ * what a `canDeactivate` guard threw, as thrown, or the router's own refusal
+ * for a guard that answered anything but `true`.
+ */
+function refusalToLeave(
+  deps: NavigationDependencies,
+  path: string,
+  deactivated: string[],
+  toState: State,
+  fromState: State,
+): Error | undefined {
+  try {
+    if (deps.canDeactivateCurrent(deactivated, toState, fromState)) {
+      return undefined;
+    }
+  } catch (error: unknown) {
+    return leaveFailure(error);
+  }
+
+  return atNavigateToNotFound.code(errorCodes.CANNOT_DEACTIVATE, {
+    path,
+  })`a canDeactivate guard on "${fromState.name}" refused to leave for ${path}`;
+}
 
 function commitNotFound(
   deps: NavigationDependencies,
@@ -106,21 +133,34 @@ function commitNotFound(
   // What the split removes is the shared door where an ARGUMENT chose the lane:
   // there is no longer a call one can write correctly-looking and get the other
   // behaviour from.
-  if (
-    !revalidation &&
-    fromState !== undefined &&
-    !deps.canDeactivateCurrent(deactivated, state, fromState)
-  ) {
-    const error = atNavigateToNotFound.code(errorCodes.CANNOT_DEACTIVATE, {
-      path,
-    })`a canDeactivate guard on "${fromState.name}" refused to leave for ${path}`;
+  const refusal =
+    revalidation || fromState === undefined
+      ? undefined
+      : refusalToLeave(deps, path, deactivated, state, fromState);
 
-    // Report before throwing, so an observer sees the refusal on the same
-    // channel a blocked `navigate` uses — the popstate handler's own `catch`
-    // is written against "navigate() already emitted $$error".
-    deps.emitTransitionError(undefined, fromState, error);
+  if (refusal !== undefined) {
+    // Reported by the exit before the throw, so an observer sees the refusal
+    // on the same channel a blocked `navigate` uses — the popstate handler's
+    // own `catch` is written against "navigate() already emitted $$error".
+    const failure = failNavigation(
+      deps,
+      refusal,
+      undefined,
+      fromState,
+      undefined,
+    );
 
-    throw error;
+    // The line `navigate`'s net writes, written here because this door throws.
+    // A URL plugin calls it from a browser event and does not print every
+    // failure it recovers from, so a guard's bug would leave no trace.
+    reportUnexpected(
+      failure,
+      deps.logger,
+      "router.navigateToNotFound",
+      "Unexpected navigation error",
+    );
+
+    throw failure;
   }
 
   // Write AND announce as one table fact — this is the second of the two

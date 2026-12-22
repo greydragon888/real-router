@@ -7,6 +7,7 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 
 import { RouterErrorBoundary } from "../../src/components/RouterErrorBoundary";
 import { provideRealRouter } from "../../src/providers";
+import { labelOf } from "../functional/helpers";
 
 import type { Router } from "@real-router/core";
 
@@ -71,7 +72,7 @@ describe("RouterErrorBoundary errorContext stability under stress (Angular)", ()
       const ctx = boundary.errorContext();
 
       expect(ctx).not.toBeNull();
-      expect(ctx!.$implicit.code).toBe("ROUTE_NOT_FOUND");
+      expect(ctx!.$implicit).toHaveProperty("code", "ROUTE_NOT_FOUND");
 
       ctx!.resetError();
       fixture.detectChanges();
@@ -112,7 +113,7 @@ describe("RouterErrorBoundary errorContext stability under stress (Angular)", ()
       const ctx = boundary.errorContext();
 
       expect(ctx).not.toBeNull();
-      expect(ctx!.$implicit.code).toBe("ROUTE_NOT_FOUND");
+      expect(ctx!.$implicit).toHaveProperty("code", "ROUTE_NOT_FOUND");
 
       fixture.destroy();
     }
@@ -142,7 +143,7 @@ describe("RouterErrorBoundary errorContext stability under stress (Angular)", ()
     const observedErrors: string[] = [];
 
     boundary.onError.subscribe((event) => {
-      observedErrors.push(event.error.code);
+      observedErrors.push(labelOf(event.error));
     });
 
     for (let i = 0; i < 30; i++) {

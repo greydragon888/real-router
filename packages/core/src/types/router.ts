@@ -301,11 +301,19 @@ export interface Plugin {
    * while another transition is in flight. A transition's own error carries a
    * `toState` with the `context` its `onTransitionStart` received; a refusal's
    * `toState` is `undefined` or a state with a `context` of its own (#2779).
+   *
+   * `err` is the object the caller's promise rejects with (#3088): a
+   * `RouterError` when the router decided — a guard answering `false`, no
+   * route, the same state — and otherwise what was thrown: by application or
+   * plugin code, a guard's throw included, or by the router itself on input it
+   * cannot use — a missing path param, a `forwardTo` callback that names no
+   * route. A value that is not an `Error` arrives as an `Error` whose `cause`
+   * it is.
    */
   onTransitionError?: (
     toState: State | undefined,
     fromState: State | undefined,
-    err: RouterError,
+    err: RouterError | Error,
   ) => unknown;
   onTransitionSuccess?: (
     toState: State,

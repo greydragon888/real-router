@@ -765,7 +765,7 @@ const N1 = "unsupported:N1 — a restart in the middle of a held start (#2798)";
 const N5 = "unsupported:N5 — a stopped start degrading to 404 (#2798)";
 const R2798 = "unsupported:#2798";
 const CONTRACT_933 =
-  "contract:#933 — a guard's RouterError(TRANSITION_CANCELLED) is a quiet cancel";
+  "contract:#933 — a RouterError(TRANSITION_CANCELLED) application code raises is a quiet cancel";
 
 /** Every place, with its verdict. The A1 row is in the comment. */
 const LEDGER = new Map<string, string>([
@@ -869,20 +869,16 @@ const LEDGER = new Map<string, string>([
     "identity:plan",
   ], // row 18
   [
-    `${TRANSITION}/completeTransition.ts › completeTransition › send:sendTransitionFail`,
-    "identity:plan",
-  ], // row 17
-  [
     `${TRANSITION}/errorHandling.ts › asCancellation › call:isTransitionCancelled`,
     NOT,
   ],
   [
+    `${TRANSITION}/errorHandling.ts › failNavigation › call:isTransitionCancelled`,
+    CONTRACT_933,
+  ], // outside the band: a quiet cancel is reported to nobody
+  [
     `${TRANSITION}/errorHandling.ts › handleGuardError › call:isNavigationEnd`,
     "identity:end-record",
-  ], // row 28
-  [
-    `${TRANSITION}/errorHandling.ts › handleGuardError › call:isTransitionCancelled`,
-    CONTRACT_933,
   ], // row 28
   [`${TRANSITION}/errorHandling.ts › isTransitionCancelled › code:.code`, NOT],
   [
@@ -893,10 +889,6 @@ const LEDGER = new Map<string, string>([
     `${TRANSITION}/errorHandling.ts › leaveFailure › call:isNavigationEnd`,
     "identity:end-record",
   ], // row 28, the leave-listener arm: another-navigations-end-in-a-leave-listener.test.ts
-  [
-    `${TRANSITION}/errorHandling.ts › rethrowAsRouterError › code:instanceof RouterError`,
-    NOT,
-  ],
   [
     `${TRANSITION}/errorHandling.ts › routeTransitionError › call:isTransitionCancelled`,
     EQ_EDGE, // row 27
@@ -1037,7 +1029,7 @@ const HELD_BY = new Map<string, string>([
   ],
   [
     EQ_EDGE,
-    "functional/navigation/quiet-cancel-leaves-the-band-2787.test.ts › a navigation started inside completeTransition's own FAIL keeps running: the stale FAIL is refused",
+    "functional/navigation/quiet-cancel-leaves-the-band-2787.test.ts › a quiet-cancelling guard superseded by a navigation still in flight: only the superseded one is cancelled",
   ],
   [
     EQ_FENCED,
@@ -1045,7 +1037,7 @@ const HELD_BY = new Map<string, string>([
   ],
   [
     CONTRACT_933,
-    "functional/navigation/errorHandling.test.ts › a guard that throws RouterError(TRANSITION_CANCELLED) keeps that code (not re-coded to CANNOT_ACTIVATE)",
+    "functional/navigation/errorHandling.test.ts › a quiet cancel raised before the announce reaches the caller, and no observer",
   ],
 ]);
 
@@ -1070,7 +1062,8 @@ const FORWARDERS: readonly string[] = [
  * Each place of the A1 census (§7), as the declaration it is found under: a
  * function as `file › owner`, an edge as `edge:STATE.EVENT` whatever its
  * `when`. A place is found while any sign is read there, so a place that
- * changes how it decides stays found and the ledger is what reds.
+ * changes how it decides stays found and the ledger is what reds. Row 17 has no
+ * place: a commit that fails leaves through the exit, row 14.
  */
 const A1_ROWS: readonly (readonly [number, readonly string[]])[] = [
   [1, ["edge:TRANSITION_STARTED.FAIL", "edge:LEAVE_APPROVED.FAIL"]],
@@ -1108,7 +1101,6 @@ const A1_ROWS: readonly (readonly [number, readonly string[]])[] = [
   [14, [`${TRANSITION}/errorHandling.ts › routeTransitionError`]],
   [15, [`${TRANSITION}/navigateToNotFound.ts › commitNotFound`]],
   [16, ["api/getRoutesApi.ts › commitRevalidated"]],
-  [17, [`${TRANSITION}/completeTransition.ts › completeTransition`]],
   [18, [`${TRANSITION}/completeTransition.ts › completeTransition`]],
   [19, ["Router.ts › #unwindFailedStart"]],
   [20, ["Router.ts › #unwindFailedStart"]],

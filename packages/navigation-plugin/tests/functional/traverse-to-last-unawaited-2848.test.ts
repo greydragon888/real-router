@@ -206,7 +206,8 @@ const NAVIGATION_OUTCOMES: readonly PolicyOutcome<Env>[] = [
         throw new Error("guard failed");
       });
     }),
-    rejection: "CANNOT_DEACTIVATE",
+    rejection: "Error: guard failed",
+    line: `${NAVIGATION_LINE} — Error: guard failed`,
   },
   {
     name: "a canActivate guard of the target refuses",

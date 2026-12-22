@@ -5,6 +5,7 @@ import {
   supportsConsoleGroups,
 } from "./internal/console-groups";
 import {
+  formatErrorLabel,
   formatRouteName,
   formatTiming,
   createTransitionLabel,
@@ -185,7 +186,7 @@ export class LoggerPlugin {
       onTransitionError: (
         toState: State | undefined,
         fromState: State | undefined,
-        err: RouterError,
+        err: RouterError | Error,
       ) => {
         // Core also reports a refusal that starts no transition here, and
         // may do so while another transition runs. A transition's own error
@@ -216,7 +217,7 @@ export class LoggerPlugin {
               : "";
 
           console.error(
-            `${this.#prefix} Transition error: ${err.code}${timing}`,
+            `${this.#prefix} Transition error: ${formatErrorLabel(err)}${timing}`,
             {
               error: err,
               stack: err.stack,

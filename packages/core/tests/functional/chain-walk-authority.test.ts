@@ -1085,10 +1085,6 @@ describe("where core walks a chain it does not own", () => {
       // does not own, so an inherited one has one more reason not to decide.
       "namespaces/RoutesNamespace/helpers.ts · for (const key in source) { #2":
         "for-in",
-      // An `Error`'s `cause` lives on the prototype for a subclass; own-only would
-      // be the bug here.
-      'namespaces/NavigationNamespace/transition/errorHandling.ts · "cause" in thrown':
-        "in-on-param",
       // `extendRouter`'s conflict check MUST see inherited members — the router's
       // methods are on its prototype, and that is exactly what it guards against.
       "api/getPluginApi.ts · key in router": "in-on-param",

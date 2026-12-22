@@ -15,6 +15,7 @@ import {
   isAsyncResult,
   PRE_SUPPRESSED,
 } from "./constants";
+import { failNavigation } from "./transition/errorHandling";
 import { executeNavigation } from "./transition/executeNavigation";
 import {
   navigateToNotFound,
@@ -147,14 +148,42 @@ export class NavigationNamespace {
   }
 
   /**
-   * A throw leaves through the checkpoint as a rejection, unchanged: one the
+   * A throw leaves through the exit and the checkpoint as a rejection: one the
    * facade meets before it reaches `navigate` — the caller's descriptor or
    * params bag throwing as it is read — and one out of the body of `navigate`,
-   * `navigateToState` or `navigateToDefault`.
+   * `navigateToState` or `navigateToDefault`, their refusals included.
    */
   settleRejection(error: unknown): State | Promise<State> {
-    // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- the caller's own throw surfaces unchanged; wrapping it would move the origin of an existing failure
-    return this.#settle(Promise.reject(error));
+    return this.#settle(
+      // eslint-disable-next-line sonarjs/prefer-promise-shorthand -- the executor turns a throw out of the report into the rejection as well (#3244)
+      new Promise<State>((_resolve, reject) => {
+        reject(this.reportFailure(error));
+      }),
+    );
+  }
+
+  /**
+   * A failure outside the band through the exit, which never moves the
+   * machine: a door's own throw, and `PluginApi.emitTransitionError`, a
+   * plugin's report of a failure no navigation of this router carries.
+   */
+  reportFailure(error: unknown): Error {
+    const deps = this.#deps;
+
+    return failNavigation(deps, error, undefined, deps.getState(), undefined);
+  }
+
+  /**
+   * `navigateToState` past the checkpoint, for `start()`'s boot navigation:
+   * `start()`'s own net reports what it rejects with (#2868), and the
+   * checkpoint would log that failure a second time, an awaited one included.
+   */
+  bootToState(state: State, opts: NavigationOptions): State | Promise<State> {
+    try {
+      return this.#navigateToState(state, opts);
+    } catch (error: unknown) {
+      throw this.reportFailure(error);
+    }
   }
 
   navigateToNotFound(path: string): State {
@@ -317,13 +346,9 @@ export class NavigationNamespace {
       // attaches the handler to exactly the promises that are NOT in that set,
       // so the guarantee is held by the checkpoint rather than by the constant's
       // identity. Pinned by the un-awaited cell in `navigate/error-context`.
-      const notFound = markThrownError(
+      throw markThrownError(
         new RouterError(errorCodes.ROUTE_NOT_FOUND, { routeName: name }),
       );
-
-      deps.emitTransitionError(undefined, deps.getState(), notFound);
-
-      return Promise.reject(notFound);
     }
 
     return executeNavigation(this.#deps, toState, opts);
@@ -364,17 +389,14 @@ export class NavigationNamespace {
     // mutated between matchPath and navigateToState). UNKNOWN_ROUTE is
     // structurally legal — it is the navigateToNotFound output shape.
     if (name !== constants.UNKNOWN_ROUTE && !deps.hasRoute(name)) {
-      const err = markThrownError(
+      // A FRESH error (it carries `routeName`), so its rejection is
+      // deliberately NOT in `PRE_SUPPRESSED` and `#settle` attaches its
+      // `.catch()`. Adding it to that set — the modern shape of the mistake
+      // that caused #721 — would skip suppression on a promise nobody else
+      // handles and leak it.
+      throw markThrownError(
         new RouterError(errorCodes.ROUTE_NOT_FOUND, { routeName: name }),
       );
-
-      deps.emitTransitionError(undefined, deps.getState(), err);
-
-      // A FRESH reject (it carries `routeName`), so it is deliberately NOT in
-      // `PRE_SUPPRESSED` and `#settle` will attach its `.catch()`. Adding it to
-      // that set — the modern shape of the mistake that caused #721 — would skip
-      // suppression on a promise nobody else handles and leak it.
-      return Promise.reject(err);
     }
 
     // Channel guard, position P3 (#1572). `navigateToState` is the ONE producer
@@ -389,23 +411,18 @@ export class NavigationNamespace {
     // commits THROUGH here (`RouterLifecycleNamespace`), which is why the guard
     // lives in the namespace rather than on the plugin-API door.
     //
-    // Rejects rather than throwing, mirroring the ROUTE_NOT_FOUND guard above:
-    // this method returns `Promise<State>` and its URL-plugin callers invoke it
-    // from popstate handlers, where a new synchronous throw would be a change
-    // of failure shape rather than a new failure.
+    // The throw leaves `navigateToState` as a rejection, like the
+    // ROUTE_NOT_FOUND one above: its URL-plugin callers invoke it from popstate
+    // handlers, where a synchronous throw would be a second failure shape.
     const misChanneled = findMisChanneledKey(
       state.params,
       deps.getQueryParams(name),
     );
 
     if (misChanneled !== undefined) {
-      const err = atNavigateToState.code(errorCodes.WRONG_CHANNEL, {
+      throw atNavigateToState.code(errorCodes.WRONG_CHANNEL, {
         routeName: name,
       })`${misChanneledKeyMessage(name, misChanneled, "`state.params`")}`;
-
-      deps.emitTransitionError(undefined, deps.getState(), err);
-
-      return Promise.reject(err);
     }
 
     // The pipeline gets core's own copy of the state a PLUGIN handed in: the
@@ -472,15 +489,13 @@ export class NavigationNamespace {
     const options = deps.getOptions();
 
     if (!options.defaultRoute) {
-      return Promise.reject(
-        // ⚑ The reason goes in `message`, and `routeName` is ABSENT (#1785):
-        // no route was named, so there is nothing to put in a field a consumer
-        // reads in order to navigate. `message` defaulted to the code here, so
-        // the sentence loses no information by moving into it.
-        atNavigateToDefault.code(
-          errorCodes.ROUTE_NOT_FOUND,
-        )`no defaultRoute is configured — pass one to createRouter, or navigate to a route by name`,
-      );
+      // ⚑ The reason goes in `message`, and `routeName` is ABSENT (#1785):
+      // no route was named, so there is nothing to put in a field a consumer
+      // reads in order to navigate. `message` defaulted to the code here, so
+      // the sentence loses no information by moving into it.
+      throw atNavigateToDefault.code(
+        errorCodes.ROUTE_NOT_FOUND,
+      )`no defaultRoute is configured — pass one to createRouter, or navigate to a route by name`;
     }
 
     let route: string;
@@ -500,11 +515,9 @@ export class NavigationNamespace {
     }
 
     if (!route) {
-      return Promise.reject(
-        atNavigateToDefault.code(
-          errorCodes.ROUTE_NOT_FOUND,
-        )`defaultRoute resolved to an empty name`,
-      );
+      throw atNavigateToDefault.code(
+        errorCodes.ROUTE_NOT_FOUND,
+      )`defaultRoute resolved to an empty name`;
     }
 
     // ⚑ A route NAME, or nothing (#1876). `defaultRoute` is declared
@@ -520,11 +533,9 @@ export class NavigationNamespace {
     // a successful navigation — measured, a forwarding name does exactly that
     // without this gate.
     if (typeof route !== "string") {
-      return Promise.reject(
-        atNavigateToDefault.code(
-          errorCodes.ROUTE_NOT_FOUND,
-        )`defaultRoute resolved to ${typeof route}, which cannot name a route`,
-      );
+      throw atNavigateToDefault.code(
+        errorCodes.ROUTE_NOT_FOUND,
+      )`defaultRoute resolved to ${typeof route}, which cannot name a route`;
     }
 
     // Both channels, never one bag (RFC-4 M2 / #1548): passing the query here is

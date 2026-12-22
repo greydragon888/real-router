@@ -911,7 +911,8 @@ export interface PluginApi {
    * Used by plugins that detect an error outside a running transition (e.g.,
    * an unmatched URL on popstate in strict mode). The event reaches any
    * `onTransitionError` plugin hook and any `$$error` listener so developers
-   * can observe errors raised by the plugin layer.
+   * can observe errors raised by the plugin layer. A cancellation, a
+   * `RouterError` coded `TRANSITION_CANCELLED`, is no error and reaches none.
    *
    * The current router state is used as `fromState`; `toState` is `undefined`
    * because no transition was attempted. Safe to call at any FSM state — it is

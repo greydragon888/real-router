@@ -293,11 +293,10 @@ const FIELDS: readonly string[] = [
   "namespaces/NavigationNamespace/transition/errorHandling.ts · asCancellation · TRANSITION_CANCELLED · reason",
   "namespaces/NavigationNamespace/transition/errorHandling.ts · recodedCopy · code as string · ...meta",
   "namespaces/NavigationNamespace/transition/errorHandling.ts · resolveAsyncGuard · errorCode · segment",
-  "namespaces/NavigationNamespace/transition/errorHandling.ts · rethrowAsRouterError · errorCode · <wrapSyncError(error, segment)>",
   "namespaces/NavigationNamespace/transition/executeNavigation.ts · abortPreviousNavigation · TRANSITION_CANCELLED · reason",
   "namespaces/NavigationNamespace/transition/executeNavigation.ts · finishAsyncNavigation · TRANSITION_CANCELLED · reason",
   "namespaces/NavigationNamespace/transition/guardPhase.ts · runStep · errorCode · segment",
-  "namespaces/NavigationNamespace/transition/navigateToNotFound.ts · commitNotFound · CANNOT_DEACTIVATE · path",
+  "namespaces/NavigationNamespace/transition/navigateToNotFound.ts · refusalToLeave · CANNOT_DEACTIVATE · path",
   // Two sites, one per match: before the boot window and after it moved the root.
   "namespaces/RouterLifecycleNamespace/RouterLifecycleNamespace.ts · start · ROUTE_NOT_FOUND · path",
   "namespaces/RouterLifecycleNamespace/RouterLifecycleNamespace.ts · start · ROUTE_NOT_FOUND · path",

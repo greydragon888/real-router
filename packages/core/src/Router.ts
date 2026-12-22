@@ -50,6 +50,7 @@ import {
   StateNamespace,
 } from "./namespaces";
 import { isAsyncResult } from "./namespaces/NavigationNamespace/constants";
+import { asFailure } from "./namespaces/NavigationNamespace/transition/errorHandling";
 import {
   adoptOptionBags,
   weakOrigins,
@@ -60,6 +61,7 @@ import {
 } from "./namespaces/OptionsNamespace/limits";
 import { deriveMatcherOptions } from "./namespaces/OptionsNamespace/matcherOptions";
 import { CACHED_ALREADY_STARTED_ERROR } from "./namespaces/RouterLifecycleNamespace/constants";
+import { recordNavigationEnd } from "./navigationEnds";
 import { buildURL, canonicalize, materialize } from "./pipeline";
 import { raiser, RouterError, markThrownError } from "./RouterError";
 import { createRouterFSM } from "./routerFSM";
@@ -710,12 +712,7 @@ export class Router<
         // Channel (b): a REPORT to observers, not a machine failure. It comes
         // from a plugin, at a moment core does not control, so it must never
         // drive a transition that could collide with one in flight.
-        this.#eventBus.emitTransitionError(
-          undefined,
-          this.#state.get(),
-          // eslint-disable-next-line @typescript-eslint/no-unsafe-class-instance-assignment -- #3088: the door accepts any Error
-          error as RouterError,
-        );
+        this.#navigation.reportFailure(error);
       },
       navigateToNotFound: (path) => {
         // The facade's ban, in the facade's order: no window reaches the
@@ -1632,7 +1629,7 @@ export class Router<
           atStart.type`a \`start\` interceptor returned without calling next(). Every start interceptor must return \`next(path)\`.`,
         );
     } catch (syncError: unknown) {
-      // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- preserve original throw shape from user-provided start interceptor
+      // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- the interceptor's own value: `#unwindFailedStart` decides what the caller gets
       internalStart = Promise.reject(syncError);
     }
 
@@ -1663,7 +1660,13 @@ export class Router<
    */
   #refuseStoppedStart(): void {
     if (this.#eventBus.isIdle()) {
-      throw markThrownError(new RouterError(errorCodes.TRANSITION_CANCELLED));
+      const cancelled = markThrownError(
+        new RouterError(errorCodes.TRANSITION_CANCELLED),
+      );
+
+      recordNavigationEnd(cancelled);
+
+      throw cancelled;
     }
   }
 
@@ -1785,14 +1788,28 @@ export class Router<
    *   TRANSITION_SUCCESS (the SSR/RSC loader window). Keep the committed state —
    *   rolling back would retract an observed success ("phantom success", #763);
    *   the error still surfaces via the re-throw.
+   *
+   * `STARTING` is the one case this method reports, so there the exit's rule
+   * holds (#3088): the caller gets the object the observers get, a value that
+   * is not an `Error` as one. On `READY` it rethrows the error it was handed.
    */
   #unwindFailedStart(error: unknown): never {
     this.#refuseStoppedStart();
 
+    // An end like any other navigation's: a guard of another router may wait
+    // on this start.
+    recordNavigationEnd(error);
+
+    if (this.#eventBus.isStarting()) {
+      const failure = asFailure(error);
+
+      this.#eventBus.sendFail(undefined, failure);
+
+      throw failure;
+    }
+
     if (this.#eventBus.isReady() && this.#state.get() === undefined) {
       this.#eventBus.sendStop();
-    } else if (this.#eventBus.isStarting()) {
-      this.#eventBus.sendFail(undefined, error);
     }
 
     throw error;

@@ -216,8 +216,8 @@ export class RouterError extends Error {
       // ⚑ `UNSAFE_KEY` skipped for the reason the state channels give (#1852):
       // this instance is a container core hands out and `toJSON` serializes, so
       // an own `"__proto__"` on it is a prototype-swap primitive for whoever
-      // merges or re-parses the error — measured, a guard throwing a plain
-      // object put the key into `JSON.stringify(err)`.
+      // merges or re-parses the error — an options bag parsed from JSON would
+      // carry the key into `JSON.stringify(err)`.
       //
       // ⚠ Plain assignment is the alternative that looks equivalent and is
       // worse than losing the key: measured, `new RouterError("X", bag)` swaps

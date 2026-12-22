@@ -425,7 +425,10 @@ describe("provideClientRouter", () => {
         By.directive(RouterErrorBoundary),
       ).componentInstance as RouterErrorBoundary;
 
-      expect(boundary.errorContext()?.$implicit.code).toBe("ROUTE_NOT_FOUND");
+      expect(boundary.errorContext()?.$implicit).toHaveProperty(
+        "code",
+        "ROUTE_NOT_FOUND",
+      );
     });
   });
 });

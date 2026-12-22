@@ -169,7 +169,7 @@ const KINDS = new Map([
   ["types/router.ts › SubscribeFn", LEAF],
 ]);
 
-/** Internal declarations whose values core writes itself, by prefix. */
+/** Internal declarations whose values core writes itself or reads off the platform, by prefix. */
 const HOPS = new Map([
   [
     "api/getRoutesApi.ts › collectFlatRoutes()",
@@ -237,8 +237,16 @@ const HOPS = new Map([
     "the router's state identity, which `Router` passes in",
   ],
   [
+    "namespaces/NavigationNamespace/transition/errorHandling.ts › { isError }.isError",
+    "the platform's `Error.isError`, typed for an engine that lacks it",
+  ],
+  [
     "namespaces/NavigationNamespace/transition/errorHandling.ts › resolveAsyncGuard().warnNonBooleanGuard",
     "the report a dependency bag carries, a closure `wireNamespaces` fills",
+  ],
+  [
+    "namespaces/NavigationNamespace/transition/errorHandling.ts › safely()",
+    "its check is a closure core writes at each call",
   ],
   [
     "namespaces/NavigationNamespace/transition/guardPhase.ts › runStep().emitLeaveApprove",

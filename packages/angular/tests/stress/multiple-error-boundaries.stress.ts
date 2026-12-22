@@ -82,7 +82,7 @@ describe("multiple RouterErrorBoundary instances share dismissable-error state (
 
       for (const c of ctxs) {
         expect(c).not.toBeNull();
-        expect(c!.$implicit.code).toBe("ROUTE_NOT_FOUND");
+        expect(c!.$implicit).toHaveProperty("code", "ROUTE_NOT_FOUND");
       }
 
       // Every snapshot is read from the same shared source — the resetError
@@ -158,7 +158,10 @@ describe("multiple RouterErrorBoundary instances share dismissable-error state (
     // Survivors still hold the cached error.
     for (const b of boundaries) {
       expect(b.errorContext()).not.toBeNull();
-      expect(b.errorContext()!.$implicit.code).toBe("ROUTE_NOT_FOUND");
+      expect(b.errorContext()!.$implicit).toHaveProperty(
+        "code",
+        "ROUTE_NOT_FOUND",
+      );
     }
 
     // Dismiss from a survivor — both should clear.
@@ -185,7 +188,10 @@ describe("multiple RouterErrorBoundary instances share dismissable-error state (
 
     for (const b of boundaries) {
       expect(b.errorContext()).not.toBeNull();
-      expect(b.errorContext()!.$implicit.code).toBe("ROUTE_NOT_FOUND");
+      expect(b.errorContext()!.$implicit).toHaveProperty(
+        "code",
+        "ROUTE_NOT_FOUND",
+      );
     }
 
     fixture.destroy();

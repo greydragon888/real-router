@@ -14,6 +14,8 @@ import {
   useRoute,
 } from "@real-router/react";
 
+import { labelOf } from "../helpers";
+
 import type { Router } from "@real-router/core";
 import type { ReactNode } from "react";
 
@@ -238,7 +240,7 @@ describe("remount after a navigation at zero subscribers (#2909)", () => {
       return shown ? (
         <RouterErrorBoundary
           fallback={(error) => {
-            log.push(`fallback ${error.code}`);
+            log.push(`fallback ${labelOf(error)}`);
 
             return null;
           }}

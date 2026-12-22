@@ -16,7 +16,7 @@ import {
   RouteView,
 } from "@real-router/angular";
 
-import { countLiveSubscriptions } from "./helpers";
+import { countLiveSubscriptions, labelOf } from "./helpers";
 
 import type { State } from "@real-router/core";
 
@@ -489,7 +489,7 @@ describe("RouterErrorBoundary component", () => {
     const snap = errorSource.getSnapshot();
 
     expect(snap.error).not.toBeNull();
-    expect(snap.error!.code).toBe("ROUTE_NOT_FOUND");
+    expect(snap.error).toHaveProperty("code", "ROUTE_NOT_FOUND");
 
     errorSource.destroy();
   });
@@ -527,7 +527,7 @@ describe("RouterErrorBoundary component", () => {
     const ctx = boundary.errorContext();
 
     expect(ctx).not.toBeNull();
-    expect(ctx!.$implicit.code).toBe("ROUTE_NOT_FOUND");
+    expect(ctx!.$implicit).toHaveProperty("code", "ROUTE_NOT_FOUND");
 
     ctx!.resetError();
     fixture.detectChanges();
@@ -562,7 +562,7 @@ describe("RouterErrorBoundary component", () => {
     const events: { code: string }[] = [];
 
     boundary.onError.subscribe((event) => {
-      events.push({ code: event.error.code });
+      events.push({ code: labelOf(event.error) });
     });
 
     await expect(router.navigate("nonexistent")).rejects.toThrow();
@@ -602,7 +602,7 @@ describe("RouterErrorBoundary component", () => {
     const snap = errorSource.getSnapshot();
 
     expect(snap.error).not.toBeNull();
-    expect(snap.error!.code).toBe("ROUTE_NOT_FOUND");
+    expect(snap.error).toHaveProperty("code", "ROUTE_NOT_FOUND");
     expect(snap.version).toBeGreaterThan(0);
 
     errorSource.destroy();
@@ -673,7 +673,7 @@ describe("RouterErrorBoundary component", () => {
     const secondCtx = boundary.errorContext();
 
     expect(secondCtx).not.toBeNull();
-    expect(secondCtx!.$implicit.code).toBe("ROUTE_NOT_FOUND");
+    expect(secondCtx!.$implicit).toHaveProperty("code", "ROUTE_NOT_FOUND");
   });
 
   it("errorContext returns stable resetError reference across computations", async () => {

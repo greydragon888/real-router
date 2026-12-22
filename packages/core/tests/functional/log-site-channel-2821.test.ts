@@ -4,7 +4,6 @@ import {
   createRouter,
   errorCodes,
   events,
-  RouterError,
   UNKNOWN_ROUTE,
 } from "@real-router/core";
 import {
@@ -12,6 +11,9 @@ import {
   getPluginApi,
   getRoutesApi,
 } from "@real-router/core/api";
+
+import { captureSyncThrow } from "../helpers";
+import { settle } from "../helpers/thenables";
 
 import type { Route, Router, State } from "@real-router/core";
 import type {
@@ -174,8 +176,9 @@ const throwingGuard = () => (): boolean => {
 };
 
 /**
- * Calls that ask a route's guard synchronously, with the route whose guard they
- * ask. `run` answers whether the call took the throw for a refusal.
+ * Calls that ask a route's guard synchronously and answer for its throw, with
+ * the route whose guard they ask. `run` answers whether the call took the throw
+ * for a refusal.
  */
 const ASKING_CALLS: readonly {
   call: string;
@@ -189,24 +192,6 @@ const ASKING_CALLS: readonly {
       getLifecycleApi(router).addDeactivateGuard("home", throwingGuard);
 
       return !router.canNavigateTo("admin");
-    },
-  },
-  {
-    call: "navigateToNotFound",
-    guarded: "home",
-    run: (router) => {
-      getLifecycleApi(router).addDeactivateGuard("home", throwingGuard);
-
-      try {
-        router.navigateToNotFound("/nowhere");
-      } catch (error) {
-        return (
-          error instanceof RouterError &&
-          error.code === errorCodes.CANNOT_DEACTIVATE
-        );
-      }
-
-      return false;
     },
   },
   {
@@ -230,7 +215,7 @@ describe("the call tables", () => {
     expect(REGISTERING_CALLS).toHaveLength(5);
     expect(PLUGIN_SETS).toHaveLength(2);
     expect(TEARDOWN_CALLS).toHaveLength(2);
-    expect(ASKING_CALLS).toHaveLength(3);
+    expect(ASKING_CALLS).toHaveLength(2);
   });
 });
 
@@ -305,6 +290,47 @@ describe("a throwing guard names the call that asked it", () => {
       router.dispose();
     },
   );
+
+  // `navigateToNotFound` asks a guard synchronously too. A throw is its own
+  // failure, and it logs that as `navigate` does; a rejection it cannot wait
+  // for is the guard's.
+  it("navigateToNotFound logs a guard's throw and its rejection under its own name", async () => {
+    const { router, logged } = routerWithLog();
+    const failure = new Error("guard boom");
+
+    await router.start("/home");
+    getLifecycleApi(router).addDeactivateGuard("home", () => () => {
+      throw failure;
+    });
+
+    expect(captureSyncThrow(() => router.navigateToNotFound("/nowhere"))).toBe(
+      failure,
+    );
+    expect(logged).toStrictEqual([
+      ["error", "router.navigateToNotFound", "Unexpected navigation error"],
+    ]);
+
+    logged.length = 0;
+    getLifecycleApi(router).addDeactivateGuard("home", () => () => {
+      return Promise.reject(failure);
+    });
+
+    expect(
+      captureSyncThrow(() => router.navigateToNotFound("/nowhere")),
+    ).toMatchObject({ code: errorCodes.CANNOT_DEACTIVATE });
+
+    await settle();
+
+    expect(logged).toStrictEqual([
+      [
+        "warn",
+        "router.navigateToNotFound",
+        'Guard for "home" threw — treated as navigation-blocking (returned false)',
+      ],
+    ]);
+
+    router.dispose();
+  });
 });
 
 describe("an unexpected navigation rejection names no call", () => {

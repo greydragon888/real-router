@@ -243,32 +243,7 @@ describe("router.start() - path string scenarios", () => {
     });
   });
 
-  describe("allowNotFound with guard errors", () => {
-    it("should emit TRANSITION_ERROR only once when guard fails for unknown route", async () => {
-      router = createTestRouter({ allowNotFound: true, defaultRoute: "home" });
-
-      const invalidPath = "/non/existent/path";
-
-      lifecycle.addActivateGuard(constants.UNKNOWN_ROUTE, () => () => {
-        return Promise.reject(new Error("Guard error"));
-      });
-
-      const transitionErrorListener = vi.fn();
-
-      getPluginApi(router).addEventListener(
-        events.TRANSITION_ERROR,
-        transitionErrorListener,
-      );
-
-      try {
-        await router.start(invalidPath);
-      } catch (error: any) {
-        expect(error).toBeDefined();
-        expect(error?.code).toBe(errorCodes.CANNOT_ACTIVATE);
-        expect(transitionErrorListener).toHaveBeenCalledTimes(1);
-      }
-    });
-
+  describe("allowNotFound with a defaultRoute", () => {
     it("should not attempt defaultRoute when starting on an unmatched path", async () => {
       router = createTestRouter({ allowNotFound: true, defaultRoute: "home" });
 

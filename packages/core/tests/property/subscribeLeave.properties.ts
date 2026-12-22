@@ -232,7 +232,7 @@ describe("subscribeLeave() properties", () => {
     ];
 
     // item 6 — TENTATIVE_DEPARTURE reject-half (#932/#943). For any target with a
-    // rejecting activation guard: the leave listener fires (departure approved),
+    // refusing activation guard: the leave listener fires (departure approved),
     // but activation rejects → state stays `fromState` AND the captured signal
     // aborts with RouterError(CANNOT_ACTIVATE). Generalizes F2/F6 over targets.
     test.prop([arbGuardTarget], { numRuns: NUM_RUNS.standard })(

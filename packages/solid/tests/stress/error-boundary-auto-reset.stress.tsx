@@ -5,6 +5,7 @@ import { describe, it, expect, vi } from "vitest";
 
 import { RouterErrorBoundary, RouterProvider } from "@real-router/solid";
 
+import { labelOf } from "../helpers";
 import {
   countLiveSubscriptions,
   takeHeapSnapshot,
@@ -54,7 +55,7 @@ describe("EBR1 — RouterErrorBoundary auto-reset stress (§7.3 #25)", () => {
     const ErrorConsumer = (): JSX.Element => (
       <RouterErrorBoundary
         fallback={(error): JSX.Element => (
-          <div data-testid="fallback">{error.code}</div>
+          <div data-testid="fallback">{labelOf(error)}</div>
         )}
       >
         <div data-testid="children" />
@@ -142,10 +143,10 @@ describe("EBR1 — RouterErrorBoundary auto-reset stress (§7.3 #25)", () => {
       <RouterProvider router={router}>
         <RouterErrorBoundary
           onError={(error) => {
-            reported.push(error.code);
+            reported.push(labelOf(error));
           }}
           fallback={(error): JSX.Element => (
-            <div data-testid="fallback">{error.code}</div>
+            <div data-testid="fallback">{labelOf(error)}</div>
           )}
         >
           <div data-testid="children" />
@@ -228,7 +229,7 @@ describe("EBR1 — RouterErrorBoundary auto-reset stress (§7.3 #25)", () => {
       <RouterProvider router={router}>
         <RouterErrorBoundary
           onError={onErrorSpy}
-          fallback={(err) => <div data-testid="fallback">{err.code}</div>}
+          fallback={(err) => <div data-testid="fallback">{labelOf(err)}</div>}
         >
           <div data-testid="children">app</div>
         </RouterErrorBoundary>
@@ -316,7 +317,7 @@ describe("EBR1 — RouterErrorBoundary auto-reset stress (§7.3 #25)", () => {
         <RouterProvider router={router}>
           <RouterErrorBoundary
             onError={onError}
-            fallback={(err) => <div data-testid="fallback">{err.code}</div>}
+            fallback={(err) => <div data-testid="fallback">{labelOf(err)}</div>}
           >
             <div data-testid="children">app</div>
           </RouterErrorBoundary>

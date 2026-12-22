@@ -151,6 +151,17 @@ async function leftBehind(
 /** A guard that never answers. */
 const never = (): Promise<boolean> => new Promise<boolean>(() => undefined);
 
+/** Leaves for `home` once a navigation fails, as an application redirects. */
+function leavesOnFailure(router: Router): void {
+  router.usePlugin(() => ({
+    onTransitionError: () => {
+      queueMicrotask(() => {
+        void router.navigate("home").catch(() => undefined);
+      });
+    },
+  }));
+}
+
 interface Outcome {
   readonly name: string;
   /** The address the browser opened; `/products?page=2` when absent. */
@@ -210,12 +221,39 @@ const OUTCOMES: readonly Outcome[] = [
     lines: [`${UNEXPECTED} — Error: leave cancelled`],
   },
   {
+    name: "a canActivate guard throws an Error whose code cannot be read",
+    arrange: (router) => {
+      getLifecycleApi(router).addActivateGuard("products", () => () => {
+        throw Object.defineProperty(new Error("session expired"), "code", {
+          get: (): never => {
+            throw new Error("the code getter");
+          },
+        });
+      });
+    },
+    settled: "Error: session expired",
+    lines: [`${UNEXPECTED} — Error: session expired`],
+  },
+  {
     name: "a canActivate guard refuses the step",
     arrange: (router) => {
       getLifecycleApi(router).addActivateGuard("products", () => () => false);
     },
     settled: "CANNOT_ACTIVATE",
     lines: [`${STAYS} — CANNOT_ACTIVATE`],
+  },
+  {
+    name: "a canActivate guard throws a cancel's code on an error core did not build, and the application leaves for another route",
+    arrange: (router) => {
+      getLifecycleApi(router).addActivateGuard("products", () => () => {
+        throw Object.assign(new Error("call cancelled"), {
+          code: errorCodes.TRANSITION_CANCELLED,
+        });
+      });
+      leavesOnFailure(router);
+    },
+    settled: "Error: call cancelled",
+    lines: [`${UNEXPECTED} — Error: call cancelled`],
   },
   {
     name: "a canActivate guard cancels the step quietly",
@@ -381,6 +419,19 @@ describe("a caller that holds the promise (#3234)", () => {
       [`${STAYS} — CANNOT_ACTIVATE`],
       [`${UNEXPECTED} — Error: leave failed`],
     ]);
+  });
+
+  it("an awaiting caller gets the refusal when the application has left for another route", async () => {
+    const { router } = await hydratedAt("/products?page=2");
+
+    getLifecycleApi(router).addActivateGuard("products", () => () => false);
+    leavesOnFailure(router);
+
+    await expect(step(router)).rejects.toMatchObject({
+      code: errorCodes.CANNOT_ACTIVATE,
+    });
+
+    expect(router.getState()?.name).toBe("home");
   });
 
   it("a handler attached after the step failed still gets the rejection", async () => {

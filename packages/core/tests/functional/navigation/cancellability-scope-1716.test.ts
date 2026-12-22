@@ -154,7 +154,7 @@ const ARCS: readonly Arc[] = [
         settle(
           router.navigate("b", {}, undefined, { signal: controller.signal }),
         ),
-      ).resolves.toBe(errorCodes.CANNOT_ACTIVATE);
+      ).resolves.toBe("threw");
     },
   },
   {

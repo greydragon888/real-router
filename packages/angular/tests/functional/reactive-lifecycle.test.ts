@@ -191,6 +191,6 @@ describe("reactive lifecycle (#778)", () => {
     const ctx = boundary.errorContext();
 
     expect(ctx).not.toBeNull();
-    expect(ctx!.$implicit.code).toBe("ROUTE_NOT_FOUND");
+    expect(ctx!.$implicit).toHaveProperty("code", "ROUTE_NOT_FOUND");
   });
 });

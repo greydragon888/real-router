@@ -722,6 +722,84 @@ describe("@real-router/logger-plugin", () => {
     });
   });
 
+  describe("what names a failure in the error line (#3088)", () => {
+    const THROWN: readonly (readonly [
+      label: string,
+      thrown: Error,
+      name: string,
+    ])[] = [
+      [
+        "an Error that carries no code: its name",
+        new TypeError("Failed to fetch"),
+        "TypeError",
+      ],
+      [
+        "an Error with a string code of its own: that code",
+        Object.assign(new Error("connect"), { code: "ECONNREFUSED" }),
+        "ECONNREFUSED",
+      ],
+      [
+        "an AbortError, whose code is a number: its name",
+        new DOMException("aborted", "AbortError"),
+        "AbortError",
+      ],
+      [
+        "an Error whose code cannot be read: its name",
+        Object.defineProperty(new TypeError("trapped"), "code", {
+          get: (): never => {
+            throw new Error("the code getter");
+          },
+        }),
+        "TypeError",
+      ],
+    ];
+
+    /** The first argument of each error line the plugin wrote. */
+    const errorLines = (): unknown[] =>
+      (errorSpy.mock.calls as unknown[][])
+        .map(([line]) => line)
+        .filter((line) => String(line).startsWith("[logger-plugin]"));
+
+    beforeEach(async () => {
+      router.usePlugin(loggerPluginFactory({ showTiming: false }));
+      await router.start("/");
+    });
+
+    it("the table registers its cells", () => {
+      expect(THROWN).toHaveLength(4);
+    });
+
+    it.each(THROWN)(
+      "%s, and its group closes",
+      async (_label, thrown, name) => {
+        lifecycle.addActivateGuard("admin", () => () => {
+          throw thrown;
+        });
+
+        await expect(router.navigate("admin")).rejects.toBe(thrown);
+
+        expect(errorLines()).toStrictEqual([
+          `[logger-plugin] Transition error: ${name}`,
+        ]);
+        expect(consoleGroupEndSpy).toHaveBeenCalledTimes(
+          consoleGroupSpy.mock.calls.length,
+        );
+      },
+    );
+
+    it("the router's own refusal: its code", async () => {
+      lifecycle.addActivateGuard("admin", () => () => false);
+
+      await expect(router.navigate("admin")).rejects.toMatchObject({
+        code: errorCodes.CANNOT_ACTIVATE,
+      });
+
+      expect(errorLines()).toStrictEqual([
+        "[logger-plugin] Transition error: CANNOT_ACTIVATE",
+      ]);
+    });
+  });
+
   describe("perf entry accumulation (#795)", () => {
     afterEach(() => {
       performance.clearMarks();

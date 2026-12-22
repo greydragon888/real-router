@@ -1,3 +1,5 @@
+import { RouterError } from "@real-router/core";
+
 import { DEFAULT_TRANSITION } from "../../src/constants";
 
 import type { Params, State } from "@real-router/core";
@@ -33,6 +35,25 @@ export const makeState = (name: string, params: Params = {}): State => {
     context: {},
   };
 };
+
+/**
+ * Is an error what a caller gets for a thrown or rejected `value` that is not
+ * an `Error` (#3088): an `Error`, not a `RouterError`, whose `cause` it is?
+ */
+export const carries =
+  (value: unknown) =>
+  (error: unknown): boolean =>
+    error instanceof Error &&
+    !(error instanceof RouterError) &&
+    "cause" in error &&
+    Object.is(error.cause, value);
+
+/**
+ * What a log of a test calls a failure: the code of a `RouterError`, the `name`
+ * of any other error (#3088).
+ */
+export const labelOf = (error: unknown): string =>
+  error instanceof RouterError ? error.code : (error as Error).name;
 
 /**
  * Runs `action` (a fire-and-forget navigation that returns a promise the

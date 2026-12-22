@@ -314,7 +314,7 @@ describe("a navigation the browser makes to an alias of the route the router sho
   it("a navigation the browser starts before the plugin publishes the fragment is not refused as the same state", async () => {
     const [kase] = CASES;
     const mock = new MockNavigation("http://localhost/home");
-    const errors: string[] = [];
+    const errors: unknown[] = [];
     let published: unknown = "not read";
     let thrown: unknown;
 
@@ -323,7 +323,7 @@ describe("a navigation the browser makes to an alias of the route the router sho
     router.usePlugin(
       () => ({
         onTransitionError: (_toState, _fromState, error) => {
-          errors.push(error.code);
+          errors.push(error);
         },
         onTransitionSuccess: (toState) => {
           if (toState.name === "users.list") {

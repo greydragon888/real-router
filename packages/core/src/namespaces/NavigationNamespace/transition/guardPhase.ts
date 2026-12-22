@@ -75,9 +75,9 @@ function runStep( // NOSONAR -- see the note on flat parameters at the top of th
   // table no-op; `subscribeLeave` is dispatched by the pipeline, so it hears
   // BOTH, dead first — the half `useRouteExit` sits on in six adapters. The
   // committed state is not the casualty; what diverges is what subscribers were
-  // told, the #1609 silent-commit shape one event earlier, and the test naming
-  // the symptom is `leave-approve-integration.test.ts` "the LEAVE_APPROVE event
-  // names the SURVIVING navigation".
+  // told, and the test naming the symptom is
+  // `leave-approve-integration.test.ts` "the LEAVE_APPROVE event names the
+  // SURVIVING navigation".
   if (!isLive()) {
     throw markThrownError(new RouterError(errorCodes.TRANSITION_CANCELLED));
   }
@@ -102,7 +102,7 @@ function runStep( // NOSONAR -- see the note on flat parameters at the top of th
   try {
     answer = guardFn(toState, fromState, signal);
   } catch (error: unknown) {
-    handleGuardError(error, errorCode, segment);
+    handleGuardError(error, errorCode);
   }
 
   // ⚑ Only `true` allows (#2823). `GuardFn` declares `boolean |
@@ -115,7 +115,7 @@ function runStep( // NOSONAR -- see the note on flat parameters at the top of th
   }
 
   if (answer !== false) {
-    const pending = adoptGuardAnswer(answer, errorCode, segment);
+    const pending = adoptGuardAnswer(answer, errorCode);
 
     if (pending !== undefined) {
       return { phase, index: index + 1, pending };
@@ -136,9 +136,9 @@ function runStep( // NOSONAR -- see the note on flat parameters at the top of th
  * ⚠ **The read sits in the guard's OWN error channel.** `then` may be an
  * accessor or a `Proxy` trap, so reading it runs application code. Routed
  * through `handleGuardError`, a `then` that throws on read fails the navigation
- * the way a throwing guard does instead of escaping the pipeline as a bare
- * `TypeError`. One that throws when called, before it calls `resolve` or
- * `reject`, rejects the promise: the channel a rejecting guard travels.
+ * the way a throwing guard does. One that throws when called, before it calls
+ * `resolve` or `reject`, rejects the promise: the channel a rejecting guard
+ * travels.
  *
  * ⚠ **One path, not a fast path beside it.** A native promise goes through the
  * same read of `then`. An `instanceof` short-circuit would skip it, and a
@@ -148,12 +148,11 @@ function runStep( // NOSONAR -- see the note on flat parameters at the top of th
 function adoptGuardAnswer(
   answer: unknown,
   errorCode: string,
-  segment: string,
 ): Promise<unknown> | undefined {
   try {
     return adoptThenable(answer);
   } catch (error: unknown) {
-    handleGuardError(error, errorCode, segment);
+    handleGuardError(error, errorCode);
   }
 }
 

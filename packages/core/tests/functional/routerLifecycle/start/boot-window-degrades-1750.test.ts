@@ -1,13 +1,21 @@
 import { describe, it, expect } from "vitest";
 
-import { constants, createRouter, errorCodes, events } from "@real-router/core";
+import {
+  constants,
+  createRouter,
+  errorCodes,
+  events,
+  RouterError,
+} from "@real-router/core";
 import {
   getLifecycleApi,
   getPluginApi,
   getRoutesApi,
 } from "@real-router/core/api";
 
-import type { Router, RouterError, State } from "@real-router/core";
+import { labelOf } from "../../../helpers";
+
+import type { Router, State } from "@real-router/core";
 
 /**
  * `start()` has two windows in which it is in flight and `isTransitioning()` is
@@ -75,7 +83,7 @@ describe("the boot window degrades rather than failing the start (#1750)", () =>
     router.usePlugin(() => ({
       onTransitionSuccess: (to) => seen.push(`success:${to.name}`),
       onTransitionError: (_to, _from, error) =>
-        seen.push(`error:${error.code}`),
+        seen.push(`error:${labelOf(error)}`),
     }));
 
     let fired = false;
@@ -247,6 +255,71 @@ describe("the boot window degrades rather than failing the start (#1750)", () =>
     router.dispose();
   });
 
+  describe("a guard's failure is not a missing route, whatever its code says", () => {
+    const unreadable = Object.defineProperty(
+      new RouterError(errorCodes.ROUTE_NOT_FOUND),
+      "code",
+      {
+        get: () => {
+          throw new Error("code getter");
+        },
+      },
+    );
+    const FAILURES: readonly (readonly [label: string, thrown: Error])[] = [
+      [
+        "a RouterError(ROUTE_NOT_FOUND) of its own",
+        new RouterError(errorCodes.ROUTE_NOT_FOUND),
+      ],
+      [
+        "an Error that carries the code",
+        Object.assign(new Error("no such page in the CMS"), {
+          code: errorCodes.ROUTE_NOT_FOUND,
+        }),
+      ],
+      ["a RouterError whose code throws when read", unreadable],
+    ];
+
+    it("the table registers its cells", () => {
+      expect(FAILURES).toHaveLength(3);
+    });
+
+    it.each(FAILURES)(
+      "%s: start() rejects with it, and commits nothing",
+      async (_label, thrown) => {
+        const router = createRouter(
+          [
+            {
+              name: "a",
+              path: "/a",
+              canActivate: () => () => {
+                throw thrown;
+              },
+            },
+          ],
+          { allowNotFound: true },
+        );
+        const observed: unknown[] = [];
+
+        router.usePlugin(() => ({
+          onTransitionError: (_toState, _fromState, error) => {
+            observed.push(error);
+          },
+        }));
+
+        const failure: unknown = await router
+          .start("/a")
+          .catch((error: unknown) => error);
+
+        expect(failure).toBe(thrown);
+        expect(observed).toHaveLength(1);
+        expect(observed[0]).toBe(thrown);
+        expect(router.getState()).toBeUndefined();
+
+        router.dispose();
+      },
+    );
+  });
+
   it("the THIRD arm settles alike too, whatever the guard's synchronicity", async () => {
     // ⚑ The arm the #1750 audit called blocked by a separate defect. It is not.
     //
@@ -254,8 +327,8 @@ describe("the boot window degrades rather than failing the start (#1750)", () =>
     // `isTransitioning()` is `true`, so route-CRUD there is the logged no-op —
     // except `remove()` of a route that is not the ACTIVE one, which proceeds,
     // and mid-boot nothing is active yet. The commit door then fails the start
-    // `ROUTE_NOT_FOUND` on either arc: its own `FAIL` is not a cancellation, so
-    // the synchronous walk does not restate it (#2788).
+    // `ROUTE_NOT_FOUND` on either arc: its refusal is not a cancellation, so the
+    // synchronous walk does not restate it (#2788).
     const settleWith = async (guard: "sync" | "async"): Promise<Outcome> => {
       const router: Router = createRouter([{ name: "a", path: "/a" }], {
         allowNotFound: true,
@@ -265,7 +338,7 @@ describe("the boot window degrades rather than failing the start (#1750)", () =>
       router.usePlugin(() => ({
         onTransitionSuccess: (to) => seen.push(`success:${to.name}`),
         onTransitionError: (_to, _from, error) =>
-          seen.push(`error:${error.code}`),
+          seen.push(`error:${labelOf(error)}`),
       }));
 
       getLifecycleApi(router).addActivateGuard("a", () =>

@@ -8,7 +8,7 @@ import {
   CACHED_SAME_STATES_REJECTION,
 } from "../constants";
 import { completeTransition } from "./completeTransition";
-import { asCancellation, routeTransitionError } from "./errorHandling";
+import { asCancellation, failNavigation } from "./errorHandling";
 import { executeGuardPipeline } from "./guardPhase";
 
 import type { GuardFn, NavigationOptions, State } from "../../../types";
@@ -381,12 +381,10 @@ export function executeNavigation(
   toState: State,
   opts: NavigationOptions,
 ): State | Promise<State> {
-  let fromState: State | undefined;
   // Hoisted because the catch below cannot see `plan`, and the error path needs
   // the navigation's IDENTITY — to name its FAIL with, and to ask the machine
-  // whether it is still the one in flight. `undefined` means "no navigation was
-  // ever announced", which is precisely when a FAIL must not name one, and it is
-  // the marker a supersession token carries as `myId === 0` (#1648/#1664).
+  // whether it is still the one in flight. `undefined` while `beginTransition`
+  // has handed out no plan, and the exit then leaves the machine alone (#1648).
   let nav: NavigationPlan | undefined;
 
   try {
@@ -423,7 +421,7 @@ export function executeNavigation(
     // committed by this line or is in flight, superseded below; read above the
     // getters, `fromState` would name a route the router had left.
     // `entry-reads-opts-once.test.ts` holds the order.
-    fromState = deps.getState();
+    const fromState = deps.getState();
 
     // ⚑ EVERY flag is hoisted here, above both readers (#1719 / #1817), on the
     // stated ground that `opts` is accessor- or Proxy-backed BY CONTRACT, so
@@ -460,7 +458,15 @@ export function executeNavigation(
     opts = substituteForcedReplace(opts, forcedReplace);
 
     if (isSameNavigation(fromState, reload, force, toState)) {
-      deps.emitTransitionError(toState, fromState, CACHED_SAME_STATES_ERROR);
+      // The exit reports; the rejection stays the cached one, which carries
+      // the same object.
+      failNavigation(
+        deps,
+        CACHED_SAME_STATES_ERROR,
+        toState,
+        fromState,
+        undefined,
+      );
 
       return CACHED_SAME_STATES_REJECTION;
     }
@@ -508,13 +514,14 @@ export function executeNavigation(
       deps.cancelNavigation(abortedSignal.reason);
     }
 
-    // Post-`startTransition` supersession is caught by `when: mayCommit` on the
-    // COMPLETE edge, asked inside `completeTransition`: a `stop()`/`dispose()`
-    // from the TRANSITION_START listener leaves the FSM in IDLE/DISPOSED, where
-    // COMPLETE is not declared at all, and an aborted external `opts.signal` is
-    // read straight off the commit payload. (Async supersession is additionally
-    // caught in `finishAsyncNavigation` / the guard pipeline's `isLive`;
-    // a reentrant navigate() is banned — REENTRANT_NAVIGATION.)
+    // Post-`startTransition` supersession. With a guard on the path `isLive`
+    // answers first: in the walk, right after it, or in `finishAsyncNavigation`.
+    // On a synchronous arc without one the COMPLETE edge does, asked inside
+    // `completeTransition`: a `stop()` from `onTransitionLeaveApprove` leaves
+    // the FSM in IDLE, an abort of the caller's `opts.signal` leaves it in
+    // READY, and neither declares COMPLETE. A `stop()` inside the announce is
+    // answered by `startTransition`'s `false`, and a reentrant navigate() is
+    // banned — REENTRANT_NAVIGATION.
 
     planPhases(deps, plan);
 
@@ -649,12 +656,7 @@ export function executeNavigation(
     // `Promise<State>`; the allocation is the same one, one frame higher.
     return finalState;
   } catch (error) {
-    const outcome = handleNavigateError(deps, error, { nav, fromState });
-
-    recordNavigationEnd(outcome);
-
-    // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- preserve original throw shape from guards or transition pipeline
-    return Promise.reject(outcome);
+    return Promise.reject(handleNavigateError(deps, error, nav));
   }
 }
 
@@ -675,7 +677,7 @@ async function finishAsyncNavigation(
   const externalSignal = nav.externalSignal;
   let onInternalAbort: (() => void) | undefined;
   let succeeded = false;
-  let failureReason: unknown;
+  let failureReason: Error | undefined;
 
   // #1018: race the guard completion against the controller's abort so a
   // non-cooperative guard whose Promise never settles (and ignores `signal`)
@@ -737,22 +739,19 @@ async function finishAsyncNavigation(
 
     return state;
   } catch (error) {
-    // Liveness on the OTHER arm of the race (#1609). A guard that rejects one
-    // or two microtasks before a superseding `navigate()` would otherwise
-    // report FAIL for a navigation cancelled several microtasks earlier —
-    // `routeTransitionError` sends `FAIL` for anything that is not a
-    // cancellation, and `CANNOT_ACTIVATE` is not one. Into a `READY` FSM that is observability
-    // noise (a terminal event for a dead navigation); into the LIVE one it is
-    // silent corruption, because `TRANSITION_STARTED --FAIL--> READY` is a real
-    // edge, so the superseding navigation's later `COMPLETE` became a table
-    // no-op: state committed, `TRANSITION_SUCCESS` never emitted, subscribers
-    // never notified.
-    const outcome = isLive() ? error : asCancellation(error);
+    // Liveness on the OTHER arm of the race (#1609): a guard's rejection that
+    // has won the race gets here even when a superseding `navigate()` has
+    // cancelled this navigation since, and its caller gets
+    // `TRANSITION_CANCELLED`, not the guard's reason.
+    const outcome = failNavigation(
+      deps,
+      isLive() ? error : asCancellation(error),
+      undefined,
+      nav.fromState,
+      nav,
+    );
 
     failureReason = outcome;
-
-    routeTransitionError(deps, outcome, nav.fromState, nav);
-    recordNavigationEnd(outcome);
 
     throw outcome;
     // NB: emptying the `finally` is NOT equivalent (#1684). This IS the abort
@@ -781,35 +780,18 @@ async function finishAsyncNavigation(
 }
 
 /**
- * What a failed navigation still knows about itself.
- *
- * These two are mirrored OUTSIDE the `try` on purpose — `plan` is declared
- * inside it, so a throw from the prologue (before `beginTransition` returns)
- * leaves nothing else to report with, and `nav === undefined` is precisely how
- * the handler asks "did this navigation ever announce itself". Grouping them is
- * what keeps the handler at five parameters instead of six, and it is FREE:
- * the object is built in the `catch`, so the happy path allocates nothing.
- */
-interface AttemptedNavigation {
-  /**
-   * The navigation itself — the plan object the machine adopted, which is what
-   * a FAIL names (#1648). `undefined` when the throw came from the prologue,
-   * before the navigation was announced.
-   */
-  readonly nav: NavigationContext | undefined;
-  readonly fromState: State | undefined;
-}
-
-/**
  * Settle a failed navigation on the SYNCHRONOUS arc: abort its controller,
  * restate the failure as a cancellation when the machine cancelled this
  * navigation, report it, and hand back the outcome the caller's promise should
  * carry.
  *
- * `nav === undefined` means `TRANSITION_START` never fired, so there is no
- * announced navigation for a terminal event to pair with — the error goes back
- * untouched, and the report can NAME the navigation without an assertion
- * (#1648).
+ * `nav` is the plan the machine adopted, which is what a `FAIL` names (#1648).
+ * `undefined` while `beginTransition` has handed out none. What application code
+ * threw in the prologue, an `opts` accessor for one, the exit then reports
+ * outside the band, from the state the router is on. A cancellation it reports
+ * to nobody: the caller's signal was aborted before the call, or user code moved
+ * the machine, a `stop()` from a `forwardState` interceptor or from
+ * `onTransitionStart`.
  *
  * **Did the machine cancel THIS navigation?** is asked of the navigation's own
  * record: `cancelReason` is written by the `CANCEL` action alone, onto the plan
@@ -823,27 +805,22 @@ interface AttemptedNavigation {
 function handleNavigateError(
   deps: NavigationDependencies,
   error: unknown,
-  attempted: AttemptedNavigation,
-): unknown {
-  const { nav } = attempted;
-
+  nav: NavigationContext | undefined,
+): Error {
   // The failing navigation's OWN controller, read off the plan so both arcs are
-  // covered (#1684); `undefined` is the born-dead case — nothing was announced,
-  // so there is nothing to abort. Pinned by `leave-signal-cancellation` (#722).
+  // covered (#1684); without a plan there is none to abort. Pinned by
+  // `leave-signal-cancellation` (#722).
   // Counted, because its `abort` listeners run while this arc still settles
   // the outcome below (#2778).
   deps.dispatchAbort(nav?.controller, error);
 
-  if (nav !== undefined) {
-    const outcome =
-      nav.cancelReason === undefined ? error : asCancellation(error);
-
-    routeTransitionError(deps, outcome, attempted.fromState, nav);
-
-    return outcome;
-  }
-
-  return error;
+  return failNavigation(
+    deps,
+    nav?.cancelReason === undefined ? error : asCancellation(error),
+    undefined,
+    nav === undefined ? deps.getState() : nav.fromState,
+    nav,
+  );
 }
 
 /**
@@ -887,9 +864,9 @@ function handleNoGuardsLeave(
 
     // A listener that throws inline fails the navigation through
     // `handleNavigateError`, which aborts this controller — the plan's — with
-    // the thrown value, so a listener that captured the signal sees the real
-    // cause via `signal.reason` (#943). A rejection of the RETURNED Promise is
-    // awaited in `finishAsyncNavigation` instead.
+    // the caller's rejection, so a listener that captured the signal sees the
+    // real cause via `signal.reason` (#943). A rejection of the RETURNED Promise
+    // is awaited in `finishAsyncNavigation` instead.
     const leaveResult = deps.awaitLeaveListeners(
       toState,
       fromState,

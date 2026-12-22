@@ -704,7 +704,7 @@ describe("Browser Plugin — Popstate", () => {
         throw new Error("Transition failed");
       });
 
-      vi.spyOn(mockedBrowser, "replaceState");
+      const replaceSpy = vi.spyOn(mockedBrowser, "replaceState");
 
       globalThis.dispatchEvent(
         new PopStateEvent("popstate", {
@@ -718,9 +718,11 @@ describe("Browser Plugin — Popstate", () => {
 
       await new Promise((resolve) => setTimeout(resolve, 10));
 
-      // Guard error is wrapped in RouterError by core, so popstate handler
-      // does not enter critical recovery. Router remains on previous route.
+      // The guard's own error reaches the popstate handler, which puts back the
+      // address of the route the router stayed on.
       expect(router.getState()?.name).toBe("users.list");
+      expect(replaceSpy).toHaveBeenCalledTimes(1);
+      expect(replaceSpy).toHaveBeenCalledWith(expect.anything(), "/users/list");
 
       consoleSpy.mockRestore();
     });

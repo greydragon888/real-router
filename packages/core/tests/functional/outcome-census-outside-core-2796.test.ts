@@ -1591,6 +1591,7 @@ const LEDGER: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "installCompletion › slot:starts": EQ_SUPERSEDE,
     "installCompletion › slot:step": NO,
     "isCancellation › code:.code(TRANSITION_CANCELLED)": NO,
+    "isCancellation › code:instanceof RouterError": NO,
     "takeStep › slot:superseded": NO,
     "takeStep › slot:supersedes": NO,
   },

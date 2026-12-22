@@ -1,6 +1,6 @@
 import { describe, beforeEach, afterEach, it, expect, vi } from "vitest";
 
-import { errorCodes, events } from "@real-router/core";
+import { createRouter, errorCodes, events } from "@real-router/core";
 import { getLifecycleApi, getPluginApi } from "@real-router/core/api";
 
 import { createTestRouter } from "../../../helpers";
@@ -403,18 +403,18 @@ describe("router.start() - error handling", () => {
         // A guard that throws blocks the transition. Use the route NAME
         // "users.list" (not the path "/users/list", which would be an unknown
         // route name → ROUTE_NOT_FOUND before the guard even runs) so the guard
-        // actually fires and the rejection is a genuine CANNOT_ACTIVATE.
+        // actually fires and the rejection is the guard's own error.
+        const blocked = new Error("Blocked");
+
         lifecycle.addActivateGuard("users.list", () => () => {
-          throw new Error("Blocked");
+          throw blocked;
         });
 
         // Issue #44: the guard block surfaces as a REJECTED navigate() — core
         // must NOT silently fall back to defaultRoute. (The previous version was
         // `try { … expect.fail() } catch { /* empty */ }` — the empty catch
         // swallowed the AssertionError, so it passed regardless of behavior.)
-        await expect(router.navigate("users.list")).rejects.toMatchObject({
-          code: errorCodes.CANNOT_ACTIVATE,
-        });
+        await expect(router.navigate("users.list")).rejects.toBe(blocked);
 
         // State stayed at "home" (from beforeEach) — no fallback navigation ran.
         expect(router.getState()?.name).toBe("home");
@@ -694,6 +694,66 @@ describe("router.start() - error handling", () => {
 
       removeInterceptor();
       localRouter.stop();
+    });
+  });
+
+  // A server loader may throw a `Response`, and an interceptor may answer a
+  // refused boot with one.
+  describe("a value that is not an Error, thrown by an interceptor after next(), reaches the caller alone (#3088)", () => {
+    const redirect = { status: 302, location: "/login" };
+
+    /** What the observers of `router`'s failures hear. */
+    function observe(router: Router): unknown[] {
+      const heard: unknown[] = [];
+
+      router.usePlugin(() => ({
+        onTransitionError: (_toState, _fromState, error) => {
+          heard.push(error);
+        },
+      }));
+
+      return heard;
+    }
+
+    it("over a committed page, which stays", async () => {
+      const localRouter = createTestRouter();
+      const heard = observe(localRouter);
+
+      getPluginApi(localRouter).addInterceptor("start", async (next, path) => {
+        await next(path);
+
+        // eslint-disable-next-line @typescript-eslint/only-throw-error -- the value under test
+        throw redirect;
+      });
+
+      await expect(localRouter.start("/home")).rejects.toBe(redirect);
+
+      expect(heard).toStrictEqual([]);
+      expect(localRouter.getState()?.name).toBe("home");
+
+      localRouter.stop();
+    });
+
+    it("over a boot a guard refused, whose refusal the observers heard", async () => {
+      const localRouter = createRouter([
+        { name: "home", path: "/home", canActivate: () => () => false },
+      ]);
+      const heard = observe(localRouter);
+
+      getPluginApi(localRouter).addInterceptor("start", async (next, path) => {
+        try {
+          return await next(path);
+        } catch {
+          // eslint-disable-next-line @typescript-eslint/only-throw-error -- the value under test
+          throw redirect;
+        }
+      });
+
+      await expect(localRouter.start("/home")).rejects.toBe(redirect);
+
+      expect(heard).toHaveLength(1);
+      expect(heard[0]).toMatchObject({ code: errorCodes.CANNOT_ACTIVATE });
+      expect(localRouter.isActive()).toBe(false);
     });
   });
 

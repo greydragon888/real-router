@@ -69,13 +69,9 @@ const TREE_CHANGED = "TREE_CHANGED";
  */
 const MAX_DEFERRED_SUCCESS = 100;
 
-function ensureError(value: unknown): Error {
-  return value instanceof Error ? value : new Error(String(value));
-}
-
 function settleLeavePromises(
   promises: Promise<unknown>[],
-  firstSyncError: unknown,
+  firstSyncError: Error | undefined,
   signal: AbortSignal,
 ): Promise<void> {
   return new Promise<void>((resolve, reject) => {
@@ -123,7 +119,7 @@ function settleLeavePromises(
       }
 
       if (firstSyncError !== undefined) {
-        reject(ensureError(leaveFailure(firstSyncError)));
+        reject(firstSyncError);
 
         return;
       }
@@ -134,7 +130,7 @@ function settleLeavePromises(
       );
 
       if (rejected !== undefined) {
-        reject(ensureError(leaveFailure(rejected.reason)));
+        reject(leaveFailure(rejected.reason));
 
         return;
       }
@@ -352,7 +348,7 @@ export class EventBusNamespace {
   emitTransitionError(
     toState?: State,
     fromState?: State,
-    error?: RouterError,
+    error?: RouterError | Error,
   ): void {
     this.#dispatchDepth++;
     try {
@@ -565,10 +561,10 @@ export class EventBusNamespace {
    * Announce a navigation to the table, handing it the PLAN as the payload so
    * the machine adopts it as the navigation it is carrying (#1648).
    *
-   * @returns whether the NAVIGATE edge actually fired. The edge is declared on
-   * READY / TRANSITION_STARTED / LEAVE_APPROVED only, so a `false` here means
-   * the machine had already left the band — see `beginTransition`, the one
-   * caller that acts on it.
+   * @returns whether the machine stands in TRANSITION_STARTED after the send.
+   * `false` means it had left the states that declare the edge (READY /
+   * TRANSITION_STARTED / LEAVE_APPROVED), or the announce moved it — see
+   * `beginTransition`, the one caller that acts on it.
    */
   sendNavigate(payload: RouterPayloads["NAVIGATE"]): boolean {
     // Table-driven: the FSM action emits TRANSITION_START (#1169 D-full). A
@@ -608,7 +604,7 @@ export class EventBusNamespace {
     this.#fsm.send(routerEvents.LEAVE_APPROVE, payload);
   }
 
-  sendFail(fromState?: State, error?: unknown, nav?: object): void {
+  sendFail(fromState?: State, error?: Error, nav?: object): void {
     this.#fsm.send(routerEvents.FAIL, { nav, fromState, error });
   }
 
@@ -983,8 +979,8 @@ export class EventBusNamespace {
    * before it commits — i.e. `onTransitionStart` (TRANSITION_START) or
    * `onTransitionLeaveApprove` (TRANSITION_LEAVE_APPROVE). (`subscribeLeave` is
    * tracked separately via `hasLeaveListeners`; `onTransitionSuccess` fires
-   * post-commit and cannot cancel.) Read into the pre-`startTransition` liveness
-   * snapshot so the commit-gate (#1169) fires for these windows too.
+   * post-commit and cannot cancel.) Read before the announce into `suspendable`,
+   * which keeps such a navigation off `completeImmediate`.
    */
   hasPreCommitListeners(): boolean {
     return (
@@ -1012,7 +1008,7 @@ export class EventBusNamespace {
     });
 
     let promises: Promise<unknown>[] | undefined;
-    let firstSyncError: unknown;
+    let firstSyncError: Error | undefined;
 
     // Snapshot before iteration — a listener that reentrantly calls
     // `subscribeLeave(newFn)` or its own `unsubscribe()` must not affect the
@@ -1037,9 +1033,7 @@ export class EventBusNamespace {
             promises.push(pending);
           }
         } catch (error: unknown) {
-          if (firstSyncError === undefined) {
-            firstSyncError = error;
-          }
+          firstSyncError ??= leaveFailure(error);
         }
       }
     } finally {
@@ -1048,7 +1042,7 @@ export class EventBusNamespace {
 
     if (promises === undefined) {
       if (firstSyncError !== undefined) {
-        throw ensureError(leaveFailure(firstSyncError));
+        throw firstSyncError;
       }
 
       return undefined;
@@ -1461,9 +1455,9 @@ export class EventBusNamespace {
     // failure, so the target is the machine's own `inflight` — measured
     // identical to what the payload carried on every one of 206 in-band FAILs
     // across the functional tier. `STARTING --FAIL--> IDLE` is not a navigation
-    // failure at all: it is how a thrown `start()` unwinds, both of its senders
-    // pass `undefined` today, and reading the context there would name whatever
-    // a previously CANCELLED navigation left behind. The table now carries that
+    // failure at all: it is how a thrown `start()` unwinds, its sender names no
+    // navigation, and reading the context there would name whatever a
+    // previously CANCELLED navigation left behind. The table carries that
     // distinction instead of the caller.
     //
     // ⚠ Reading the context here is only safe while EVERY sender that reaches
@@ -1486,7 +1480,7 @@ export class EventBusNamespace {
       this.emitTransitionError(
         inflight?.toState,
         payload.fromState,
-        payload.error as RouterError | undefined,
+        payload.error,
       );
     };
 
@@ -1498,11 +1492,7 @@ export class EventBusNamespace {
     );
 
     fsm.on(routerStates.STARTING, routerEvents.FAIL, (payload) => {
-      this.emitTransitionError(
-        undefined,
-        payload.fromState,
-        payload.error as RouterError | undefined,
-      );
+      this.emitTransitionError(undefined, payload.fromState, payload.error);
     });
   }
 }

@@ -2,6 +2,7 @@
 
 import { errorCodes } from "../../constants";
 import { raiser, RouterError, markThrownError } from "../../RouterError";
+import { safely } from "../NavigationNamespace/transition/errorHandling";
 
 import type { NavigationOptions, State } from "../../types";
 import type { RouterLifecycleDependencies } from "./types";
@@ -16,14 +17,15 @@ const REPLACE_OPTS: NavigationOptions = Object.freeze({ replace: true });
  *
  * The commit door fails the start navigation `ROUTE_NOT_FOUND` on either arc:
  * `handleNavigateError` restates a failure as `TRANSITION_CANCELLED` only for a
- * navigation the machine cancelled, and the door's own `FAIL` is not a cancel.
+ * navigation the machine cancelled, and the door's failure cancels nothing.
  *
  * ⚠ Narrow on purpose: a `TRANSITION_CANCELLED` — a real supersede, a `stop()`
  * — is not a missing route and is rethrown.
  */
 function isMissingRoute(error: unknown): boolean {
-  return (
-    error instanceof RouterError && error.code === errorCodes.ROUTE_NOT_FOUND
+  return safely(
+    () =>
+      error instanceof RouterError && error.code === errorCodes.ROUTE_NOT_FOUND,
   );
 }
 
@@ -164,12 +166,10 @@ export class RouterLifecycleNamespace {
       // matching nothing gets, and the same thing `replace()` does on a RUNNING
       // router when it drops the route the user is on (#950 / #1201).
       //
-      // ⚠ The `instanceof` is the TYPE narrowing, not a runtime term: `error` is
-      // `unknown`, and without it `error.code` does not compile. It is redundant
-      // at runtime — anything that is not a `RouterError` has no matching `code`
-      // and rethrows on the next clause anyway — so no test pins it and removing
-      // it leaves the whole tier green. What it reds is `type-check`. Named here
-      // because a silent redundancy reads as a guard that guards nothing.
+      // ⚑ The code alone does not say the route is gone: a guard's throw arrives
+      // here as thrown (#3088), and it may be a `RouterError` the application
+      // gave that code. So the tree is asked too, and a guard's failure on a
+      // route that is still there reaches the caller.
       //
       // ⚑ `options` is read once at the top of this method and the window cannot
       // change it: the options object is frozen per instance and `allowNotFound`
@@ -185,11 +185,11 @@ export class RouterLifecycleNamespace {
       // unreachable through them, and the widening that would reach it is pinned
       // by the `CANNOT_ACTIVATE` cell.
       //
-      // ⚠ Narrow deliberately, on BOTH runtime terms. Without `allowNotFound` there is
+      // ⚠ Narrow deliberately, on every term. Without `allowNotFound` there is
       // no state to degrade into and the rejection is correct, so the option the
-      // caller already chose decides. And only `ROUTE_NOT_FOUND` is caught: a
+      // caller already chose decides. And only a route that is gone is caught: a
       // guard refusing the boot, a cancellation or a plugin throwing are other
-      // failures and keep their codes.
+      // failures and reach the caller.
       //
       // ⚑ Window ONE needs nothing here and never did: it runs before
       // `matchPath`, so a wipe there leaves no match at all and the
@@ -203,7 +203,11 @@ export class RouterLifecycleNamespace {
       try {
         return await deps.navigateToState(matchedState, REPLACE_OPTS);
       } catch (error) {
-        if (!options.allowNotFound || !isMissingRoute(error)) {
+        if (
+          !options.allowNotFound ||
+          !isMissingRoute(error) ||
+          deps.hasRoute(matchedState.name)
+        ) {
           throw error;
         }
 

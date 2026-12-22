@@ -394,9 +394,9 @@ export class RouterLogger {
 /**
  * The host console's `error`, where the host has one, for a line no logger can
  * carry: a callback failure of this logger (#1161) — never through the logger,
- * which would recurse — and a report of core's nets (`reportUnexpected`) that
- * threw, in the logger's `error` or in a read of the rejection. Core reads the
- * console in this module alone (`env-read-census.test.mjs`).
+ * which would recurse — and a report (`reportUnexpected`) that threw, in the
+ * logger's `error` or in a read of the failure. Core reads the console in this
+ * module alone (`env-read-census.test.mjs`).
  */
 export function reportToHostConsole(message: string, ...args: unknown[]): void {
   if (typeof console !== "undefined" && typeof console.error === "function") {
