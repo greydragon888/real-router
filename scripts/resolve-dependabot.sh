@@ -5,7 +5,8 @@
 # Rebases the PR branch onto origin/master, auto-resolves package.json conflicts
 # via scripts/resolve-dep-conflicts.mjs (semver-union: newest of each dep),
 # regenerates the lockfile, re-applies the updates the PR's Dependabot commits
-# name and checks that each survived (scripts/dependabot-updates.mjs), validates,
+# name, each at the version the PR's own lockfile reached, and checks that each
+# survived (scripts/dependabot-updates.mjs), validates,
 # then STOPS for review and prints the exact force-push + squash-merge commands.
 # Nothing destructive (force-push / merge) happens unless you pass --merge.
 #
@@ -68,6 +69,7 @@ case "$BRANCH" in
 esac
 
 git fetch origin "$BRANCH"
+PR_BASE="$(git merge-base origin/master "origin/$BRANCH")"
 
 # The updates the PR carries, off Dependabot's commit metadata. A bump inside a
 # `~` range changes no manifest, so a lockfile rebuilt from the manifests drops
@@ -107,6 +109,28 @@ release_age_gate() {
   while IFS= read -r arg; do GATE+=("$arg"); done <<<"$text"
 }
 
+# The PR's own lockfile <path> and its base's, where dependabot-updates.mjs
+# reads them: Dependabot rewrites a PR's lockfile when it rebuilds the PR, and
+# can leave the metadata at the version it opened the PR with.
+PR_LOCK="$(git rev-parse --path-format=absolute --git-path dependabot-pr-lock.yaml)"
+BASE_LOCK="$(git rev-parse --path-format=absolute --git-path dependabot-base-lock.yaml)"
+pr_lockfiles() {
+  git show "origin/$BRANCH:$1" > "$PR_LOCK"
+  git show "$PR_BASE:$1" > "$BASE_LOCK"
+}
+
+# The PR's updates, each at the version its lockfile <path> reached, into BUILT.
+built_updates() {
+  local text spec
+  pr_lockfiles "$1"
+  text="$(git log --format=%B "origin/master..origin/$BRANCH" |
+    node "$SCRIPT_DIR/dependabot-updates.mjs" --pr-lockfile "$PR_LOCK" --base-lockfile "$BASE_LOCK")"
+  BUILT=()
+  while IFS= read -r spec; do
+    if [ -n "$spec" ]; then BUILT+=("$spec"); fi
+  done <<<"$text"
+}
+
 rebase_in_progress() {
   [ -d "$(git rev-parse --git-path rebase-merge 2>/dev/null)" ] || \
   [ -d "$(git rev-parse --git-path rebase-apply 2>/dev/null)" ]
@@ -138,9 +162,10 @@ while rebase_in_progress; do
       git checkout origin/master -- "$lock"
       release_age_gate "$(dirname "$lock")"
       pnpm --dir "$(dirname "$lock")" install "${GATE[@]}"
-      if [ "${#UPDATES[@]}" -gt 0 ]; then
-        echo "↻ Re-applying the PR's updates in $(dirname "$lock") ..."
-        pnpm --dir "$(dirname "$lock")" update -r "${UPDATES[@]}" --no-save "${GATE[@]}"
+      built_updates "$lock"
+      if [ "${#BUILT[@]}" -gt 0 ]; then
+        echo "↻ Re-applying the PR's updates in $(dirname "$lock"): ${BUILT[*]}"
+        pnpm --dir "$(dirname "$lock")" update -r "${BUILT[@]}" --no-save "${GATE[@]}"
       fi
       pnpm --dir "$(dirname "$lock")" dedupe
     fi
@@ -191,8 +216,9 @@ done
 if [ "${#UPDATES[@]}" -gt 0 ]; then
   for dir in $WORKSPACES; do
     echo "✅ Verifying the PR's updates in $dir ..."
+    pr_lockfiles "$dir/pnpm-lock.yaml"
     git log --format=%B "origin/master..origin/$BRANCH" |
-      node "$SCRIPT_DIR/dependabot-updates.mjs" --check "$dir/pnpm-lock.yaml"
+      node "$SCRIPT_DIR/dependabot-updates.mjs" --pr-lockfile "$PR_LOCK" --base-lockfile "$BASE_LOCK" --check "$dir/pnpm-lock.yaml"
   done
 fi
 

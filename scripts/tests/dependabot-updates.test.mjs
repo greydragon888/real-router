@@ -23,6 +23,7 @@ import { fileURLToPath } from "node:url";
 
 import {
   atLeast,
+  builtVersions,
   lockedVersions,
   missingUpdates,
   updatedDependencies,
@@ -246,5 +247,117 @@ test("--check without a lockfile is a usage error", () => {
   const out = run(["--check"], PATCHES_COMMIT);
 
   assert.equal(out.status, 2);
-  assert.match(out.stderr, /usage: dependabot-updates\.mjs --check <lockfile>/);
+  assert.match(out.stderr, /usage: dependabot-updates\.mjs/);
+});
+
+// Dependabot rewrites a PR's table and lockfile when it rebuilds the PR, and
+// can leave the metadata block at the version it opened the PR with: on #3318
+// the metadata named core 0.185.1, and the table and the lockfile 0.185.2.
+const STALE_COMMIT = `---
+updated-dependencies:
+- dependency-name: "@real-router/core"
+  dependency-version: 0.185.1
+- dependency-name: preact
+  dependency-version: 10.29.8
+- dependency-name: solid-js
+  dependency-version: 1.9.15
+...
+`;
+
+/** A lockfile whose `packages` section holds `name@version` keys. */
+const lockfileOf = (...keys) =>
+  `lockfileVersion: '9.0'\n\npackages:\n\n${keys.map((key) => `  '${key}':\n    resolution: {}\n`).join("\n")}`;
+
+// The PR's base: core and solid-js below the update, preact on two majors —
+// another importer holds 11.
+const BASE_LOCK = lockfileOf(
+  "@real-router/core@0.173.0",
+  "preact@10.29.7",
+  "preact@11.3.0",
+  "solid-js@1.9.15",
+);
+// The PR's own: core at the version the table names, preact's 10 line moved,
+// solid-js also on an older release the PR added.
+const PR_LOCK = lockfileOf(
+  "@real-router/core@0.185.2",
+  "preact@10.29.8",
+  "preact@11.3.0",
+  "solid-js@1.9.14",
+  "solid-js@1.9.15",
+);
+
+// preact 11.3.0 is above the update and in the PR's lockfile, yet the base
+// held it: it is not the PR's.
+test("an update takes the version the PR's lockfile added when it is above the metadata's", () => {
+  assert.deepEqual(
+    builtVersions(updatedDependencies(STALE_COMMIT), PR_LOCK, BASE_LOCK),
+    [
+      { name: "@real-router/core", version: "0.185.2" },
+      { name: "preact", version: "10.29.8" },
+      { name: "solid-js", version: "1.9.15" },
+    ],
+  );
+});
+
+test("the CLI reads the PR's lockfile and its base's, for the list and for --check", () => {
+  const dir = mkdtempSync(join(tmpdir(), "dependabot-updates-"));
+
+  try {
+    const pr = join(dir, "pr.yaml");
+    const base = join(dir, "base.yaml");
+    const rebuilt = join(dir, "pnpm-lock.yaml");
+    const both = ["--pr-lockfile", pr, "--base-lockfile", base];
+
+    writeFileSync(pr, PR_LOCK);
+    writeFileSync(base, BASE_LOCK);
+
+    const list = run(both, STALE_COMMIT);
+    assert.equal(list.status, 0, list.stderr);
+    assert.equal(
+      list.stdout,
+      "@real-router/core@0.185.2\npreact@10.29.8\nsolid-js@1.9.15\n",
+    );
+
+    // A rebuild that re-applied the metadata's version lacks the PR's.
+    writeFileSync(
+      rebuilt,
+      lockfileOf(
+        "@real-router/core@0.185.1",
+        "preact@10.29.8",
+        "solid-js@1.9.15",
+      ),
+    );
+    const refused = run([...both, "--check", rebuilt], STALE_COMMIT);
+    assert.equal(refused.status, 1);
+    assert.match(
+      refused.stderr,
+      /❌ @real-router\/core@0\.185\.2 is not in .* \(it holds 0\.185\.1\)/,
+    );
+    assert.equal(run(["--check", rebuilt], STALE_COMMIT).status, 0);
+
+    writeFileSync(
+      rebuilt,
+      lockfileOf(
+        "@real-router/core@0.185.2",
+        "preact@10.29.8",
+        "solid-js@1.9.15",
+      ),
+    );
+    const passed = run([...both, "--check", rebuilt], STALE_COMMIT);
+    assert.equal(passed.status, 0, passed.stderr);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("one of the PR's lockfile and its base's without the other is a usage error", () => {
+  for (const args of [
+    ["--pr-lockfile", "pr.yaml"],
+    ["--base-lockfile", "base.yaml"],
+  ]) {
+    const out = run(args, STALE_COMMIT);
+
+    assert.equal(out.status, 2, args.join(" "));
+    assert.match(out.stderr, /usage: dependabot-updates\.mjs/);
+  }
 });

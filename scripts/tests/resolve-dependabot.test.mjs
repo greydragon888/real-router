@@ -78,7 +78,8 @@ const entry = (name, version) =>
 
 // The stand-in pnpm: logs its directory and arguments as one JSON line, fails
 // on the subcommand STUB_FAIL names, and as `update` appends an entry for each
-// `<name>@<version>` it is given to the lockfile of its `--dir`.
+// `<name>@<version>` it is given to the lockfile of its `--dir` — at the
+// version STUB_UPDATE_WRITES names instead, when it names one.
 const PNPM = `#!/usr/bin/env node
 const { appendFileSync } = require("node:fs");
 const { join } = require("node:path");
@@ -91,7 +92,8 @@ if (rest[0] === process.env.STUB_FAIL) process.exit(1);
 if (rest[0] === "update") {
   for (const spec of rest.slice(1)) {
     const m = /^(@?[^@]+)@(\\d[^@]*)$/.exec(spec);
-    if (m) appendFileSync(join(dir, "pnpm-lock.yaml"), "  '" + m[1] + "@" + m[2] + "':\\n    resolution: {}\\n");
+    const version = process.env.STUB_UPDATE_WRITES || (m && m[2]);
+    if (m) appendFileSync(join(dir, "pnpm-lock.yaml"), "  '" + m[1] + "@" + version + "':\\n    resolution: {}\\n");
   }
 }
 `;
@@ -108,9 +110,14 @@ printf '%s\\n' "$*" >> "$STUB_GH_LOG"
  * script is typed in.
  *
  * @param {"." | "examples"} workspace
- * @param {{ dependabotYml?: string }} [options]
+ * @param {{ dependabotYml?: string, master?: "conflicts" | "holds" | "clean" }} [options]
+ *   what `master`'s own commit does: edit the lockfile, edit it and take the
+ *   PR's core release too, or leave the lockfile alone so the rebase is clean
  */
-function setUp(workspace, { dependabotYml = DEPENDABOT_YML } = {}) {
+function setUp(
+  workspace,
+  { dependabotYml = DEPENDABOT_YML, master = "conflicts" } = {},
+) {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), "resolve-dependabot-")));
   const origin = join(dir, "origin.git");
   const seed = join(dir, "seed");
@@ -148,6 +155,8 @@ function setUp(workspace, { dependabotYml = DEPENDABOT_YML } = {}) {
   git(seed, "add", "-A");
   git(seed, "commit", "-q", "-m", "base");
   git(seed, "switch", "-q", "-c", branch);
+  // The metadata names 0.185.1 and the PR's lockfile 0.185.2, as on #3318:
+  // Dependabot rebuilt the lockfile and left the metadata as it was.
   write(lock, LOCK_BASE + entry("@real-router/core", "0.185.2"));
   git(
     seed,
@@ -157,8 +166,18 @@ function setUp(workspace, { dependabotYml = DEPENDABOT_YML } = {}) {
     dependabotMessage("@real-router/core", "0.185.1"),
   );
   git(seed, "switch", "-q", "master");
-  write(lock, LOCK_BASE + entry("right-pad", "2.0.0"));
-  git(seed, "commit", "-q", "-am", "chore: move the lockfile on master");
+  if (master === "clean") {
+    write("README.md", "master moved\n");
+    git(seed, "add", "-A");
+  } else {
+    write(
+      lock,
+      LOCK_BASE +
+        entry("right-pad", "2.0.0") +
+        (master === "holds" ? entry("@real-router/core", "0.185.2") : ""),
+    );
+  }
+  git(seed, "commit", "-q", "-am", "chore: move master");
   git(seed, "push", "-q", origin, "master", branch);
   git(dir, "clone", "-q", origin, caller);
 
@@ -171,9 +190,9 @@ function setUp(workspace, { dependabotYml = DEPENDABOT_YML } = {}) {
    * Runs the script from the caller's checkout, or from `cwd`.
    *
    * @param {string[]} args
-   * @param {{ fail?: string, cwd?: string }} [options]
+   * @param {{ fail?: string, cwd?: string, updateWrites?: string }} [options]
    */
-  const run = (args, { fail = "", cwd = caller } = {}) => {
+  const run = (args, { fail = "", cwd = caller, updateWrites = "" } = {}) => {
     const log = join(dir, `pnpm-${String(Date.now())}-${Math.random()}.log`);
     const ghLog = join(dir, "gh.log");
     writeFileSync(log, "");
@@ -186,6 +205,7 @@ function setUp(workspace, { dependabotYml = DEPENDABOT_YML } = {}) {
         STUB_LOG: log,
         STUB_GH_LOG: ghLog,
         STUB_FAIL: fail,
+        STUB_UPDATE_WRITES: updateWrites,
       },
     });
     return {
@@ -257,8 +277,12 @@ for (const workspace of /** @type {const} */ (["examples", "."])) {
 
       assert.equal(result.code, 0, result.stderr);
       assert.ok(
-        calls.some(({ args }) => args.includes("update")),
-        "the PR's updates are re-applied",
+        calls.some(
+          ({ args }) =>
+            args.includes("update") &&
+            args.includes("@real-router/core@0.185.2"),
+        ),
+        "the PR's updates are re-applied at the version its own lockfile holds",
       );
       for (const { args } of calls) {
         for (const flag of gateOf(workspace)) {
@@ -304,7 +328,7 @@ for (const workspace of /** @type {const} */ (["examples", "."])) {
       );
       assert.match(
         lock,
-        /'@real-router\/core@0\.185\.1'/,
+        /'@real-router\/core@0\.185\.2'/,
         "the update is in it",
       );
       assert.equal(
@@ -331,6 +355,63 @@ test("the root's tools are installed in the worktree for the hooks when the PR d
     assert.deepEqual(
       frozen.map(({ cwd, args }) => [cwd, args.join(" ")]),
       [[repo.worktree, "install --frozen-lockfile"]],
+    );
+  } finally {
+    repo.cleanUp();
+  }
+});
+
+test("an update that lands below the version the PR's lockfile holds fails the run", () => {
+  const repo = setUp("examples");
+
+  try {
+    const before = repo.callerState();
+    const result = repo.run([PR], { updateWrites: "0.185.1" });
+
+    assert.notEqual(result.code, 0);
+    assert.match(
+      result.stderr,
+      /❌ @real-router\/core@0\.185\.2 is not in examples\/pnpm-lock\.yaml \(it holds 0\.185\.1\)/,
+    );
+    assert.deepEqual(repo.callerState(), before);
+  } finally {
+    repo.cleanUp();
+  }
+});
+
+test("the PR's version counts against the commit it branched from, even when master holds it since", () => {
+  const repo = setUp("examples", { master: "holds" });
+
+  try {
+    const result = repo.run([PR]);
+
+    assert.equal(result.code, 0, result.stderr);
+    assert.ok(
+      resolving(result.calls).some(
+        ({ args }) =>
+          args.includes("update") && args.includes("@real-router/core@0.185.2"),
+      ),
+      "re-applied at 0.185.2, not at the metadata's 0.185.1",
+    );
+  } finally {
+    repo.cleanUp();
+  }
+});
+
+test("a PR that rebases cleanly re-applies nothing, and its updates are checked against its own lockfile", () => {
+  const repo = setUp("examples", { master: "clean" });
+
+  try {
+    const result = repo.run([PR]);
+
+    assert.equal(result.code, 0, result.stderr);
+    assert.equal(
+      result.calls.some(({ args }) => args.includes("update")),
+      false,
+    );
+    assert.match(
+      repo.git(repo.worktree, "show", "HEAD:examples/pnpm-lock.yaml"),
+      /'@real-router\/core@0\.185\.2'/,
     );
   } finally {
     repo.cleanUp();
@@ -398,7 +479,7 @@ test("--merge pushes the resolved commit to the PR's branch, merges it and remov
     );
     assert.match(
       repo.git(repo.origin, "show", `${pushed}:examples/pnpm-lock.yaml`),
-      /'@real-router\/core@0\.185\.1'/,
+      /'@real-router\/core@0\.185\.2'/,
     );
   } finally {
     repo.cleanUp();

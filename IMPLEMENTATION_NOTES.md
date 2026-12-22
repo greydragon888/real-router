@@ -19245,4 +19245,22 @@ The first run of `post-merge.yml` with the plugin comes after the push. `changes
 
 **Not done.**
 
-- **The version the script re-applies is the metadata's.** #3318's commit metadata names core 0.185.1, and its table and lockfile 0.185.2. 0.185.2 passed the 7-day cooldown at 2026-12-21 09:57 UTC, between the PR's creation at 07:16 and its last rebase at 14:41. The script reads the metadata, so the replay holds 0.185.1, one patch below what the PR states. #3322, the PR that replaced #3318, names 0.185.2 in both.
+- **The version the script re-applies is the metadata's.** #3318's commit metadata names core 0.185.1, and its table and lockfile 0.185.2. 0.185.2 passed the 7-day cooldown at 2026-12-21 09:57 UTC, between the PR's creation at 07:16 and its last rebase at 14:41. The script reads the metadata, so the replay holds 0.185.1, one patch below what the PR states. #3322, the PR that replaced #3318, names 0.185.2 in both. Done on 2026-12-22: the next section.
+
+## `resolve:dependabot` re-applies the version the PR's own lockfile reached (2026-12-22)
+
+**Problem.** The script re-applied a group PR's updates at the versions of the `updated-dependencies` block of Dependabot's commit. When Dependabot rebuilds a PR, it rewrites the lockfile and the table of the commit message, and can leave that block at the version it opened the PR with. On #3318 the block named core 0.185.1, and the table and the lockfile 0.185.2. The script then rebuilt the PR one patch below what it states, and its own check of the updates passed, since it asked for the block's version or above.
+
+**Solution.**
+
+- `dependabot-updates.mjs` takes the PR's lockfile and its base's (`--pr-lockfile`, `--base-lockfile`). Each update takes the highest of its block's version and the versions of its package that the PR's lockfile holds and the base's does not.
+- `resolve-dependabot.sh` writes the workspace's lockfile at `origin/<branch>` and at the commit the PR branched from (`git merge-base`) into the worktree's git directory. It passes both to the re-apply and to the final check, which asks for that version.
+
+**Why — measured.**
+
+- **Against the base, not `master`.** A version `master` took after the PR branched is still the PR's, and a cell holds it. A version the base already held, such as a second major another importer holds, is not the PR's.
+- **The lockfile, not the table.** The table names the same versions, but in prose whose wording differs by kind of update. The lockfile is what the script rebuilds, and on #3322 the script's resolved tree and Dependabot's own rebase of the PR were the same, file for file.
+- **Replayed on real PRs**, the lockfiles at their heads against their bases:
+  - #3318 (`5a2b87579`): of the block's 17 versions, core rose from 0.185.1 to 0.185.2, and all 17 equal the table's.
+  - #3322 (`14d20c344`) and #3313 (`e68c288d8`): no version rose, and all equal the block's and the table's.
+- **Tests.** `dependabot-updates.test.mjs` holds the rule and the CLI. The fixture of `resolve-dependabot.test.mjs` has #3318's shape; its cells hold the version the re-apply takes, the check's refusal of an update that lands below it, `master` holding the version since, and a clean rebase. On the script before the change, 7 of its 12 cells were red, and the unit test file failed at import. 17 mutants of the two files were killed.
