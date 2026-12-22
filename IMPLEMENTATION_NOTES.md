@@ -19454,3 +19454,9 @@ Two reasons had no record:
 Two statements no longer held. "Nothing to alert on" when the build before it fails: `post-merge.yml` opens an issue then, and `stranded-release.yml` looks every day. "npm >= 11.5.1": pnpm publishes, npm does not take part.
 
 No record had `registry-url`: setup-node writes an .npmrc with `${NODE_AUTH_TOKEN}` for it, and that line conflicts with OIDC.
+
+### `sonar-trusted.yml`
+
+- Why there is such a workflow, and the status on the head commit: "A required check a fork PR cannot pass, and the two GitHub facts that shape the fix".
+- The boundary between master's code and the tree, `.trusted/`, the permission model, the arguments of the scanner: "The trusted Sonar job ran code from the fork's tree".
+- `ci-failed`: "A red CI gets its own Sonar verdict, on both paths".
