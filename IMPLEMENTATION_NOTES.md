@@ -19501,3 +19501,7 @@ No record had these:
 ### `wiki-checkers.yml`
 
 - "The wiki's checkers run on a schedule and on a wiki edit, and block nothing", and the follow-ups below it. The code of the pages: "The TypeScript fences compile".
+
+### `dependabot-dedupe.yml`
+
+- "Auto-dedupe Dependabot PR lockfiles in CI", "2026-08-01 CI/CD audit fixes — dedupe push blocked the merge", "zizmor guards the workflows from the registry". The pruned exclusions: "pnpm refuses a trust downgrade in every workspace".

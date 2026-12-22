@@ -1,74 +1,27 @@
 name: Dependabot Lockfile Dedupe
 
-# Runs `pnpm dedupe` on a Dependabot PR branch and pushes the result back, so the
-# required `lint:dedupe` gate (`pnpm dedupe --check`) passes without the manual
-# `pnpm resolve:dependabot <PR#>`.
-#
-# WHY it's needed: Dependabot does a minimal lockfile edit and never runs
-# `pnpm dedupe`, so a bump can split a shared transitive subtree into old+new
-# versions (e.g. `@vue/*@3.5.39` alongside `@vue/*@3.5.38`) → `pnpm dedupe --check`
-# fails → CI red on nearly every Dependabot PR. Human commits avoid this via the
-# pre-commit auto-dedupe hook, which Dependabot bypasses.
+# Runs `pnpm dedupe` on the branch of a Dependabot pull request and pushes the
+# result: Dependabot never runs it, and its lockfile then fails `lint:dedupe`.
 # workaround: revisit:2027-06-14
 #
-# WHY the push needs a PAT (2026-08-01 — this REVERSES the original design):
-# the first version pushed with the default GITHUB_TOKEN, reasoning that "a
-# GITHUB_TOKEN push does not re-trigger CI … re-evaluation is handled at merge
-# time". There is no merge-time re-evaluation: `protect-master` requires
-# per-SHA status contexts (`gh api repos/greydragon888/real-router/rules/branches/master`
-# lists them), and GitHub's loop-prevention means a
-# GITHUB_TOKEN push creates NO workflow run for the new head SHA. The PR then
-# sits on "Expected — waiting for status" forever: strictly worse than the red
-# `lint:dedupe` it was meant to fix, and silent (no red X anywhere).
-# Measured on the only two PRs this workflow ever pushed to: the bot head had
-# 0 check-runs, its Dependabot parent 32; one PR was closed unmerged and the
-# other stayed open, so neither dedupe commit reached master.
+# ⚠ The push needs a personal token, `DEPENDABOT_PUSH_TOKEN` among the
+# Dependabot secrets, the only ones such a run can read. A push with
+# `GITHUB_TOKEN` starts no workflow, and the pull request would wait for its
+# required checks for good. Without the secret the job pushes nothing.
+# ⚠ Dependabot resolves no conflict on a branch somebody pushed to: after this,
+# `pnpm resolve:dependabot <PR#>` does.
 #
-# A push authenticated with a PAT DOES trigger workflows — the same reason
-# changesets.yml uses PAT_TOKEN for the Release PR. Platform asymmetry to know:
-# a Dependabot-triggered run can read **Dependabot secrets only**, never Actions
-# secrets, so PAT_TOKEN is invisible here — the token must be stored separately
-# under Settings → Secrets and variables → **Dependabot** as
-# `DEPENDABOT_PUSH_TOKEN` (fine-grained, this repo only, Contents: read+write).
-# Side effect: the retriggered run is authored by the PAT owner, not
-# dependabot[bot], so it is an ORDINARY Actions run — full Actions secrets/vars,
-# a superset of what the Dependabot context sees. (Not a Remote-Cache win today:
-# TURBO_TOKEN is already mirrored into the Dependabot secret store, so the
-# "cold Dependabot run" note in ci.yml's leaf-filter comment may itself
-# be stale — verify before citing it.)
-#
-# Until that secret exists the job still dedupes but REFUSES to push and points
-# at `pnpm resolve:dependabot <PR#>` — degraded, never silently harmful.
-# (`pull_request_target` would be the wrong tool here: for Dependabot it yields a
-# read-only token with no secrets, and it would run a privileged checkout of an
-# untrusted head. `pull_request` + declared write is both simpler and safer.)
-#
-# NOTE on loops: a PAT push DOES re-trigger `pull_request`, so this workflow can
-# re-enter — but it cannot loop. Two independent stops: the retriggered run's
-# `github.actor` is the PAT owner, not `dependabot[bot]`, so the job's `if:`
-# skips it; and `pnpm dedupe` is idempotent, so a second pass yields no lockfile
-# diff (`changed=false`) and pushes nothing.
-#
-# ⚠ A push here alters the PR, and Dependabot resolves conflicts only on a PR
-# nobody altered ("as long as you don't alter it yourself", in each PR's
-# description). When a later merge conflicts with it in the lockfile, the
-# conflict stays until `pnpm resolve:dependabot <PR#>` or `@dependabot recreate`.
+# It cannot loop: another actor starts the run after the push, and a second
+# dedupe changes nothing.
 
 on:
   pull_request:
-    # Every Dependabot dep bump edits a lockfile — the root's, the examples
-    # workspace's or the cross-router bench's; nothing else runs us.
     paths:
       - "pnpm-lock.yaml"
       - "examples/pnpm-lock.yaml"
       - "cross-router-bench/pnpm-lock.yaml"
 
-# Read-only since 2026-08-01: the push is authenticated by DEPENDABOT_PUSH_TOKEN
-# (checkout's `token:`), not by GITHUB_TOKEN, so no write scope is needed — and a
-# Dependabot-context run no longer carries a write-capable token at all. Only
-# checkout reads through GITHUB_TOKEN (fallback path). If the PAT is ever dropped
-# in favour of a GITHUB_TOKEN push again, this must go back to `contents: write`
-# — and the merge-blocking problem in the header comes back with it.
+# The push goes through its own token, so `GITHUB_TOKEN` only reads.
 permissions:
   contents: read
 
@@ -78,35 +31,26 @@ concurrency:
 
 jobs:
   dedupe:
-    # Only Dependabot PRs — never touch a human PR branch. The PR's author is
-    # what admits the job: `github.actor` is whoever triggered the run, so a
-    # bot check on it alone can be satisfied by someone else. The actor check
-    # keeps the job to runs Dependabot started, the only ones that get the
-    # Dependabot secret the push needs.
+    # ⚠ The author admits: the actor is only whoever started the run. The actor
+    # narrows it to the runs Dependabot starts, which get the secret.
     if: >- # zizmor: ignore[bot-conditions] the author admits, the actor narrows
       github.event.pull_request.user.login == 'dependabot[bot]' &&
       github.actor == 'dependabot[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
-      # The `secrets` context is NOT available in a job-level `if:`, so the
-      # presence check is materialised here and read by the two terminal steps.
+      # ⚠ A job's `if:` cannot read `secrets`.
       HAS_PUSH_TOKEN: ${{ secrets.DEPENDABOT_PUSH_TOKEN != '' }}
     steps:
       - name: Checkout PR branch
         uses: actions/checkout@v7 # zizmor: ignore[artipacked] its push uses the kept token
         with:
-          # Dependabot branches live in this repo (not a fork), so head_ref is
-          # pushable. The token has to be the PAT: checkout persists it as the
-          # credential `git push` uses, and only a non-GITHUB_TOKEN push creates
-          # workflow runs for the new head SHA (see the header). The
-          # GITHUB_TOKEN fallback keeps the checkout itself working when the PAT
-          # is absent — in that case the push step is skipped, not downgraded.
+          # ⚠ `git push` uses the token that checkout keeps. Without the secret
+          # the fallback only reads, and the push is skipped.
           ref: ${{ github.head_ref }}
           token: ${{ secrets.DEPENDABOT_PUSH_TOKEN || secrets.GITHUB_TOKEN }}
 
-      # pnpm, Node and the root's store, restored: `pnpm dedupe` below installs
-      # on its own, so the action installs nothing and saves no store.
+      # Installs nothing, since `pnpm dedupe` does, and saves no store.
       - name: Setup (pnpm + Node + the store)
         uses: ./.github/actions/setup
         with:
@@ -118,15 +62,10 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
-          # `pnpm dedupe` does its own install+dedupe in one pass, so no separate
-          # `pnpm install` is needed (Dependabot's head already has a manifest and
-          # lockfile that agree — there's no rebase to reconcile). --ignore-scripts
-          # ensures no dependency lifecycle script runs with the write token.
-          # Only the workspace whose lockfile this PR changes: a Dependabot block
-          # covers one directory, and installing the others would be wasted time.
-          # `pnpm dedupe` also drops a `trustPolicyExclude` entry whose version
-          # the lockfile no longer holds, rewriting the workspace's
-          # pnpm-workspace.yaml, which goes in the same commit.
+          # Only the workspace whose lockfile this pull request changes. ⚠
+          # `--ignore-scripts`: the checkout holds a token that can push. `pnpm
+          # dedupe` can prune `trustPolicyExclude` in pnpm-workspace.yaml too,
+          # which goes in the same commit.
           git fetch --no-tags --depth=1 origin "$BASE_SHA"
           for dir in . examples cross-router-bench; do
             if git diff --quiet "$BASE_SHA" HEAD -- "$dir/pnpm-lock.yaml"; then
@@ -152,12 +91,8 @@ jobs:
           git commit -m "chore(deps): pnpm dedupe lockfile for #${PR_NUMBER}"
           git push
 
-      # No push token → do NOT push. A GITHUB_TOKEN push would move the PR head to
-      # a commit no workflow ever validates, and branch protection would then block
-      # the merge on required contexts that never report (see the header). Not a
-      # failure either: `lint:dedupe` in ci.yml already reports the same problem as
-      # a red REQUIRED check, so a second red X here would be pure noise. Warn,
-      # name the manual command, stay green.
+      # Green: without the secret Repo Lints runs `lint:dedupe`, and that is red
+      # already.
       - name: Explain why nothing was pushed (no Dependabot push token)
         if: steps.dedupe.outputs.changed == 'true' && env.HAS_PUSH_TOKEN != 'true'
         env:
