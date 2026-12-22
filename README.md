@@ -257,7 +257,7 @@ Real-Router is benchmarked against the popular routers of five frameworks — Re
 | Svelte    | sv-router, svelte5-router     |    6 |   3 |     4 |
 | Angular   | Angular Router                |   11 |   0 |     2 |
 
-13 scenarios per framework, from one snapshot of the board: the published npm releases in Vite production builds, Chromium driven by Playwright, a median of 50–100 runs per cell. A lead or a trail needs a gap of at least 12% that holds beyond measurement noise; anything closer is a tie. Preact is not on the board: it has no full-featured router to measure against.
+13 scenarios per framework, from the board's snapshot of 16 November 2026: the published npm releases in Vite production builds, Chromium driven by Playwright, a median of 50–100 runs per cell. A lead or a trail needs a gap of at least 12% that holds beyond measurement noise; anything closer is a tie. Preact is not on the board: it has no full-featured router to measure against.
 
 [The whole board](https://greydragon888.github.io/real-router/) · [PDF report](https://greydragon888.github.io/real-router/cross-router-report.pdf) · [Method](cross-router-bench/README.md) · [Matcher benchmark](cross-router-bench/matcher-bench/README.md)
 
