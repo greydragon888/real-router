@@ -127,7 +127,7 @@
     "eslint-plugin-unicorn": "80.0.0",
     "fast-check": "5.0.1",
     "jscpd": "5.4.3",
-    "jsdom": "31.2.0",
+    "jsdom": "31.3.0",
     "knip": "6.55.0",
     "osv-scanner": "aqua:google/osv-scanner@2.8.0",
     "prettier": "3.10.2",

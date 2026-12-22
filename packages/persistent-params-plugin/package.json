@@ -58,7 +58,7 @@
     "@real-router/memory-plugin": "workspace:^",
     "@real-router/search-schema-plugin": "workspace:^",
     "@real-router/validation-plugin": "workspace:^",
-    "jsdom": "31.2.0"
+    "jsdom": "31.3.0"
   },
   "peerDependencies": {
     "@real-router/core": "workspace:>=0.188.0"
