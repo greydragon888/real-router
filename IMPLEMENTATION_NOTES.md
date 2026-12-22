@@ -19469,3 +19469,9 @@ No record had these:
 
 - **A release commit has a concurrency group of its own.** A cancelled build of one left versions that never reached npm: 51 of them over 20 packages when it was measured, and one more the next day. Taking `cancel-in-progress` away altogether gives the same protection for a wasted build on every push.
 - **The path filter.** The tasks of the job read neither `examples/` nor `cross-router-bench/` nor `.claude/`, so such a build replayed the cache, while its start cancelled the build of the push before it.
+
+### `stranded-release.yml`
+
+- "The stranded-release watcher never ran: `setup-node`'s automatic cache went looking for pnpm", "The stranded-release watch read an npm failure as", "A release PR merged behind a changeset strands its versions too".
+
+No record had the reason for reading every version: whether the current one is published answers yes again with the next release, which came 35 minutes later in the case measured, so a daily run would miss the gap.
