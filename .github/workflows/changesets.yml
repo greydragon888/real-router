@@ -5,42 +5,21 @@ on:
     workflows: [Post-Merge Build]
     types: [completed]
     branches: [master]
-  # Manual recovery. The trigger chain push → Post-Merge Build → workflow_run has
-  # exactly one failure mode and it is SILENT: a post-merge run of a release
-  # commit that does not succeed — post-merge.yml gives that commit its own
-  # concurrency group, so a later push does not cancel it, but a failure or a
-  # manual cancel still ends it — produces no `workflow_run` with
-  # conclusion == 'success', so version bumps sit
-  # on master unpublished with nothing to alert on. Re-running an older release
-  # run is not a substitute: a workflow_run re-run keeps its original event
-  # payload, so it checks out that run's head_sha and republishes THAT snapshot,
-  # not master's tip. `changeset publish` is idempotent (already-published
-  # versions are skipped) and the reconcile step backfills tags/Releases, so a
-  # dispatch is safe to fire whenever the chain looks stuck.
+  # By hand, when a release commit got no green Post-Merge Build: no release run
+  # starts then. It is safe to repeat, since `changeset publish` skips what npm
+  # has. ⚠ Not a re-run of an older release run: that publishes the commit of
+  # its own event, not the tip of master.
   workflow_dispatch:
 
-# Changesets Workflow for Automated Versioning and Publishing
+# Versions and publishes the packages. With changesets on master it opens or
+# updates the release PR; without, it publishes what npm lacks, pushes the tags
+# and writes the GitHub Releases.
 #
-# How it works:
-# 1. Developer creates a changeset: `pnpm changeset`
-# 2. Changeset file (.changeset/*.md) is committed and pushed
-# 3. This workflow creates/updates a "Version Packages" PR
-# 4. Maintainer reviews and merges the Release PR
-# 5. On next push to master, packages are published to npm
-#
-# OIDC Trusted Publishing:
-# - Uses npm Trusted Publishing with OIDC (no NPM_TOKEN required)
-# - Requires Node.js 24+ (npm >= 11.5.1)
-# - Each package must be configured on npmjs.com with Trusted Publisher:
-#   * Provider: GitHub Actions
-#   * Organization/User: greydragon888
-#   * Repository: real-router
-#   * Workflow: changesets.yml
+# ⚠ npm trusts this repository, this file name and a GitHub-hosted runner
+# (Trusted Publishing): a renamed file or a self-hosted runner stops every
+# publish.
 
-# Serialize publishing — never cancel a run mid-flight. cancel-in-progress: true
-# could kill `changeset publish` between npm publish and tag/release creation,
-# leaving packages on npm with no tag/Release (a latent path to a partial
-# release). Queued runs wait; the reconcile step makes them idempotent.
+# ⚠ Never cancel a run: it could die between the npm publish and its tags.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
@@ -48,8 +27,6 @@ concurrency:
 # Each job names its permissions.
 permissions: {}
 
-# Turbo Remote Cache
-# Self-hosted ducktors/turborepo-remote-cache on Cloud Run + Cloudflare R2
 env:
   TURBO_API: ${{ vars.TURBO_API }}
   TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
@@ -62,54 +39,29 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
-      id-token: write # Required for OIDC Trusted Publishing (npm registry; GitHub
-      # Packages is not used, so no `packages: write` — Releases ride on contents:write)
-    # A hung step (e.g. a stalled npm/OIDC exchange) would otherwise hold the
-    # job for the 6h default — and with concurrency cancel-in-progress: false
-    # it also blocks every queued release behind it. The job ran 29-92 s in the
-    # 15 runs after the reconcile fix, so 10 min is ~6x the slowest
-    # of them: a stated duration keeps a timeout beside it that enforces it.
+      id-token: write # npm Trusted Publishing
+      # A step that hangs would block every release behind it, since no run is
+      # cancelled.
     timeout-minutes: 10
-    # Only run if the triggering Post-Merge Build succeeded — or if a human
-    # dispatched this workflow explicitly (see the `workflow_dispatch` note above).
     if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     steps:
       - name: Checkout repo
         uses: actions/checkout@v7
         with:
-          # Pin to the commit the triggering Post-Merge Build actually validated.
-          # In a workflow_run context the DEFAULT checkout ref is the current tip
-          # of the default branch — with two quick pushes, the release run fired
-          # by push #1 would otherwise build/publish push #2's snapshot before its
-          # own post-merge validation finished. With the pin, each queued run
-          # (serialized by the concurrency group above) publishes exactly its
-          # validated snapshot; a newer push simply produces the next run, and
-          # `changeset publish` is idempotent across them. The tag backfill below
-          # (HEAD_SHA) then also points at the validated commit.
-          # On workflow_dispatch there is no triggering run, so head_sha is empty
-          # and this falls back to github.sha — the tip of the dispatched ref,
-          # which is what a manual recovery wants (publish what is on master now).
+          # The commit the Post-Merge Build validated. ⚠ Without `ref` a
+          # workflow_run checks out the tip of master, which no build may have
+          # finished yet. A dispatch has no such commit and takes the tip.
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
           fetch-depth: 0
           persist-credentials: false
 
-      # pnpm, Node and the install, with the store master's runs cache.
-      # `store-cache: restore`: a workflow_run run saves no cache.
-      # NOTE: no registry-url — the setup action passes none to setup-node, which
-      # would write an .npmrc with ${NODE_AUTH_TOKEN}, and that conflicts with OIDC.
+      # ⚠ `--ignore-scripts`: this job can ask npm for a token to publish with
+      # (`id-token: write`), and so could a dependency's postinstall. No bundler
+      # needs one.
+      # ⚠ No `registry-url`: setup-node would write an .npmrc with a token line,
+      # which conflicts with OIDC.
       #
-      # `--ignore-scripts`: this job carries `id-token: write`, so the OIDC
-      # request env is reachable from ANY step in it — including a dependency's
-      # postinstall — and PAT_TOKEN enters the env two steps later. pnpm's
-      # `allowBuilds` allowlist already narrows who may run scripts at all, but
-      # the release job has no need for any of them: verified by running exactly
-      # this job's sequence in a clean clone — `pnpm install --frozen-lockfile
-      # --ignore-scripts` followed by `turbo run bundle`
-      # completed 23/23 tasks with 0 cache hits (i.e. every bundler really
-      # executed: tsdown, ng-packagr/esbuild for angular, rollup+babel for solid,
-      # svelte-package). Publishing is unaffected — `--ignore-scripts` here skips
-      # DEPENDENCY lifecycle scripts during install, not our own `version` /
-      # prepack scripts that `changeset version` and `pnpm publish` invoke.
+      # `store-cache: restore`: a workflow_run run saves no cache.
       - name: Setup (pnpm + Node + install)
         uses: ./.github/actions/setup
         with:
@@ -119,30 +71,21 @@ jobs:
       - name: Check for changesets
         id: check
         run: |
-          # Check if there are any changeset files (excluding README)
           CHANGESETS=$(find .changeset -name "*.md" ! -name "README.md" 2>/dev/null | wc -l | tr -d ' ')
           echo "changesets_count=$CHANGESETS" >> $GITHUB_OUTPUT
           echo "Found $CHANGESETS changeset(s) in the checked-out snapshot"
 
-          # And the same count at the TIP, because that is the tree the release
-          # step will actually see: this job pins its checkout to the validated
-          # `workflow_run.head_sha`, while `changesets/action` resets to
-          # `github.sha` before running the version script. The two differ
-          # whenever a push lands in between — and when the push that landed was
-          # the release PR itself, the snapshot still carries the changesets the
-          # tip has already consumed. `changeset version` then exits 1 with "No
-          # unreleased changesets found" and fails the job, which breaks the
-          # release chain for the NEXT push too.
+          # ⚠ The tip too: `changesets/action` resets to `github.sha` before it
+          # versions, and the push in between may have been the release PR,
+          # which used these changesets up. `changeset version` then exits 1 and
+          # fails the job.
           TIP_COUNT=$(git ls-tree -r --name-only "$GITHUB_SHA" -- .changeset/ \
             | { grep '\.md$' || true; } \
             | { grep -cv '^\.changeset/README\.md$' || true; })
           echo "tip_changesets_count=$TIP_COUNT" >> $GITHUB_OUTPUT
           echo "Found $TIP_COUNT changeset(s) at the tip ($GITHUB_SHA)"
 
-      # Extract PR/issue references from changeset files for Release PR title.
-      # Logic lives in .changeset/extract-pr-refs.mjs (was an inline
-      # grep|sort|tr|xargs here); it emits the " (#1 #2)" suffix directly (lexical
-      # sort, matching the historical title order), or "" when there are none.
+      # The ` (#1 #2)` in the title of the release PR.
       - name: Extract PR references
         if: steps.check.outputs.tip_changesets_count != '0'
         id: refs
@@ -151,134 +94,68 @@ jobs:
           echo "refs=$REFS" >> "$GITHUB_OUTPUT"
           echo "PR references suffix: '$REFS'"
 
-      # If there are changesets, create/update the release PR.
-      #
-      # ⚠ Gated on the TIP count, not the snapshot's. The action resets to
-      # `github.sha` before running `version-script`, so a snapshot-only count
-      # lets it start work the tip has no changesets for.
+      # ⚠ By the count at the tip: that is the tree the action versions.
       - name: Create Release PR
         if: steps.check.outputs.tip_changesets_count != '0'
         uses: changesets/action@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
         with:
-          # The inputs this step passes go by their v2 names: version-script,
-          # pr-title, commit-message. An input under a renamed v1 name — version,
-          # title, commit, branch and three more — or commitMode fails the step
-          # before it starts when it carries a value (the action's
-          # `throwOnRenamedInputs`, `throwOnRemovedCommitModeInput`).
-          #
-          # v2 takes the token from this input, and a GITHUB_TOKEN env var that
-          # differs from it fails the step. Still the PAT rather than the job
-          # token, for the original reason: a GITHUB_TOKEN-authored PR triggers
-          # no CI.
+          # ⚠ The PAT: a pull request opened with the job's token starts no CI.
+          # A `GITHUB_TOKEN` in `env:` that differs from it fails the step.
           github-token: ${{ secrets.PAT_TOKEN }}
-          # The root `version` script runs `.changeset/replan-premature-release.mjs`
-          # first: a release merged behind a changeset is reverted, staged, and
-          # versioned again from the published versions.
+          # The root script. It first reverts a release that was merged over a
+          # pending changeset (`.changeset/replan-premature-release.mjs`).
           version-script: pnpm run version
           pr-title: "release: version packages${{ steps.refs.outputs.refs }}"
           commit-message: "release: version packages${{ steps.refs.outputs.refs }}"
-          # Keep v1's Git-CLI push. v2 defaults to committing through the GitHub
-          # API, which builds the release commit as a diff of the working tree
-          # against `github.sha` — the default-branch tip — while this job checks
-          # out `workflow_run.head_sha`. When a second push lands between the two,
-          # that path would commit a revert of it. The CLI path resets to
-          # `github.sha` first, which is exactly what v1 did.
+          # ⚠ Not the default, which commits through the API as a diff against
+          # `github.sha`: this job checked out an older commit, so a push in
+          # between would be reverted.
           push-with-git-cli: true
         env:
-          # No hook runs in this job: the install above runs with --ignore-scripts, so the
-          # root `prepare` never points core.hooksPath at .husky. HUSKY=0 keeps the release
-          # commit and its push clear of the hooks should an install with scripts ever run
-          # here; CI already validated the tree.
+          # No hook is set up here: the install runs no scripts. This holds
+          # should one ever run them.
           HUSKY: 0
           GIT_AUTHOR_NAME: ${{ github.repository_owner }}
           GIT_AUTHOR_EMAIL: ${{ github.repository_owner }}@users.noreply.github.com
           GIT_COMMITTER_NAME: ${{ github.repository_owner }}
           GIT_COMMITTER_EMAIL: ${{ github.repository_owner }}@users.noreply.github.com
 
-      # If no changesets, check if there are unpublished versions.
-      #
-      # Logic lives in .changeset/unpublished-packages.mjs (was a sequential
-      # bash loop here). Two reasons it moved:
-      #
-      # - The old `pnpm view … || echo "0.0.0"` conflated "never published" with
-      #   "one release behind" — and with genuine network/registry failures. A
-      #   brand-new package therefore reached `changeset publish`, which died
-      #   with a bare 404/403 that named nothing. The script separates the cases
-      #   and emits an ::error:: naming the missing manual step;
-      #   non-404 failures retry once and then fail loudly instead of
-      #   being reported as "needs publish".
-      # - It ran on EVERY changeset-free push to master (i.e. every infra push,
-      #   not just releases): 23 sequential `pnpm view` round-trips, measured at
-      #   21.2 s. Same queries through a concurrency pool → 4.4-5.2 s.
-      #
-      # `pnpm view` is still the transport, so registry/auth semantics are
-      # unchanged. Outputs: has_unpublished, packages, unpublished_specs,
-      # never_published.
+      # What npm lacks. A package that was never published gets an error that
+      # names the manual step.
       - name: Check for unpublished packages
         if: steps.check.outputs.changesets_count == '0'
         id: unpublished
         run: node .changeset/unpublished-packages.mjs
 
-      # Produce dist for publish — `bundle` ONLY, not `build`. `build` dependsOn
-      # `test` + `test:properties`, a redundant full re-run at publish: the
-      # version-bump commit being published already passed the full gate on its
-      # release-PR CI (and pre-push runs stress). The publish step only needs
-      # artifacts, and `bundle` is a full cache hit off the post-merge build of
-      # the same commit.
+      # ⚠ `bundle`, not `build`, which would run every test again: the release
+      # PR ran them, and the post-merge build left the bundles in the cache.
       - name: Bundle packages for publish
         if: steps.unpublished.outputs.has_unpublished == 'true'
         run: pnpm turbo run bundle
 
-      # Validate what is ABOUT TO BE PUBLISHED, not the tree that produced it.
-      # Only `angular`, `solid` and `svelte` declare these scripts, and they are
-      # exactly the packages NOT built by tsdown — every tsdown package runs
-      # publint and attw inside `bundle` from `tsdown.base.ts`. Both tasks
-      # `dependsOn` bundle, which ran above, so they are a cache hit and cost
-      # seconds.
-      #
-      # ⚑ For those three this is the only check between master and npm.
-      # `post-merge.yml` builds and measures sizes, the smoke test lives in
-      # `ci.yml`, i.e. on pull requests — and two of them skip the release
-      # PR, whose diff cannot give them a subject. A red step HERE means "do not
-      # publish", which is the answer a bot PR could not give: the changesets
-      # action regenerates that PR from master.
-      #
-      # ⚠ Failing here leaves the versions committed and unpublished — the state
-      # `stranded-release.yml` watches. That watch is the backstop; this
-      # step failing the run is the alarm, and it is attributable because it is
-      # the release run.
+      # The only check before npm for `angular`, `solid` and `svelte`: the
+      # others run publint and attw in their `bundle`. A failure leaves the
+      # versions on master unpublished, which `stranded-release.yml` reports.
       - name: Validate published artifacts (publint + attw)
         if: steps.unpublished.outputs.has_unpublished == 'true'
         run: >-
           pnpm turbo run lint:package lint:types
           --filter='!./benchmarks'
 
-      # Publish with OIDC Trusted Publishing
-      # changeset publish automatically:
-      # - Checks which versions are not on npm
-      # - Publishes in dependency order
-      # - Skips already published (warns, doesn't fail)
-      # - Creates git tags (NOTE: tag failures are silently swallowed — see fallback below)
-      # - Uses pnpm publish (detects from lockfile)
-      # Provenance is auto-generated with npm Trusted Publishing
+      # Publishes what npm lacks, in the order of the dependencies, and tags it.
+      # Provenance comes with OIDC.
       - name: Publish to npm
         if: steps.unpublished.outputs.has_unpublished == 'true'
         id: publish
-        # Changesets creates annotated tags (git tag -m) which require tagger identity.
-        # Without these env vars, git tag silently fails on some CI runners.
+        # The tags are annotated, and git makes none without an identity.
         env:
           GIT_COMMITTER_NAME: github-actions[bot]
           GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
           GIT_AUTHOR_NAME: github-actions[bot]
           GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
         run: |
-          # Capture the publish exit code instead of swallowing it with `|| true`.
-          # A non-zero status (npm 5xx, OIDC failure, publish validation) must
-          # fail the run — but only AFTER tags/Releases for the packages that DID
-          # publish are pushed, so a partial publish still records what succeeded.
-          # The verdict is enforced by the final "Fail if publish errored" step.
-          # (`|| true` made the step's success hinge on the tag-grep below,
-          # not on the publish itself — a partial publish went green.)
+          # ⚠ Keep the exit code and go on: what did publish gets its tags and
+          # Releases first, and the last step fails the run.
           EVENTS="$RUNNER_TEMP/changesets-publish.ndjson"
           set +e
           CHANGESETS_OUTPUT="$EVENTS" pnpm changeset publish
@@ -286,14 +163,8 @@ jobs:
           set -e
           echo "publish_status=$PUBLISH_STATUS" >> "$GITHUB_OUTPUT"
 
-          # Tag names come from the NDJSON event stream, NOT from stdout. Since
-          # Changesets 3 the human output is a @clack/prompts spinner, and its
-          # "Created git tags:" block lists tag-only (private) releases ONLY — a
-          # published package's tag is never printed there. Every created tag,
-          # published or tag-only, emits {"type":"git-tag","tag":…} into
-          # CHANGESETS_OUTPUT, which is also colour-free and line-delimited.
-          # A failed or empty publish legitimately writes no events; the file may
-          # not exist at all, and the explicit status gate decides the verdict.
+          # ⚠ From the event stream, not from stdout, which lists the tags of
+          # private packages alone. A failed publish may leave no file.
           NEW_TAGS=$(node -e '
             const fs = require("node:fs");
             const file = process.argv[1];
@@ -317,15 +188,10 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.PAT_TOKEN }}
           NEW_TAGS: ${{ steps.publish.outputs.new_tags }}
-          # As in "Create Release PR": no hook runs here, and HUSKY=0 keeps the tag
-          # push clear of pre-push should one ever run.
           HUSKY: 0
         run: |
-          # Push to a one-shot authenticated URL instead of `git remote set-url`:
-          # `set-url` would write the PAT into .git/config in
-          # plaintext for the rest of the job; passing the URL per-push keeps the
-          # token in this step's env only, never persisted to disk. GH_TOKEN is a
-          # secret, so Actions masks it in logs.
+          # ⚠ Not `git remote set-url`, which would write the PAT to
+          # .git/config.
           REMOTE="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
 
           echo "=== Tags after changeset publish ==="
@@ -350,9 +216,7 @@ jobs:
 
           echo "=== Result: pushed=$PUSHED, missing=$MISSING ==="
 
-          # Fallback: if any tags are missing, create them manually pointing at HEAD.
-          # This works around `changeset publish` silently swallowing git tag
-          # failures.
+          # `changeset publish` does not report a tag it failed to create.
           # workaround: revisit:2027-06-14
           if [ "$MISSING" -gt 0 ]; then
             echo "⚠️ Creating missing tags manually..."
@@ -368,21 +232,12 @@ jobs:
             echo "=== After fallback: pushed=$PUSHED ==="
           fi
 
-      # Reconcile GitHub Releases — create a Release for EVERY published package
-      # tag that lacks one, on every run (NOT gated on has_unpublished). The old
-      # step was gated `if: has_unpublished == 'true'`; a one-time failure left
-      # tags on npm+git with no Release forever, because the next run saw
-      # local==npm (has_unpublished=false) and skipped the whole release path.
-      # Tag-driven + idempotent: existing releases are
-      # fetched once and skipped, so this can also backfill misses that an
-      # earlier failed run dropped. `set -euo pipefail` + per-step `::group::`
-      # tracing so a failure is diagnosable (the original exit 128 was not).
+      # Gives a GitHub Release to every package tag that has none, on every run
+      # without changesets: what one run missed, the next one makes up for.
       - name: Reconcile GitHub Releases
         if: steps.check.outputs.changesets_count == '0'
-        # 15-25 s since the release set is read in pages. Its cost
-        # once grew to ~11 min over twelve weeks with nobody noticing; now such a
-        # rise fails the run. Publish and tags come first and the step is
-        # tag-driven, so a timeout here only defers releases to the next run.
+        # Many times a normal run: a step whose cost grows fails here. The
+        # packages and their tags are out by then, and the next run goes on.
         timeout-minutes: 5
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -391,17 +246,14 @@ jobs:
 
           echo "::group::Fetch tags + existing releases"
           git fetch --tags --force origin
-          # The full release set, paginated to the last page. A capped list
-          # (`gh release list --limit N`) sends every release past the cap
-          # through the per-tag late check below. Fail-fast if the list can't
-          # be fetched rather than treating all tags as missing.
+          # ⚠ Every page: a cap (`gh release list --limit`) sends each release
+          # past it through the late check below.
           existing=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/releases?per_page=100" --jq '.[].tag_name')
           declare -A HAS_RELEASE=()
           while IFS= read -r r; do [ -n "$r" ] && HAS_RELEASE["$r"]=1; done <<< "$existing"
           echo "Existing releases: ${#HAS_RELEASE[@]} | package tags: $(git tag -l '*@*' | wc -l | tr -d ' ')"
           echo "::endgroup::"
 
-          # name -> dir for packages present at HEAD (source of per-version notes)
           declare -A PKG_DIR=()
           for dir in packages/*/; do
             [ -f "${dir}package.json" ] || continue
@@ -410,15 +262,9 @@ jobs:
           done
 
           echo "::group::Backfill missing tags for npm-published versions"
-          # A tag-push failure after a successful npm publish is otherwise
-          # unrecoverable: the next run sees local==npm (has_unpublished=false)
-          # and skips the publish path entirely, and the Release passes below
-          # only cover EXISTING tags. For every public package at HEAD whose
-          # local version is already on npm but whose tag is absent, create the
-          # tag at HEAD via the API (works with the read/write GITHUB_TOKEN —
-          # checkout has persist-credentials: false, so plain `git push` can't)
-          # and mirror it locally so the Release passes pick it up in this run.
-          # `pnpm view` runs only for missing tags — zero calls in steady state.
+          # A version on npm whose tag was never pushed: the next run finds
+          # nothing to publish, so nothing else would create it. Through the
+          # API, since the checkout keeps no credentials.
           HEAD_SHA=$(git rev-parse HEAD)
           for dir in packages/*/; do
             [ -f "${dir}package.json" ] || continue
@@ -427,13 +273,9 @@ jobs:
             version=$(node -p "require('./${dir}package.json').version")
             tag="${pname}@${version}"
             git rev-parse -q --verify "refs/tags/${tag}" >/dev/null && continue
-            # Tag missing — backfill only if npm really has this exact version
-            # (a never-published new package legitimately has no tag). The
-            # preflight's classifier answers that, and keeps "the registry says
-            # no" apart from "the registry did not answer": the bare
-            # `pnpm view … >/dev/null 2>&1 || continue` read a 5xx, a timeout or
-            # an auth failure as "not published" and skipped the backfill in
-            # silence — the one case where the tag is genuinely lost.
+            # ⚠ The script tells "npm has no such version" from "npm did not
+            # answer"; `pnpm view … || continue` would skip a lost tag in
+            # silence.
             if ! npm_version=$(node .changeset/unpublished-packages.mjs --published-version "${tag}"); then
               exit 1 # the script printed ::error:: with the registry's answer
             fi
@@ -444,23 +286,20 @@ jobs:
           done
           echo "::endgroup::"
 
-          # Notes = the '## <version>' section of a CHANGELOG (between two headers).
-          # Extraction + the "has own (non-dependency) changes" predicate live in
-          # .changeset/changelog-notes.mjs. The gh/git orchestration below
-          # stays in bash.
+          # The `## <version>` section of a CHANGELOG.
           version_notes() {
             node .changeset/changelog-notes.mjs "$1" "$2"
           }
-          # True (exit 0) when that version section has a non-dependency bullet.
+          # Has that section a change of the package's own, beyond its
+          # dependencies?
           version_has_own_changes() {
             node .changeset/changelog-notes.mjs "$1" "$2" --has-own-changes
           }
 
           RELEASES_CREATED=""
 
-          # $1 = deponly|featured — controls GitHub display order. GitHub lists
-          # newest-created first, so create dep-bump-only releases first (sink to
-          # bottom) and featured ones last (float to top).
+          # $1 = deponly | featured. GitHub lists the newest first, so the
+          # releases with changes of their own are created last.
           reconcile_pass() {
             local tag version name dir changelog notes pre err
             while IFS= read -r tag; do
@@ -479,9 +318,8 @@ jobs:
               else
                 [ "$1" = "deponly" ] || continue
               fi
-              # Late guard against a stale bulk list — never recreate. Only a
-              # 404 means "no release"; any other failure stops the step with
-              # gh's own message rather than falling through to a create.
+              # ⚠ Only a 404 means that there is no release. Any other failure
+              # stops the step.
               if err=$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${tag}" --silent 2>&1); then
                 echo "⏭️  $tag — release exists (late check), skipping"
                 continue
@@ -498,7 +336,7 @@ jobs:
               pre=""
               case "$version" in *-*) pre="--prerelease" ;; esac
               echo "🏷️  Creating release $tag"
-              # --verify-tag: attach to the existing remote tag, never mint a new one.
+              # --verify-tag: for a tag that exists, never a new one.
               gh release create "$tag" --verify-tag --title "$tag" --notes "$notes" $pre
               RELEASES_CREATED="$RELEASES_CREATED $tag"
               echo "✅ Created $tag"
@@ -519,17 +357,14 @@ jobs:
             echo "✅ All package tags already have GitHub Releases"
           fi
 
-      # always(): render the summary even when "Fail if publish errored" (below)
-      # is about to fail the run, and reflect the ACTUAL publish status — not the
-      # plan.
+      # On a failed run too, with the real status of the publish.
       - name: Summary
         if: always()
         run: | # zizmor: ignore[template-injection] outputs of its own steps
           echo "## Changesets Workflow Summary" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
-          # Empty count = the job died before "Check for changesets" ran (this
-          # step is always()). A bare `!= "0"` would then be true and falsely
-          # report "Release PR created/updated" — name the abort instead.
+          # Empty: the job died before the count, which `!= "0"` would report as
+          # a release PR.
           CHANGESETS_COUNT="${{ steps.check.outputs.changesets_count }}"
           if [ -z "$CHANGESETS_COUNT" ]; then
             echo "⚠️ Run aborted before the changeset check — see the failed step above" >> $GITHUB_STEP_SUMMARY
@@ -552,28 +387,18 @@ jobs:
             echo "✅ All packages are up to date" >> $GITHUB_STEP_SUMMARY
           fi
 
-      # Enforce the publish verdict LAST, so tags + GitHub Releases for any
-      # packages that did publish are pushed/reconciled first. A red run on a
-      # partial publish is intended: a human re-runs (publish is idempotent —
-      # already-published versions are skipped). Skipped when publish didn't run
-      # (Release-PR path) or succeeded — its output is '' / '0' respectively.
+      # Last, so that what did publish has its tags and Releases by now. Run the
+      # workflow again: what npm has is skipped.
       - name: Fail if publish errored
         if: always() && steps.publish.outputs.publish_status != '' && steps.publish.outputs.publish_status != '0'
         run: | # zizmor: ignore[template-injection] outputs of its own steps
-          # Post-mortem: name the gap instead of "see the log" — list the
-          # planned packages whose local version is still absent from npm.
-          # Re-uses the same classifier as the preflight above (one source of
-          # truth for "is this version on the registry"), so it also re-emits
-          # the ::error:: for any package that was never published at all —
-          # the most likely cause of a publish failure right after a new
-          # package is added. One invocation: the human log goes to the step
-          # log, the machine-readable keys to a temp file.
+          # Names the versions npm still lacks, by the script of the check
+          # above.
           KEYS="$(mktemp)"
           if GITHUB_OUTPUT="$KEYS" node .changeset/unpublished-packages.mjs; then
             MISSING="$(sed -n 's/^unpublished_specs=//p' "$KEYS")"
           else
-            # The registry itself is unreachable — say that rather than
-            # claiming everything published.
+            # npm does not answer either: say so, not that all is published.
             echo "::error::changeset publish exited ${{ steps.publish.outputs.publish_status }}, and the post-mortem registry check ALSO failed — publish state is unknown; re-run this workflow."
             exit 1
           fi

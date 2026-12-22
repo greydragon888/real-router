@@ -19441,3 +19441,16 @@ Two reasons had no record:
 
 - **The pause after the setup.** Measured on 2026-08-10, the first run of a branch the runner had not seen came back with `sysSeconds` of 1.4 to 3.9 s instead of about 0.0002, in six of six, and its re-run was clean in four of four. The checkout writes files and the install does real work there, and the tail of that I/O fell into the first task, `navigate/sync-baseline`. Such a run inflates `cpuTotal` by about 4 % and reads like a regression. It had cost one investigation about thirty dispatches.
 - **`core` as the default of a dispatch.** GitHub gave the one slot to `adapters` first, so `core` waited 4 m 14 s for a run of its own of about 2 m 45 s. A dispatch mostly measures a branch of core.
+
+### `changesets.yml`
+
+- The trigger, the job and its recovery by hand: "Workflow: `.github/workflows/changesets.yml`", "2026-08-02 audit batch 4".
+- The checkout and `HEAD_SHA`: "Post-audit low-severity sweep". `--ignore-scripts`: "2026-08-02 audit batch 6".
+- The release PR, the names of the inputs, the push and the event stream: "Changesets 2 → 3: the release job stopped being able to read its own tags". The count at the tip: "The release job counted changesets in a tree its own action then discarded".
+- The check for unpublished packages and the post-mortem: "Release preflight".
+- The GitHub Releases, their pages, the late check and the timeouts: "Idempotent GitHub-Release reconciliation", "Reconcile reads the whole release set".
+- The tags that are missing and the verdict at the end: "Post-review hardening" and the sections before it.
+
+Two statements no longer held. "Nothing to alert on" when the build before it fails: `post-merge.yml` opens an issue then, and `stranded-release.yml` looks every day. "npm >= 11.5.1": pnpm publishes, npm does not take part.
+
+No record had `registry-url`: setup-node writes an .npmrc with `${NODE_AUTH_TOKEN}` for it, and that line conflicts with OIDC.
