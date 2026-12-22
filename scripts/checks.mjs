@@ -237,7 +237,7 @@ export const CHECKS = [
     run: ["pnpm", "lint:cross-router"],
     stages: ["pre-push"],
     ciBy: ["ci.yml#cross-router-lint"],
-    why: "installs cross-router-bench/, a workspace of its own, then ESLint over it and the census of what its config reaches",
+    why: "installs cross-router-bench/, a workspace of its own, then ESLint over it, the census of what its config reaches, and the board's texts against its data",
   },
   {
     // Not in the ci stage, which Repo Lints runs on every pull request: CI

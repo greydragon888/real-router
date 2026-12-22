@@ -112,9 +112,10 @@
   .card-key{font-family:var(--mono);font-size:11px;color:var(--faint)}
   .chip{margin-left:auto;font-family:var(--mono);font-size:10.5px;color:var(--muted);background:var(--ground);border:1px solid var(--hair);padding:2px 8px;border-radius:999px;white-space:nowrap}
   .what{font-size:12.5px;color:var(--muted);line-height:1.46;margin:-2px 0 2px}
-  .why{font-size:12.5px;color:var(--ink);line-height:1.46;background:var(--accent-soft);border-radius:6px;padding:9px 11px}
-  .why::before{content:"Why ";font-family:var(--mono);font-size:10px;font-weight:700;letter-spacing:.08em;color:var(--accent-ink)}
-  .why a{color:var(--accent-ink);font-weight:600;text-decoration:none;border-bottom:1px solid var(--hair2)}
+  .res{font-size:12.5px;color:var(--ink);line-height:1.46}
+  .how{font-size:12.5px;color:var(--ink);line-height:1.46;background:var(--accent-soft);border-radius:6px;padding:9px 11px}
+  .how::before{content:"How ";font-family:var(--mono);font-size:10px;font-weight:700;letter-spacing:.08em;color:var(--accent-ink)}
+  .how a{color:var(--accent-ink);font-weight:600;text-decoration:none;border-bottom:1px solid var(--hair2)}
 
   .bars{display:flex;flex-direction:column;gap:7px}
   .bar{display:grid;grid-template-columns:82px 1fr auto;align-items:center;gap:10px}
@@ -143,7 +144,7 @@
   @media (max-width:820px){.readout{grid-template-columns:1fr}.field{flex-direction:column}.cards{grid-template-columns:1fr}.pdf-btn{position:static;margin-top:20px}}
   @media print{
     body{background:#fff}section{break-inside:avoid;padding:24px 0}.cohort{break-before:page}
-    .readout,.field,.card,.cell,.fill,.badge,.why{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    .readout,.field,.card,.cell,.fill,.badge,.how{-webkit-print-color-adjust:exact;print-color-adjust:exact}
   }
 </style>
 
@@ -153,11 +154,7 @@
     <h1><span translate="no" class="rr">real-router</span>, against each popular router in <span class="hl">every framework</span>.</h1>
     <p class="lede">One core across five ecosystems, timed in a real browser from click to settled DOM — the same scenarios for every router.</p>
     <a class="pdf-btn" href="cross-router-report.pdf" target="_blank" rel="noopener">Open the full report &mdash; PDF &#8599;</a>
-    <div class="readout">
-      <div class="stat"><div class="k" id="k-pernav">up to 11&times;</div><div class="l"><b>faster per navigation</b> — ahead or level on every click in all 5 ecosystems, far ahead on link-heavy pages</div></div>
-      <div class="stat"><div class="k">flat</div><div class="l"><b>constant-time route matching</b> — just as fast however wide the route table grows, while most rivals slow down</div></div>
-      <div class="stat"><div class="k">5</div><div class="l"><b>ecosystems with a serious rival</b> — one framework-agnostic router, benchmarked head-to-head in each</div></div>
-    </div>
+    <div class="readout" id="readout"></div>
     <div class="badges" id="badges"></div>
     <div class="field-lab">routers under test, by ecosystem</div>
     <div class="field" id="field"></div>
@@ -194,12 +191,12 @@
   document.getElementById("field").innerHTML=fieldHTML(true);
   document.getElementById("stamp").innerHTML=stampHTML();
   document.getElementById("badges").innerHTML=badgesHTML();
-  document.getElementById("k-pernav").innerHTML="up to "+heroMaxX();  // de-hardcoded: max active-links lead vs fastest rival
+  document.getElementById("readout").innerHTML=readoutHTML();
   const CHARTS=[];
   function swCard(s){
     const id=CHARTS.length;CHARTS.push({p:s.p,ser:s.s,u:s.u,log:s.log,sw:s.sw});
     const lg=s.s.filter(x=>x[1].some(v=>v!=null)).map(([n])=>"<span class='lgi' translate='no' data-s=\""+n+"\"><i style='background:"+SER[n]+"'></i>"+n+"</span>").join("")+"<span class='lghint'>click to isolate</span>";
-    return "<div class='card' data-chart='"+id+"'>"+head(s)+"<div class='chart'>"+chart(s.p,s.s,s.u,s.log,s.sw)+"<div class='clgd'>"+lg+"</div></div><div class='why'>"+s.why+"</div></div>";
+    return "<div class='card' data-chart='"+id+"'>"+head(s)+"<div class='chart'>"+chart(s.p,s.s,s.u,s.log,s.sw)+"<div class='clgd'>"+lg+"</div></div>"+textHTML(s)+"</div>";
   }
   function cohortSection(co){const M=CO[co];
     const card=(sc)=>{const o=mk(sc,co);return SCEN[sc].kind==="sweep"?swCard(o):barCard(o);};
@@ -207,7 +204,7 @@
     const mem=MEM_S.map(card).join("");
     const scale=SCALE_S.map(card).join("");
     return "<section class='cohort' id='cohort-"+co+"'><div class='cohort-head'><h2>"+NT(M.name)+"</h2><span class='badge'>"+tally(co)+"</span></div>"
-      +"<p class='matchup'>"+NT(resolveR(M.matchup,co))+"</p><p class='sec-sub'>"+NT(resolveR(M.sub,co))+"</p>"
+      +"<p class='matchup'>"+NT(M.matchup)+"</p><p class='sec-sub'>"+NT(summaryText(co))+"</p>"
       +"<div class='grp-lab'>Per navigation — the cost of a click</div><div class='cards'>"+pn+"</div>"
       +"<div class='grp-lab'>Memory &amp; startup</div><div class='cards'>"+mem+"</div>"
       +"<div class='grp-lab'>How it scales — cost vs. the size of the app</div><div class='cards'>"+scale+"</div></section>";

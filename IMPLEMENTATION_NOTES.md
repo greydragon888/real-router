@@ -19572,3 +19572,26 @@ A type error, an error in a template and an entry of `exports` that `tsconfig.li
 ⚠ **No check compares `dist` with the Angular Package Format.** After an Angular major or a tsdown bump, build the commits before and after and run `diff -r` over the two `dist` directories. Falling behind the format does not break a consumer: Angular documents partial-Ivy code as usable by an application on any version from 12.
 
 ⚠ **A checkout that holds a `dist/` of ng-packagr keeps its extra files when turbo restores this build from its cache.** The stale `dist/package.json` then answers for the bundles beside it. Delete `packages/angular/dist` once.
+
+## The cross-router board writes its comparisons from the data, and an edit reaches it without a bench run (#3227, 2026-12-22)
+
+**Problem.** The board derived the multiplier of a text from the snapshot and left its direction to the author. The texts were written against the snapshot of 2026-07-19. On the one of 2026-11-16, 14 of 55 contradicted the board: "allocates the least of the three" stood beside a cell where real-router trails ×2.4. Two more kinds of error sat in the same texts:
+
+- **Rivals' mechanisms.** Ten statements were checked against the installed sources, and two were wrong. TanStack Router does not parse the query lazily, and it did not in July either; vue-router does not walk a path, it tests a list of regular expressions.
+- **Our own mechanism.** The texts said real-router reads the query string in one pass on a navigation. A link hands over the values, and nothing is parsed.
+
+And a correction could not reach the page: it waited for the next green weekly run, and those had timed out since 2026-11-23 (#3049).
+
+**Solution.**
+
+- **Comparisons are written by `deck-render.js`** — the sentence of each card, the line under each cohort, the figures of the hero — from the `DATA` / `GRID` / `SWEEP` the cards draw. The fastest rival's words carry the cell's own verdict and ratio, and the board prints a ratio by the same function. The snapshot holds no noise figure for the other rivals, so the 12 % margin alone judges them, and none ranks above the fastest.
+- **By hand only how real-router works** (`HOW` in `deck-config.js`). A rival is named by hand only beside a link to its evidence; `react-router#15249` is the one such sentence. `cross-router-bench/tests/deck-texts.test.mjs` refuses the rest: over the previous texts it finds 54 of 55.
+- **`cross-router-board.yml`** rebuilds the page and the PDF on a push to `master` that touches `deck/`, on a hosted runner, from the snapshot the live site keeps beside the page (`sync-run-data.mjs --published`).
+
+**Why not a lighter form.** Between those two snapshots 20 of 65 cards changed at least one verdict, so texts rewritten to the newest snapshot would drift again. A condition beside each hand-written sentence is one more hand-written copy, which can disagree with its sentence. Neutral sentences about the rivals would have kept the two wrong ones: 48 of 50 texts described a rival, the six rivals of the matcher bench shipped 86 stable releases between the snapshots, and no gate asks for a re-read. The price is that the board says how much a rival's cost grows, and not why.
+
+**What the publisher has to get right.** Each of these would lose or age the data with every job green, and `scripts/tests/cross-router-board.test.mjs` holds them:
+
+- **The site is the only lasting copy of the snapshot.** The artifact expires after 30 days; that of the published run was gone when this was written. Both publishers put the same four files on the site.
+- **One concurrency group.** The rebuild shares the group of `cross-router-bench.yml`, so a push made during a bench run rebuilds after it, from the new data. GitHub keeps one pending run per group: a deck push that arrives while a bench run itself waits in the queue replaces it. `queue: max` would keep both, and actionlint 1.7.8 refuses the key.
+- **The CDN.** Pages answers with `max-age=600`, and neither a unique query nor `Cache-Control: no-cache` passes the cache. A rebuild right after a bench run would read the old snapshot and publish it over the new one, so the job waits until 660 seconds have passed since the last deploy.

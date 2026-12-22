@@ -1,0 +1,87 @@
+name: Cross Routers Board
+
+# The published cross-router board, rebuilt from the snapshot it already shows:
+# an edit of its texts or its drawing reaches Pages without a bench run. The
+# snapshot itself comes from `cross-router-bench.yml`.
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - "cross-router-bench/deck/**"
+      - "!cross-router-bench/deck/README.md"
+      - ".github/workflows/cross-router-board.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# ⚠ The group of `cross-router-bench.yml`: two publishers at once would put the
+# older page back.
+concurrency:
+  group: cross-router-bench
+  cancel-in-progress: false
+
+jobs:
+  rebuild:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      deployments: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      # `cross-router-bench` alone, for the playwright that prints the PDF.
+      - uses: ./.github/actions/setup
+        with:
+          working-directory: cross-router-bench
+      - name: Install Chromium
+        run: pnpm exec playwright install chromium
+        working-directory: cross-router-bench
+
+      # ⚠ The site is read through a CDN that serves a copy for 600 seconds, a
+      # unique query or not: right after a bench run the old snapshot would come
+      # back and be published over the new one.
+      - name: Wait out the copy from before the last deploy
+        id: cdn
+        run: |
+          id="$(gh api "repos/$GITHUB_REPOSITORY/deployments?environment=github-pages&per_page=1" --jq '.[0].id')"
+          at="$(gh api "repos/$GITHUB_REPOSITORY/deployments/$id/statuses" --jq '.[0].created_at | fromdate')"
+          left=$((at + 660 - $(date +%s)))
+          if [ "$left" -gt 0 ]; then sleep "$left"; fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Rebuild the deck from the published snapshot
+        run: node deck/sync-run-data.mjs --published --pdf
+        working-directory: cross-router-bench
+
+      # ⚠ All four files: the deploy replaces the site, and the site is the only
+      # lasting copy of the data.
+      - name: Assemble dashboard
+        id: assemble
+        run: |
+          mkdir -p public
+          cp cross-router-bench/deck/out/deck.html public/index.html
+          cp cross-router-bench/deck/out/deck-data.json public/deck-data.json
+          cp cross-router-bench/deck/out/cross-router-report.pdf public/cross-router-report.pdf
+          cp cross-router-bench/matcher-bench/results.json public/matcher-results.json
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: public
+
+  deploy:
+    needs: rebuild
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v5

@@ -37,7 +37,7 @@ const GROUPS = [
     ["search-param-scaling", "Query-param scaling"],
   ]],
   ["Memory & startup", [
-    ["table-heap", "App heap"],
+    ["table-heap", "Route-table memory"],
     ["nav-churn", "Heap growth"],
     ["gc-per-nav", "GC per navigation"],
     ["cold-start", "Cold start CPU"],
@@ -71,7 +71,7 @@ if (META) {
     );
   if (ci)
     out.push(
-      "> ⚠️ The cards below are **this run's fresh snapshot** (CI runner — see stamp). The curated **Why** analysis (from the tracked `deck-config.js`) is anchored to the reference epoch its blurbs were verified against, not necessarily this run.\n",
+      "> ⚠️ The cards below are **this run's fresh snapshot** (CI runner — see stamp). Every comparison in the deck's texts is written from it.\n",
     );
 }
 

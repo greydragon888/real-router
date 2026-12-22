@@ -2,7 +2,7 @@
 // (deck-shell.html interactive web deck + print-shell.html paginated PDF edition).
 // build-deck inlines this at each shell's `//__RENDER__` marker (CSP: everything inline,
 // no <script src>). It reads config-block globals spliced in by build-deck (SER, RANK,
-// SCEN, WHY, why, GROUPS, DATA, GRID, SWEEP, CO, META, VERSIONS, PN_S/MEM_S/SCALE_S) and
+// SCEN, HOW, how, GROUPS, DATA, GRID, SWEEP, CO, META, VERSIONS, PN_S/MEM_S/SCALE_S) and
 // shell-level globals (COHORTS, FIELD). Interactive wiring (isolate/tooltip/anchors) stays
 // in deck-shell; the print shell composes pages from these builders with interactive=false.
 
@@ -25,6 +25,10 @@ function fmt(v, u) { if (v == null) return "—"; let s; if (u === "KB") s = Mat
 
 function head(s) { return "<div class='card-head'><span class='card-title'>" + s.t + "</span><span class='card-key' translate='no'>" + s.k + "</span><span class='chip'>" + s.c + "</span></div><div class='what'>" + s.what + "</div>"; }
 
+// The two texts of a card: what the snapshot shows, written from its data, and how real-router
+// works, written by hand (HOW in deck-config.js).
+function textHTML(s) { return "<div class='res'>" + s.res + "</div>" + (s.how ? "<div class='how'>" + s.how + "</div>" : ""); }
+
 function barCard(s) {
   const E = s.e.filter(x => x[1] != null);
   const max = Math.max(...E.map(x => x[1]));
@@ -37,7 +41,7 @@ function barCard(s) {
   const pod = ["1st", "2nd", "3rd"].slice(0, Math.min(3, E.length)).map((lbl, i) => "<span><i style='background:" + RANK[i] + "'></i>" + lbl + "</span>").join("");
   return "<div class='card'>" + head(s) + "<div class='bars'>" + bars + "</div>"
     + "<div class='podium'>" + pod + "</div>"
-    + "<div class='why'>" + s.why + "</div></div>";
+    + textHTML(s) + "</div>";
 }
 
 function smoothPath(pts) {
@@ -103,7 +107,7 @@ function dcell(cls, ratio, rmax) {
   if (cls === "y")
     return "<span class='dcell'><span class='numL'></span><span class='trk'></span><span class='axis tie'></span><span class='trk'></span><span class='numR' style='color:var(--faint)'>≈</span></span>";
   const w = Math.max(4, Math.min(100, ratio / rmax * 100)).toFixed(0);
-  const num = (cls === "g" ? "▲" : "▽") + ratio.toFixed(ratio >= 10 ? 0 : 1) + "×";
+  const num = (cls === "g" ? "▲" : "▽") + fmtX(ratio);
   if (cls === "g")
     return "<span class='dcell'><span class='numL'></span><span class='trk'></span><span class='axis'></span><span class='trk'><span class='dbar' style='left:0;width:" + w + "%;background:var(--sg)'></span></span><span class='numR'>" + num + "</span></span>";
   return "<span class='dcell'><span class='numL'>" + num + "</span><span class='trk'><span class='dbar' style='right:0;width:" + w + "%;background:var(--sr)'></span></span><span class='axis'></span><span class='trk'></span><span class='numR'></span></span>";
@@ -175,61 +179,101 @@ function stampHTML() {
   return "<b>" + META.cpu + "</b> &middot; " + META.runner + " &middot; commit " + META.commit + " &middot; " + d + " &middot; n=" + META.runs + (cells ? " &middot; matrix " + cells.written + "/" + cells.expected : "")
     + (partial ? "<span class='ci-note'>⚠ Partial snapshot — only " + cells.written + " of " + cells.expected + " matrix cells are present (failed/salvaged run); missing cells render as —.</span>" : "")
     + (mEpoch ? "<span class='ci-note'>⚠ Mixed epochs — the isolated wide/deep matcher curves were measured at commit " + META.matcher.commit + ", the browser cells at " + META.commit + ".</span>" : "")
-    + (ci ? "<span class='ci-note'>Cards = this run's fresh snapshot (CI runner — see stamp above). The <b>Why</b> blurbs are curated analysis; their ×N multipliers are derived live from this snapshot's own data.</span>" : "");
+    + (ci ? "<span class='ci-note'>Cards = this run's fresh snapshot (CI runner — see stamp above). Every comparison in the texts is written from this snapshot's own data; <b>How</b> is written by hand and explains <span translate='no'>real-router</span>.</span>" : "");
 }
 
-// ---- Data-derived ratio tokens ⟨[sc:]rival[@N|@max|@min]⟩ ----------------------------------
-// A prose multiplier is exactly the magnitude a reader can read off the chart: the larger of
-// {rr, rival} over the smaller — at a sweep point (@N), across the whole sweep (@max/@min), or
-// overall (bar, no @). Deriving it from the SAME DATA the chart plots means the number can never
-// drift from the picture again: the hardcoded "~45×" literals were the recurring re-pin tax, and
-// at least one had already gone stale (react wide read ~45× in prose while the chart showed ~200×).
-// Direction ("heavier"/"leaner"/"lighter") stays in the prose; only the magnitude is derived.
-// sc/co default to the card's context; a cohort-panel token carries an explicit "sc:" prefix.
-const SC_PTS = {};
-for (const k in SCEN) if (SCEN[k] && SCEN[k].p) SC_PTS[k] = SCEN[k].p;
-function ratioMag(co, sc, rival, at) {
-  const series = DATA[co] && DATA[co][sc];
-  if (!series) return null;
-  const row = (n) => { const e = series.find((s) => s[0] === n); return e ? e[1] : null; };
-  const rr = row("real-router"), rv = row(rival);
-  if (rr == null || rv == null) return null;
-  const mag = (a, b) => (a == null || b == null ? null : Math.max(a, b) / Math.min(a, b));
-  if (!Array.isArray(rr)) return mag(rr, rv); // bar
-  const pts = SC_PTS[sc] || rr.map((_, i) => i);
-  if (at === "max" || at === "min") {
-    const all = rr.map((_, i) => mag(rr[i], rv[i])).filter((v) => v != null);
-    if (!all.length) return null;
-    return at === "max" ? Math.max(...all) : Math.min(...all);
-  }
-  const i = pts.indexOf(Number(at));
-  return i < 0 ? null : mag(rr[i], rv[i]);
-}
-function fmtX(v) { if (v == null) return "?×"; const s = v >= 10 ? String(Math.round(v)) : (Math.round(v * 10) / 10).toString().replace(/\.0$/, ""); return s + "×"; }
-function resolveR(text, co, sc) {
-  return String(text).replace(/⟨([^⟩]+)⟩/g, (_m, body) => {
-    let s = sc, spec = body;
-    const ci = body.indexOf(":");
-    if (ci > 0) { s = body.slice(0, ci); spec = body.slice(ci + 1); }
-    const ai = spec.indexOf("@");
-    const rival = ai >= 0 ? spec.slice(0, ai) : spec;
-    const at = ai >= 0 ? spec.slice(ai + 1) : null;
-    return fmtX(ratioMag(co, s, rival, at));
+// ---- Words written from the data -----------------------------------------------------------
+// Every comparison the deck states in words — who leads, by how much, what a curve does — is
+// written here from the DATA / GRID / SWEEP the cards draw, so a text cannot contradict its card.
+// tests/deck-texts.test.mjs holds the words to the verdicts.
+const NAMES = { tanstack: "TanStack", "angular-router": "@angular/router", "solid-router": "@solidjs/router" };
+function nameOf(engine) { return NAMES[engine] || engine; }
+function fmtX(v) { if (v == null) return "?×"; const s = v >= 10 ? String(Math.round(v)) : (Math.round(v * 10) / 10).toString(); return s + "×"; }
+function listOf(a) { return a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1]; }
+function lower(title) { return title.replace(/^[A-Z](?=[a-z])/, c => c.toLowerCase()); }
+// The margin of a lead or a trail: `verdict` in deck-extract.mjs, which also tests it against noise.
+const LEAD = 1.12, TRAIL = 0.88;
+
+// real-router against each rival at sweep point i (0 for a bar): [engine, "g"|"y"|"r", ratio]. The
+// fastest rival carries the cell's own verdict and ratio. The snapshot holds no noise figure for the
+// others, so the margin alone judges them; none of them ranks above the fastest.
+function pairs(co, sc, i) {
+  const at = v => (Array.isArray(v) ? v[i] : v);
+  const rows = DATA[co][sc].map(([e, v]) => [e, at(v)]).filter(x => x[1] != null);
+  const rr = rows.find(x => x[0] === "real-router"), rivals = rows.filter(x => x !== rr);
+  const sweep = SWEEP[co] && SWEEP[co][sc], bar = GRID[co] && GRID[co][sc];
+  const cell = SCEN[sc].kind === "sweep" ? sweep && sweep[i] : bar && [bar[1], bar[0]];
+  if (!rr) return [];
+  const best = Math.min(...rivals.map(x => x[1]));
+  return rivals.map(([e, v]) => {
+    if (v === best) return [e, cell[0], cell[1]];
+    const q = v / rr[1], own = q >= LEAD ? "g" : q <= TRAIL ? "r" : "y";
+    return [e, own === "r" && cell[0] !== "r" ? "y" : own, Math.max(q, 1 / q)];
   });
 }
-// Hero stat: the biggest per-navigation lead vs the fastest rival — the active-links endpoint
-// (the "far ahead on link-heavy pages" headline), derived so it re-pins with each snapshot.
-function heroMaxX() {
-  let best = 0;
-  for (const [co] of COHORTS) { const g = GRID[co] && GRID[co]["active-links"]; if (g && g[1] === "g" && g[0] > best) best = g[0]; }
-  return fmtX(best);
+
+// "is faster than A (1.7×) and level with B", in the verbs of the scenario.
+function against(co, sc, i) {
+  const p = pairs(co, sc, i), say = SCEN[sc].say, of = c => p.filter(x => x[1] === c);
+  const x = r => nameOf(r[0]) + " (" + fmtX(r[2]) + ")";
+  const parts = [
+    of("g").length && (say ? say[0] : "faster than") + " " + listOf(of("g").map(x)),
+    of("y").length && (say ? "is level with " : "level with ") + listOf(of("y").map(r => nameOf(r[0]))),
+    of("r").length && (say ? say[1] : "slower than") + " " + listOf(of("r").map(x)),
+  ].filter(Boolean);
+  return parts.length ? "real-router " + (say ? "" : "is ") + listOf(parts) + "." : "";
+}
+
+// What a card shows, in words: the headline cell; for a sweep, also the verdicts over its sizes and
+// how much each curve grows from the first size to the last.
+function verdictText(co, sc) {
+  const m = SCEN[sc], sweep = m.kind === "sweep", last = sweep ? m.p.length - 1 : 0;
+  const head = against(co, sc, last);
+  if (!head) return "Not measured in this snapshot.";
+  if (!sweep) return head;
+  const cls = SWEEP[co][sc].filter(Boolean).map(p => p[0]), n = c => cls.filter(k => k === c).length;
+  const span = n(cls[0]) === cls.length
+    ? "It " + { g: "leads", y: "is level with", r: "trails" }[cls[0]] + " the fastest rival at every size measured."
+    : "Against the fastest rival it " + listOf([n("g") && "leads at " + n("g"), n("y") && "is level at " + n("y"), n("r") && "trails at " + n("r")].filter(Boolean)) + " of the " + cls.length + " sizes.";
+  const drawn = DATA[co][sc].filter(([, v]) => v[0] != null && v[last] != null);
+  const absent = DATA[co][sc].filter(([, v]) => v.every(y => y == null)).map(([e]) => nameOf(e));
+  return "At " + m.p[last] + " " + m.n + " " + head + " " + span
+    + " Cost at " + m.p[last] + " " + m.n + " relative to " + m.p[0] + ": " + listOf(drawn.map(([e, v]) => nameOf(e) + " " + fmtX(v[last] / v[0]))) + "."
+    + (absent.length ? " " + listOf(absent) + (absent.length > 1 ? " are" : " is") + " not on this chart." : "");
+}
+
+// The line under a cohort's heading: every scenario real-router does not lead, by name.
+function summaryText(co) {
+  const cells = Object.keys(SCEN).filter(sc => GRID[co][sc]), of = c => cells.filter(sc => GRID[co][sc][1] === c);
+  const parts = [
+    of("g").length && "leads in " + of("g").length + " of " + cells.length + " scenarios",
+    of("y").length && "is level in " + listOf(of("y").map(sc => lower(SCEN[sc].t))),
+    of("r").length && "trails in " + listOf(of("r").map(sc => lower(SCEN[sc].t) + " (" + fmtX(GRID[co][sc][0]) + ")")),
+  ].filter(Boolean);
+  return parts.length ? "real-router " + listOf(parts) + "." : "";
+}
+
+// The hero's three figures.
+function readoutHTML() {
+  const stat = (k, l) => "<div class='stat'><div class='k'>" + k + "</div><div class='l'>" + l + "</div></div>";
+  const cells = COHORTS.flatMap(([co, name]) => PN_S.map(sc => ({ name, sc, c: GRID[co] && GRID[co][sc] }))).filter(x => x.c);
+  const held = cells.filter(x => x.c[1] !== "r").length;
+  const best = cells.filter(x => x.c[1] === "g").sort((a, b) => b.c[0] - a.c[0])[0];
+  const reach = "ahead or level " + (held === cells.length ? "on every click in all " + COHORTS.length + " ecosystems" : "in " + held + " of " + cells.length + " per-navigation cells");
+  const p = SCEN["wide-config"].p, last = p.length - 1;
+  const curves = COHORTS.flatMap(([co]) => (DATA[co]["wide-config"] || []).filter(([, v]) => v[0] != null && v[last] != null).map(([e, v]) => [e, v[last] / v[0]]));
+  const own = Math.max(...curves.filter(x => x[0] === "real-router").map(x => x[1])), rivals = curves.filter(x => x[0] !== "real-router").map(x => x[1]);
+  const span = p[0] + " to " + p[last] + " routes", climb = rivals.filter(q => q >= LEAD).length + " of " + rivals.length + " rival curves climb";
+  return (best ? stat("up to " + fmtX(best.c[0]), "<b>faster per navigation</b> — " + lower(SCEN[best.sc].t) + " in " + best.name + "; " + reach) : stat(held + "/" + cells.length, "<b>per navigation</b> — " + reach))
+    + (own < LEAD ? stat("flat", "<b>route matching</b> — the same cost from " + span + ", while " + climb) : stat(fmtX(own), "<b>route matching</b> — the most its cost grows from " + span + "; " + climb))
+    + stat(String(COHORTS.length), "<b>ecosystems</b> — one framework-agnostic router, benchmarked head-to-head in each");
 }
 
 // Build a card spec from config+data for scenario sc in cohort co (used by both shells'
 // card renderers). wide-config and non-angular deep-config read the isolated matcher in µs
-// on a log axis. Why blurbs run through resolveR (⟨…⟩ → live multiplier) before NT.
+// on a log axis.
 function mk(sc, co) {
-  const m = SCEN[sc], o = { t: m.t, k: sc, c: m.c, u: m.u, what: NT(m.what), why: NT(resolveR(why(sc, co), co, sc)) };
+  const m = SCEN[sc], o = { t: m.t, k: sc, c: m.c, u: m.u, what: NT(m.what), res: NT(verdictText(co, sc)), how: NT(how(sc, co)) };
   if (m.kind === "sweep") { o.p = m.p; o.s = DATA[co][sc]; o.sw = (SWEEP[co] && SWEEP[co][sc]) || null; }
   else { o.e = DATA[co][sc]; }
   if (sc === "wide-config" || (sc === "deep-config" && co !== "angular")) { o.u = "µs"; o.log = 1; }

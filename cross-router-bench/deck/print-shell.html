@@ -87,16 +87,17 @@
      navigation) keeps the cohort intro. break-after:avoid keeps a label with its cards. */
   .grp-lab ~ .grp-lab{break-before:page}
 
-  .cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5mm}
-  .card{background:var(--surface);border:1px solid var(--hair);border-radius:8px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;break-inside:avoid}
+  .cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4mm 5mm}
+  .card{background:var(--surface);border:1px solid var(--hair);border-radius:8px;padding:10px 14px;display:flex;flex-direction:column;gap:6px;break-inside:avoid}
   .card-head{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
   .card-title{font-weight:680;font-size:11pt}
   .card-key{font-family:var(--mono);font-size:8pt;color:var(--faint)}
   .chip{margin-left:auto;font-family:var(--mono);font-size:7.5pt;color:var(--muted);background:var(--ground);border:1px solid var(--hair);padding:2px 8px;border-radius:999px;white-space:nowrap}
-  .what{font-size:8.6pt;color:var(--muted);line-height:1.4;margin:-2px 0 2px}
-  .why{font-size:8.6pt;color:var(--ink);line-height:1.42;background:var(--accent-soft);border-radius:6px;padding:8px 10px}
-  .why::before{content:"Why ";font-family:var(--mono);font-size:7pt;font-weight:700;letter-spacing:.08em;color:var(--accent-ink)}
-  .why a{color:var(--accent-ink);font-weight:600;text-decoration:none;border-bottom:1px solid var(--hair2)}
+  .what{font-size:8.6pt;color:var(--muted);line-height:1.3;margin:-2px 0 2px}
+  .res{font-size:8.6pt;color:var(--ink);line-height:1.3}
+  .how{font-size:8.6pt;color:var(--ink);line-height:1.3;background:var(--accent-soft);border-radius:6px;padding:6px 10px}
+  .how::before{content:"How ";font-family:var(--mono);font-size:7pt;font-weight:700;letter-spacing:.08em;color:var(--accent-ink)}
+  .how a{color:var(--accent-ink);font-weight:600;text-decoration:none;border-bottom:1px solid var(--hair2)}
 
   .bars{display:flex;flex-direction:column;gap:6px}
   .bar{display:grid;grid-template-columns:78px 1fr auto;align-items:center;gap:9px}
@@ -125,13 +126,13 @@
   // static legend (colour ↔ router), no "click to isolate".
   function printSwCard(s){
     const lg=s.s.filter(x=>x[1].some(v=>v!=null)).map(([n])=>"<span translate='no'><i style='background:"+SER[n]+"'></i>"+n+"</span>").join("");
-    return "<div class='card'>"+head(s)+"<div class='chart'>"+chart(s.p,s.s,s.u,s.log,s.sw,false)+"<div class='clgd'>"+lg+"</div></div><div class='why'>"+s.why+"</div></div>";
+    return "<div class='card'>"+head(s)+"<div class='chart'>"+chart(s.p,s.s,s.u,s.log,s.sw,false)+"<div class='clgd'>"+lg+"</div></div>"+textHTML(s)+"</div>";
   }
   function cohortPage(co){
     const M=CO[co];
     const card=(sc)=>{const o=mk(sc,co);return SCEN[sc].kind==="sweep"?printSwCard(o):barCard(o);};
     return "<section class='cohort'><div class='cohort-head'><h2>"+NT(M.name)+"</h2><span class='badge'>"+tally(co)+"</span></div>"
-      +"<p class='matchup'>"+NT(resolveR(M.matchup,co))+"</p><p class='sec-sub'>"+NT(resolveR(M.sub,co))+"</p>"
+      +"<p class='matchup'>"+NT(M.matchup)+"</p><p class='sec-sub'>"+NT(summaryText(co))+"</p>"
       +"<div class='grp-lab'>Per navigation — the cost of a click</div><div class='cards'>"+PN_S.map(card).join("")+"</div>"
       +"<div class='grp-lab'>Memory &amp; startup</div><div class='cards'>"+MEM_S.map(card).join("")+"</div>"
       +"<div class='grp-lab'>How it scales — cost vs. the size of the app</div><div class='cards'>"+SCALE_S.map(card).join("")+"</div></section>";
