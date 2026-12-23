@@ -13,7 +13,7 @@
  *    immediately usable. Critical for SSR request scopes where `dispose()`
  *    runs in a `finally` block.
  *
- *  - **7.G** — `v-link` nested RouterProviders + LIFO out-of-order unmount:
+ *  - **7.G** — `v-link` nested RouterProviders + out-of-order unmount:
  *    PBT in `tests/property/vLink.stack.properties.ts` covers the module-level
  *    stack invariants; this functional test pins the integration with the
  *    actual `RouterProvider` mount/unmount lifecycle under stress (50 cycles
@@ -309,7 +309,7 @@ describe("Provider lifecycle races — stress (Vue)", () => {
   });
 
   // =============================================================================
-  // §7.G — v-link nested RouterProviders + LIFO out-of-order unmount
+  // §7.G — v-link nested RouterProviders + out-of-order unmount
   // =============================================================================
 
   describe("7.G: v-link nested providers + out-of-order unmount under stress", () => {
@@ -334,11 +334,11 @@ describe("Provider lifecycle races — stress (Vue)", () => {
       inner.stop();
     });
 
-    it("50 mount/unmount cycles of 3 nested providers — directive always resolves to innermost", async () => {
-      // The vLink directive uses a module-level LIFO stack maintained by
-      // RouterProvider. Each provider pushes its router on mount and pops on
-      // unmount. Under 50 cycles of nested-mount/nested-unmount, the
-      // top-of-stack must always be the innermost active provider.
+    it("50 mount/unmount cycles of 3 nested providers — the v-link always navigates the innermost", async () => {
+      const navigations = [outer, middle, inner].map((router) =>
+        vi.spyOn(router, "navigate"),
+      );
+
       for (let cycle = 0; cycle < 50; cycle++) {
         const showInner = ref(true);
 
@@ -380,10 +380,9 @@ describe("Provider lifecycle races — stress (Vue)", () => {
 
         await nextTick();
 
-        // Innermost provider on top — directive resolves to `inner`.
-        expect(getDirectiveRouter()).toBe(inner);
+        await wrapper.get("[data-testid='deep']").trigger("click");
 
-        // Toggle off the inner provider — directive must fall back to `middle`.
+        // The inner provider leaves the stack with its scope.
         showInner.value = false;
         await nextTick();
 
@@ -391,15 +390,16 @@ describe("Provider lifecycle races — stress (Vue)", () => {
 
         wrapper.unmount();
       }
+
+      expect(navigations.map(({ mock }) => mock.calls.length)).toStrictEqual([
+        0, 0, 50,
+      ]);
     });
 
     it("out-of-order unmount (release outer first) preserves inner top-of-stack — 30 cycles", async () => {
-      // Pathological order: the provider pushed first is released while the
-      // one pushed after it stays mounted — two apps on one page, the first
-      // torn down. Inside one tree a parent never unmounts before its child,
-      // so the two providers live in two apps sharing the module-level stack.
-      // The release removes its own router by identity (`lastIndexOf`);
-      // popping the top would drop `inner` instead.
+      // The provider pushed first is released while the one pushed after it
+      // stays mounted: two apps on one page, the first torn down. The release
+      // removes its own entry; popping the top would drop `inner` instead.
       for (let cycle = 0; cycle < 30; cycle++) {
         const outerApp = mount(
           defineComponent({
@@ -407,6 +407,9 @@ describe("Provider lifecycle races — stress (Vue)", () => {
               h(RouterProvider, { router: outer }, { default: () => h("div") }),
           }),
         );
+
+        expect(getDirectiveRouter()).toBe(outer);
+
         const innerApp = mount(
           defineComponent({
             directives: { link: vLink },

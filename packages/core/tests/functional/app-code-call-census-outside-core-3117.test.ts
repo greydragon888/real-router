@@ -580,14 +580,7 @@ const OWN_PROTOCOL = new Map<string, string>([
     "packages/vue/src/components/Link.ts › invokeUserOnClick › then:catch",
     ADOPTED,
   ],
-  [
-    "packages/vue/src/directives/vLink.ts › createClickHandler › then:catch",
-    NAVIGATIONS,
-  ],
-  [
-    "packages/vue/src/directives/vLink.ts › createKeydownHandler › then:catch",
-    NAVIGATIONS,
-  ],
+  ["packages/vue/src/directives/vLink.ts › navigate › then:catch", NAVIGATIONS],
   ["shared/browser-env/state-guard.ts › visitContainer › then:call", INTRINSIC],
   [
     "shared/dom-utils/scroll-spy.ts › createScrollSpy › then:catch",

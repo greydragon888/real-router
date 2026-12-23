@@ -1624,11 +1624,11 @@ const LEDGER: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "useRouteExit › sign:subscribeLeave": SIGNAL,
   },
   "packages/vue/src/directives/vLink.ts": {
-    "<module> › slot:handlers": NO,
-    "createClickHandler › reject:navigate (swallowed)": NO,
-    "createClickHandler › sign:navigate": NO,
-    "createKeydownHandler › reject:navigate (swallowed)": NO,
-    "createKeydownHandler › sign:navigate": NO,
+    "<module> › slot:activations": NO,
+    "<module> › slot:links": NO,
+    "<module> › slot:routerStack": NO,
+    "navigate › reject:navigate (swallowed)": NO,
+    "navigate › sign:navigate": NO,
   },
   "shared/browser-env/history-api.ts": {
     "go › writer:go": NO,

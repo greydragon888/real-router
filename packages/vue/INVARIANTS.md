@@ -129,14 +129,24 @@ File: `tests/property/httpStatusSink.properties.ts`
 | 1 | **Fresh instance per call** — N calls return N pairwise-distinct refs; writing `sink.code` on one never leaks to another | Per-request status state cannot be shared; a singleton would cause cross-request status leakage in concurrent SSR |
 | 2 | **Initial `code === undefined`** — every fresh sink starts without a status code | The server's signal that no `<HttpStatusCode>` has written yet; consumer defaults to 200 |
 
-## vLink router stack — stateful PBT
+## vLink router — model-based PBT
 
-File: `tests/property/vLink.stack.properties.ts`
+File: `tests/property/vLink.router.properties.ts`
 
-Stateful model-based test using `fc.commands` + `fc.modelRun`. The directive keeps a module-level LIFO stack of routers that `RouterProvider` pushes on mount and pops on unmount. Out-of-order unmount safety is the documented contract.
+A random page of nested elements, components, slots, `<Teleport>`, `<Suspense>`, `<KeepAlive>` and `RouterProvider`s, some of it shown by a component elsewhere on the page, under a `RouterProvider` or in an app with `createRouterPlugin`. Some of its pages sleep under their `<KeepAlive>` while a `<Transition>` plays them out. Beside every `v-link` stands a component that injects `RouterKey`: Vue's own `inject()` is the oracle. The links are wired once or again on every render. The generator makes none of the layouts where nothing tells the provider, such as a `<Teleport>` in a page that sleeps: `CLAUDE.md`, "Which Router a `v-link` Navigates", describes them.
 
 | # | Invariant | Why it must hold |
 |---|-----------|-----------------|
-| 1 | **Top-of-stack consistency** — after any sequence of push/release ops, `getDirectiveRouter()` returns the last router still present (or throws on empty) | The directive must always resolve to the innermost surviving provider; a stale `pop`-based release would break the contract when the parent is released before the child |
-| 2 | **Release identity** — release function removes the SPECIFIC router it was bound to, regardless of stack position | `Array.prototype.lastIndexOf` finds the exact instance; out-of-order release (parent before child) must preserve the invariant. A regression to a positional pop would silently corrupt the stack |
-| 3 | **No cross-contamination** — releasing router A never affects the presence of any other router B in the stack | Each release function captures its own router by closure; releases are independent. A regression that uses a single shared index would cross-contaminate |
+| 1 | **The router of the place** — a click or Enter on a `v-link` navigates the router that `inject(RouterKey)` returns to a component in the link's place, whichever component wrote the link and whichever provider mounted last | `<Link>` and the composables read `inject()`; a directive that answers differently moves another router's page, and nothing reports it |
+
+## vLink provider stack — stateful PBT
+
+File: `tests/property/vLink.stack.properties.ts`
+
+Stateful model-based test using `fc.commands` + `fc.modelRun`. `RouterProvider` and `createRouterPlugin` each put an entry on a module-level stack and get a release for it. Providers go in any order, and Vue runs the cleanups of an app again when it is unmounted twice.
+
+| # | Invariant | Why it must hold |
+|---|-----------|-----------------|
+| 1 | **Top-of-stack consistency** — after any sequence of push/release ops, `getDirectiveRouter()` returns the router of the last entry still on the stack (or throws on an empty one) | It is the router of a `v-link` that no provider is above, and the refusal of one on a page without a provider |
+| 2 | **A release takes off its own entry** — wherever it stands, and also when the same router was pushed again above it | Two providers can hold one router. A release that looks for the router takes off the entry of the other provider when the older one goes |
+| 3 | **A repeated release changes nothing** — no other entry leaves the stack | A second `app.unmount()` would take the router of another app off the page |
