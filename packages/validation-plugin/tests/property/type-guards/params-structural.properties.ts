@@ -52,7 +52,8 @@ describe("Params structural properties (DAGs, cycles, depth)", () => {
   // O(2^depth) re-walk an on-path-only check would incur. The stress suite owns
   // the timing; this owns the boolean across depths. The re-walk never returns,
   // and `test:stress` runs after this tier, so the call runs under the watchdog of
-  // `node:vm`, which fails it instead of hanging the run.
+  // `node:vm`, which fails it instead of hanging the run. Any finite limit catches
+  // it; a short one also fails a healthy call that a loaded host has stalled.
   test.prop([fc.integer({ min: 1, max: 300 })], { numRuns: 1000 })(
     "accepts a diamond chain of arbitrary depth (no exponential blow-up)",
     (depth) => {
@@ -64,7 +65,11 @@ describe("Params structural properties (DAGs, cycles, depth)", () => {
 
       expect(
         // eslint-disable-next-line sonarjs/code-eval -- a constant script: its timeout is what interrupts synchronous code
-        runInNewContext("isParams(node)", { isParams, node }, { timeout: 100 }),
+        runInNewContext(
+          "isParams(node)",
+          { isParams, node },
+          { timeout: 5000 },
+        ),
       ).toBe(true);
     },
   );
