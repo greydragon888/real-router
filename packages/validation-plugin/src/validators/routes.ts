@@ -601,8 +601,9 @@ export function validateUpdateRoute<
     forwardTo !== null &&
     typeof forwardTo === "string"
   ) {
+    // As core refuses it, below this check (#3063).
     if (!lookup.hasRoute(forwardTo)) {
-      throw atUpdateRoute.plain`forwardTo target "${forwardTo}" does not exist`;
+      throw atUpdateRoute.plain`forwardTo target "${forwardTo}" does not exist for route "${name}"`;
     }
 
     // Check forwardTo param compatibility

@@ -77,16 +77,15 @@ describe("validationPlugin", () => {
     });
 
     it("rolls back validator on retrospective error", () => {
-      router = createRouter([
-        // A dangling `forwardTo` is a RETROSPECTIVE-only failure: bare core
-        // accepts it, the plugin rejects it on registration. The dotted name that
-        // used to stand here stopped working as a trigger at #1763, when core
-        // began refusing that spelling itself — the rollback under test is about
-        // the failure, not about which rule produced it.
-        { name: "a", path: "/a", forwardTo: "ghost" },
-      ]);
+      // A `defaultRoute` that names no route is a RETROSPECTIVE-only failure:
+      // bare core accepts it, the plugin rejects it on registration — the
+      // rollback under test is about the failure, not about which rule produced
+      // it.
+      router = createRouter([{ name: "a", path: "/a" }], {
+        defaultRoute: "ghost",
+      });
 
-      expect(() => router.usePlugin(validationPlugin())).toThrow();
+      expect(() => router.usePlugin(validationPlugin())).toThrow(/ghost/);
 
       expect(() => {
         // @ts-expect-error testing without plugin

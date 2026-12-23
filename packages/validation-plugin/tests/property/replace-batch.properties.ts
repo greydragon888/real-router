@@ -184,7 +184,8 @@ describe("replace() judges its batch as the whole new table (#2562)", () => {
   // three ways the replaced table reached the verdict passes as well.
 
   it("the routers under test carry the plugin", () => {
-    // A forward to no route: the plugin refuses it, bare core accepts it.
+    // A forward to no route: the plugin's refusal names the door, bare core's
+    // does not.
     expect(
       verdict(() => {
         getRoutesApi(guardedRouter([], undefined)!).add([

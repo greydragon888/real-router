@@ -152,11 +152,11 @@ describe("one router, one validator (#2349)", () => {
     // it throws. Without that clear the guard above would lock the router out of
     // the plugin for good, and the failure that did it is a config error the
     // caller is expected to correct and retry.
-    const router = createRouter([
-      { name: "a", path: "/a", forwardTo: "missing" },
-    ]);
+    const router = createRouter([{ name: "a", path: "/a" }], {
+      defaultRoute: "missing",
+    });
 
-    expect(() => router.usePlugin(validationPlugin())).toThrow();
+    expect(() => router.usePlugin(validationPlugin())).toThrow(/missing/);
 
     getRoutesApi(router).add([{ name: "missing", path: "/missing" }]);
 

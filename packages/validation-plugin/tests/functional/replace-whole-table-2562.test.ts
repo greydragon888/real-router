@@ -133,7 +133,7 @@ const ROWS: readonly Row[] = [
     ],
     batch: [{ name: "x", path: "/x", forwardTo: "target" }],
     plugin: `[router.addRoute] forwardTo target "target" does not exist for route "x"`,
-    bare: ACCEPTED,
+    bare: `[router] forwardTo target "target" does not exist for route "x"`,
   },
   {
     what: "forwards to a nested route it drops",
@@ -146,7 +146,7 @@ const ROWS: readonly Row[] = [
     ],
     batch: [{ name: "x", path: "/x/:id", forwardTo: "users.view" }],
     plugin: `[router.addRoute] forwardTo target "users.view" does not exist for route "x"`,
-    bare: ACCEPTED,
+    bare: `[router] forwardTo target "users.view" does not exist for route "x"`,
   },
   {
     what: "keeps a forward target and gives it a param the source lacks",

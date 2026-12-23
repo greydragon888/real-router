@@ -1,9 +1,10 @@
-import { createRouter } from "@real-router/core";
+import { constants, createRouter } from "@real-router/core";
 import { getRoutesApi } from "@real-router/core/api";
 import { describe, expect, it } from "vitest";
 
 import { validationPlugin } from "@real-router/validation-plugin";
 
+import type { Route } from "@real-router/core";
 import type { RoutesApi } from "@real-router/core/api";
 
 /**
@@ -17,10 +18,10 @@ import type { RoutesApi } from "@real-router/core/api";
  * and nothing holding them together, which is exactly the shape that drifts;
  * this pins it.
  *
- * ⚠ **Two copies exist only for #1896 and #1047.** A dotted name has ONE, in
- * core's `engine/validation/route-name.ts` (`assertNoDottedRouteName`), which
- * bare-core registration and the `validateRoute` this plugin runs both call —
- * there is no second string to hold against it.
+ * ⚠ **A dotted name has ONE string**, in core's
+ * `engine/validation/route-name.ts` (`assertNoDottedRouteName`), which bare-core
+ * registration and the `validateRoute` this plugin runs both call — there is no
+ * second one to hold against it.
  *
  * ⚑ **The reserved-prefix copy speaks at `replace`.** There the plugin's
  * batch check refuses before core does and names the door called, while core
@@ -278,6 +279,140 @@ describe("bare core matches the validated build, message for message (#1896)", (
       // the same wrong string together.
       expect(bareMessage).toBe(`[router] ${sentence}`);
       expect(validatedMessage).toBe(`[router.addRoute] ${sentence}`);
+    });
+  });
+
+  describe("both layers find the same forwardTo targets (#3063)", () => {
+    // ⚑ Two judges of one question. This plugin asks before core builds, of its
+    // lookup and of the batch's names; core asks the matcher it has built. What
+    // either can get wrong is the NAME SPACE — the table a `replace` discards,
+    // the parent a batch is added under, a short name — so each door is asked
+    // about every name below, and each layer is held to the list as well as to
+    // the other.
+    const TABLE: Route[] = [
+      { name: "a", path: "/a", children: [{ name: "x", path: "/x" }] },
+      { name: "b", path: "/b" },
+    ];
+    const batch = (forwardTo: string): Route[] => [
+      { name: "n", path: "/n", forwardTo },
+      { name: "m", path: "/m", children: [{ name: "x", path: "/x" }] },
+    ];
+    const NAMES = [
+      "a",
+      "a.x",
+      "x",
+      "m",
+      "m.x",
+      "a.m",
+      "a.m.x",
+      "ghost",
+      constants.UNKNOWN_ROUTE,
+    ];
+
+    const FORWARD_DOORS: {
+      door: string;
+      /** The door this plugin's refusal names; core's names none. */
+      head: string;
+      source: string;
+      /** The names of `NAMES` the resulting table holds. */
+      held: string[];
+      register: (api: RoutesApi, forwardTo: string) => void;
+    }[] = [
+      {
+        door: "add",
+        head: "addRoute",
+        source: "n",
+        held: ["a", "a.x", "m", "m.x"],
+        register: (api, forwardTo) => {
+          api.add(batch(forwardTo));
+        },
+      },
+      {
+        door: "add under { parent }",
+        head: "addRoute",
+        source: "a.n",
+        held: ["a", "a.x", "a.m", "a.m.x"],
+        register: (api, forwardTo) => {
+          api.add(batch(forwardTo), { parent: "a" });
+        },
+      },
+      {
+        door: "replace",
+        head: "addRoute",
+        source: "n",
+        held: ["m", "m.x"],
+        register: (api, forwardTo) => {
+          api.replace(batch(forwardTo));
+        },
+      },
+      {
+        door: "update",
+        head: "updateRoute",
+        source: "b",
+        held: ["a", "a.x"],
+        register: (api, forwardTo) => {
+          api.update("b", { forwardTo });
+        },
+      },
+    ];
+
+    /** The refusal with its class, so a `ReferenceError` is not an `Error`. */
+    const answerOf = (run: () => void): string => {
+      try {
+        run();
+
+        return "accepted";
+      } catch (error) {
+        return String(error);
+      }
+    };
+
+    const routesOver = (validated: boolean): RoutesApi => {
+      const router = createRouter(TABLE);
+
+      if (validated) {
+        router.usePlugin(validationPlugin());
+      }
+
+      return getRoutesApi(router);
+    };
+
+    it("covers every door both layers can see", () => {
+      expect(FORWARD_DOORS).toHaveLength(4);
+    });
+
+    it.each(FORWARD_DOORS)("$door", ({ head, source, held, register }) => {
+      const answers = (validated: boolean): string[] =>
+        NAMES.map((target) =>
+          answerOf(() => {
+            register(routesOver(validated), target);
+          }),
+        );
+      const expected = (prefix: string): string[] =>
+        NAMES.map((target) =>
+          held.includes(target)
+            ? "accepted"
+            : `Error: [${prefix}] forwardTo target "${target}" does not exist for route "${source}"`,
+        );
+
+      // Anti-vacuum: with no name to ask about, the two lists below are equal.
+      expect(NAMES.filter((target) => held.includes(target))).toStrictEqual(
+        held,
+      );
+      expect(answers(false)).toStrictEqual(expected("router"));
+      expect(answers(true)).toStrictEqual(expected(`router.${head}`));
+    });
+
+    it("update: an empty target is refused here alone — core reads it as nothing said (#1797)", () => {
+      const update = (validated: boolean): string =>
+        answerOf(() => {
+          routesOver(validated).update("b", { forwardTo: "" });
+        });
+
+      expect(update(false)).toBe("accepted");
+      expect(update(true)).toBe(
+        'Error: [router.updateRoute] forwardTo target "" does not exist for route "b"',
+      );
     });
   });
 });
