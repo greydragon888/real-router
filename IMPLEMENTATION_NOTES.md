@@ -17967,6 +17967,12 @@ A promise a package hands the application kept core's unhandled-rejection policy
 > its `@angular/build>semver`; cross-router-bench keeps both. See "The root's
 > Angular stack moves to 22.3".
 
+> **Updated (2026-12-23).** `css-select@5` took the place of the examples'
+> `css-what@6`. domutils 3 has six advisories fixed only in 4.1.0, and
+> css-select 5 does not run on domutils 4: its default adapter calls `isTag`,
+> which 4 removed, while every linter passes. css-select 7 declares css-what 8
+> and domutils 4 itself, so one key covers both.
+
 **Problem.** `lint:overrides` failed the grouped Dependabot pull requests of 9 December in all three workspaces (#3184, #3185, #3187) on `postcss: '>=8.5.33'`: "below" the `^8.5.34` that vite 8.4.1 declares. The floor had risen six times since 27 September — to 8.5.26, 8.5.28, 8.5.29, 8.5.30, 8.5.32 and 8.5.33 — each time because vite or `@vue/compiler-sfc` raised its minimum, and neither of them admits a release below 8.5.23, where GHSA-fxqj-rqcc-2cmp is fixed. The rule "dead" judges an entry by the ranges it rewrites. A caret range admits releases below any floor, so no floor reads as dead while one such parent remains, and "below" moves the floor with every parent that raises its minimum. Whether an entry holds anything off the tree is a question about the resolution, which no check asks.
 
 **What was measured.** Each of the 56 keys was removed alone from a copy of its workspace at `origin/master` — the manifests of its importers, its `pnpm-workspace.yaml`, its lockfile and its `.pnpmfile.mjs` — and `pnpm install --lockfile-only` resolved the copy again. pnpm 12.26 resolves an override's targets anew when the override goes; the control: without `qs`, the root takes the exact 6.15.1 that `typed-rest-client` pins. Each release a removal added was asked of api.osv.dev and of GitHub's advisory database, the one Dependency Review reads. "Overrides are judged against the ranges their parents declare" refused to judge by resolving without the entry, since that verdict moved with npm: it read any change of the lockfile, a newer release among them, as need. This one asks only whether an affected release enters.

@@ -61,14 +61,17 @@ overrides:
   # runs node-gyp only for a native module, and no Electron example has one.
   # Drop when the parents ask for tar 8.
   tar@7: '>=8.0.2 <9'
-  # Every css-what 6 release carries three advisories fixed only in 8.1.0
-  # (GHSA-2xp8-p559-r942, GHSA-4x64-245j-54h4, GHSA-9j36-46c5-8qff), which
-  # api.osv.dev answers clean. Its one parent is css-select 5 (^6.1.0), under
-  # node-html-parser, vite-prerender-plugin and @preact/preset-vite. css-select
-  # 5 imports `parse`, `isTraversal`, `SelectorType` and `AttributeAction` from
-  # it, which 8 keeps; 8 is ESM-only, and css-select's CommonJS build loads it
-  # through `require(esm)` on Node 26. Drop when no parent asks for css-what 6.
-  css-what@6: '>=8.1.0 <9'
+  # css-select 5 declares css-what ^6 and domutils ^3, and every release of both
+  # carries advisories: those of css-what (GHSA-2xp8-p559-r942 and two more) are
+  # fixed only in 8.1.0, those of domutils (GHSA-67qx-9g9r-35qr and five more)
+  # only in 4.1.0, which api.osv.dev answers clean. css-select 7 declares
+  # css-what ^8 and domutils ^4 itself. ⚠ Do not lift domutils alone: 4 has no
+  # `isTag`, and css-select 5 calls it. The one parent is node-html-parser 6
+  # (^5.1.0), under vite-prerender-plugin and @preact/preset-vite. It calls
+  # `selectAll` and `selectOne` with an adapter of its own, which 7 keeps; 7 is
+  # ESM-only, and the parser's CommonJS build loads it through `require(esm)` on
+  # Node 26. Drop when no parent asks for css-select 5.
+  css-select@5: '>=7.0.0 <8'
   # This lifts semver off GHSA-rfgr-cjwv-66j6 (Medium, a ReDoS in semver's range
   # parsing), fixed in 5.7.3, 6.3.2 and 7.8.6. app-builder-lib declares ~7.7.3,
   # a line with no fixed release, and passes semver no includePrerelease, the
