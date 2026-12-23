@@ -100,8 +100,8 @@ describe("v-link directive stress tests (Vue)", () => {
     // Catches handler entries kept past unmount in a map that holds its
     // elements. The line sits between max(3× the healthy maximum, 256 KB) and a
     // third of the delta with that leak, both over the whole stress suite (root
-    // CLAUDE.md). Listeners left on a dropped element die with it, so
-    // tests/functional/vLink.test.ts holds the detach.
+    // CLAUDE.md). The listeners die with the element, and
+    // tests/functional/vLink.test.ts holds that they navigate nothing by then.
     expect(heapAfter - heapBefore).toBeLessThan(24 * MB);
   });
 
@@ -148,7 +148,7 @@ describe("v-link directive stress tests (Vue)", () => {
     await flushPromises();
 
     // One click, one navigation, to the binding's latest route: each update
-    // replaced the handler instead of keeping the old one or adding another.
+    // replaced the value the listeners read, and added no listener.
     expect(navigate).toHaveBeenCalledTimes(1);
     expect(navigate.mock.calls[0]?.[0]).toBe(finalRoute);
     expect(router.getState()?.name).toBe(finalRoute);

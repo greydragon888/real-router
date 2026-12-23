@@ -7,9 +7,7 @@ import {
   countLiveSubscriptions,
   createStressRouter,
   forceGC,
-  MB,
   mountWithProvider,
-  takeHeapSnapshot,
 } from "./helpers";
 
 describe("V6 — shouldUpdateCache growth (Vue)", () => {
@@ -292,45 +290,5 @@ describe("V6 — shouldUpdateCache growth (Vue)", () => {
 
     router1.stop();
     router2.stop();
-  });
-
-  it("6.5: createRouterPlugin × 100 apps without onUnmount — bounded heap", async () => {
-    const { createApp, defineComponent, h } = await import("vue");
-    const { createRouterPlugin } =
-      await import("../../src/createRouterPlugin.js");
-
-    const heapBefore = takeHeapSnapshot();
-
-    for (let i = 0; i < 100; i++) {
-      const router = createStressRouter(10);
-
-      await router.start("/route0");
-
-      const app = createApp(
-        defineComponent({
-          setup: () => () => h("div"),
-        }),
-      );
-
-      // Vue 3.3-3.4 compatibility path: no app.onUnmount available.
-      delete (app as unknown as { onUnmount?: unknown }).onUnmount;
-
-      app.use(createRouterPlugin(router));
-
-      const container = document.createElement("div");
-
-      app.mount(container);
-      app.unmount();
-      router.stop();
-    }
-
-    forceGC();
-
-    const heapAfter = takeHeapSnapshot();
-
-    // A throughput ceiling. Its healthy reading includes every router of the
-    // loop: without app.onUnmount the plugin never releases its v-link stack
-    // entry, which keeps the router (#3166).
-    expect(heapAfter - heapBefore).toBeLessThan(56 * MB);
   });
 });

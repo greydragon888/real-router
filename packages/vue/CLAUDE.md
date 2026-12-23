@@ -67,7 +67,8 @@ src/
 │       ├── components.ts       # Match, Self, NotFound marker components (render: null)
 │       └── helpers.ts          # collectElements, buildRenderList, evaluateMatch, isSegmentMatch
 ├── directives/                 # Directives
-│   └── vLink.ts                # v-link directive (router stack for nested providers)
+│   ├── nearestRouter.ts        # Internal — the router of the provider nearest to an element
+│   └── vLink.ts                # v-link directive, and the stack of the providers on the page
 ├── dom-utils/                  # Symlink → shared/dom-utils/ (cross-adapter DOM helpers)
 │   ├── index.ts                # barrel
 │   ├── link-utils.ts           # shouldNavigate, targetsAnotherContext, anchorTargetsAnotherContext, buildHref, navigateWithHash, buildActiveClassName, shallowEqual, applyLinkA11y
@@ -681,58 +682,92 @@ All components use `defineComponent` + `h()` in plain `.ts` files. There are no 
 
 `announceNavigation` is reactive — toggling the prop at runtime creates or destroys the announcer. `RouterProvider` routes it through `watchToggleableUtility`, which watches the primitives `[router, enabled, prefix]`: changing the router, the on/off state or `prefix` re-runs the setup with cleanup, while a fresh inline options object carrying the same values does not (`getAnnouncementText` is captured once by the utility).
 
-### Nested RouterProviders — v-link Router Stack
+### Nested RouterProviders — Which Router a `v-link` Navigates
 
-Multiple `RouterProvider`s nest like DI scopes. The `v-link` directive resolves
-to the **innermost** router via a LIFO stack. When the inner provider unmounts,
-the directive falls back to the outer router automatically. Out-of-order
-unmounts (e.g., parent torn down while child is still mounted) are handled by
-identity-based pop — each `RouterProvider` removes its OWN router from the
-stack regardless of position.
+`RouterProvider`s nest like DI scopes, and a `v-link` navigates the router of
+the nearest one above its element: the router that `inject(RouterKey)` returns
+to a component in that place, and that `<Link>` navigates there.
 
-```typescript
-<RouterProvider :router="outer">
-  <RouterProvider :router="inner">
-    <a v-link="{ name: 'home' }">Home</a> <!-- navigates via `inner` -->
+```vue-html
+<RouterProvider :router="page">
+  <a v-link="{ name: 'home' }">Home</a> <!-- navigates `page` -->
+  <RouterProvider :router="widget">
+    <a v-link="{ name: 'home' }">Home</a> <!-- navigates `widget` -->
   </RouterProvider>
 </RouterProvider>
 ```
 
-**SSR: the push is client-only (#779).** `RouterProvider` pushes onto the stack
-only in the browser (`typeof document !== "undefined"`). During `renderToString`
-the directive never mounts (it runs solely in client DOM) and `onScopeDispose`
-— the release hook — never fires, so a server-side push would strand every
-per-request router (with its route tree, plugins, subscriptions) in the
-module-level array, a leak `router.dispose()` cannot clear. Skipping the push on
-the server keeps the stack empty across requests, so `getDirectiveRouter()`
-throws server-side exactly as it does before any provider mounts. On the client
-(and during hydration) the push/release contract is unchanged — the release is
-registered in its own `onScopeDispose` so the server path leaves no dead
-teardown branch.
+A directive cannot `inject()`, and `binding.instance` is no substitute: it is the
+component whose template holds the element, and for an element in a provider's
+slot that component is above the provider. So `directives/nearestRouter.ts` looks
+for the element in the trees Vue rendered. A page that a `<KeepAlive>` put to
+sleep has left them, and a click can still come from it while a `<Transition>`
+plays it out: there the DOM tells the provider. The docblock says where it looks,
+and what answers when no provider is above the element.
+
+**When.** The search walks the trees, so it runs as a click or <kbd>Enter</kbd>
+comes to the link, not at the mount: a page can hold thousands of links. `created`
+adds the listener that runs it, before Vue adds the handlers that the template
+gives the element. When a user clicks, a browser runs microtasks between two
+listeners, so one of those handlers can put the page to sleep before the next one
+runs. The same listener takes the link's value. The navigation starts in a second
+listener, after the handlers, if the element is still a link that opens in this tab.
+
+**Where nothing tells.** Some layouts leave a sleeping page outside its provider in
+the DOM too. A `<Teleport>` keeps its content where it was. Vue moves what a provider
+shows when its neighbours in the slot change together with the page, and leaves the
+page behind. A handler that runs before the link's own listeners, such as one of a
+button in the link or a capture handler, can take the page off the document. A link
+there finds its provider if the component that wrote it stands below that provider.
+If it stands above, a provider further out answers, or the top of the stack. The same
+goes for a link in a `<Teleport>` in a slot that a library mounts in an app of its
+own. On a page that is awake, one vnode can stand under several providers, as a
+`v-once` in a `v-for` over them makes it do: after a provider is added before the
+others, a link in it can navigate the router of another.
+
+**The stack.** `RouterProvider` and `createRouterPlugin` put their router on a
+module-level stack (`pushDirectiveRouter` in `directives/vLink.ts`), and each
+takes its own entry off, in any order and however often it is asked to. The top
+is for a `v-link` that the search finds no provider for, such as one in the template
+of a toast that a library mounts outside the app: it takes what is on top when it
+mounts, and again when its value changes. A `RouterProvider` stands on the stack with
+its router, and the search looks in what each of them shows: one in a page that
+sleeps, or in an app whose nodes a library has moved, is in no other tree that the
+link leads to.
+
+**SSR.** An entry has no use on a server (#779, #3166): no `v-link` mounts there,
+and nothing unmounts the app of a request, so the stack would keep the router of
+every request for the life of the process, and `router.dispose()` could not take it
+off. `RouterProvider` puts its entry there from `onBeforeMount`, which Vue never
+calls on a server. `createRouterPlugin` does from `app.use()`, which a server calls
+too, so `pushDirectiveRouter` asks for a `document`. On a server that defines one,
+the plugin's routers stay.
 
 ### v-link Defensive Validation
 
-`v-link` validates `binding.value` on mount and update. Passing `null`/`undefined`/`{name: undefined}` logs `console.error` and skips handler attachment instead of throwing inside a click handler. Use this if your binding is computed and may be unset transiently.
+`v-link` validates `binding.value` on mount and update. Passing `null`/`undefined`/`{name: undefined}` logs `console.error` and leaves an element that navigates nowhere, instead of throwing inside a click handler. Use this if your binding is computed and may be unset transiently.
 
-### v-link Requires a RouterProvider Ancestor
+### v-link Requires a Provider on the Page
 
-The `v-link` directive uses a module-level router stack maintained by `RouterProvider`. `RouterProvider` pushes its router on mount and pops it on unmount, so the directive resolves to the innermost provider's router automatically:
+A `v-link` that mounts while the page has neither a `RouterProvider` nor an app
+with `createRouterPlugin` throws `v-link directive requires a RouterProvider
+ancestor`:
 
-```typescript
-// CORRECT — RouterProvider manages the stack
+```vue-html
+<!-- CORRECT -->
 <RouterProvider :router="router">
   <a v-link="{ name: 'home' }">Home</a>
 </RouterProvider>
 
-// WRONG — outside RouterProvider, directive throws
+<!-- WRONG — no provider on the page, the directive throws -->
 <a v-link="{ name: 'home' }">Home</a>
 ```
 
-An app without a `RouterProvider` installs `createRouterPlugin(router)` with `app.use()`: the plugin pushes its router onto the same stack when it installs and releases it from `app.onUnmount`.
+An app without a `RouterProvider` installs `createRouterPlugin(router)` with `app.use()`. When the app unmounts, the plugin takes its router off the stack and ends its subscription: from `app.onUnmount`, or, on Vue 3.3 and 3.4, which have none, from `app.unmount`, which it wraps.
 
 ## SSR
 
-The client API needs no SSR variant: the same `RouterProvider`, `Link`, `RouteView`, and composables work under `vue/server-renderer` (`renderToString` / `renderToWebStream`) with no platform branches in hot paths; the SSR-feature components and composables live at `@real-router/vue/ssr` (see "SSR-feature surface" above). The lone environment guard is in `RouterProvider`'s `setup()` (it runs once per mount, not a hot path): it skips the client-only `v-link` directive-stack push on the server (`typeof document !== "undefined"`), which otherwise leaks one router per request (#779).
+The client API needs no SSR variant: the same `RouterProvider`, `Link`, `RouteView`, and composables work under `vue/server-renderer` (`renderToString` / `renderToWebStream`) with no platform branches in hot paths; the SSR-feature components and composables live at `@real-router/vue/ssr` (see "SSR-feature surface" above). The lone environment guard is in `pushDirectiveRouter` (`directives/vLink.ts`; it runs once per provider, not on a hot path): with no `document` it keeps the router of a request off the `v-link` stack, where nothing would take it off (#779, #3166).
 
 Verified end-to-end by the SSR examples under `examples/web/vue/ssr-examples/` (their `e2e/` specs own the scenario counts), among them:
 
@@ -759,7 +794,7 @@ See also: [Vue Integration — Server-Side Rendering](https://github.com/greydra
 - `<Link>` resolves default-options active state through the shared per-router `createActiveNameSelector` — one `router.subscribe` for any number of distinct-`routeName` Links — via the shared `createActiveSource` fast/slow builder from `@real-router/sources`, called from its reactive `watch` (#1416, #1250). Custom params / strict / `ignoreQueryParams: false` / hash fall to cached `createActiveRouteSource` (params hashed via `canonicalJson`, the bag's key order ignored)
 - No `memo()` needed — Vue tracks ref dependencies automatically
 - `Link` content-stabilizes `routeParams` with `shallowEqual` (Object.is per key, order-insensitive — the same contract as the React adapter's `Link` `memo`), so an inline `:routeParams="{ id }"` literal from a re-rendering parent does **not** re-run `buildHref` or `canonicalJson` every navigation; `href` is `computed()` off the stabilized params, and the active class is `computed()` off the `isActive` ref that `watch` maintains. Same-shape navigations skip both derivations entirely
-- Router-keyed caches live in `@real-router/sources` — auto-evicted on router GC. The adapter's own caches are keyed per element (`vLink`'s `WeakMap<HTMLElement, Handlers>`) or held per instance (`RouteView`'s keepAlive wrapper `Map`, below)
+- Router-keyed caches live in `@real-router/sources` — auto-evicted on router GC. The adapter's own maps are keyed weakly, by element and by event (`links` and `activations` in `directives/vLink.ts`), or held per instance (`RouteView`'s keepAlive wrapper `Map`, below)
 - `EMPTY_PARAMS` and `EMPTY_OPTIONS` frozen singletons avoid allocation for default props
 - keepAlive wrapper components cached with `markRaw` to prevent Vue from proxying them
 - `RouteView` runs a single O(n) pass through slot elements per render — `buildRenderList` returns `hasPerMatchKA` as a side-channel, so one walk yields both the render list and whether any `<Match>` sets `keepAlive`

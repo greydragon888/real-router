@@ -173,6 +173,23 @@ export function forceGC(): void {
   }
 }
 
+/** How many targets of `refs` a full collection leaves alive. */
+export async function countAlive(
+  refs: readonly WeakRef<object>[],
+): Promise<number> {
+  if (typeof globalThis.gc !== "function") {
+    throw new TypeError("countAlive needs --expose-gc");
+  }
+
+  // A WeakRef keeps its target until the task that made or read it ends.
+  await new Promise<void>((resolve) => {
+    setTimeout(resolve, 0);
+  });
+  forceGC();
+
+  return refs.filter((ref) => ref.deref() !== undefined).length;
+}
+
 export function getHeapUsedBytes(): number {
   return process.memoryUsage().heapUsed;
 }
