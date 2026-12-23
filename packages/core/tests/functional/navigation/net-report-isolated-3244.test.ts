@@ -1,3 +1,5 @@
+import { format } from "node:util";
+
 import { describe, expect, it, vi } from "vitest";
 
 import {
@@ -13,6 +15,7 @@ import {
   CONTAINER_SHAPES,
   NON_OBJECT_CONTAINERS,
 } from "../../helpers/hostileBags";
+import { printsAsNode } from "../../helpers/nodeConsole";
 import { watchProcess } from "../../helpers/thenables";
 
 import type { Options, Params, Router, State } from "@real-router/core";
@@ -25,9 +28,10 @@ import type { Options, Params, Router, State } from "@real-router/core";
  * object (#3088): an `Error` whose `cause` the value is. The net that logs a
  * rejection can read it, so the line goes through the router's logger.
  *
- * A line the logger cannot write goes to `console.error`, with the rejection
- * and the throw beside it, in the `navigate` family as in `start()`
- * (`report-unawaited-3196.test.ts`), and leaves nothing unhandled.
+ * The console of these cells formats what it is handed, as Node's does, and so
+ * throws on an `Error` whose `cause` is one of the two Proxies. The line then
+ * goes out again with what the console threw in place of the failure, the
+ * logger's callback hears the failure, and nothing is left unhandled.
  *
  * The whole body of `navigate()` and `navigateToDefault()` in the namespace is
  * under the net, as `navigateToState()`'s is: a throw anywhere in it rejects
@@ -353,10 +357,42 @@ const naming =
     return each instanceof Error && each.cause === value ? ITS_CARRIER : each;
   };
 
+/** Puts a console that prints as Node's does in place of the test's. */
+function nodeConsole() {
+  const written: unknown[][] = [];
+  const spy = vi
+    .spyOn(console, "error")
+    .mockImplementation(printsAsNode(written));
+
+  return { spy, written };
+}
+
+/** What a report left: with the logger's callback, and on the console. */
+interface Reported {
+  readonly logged: string[];
+  /** The line as core first handed it to the console. */
+  readonly handed: unknown[] | undefined;
+  /** The text of each line the console wrote. */
+  readonly written: unknown[];
+}
+
 /** What the net writes about a value core cannot read, through the logger. */
-const lineOf = (line: string): { logged: string[]; printed: unknown[][] } => ({
+const lineOf = (line: string): Reported => ({
   logged: [`error ${line}`],
-  printed: [[line, ITS_CARRIER]],
+  handed: [line, ITS_CARRIER],
+  written: [line],
+});
+
+const NO_LINE: Reported = { logged: [], handed: undefined, written: [] };
+
+const reportedBy = (
+  logged: string[],
+  { spy, written }: ReturnType<typeof nodeConsole>,
+  name: (each: unknown) => unknown,
+): Reported => ({
+  logged,
+  handed: spy.mock.calls.at(0)?.map((each) => name(each)),
+  written: written.map(([line]) => line),
 });
 
 type Outcome =
@@ -389,18 +425,17 @@ async function leaveUnawaited(
   call: Door["call"],
 ): Promise<object> {
   const name = naming(value);
-  const printed = vi.spyOn(console, "error").mockImplementation(() => {});
+  const printed = nodeConsole();
 
   const seen = await watchProcess(async () => {
     void call(router);
   });
 
   return {
-    logged,
-    printed: printed.mock.calls.map((line) => line.map((each) => name(each))),
+    ...reportedBy(logged, printed, name),
     observed: observed.map((each) => name(each)),
     // The line names the object the observers received.
-    oneObject: printed.mock.calls[0]?.[1] === observed[0],
+    oneObject: printed.spy.mock.calls.at(0)?.[1] === observed[0],
     unhandled: seen.unhandled.map((each) => name(each)),
     uncaught: seen.uncaught.map((each) => name(each)),
   };
@@ -413,7 +448,7 @@ async function catchOutcome(
   call: Door["call"],
 ): Promise<object> {
   const name = naming(value);
-  const printed = vi.spyOn(console, "error").mockImplementation(() => {});
+  const printed = nodeConsole();
   let outcome: Outcome | undefined;
 
   const seen = await watchProcess(async () => {
@@ -425,8 +460,7 @@ async function catchOutcome(
   return {
     channel: outcome?.channel,
     caught: name(caught),
-    logged,
-    printed: printed.mock.calls.map((line) => line.map((each) => name(each))),
+    ...reportedBy(logged, printed, name),
     observed: observed.map((each) => name(each)),
     oneObject: caught === observed[0],
     unhandled: seen.unhandled.map((each) => name(each)),
@@ -545,8 +579,7 @@ describe("a thrown value core cannot read (#3244)", () => {
         catchOutcome(watched, value, door.call),
       ).resolves.toStrictEqual({
         ...NOTHING_LEFT,
-        logged: [],
-        printed: [],
+        ...NO_LINE,
         channel: "rejection",
         caught: ITS_CARRIER,
         observed: [ITS_CARRIER],
@@ -568,7 +601,7 @@ describe("a thrown value core cannot read (#3244)", () => {
         },
       });
       const name = naming(value);
-      const printed = vi.spyOn(console, "error").mockImplementation(() => {});
+      const printed = nodeConsole();
       const thrown = captureSyncThrow(() =>
         router.navigateToNotFound("/nowhere"),
       );
@@ -577,10 +610,7 @@ describe("a thrown value core cannot read (#3244)", () => {
         thrown: name(thrown),
         observed: observed.map((each) => name(each)),
         oneObject: thrown === observed[0],
-        logged,
-        printed: printed.mock.calls.map((line) =>
-          line.map((each) => name(each)),
-        ),
+        ...reportedBy(logged, printed, name),
       }).toStrictEqual({
         thrown: ITS_CARRIER,
         observed: [ITS_CARRIER],
@@ -647,7 +677,8 @@ describe("a thrown value core cannot read (#3244)", () => {
       ).resolves.toStrictEqual({
         ...NOTHING_LEFT,
         logged: [`error ${NAVIGATION_LINE}`],
-        printed: [[NAVIGATION_LINE, arrives]],
+        handed: [NAVIGATION_LINE, arrives],
+        written: [NAVIGATION_LINE],
         observed: [arrives],
       });
 
@@ -655,7 +686,7 @@ describe("a thrown value core cannot read (#3244)", () => {
     },
   );
 
-  it("a rejection the net can read, whose report the logger cannot print: one more line on console.error, with the throw, and nothing is unhandled", async () => {
+  it("a line the console refuses goes out again with what the console threw, the logger's callback hears the failure, and nothing is unhandled", async () => {
     const thrown = new Error("getter failed");
     const consoleFault = new Error("console.error threw");
     const { router, logged } = await startedRouter();
@@ -673,10 +704,10 @@ describe("a thrown value core cannot read (#3244)", () => {
     });
 
     expect({ logged, printed: printed.mock.calls, seen }).toStrictEqual({
-      logged: [],
+      logged: [`error ${NAVIGATION_LINE}`],
       printed: [
         [NAVIGATION_LINE, thrown],
-        [NAVIGATION_LINE, thrown, consoleFault],
+        [NAVIGATION_LINE, consoleFault],
       ],
       seen: { unhandled: [], uncaught: [] },
     });
@@ -728,19 +759,19 @@ describe("a throw in the namespace's body rejects the call (#3244)", () => {
 
       const listenerFault = new Error("listener threw");
       const consoleFault = new Error("console.error threw");
-      let throwsNext = true;
+      const listenerLine = `[router] Error in listener for ${events.TRANSITION_ERROR}:`;
 
       getPluginApi(router).addEventListener(events.TRANSITION_ERROR, () => {
         throw listenerFault;
       });
 
-      const printed = vi.spyOn(console, "error").mockImplementation(() => {
-        if (throwsNext) {
-          throwsNext = false;
-
-          throw consoleFault;
-        }
-      });
+      const printed = vi
+        .spyOn(console, "error")
+        .mockImplementation((line: unknown) => {
+          if (line === listenerLine) {
+            throw consoleFault;
+          }
+        });
       let outcome: Outcome | undefined;
 
       const seen = await watchProcess(async () => {
@@ -750,11 +781,115 @@ describe("a throw in the namespace's body rejects the call (#3244)", () => {
       expect({ outcome, printed: printed.mock.calls, seen }).toStrictEqual({
         outcome: { channel: "rejection", error: consoleFault },
         printed: [
-          [
-            `[router] Error in listener for ${events.TRANSITION_ERROR}:`,
-            listenerFault,
-          ],
+          [listenerLine, listenerFault],
+          [listenerLine, consoleFault],
           [NAVIGATION_LINE, consoleFault],
+        ],
+        seen: { unhandled: [], uncaught: [] },
+      });
+
+      router.dispose();
+    },
+  );
+});
+
+/** An `Error` of the application's own that Node's console cannot print. */
+function unprintableError(): Error {
+  const { proxy, revoke } = Proxy.revocable({}, {});
+
+  revoke();
+
+  return new Error("application", { cause: proxy });
+}
+
+/** The ways the logger's `callback` fails with it, and the line core writes of each. */
+const FAILING_CALLBACKS: readonly (readonly [
+  way: string,
+  line: string,
+  callback: () => unknown,
+])[] = [
+  [
+    "throws",
+    "[router] Error in callback:",
+    () => {
+      throw unprintableError();
+    },
+  ],
+  [
+    "rejects with",
+    "[router] Error in async callback:",
+    () => Promise.reject(unprintableError()),
+  ],
+];
+
+describe("an error the console cannot print stays inside the report (#3244)", () => {
+  it("the table registers its cells: two ways a callback fails", () => {
+    expect(FAILING_CALLBACKS).toHaveLength(2);
+  });
+
+  it("CONTROL — formatting it throws, as Node's console does", () => {
+    expect(() => format(unprintableError())).toThrow(TypeError);
+  });
+
+  it("a subscribe() listener throws it: the navigation succeeds, and the next listener hears it", async () => {
+    const { router } = await startedRouter();
+    const heard: string[] = [];
+
+    router.subscribe(() => {
+      throw unprintableError();
+    });
+    router.subscribe(({ route }) => {
+      heard.push(route.name);
+    });
+
+    const { written } = nodeConsole();
+    const state = await toItem(router);
+
+    expect({
+      state: state.name,
+      heard,
+      written: written.map(([line]) => line),
+    }).toStrictEqual({
+      state: "item",
+      heard: ["item"],
+      written: [`[router] Error in listener for ${events.TRANSITION_SUCCESS}:`],
+    });
+
+    router.dispose();
+  });
+
+  it.each(FAILING_CALLBACKS)(
+    "the logger's callback %s it: the navigation that logged succeeds, and nothing is left unhandled",
+    async (_way, line, callback) => {
+      const router = createRouter(
+        [
+          { name: "home", path: "/" },
+          { name: "item", path: "/item/:id" },
+        ],
+        { logger: { callback } },
+      );
+
+      await router.start("/");
+      router.subscribe(() => {
+        throw new Error("listener threw");
+      });
+
+      const { written } = nodeConsole();
+      let state: State | undefined;
+
+      const seen = await watchProcess(async () => {
+        state = await toItem(router);
+      });
+
+      expect({
+        state: state?.name,
+        written: written.map(([text]) => text),
+        seen,
+      }).toStrictEqual({
+        state: "item",
+        written: [
+          `[router] Error in listener for ${events.TRANSITION_SUCCESS}:`,
+          line,
         ],
         seen: { unhandled: [], uncaught: [] },
       });

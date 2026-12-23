@@ -4,6 +4,7 @@ import { createRouter, errorCodes, RouterError } from "@real-router/core";
 import { getPluginApi } from "@real-router/core/api";
 import { isExpectedRejection, reportUnawaited } from "@real-router/core/utils";
 
+import { printsAsNode } from "../helpers/nodeConsole";
 import { watchProcess } from "../helpers/thenables";
 
 /**
@@ -168,7 +169,10 @@ describe("reportUnawaited, as `@real-router/core/utils` publishes it (#3196)", (
   it("a logger whose `error` throws: the rejection goes to `console.error` with that throw, and nothing is left unhandled", async () => {
     const thrown = new Error("loader failed");
     const loggerFault = new Error("logger failed");
-    const printed = vi.spyOn(console, "error").mockImplementation(() => {});
+    const written: unknown[][] = [];
+
+    vi.spyOn(console, "error").mockImplementation(printsAsNode(written));
+
     const logger = {
       error: (): void => {
         throw loggerFault;
@@ -179,8 +183,8 @@ describe("reportUnawaited, as `@real-router/core/utils` publishes it (#3196)", (
       void reportUnawaited(Promise.reject(thrown), logger, CONTEXT, MESSAGE);
     });
 
-    expect({ printed: printed.mock.calls, seen }).toStrictEqual({
-      printed: [[`[${CONTEXT}] ${MESSAGE}`, thrown, loggerFault]],
+    expect({ written, seen }).toStrictEqual({
+      written: [[`[${CONTEXT}] ${MESSAGE}`, thrown, loggerFault]],
       seen: { unhandled: [], uncaught: [] },
     });
   });
@@ -196,7 +200,9 @@ describe("reportUnawaited, as `@real-router/core/utils` publishes it (#3196)", (
       },
     );
     const { logger, lines } = pluginLogger();
-    const printed = vi.spyOn(console, "error").mockImplementation(() => {});
+    const written: unknown[][] = [];
+
+    vi.spyOn(console, "error").mockImplementation(printsAsNode(written));
 
     const seen = await watchProcess(async () => {
       void reportUnawaited(
@@ -214,12 +220,12 @@ describe("reportUnawaited, as `@real-router/core/utils` publishes it (#3196)", (
 
     expect({
       lines,
-      printed: printed.mock.calls.map((call) => byIdentity(call)),
+      written: written.map((call) => byIdentity(call)),
       unhandled: byIdentity(seen.unhandled),
       uncaught: byIdentity(seen.uncaught),
     }).toStrictEqual({
       lines: [],
-      printed: [[`[${CONTEXT}] ${MESSAGE}`, "the rejection", trapFault]],
+      written: [[`[${CONTEXT}] ${MESSAGE}`, "the rejection", trapFault]],
       unhandled: [],
       uncaught: [],
     });

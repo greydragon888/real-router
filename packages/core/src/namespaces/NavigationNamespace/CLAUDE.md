@@ -103,13 +103,15 @@ throw in it rejects the call rather than leaving it synchronously, and every
 promise they return leaves `#settle` with a handler of core's attached.
 `#onSuppressed` logs once each rejection `isExpectedRejection` does not accept,
 `[router] Unexpected navigation error`, whether or not the caller catches it,
-through `reportUnexpected`, the report `start()`'s net makes: a report that
-throws — the logger's `error` — goes to `console.error` with the rejection and
-the throw, and a `console.error` that throws in turn is left unhandled. A guard's
-refusal is an expected outcome — `await` the call or observe it through
-`onTransitionError`. What a guard throws is judged as any rejection is, so a bug
-in one is logged — unless the navigation was cancelled meanwhile: its caller then
-gets `TRANSITION_CANCELLED`, and the bug is neither reported nor logged.
+through `reportUnexpected`, the report `start()`'s net makes. A line the console
+cannot print — Node's cannot print an `Error` whose `cause` is a revoked `Proxy` —
+goes out again with what the console threw in place of the rejection
+(`writeToHostConsole`); a console that throws on that line too leaves its throw
+unhandled. A guard's refusal is an expected outcome — `await` the call or observe
+it through `onTransitionError`. What a guard throws is judged as any rejection is,
+so a bug in one is logged — unless the navigation was cancelled meanwhile: its
+caller then gets `TRANSITION_CANCELLED`, and the bug is neither reported nor
+logged.
 
 #NavigationNamespace File Structure
 
