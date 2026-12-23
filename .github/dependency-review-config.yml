@@ -81,6 +81,5 @@ allow-dependencies-licenses:
 # the RUSTSEC entries there are for osv-scanner.
 # >>> sync-config: allow-ghsas — the GHSA ids of scripts/osv-scanner.toml
 allow-ghsas:
-  - GHSA-wrw7-89jp-8q8g
   - GHSA-rwwr-mcmf-whxp
 # <<< sync-config: allow-ghsas

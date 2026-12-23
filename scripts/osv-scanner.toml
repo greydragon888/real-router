@@ -6,62 +6,7 @@
 # TOML local date; the generator refuses any other key, the deprecated
 # `ignoreUntil` among them.
 
-# workaround: pkg:cargo/glib@0.20.0
-[[IgnoredVulns]]
-id = "GHSA-wrw7-89jp-8q8g"
-reason = "glib 0.18.5 VariantStrIter unsoundness (RUSTSEC-2024-0429). Transitive via Tauri 2.x → GTK/WebKit on Linux only, pulled by examples/desktop/tauri/*/src-tauri/. Not in any published @real-router/* package. Tauri 2.x pins glib < 0.20, so the fix can only land via an upstream Tauri bump that re-bases its GTK stack."
-
-# NOTE (2026-09-10): ten entries stood here — RUSTSEC-2024-0411 through -0420,
-# the gtk-rs unmaintained-crate advisories (gdk, gtk, atk, their -sys crates and
-# gtk3-macros). They are gone, and the way they left is worth one paragraph
-# because it is NOT the way their own removal condition predicted.
-#
-# ⚠ **They did not become stale by the dependency moving.** That block said to
-# drop them "when Tauri 2.x ships a new GTK stack", and Tauri has not: all ten
-# crates are still in both `examples/desktop/tauri/*/src-tauri/Cargo.lock`.
-# What changed is upstream — RustSec WITHDREW all ten on 2026-08-14, asked per
-# id at api.osv.dev rather than read off the scanner's column. A removal
-# condition written against the dependency graph cannot see that, so following
-# it literally would have kept ten dead entries for as long as Tauri keeps GTK.
-#
-# The signal that something had gone stale came from osv-scanner itself, which
-# prints `has unused ignores:` and lists them. It does not fail the run, so it
-# is easy to scroll past. Positive control at the time: the OTHER Tauri-chain
-# ignores below (RUSTSEC-2024-0370, the unic-* set, quick-xml) were NOT listed
-# as unused, which is what proved the scanner was still reading Cargo.lock and
-# the ten were genuinely unmatched.
-
-# workaround: revisit:2027-06-14
-[[IgnoredVulns]]
-id = "RUSTSEC-2024-0370"  # proc-macro-error unmaintained
-reason = "Transitive via Tauri 2.x build deps, desktop examples only."
-
-[[IgnoredVulns]]
-id = "RUSTSEC-2025-0075"  # unic-char-range unmaintained
-reason = "Transitive via Tauri 2.x, desktop examples only."
-
-[[IgnoredVulns]]
-id = "RUSTSEC-2025-0080"  # unic-common unmaintained
-reason = "Transitive via Tauri 2.x, desktop examples only."
-
-[[IgnoredVulns]]
-id = "RUSTSEC-2025-0081"  # unic-char-property unmaintained
-reason = "Transitive via Tauri 2.x, desktop examples only."
-
-[[IgnoredVulns]]
-id = "RUSTSEC-2025-0098"  # unic-ucd-version unmaintained
-reason = "Transitive via Tauri 2.x, desktop examples only."
-
-[[IgnoredVulns]]
-id = "RUSTSEC-2025-0100"  # unic-ucd-ident unmaintained
-reason = "Transitive via Tauri 2.x, desktop examples only."
-
-[[IgnoredVulns]]
-id = "RUSTSEC-2026-0543"  # chrono unmaintained
-reason = "Transitive via Tauri 2.x (tauri-utils -> serde_with), desktop examples only."
-
-# quick-xml DoS advisories — real CVEs with CVSS scores (unlike the
-# unmaintained-crate entries above). RUSTSEC-only (no GHSA alias), so not in
+# quick-xml DoS advisories — real CVEs with CVSS scores. RUSTSEC-only (no GHSA alias), so not in
 # `allow-ghsas`: GitHub Dependency Review reads GHSA ids alone, and quick-xml
 # is unchanged by any PR diff anyway. Drop these when an upstream
 # Tauri/plist bump moves quick-xml to >= 0.41.0.
@@ -69,7 +14,7 @@ reason = "Transitive via Tauri 2.x (tauri-utils -> serde_with), desktop examples
 
 [[IgnoredVulns]]
 id = "RUSTSEC-2026-0194"  # quick-xml quadratic duplicate-attribute DoS
-reason = "quick-xml < 0.41.0 uses an O(N^2) duplicate-attribute check → CPU-exhaustion DoS. Transitive via Tauri 2.x (tauri 2.11.2 -> plist 1.9.0 -> quick-xml ^0.39.2), examples/desktop/tauri/* only — not in any published @real-router/* package. The DoS needs attacker-controlled XML; the examples parse only trusted app config through plist, so the vector is unreachable. Bump-blocked: plist 1.9.0 pins quick-xml ^0.39.2, so 0.41.0 can only arrive via an upstream Tauri/plist bump."
+reason = "quick-xml < 0.41.0 uses an O(N^2) duplicate-attribute check → CPU-exhaustion DoS. Transitive via Tauri 2.x (tauri 2.13.1 -> plist 1.9.0 -> quick-xml ^0.39.2), examples/desktop/tauri/* only — not in any published @real-router/* package. The DoS needs attacker-controlled XML; the examples parse only trusted app config through plist, so the vector is unreachable. Bump-blocked: plist 1.9.0 pins quick-xml ^0.39.2, so 0.41.0 can only arrive via an upstream Tauri/plist bump."
 
 [[IgnoredVulns]]
 id = "RUSTSEC-2026-0195"  # quick-xml unbounded namespace-declaration memory DoS
