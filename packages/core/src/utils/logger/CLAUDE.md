@@ -34,7 +34,7 @@ instance.
 
 ```
 core/src/utils/logger/
-├── RouterLogger.ts  -- RouterLogger class (per-router instance; NO singleton), reportToHostConsole
+├── RouterLogger.ts  -- RouterLogger class (per-router instance; NO singleton), reportToHostConsole, writeToHostConsole
 ├── constants.ts     -- LOG_LEVELS, LEVEL_CONFIGS numeric mappings
 └── index.ts         -- exports { RouterLogger }
 ```
@@ -47,7 +47,7 @@ core/src/utils/logger/
 - **The callback cannot navigate the router that logs** -- `Router.#assertNotReentrant` asks `isInCallback()` first and throws `REENTRANT_NAVIGATION` for a navigation or a restart started from the callback; a deferred one runs (#2786). Core `INVARIANTS.md` "Reentrancy & dispatch" row 5
 - **`callbackIgnoresLevel`** -- when true, callback receives ALL messages even if console output is filtered; when false (default), callback follows the same threshold as console
 - **Level `"none"` early exit** -- when level is `"none"` and `callbackIgnoresLevel` is false, `#writeLog` returns immediately without any processing
-- **Console safety** -- `#writeToConsole` checks `typeof console !== "undefined"` and `typeof console[level] === "function"` before calling
+- **Console safety** -- every line goes out through `writeToHostConsole`, which checks `typeof console !== "undefined"` and `typeof console[level] === "function"` before calling. A console may throw on an argument it cannot print, as Node's does on an `Error` whose `cause` is a revoked `Proxy`: the line then goes out once more, with what the console threw in place of the arguments. Only a console that throws on that line too throws out of the log call
 - **Context formatting** -- empty context produces plain message; non-empty context produces `[context] message`
 - **Invalid level throws** -- `configure()` throws `Error` for invalid level strings. Validation uses `Object.hasOwn(LEVEL_CONFIGS, level)`, not `level in LEVEL_CONFIGS`, so inherited `Object.prototype` keys like `"toString"`/`"valueOf"` are rejected instead of being accepted as a level (#895) — same own-property discipline as the `callback` check below
 - **`configure` merges own properties only** -- the `callback` key is detected with `Object.hasOwn(config, "callback")`, so a config whose `callback` lives on the prototype (e.g. `Object.create({ callback })`) is ignored, not installed (#792). Mirrors the own-property discipline used in `search-params`/`type-guards`

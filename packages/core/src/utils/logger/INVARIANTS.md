@@ -39,6 +39,7 @@
 | 8   | warn is filtered on error-only and none  | `logger.warn()` is suppressed when `level` is `"error-only"` or `"none"`, and passes through on `"all"` and `"warn-error"`.                                                               |
 | 9   | log is filtered on all levels except all | `logger.log()` only reaches `console.log` when `level` is `"all"`. All other levels suppress it.                                                                                          |
 | 10  | Level switching takes effect immediately | After `configure({ level })`, the very next log call uses the new level. There is no buffering or deferred application.                                                                   |
+| 11  | A line the console refuses goes out again | Rows 3 and 6, and row 6 of "Callback", are about a console that prints its arguments. One that throws on them is called once more, with the same line and what it threw in place of the arguments; the callback still runs once. Held by a cell of `tests/functional/navigation/net-report-isolated-3244.test.ts`. |
 
 ## Callback
 
