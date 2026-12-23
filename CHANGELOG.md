@@ -5,6 +5,29 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2026-12-23]
+
+### @real-router/vue@0.28.5
+
+### Patch Changes
+
+- [#3329](https://github.com/greydragon888/real-router/pull/3329) [`e1682fe`](https://github.com/greydragon888/real-router/commit/e1682fe121796255354c6a411c437845855ec0ab) Thanks [@greydragon888](https://github.com/greydragon888)! - `createRouterPlugin` releases its router after a server render, and after an unmount on Vue 3.3 and 3.4 ([#3166](https://github.com/greydragon888/real-router/issues/3166))
+
+  - On a server, an app with `createRouterPlugin` left its router on the list that `v-link` takes routers from, so the process kept the router of every request, also after `router.dispose()`. Without a `document`, nothing goes on that list now.
+  - Vue 3.3 and 3.4 have no `app.onUnmount`, so after `app.unmount()` the router stayed on the list and the plugin stayed subscribed to it. The plugin now lets go of both from `app.unmount()` there.
+  - In 0.28.4 on Vue 3.5, a second `app.unmount()` took the router of another app off the list, and a `v-link` of that app could then refuse to mount. A release now takes off its own router alone.
+  - On a server that defines a `document`, as one that fakes the DOM does, `<RouterProvider>` no longer keeps the router of a request. The plugin still does.
+
+- [#3329](https://github.com/greydragon888/real-router/pull/3329) [`e1682fe`](https://github.com/greydragon888/real-router/commit/e1682fe121796255354c6a411c437845855ec0ab) Thanks [@greydragon888](https://github.com/greydragon888)! - `v-link` navigates the router of the nearest provider above it ([#3306](https://github.com/greydragon888/real-router/issues/3306))
+
+  - On a page with several providers, a `v-link` took the router of the one mounted last, so a link in the page's header could navigate the router of a widget. A click or <kbd>Enter</kbd> now navigates the router that `useRouter()` returns to a component in the link's place, as `<Link>` does there.
+  - A link that a library shows outside the app, as in the slot of a toast, navigates the router of the component that wrote it. A link outside every provider, as in the template of the toast itself, takes the router of the provider mounted last, as before.
+  - A widget's `v-link` inside a card that is a `v-link` of the page now navigates both routers, each its own. Before, both calls could go to the widget's router. `@click.stop @keydown.enter.stop` on the inner link keeps the page where it is.
+  - A `v-link` whose own `@click` re-renders it with a new value object no longer loses the click, and a literal in the template is a new object on every render. Before, the browser loaded the page of an `<a href>` and did nothing for a `<button>`. The navigation goes where the link led when it was clicked.
+  - The link looks for its provider at the click, which costs a walk of the component tree: 0.06 ms with 1,000 vnodes on the page, 0.7 ms with 20,000 (jsdom, production build).
+  - A page with a `<RouterProvider>` whose app is dropped without `app.unmount()` now stays in memory in every case. Before, it did if it had a `<Link>` or called `useRoute()`.
+  - While a `<Transition>` plays out a page that `<KeepAlive>` has put to sleep, some layouts do not tell the page's provider, for example a `<Teleport>` on the page. A link there that a component above the provider wrote can navigate the router of another provider, also where 0.28.4 was right with the one mounted last. So can a link under a `v-once` in a `v-for` over providers. A link in the template of a component below the provider finds it in both.
+
 ## [2026-12-21]
 
 ### @real-router/angular@0.26.1
