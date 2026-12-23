@@ -45,7 +45,7 @@ While the machine carries the navigation, the exit reports through it: `FAIL`, o
 `CANCEL` for a cancellation. A failure before the announce, the 404 door's and a
 plugin's `emitTransitionError` go to the observers past the machine, and a
 cancellation there goes to no observer. A call the router refuses before it has a
-navigation is not reported: one made while the router is not running, or inside a
+navigation is not reported: one refused as `ROUTER_NOT_STARTED`, one made inside a
 window of the reentrancy ban, a `start()` on a running router, and what the facade
 refuses synchronously — a query key in `params`, a plugin's check, a non-string
 path for `navigateToNotFound()`. `failure-report-authority-3088.test.ts` holds the

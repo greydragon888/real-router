@@ -142,8 +142,8 @@ export function asFailure(error: unknown): Error {
  * holds the places that report a failure, `start()`'s own among them: one that
  * fails while the router is still `STARTING` is reported by
  * `STARTING --FAIL-->`. A call the router refuses before it has a navigation is
- * reported to nobody: one made while the router is not running, or where
- * `Router.#assertNotReentrant` bans one, a `start()` on a running router, and
+ * reported to nobody: one refused as `ROUTER_NOT_STARTED`, one made where
+ * `Router.#assertNotReentrant` bans it, a `start()` on a running router, and
  * what the facade refuses synchronously.
  *
  * ⚑ What it hands out, where core built it, is the navigation's END, recorded

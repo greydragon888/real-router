@@ -639,6 +639,33 @@ describe("failNavigation — a refusal core raises before the announce, at every
       router.dispose();
     },
   );
+
+  it("on a router that has not started, the observers hear no ROUTER_NOT_STARTED, and hear a refusal raised before it", async () => {
+    const router = createRouter(ROUTES, { logger: { level: "none" } });
+    const heard: unknown[] = [];
+
+    router.usePlugin(() => ({
+      onTransitionError: (_toState, _fromState, error) => {
+        heard.push(error);
+      },
+    }));
+
+    await expect(router.navigate("home")).rejects.toMatchObject({
+      code: errorCodes.ROUTER_NOT_STARTED,
+    });
+
+    expect(heard).toStrictEqual([]);
+
+    const failure: unknown = await router
+      .navigateToDefault()
+      .catch((error: unknown) => error);
+
+    expect(failure).toMatchObject({ code: errorCodes.ROUTE_NOT_FOUND });
+    expect(heard).toHaveLength(1);
+    expect(heard[0]).toBe(failure);
+
+    router.dispose();
+  });
 });
 
 describe("cached rejection errors lock their fields (#1606 backstop)", () => {

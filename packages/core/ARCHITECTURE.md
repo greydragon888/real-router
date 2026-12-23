@@ -529,7 +529,7 @@ The exit takes one of two roads, by whether the code that hands it the failure h
 
 A `start()` that fails while the machine is `STARTING` is the one failure reported elsewhere: `Router.#unwindFailedStart` sends `STARTING --FAIL--> IDLE` with the object the caller gets. Once the start is past `STARTING`, what an interceptor throws reaches the caller alone, and a `stop()` during the start outranks both: the start rejects with `TRANSITION_CANCELLED`. `failure-report-authority-3088.test.ts` holds the places that report.
 
-A call the router refuses before it has a navigation is reported to nobody: one made while the router is not running or inside a window of the reentrancy ban, a `start()` on a running router, and the facade's synchronous refusals.
+A call the router refuses before it has a navigation is reported to nobody: one refused as `ROUTER_NOT_STARTED`, one made inside a window of the reentrancy ban, a `start()` on a running router, and the facade's synchronous refusals.
 
 A listener tells a transition's own failure from every other report by the `context` of the `toState`. The FAIL action on `TRANSITION_STARTED` / `LEAVE_APPROVED` emits `ctx.inflight.toState`: the object `TRANSITION_START` carried, or the committed copy once `completeTransition` has written it back — and both carry that transition's `context`. A report made past the machine carries `undefined` or a state with a `context` of its own, and may arrive while a transition is in flight. `tests/property/transitionAttribution.properties.ts` holds the rule against `isTransitioning()`.
 
