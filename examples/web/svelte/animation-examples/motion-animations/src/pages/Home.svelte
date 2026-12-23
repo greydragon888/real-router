@@ -5,7 +5,7 @@
     <code>transition:</code> directives —
     <a href="https://svelte.dev/docs/svelte/transition">first-class
     Svelte primitives</a>, no external library. The
-    <code>&#123;#key exitToken.current&#125;</code> block in
+    <code>&lbrace;#key exitToken.current&rbrace;</code> block in
     <code>TransitionHost.svelte</code> wraps a single page-level
     <code>&lt;div&gt;</code> with <code>in:fly</code> and
     <code>out:fly</code> transitions; the key changes inside
@@ -37,7 +37,7 @@
       <strong>Skip same-route</strong>: click <em>Home</em> while on
       Home — the router rejects with <code>SAME_STATES</code> before
       re-render; <code>exitToken</code> is not bumped so
-      <code>&#123;#key&#125;</code> does not re-instantiate.
+      <code>&lbrace;#key&rbrace;</code> does not re-instantiate.
     </li>
     <li>
       <strong>Reduced motion</strong>: with

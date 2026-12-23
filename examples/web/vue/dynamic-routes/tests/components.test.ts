@@ -103,7 +103,7 @@ describe("vue/dynamic-routes — components", () => {
 
       await waitFor(() => {
         expect(
-          screen.getByRole("heading", { name: "Admin \u2014 Users" }),
+          screen.getByRole("heading", { name: "Admin — Users" }),
         ).toBeInTheDocument();
       });
     });

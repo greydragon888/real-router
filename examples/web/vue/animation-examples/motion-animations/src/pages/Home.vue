@@ -32,7 +32,7 @@
         visible immediately. The <code>:appear="false"</code> prop on
         <code>&lt;Transition&gt;</code> suppresses the very first entry
         animation, equivalent to motion-react's
-        <code>&lt;AnimatePresence initial=&#123;false&#125;&gt;</code>.
+        <code>&lt;AnimatePresence initial=&lbrace;false&rbrace;&gt;</code>.
       </li>
       <li>
         <strong>Skip same-route</strong>: click <em>Home</em> while on Home —

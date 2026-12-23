@@ -44,7 +44,7 @@
   <p>
     Router-coordinated via Svelte's built-in
     <code>transition:</code> directives.
-    <code>&#123;#key exitToken.current&#125;</code> wraps a single
+    <code>&lbrace;#key exitToken.current&rbrace;</code> wraps a single
     page-level <code>&lt;div&gt;</code> with
     <code>in:fly</code> / <code>out:fly</code> transitions;
     re-instantiating the block via key change triggers the out
