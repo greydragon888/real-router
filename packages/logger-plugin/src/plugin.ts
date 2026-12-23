@@ -210,25 +210,29 @@ export class LoggerPlugin {
           );
         }
 
-        if (this.#logError) {
-          const timing =
-            endsTransition && this.#shouldShowTiming
-              ? formatTiming(this.#transitionStartTime, now)
-              : "";
+        // A console may throw on an error it cannot print, and the group of the
+        // transition that ended closes all the same. Core logs the throw.
+        try {
+          if (this.#logError) {
+            const timing =
+              endsTransition && this.#shouldShowTiming
+                ? formatTiming(this.#transitionStartTime, now)
+                : "";
 
-          console.error(
-            `${this.#prefix} Transition error: ${formatErrorLabel(err)}${timing}`,
-            {
-              error: err,
-              stack: err.stack,
-              to: toState,
-              from: fromState,
-            },
-          );
-        }
-
-        if (endsTransition) {
-          this.#resetTransitionState();
+            console.error(
+              `${this.#prefix} Transition error: ${formatErrorLabel(err)}${timing}`,
+              {
+                error: err,
+                stack: err.stack,
+                to: toState,
+                from: fromState,
+              },
+            );
+          }
+        } finally {
+          if (endsTransition) {
+            this.#resetTransitionState();
+          }
         }
       },
 

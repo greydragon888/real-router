@@ -1,3 +1,5 @@
+import { format } from "node:util";
+
 import { createRouter, errorCodes } from "@real-router/core";
 import { getLifecycleApi } from "@real-router/core/api";
 import { describe, beforeEach, afterEach, it, expect, vi } from "vitest";
@@ -189,6 +191,25 @@ describe("@real-router/logger-plugin", () => {
       }
 
       expect(consoleGroupEndSpy).toHaveBeenCalled();
+    });
+
+    it("closes the group when the console cannot print the error", async () => {
+      const { proxy, revoke } = Proxy.revocable({}, {});
+
+      revoke();
+      errorSpy.mockImplementation((...line: unknown[]) => {
+        format(...line);
+      });
+      lifecycle.addActivateGuard("admin", () => () => {
+        throw new Error("application", { cause: proxy });
+      });
+      router.usePlugin(loggerPluginFactory());
+      await router.start("/");
+      consoleGroupEndSpy.mockClear();
+
+      await expect(router.navigate("admin")).rejects.toThrow("application");
+
+      expect(consoleGroupEndSpy).toHaveBeenCalledTimes(1);
     });
 
     it("should close group on transition cancel", async () => {

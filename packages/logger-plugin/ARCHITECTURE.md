@@ -161,7 +161,7 @@ onTransitionError(toState?, fromState?, err)
     ├── if ends → perf.mark("router:transition-error:{label}")
     ├── if ends → perf.measure("router:transition-failed:{label}", start, error)
     ├── if logError → console.error("[ctx] Transition error: {code or name} (Xms when ends)", { error, stack, to, from })
-    └── if ends → resetTransitionState()
+    └── if ends → resetTransitionState()   (in a finally: a console may throw on an error it cannot print)
 
 onStop()
     ├── groups.close()

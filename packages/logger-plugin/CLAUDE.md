@@ -53,7 +53,7 @@ All `config.level` checks are resolved once in the constructor into boolean flag
 
 ### `#resetTransitionState()` ordering
 
-Called **after** timing is read — preserves `#transitionStartTime` until the log message is formatted. Clears: `#groups.close()`, `#transitionLabel = ""`, `#startMarkName = ""`, `#transitionStartTime = null`.
+Called **after** timing is read — preserves `#transitionStartTime` until the log message is formatted. Clears: `#groups.close()`, `#transitionLabel = ""`, `#startMarkName = ""`, `#transitionStartTime = null`. `onTransitionError` calls it in a `finally`: a console may throw on an error it cannot print, and the group closes all the same.
 
 ### A failure that starts no transition is not the transition's error
 
