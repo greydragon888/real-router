@@ -43,7 +43,7 @@
     "lint:reach": "node scripts/check-lint-reach.mjs",
     "lint:audit": "bash scripts/check-deps-audit.sh",
     "lint:security": "bash scripts/check-semgrep.sh",
-    "lint:deps": "syncpack lint",
+    "lint:deps": "syncpack lint && cd examples && syncpack lint --config ../syncpack.examples.config.mjs",
     "lint:deps:fix": "syncpack fix && pnpm dedupe && pnpm install",
     "lint:dedupe": "pnpm dedupe --check && pnpm --dir examples dedupe --check && pnpm --dir cross-router-bench dedupe --check",
     "lint:overrides": "pnpm --dir examples install --frozen-lockfile --prefer-offline --config.modules-cache-max-age=0 && pnpm --dir cross-router-bench install --frozen-lockfile --prefer-offline --config.modules-cache-max-age=0 && node scripts/check-overrides.mjs",

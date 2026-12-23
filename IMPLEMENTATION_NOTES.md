@@ -5490,6 +5490,8 @@ examples/
 
 **syncpack exclusion:** `syncpack.config.mjs` `source` only covers `packages/*/package.json` — examples are automatically excluded from version consistency checks.
 
+> **Superseded (2026-12-23).** `lint:deps` runs syncpack in `examples/` too. See "The examples declare each package at one version, and `lint:deps` holds it".
+
 ### E2e Spec Lint Check
 
 **Problem:** Examples with `playwright.config.ts` but empty or missing `e2e/` directories pass CI silently — the e2e test task finds nothing to run and reports success.
@@ -19617,3 +19619,15 @@ And a correction could not reach the page: it waited for the next green weekly r
 **What it gives up.** In the layouts where nothing tells, 0.28.4 took the provider mounted last, which was often the right one. A link there that a component above the provider wrote now goes to a provider further out, for example one in a `<Teleport>` of a nested provider's page that plays out. Two measures would close most of these layouts, and neither is built: to remember the router that a link was found with, and a walk after each flush that mounts links on a page with several routers.
 
 **Rejected.** The walk from `binding.instance.$.subTree` down to the directive's vnode, which a comment in #3306 proposed: with `inject()` as the oracle it names the wrong router on 8 % of random pages with a portal or a guest app, on 30 % of those with a kept-alive page that plays out, and on 71 % of those that show one vnode twice. A `WeakRef` to each provider on the stack: the engine holds its target to the end of the job, so a job that mounts and unmounts a thousand pages held them all, and four heap tests went red. A strong reference holds a page that nobody unmounts, and the router held such a page before, if it had a `<Link>` or read `useRoute()`.
+
+## The examples declare each package at one version, and `lint:deps` holds it (#3327, 2026-12-23)
+
+**Problem.** The weekly `examples.yml` failed its e2e in five React examples: `browserType.launch: Executable doesn't exist`. The job installs the browser of one example's Playwright, 1.66.0, and those five pinned 1.65.2. Dependabot had opened its grouped PR (#3315) before the five were added to `master`, so its bumps of `@playwright/test` and `vite` named every manifest but theirs. The PR was rebased and merged with every check green: its CI builds the examples and runs no e2e, and syncpack read the root workspace alone.
+
+**Solution.** `lint:deps` runs syncpack a second time, in `examples/`, under `syncpack.examples.config.mjs`. That config is the root's with two differences: `@real-router/*` is `*`, and `@angular-devkit/*` floats its patch with `@angular/*`. The check runs in pre-commit, in pre-push and in Repo Lints, a Dependabot PR included, and needs no install in `examples/`.
+
+**Why here.** Replayed over the manifests of eight commits from 2026-11-23 on, the check is red on the merge of #3315 alone and green on its parent and on the six older ones.
+
+**Why not a browser for every version the examples pin.** The e2e would pass, and the examples would go on drifting apart: `vite` had split in the same five, and nothing failed on it.
+
+**Why the config derives from the root's.** The list of packages that float their patch is one for both workspaces, and a copy of it would age on its own. `scripts/tests/examples-versions.test.mjs` runs the text of `lint:deps` on fixtures that carry both configs and both `pnpm-workspace.yaml` files.

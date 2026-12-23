@@ -3,7 +3,8 @@
   "husky": true,
   "syncpack": {
     "config": [
-      "syncpack.config.{mjs,cjs,js}"
+      "syncpack.config.{mjs,cjs,js}",
+      "syncpack.examples.config.mjs"
     ]
   },
   "workspaces": {
