@@ -1530,6 +1530,8 @@ suites passed against fresh production builds: 49, 8, 23 and 27 tests.
 
 ## The bench runner reclaims under its cgroup ceiling, and nothing read the counter (2026-09-16)
 
+> **Updated (2026-12-24).** A stall alone no longer raises the warning, only one over 1 % of the step does — see "The memory sampler warns at the limit or at 1 % of the step, not at any stall".
+
 **Problem.** The runner unit carries `MemoryMax=5G`, added by #1746 so that a runaway becomes a local cgroup event instead of a global OOM that picks a victim on the co-tenant production workload. Reaching that ceiling makes the kernel force-**reclaim**, not kill. So `oom_kill` stays 0, the journal records nothing, and the unit's `OOMScoreAdjust=-800` / `OOMPolicy=continue` never fire — they guard the kill path, and there is no kill. Direct reclaim stalls the measured process mid-collection and re-faults its file pages, which moves exactly the components a CodSpeed `simulation` run reports. A run corrupted that way is indistinguishable from a clean one, and a CodSpeed run is not discarded whole: it seeds the baseline every later PR is compared against (#2375).
 
 **Solution.** `scripts/cgroup-sample.sh`, called around the measured step of all three benchmark jobs — `core` and `adapters` in `codspeed.yml`, and the matrix step of `cross-router-bench.yml`, which shares the host, the unit and therefore the cgroup. `capture` writes a snapshot of `memory.events` + `memory.pressure`; `report` prints the delta into the job summary and raises a `::warning` when the job reclaimed. The after-sample runs under `if: always()`, because a reclaim may be _why_ the step above failed.
@@ -19631,3 +19633,15 @@ And a correction could not reach the page: it waited for the next green weekly r
 **Why not a browser for every version the examples pin.** The e2e would pass, and the examples would go on drifting apart: `vite` had split in the same five, and nothing failed on it.
 
 **Why the config derives from the root's.** The list of packages that float their patch is one for both workspaces, and a copy of it would age on its own. `scripts/tests/examples-versions.test.mjs` runs the text of `lint:deps` on fixtures that carry both configs and both `pnpm-workspace.yaml` files.
+
+## The memory sampler warns at the limit or at 1 % of the step, not at any stall (2026-12-24)
+
+**Problem.** `scripts/cgroup-sample.sh` called a measurement suspect when `memory.events max` or `memory.pressure full` moved at all. From 2026-12-06 to 2026-12-23 that marked 71 of 125 green CodSpeed jobs, for stalls from 1 µs to 0.24 s, and `max` was +0 in every one. The job summary then said that the job had reclaimed under its cgroup ceiling, which was false each time: on the host the unit's `max` stood at 0 since its start on 2026-12-12, with a peak of 4.0 GiB of the 5. A warning on every second healthy run is one nobody can act on, and the one from a run that did hit the limit would have looked the same.
+
+**Solution.** Two things raise the warning: one hit of the limit, or stalls over 1 % of the step. `capture` writes the time, so `report` knows the length of the step. Each verdict has a text of its own, and only a hit of the limit speaks of the ceiling. `report` also reads `pgscan_direct`, `pgscan_kswapd` and the two `workingset_refault` counters of `memory.stat`, and prints every counter to the log of every run: a job summary cannot be read through the API, and the warnings were the only record of the stalls.
+
+**Why a share of the step.** The sampler brackets steps of 6 minutes and of 5 hours, so one fixed time would be deaf in the first or noisy in the second. The largest share on record is 0.05 % in CodSpeed and 0.02 % in the cross-router matrix, 1.9 s of 2 h 48 min. The adapter job of `4900824a9` stalled for 0.24 s of its 586: against `1bc3db4fa`, measured with no stall, CodSpeed calls all 99 benchmarks unchanged, and the adapters differ by about 0.4 % at most. No run has shown yet at what share a measurement breaks. 1 % is a choice, twenty times above the healthy runs.
+
+**Why `max` stays at one hit.** It is the mechanism #2375 suspects, and none of the jobs above raised it.
+
+**What a stall without a hit says.** `max` counts the unit's own limit. The slice above it has a limit too, 7 GiB for four runners, and the host lends the rest of its 12 GB to production services. Pressure from there reaches the job as a stall, and so does reading back pages that were evicted earlier. In the 0.24 s case the host evicted nothing during the step (`sar -B`), and the build of another runner had ended four minutes before it. That the job read its pages back is likely and not proven, because the sampler did not keep the refault counters.
