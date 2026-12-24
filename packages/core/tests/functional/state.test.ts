@@ -105,6 +105,11 @@ describe("core/stateBuilder", () => {
   });
 
   describe("forwardTo function", () => {
+    beforeEach(() => {
+      router = createTestRouter();
+      routesApi = getRoutesApi(router);
+    });
+
     it("should resolve basic dynamic forwardTo with dependency", async () => {
       const testRouter = createRouter(
         [

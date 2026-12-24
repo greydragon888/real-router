@@ -93,7 +93,7 @@ getRoutesApi(router).add(routes)
 
 The plugin registers after `createRouter()` returns, so routes and dependencies are already in the store. The retrospective pass validates the existing state before the router starts.
 
-This is intentional: routes and dependencies are often written before `usePlugin()` — at `createRouter()`, or through `getRoutesApi(router).add()` and `getDependenciesApi(router).set()`. Those early writes meet bare core's checks only: core still refuses a dotted name, a duplicate name or a declared query key in `defaultParams`, and the plugin's own checks are skipped. The retrospective pass catches what only the plugin would have refused, accumulated before it was installed. What core refuses at every door that populates the table — a route without a name or a string path, a forwardTo cycle, a chain past core's depth — the pass does not judge again.
+This is intentional: routes and dependencies are often written before `usePlugin()` — at `createRouter()`, or through `getRoutesApi(router).add()` and `getDependenciesApi(router).set()`. Those early writes meet bare core's checks only: core still refuses a dotted name, a duplicate name or a declared query key in `defaultParams`, and the plugin's own checks are skipped. The retrospective pass catches what only the plugin would have refused, accumulated before it was installed. What core refuses at every door that populates the table — a route without a name or a string path, a forwardTo to a route the table lacks, a forwardTo cycle, a chain past core's depth — the pass does not judge again.
 
 The pass runs inside a `try/catch`. If any check fails, the router leaves the mark before the error propagates. The router is left in a clean state — no partial validation active.
 
@@ -197,6 +197,8 @@ Examples:
 | `ReferenceError` | Resource not found (route, dependency)                                                                               |
 | `RangeError`     | Numeric limit exceeded (`maxPlugins`, `maxLifecycleHandlers`), cross-field limit violation (`warnListeners > maxListeners`) |
 
+A `forwardTo` whose target the table lacks is an `Error`, as it is in bare core.
+
 An argument a check cannot read — a getter, a `Proxy` trap or a revoked proxy throws when the check reads it — is a `TypeError` that names the argument, with what the read threw as its `cause`: `[router.navigate] options cannot be read`.
 
 A params bag that is a plain object, refused for one of its values, is a `TypeError` that names the key and what the value is: `[router.navigate] param "id" is NaN — use a string, a boolean, a finite number, null, a Date, or an array or plain object of those.`
@@ -204,7 +206,7 @@ A params bag that is a plain object, refused for one of its values, is a `TypeEr
 Retrospective validation errors use `[validation-plugin]` prefix instead of `[router.METHOD]`, because no specific public method was called — the plugin is checking accumulated state at registration time. (The forward-chain checks are a third case: they call core's `resolveForwardChain`, so the refusal is core's and says `[router]`.)
 
 ```
-[validation-plugin] validateForwardToConsistency: forwardTo target "ghost" does not exist in tree (source route: "a")
+[validation-plugin] validateForwardToConsistency: forwardTo target "b" requires params [id] not available in source route "a"
 ```
 
 ## See Also

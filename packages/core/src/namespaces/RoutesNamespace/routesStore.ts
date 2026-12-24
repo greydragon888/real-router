@@ -387,6 +387,28 @@ export function assertForwardToShape(
 }
 
 /**
+ * Throws unless the table holds the target a static `forwardTo` names (#3063).
+ * Runs inside `buildArtifacts`, against the matcher it has just built, AND inside
+ * `prepareForwardTo`, against the store's, so every registration door refuses the
+ * same targets with the same message.
+ *
+ * ⚑ At registration: otherwise the failure waits for the first read of the route,
+ * where `navigate` rejects `ROUTE_NOT_FOUND` naming the source.
+ *
+ * ⚠ A callback's answer is not judged here: `#resolveDynamicForward` refuses a
+ * missing one when the chain resolves.
+ */
+function assertForwardTargetExists(
+  source: string,
+  target: string,
+  matcher: Matcher,
+): void {
+  if (!matcher.hasRoute(target)) {
+    throw atRouter.plain`forwardTo target "${target}" does not exist for route "${source}"`;
+  }
+}
+
+/**
  * The codec the application registered, keyed by the wrapper the store calls
  * it through (#2348). `RoutesApi.get` and the routes of the `subscribeChanges`
  * payloads read the codec back through {@link registeredCodec}, so a reader
@@ -656,8 +678,9 @@ function registerAllRouteHandlers<Dependencies extends DefaultDependencies>(
 // add()/replace() build the complete new store state into LOCAL structures, and
 // only swap it into the store once every core-level error has surfaced from the
 // build itself (async/circular forwardTo throw in registerAllRouteHandlers /
-// refreshForwardMap; invalid path constraint throws in rebuildTree). The store
-// is mutated only by `adoptRouteArtifacts`, which compiles every prepared guard
+// refreshForwardMap; invalid path constraint throws in rebuildTree; a forwardTo
+// whose target the new table lacks throws in buildArtifacts). The store is
+// mutated only by `adoptRouteArtifacts`, which compiles every prepared guard
 // factory BEFORE the swap (#956): a factory that throws on compile (or returns a
 // non-function) aborts there, with the store still untouched. So all error
 // classes — core-level build errors AND malformed guard factories — surface
@@ -982,8 +1005,9 @@ export function assertAddable<Dependencies extends DefaultDependencies>(
  * Builds RouteArtifacts from a final definitions array and the routes whose
  * handlers (config + guards) populate `config`/`routeCustomFields`. Guards are
  * collected into the returned pending maps (depsStore is intentionally omitted
- * so nothing compiles or touches the lifecycle here). THROWS on async/circular
- * forwardTo and invalid path constraint — before the caller mutates the store.
+ * so nothing compiles or touches the lifecycle here). THROWS on a forwardTo that
+ * is async, circular or names no route, and on an invalid path constraint —
+ * before the caller mutates the store.
  *
  * Takes a single args object: the positional list hit 8 parameters (S107) when
  * the per-router `logger` (#724) joined it, and named fields read better at the
@@ -1023,6 +1047,10 @@ function buildArtifacts<Dependencies extends DefaultDependencies>({
 
   const resolvedForwardMap = refreshForwardMap(config);
   const { tree, matcher } = rebuildTree(definitions, rootPath, matcherOptions);
+
+  for (const source of objectKeys(config.forwardMap)) {
+    assertForwardTargetExists(source, config.forwardMap[source], matcher);
+  }
 
   return {
     config,
@@ -1212,11 +1240,12 @@ export function adoptRouteArtifacts<Dependencies extends DefaultDependencies>(
  *
  * Prepare-then-commit (#951): every throwing step runs in PREPARE, before any
  * store write, so a rejected update leaves the route's prior config fully intact
- * — an async/cyclic `forwardTo` (#967), a guard factory that throws on compile
- * (#956 seam), a throwing custom-field getter, and the #961 handler-limit
- * pre-flight (#1046). Returns the structural fields for the caller's conditional
- * TREE_CHANGED emit, computed from the single destructure here so core invokes
- * each user getter once (#797 / #952 `null`-clears-definition-only preserved).
+ * — a `forwardTo` that is async or cyclic (#967) or names no route (#3063), a
+ * guard factory that throws on compile (#956 seam), a throwing custom-field
+ * getter, and the #961 handler-limit pre-flight (#1046). Returns the structural
+ * fields for the caller's conditional TREE_CHANGED emit, computed from the single
+ * destructure here so core invokes each user getter once (#797 / #952
+ * `null`-clears-definition-only preserved).
  */
 /**
  * `update` adopts a structural field on the same terms registration does
@@ -1332,7 +1361,7 @@ export function commitRouteUpdate<Dependencies extends DefaultDependencies>(
   const forwardToPlan =
     forwardTo === undefined
       ? undefined
-      : prepareForwardTo(name, forwardTo, store.config);
+      : prepareForwardTo(name, forwardTo, store.config, store.matcher);
 
   const nextCustomFields = prepareCustomFields(store, name, updates);
 
@@ -1403,11 +1432,12 @@ export function commitRouteUpdate<Dependencies extends DefaultDependencies>(
 /**
  * PREPARE step for a `forwardTo` update (#951 atomicity): computes the new
  * forward maps and the resolved forward chain into LOCALS and returns them
- * WITHOUT touching the store. A throw here — an async `forwardTo` (#967) or a
- * cycle surfaced by `refreshForwardMap` — aborts `update()` before any field is
- * committed. The caller writes the returned bundle into the store in its COMMIT
- * phase. (Mirrors the build-then-swap shape of #698, but the swap is deferred to
- * the caller so it can be sequenced with the other prepared fields.)
+ * WITHOUT touching the store. A throw here — an async `forwardTo` (#967), a
+ * target the table lacks (#3063) or a cycle surfaced by `refreshForwardMap` —
+ * aborts `update()` before any field is committed. The caller writes the returned
+ * bundle into the store in its COMMIT phase. (Mirrors the build-then-swap shape of
+ * #698, but the swap is deferred to the caller so it can be sequenced with the
+ * other prepared fields.)
  */
 function prepareForwardTo<
   Dependencies extends DefaultDependencies = DefaultDependencies,
@@ -1415,6 +1445,7 @@ function prepareForwardTo<
   name: string,
   forwardTo: string | ForwardToCallback<Dependencies> | null,
   config: RouteConfig,
+  matcher: Matcher,
 ): {
   forwardMap: RouteConfig["forwardMap"];
   forwardFnMap: RouteConfig["forwardFnMap"];
@@ -1438,6 +1469,8 @@ function prepareForwardTo<
     delete forwardMap[name];
     delete forwardFnMap[name];
   } else if (typeof forwardTo === "string") {
+    assertForwardTargetExists(name, forwardTo, matcher);
+
     delete forwardFnMap[name];
     forwardMap[name] = forwardTo;
   } else {

@@ -12,9 +12,10 @@ import type { Options, Route, Router } from "@real-router/core";
  * and installs the plugin, which refuses it under the package's name.
  *
  * ⚠ What core refuses at construction never reaches the pass, so it has no
- * cell here: a route without a name or with a non-string path, a forwardTo
- * cycle or a chain past core's depth, a parameter name a route declares twice,
- * and a falsy default bag, which core drops.
+ * cell here: a route without a name or with a non-string path, a forwardTo to a
+ * route the table lacks, a forwardTo cycle or a chain past core's depth, a
+ * parameter name a route declares twice, and a falsy default bag, which core
+ * drops.
  */
 function install(
   routes: Route[],
@@ -37,16 +38,6 @@ describe("forwardTo targets", () => {
         { name: "about", path: "/about" },
       ]),
     ).not.toThrow();
-  });
-
-  it("refuses a target the tree does not hold", () => {
-    expect(() =>
-      install([{ name: "home", path: "/home", forwardTo: "nonexistent" }]),
-    ).toThrow(
-      new Error(
-        '[validation-plugin] validateForwardToConsistency: forwardTo target "nonexistent" does not exist in tree (source route: "home")',
-      ),
-    );
   });
 
   it("refuses a target that requires params the source lacks", () => {

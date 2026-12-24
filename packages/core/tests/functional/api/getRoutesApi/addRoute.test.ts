@@ -711,7 +711,7 @@ describe("core/routes/addRoute", () => {
       // A forwards to B
       expect(getPluginApi(router).forwardState("A", {}).name).toBe("B");
 
-      // Remove B - now A has dangling forwardTo
+      // Removing B drops A's forward to it
       routesApi.remove("B");
 
       // forwardState should return A itself since B no longer exists

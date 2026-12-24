@@ -115,12 +115,12 @@ Refusing to CREATE the shape makes every reader correct by construction.
 
 1. **Blocking** — throws if disposed; a logged no-op during active navigation.
 2. **Validation** — fail-fast structural guards, tree unchanged on error.
-3. **Build artifacts into locals** — a circular/async `forwardTo` or invalid path
-   throws HERE, before the store is touched, so atomicity holds without the
-   validation plugin. Two pre-flights run here too: the **handler-limit** check
-   projected against the surviving external guards, and the **guard-compile** of
-   the new batch — so a malformed batch aborts with both the tree AND the old
-   definition guards intact.
+3. **Build artifacts into locals** — a `forwardTo` that is circular, async or
+   names no route, or an invalid path, throws HERE, before the store is touched,
+   so atomicity holds without the validation plugin. Two pre-flights run here
+   too: the **handler-limit** check projected against the surviving external
+   guards, and the **guard-compile** of the new batch — so a malformed batch
+   aborts with both the tree AND the old definition guards intact.
 4. **Clear definition guards** — preserves external ones; a both-slot name
    re-derives its compiled slot by READING the surviving external guard's stored
    form, so this step executes no application code.

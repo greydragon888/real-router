@@ -238,7 +238,8 @@ describe("add(batch, { parent }) judges the batch in the table's name space (#25
   // the name space passes as well.
 
   it("the routers under test carry the plugin", () => {
-    // A forward to no route: the plugin refuses it, bare core accepts it.
+    // A forward to no route: the plugin's refusal names the door, bare core's
+    // does not.
     expect(
       underParent(guardedRouter([{ name: "p", path: "/p" }], undefined)!, [
         { name: "c", path: "/c", forwardTo: "p.ghost" },

@@ -108,28 +108,22 @@ function assertNotAsync(fn: Function, label: string, routeName: string): void {
 // =============================================================================
 
 /**
- * Validates every one-hop forward: the target exists, and the source has every
- * path slot the target requires.
+ * Validates every one-hop forward: the source has every path slot the target
+ * requires.
  *
- * ⚠ No cycle walk: core refuses a forwardTo cycle, and a chain past its depth,
- * at every door that populates the table, so a registered table holds neither.
+ * ⚠ Nothing else about a forward is asked here: core refuses a target the table
+ * lacks, a cycle and a chain past its depth at every door that populates the
+ * table, so a registered table holds none of them.
  *
  * @param forwardMap - The ONE-HOP forward map, from `PluginApi.getForwardMap()`
- * @param lookup - Existence and path slots of routes that already exist
- * @throws {Error} If any forwardTo target does not exist in the tree
+ * @param lookup - Path slots of routes that already exist
  * @throws {Error} If param incompatibility is detected across a forwardTo pair
  */
 export function validateForwardToConsistency(
   forwardMap: Readonly<Record<string, string>>,
   lookup: RouteLookup,
 ): void {
-  // Check target existence and param compatibility for each static mapping
   for (const [fromRoute, targetRoute] of objectEntries(forwardMap)) {
-    if (!lookup.hasRoute(targetRoute)) {
-      throw atValidationPlugin.plain`validateForwardToConsistency: forwardTo target "${targetRoute}" does not exist in tree (source route: "${fromRoute}")`;
-    }
-
-    // Validate param compatibility: target must not require params absent in source
     const sourceParams = new Set(lookup.getUrlParams(fromRoute));
     // A registered route lists each slot once: core refuses a name it declares
     // twice.

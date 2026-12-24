@@ -13,6 +13,13 @@
 # cache against the limit and these suites read heavily, so the ceiling is
 # reached by cache rather than by demand.
 #
+# Two things make a measurement suspect: one hit of that limit, or memory stalls
+# over STALL_PERCENT of the step. ⚠ `max` counts the unit's own limit alone. The
+# limit of the slice above it and a host short of memory show as stalls, and so
+# does reading back pages that were evicted before the step began: the host
+# lends its memory to production services and to other runners, so a few
+# milliseconds of stall are what a healthy run looks like.
+#
 # Usage:
 #   cgroup-sample.sh capture <snapshot-file>
 #   cgroup-sample.sh report <before-file> <after-file> <label>
@@ -20,6 +27,9 @@
 # bash 3.2 compatible (repo floor): no associative arrays, no ${v^^}, no mapfile.
 
 set -euo pipefail
+
+# The share of the step every task may spend stalled on memory.
+STALL_PERCENT=1
 
 die() {
   # A sampler that reports zeros when it cannot read is worse than no sampler:
@@ -42,12 +52,14 @@ resolve_cgroup() {
   [ -d "$path" ] || die "resolved cgroup path does not exist: $path"
   [ -r "$path/memory.events" ] || die "cannot read $path/memory.events"
   [ -r "$path/memory.pressure" ] || die "cannot read $path/memory.pressure"
+  [ -r "$path/memory.stat" ] || die "cannot read $path/memory.stat"
 
   printf '%s\n' "$path"
 }
 
-# events_field <file> <name> — a `memory.events` line is "<name> <count>".
-events_field() {
+# count_field <file> <name> — a line "<name> <count>", the form of
+# `memory.events`, of `memory.stat` and of `captured_at`.
+count_field() {
   awk -v k="$2" '$1 == k { print $2; found = 1 } END { if (!found) print "" }' "$1"
 }
 
@@ -80,8 +92,10 @@ case "${1:-}" in
     cg=$(resolve_cgroup)
     {
       printf '# cgroup %s\n' "$cg"
+      printf 'captured_at %s\n' "$(date +%s)"
       cat "$cg/memory.events"
       cat "$cg/memory.pressure"
+      cat "$cg/memory.stat"
     } > "$2"
     printf 'cgroup sampler: captured %s from %s\n' "$2" "$cg"
     ;;
@@ -94,18 +108,42 @@ case "${1:-}" in
     [ -r "$before" ] || die "before-snapshot not readable: $before"
     [ -r "$after" ] || die "after-snapshot not readable: $after"
 
-    compute events_field max
-    max_b=$D_BEFORE max_a=$D_AFTER max_d=$D_DELTA
-    compute events_field high
+    compute count_field captured_at
+    seconds=$D_DELTA
+    # The clock counts whole seconds, and a step that fails at once takes none.
+    [ "$seconds" -gt 0 ] || seconds=1
+    compute count_field max
+    max_d=$D_DELTA
+    compute count_field high
     high_d=$D_DELTA
-    compute events_field oom
+    compute count_field oom
     oom_d=$D_DELTA
-    compute events_field oom_kill
+    compute count_field oom_kill
     kill_d=$D_DELTA
     compute pressure_total some
     some_d=$D_DELTA
     compute pressure_total full
     full_d=$D_DELTA
+    compute count_field pgscan_direct
+    direct_d=$D_DELTA
+    compute count_field pgscan_kswapd
+    kswapd_d=$D_DELTA
+    compute count_field workingset_refault_file
+    file_d=$D_DELTA
+    compute count_field workingset_refault_anon
+    anon_d=$D_DELTA
+
+    share=$(awk -v us="$full_d" -v s="$seconds" 'BEGIN { printf "%.2f", us / (s * 10000) }')
+    counters="memory.events max +$max_d, memory.pressure full +$full_d us of $seconds s ($share %), pgscan direct +$direct_d kswapd +$kswapd_d, workingset_refault file +$file_d anon +$anon_d"
+    # The log keeps the counters of every run; the summary has no API.
+    printf 'cgroup sampler: %s: %s\n' "$label" "$counters"
+
+    verdict=""
+    if [ "$max_d" -gt 0 ]; then
+      verdict="the job hit its memory limit"
+    elif [ "$full_d" -gt $((seconds * STALL_PERCENT * 10000)) ]; then
+      verdict="memory stalls took more than $STALL_PERCENT % of the step"
+    fi
 
     summary="${GITHUB_STEP_SUMMARY:-/dev/stdout}"
     # shellcheck disable=SC2016 # the backticks below are MARKDOWN for the job
@@ -120,19 +158,25 @@ case "${1:-}" in
       printf '| `memory.events oom` / `oom_kill` | %s / %s |\n' "$oom_d" "$kill_d"
       printf '| `memory.pressure some` (µs stalled) | %s |\n' "$some_d"
       printf '| `memory.pressure full` (µs, all tasks stalled) | %s |\n' "$full_d"
+      printf '| `pgscan_direct` / `pgscan_kswapd` — pages scanned for eviction | %s / %s |\n' "$direct_d" "$kswapd_d"
+      printf '| `workingset_refault_file` / `_anon` — evicted pages read back | %s / %s |\n' "$file_d" "$anon_d"
       printf '\n'
-      if [ "$max_d" -gt 0 ] || [ "$full_d" -gt 0 ]; then
+      if [ "$max_d" -gt 0 ]; then
         printf '> ⚠ **This job reclaimed under its cgroup ceiling.** Direct reclaim stalls the\n'
         printf '> measured process and re-faults its file pages, so treat this run as suspect\n'
         printf '> and do not let it seed a baseline without a second measurement (#2375).\n'
+      elif [ -n "$verdict" ]; then
+        printf '> ⚠ **Memory stalls took %s %% of the step**, and the job never reached its own\n' "$share"
+        printf '> limit, so the cause is outside it, on the host. Treat this run as suspect and\n'
+        printf '> do not let it seed a baseline without a second measurement (#2375).\n'
       else
-        printf '> No reclaim during this step — counters unchanged (`max` %s → %s).\n' "$max_b" "$max_a"
+        printf '> The job never reached its memory limit, and memory stalls took %s %% of the step.\n' "$share"
       fi
     } >> "$summary"
 
-    if [ "$max_d" -gt 0 ] || [ "$full_d" -gt 0 ]; then
-      printf '::warning title=cgroup reclaim during %s::memory.events max +%s, memory.pressure full +%s us — this measurement is suspect (#2375)\n' \
-        "$label" "$max_d" "$full_d"
+    if [ -n "$verdict" ]; then
+      printf '::warning title=memory during %s::%s — this measurement is suspect (#2375): %s\n' \
+        "$label" "$verdict" "$counters"
     fi
     ;;
 

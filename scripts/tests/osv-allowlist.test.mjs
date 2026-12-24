@@ -51,26 +51,29 @@ const B = "GHSA-bbbb-3333-dddd";
 const BOM = "\uFEFF";
 
 /**
- * The GHSA ids of the lines of `text` that start with an `id` key: a scan of
- * the file beside the parser's reading, so a line in a comment is no record.
+ * The ids of the lines of `text` that start with an `id` key: a scan of the
+ * file beside the parser's reading, so a line in a comment is no record.
  */
 const idLines = (text) =>
-  [...text.matchAll(/^[ \t]*id[ \t]*=[ \t]*["'](GHSA-[^"']+)["']/gm)].map(
+  [...text.matchAll(/^[ \t]*id[ \t]*=[ \t]*["']([^"']+)["']/gm)].map(
     (match) => match[1],
   );
 
-test("on the repository, the region lists the GHSA ids of the file's id lines, in their order", () => {
-  const text = readFileSync(join(repoRoot, SOURCE), "utf8");
-  const scanned = idLines(text);
+// The entries of the real file come and go, so the cell needs none of either kind:
+// the fixture cells are its control.
+test("on the repository, the records are the file's id lines, and the region lists the GHSA ids of them, in their order", () => {
+  const scanned = idLines(readFileSync(join(repoRoot, SOURCE), "utf8"));
+  const ghsa = scanned.filter((id) => id.startsWith("GHSA-"));
 
-  assert.ok(scanned.length > 0, "the scan found no GHSA id");
-  assert.deepEqual(render(repoRoot), [
-    "allow-ghsas:",
-    ...scanned.map((id) => `  - ${id}`),
-  ]);
-  assert.ok(
-    records(repoRoot).some((record) => record.id.startsWith("RUSTSEC-")),
-    "the control needs a record the region leaves out",
+  assert.deepEqual(
+    records(repoRoot).map((record) => record.id),
+    scanned,
+  );
+  assert.deepEqual(
+    render(repoRoot),
+    ghsa.length === 0
+      ? ["allow-ghsas: []"]
+      : ["allow-ghsas:", ...ghsa.map((id) => `  - ${id}`)],
   );
 });
 

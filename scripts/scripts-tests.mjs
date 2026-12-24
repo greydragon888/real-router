@@ -60,6 +60,7 @@ export const TASK = "//#test:tooling";
  */
 export const TOOLING = new Set([
   "bundle-size-base",
+  "cgroup-sample",
   "check-changeset",
   "check-deps-audit",
   "check-doc-anchors",

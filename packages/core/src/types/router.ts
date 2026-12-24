@@ -510,7 +510,9 @@ export interface Route<
   /** Factory function that returns a guard for route deactivation. */
   canDeactivate?: GuardFnFactory<Dependencies>;
   /**
-   * Redirects navigation to another route.
+   * Redirects navigation to another route: its full dotted name, or a callback
+   * that returns one. Registration throws on a name the route table does not
+   * hold; a callback's answer is checked when the forward is resolved.
    *
    * IMPORTANT: forwardTo creates a URL alias, not a transition chain.
    * Guards (canActivate) on the source route are NOT executed.

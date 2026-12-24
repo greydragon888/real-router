@@ -80,6 +80,5 @@ allow-dependencies-licenses:
 # where each entry gives its reason. Dependency Review reads GHSA ids alone;
 # the RUSTSEC entries there are for osv-scanner.
 # >>> sync-config: allow-ghsas — the GHSA ids of scripts/osv-scanner.toml
-allow-ghsas:
-  - GHSA-rwwr-mcmf-whxp
+allow-ghsas: []
 # <<< sync-config: allow-ghsas

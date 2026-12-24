@@ -18,6 +18,10 @@ overrides:
   # an exact 1.4.0 through 5.0.2 and 1.4.3 in 5.1.0, so this overrides that pin
   # on purpose. Drop it when @sonar/scan pins 1.4.4 or later.
   '@sonar/scan>node-forge': ~1.4.4
+  # GHSA-26pv-57r2-4g6r (Medium) is fixed in axios 1.22.0. @sonar/scan 5.1.0, the
+  # latest, pins an exact 1.21.0, so this overrides that pin on purpose. Drop it
+  # when @sonar/scan pins 1.22.0 or later.
+  '@sonar/scan>axios': '>=1.22.0 <2'
   # minimatch 10 carries GHSA-g3hv-75wg-m249 and GHSA-c859-jr93-m5j4, fixed in
   # 11.0.1 and 11.0.8 alone, and glob 13 carries GHSA-c6wh-w8c3-cv3g and
   # GHSA-qxr8-q827-836c, fixed in 14.0.6 alone: each a major above what the
