@@ -2,41 +2,19 @@ import { memo, useMemo } from "react";
 
 import { EMPTY_PARAMS, EMPTY_OPTIONS } from "../constants";
 import {
+  areLinkPropsEqual,
   shouldNavigate,
   targetsAnotherContext,
   buildHref,
   buildActiveClassName,
   navigateWithHash,
   resolveLinkTarget,
-  shallowEqual,
 } from "../dom-utils";
 import { useIsActiveRoute } from "../hooks/useIsActiveRoute";
 import { useRouter } from "../hooks/useRouter";
 
 import type { LinkProps } from "../types";
 import type { FC, MouseEvent } from "react";
-
-function areLinkPropsEqual(
-  prev: Readonly<LinkProps>,
-  next: Readonly<LinkProps>,
-): boolean {
-  return (
-    prev.routeName === next.routeName &&
-    prev.className === next.className &&
-    prev.activeClassName === next.activeClassName &&
-    prev.activeStrict === next.activeStrict &&
-    prev.ignoreQueryParams === next.ignoreQueryParams &&
-    prev.onClick === next.onClick &&
-    prev.target === next.target &&
-    prev.style === next.style &&
-    prev.children === next.children &&
-    prev.hash === next.hash &&
-    shallowEqual(prev.routeParams, next.routeParams) &&
-    shallowEqual(prev.routeSearch, next.routeSearch) &&
-    shallowEqual(prev.to, next.to) &&
-    shallowEqual(prev.routeOptions, next.routeOptions)
-  );
-}
 
 const LinkImpl: FC<LinkProps> = ({
   routeName,
@@ -54,11 +32,6 @@ const LinkImpl: FC<LinkProps> = ({
   children,
   ...props
 }) => {
-  // memo + areLinkPropsEqual guarantees that on bail-out the component does
-  // not render; on render, routeParams/routeOptions either changed reference
-  // (true change) or comparator failed (e.g., BigInt fallback to identity),
-  // so they're safe to use directly in hook deps.
-
   const router = useRouter();
 
   // Resolve the two prop forms into one channel triple (RFC-4 M2 B2, #1548):
@@ -79,8 +52,7 @@ const LinkImpl: FC<LinkProps> = ({
   // `createActiveRouteSource` keys `undefined` as "" and serves every consumer
   // asking the same question from one entry. EMPTY_PARAMS ({}) would miss the
   // fast path and key "{}", splitting this link from the router subscription it
-  // shares (#776). `shallowEqual(undefined, undefined)` keeps the memo
-  // fast-path, so the comparison behaviour is unchanged.
+  // shares (#776).
   //
   // When `hash` prop is set, active state requires both route AND hash to
   // match (#532). Without this, three tab links sharing routeName="settings"

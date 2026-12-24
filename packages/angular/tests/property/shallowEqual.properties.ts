@@ -45,7 +45,7 @@ describe("shallowEqual — Property Tests", () => {
   });
 
   // Invariant 1 (paired) from review §6.2 — symmetry. The implementation
-  // iterates keys of `prev` only; without proper hasOwnProperty + key-count
+  // iterates keys of `prev` only; without the membership check and key-count
   // gating, `shallowEqual(superset, subset)` would falsely return true.
   describe("Invariant 2: symmetry — shallowEqual(a, b) === shallowEqual(b, a)", () => {
     test.prop([arbExtendedRecord, arbExtendedRecord], {
@@ -259,7 +259,7 @@ describe("shallowEqual — Property Tests", () => {
       expect(shallowEqual({ a: 1 }, { a: 1, b: undefined })).toBe(false);
     });
 
-    test("hasOwnProperty guard: same key count but different keys with undefined values → false", () => {
+    test("membership check: same key count but different keys with undefined values → false", () => {
       expect(shallowEqual({ a: undefined }, { b: undefined })).toBe(false);
       expect(shallowEqual({ b: undefined }, { a: undefined })).toBe(false);
     });
@@ -509,11 +509,11 @@ describe("shallowEqual — Property Tests", () => {
       expect(shallowEqual(a, b)).toBe(true);
     });
 
-    test("`hasOwnProperty`-check defends against inherited values when keys overlap", () => {
+    test("the membership check defends against inherited values when keys overlap", () => {
       // If shallowEqual ever switched to `prev[key] === next[key]` without
-      // hasOwnProperty(), a missing own-key whose value lives on the
-      // prototype would falsely match. Verify the current `hasOwnProperty`
-      // guard rejects this case.
+      // the membership check, a missing own-key whose value lives on the
+      // prototype would falsely match. Verify the current check rejects this
+      // case.
       const protoX = { x: 1 };
       const a = Object.create(protoX) as Record<string, unknown>;
 

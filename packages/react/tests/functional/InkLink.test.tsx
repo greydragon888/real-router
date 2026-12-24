@@ -7,7 +7,7 @@ import { InkLink, InkRouterProvider } from "@real-router/react/ink";
 
 import { createTestRouterWithADefaultRouter } from "../helpers";
 
-import type { Router } from "@real-router/core";
+import type { Params, Router } from "@real-router/core";
 import type { MockInstance } from "vitest";
 
 const ON_SELECT_FAILED =
@@ -499,6 +499,91 @@ describe("InkLink", () => {
     // Ink frame still updates because the non-memoised Harness Text changed.
     expect(lastFrame()).toContain("tick:2");
     expect(lastFrame()).toContain("stable");
+  });
+
+  it("does not render again when routeParams is a new object with the same content", async () => {
+    // A bigint keeps the active source of the link out of the cache, so a
+    // render with a new params object asks the router again.
+    const params = () => ({ id: 1n }) as unknown as Params;
+    const isActiveRoute = vi.spyOn(router, "isActiveRoute");
+    const Page = ({ tick, color }: { tick: number; color: string }) => (
+      <InkRouterProvider router={router}>
+        <Text>tick:{tick}</Text>
+        <InkLink routeName="users.view" routeParams={params()} color={color}>
+          User
+        </InkLink>
+      </InkRouterProvider>
+    );
+
+    const { rerender, lastFrame } = render(<Page tick={0} color="red" />);
+
+    await vi.waitFor(() => {
+      expect(isActiveRoute).toHaveBeenCalled();
+    }, WAIT_OPTS);
+
+    const asked = isActiveRoute.mock.calls.length;
+
+    rerender(<Page tick={1} color="red" />);
+    await vi.waitFor(() => {
+      expect(lastFrame()).toContain("tick:1");
+    }, WAIT_OPTS);
+
+    expect(isActiveRoute).toHaveBeenCalledTimes(asked);
+
+    // Control: a render of this link does ask.
+    rerender(<Page tick={2} color="green" />);
+
+    await vi.waitFor(() => {
+      expect(isActiveRoute.mock.calls.length).toBeGreaterThan(asked);
+    }, WAIT_OPTS);
+  });
+
+  it("runs the onSelect of the last render", async () => {
+    const ran = vi.fn();
+    const Page = ({ turn }: { turn: string }) => (
+      <InkRouterProvider router={router}>
+        <InkLink
+          routeName="about"
+          autoFocus
+          onSelect={() => {
+            ran(turn);
+          }}
+        >
+          About
+        </InkLink>
+      </InkRouterProvider>
+    );
+
+    const { rerender, stdin } = render(<Page turn="first" />);
+
+    rerender(<Page turn="last" />);
+    await flushInk();
+    stdin.write(ENTER);
+
+    await vi.waitFor(() => {
+      expect(ran).toHaveBeenCalled();
+    }, WAIT_OPTS);
+
+    expect(ran.mock.calls).toStrictEqual([["last"]]);
+  });
+
+  it("renders again when a prop changes", async () => {
+    const Page = ({ color }: { color: string }) => (
+      <InkRouterProvider router={router}>
+        <InkLink routeName="users.view" color={color}>
+          User
+        </InkLink>
+      </InkRouterProvider>
+    );
+
+    const { rerender, lastFrame } = render(<Page color="red" />);
+
+    rerender(<Page color="green" />);
+
+    // ANSI green foreground = ESC[32m
+    await vi.waitFor(() => {
+      expect(lastFrame()).toContain(`${ESC}[32m`);
+    }, WAIT_OPTS);
   });
 
   it("defaults: no color when none provided and not focused/active", async () => {

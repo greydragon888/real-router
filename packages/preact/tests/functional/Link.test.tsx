@@ -9,6 +9,7 @@ import { Link, RouterProvider } from "@real-router/preact";
 import { createTestRouterWithADefaultRouter } from "../helpers";
 
 import type { Router, State } from "@real-router/core";
+import type { LinkProps } from "@real-router/preact";
 import type { ComponentChildren } from "preact";
 
 describe("Link component", () => {
@@ -758,138 +759,169 @@ describe("Link component", () => {
     });
   });
 
-  describe("memoization (areLinkPropsEqual)", () => {
-    it("should not re-render when routeParams is a fresh inline object with same values (gotcha)", async () => {
-      let renderCount = 0;
+  describe("a re-render that changes only the props of the <a> (#3249)", () => {
+    type AnchorProps = Pick<LinkProps, "title" | "aria-label" | "onMouseOver">;
 
-      function Harness({
-        params,
-      }: Readonly<{
-        params: Record<string, string | number>;
-      }>) {
-        renderCount++;
+    const inbox = (props: AnchorProps) => (
+      <Link routeName="users.list" {...props} data-testid="link">
+        Inbox
+      </Link>
+    );
 
-        return (
-          <Link routeName="users.view" routeParams={params} data-testid="link">
-            Profile
-          </Link>
-        );
-      }
+    it.each<[string, "title" | "aria-label", AnchorProps, AnchorProps]>([
+      ["changes", "title", { title: "1 unread" }, { title: "2 unread" }],
+      ["comes", "aria-label", {}, { "aria-label": "1 unread" }],
+      ["goes", "aria-label", { "aria-label": "1 unread" }, {}],
+      [
+        "was undefined",
+        "aria-label",
+        { "aria-label": undefined },
+        { "aria-label": "1 unread" },
+      ],
+      [
+        "becomes undefined",
+        "aria-label",
+        { "aria-label": "1 unread" },
+        { "aria-label": undefined },
+      ],
+      [
+        "comes in the place of an undefined one",
+        "aria-label",
+        { title: undefined },
+        { "aria-label": "1 unread" },
+      ],
+    ])(
+      "should show an attribute that %s as the last render has it",
+      (_change, attribute, before, after) => {
+        const { rerender } = render(inbox(before), { wrapper });
+        const link = screen.getByTestId("link");
 
-      const { rerender } = render(<Harness params={{ id: "1", page: 2 }} />, {
-        wrapper,
+        expect(link.getAttribute(attribute)).toBe(before[attribute] ?? null);
+
+        rerender(inbox(after));
+
+        expect(link.getAttribute(attribute)).toBe(after[attribute] ?? null);
+      },
+    );
+
+    it("should run the handler of the last render", () => {
+      const ran = vi.fn();
+      const hovered = (render: string): AnchorProps => ({
+        onMouseOver: () => {
+          ran(render);
+        },
       });
+      const { rerender } = render(inbox(hovered("first")), { wrapper });
+      const link = screen.getByTestId("link");
 
-      const rendersAfterFirst = renderCount;
+      rerender(inbox(hovered("last")));
+      fireEvent.mouseOver(link);
 
-      // Same values, but a fresh object literal (new reference).
-      rerender(<Harness params={{ id: "1", page: 2 }} />);
-      // Reordered keys — must also hit the deep-equal bail-out.
-      rerender(<Harness params={{ page: 2, id: "1" }} />);
-
-      expect(renderCount).toBe(rendersAfterFirst + 2);
-      // `page` is undeclared on this route and rides the path bag, so it is not
-      // printed (Phase 2 step 2-1). The subject here is the memo bail-out, and
-      // the href still tracks the params that DO reach the URL.
-      expect(screen.getByTestId("link")).toHaveAttribute("href", "/users/1");
-
-      // Structural change: params now differ → href must update.
-      await act(async () => {
-        rerender(<Harness params={{ id: "2", page: 2 }} />);
-      });
-
-      expect(screen.getByTestId("link")).toHaveAttribute("href", "/users/2");
+      expect(ran.mock.calls).toStrictEqual([["last"]]);
     });
+  });
 
-    it("should re-render when routeParams contains a nested object with new ref (gotcha)", () => {
-      // Locks the CLAUDE.md gotcha: shallowEqual compares routeParams values
-      // via Object.is per key. A nested object has a fresh reference each
-      // render even when its values are equal — Link cannot bail out without
-      // a deep compare, so the consumer must stabilise via `useMemo` if they
-      // care about the re-render. This test confirms the documented behaviour.
-      const linkRenders = vi.fn();
+  describe("memoization (areLinkPropsEqual)", () => {
+    // The nested objects are compared by reference, so this one is kept.
+    const PARAMS = { id: "1" };
 
-      function ProbedLink({
-        params,
-      }: Readonly<{
-        params: Record<string, string | Record<string, string>>;
-      }>) {
-        linkRenders();
-
-        return (
+    it.each([
+      [
+        "routeParams",
+        (className: string) => (
           <Link
             routeName="users.view"
-            routeParams={params}
-            data-testid="nested-link"
-          >
-            Profile (nested params)
-          </Link>
-        );
-      }
-
-      const nested = { sort: "asc" };
-      const { rerender } = render(
-        <ProbedLink params={{ id: "1", filters: nested }} />,
-        { wrapper },
-      );
-
-      const baseline = linkRenders.mock.calls.length;
-
-      // Each rerender constructs a fresh nested `filters` object literal —
-      // shallowEqual sees different refs at the `filters` key and lets the
-      // wrapper through. Number of Link instantiations grows accordingly.
-      rerender(<ProbedLink params={{ id: "1", filters: { sort: "asc" } }} />);
-      rerender(<ProbedLink params={{ id: "1", filters: { sort: "asc" } }} />);
-
-      expect(linkRenders.mock.calls.length).toBeGreaterThan(baseline);
-    });
-
-    it("regression-guard: LinkProps own-key surface matches areLinkPropsEqual coverage (review §8a Link.tsx MEDIUM)", () => {
-      // Type-level lock. The `areLinkPropsEqual` JSDoc in `Link.tsx` requires
-      // every LinkProps OWN field (not inherited HTMLAttributes) to appear in
-      // the comparator's `&&` chain. If a future PR adds a new field to
-      // `LinkProps` in `packages/preact/src/types.ts` without updating this
-      // list AND `areLinkPropsEqual`, the type assertion below fails to
-      // compile (one of the `extends` clauses produces `false`), forcing a
-      // coordinated edit:
-      //   1. extend the `LinkPropsOwnKey` union with the new field
-      //   2. extend `areLinkPropsEqual` to compare it
-      //   3. extend the `expected` list here
-      //
-      // The runtime body is a tautology — the value is verified by the
-      // TypeScript compile step (turbo `type-check` task is part of `build`).
-      const expected = [
-        "routeName",
-        "routeParams",
+            routeParams={{ id: "1" }}
+            className={className}
+          />
+        ),
+      ],
+      [
+        "routeSearch",
+        (className: string) => (
+          <Link
+            routeName="users.list"
+            routeSearch={{ page: "2" }}
+            className={className}
+          />
+        ),
+      ],
+      [
+        "to",
+        (className: string) => (
+          <Link
+            to={{ name: "users.view", params: PARAMS }}
+            className={className}
+          />
+        ),
+      ],
+      [
         "routeOptions",
-        "className",
-        "activeClassName",
-        "activeStrict",
-        "ignoreQueryParams",
-        "hash",
-        "target",
-      ] as const;
+        (className: string) => (
+          <Link
+            routeName="users.list"
+            routeOptions={{ replace: true }}
+            className={className}
+          />
+        ),
+      ],
+      [
+        "dangerouslySetInnerHTML",
+        (className: string) => (
+          <Link
+            routeName="users.list"
+            // eslint-disable-next-line @eslint-react/dom-no-dangerously-set-innerhtml -- the prop under test, with a constant
+            dangerouslySetInnerHTML={{ __html: "<b>Users</b>" }}
+            className={className}
+          />
+        ),
+      ],
+    ])(
+      "should not render again when %s is a new object with the same content",
+      (_prop, link) => {
+        // The link asks for its href on every render.
+        const buildUrl = vi.fn(() => "/stub");
 
-      type ExpectedKey = (typeof expected)[number];
-      type LinkPropsOwnKey =
-        | "routeName"
-        | "routeParams"
-        | "routeOptions"
-        | "className"
-        | "activeClassName"
-        | "activeStrict"
-        | "ignoreQueryParams"
-        | "hash"
-        | "target";
-      type Equal = [ExpectedKey] extends [LinkPropsOwnKey]
-        ? [LinkPropsOwnKey] extends [ExpectedKey]
-          ? true
-          : false
-        : false;
-      const same: Equal = true;
+        router.buildUrl = buildUrl;
 
-      expect(same).toBe(true);
-      expect(expected).toHaveLength(9);
+        const { container, rerender } = render(<>1{link("nav")}</>, {
+          wrapper,
+        });
+
+        buildUrl.mockClear();
+        rerender(<>2{link("nav")}</>);
+
+        expect(container).toHaveTextContent(/^2/);
+        expect(buildUrl).not.toHaveBeenCalled();
+
+        // Control: a render of this link does ask.
+        rerender(<>3{link("nav wide")}</>);
+
+        expect(buildUrl).toHaveBeenCalled();
+      },
+    );
+
+    it("should render again when routeParams holds a nested object that is new (gotcha)", () => {
+      // The values inside are compared by reference: a consumer that cares
+      // keeps the nested object stable with `useMemo`.
+      const buildUrl = vi.fn(() => "/stub");
+
+      router.buildUrl = buildUrl;
+
+      const link = () => (
+        <Link
+          routeName="users.view"
+          routeParams={{ id: "1", filters: { sort: "asc" } }}
+        >
+          User
+        </Link>
+      );
+      const { rerender } = render(link(), { wrapper });
+
+      buildUrl.mockClear();
+      rerender(link());
+
+      expect(buildUrl).toHaveBeenCalled();
     });
 
     it("should not throw when routeParams contains a circular reference", () => {

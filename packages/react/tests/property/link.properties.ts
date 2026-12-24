@@ -1,169 +1,303 @@
+// @vitest-environment jsdom
+
+// packages/react/tests/property/link.properties.ts
+
+/**
+ * `areLinkPropsEqual`, the comparator of the `memo()` around `<Link>`, and the
+ * `<a>` that the link shows because of it.
+ */
+
+import { isDeepStrictEqual } from "node:util";
+
 import { test, fc } from "@fast-check/vitest";
+import { createRouter } from "@real-router/core";
+import { cleanup, fireEvent, render } from "@testing-library/react";
+import { createElement, Fragment } from "react";
+import { afterEach, describe, expect } from "vitest";
 
-import { shallowEqual } from "../../src/dom-utils";
-import {
-  arbRouteName,
-  arbParams,
-  arbPrimitive,
-  NUM_RUNS,
-  type Primitive,
-} from "./helpers";
+import { Link, RouterProvider } from "@real-router/react";
 
-// =============================================================================
-// areLinkPropsEqual — replicated from src/components/Link.tsx
-//
-// The function is NOT exported (it's a module-scope comparator for memo()).
-// We replicate the exact logic here to test its invariants.
-// =============================================================================
+import { areLinkPropsEqual } from "../../src/dom-utils";
+import { arbExtendedPrimitive, arbParams, NUM_RUNS } from "./helpers";
 
-interface LinkPropsLike {
-  routeName: string;
-  className?: string | undefined;
-  activeClassName?: string | undefined;
-  activeStrict?: boolean | undefined;
-  ignoreQueryParams?: boolean | undefined;
-  onClick?: unknown;
-  target?: string | undefined;
-  style?: unknown;
-  children?: unknown;
-  routeParams?: Record<string, unknown> | undefined;
-  routeOptions?: Record<string, unknown> | undefined;
-}
+import type { ReactElement } from "react";
 
-function areLinkPropsEqual(
-  prev: Readonly<LinkPropsLike>,
-  next: Readonly<LinkPropsLike>,
-): boolean {
-  return (
-    prev.routeName === next.routeName &&
-    prev.className === next.className &&
-    prev.activeClassName === next.activeClassName &&
-    prev.activeStrict === next.activeStrict &&
-    prev.ignoreQueryParams === next.ignoreQueryParams &&
-    prev.onClick === next.onClick &&
-    prev.target === next.target &&
-    prev.style === next.style &&
-    prev.children === next.children &&
-    shallowEqual(prev.routeParams, next.routeParams) &&
-    shallowEqual(prev.routeOptions, next.routeOptions)
+type Props = Record<string, unknown>;
+
+/** The props that are equal when the objects in them hold the same. */
+const CONTENT_PROPS = new Set([
+  "routeParams",
+  "routeSearch",
+  "to",
+  "routeOptions",
+  "dangerouslySetInnerHTML",
+]);
+
+/** Another prop of the link, an attribute, a handler, or an unknown name. */
+const arbOtherName = fc
+  .oneof(
+    fc.constantFrom(
+      "routeName",
+      "className",
+      "activeStrict",
+      "hash",
+      "target",
+      "style",
+      "children",
+      "title",
+      "aria-label",
+      "data-count",
+      "onClick",
+      "onFocus",
+      "onMouseEnter",
+      "onMouseOver",
+      "onSelect",
+    ),
+    fc.stringMatching(/^(?:data-)?[a-z]{1,8}$/),
+  )
+  .filter((name) => !CONTENT_PROPS.has(name));
+
+const arbName = fc.oneof(arbOtherName, fc.constantFrom(...CONTENT_PROPS));
+
+const arbLinkProps: fc.Arbitrary<Props> = fc
+  .tuple(
+    fc.dictionary(arbOtherName, arbExtendedPrimitive, { maxKeys: 5 }),
+    fc.dictionary(fc.constantFrom(...CONTENT_PROPS), arbParams),
+  )
+  .map(([others, contents]) => ({ ...others, ...contents }));
+
+/** A new object with the same content, its keys in the opposite order. */
+const copyOf = (value: unknown): Props =>
+  Object.fromEntries(Object.entries(value as Props).toReversed());
+
+/** What the next render of a parent hands over: every object is a new one. */
+const nextRender = (props: Props): Props =>
+  copyOf(
+    Object.fromEntries(
+      Object.entries(props).map(([name, value]) => [
+        name,
+        CONTENT_PROPS.has(name) ? copyOf(value) : value,
+      ]),
+    ),
   );
-}
 
-// =============================================================================
-// Arbitraries
-// =============================================================================
+const without = (props: Props, names: string[]): Props =>
+  Object.fromEntries(
+    Object.entries(props).filter(([name]) => !names.includes(name)),
+  );
 
-const arbClassName = fc.option(fc.string({ minLength: 0, maxLength: 20 }), {
-  nil: undefined,
-});
+/** The answer of the comparator, which is the same in both directions. */
+const areEqual = (a: Props, b: Props): boolean => {
+  const answer = areLinkPropsEqual(a, b);
 
-const arbTarget = fc.option(fc.constantFrom("_blank", "_self", "_parent"), {
-  nil: undefined,
-});
+  expect(areLinkPropsEqual(b, a)).toBe(answer);
 
-const arbLinkProps = fc.record({
-  routeName: arbRouteName,
-  className: arbClassName,
-  activeClassName: arbClassName,
-  activeStrict: fc.option(fc.boolean(), { nil: undefined }),
-  ignoreQueryParams: fc.option(fc.boolean(), { nil: undefined }),
-  onClick: fc.constant(undefined),
-  target: arbTarget,
-  style: fc.constant(undefined),
-  children: fc.constant(undefined),
-  routeParams: fc.option(arbParams, { nil: undefined }),
-  routeOptions: fc.option(arbParams, { nil: undefined }),
-});
+  return answer;
+};
 
-// =============================================================================
-// Reflexivity: areLinkPropsEqual(p, p) === true
-// =============================================================================
-
-describe("reflexivity: areLinkPropsEqual(p, p) === true", () => {
+describe("areLinkPropsEqual", () => {
   test.prop([arbLinkProps], { numRuns: NUM_RUNS.thorough })(
-    "any LinkProps is equal to itself",
-    (props: LinkPropsLike) => {
-      expect(areLinkPropsEqual(props, props)).toBe(true);
+    "1. the same values are equal, and so is the same content in new objects of the content props",
+    (props) => {
+      expect(areEqual(props, nextRender(props))).toBe(true);
+    },
+  );
+
+  test.prop(
+    [arbLinkProps, arbOtherName, arbExtendedPrimitive, arbExtendedPrimitive],
+    { numRuns: NUM_RUNS.thorough },
+  )(
+    "2. another value of any other prop makes them unequal",
+    (props, name, before, after) => {
+      fc.pre(!Object.is(before, after));
+
+      expect(
+        areEqual({ ...props, [name]: before }, { ...props, [name]: after }),
+      ).toBe(false);
+    },
+  );
+
+  test.prop([arbLinkProps, arbName, arbExtendedPrimitive], {
+    numRuns: NUM_RUNS.thorough,
+  })(
+    "3. a prop that comes or goes makes them unequal, whatever its value",
+    (props, name, value) => {
+      const others = without(props, [name]);
+
+      expect(areEqual(others, { ...others, [name]: value })).toBe(false);
+    },
+  );
+
+  test.prop([arbLinkProps, arbName, arbName], { numRuns: NUM_RUNS.thorough })(
+    "4. one undefined prop in the place of another makes them unequal",
+    (props, a, b) => {
+      fc.pre(a !== b);
+
+      const others = without(props, [a, b]);
+
+      expect(
+        areEqual({ ...others, [a]: undefined }, { ...others, [b]: undefined }),
+      ).toBe(false);
+    },
+  );
+
+  test.prop([arbLinkProps, arbParams, arbExtendedPrimitive], {
+    numRuns: NUM_RUNS.thorough,
+  })(
+    "5. a content prop is compared by what its object holds, one level deep",
+    (props, content, value) => {
+      const [key = "other"] = Object.keys(content);
+
+      fc.pre(!Object.is(content[key], value));
+
+      for (const name of CONTENT_PROPS) {
+        const holding = (object: unknown): Props => ({
+          ...props,
+          [name]: object,
+        });
+
+        expect(areEqual(holding(content), holding({ ...content }))).toBe(true);
+        expect(
+          areEqual(holding(content), holding({ ...content, [key]: value })),
+        ).toBe(false);
+        expect(areEqual(holding(content), holding(undefined))).toBe(false);
+        expect(
+          areEqual(
+            holding({ nested: content }),
+            holding({ nested: { ...content } }),
+          ),
+        ).toBe(false);
+      }
+    },
+  );
+
+  test.prop([arbLinkProps, arbOtherName, arbParams], {
+    numRuns: NUM_RUNS.thorough,
+  })(
+    "6. an object in any other prop is equal to itself alone",
+    (props, name, content) => {
+      const holding = (object: Props): Props => ({ ...props, [name]: object });
+
+      expect(areEqual(holding(content), holding(content))).toBe(true);
+      expect(areEqual(holding(content), holding({ ...content }))).toBe(false);
     },
   );
 });
 
-// =============================================================================
-// Symmetry: areLinkPropsEqual(a, b) === areLinkPropsEqual(b, a)
-// =============================================================================
+describe("the <a> of a <Link>", () => {
+  const router = createRouter([
+    { name: "home", path: "/" },
+    { name: "about", path: "/about" },
+  ]);
 
-describe("symmetry: areLinkPropsEqual(a, b) === areLinkPropsEqual(b, a)", () => {
-  test.prop([arbLinkProps, arbLinkProps], { numRuns: NUM_RUNS.thorough })(
-    "comparison is symmetric",
-    (a: LinkPropsLike, b: LinkPropsLike) => {
-      expect(areLinkPropsEqual(a, b)).toBe(areLinkPropsEqual(b, a));
+  let ran: string[] = [];
+
+  /** One function for each value of `runs`: the same value, the same handler. */
+  const handlers = {
+    first: () => {
+      ran.push("first");
     },
-  );
-});
-
-// =============================================================================
-// Single primitive prop change → false
-// =============================================================================
-
-describe("sensitivity: single primitive prop change → not equal", () => {
-  test.prop([arbLinkProps, arbRouteName], { numRuns: NUM_RUNS.standard })(
-    "changing routeName breaks equality",
-    (props: LinkPropsLike, newRouteName: string) => {
-      fc.pre(newRouteName !== props.routeName);
-
-      const modified = { ...props, routeName: newRouteName };
-
-      expect(areLinkPropsEqual(props, modified)).toBe(false);
+    second: () => {
+      ran.push("second");
     },
-  );
+  };
 
-  test.prop([arbLinkProps, fc.boolean()], { numRuns: NUM_RUNS.standard })(
-    "changing activeStrict breaks equality",
-    (props: LinkPropsLike, newValue: boolean) => {
-      fc.pre(newValue !== props.activeStrict);
+  /** Attributes, the `onMouseOver` that `runs` names, and the html inside. */
+  const model = {
+    title: fc.constantFrom("1 unread", "2 unread", undefined),
+    rel: fc.constantFrom("author", "help"),
+    tabIndex: fc.constantFrom(0, -1),
+    target: fc.constantFrom("_self", "_blank"),
+    className: fc.constantFrom("nav", "nav wide"),
+    "aria-label": fc.constantFrom("Inbox", "Inbox, empty"),
+    "aria-disabled": fc.boolean(),
+    "data-count": fc.constantFrom(0, 5),
+    runs: fc.constantFrom("first", "second"),
+    html: fc.constantFrom("<b>Inbox</b>", "<i>Inbox</i>"),
+  };
+  const arbAnchor = fc.record(model, { requiredKeys: [] });
 
-      const modified = { ...props, activeStrict: newValue };
+  type Anchor = Props & { runs?: keyof typeof handlers; html?: string };
 
-      expect(areLinkPropsEqual(props, modified)).toBe(false);
-    },
-  );
+  /** A link, and the same `<a>` that the page writes itself. */
+  const page = ({ runs, html, ...attributes }: Anchor): ReactElement => {
+    const props = {
+      ...attributes,
+      ...(runs !== undefined && { onMouseOver: handlers[runs] }),
+      ...(html !== undefined && { dangerouslySetInnerHTML: { __html: html } }),
+    };
 
-  test.prop([arbLinkProps, arbPrimitive], { numRuns: NUM_RUNS.standard })(
-    "changing className breaks equality",
-    (props: LinkPropsLike, newValue: Primitive) => {
-      const newClassName = String(newValue);
+    return createElement(RouterProvider, {
+      router,
+      children: createElement(
+        Fragment,
+        null,
+        createElement(Link, { routeName: "about", ...props }),
+        createElement("a", { href: "/about", ...props }),
+      ),
+    });
+  };
 
-      fc.pre(newClassName !== props.className);
+  const whatItIs = (
+    anchor: HTMLAnchorElement,
+  ): { ran: string[]; html: string; attributes: Props } => {
+    ran = [];
+    fireEvent.mouseOver(anchor);
 
-      const modified = { ...props, className: newClassName };
+    return {
+      ran,
+      html: anchor.innerHTML,
+      attributes: Object.fromEntries(
+        [...anchor.attributes].map(({ name, value }) => [name, value]),
+      ),
+    };
+  };
 
-      expect(areLinkPropsEqual(props, modified)).toBe(false);
-    },
-  );
-});
+  afterEach(() => {
+    cleanup();
+  });
 
-// =============================================================================
-// Deep-equal routeParams with same key order → true
-// =============================================================================
+  test.prop(
+    [
+      arbAnchor,
+      arbAnchor,
+      fc.subarray(Object.keys(model), { minLength: 1, maxLength: 2 }),
+    ],
+    { numRuns: NUM_RUNS.thorough },
+  )(
+    "7. it is the <a> that the page would write itself, after a re-render too",
+    (first, other, changed) => {
+      // The last render differs from the first in one prop or two.
+      const kept = Object.keys(model).filter((name) => !changed.includes(name));
+      const last: Anchor = {
+        ...without(first, changed),
+        ...without(other, kept),
+      };
 
-describe("deep-equal: routeParams with same key order → equal", () => {
-  test.prop([arbLinkProps, arbParams], { numRuns: NUM_RUNS.thorough })(
-    "identical routeParams objects compare as equal",
-    (props: LinkPropsLike, params: Record<string, Primitive>) => {
-      const a = { ...props, routeParams: { ...params } };
-      const b = { ...props, routeParams: { ...params } };
+      // A copy, because `fc.record` also makes objects with no prototype.
+      fc.pre(!isDeepStrictEqual({ ...first }, last));
 
-      expect(areLinkPropsEqual(a, b)).toBe(true);
-    },
-  );
+      const { container, rerender, unmount } = render(page(first));
+      const [link, anchor] = container.querySelectorAll("a");
 
-  test.prop([arbLinkProps, arbParams], { numRuns: NUM_RUNS.thorough })(
-    "identical routeOptions objects compare as equal",
-    (props: LinkPropsLike, options: Record<string, Primitive>) => {
-      const a = { ...props, routeOptions: { ...options } };
-      const b = { ...props, routeOptions: { ...options } };
+      for (const props of [first, last]) {
+        rerender(page(props));
 
-      expect(areLinkPropsEqual(a, b)).toBe(true);
+        const expected = whatItIs(anchor);
+
+        // Control: the `<a>` is what these props say.
+        expect(expected).toStrictEqual({
+          ran: "runs" in props ? [props.runs] : [],
+          html: props.html ?? "",
+          attributes: expect.objectContaining({
+            href: "/about",
+            ...("rel" in props && { rel: props.rel }),
+          }),
+        });
+        expect(whatItIs(link)).toStrictEqual(expected);
+      }
+
+      unmount();
     },
   );
 });

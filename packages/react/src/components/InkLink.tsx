@@ -3,7 +3,7 @@ import { Text, useFocus, useInput } from "ink";
 import { memo } from "react";
 
 import { EMPTY_OPTIONS, EMPTY_PARAMS } from "../constants";
-import { shallowEqual } from "../dom-utils";
+import { areLinkPropsEqual } from "../dom-utils";
 import { useIsActiveRoute } from "../hooks/useIsActiveRoute";
 import { useRouter } from "../hooks/useRouter";
 
@@ -42,30 +42,6 @@ function reportOnSelectFailure(error: unknown): void {
   console.error(
     "[real-router] InkLink onSelect threw; proceeding with navigation.",
     error,
-  );
-}
-
-function areInkLinkPropsEqual(
-  prev: Readonly<InkLinkProps>,
-  next: Readonly<InkLinkProps>,
-): boolean {
-  return (
-    prev.routeName === next.routeName &&
-    prev.activeStrict === next.activeStrict &&
-    prev.ignoreQueryParams === next.ignoreQueryParams &&
-    prev.color === next.color &&
-    prev.activeColor === next.activeColor &&
-    prev.focusColor === next.focusColor &&
-    prev.inverse === next.inverse &&
-    prev.activeInverse === next.activeInverse &&
-    prev.focusInverse === next.focusInverse &&
-    prev.id === next.id &&
-    prev.autoFocus === next.autoFocus &&
-    prev.onSelect === next.onSelect &&
-    prev.children === next.children &&
-    shallowEqual(prev.routeParams, next.routeParams) &&
-    shallowEqual(prev.routeSearch, next.routeSearch) &&
-    shallowEqual(prev.routeOptions, next.routeOptions)
   );
 }
 
@@ -168,9 +144,6 @@ const InkLinkImpl: FC<InkLinkProps> = ({
   return <Text {...textProps}>{children}</Text>;
 };
 
-export const InkLink: FC<InkLinkProps> = memo(
-  InkLinkImpl,
-  areInkLinkPropsEqual,
-);
+export const InkLink: FC<InkLinkProps> = memo(InkLinkImpl, areLinkPropsEqual);
 
 InkLink.displayName = "InkLink";

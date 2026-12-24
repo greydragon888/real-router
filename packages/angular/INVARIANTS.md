@@ -87,11 +87,11 @@ These properties drive a structural double: its own `isActiveRoute` decides, and
 | 3 | **NaN-aware** — uses `Object.is`, not `===` | `Object.is(NaN, NaN) === true`, `Object.is(+0, -0) === false` |
 | 4 | **Nullable short-circuit** — `(undefined, record)` and `(record, undefined)` both return `false`; `(undefined, undefined) === true` | Without the guard, the iteration loop would NPE |
 | 5 | **Key-count short-circuit** — different `Object.keys.length` → immediate `false` | Performance invariant; also makes superset comparisons correct |
-| 6 | **Key-order insensitivity** — `{a:1, b:2}` ≡ `{b:2, a:1}` | One-side iteration + `hasOwnProperty` lookup makes the verdict order-independent |
+| 6 | **Key-order insensitivity** — `{a:1, b:2}` ≡ `{b:2, a:1}` | One-side iteration + a lookup in the key list of the other side makes the verdict order-independent |
 | 7 | **Symbol values compared by reference** | Object.is on identity-equal symbols returns true, distinct refs false |
 | 8 | **Date compared by reference, NOT by epoch** — distinct `Date` refs with equal epoch are unequal | No deep-equality fast path |
 | 9 | **No deep compare** — structurally-identical-but-distinct nested objects are unequal | Locks shallow semantics |
-| 10 | **`hasOwnProperty` guard** — explicit-undefined keys are NOT equal to missing keys with the same count | Without the guard, two records with same key count but different keys whose values are `undefined` would falsely compare equal |
+| 10 | **Membership check** — explicit-undefined keys are NOT equal to missing keys with the same count | Without the check, two records with same key count but different keys whose values are `undefined` would falsely compare equal |
 | 11 | **BigInt values compared by Object.is (by value)** | `Object.is(1n, 1n) === true`; locks acceptance of BigInt in records |
 | 12 | **Symbol-keyed properties excluded by `Object.keys`** | Two records differing only in Symbol-keyed values compare equal — locks contract against a future `Reflect.ownKeys()` switch |
 | 13 | **Empty objects are equal** — `shallowEqual({}, {}) === true` | Length-0 short-circuit; iteration loop is vacuously true |
