@@ -2,12 +2,12 @@
 "@real-router/core": minor
 ---
 
-Add `PluginApi.readPath()` for a plugin that navigates to an address, and remove `PluginApi.emitTransitionError()` (#3017)
+Add `PluginApi.readPath()` for a plugin that reads an address, and remove `PluginApi.emitTransitionError()` (#3017)
 
 `getPluginApi(router).readPath(path)` reads an address the way `router.start()` reads its own, and answers `{ state, refused, navigate(options) }` before anything moves:
 
 - `state` is what the address shows: the matched state, or the not-found page under `allowNotFound`.
-- `refused` is what reading the address failed with: an error a callback threw, the route's `decodeParams` for one, or the refusal of a state that does not print.
+- `refused` is what reading the address failed with: an error a callback threw, the route's `decodeParams` for one, or the refusal of a state that does not print. A plugin that only looks, as a preload does, needs no `catch`; `matchPath()` throws the same error.
 - `navigate()` commits `state`. Without one it rejects, with `refused` or with `ROUTE_NOT_FOUND`, and `onTransitionError` hears the rejection, as it hears a failed `router.navigate()`.
 
 **Breaking Change:** `emitTransitionError()` is gone. A plugin called it to report a URL no route matches, after it had matched the URL itself. Navigate the reading instead:
