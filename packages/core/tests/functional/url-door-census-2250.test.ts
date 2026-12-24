@@ -25,10 +25,10 @@ import { describe, expect, it } from "vitest";
  * a migration into the literal column.
  *
  * ⚠ **The rule is CO-OCCURRENCE in the enclosing function, not the shape of the
- * expression.** `shared/dom-utils/link-utils.ts` assigns the resolved path to a
- * local inside a `try` and reaches `??` two statements later, so a predicate
- * reading only the `??` operands calls it standalone. The CONTROL pins that
- * boundary in both polarities.
+ * expression.** `shared/dom-utils/link-utils.ts` asks the literal door in one arm
+ * of an `if` and the resolving one in the other, so a predicate reading the
+ * operands of a `??` calls it standalone. The CONTROL pins that boundary in both
+ * polarities.
  *
  * ⚠ **`packages/core/src` is out of scope**, because core IS the literal door —
  * every call there is its implementation rather than a consumer of it.
@@ -252,12 +252,13 @@ describe("which door a URL producer outside core asks (#2250)", () => {
     // these two do not produce, so the manifest stays literal and the two
     // answers cannot diverge unnoticed.
     //
-    // `printOf` prints inside the hydration adoption's own `forwardState`
-    // interceptor, and what it prints is resolved already: that interceptor's
-    // answer, and the state the server committed (#3234). The resolving door
-    // would ask `forwardState` again and re-enter the interceptor.
+    // Both prints of the hydration adoption print a state resolved already
+    // (#3234). `servedPathOf` prints the one the server committed; `printOf` runs
+    // inside the adoption's own `forwardState` interceptor and prints what the
+    // chain below it answered: the resolving door would re-enter the interceptor.
     expect(doors.standalone).toStrictEqual([
       "packages/ssr-utils/src/adoption.ts::printOf",
+      "packages/ssr-utils/src/adoption.ts::servedPathOf",
       "packages/ssr-utils/src/getStaticPaths.ts::getStaticPaths",
       "packages/ssr-utils/src/getStaticPaths.ts::pathForEntry",
     ]);
@@ -292,8 +293,14 @@ describe("which door a URL producer outside core asks (#2250)", () => {
       standalone: 1,
     });
 
-    // The boundary the docblock names: the resolving call is TWO statements
-    // away and behind a `try`, which is the real shape in `link-utils`.
+    // The boundary the docblock names: the resolving call is in the other arm
+    // of an `if`, as in `link-utils`, or behind a `try` statements away.
+    expect(
+      run(`function f(r) {
+        if (api(r) === undefined) { return r.buildPath("a"); }
+        return api(r).buildNavigationState("a").path;
+      }`),
+    ).toStrictEqual({ fallback: 1, standalone: 0 });
     expect(
       run(`function f(r) {
         let v;

@@ -7,6 +7,7 @@ import type {
   NavigationTarget,
   Params,
   Router,
+  RouteTree,
   SearchParams,
   State,
 } from "@real-router/core";
@@ -55,11 +56,10 @@ function isUnreadableRouter(candidate: unknown): boolean {
  * The registry lookup, ALONE — and standing alone is what makes the warning
  * correct (#2294).
  *
- * ⚑ Inside the resolve-and-print `try` this could not be told apart from a
- * `forwardState` that threw for a reason the arm handles deliberately. The
- * channel guard (#1572) is exactly that, and it fires on a router that IS
- * registered and IS branded — so a check made there would report duplicated core
- * on a perfectly healthy one.
+ * ⚑ Beside the resolving door a refused lookup could not be told apart from a
+ * throw of that door. The channel guard (#1572) throws there on a router that
+ * IS registered and IS branded, so a check made there would report duplicated
+ * core on a perfectly healthy one.
  */
 function readPluginApi(
   router: Router,
@@ -363,84 +363,57 @@ export function buildHref(
       //     to the current page URL → silent self-navigation on click.
       //   - `null` (type-contract violation) → would render `<a href={null}>`,
       //     stringified to `"null"` in some renderers.
-      // Either case falls through to the `router.buildPath` fallback below.
+      // Either case falls through to core's own print below.
       if (typeof url === "string" && url.length > 0) {
         return url;
       }
     }
 
     // ⚑ RESOLVE, then print (#2250). An href is a promise about where the click
-    // lands, and the click resolves `forwardTo`. `router.buildPath` alone is
-    // class LITERAL by record and answers about the route it was NAMED —
-    // INVARIANTS #8 keeps that so a plugin can build a state for an alias
-    // without being teleported off it — so the chain is resolved FIRST and the
-    // printer prints the target. The door choice belongs here rather than one
-    // layer down.
+    // lands, and the click resolves `forwardTo`; `router.buildPath` alone prints
+    // the route it was NAMED (INVARIANTS #8). So a throw of either step — a
+    // route's callback, an interceptor, core's refusal of the channels — reaches
+    // the outer `catch`: the click fails on it too, and a literal path would
+    // lead elsewhere.
     //
-    // ⚠ **The `??` is not reached by a name the table does not hold.** The
-    // resolving door is `forwardState` (#2265), which ANSWERS for an unknown
-    // route (measured — it does not validate the name), leaving the printer to
-    // throw. `packages/react/INVARIANTS.md` row 3 holds — `Both throw →
-    // undefined + console.error` — but it is reached by both printers throwing,
-    // not by a `undefined` the `??` absorbs. What the `??` IS load-bearing for
-    // is the two cases below.
+    // ⚠ **The literal path is for a router `getPluginApi` refuses**, a test
+    // double or a `Proxy` wrapper: it has no resolving door. Vue's
+    // `Link.reactive-router-2294.test.ts`, a router behind `reactive()`, owns
+    // that.
     //
-    // ⚠ **The fallback is also where the channel guard lands (#1572).** A route's
-    // declared query name handed in the PATH bag makes the class-① door throw
-    // where `buildPath` answers, so the `??` prints the literal path — the same
-    // href this arm has always rendered. Under a URL plugin the guard is not
-    // swallowed: `router.buildUrl` throws and the outer `catch` drops the href.
+    // ⚠ **`forwardState`, not `buildNavigationState`.** Both resolve the whole
+    // chain, and the href is identical — but the committing door opts into
+    // `reportUndeclaredParamKey`, and an href COMMITS NOTHING. That diagnostic
+    // is for a state you are about to persist, which is why `canNavigateTo`
+    // is silent despite sharing `navigate`'s form (#2248 / #1581).
+    // ⚑ **`buildPathResolved`, not `router.buildPath` — ONE href is ONE pass
+    // of the chain (#2260).** The facade's printer runs the `forwardState`
+    // seam a door lower (#2087), which is right for a caller holding a raw
+    // intent and a SECOND pass for this one, which just resolved. Counted,
+    // because nothing in either door's source says "twice": the second pass
+    // is what two individually-correct doors compose to.
     //
-    // ⚠ **The inner `try` keeps this helper's STRUCTURAL contract.** `buildHref`
-    // is handed a `Router`-shaped object, not necessarily a registered one, and
-    // `getPluginApi` resolves it through `getInternals` — a WeakMap keyed on
-    // identity, which REFUSES a test double or a `Proxy` wrapper. Such a router
-    // keeps the literal path; vue's `Link.reactive-router-2294.test.ts`, a
-    // router behind `reactive()`, owns that.
-    let resolved: string | undefined;
+    // ⚠ A plugin author registers one interceptor and has no reason to expect
+    // two invocations per href — a stateful one double-counts. Cost is the
+    // lesser half: +1333 ns per href with `search-schema` +
+    // `persistent-params` installed, per `<Link>` per render.
     const api = readPluginApi(router, routeName);
+    let path: string;
 
-    try {
-      // ⚠ **`forwardState`, not `buildNavigationState`.** Both resolve the whole
-      // chain, and the href is identical — but the committing door opts into
-      // `reportUndeclaredParamKey`, and an href COMMITS NOTHING. That diagnostic
-      // is for a state you are about to persist, which is why `canNavigateTo`
-      // is silent despite sharing `navigate`'s form (#2248 / #1581).
-      // ⚑ **`buildPathResolved`, not `router.buildPath` — ONE href is ONE pass
-      // of the chain (#2260).** The facade's printer runs the `forwardState`
-      // seam a door lower (#2087), which is right for a caller holding a raw
-      // intent and a SECOND pass for this one, which just resolved. Counted,
-      // because nothing in either door's source says "twice": the second pass
-      // is what two individually-correct doors compose to.
-      //
-      // ⚠ A plugin author registers one interceptor and has no reason to expect
-      // two invocations per href — a stateful one double-counts. Cost is the
-      // lesser half: +1333 ns per href with `search-schema` +
-      // `persistent-params` installed, per `<Link>` per render.
-      //
-      // ⚠ `api?.` is a TYPE gate, not a runtime guard, and naming it so keeps it
-      // from being read as one: calling `forwardState` on `undefined` throws
-      // into the same `catch` for the same outcome, so a mutant dropping the
-      // check is EQUIVALENT. What it buys is that TypeScript can see the call is
-      // safe below a lookup that may have failed (#2294).
-      const forwarded = api?.forwardState(routeName, routeParams, routeSearch);
+    if (api === undefined) {
+      path = router.buildPath(routeName, routeParams, routeSearch);
+    } else {
+      const forwarded = api.forwardState(routeName, routeParams, routeSearch);
 
-      resolved =
-        forwarded &&
-        api?.buildPathResolved(
-          forwarded.name,
-          forwarded.params,
-          forwarded.search,
-        );
-    } catch {
-      resolved = undefined;
+      path = api.buildPathResolved(
+        forwarded.name,
+        forwarded.params,
+        forwarded.search,
+      );
     }
 
-    const path =
-      resolved ?? router.buildPath(routeName, routeParams, routeSearch);
-
     // Symmetric to the buildUrl guard above (#S1 audit, Invariant 12).
-    // `router.buildPath` is typed `string`, but defends against:
+    // The print is typed `string`, but defends against:
     //   - `""` (empty string) — would render `<a href="">`, which resolves
     //     to the current page URL → silent self-navigation on click.
     //   - non-string type-contract violations from custom path-matchers.
@@ -456,12 +429,60 @@ export function buildHref(
     const href = HOST_PREFIX.test(path) ? `/.${path}` : path;
 
     return normHash ? `${href}#${encodeFragmentInline(normHash)}` : href;
+  } catch (error) {
+    reportUnbuilt(router, routeName, error);
+
+    return undefined;
+  }
+}
+
+/**
+ * Whether the router's table holds no route of that name. `false` for a router
+ * core cannot read: what its table holds is not known.
+ *
+ * ⚑ The published tree, not `getRoutesApi(router).has`: every application with
+ * a link would bundle the route CRUD for one lookup on the failure path.
+ */
+function lacksRoute(router: Router, routeName: string): boolean {
+  try {
+    let node: RouteTree | undefined = getPluginApi(router).getTree();
+
+    for (const segment of routeName.split(".")) {
+      node = node?.children.get(segment);
+    }
+
+    return node === undefined;
   } catch {
+    return false;
+  }
+}
+
+/**
+ * Reports why the route has no href: the table does not hold it, or `error`
+ * stopped the build.
+ */
+function reportUnbuilt(
+  router: Router,
+  routeName: string,
+  error: unknown,
+): void {
+  if (lacksRoute(router, routeName)) {
     console.error(
       `[real-router] Route "${routeName}" is not defined. The element will render without an href attribute.`,
     );
 
-    return undefined;
+    return;
+  }
+
+  const line = `[real-router] The href of route "${routeName}" could not be built. The element will render without an href attribute.`;
+
+  // Node's console throws on an error it cannot format — one whose `cause` is a
+  // revoked Proxy — and this runs in a render: the line goes out with what the
+  // console threw instead.
+  try {
+    console.error(line, error);
+  } catch (printError) {
+    console.error(line, printError);
   }
 }
 

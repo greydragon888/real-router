@@ -99,6 +99,45 @@ describe("RealLink / RealLinkActive (AOT)", () => {
     expect(anchor.getAttribute("href")).toBe("/users/7");
   });
 
+  // The anchor outlives the target it was built for: the address of the last one
+  // would lead to another page than the link names.
+  it("a realLink whose href cannot be built any more drops the attribute (#2853)", async () => {
+    @Component({
+      template: `<a realLink routeName="users.profile" [routeParams]="params()"
+        >Profile</a
+      >`,
+      imports: [RealLink],
+    })
+    class TestHost {
+      readonly params = signal<Params>({ id: "1" });
+    }
+
+    const printed = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    onTestFinished(() => {
+      printed.mockRestore();
+    });
+
+    const fixture = mount(TestHost);
+    const anchor = fixture.nativeElement.querySelector(
+      "a",
+    ) as HTMLAnchorElement;
+    const hrefWith = async (params: Params): Promise<string | null> => {
+      fixture.componentInstance.params.set(params);
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      return anchor.getAttribute("href");
+    };
+
+    expect(anchor.getAttribute("href")).toBe("/users/1");
+
+    await expect(hrefWith({})).resolves.toBeNull();
+    expect(printed).toHaveBeenCalledTimes(1);
+
+    await expect(hrefWith({ id: "1" })).resolves.toBe("/users/1");
+  });
+
   it("realLink `to` click navigates via the decomposed descriptor (#1548)", async () => {
     // Covers `onClick` under AOT (the jit twin exists, but the AOT-emit onClick
     // is only reached by a real click here — the other AOT tests drive

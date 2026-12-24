@@ -1009,6 +1009,13 @@ const LEDGER = new Map<string, string>([
     NOT,
   ],
 
+  // Whether a predicate reports the throw it answers `false` for (#3017).
+  [
+    "namespaces/RoutesNamespace/encoderThrows.ts › isEncoderThrow › read:registry",
+    NOT,
+  ],
+  ["Router.ts › canNavigateTo › call:isEncoderThrow", NOT],
+
   // Predicates handed on through the wiring.
   ["wiring/wireNamespaces.ts › isIdle › phase:isIdle", NOT],
   ["wiring/wireNamespaces.ts › isStarting › phase:isStarting", NOT],

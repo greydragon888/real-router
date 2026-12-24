@@ -1729,7 +1729,8 @@ const LEDGER: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   "shared/dom-utils/link-utils.ts": {
     "buildActiveClassName › slot:seen": NO,
     "buildHref › slot:normHash": NO,
-    "buildHref › slot:resolved": NO,
+    "buildHref › slot:path": NO,
+    "lacksRoute › slot:node": NO,
     "navigateWithHash › sign:navigate": NO,
     "navigateWithHash › slot:navigatedSearch": NO,
   },

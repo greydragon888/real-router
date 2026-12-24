@@ -832,6 +832,7 @@ describe("consumer census (#2303)", () => {
         src: ["maxDependencies"],
         tests: [],
       },
+      "getPluginApi.getTree()": { src: ["children"], tests: [] },
       "getPluginApi.logger": { src: ["error", "warn"], tests: [] },
       "getPluginApi.makeState()": {
         src: [],

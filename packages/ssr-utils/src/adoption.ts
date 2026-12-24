@@ -5,6 +5,8 @@ import type {
   SerializedRouterState,
 } from "@real-router/core/types";
 
+const LOGGER_CONTEXT = "ssr-utils";
+
 const objectEntries = Object.entries;
 const objectFromEntries = Object.fromEntries;
 
@@ -15,11 +17,42 @@ interface Printable {
   readonly search?: SearchParams | undefined;
 }
 
-/** The path `state` prints, or `undefined` when it cannot be printed. */
+/**
+ * The path `state` prints, or `undefined` when it cannot be printed. The door
+ * that resolved the state prints it next, so the throw is that door's to
+ * report.
+ */
 function printOf(api: PluginApi, state: Printable): string | undefined {
   try {
     return api.buildPathResolved(state.name, state.params, state.search);
   } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The path the payload's state prints. A state that cannot be printed is
+ * reported with what stopped it, and answers `undefined`.
+ */
+function servedPathOf(
+  api: PluginApi,
+  payload: SerializedRouterState,
+): string | undefined {
+  try {
+    return api.buildPathResolved(payload.name, payload.params, payload.search);
+  } catch (error) {
+    // A bare `{ path }` names no state, nor does a payload that is not an
+    // object.
+    const name = (payload as { name?: unknown } | null)?.name;
+
+    if (typeof name === "string") {
+      api.logger.warn(
+        LOGGER_CONTEXT,
+        `The server's state of route "${name}" cannot be printed, so its params and search are read from the URL alone.`,
+        error,
+      );
+    }
+
     return undefined;
   }
 }
@@ -49,7 +82,8 @@ function completeFrom<T extends Params>(fromPath: T, fromPayload: unknown): T {
  * the payload holds and that state lacks takes the payload's value, so a key a
  * route's `encodeParams` leaves out of the URL survives. A payload whose state
  * prints another path than its own `path` matches describes another state, and
- * none of it is adopted (#2060); nor is one that cannot be printed.
+ * none of it is adopted (#2060); nor is one that cannot be printed, which is
+ * reported.
  *
  * Returns what removes the interceptor.
  */
@@ -57,7 +91,7 @@ export function adoptPayloadState(
   api: PluginApi,
   payload: SerializedRouterState,
 ): () => void {
-  const served = printOf(api, payload);
+  const served = servedPathOf(api, payload);
 
   if (served === undefined) {
     return () => {

@@ -686,7 +686,9 @@ const SWALLOWING: readonly Swallowing[] = [
     channel: "returned",
     succeeds: true,
     swallowed: false,
-    logged: [],
+    logged: [
+      'warn [router.canNavigateTo] Printing route "e" threw while answering the predicate; treating the route as unreachable.',
+    ],
     door: async (answer, options) => {
       const router = createRouter(
         withRoute({

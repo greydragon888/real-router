@@ -87,10 +87,10 @@ describe("encodeFragmentInline — Property Tests", () => {
   describe("Invariant 2: totality — never throws on any Unicode input", () => {
     // The helper is called from buildHref's fallback path on every Link
     // render with `hash`; a runtime throw would surface as `undefined` href
-    // (caught by the buildHref try/catch) with a misleading "Route … is not
-    // defined" error in the console. The property locks total semantics over
-    // the full Unicode plane (BMP + supplementary, including unpaired
-    // surrogates that encodeURI handles by throwing on malformed sequences).
+    // (caught by the buildHref try/catch) with an error in the console. The
+    // property locks total semantics over the full Unicode plane (BMP +
+    // supplementary, including unpaired surrogates that encodeURI handles by
+    // throwing on malformed sequences).
     test.prop([fc.string()], { numRuns: NUM_RUNS.thorough })(
       "ASCII totality — never throws",
       (input) => {

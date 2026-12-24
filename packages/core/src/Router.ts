@@ -61,6 +61,7 @@ import {
 } from "./namespaces/OptionsNamespace/limits";
 import { deriveMatcherOptions } from "./namespaces/OptionsNamespace/matcherOptions";
 import { CACHED_ALREADY_STARTED_ERROR } from "./namespaces/RouterLifecycleNamespace/constants";
+import { isEncoderThrow } from "./namespaces/RoutesNamespace/encoderThrows";
 import { isUnresolvedAddress } from "./namespaces/RoutesNamespace/readAddress";
 import { recordNavigationEnd } from "./navigationEnds";
 import { buildURL, canonicalize, materialize } from "./pipeline";
@@ -644,10 +645,9 @@ export class Router<
 
         // ⚠ No channel assert, and that is inherited rather than overlooked:
         // the facade's printer has none either, because render-path predicates
-        // are not instrumented (#1572 / #1581). The href door's `??` fallback
-        // depends on it — a declared query name handed in the PATH bag makes
-        // the RESOLVING door throw and this one print, which is the href that
-        // arm has always rendered.
+        // are not instrumented (#1572 / #1581). The channels arrive resolved,
+        // and it is the RESOLVING door that refuses a declared query name
+        // handed in the PATH bag.
         //
         // ⚑ Core does not hold the refusals here — it asks whether anyone
         // objects (#2388): about the caller's two bags, then at the position
@@ -1266,10 +1266,11 @@ export class Router<
     // `forwardState`, not the seam). Left bare, this one would make the two
     // render-path predicates disagree about what a throwing resolution means.
     //
-    // A separate `try` rather than widening the one below: that one is SILENT by
-    // design (an unbuildable path is a normal "unreachable with this input"
-    // answer, #725), while user code crashing is an operational fault that must
-    // never vanish — the same split #959 draws for a throwing guard.
+    // A separate `try` rather than widening the one below: that one is SILENT
+    // about core's refusal (an unbuildable path is a normal "unreachable with
+    // this input" answer, #725), while user code crashing is an operational
+    // fault that must never vanish — the same split #959 draws for a throwing
+    // guard.
     // Stages ① + ③ + the mode gate, one pass through the pipeline (nav-pipeline
     // Phase 2, step 2-3). `canonicalize` reaches the `forwardState` seam through
     // `port.resolveForward`, which IS `ctx.forwardState` — so the resolution,
@@ -1321,14 +1322,24 @@ export class Router<
     // A capability predicate must answer, not throw: if the target path can't be
     // built from these params (e.g. a required path param is missing), the route
     // is simply unreachable with this input — return `false` rather than letting
-    // `buildPath` throw (#725).
+    // `buildPath` throw (#725). The route's `encodeParams` runs here too, and
+    // its throw is a crash of user code, not such an answer.
     let toState: State;
 
     try {
       // ⑤a then ⑤b, from the SAME canonical intent — so `toState.search` and
       // `toState.path` cannot drift.
       toState = materialize(canonical, buildURL(canonical, port));
-    } catch {
+    } catch (error) {
+      // An encoder's throw is reported as the resolution's throw above is.
+      if (isEncoderThrow(error)) {
+        ctx.logger.warn(
+          "router.canNavigateTo",
+          `Printing route "${name}" threw while answering the predicate; treating the route as unreachable.`,
+          error,
+        );
+      }
+
       return false;
     }
 

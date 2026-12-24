@@ -255,6 +255,121 @@ describe("hydration adopts the server's state, then moves to the address (#3234)
       expect(state.params).toStrictEqual({ id: "1", from: "list" });
     });
 
+    describe("a payload whose state cannot be printed (#3017)", () => {
+      type Line = [level: string, message: string, thrown: unknown];
+
+      /** A date in the path, and a param the path does not print. */
+      const DAY: Route = {
+        name: "day",
+        path: "/day/:day",
+        decodeParams: ({ params, search }) => ({
+          params: { ...params, day: new Date(params.day) },
+          search,
+        }),
+        encodeParams: ({ params, search }) => ({
+          params: {
+            day: (params.day as unknown as Date).toISOString().slice(0, 10),
+          },
+          search,
+        }),
+      };
+
+      /** Hydrates a client that reports to `lines`, with no URL plugin. */
+      async function hydrateWith(
+        payload: string | { path: string },
+        route: Route = DAY,
+      ): Promise<{ state: State | undefined; lines: Line[] }> {
+        const lines: Line[] = [];
+
+        router = createRouter([...routes(), route], {
+          allowNotFound: true,
+          logger: {
+            level: "none",
+            callbackIgnoresLevel: true,
+            callback: (level, context, message, ...args) => {
+              if (context === "ssr-utils") {
+                lines.push([level, message, args[0]]);
+              }
+            },
+          },
+        });
+
+        const state = await hydrateRouter(router, payload).catch(
+          () => undefined,
+        );
+
+        return { state, lines };
+      }
+
+      const payloadOf = (name: string, params: object, path: string): string =>
+        JSON.stringify({ name, params, search: {}, path, context: {} });
+
+      // `JSON.parse` hands the encoder a string where the server had a `Date`.
+      it("a throw of encodeParams: nothing is adopted, and one line has the error", async () => {
+        const { state, lines } = await hydrateWith(
+          payloadOf(
+            "day",
+            { day: "2026-05-08T00:00:00.000Z", from: "list" },
+            "/day/2026-05-08",
+          ),
+        );
+
+        expect(state?.params).toStrictEqual({ day: new Date("2026-05-08") });
+        expect(lines).toStrictEqual([
+          [
+            "warn",
+            `The server's state of route "day" cannot be printed, so its params and search are read from the URL alone.`,
+            expect.any(TypeError),
+          ],
+        ]);
+        expect(String(lines[0][2])).toContain("toISOString is not a function");
+      });
+
+      it("a route the client does not hold: one line has core's refusal", async () => {
+        const { state, lines } = await hydrateWith(
+          payloadOf("gone", {}, "/products"),
+        );
+
+        expect(state?.name).toBe("products");
+        expect(lines).toStrictEqual([
+          [
+            "warn",
+            `The server's state of route "gone" cannot be printed, so its params and search are read from the URL alone.`,
+            new Error("[router.buildPath] 'gone' is not defined"),
+          ],
+        ]);
+      });
+
+      it("CONTROL — a bare path names no state, and nothing is said", async () => {
+        const { state, lines } = await hydrateWith({ path: "/products/1" });
+
+        expect(state?.params).toStrictEqual({ id: "1" });
+        expect(lines).toStrictEqual([]);
+      });
+
+      // The start refuses such a state, and the call rejects with what the print
+      // threw: a line here would name one error twice.
+      it("the state the path matches cannot be printed: this package says nothing", async () => {
+        const { state, lines } = await hydrateWith(
+          payloadOf("odd", { id: "server" }, "/odd/client"),
+          {
+            name: "odd",
+            path: "/odd/:id",
+            encodeParams: (channels) => {
+              if (channels.params.id === "client") {
+                throw new Error("the matched state does not print");
+              }
+
+              return channels;
+            },
+          },
+        );
+
+        expect(state).toBeUndefined();
+        expect(lines).toStrictEqual([]);
+      });
+    });
+
     it("adopts nothing once hydration has settled", async () => {
       const client = clientAt("/list?page=2&ref=mail");
 
@@ -1302,7 +1417,7 @@ describe("hydration adopts the server's state, then moves to the address (#3234)
         routes().filter((route) => route.name !== "products");
       const strict: Partial<Options> = { allowNotFound: false };
 
-      it("rejects and logs as start() does", async () => {
+      it("rejects as start() does, after one line on the state it cannot take", async () => {
         const logged: string[] = [];
         const logging: Partial<Options> = {
           ...strict,
@@ -1339,7 +1454,7 @@ describe("hydration adopts the server's state, then moves to the address (#3234)
           address: address(),
         }).toStrictEqual({
           rejected: expected,
-          logged: expectedLog,
+          logged: ["warn ssr-utils", ...expectedLog],
           completion: "undefined",
           address: "/products?page=2",
         });

@@ -520,8 +520,9 @@ describe("buildHref — Property Tests (Solid)", () => {
       expect(buildHref(router, name, {})).toBeUndefined();
       expect(errSpy).toHaveBeenCalledWith(
         expect.stringMatching(
-          /^\[real-router\] Route ".+" is not defined\. The element will render without an href attribute\.$/,
+          /^\[real-router\] The href of route ".+" could not be built\. The element will render without an href attribute\.$/,
         ),
+        new Error("no"),
       );
 
       errSpy.mockRestore();

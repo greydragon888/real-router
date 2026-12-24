@@ -27,6 +27,7 @@ import {
   resolveTrailingSlash,
 } from "../OptionsNamespace";
 import { DEFAULT_ROUTE_NAME } from "./constants";
+import { recordEncoderThrow } from "./encoderThrows";
 import {
   describeRouteName,
   locationParamsMatch,
@@ -1322,16 +1323,24 @@ export class RoutesNamespace<
     // TypeScript codec only, and the matcher would build an absent `search` from
     // the path bag. The decode side takes the same fallback;
     // `codec-channels.test.ts` pins each site.
-    const encoded: Partial<ParamsSearch> = encoder({
-      // BOTH channels spread, and the symmetry is the point. Only `search`
-      // arrives frozen: `params` is frozen by `materialize` at the publication
-      // boundary and is still live here (#1928). Without the copy, a codec that
-      // edits its argument in place would be a silent no-op (sloppy mode) or a
-      // `TypeError` (ESM) on ONE half of one documented hook, and on a match
-      // would edit the state on the other.
-      params: { ...params },
-      search: { ...search },
-    });
+    let encoded: Partial<ParamsSearch>;
+
+    try {
+      encoded = encoder({
+        // BOTH channels spread, and the symmetry is the point. Only `search`
+        // arrives frozen: `params` is frozen by `materialize` at the publication
+        // boundary and is still live here (#1928). Without the copy, a codec that
+        // edits its argument in place would be a silent no-op (sloppy mode) or a
+        // `TypeError` (ESM) on ONE half of one documented hook, and on a match
+        // would edit the state on the other.
+        params: { ...params },
+        search: { ...search },
+      });
+    } catch (error: unknown) {
+      recordEncoderThrow(error);
+
+      throw error;
+    }
 
     return this.#store.matcher.buildPath(
       route,
