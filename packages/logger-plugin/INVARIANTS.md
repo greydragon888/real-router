@@ -37,7 +37,7 @@
 
 | #   | Invariant                                              | Description                                                                                                                                                        |
 | --- | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 1   | `showParamsDiff:true` logs param changes on same route | When navigating to the same route with different params and `showParamsDiff: true`, a `"Changed:"` log entry appears containing both the old and new param values. |
+| 1   | `showParamsDiff:true` logs param changes on same route | With `showParamsDiff: true`, a navigation within one route logs a `"Changed:"` entry with the old and new value of a param when the router tells the two apart.    |
 | 2   | `showParamsDiff:false` suppresses param diff output    | When navigating to the same route with different params and `showParamsDiff: false`, no `"Changed:"` log entry appears. The diff computation is skipped entirely.  |
 
 ## Test Files
