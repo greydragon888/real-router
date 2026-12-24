@@ -244,8 +244,10 @@ function validateSingleForward(
   const exists = lookup.hasRoute(targetRoute);
   const existsInBatch = batchNames.has(targetRoute);
 
+  // Core refuses the same targets in the same words, below this check (#3063);
+  // `bare-core-message-parity.test.ts` holds the two answers together.
   if (!exists && !existsInBatch) {
-    throw atAddRoute.ref`forwardTo target "${targetRoute}" does not exist for route "${fromRoute}"`;
+    throw atAddRoute.plain`forwardTo target "${targetRoute}" does not exist for route "${fromRoute}"`;
   }
 
   // A batch route added under { parent } inherits the parent's path params, so

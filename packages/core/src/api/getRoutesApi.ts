@@ -465,8 +465,9 @@ function addRoutes<
 ): void {
   // Prepare-then-commit (issue #698): reject the silent-corruption cases
   // up front (dup name vs existing, missing parent), build the merged tree /
-  // config into locals (async/circular forwardTo + invalid constraint throw
-  // here), then swap atomically. A rejected add leaves the store untouched.
+  // config into locals (a forwardTo that is async, circular or names no route
+  // throws here, as does an invalid constraint), then swap atomically. A
+  // rejected add leaves the store untouched.
   assertAddable(store, batch, parentName);
 
   const artifacts = buildAddArtifacts(store, batch, parentName, logger);
@@ -552,8 +553,8 @@ function commitRevalidated<
 /**
  * Atomically replaces all routes with a new set (HMR / code-splitting).
  * Prepare-then-commit (issue #698): the new set is fully built into locals
- * first — a circular/async forwardTo or invalid path throws here, leaving the
- * existing tree intact — then committed.
+ * first — a forwardTo that is circular, async or names no route, or an invalid
+ * path, throws here, leaving the existing tree intact — then committed.
  */
 function replaceRoutes<
   Dependencies extends DefaultDependencies = DefaultDependencies,

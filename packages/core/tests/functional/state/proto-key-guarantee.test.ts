@@ -1028,7 +1028,7 @@ describe("the __proto__ guarantee is held by the copy sites (#1792)", () => {
       // The hop's defaults are EMPTY on purpose: with them non-empty the default
       // loop could put the keys in and the cell would pass for the wrong reason.
       // Empty defaults leave the value loop as the only writer.
-      const local = createRouter(
+      router = createRouter(
         [
           { name: "h", path: "/h" },
           { name: "t", path: "/t" },
@@ -1045,7 +1045,7 @@ describe("the __proto__ guarantee is held by the copy sites (#1792)", () => {
 
       const seen: Record<string, string[]> = {};
 
-      getPluginApi(local).addInterceptor(
+      getPluginApi(router).addInterceptor(
         "forwardState",
         (next, name, params, search) => {
           const result = next(name, params, search) as {
@@ -1060,8 +1060,12 @@ describe("the __proto__ guarantee is held by the copy sites (#1792)", () => {
         },
       );
 
-      await local.start("/h");
-      await local.navigate("f", hostile() as Params, hostile() as SearchParams);
+      await router.start("/h");
+      await router.navigate(
+        "f",
+        hostile() as Params,
+        hostile() as SearchParams,
+      );
 
       // The siblings prove the merge ran at all — an empty answer would pass a
       // "does not contain" assertion for the wrong reason.
@@ -1074,11 +1078,9 @@ describe("the __proto__ guarantee is held by the copy sites (#1792)", () => {
       // said. A repeated key parses to an ARRAY, which is one of the two shapes
       // the inherited setter accepts — the other being the bare `?__proto__`,
       // which parses to `null`.
-      getPluginApi(local).matchPath("/f?__proto__=1&__proto__=2&keep=y");
+      getPluginApi(router).matchPath("/f?__proto__=1&__proto__=2&keep=y");
 
       expect(seen).toStrictEqual({ params: [], search: ["keep"] });
-
-      local.dispose();
     });
   });
 

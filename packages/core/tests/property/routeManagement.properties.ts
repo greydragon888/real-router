@@ -15,6 +15,8 @@ import {
   NUM_RUNS,
 } from "./helpers";
 
+import type { Route, Router } from "@real-router/core";
+
 /**
  * A route-name segment `arbSegmentName` cannot produce: its pattern caps at 16
  * characters (`/^[a-zA-Z_]\w{0,15}$/`) and this is longer, so a name built from
@@ -575,5 +577,139 @@ describe("Route Management (getRoutesApi) Properties", () => {
     expect(router.canNavigateTo("admin.dashboard")).toBe(false);
 
     router.stop();
+  });
+});
+
+// =============================================================================
+// Static forwards (#3063)
+//
+// Two mechanisms hold one invariant: registration refuses a forward whose target
+// the table lacks, and `remove` drops the forwards it leaves without a target.
+// The names come from two branches of a parent and its child, plus one no table
+// holds, and the anchor at the bottom counts that the sequences meet both.
+// =============================================================================
+
+const BRANCH_NAMES = ["a", "a.x", "b", "b.x"] as const;
+
+const arbOperation = fc.record({
+  door: fc.constantFrom("add", "replace", "update", "remove"),
+  name: fc.constantFrom(...BRANCH_NAMES),
+  forwardTo: fc.constantFrom(...BRANCH_NAMES, "ghost", null),
+});
+
+const arbOperations = fc.array(arbOperation, { minLength: 3, maxLength: 12 });
+
+/** The route `fullName`, forwarding when the operation is about it. */
+const routeOf = (
+  fullName: string,
+  forwarding: { name: string; forwardTo: string | null },
+): Route => {
+  const segment = fullName.split(".").at(-1)!;
+  const route = { name: segment, path: `/${segment}` };
+
+  return forwarding.name === fullName && forwarding.forwardTo !== null
+    ? { ...route, forwardTo: forwarding.forwardTo }
+    : route;
+};
+
+/** A parent with its child. */
+const branchOf = (
+  top: string,
+  forwarding: { name: string; forwardTo: string | null },
+): Route => ({
+  ...routeOf(top, forwarding),
+  children: [routeOf(`${top}.x`, forwarding)],
+});
+
+const createBranchRouter = (): Router => {
+  const none = { name: "", forwardTo: null };
+
+  return createRouter([branchOf("a", none), branchOf("b", none)], {
+    logger: { level: "none" },
+  });
+};
+
+/** Runs one operation; the answer is the refusal, or `undefined` when it applied. */
+function refusalOf(
+  router: Router,
+  operation: {
+    door: "add" | "replace" | "update" | "remove";
+    name: string;
+    forwardTo: string | null;
+  },
+): string | undefined {
+  const routes = getRoutesApi(router);
+  const { door, name, forwardTo } = operation;
+  const [top, child] = name.split(".", 2);
+
+  try {
+    if (door === "update") {
+      routes.update(name, { forwardTo });
+    } else if (door === "remove") {
+      routes.remove(name);
+    } else if (door === "replace") {
+      routes.replace([branchOf(top, operation)]);
+    } else if (child === undefined) {
+      routes.add(branchOf(top, operation));
+    } else {
+      routes.add(routeOf(name, operation), { parent: top });
+    }
+  } catch (error) {
+    return (error as Error).message;
+  }
+
+  return undefined;
+}
+
+const forwardsOf = (router: Router): [source: string, target: string][] =>
+  Object.entries(getPluginApi(router).getForwardMap());
+
+describe("Static forwards over sequences of route operations (#3063)", () => {
+  test.prop([arbOperations], { numRuns: NUM_RUNS.standard })(
+    "every static forward names a route of the table, after each operation",
+    (operations) => {
+      const router = createBranchRouter();
+      const routes = getRoutesApi(router);
+
+      for (const operation of operations) {
+        refusalOf(router, operation);
+
+        expect(
+          forwardsOf(router).filter(([, target]) => !routes.has(target)),
+        ).toStrictEqual([]);
+      }
+    },
+  );
+
+  it("the sequences meet a refused target at each door, and the removal of a live one", async () => {
+    const SAMPLES = 500;
+    const reached = { add: 0, replace: 0, update: 0, remove: 0 };
+
+    for (const operations of await fc.sample(arbOperations, {
+      numRuns: SAMPLES,
+      seed: 3063,
+    })) {
+      const router = createBranchRouter();
+      const routes = getRoutesApi(router);
+
+      for (const operation of operations) {
+        const before = forwardsOf(router);
+        const refusal = refusalOf(router, operation);
+        const met =
+          operation.door === "remove"
+            ? before.some(
+                ([source, target]) => routes.has(source) && !routes.has(target),
+              )
+            : refusal?.startsWith("[router] forwardTo target") === true;
+
+        if (met) {
+          reached[operation.door]++;
+        }
+      }
+    }
+
+    for (const count of Object.values(reached)) {
+      expect(count).toBeGreaterThanOrEqual(SAMPLES / 20);
+    }
   });
 });

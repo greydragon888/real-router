@@ -206,9 +206,8 @@ describe("every forward-chain refusal names [router] (#2456)", () => {
     // here. `add` names its own door when the batch re-declares a route, and
     // that one knows which call it is.
     //
-    // ⚠ The first draft used the forwardTo-target-missing refusal, which bare
-    // core does not raise — `@real-router/validation-plugin` owns it (#2399) —
-    // so the control failed for a reason that had nothing to do with prefixes.
+    // ⚠ A `forwardTo` target the table lacks is no control here: that refusal
+    // is headed by the bare `[router]` as well (#3063).
     expect(() => {
       getRoutesApi(createRouter([{ name: "home", path: "/" }])).add([
         { name: "home", path: "/elsewhere" },

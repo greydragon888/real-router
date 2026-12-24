@@ -210,7 +210,9 @@ describe("routes API validation — with validationPlugin", () => {
     it("should throw if forwardTo target does not exist", () => {
       expect(() => {
         routes.add([{ name: "fwd", path: "/fwd", forwardTo: "nonexistent" }]);
-      }).toThrow();
+      }).toThrow(
+        '[router.addRoute] forwardTo target "nonexistent" does not exist for route "fwd"',
+      );
     });
 
     it("should throw if defaultParams is not an object", () => {

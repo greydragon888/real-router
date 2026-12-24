@@ -172,7 +172,7 @@ const ROWS: readonly Row[] = [
     table: [P],
     batch: [{ name: "c", path: "/c", forwardTo: "p.ghost" }],
     plugin: `[router.addRoute] forwardTo target "p.ghost" does not exist for route "p.c"`,
-    bare: ACCEPTED,
+    bare: `[router] forwardTo target "p.ghost" does not exist for route "p.c"`,
   },
   {
     what: "spells a batch sibling by its short name",
@@ -182,7 +182,7 @@ const ROWS: readonly Row[] = [
       { name: "d", path: "/d" },
     ],
     plugin: `[router.addRoute] forwardTo target "d" does not exist for route "p.c"`,
-    bare: ACCEPTED,
+    bare: `[router] forwardTo target "d" does not exist for route "p.c"`,
   },
   {
     what: "declares a defaultParams that is not an object",

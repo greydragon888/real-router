@@ -107,12 +107,12 @@ describe("validationPlugin — lifecycle integration", () => {
   });
 
   it("retrospective rollback — a retrospective failure leaves no validation active (#1351 repoint)", () => {
-    router = createRouter([
-      // A dangling `forwardTo` is a RETROSPECTIVE-only failure: bare core
-      // accepts it, the plugin rejects it on registration — the rollback under
-      // test is about the failure, not about which rule produced it.
-      { name: "a", path: "/a", forwardTo: "ghost" },
-    ]);
+    // A `defaultRoute` that names no route is a RETROSPECTIVE-only failure: bare
+    // core accepts it, the plugin rejects it on registration — the rollback
+    // under test is about the failure, not about which rule produced it.
+    router = createRouter([{ name: "a", path: "/a" }], {
+      defaultRoute: "ghost",
+    });
 
     expect(() => router.usePlugin(validationPlugin())).toThrow(/ghost/);
 
