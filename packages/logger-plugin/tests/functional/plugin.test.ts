@@ -932,25 +932,6 @@ describe("@real-router/logger-plugin", () => {
     });
   });
 
-  describe("Params diff with complex nested objects", () => {
-    it("should detect diff when nested object references change", async () => {
-      router.usePlugin(loggerPluginFactory({ showParamsDiff: true }));
-      await router.start("/");
-
-      await router.navigate("users.view", { id: "123" });
-      loggerSpy.mockClear();
-
-      await router.navigate("users.view", { id: "456" });
-
-      const calls = loggerSpy.mock.calls.map(
-        (call: unknown[]) => call[0] as string,
-      );
-      const hasDiff = calls.some((msg: string) => msg.includes("Changed:"));
-
-      expect(hasDiff).toBe(true);
-    });
-  });
-
   describe("Stress Testing", () => {
     it("should handle 100 transitions without errors", async () => {
       router.usePlugin(loggerPluginFactory());

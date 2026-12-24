@@ -8,7 +8,7 @@
 loggerPluginFactory({
   level: "all",              // "all" | "transitions" | "errors" | "none" (default: "all")
   showTiming: true,          // adaptive ms/μs timing (default: true)
-  showParamsDiff: true,      // shallow diff for same-route nav (default: true)
+  showParamsDiff: true,      // params/search diff for same-route nav (default: true)
   usePerformanceMarks: false, // Performance API marks/measures (default: false)
   context: "logger-plugin",  // console prefix (default: "logger-plugin")
 })
@@ -83,6 +83,8 @@ Closure-based `isOpened` flag prevents `console.group()` from being called twice
 
 `#logParamsIfNeeded` calls `getParamsDiff`/`logParamsDiff` twice per same-route transition — once for `state.params` (path), once for `state.search` (query) — each gated on its own `hasChanges` result. A transition can therefore print 0, 1, or 2 diff lines (`params …` / `search …`); a query-only change (e.g. `?page=2` → `?page=3`) now surfaces under `search` even though `params` is unchanged.
 
+Which values count as changed is core's call, `areParamValuesEqual` (#3171): a new array of the same elements, or `1` against `"1"`, prints nothing. `tests/functional/params-diff.test.ts` holds the log to the router's own answer.
+
 ## Log Level Matrix
 
 | Level          | logLifecycle | logTransition | logWarning | logError |
@@ -108,7 +110,7 @@ src/
 └── internal/
     ├── console-groups.ts   — GroupManager (closure): open/close with duplicate guard
     ├── formatting.ts       — formatRouteName, formatErrorLabel, formatTiming (adaptive μs/ms), createTransitionLabel
-    ├── params-diff.ts      — getParamsDiff (shallow, channel-agnostic), logParamsDiff (channel-labelled: params/search)
+    ├── params-diff.ts      — getParamsDiff (channel-agnostic, values by core's areParamValuesEqual), logParamsDiff (channel-labelled: params/search)
     ├── performance-marks.ts — PerformanceTracker (closure): mark/measure with env detection
     └── timing.ts           — now() provider: performance.now() or monotonic Date.now() fallback
 ```
