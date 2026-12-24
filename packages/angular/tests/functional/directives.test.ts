@@ -1,6 +1,13 @@
 /* eslint-disable @typescript-eslint/no-extraneous-class -- Angular test host components use empty classes with @Component decorators */
-import { Component, Directive, input, type OnInit } from "@angular/core";
+import {
+  Component,
+  Directive,
+  input,
+  signal,
+  type OnInit,
+} from "@angular/core";
 import { TestBed } from "@angular/core/testing";
+import { By } from "@angular/platform-browser";
 import { createRouter } from "@real-router/core";
 import { createActiveRouteSource } from "@real-router/sources";
 import { describe, beforeEach, afterEach, it, expect } from "vitest";
@@ -403,6 +410,165 @@ describe("RealLink directive", () => {
         expect(navigateSpy).toHaveBeenCalledTimes(1);
       },
     );
+
+    describe("a click that the link shares with the page (#3328)", () => {
+      /** A page with one link, and what a click on its element opens. */
+      function mountPage(host: new () => object) {
+        TestBed.configureTestingModule({
+          imports: [host],
+          providers: [provideRealRouter(router)],
+        });
+
+        const fixture = TestBed.createComponent(host);
+
+        fixture.detectChanges();
+
+        const navigate = vi.spyOn(router, "navigate");
+
+        return {
+          fixture,
+          navigate,
+          click(selector: string): MouseEvent {
+            const event = new MouseEvent("click", {
+              bubbles: true,
+              cancelable: true,
+            });
+
+            fixture.nativeElement.querySelector(selector).dispatchEvent(event);
+
+            return event;
+          },
+        };
+      }
+
+      // Angular prevents the default of a click whose handler gave `false`, which
+      // `(click)="open = false"` does. The link cannot tell that from a handler that
+      // calls the click off, so it navigates, as `RouterLink` does.
+      it("a handler inside the link that gives false leaves the navigation alone", () => {
+        @Component({
+          template: `<a realLink><button (click)="open = false"></button></a>`,
+          imports: [RealLink],
+        })
+        class TestHost {
+          open = true;
+        }
+
+        const seen: boolean[] = [];
+        const { click, fixture, navigate } = mountPage(TestHost);
+
+        fixture.nativeElement
+          .querySelector("button")
+          .addEventListener("click", (event: MouseEvent) => {
+            seen.push(event.defaultPrevented);
+          });
+        click("button");
+
+        expect(seen).toStrictEqual([true]);
+        expect(navigate).toHaveBeenCalledTimes(1);
+      });
+
+      // The link hears the click before a `(click)` of its own element does: by then
+      // there is nothing to call off.
+      it.each([
+        "open = false",
+        "$event.preventDefault()",
+        "$event.stopPropagation()",
+      ])(
+        "a (click) of the link itself, %s, leaves the navigation alone",
+        (handler) => {
+          @Component({
+            template: `<a realLink (click)="((${handler}))"></a>`,
+            imports: [RealLink],
+          })
+          class TestHost {
+            open = true;
+          }
+
+          const { click, navigate } = mountPage(TestHost);
+
+          expect(click("a").defaultPrevented).toBe(true);
+          expect(navigate).toHaveBeenCalledTimes(1);
+        },
+      );
+
+      it("a handler inside the link that stops the click and prevents its default calls it off", () => {
+        @Component({
+          template: `<a realLink
+            ><button
+              (click)="$event.stopPropagation(); $event.preventDefault()"
+            ></button
+          ></a>`,
+          imports: [RealLink],
+        })
+        class TestHost {}
+
+        const { click, navigate } = mountPage(TestHost);
+
+        expect(click("button").defaultPrevented).toBe(true);
+        expect(navigate).not.toHaveBeenCalled();
+      });
+
+      it("a click on a link inside a link opens one route, the next click on the outer one opens its own", () => {
+        @Component({
+          template: `<a realLink><a realLink></a></a>`,
+          imports: [RealLink],
+        })
+        class TestHost {}
+
+        const { click, navigate } = mountPage(TestHost);
+
+        expect(click("a a").defaultPrevented).toBe(true);
+        expect(navigate).toHaveBeenCalledTimes(1);
+        expect(click("a").defaultPrevented).toBe(true);
+        expect(navigate).toHaveBeenCalledTimes(2);
+      });
+
+      it("a (click) of the link itself that takes the link off the page leaves the navigation alone", () => {
+        @Component({
+          template: `@if (open()) {
+            <a realLink (click)="close()"></a>
+          }`,
+          imports: [RealLink],
+        })
+        class TestHost {
+          readonly open = signal(true);
+
+          // With zone.js Angular renders between two listeners of the click.
+          close(): void {
+            this.open.set(false);
+            page.fixture.detectChanges();
+          }
+        }
+
+        const page = mountPage(TestHost);
+
+        expect(page.click("a").defaultPrevented).toBe(true);
+        expect(page.fixture.nativeElement.querySelector("a")).toBeNull();
+        expect(page.navigate).toHaveBeenCalledTimes(1);
+      });
+
+      // Angular replays a click on a block that it had yet to hydrate: it calls
+      // the listeners of the template once the click is over, with the default
+      // prevented by Angular itself.
+      it("a click that comes prevented, as one that Angular replays does, navigates", () => {
+        @Component({
+          template: `<a realLink></a>`,
+          imports: [RealLink],
+        })
+        class TestHost {}
+
+        const { fixture, navigate } = mountPage(TestHost);
+        const replayed = new MouseEvent("click", { cancelable: true });
+
+        replayed.preventDefault();
+        fixture.debugElement
+          .query(By.directive(RealLink))
+          .triggerEventHandler("click", replayed);
+
+        expect(replayed.defaultPrevented).toBe(true);
+        expect(navigate).toHaveBeenCalledTimes(1);
+      });
+    });
 
     it("preserves existing CSS classes on the anchor element", () => {
       @Component({

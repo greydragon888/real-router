@@ -6,7 +6,7 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { RouterProvider, link } from "@real-router/solid";
 
 import {
-  countLiveListeners,
+  countAlive,
   createStressRouter,
   takeHeapSnapshot,
   MB,
@@ -45,10 +45,10 @@ describe("link-directive stress tests", () => {
     }
   });
 
-  it("6.2: mount/unmount 100 use:link elements × 50 cycles — click listeners removed, bounded heap", () => {
-    // A detached element takes its listener with it, so the heap does not
-    // see a listener the directive forgot: the count does.
-    const clickListeners = countLiveListeners(HTMLElement.prototype, "click");
+  // A detached element takes its click listeners with it, so the heap does not see
+  // one that the directive forgot: a click after an unmount does, in
+  // `link-directive.test.tsx`.
+  it("6.2: mount/unmount 100 use:link elements × 50 cycles — bounded heap", () => {
     const cycle = (): void => {
       render(() => (
         <RouterProvider router={router}>
@@ -63,11 +63,7 @@ describe("link-directive stress tests", () => {
         </RouterProvider>
       ));
 
-      expect(clickListeners()).toBe(100);
-
       cleanup();
-
-      expect(clickListeners()).toBe(0);
     };
 
     // Warm-up: the path's one-off costs land before the first reading.
@@ -119,5 +115,33 @@ describe("link-directive stress tests", () => {
     expect(screen.getByTestId("dlink-50")).toHaveClass("active");
     expect(screen.getByTestId("dlink-5")).not.toHaveClass("active");
     expect(document.querySelectorAll(".active")).toHaveLength(1);
+  });
+
+  // A link with an `onClick` waits for its turn in listeners on what is around it,
+  // `document` among them.
+  it("6.4: a click on each of 100 use:link elements — none stays after an unmount", async () => {
+    render(() => (
+      <RouterProvider router={router}>
+        {Array.from({ length: 100 }, (_, i) => (
+          <div
+            use:link={{ routeName: "route0" }}
+            onClick={() => {}}
+            data-testid={`dlink-${i}`}
+          />
+        ))}
+      </RouterProvider>
+    ));
+
+    const links = Array.from({ length: 100 }, (_, i) => {
+      const element = screen.getByTestId(`dlink-${i}`);
+
+      element.click();
+
+      return new WeakRef(element);
+    });
+
+    cleanup();
+
+    await expect(countAlive(links)).resolves.toBe(0);
   });
 });

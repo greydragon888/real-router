@@ -10,6 +10,7 @@ import {
   createTestRouterWithADefaultRouter,
   renderWithRouter,
 } from "../helpers";
+import LinkWithButton from "../helpers/LinkWithButton.svelte";
 
 import type { Router, State } from "@real-router/core";
 
@@ -167,6 +168,23 @@ describe("Link component", () => {
       expect(router.navigate).not.toHaveBeenCalled();
     });
 
+    it("should not navigate on a click with a modifier key", () => {
+      vi.spyOn(router, "navigate");
+
+      renderWithRouter(router, Link, { routeName: "one-more-test" });
+
+      const event = new MouseEvent("click", {
+        bubbles: true,
+        cancelable: true,
+        ctrlKey: true,
+      });
+
+      document.querySelector("a")!.dispatchEvent(event);
+
+      expect(router.navigate).not.toHaveBeenCalled();
+      expect(event.defaultPrevented).toBe(false);
+    });
+
     it("should not navigate when custom onclick calls preventDefault", () => {
       vi.spyOn(router, "navigate");
 
@@ -186,6 +204,36 @@ describe("Link component", () => {
       link.dispatchEvent(event);
 
       expect(router.navigate).not.toHaveBeenCalled();
+    });
+
+    it("does not navigate when a handler inside the link prevents default (#3328)", async () => {
+      vi.spyOn(router, "navigate");
+
+      renderWithRouter(router, LinkWithButton, {
+        onclick: (evt: MouseEvent) => {
+          evt.preventDefault();
+        },
+      });
+
+      await userEvent.click(document.querySelector("button")!);
+
+      expect(router.navigate).not.toHaveBeenCalled();
+    });
+
+    // The browser follows the `<a href>` all the same.
+    it("navigates when its own handler stops the click (#3328)", async () => {
+      vi.spyOn(router, "navigate");
+
+      renderWithRouter(router, Link, {
+        routeName: "one-more-test",
+        onclick: (evt: MouseEvent) => {
+          evt.stopPropagation();
+        },
+      });
+
+      await userEvent.click(document.querySelector("a")!);
+
+      expect(router.navigate).toHaveBeenCalledTimes(1);
     });
 
     it("should navigate when custom onclick does not prevent default", () => {

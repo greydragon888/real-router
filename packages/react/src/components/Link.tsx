@@ -120,13 +120,13 @@ const LinkImpl: FC<LinkProps> = ({
           error,
         );
       }
-
-      if (evt.defaultPrevented) {
-        return;
-      }
     }
 
-    if (!shouldNavigate(evt.nativeEvent) || targetsAnotherContext(target)) {
+    if (
+      evt.defaultPrevented ||
+      !shouldNavigate(evt.nativeEvent) ||
+      targetsAnotherContext(target)
+    ) {
       return;
     }
 

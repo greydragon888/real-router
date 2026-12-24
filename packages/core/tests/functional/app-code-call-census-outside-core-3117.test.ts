@@ -403,6 +403,7 @@ const HOPS = new Map<string, string>([
   ["packages/solid/src/RouterProvider.tsx › mountFeature()", OWN],
   ["packages/solid/src/context.ts", OWN],
   ["packages/solid/src/createRouteSelector.ts › Reader", OWN],
+  ["packages/solid/src/directives/link.tsx › activations.navigate", OWN],
   ["packages/sources/src", OWN],
   ["packages/ssr-data-plugin/src/server.ts › bootstrapForwarder()", OWN],
   ["packages/ssr-data-plugin/src/server.ts › buildSettlePromises()", OWN],
@@ -434,7 +435,7 @@ const HOPS = new Map<string, string>([
   ],
   ["packages/ssr-utils/src/getStaticPaths.ts › pathForEntry()", CORES],
   ["packages/ssr-utils/src/hydrationScratchpad.ts", OWN],
-  ["packages/svelte/src/actions/link.svelte.ts › DelegationState", OWN],
+  ["packages/svelte/src/actions/link.svelte.ts › turns", OWN],
   ["packages/validation-plugin/src", OWN],
   ["packages/vue/src/RouterProvider.ts", OWN],
   ["packages/vue/src/directives/vLink.ts", OWN],
@@ -529,10 +530,7 @@ const OWN_PROTOCOL = new Map<string, string>([
     "packages/solid/src/components/Link.tsx › handleClick › then:catch",
     NAVIGATIONS,
   ],
-  [
-    "packages/solid/src/directives/link.tsx › handleClick › then:catch",
-    NAVIGATIONS,
-  ],
+  ["packages/solid/src/directives/link.tsx › link › then:catch", NAVIGATIONS],
   ["packages/sources/src/canonicalJson.ts › spellDate › then:call", INTRINSIC],
   [
     "packages/sources/src/internal/notifyIsolated.ts › notifyIsolated › then:catch",
@@ -567,6 +565,22 @@ const OWN_PROTOCOL = new Map<string, string>([
   [
     "packages/svelte/src/actions/link.svelte.ts › navigate › then:catch",
     NAVIGATIONS,
+  ],
+  [
+    "packages/svelte/src/actions/link.svelte.ts › prevent › then:call",
+    INTRINSIC,
+  ],
+  [
+    "packages/svelte/src/actions/link.svelte.ts › preventDefault › then:call",
+    INTRINSIC,
+  ],
+  [
+    "packages/svelte/src/actions/link.svelte.ts › stopImmediatePropagation › then:call",
+    INTRINSIC,
+  ],
+  [
+    "packages/svelte/src/actions/link.svelte.ts › stopPropagation › then:call",
+    INTRINSIC,
   ],
   [
     "packages/validation-plugin/src/type-guards/guards/params.ts › visitContainer › then:call",
@@ -1053,6 +1067,10 @@ const RESULTS = new Map<string, string>([
   ],
   [
     "packages/solid/src/components/RouterErrorBoundary.tsx › RouterErrorBoundary › call:RouterErrorBoundaryProps.onError",
+    PLATFORM_STANDARD,
+  ],
+  [
+    "packages/solid/src/directives/link.tsx › handleClick › then:apply",
     PLATFORM_STANDARD,
   ],
   [

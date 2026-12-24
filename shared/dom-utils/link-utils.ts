@@ -204,6 +204,84 @@ export function anchorTargetsAnotherContext(
 }
 
 /**
+ * What a browser follows to its `href`, one in an `<svg>` too. Its old `xlink:href`
+ * does not count: happy-dom, where applications run their tests, throws on `a[*|href]`.
+ */
+const HYPERLINK = "a[href], area[href]";
+
+/** What a browser clicks for Enter, unless the key is prevented. */
+const CLICKED_BY_ENTER = [
+  HYPERLINK,
+  "button",
+  "details > summary:first-of-type",
+  "input[type=button]",
+  "input[type=color]",
+  "input[type=file]",
+  "input[type=image]",
+  "input[type=reset]",
+  "input[type=submit]",
+].join(", ");
+
+/** A shadow root, the document and the window have no `matches`. */
+const isHyperlink = (passed: EventTarget): boolean =>
+  (passed as Partial<Element>).matches?.(HYPERLINK) === true;
+
+/**
+ * Whether a click or a key press on an element with `use:link` / `v-link` opens
+ * its route, as far as the handlers that have run by now leave it.
+ *
+ * A prevented event is taken: a handler called it off, or a link inside the
+ * element opened its own route. A click on a link inside that names another
+ * browsing context is the browser's. Enter counts when it is pressed on the
+ * element itself, and not where the browser turns it into a click.
+ */
+export function isLinkActivation(evt: Event, element: Element): boolean {
+  const path = evt.composedPath();
+  const inside = path.slice(0, path.indexOf(element)) as Element[];
+
+  if (
+    evt.defaultPrevented ||
+    anchorTargetsAnotherContext(element) ||
+    inside.some(
+      (passed) =>
+        isHyperlink(passed) &&
+        targetsAnotherContext(passed.getAttribute("target")),
+    )
+  ) {
+    return false;
+  }
+
+  return evt.type === "click"
+    ? shouldNavigate(evt as MouseEvent)
+    : (evt as KeyboardEvent).key === "Enter" &&
+        path[0] === element &&
+        !element.matches(CLICKED_BY_ENTER);
+}
+
+/**
+ * Whether the browser follows a hyperlink for the event: the element or one around
+ * it. The path has them for an element that a handler has taken off the page too.
+ */
+export function isInHyperlink(evt: Event, element: Element): boolean {
+  const path = evt.composedPath();
+
+  return path
+    .slice(path.indexOf(element))
+    .some((passed) => isHyperlink(passed));
+}
+
+/** Whether the browser loads a page for a click on the element, on the page or off it. */
+export function leadsAway(element: Element): boolean {
+  return element.matches('a[href]:not([href^="#"]):not([href^="javascript:"])');
+}
+
+/** Whether a handler has stopped the event. */
+export function isPropagationStopped(evt: Event): boolean {
+  // eslint-disable-next-line @typescript-eslint/no-deprecated -- nothing else in the DOM tells it
+  return evt.cancelBubble;
+}
+
+/**
  * RFC 3986 fragment encoding: preserve sub-delims (`&`, `=`, `?`, `:`),
  * encode space, `%`, control chars, non-ASCII via encodeURI; defensively
  * escape `#` (encodeURI does not). Kept BYTE-FOR-BYTE identical to

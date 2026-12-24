@@ -67,7 +67,7 @@ src/
 ├── actions/                              # Actions
 │   └── link.svelte.ts                    # createLinkAction factory
 ├── dom-utils/                            # Symlink to shared/dom-utils — shouldNavigate,
-│                                         # targetsAnotherContext, anchorTargetsAnotherContext, buildHref,
+│                                         # targetsAnotherContext, anchorTargetsAnotherContext, isLinkActivation, isInHyperlink, leadsAway, isPropagationStopped, buildHref,
 │                                         # navigateWithHash, resolveLinkTarget, buildActiveClassName, applyLinkA11y,
 │                                         # shallowEqual, createRouteAnnouncer, createScrollRestoration,
 │                                         # createScrollSpy (#575), createViewTransitions,
@@ -570,7 +570,7 @@ internal `$effect` that recreates the source on prop change. Pinned by
 
 An anchor's `target` names the browsing context the URL should load into. Three values are the router's — absent, empty, `_self` — and everything else (`_blank`, `_parent`, `_top`, `_unfencedTop`, a named frame) is handed to the browser: `<Link target="_top">` and `<a use:link target="_blank">` both skip the in-app navigation.
 
-`use:link` applies the rule on <kbd>Enter</kbd> too, via its own keydown handler. `<Link>` needs no keyboard path of its own — the browser synthesises a click from <kbd>Enter</kbd> on an anchor, and that click goes through the same gate.
+`use:link` answers <kbd>Enter</kbd> itself on an element that the browser does not click for it, such as a `<div>`. An `<a href>` needs no keyboard path, with `use:link` or as a `<Link>` — the browser synthesises a click from <kbd>Enter</kbd> on it, and that click goes through the same gate.
 
 ⚠ The rule is anchor-only. `target` is anchor-specific HTML, so `<button use:link target="_blank">` and `<div use:link target="_blank">` still navigate in-app — the browser would do nothing with the attribute there, and deferring would leave the activation unhandled by anyone.
 
@@ -621,32 +621,56 @@ The factory returns an action function that can be used with the `use:` directiv
 <!-- When userId changes, the action's update() is called automatically -->
 ```
 
-### `use:link` Delegates Events (One Listener Per Router, Not Per Node) — #1253
+### `use:link` Delegates Events (One Set of Listeners Per Page, Not Per Node) — #1253
 
 `createLinkAction` does **not** attach click/keydown listeners to each node. All
-`use:link` nodes for one router share **one** delegated `click` + `keydown`
-listener on `document` (a per-router singleton, `WeakMap<Router, …>`), and each
-node registers its params into a `WeakMap`. The delegated handler walks up from
-`event.target` to the nearest registered node. This gives **O(1) listeners for
-any number of links** — matching sv-router's global delegation
+`use:link` nodes of a page, whatever their router, share **one** delegated set on
+`document`: for `click` and for `keydown`, a listener in the capture phase and one after
+the handlers of the page. Each node registers its router and params in a `WeakMap`, and
+the set finds the nearest registered node that the event passes. This gives **O(1)
+listeners for any number of links** — matching sv-router's global delegation
 and making `use:link` the light path for nav menus / sitemaps / paginated lists.
 `applyLinkA11y` stays per-node (it sets `role`/`tabindex` attributes, not
-listeners). The two `document` listeners attach on the first registered node and
+listeners). The `document` listeners attach on the first registered node and
 detach on the last `destroy()` (ref-counted, like `createActiveNameSelector`'s
-lazy connect/disconnect), so a stopped/disposed router stays GC-able.
+lazy connect/disconnect), so a stopped/disposed router stays GC-able. The one after
+the handlers stays for one more event: the last link may go during its own click.
 
-Two behavioral consequences of delegation:
+**A manually-detached element does not navigate.** Removing the element from
+the DOM *without* Svelte unmount (`element.remove()`) leaves its `WeakMap`
+entry intact, but a click on a detached node doesn't pass `document`, so
+nothing fires. Under Svelte's normal `use:` lifecycle this is irrelevant —
+unmount calls `destroy()`, which unregisters the node.
 
-- **`stopPropagation()` on a descendant blocks navigation.** The delegated
-  handler only sees events that bubble to `document`: if a child element calls
-  `event.stopPropagation()` on click before the event reaches `document`, the
-  link won't navigate. Don't stop propagation inside a `use:link` element (or put
-  an explicit `onclick` on the `<a>` itself).
-- **A manually-detached element does not navigate.** Removing the element from
-  the DOM *without* Svelte unmount (`element.remove()`) leaves its `WeakMap`
-  entry intact, but a click on a detached node doesn't bubble to `document`, so
-  nothing fires. Under Svelte's normal `use:` lifecycle this is irrelevant —
-  unmount calls `destroy()`, which unregisters the node.
+### When a `use:link` Has Its Turn (#3328)
+
+At `document`, after the handlers of the page, or in a task of its own after a handler
+that has stopped the event. Until then the link only watches: the event has a
+`preventDefault`, a `stopPropagation` and a `stopImmediatePropagation` that do what they
+always do and note whose handler has called them. So:
+
+- **`preventDefault()`** of a handler inside the link, or of its own, keeps the route
+  closed, and so does one in the capture phase. A handler around the link keeps it closed
+  if it also stops the event, as a carousel does after a drag. With `preventDefault()`
+  alone it does not.
+- **`stopPropagation()`** of a handler inside the link keeps the route closed, and so
+  does one in the capture phase. On an `<a href>` it is not enough: the browser follows
+  the `href`. By the link's own `onclick`, or by one around it, it changes nothing.
+- **A link that Svelte takes off the page for a handler** opens its route when the click
+  was on the link itself, as on an item of a menu that closes. When it was on something
+  inside the link, the link opens nothing: the page does not tell the × of a card from
+  the icon of a menu item. An `<a href>` that leads to a page opens its route then too,
+  for the browser follows an anchor that has left the page, by a full page load. So does
+  a link that other code has removed together with what was clicked, as in the popup of a
+  map.
+- **Of two links, one inside the other,** the inner one opens its route.
+
+⚠ An item with an icon or a label inside, whose own handler closes the menu, is best an
+`<a href>`. For a `<button>`, `pointer-events: none` on what is inside puts the click on
+the button.
+
+⚠ A card that stays on the page after its × has closed it, under a `transition:`, opens.
+Call `preventDefault()` in the handler of the ×.
 
 ## SSR
 
@@ -679,8 +703,8 @@ See also: [Svelte Integration — Server-Side Rendering](https://github.com/grey
 - `useIsActiveRoute` delegates to the shared `createActiveSource` builder from `@real-router/sources` (#1427), bridged via `createReactiveSource`. Default options + a **non-empty** name take the per-router `createActiveNameSelector` fast path (#1099 — one `router.subscribe` for any number of distinct-`routeName` Links); custom params / strict / `ignoreQueryParams: false` / hash / empty name fall to cached `createActiveRouteSource` (params hashed via `canonicalJson`, the bag's key order ignored). The `routeName !== ""` guard keeps `useIsActiveRoute("")` in sync with `router.isActiveRoute("") === false`
 - No `memo()` needed — Svelte compiles to fine-grained DOM updates
 - `Link` uses `$derived` for `href` and `class` derivation, `useIsActiveRoute` for active state
-- Most WeakMap caches live in `@real-router/sources` — auto-evicted on router GC. The one **local** per-router cache is `createLinkAction`'s event-delegation state (`WeakMap<Router, …>`, #1253 — see the `use:link` delegation gotcha) — also GC'd with the router
-- `use:link` (`createLinkAction`) **delegates events** — one `click` + one `keydown` listener per router on `document` (per-router singleton), not two per node → O(1) listeners for any number of links, ref-counted attach/detach (#1253)
+- Most WeakMap caches live in `@real-router/sources` — auto-evicted on router GC. The **local** ones are `createLinkAction`'s (#1253 — see the `use:link` delegation gotcha): the record of the page's links, which goes with their elements, and the turn of a link, which goes with its event
+- `use:link` (`createLinkAction`) **delegates events** — one set of `click` and `keydown` listeners on `document` for the page, not two per node → O(1) listeners for any number of links, ref-counted attach/detach (#1253)
 - `EMPTY_PARAMS`, `EMPTY_OPTIONS` (frozen singletons in `src/constants.ts`) are used as default props in `Link` and as fallbacks in `createLinkAction` — avoids `{}` allocation per render / per click
 - `createRouteContext` builds `route`/`previousRoute` getter objects **once** per `RouterProvider` / `useRouteNode` call — avoids the per-access object allocation of a naïve double-getter pattern
 - `createSubscriber` is lazy — no subscription overhead until `.current` is read in a reactive context

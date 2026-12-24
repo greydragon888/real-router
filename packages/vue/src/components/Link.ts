@@ -313,13 +313,13 @@ export const Link = defineComponent({
       // user code.
       if (attrs.onClick !== undefined && attrs.onClick !== null) {
         invokeAttributesOnClick(attrs.onClick, evt, instance);
-
-        if (evt.defaultPrevented) {
-          return;
-        }
       }
 
-      if (!shouldNavigate(evt) || targetsAnotherContext(props.target)) {
+      if (
+        evt.defaultPrevented ||
+        !shouldNavigate(evt) ||
+        targetsAnotherContext(props.target)
+      ) {
         return;
       }
 

@@ -406,6 +406,52 @@ describe("Link component", () => {
       expect(router.getState()?.name).toStrictEqual(currentRouteName);
     });
 
+    it("does not navigate when a handler inside the link prevents default (#3328)", async () => {
+      vi.spyOn(router, "navigate");
+
+      render(
+        () => (
+          <Link routeName="one-more-test">
+            <button
+              onClick={(event) => {
+                event.preventDefault();
+              }}
+            >
+              Like
+            </button>
+          </Link>
+        ),
+        { wrapper },
+      );
+
+      await user.click(screen.getByRole("button"));
+
+      expect(router.navigate).not.toHaveBeenCalled();
+    });
+
+    // The browser follows the `<a href>` all the same.
+    it("navigates when its own handler stops the click (#3328)", async () => {
+      vi.spyOn(router, "navigate");
+
+      render(
+        () => (
+          <Link
+            routeName="one-more-test"
+            onClick={(event) => {
+              event.stopPropagation();
+            }}
+          >
+            Test
+          </Link>
+        ),
+        { wrapper },
+      );
+
+      await user.click(screen.getByRole("link"));
+
+      expect(router.navigate).toHaveBeenCalledTimes(1);
+    });
+
     it("should not navigate when target is _blank", () => {
       vi.spyOn(router, "navigate");
       const currentRouteName = router.getState()?.name;

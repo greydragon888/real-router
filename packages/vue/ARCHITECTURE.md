@@ -82,7 +82,7 @@ src/
 │   └── vLink.ts                # v-link directive, and the stack of the providers on the page
 ├── dom-utils/                  # Symlink → shared/dom-utils/ (cross-adapter DOM helpers)
 │   ├── index.ts                # Barrel
-│   ├── link-utils.ts           # shouldNavigate, targetsAnotherContext, anchorTargetsAnotherContext, buildHref, navigateWithHash, buildActiveClassName, shallowEqual, applyLinkA11y
+│   ├── link-utils.ts           # shouldNavigate, targetsAnotherContext, anchorTargetsAnotherContext, isLinkActivation, isInHyperlink, leadsAway, isPropagationStopped, buildHref, navigateWithHash, buildActiveClassName, shallowEqual, applyLinkA11y
 │   ├── route-announcer.ts      # createRouteAnnouncer — WCAG aria-live announcements
 │   ├── scroll-restore.ts       # createScrollRestoration — opt-in scroll capture + restore
 │   └── view-transitions.ts     # createViewTransitions — subscribeLeave-based VT integration

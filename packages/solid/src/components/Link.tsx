@@ -155,13 +155,13 @@ export function Link<P extends Params = Params>(
           error,
         );
       }
-
-      if (evt.defaultPrevented) {
-        return;
-      }
     }
 
-    if (!shouldNavigate(evt) || targetsAnotherContext(local.target)) {
+    if (
+      evt.defaultPrevented ||
+      !shouldNavigate(evt) ||
+      targetsAnotherContext(local.target)
+    ) {
       return;
     }
 
