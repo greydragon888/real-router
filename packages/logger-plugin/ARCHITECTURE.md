@@ -25,7 +25,7 @@ logger-plugin/
 │   └── internal/
 │       ├── console-groups.ts          — GroupManager (closure): open/close with duplicate guard
 │       ├── formatting.ts             — Route name, timing, label formatting
-│       ├── params-diff.ts            — Shallow params diff + formatted logging
+│       ├── params-diff.ts            — Params diff by core's value comparison + formatted logging
 │       ├── performance-marks.ts      — PerformanceTracker: mark/measure with env detection
 │       └── timing.ts                 — now() provider: performance.now() or monotonic Date.now() fallback
 ```
@@ -38,9 +38,10 @@ graph LR
 
     CORE -.->|provides| PF[PluginFactory]
     CORE -.->|provides| TYPES["State, Params, RouterError"]
+    CORE -.->|provides| FNS["areParamValuesEqual, putField"]
 
     subgraph plugin [Plugin Instance]
-        HOOKS["6 lifecycle hooks"] -->|use| INTERNAL[internal utilities]
+        HOOKS["7 lifecycle hooks"] -->|use| INTERNAL[internal utilities]
     end
 ```
 
@@ -48,6 +49,8 @@ graph LR
 | --------------------- | -------------------------------- | ------------------------------ |
 | **@real-router/core** | `PluginFactory` type             | Plugin factory return type     |
 | **@real-router/core** | `State`, `RouterError`, `Params` | Lifecycle hook parameter types |
+
+The plugin takes two functions from core at run time, both in `internal/params-diff.ts`: `areParamValuesEqual` from `@real-router/core/validation` tells a changed value from an unchanged one, and `putField` from `@real-router/core/utils` writes an entry of the diff.
 
 ## Core Data Structures
 
@@ -215,11 +218,12 @@ formatTiming(startTime, now)
 
 Always 2 decimal places via `.toFixed(2)`.
 
-### params-diff.ts — Shallow Diff
+### params-diff.ts — Params Diff
 
 ```
 getParamsDiff(fromParams, toParams)
     ├── Iterate fromParams: detect changed + removed keys
+    │       └── changed = !areParamValuesEqual(from, to)   (the comparison areStatesEqual makes)
     ├── Iterate toParams: detect added keys
     ├── hasChanges flag (perf: avoids Object.keys().length × 3)
     └── return { changed, added, removed } | null

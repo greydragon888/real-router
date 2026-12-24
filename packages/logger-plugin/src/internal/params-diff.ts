@@ -1,4 +1,5 @@
 import { putField } from "@real-router/core/utils";
+import { areParamValuesEqual } from "@real-router/core/validation";
 
 /**
  * Intrinsics captured at module load (#1971).
@@ -25,8 +26,9 @@ export interface ParamsDiff {
 }
 
 /**
- * Calculates differences between two parameter objects.
- * Performs only shallow comparison. Channel-agnostic — reused for both the path
+ * Calculates differences between two parameter objects. A key is changed when
+ * core's `areParamValuesEqual`, the rule `areStatesEqual` compares values by,
+ * tells its two values apart (#3171). Channel-agnostic — reused for both the path
  * (`state.params`) and the query (`state.search`) channels (RFC-4 M2 / #1548).
  *
  * @param fromParams - Previous parameters
@@ -58,7 +60,7 @@ export const getParamsDiff = (
     if (!hasOwn(toParams, key)) {
       putField(removed, key, from);
       hasChanges = true;
-    } else if (from !== toParams[key]) {
+    } else if (!areParamValuesEqual(from, toParams[key])) {
       // The only branch whose condition never asked the chain, and therefore
       // the only one that reached the write: an ambient accessor under a param
       // name took the whole log line with it, isolated by core as a listener

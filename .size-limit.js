@@ -106,7 +106,7 @@ export default [
   // measured the plugin alone by ACCIDENT rather than by configuration; the
   // ingestion primitive (`@real-router/core/utils`) is its first RUNTIME core
   // import, and core is a separate package the consumer already pays for.
-  esm("logger-plugin", "1.8 kB", ignoreCore),
+  esm("logger-plugin", "2 kB", ignoreCore),
   esm("persistent-params-plugin", "1.6 kB", ignoreCore),
   esm("lifecycle-plugin", "650 B", ignoreCore),
   esm("preload-plugin", "1.3 kB", ignoreCore),
