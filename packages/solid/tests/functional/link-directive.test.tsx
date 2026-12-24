@@ -3,16 +3,26 @@ import { createActiveRouteSource } from "@real-router/sources";
 import { render, screen } from "@solidjs/testing-library";
 import { fireEvent } from "@testing-library/dom";
 import { userEvent } from "@testing-library/user-event";
-import { createSignal } from "solid-js";
-import { describe, beforeEach, afterEach, it, expect, vi } from "vitest";
+import { createEffect, createSignal, Show } from "solid-js";
+import { Dynamic, Portal } from "solid-js/web";
+import {
+  describe,
+  beforeEach,
+  afterEach,
+  it,
+  expect,
+  onTestFinished,
+  vi,
+} from "vitest";
 
-import { RouterProvider, link } from "@real-router/solid";
+import { Link, RouterProvider, link } from "@real-router/solid";
 
 import { createTestRouterWithADefaultRouter } from "../helpers";
 
 import type { Router } from "@real-router/core";
 import type { LinkDirectiveOptions } from "@real-router/solid";
 import type { JSX } from "solid-js";
+import type { Mock } from "vitest";
 
 describe("link directive", () => {
   let router: Router;
@@ -611,6 +621,765 @@ describe("link directive", () => {
     });
   });
 
+  // Solid calls the `onClick` handlers of a page at `document`: a handler of an
+  // element inside the link, of the link itself and of one around it.
+  describe("a click that the link shares with the page (#3328)", () => {
+    const about = { routeName: "about" };
+    const home = { routeName: "home" };
+
+    /** The names of the routes that a click on the element with this id opens. */
+    function clickOn(id: string): { opened: string[]; event: MouseEvent } {
+      const navigate = vi.spyOn(router, "navigate");
+      const event = new MouseEvent("click", {
+        bubbles: true,
+        cancelable: true,
+      });
+
+      screen.getByTestId(id).dispatchEvent(event);
+
+      return { opened: navigate.mock.calls.map(([name]) => name), event };
+    }
+
+    const callOff = (event: Event): void => {
+      event.preventDefault();
+    };
+    const stop = (event: Event): void => {
+      event.stopPropagation();
+    };
+    const callOffAndStop = (event: Event): void => {
+      callOff(event);
+      stop(event);
+    };
+    const pass = (): void => {};
+
+    /**
+     * Tells the browser of a listener's throw that the page has dealt with it.
+     * Returns what hears the throws.
+     */
+    function expectThrow(): Mock<(event: Event) => void> {
+      const settle = vi.fn((event: Event): void => {
+        event.preventDefault();
+      });
+
+      globalThis.addEventListener("error", settle);
+      onTestFinished(() => {
+        globalThis.removeEventListener("error", settle);
+      });
+
+      return settle;
+    }
+
+    it.each([
+      { where: "inside", how: "calls off", onClick: callOff, to: [] },
+      { where: "own", how: "calls off", onClick: callOff, to: [] },
+      { where: "around", how: "calls off", onClick: callOff, to: ["about"] },
+      { where: "inside", how: "stops", onClick: stop, to: [] },
+      { where: "own", how: "stops", onClick: stop, to: ["about"] },
+      { where: "around", how: "stops", onClick: stop, to: ["about"] },
+    ])(
+      "a click that a handler ($where) $how opens $to",
+      ({ where, onClick, to }) => {
+        const on = (element: string) => (element === where ? onClick : pass);
+
+        render(
+          () => (
+            <div onClick={on("around")}>
+              <div use:link={about} onClick={on("own")}>
+                <button data-testid="inside" onClick={on("inside")} />
+              </div>
+            </div>
+          ),
+          { wrapper },
+        );
+
+        expect(clickOn("inside").opened).toStrictEqual(to);
+      },
+    );
+
+    // `on:click` listens at the element itself.
+    it.each([
+      { where: "inside", how: "calls off", onClick: callOff, to: [] },
+      { where: "own", how: "calls off", onClick: callOff, to: [] },
+      { where: "around", how: "calls off", onClick: callOff, to: ["about"] },
+      { where: "inside", how: "stops", onClick: stop, to: [] },
+      { where: "own", how: "stops", onClick: stop, to: ["about"] },
+      { where: "around", how: "stops", onClick: stop, to: ["about"] },
+    ])(
+      "a click that an on:click ($where) $how opens $to",
+      ({ where, onClick, to }) => {
+        const on = (element: string) =>
+          element === where ? onClick : undefined;
+
+        render(
+          () => (
+            <div on:click={on("around")} onClick={pass}>
+              <div use:link={about} on:click={on("own")}>
+                <button data-testid="inside" on:click={on("inside")} />
+              </div>
+            </div>
+          ),
+          { wrapper },
+        );
+
+        expect(clickOn("inside").opened).toStrictEqual(to);
+      },
+    );
+
+    // The order of the two attributes is the order of their listeners.
+    it.each([
+      { id: "text", how: "calls off", onClick: callOff, to: [] },
+      { id: "button", how: "stops", onClick: stop, to: ["about"] },
+    ])(
+      "a click on a $id that an on:click before use:link $how opens $to",
+      ({ id, onClick, to }) => {
+        render(
+          () => (
+            <div on:click={onClick} use:link={about}>
+              <b data-testid="text" />
+              <button data-testid="button" onClick={pass} />
+            </div>
+          ),
+          { wrapper },
+        );
+
+        expect(clickOn(id).opened).toStrictEqual(to);
+      },
+    );
+
+    // The click does not get to `document`, where Solid would call the `onClick`.
+    it.each([
+      { how: "calls off", onClick: callOff, to: [] },
+      { how: "stops", onClick: stop, to: ["about"] },
+      { how: "calls off and stops", onClick: callOffAndStop, to: [] },
+    ])(
+      "a click that an on:click around a link with an onClick $how opens $to",
+      ({ onClick, to }) => {
+        render(
+          () => (
+            <div on:click={onClick}>
+              <div>
+                <div use:link={about} onClick={pass} data-testid="inside" />
+              </div>
+            </div>
+          ),
+          { wrapper },
+        );
+
+        expect(clickOn("inside").opened).toStrictEqual(to);
+      },
+    );
+
+    it("a click that an on:click around stops, past an onClick between them, opens the route", () => {
+      render(
+        () => (
+          <div on:click={stop}>
+            <div onClick={pass}>
+              <div use:link={about} data-testid="inside" />
+            </div>
+          </div>
+        ),
+        { wrapper },
+      );
+
+      expect(clickOn("inside").opened).toStrictEqual(["about"]);
+    });
+
+    // A menu closes itself so.
+    it("a click that an on:click around stops opens the route after a click on something else on its way", () => {
+      const other = document.createElement("button");
+
+      render(
+        () => (
+          <div
+            ref={(element) => {
+              element.append(other);
+            }}
+            on:click={stop}
+          >
+            <div
+              on:click={() => {
+                other.click();
+              }}
+            >
+              <div use:link={about} onClick={pass} data-testid="inside" />
+            </div>
+          </div>
+        ),
+        { wrapper },
+      );
+
+      expect(clickOn("inside").opened).toStrictEqual(["about"]);
+    });
+
+    // The browser follows the `<a href>` all the same.
+    it("a click that an onClick inside an <a> stops opens the route", () => {
+      render(
+        () => (
+          <a use:link={about}>
+            <button data-testid="inside" onClick={stop} />
+          </a>
+        ),
+        { wrapper },
+      );
+
+      const { opened, event } = clickOn("inside");
+
+      expect(opened).toStrictEqual(["about"]);
+      expect(event.defaultPrevented).toBe(true);
+    });
+
+    // `onClick={enabled() && handler}`: Solid passes over what is not a handler.
+    it.each([false, null])(
+      "a click on a link whose onClick is %s opens the route and goes on",
+      (handler) => {
+        const around = vi.fn();
+
+        render(
+          () => (
+            <div onClick={around}>
+              <div
+                use:link={about}
+                onClick={handler as unknown as undefined}
+                data-testid="inside"
+              />
+            </div>
+          ),
+          { wrapper },
+        );
+
+        expect(clickOn("inside").opened).toStrictEqual(["about"]);
+        expect(around).toHaveBeenCalledTimes(1);
+      },
+    );
+
+    // Solid renders as the handler runs. An `on:click` inside the link does it before
+    // the click comes to the link, an `onClick` after.
+    it.each([
+      { handler: "own onClick", to: ["about"] },
+      { handler: "own on:click", to: ["about"] },
+      { handler: "onClick inside", to: ["about"] },
+      { handler: "on:click inside", to: [] },
+    ])(
+      "a click whose handler ($handler) takes the link off the page opens $to",
+      ({ handler, to }) => {
+        const [open, setOpen] = createSignal(true);
+        const close = (name: string) => () => {
+          if (name === handler) {
+            setOpen(false);
+          }
+        };
+
+        render(
+          () => (
+            <Show when={open()}>
+              <div
+                data-testid="link"
+                onClick={close("own onClick")}
+                on:click={close("own on:click")}
+                use:link={about}
+              >
+                <button
+                  data-testid="inside"
+                  onClick={close("onClick inside")}
+                  on:click={close("on:click inside")}
+                />
+              </div>
+            </Show>
+          ),
+          { wrapper },
+        );
+
+        const { opened } = clickOn("inside");
+
+        expect(screen.queryByTestId("link")).toBeNull();
+        expect(opened).toStrictEqual(to);
+      },
+    );
+
+    // The browser follows an `<a href>` off the page too: a handler has closed the
+    // menu that it stands in, or a transition plays the page out.
+    it("a click on an <a> opens its route whatever took it off the page before", () => {
+      const [open, setOpen] = createSignal(true);
+
+      render(
+        () => (
+          <Show when={open()}>
+            <a use:link={about} data-testid="link">
+              <button data-testid="inside" on:click={() => setOpen(false)} />
+            </a>
+          </Show>
+        ),
+        { wrapper },
+      );
+
+      const anchor = screen.getByTestId("link");
+      const { opened, event } = clickOn("inside");
+
+      expect(screen.queryByTestId("link")).toBeNull();
+      expect(opened).toStrictEqual(["about"]);
+      expect(event.defaultPrevented).toBe(true);
+
+      const late = new MouseEvent("click", { cancelable: true });
+
+      anchor.dispatchEvent(late);
+
+      expect(router.navigate).toHaveBeenCalledTimes(2);
+      expect(late.defaultPrevented).toBe(true);
+    });
+
+    it("a click whose on:click takes the link off the page opens the route where the path is of the moment", () => {
+      const [open, setOpen] = createSignal(true);
+      const { composedPath } = Event.prototype;
+
+      // As in happy-dom.
+      vi.spyOn(Event.prototype, "composedPath").mockImplementation(function (
+        this: Event,
+      ) {
+        const target = this.target as Node;
+
+        return composedPath
+          .call(this)
+          .filter((passed) =>
+            passed instanceof Node
+              ? passed.contains(target)
+              : target.isConnected,
+          );
+      });
+      render(
+        () => (
+          <Show when={open()}>
+            <nav>
+              <a
+                use:link={about}
+                on:click={() => setOpen(false)}
+                onClick={pass}
+                data-testid="inside"
+              />
+            </nav>
+          </Show>
+        ),
+        { wrapper },
+      );
+
+      expect(clickOn("inside").opened).toStrictEqual(["about"]);
+    });
+
+    it("a click that an on:click of the link stops as it takes the link off the page opens the route", () => {
+      const [open, setOpen] = createSignal(true);
+
+      render(
+        () => (
+          <Show when={open()}>
+            <div
+              on:click={(event) => {
+                stop(event);
+                setOpen(false);
+              }}
+              use:link={about}
+              data-testid="inside"
+            />
+          </Show>
+        ),
+        { wrapper },
+      );
+
+      const { opened } = clickOn("inside");
+
+      expect(screen.queryByTestId("inside")).toBeNull();
+      expect(opened).toStrictEqual(["about"]);
+    });
+
+    // The route of a link is read once. An application that needs another one calls
+    // the directive again from an effect.
+    it.each(["button", "a"])(
+      "a click on a <%s> that the directive was called on again opens the last route",
+      (tag) => {
+        const [routeName, setRouteName] = createSignal("about");
+        const navLink = (element: HTMLElement): void => {
+          createEffect(() => {
+            link(element, () => ({ routeName: routeName() }));
+          });
+        };
+
+        render(
+          () => <Dynamic component={tag} ref={navLink} data-testid="inside" />,
+          { wrapper },
+        );
+
+        const listen = vi.spyOn(EventTarget.prototype, "addEventListener");
+
+        setRouteName("home");
+
+        expect(listen).not.toHaveBeenCalled();
+        expect(clickOn("inside").opened).toStrictEqual(["home"]);
+      },
+    );
+
+    // A throw ends the round that Solid makes of the handlers of a page.
+    it.each([
+      { where: "own", stops: false, to: ["about"] },
+      { where: "own", stops: true, to: ["about"] },
+      { where: "inside", stops: false, to: ["about"] },
+      { where: "inside", stops: true, to: [] },
+    ])(
+      "a click whose handler ($where, stops it: $stops) throws opens $to",
+      ({ where, stops, to }) => {
+        const boom = (element: string) => (event: MouseEvent) => {
+          if (element === where) {
+            if (stops) {
+              event.stopPropagation();
+            }
+
+            throw new Error("boom");
+          }
+        };
+
+        const thrown = expectThrow();
+
+        render(
+          () => (
+            <div use:link={about} onClick={boom("own")}>
+              <button data-testid="inside" onClick={boom("inside")} />
+            </div>
+          ),
+          { wrapper },
+        );
+
+        expect(clickOn("inside").opened).toStrictEqual(to);
+        expect(thrown).toHaveBeenCalledTimes(1);
+      },
+    );
+
+    // Before 1.9.16 Solid leaves a `currentTarget` of its own on the event: the element
+    // where its round has ended.
+    it("a click whose handler inside throws opens the route after an earlier Solid too", () => {
+      const thrown = expectThrow();
+      const endRound = (event: Event): void => {
+        Object.defineProperty(event, "currentTarget", {
+          value: document.documentElement,
+        });
+      };
+
+      render(
+        () => (
+          <button use:link={about}>
+            <b
+              data-testid="inside"
+              onClick={() => {
+                throw new Error("boom");
+              }}
+            />
+          </button>
+        ),
+        { wrapper },
+      );
+      document.addEventListener("click", endRound);
+      onTestFinished(() => {
+        document.removeEventListener("click", endRound);
+      });
+
+      expect(clickOn("inside").opened).toStrictEqual(["about"]);
+      expect(thrown).toHaveBeenCalledTimes(1);
+    });
+
+    // In the tests of an application it can be Node's, and jsdom throws on its signal.
+    it("a click opens the route under an AbortController that the DOM does not know", () => {
+      const thrown = expectThrow();
+
+      vi.stubGlobal(
+        "AbortController",
+        class {
+          public signal = {};
+
+          public abort = vi.fn();
+        },
+      );
+      onTestFinished(() => {
+        vi.unstubAllGlobals();
+      });
+      render(() => <a use:link={about} onClick={pass} data-testid="inside" />, {
+        wrapper,
+      });
+
+      expect(clickOn("inside").opened).toStrictEqual(["about"]);
+      expect(thrown).not.toHaveBeenCalled();
+    });
+
+    // Core throws at once for a query key among the path params.
+    it("a click whose route the router refuses at once is prevented, and asks for it once", () => {
+      const thrown = expectThrow();
+
+      render(() => <a use:link={about} onClick={pass} data-testid="inside" />, {
+        wrapper,
+      });
+      vi.spyOn(router, "navigate").mockImplementation(() => {
+        throw new TypeError("refused");
+      });
+
+      const { opened, event } = clickOn("inside");
+
+      expect(opened).toStrictEqual(["about"]);
+      expect(event.defaultPrevented).toBe(true);
+      expect(thrown).toHaveBeenCalledTimes(1);
+    });
+
+    it("a click on a use:link inside the link opens the inner route alone", () => {
+      render(
+        () => (
+          <div use:link={about}>
+            <button use:link={home} data-testid="inside" />
+          </div>
+        ),
+        { wrapper },
+      );
+
+      expect(clickOn("inside").opened).toStrictEqual(["home"]);
+    });
+
+    // Where the click stops the outer link hears it first.
+    it("a click on an <a use:link> with an onClick, in a link that stops it, opens the inner route alone", () => {
+      render(
+        () => (
+          <div on:click={stop} use:link={about}>
+            <a use:link={home} onClick={pass} data-testid="inside" />
+          </div>
+        ),
+        { wrapper },
+      );
+
+      const { opened, event } = clickOn("inside");
+
+      expect(opened).toStrictEqual(["home"]);
+      expect(event.defaultPrevented).toBe(true);
+    });
+
+    // It submits the form that the button stands in.
+    it("a click on a <button> opens the route and keeps its default", () => {
+      render(() => <button use:link={about} data-testid="inside" />, {
+        wrapper,
+      });
+
+      const { opened, event } = clickOn("inside");
+
+      expect(opened).toStrictEqual(["about"]);
+      expect(event.defaultPrevented).toBe(false);
+    });
+
+    it("a click on a <Link> inside the link opens the inner route alone", () => {
+      render(
+        () => (
+          <div use:link={about}>
+            <Link routeName="home" data-testid="inside" />
+          </div>
+        ),
+        { wrapper },
+      );
+
+      expect(clickOn("inside").opened).toStrictEqual(["home"]);
+    });
+
+    it.each([
+      { target: "_self", closes: false },
+      { target: "_blank", closes: false },
+      { target: "_self", closes: true },
+    ])(
+      "a click on a use:link inside a <Link target=$target> (its handler closes it: $closes) opens the inner route alone",
+      ({ target, closes }) => {
+        const [open, setOpen] = createSignal(true);
+
+        render(
+          () => (
+            <Link routeName="about" target={target}>
+              <Show when={open()}>
+                <button
+                  use:link={home}
+                  onClick={() => setOpen(!closes)}
+                  data-testid="inside"
+                />
+              </Show>
+            </Link>
+          ),
+          { wrapper },
+        );
+
+        const { opened, event } = clickOn("inside");
+
+        expect(opened).toStrictEqual(["home"]);
+        // The browser would follow the `<a href>` around it.
+        expect(event.defaultPrevented).toBe(true);
+      },
+    );
+
+    it.each<{ what: string; Inside: () => JSX.Element }>([
+      {
+        what: "an <a href>",
+        Inside: () => <a href="/home" data-testid="inside" />,
+      },
+      {
+        what: "an <a> to a new tab that has no href",
+        Inside: () => <a target="_blank" data-testid="inside" />,
+      },
+    ])(
+      "a click on $what inside the link opens the route and keeps its default",
+      ({ Inside }) => {
+        render(
+          () => (
+            <div use:link={about}>
+              <Inside />
+            </div>
+          ),
+          { wrapper },
+        );
+
+        const { opened, event } = clickOn("inside");
+
+        expect(opened).toStrictEqual(["about"]);
+        expect(event.defaultPrevented).toBe(false);
+      },
+    );
+
+    it.each<{ what: string; Inside: () => JSX.Element }>([
+      {
+        what: "an <a href> to a new tab",
+        Inside: () => (
+          <a href="/home" target="_blank">
+            <b data-testid="inside" />
+          </a>
+        ),
+      },
+      {
+        what: "a use:link to a new tab",
+        Inside: () => (
+          <a use:link={home} target="_blank">
+            <b data-testid="inside" />
+          </a>
+        ),
+      },
+      {
+        what: "a <Link> to a new tab",
+        Inside: () => (
+          <Link routeName="home" target="_blank">
+            <b data-testid="inside" />
+          </Link>
+        ),
+      },
+      {
+        what: "an <a href> of a drawing to a new tab",
+        Inside: () => (
+          <svg>
+            <a href="/home" target="_blank">
+              <text data-testid="inside" />
+            </a>
+          </svg>
+        ),
+      },
+    ])(
+      "a click on $what inside the link is left to the browser",
+      ({ Inside }) => {
+        render(
+          () => (
+            <div use:link={about}>
+              <Inside />
+            </div>
+          ),
+          { wrapper },
+        );
+
+        const { opened, event } = clickOn("inside");
+
+        expect(opened).toStrictEqual([]);
+        expect(event.defaultPrevented).toBe(false);
+      },
+    );
+
+    // Solid hands an event of a portal to the elements around the `<Portal>` in
+    // the component tree, which the DOM event never passes.
+    it("a click in a portal that the link holds is not a click on the link", () => {
+      const inPortal = vi.fn();
+
+      render(
+        () => (
+          <div use:link={about}>
+            <Portal>
+              <button data-testid="inside" onClick={inPortal} />
+            </Portal>
+          </div>
+        ),
+        { wrapper },
+      );
+
+      expect(clickOn("inside").opened).toStrictEqual([]);
+      expect(inPortal).toHaveBeenCalledTimes(1);
+    });
+
+    it("a click whose own handler takes data opens the route before a handler around calls it off", () => {
+      render(
+        () => (
+          <div onClick={callOff}>
+            <div
+              use:link={about}
+              onClick={[pass, "data"]}
+              data-testid="inside"
+            />
+          </div>
+        ),
+        { wrapper },
+      );
+
+      expect(clickOn("inside").opened).toStrictEqual(["about"]);
+    });
+
+    it("the handler of the link is called on its element", () => {
+      const onClick = vi.fn(function (this: HTMLElement) {
+        return this.dataset.testid;
+      });
+
+      render(
+        () => <div use:link={about} onClick={onClick} data-testid="inside" />,
+        { wrapper },
+      );
+      clickOn("inside");
+
+      expect(onClick).toHaveReturnedWith("inside");
+    });
+
+    it("the link calls a handler that a spread gives it, and the one that replaces it", () => {
+      const first = vi.fn();
+      const second = vi.fn();
+      const [handler, setHandler] = createSignal<unknown>([first, "data"]);
+
+      render(
+        () => (
+          <div
+            use:link={about}
+            data-testid="link"
+            {...{
+              get onClick() {
+                return handler() as JSX.EventHandler<
+                  HTMLDivElement,
+                  MouseEvent
+                >;
+              },
+            }}
+          />
+        ),
+        { wrapper },
+      );
+
+      const { event } = clickOn("link");
+
+      expect(first.mock.calls).toStrictEqual([["data", event]]);
+
+      setHandler(() => second);
+
+      const { opened, event: next } = clickOn("link");
+
+      expect(first).toHaveBeenCalledTimes(1);
+      expect(second.mock.calls.at(-1)?.at(-1)).toBe(next);
+      expect(opened).toHaveLength(2);
+    });
+  });
+
   // The link directive attaches only a click handler — it has no keydown listener.
   // These tests document that keyboard events are not intercepted.
   describe("click-only — no keyboard handler", () => {
@@ -1006,39 +1775,32 @@ describe("link directive", () => {
   });
 
   describe("cleanup", () => {
-    it("should remove event listeners on cleanup", () => {
+    // The cells of #3328 have the `<a>`, which the browser follows after an unmount.
+    it("a click on a button navigates nowhere after an unmount", () => {
+      const navigateSpy = vi.spyOn(router, "navigate");
       const { unmount } = render(
         () => (
-          <a use:link={{ routeName: "one-more-test" }} data-testid="link">
+          <button use:link={{ routeName: "one-more-test" }} data-testid="link">
             Test
-          </a>
+          </button>
         ),
         { wrapper },
       );
-
       const linkElement = screen.getByTestId("link");
-      const removeEventListenerSpy = vi.spyOn(
-        linkElement,
-        "removeEventListener",
-      );
 
       unmount();
+      linkElement.click();
 
-      expect(removeEventListenerSpy).toHaveBeenCalledWith(
-        "click",
-        expect.any(Function),
-      );
+      expect(navigateSpy).not.toHaveBeenCalled();
     });
   });
 
   // §5.12 audit edge case — directive idempotency / coexistence with a
   // pre-existing consumer click listener on the same element.
   //
-  // The directive attaches its handler via `addEventListener("click", ...)`,
-  // which is ADDITIVE — it does NOT replace an existing JSX `onClick` (which
-  // Solid translates to a property assignment, distinct from the addEventListener
-  // queue). So both listeners must fire on click, AND cleanup must only
-  // remove the directive's handler, leaving the JSX listener intact.
+  // Solid keeps a JSX `onClick` in a property of the element. The directive puts a
+  // handler of its own there, which calls the consumer's. So both must run on a
+  // click, and after an unmount the consumer's must still do.
   describe("idempotency — coexistence with pre-existing click listener (§5.12)", () => {
     it("directive click + JSX onClick on same <a> — both fire, directive navigates", async () => {
       const consumerSpy = vi.fn();
@@ -1059,10 +1821,8 @@ describe("link directive", () => {
 
       await user.click(screen.getByTestId("link"));
 
-      // Both the JSX-provided onClick AND the directive's click handler fire.
-      // Order is JSX-property handler first (DOM-property handler runs before
-      // addEventListener queue), but the assertion below just locks that
-      // BOTH ran on a single click.
+      // Both the JSX-provided onClick AND the directive's click handler run on a
+      // single click.
       // Sprint C.1 — strict args: directive uses EMPTY_PARAMS / EMPTY_OPTIONS
       // sentinels (frozen module singletons), so params/options are exactly
       // `{}` references. expect.any(Object) accepted any shape including a
@@ -1078,19 +1838,19 @@ describe("link directive", () => {
       );
     });
 
-    it("after unmount, JSX onClick remains on element while directive listener is removed", async () => {
+    it("after unmount, JSX onClick remains on element while the directive navigates nowhere", async () => {
       const consumerSpy = vi.fn();
       const navigateSpy = vi.spyOn(router, "navigate");
 
       const { unmount } = render(
         () => (
-          <a
+          <button
             use:link={{ routeName: "one-more-test" }}
             onClick={consumerSpy}
             data-testid="link"
           >
             Test
-          </a>
+          </button>
         ),
         { wrapper },
       );
@@ -1106,25 +1866,14 @@ describe("link directive", () => {
       navigateSpy.mockClear();
       consumerSpy.mockClear();
 
-      // The directive's onCleanup runs at unmount. Solid will also unmount
-      // the JSX `onClick` because the element itself is removed from the DOM.
-      // What the test locks: cleanup did not throw, did not double-call,
-      // and the directive's `removeEventListener` ran in isolation from the
-      // consumer-supplied handler.
-      const removeEventListenerSpy = vi.spyOn(
-        linkElement,
-        "removeEventListener",
-      );
-
+      // A leave transition keeps the element on the page after the unmount.
       unmount();
+      document.body.append(linkElement);
+      await user.click(linkElement);
+      linkElement.remove();
 
-      // Exactly one removeEventListener("click", ...) from the directive —
-      // not double-called, not racing with consumer cleanup.
-      const clickRemovals = removeEventListenerSpy.mock.calls.filter(
-        ([type]) => type === "click",
-      );
-
-      expect(clickRemovals).toHaveLength(1);
+      expect(consumerSpy).toHaveBeenCalledTimes(1);
+      expect(navigateSpy).not.toHaveBeenCalled();
     });
 
     it("directive on <div> + consumer onClick — both fire, no preventDefault on consumer event", async () => {
@@ -1152,8 +1901,8 @@ describe("link directive", () => {
 
       expect(consumerSpy).toHaveBeenCalledTimes(1);
       // Consumer's snapshot of defaultPrevented at observation time === false.
-      // (Solid DOM-property handler runs before the addEventListener queue,
-      // and the directive does not preventDefault on <div> anyway.)
+      // (The consumer's handler runs before the directive's, which does not
+      // preventDefault on <div> anyway.)
       expect(consumerSpy.mock.results[0]?.value).toBe(false);
       expect(navigateSpy).toHaveBeenCalledTimes(1);
     });

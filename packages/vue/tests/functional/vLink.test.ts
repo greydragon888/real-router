@@ -34,6 +34,7 @@ import { renderToString } from "vue/server-renderer";
 
 import {
   createRouterPlugin,
+  Link,
   RouterKey,
   RouterProvider,
   vLink,
@@ -134,9 +135,28 @@ function click(element: HTMLElement, init: MouseEventInit = {}): MouseEvent {
   return event;
 }
 
-function pressKey(element: HTMLElement, key: string): void {
-  element.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+function pressKey(element: HTMLElement, key: string): KeyboardEvent {
+  const event = new KeyboardEvent("keydown", {
+    key,
+    bubbles: true,
+    cancelable: true,
+  });
+
+  element.dispatchEvent(event);
+
+  return event;
 }
+
+/** The names of the routes that the router was told to open. */
+const openedBy = (router: Router): string[] =>
+  vi.mocked(router.navigate).mock.calls.map(([name]) => name);
+
+const callOff = (event: Event): void => {
+  event.preventDefault();
+};
+const stop = (event: Event): void => {
+  event.stopPropagation();
+};
 
 const ABOUT: LinkDirectiveValue = { name: "about" };
 
@@ -1627,13 +1647,14 @@ describe("v-link directive", () => {
       };
       const takeOff = (element: HTMLElement) => {
         hooks.beforeUnmount(element);
+        element.remove();
       };
 
       it.each<{
         on: "the link" | "its child";
         does: string;
         value?: LinkDirectiveValue | null;
-        change: (element: HTMLElement) => void;
+        change: (element: HTMLElement, event: Event) => void;
         to: string[];
       }>([
         {
@@ -1651,9 +1672,25 @@ describe("v-link directive", () => {
         },
         {
           on: "the link",
+          does: "takes its route away",
+          change: (element) => {
+            hooks.updated(element, { value: null, oldValue: ABOUT });
+          },
+          to: [],
+        },
+        {
+          on: "the link",
           does: "takes it off the page",
           change: takeOff,
-          to: [],
+          to: ["about"],
+        },
+        {
+          on: "the link",
+          does: "stops the click",
+          change: (_element, event) => {
+            stop(event);
+          },
+          to: ["about"],
         },
         {
           on: "the link",
@@ -1678,6 +1715,14 @@ describe("v-link directive", () => {
         },
         {
           on: "its child",
+          does: "stops the click",
+          change: (_element, event) => {
+            stop(event);
+          },
+          to: [],
+        },
+        {
+          on: "its child",
           does: "takes the link off the page",
           change: takeOff,
           to: [],
@@ -1691,18 +1736,18 @@ describe("v-link directive", () => {
           const { element } = mountVLink(router, value, {
             tag: "a",
             attrs: {
-              onClick: () => {
+              onClick: (event: Event) => {
                 if (on === "the link") {
-                  change(element);
+                  change(element, event);
                 }
               },
             },
           });
           const child = document.createElement("b");
 
-          child.addEventListener("click", () => {
+          child.addEventListener("click", (event) => {
             if (on === "its child") {
-              change(element);
+              change(element, event);
             }
           });
           element.append(child);
@@ -1712,6 +1757,34 @@ describe("v-link directive", () => {
           expect(
             vi.mocked(router.navigate).mock.calls.map(([name]) => name),
           ).toStrictEqual(to);
+          expect(event.defaultPrevented).toBe(to.length > 0);
+        },
+      );
+
+      // The browser follows an `<a href>` off the page too, unless it leads nowhere.
+      it.each([
+        { href: "/about", to: ["about"] },
+        { href: "#", to: [] },
+        { href: "javascript:", to: [] },
+      ])(
+        "on its child, that takes the link (href: $href) off the page: the click navigates to $to",
+        ({ href, to }) => {
+          vi.spyOn(router, "navigate");
+
+          const { element } = mountVLink(router, ABOUT, {
+            tag: "a",
+            attrs: { href },
+          });
+          const child = document.createElement("b");
+
+          child.addEventListener("click", () => {
+            takeOff(element);
+          });
+          element.append(child);
+
+          const event = click(child);
+
+          expect(openedBy(router)).toStrictEqual(to);
           expect(event.defaultPrevented).toBe(to.length > 0);
         },
       );
@@ -1758,6 +1831,191 @@ describe("v-link directive", () => {
       });
     });
 
+    // A card that is a link to "about". Of the links that a click or Enter comes
+    // to, the one nearest to it takes it, or leaves it to the browser.
+    describe("what is inside a link", () => {
+      const HOME: LinkDirectiveValue = { name: "home" };
+
+      function mountCard(content: () => VNode): HTMLElement {
+        mountPage(() =>
+          providerOf(router, () =>
+            withDirectives(h("div", [content()]), [[vLink, ABOUT]]),
+          ),
+        );
+        vi.spyOn(router, "navigate");
+
+        return document.querySelector<HTMLElement>("[data-testid='inside']")!;
+      }
+
+      const inside = { "data-testid": "inside" };
+
+      it.each<{ what: string; content: () => VNode; to: string[] }>([
+        {
+          what: "a button",
+          content: () => h("button", inside),
+          to: ["about"],
+        },
+        {
+          what: "a button that calls the click off",
+          content: () => h("button", { ...inside, onClick: callOff }),
+          to: [],
+        },
+        {
+          what: "a button that is a link",
+          content: () => withDirectives(h("button", inside), [[vLink, HOME]]),
+          to: ["home"],
+        },
+        {
+          what: "a <Link>",
+          content: () => h(Link, { ...inside, routeName: "home" }),
+          to: ["home"],
+        },
+        {
+          what: "an <a href>",
+          content: () => h("a", { ...inside, href: "/home" }),
+          to: ["about"],
+        },
+        {
+          what: "an <a> to a new tab that has no href",
+          content: () => h("a", { ...inside, target: "_blank" }),
+          to: ["about"],
+        },
+      ])("a click on $what opens $to", ({ content, to }) => {
+        const event = click(mountCard(content));
+
+        expect(openedBy(router)).toStrictEqual(to);
+        // The browser follows no link that the page has dealt with.
+        expect(event.defaultPrevented).toBe(true);
+      });
+
+      const toNewTab = { href: "/home", target: "_blank" };
+
+      it.each<{ what: string; content: () => VNode }>([
+        {
+          what: "an <a href> to a new tab",
+          content: () => h("a", toNewTab, h("b", inside)),
+        },
+        {
+          what: "a v-link to a new tab",
+          content: () =>
+            withDirectives(h("a", toNewTab, h("b", inside)), [[vLink, HOME]]),
+        },
+        {
+          what: "a <Link> to a new tab",
+          content: () =>
+            h(Link, { routeName: "home", target: "_blank" }, () =>
+              h("b", inside),
+            ),
+        },
+        {
+          what: "an <a href> of a drawing to a new tab",
+          content: () => h("svg", h("a", toNewTab, h("text", inside))),
+        },
+        {
+          what: "an <area> to a new tab",
+          content: () => h("map", h("area", { ...inside, ...toNewTab })),
+        },
+      ])("a click on $what is left to the browser", ({ content }) => {
+        const event = click(mountCard(content));
+
+        expect(openedBy(router)).toStrictEqual([]);
+        expect(event.defaultPrevented).toBe(false);
+      });
+
+      it.each(["button", "input", "a"])(
+        "Enter in a <%s> is left to it",
+        (tag) => {
+          const event = pressKey(
+            mountCard(() => h(tag, { ...inside, href: "/home" })),
+            "Enter",
+          );
+
+          expect(openedBy(router)).toStrictEqual([]);
+          expect(event.defaultPrevented).toBe(false);
+        },
+      );
+    });
+
+    it.each(["_self", "_blank"])(
+      "a click on a v-link inside a <Link target=%s> opens the inner route alone",
+      (target) => {
+        mountPage(() =>
+          providerOf(router, () =>
+            h(Link, { routeName: "about", target }, () =>
+              withDirectives(h("button"), [[vLink, { name: "home" }]]),
+            ),
+          ),
+        );
+        vi.spyOn(router, "navigate");
+
+        const event = click(document.querySelector("button")!);
+
+        expect(openedBy(router)).toStrictEqual(["home"]);
+        // The browser would follow the `<a href>` around it.
+        expect(event.defaultPrevented).toBe(true);
+      },
+    );
+
+    // Firefox clicks the `<a href>` around a focused element for Enter, unless the
+    // key is prevented.
+    it.each([
+      { around: "div", closes: false, prevented: false },
+      { around: "a", closes: false, prevented: true },
+      { around: "a", closes: true, prevented: true },
+    ])(
+      "Enter on a v-link in <$around href> (its handler closes it: $closes): the key is prevented: $prevented",
+      ({ around, closes, prevented }) => {
+        const onKeydown = ({ currentTarget }: KeyboardEvent) => {
+          if (closes) {
+            (currentTarget as HTMLElement).remove();
+          }
+        };
+
+        mountPage(() =>
+          providerOf(router, () =>
+            h(around, { href: "/home" }, [
+              withDirectives(h("div", { "data-testid": "link", onKeydown }), [
+                [vLink, ABOUT],
+              ]),
+            ]),
+          ),
+        );
+        vi.spyOn(router, "navigate");
+
+        const event = pressKey(
+          document.querySelector<HTMLElement>("[data-testid='link']")!,
+          "Enter",
+        );
+
+        expect(openedBy(router)).toStrictEqual(["about"]);
+        expect(event.defaultPrevented).toBe(prevented);
+      },
+    );
+
+    it("a handler of the link itself calls the click off", () => {
+      vi.spyOn(router, "navigate");
+
+      const { element } = mountVLink(router, ABOUT, {
+        attrs: { onClick: callOff },
+      });
+
+      click(element);
+
+      expect(router.navigate).not.toHaveBeenCalled();
+    });
+
+    it("a handler of the link itself calls Enter off", () => {
+      vi.spyOn(router, "navigate");
+
+      const { element } = mountVLink(router, ABOUT, {
+        attrs: { onKeydown: callOff },
+      });
+
+      pressKey(element, "Enter");
+
+      expect(router.navigate).not.toHaveBeenCalled();
+    });
+
     // The router refuses to navigate to the state it shows; the directive
     // settles the refusal and reports nothing of its own.
     it.each([
@@ -1794,20 +2052,90 @@ describe("v-link directive", () => {
       expect(router.navigate).not.toHaveBeenCalled();
     });
 
-    // A button turns Enter into a click of its own, which the click handler
-    // takes: a second navigation from the key would run it twice.
-    it("Enter on a button does not navigate from the key", () => {
+    // The browser clicks these elements for Enter, unless the key is prevented,
+    // and the click navigates: a navigation from the key would be a second one.
+    it.each([
+      { tag: "button", attrs: {} },
+      { tag: "input", attrs: { type: "button" } },
+      { tag: "input", attrs: { type: "color" } },
+      { tag: "input", attrs: { type: "file" } },
+      { tag: "input", attrs: { type: "image" } },
+      { tag: "input", attrs: { type: "reset" } },
+      { tag: "input", attrs: { type: "submit" } },
+      { tag: "a", attrs: { href: "/about" } },
+      { tag: "area", attrs: { href: "/about" } },
+    ])(
+      "Enter on <$tag $attrs> does not navigate from the key",
+      ({ tag, attrs }) => {
+        vi.spyOn(router, "navigate");
+
+        const { element } = mountVLink(router, ABOUT, { tag, attrs });
+
+        const event = pressKey(element, "Enter");
+
+        expect(router.navigate).not.toHaveBeenCalled();
+        expect(event.defaultPrevented).toBe(false);
+      },
+    );
+
+    it.each([
+      { tag: "input", attrs: { readonly: true } },
+      { tag: "input", attrs: { type: "checkbox" } },
+      { tag: "a", attrs: {} },
+      { tag: "area", attrs: {} },
+    ])(
+      "Enter on <$tag $attrs>, which the browser does not click, navigates",
+      ({ tag, attrs }) => {
+        vi.spyOn(router, "navigate");
+
+        const { element } = mountVLink(router, ABOUT, { tag, attrs });
+
+        pressKey(element, "Enter");
+
+        expect(openedBy(router)).toStrictEqual(["about"]);
+      },
+    );
+
+    // The browser clicks the first `<summary>` of a `<details>`.
+    it.each([
+      { around: "details", before: "", to: [] },
+      { around: "details", before: "<summary></summary>", to: ["about"] },
+      { around: "div", before: "", to: ["about"] },
+    ])(
+      "Enter on a <summary> in a <$around>, after '$before', navigates to $to",
+      ({ around, before, to }) => {
+        vi.spyOn(router, "navigate");
+
+        const { element } = mountVLink(router, ABOUT, { tag: "summary" });
+        const parent = document.createElement(around);
+
+        parent.innerHTML = before;
+        parent.append(element);
+        pressKey(element, "Enter");
+
+        expect(openedBy(router)).toStrictEqual(to);
+      },
+    );
+
+    // A button of a component library is a custom element with a `<button>` inside,
+    // which the browser clicks.
+    it("Enter in the shadow root of the link is left to it, a click navigates", () => {
       vi.spyOn(router, "navigate");
 
-      const { element } = mountVLink(
-        router,
-        { name: "one-more-test", options: { replace: true } },
-        { tag: "button" },
+      const { element } = mountVLink(router, ABOUT, { tag: "x-button" });
+      const button = document.createElement("button");
+      const init = { bubbles: true, cancelable: true, composed: true };
+
+      element.attachShadow({ mode: "open" }).append(button);
+      button.dispatchEvent(
+        new KeyboardEvent("keydown", { ...init, key: "Enter" }),
       );
 
-      pressKey(element, "Enter");
+      expect(openedBy(router)).toStrictEqual([]);
 
-      expect(router.navigate).not.toHaveBeenCalled();
+      button.dispatchEvent(new MouseEvent("click", init));
+
+      expect(openedBy(router)).toStrictEqual(["about"]);
     });
 
     it("Enter on an anchor targeting another context leaves the activation to the browser (#1834)", () => {
@@ -1920,6 +2248,24 @@ describe("v-link directive", () => {
       pressKey(element, "Enter");
 
       expect(router.navigate).not.toHaveBeenCalled();
+    });
+
+    // A button inside the link closes the menu that the link stands in, or a leave
+    // transition plays the page out. The browser follows an `<a href>` all the same.
+    it("a click that comes to an <a href> after an unmount opens its route", () => {
+      vi.spyOn(router, "navigate");
+
+      const { wrapper, element } = mountVLink(router, ABOUT, {
+        tag: "a",
+        attrs: { href: "/about" },
+      });
+
+      wrapper.unmount();
+
+      const event = click(element);
+
+      expect(openedBy(router)).toStrictEqual(["about"]);
+      expect(event.defaultPrevented).toBe(true);
     });
   });
 });

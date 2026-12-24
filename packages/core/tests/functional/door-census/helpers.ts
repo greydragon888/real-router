@@ -16,6 +16,8 @@ import * as ts from "typescript";
  *
  * - **through locals** — a declaration, a class field or an assignment whose
  *   value mentions a traced name carries that name on;
+ * - **through an event** — a handler that a prop holds can call off the event it
+ *   is handed, and the component reads the event's `defaultPrevented`;
  * - **into a router call** — a call on the router, a call or a JSX element
  *   handed the router, or a hook that reads the router from context;
  * - **into a decision** — the condition of an `if` or a `?:` that holds a router
@@ -368,6 +370,22 @@ function carryTuple(carried: Carried, call: ts.CallExpression): boolean {
   return grew;
 }
 
+/** `onClick(event)`: `event.defaultPrevented` is the handler's answer. */
+function carryPrevented(carried: Carried, call: ts.CallExpression): boolean {
+  const props = propsIn(carried, call.expression);
+  let grew = false;
+
+  for (const arg of call.arguments) {
+    const key = keyOf(unwrap(arg));
+
+    if (key !== undefined && carry(carried, `${key}.defaultPrevented`, props)) {
+      grew = true;
+    }
+  }
+
+  return grew;
+}
+
 /** One step of the walk through locals: did any key carry a new prop? */
 function carryStep(carried: Carried, node: ts.Node): boolean {
   if (ts.isVariableDeclaration(node) && node.initializer !== undefined) {
@@ -397,7 +415,10 @@ function carryStep(carried: Carried, node: ts.Node): boolean {
     );
   }
 
-  return ts.isCallExpression(node) && carryTuple(carried, node);
+  return (
+    ts.isCallExpression(node) &&
+    (carryTuple(carried, node) || carryPrevented(carried, node))
+  );
 }
 
 function propagate(sf: ts.SourceFile, carried: Carried): void {

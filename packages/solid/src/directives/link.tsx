@@ -1,17 +1,40 @@
 import { createActiveRouteSource } from "@real-router/sources";
-import { createEffect, onCleanup } from "solid-js";
+import { createEffect, onCleanup, onMount } from "solid-js";
 
 import { EMPTY_PARAMS, EMPTY_OPTIONS } from "../constants";
 import { createSignalFromSource } from "../createSignalFromSource";
 import {
-  shouldNavigate,
-  anchorTargetsAnotherContext,
+  isLinkActivation,
+  isInHyperlink,
+  isPropagationStopped,
+  leadsAway,
   applyLinkA11y,
   buildHref,
 } from "../dom-utils";
 import { useRouter } from "../hooks/useRouter";
 
 import type { Params } from "@real-router/core";
+
+/** Solid calls it with the event, after the data of `onClick={[handler, data]}`. */
+type DelegatedHandler = (
+  this: HTMLElement,
+  ...args: [...unknown[], MouseEvent]
+) => void;
+
+type Delegated = HTMLElement & { $$click?: DelegatedHandler | false | null };
+
+/**
+ * What opens the route of an element with `use:link`: the last one that the directive
+ * was called with. An element that Solid has cleaned up has `null`, unless the browser
+ * would load a page for a click on it.
+ */
+const links = new WeakMap<HTMLElement, (() => void) | null>();
+
+/** What a click opens: the route of the link nearest to it, `null` once it has. */
+const activations = new WeakMap<
+  Event,
+  { element: HTMLElement; navigate: () => void } | null
+>();
 
 export interface LinkDirectiveOptions<P extends Params = Params> {
   routeName: string;
@@ -37,6 +60,123 @@ declare module "solid-js" {
       link: LinkDirectiveOptions | undefined;
     }
   }
+}
+
+/**
+ * Calls `navigate` for a click that opens the link: after the handlers of what is
+ * inside it and its own, before those of what is around it.
+ */
+function takeClicks(element: HTMLElement, navigate: () => void): void {
+  // An application can call the directive from an effect, on the same element again.
+  if (!links.has(element)) {
+    listen(element);
+  }
+
+  links.set(element, navigate);
+  onCleanup(() => {
+    if (!leadsAway(element)) {
+      links.set(element, null);
+    }
+  });
+}
+
+function listen(element: HTMLElement): void {
+  function take(evt: Event): void {
+    const activation = activations.get(evt);
+
+    if (activation?.element !== element || !isLinkActivation(evt, element)) {
+      return;
+    }
+
+    activations.set(evt, null);
+
+    // Off a link the click has a default of its own: it submits a form, checks a box.
+    if (isInHyperlink(evt, element)) {
+      evt.preventDefault();
+    }
+
+    activation.navigate();
+  }
+
+  // Solid keeps the `onClick` of an element in its `$$click`, and calls the handlers
+  // of a page from one listener at `document`, from the target up. The link takes
+  // that place, so its turn comes after the handlers inside it and its own.
+  const delegated = element as Delegated;
+  let own = delegated.$$click;
+
+  function handleClick(this: HTMLElement, ...args: [...unknown[], MouseEvent]) {
+    try {
+      if (own) {
+        own.apply(this, args);
+      }
+    } finally {
+      take(args.at(-1) as MouseEvent);
+    }
+  }
+
+  Object.defineProperty(delegated, "$$click", {
+    get: () => handleClick,
+    set: (handler: Delegated["$$click"]) => {
+      own = handler;
+    },
+  });
+
+  // An `on:click` inside the link that has closed it by now has taken its route away.
+  function arrive(evt: Event): void {
+    const navigate = links.get(element);
+
+    if (navigate && !activations.has(evt)) {
+      activations.set(evt, { element, navigate });
+    }
+  }
+
+  // After Solid's listener at `document`, for an `onClick` inside the link that throws
+  // ends its walk before the link's turn; and where a listener around the link stops
+  // the click on its way there. An `onClick` inside that stops the click leaves the
+  // link closed, unless the browser would load the page of an `<a href>` instead.
+  //
+  // `this`, for Solid before 1.9.16 leaves a `currentTarget` of its own on the event.
+  function rescue(this: EventTarget, evt: Event): void {
+    const isStopped = isPropagationStopped(evt);
+
+    if (this === document ? !isStopped || leadsAway(element) : isStopped) {
+      take(evt);
+    }
+  }
+
+  // The last listener. With no `onClick` to wait for, or a click that goes no further,
+  // it is the link's turn.
+  function settle(evt: Event): void {
+    const path = evt.composedPath();
+    const index = path.indexOf(element);
+    const inside = path.slice(0, index) as Delegated[];
+    const waits = [own, ...inside.map(({ $$click }) => $$click)].some(Boolean);
+
+    if (isPropagationStopped(evt) || !waits) {
+      take(evt);
+    } else {
+      // A path that happy-dom gives now ends at what a handler has taken off the page.
+      const around = [...path.slice(index + 1), document];
+
+      for (const passed of around) {
+        passed.addEventListener("click", rescue);
+      }
+
+      setTimeout(() => {
+        for (const passed of around) {
+          passed.removeEventListener("click", rescue);
+        }
+      });
+    }
+  }
+
+  element.addEventListener("click", arrive);
+  element.addEventListener("click", settle);
+  // An `on:click` written after `use:link` adds its listener after these.
+  onMount(() => {
+    element.removeEventListener("click", settle);
+    element.addEventListener("click", settle);
+  });
 }
 
 export function link<P extends Params = Params>(
@@ -112,36 +252,7 @@ export function link<P extends Params = Params>(
     });
   }
 
-  // Click handler
-  function handleClick(evt: MouseEvent) {
-    if (!shouldNavigate(evt)) {
-      return;
-    }
-
-    // Mini-sprint E.2 (audit-5 §4.2 #2) — respect upstream
-    // preventDefault. `<Link>` checks `local.onClick(evt); if
-    // (evt.defaultPrevented) return;` because it owns the React-style
-    // onClick prop. The directive has no equivalent prop, but the
-    // consumer may register their OWN click listener on the same
-    // element (DOM event order is "addEventListener queue, in
-    // registration order"). If their listener called preventDefault
-    // to opt-out of navigation, the directive must honour that.
-    if (evt.defaultPrevented) {
-      return;
-    }
-
-    // Symmetric with <Link> (#P0.6 audit, #1834): an `<a target>` naming any
-    // browsing context but this one is the browser's to load. Intercepting it
-    // suppresses the new tab / frame break-out and silently keeps the user
-    // where they are.
-    if (anchorTargetsAnotherContext(element)) {
-      return;
-    }
-
-    if (isAnchor) {
-      evt.preventDefault();
-    }
-
+  takeClicks(element, () => {
     router
       // Slot-shift (RFC-4 M2 / #1548): query channel at position 3 (unused),
       // options at position 4.
@@ -152,11 +263,5 @@ export function link<P extends Params = Params>(
         resolvedRouteOptions,
       )
       .catch(() => {});
-  }
-
-  element.addEventListener("click", handleClick);
-
-  onCleanup(() => {
-    element.removeEventListener("click", handleClick);
   });
 }

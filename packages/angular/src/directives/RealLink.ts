@@ -29,6 +29,11 @@ import type {
 
 const NOOP_CATCH = (): void => {};
 
+// The clicks that a link has taken. One around it leaves them alone:
+// it cannot go by `defaultPrevented`, which Angular sets too, when a `(click)` in a
+// template returns `false` and on a click that it replays after hydration.
+const taken = new WeakSet<Event>();
+
 // Frozen no-params singleton — used where navigation/href building need a
 // concrete object. The `routeParams` input itself defaults to `undefined` (NOT
 // this); the comment on that input says why (#776).
@@ -163,10 +168,15 @@ export class RealLink {
   }
 
   onClick(event: MouseEvent): void {
-    if (!shouldNavigate(event) || targetsAnotherContext(this.anchor.target)) {
+    if (
+      taken.has(event) ||
+      !shouldNavigate(event) ||
+      targetsAnotherContext(this.anchor.target)
+    ) {
       return;
     }
 
+    taken.add(event);
     event.preventDefault();
     const resolved = resolveLinkTarget(
       this.to(),

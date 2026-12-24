@@ -71,6 +71,7 @@ src/
 ├── types.ts                              # RouteContext, LinkProps + 6 useRouteExit/Enter types
 ├── dom-utils/                            # Symlink → ../../shared/dom-utils
 │                                         # shouldNavigate, targetsAnotherContext, anchorTargetsAnotherContext,
+│                                         # isLinkActivation, isInHyperlink, leadsAway, isPropagationStopped,
 │                                         # buildHref, navigateWithHash,
 │                                         # buildActiveClassName,
 │                                         # applyLinkA11y, shallowEqual, createRouteAnnouncer,
@@ -323,7 +324,7 @@ The stress tests in `tests/stress/` validate behavior under extreme conditions; 
 | Mount/unmount lifecycle               | useRouteNode/useRoute/Link/createLinkAction × 100 mount/unmount cycles — bounded heap (createSubscriber cleanup); 30 components remount + re-subscribe                                                                                 |
 | Subscription fanout                   | 30 useRouteNode on different nodes — $effect fires only when node active; 15 useRoute + 15 useRouteNode('') — all update; 30 useRouteNode('users') — granular scoping; concurrent mount/unmount                                        |
 | Link mass rendering                   | 100 Links mount — correct DOM; active class toggle; 50 round-robin navigations; active state after sequential navigations                                                                                                              |
-| Link action                           | 50 createLinkAction elements — a11y attributes (role, tabindex); mount/unmount × 50 cycles — bounded heap (destroy cleanup); click navigation after mass mount; repeated action creation                                               |
+| Link action                           | 50 createLinkAction elements — a11y attributes (role, tabindex); mount/unmount × 50 cycles — bounded heap (destroy cleanup); click navigation after mass mount; repeated action creation; 4000 clicks on one element — bounded heap                                               |
 | Deep tree context                     | 30-deep useRouteNode — only relevant nodes re-render; useRouter — 0 re-renders; nested RouterProviders — isolated                                                                                                                      |
 | Transition hook                       | 50 async guard cycles — isTransitioning true→false; 50 concurrent — last wins; 20 consumers — consistent; navigate + cancel × 50 — never stuck                                                                                         |
 | shouldUpdateCache                     | 200 unique node names — cache scales; 100 same-node — cache hit; router stop + GC + new router; 2 routers × 50 nodes — isolated                                                                                                        |

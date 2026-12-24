@@ -616,6 +616,45 @@ describe("Link component", () => {
       expect(onClickMock).toHaveBeenCalled();
       expect(router.navigate).not.toHaveBeenCalled();
     });
+
+    it("does not navigate when a handler inside the link prevents default (#3328)", async () => {
+      vi.spyOn(router, "navigate");
+
+      const wrapper = mount(
+        defineComponent({
+          setup: () => () =>
+            h(RouterProvider, { router }, () =>
+              h(LinkAsComponent, { routeName: "one-more-test" }, () =>
+                h("button", {
+                  onClick: (event: Event) => {
+                    event.preventDefault();
+                  },
+                }),
+              ),
+            ),
+        }),
+      );
+
+      await wrapper.find("button").trigger("click");
+
+      expect(router.navigate).not.toHaveBeenCalled();
+    });
+
+    // The browser follows the `<a href>` all the same.
+    it("navigates when its own handler stops the click (#3328)", async () => {
+      vi.spyOn(router, "navigate");
+
+      const wrapper = mountLink(router, {
+        routeName: "one-more-test",
+        onClick: (event: Event) => {
+          event.stopPropagation();
+        },
+      });
+
+      await wrapper.find("a").trigger("click");
+
+      expect(router.navigate).toHaveBeenCalledTimes(1);
+    });
   });
 
   describe("target — the anchor's browsing context (#1834)", () => {

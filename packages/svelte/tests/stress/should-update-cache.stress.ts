@@ -190,9 +190,10 @@ describe("SV6 — shouldUpdateCache growth (Svelte)", () => {
   });
 
   // @real-router/sources keys its node sources, active-name selector and
-  // transition source on `WeakMap<Router, …>`, and the link action keys its
-  // delegation the same way: once a router is unmounted, stopped and dropped,
-  // nothing of it may stay. RouterCachesProbe touches each of them.
+  // transition source on `WeakMap<Router, …>`, and the link action keeps the
+  // router of a link in a `WeakMap` under its element: once a router is unmounted,
+  // stopped and dropped, nothing of it may stay. RouterCachesProbe touches each of
+  // them.
   it("6.5: 200 router instances mounted+unmounted in sequence — none of them stays reachable", async () => {
     const cycle = async (): Promise<void> => {
       const router = createStressRouter(5);
@@ -231,8 +232,8 @@ describe("SV6 — shouldUpdateCache growth (Svelte)", () => {
     const heapAfter = takeHeapSnapshot();
 
     // Genuine-linear guard: every cycle drops its router, so a per-router
-    // cache keyed strongly — or a document listener the link delegation never
-    // detaches — keeps one router per cycle reachable. The threshold lies
+    // cache keyed strongly — or a record of the link action that keeps its
+    // elements — keeps one router per cycle reachable. The threshold lies
     // inside [max(3× the healthy maximum, 256 KB); that leak / 3], both
     // measured over the whole stress suite (root CLAUDE.md).
     expect(heapAfter - heapBefore).toBeLessThan(1.75 * MB);
