@@ -1,6 +1,6 @@
 {
   "name": "@real-router/react",
-  "version": "0.39.5",
+  "version": "0.39.6",
   "type": "commonjs",
   "description": "React integration for Real-Router",
   "main": "./dist/cjs/index.js",
