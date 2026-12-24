@@ -9,7 +9,7 @@
 The route table's own rules: how a route NAME is treated, what CRUD may do while a
 navigation is in flight, and what `subscribeChanges` promises.
 
-#A route name is read as a property key (#1876 / #1881)
+## A route name is read as a property key (#1876 / #1881)
 
 A route name reaches core's tables as a PROPERTY KEY, and `ToPropertyKey` runs
 `toString` on anything that is not one — so a non-string name is a call into
@@ -86,7 +86,7 @@ and never throws.
 was written that way once, from a sweep that was never enumerated, and three doors
 refuted it.
 
-#A route NAME carries no dot (#1763)
+## A route NAME carries no dot (#1763)
 
 `createRouter`, `add` and `replace` refuse a route definition whose own `name`
 contains a dot — the nesting belongs in `children` or `{ parent }`. The rule and its
@@ -109,7 +109,7 @@ read that resemblance as ancestry. `route-utils`'s exported `areRoutesRelated`
 takes names ONLY and has no tree to consult, so no local fix could ever reach it.
 Refusing to CREATE the shape makes every reader correct by construction.
 
-#Atomic Route Replacement: replace()
+## Atomic Route Replacement: replace()
 
 `getRoutesApi(router).replace(routes)` is prepare-then-commit:
 
@@ -192,7 +192,7 @@ NAME**, and that is load-bearing: core accepts a route named after any of
 (`name in record` vs `Object.entries`). A plain `{}` failed both ways — a phantom
 guard on one side, a silently dropped one on the other.
 
-#Route CRUD during active navigation
+## Route CRUD during active navigation
 
 Six doors react differently to `isTransitioning()` — the five mutating route-CRUD
 ops, plus `setRootPath` on `getPluginApi`.
@@ -212,7 +212,7 @@ has no guard at all, and the contract holds in the sense that matters — a rout
 added mid-navigation leaves the committed state exactly where adding it one
 statement later would.
 
-#`update()` does not revalidate the active state
+## `update()` does not revalidate the active state
 
 `update(name, ...)` mutates config in place and does **not** rebuild the tree or
 recompute the current state, so updating the currently-active route's codecs or
@@ -224,7 +224,7 @@ config prints those values: a changed codec applies, but a default the state
 already holds is a value in its bag and stays — leave its key out to take the
 new default. `undefined` in the search slot drops the page's whole query.
 
-#Routes Mutation Events (`subscribeChanges`)
+## Routes Mutation Events (`subscribeChanges`)
 
 `getRoutesApi(router).subscribeChanges(handler)` is the single entry point for
 observing **structural** route-tree mutations — the route-tree counterpart to
@@ -275,7 +275,7 @@ const unsubscribe = getRoutesApi(router).subscribeChanges((event) => {
 `subscribeChanges` throws `ROUTER_DISPOSED` — including through a reference bound
 before disposal.
 
-#Recommended pattern: declarative reactive cache invalidation
+## Recommended pattern: declarative reactive cache invalidation
 
 When a plugin maintains a cache derived from route-tree state, subscribe
 declaratively and own the invalidation policy in one place — the consumer's

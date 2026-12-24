@@ -11,7 +11,7 @@ The DELIVERY half — `canonicalize` / `buildURL` / `materialize` — belongs to
 [../../pipeline/CLAUDE.md](../../pipeline/CLAUDE.md); this file is the namespace
 that drives it.
 
-#Transition Pipeline
+## Transition Pipeline
 
 Guards run synchronously until one returns a Promise, then the pipeline switches
 to async.
@@ -113,7 +113,7 @@ so a bug in one is logged — unless the navigation was cancelled meanwhile: its
 caller then gets `TRANSITION_CANCELLED`, and the bug is neither reported nor
 logged.
 
-#NavigationNamespace File Structure
+## NavigationNamespace File Structure
 
 ```
 namespaces/NavigationNamespace/
@@ -168,7 +168,7 @@ ONCE at the entry.** `opts` is accessor- or Proxy-backed by contract, so every r
 is a call into application code and a second read may answer differently. Below the
 entry the router asks the PLAN and never the caller's object.
 
-#When `navigate()`'s Promise resolves vs subscribers
+## When `navigate()`'s Promise resolves vs subscribers
 
 ```
 navigate()
@@ -185,7 +185,7 @@ So `await router.navigate(...)` guarantees `subscribeLeave` was awaited and
 listener has finished, and **not** that adapters have committed the DOM. To block
 on post-commit work, use `subscribeLeave` instead.
 
-#Force Replace from UNKNOWN_ROUTE
+## Force Replace from UNKNOWN_ROUTE
 
 Navigating FROM `UNKNOWN_ROUTE` auto-forces `replace: true`, so 404 entries do not
 pollute history.
