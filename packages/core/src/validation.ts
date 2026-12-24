@@ -28,8 +28,9 @@ export { findMisChanneledKey } from "./channels";
 // The value comparison `areStatesEqual` makes, re-exported for the same reason:
 // the validation plugin's codec diagnostic judges a round trip by the printed
 // form this rule defines (#2905), the hydration check in `shared/ssr` compares
-// each payload value with the committed one by it (#2918), and a copy would
-// drift from it.
+// each payload value with the committed one by it (#2918), the logger plugin's
+// params diff tells a changed value from an unchanged one by it (#3171), and a
+// copy would drift from it.
 export { areParamValuesEqual } from "./helpers";
 
 export { validateRoute } from "./engine";
