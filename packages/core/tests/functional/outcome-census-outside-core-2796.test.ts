@@ -1750,6 +1750,7 @@ const LEDGER: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "createRouteAnnouncer › slot:pendingText": NO,
   },
   "shared/dom-utils/scroll-restore.ts": {
+    "addressKey › slot:api": NO,
     "createScrollRestoration › read:transition": NO,
     "createScrollRestoration › sign:subscribe": NO,
     "createScrollRestoration › slot:destroyed": NO,

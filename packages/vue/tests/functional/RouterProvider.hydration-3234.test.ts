@@ -3,7 +3,7 @@ import { createRouter } from "@real-router/core";
 import { hydrateRouter, serializeRouterState } from "@real-router/ssr-utils";
 import { mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { defineComponent, h } from "vue";
+import { defineComponent, h, reactive } from "vue";
 
 import { RouterProvider, useRoute } from "@real-router/vue";
 
@@ -123,6 +123,38 @@ describe("RouterProvider completes hydration (#3234)", () => {
     expect({ path: client.getState()?.path, text: announced() }).toStrictEqual({
       path: "/products?page=2",
       text: "",
+    });
+  });
+
+  it("keeps the scroll of the page left under the hold, for a router stored in reactive() too", async () => {
+    const kept = new Map<string, string>();
+
+    vi.stubGlobal("sessionStorage", {
+      getItem: (key: string) => kept.get(key) ?? null,
+      setItem: (key: string, value: string) => kept.set(key, value),
+    });
+    vi.stubGlobal("scrollY", 240);
+
+    const client = await hydratedAt("/products?page=2", "/products");
+    // Core cannot read the Proxy, and the listener must not throw on it.
+    const store = reactive({ router: client }) as { router: Router };
+
+    mount(
+      defineComponent({
+        setup: () => () =>
+          h(
+            RouterProvider,
+            { router: store.router, scrollRestoration: { mode: "restore" } },
+            { default: () => h("div") },
+          ),
+      }),
+    );
+    // Before the step's body, which runs a microtask after the first render.
+    await client.navigate("home");
+
+    expect(JSON.parse(kept.get("real-router:scroll") ?? "null")).toStrictEqual({
+      "/products": 240,
+      "/products?page=2": 240,
     });
   });
 

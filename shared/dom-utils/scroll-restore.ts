@@ -613,10 +613,19 @@ function holdOf(router: Router): Hold | undefined {
 /**
  * The key of the state the held address shows. An address that shows none — no
  * route matches it, or it cannot be read — keys its entry itself, as the path
- * of the not-found page would.
+ * of the not-found page would. So does any address of a router `getPluginApi`
+ * refuses: a `Proxy` around one, or one of a second copy of core.
  */
 function addressKey(router: Router, hold: Hold): string {
-  const { state } = getPluginApi(router).readPath(hold.location);
+  let api: ReturnType<typeof getPluginApi>;
+
+  try {
+    api = getPluginApi(router);
+  } catch {
+    return hold.location;
+  }
+
+  const { state } = api.readPath(hold.location);
 
   return state === undefined ? hold.location : keyOf(state);
 }

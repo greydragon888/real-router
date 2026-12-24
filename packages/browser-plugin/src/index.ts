@@ -70,8 +70,8 @@ declare module "@real-router/core" {
 
     /**
      * The router path of a URL `buildUrl` can print, and `undefined` for any
-     * other: one of another origin or outside `base`. It
-     * matches no route and calls no callback of one, so it never throws.
+     * other: one of another origin or outside `base`. It matches no route and
+     * calls no callback of one, so it never throws.
      * Added by browser plugin.
      */
     urlToPath(url: string): string | undefined;
