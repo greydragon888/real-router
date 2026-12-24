@@ -247,7 +247,7 @@ describe("shallowEqual — Property Tests", () => {
     // Documented gotcha (review §5.5 / Preact's Inv 10): `{ a:1, b:undefined }`
     // and `{ a:1 }` are NOT shallow-equal — `Object.keys` includes own-properties
     // whose value is `undefined`, so the length-mismatch short-circuit fires.
-    // The `hasOwnProperty` guard inside the loop also rejects the case where
+    // The membership check inside the loop also rejects the case where
     // both records have the same key count but one of the keys is missing on
     // the other side (it would otherwise read as `undefined` and falsely match).
     test.prop([arbExtendedRecord, fc.stringMatching(/^[a-z]{1,4}$/)], {
@@ -274,12 +274,12 @@ describe("shallowEqual — Property Tests", () => {
       expect(shallowEqual({ a: 1 }, { a: 1, b: undefined })).toBe(false);
     });
 
-    test("equal-length-different-keys (hasOwnProperty guard) — { a: undefined } vs { b: undefined } → false", () => {
+    test("equal-length-different-keys (membership check) — { a: undefined } vs { b: undefined } → false", () => {
       // §2.2 review item flagged this as a potential "hidden behavior" — two
       // records with the same key count but disjoint key sets and undefined
-      // values. The `hasOwnProperty` check inside the loop rejects the case:
-      // iterating `a`'s keys, `b` has no `a` key, so `hasOwn(b, 'a')` is false
-      // → returns false immediately. Without the guard, the lookup would
+      // values. The membership check inside the loop rejects the case:
+      // iterating `a`'s keys, the key list of `b` has no `a` → returns false
+      // immediately. Without the check, the lookup would
       // return `undefined` and falsely match.
       expect(shallowEqual({ a: undefined }, { b: undefined })).toBe(false);
       expect(shallowEqual({ b: undefined }, { a: undefined })).toBe(false);
@@ -364,8 +364,8 @@ describe("shallowEqual — Property Tests", () => {
 
   describe("Invariant 13: prototype-pollution-resilient — `__proto__` / `constructor` as own keys", () => {
     // `shallowEqual` iterates `Object.keys(prev)` (own-properties only) and
-    // uses `Object.prototype.hasOwnProperty.call(next, key)` for the cross-side
-    // lookup. Both API entries explicitly skip inherited members, so
+    // looks each key up in `Object.keys(next)`. Both lists skip inherited
+    // members, so
     // `__proto__` / `constructor` / `hasOwnProperty` as OWN-property keys
     // compare like any other key. Closes §2.4 row "Prototype pollution keys
     // (`__proto__`) — ⛔ LOW".

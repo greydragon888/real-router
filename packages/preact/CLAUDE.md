@@ -78,7 +78,7 @@ src/
 │       └── helpers.tsx
 ├── dom-utils/                  # Symlink → shared/dom-utils/ (files shipped to ALL framework adapters; not all are consumed by Preact)
 │   ├── index.ts
-│   ├── link-utils.ts           # shouldNavigate, targetsAnotherContext, anchorTargetsAnotherContext, isLinkActivation, isInHyperlink, leadsAway, isPropagationStopped, buildHref, navigateWithHash, buildActiveClassName, applyLinkA11y, shallowEqual — Preact-Link uses shouldNavigate / buildHref / navigateWithHash / buildActiveClassName / shallowEqual; applyLinkA11y is not invoked by Preact-Link (renders <a> natively, no need for role=link wrapper)
+│   ├── link-utils.ts           # shouldNavigate, targetsAnotherContext, anchorTargetsAnotherContext, isLinkActivation, isInHyperlink, leadsAway, isPropagationStopped, buildHref, navigateWithHash, resolveLinkTarget, buildActiveClassName, applyLinkA11y, shallowEqual, areLinkPropsEqual — Preact-Link uses shouldNavigate / targetsAnotherContext / buildHref / navigateWithHash / resolveLinkTarget / buildActiveClassName / areLinkPropsEqual; applyLinkA11y is not invoked by Preact-Link (renders <a> natively, no need for role=link wrapper)
 │   ├── route-announcer.ts      # createRouteAnnouncer — WCAG aria-live announcements (used by RouterProvider when announceNavigation=true)
 │   ├── scroll-restore.ts       # createScrollRestoration — opt-in scroll capture + restore
 │   ├── scroll-spy.ts           # createScrollSpy — IntersectionObserver → URL hash (#575)
@@ -280,7 +280,7 @@ useRouteNode("users").previousRoute; // = items (not users.list!)
 
 ### Object Params and Memoization
 
-Link's custom comparator (`areLinkPropsEqual`) uses `shallowEqual` (Object.is per key, order-insensitive) for `routeParams` and `routeOptions`. 99 % of Links pass `routeParams=undefined` and hit the `Object.is(undefined, undefined)` fast path; inline objects with primitive values are compared per-key in ~40 ns.
+`Link` renders again when any of its props changes, the ones it hands to its `<a>` included: `title`, `aria-*`, `data-*`, handlers. The comparator of its `memo()`, `areLinkPropsEqual` from `dom-utils`, takes the props from the two objects and compares them with `Object.is`. The props that hold an object a parent often writes inline are compared by content: `routeParams`, `routeSearch`, `to`, `routeOptions` and `dangerouslySetInnerHTML`. That is `shallowEqual` (Object.is per key, order-insensitive), ~40 ns for primitive values.
 
 ```typescript
 // Inline object with primitives — shallowEqual handles it
@@ -290,14 +290,15 @@ Link's custom comparator (`areLinkPropsEqual`) uses `shallowEqual` (Object.is pe
 // Stabilize via useMemo (standard React/Preact pattern):
 const params = useMemo(() => ({ filters: [1, 2] }), [...]);
 <Link routeParams={params} />
+
+// The params of an inline `to` are nested, too → re-render
+<Link to={{ name: "users.view", params: { id: 123 } }} />
+
+// A new function or object in any other prop → re-render with the parent
+<Link routeName="users" onMouseEnter={() => prefetch("users")} />
 ```
 
 Params stabilization is handled by `createActiveRouteSource` in `@real-router/sources` — it hashes params via `canonicalJson` and returns the same cached source for canonical-equal shapes. No `useStableValue` wrapper needed.
-
-The comparator covers all explicit `LinkProps` (`routeName`, `className`, `activeClassName`,
-`activeStrict`, `ignoreQueryParams`, `hash`, `onClick`, `target`, `style`, `children`) plus
-`routeParams`/`routeSearch`/`routeOptions` via `shallowEqual`. Anchor-spread props (`data-*`, `aria-*`, `id`,
-etc.) are NOT compared — they don't affect Link's hooks.
 
 ### `<Link hash>` Prop (#532)
 
@@ -307,7 +308,7 @@ etc.) are NOT compared — they don't affect Link's hooks.
 - `""` — clears the hash.
 - `"value"` — sets the hash; click routes through `navigateWithHash`, which adds `force: true, hashChange: true` when the requested hash differs from `state.context.url.hash` and the link points at the page the router shows, so core's `SAME_STATES` does not swallow the click (the rule and its exceptions: `navigateWithHash` in `shared/dom-utils/CLAUDE.md`).
 
-`hash` is a regular Link prop included in `areLinkPropsEqual`. Active state is hash-aware: when `hash` is set, the Link is active iff route matches AND `state.context.url.hash` equals expected. Under hash-plugin (no `url` context namespace — the documented hash-plugin limitation) a non-empty `hash` never matches, while `hash=""` matches whenever the route does.
+Active state is hash-aware: when `hash` is set, the Link is active iff route matches AND `state.context.url.hash` equals expected. Under hash-plugin (no `url` context namespace — the documented hash-plugin limitation) a non-empty `hash` never matches, while `hash=""` matches whenever the route does.
 
 ### No keepAlive
 
@@ -492,7 +493,8 @@ The comparator from `shared/dom-utils/link-utils.ts` uses `Object.keys`
 has length 2, not 1. Two records that differ only in whether an optional key
 is absent vs. explicitly-`undefined` compare as **not equal**. Surfaces as
 unwanted `<Link>` re-renders when a consumer toggles a controlled/uncontrolled
-optional field.
+optional field. `areLinkPropsEqual` treats the props of the link itself the same
+way.
 
 ```tsx
 shallowEqual({ a: 1, b: undefined }, { a: 1 }); // false
@@ -554,5 +556,5 @@ integration contract:
 - `useRouterTransition` uses `getTransitionSource` — shared eager source per router
 - `RouterErrorBoundary` uses `createDismissableError` — shared error source with integrated dismissal state (no local `useRouterError` hook)
 - `useIsActiveRoute` delegates to the shared `createActiveSource` builder from `@real-router/sources` (#1427) — the fast/slow decision, and the `routeName !== ""` guard that keeps `useIsActiveRoute("")` in sync with `router.isActiveRoute("") === false`, live in one place for every adapter. Default options + a **non-empty** name resolve through the shared per-router `createActiveNameSelector` — one `router.subscribe` for any number of distinct-`routeName` Links (#1249); custom params / strict / `ignoreQueryParams: false` / hash / empty name fall to cached `createActiveRouteSource` (params hashed via `canonicalJson`, the bag's key order ignored)
-- `Link` uses `memo()` with custom `areLinkPropsEqual` comparator: `Object.is` for primitives + `style` + `children`, `shallowEqual` (from `dom-utils`) for `routeParams`/`routeOptions`. Nested objects in params are not deep-compared — consumers stabilize via `useMemo` if needed
+- `Link` uses `memo()` with the `areLinkPropsEqual` comparator: a link whose props are the same does not render with its parent. Which props count as the same — "Object Params and Memoization" above
 - WeakMap caches in `@real-router/sources` are per-router, auto-evicted on router GC

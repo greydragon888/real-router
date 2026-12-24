@@ -252,11 +252,11 @@ export const arbReactiveRecord: fc.Arbitrary<Record<string, unknown>> =
 /**
  * Prototype-pollution-sensitive key. `Object.keys` / `Object.is` correctly
  * ignore inherited keys, but a regression that switched the iteration to
- * `for...in` (or that bypassed `hasOwnProperty`) would silently expose
+ * `for...in` (or that dropped the membership check) would silently expose
  * inherited `__proto__` / `constructor` / `prototype` symbols.
  *
- * `shallowEqual`'s loop already uses `hasOwnProperty.call(next, key)` for the
- * cross-side lookup; this generator drives a regression test that confirms
+ * `shallowEqual`'s loop looks each key up in the key list of the other side;
+ * this generator drives a regression test that confirms
  * records with these own-key names compare correctly regardless of value.
  *
  * Closes §2.4 gap: "Prototype pollution keys (`__proto__`) — ⛔ LOW".

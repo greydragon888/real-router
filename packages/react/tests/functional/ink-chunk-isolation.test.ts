@@ -13,7 +13,7 @@
 //
 // The four factories are DEFINED once in shared/dom-utils and imported as live
 // values in exactly one place. A pure re-export barrel (dom-utils/index.ts, reached
-// via InkLink's `shallowEqual`) is tree-shakeable and does NOT pull the factory
+// via InkLink's `areLinkPropsEqual`) is tree-shakeable and does NOT pull the factory
 // implementations — only a live *value import* does. Hence the assertion: no module
 // reachable from src/ink.ts may value-import any DOM-feature factory.
 

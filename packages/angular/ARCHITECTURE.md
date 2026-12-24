@@ -77,7 +77,7 @@ src/                            # Main entry — client API
 │   ├── NavigationAnnouncer.ts  # WCAG aria-live announcer
 │   └── index.ts
 ├── dom-utils/                  # Symlink → shared/dom-utils/
-│   ├── link-utils.ts           # buildHref, buildActiveClassName, applyLinkA11y, shouldNavigate, targetsAnotherContext, anchorTargetsAnotherContext, isLinkActivation, isInHyperlink, leadsAway, isPropagationStopped, navigateWithHash, shallowEqual
+│   ├── link-utils.ts           # buildHref, buildActiveClassName, applyLinkA11y, shouldNavigate, targetsAnotherContext, anchorTargetsAnotherContext, isLinkActivation, isInHyperlink, leadsAway, isPropagationStopped, navigateWithHash, resolveLinkTarget, shallowEqual, areLinkPropsEqual
 │   ├── route-announcer.ts      # createRouteAnnouncer
 │   ├── scroll-restore.ts       # createScrollRestoration (opt-in scroll capture + restore)
 │   ├── scroll-spy.ts           # createScrollSpy (opt-in IntersectionObserver → URL hash)

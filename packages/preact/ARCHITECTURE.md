@@ -56,7 +56,7 @@ src/
 ├── useSyncExternalStore.ts     # Polyfill — Preact has no native useSyncExternalStore
 ├── dom-utils/                  # Symlink → shared/dom-utils/ (shared across all framework adapters)
 │   ├── index.ts                # Barrel re-exports
-│   ├── link-utils.ts           # shouldNavigate, targetsAnotherContext, anchorTargetsAnotherContext, isLinkActivation, isInHyperlink, leadsAway, isPropagationStopped, buildHref, navigateWithHash, buildActiveClassName, applyLinkA11y, shallowEqual
+│   ├── link-utils.ts           # shouldNavigate, targetsAnotherContext, anchorTargetsAnotherContext, isLinkActivation, isInHyperlink, leadsAway, isPropagationStopped, buildHref, navigateWithHash, resolveLinkTarget, buildActiveClassName, applyLinkA11y, shallowEqual, areLinkPropsEqual
 │   ├── route-announcer.ts      # createRouteAnnouncer — WCAG aria-live announcements
 │   ├── scroll-restore.ts       # createScrollRestoration — opt-in scroll capture + restore
 │   ├── view-transitions.ts     # createViewTransitions — opt-in View Transitions API integration
@@ -170,7 +170,7 @@ RouterErrorBoundary
 └── Renders: children + fallback(error, resetError) via Fragment
 ```
 
-**Custom comparator (`areLinkPropsEqual`):** `shallowEqual` (Object.is per key, order-insensitive) for `routeParams` and `routeOptions`, strict equality for primitives. Prevents re-renders from inline object literals.
+**Custom comparator (`areLinkPropsEqual`):** Compares every prop of the two renders, the ones that the link spreads onto its `<a>` included: `Object.is` for each, and `shallowEqual` (Object.is per key, order-insensitive) for the props that hold an object a parent often writes inline — `routeParams`, `routeSearch`, `to`, `routeOptions` and `dangerouslySetInnerHTML`. Prevents re-renders from inline object literals.
 
 **RouteView (no keepAlive):** Renders only the first matching `<RouteView.Match>`. On navigation, the previous match unmounts completely — no state preservation. `<RouteView.NotFound>` renders on `UNKNOWN_ROUTE`.
 
@@ -183,7 +183,7 @@ RouterErrorBoundary
 | Node-scoped subscriptions        | `useRouteNode`                           | Cached `createRouteNodeSource(router, nodeName)` — N consumers share one router subscription |
 | Canonical params cache           | `useIsActiveRoute`                       | `createActiveRouteSource` hashes params via `canonicalJson` — the bag's key order ignored          |
 | Shared transition/error sources  | `useRouterTransition`, `RouterErrorBoundary` | `getTransitionSource` / `createDismissableError` — one eager router subscription per router |
-| Custom memo comparator           | `Link`                                   | `areLinkPropsEqual`: `shallowEqual` for params/options, `===` for primitives                 |
+| Custom memo comparator           | `Link`                                   | `areLinkPropsEqual`: every prop by `Object.is`, params and options by `shallowEqual`         |
 | Frozen singletons                | `constants.ts`                           | `EMPTY_PARAMS`, `EMPTY_OPTIONS` avoid allocation for default props                           |
 | WeakMap caching (sources level)  | `@real-router/sources`                   | Per-router caches auto-evicted on router GC                                                  |
 | Memoized navigator               | `RouterProvider`                         | `getNavigator(router)` via `useMemo` — stable reference                                      |

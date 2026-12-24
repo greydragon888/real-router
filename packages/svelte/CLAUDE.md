@@ -69,7 +69,7 @@ src/
 ├── dom-utils/                            # Symlink to shared/dom-utils — shouldNavigate,
 │                                         # targetsAnotherContext, anchorTargetsAnotherContext, isLinkActivation, isInHyperlink, leadsAway, isPropagationStopped, buildHref,
 │                                         # navigateWithHash, resolveLinkTarget, buildActiveClassName, applyLinkA11y,
-│                                         # shallowEqual, createRouteAnnouncer, createScrollRestoration,
+│                                         # shallowEqual, areLinkPropsEqual, createRouteAnnouncer, createScrollRestoration,
 │                                         # createScrollSpy (#575), createViewTransitions,
 │                                         # createDirectionTracker, skipPageLoadCommits,
 │                                         # completeHydration (#3234)

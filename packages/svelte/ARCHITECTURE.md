@@ -72,9 +72,9 @@ src/
 ├── dom-utils/                            # Symlink → ../../shared/dom-utils
 │                                         # shouldNavigate, targetsAnotherContext, anchorTargetsAnotherContext,
 │                                         # isLinkActivation, isInHyperlink, leadsAway, isPropagationStopped,
-│                                         # buildHref, navigateWithHash,
-│                                         # buildActiveClassName,
-│                                         # applyLinkA11y, shallowEqual, createRouteAnnouncer,
+│                                         # buildHref, navigateWithHash, resolveLinkTarget,
+│                                         # buildActiveClassName, applyLinkA11y,
+│                                         # shallowEqual, areLinkPropsEqual, createRouteAnnouncer,
 │                                         # createScrollRestoration, createViewTransitions, createDirectionTracker
 ├── utils/
 │   └── createHttpStatusSink.ts           # /ssr — fresh { code: undefined } sink per request

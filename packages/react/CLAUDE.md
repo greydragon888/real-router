@@ -113,7 +113,7 @@ src/
 │           ├── components.tsx      # Match, Self, NotFound marker components
 │           └── helpers.tsx         # collectElements (Children.forEach), buildRenderList, isSegmentMatch, processMatch
 ├── dom-utils/                      # Shared DOM helpers (symlink → shared/dom-utils/)
-│   ├── link-utils.ts               # shouldNavigate, targetsAnotherContext, anchorTargetsAnotherContext, isLinkActivation, isInHyperlink, leadsAway, isPropagationStopped, buildHref, navigateWithHash, buildActiveClassName, applyLinkA11y, shallowEqual
+│   ├── link-utils.ts               # shouldNavigate, targetsAnotherContext, anchorTargetsAnotherContext, isLinkActivation, isInHyperlink, leadsAway, isPropagationStopped, buildHref, navigateWithHash, resolveLinkTarget, buildActiveClassName, applyLinkA11y, shallowEqual, areLinkPropsEqual
 │   ├── route-announcer.ts          # createRouteAnnouncer (WCAG aria-live, double-rAF state machine)
 │   ├── scroll-restore.ts           # createScrollRestoration (opt-in scroll capture + restore)
 │   ├── scroll-spy.ts               # createScrollSpy (IntersectionObserver → URL hash, #575)
@@ -441,10 +441,13 @@ useRouteNode("users").previousRoute; // = items (not users.list!)
 
 ### Object Params and Memoization
 
-Link's custom comparator (`areLinkPropsEqual`) uses `shallowEqual` for `routeParams`
-and `routeOptions` — `Object.is` per key, no JSON serialization. Key-order insensitive
-(iterates one side's keys, looks up in the other). 99 % of Links pass `routeParams=undefined`
-and hit the `Object.is(undefined, undefined)` fast path.
+`Link` and `InkLink` render again when any of their props changes. For `Link` that includes
+the props it hands to its `<a>`: `title`, `aria-*`, `data-*`, handlers. The comparator of their
+`memo()`, `areLinkPropsEqual` from `dom-utils`, takes the props from the two objects and compares
+them with `Object.is`. The props that hold an object a parent often writes inline are compared by
+content: `routeParams`, `routeSearch`, `to`, `routeOptions` and `dangerouslySetInnerHTML`. That is
+`shallowEqual` — `Object.is` per key, no JSON serialization, key-order insensitive (iterates one
+side's keys, looks up in the other).
 
 ```typescript
 // Stable reference → Object.is → bail out
@@ -462,12 +465,13 @@ const params = useMemo(() => ({ id: 123 }), []);
 // If this matters, stabilize via useMemo (standard React pattern):
 const params = useMemo(() => ({ filters: [1, 2] }), [...]);
 <Link routeParams={params} />
-```
 
-The comparator covers all explicit `LinkProps` (`routeName`, `className`, `activeClassName`,
-`activeStrict`, `ignoreQueryParams`, `hash`, `onClick`, `target`, `style`, `children`) plus
-`routeParams`/`routeSearch`/`routeOptions` via `shallowEqual`. Anchor-spread props (`data-*`, `aria-*`, `id`,
-etc.) are NOT compared — they don't affect Link's hooks.
+// The params of an inline `to` are nested, too → re-render
+<Link to={{ name: "users.view", params: { id: 123 } }} />
+
+// A new function or object in any other prop → re-render with the parent
+<Link routeName="users" onMouseEnter={() => prefetch("users")} />
+```
 
 ### `<Link hash>` Prop (#532)
 
@@ -625,4 +629,4 @@ SSR-aware components and hooks ship from `@real-router/react/ssr` (React 18: `/l
 - `useRouterTransition` uses `getTransitionSource` — shared eager source per router
 - `RouterErrorBoundary` uses `createDismissableError` — shared error source with integrated dismissal state (no local `useRouterError` hook)
 - `useIsActiveRoute` delegates to the shared `createActiveSource` builder from `@real-router/sources` (#1427) — the fast/slow decision, and the `routeName !== ""` guard that keeps `useIsActiveRoute("")` in sync with `router.isActiveRoute("") === false`, live in one place for every adapter. Default options (no params, non-strict, `ignoreQueryParams`, no `hash`, **non-empty** name) resolve through the shared per-router `createActiveNameSelector` — one `router.subscribe` for any number of distinct-`routeName` Links (#1248). Custom params / strict / `ignoreQueryParams: false` / hash / empty name fall to cached `createActiveRouteSource` — params hashed with `canonicalJson` (the bag's key order ignored), so `{a:1, b:2}` and `{b:2, a:1}` hit the same cache entry. `useMemo`-wrapped; no `useStableValue` wrapper needed
-- `Link` uses `memo()` with custom `areLinkPropsEqual` comparator: `Object.is` for primitives + `style` + `children`, `shallowEqual` (Object.is per key, order-insensitive) for `routeParams`/`routeOptions`. Nested objects in params are not deep-compared — consumers stabilize via `useMemo` if needed
+- `Link` and `InkLink` use `memo()` with the `areLinkPropsEqual` comparator: a link whose props are the same does not render with its parent. Which props count as the same — "Object Params and Memoization" above

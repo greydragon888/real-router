@@ -76,7 +76,7 @@ src/
 ├── ink-types.ts                   # InkLinkProps, InkRouterProviderProps (terminal)
 ├── constants.ts                   # EMPTY_PARAMS, EMPTY_OPTIONS (frozen singletons)
 ├── dom-utils/                     # Shared DOM helpers (symlink → shared/dom-utils/)
-│   ├── link-utils.ts              # shouldNavigate, targetsAnotherContext, anchorTargetsAnotherContext, isLinkActivation, isInHyperlink, leadsAway, isPropagationStopped, buildHref, navigateWithHash, buildActiveClassName, applyLinkA11y, shallowEqual
+│   ├── link-utils.ts              # shouldNavigate, targetsAnotherContext, anchorTargetsAnotherContext, isLinkActivation, isInHyperlink, leadsAway, isPropagationStopped, buildHref, navigateWithHash, resolveLinkTarget, buildActiveClassName, applyLinkA11y, shallowEqual, areLinkPropsEqual
 │   ├── route-announcer.ts         # createRouteAnnouncer (WCAG aria-live, double-rAF state machine)
 │   ├── scroll-restore.ts          # createScrollRestoration (opt-in scroll capture + restore)
 │   ├── scroll-spy.ts              # createScrollSpy (IntersectionObserver → URL hash)
@@ -197,7 +197,7 @@ RouterErrorBoundary
 └── Renders: children + fallback(error, resetError) via Fragment
 ```
 
-**Custom comparator (`areLinkPropsEqual`):** Explicitly compares all Link-specific props — `shallowEqual` (`Object.is` per key, order-insensitive) for `routeParams`, `routeSearch` (query channel), and `routeOptions`, strict equality (`===`) for primitives (`routeName`, `className`, `activeClassName`, `activeStrict`, `ignoreQueryParams`, `onClick`, `target`, `style`, `children`). Prevents re-renders from inline object literals `<Link routeParams={{ id: 123 }} />`. Nested objects in params aren't deep-compared — consumers stabilize with `useMemo` if needed.
+**Custom comparator (`areLinkPropsEqual`):** Compares every prop of the two renders, the ones that the link spreads onto its `<a>` included: `Object.is` for each, and `shallowEqual` (`Object.is` per key, order-insensitive) for the props that hold an object a parent often writes inline — `routeParams`, `routeSearch` (query channel), `to`, `routeOptions` and `dangerouslySetInnerHTML`. Prevents re-renders from inline object literals `<Link routeParams={{ id: 123 }} />`. Nested objects aren't deep-compared — consumers stabilize with `useMemo` if needed. `InkLink` has the same comparator.
 
 **RouteView.Match with `fallback`:** When `fallback` prop is provided, `Match` wraps its children in a `<Suspense>` boundary with that fallback. Use this with `React.lazy()` to code-split route components. Works seamlessly with `keepAlive` — the `<Activity>` wrapper preserves the entire `<Suspense>` boundary including the fallback state.
 
@@ -210,7 +210,7 @@ RouterErrorBoundary
 | Node-scoped subscriptions         | `useRouteNode`          | Cached `createRouteNodeSource(router, nodeName)` — N consumers share one router subscription       |
 | Canonical params cache            | `useIsActiveRoute`      | `createActiveRouteSource` hashes params AND search via `canonicalJson` — `{a:1,b:2}` ≡ `{b:2,a:1}`             |
 | Shared transition/error sources   | `useRouterTransition`, `RouterErrorBoundary` | `getTransitionSource` / `createDismissableError` — one eager router subscription per router |
-| Custom memo comparator            | `Link`                  | `areLinkPropsEqual`: `shallowEqual` (Object.is per key) for params/options, `===` for primitives   |
+| Custom memo comparator            | `Link`, `InkLink`       | `areLinkPropsEqual`: every prop by `Object.is`, inline objects (params, options) by `shallowEqual` |
 | Frozen singletons                 | `constants.ts`          | `EMPTY_PARAMS`, `EMPTY_OPTIONS` avoid allocation for default props                                 |
 | WeakMap caching (sources level)   | `@real-router/sources`  | Per-router caches auto-evicted on router GC                                                        |
 | Memoized navigator                | `RouterProvider`        | `getNavigator(router)` via `useMemo` — stable reference                                            |

@@ -757,8 +757,8 @@ export function buildActiveClassName(
  * disambiguation, they should encode it into a string key instead.
  *
  * Mirrors React's `shallowEqual` (packages/shared/shallowEqual.js) in
- * both the string-keys-only semantics and the `hasOwnProperty` guard
- * below.
+ * both the string-keys-only semantics and the check that a key is
+ * present, which is asked of the key list here.
  */
 export function shallowEqual(
   prev: object | undefined,
@@ -797,6 +797,62 @@ export function shallowEqual(
     if (
       !nextKeys.includes(key) ||
       !Object.is(prevRecord[key], nextRecord[key])
+    ) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+/**
+ * The props that hold an object a parent often writes inline, a new one on
+ * every render. For a new `dangerouslySetInnerHTML` React 19.2 builds the
+ * content of the `<a>` again, with the same html too.
+ *
+ * ⚠ A handler has no place here. `shallowEqual` compares keys, and a function
+ * has none of its own, so a new handler can pass for the old one (#3249).
+ */
+const COMPARED_BY_CONTENT: ReadonlySet<string> = new Set([
+  "routeParams",
+  "routeSearch",
+  "to",
+  "routeOptions",
+  "dangerouslySetInnerHTML",
+]);
+
+/**
+ * The comparator of the `memo()` around a link: on `true` the link skips the
+ * render.
+ *
+ * It takes the props from the two objects, not from a list. A link hands the
+ * props it does not know to its `<a>`, and one that is not compared stays there
+ * as it was: the attribute with its old value, the handler with its old closure
+ * (#3249). A new object under any other name costs a render.
+ */
+export function areLinkPropsEqual(prev: object, next: object): boolean {
+  const prevKeys = objectKeys(prev);
+  const nextKeys = objectKeys(next);
+
+  if (prevKeys.length !== nextKeys.length) {
+    return false;
+  }
+
+  const prevProps = prev as Record<string, object | undefined>;
+  const nextProps = next as Record<string, object | undefined>;
+
+  for (const key of prevKeys) {
+    // Membership is decided from the key list, as in `shallowEqual`.
+    if (!nextKeys.includes(key)) {
+      return false;
+    }
+
+    const before = prevProps[key];
+    const after = nextProps[key];
+
+    if (
+      !Object.is(before, after) &&
+      !(COMPARED_BY_CONTENT.has(key) && shallowEqual(before, after))
     ) {
       return false;
     }

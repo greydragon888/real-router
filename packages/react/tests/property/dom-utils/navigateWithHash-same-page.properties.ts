@@ -292,6 +292,9 @@ describe("navigateWithHash against core's SAME_STATES (#3040)", () => {
 
   test.prop([arbOptions, arbArrival, arbLink, arbRouteOptions], {
     numRuns: NUM_RUNS.standard,
+    // Few inputs pass both preconditions. With the default limit on the skipped
+    // ones, fast-check now and then gives up before the last run.
+    maxSkipsPerRun: 1000,
   })(
     "where core refuses a link whose values differ, the page is re-committed as it is",
     async (options, arrival, link, routeOptions) => {
