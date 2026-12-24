@@ -7,6 +7,83 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [2026-12-24]
 
+### @real-router/svelte@0.26.0
+
+### Minor Changes
+
+- [#3333](https://github.com/greydragon888/real-router/pull/3333) [`d50c06b`](https://github.com/greydragon888/real-router/commit/d50c06bf9d6cc233b377d9a0440675c91456457f) Thanks [@greydragon888](https://github.com/greydragon888)! - `use:link` and `<Link>` open no route for a click that a handler has prevented, and a `use:link` opens its route once ([#3328](https://github.com/greydragon888/real-router/issues/3328))
+
+  - `preventDefault()` in a handler of a `use:link`, or of something inside it, keeps the route closed, for a click and for <kbd>Enter</kbd>. `use:link` did not read the call, and `<Link>` read it only if it had an `onclick` of its own.
+  - So does a library that prevents the click before the page's handlers hear it, as Bootstrap does for `data-bs-dismiss` on a link. Drop the attribute there and close the panel from the link's `onclick`. A part of a component library that prevents <kbd>Enter</kbd> or the click to handle it itself keeps the route closed too, as `Dialog.Close` of bits-ui does for <kbd>Enter</kbd> when it is rendered as a link: close the dialog from the link's `onclick` there.
+  - `stopPropagation()` in the `onclick` or `onkeydown` of a `use:link`, or of an element around it, no longer keeps the route closed, nor makes the browser load the page of an `<a href>`. Where it was there to keep the link closed, call `preventDefault()` too.
+  - The own handler of a `use:link` can close the menu that the link is in: the route opens. Before, the browser loaded the page of an `<a href>`, and nothing opened for a `<button>`. If the handler calls `router.navigate()` itself, call `preventDefault()` there, or the link navigates after it. A handler around the link that does so calls `stopPropagation()` too.
+  - A click on an icon or a label inside a `<button use:link>` that closes its menu still opens nothing. Make the item an `<a href>` with `use:link`, or set `pointer-events: none` on what is inside.
+  - A handler inside an `<a href use:link>` that takes the link off the page no longer makes the browser load the page: the route opens in the app. Call `preventDefault()` there to keep it closed.
+  - A click on an `<svg>` icon in a `use:link`, on an `<a>` inside a drawing, or in an app inside an open shadow root opens the route. Before, the browser loaded the page or nothing happened.
+  - <kbd>Enter</kbd> on an `<a href use:link>`, or on a button inside a link, navigated twice, by the key and by the click that the browser makes of it, and an async guard ran twice. It navigates once now, and with <kbd>Ctrl</kbd> or <kbd>Cmd</kbd> it only opens the tab. In a field inside a link it no longer opens the link.
+  - Of two links that open in this tab, one inside the other, only the inner one opens its route. Both could open when one was a `<Link>`, or when each navigated a router of its own. An `<a target="_blank">` inside a `use:link` opens its tab and nothing else.
+  - In a test, `keydown` of <kbd>Enter</kbd> alone opens nothing on an `<a href use:link>`, nor on a button inside a link, because the browser is the one that makes a click of it. Click the element, or send `{Enter}` with `user-event`.
+
+  **Breaking Change:** all `use:link` elements of a page share four listeners on `document`, two for `click` and two for `keydown`. There was one of each for every router. A test that counts them needs the new number.
+
+### @real-router/angular@0.26.2
+
+### Patch Changes
+
+- [#3333](https://github.com/greydragon888/real-router/pull/3333) [`d50c06b`](https://github.com/greydragon888/real-router/commit/d50c06bf9d6cc233b377d9a0440675c91456457f) Thanks [@greydragon888](https://github.com/greydragon888)! - Of two `realLink`s that open in this tab, one inside the other, only the inner one opens its route ([#3328](https://github.com/greydragon888/real-router/issues/3328))
+
+  - A click on the inner link opened both routes, the outer one last, so the page ended there.
+  - A click event is taken once, by one link. A test that sends the same event object again opens nothing the second time: make an object for each click.
+
+### @real-router/preact@0.25.6
+
+### Patch Changes
+
+- [#3333](https://github.com/greydragon888/real-router/pull/3333) [`d50c06b`](https://github.com/greydragon888/real-router/commit/d50c06bf9d6cc233b377d9a0440675c91456457f) Thanks [@greydragon888](https://github.com/greydragon888)! - `<Link>` opens no route for a click that a handler has prevented, also when it has no `onClick` of its own ([#3328](https://github.com/greydragon888/real-router/issues/3328))
+
+  - `preventDefault()` in a handler of something inside the link, such as an "Add to cart" button, keeps the route closed. `<Link>` read the call only if it had an `onClick`, and opened the route without one.
+  - So does a listener that prevents the click on its way to the link, such as Bootstrap's for `data-bs-dismiss` and `data-bs-toggle`. Drop the attribute there and close the panel from the link's `onClick`.
+  - Of two `<Link>`s that open in this tab, one inside the other, only the inner one opens its route. Both did, the outer one last, unless the outer one had an `onClick`.
+
+### @real-router/react@0.39.5
+
+### Patch Changes
+
+- [#3333](https://github.com/greydragon888/real-router/pull/3333) [`d50c06b`](https://github.com/greydragon888/real-router/commit/d50c06bf9d6cc233b377d9a0440675c91456457f) Thanks [@greydragon888](https://github.com/greydragon888)! - `<Link>` opens no route for a click that a handler has prevented, also when it has no `onClick` of its own ([#3328](https://github.com/greydragon888/real-router/issues/3328))
+
+  - `preventDefault()` in a handler of something inside the link, such as an "Add to cart" button, keeps the route closed. `<Link>` read the call only if it had an `onClick`, and opened the route without one.
+  - So does a listener that prevents the click before React hears it, such as Bootstrap's for `data-bs-dismiss` and `data-bs-toggle` on a link. Drop the attribute there and close the panel from the link's `onClick`.
+  - Of two `<Link>`s that open in this tab, one inside the other, only the inner one opens its route. Both did, the outer one last, unless the outer one had an `onClick`.
+
+### @real-router/solid@0.28.3
+
+### Patch Changes
+
+- [#3333](https://github.com/greydragon888/real-router/pull/3333) [`d50c06b`](https://github.com/greydragon888/real-router/commit/d50c06bf9d6cc233b377d9a0440675c91456457f) Thanks [@greydragon888](https://github.com/greydragon888)! - `use:link` opens its route after the handlers of the link and of what is inside it, and neither it nor `<Link>` opens one for a click that they have prevented ([#3328](https://github.com/greydragon888/real-router/issues/3328))
+
+  - The `onClick` of a `use:link`, and of what is inside it, runs before the navigation, so `preventDefault()` there keeps the route closed. It ran after the navigation had started, and the call came too late. `router.getState()` there now gives the route that the click was made on. If the handler calls `router.navigate()` itself, call `preventDefault()` too, or the link navigates after it.
+  - `<Link>` read the call only if it had an `onClick` of its own. A handler of something inside it now keeps the route closed too, and so does a library that prevents the click before the link hears it, as Bootstrap does for `data-bs-dismiss`. Drop the attribute there and close the panel from the link's `onClick`.
+  - An `onClick` inside a `use:link` that calls `stopPropagation()`, such as the one of a checkbox in a row, keeps the route closed. Inside an `<a href>` that is not enough, because the browser follows the `href`: call `preventDefault()`.
+  - An `on:click` inside an `<a use:link>`, or written after `use:link` on it, can take the link off the page: the route opens in the app. Before, the browser loaded the page.
+  - Of two links that open in this tab, one inside the other, only the inner one opens its route. An `<a target="_blank">` inside a `use:link` opens its tab and nothing else.
+  - A click that passes an `onClick`, of the `use:link` or of something inside it, comes to a native listener around the link before the route opens, and one that prevents it keeps the route closed. Where the route has to open first, write the handler as `on:click`, before `use:link`.
+  - In a test, such a click opens the route only if the link is in `document`, where Solid calls these handlers from. Render into `document.body`.
+
+### @real-router/vue@0.28.6
+
+### Patch Changes
+
+- [#3333](https://github.com/greydragon888/real-router/pull/3333) [`d50c06b`](https://github.com/greydragon888/real-router/commit/d50c06bf9d6cc233b377d9a0440675c91456457f) Thanks [@greydragon888](https://github.com/greydragon888)! - `v-link` and `<Link>` open no route for a click that a handler has prevented, and a `v-link` opens its route once ([#3328](https://github.com/greydragon888/real-router/issues/3328))
+
+  - `preventDefault()` in a handler of a `v-link`, or of something inside it, keeps the route closed, for a click and for <kbd>Enter</kbd>. `v-link` did not read the call, and `<Link>` read it only if it had a `@click` of its own. Take `.prevent` off a link whose route is to open, such as `<a href="#" v-link="…" @click.prevent>`, and off the root of a component that carries a `v-link`. A button in a form can have `type="button"` in its place.
+  - So does a library that prevents the click before the link hears it, as Bootstrap does for `data-bs-dismiss` on a link. Drop the attribute there and close the panel from the link's `@click`.
+  - The `@click` of a `v-link` can close the menu that the link is in: the route opens. Before, the browser loaded the page of an `<a href>`, and nothing opened for a `<button>`.
+  - An `<a href>` with `v-link` that a handler inside it takes off the page, or that a `<Transition>` plays out, opens its route in the app. Before, the browser loaded the page.
+  - <kbd>Enter</kbd> on an `<a href>` with `v-link`, on a `<summary>`, or on a button inside a link navigated twice, by the key and by the click that the browser makes of it, and an async guard ran twice. It navigates once now, and with <kbd>Ctrl</kbd> or <kbd>Cmd</kbd> it only opens the tab. In a field inside a link it no longer opens the link.
+  - Of two links that open in this tab, one inside the other, only the inner one opens its route, also when each navigates a router of its own: the inner one needs no `.stop` for that. An `<a target="_blank">` inside a `v-link` opens its tab and nothing else.
+  - In a test, `keydown` of <kbd>Enter</kbd> alone opens nothing on an `<a href>` with `v-link`, because the browser is the one that makes a click of it. Click the link, or send `{Enter}` with `user-event`.
+
+
 ### @real-router/core@0.189.0
 
 ### Minor Changes

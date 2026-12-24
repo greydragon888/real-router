@@ -1,5 +1,15 @@
 # @real-router/preact
 
+## 0.25.6
+
+### Patch Changes
+
+- [#3333](https://github.com/greydragon888/real-router/pull/3333) [`d50c06b`](https://github.com/greydragon888/real-router/commit/d50c06bf9d6cc233b377d9a0440675c91456457f) Thanks [@greydragon888](https://github.com/greydragon888)! - `<Link>` opens no route for a click that a handler has prevented, also when it has no `onClick` of its own ([#3328](https://github.com/greydragon888/real-router/issues/3328))
+
+  - `preventDefault()` in a handler of something inside the link, such as an "Add to cart" button, keeps the route closed. `<Link>` read the call only if it had an `onClick`, and opened the route without one.
+  - So does a listener that prevents the click on its way to the link, such as Bootstrap's for `data-bs-dismiss` and `data-bs-toggle`. Drop the attribute there and close the panel from the link's `onClick`.
+  - Of two `<Link>`s that open in this tab, one inside the other, only the inner one opens its route. Both did, the outer one last, unless the outer one had an `onClick`.
+
 ## 0.25.5
 
 ### Patch Changes
