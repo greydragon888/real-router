@@ -557,12 +557,25 @@ const p2 = router.navigate("admin"); // p1 rejects with TRANSITION_CANCELLED
 
 Register plugins BEFORE `start()` — `onStart` will not be called otherwise.
 
-### `trailingSlash: "preserve"` + `rewritePathOnMatch: true`
+### A match prints the state it hands out (#3017)
 
-Both default to on. `matchPath()` rebuilds `state.path` via `buildPath()`, then
-re-attaches the source path's trailing-slash choice via
-`matchSourceTrailingSlash()`. The reverse case is unreachable with the current
+`matchPath()` prints each route's state it makes, with the printer `buildPath()`
+uses, and a state that does not print refuses the URL: an `encodeParams` that
+throws, a path param the decoder left out. The rule holds at both values of
+`rewritePathOnMatch`, which decides only whether `state.path` is the printed URL
+or the one matched. INVARIANTS "pluginApi — matchPath" #3 owns it.
+
+Under `rewritePathOnMatch: true` with `trailingSlash: "preserve"`, the defaults,
+the source path's trailing slash goes back onto the printed URL
+(`matchSourceTrailingSlash()`). The reverse case is unreachable with the current
 matcher.
+
+### A codec says "not my URL" with `noMatch()` (#3017)
+
+`throw noMatch()` from a route's `decodeParams` sends the URL where one no route
+matches goes: to a catch-all route, or to no route. Any other throw refuses the
+URL, under `allowNotFound` too — a door that navigates rejects with it, and
+`matchPath()` throws it. INVARIANTS "pluginApi — matchPath" #4 owns the rule.
 
 ## Code Conventions
 

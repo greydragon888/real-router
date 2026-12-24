@@ -731,8 +731,9 @@ export interface PluginApi {
 
   /**
    * The state a path shows, for a caller that only looks: a preload, a list of
-   * history entries. What a route's callback throws leaves the call. A caller
-   * that navigates to the address reads it with {@link readPath}.
+   * history entries. What a route's callback throws leaves the call, a
+   * `noMatch()` from `decodeParams` aside. A caller that navigates to the
+   * address reads it with {@link readPath}.
    */
   matchPath: <P extends Params = Params>(path: string) => State<P> | undefined;
 

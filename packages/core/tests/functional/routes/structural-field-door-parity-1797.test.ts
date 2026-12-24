@@ -15,8 +15,7 @@ import { getRoutesApi } from "@real-router/core/api";
  * so only a JS consumer or an `any` reaches this. What makes them worth
  * refusing is not the spelling but what `update` did with them: measured,
  * `update({ decodeParams: 0 })` turned `matchPath` into a thrower
- * (`decoder is not a function`), and its callers — the browser, hash,
- * navigation and SSR consumers — do not catch.
+ * (`decoder is not a function`), which refuses every URL of the route.
  *
  * ⚠ `null` and `undefined` are NOT in this class and keep their documented
  * meanings: `null` removes the field, `undefined` says nothing. Both are

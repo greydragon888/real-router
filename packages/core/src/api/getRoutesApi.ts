@@ -640,7 +640,8 @@ function replaceRoutes<
   // ⚠ The `finally` is load-bearing exactly as the preparing flag's is: left
   // raised, every later CRUD call and every later navigation on this router is
   // refused. And it cannot be skipped on the happy path — the codec is not
-  // isolated, so its throw, `noMatch()` aside, leaves through `replace()` itself.
+  // isolated, so its throw, a `noMatch()` from `decodeParams` aside, leaves
+  // through `replace()` itself.
   store.revalidating = true;
 
   // ⚑ Read where the window opens, not at `replace()`'s entry (#2786):

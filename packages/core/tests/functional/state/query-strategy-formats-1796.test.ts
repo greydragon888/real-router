@@ -178,9 +178,8 @@ describe("an invalid queryParams format fails with its named error (#1796)", () 
         // `resolveStrategies` used to run per parse and per build, so the named
         // TypeError arrived from INSIDE `matchPath` — the parse path, where the
         // `#737` catch swallowed it into `UNKNOWN_ROUTE` (#1318's own reported
-        // symptom, surviving its fix) and where the URL plugins call from
-        // popstate and `navigate`-event handlers that have nobody to catch for
-        // them. `createMatcher` now resolves once, at construction.
+        // symptom, surviving its fix). `createMatcher` now resolves once, at
+        // construction.
         //
         // Three things follow, and each is asserted somewhere in this file:
         // the error names the field; no direction can raise it any more; and the
@@ -563,7 +562,7 @@ describe("an invalid queryParams format fails with its named error (#1796)", () 
     // The #737 hardening the narrowed catch must not retire, and the reason the
     // catch cannot simply be deleted. `match()` must never throw on INPUT: an
     // invalid UTF-8 percent sequence makes the query parser raise a `URIError`,
-    // and the router must resolve to UNKNOWN_ROUTE instead of crashing `start()`.
+    // and the URL must match no route instead of refusing the navigation.
     // Only a CONFIG error — a `TypeError` naming a `queryParams` field — is
     // allowed through.
     const router = createRouter(
@@ -658,16 +657,10 @@ describe("an invalid queryParams format fails with its named error (#1796)", () 
     //
     // ⚠ An earlier revision of this cell pinned the OPPOSITE — that the third
     // class propagates, on the reasoning that "an application fault must not be
-    // reported as no such route". Reversed, on a measurement that revision did
-    // not have: the rethrow is selected by INPUT, and no caller of `matchPath`
-    // catches. The `matchUrl` extensions `browser-plugin` and `hash-plugin` install,
-    // four sites in `navigation-plugin`, `ssr-utils/getStaticPaths`, and
-    // `preload-plugin`'s anchor resolver — the last from a `mouseover` listener on
-    // `document`, where one hover raised an uncaught `error` on `window`. Per
-    // #1819's own note an un-intercepted navigate event makes Chromium perform a
-    // full-document reload. "`match()` never throws on input" outranks
-    // "attribute the fault", because the caller that would attribute it is a
-    // popstate handler.
+    // reported as no such route". Reversed: the rethrow is selected by INPUT, so
+    // what a URL carries would decide whether a door refuses it or answers as for
+    // any URL no route matches. "`match()` never throws on input" outranks
+    // "attribute the fault".
     //
     // So the catch is fail-SAFE again — but not fail-open-again: what #1796
     // refused to swallow still escapes, by ORIGIN rather than by class. The
@@ -713,7 +706,7 @@ describe("an invalid queryParams format fails with its named error (#1796)", () 
     // `console.log` survives a getter-only property on both `"0"` and `"1"`.
     // What is true is narrower and has to be stated as a LIMIT rather than as a
     // reassurance: `Array.prototype.push` writes an index the target does not
-    // own, so it always consults the chain, and core has ~100 such calls. Two of
+    // own, so it always consults the chain, and core has ~100 such calls. Some of
     // them are reachable from a public door — `createRouter` throws under a
     // getter on `"0"`, and this parser silently substitutes the raw chunk under
     // a getter+setter on the array's next index. Closing that half would mean
@@ -2185,8 +2178,7 @@ describe("an invalid queryParams format fails with its named error (#1796)", () 
     // before routes at every earlier gate. Undoing it means making the strategy
     // resolution lazy again, which is the defect #1796 closed (a bad format ran
     // cleanly until the first URL that happened to carry a query key, and then
-    // raised from inside `match()`, where the URL plugins have nobody to catch
-    // for them).
+    // raised from inside `match()`).
     //
     // ⚠ The route guards that run BEFORE the namespaces are unaffected and still
     // win — pinned below, so "options always win" is not read into this.

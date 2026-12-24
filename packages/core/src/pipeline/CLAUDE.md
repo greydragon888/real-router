@@ -27,7 +27,7 @@ Every entry point takes one of them.
 | **class ①** | `canonicalize(...)`                            | `navigate`, `matchPath`, `canNavigateTo`, `buildNavigationState` | Yes — through the seam                    |
 | **LITERAL** | `canonicalize(..., { resolveForward: false })` | `buildPath`, `isActiveRoute`'s first arm, `makeState`            | No — answers about the route it was NAMED |
 
-ONE entry point prints stage ⑤a **locally** rather than through `buildURL`, and the reason is structural: the `matchPath` rebuild carries options `buildURL` does not (`rewritePathOnMatch`, `trailingSlash`, the #1157 try/catch).
+ONE entry point prints stage ⑤a **locally** rather than through `buildURL`, and the reason is structural: `matchPath` prints by the options its own caller passed, where the port's printer uses the ones the router cached (`narrowTrailingSlash` in `RoutesNamespace.ts` says why). It prints each route's state it hands out and throws what the print throws; `rewritePathOnMatch` decides only whether `state.path` is that URL or the one matched (INVARIANTS "pluginApi — matchPath" #3).
 
 `buildPath` is not the second one. It reaches ⑤a through `buildURL` like every other producer — `RoutesNamespace.buildPathFromIntent` canonicalises and prints, and the port's printer sits one layer BELOW that. The facade calling the printer directly is what made it merge on its own (#1847).
 

@@ -7,9 +7,7 @@ import { getPluginApi } from "@real-router/core/api";
  * `packages/core/src/engine/CLAUDE.md` states the contract the `#737`
  * swallow-by-default design rests on:
  *
- * > `match()` must never throw on INPUT because its callers do not catch
- * > (`browser-plugin`, `hash-plugin`, four sites in `navigation-plugin`,
- * > `ssr-utils.getStaticPaths`, and `preload-plugin`'s `mouseover` listener).
+ * > `match()` must never throw on INPUT: a malformed URL matches no route
  *
  * It was enforced on the QUERY channel only — `assignParam`'s `defineProperty`
  * guard and the `try` around `parseQueryString` are both search-params-only —

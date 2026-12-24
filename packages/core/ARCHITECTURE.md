@@ -550,9 +550,15 @@ There is no `READY --FAIL--> READY` edge, so a stale `FAIL` in `READY` is a tabl
 
 ### Reading an Address
 
-A door that navigates to an address — `start()`, and a URL plugin through `PluginApi.readPath(path)` — has it read by `readAddress` and decided by `refusalOf` (`namespaces/RoutesNamespace/readAddress.ts`): a route's state, the not-found page, or a refusal. The refusal is what a callback of the route threw, or `ROUTE_NOT_FOUND` when no route matches and `allowNotFound` is off.
+A door that navigates to an address — `start()`, and a URL plugin through `PluginApi.readPath(path)` — has it read by `readAddress` and decided by `refusalOf` (`namespaces/RoutesNamespace/readAddress.ts`): a route's state, the not-found page, or a refusal. The refusal is what the match threw, or `ROUTE_NOT_FOUND` when no route matches and `allowNotFound` is off.
 
-`readPath` hands back a `PathReading` — `state`, `refused` and `navigate(options)` — and reports nothing by itself. `navigate()` acts on that reading without a second one: it commits the state, commits the not-found page unless the router shows it at that path, or rejects with the refusal through the exit. An address with no route's state travels to the pipeline as an `UnresolvedAddress`, which `navigateToState` hands to `NavigationNamespace.navigateToUnresolved`. `PluginApi.matchPath` is for a caller that only looks; the register in `door-census/consumers.test.ts` holds which shipped code does.
+A match (`RoutesNamespace.matchPath`) ends in one of three ways:
+
+- **a state that prints.** The match prints each route's state it makes, with the printer `buildPath` uses, so the router commits no state from an address that `buildPath` would refuse to print. `rewritePathOnMatch` decides only whether the state carries the printed path or the one matched;
+- **no route.** A route's `decodeParams` says so for its own pattern by throwing `noMatch()`: the matcher is asked again without that route and offers only a catch-all;
+- **a throw:** a codec's, a `forwardTo` callback's, a `forwardState` interceptor's, core's refusal of what one of them returned, or the printer's for a state that does not print.
+
+`readPath` hands back a `PathReading` — `state`, `refused` and `navigate(options)` — and reports nothing by itself. `navigate()` acts on that reading without a second one: it commits the state, commits the not-found page unless the router shows it at that path, or rejects with the refusal through the exit. With options the not-found page is a transition's target, as a `State` handed to `navigateToState` is. An address with no route's state travels to the pipeline as an `UnresolvedAddress`, which `navigateToState` hands to `NavigationNamespace.navigateToUnresolved`. `PluginApi.matchPath` is for a caller that only looks; the register in `door-census/consumers.test.ts` holds which shipped code does.
 
 ### Transition Path Calculation
 
