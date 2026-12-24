@@ -6,6 +6,7 @@ export const routes: Route[] = [
     name: "users",
     path: "/users",
     forwardTo: "users.profile",
-    children: [{ name: "profile", path: "/:id" }],
+    // The menu link and `/users` name no user, so they open the default one.
+    children: [{ name: "profile", path: "/:id", defaultParams: { id: "42" } }],
   },
 ];
