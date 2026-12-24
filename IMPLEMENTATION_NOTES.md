@@ -19691,3 +19691,19 @@ And a correction could not reach the page: it waited for the next green weekly r
 - For Svelte, a pair of listeners on each node: it runs before every `onclick`, the link's own among them, and brings back a cost per link.
 - `a[*|href]` for what a browser follows, which would count the `xlink:href` of an old drawing too. The three browsers and jsdom know the selector, and happy-dom 21, where applications run unit tests, throws on it: no click on a `use:link` of Solid opened its route there.
 - For Solid, the accessor without the element's own listener: a click that somebody stops at the element never gets to `document`, and nothing tells that the link was closed from inside.
+
+## The core CodSpeed suite reads a route with a codec, in a match and in `start()` (#3017, 2026-12-24)
+
+**Problem.** No CodSpeed benchmark matched a URL of a route with `encodeParams` and `decodeParams`, none measured `start()`, and none set `rewritePathOnMatch: false`. A change that calls a codec one time more in a match, or prints the URL of a match that kept its source path, moved no number.
+
+**Solution.** Four benchmarks over one route, `codecRoutes()` in `fixtures.ts`. `matchPath/codec` and `start/codec` stand last in `default.bench.ts`; `matchPath/source-path-codec` and `start/source-path-codec` are the same two under `rewritePathOnMatch: false`, in `source-path.bench.ts`, since the suite keeps one matcher form to a file. The codec only turns the id into a number and back, so what the arms weigh is the router around it.
+
+**Why `start()` at all.** The consolidated record leaves async paths out, since application code dominates them, and `start()` with them. This route awaits nothing, and #3017 changes what a start costs.
+
+**Why `start()` is awaited.** It commits before it returns, but a `stop()` before its promise settles rejects it with `CANCELLED`, and the arm would measure the rejection. `batchedAsync` awaits each call, and CodSpeed's plugin measures an async task to its end.
+
+**Why these counts.** Under `--no-opt --no-maglev --predictable` a batch of each takes about 1.0 ms, as a batch of `matchPath/flat` does (0.97). The simulated mass is inferred from that; the first run on `master` is the reading.
+
+**What they see.** The same suite was run three times on this tree and on the branch of #3017, which calls the encoder and prints the state on every match: `matchPath/source-path-codec` +40 % and `start/source-path-codec` +17 %, by the best median of the three. Under the default form, where a match already did both, `matchPath/codec` and `start/codec` stay within the noise.
+
+⚠ The suite's composition changes, so the benchmarks that run after the new ones may step once in that first comparison (GC schedule, «CodSpeed benchmark gate — consolidated record»).
