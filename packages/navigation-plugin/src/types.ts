@@ -7,7 +7,8 @@ export interface NavigationPluginOptions {
    * Bypass canDeactivate guards on a navigation the router did not start —
    * back/forward, a link or `location.assign()` to a route, another script's
    * `history.pushState()`. One that lands on no route under
-   * `allowNotFound: true` still asks them: `navigateToNotFound` takes no options.
+   * `allowNotFound: true` still asks them: the not-found page is committed
+   * without options.
    *
    * @default false
    */

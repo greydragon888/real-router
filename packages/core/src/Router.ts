@@ -61,6 +61,7 @@ import {
 } from "./namespaces/OptionsNamespace/limits";
 import { deriveMatcherOptions } from "./namespaces/OptionsNamespace/matcherOptions";
 import { CACHED_ALREADY_STARTED_ERROR } from "./namespaces/RouterLifecycleNamespace/constants";
+import { isUnresolvedAddress } from "./namespaces/RoutesNamespace/readAddress";
 import { recordNavigationEnd } from "./navigationEnds";
 import { buildURL, canonicalize, materialize } from "./pipeline";
 import { raiser, RouterError, markThrownError } from "./RouterError";
@@ -708,12 +709,6 @@ export class Router<
       },
       subscribeDiagnostic: (key, handler) =>
         this.#eventBus.subscribeDiagnostic(key, handler),
-      emitTransitionError: (error) => {
-        // Channel (b): a REPORT to observers, not a machine failure. It comes
-        // from a plugin, at a moment core does not control, so it must never
-        // drive a transition that could collide with one in flight.
-        this.#navigation.reportFailure(error);
-      },
       navigateToNotFound: (path) => {
         // The facade's ban, in the facade's order: no window reaches the
         // commit through this door either (#2786).
@@ -739,18 +734,32 @@ export class Router<
       // The facade, not the chain: `canStart()` and the ban run first, as they
       // do for `router.start()` (#2786). `#runStart` runs `#startChain`.
       start: (path) => this.start(path),
-      navigateToState: (state, navOpts) => {
+      navigateToState: (target, navOpts) => {
         // Plugin-only navigation primitive (#525). Fire-and-forget safe like the
         // public facade methods — popstate handlers call it without awaiting —
         // but the safety belongs to the namespace that creates the promise,
         // so this closure only owes callers the Promise shape.
         throwIfDisposed(internals.isDisposed);
-        runChecks(checksMap, POSITION["navigateToState:entry"], state, navOpts);
+
+        if (isUnresolvedAddress(target)) {
+          this.#assertNotReentrant();
+
+          return Router.#asPromise(
+            this.#navigation.navigateToUnresolved(target),
+          );
+        }
+
+        runChecks(
+          checksMap,
+          POSITION["navigateToState:entry"],
+          target,
+          navOpts,
+        );
 
         this.#assertNotReentrant();
 
         return Router.#asPromise(
-          this.#navigation.navigateToState(state, navOpts ?? EMPTY_OPTS),
+          this.#navigation.navigateToState(target, navOpts ?? EMPTY_OPTS),
         );
       },
       interceptors: interceptorsMap,

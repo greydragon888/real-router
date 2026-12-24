@@ -15,8 +15,8 @@
 //
 // What it costs when it escapes: `onPopState` has a try, so the throw is
 // contained — but it is classified as `[browser-plugin] Critical error in
-// onPopState` instead of the correct "this entry is not restorable → fall back
-// to `matchPath`". A wrong classification, not a crash.
+// onPopState` instead of the correct "this entry is not restorable → read its
+// address". A wrong classification, not a crash.
 import { describe, expect, it } from "vitest";
 
 import { isState } from "@real-router/browser-plugin";

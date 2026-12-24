@@ -856,8 +856,7 @@ const LEDGER = new Map<string, string>([
   [`${EBN} › systemCommit › phase:canSend`, N5], // row 7
 
   // Navigation.
-  [`${NAV}/NavigationNamespace.ts › #navigate › phase:isStarting`, NOT],
-  [`${NAV}/NavigationNamespace.ts › #navigateToState › phase:isStarting`, NOT],
+  [`${NAV}/NavigationNamespace.ts › refuseUnstarted › phase:isStarting`, NOT],
   [
     `${NAV}/constants.ts › isExpectedRejection › code:instanceof RouterError`,
     NOT,
@@ -1000,6 +999,11 @@ const LEDGER = new Map<string, string>([
 
   // `noMatch()`: which route takes a URL, not how a navigation ends (#3017).
   ["namespaces/RoutesNamespace/noMatch.ts › isNoMatch › read:registry", NOT],
+  [
+    "namespaces/RoutesNamespace/readAddress.ts › isUnresolvedAddress › read:registry",
+    NOT,
+  ],
+  ["Router.ts › navigateToState › call:isUnresolvedAddress", NOT],
   [
     "namespaces/RoutesNamespace/RoutesNamespace.ts › matchPath › call:isNoMatch",
     NOT,

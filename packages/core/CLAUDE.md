@@ -164,19 +164,6 @@ that cannot round-trip through a URL path (a `Symbol` path param, a lossy
 `BigInt`, a percent-encoded control char). These are exotic programmer errors, so
 the plugin rejects them rather than core paying a per-navigate value scan.
 
-### A door deliberately left unguarded (#2303)
-
-One member of the handed-out surfaces carries no guard, and it does not meet
-the criterion above:
-
-- **`PluginApi.emitTransitionError`'s argument is checked by no tier.** Core
-  asserts nothing and asks no check position about it, so the plugin cannot
-  cover it either. It leaves by the exit of a failed navigation: an `Error`
-  reaches `$$error` subscribers as it is, any other value as the `cause` of one,
-  and a `RouterError(TRANSITION_CANCELLED)` reaches nobody.
-  ⚠ Its sibling `navigateToNotFound` distrusts its own declared type at the same
-  layer — the asymmetry is real, and it is this door that is the exception.
-
 ### Who refuses — core or the analyser (#2322)
 
 > **Core refuses an input only when it cannot keep working correctly without
@@ -211,22 +198,20 @@ answers without it diverges between the build the author tests and the build
 the user runs. That is the intended shape — the analyser is stricter — and it
 is the reason a refusal belongs to the plugin only where core can keep working.
 
-⚑ **Worked application — four plugin-facing doors (#2247).** The rule answers
+⚑ **Worked application — three plugin-facing doors (#2247).** The rule answers
 each without a check position:
 
-| door                              | outcome                                          | measured reason                                                                                                                                                                           |
-| --------------------------------- | ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `PluginApi.addInterceptor`        | always-on                                        | `assertInterceptableSeam` — core cannot run a seam it cannot call                                                                                                                         |
-| `PluginApi.claimContextNamespace` | always-on                                        | a non-string or empty namespace would key the claim registry on nothing, so core cannot keep working                                                                                      |
-| `PluginApi.getRouteConfig`        | neither — core stays neutral                     | `hasRoute` gates before the lookup, so `__proto__`, `constructor`, `toString`, a Symbol, `42`, `null` and an unknown name all answer `undefined`. Nothing to corrupt and nothing to print |
-| `PluginApi.emitTransitionError`   | neither — the record is the `#2303` bullet above | —                                                                                                                                                                                         |
+| door                              | outcome                      | measured reason                                                                                                                                                                           |
+| --------------------------------- | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PluginApi.addInterceptor`        | always-on                    | `assertInterceptableSeam` — core cannot run a seam it cannot call                                                                                                                         |
+| `PluginApi.claimContextNamespace` | always-on                    | a non-string or empty namespace would key the claim registry on nothing, so core cannot keep working                                                                                      |
+| `PluginApi.getRouteConfig`        | neither — core stays neutral | `hasRoute` gates before the lookup, so `__proto__`, `constructor`, `toString`, a Symbol, `42`, `null` and an unknown name all answer `undefined`. Nothing to corrupt and nothing to print |
 
-⚠ **`claim.write(state, value)`'s VALUE is unchecked by every tier, and that is
-the same shape as the door above it rather than a fifth case.** Measured: a
-function, a `Symbol`, `undefined` and a `__proto__`-carrying bag are all accepted
-and stored BY REFERENCE. `Object.prototype` is not reached — the bag lands as
-data in `state.context`, the documented plugin carve-out — so the radius is the
-writing plugin's own namespace, which is what the `#2303` criterion turns on.
+⚠ **`claim.write(state, value)`'s VALUE is unchecked by every tier, and it does
+not meet the guard criterion.** Measured: a function, a `Symbol`, `undefined` and
+a `__proto__`-carrying bag are all accepted and stored BY REFERENCE.
+`Object.prototype` is not reached — the bag lands as data in `state.context`, the
+documented plugin carve-out — so the radius is the writing plugin's own namespace.
 
 ## Supported Input Shapes
 

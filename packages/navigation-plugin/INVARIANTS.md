@@ -865,14 +865,14 @@ The guard is implemented by the pure helper `isSameHref(target, currentHref)` in
 ### F1. Non-RouterError Recovery
 **Category:** Error Recovery  
 **Testable:** Example-based  
-**Description:** Only a non-RouterError is logged as a critical error; both classes are recovered from.
+**Description:** Both classes are recovered from, and neither is logged by the handler: core has reported a failure of its navigation. The handler's line is for a call that throws before its navigation begins.
 
 **Precondition:**
 - The transition a navigate handler starts rejects
 
 **Postcondition:**
-- If error is not `RouterError`: `recoverFromNavigateError()` logs it and returns to the router's entry
-- If error is a `RouterError` that refuses (`CANNOT_DEACTIVATE`, `CANNOT_ACTIVATE`, `ROUTE_NOT_FOUND`, …): returns to the router's entry, nothing logged
+- If error is not `RouterError`: returns to the router's entry; core's one line names the error, and `Critical error in navigate handler` names one the call threw before the navigation began
+- If error is a `RouterError` that refuses (`CANNOT_DEACTIVATE`, `CANNOT_ACTIVATE`, `ROUTE_NOT_FOUND`, …): returns to the router's entry, and nobody logs it
 - `SAME_STATES`: an entry at another path or query than the router's gets the router's URL (A5); a URL that differs only in its fragment keeps it
 - `TRANSITION_CANCELLED`: once a look finds none of the router navigations announced since running, nothing is done while another navigation owns the URL — one the browser started since, or one the router committed; with none — a quiet cancel, or a newer router navigation refused or cancelled in turn — it returns to the router's entry; a router whose listener limit refused the watch waits for nothing and does nothing — the URL is left to the other navigations, a quiet cancel included
 - `SAME_STATES` of a navigation a newer one has aborted: nothing is done — the newer one owns the URL
@@ -892,7 +892,6 @@ The guard is implemented by the pure helper `isSameHref(target, currentHref)` in
 - Current router state is `{ name: "home", path: "/" }`
 
 **Postcondition:**
-- `recoverFromNavigateError()` is called
 - The browser traverses back to the entry the navigation started from (#2740); a `replace` keeps that entry's key, so it is rewritten instead — `browser.navigate(url, { history: "replace" })` with the URL of the current state
 - Browser URL is restored to `/`
 - **The rewritten URL carries every channel of the surviving state (#1586)** — the state's own `path`, query included, with `base` and the published fragment, and the buffered entry state carries `search`. Recovery rebuilds the state that SURVIVED the failure, so a dropped channel publishes a URL the router itself does not hold. This applies to the `RouterError` branch (`withRecovery` → `returnToOrigin`) identically.

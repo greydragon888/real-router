@@ -1,5 +1,9 @@
-import { createRouter } from "@real-router/core";
-import { getLifecycleApi } from "@real-router/core/api";
+import { createRouter, UNKNOWN_ROUTE } from "@real-router/core";
+import {
+  getLifecycleApi,
+  getPluginApi,
+  getRoutesApi,
+} from "@real-router/core/api";
 import {
   describe,
   beforeAll,
@@ -20,7 +24,12 @@ import {
 } from "../helpers/testUtils";
 
 import type { Browser } from "@real-router/browser-plugin";
-import type { Router, State, Unsubscribe } from "@real-router/core";
+import type {
+  Router,
+  RouterError,
+  State,
+  Unsubscribe,
+} from "@real-router/core";
 
 const STUB_TRANSITION = Object.freeze({
   phase: "activating",
@@ -94,11 +103,14 @@ describe("Browser Plugin — Popstate", () => {
 
     it("navigates to not found when allowNotFound is true and no route matches", async () => {
       globalThis.history.replaceState({}, "", "/nonexistent-path");
-      const navigateSpy = vi.spyOn(router, "navigateToNotFound");
 
       globalThis.dispatchEvent(new PopStateEvent("popstate", { state: null }));
+      await settle();
 
-      expect(navigateSpy).toHaveBeenCalled();
+      expect(router.getState()).toMatchObject({
+        name: UNKNOWN_ROUTE,
+        path: "/nonexistent-path",
+      });
     });
 
     it("emits $$error and rolls back URL when allowNotFound is false and no route matches (#483)", async () => {
@@ -496,7 +508,7 @@ describe("Browser Plugin — Popstate", () => {
       );
 
       // Event #1: typed-URL back entry (null history.state) to /users/view/1.
-      // Resolves via the matchPath fallback; nav goes in flight behind guard.
+      // Core reads the address; nav goes in flight behind guard.
       globalThis.history.replaceState({}, "", "/users/view/1");
       globalThis.dispatchEvent(new PopStateEvent("popstate", { state: null }));
 
@@ -526,166 +538,180 @@ describe("Browser Plugin — Popstate", () => {
     });
   });
 
+  // A navigation reports its own failure through core: one `onTransitionError`
+  // and one line of the router's logger. The door returns the browser, and
+  // writes a line only for a failure of its own.
   describe("Error Recovery", () => {
+    const LINE = "[router] Unexpected navigation error";
+    const DOOR_LINE = "[browser-plugin] Critical error in onPopState";
+
+    /** What `onTransitionError` received, and every line the console took. */
+    const watchFailures = () => {
+      const errors: unknown[] = [];
+      const lines = vi.spyOn(console, "error").mockImplementation(noop);
+
+      lines.mockClear();
+      router.usePlugin(() => ({
+        onTransitionError: (_toState, _fromState, error) => {
+          errors.push(error);
+        },
+      }));
+
+      return { errors, lines };
+    };
+
+    const backTo = async (state: unknown): Promise<void> => {
+      globalThis.dispatchEvent(new PopStateEvent("popstate", { state }));
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    };
+
+    const HOME: State = {
+      name: "home",
+      params: {},
+      search: {},
+      path: "/home",
+      transition: STUB_TRANSITION,
+      context: {},
+    };
+
     beforeEach(async () => {
       router.usePlugin(browserPluginFactory({}, mockedBrowser));
       await router.start();
-    });
-
-    it("recovers from critical error in onPopState", async () => {
-      const consoleSpy = vi.spyOn(console, "error").mockImplementation(noop);
-
-      // ⚑ A REAL failure, not a stubbed door: a leave listener that throws
-      // makes the navigation reject with what it threw, and a non-`RouterError`
-      // is what sends the handler down its critical-error arm.
-      //
-      // ⚠ The popstate must target a DIFFERENT state. A same-state one
-      // short-circuits on `SAME_STATES` before any transition runs, so nothing
-      // would throw — the stub this replaces could not show that, because it
-      // intercepted the door above the check.
-      router.subscribeLeave(() => {
-        throw new TypeError("Critical error");
-      });
-
-      globalThis.dispatchEvent(
-        new PopStateEvent("popstate", {
-          state: {
-            name: "home",
-            params: {},
-            search: {},
-            path: "/home",
-            transition: STUB_TRANSITION,
-            context: {},
-          } satisfies State,
-        }),
-      );
-
-      await new Promise((resolve) => setTimeout(resolve, 10));
-
-      expect(consoleSpy).toHaveBeenCalledWith(
-        expect.stringContaining("Critical error in onPopState"),
-        expect.any(TypeError),
-      );
-
-      consoleSpy.mockRestore();
-    });
-
-    it("recovers by syncing browser state after critical error", async () => {
-      const consoleSpy = vi.spyOn(console, "error").mockImplementation(noop);
-      const replaceStateSpy = vi.spyOn(mockedBrowser, "replaceState");
-
       await router.navigate("users.list");
-
-      router.subscribeLeave(() => {
-        throw new TypeError("Critical navigate error");
-      });
-
-      const validState: State = {
-        name: "home",
-        params: {},
-        search: {},
-        path: "/home",
-        transition: STUB_TRANSITION,
-        context: {},
-      };
-
-      globalThis.dispatchEvent(
-        new PopStateEvent("popstate", { state: validState }),
-      );
-
-      await new Promise((resolve) => setTimeout(resolve, 10));
-
-      expect(consoleSpy).toHaveBeenCalledWith(
-        expect.stringContaining("Critical error"),
-        expect.any(TypeError),
-      );
-
-      expect(replaceStateSpy).toHaveBeenCalled();
-
-      consoleSpy.mockRestore();
     });
 
-    it("handles recovery failure gracefully", async () => {
-      const consoleSpy = vi.spyOn(console, "error").mockImplementation(noop);
-
-      await router.navigate("users.list");
+    it("a transition that fails on a listener's throw: core's line alone, and the router's URL back", async () => {
+      const crash = new TypeError("leave crashed");
+      const { errors, lines } = watchFailures();
+      const replaceState = vi.spyOn(mockedBrowser, "replaceState");
 
       router.subscribeLeave(() => {
-        throw new TypeError("Critical navigate error");
+        throw crash;
       });
+      await backTo(HOME);
 
-      // ⚑ Breaking `router.buildPath` no longer reaches this path (#2250): the
-      // rollback takes the committed state's own `path` and asks the plugin only
-      // to prefix it, so the route table is out of the recovery entirely. What
-      // is left that can throw is the history write itself — a non-cloneable
-      // value in the public `context` slot is the shape that does it.
+      expect(lines.mock.calls).toStrictEqual([[LINE, crash]]);
+      expect(errors).toStrictEqual([crash]);
+      expect(router.getState()?.name).toBe("users.list");
+      expect(replaceState).toHaveBeenLastCalledWith(
+        expect.objectContaining({ name: "users.list" }),
+        "/users/list",
+      );
+    });
+
+    it("an address its route's decodeParams refuses: core's line alone, and the router's URL back", async () => {
+      const refusal = new Error("decode refused");
+      const { errors, lines } = watchFailures();
+      const replaceState = vi.spyOn(mockedBrowser, "replaceState");
+
+      getRoutesApi(router).add({
+        name: "refusing",
+        path: "/refusing/:id",
+        decodeParams: () => {
+          throw refusal;
+        },
+      });
+      globalThis.history.replaceState(null, "", "/refusing/1");
+      await backTo(null);
+
+      expect(lines.mock.calls).toStrictEqual([[LINE, refusal]]);
+      expect(errors).toStrictEqual([refusal]);
+      expect(router.getState()?.name).toBe("users.list");
+      expect(replaceState).toHaveBeenLastCalledWith(
+        expect.objectContaining({ name: "users.list" }),
+        "/users/list",
+      );
+    });
+
+    it("a write the recovery cannot make adds the door's line, with what the write threw", async () => {
+      const crash = new TypeError("leave crashed");
+      const refused = new Error("write refused");
+      const { errors, lines } = watchFailures();
+
+      router.subscribeLeave(() => {
+        throw crash;
+      });
       vi.spyOn(mockedBrowser, "replaceState").mockImplementation(() => {
-        throw new Error("Recovery error");
+        throw refused;
       });
+      await backTo(HOME);
 
-      const validState: State = {
-        name: "home",
-        params: {},
-        search: {},
-        path: "/home",
-        transition: STUB_TRANSITION,
-        context: {},
-      };
+      expect(lines.mock.calls).toStrictEqual([
+        [LINE, crash],
+        [DOOR_LINE, refused],
+      ]);
+      expect(errors).toStrictEqual([crash]);
+    });
 
-      globalThis.dispatchEvent(
-        new PopStateEvent("popstate", { state: validState }),
-      );
+    it("a popstate dispatched from a router notification at an address that could not be read: the door's line carries what the codec threw", async () => {
+      // Core refuses the call itself, REENTRANT_NAVIGATION, and hears nothing
+      // of the address.
+      const refusal = new Error("decode refused");
+      const { errors, lines } = watchFailures();
+      let once = true;
 
-      await new Promise((resolve) => setTimeout(resolve, 10));
+      getRoutesApi(router).add({
+        name: "refusing",
+        path: "/refusing/:id",
+        decodeParams: () => {
+          throw refusal;
+        },
+      });
+      router.subscribe(() => {
+        if (once) {
+          once = false;
+          globalThis.history.replaceState(null, "", "/refusing/1");
+          globalThis.dispatchEvent(
+            new PopStateEvent("popstate", { state: null }),
+          );
+        }
+      });
+      await router.navigate("home");
+      await settle();
 
-      expect(consoleSpy).toHaveBeenCalledWith(
-        expect.stringContaining("Critical error"),
-        expect.any(TypeError),
-      );
-      expect(consoleSpy).toHaveBeenCalledWith(
-        expect.stringContaining("Failed to recover"),
-        expect.any(Error),
-      );
+      expect(lines.mock.calls).toStrictEqual([[DOOR_LINE, refusal]]);
+      expect(errors).toStrictEqual([]);
+      expect(router.getState()?.name).toBe("home");
+    });
 
-      consoleSpy.mockRestore();
+    it("a call refused before its navigation begins is the door's line: core has nothing to report", async () => {
+      const refused = new TypeError("not this state");
+      const { errors, lines } = watchFailures();
+
+      getPluginApi(router).addCheck("navigateToState:entry", () => {
+        throw refused;
+      });
+      await backTo(HOME);
+
+      expect(lines.mock.calls).toStrictEqual([[DOOR_LINE, refused]]);
+      expect(errors).toStrictEqual([]);
+      expect(router.getState()?.name).toBe("users.list");
     });
   });
 
-  describe("null state handling in onPopState (lines 346-350)", () => {
-    it("handles null state from matchPath when no default route", async () => {
-      // Create router without default route
-      // Config has only "/home" — browser is at "/" (from outer beforeEach),
-      // so matchPath("/") naturally returns undefined (no matching route)
+  describe("an entry of no recorded state at an address of no route", () => {
+    it("shows the not-found page there, without a default route", async () => {
       const noDefaultRouter = createRouter(
         [{ name: "home", path: "/home" }],
         {},
       );
+      const reached: string[] = [];
 
       noDefaultRouter.usePlugin(browserPluginFactory({}, mockedBrowser));
+      noDefaultRouter.subscribe(({ route }) => {
+        reached.push(`${route.name} ${route.path}`);
+      });
       await noDefaultRouter.start("/home");
 
-      const stateBefore = noDefaultRouter.getState();
-
-      // Trigger popstate with no state (new URL, not from history)
-      // Browser is at "/", which doesn't match any route → matchPath returns undefined
+      globalThis.history.replaceState(null, "", "/nowhere");
       globalThis.dispatchEvent(new PopStateEvent("popstate", { state: null }));
-
       await new Promise((resolve) => setTimeout(resolve, 10));
-
-      // With allowNotFound: true (default) the plugin calls
-      // navigateToNotFound(path) — but the router tree has no matching
-      // route. The key invariant: the handler did not crash, and the
-      // router settled on a defined state (either unchanged or the
-      // UNKNOWN_ROUTE sentinel). No exception must leak to the caller.
-      const stateAfter = noDefaultRouter.getState();
-
-      expect(stateAfter).toBeDefined();
-      expect(
-        stateAfter?.name === stateBefore?.name ||
-          stateAfter?.name.includes("UNKNOWN"),
-      ).toBe(true);
-
       noDefaultRouter.stop();
+
+      expect(reached).toStrictEqual([
+        "home /home",
+        `${UNKNOWN_ROUTE} /nowhere`,
+      ]);
     });
   });
 
@@ -1224,6 +1250,26 @@ describe("Browser Plugin — Popstate", () => {
       });
     });
 
+    it("a link to a fragment of the page the router shows, an entry of no recorded state, is a forced hash change", async () => {
+      globalThis.history.replaceState({}, "", "/home");
+      router.usePlugin(browserPluginFactory({}));
+      await router.start();
+
+      // What the browser does for `<a href="#part">`: an entry without a state
+      // of its own, then `popstate`.
+      globalThis.history.pushState(null, "", "/home#part");
+      globalThis.dispatchEvent(new PopStateEvent("popstate", { state: null }));
+      await settle();
+
+      expect({
+        url: router.getState()?.context.url,
+        source: router.getState()?.context.browser?.source,
+      }).toStrictEqual({
+        url: { hash: "part", hashChanged: true },
+        source: "popstate",
+      });
+    });
+
     it("a traversal to another path carries the fragment it reached", async () => {
       globalThis.history.replaceState({}, "", "/home");
       router.usePlugin(browserPluginFactory({}));
@@ -1382,7 +1428,55 @@ describe("Browser Plugin — Popstate", () => {
       expect(replaceSpy.mock.calls.at(-1)?.[1]).toBe("/gone");
     });
 
-    it("a rewrite the browser refuses is swallowed, and the next Back is taken", async () => {
+    it("a rewrite the browser refuses after a newer navigation ended is the plugin's line too (#2802)", async () => {
+      const browser = stayingBrowser();
+      const refusal = new DOMException("Too many calls", "SecurityError");
+
+      router.usePlugin(browserPluginFactory({}, browser));
+      await router.start();
+      await router.navigate("users.view", { id: "1" });
+
+      let answer!: (allowed: boolean) => void;
+
+      // The Back waits for its guard until the application navigates.
+      getLifecycleApi(router).addDeactivateGuard(
+        "users.view",
+        () => (to) => to.name !== "home" || new Promise<boolean>(() => {}),
+      );
+      getLifecycleApi(router).addActivateGuard(
+        "users.list",
+        () => () =>
+          new Promise<boolean>((resolve) => {
+            answer = resolve;
+          }),
+      );
+      const lines = vi.spyOn(console, "error").mockImplementation(noop);
+
+      globalThis.dispatchEvent(
+        new PopStateEvent("popstate", {
+          state: { name: "home", params: {}, path: "/home" },
+        }),
+      );
+
+      const newer = router.navigate("users.list");
+
+      await settle();
+      lines.mockClear();
+      browser.replaceState = () => {
+        throw refusal;
+      };
+      answer(false);
+
+      await expect(newer).rejects.toMatchObject({ code: "CANNOT_ACTIVATE" });
+
+      await settle();
+
+      expect(lines.mock.calls).toStrictEqual([
+        ["[browser-plugin] Critical error in onPopState", refusal],
+      ]);
+    });
+
+    it("a rewrite the browser refuses is one line of the plugin's, and the next Back is taken", async () => {
       // Safari refuses a burst of history writes with a SecurityError.
       const browser = stayingBrowser();
       const rejections: unknown[] = [];
@@ -1401,8 +1495,12 @@ describe("Browser Plugin — Popstate", () => {
         "users.view",
         () => () => !refusing,
       );
+      const refusal = new DOMException("Too many calls", "SecurityError");
+      const lines = vi.spyOn(console, "error").mockImplementation(noop);
+
+      lines.mockClear();
       browser.replaceState = () => {
-        throw new DOMException("Too many calls", "SecurityError");
+        throw refusal;
       };
 
       globalThis.dispatchEvent(
@@ -1413,6 +1511,12 @@ describe("Browser Plugin — Popstate", () => {
       await settle();
 
       const refused = router.getState()?.name;
+
+      // Core has nothing to say of a guard's refusal; the entry the browser
+      // stands on is left without the router's URL, which nothing else reports.
+      expect(lines.mock.calls).toStrictEqual([
+        ["[browser-plugin] Critical error in onPopState", refusal],
+      ]);
 
       refusing = false;
       globalThis.dispatchEvent(
@@ -1431,6 +1535,49 @@ describe("Browser Plugin — Popstate", () => {
         refused: "users.view",
         taken: "home",
         rejections: [],
+      });
+    });
+  });
+
+  describe("`forceDeactivate: true` on an entry of no recorded state", () => {
+    const traverseTo = async (
+      url: string,
+    ): Promise<{ route: string | undefined; seen: string[] }> => {
+      const seen: string[] = [];
+
+      router = createRouter(routerConfig, {
+        defaultRoute: "home",
+        allowNotFound: true,
+      });
+      router.usePlugin(
+        browserPluginFactory({ forceDeactivate: true }, mockedBrowser),
+      );
+      await router.start();
+      await router.navigate("home");
+      getLifecycleApi(router).addDeactivateGuard("home", () => () => false);
+      router.usePlugin(() => ({
+        onTransitionStart: () => seen.push("start"),
+        onTransitionError: (_toState, _fromState, error) =>
+          seen.push((error as RouterError).code),
+      }));
+      globalThis.history.replaceState(null, "", url);
+      globalThis.dispatchEvent(new PopStateEvent("popstate", { state: null }));
+      await settle();
+
+      return { route: router.getState()?.name, seen };
+    };
+
+    it("bypasses the guard for an address of a route", async () => {
+      await expect(traverseTo("/users/list")).resolves.toStrictEqual({
+        route: "users.list",
+        seen: ["start"],
+      });
+    });
+
+    it("asks it for an address of no route, whose page is a commit without a transition", async () => {
+      await expect(traverseTo("/gone")).resolves.toStrictEqual({
+        route: "home",
+        seen: ["CANNOT_DEACTIVATE"],
       });
     });
   });

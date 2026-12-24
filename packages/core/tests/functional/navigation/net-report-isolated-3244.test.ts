@@ -8,7 +8,11 @@ import {
   events,
   RouterError,
 } from "@real-router/core";
-import { getLifecycleApi, getPluginApi } from "@real-router/core/api";
+import {
+  getLifecycleApi,
+  getPluginApi,
+  getRoutesApi,
+} from "@real-router/core/api";
 
 import { captureSyncThrow } from "../../helpers";
 import {
@@ -104,6 +108,19 @@ function throwingField(field: string, value: unknown): object {
     },
   });
 }
+
+/** A route whose codec throws `value` as its address is read. */
+const refuseAddress =
+  (value: unknown) =>
+  (router: Router): void => {
+    getRoutesApi(router).add({
+      name: "refusing",
+      path: "/refusing/:id",
+      decodeParams: () => {
+        throw value;
+      },
+    });
+  };
 
 const toItem = (router: Router): Promise<State> =>
   router.navigate("item", { id: "1" });
@@ -204,6 +221,13 @@ const NAVIGATE_DOORS: readonly (readonly [
         getPluginApi(router).navigateToState(
           throwingField("name", value) as State,
         ),
+    }),
+  ],
+  [
+    "PathReading.navigate(), a codec threw it as the address was read",
+    (value) => ({
+      arrange: refuseAddress(value),
+      call: (router) => getPluginApi(router).readPath("/refusing/1").navigate(),
     }),
   ],
 ];
@@ -501,11 +525,11 @@ describe("a thrown value core cannot read (#3244)", () => {
     expect(seen).toStrictEqual({ unhandled: [fault], uncaught: [] });
   });
 
-  it("each table registers its cells: thirteen doors, three values", () => {
-    expect(NAVIGATE_DOORS).toHaveLength(9);
+  it("each table registers its cells: fourteen doors, three values", () => {
+    expect(NAVIGATE_DOORS).toHaveLength(10);
     expect(START_DOORS).toHaveLength(4);
     expect(UNREADABLE).toHaveLength(3);
-    expect(NAVIGATE_CELLS).toHaveLength(27);
+    expect(NAVIGATE_CELLS).toHaveLength(30);
     expect(START_CELLS).toHaveLength(12);
   });
 
@@ -623,17 +647,25 @@ describe("a thrown value core cannot read (#3244)", () => {
   );
 
   it.each(UNREADABLE)(
-    "PluginApi.emitTransitionError() handed it — %s: the observers get it once",
+    "PluginApi.readPath(), a codec throws it — %s: the reading carries it, and reports nothing",
     async (_kind, build) => {
       const value = build();
-      const { router, logged, observed } = await startedRouter();
-
-      getPluginApi(router).emitTransitionError(value as Error);
+      const { router, logged, observed } = await startedRouter({
+        arrange: refuseAddress(value),
+      });
+      const { state, refused } = getPluginApi(router).readPath("/refusing/1");
 
       expect({
-        observed: observed.map(naming(value)),
+        state,
+        refused: naming(value)(refused),
+        observed,
         logged,
-      }).toStrictEqual({ observed: [ITS_CARRIER], logged: [] });
+      }).toStrictEqual({
+        state: undefined,
+        refused: ITS_CARRIER,
+        observed: [],
+        logged: [],
+      });
 
       router.dispose();
     },

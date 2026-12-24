@@ -73,7 +73,8 @@
       "8e4c90ef67fb",
       "9bd586a1ebb3",
       "4a92edb17f4e",
-      "b2102e49ad33"
+      "b2102e49ad33",
+      "79ec94235dc4"
     ],
     "packages/core/src/api/getRoutesApi.ts": [
       "1a9864dfed80",
@@ -536,7 +537,7 @@
     "packages/core/src/namespaces/NavigationNamespace/transition/navigateToNotFound.ts": [
       "6030e0332893",
       "37b0a6e238de",
-      "18b5fdeb8aff",
+      "75fdea9de60b",
       "8f6039cfa623"
     ],
     "packages/core/src/namespaces/NavigationNamespace/types.ts": [
@@ -625,7 +626,7 @@
     ],
     "packages/core/src/namespaces/RouterLifecycleNamespace/RouterLifecycleNamespace.ts": [
       "97f1fc027783",
-      "1b4f2b4c9d95",
+      "70524d35a6df",
       "7613b2caa503",
       "321d351964d2",
       "a7aad1759b8e",
@@ -961,6 +962,8 @@
       "f957d4f16734",
       "ff4ceb055cd1",
       "c60db733ec00",
+      "f4ac26dcb0ca",
+      "3f54adc8199e",
       "47168862a209",
       "a5ff539181a7",
       "97fd4214f924",
@@ -1422,9 +1425,8 @@
       "79228d1fdaa1",
       "ae94154ca625",
       "ec657cefd2cf",
-      "36f23ee6431d",
-      "e3f103f91490",
-      "2d96216d8de9"
+      "841527d38bb6",
+      "91ce1ba32cc7"
     ],
     "shared/browser-env/popstate-utils.ts": [
       "8179cb5cc295",
@@ -2039,7 +2041,7 @@
       "314b45b722ac",
       "68283e361ba0",
       "38af782a4bc5",
-      "9f616ead1e2a",
+      "8ea6be66cba2",
       "ff67da65bae4",
       "3fa8356e7921",
       "d5a964e64d00",
@@ -2066,14 +2068,13 @@
       "f63d566713b2",
       "062090e2f914",
       "0f2a9caa7bb1",
-      "16ce70ccbacd",
       "09f1fe28fab4",
       "ae24a2e3d83c",
       "412ecd6606d9",
       "bbf854bb9a7e",
       "b9454b647a65",
-      "5258908c5d23",
-      "179d51fc7f33",
+      "a6c8017e5b8d",
+      "c4865ac9bd75",
       "d11687e7c95f",
       "8730854f680f",
       "fbba3c4dfeda",
@@ -2305,7 +2306,7 @@
       "7969144a4206",
       "3d61de94b4f8",
       "c80b17d178d2",
-      "5024eeacd992",
+      "5dd3391a4e65",
       "59c72bd0d106",
       "be9c5b15b4c6",
       "a5656f564e2f",

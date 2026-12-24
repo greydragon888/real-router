@@ -1,14 +1,16 @@
+import { UNKNOWN_ROUTE } from "@real-router/core";
+
 import { extractPathFromAbsoluteUrl } from "./browser-env";
 
 import type { NavigationBrowser } from "./types";
-import type { State } from "@real-router/core";
+import type { PathReading, State } from "@real-router/core";
 import type { PluginApi } from "@real-router/core/api";
 
-/** An entry `findLastEntryForRoute` found, its URL and the state it matches. */
+/** An entry `findLastEntryForRoute` found, its URL and the router's reading of it. */
 export interface RouteEntry {
   entry: NavigationHistoryEntry;
   url: string;
-  state: State;
+  reading: PathReading;
 }
 
 /**
@@ -19,7 +21,7 @@ export interface RouteEntry {
  * - Entries from other SPAs on the same origin have foreign state
  *
  * A throw of `matchPath` — a route codec that refuses the URL — reaches the
- * caller: making `matchPath` total on its input belongs to core (#3017).
+ * caller.
  */
 export function entryToState(
   entry: NavigationHistoryEntry | undefined,
@@ -117,10 +119,12 @@ export function getRouteVisitCount(
 /**
  * Finds the last NavigationHistoryEntry matching the given route name that is
  * not the page the router shows at `shownPath`: neither the current entry nor
- * an entry of that page (#3048). The page is read as every entry is, through
- * `matchPath`, and an entry is of that page when its state prints the path the
+ * an entry of that page (#3048). The page is matched as every entry is, and an
+ * entry is of that page when its state prints the path the
  * page's state prints — whatever trailing slash either path keeps (#3051).
- * It answers with the URL and the state it matched the entry by.
+ * It answers with the reading it chose the entry by, whose navigation the
+ * caller commits, and throws what refused an entry it meets on the way: that
+ * entry has no route to compare.
  */
 export function findLastEntryForRoute(
   entries: NavigationHistoryEntry[],
@@ -141,10 +145,22 @@ export function findLastEntryForRoute(
       continue;
     }
 
-    const state = api.matchPath(extractPathFromAbsoluteUrl(url, base));
+    const reading = api.readPath(extractPathFromAbsoluteUrl(url, base));
 
-    if (state?.name === routeName && printedPath(state, api) !== page) {
-      return { entry, url, state };
+    if (reading.refused) {
+      throw reading.refused;
+    }
+
+    const { state } = reading;
+
+    // An entry on the not-found page is no route's, whatever name is asked.
+    if (
+      state !== undefined &&
+      state.name !== UNKNOWN_ROUTE &&
+      state.name === routeName &&
+      printedPath(state, api) !== page
+    ) {
+      return { entry, url, reading };
     }
   }
 

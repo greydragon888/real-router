@@ -336,10 +336,10 @@ and the `replace()` revalidation. A `send` with no edge is a silent table no-op,
 which is why the commit sites ask `canSend` first and throw.
 
 ⚠ **There is no `READY → FAIL` edge, and its absence is deliberate.** A failure
-before the announce, the 404 door's and the plugin-facing `emitTransitionError`
-are REPORTS to observers rather than failures of a transition, so they go past
-the machine ([Error Routing](#error-routing)). `STARTING --FAIL--> IDLE` stays
-unconditional — that is how a failed `start()` unwinds.
+before the announce, the 404 door's and an address `PluginApi.readPath` could
+not read are REPORTS to observers rather than failures of a transition, so they
+go past the machine ([Error Routing](#error-routing)). `STARTING --FAIL--> IDLE`
+stays unconditional — that is how a failed `start()` unwinds.
 
 ## Navigation Pipeline
 
@@ -522,10 +522,10 @@ dropping either side silently regresses one case.
 
 The exit takes one of two roads, by whether the code that hands it the failure holds the plan of an announced navigation:
 
-| Road                 | When                                                                                                                                                                                                                                                            | Effect                                                                                                                                           |
-| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Via FSM**          | An announced navigation failed                                                                                                                                                                                                                                  | Inside the band, `FAIL`, whose action emits `$$error`; for a cancellation, `CANCEL`, whose action emits `$$cancel` — unless it has already fired |
-| **Past the machine** | A failure before the announce — a refusal (`ROUTE_NOT_FOUND`, `SAME_STATES`, the P3 channel guard) or application code that throws there; a navigation ended inside its own announce, which is a cancellation; the 404 door's; a plugin's `emitTransitionError` | Emits `$$error`, FSM state unchanged; a cancellation emits nothing                                                                               |
+| Road                 | When                                                                                                                                                                                                                                                             | Effect                                                                                                                                           |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Via FSM**          | An announced navigation failed                                                                                                                                                                                                                                   | Inside the band, `FAIL`, whose action emits `$$error`; for a cancellation, `CANCEL`, whose action emits `$$cancel` — unless it has already fired |
+| **Past the machine** | A failure before the announce — a refusal (`ROUTE_NOT_FOUND`, `SAME_STATES`, the P3 channel guard) or application code that throws there; a navigation ended inside its own announce, which is a cancellation; the 404 door's; an address that could not be read | Emits `$$error`, FSM state unchanged; a cancellation emits nothing                                                                               |
 
 A `start()` that fails while the machine is `STARTING` is the one failure reported elsewhere: `Router.#unwindFailedStart` sends `STARTING --FAIL--> IDLE` with the object the caller gets. Once the start is past `STARTING`, what an interceptor throws reaches the caller alone, and a `stop()` during the start outranks both: the start rejects with `TRANSITION_CANCELLED`. `failure-report-authority-3088.test.ts` holds the places that report.
 
@@ -546,7 +546,13 @@ There is no `READY --FAIL--> READY` edge, so a stale `FAIL` in `READY` is a tabl
 5. `systemCommit()` — a `SYSTEM_COMMIT` edge that writes the committed pair and announces it as ONE table fact
 6. Return State synchronously
 
-**No ACTIVATION guards, no AbortController, and only `TRANSITION_SUCCESS` is emitted** (no `TRANSITION_START`) — plugin authors must not assume every `onTransitionSuccess` is preceded by `onTransitionStart`. Only the ACTIVATION half of "bypasses the pipeline" follows from being a 404: there is nothing to activate at `UNKNOWN_ROUTE`, but there is very much something to deactivate, and this primitive is what the URL plugins call on an unmatched Back.
+**No ACTIVATION guards, no AbortController, and only `TRANSITION_SUCCESS` is emitted** (no `TRANSITION_START`) — plugin authors must not assume every `onTransitionSuccess` is preceded by `onTransitionStart`. Only the ACTIVATION half of "bypasses the pipeline" follows from being a 404: there is nothing to activate at `UNKNOWN_ROUTE`, but there is very much something to deactivate, and a Back onto an address of no route commits this page through `PluginApi.readPath`.
+
+### Reading an Address
+
+A door that navigates to an address — `start()`, and a URL plugin through `PluginApi.readPath(path)` — has it read by `readAddress` and decided by `refusalOf` (`namespaces/RoutesNamespace/readAddress.ts`): a route's state, the not-found page, or a refusal. The refusal is what a callback of the route threw, or `ROUTE_NOT_FOUND` when no route matches and `allowNotFound` is off.
+
+`readPath` hands back a `PathReading` — `state`, `refused` and `navigate(options)` — and reports nothing by itself. `navigate()` acts on that reading without a second one: it commits the state, commits the not-found page unless the router shows it at that path, or rejects with the refusal through the exit. An address with no route's state travels to the pipeline as an `UnresolvedAddress`, which `navigateToState` hands to `NavigationNamespace.navigateToUnresolved`. `PluginApi.matchPath` is for a caller that only looks; the register in `door-census/consumers.test.ts` holds which shipped code does.
 
 ### Transition Path Calculation
 
@@ -606,7 +612,7 @@ Plugin hooks are bound to router events via `addEventListener()`:
 
 **Note:** `onTransitionSuccess` can fire without a preceding `onTransitionStart` — via `navigateToNotFound()`.
 
-**Note:** `onTransitionError` can fire without a preceding `onTransitionStart` — for a navigation that fails before it starts, a `navigateToNotFound()` that does not leave, a `start()` that fails while the router is still `STARTING`, or a plugin's `emitTransitionError` — and while another transition is in flight. See [Error Routing](#error-routing) for how to tell the two apart.
+**Note:** `onTransitionError` can fire without a preceding `onTransitionStart` — for a navigation that fails before it starts, a `navigateToNotFound()` that does not leave, a `start()` that fails while the router is still `STARTING`, or an address a URL plugin could not read — and while another transition is in flight. See [Error Routing](#error-routing) for how to tell the two apart.
 
 #### What a plugin is
 

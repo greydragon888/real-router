@@ -243,12 +243,12 @@ export class NavigationPlugin {
   }
 
   /**
-   * Hands back the promise `api.navigateToState()` returns as it is, so a call
-   * nobody awaits keeps core's policy for a navigation's promise (#2848): an
+   * Hands back the promise the reading's `navigate()` returns as it is, so a
+   * call nobody awaits keeps core's policy for a navigation's promise (#2848): an
    * `async` body would hand back a promise of its own, without it.
    *
    * A throw before that promise exists — a refusal of the plugin's own, or of
-   * what it calls, `navigateToState`'s synchronous ones included — leaves as a
+   * what it calls, `navigate()`'s synchronous ones included — leaves as a
    * rejection through `reportUnawaited`, `start()`'s policy, and never as a
    * synchronous throw. `traverse-to-last-unawaited-2848.test.ts` holds both.
    */
@@ -269,7 +269,7 @@ export class NavigationPlugin {
         throw new Error(`No history entry for route "${routeName}"`);
       }
 
-      const { entry, url: entryUrl, state: matchedState } = found;
+      const { entry, url: entryUrl, reading } = found;
 
       const currentEntry = this.#browser.currentEntry;
 
@@ -300,7 +300,7 @@ export class NavigationPlugin {
       // to traverse to that very entry, and the matched path keeps its query
       // (#1586) and a trailing slash `trailingSlash: "preserve"` keeps, which a
       // navigation rebuilding the path from the route drops.
-      return this.#stage(record, () => this.#api.navigateToState(matchedState));
+      return this.#stage(record, () => reading.navigate());
     } catch (error: unknown) {
       return reportUnawaited(
         // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- the value the body threw, handed to the caller unchanged

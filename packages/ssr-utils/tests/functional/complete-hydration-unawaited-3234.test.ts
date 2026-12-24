@@ -1,7 +1,11 @@
 // @vitest-environment jsdom
 import { browserPluginFactory } from "@real-router/browser-plugin";
 import { createRouter, errorCodes, RouterError } from "@real-router/core";
-import { getLifecycleApi, getPluginApi } from "@real-router/core/api";
+import {
+  getLifecycleApi,
+  getPluginApi,
+  getRoutesApi,
+} from "@real-router/core/api";
 import { validationPlugin } from "@real-router/validation-plugin";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -347,7 +351,53 @@ const OUTCOMES: readonly Outcome[] = [
       });
     },
     settled: "Error: check refused",
-    lines: [`${OWN} — Error: check refused`],
+    lines: [`${UNEXPECTED} — Error: check refused`],
+  },
+  {
+    name: "the address's route refuses it from decodeParams",
+    opened: "/refusing/1",
+    arrange: (router) => {
+      getRoutesApi(router).add({
+        name: "refusing",
+        path: "/refusing/:id",
+        decodeParams: () => {
+          throw new Error("decode refused");
+        },
+      });
+    },
+    settled: "Error: decode refused",
+    lines: [`${UNEXPECTED} — Error: decode refused`],
+  },
+  {
+    name: "the address's route refuses it from encodeParams",
+    opened: "/refusing/1",
+    arrange: (router) => {
+      getRoutesApi(router).add({
+        name: "refusing",
+        path: "/refusing/:id",
+        encodeParams: () => {
+          throw new Error("encode refused");
+        },
+      });
+    },
+    settled: "Error: encode refused",
+    lines: [`${UNEXPECTED} — Error: encode refused`],
+  },
+  {
+    name: "the address could not be read, and another plugin holds the namespace: nothing to mark, so no line of it",
+    opened: "/refusing/1",
+    arrange: (router) => {
+      getPluginApi(router).claimContextNamespace("hydration");
+      getRoutesApi(router).add({
+        name: "refusing",
+        path: "/refusing/:id",
+        decodeParams: () => {
+          throw new Error("decode refused");
+        },
+      });
+    },
+    settled: "Error: decode refused",
+    lines: [`${UNEXPECTED} — Error: decode refused`],
   },
   {
     name: "a check throws undefined",

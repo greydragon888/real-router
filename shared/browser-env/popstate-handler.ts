@@ -8,7 +8,13 @@ import { encodeHashFragment, normalizeHashInput } from "./url-context.js";
 import type { EntryPosition, EntryPositions } from "./history-position.js";
 import type { NewerNavigations } from "./newer-navigations.js";
 import type { Browser, SharedFactoryState } from "./types.js";
-import type { Plugin, Router, State } from "@real-router/core";
+import type {
+  NavigationOptions,
+  PathReading,
+  Plugin,
+  Router,
+  State,
+} from "@real-router/core";
 import type { PluginApi } from "@real-router/core/api";
 
 const isPopstate = (
@@ -31,7 +37,6 @@ export interface PopstateHandlerDeps {
   router: Router;
   api: PluginApi;
   browser: Browser;
-  allowNotFound: boolean;
   transitionOptions: PopstateTransitionOptions;
   loggerContext: string;
   /**
@@ -100,18 +105,6 @@ function resolveHashOptions(
   return hashChange
     ? { hash: fragment.hash, force: true, hashChange: true }
     : { hash: fragment.hash };
-}
-
-/**
- * Rollback errors are swallowed: teardown races may remove router.buildUrl
- * while a popstate event is still queued.
- */
-function recoverQuietly(recover: () => void): void {
-  try {
-    recover();
-  } catch {
-    // noop — nothing safe to do here
-  }
 }
 
 /**
@@ -320,8 +313,8 @@ export function createPopstateHandler(
   }
 
   /**
-   * navigate() already emitted $$error. A refusal returns to the entry the
-   * traversal started from. A cancellation waits for the navigations the
+   * After a traversal that failed; what there is to say of the failure itself
+   * is said by then. A refusal returns to the entry the traversal started from. A cancellation waits for the navigations the
    * router announced while the traversal ran to end: one that commits owns the
    * URL, and with none — a guard's quiet cancel (#2796), or a newer one
    * refused or cancelled in turn (#2802) — the traversal returns as a refused
@@ -329,8 +322,8 @@ export function createPopstateHandler(
    * resyncs the entry the browser stands on; so does a cancellation under a
    * router that refused the watch.
    */
-  function recoverFromRouterError(
-    error: RouterError,
+  function recover(
+    error: unknown,
     start: TraversalStart,
     newer: NewerNavigations,
   ): void {
@@ -338,16 +331,18 @@ export function createPopstateHandler(
       returnOrRollback(start);
     };
 
+    const code = error instanceof RouterError ? error.code : undefined;
+
     if (
-      error.code === errorCodes.TRANSITION_CANCELLED &&
+      code === errorCodes.TRANSITION_CANCELLED &&
       leaveToNewer(newer, returnToStart)
     ) {
       return;
     }
 
-    recoverQuietly(
-      error.code === errorCodes.SAME_STATES ||
-        error.code === errorCodes.TRANSITION_CANCELLED
+    reportingFailure(
+      code === errorCodes.SAME_STATES ||
+        code === errorCodes.TRANSITION_CANCELLED
         ? rollbackUrlToCurrentState
         : returnToStart,
     );
@@ -362,27 +357,114 @@ export function createPopstateHandler(
     waitedOn = newer;
 
     return newer.whenSettled(() => {
-      recoverQuietly(decide);
+      reportingFailure(decide);
     });
   }
 
-  function recoverFromCriticalError(
-    error: unknown,
-    start: TraversalStart,
-  ): void {
+  /** Safari refuses a burst of history writes, for one, and the URL stays. */
+  function reportingFailure(write: () => void): void {
+    try {
+      write();
+    } catch (error) {
+      reportOwnFailure(error);
+    }
+  }
+
+  /** A failure of the handler itself: core reports those of its navigation. */
+  function reportOwnFailure(error: unknown): void {
     console.error(
       `[${deps.loggerContext}] Critical error in onPopState`,
       error,
     );
+  }
 
+  function optionsFor(
+    path: string,
+    fragment: FragmentRead | undefined,
+  ): NavigationOptions {
+    return {
+      ...deps.transitionOptions,
+      ...resolveHashOptions(deps.router, path, fragment),
+    };
+  }
+
+  /**
+   * Shows the not-found page for an entry that recorded one, at the address the
+   * browser shows, and leaves the page the router shows there in place (#1448).
+   * What the 404 door throws rejects.
+   */
+  function restoreNotFound(path: string): Promise<State> {
+    return new Promise((resolve) => {
+      const shown = deps.router.getState();
+
+      resolve(
+        shown?.name === UNKNOWN_ROUTE && shown.path === path
+          ? shown
+          : deps.router.navigateToNotFound(path),
+      );
+    });
+  }
+
+  /**
+   * The navigation of an address that could not be read, which rejects. A call
+   * core refuses, from inside a router notification, takes the refusal of the
+   * address with it, so the line is written here.
+   */
+  function refuse(reading: PathReading, refused: Error): Promise<State> {
+    // eslint-disable-next-line sonarjs/no-try-promise -- the try captures the SYNC throw alone; the caller awaits the navigation
     try {
-      returnOrRollback(start);
-    } catch (recoveryError) {
-      console.error(
-        `[${deps.loggerContext}] Failed to recover from critical error`,
-        recoveryError,
+      return reading.navigate();
+    } catch (error) {
+      reportOwnFailure(refused);
+
+      throw error;
+    }
+  }
+
+  /**
+   * The navigation an event leads to. The page an entry of this plugin recorded
+   * is restored with no callback of a route; core reads any other address.
+   *
+   * ⚑ The not-found page is restored without a look at its address: an
+   * application shows one at a route's address too, for a record its API does
+   * not have, and the address would open the route.
+   *
+   * ⚑ With `allowNotFound: false` a recorded not-found page is not restored,
+   * and its address is read (#1837). Under `true` this plugin writes one for
+   * every unmatched URL: turn the option off in the next deploy, and Back to
+   * that entry has to report `ROUTE_NOT_FOUND`, not commit the page the option
+   * now forbids.
+   */
+  function enter(
+    evt: PopStateEvent | HashChangeEvent,
+    location: string,
+    fragment: FragmentRead | undefined,
+  ): Promise<State> {
+    const recorded = getRouteFromEvent(evt, deps.api);
+
+    if (recorded !== undefined && recorded.name !== UNKNOWN_ROUTE) {
+      return deps.api.navigateToState(
+        recorded,
+        optionsFor(recorded.path, fragment),
       );
     }
+
+    if (recorded !== undefined && deps.api.getOptions().allowNotFound) {
+      return restoreNotFound(location);
+    }
+
+    const reading = deps.api.readPath(location);
+    const { state, refused } = reading;
+
+    if (refused !== undefined) {
+      return refuse(reading, refused);
+    }
+
+    // The not-found page is a commit without a transition, which takes no
+    // options.
+    return state === undefined || state.name === UNKNOWN_ROUTE
+      ? reading.navigate()
+      : reading.navigate(optionsFor(state.path, fragment));
   }
 
   async function onPopState(
@@ -428,71 +510,21 @@ export function createPopstateHandler(
 
     deps.positions?.arrive(arrivedState);
 
+    // Whether the navigation has begun: core reports what it fails with.
+    let navigating = false;
+
     try {
-      const restored = getRouteFromEvent(evt, deps.api, location);
+      const navigation = enter(evt, location, fragment);
 
-      // ⚑ A restored entry naming `UNKNOWN_ROUTE` is a PERSISTED not-found, and
-      // it takes the same branch a LIVE one does (#1837). `isStateStrict`
-      // accepts a name in core's `@@` namespace — deliberately, since that is
-      // what `UNKNOWN_ROUTE` is — so the name alone cannot separate a persisted
-      // 404 from a matched route, and `allowNotFound` has to reach both ways a
-      // 404 arrives here.
-      //
-      // ⚠ The entry is not adversarial: it is what THIS PLUGIN writes. Under
-      // `allowNotFound: true` every unmatched URL persists one. Turn the option
-      // off in the next deploy and Back to that entry still committed the 404
-      // the option now forbids.
-      //
-      // ⚑ Routed rather than gated: adding a second `allowNotFound` check beside
-      // the first would leave two places to keep in step. Sending it down the
-      // existing branch means `allowNotFound: true` still restores (through
-      // `navigateToNotFound`, with the #1448 same-state short-circuit) and
-      // `false` reports `ROUTE_NOT_FOUND` and recovers as from a refusal — one
-      // rule, whichever way the not-found arrived.
-      const matched = restored?.name === UNKNOWN_ROUTE ? undefined : restored;
-
-      if (matched) {
-        // api.navigateToState — plugin-only entry point. Preserves
-        // matchSourceTrailingSlash output and skips the redundant
-        // forwardState/buildPath round-trip (#525). Hash augmentation (#532)
-        // extracted into resolveHashOptions so this branch stays readable.
-        await deps.api.navigateToState(matched, {
-          ...deps.transitionOptions,
-          ...resolveHashOptions(deps.router, matched.path, fragment),
-        });
-        adoptLanded();
-      } else if (deps.allowNotFound) {
-        // Same-state short-circuit (#1448): a popstate that resolves to the
-        // UNKNOWN_ROUTE already committed for this exact path is a no-op — skip
-        // the redundant navigateToNotFound so a storm of identical not-found
-        // popstates collapses to a single commit. navigateToNotFound bypasses
-        // the navigate pipeline, so it has no SAME_STATES guard of its own; this
-        // restores parity with the matched-route branch, where a same-state
-        // popstate is already suppressed by navigateToState's SAME_STATES check.
-        const current = deps.router.getState();
-
-        if (current?.name !== UNKNOWN_ROUTE || current.path !== location) {
-          deps.router.navigateToNotFound(location);
-        }
-
-        adoptLanded();
-      } else {
-        // Strict mode — unmatched URL is an error. Emit $$error and take the
-        // browser back to the router's entry (no silent fallback to
-        // defaultRoute).
-        const err = new RouterError(errorCodes.ROUTE_NOT_FOUND, {
-          path: location,
-        });
-
-        deps.api.emitTransitionError(err);
-        returnOrRollback(start);
-      }
+      navigating = true;
+      await navigation;
+      adoptLanded();
     } catch (error) {
-      if (error instanceof RouterError) {
-        recoverFromRouterError(error, start, newer);
-      } else {
-        recoverFromCriticalError(error, start);
+      if (!navigating && !(error instanceof RouterError)) {
+        reportOwnFailure(error);
       }
+
+      recover(error, start, newer);
     } finally {
       // A cancelled traversal's watch outlives it, until the newer
       // navigation's end decides it.

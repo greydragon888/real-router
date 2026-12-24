@@ -448,7 +448,7 @@ function wireNavigation<Dependencies extends DefaultDependencies>(
       ns.eventBus.sendFail(fromState, error, nav);
     },
     // Past the machine: the exit reports here a failure met without a plan — a
-    // refusal or a throw before the announce, the 404 door's, a plugin's report.
+    // refusal or a throw before the announce, the 404 door's, an unread address.
     // There is no transition of its own to fail.
     emitTransitionError: (toState, fromState, error) => {
       ns.eventBus.emitTransitionError(toState, fromState, error);
@@ -489,7 +489,7 @@ function wireRouterLifecycle<Dependencies extends DefaultDependencies>(
     navigateToState: (state, opts) => ns.navigation.bootToState(state, opts),
     // No opts: `start()` commits before anything is committed, so the
     // deactivation consult (#1643) short-circuits on an absent `fromState`.
-    navigateToNotFound: (path) => ns.navigation.navigateToNotFound(path),
+    navigateToNotFound: (path) => ns.navigation.bootToNotFound(path),
     matchPath: (path) => ns.routes.matchPath(path, ns.options.get()),
     hasRoute: (name) => ns.routes.hasRoute(name),
     getRootPath: () => ns.routes.getStore().rootPath,

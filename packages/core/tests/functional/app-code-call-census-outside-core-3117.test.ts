@@ -342,6 +342,7 @@ const HOPS = new Map<string, string>([
   ["packages/core/src/types/api.ts › ContextNamespaceClaim", CORES],
   ["packages/core/src/types/api.ts › DiagnosticEventMap", CORES],
   ["packages/core/src/types/api.ts › InterceptableMethodMap", CORES],
+  ["packages/core/src/types/api.ts › PathReading", CORES],
   ["packages/core/src/types/api.ts › PluginApi", CORES],
   ["packages/core/src/types/api.ts › RoutesApi", CORES],
   ["packages/core/src/types/base.ts › Unsubscribe", CORES],

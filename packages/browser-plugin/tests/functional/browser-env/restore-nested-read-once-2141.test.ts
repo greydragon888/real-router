@@ -80,7 +80,7 @@ describe("#2141 — the nested bags of a restored entry are read once", () => {
     // The control that keeps the copy honest. Each of these reaches the guard as
     // the caller wrote it; a plain spread would hand the guard `{}` — or, for a
     // string, a bag of numeric keys — and the entry would restore instead of
-    // falling back to `matchPath`.
+    // leaving its address to be read.
     vi.spyOn(console, "error").mockImplementation(noop);
     vi.spyOn(console, "warn").mockImplementation(noop);
 
@@ -113,7 +113,7 @@ describe("#2141 — the nested bags of a restored entry are read once", () => {
       );
       await settle();
 
-      // Refused ⇒ `matchPath` of the LOCATION wins, so the path is `/7`, not the
+      // Refused ⇒ the LOCATION is read, so the path is `/7`, not the
       // `/1` the entry claimed.
       table[label] = router.getState()?.path;
       router.stop();

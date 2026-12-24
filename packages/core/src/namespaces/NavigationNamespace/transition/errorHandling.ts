@@ -153,7 +153,7 @@ export function asFailure(error: unknown): Error {
  *
  * `nav` is the plan the pipeline holds for the navigation, `undefined` for a
  * failure met without one: a failure before the announce, an announce that ended
- * its own navigation, the 404 door's, a plugin's report.
+ * its own navigation, the 404 door's, an address that could not be read.
  */
 export function failNavigation(
   deps: NavigationDependencies,

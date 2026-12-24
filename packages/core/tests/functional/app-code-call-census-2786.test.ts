@@ -277,6 +277,10 @@ const HOPS = new Map([
     "a dependency bag `wireNamespaces` fills",
   ],
   [
+    "namespaces/RoutesNamespace/readAddress.ts › readAddress()",
+    "its `match` is core's own `matchPath`",
+  ],
+  [
     "namespaces/RoutesNamespace/types.ts › RoutesDependencies",
     "a dependency bag `wireNamespaces` fills",
   ],
@@ -482,7 +486,7 @@ const WINDOWS = new Map([
   [`${EBN} › sendStopForDispose [#dispatchDepth]`, "dispose-stop"],
   [`${NN} › #navigate [#preparingDepth]`, "navigate-prep"],
   [`${NN} › #navigateToDefault [#preparingDepth]`, "default-prep"],
-  [`${NN} › navigateToNotFound [#notFoundDepth]`, "not-found"],
+  [`${NN} › #leaveForNotFound [#notFoundDepth]`, "not-found"],
   [`${LOGGER} › #invokeCallback [#inCallback]`, "logger"],
 ]);
 

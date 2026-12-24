@@ -96,8 +96,8 @@ Hydration therefore takes two steps, with the address held between them.
   puts `completeHydration()` on the router. The adapters take the step after
   the UI's first render; every call returns one promise, and the step runs
   once, a microtask after the first call. It moves the router to the state the
-  address `hydrateRouter` read shows, with a `navigateToState` that replaces
-  the entry, and marks the commit
+  address `hydrateRouter` read shows — core reads it, with `readPath` — by a
+  navigation that replaces the entry, and marks the commit
   `state.context.hydration = { completes: true, keepsPage }` while its
   listeners run. The adapters' announcer and view transitions skip a commit
   that keeps the page, scroll restoration captures nothing on it, and the

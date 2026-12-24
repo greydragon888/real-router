@@ -130,7 +130,7 @@ describe("N1 — Navigate Event Storm", () => {
     expect(new URL(mockNav.currentUrl).pathname).toBe("/users/list");
   });
 
-  it("1.4 — 50 same-document navigations to an unknown URL with allowNotFound=true", async () => {
+  it("1.4 — 50 same-document navigations to one unknown URL with allowNotFound=true: a single commit (#1448)", async () => {
     const result = createStressRouter({ allowNotFound: true });
 
     router = result.router;
@@ -140,7 +140,11 @@ describe("N1 — Navigate Event Storm", () => {
 
     await router.start();
 
-    const spy = vi.spyOn(router, "navigateToNotFound");
+    const commits: string[] = [];
+
+    router.subscribe(({ route }) => {
+      commits.push(route.path);
+    });
 
     // Same-document: a navigation that would load a new document for an
     // unknown URL is the browser's, not the router's (#2724).
@@ -150,17 +154,10 @@ describe("N1 — Navigate Event Storm", () => {
 
     await waitForTransitions();
 
-    // navigateToNotFound() takes no signal, so each push lands, superseded
-    // or not.
-    expect(spy).toHaveBeenCalledTimes(50);
-
-    // The router must actually land on the UNKNOWN_ROUTE state — not stay
-    // stuck on the previous route or end up undefined. The spy alone proves
-    // navigateToNotFound was invoked; this proves the state committed.
-    const finalState = router.getState();
-
-    expect(finalState).toBeDefined();
-    expect(finalState!.name).toBe(UNKNOWN_ROUTE);
+    // The first push commits the page, and each later one finds the router on
+    // it.
+    expect(commits).toStrictEqual(["/nonexistent"]);
+    expect(router.getState()?.name).toBe(UNKNOWN_ROUTE);
   });
 
   it("1.5 — 50 same-route navigate events: SAME_STATES keeps the state, and the next navigation derives its own metadata", async () => {

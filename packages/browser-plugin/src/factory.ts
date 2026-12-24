@@ -202,7 +202,6 @@ function createBrowserPlugin(
     router,
     api,
     browser,
-    allowNotFound: api.getOptions().allowNotFound,
     transitionOptions,
     loggerContext: LOGGER_CONTEXT,
     // The prefixing half only: the rollback is handed an already-resolved state

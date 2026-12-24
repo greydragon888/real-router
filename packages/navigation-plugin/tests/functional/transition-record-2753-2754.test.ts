@@ -1187,8 +1187,12 @@ describe("a navigation takes no record staged for another", () => {
   it("a navigation to a URL no route matches, nested in another's call, leaves the outer one its record", async () => {
     const control = await alone(PUSH_UNMATCHED);
     const env = await createEnv();
-    const notFound = vi.spyOn(env.router, "navigateToNotFound");
+    const commits: string[] = [];
     let nest = true;
+
+    env.router.subscribe(({ route }) => {
+      commits.push(route.path);
+    });
 
     getLifecycleApi(env.router).addDeactivateGuard(
       "users.list",
@@ -1205,10 +1209,9 @@ describe("a navigation takes no record staged for another", () => {
     await PUSH_UNMATCHED.run(env);
     await settle();
 
-    expect(notFound.mock.results.map(({ type }) => type)).toStrictEqual([
-      "return",
-      "throw",
-    ]);
+    // The guard has made its nested call, and core refused it.
+    expect(nest).toBe(false);
+    expect(commits).toStrictEqual(["/nope"]);
     expect(env.router.getState()?.path).toBe("/nope");
     expect(env.router.getState()?.context.navigation).toStrictEqual(
       control.meta,

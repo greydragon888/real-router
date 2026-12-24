@@ -28,7 +28,7 @@ navigation-plugin/
 │   ├── plugin.ts              — NavigationPlugin class (runtime behavior); same-URL guard in onTransitionSuccess
 │   ├── types.ts               — Types (NavigationPluginOptions, NavigationBrowser, NavigationMeta, NavigationDirection, NavigationSharedState)
 │   ├── history-extensions.ts  — Navigation API history extensions (peekBack, peekForward, hasVisited, etc.)
-│   ├── navigate-handler.ts    — Navigate event handler (createNavigateHandler, recoverFromNavigateError, withRecovery); plugin-event detection via `event.info === PLUGIN_SYNC_INFO`
+│   ├── navigate-handler.ts    — Navigate event handler (createNavigateHandler, withRecovery); plugin-event detection via `event.info === PLUGIN_SYNC_INFO`
 │   ├── navigation-browser.ts  — NavigationBrowser implementation (createNavigationBrowser tags every router-driven nav.navigate / nav.traverseTo call with `info: PLUGIN_SYNC_INFO`); exports the sentinel constant
 │   ├── href-utils.ts          — buildEntryUrl(path, hash, base), the URL onTransitionSuccess, a recovery and the precommit redirect use; isSameHref(target, currentHref), the URL-canonical equality behind the same-URL guard
 │   ├── ssr-fallback.ts        — createNavigationFallbackBrowser (no-op fallback for SSR)
@@ -468,9 +468,10 @@ User clicks back/forward/link, submits a form, or navigation.navigate() fires
         ├── formData set, or navigationType === "reload"?
         │     YES: return — the browser submits or reloads
         │
-        ├── Parse destination URL → path; matchedState = api.matchPath(path)
+        ├── Parse destination URL → path; reading = api.readPath(path);
+        │     matchedState = reading.state, unless that is the not-found page
         │
-        ├── !matchedState && !event.destination.sameDocument?
+        ├── !matchedState && !reading.refused && !event.destination.sameDocument?
         │     YES: return — the browser loads the page
         │
         ├── record = take(): { signal, from, fromId, fromUrl, state: router.getState() }
@@ -485,13 +486,12 @@ User clicks back/forward/link, submits a form, or navigation.navigate() fires
         │     read off the event (direction needs the entry before the commit);
         │     each handler stages it for the router call it makes —
         │     deps.stage(meta, call) for a transition, deps.stageCommit(meta, call)
-        │     for navigateToNotFound()'s commit — so a transition that starts while
+        │     for the not-found page's commit — so a transition that starts while
         │     a redirected navigation waits for its commit does not take it, and a
         │     call core refuses without starting a transition drops it.
         │     Written to toState.context.navigation in onTransitionStart
         │
-        ├── matchedState found?
-        │     YES: event.intercept({
+        └── event.intercept({
         │           precommitHandler — redirectBeforeCommit(): only for a navigation that
         │             leaves the document (!destination.sameDocument) to a URL the router
         │             rewrites, while the router has a state: redirect() to buildEntryUrl(matchedState.path,
@@ -502,8 +502,9 @@ User clicks back/forward/link, submits a form, or navigation.navigate() fires
         │             "manual", read at the event; writesHistoryOnly(), a push or a
         │             replace in the document with no hashChange and no sourceElement,
         │             at the path and the query of the entry it leaves
-        │           handler: () => withRecovery(() =>
-        │             api.navigateToState(matchedState, { ...transitionOptions, hash, signal: event.signal }))
+        │           handler: () => withRecovery(() => matchedState
+        │             ? reading.navigate({ ...transitionOptions, hash, signal: event.signal })
+        │             : reading.navigate())
         │         })
         │         (+ force, hashChange when the fragment differs from the one the router
         │          publishes on the route it shows: event.hashChange, or an alias)
@@ -528,27 +529,15 @@ User clicks back/forward/link, submits a form, or navigation.navigate() fires
         │                                     the record stays
         │                       SAME_STATES of a navigation a newer one aborted
         │                                     → nothing, the record stays
-        │                       other RouterError → returnToOrigin(), rethrow
-        │                       non-RouterError → recoverFromNavigateError()
-        │                                         → returnToOrigin(), rethrow
-        │
-        ├── allowNotFound?
-        │     YES: event.intercept({ handler: () => router.navigateToNotFound(path) })
-        │          (+ scroll: "manual" unless getsBrowserScroll(), as above)
-        │          refused (CANNOT_DEACTIVATE), or a canDeactivate guard threw
-        │          → returnToOrigin(), then rethrow;
-        │          otherwise a write that aborted the navigation as the router landed
-        │          → event.scroll(), if getsBrowserScroll(); one a newer
-        │          navigation aborted before → none
-        │
-        └── otherwise (strict):
-              event.intercept({ handler: async () => {
-                const err = new RouterError(ROUTE_NOT_FOUND, { path })
-                api.emitTransitionError(err)
-                returnToOrigin()
-                throw err  // rejects the intercept
-              }})
-              (no silent navigateToDefault)
+        │                       other RouterError, or any other error
+        │                                     → returnToOrigin(), rethrow
+        │         An address with no route's state takes no options, so no signal:
+        │         core commits the not-found page (allowNotFound), or rejects —
+        │         ROUTE_NOT_FOUND, what reading the address threw, or a refusal
+        │         of canDeactivate — and the rejection is recovered from as above.
+        │         The page lands whatever aborts the navigation, and one a newer
+        │         navigation aborted before the handler ran gets no event.scroll()
+        │         (no silent navigateToDefault)
 
 returnToOrigin(record)
   │   The browser stands on the refused destination: the Navigation API
@@ -722,9 +711,9 @@ URL matching is always authoritative — it reflects the current route config.
 
 ### traverseToLast
 
-`traverseToLast(routeName)` finds the last history entry matching the route that is not the page the router shows: it skips the current entry, and every entry of that page. The page's path is matched and printed as each entry's URL is — `matchPath`, then `forwardState` and `buildPathResolved` — and an entry whose state prints the same path is of the page, whatever trailing slash either URL keeps. A page that cannot be read so — no route matches its path, or reading it throws — keeps its own path. It stages a record — `navigationType: "traverse"` metadata, the entry's key and its fragment — for the `api.navigateToState()` call that commits the state the entry's URL matches, the state a Back onto that entry commits. On `onTransitionSuccess` of the transition that call starts, the plugin calls `browser.traverseTo(key)` instead of `browser.navigate()`.
+`traverseToLast(routeName)` finds the last history entry matching the route that is not the page the router shows: it skips the current entry, and every entry of that page. The page's path is matched and printed as each entry's URL is — `matchPath`, then `forwardState` and `buildPathResolved` — and an entry whose state prints the same path is of the page, whatever trailing slash either URL keeps. A page that cannot be read so — no route matches its path, or reading it throws — keeps its own path. It stages a record — `navigationType: "traverse"` metadata, the entry's key and its fragment — for the `navigate()` of the reading the lookup made of that entry, which commits the state a Back onto that entry commits. On `onTransitionSuccess` of the transition that call starts, the plugin calls `browser.traverseTo(key)` instead of `browser.navigate()`.
 
-The call hands back the promise `api.navigateToState()` returns as it is, so once the navigation starts, a call nobody awaits leaves what `router.navigate()` leaves. Its body runs inside one `try`: anything thrown before that promise exists — among them no entry of the route, a browser without a current entry, a synchronous refusal of `navigateToState` — rejects through `reportUnawaited` from `@real-router/core/utils`, which logs it once unless the caller handles it before yielding.
+The call hands back the promise of that `navigate()` as it is, so once the navigation starts, a call nobody awaits leaves what `router.navigate()` leaves. Its body runs inside one `try`: anything thrown before that promise exists — among them no entry of the route, a browser without a current entry, a synchronous refusal of the call — rejects through `reportUnawaited` from `@real-router/core/utils`, which logs it once unless the caller handles it before yielding.
 
 ## NavigationSharedState
 

@@ -637,8 +637,15 @@ const REFUSALS: Record<string, (router: Router) => Promise<unknown> | void> = {
       // The refusal is the point.
     }
   },
-  "a plugin's report": (router) => {
-    getPluginApi(router).emitTransitionError(new Error("plugin report"));
+  "an address that could not be read": async (router) => {
+    const api = getPluginApi(router);
+    const remove = api.addInterceptor("forwardState", () => {
+      throw new Error("reading failed");
+    });
+    const reading = api.readPath("/users");
+
+    remove();
+    await reading.navigate().catch(() => {});
   },
 };
 

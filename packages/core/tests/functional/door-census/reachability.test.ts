@@ -337,6 +337,7 @@ describe("reachability census (#2303)", () => {
       "Params",
       "ParamsSearch",
       "ParamValue",
+      "PathReading",
       "Plugin",
       "PluginApi",
       "PluginFactory",

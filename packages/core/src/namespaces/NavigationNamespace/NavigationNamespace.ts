@@ -28,10 +28,26 @@ import type {
   SearchParams,
   State,
 } from "../../types";
+import type { UnresolvedAddress } from "../RoutesNamespace/readAddress";
 import type { NavigationDependencies } from "./types";
 
 const atNavigateToState = raiser("router", "navigateToState");
 const atNavigateToDefault = raiser("router", "navigateToDefault");
+
+/**
+ * The refusal of a router that cannot navigate yet or any more.
+ *
+ * The boot WINDOW gets its own sentence (#1647): the bare code reads as "you
+ * forgot to call start()" while the caller is inside start() — a start
+ * interceptor navigating before `next()`. Selected here rather than refused on
+ * the facade, because the machine has already refused, and the boot itself
+ * never lands here.
+ */
+function refuseUnstarted(deps: NavigationDependencies): Promise<State> {
+  return deps.isStarting()
+    ? CACHED_PRE_BOOT_COMMIT_REJECTION
+    : CACHED_NOT_STARTED_REJECTION;
+}
 
 /**
  * The navigation entry points, their fire-and-forget checkpoint and the DI bag —
@@ -99,9 +115,9 @@ export class NavigationNamespace {
 
   /**
    * Navigate to a fully-built `State` directly, skipping `buildNavigateState`
-   * (forwardState + buildPath + meta lookup). Used by URL plugins after they
-   * have already produced a `State` from a browser-initiated event via
-   * `api.matchPath(url)` — see issue #525.
+   * (forwardState + buildPath + meta lookup), for a `State` made before the
+   * call: a history entry a plugin recorded, or an address `PluginApi.readPath`
+   * read (#525).
    *
    * Semantics vs. `navigate(name, params, search, opts)`:
    * - `forwardState` is NOT re-applied. matchPath already runs it; reapplying
@@ -164,8 +180,8 @@ export class NavigationNamespace {
 
   /**
    * A failure outside the band through the exit, which never moves the
-   * machine: a door's own throw, and `PluginApi.emitTransitionError`, a
-   * plugin's report of a failure no navigation of this router carries.
+   * machine: a door's own throw, and an address `PluginApi.readPath` could not
+   * read.
    */
   reportFailure(error: unknown): Error {
     const deps = this.#deps;
@@ -186,13 +202,64 @@ export class NavigationNamespace {
     }
   }
 
-  navigateToNotFound(path: string): State {
-    this.#notFoundDepth++;
+  /**
+   * The navigation to an address that gave no route's state: a refused one
+   * fails through the exit and the checkpoint, and one no route matches commits
+   * the not-found page, unless the router already shows it at that path
+   * (#1448). What the 404 door throws rejects, through the checkpoint alone:
+   * the door hands its own refusal to the exit.
+   */
+  navigateToUnresolved({
+    path,
+    refusal,
+  }: UnresolvedAddress): State | Promise<State> {
+    const deps = this.#deps;
+
+    if (!deps.canNavigate()) {
+      return this.#settle(refuseUnstarted(deps));
+    }
+
+    if (refusal !== undefined) {
+      return this.settleRejection(refusal.error);
+    }
+
+    const current = deps.getState();
+
+    if (current?.name === constants.UNKNOWN_ROUTE && current.path === path) {
+      return this.#settle(current);
+    }
 
     try {
-      return navigateToNotFound(this.#deps, path);
-    } finally {
-      this.#notFoundDepth--;
+      return this.#settle(this.#leaveForNotFound(path));
+    } catch (error: unknown) {
+      // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- what the 404 door threw, handed on unchanged
+      return this.#settle(Promise.reject<State>(error));
+    }
+  }
+
+  /**
+   * The not-found page `start()` commits. What it throws rejects the start,
+   * whose own net writes the line.
+   */
+  bootToNotFound(path: string): State {
+    return this.#leaveForNotFound(path);
+  }
+
+  navigateToNotFound(path: string): State {
+    try {
+      return this.#leaveForNotFound(path);
+    } catch (error: unknown) {
+      // The line the checkpoint writes, written here because this door throws.
+      // An application that calls it from a browser event and recovers from
+      // the throw would leave a guard's bug no trace.
+      reportUnexpected(
+        error,
+        this.#deps.logger,
+        "router.navigateToNotFound",
+        "Unexpected navigation error",
+      );
+
+      throw error;
     }
   }
 
@@ -243,6 +310,16 @@ export class NavigationNamespace {
    */
   isPreparing(): boolean {
     return this.#preparingDepth > 0;
+  }
+
+  #leaveForNotFound(path: string): State {
+    this.#notFoundDepth++;
+
+    try {
+      return navigateToNotFound(this.#deps, path);
+    } finally {
+      this.#notFoundDepth--;
+    }
   }
 
   /**
@@ -303,14 +380,7 @@ export class NavigationNamespace {
     // No allocations, no throw/catch overhead; `#settle` recognises the
     // singleton by identity and skips its `.catch()`.
     if (!deps.canNavigate()) {
-      // The boot WINDOW gets its own sentence (#1647): the bare code reads as
-      // "you forgot to call start()" while the caller is inside start() — a
-      // start interceptor navigating before `next()`. Selected here rather than
-      // refused on the facade, because the refusal is already decided one line
-      // up and the boot itself never lands in this branch.
-      return deps.isStarting()
-        ? CACHED_PRE_BOOT_COMMIT_REJECTION
-        : CACHED_NOT_STARTED_REJECTION;
+      return refuseUnstarted(deps);
     }
 
     let toState: State | undefined;
@@ -373,10 +443,7 @@ export class NavigationNamespace {
     const deps = this.#deps;
 
     if (!deps.canNavigate()) {
-      // Boot-window sentence, as in `#navigate` above (#1647).
-      return deps.isStarting()
-        ? CACHED_PRE_BOOT_COMMIT_REJECTION
-        : CACHED_NOT_STARTED_REJECTION;
+      return refuseUnstarted(deps);
     }
 
     // ⚑ ONE read of the caller's name (#2085), taken above every consumer.

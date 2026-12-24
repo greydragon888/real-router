@@ -23,8 +23,15 @@ const REFUSALS: Record<string, (router: Router) => Promise<unknown> | void> = {
       // The refusal is the point.
     }
   },
-  "a plugin's emitTransitionError": (router) => {
-    getPluginApi(router).emitTransitionError(new Error("plugin report"));
+  "an address that could not be read": async (router) => {
+    const api = getPluginApi(router);
+    const remove = api.addInterceptor("forwardState", () => {
+      throw new Error("reading failed");
+    });
+    const reading = api.readPath("/users");
+
+    remove();
+    await reading.navigate().catch(() => {});
   },
 };
 
@@ -55,7 +62,7 @@ function createFixtureRouter(): Router {
       { name: "users", path: "/users" },
       { name: "search", path: "/search?q" },
     ],
-    // The WRONG_CHANNEL refusal is not an expected rejection, so core logs it.
+    // Core logs WRONG_CHANNEL and the unread address: it expects neither.
     { defaultRoute: "home", logger: { level: "none" } },
   );
 }

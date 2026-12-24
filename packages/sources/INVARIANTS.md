@@ -145,7 +145,7 @@
 | 6   | fromRoute at TRANSITION_START matches the prior router state         | During a transition, `fromRoute.name` equals the route that was active before the navigation started.                                              |
 | 7   | All IDLE snapshots are the same object reference                     | Every time the source returns to IDLE, `getSnapshot()` returns the exact same object (Object.is equality). IDLE is a singleton reference.          |
 | 8   | Listener is invoked on each transition state change                  | The listener is called at least twice during an async navigation: once at TRANSITION_START and at least once more when the transition resolves.    |
-| 9   | A failure that starts no transition leaves the snapshot alone (#2779) | While a transition is in flight, a failure that starts no transition or a plugin's `emitTransitionError` — reported on `TRANSITION_ERROR` with no `TRANSITION_START` of its own; the property draws `SAME_STATES`, `ROUTE_NOT_FOUND` and `WRONG_CHANNEL` — keeps the snapshot reference and notifies no listener; the transition's own terminal event still restores IDLE. |
+| 9   | A failure that starts no transition leaves the snapshot alone (#2779) | While a transition is in flight, a failure that starts no transition — reported on `TRANSITION_ERROR` with no `TRANSITION_START` of its own; the property draws `SAME_STATES`, `ROUTE_NOT_FOUND`, `WRONG_CHANNEL` and an address that could not be read — keeps the snapshot reference and notifies no listener; the transition's own terminal event still restores IDLE. |
 
 ## createTransitionSource — Concurrent Navigation
 

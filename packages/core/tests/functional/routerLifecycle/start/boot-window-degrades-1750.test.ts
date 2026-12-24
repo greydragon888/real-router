@@ -129,6 +129,39 @@ describe("the boot window degrades rather than failing the start (#1750)", () =>
     ...rest
   }: Outcome): Omit<Outcome, "events"> => rest;
 
+  it("a root moved in the window: what the route's codec throws on the second read rejects the start", async () => {
+    const refusal = new Error("decode refused");
+    let moved = false;
+    const router = createRouter(
+      [
+        {
+          name: "item",
+          path: "/item/:id",
+          decodeParams: (channels) => {
+            if (moved) {
+              throw refusal;
+            }
+
+            return channels;
+          },
+        },
+      ],
+      { allowNotFound: true },
+    );
+
+    router.usePlugin((_router) => ({
+      onStart: () => {
+        moved = true;
+        // A query-only root: the address still matches the route.
+        getPluginApi(router).setRootPath("?lang");
+      },
+    }));
+
+    await expect(router.start("/item/1")).rejects.toBe(refusal);
+    expect(router.getState()).toBeUndefined();
+    expect(router.isActive()).toBe(false);
+  });
+
   describe.each(["clear", "replace", "remove"] as (keyof typeof OPS)[])(
     "%s",
     (op) => {

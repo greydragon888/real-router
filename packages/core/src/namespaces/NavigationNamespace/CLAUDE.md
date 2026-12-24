@@ -42,9 +42,9 @@ caller gets what comes back, so the caller and every observer of
   one. `asFailure`'s docblock says which values those are.
 
 While the machine carries the navigation, the exit reports through it: `FAIL`, or
-`CANCEL` for a cancellation. A failure before the announce, the 404 door's and a
-plugin's `emitTransitionError` go to the observers past the machine, and a
-cancellation there goes to no observer. A call the router refuses before it has a
+`CANCEL` for a cancellation. A failure before the announce, the 404 door's and an
+address `PluginApi.readPath` could not read go to the observers past the machine,
+and a cancellation there goes to no observer. A call the router refuses before it has a
 navigation is not reported: one refused as `ROUTER_NOT_STARTED`, one made inside a
 window of the reentrancy ban, a `start()` on a running router, and what the facade
 refuses synchronously — a query key in `params`, a plugin's check, a non-string
@@ -76,12 +76,16 @@ a caught error you do not own** — `recodedCopy` re-codes a copy.
 
 **`navigateToNotFound()` bypasses the pipeline, but not the machine and not the
 guards.** It emits only `TRANSITION_SUCCESS`, takes a `SYSTEM_COMMIT` edge, and
-**asks the current route's `canDeactivate`** — leaving is still leaving, and this
-is the primitive URL plugins call on an unmatched Back. A refusal throws
+**asks the current route's `canDeactivate`** — leaving is still leaving, and a Back
+onto an address of no route commits this page. A refusal throws
 `CANNOT_DEACTIVATE`, and what a synchronous guard throws leaves through the exit.
-The door throws past `#settle`, so it writes the log line of an unexpected failure
-itself; `not-found-deactivation-1643.test.ts` holds both. An async guard cannot be
-answered synchronously and resolves to **refuse**, the fail-safe direction for a
+`NavigationNamespace.navigateToNotFound` throws past `#settle`, so it writes the
+log line of an unexpected failure itself; `not-found-deactivation-1643.test.ts`
+holds both. `navigateToUnresolved`, which `readPath().navigate()` ends in on an
+address with no route, takes the same departure under the checkpoint: it rejects,
+and commits nothing when the router shows that page at that path already.
+`bootToNotFound`, `start()`'s, writes no line: the start's net does. An async
+guard cannot be answered synchronously and resolves to **refuse**, the fail-safe direction for a
 guard whose job is preventing loss, and its promise is adopted: a rejection is
 logged, not left unhandled (`async-guard-in-a-sync-check-2797.test.ts`,
 `thenable-adoption-3110.test.ts`). The door commits from the state it read before

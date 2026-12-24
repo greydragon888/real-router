@@ -665,6 +665,50 @@ export interface ContextNamespaceClaim<T = unknown> {
 }
 
 /**
+ * An address read once, by {@link PluginApi.readPath}, and the navigation it
+ * leads to.
+ *
+ * | the address              | `state`            | `refused`  | `navigate()`               |
+ * | ------------------------ | ------------------ | ---------- | -------------------------- |
+ * | is a route's             | the matched state  | -          | commits `state`            |
+ * | could not be read        | -                  | the error  | rejects with `refused`     |
+ * | is no route's: tolerated | the not-found page | -          | commits the not-found page |
+ * | is no route's: strict    | -                  | -          | rejects `ROUTE_NOT_FOUND`  |
+ *
+ * `allowNotFound` tells the last two apart. An address whose route's
+ * `decodeParams` throws `noMatch()` is no route's, unless a catch-all route
+ * takes it.
+ */
+export interface PathReading {
+  /** ⚠ The not-found page is a state too: compare `name` with `UNKNOWN_ROUTE`. */
+  readonly state: State | undefined;
+  /**
+   * What reading the address threw — the route's `decodeParams` or
+   * `encodeParams`, its `forwardTo` or a `forwardState` interceptor, among
+   * others: an `Error` as it is, any other value as the `cause` of one. On a started router {@link navigate} rejects with this
+   * object, and `onTransitionError` gets it, unless it is a cancellation.
+   * Reading alone reports nothing.
+   */
+  readonly refused: Error | undefined;
+  /**
+   * Navigates to the address as it was read: no callback of the reading runs
+   * again.
+   *
+   * The promise and what the call throws synchronously are those of
+   * {@link PluginApi.navigateToState}, and a refusal is reported as a failure
+   * of `router.navigate()` is: once to `onTransitionError`, and one line to the
+   * logger when it is no expected outcome.
+   *
+   * ⚠ Without `options` the not-found page is committed as
+   * `router.navigateToNotFound()` commits it: no transition starts, and the
+   * current route's `canDeactivate` is asked. A not-found page the router shows
+   * at this address already stays, and the call resolves with it. With
+   * `options` the page is a transition's target like any other `state`.
+   */
+  navigate: (options?: NavigationOptions) => Promise<State>;
+}
+
+/**
  * Plugin API — for plugins and infrastructure packages.
  * Hides plugin-internal methods from public autocomplete.
  */
@@ -685,7 +729,26 @@ export interface PluginApi {
     routeSearch?: S,
   ) => SimpleState<P, S>;
 
+  /**
+   * The state a path shows, for a caller that only looks: a preload, a list of
+   * history entries. What a route's callback throws leaves the call. A caller
+   * that navigates to the address reads it with {@link readPath}.
+   */
   matchPath: <P extends Params = Params>(path: string) => State<P> | undefined;
+
+  /**
+   * Reads an address the plugin is about to navigate to — a `popstate`
+   * location, the destination of a `navigate` event — as `router.start()` reads
+   * its own. The answer tells what the address is before anything moves, and
+   * its `navigate` acts on that answer.
+   *
+   * ```ts
+   * const reading = api.readPath(browser.getLocation());
+   *
+   * await reading.navigate({ replace: true });
+   * ```
+   */
+  readPath: (path: string) => PathReading;
 
   /**
    * Where each adopted default bag came from, weakly (#2148).
@@ -700,9 +763,9 @@ export interface PluginApi {
    * Navigate to a fully-built `State`, skipping the redundant
    * `forwardState`/`buildPath` round-trip in `buildNavigateState`.
    *
-   * Plugin-only entry point for browser-initiated navigation: a plugin
-   * receives a URL event, resolves it via `api.matchPath(url)`, then commits
-   * the resulting `State` directly via `api.navigateToState(state, opts)`.
+   * Plugin-only entry point for a state the plugin holds: a history entry it
+   * recorded, a stack of its own. An address goes through {@link readPath},
+   * whose `navigate` commits the matched state this way.
    *
    * Semantics vs `router.navigate(name, params, search, opts)`:
    * - `forwardState` is NOT re-applied (matchPath already ran it).
@@ -912,23 +975,6 @@ export interface PluginApi {
   ) => Unsubscribe;
 
   extendRouter: (extensions: Record<string, unknown>) => Unsubscribe;
-
-  /**
-   * Emits a `$$error` event without going through the navigation pipeline.
-   *
-   * Used by plugins that detect an error outside a running transition (e.g.,
-   * an unmatched URL on popstate in strict mode). The event reaches any
-   * `onTransitionError` plugin hook and any `$$error` listener so developers
-   * can observe errors raised by the plugin layer. A cancellation, a
-   * `RouterError` coded `TRANSITION_CANCELLED`, is no error and reaches none.
-   *
-   * The current router state is used as `fromState`; `toState` is `undefined`
-   * because no transition was attempted. Safe to call at any FSM state — it is
-   * a REPORT to observers, not a machine failure, so it leaves by the exit of a
-   * failed navigation, past the machine, and never sends `FAIL`: the plugin does
-   * not know, and must not decide, whether a transition is in flight.
-   */
-  emitTransitionError: (error: Error) => void;
 
   claimContextNamespace: {
     // eslint-disable-next-line @typescript-eslint/no-redundant-type-constituents -- StateContext is an empty interface extended via module augmentation, so `keyof StateContext & string` is `never` at baseline and resolves to the augmented keys when plugins extend it

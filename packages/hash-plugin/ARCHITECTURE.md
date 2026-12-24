@@ -395,19 +395,18 @@ User clicks back/forward (popstate) OR changes the fragment externally (hashchan
         │
         ├── start = { position: positions.current, state: router.getState() }
         │
-        ├── getRouteFromEvent(evt, api, location)
-        │     │
-        │     ├── "state" in evt && isState(evt.state)?   (popstate carries history.state;
-        │     │     YES: { name, params, search, path }       hashchange never does → fallback)
-        │     │
-        │     └── NO: api.matchPath(location)
-        │               └── Hash URL matching as fallback
+        ├── recorded = getRouteFromEvent(evt, api)
+        │     "state" in evt && isState(evt.state)? (a hashchange carries none)
+        │       api.makeState(name, params, search, path) of it : undefined
         │
-        ├── route found?
-        │     YES: await api.navigateToState(route, transitionOptions)
-        │     NO + allowNotFound: router.navigateToNotFound(location)
-        │     NO + !allowNotFound: api.emitTransitionError(ROUTE_NOT_FOUND) + returnOrRollback(start)
-        │                          (no silent navigateToDefault)
+        ├── recorded?
+        │     a route's state: await api.navigateToState(recorded, transitionOptions)
+        │     the not-found page, under allowNotFound: restoreNotFound(location) —
+        │       router.navigateToNotFound(), unless the router shows that page
+        │     otherwise: await api.readPath(location).navigate(…) — core commits
+        │       the route's state or the not-found page, or rejects
+        │     a throw before the navigation begins, not a RouterError → its line,
+        │       "Critical error in onPopState"
         │
         ├── catch (error):
         │     SAME_STATES → rollbackUrlToCurrentState() (nothing refused)
@@ -420,7 +419,8 @@ User clicks back/forward (popstate) OR changes the fragment externally (hashchan
         │       teardown drop the wait
         │       (a router that refused the watch → rollbackUrlToCurrentState())
         │     other RouterError → returnOrRollback(start)
-        │     otherwise: recoverFromCriticalError(error) → returnOrRollback(start)
+        │     otherwise → returnOrRollback(start); core has logged the error
+        │     a write that throws on the way → "Critical error in onPopState"
         │
         └── finally:
               newer.stop() unless the traversal waits on it

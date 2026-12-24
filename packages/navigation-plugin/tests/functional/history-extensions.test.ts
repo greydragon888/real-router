@@ -1,4 +1,5 @@
-import { createRouter } from "@real-router/core";
+import { createRouter, UNKNOWN_ROUTE } from "@real-router/core";
+import { getRoutesApi } from "@real-router/core/api";
 import { describe, beforeEach, afterEach, it, expect, vi } from "vitest";
 
 import { navigationPluginFactory } from "@real-router/navigation-plugin";
@@ -306,6 +307,21 @@ describe("Navigation Plugin — History Extensions", () => {
       );
     });
 
+    it("rejects for the not-found page's name: an entry at an address of no route is no route's", async () => {
+      await router.start();
+      await mockNav.historyPushState("http://localhost/nowhere").finished;
+
+      expect(router.getState()?.name).toBe(UNKNOWN_ROUTE);
+
+      // Back, which leaves the entry in place: a push from the page replaces it.
+      await mockNav.goBack();
+
+      expect(router.canGoForward()).toBe(true);
+      await expect(router.traverseToLast(UNKNOWN_ROUTE)).rejects.toThrow(
+        `No history entry for route "${UNKNOWN_ROUTE}"`,
+      );
+    });
+
     it("rejects when only matching entry is current entry", async () => {
       await router.start();
       await router.navigate("users.list");
@@ -367,6 +383,30 @@ describe("Navigation Plugin — History Extensions", () => {
         hash: "anchor",
         hashChanged: true,
       });
+    });
+
+    it("navigates by the lookup's reading: the route's codec reads the entry once", async () => {
+      let decoded = 0;
+
+      getRoutesApi(router).add({
+        name: "counted",
+        path: "/counted/:id",
+        decodeParams: (channels) => {
+          decoded++;
+
+          return channels;
+        },
+      });
+      mockNav.reset("http://localhost/");
+      await router.start();
+      await router.navigate("counted", { id: "1" });
+      await router.navigate("home");
+      decoded = 0;
+
+      const state = await router.traverseToLast("counted");
+
+      expect(state.path).toBe("/counted/1");
+      expect(decoded).toBe(1);
     });
 
     it("preserves the destination entry's hash on traverseToLast (B1, #532 parity)", async () => {

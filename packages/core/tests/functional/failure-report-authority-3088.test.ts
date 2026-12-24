@@ -79,6 +79,10 @@ const PLACES: readonly (readonly [place: string, what: string])[] = [
   [`${DOORS} › navigateToDefault › settleRejection`, "the door of that name"],
   [`${DOORS} › navigateToState › settleRejection`, "the door of that name"],
   [
+    `${DOORS} › navigateToUnresolved › settleRejection`,
+    "an address whose reading was refused",
+  ],
+  [
     `${DOORS} › bootToState › reportFailure`,
     "what a start's navigation throws before its announce",
   ],
@@ -89,10 +93,6 @@ const PLACES: readonly (readonly [place: string, what: string])[] = [
   [
     "Router.ts › navigate › settleRejection",
     "a params bag that throws as it is adopted",
-  ],
-  [
-    "Router.ts › emitTransitionError › reportFailure",
-    "a plugin's report, behind its door",
   ],
   [`${EXIT} › failNavigation › routeTransitionError`, "the exit, in the band"],
   [`${EXIT} › routeTransitionError › sendTransitionFail`, "its FAIL"],
@@ -111,10 +111,6 @@ const PLACES: readonly (readonly [place: string, what: string])[] = [
   [
     "wiring/wireNamespaces.ts › emitTransitionError › emitTransitionError",
     "the exit's dependency, over the bus",
-  ],
-  [
-    "api/getPluginApi.ts › emitTransitionError › emitTransitionError",
-    "the plugin's door, whose member in `Router.ts` calls the exit",
   ],
   [`${BUS} › sendFail › send(FAIL)`, "the definition"],
   [`${BUS} › emitTransitionError › emit(TRANSITION_ERROR)`, "the definition"],

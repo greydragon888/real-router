@@ -101,7 +101,6 @@ const NOT_DOORS = [
   "buildPathResolved",
   "buildStateResolved",
   "dependenciesGetStore",
-  "emitTransitionError",
   "forwardState",
   "getAdoptedOrigins",
   "getCloneState",

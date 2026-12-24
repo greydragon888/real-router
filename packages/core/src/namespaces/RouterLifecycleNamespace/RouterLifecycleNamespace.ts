@@ -2,6 +2,7 @@
 
 import { errorCodes } from "../../constants";
 import { raiser, RouterError, markThrownError } from "../../RouterError";
+import { readAddress, refusalOf } from "../RoutesNamespace/readAddress";
 
 import type { NavigationOptions, State } from "../../types";
 import type { RouterLifecycleDependencies } from "./types";
@@ -96,13 +97,11 @@ export class RouterLifecycleNamespace {
     // Read BEFORE the window opens — the comparison below is the whole trigger,
     // and a single string read is what it costs a boot that moves nothing.
     const rootBeforeWindow = deps.getRootPath();
-    let matchedState = deps.matchPath(startPath);
+    // Read and decided as `PluginApi.readPath` reads and decides.
+    let reading = readAddress(deps.matchPath, startPath);
+    let refusal = refusalOf(reading, options.allowNotFound, startPath);
 
-    if (!matchedState && !options.allowNotFound) {
-      const err = new RouterError(errorCodes.ROUTE_NOT_FOUND, {
-        path: startPath,
-      });
-
+    if (refusal !== undefined) {
       // No report is emitted here, deliberately. `#unwindFailedStart` already
       // sends FAIL for a start that threw while STARTING, and that is the edge
       // which names no navigation — the two sibling refusals above (the
@@ -110,12 +109,14 @@ export class RouterLifecycleNamespace {
       // it. Reporting here as well put a SECOND navigation-less FAIL on the
       // table, and once the machine had moved on it landed on an in-band edge
       // and stole it from a live navigation.
-      throw markThrownError(err);
+      const { error } = refusal;
+
+      throw error;
     }
 
     deps.completeStart();
 
-    // ⚑ The boot window may have MOVED THE ROOT, and then `matchedState` describes
+    // ⚑ The boot window may have MOVED THE ROOT, and then `reading` describes
     // a URL this router no longer routes (#1752 gap D). `applyRootPath` rebuilds
     // tree and matcher, so every path moves at once: committing the pre-move
     // match announces a state naming a real route whose `path` matches nothing,
@@ -135,15 +136,21 @@ export class RouterLifecycleNamespace {
     // #1750's case and is already answered one screen down, by the commit failing
     // and the `allowNotFound` fallback taking over. The root is different because
     // it leaves every route in place — nothing fails, so nothing reports.
-    if (matchedState !== undefined && deps.getRootPath() !== rootBeforeWindow) {
-      matchedState = deps.matchPath(startPath);
+    if (
+      reading.state !== undefined &&
+      deps.getRootPath() !== rootBeforeWindow
+    ) {
+      reading = readAddress(deps.matchPath, startPath);
+      refusal = refusalOf(reading, options.allowNotFound, startPath);
 
-      if (!matchedState && !options.allowNotFound) {
-        throw markThrownError(
-          new RouterError(errorCodes.ROUTE_NOT_FOUND, { path: startPath }),
-        );
+      if (refusal !== undefined) {
+        const { error } = refusal;
+
+        throw error;
       }
     }
+
+    const matchedState = reading.state;
 
     if (matchedState) {
       // navigateToState commits matchedState's VALUES — same primitive URL

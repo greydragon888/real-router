@@ -100,6 +100,19 @@ function commitsOf(client: Router): string[] {
   return seen;
 }
 
+/** Each failure `onTransitionError` gets, by its code or its message. */
+function failuresOf(client: Router): string[] {
+  const seen: string[] = [];
+
+  client.usePlugin(() => ({
+    onTransitionError: (_toState, _fromState, error) => {
+      seen.push(error instanceof RouterError ? error.code : error.message);
+    },
+  }));
+
+  return seen;
+}
+
 /** The events whose listeners the step registers. */
 const STEP_EVENTS = [
   events.TRANSITION_START,
@@ -833,23 +846,27 @@ describe("hydration adopts the server's state, then moves to the address (#3234)
 
       await hydrateRouter(client, await payloadFor("/products"));
 
+      const observed = failuresOf(client);
       const settled = await outcomeOf(client);
 
       expect({
         settled,
+        observed,
         path: client.getState()?.path,
         address: address(),
         reports,
       }).toStrictEqual({
         settled: "ROUTE_NOT_FOUND",
+        observed: ["ROUTE_NOT_FOUND"],
         path: "/products",
         address: "/nowhere",
         reports: ["warn"],
       });
     });
 
-    // An error the router does not expect is the step's error line (#3267).
-    it("keeps the server's page, reports it as an error and rejects with the error when matching the address throws", async () => {
+    // Core reports what reading the address threw, as it does any failure of a
+    // navigation, and the step adds no line.
+    it("keeps the server's page and rejects with the error when matching the address throws: the router's observers get it once", async () => {
       const client = clientAt("/old", [
         ...routes(),
         {
@@ -863,18 +880,21 @@ describe("hydration adopts the server's state, then moves to the address (#3234)
 
       await hydrateRouter(client, await payloadFor("/products"));
 
+      const observed = failuresOf(client);
       const settled = await outcomeOf(client);
 
       expect({
         settled,
+        observed,
         path: client.getState()?.path,
         address: address(),
         reports,
       }).toStrictEqual({
         settled: "no forward",
+        observed: ["no forward"],
         path: "/products",
         address: "/old",
-        reports: ["error"],
+        reports: [],
       });
     });
 

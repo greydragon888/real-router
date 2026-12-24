@@ -10,6 +10,7 @@ import { depositHydrationState } from "./hydrationScratchpad";
 
 import type { PluginApi } from "@real-router/core/api";
 import type {
+  PathReading,
   Router,
   SerializedRouterState,
   State,
@@ -253,13 +254,12 @@ export function installCompletion(
       });
     }
 
-    const target = addressState(api, address);
     const before = starts;
     const cancelled = await complete(
       router,
       api,
       from,
-      target,
+      api.readPath(address),
       payload,
       reportedByCore,
     );
@@ -434,42 +434,49 @@ export function installCompletion(
 }
 
 /**
- * The step's move to `target`. A cancel of its navigation is answered, for
- * the step to judge. Any other failure rejects. A rejection of its navigation
- * core does not expect goes into `reportedByCore` first, whether or not it
- * carries a cancel's code: core writes its line for it.
+ * The step's move to the address: to the state it shows, the not-found page
+ * included, or into the refusal of an address that shows none. A cancel of its
+ * navigation is answered, for the step to judge. Any other failure rejects. A
+ * rejection of its navigation core does not expect goes into `reportedByCore`
+ * first, whether or not it carries a cancel's code: core writes its line for
+ * it.
  */
 async function complete(
   router: UrlRouter,
   api: PluginApi,
   adopted: State,
-  target: State,
+  reading: PathReading,
   payload: SerializedRouterState,
   reportedByCore: Set<unknown>,
 ): Promise<Cancelled | undefined> {
   let claim: Claim | undefined;
   let restore: (() => void) | undefined;
-  // `navigateToState` returned its promise: core's net holds what follows.
+  // `navigate` returned its promise: core's net holds what follows.
   let navigating = false;
 
   try {
+    const { state: target } = reading;
     // The same page: the same route with the same params. Two not-found
     // states are one page whatever their paths.
-    const mark = router.areStatesEqual(
-      { ...target, search: adopted.search },
-      adopted,
-      false,
-    )
-      ? KEEPS_PAGE
-      : LEAVES_PAGE;
+    const mark =
+      target !== undefined &&
+      router.areStatesEqual(
+        { ...target, search: adopted.search },
+        adopted,
+        false,
+      )
+        ? KEEPS_PAGE
+        : LEAVES_PAGE;
 
-    claim = claimNamespace(api);
-    claim?.write(target, mark);
-    restore = depositHydrationState(router, payload);
+    if (target !== undefined) {
+      claim = claimNamespace(api);
+      claim?.write(target, mark);
+      restore = depositHydrationState(router, payload);
+    }
 
     // A state that differs from the adopted one only in a key its path hides
     // prints the same path. A check that refuses it throws from the call.
-    const navigation = api.navigateToState(target, {
+    const navigation = reading.navigate({
       replace: true,
       force: true,
       forceDeactivate: true,
@@ -493,27 +500,6 @@ async function complete(
     restore?.();
     claim?.release();
   }
-}
-
-/**
- * The state the address `path` shows, or the not-found page at it under
- * `allowNotFound`. Throws when no route matches it otherwise.
- */
-function addressState(api: PluginApi, path: string): State {
-  const shown = api.matchPath(path);
-
-  if (shown !== undefined) {
-    return shown;
-  }
-
-  if (!api.getOptions().allowNotFound) {
-    throw new RouterError(errorCodes.ROUTE_NOT_FOUND, {
-      path,
-      message: `completeHydration: no route matches "${path}"`,
-    });
-  }
-
-  return api.makeState(UNKNOWN_ROUTE, {}, {}, path);
 }
 
 /** Claims the `hydration` namespace, or reports why it cannot. */

@@ -23,10 +23,10 @@ Router Navigation:
   navigate() → Promise<State> → onTransitionSuccess → pushState/replaceState
 
 Browser Back/Forward:
-  popstate → handler (browser-env) → api.navigateToState()/navigateToNotFound()/$$error → pushState/replaceState
+  popstate → handler (browser-env) → api.navigateToState() / api.readPath().navigate() → pushState/replaceState
 
 External Fragment Change (native <a href="#/x">, location.hash=):
-  popstate → handler (browser-env) → api.navigateToState()/navigateToNotFound()/$$error → replaceState
+  popstate → handler (browser-env) → api.navigateToState() / api.readPath().navigate() → replaceState
   (the dedup drops the hashchange behind it; a lone hashchange takes the same path)
 ```
 
@@ -37,9 +37,9 @@ Both `popstate` and `hashchange` route through the **same** `createPopstateHandl
 All navigation methods return `Promise<State>`:
 
 - `router.start(path?)` — path made optional via `createStartInterceptor` from `browser-env` which injects `browser.getLocation()` when no path given
-- `api.navigateToState()` — what the popstate handler calls for a matched URL, awaited inside try/catch; it skips the `forwardState`/`buildPath` round-trip (#525)
-- `router.navigateToNotFound(path?)` — called when `allowNotFound: true` and URL doesn't match any route on popstate (synchronous, returns `State`)
-- `allowNotFound: false` + an unmatched URL — the handler emits `$$error` with `ROUTE_NOT_FOUND` via `api.emitTransitionError()` and recovers as for a refused traversal (see "A refused traversal returns to the entry it started from"). No silent `navigateToDefault()` fallback (#483)
+- `api.navigateToState()` — what the popstate handler calls for an entry the plugin recorded, with the state `history.state` holds: no callback of the route runs (#525). Under `allowNotFound: true` a recorded not-found page is committed by `router.navigateToNotFound()`, unless the router shows it already
+- `api.readPath(location).navigate()` — what it calls for any other address, a `hashchange` among them. Core decides what the address is: a route's state is navigated to, an unmatched one commits the not-found page under `allowNotFound: true` and rejects with `ROUTE_NOT_FOUND` without it, and what a route's codec, `forwardTo` or a `forwardState` interceptor throws rejects with that object. No silent `navigateToDefault()` fallback (#483)
+- A rejection of either is recovered from as a refused traversal (see "A refused traversal returns to the entry it started from"). Core has reported it by then — `onTransitionError`, and one log line for an unexpected failure — so the handler writes none. Its own line, `Critical error in onPopState`, is for what core does not hear of: a history write the browser refuses during the recovery, and a call that throws before its navigation begins. A call core refuses, from inside a router notification among others, gets no line, unless its address could not be read: then the line carries what reading it threw
 
 ## Gotchas
 
@@ -59,7 +59,7 @@ Only the **last** deferred event is kept (intermediate states skipped). A transi
 
 ### Not-Found Popstate Same-State Short-Circuit (#1448)
 
-`navigateToNotFound` is synchronous and **bypasses the navigate pipeline**, so it has no `SAME_STATES` guard of its own — the deferred queue above never engages for a not-found storm (each event fully commits before the next runs). The popstate handler adds the missing guard: a back/forward popstate that resolves to the `UNKNOWN_ROUTE` **already committed for the exact same path** is skipped. A storm of identical not-found popstates therefore collapses to a **single** commit, parity with the matched-route branch (where `navigateToState` suppresses the same-state case). The guard is **path-specific** — a popstate to a _different_ unmatched path still navigates. Shared via `browser-env`, so browser-plugin gets the same short-circuit.
+A not-found page is committed outside the transition pipeline, so no `SAME_STATES` stops a second commit of it. `readPath().navigate()` does, and so does the handler for an entry that recorded the page: at an address whose not-found page the router **already shows for the exact same path** the state stays in place and nothing is committed. A storm of identical not-found popstates therefore collapses to a **single** commit, as a storm onto one route does. The rule is **path-specific** — a popstate to a _different_ unmatched path still commits.
 
 ### Hashchange listener + popstate/hashchange dedup (#759)
 
@@ -138,8 +138,8 @@ See [IMPLEMENTATION_NOTES.md](../../IMPLEMENTATION_NOTES.md) section "URL Fragme
 
 External code can corrupt `history.state` — a previous page, another script, or
 an entry written by an older version of the app. The plugin validates it via
-`isStateStrict` (from browser-env) and falls back to `matchPath(location)` when
-it does not hold up. Four things that guard does (#1837 / #1838):
+`isStateStrict` (from browser-env) and has core read the address when it does not
+hold up. Four things that guard does (#1837 / #1838):
 
 - **Both restored channels are screened by VALUE**, with one validator. A
   function, Symbol, BigInt, cycle or class instance other than a `Date` or an
@@ -155,8 +155,10 @@ it does not hold up. Four things that guard does (#1837 / #1838):
 - **The entry is read ONCE per member.** The snapshot that is validated is the
   snapshot that is committed, so an entry answering differently between reads
   cannot have one shape approved and another one land.
-- **A persisted `UNKNOWN_ROUTE` is not special-cased past `allowNotFound`.** It
-  takes the same branch a live unmatched URL takes.
+- **A persisted `UNKNOWN_ROUTE` answers to `allowNotFound`.** Under `true` the
+  page is restored without a look at its address, which can be a route's: an
+  application shows its 404 there for a record its API does not have. Under
+  `false` the address is read as any other.
 
 ⚠ Only the first of those is visible in a real browser without help:
 `history.pushState` serialises, so an accessor, a Proxy or a drifting entry

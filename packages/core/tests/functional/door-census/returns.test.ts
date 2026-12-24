@@ -46,6 +46,7 @@ describe("return-door census (#2303)", () => {
     "InterceptableMethodMap",
     "LifecycleApi",
     "Navigator",
+    "PathReading",
     "PluginApi",
     "Router",
     "RouterError",

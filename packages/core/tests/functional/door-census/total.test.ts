@@ -441,6 +441,7 @@ describe("door total (#2303)", () => {
     InterceptableMethodMap: "surface",
     LifecycleApi: "surface",
     Navigator: "surface",
+    PathReading: "surface",
     PluginApi: "surface",
     Router: "surface",
     RouterError: "surface",

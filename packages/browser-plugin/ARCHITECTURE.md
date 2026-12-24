@@ -350,19 +350,18 @@ User clicks back or forward
         │
         ├── start = { position: positions.current, state: router.getState() }
         │
-        ├── getRouteFromEvent(evt, api, location)
-        │     │
-        │     ├── isState(evt.state)?
-        │     │     YES: api.makeState(name, params, search, path) from evt.state
-        │     │
-        │     └── NO: api.matchPath(location)
-        │               └── URL matching as fallback
+        ├── recorded = getRouteFromEvent(evt, api)
+        │     isState(evt.state)? api.makeState(name, params, search, path) of it
+        │                       : undefined
         │
-        ├── route found?
-        │     YES: await api.navigateToState(route, transitionOptions)
-        │     NO + allowNotFound: router.navigateToNotFound(location)
-        │     NO + !allowNotFound: api.emitTransitionError(ROUTE_NOT_FOUND) + returnOrRollback(start)
-        │                          (no silent navigateToDefault)
+        ├── recorded?
+        │     a route's state: await api.navigateToState(recorded, transitionOptions)
+        │     the not-found page, under allowNotFound: restoreNotFound(location) —
+        │       router.navigateToNotFound(), unless the router shows that page
+        │     otherwise: await api.readPath(location).navigate(…) — core commits
+        │       the route's state or the not-found page, or rejects
+        │     a throw before the navigation begins, not a RouterError → its line,
+        │       "Critical error in onPopState"
         │
         ├── catch (error):
         │     SAME_STATES → rollbackUrlToCurrentState() (nothing refused)
@@ -375,7 +374,8 @@ User clicks back or forward
         │       teardown drop the wait
         │       (a router that refused the watch → rollbackUrlToCurrentState())
         │     other RouterError → returnOrRollback(start)
-        │     otherwise: recoverFromCriticalError(error) → returnOrRollback(start)
+        │     otherwise → returnOrRollback(start); core has logged the error
+        │     a write that throws on the way → "Critical error in onPopState"
         │
         └── finally:
               newer.stop() unless the traversal waits on it
@@ -463,10 +463,10 @@ Concatenation: `base + path`. With an empty base, a path that would read as a ho
 
 Popstate event handling, critical error recovery, and deferred event processing live in `shared/browser-env/`:
 
-- `shared/browser-env/popstate-utils.ts` — `getRouteFromEvent` (validates `history.state` via `isStateStrict`, falls back to `api.matchPath(browser.getLocation())` when invalid), `updateBrowserState` (the four-channel projection `{ name, params, search, path }` — hash-plugin's writer and the URL rollback's, so a rollback entry carries the same members every other write site does), `createUpdateBrowserState` (mutable-buffer factory used by browser-plugin on the hot path)
-- `shared/browser-env/popstate-handler.ts` — `createPopstateHandler` (deferred-queue, last-write-wins, `RouterError` vs critical-error split), `createPopstateLifecycle` (popstate listener add/remove + `cleanup` callback)
+- `shared/browser-env/popstate-utils.ts` — `getRouteFromEvent` (restores the state `history.state` holds when `isStateStrict` admits it, `undefined` otherwise), `updateBrowserState` (the four-channel projection `{ name, params, search, path }` — hash-plugin's writer and the URL rollback's, so a rollback entry carries the same members every other write site does), `createUpdateBrowserState` (mutable-buffer factory used by browser-plugin on the hot path)
+- `shared/browser-env/popstate-handler.ts` — `createPopstateHandler` (deferred-queue, last-write-wins, recovery by the error's code), `createPopstateLifecycle` (popstate listener add/remove + `cleanup` callback)
 - `historyState` is a subset of `State`: only `{ name, params, search, path }` and the entry's `position` are stored in `history.state` — `transition`, `context`, etc. are not persisted across reloads
-- Error categorization in `popstate-handler.ts`: a refusal — a `RouterError` other than `SAME_STATES` / `TRANSITION_CANCELLED` — and anything else, after `recoverFromCriticalError()` logs it, go through `returnOrRollback()`; a `TRANSITION_CANCELLED` goes through it once a look finds none of the navigations announced during the traversal running, and `returnOrRollback()` writes nothing when one of them committed; `SAME_STATES`, and a `TRANSITION_CANCELLED` under a router that refused the watch, refuse nothing and resync the live entry with `rollbackUrlToCurrentState()`
+- Error categorization in `popstate-handler.ts`: a refusal — a `RouterError` other than `SAME_STATES` / `TRANSITION_CANCELLED` — and anything that is not a `RouterError` go through `returnOrRollback()`; a `TRANSITION_CANCELLED` goes through it once a look finds none of the navigations announced during the traversal running, and `returnOrRollback()` writes nothing when one of them committed; `SAME_STATES`, and a `TRANSITION_CANCELLED` under a router that refused the watch, refuse nothing and resync the live entry with `rollbackUrlToCurrentState()`
 
 ## Option Defaults
 

@@ -221,7 +221,6 @@ describe("the stub seam below getPluginApi (#1805)", () => {
     expect(delegating.toSorted(byteOrder)).toStrictEqual([
       "addEventListener",
       "buildPathResolved",
-      "emitTransitionError",
       "forwardState",
       "getDeclaredQueryNames",
       "logger",
@@ -254,6 +253,7 @@ describe("the stub seam below getPluginApi (#1805)", () => {
       "getResolvedLimits",
       "getRouteConfig",
       "getUrlParams",
+      "readPath",
     ]);
 
     expect(

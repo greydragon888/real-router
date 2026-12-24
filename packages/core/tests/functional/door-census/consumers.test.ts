@@ -489,7 +489,7 @@ describe("consumer census (#2303)", () => {
 
   const { hits, second, calls, files, readers } = scan();
 
-  const sorted = (s: Set<string>): string[] =>
+  const sorted = (s: Iterable<string>): string[] =>
     [...s].toSorted((a, b) => a.localeCompare(b));
 
   /** What each surface CONTAINS, read off the live object. */
@@ -529,7 +529,8 @@ describe("consumer census (#2303)", () => {
    *
    * ⚠ **Two spellings stay outside ANY walk of accesses, and they are watched
    * rather than described:** a computed member name (`api[pick]()`) and a
-   * surface taken apart by a binding pattern (`const { navigateToState } = api`).
+   * surface taken apart by a binding pattern (`const { navigateToState } = api`,
+   * a parameter's or a nested one included).
    * Neither can be attributed to a member, so a cell below keeps the REGISTER of
    * such sites — the residual is something this census watches, not a caveat a
    * reader has to carry. Today it holds one, and it is real reach.
@@ -542,6 +543,7 @@ describe("consumer census (#2303)", () => {
     reach: Record<string, Reached>;
     accesses: number;
     opaque: string[];
+    addressReads: string[];
   } => {
     const memberNames = new Set(Object.values(LIVE).flat());
 
@@ -584,8 +586,39 @@ describe("consumer census (#2303)", () => {
         : undefined;
     };
 
+    /** The nearest function a node sits in that has a name, by that name. */
+    const functionAround = (node: ts.Node): string => {
+      for (let at: ts.Node = node; !ts.isSourceFile(at); at = at.parent) {
+        if (!ts.isFunctionLike(at)) {
+          continue;
+        }
+
+        const named =
+          at.name === undefined &&
+          (ts.isPropertyAssignment(at.parent) ||
+            ts.isPropertyDeclaration(at.parent) ||
+            ts.isVariableDeclaration(at.parent))
+            ? at.parent
+            : at;
+
+        if (named.name !== undefined) {
+          return named.name.getText();
+        }
+      }
+
+      return "<module>";
+    };
+
+    /**
+     * The members that read an address for a caller, `matchUrl` being the URL
+     * plugins' extension over `matchPath`. Counted by NAME: a dependency bag or
+     * a structural type hands either on without a type of core's.
+     */
+    const ADDRESS_READERS = new Set(["matchPath", "matchUrl"]);
+
     let accesses = 0;
     const opaque: string[] = [];
+    const addressReads: string[] = [];
 
     for (const file of CONSUMER_PATHS) {
       const source = program.getSourceFile(file);
@@ -614,6 +647,14 @@ describe("consumer census (#2303)", () => {
           }
         }
 
+        if (
+          bucket === "src" &&
+          member !== undefined &&
+          ADDRESS_READERS.has(member)
+        ) {
+          addressReads.push(`${relative} › ${functionAround(node)}`);
+        }
+
         // The two spellings no walk of ACCESSES can attribute to a member: a
         // computed name, and a surface taken apart by a binding pattern.
         if (
@@ -624,13 +665,22 @@ describe("consumer census (#2303)", () => {
           opaque.push(`${relative}: computed member name`);
         }
 
-        if (
-          ts.isVariableDeclaration(node) &&
-          ts.isObjectBindingPattern(node.name) &&
-          node.initializer !== undefined &&
-          isSurface(node.initializer)
-        ) {
-          opaque.push(`${relative}: destructured surface`);
+        if (ts.isObjectBindingPattern(node)) {
+          const type = checker.getTypeAtLocation(node);
+          const bound = node.elements.map((element) =>
+            (element.propertyName ?? element.name).getText(),
+          );
+
+          if (
+            surfacesOf(type).length > 0 ||
+            (bucket === "src" &&
+              bound.some((name) => ADDRESS_READERS.has(name))) ||
+            // The navigation of an address read, off its reading.
+            (bound.includes("navigate") &&
+              type.getSymbol()?.getName() === "PathReading")
+          ) {
+            opaque.push(`${relative}: destructured surface`);
+          }
         }
 
         ts.forEachChild(node, visit);
@@ -639,7 +689,7 @@ describe("consumer census (#2303)", () => {
       visit(source);
     }
 
-    return { reach, accesses, opaque };
+    return { reach, accesses, opaque, addressReads };
   };
 
   const typed = typedScan();
@@ -687,7 +737,7 @@ describe("consumer census (#2303)", () => {
         "logger",
         "makeState",
         "matchPath",
-        "navigateToState",
+        "readPath",
         "setRootPath",
         "subscribeDiagnostic",
       ],
@@ -775,7 +825,7 @@ describe("consumer census (#2303)", () => {
         tests: ["name", "params", "search"],
       },
       "getPluginApi.getOptions()": {
-        src: ["allowNotFound", "defaultRoute", "limits", "queryParams"],
+        src: ["defaultRoute", "limits", "queryParams"],
         tests: ["queryParams"],
       },
       "getPluginApi.getResolvedLimits()": {
@@ -788,9 +838,10 @@ describe("consumer census (#2303)", () => {
         tests: ["name", "params"],
       },
       "getPluginApi.matchPath()": {
-        src: ["name", "params", "search"],
+        src: [],
         tests: ["name", "params", "path", "search"],
       },
+      "getPluginApi.readPath()": { src: ["refused"], tests: ["navigate"] },
       "getRoutesApi.get()": {
         src: [],
         tests: ["defaultParams", "forwardTo", "path"],
@@ -948,6 +999,63 @@ describe("consumer census (#2303)", () => {
     ]);
   });
 
+  it("shipped code outside core that reads an address with `matchPath` or `matchUrl` navigates to none (#3017)", () => {
+    // ⚑ A door that navigates to an address reads it with `readPath`, so what
+    // the address is and what refuses it are decided once, in core. `matchPath`
+    // stays for code that only looks, a row for each read, with what the read
+    // is for. A new row is a decision: a door that matches the address itself
+    // decides on its own what no route and a codec's throw end in.
+    //
+    // ⚠ The reason is read, not derived: nothing here follows the state a
+    // helper returns to the caller that commits it.
+    const itsCaller = "`router.matchUrl()`, whose state is its caller's";
+    const READERS: readonly (readonly [site: string, reads: string])[] = [
+      ["packages/browser-plugin/src/factory.ts › matchUrl", itsCaller],
+      ["packages/hash-plugin/src/plugin.ts › matchUrl", itsCaller],
+      ["packages/navigation-plugin/src/plugin.ts › matchUrl", itsCaller],
+      [
+        "packages/navigation-plugin/src/history-extensions.ts › entryToState",
+        "the history helpers, which name an entry's route",
+      ],
+      [
+        "packages/navigation-plugin/src/history-extensions.ts › printedPagePath",
+        "the page the router shows, to skip its entries",
+      ],
+      [
+        "packages/navigation-plugin/src/plugin.ts › #takesActivation",
+        "whether a commit is the page the address shows",
+      ],
+      [
+        "packages/preload-plugin/src/plugin.ts › #resolvePreload",
+        "the state a hovered link shows, to preload it",
+      ],
+      [
+        "packages/ssr-utils/src/getStaticPaths.ts › matchPath",
+        "whether a built URL carries its entry's keys back",
+      ],
+      [
+        "packages/ssr-utils/src/hydrateRouter.ts › showsServerState",
+        "the address the browser opened, to compare",
+      ],
+      [
+        "packages/ssr-utils/src/hydrateRouter.ts › showsServerState",
+        "the server's path, to compare it with",
+      ],
+      [
+        "packages/validation-plugin/src/validationPlugin.ts › reloadPath",
+        "the state a printed path reloads into, for a report",
+      ],
+      [
+        "shared/dom-utils/scroll-restore.ts › addressKey",
+        "the state a held address shows, whose key its scroll is kept under",
+      ],
+    ];
+
+    expect(sorted(typed.addressReads)).toStrictEqual(
+      sorted(READERS.map(([site]) => site)),
+    );
+  });
+
   it("clause (a): every member of `PluginApi` has a SHIPPED caller (#2383)", () => {
     // ⚑ The narrow question the membership rule asks, and the one the reverse
     // column cannot answer: that column is `src ∪ tests`, so a member only a
@@ -978,7 +1086,7 @@ describe("consumer census (#2303)", () => {
       getLifecycleApi: missed("getLifecycleApi"),
     }).toStrictEqual({
       getInternals: [],
-      getPluginApi: ["emitTransitionError"],
+      getPluginApi: ["navigateToState"],
       getRoutesApi: [],
       getNavigator: [],
       getDependenciesApi: [],

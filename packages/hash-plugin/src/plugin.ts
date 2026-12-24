@@ -175,7 +175,6 @@ export class HashPlugin {
       router,
       api,
       browser,
-      allowNotFound: api.getOptions().allowNotFound,
       transitionOptions,
       loggerContext: LOGGER_CONTEXT,
       // The same prefixing half `createReplaceHistoryState` takes above, and

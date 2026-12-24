@@ -1,4 +1,4 @@
-import { errorCodes, RouterError } from "@real-router/core";
+import { errorCodes, RouterError, UNKNOWN_ROUTE } from "@real-router/core";
 
 import {
   normalizeHashInput,
@@ -89,7 +89,6 @@ export function computeDirection(
 export function createNavigateHandler(deps: NavigateHandlerDeps) {
   const { router, api, browser, stage, stageCommit, base, transitionOptions } =
     deps;
-  const { allowNotFound } = api.getOptions();
   // The last navigation this handler took, until the router reaches its
   // destination or the plugin next writes the router's own URL.
   let taken: Taken | undefined;
@@ -179,11 +178,16 @@ export function createNavigateHandler(deps: NavigateHandlerDeps) {
     }
 
     const { path, hash } = urlToPathAndHash(event.destination.url, base);
-    const matchedState = api.matchPath(path);
+    // Read before `intercept()`, which has to be decided within the event; the
+    // reading's own navigation runs inside the intercept.
+    const reading = api.readPath(path);
+    const matchedState =
+      reading.state?.name === UNKNOWN_ROUTE ? undefined : reading.state;
 
     // A URL with no route is the router's only while the navigation stays in
-    // this document; otherwise the browser loads that page (#2724).
-    if (!matchedState && !event.destination.sameDocument) {
+    // this document; otherwise the browser loads that page (#2724). A route
+    // whose URL could not be read keeps the navigation, and refuses it.
+    if (!matchedState && !reading.refused && !event.destination.sameDocument) {
       return;
     }
 
@@ -213,112 +217,78 @@ export function createNavigateHandler(deps: NavigateHandlerDeps) {
     };
     const browserScrolls = getsBrowserScroll(event, origin);
 
-    if (matchedState) {
-      // A fragment the router has not published needs a transition on the
-      // route it shows: the browser's fragment-only navigation, and a URL the
-      // router rewrites — an alias of that route — with another fragment
-      // (#2744). A fragment that changes on the router's own path and query,
-      // as a third party's `history.replaceState(null, "", "#x")` changes
-      // it, starts no transition.
-      const hashChange =
-        event.hashChange ||
+    // A fragment the router has not published needs a transition on the route
+    // it shows: the browser's fragment-only navigation, and a URL the router
+    // rewrites — an alias of that route — with another fragment (#2744). A
+    // fragment that changes on the router's own path and query, as a third
+    // party's `history.replaceState(null, "", "#x")` changes it, starts no
+    // transition.
+    const hashChange =
+      matchedState !== undefined &&
+      (event.hashChange ||
         (state?.path === matchedState.path &&
           path !== state.path &&
           hash !==
             ((state.context as { url?: { hash?: string } } | undefined)?.url
-              ?.hash ?? ""));
+              ?.hash ?? "")));
 
-      event.intercept({
-        // A router still starting gets the navigation committed within the
-        // call: its start can settle in the microtask a redirect holds the
-        // commit, and the navigation would no longer supersede it.
-        ...(state &&
-          redirectBeforeCommit(event, matchedState.path, hash, base)),
-        ...(!browserScrolls && MANUAL_SCROLL),
-        handler: async () => {
-          const newer = watchNewerNavigations(api);
+    // The matched state's transition takes `meta` as it starts, and the
+    // not-found page's commit, which starts none, as it lands. That commit
+    // takes no options, so no signal either: it lands whatever aborts the
+    // navigation.
+    const navigate = (): Promise<State> =>
+      matchedState
+        ? stage(meta, () =>
+            // Hash extraction (#532): pass through the destination's hash so
+            // onTransitionSuccess sets state.context.url.hash. A fragment
+            // change adds force+hashChange to bypass SAME_STATES —
+            // subscribers disambiguate via state.context.url.hashChanged, not
+            // via the overloaded force flag.
+            reading.navigate({
+              ...transitionOptions,
+              hash,
+              ...(hashChange && { force: true, hashChange: true }),
+              signal: event.signal,
+            }),
+          )
+        : stageCommit(meta, () => reading.navigate());
 
-          const arrived = await withRecovery(
-            () =>
-              stage(meta, () =>
-                // api.navigateToState: matchPath already applied forwardState
-                // + matchSourceTrailingSlash; reusing the State avoids the
-                // redundant round-trip and preserves trailing slashes (#525).
-                // Plugin-only entry point — not on the public
-                // Router/Navigator surface.
-                //
-                // Hash extraction (#532): pass through the destination's hash
-                // so onTransitionSuccess sets state.context.url.hash. A
-                // fragment change adds force+hashChange to bypass
-                // SAME_STATES — subscribers disambiguate via
-                // state.context.url.hashChanged, not via the overloaded force
-                // flag.
-                api.navigateToState(matchedState, {
-                  ...transitionOptions,
-                  hash,
-                  ...(hashChange && { force: true, hashChange: true }),
-                  signal: event.signal,
-                }),
-              ),
-            router,
-            browser,
-            record,
-            base,
-            () => ownedElsewhere(record, newer),
-          ).finally(newer.stop);
+    event.intercept({
+      // A router still starting gets the navigation committed within the
+      // call: its start can settle in the microtask a redirect holds the
+      // commit, and the navigation would no longer supersede it.
+      ...(state &&
+        matchedState &&
+        redirectBeforeCommit(event, matchedState.path, hash, base)),
+      ...(!browserScrolls && MANUAL_SCROLL),
+      handler: async () => {
+        // The not-found page lands for a navigation a newer one aborted before
+        // this handler ran as well, and that one owns the scroll.
+        const superseded = event.signal.aborted;
+        const newer = watchNewerNavigations(api);
 
-          if (arrived) {
-            // Its own record only: a navigation the browser started after the
-            // commit, before this resumed, is the one in the slot now.
-            if (taken === record) {
-              taken = undefined;
-            }
+        const arrived = await withRecovery(
+          () => begin(navigate, reading.refused),
+          router,
+          browser,
+          record,
+          base,
+          () => ownedElsewhere(record, newer),
+        ).finally(newer.stop);
 
-            if (browserScrolls) {
-              scrollIfAborted(event);
-            }
-          }
-        },
-      });
-    } else if (allowNotFound) {
-      event.intercept({
-        ...(!browserScrolls && MANUAL_SCROLL),
-        handler: () => {
-          // A navigation a newer one aborted before this handler ran gets no
-          // scroll from the plugin: that one owns it.
-          const superseded = event.signal.aborted;
-
-          try {
-            // navigateToNotFound() takes no signal: it lands either way.
-            stageCommit(meta, () => router.navigateToNotFound(path));
-          } catch (error) {
-            // The router refused to leave the current route (#2740).
-            returnToOrigin(router, browser, record, base);
-
-            throw error;
+        if (arrived) {
+          // Its own record only: a navigation the browser started after the
+          // commit, before this resumed, is the one in the slot now.
+          if (taken === record) {
+            taken = undefined;
           }
 
           if (!superseded && browserScrolls) {
             scrollIfAborted(event);
           }
-        },
-      });
-    } else {
-      // Strict mode — an unmatched URL that stays in this document is an
-      // error. Emit $$error, return to the entry the navigation started from
-      // and reject the intercept; no silent fallback to defaultRoute (#2740).
-      event.intercept({
-        // eslint-disable-next-line @typescript-eslint/require-await -- Navigation API requires async handler; the throw rejects the intercept
-        handler: async () => {
-          const err = new RouterError(errorCodes.ROUTE_NOT_FOUND, { path });
-
-          api.emitTransitionError(err);
-          returnToOrigin(router, browser, record, base);
-
-          throw err;
-        },
-      });
-    }
+        }
+      },
+    });
   };
 }
 
@@ -481,20 +451,44 @@ function scrollIfAborted(event: NavigateEvent): void {
 }
 
 /**
- * Module-scope helper hoisted out of handleNavigateEvent so the closure is
- * not re-allocated on every navigate event. The router, browser and base come
- * from arguments instead of an enclosing scope; identical behaviour, fewer
- * GC'd closures.
+ * Starts the router's navigation. What throws before it begins is a failure of
+ * the call, which core never hears of, so the line is written here; core
+ * reports what the navigation itself fails with.
+ *
+ * A call core refuses — from inside a router notification, for one — takes the
+ * refusal of the address with it, and that is what the line carries: the
+ * application has no other trace of what its codec threw.
  */
+function begin(
+  run: () => Promise<State>,
+  refused: Error | undefined,
+): Promise<State> {
+  // eslint-disable-next-line sonarjs/no-try-promise -- the try captures the SYNC throw alone; the caller awaits the navigation
+  try {
+    return run();
+  } catch (error) {
+    const unheard = error instanceof RouterError ? refused : error;
+
+    if (unheard !== undefined) {
+      console.error(
+        "[navigation-plugin] Critical error in navigate handler",
+        unheard,
+      );
+    }
+
+    throw error;
+  }
+}
+
 /**
- * Runs the router's transition for a navigation the handler took, and
- * answers whether the router stands on its destination: `false` when the
- * transition was cancelled and another navigation owns the URL once a look
- * finds none the router announced since running. A refusal, a cancel nothing
+ * Runs the router's navigation for one the handler took, and answers whether
+ * the router stands on its destination: `false` when the transition was
+ * cancelled and another navigation owns the URL once a look finds none the
+ * router announced since running. A refusal, a cancel nothing
  * else owns the URL behind, or a crash rejects.
  */
 async function withRecovery(
-  run: () => Promise<unknown>,
+  run: () => Promise<State>,
   router: Router,
   browser: NavigationBrowser,
   taken: Taken,
@@ -507,7 +501,7 @@ async function withRecovery(
     return true;
   } catch (error) {
     if (!(error instanceof RouterError)) {
-      recoverFromNavigateError(error, router, browser, taken, base);
+      returnToOrigin(router, browser, taken, base);
 
       throw error;
     }
@@ -560,21 +554,6 @@ async function withRecovery(
     // has the browser apply its scroll to the page the router stayed on.
     throw error;
   }
-}
-
-function recoverFromNavigateError(
-  error: unknown,
-  router: Router,
-  browser: NavigationBrowser,
-  taken: Taken,
-  base: string,
-): void {
-  console.error(
-    "[navigation-plugin] Critical error in navigate handler",
-    error,
-  );
-
-  returnToOrigin(router, browser, taken, base);
 }
 
 /**
