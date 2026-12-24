@@ -120,11 +120,11 @@ export function getRouteVisitCount(
  * Finds the last NavigationHistoryEntry matching the given route name that is
  * not the page the router shows at `shownPath`: neither the current entry nor
  * an entry of that page (#3048). The page is matched as every entry is, and an
- * entry is of that page when its state prints the path the
- * page's state prints — whatever trailing slash either path keeps (#3051).
- * It answers with the reading it chose the entry by, whose navigation the
- * caller commits, and throws what refused an entry it meets on the way: that
- * entry has no route to compare.
+ * entry is of that page when its state prints the path the page's state prints
+ * — whatever trailing slash either path keeps (#3051). It answers with the
+ * reading it chose the entry by, whose navigation the caller commits, and
+ * throws what refused an entry it meets on the way: that entry has no route to
+ * compare.
  */
 export function findLastEntryForRoute(
   entries: NavigationHistoryEntry[],

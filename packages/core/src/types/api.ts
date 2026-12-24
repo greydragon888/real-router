@@ -685,9 +685,10 @@ export interface PathReading {
   /**
    * What reading the address threw — the route's `decodeParams` or
    * `encodeParams`, its `forwardTo` or a `forwardState` interceptor, among
-   * others: an `Error` as it is, any other value as the `cause` of one. On a started router {@link navigate} rejects with this
-   * object, and `onTransitionError` gets it, unless it is a cancellation.
-   * Reading alone reports nothing.
+   * others: an `Error` as it is, any other value as the `cause` of one. On a
+   * started router {@link navigate} rejects with this object, and
+   * `onTransitionError` gets it, unless it is a cancellation. Reading alone
+   * reports nothing.
    */
   readonly refused: Error | undefined;
   /**

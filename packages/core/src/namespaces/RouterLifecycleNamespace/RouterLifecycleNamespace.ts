@@ -98,29 +98,35 @@ export class RouterLifecycleNamespace {
     // and a single string read is what it costs a boot that moves nothing.
     const rootBeforeWindow = deps.getRootPath();
     // Read and decided as `PluginApi.readPath` reads and decides.
-    let reading = readAddress(deps.matchPath, startPath);
-    let refusal = refusalOf(reading, options.allowNotFound, startPath);
+    const read = (): State | undefined => {
+      const reading = readAddress(deps.matchPath, startPath);
+      const refusal = refusalOf(reading, options.allowNotFound, startPath);
 
-    if (refusal !== undefined) {
-      // No report is emitted here, deliberately. `#unwindFailedStart` already
-      // sends FAIL for a start that threw while STARTING, and that is the edge
-      // which names no navigation — the two sibling refusals above (the
-      // cancelled-mid-window one and the path type guard) have always relied on
-      // it. Reporting here as well put a SECOND navigation-less FAIL on the
-      // table, and once the machine had moved on it landed on an in-band edge
-      // and stole it from a live navigation.
-      const { error } = refusal;
+      if (refusal !== undefined) {
+        const { error } = refusal;
 
-      throw error;
-    }
+        throw error;
+      }
+
+      return reading.state;
+    };
+
+    // No report is emitted here, deliberately. `#unwindFailedStart` already
+    // sends FAIL for a start that threw while STARTING, and that is the edge
+    // which names no navigation — the two sibling refusals above (the
+    // cancelled-mid-window one and the path type guard) have always relied on
+    // it. Reporting here as well put a SECOND navigation-less FAIL on the
+    // table, and once the machine had moved on it landed on an in-band edge
+    // and stole it from a live navigation.
+    let matchedState = read();
 
     deps.completeStart();
 
-    // ⚑ The boot window may have MOVED THE ROOT, and then `reading` describes
-    // a URL this router no longer routes (#1752 gap D). `applyRootPath` rebuilds
-    // tree and matcher, so every path moves at once: committing the pre-move
-    // match announces a state naming a real route whose `path` matches nothing,
-    // as a healthy `TRANSITION_SUCCESS`.
+    // ⚑ The boot window may have MOVED THE ROOT, and then `matchedState`
+    // describes a URL this router no longer routes (#1752 gap D).
+    // `applyRootPath` rebuilds tree and matcher, so every path moves at once:
+    // committing the pre-move match announces a state naming a real route whose
+    // `path` matches nothing, as a healthy `TRANSITION_SUCCESS`.
     //
     // ⚑ **Degrade, not gate — #1750's rule applied, not contradicted.** The move
     // APPLIES; what was missing is the report. Re-deriving what the boot is about
@@ -136,21 +142,9 @@ export class RouterLifecycleNamespace {
     // #1750's case and is already answered one screen down, by the commit failing
     // and the `allowNotFound` fallback taking over. The root is different because
     // it leaves every route in place — nothing fails, so nothing reports.
-    if (
-      reading.state !== undefined &&
-      deps.getRootPath() !== rootBeforeWindow
-    ) {
-      reading = readAddress(deps.matchPath, startPath);
-      refusal = refusalOf(reading, options.allowNotFound, startPath);
-
-      if (refusal !== undefined) {
-        const { error } = refusal;
-
-        throw error;
-      }
+    if (matchedState !== undefined && deps.getRootPath() !== rootBeforeWindow) {
+      matchedState = read();
     }
-
-    const matchedState = reading.state;
 
     if (matchedState) {
       // navigateToState commits matchedState's VALUES — same primitive URL

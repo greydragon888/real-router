@@ -314,13 +314,13 @@ export function createPopstateHandler(
 
   /**
    * After a traversal that failed; what there is to say of the failure itself
-   * is said by then. A refusal returns to the entry the traversal started from. A cancellation waits for the navigations the
-   * router announced while the traversal ran to end: one that commits owns the
-   * URL, and with none — a guard's quiet cancel (#2796), or a newer one
-   * refused or cancelled in turn (#2802) — the traversal returns as a refused
-   * one does. `SAME_STATES` (URL and state agree) refuses nothing, and only
-   * resyncs the entry the browser stands on; so does a cancellation under a
-   * router that refused the watch.
+   * is said by then. A refusal returns to the entry the traversal started from.
+   * A cancellation waits for the navigations the router announced while the
+   * traversal ran to end: one that commits owns the URL, and with none — a
+   * guard's quiet cancel (#2796), or a newer one refused or cancelled in turn
+   * (#2802) — the traversal returns as a refused one does. `SAME_STATES` (URL
+   * and state agree) refuses nothing, and only resyncs the entry the browser
+   * stands on; so does a cancellation under a router that refused the watch.
    */
   function recover(
     error: unknown,

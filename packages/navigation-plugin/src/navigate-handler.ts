@@ -484,8 +484,8 @@ function begin(
  * Runs the router's navigation for one the handler took, and answers whether
  * the router stands on its destination: `false` when the transition was
  * cancelled and another navigation owns the URL once a look finds none the
- * router announced since running. A refusal, a cancel nothing
- * else owns the URL behind, or a crash rejects.
+ * router announced since running. A refusal, a cancel nothing else owns the URL
+ * behind, or a crash rejects.
  */
 async function withRecovery(
   run: () => Promise<State>,
