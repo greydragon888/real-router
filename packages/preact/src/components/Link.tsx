@@ -134,13 +134,13 @@ export const Link: FunctionComponent<LinkProps> = memo(
             error,
           );
         }
-
-        if (evt.defaultPrevented) {
-          return;
-        }
       }
 
-      if (!shouldNavigate(evt) || targetsAnotherContext(target)) {
+      if (
+        evt.defaultPrevented ||
+        !shouldNavigate(evt) ||
+        targetsAnotherContext(target)
+      ) {
         return;
       }
 

@@ -1,6 +1,7 @@
 import {
-  shouldNavigate,
-  anchorTargetsAnotherContext,
+  isLinkActivation,
+  isInHyperlink,
+  leadsAway,
   applyLinkA11y,
 } from "../dom-utils";
 import { nearestRouter } from "./nearestRouter";
@@ -90,44 +91,31 @@ interface Link {
   value: LinkDirectiveValue;
 }
 
-const links = new WeakMap<EventTarget, Link>();
+/**
+ * An element whose value names no route has `null`. One that Vue unmounts has
+ * nothing, or its last record if the browser would load a page for a click on it.
+ */
+const links = new WeakMap<EventTarget, Link | null>();
 
 /** What a click or Enter on a link navigates, and where to. */
 interface Activation {
-  element: EventTarget;
   router: Router;
   value: LinkDirectiveValue;
 }
 
 const activations = new WeakMap<Event, Activation>();
 
-/** Whether an event is a click or Enter that a link navigates by. */
-function isActivation(evt: Event, element: HTMLElement): boolean {
-  // Enter is an activation like the click, and the anchor's `target` scopes it
-  // the same way: the browser is already loading the URL into the context the
-  // markup named, so a second, in-app navigation would move the page out from
-  // under it (#1834).
-  if (anchorTargetsAnotherContext(element)) {
-    return false;
-  }
-
-  return evt.type === "click"
-    ? shouldNavigate(evt as MouseEvent)
-    : (evt as KeyboardEvent).key === "Enter" &&
-        !(element instanceof HTMLButtonElement);
-}
-
 /**
  * Takes what an event on a link navigates. The router is looked up here, and not
- * at the mount, where every link would pay for a search of the trees.
+ * at the mount, where every link would pay for a search of the trees, and not for a
+ * key typed in a field inside the link.
  */
 function arrive(evt: Event): void {
   const element = evt.currentTarget as HTMLElement;
   const link = links.get(element);
 
-  if (link && isActivation(evt, element)) {
+  if (link && isLinkActivation(evt, element)) {
     activations.set(evt, {
-      element,
       router:
         nearestRouter(
           element,
@@ -140,25 +128,26 @@ function arrive(evt: Event): void {
 }
 
 /**
- * Navigates, if the element is still a link that opens in this tab. A handler can
- * have taken it off the page, taken its route away or given it a `target`.
+ * Navigates, unless a handler of the element called the event off, took the route
+ * away or gave the element a `target`. One that took the element off the page, as
+ * a menu that closes does, leaves the navigation alone.
  */
 function navigate(evt: Event): void {
   const element = evt.currentTarget as HTMLElement;
   const activation = activations.get(evt);
 
-  // The event can come from a link inside this one.
   if (
-    activation?.element !== element ||
-    !links.has(element) ||
-    !isActivation(evt, element)
+    !activation ||
+    links.get(element) === null ||
+    !isLinkActivation(evt, element)
   ) {
     return;
   }
 
   const { router, value } = activation;
 
-  if (evt.type === "click") {
+  // Firefox clicks the `<a href>` around a focused element for Enter.
+  if (evt.type === "click" || isInHyperlink(evt, element)) {
     evt.preventDefault();
   }
 
@@ -212,12 +201,12 @@ function setLink(
   const fallback = getDirectiveRouter();
 
   if (!isValidBinding(binding.value)) {
-    links.delete(element);
+    links.set(element, null);
 
     return;
   }
 
-  if (!links.has(element)) {
+  if (!links.get(element)) {
     // A directive of the application can call `mounted` or `updated` alone. A
     // listener that the element has already is not added again.
     listen(element);
@@ -257,6 +246,11 @@ export const vLink: Directive<HTMLElement, LinkDirectiveValue> = {
   },
 
   beforeUnmount(element) {
-    links.delete(element);
+    // A click can still get to it: from a button inside that closes it, or while a
+    // transition plays it out. It opens nothing, unless the browser would load the
+    // page of an `<a href>` instead.
+    if (!leadsAway(element)) {
+      links.delete(element);
+    }
   },
 };

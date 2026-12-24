@@ -77,7 +77,7 @@ src/
 │   ├── createHttpStatusSink.ts # /ssr — fresh { code: undefined } sink per request
 │   └── createMountedSignal.ts  # createSignal(false) + onMount(true) — drives ClientOnly/ServerOnly
 ├── dom-utils/                  # Symlink → shared/dom-utils/ (see root CLAUDE.md)
-│   ├── link-utils.ts           # shouldNavigate, targetsAnotherContext, anchorTargetsAnotherContext, buildHref, buildActiveClassName, applyLinkA11y, shallowEqual, navigateWithHash
+│   ├── link-utils.ts           # shouldNavigate, targetsAnotherContext, anchorTargetsAnotherContext, isLinkActivation, isInHyperlink, leadsAway, isPropagationStopped, buildHref, buildActiveClassName, applyLinkA11y, shallowEqual, navigateWithHash
 │   ├── route-announcer.ts      # createRouteAnnouncer (a11y aria-live region)
 │   ├── scroll-restore.ts       # createScrollRestoration (opt-in capture + restore)
 │   ├── scroll-spy.ts           # createScrollSpy (IntersectionObserver → URL hash, #575)
@@ -582,7 +582,8 @@ The `use:link` directive calls `accessor()` once at init. If the accessor return
 
 **Root cause:** Same as Link slow path — `createActiveRouteSource` accepts values, not getters.
 
-For reactive navigation links, use the `<Link>` component instead.
+For reactive navigation links, use the `<Link>` component instead. Called again on the
+same element, from an effect for one, the directive replaces the route it opens.
 
 > **Testing note:** the signal-reactivity gotcha is unit-tested. `link-directive.test.tsx` →
 > `"should NOT track Solid signal changes"` mounts `<a use:link={{ routeName: signal() }}>`,
@@ -592,6 +593,37 @@ For reactive navigation links, use the `<Link>` component instead.
 > the signal read inside — the only valid `use:link` form (see "use:link Takes the OBJECT
 > Form" below; #976). `examples/web/solid/use-link-directive` adds an end-to-end pin (full
 > Vite build + browser).
+
+### When a `use:link` Has Its Turn (#3328)
+
+After the handlers of what is inside the link and its own, before the `onClick` of what
+is around it. The route stays closed if one of them has called `preventDefault()`, or if
+one inside the link has stopped the click. Inside an `<a>` an `onClick` that stops it is
+not enough: the browser would follow the `href`, so the route opens.
+
+The handlers run before the navigation. One that calls `router.navigate()` itself loses
+to the link, which navigates after it: call `preventDefault()` there.
+
+Solid keeps an `onClick` in the element's `$$click` property, and calls the handlers of a
+page from one listener at `document`, from the target up. The directive puts an accessor
+there. What Solid reads from it is the directive's own handler, which calls the
+consumer's and then gives the link its turn. What Solid writes to it, at a render or a
+spread, becomes the consumer's.
+
+A listener of the element gives the turn to a click that has no `onClick` on its way, or
+that somebody stops at the element. `onMount` moves it to the end of the element's
+listeners, after the `on:click` that the compiler adds after the directive. Where a
+listener around the link stops the click before `document`, the turn is there.
+
+When the click passes an `onClick`, the link's own or one inside it, a native listener
+around the link hears it before the route opens. One that prevents it keeps the route
+closed, and one that passes over prevented clicks does not pass over this one. Where that matters, write the
+handler as `on:click`, before `use:link`: the turn is at the element then.
+
+The compiler runs the attributes of an element from the last to the first, so an
+`on:click` written after `use:link` listens before the directive. If such a handler
+takes a `<button>` or a `<div>` off the page, the link opens nothing. Write it before
+`use:link`, or as `onClick`.
 
 ### use:link Requires useRouter Context
 

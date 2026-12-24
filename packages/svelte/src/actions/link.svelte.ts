@@ -1,8 +1,10 @@
 import { EMPTY_OPTIONS, EMPTY_PARAMS, NOOP } from "../constants";
 import { ROUTER_KEY, getContextOrThrow } from "../context";
 import {
-  shouldNavigate,
   anchorTargetsAnotherContext,
+  isLinkActivation,
+  isInHyperlink,
+  leadsAway,
   applyLinkA11y,
 } from "../dom-utils";
 
@@ -20,145 +22,191 @@ type LinkAction = (
   params: LinkActionParams,
 ) => ActionReturn<LinkActionParams>;
 
-// #1253 — the action delegates events instead of attaching per-node listeners.
-// A per-router singleton registers one `click` + one `keydown` listener at
-// `document`, shared by every `use:link` node; nodes register their params into
-// a `WeakMap`, and the delegated handler walks up from the event target to the
-// nearest registered node. Result: O(1) listeners for any number of links
-// (was 2 per node) — mirroring sv-router's global click delegation and the
-// per-router-singleton pattern of `createActiveNameSelector`.
-//
-// Ref-counted attach/detach (like the selector's lazy connect/disconnect): the
-// two `document` listeners attach on the first registered node and detach on the
-// last `destroy()`, so a stopped/disposed router stays GC-able — the listeners
-// hold a `router` reference, and `delegationByRouter` keys the state weakly. The
-// state itself stays cached for the router's lifetime (never deleted from the
-// map) so every `createLinkAction()` for one router shares ONE delegation root.
-interface DelegationState {
-  register: (node: HTMLElement, params: LinkActionParams) => void;
-  update: (node: HTMLElement, params: LinkActionParams) => void;
-  unregister: (node: HTMLElement) => void;
+/** What the action knows of an element. */
+interface Link {
+  router: Router;
+  params: LinkActionParams;
 }
 
-const delegationByRouter = new WeakMap<Router, DelegationState>();
+// Captured at load, as every intrinsic that decides is (#1971).
+const objectEntries = Object.entries;
 
-function findRegisteredNode(
-  nodes: WeakMap<HTMLElement, LinkActionParams>,
-  target: EventTarget | null,
-): HTMLElement | undefined {
-  let element = target instanceof HTMLElement ? target : null;
+const CAPTURE = { capture: true };
 
-  while (element) {
-    if (nodes.has(element)) {
-      return element;
-    }
+// #1253 — the action delegates events instead of attaching per-node listeners. For
+// each event type one listener at `document` hears an event before the handlers of
+// the page do, and one after them. They serve every element with `use:link` on the
+// page, whatever its router.
+const links = new WeakMap<EventTarget, Link>();
+/** What the link that an event has come to does at its turn. */
+const turns = new WeakMap<Event, () => void>();
+let count = 0;
 
-    element = element.parentElement;
-  }
-
-  return undefined;
+function navigate({ router, params }: Link): void {
+  router
+    .navigate(
+      params.name,
+      params.params ?? EMPTY_PARAMS,
+      // Query channel at position 3, options at position 4. The action's
+      // value is `{ name, params?, options? }` and has no query slot, so it
+      // passes nothing here — a link that needs query params uses `<Link
+      // routeSearch={…}>`, which carries the channel.
+      undefined,
+      params.options ?? EMPTY_OPTIONS,
+    )
+    .catch(NOOP);
 }
 
-function getDelegation(router: Router): DelegationState {
-  const cached = delegationByRouter.get(router);
+/** Unlike an assignment, it does not throw on a method that `user-event` has locked. */
+function give(evt: Event, methods: Partial<Event>): void {
+  for (const [name, method] of objectEntries(methods)) {
+    Reflect.set(evt, name, method);
+  }
+}
 
-  if (cached) {
-    return cached;
+/**
+ * Whose handler runs now, by its place on the path of the event. Svelte runs the
+ * `onclick` handlers of a page from one listener and gives each its `currentTarget`.
+ */
+function placeOf(evt: Event, path: EventTarget[]): number {
+  return path.indexOf(evt.currentTarget as Element);
+}
+
+/**
+ * Whether a handler has taken what was clicked inside the link out of it, or the link
+ * itself off the page. The × of a card does it, and so does the item of a menu whose
+ * icon was clicked. Nothing tells the two apart, so the link opens nothing, unless the
+ * browser would load the page of an `<a href>` instead.
+ */
+function isTaken(clicked: Element, node: HTMLElement): boolean {
+  return (
+    clicked !== node &&
+    !(links.has(node) && node.contains(clicked)) &&
+    !leadsAway(node)
+  );
+}
+
+/**
+ * Hears an event before the handlers of the page do, and finds the nearest link that
+ * it passes. The link watches the handlers and runs none of them: a listener around
+ * it can keep the click from them, as a carousel does with the one that ends a drag.
+ */
+function arrive(evt: Event): void {
+  const path = evt.composedPath();
+  const index = path.findIndex((passed) => links.has(passed));
+  const node = path[index] as HTMLElement;
+  const link = links.get(node);
+
+  if (!link || !isLinkActivation(evt, node)) {
+    return;
   }
 
-  const nodes = new WeakMap<HTMLElement, LinkActionParams>();
-  let count = 0;
+  // The link itself for a click in its shadow root, as the page sees it.
+  const clicked = path.find((passed) =>
+    node.contains(passed as Node),
+  ) as Element;
+  const { preventDefault, stopPropagation, stopImmediatePropagation } = evt;
+  let isCaptured = false;
+  let isStopped = false;
+  // Unset on an event that is prevented: a handler has done it by `return false`.
+  let preventedBy: "link" | "around" | undefined;
 
-  function navigate(target: LinkActionParams): void {
-    router
-      .navigate(
-        target.name,
-        target.params ?? EMPTY_PARAMS,
-        // Query channel at position 3, options at position 4. The action's
-        // value is `{ name, params?, options? }` and has no query slot, so it
-        // passes nothing here — a link that needs query params uses `<Link
-        // routeSearch={…}>`, which carries the channel.
-        undefined,
-        target.options ?? EMPTY_OPTIONS,
-      )
-      .catch(NOOP);
-  }
-
-  function handleClick(evt: MouseEvent): void {
-    if (!shouldNavigate(evt)) {
-      return;
-    }
-
-    const node = findRegisteredNode(nodes, evt.target);
-
-    if (!node) {
-      return;
-    }
-
-    if (anchorTargetsAnotherContext(node)) {
-      return;
-    }
-
-    evt.preventDefault();
-    // eslint-disable-next-line @typescript-eslint/no-non-null-assertion -- findRegisteredNode returns only a node the map holds
-    navigate(nodes.get(node)!);
-  }
-
-  function handleKeyDown(evt: KeyboardEvent): void {
-    if (evt.key !== "Enter") {
-      return;
-    }
-
-    const node = findRegisteredNode(nodes, evt.target);
-
-    // Buttons activate on Enter natively (WAI-ARIA) — don't double-fire.
-    if (!node || node instanceof HTMLButtonElement) {
-      return;
-    }
-
-    // Enter is an activation like the click above, and the anchor's `target`
-    // scopes it the same way: the browser is already loading the URL into the
-    // context the markup named, so a second, in-app navigation would move the
-    // page out from under it (#1834).
-    if (anchorTargetsAnotherContext(node)) {
-      return;
-    }
-
-    // eslint-disable-next-line @typescript-eslint/no-non-null-assertion -- findRegisteredNode returns only a node the map holds
-    navigate(nodes.get(node)!);
-  }
-
-  const state: DelegationState = {
-    register(node, params) {
-      nodes.set(node, params);
-
-      if (count === 0) {
-        document.addEventListener("click", handleClick);
-        document.addEventListener("keydown", handleKeyDown);
-      }
-
-      count++;
-    },
-    update(node, params) {
-      nodes.set(node, params);
-    },
-    unregister(node) {
-      // Svelte calls an action's `destroy()` exactly once per node, so every
-      // `register` is balanced by one `unregister` — no double-decrement guard
-      // needed (mirrors the original per-node `removeEventListener` teardown).
-      nodes.delete(node);
-      count--;
-
-      if (count === 0) {
-        document.removeEventListener("click", handleClick);
-        document.removeEventListener("keydown", handleKeyDown);
-      }
-    },
+  const endCapture = (): void => {
+    node.removeEventListener(evt.type, endCapture, CAPTURE);
+    isCaptured = true;
   };
 
-  delegationByRouter.set(router, state);
+  // Below `index`: one that comes before the link's own. Above it: one around the link.
+  const placeOfHandler = (): number => (isCaptured ? placeOf(evt, path) : -1);
 
-  return state;
+  const prevent = (): void => {
+    // Firefox clicks the `<a href>` around a focused element for Enter.
+    if (evt.type === "click" || isInHyperlink(evt, node)) {
+      preventDefault.call(evt);
+      preventedBy ??= "link";
+    }
+  };
+
+  /** Gives the event its own methods back. The link has no turn after that. */
+  const leave = (): boolean => {
+    endCapture();
+    give(evt, { preventDefault, stopPropagation, stopImmediatePropagation });
+
+    return turns.delete(evt);
+  };
+
+  const turn = (): void => {
+    // A stopped event is prevented by now, so the browser cannot open a new tab for it.
+    const isRefused = isStopped
+      ? preventedBy === "around"
+      : (evt.defaultPrevented && !preventedBy) ||
+        anchorTargetsAnotherContext(node);
+
+    if (!leave() || isRefused || isTaken(clicked, node)) {
+      return;
+    }
+
+    prevent();
+    navigate(links.get(node) ?? link);
+  };
+
+  const stop = (): void => {
+    const place = placeOfHandler();
+
+    if (place < index) {
+      leave();
+    } else if (path[place] !== document) {
+      // The event does not get to `document`. The turn waits for the other listeners
+      // of the element that has stopped it, and the browser does not wait for the turn.
+      isStopped = true;
+      give(evt, { stopPropagation, stopImmediatePropagation });
+      prevent();
+      setTimeout(turn);
+    }
+  };
+
+  // The last listener of the capture phase at the link.
+  node.addEventListener(evt.type, endCapture, CAPTURE);
+  turns.set(evt, turn);
+
+  // A `<Link>` around it would take the event first.
+  if (isInHyperlink(evt, path[index + 1] as Element)) {
+    prevent();
+  }
+
+  give(evt, {
+    preventDefault: () => {
+      preventDefault.call(evt);
+
+      if (placeOfHandler() > index) {
+        preventedBy = "around";
+      } else {
+        leave();
+      }
+    },
+    stopPropagation: () => {
+      stopPropagation.call(evt);
+      stop();
+    },
+    stopImmediatePropagation: () => {
+      stopImmediatePropagation.call(evt);
+      stop();
+    },
+  });
+}
+
+function finish(evt: Event): void {
+  turns.get(evt)?.();
+
+  // The last link may go during its own event, as one in a menu that closes.
+  if (count === 0) {
+    detach();
+  }
+}
+
+function detach(): void {
+  document.removeEventListener("click", finish);
+  document.removeEventListener("keydown", finish);
 }
 
 /**
@@ -181,21 +229,38 @@ function getDelegation(router: Router): DelegationState {
  */
 export function createLinkAction(): LinkAction {
   const router = getContextOrThrow<Router>(ROUTER_KEY, "createLinkAction");
-  const delegation = getDelegation(router);
 
   return function link(
     node: HTMLElement,
     params: LinkActionParams,
   ): ActionReturn<LinkActionParams> {
     applyLinkA11y(node);
-    delegation.register(node, params);
+    links.set(node, { router, params });
+
+    if (count === 0) {
+      document.addEventListener("click", arrive, CAPTURE);
+      document.addEventListener("keydown", arrive, CAPTURE);
+      // Behind the listeners that the page has there by now.
+      detach();
+      document.addEventListener("click", finish);
+      document.addEventListener("keydown", finish);
+    }
+
+    count++;
 
     return {
       update(newParams: LinkActionParams) {
-        delegation.update(node, newParams);
+        links.set(node, { router, params: newParams });
       },
+      // Svelte calls it exactly once per element, which balances the count.
       destroy() {
-        delegation.unregister(node);
+        links.delete(node);
+        count--;
+
+        if (count === 0) {
+          document.removeEventListener("click", arrive, CAPTURE);
+          document.removeEventListener("keydown", arrive, CAPTURE);
+        }
       },
     };
   };

@@ -11,7 +11,15 @@
 import { Component, signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { createRouter, type Params } from "@real-router/core";
-import { describe, beforeEach, afterEach, it, expect, vi } from "vitest";
+import {
+  describe,
+  beforeEach,
+  afterEach,
+  it,
+  expect,
+  onTestFinished,
+  vi,
+} from "vitest";
 
 import { RealLink } from "../../src/directives/RealLink";
 import { RealLinkActive } from "../../src/directives/RealLinkActive";
@@ -117,6 +125,48 @@ describe("RealLink / RealLinkActive (AOT)", () => {
     expect(router.getState()?.name).toBe("users.profile");
     expect(router.getState()?.params).toStrictEqual({ id: "9" });
   });
+
+  // Each of the two hears the click. The inner one has it, whatever comes of its route.
+  it.each([
+    { inner: "users", shown: "users" },
+    { inner: "nowhere", shown: "home" },
+  ])(
+    "a click on a realLink to $inner inside another one navigates there alone (#3328)",
+    async ({ inner, shown }) => {
+      @Component({
+        template: `<a
+          realLink
+          routeName="users.profile"
+          [routeParams]="{ id: 1 }"
+          ><a realLink [routeName]="inner" class="inner"></a
+        ></a>`,
+        imports: [RealLink],
+      })
+      class TestHost {
+        readonly inner = inner;
+      }
+
+      // The link to a route that is not there has no `href` to give, and says so.
+      const report = vi.spyOn(console, "error").mockImplementation(() => {});
+
+      onTestFinished(() => {
+        report.mockRestore();
+      });
+
+      const fixture = mount(TestHost);
+      const navigate = vi.spyOn(router, "navigate");
+
+      fixture.nativeElement
+        .querySelector(".inner")
+        .dispatchEvent(
+          new MouseEvent("click", { bubbles: true, cancelable: true }),
+        );
+      await fixture.whenStable();
+
+      expect(navigate.mock.calls.map(([name]) => name)).toStrictEqual([inner]);
+      expect(router.getState()?.name).toBe(shown);
+    },
+  );
 
   it("active-state flip toggles the active class via the source subscription", async () => {
     @Component({

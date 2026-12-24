@@ -56,7 +56,7 @@ src/                            # Main entry — client API
 │   ├── RouterErrorBoundary.ts  # Error handling component
 │   └── NavigationAnnouncer.ts  # Accessibility announcer
 ├── dom-utils/                  # Symlink → shared/dom-utils/, as in the other adapters (#2552)
-│   ├── link-utils.ts           # buildHref, buildActiveClassName, applyLinkA11y, navigateWithHash, shallowEqual, shouldNavigate, targetsAnotherContext, anchorTargetsAnotherContext
+│   ├── link-utils.ts           # buildHref, buildActiveClassName, applyLinkA11y, navigateWithHash, shallowEqual, shouldNavigate, targetsAnotherContext, anchorTargetsAnotherContext, isLinkActivation, isInHyperlink, leadsAway, isPropagationStopped
 │   ├── route-announcer.ts      # createRouteAnnouncer
 │   ├── scroll-restore.ts       # createScrollRestoration
 │   ├── scroll-spy.ts           # createScrollSpy — IntersectionObserver → URL hash (#575)
@@ -377,6 +377,12 @@ Signal-first approach. No `rxjs` or `@angular/core/rxjs-interop` dependencies.
 ### RealLink drops the navigation's promise
 
 `RealLink.onClick` calls `navigateWithHash(...).catch(NOOP_CATCH)`, and `navigateWithHash` hands back `router.navigate()`'s own promise with core's handler already attached: a refusal core expects, such as a guard's or a route it cannot find, is silent, any other rejection is logged once as `[router] Unexpected navigation error` whether or not it is caught, and none is left unhandled. `NOOP_CATCH` adds nothing to that, and a handler of the directive's own that logged would print an unexpected rejection twice. Subscribe via `RouterErrorBoundary` or `createDismissableError` / `getErrorSource` (from `@real-router/sources`) to observe failed navigations (rejected guards, missing routes).
+
+### RealLink Does Not Read `defaultPrevented` (#3328)
+
+The links of the other adapters leave alone a click that a handler has called off. `RealLink` opens its route all the same, as Angular's own `RouterLink` does, and before its own `(click)` handlers run: Angular calls `preventDefault()` itself when a `(click)` handler of a template returns `false` or throws, as `(click)="open = false"` does inside a link, and on a click that it replays for a block it has just hydrated (`@defer (hydrate on interaction)`). Either would be taken for a refusal. For a link inside another it goes by a mark of its own: `taken` holds the clicks that have opened a route, and a link around leaves those alone.
+
+A button inside a link keeps it closed with both calls: `$event.preventDefault()` for the browser, which would follow the `href`, and `$event.stopPropagation()` for the directive. The cells of #3328 in `tests/functional/directives.test.ts` and `tests/aot/directives.aot.test.ts` hold both rules.
 
 ### RealLink mutates DOM directly, bypassing Angular CD
 

@@ -19668,6 +19668,68 @@ And a correction could not reach the page: it waited for the next green weekly r
 
 **What a stall without a hit says.** `max` counts the unit's own limit. The slice above it has a limit too, 7 GiB for four runners, and the host lends the rest of its 12 GB to production services. Pressure from there reaches the job as a stall, and so does reading back pages that were evicted earlier. In the 0.24 s case the host evicted nothing during the step (`sar -B`), and the build of another runner had ended four minutes before it. That the job read its pages back is likely and not proven, because the sampler did not keep the refault counters.
 
+## A link takes its turn among the handlers of an event, and leaves one that they called off (#3328, 2026-12-24)
+
+**Problem.** A `v-link` hears the same click as the handlers of the page and the browser, and it did not look at what they had done with it. It opened a route that a `@click.prevent` had called off. In a card that is a link, a click on a link inside opened both routes, the card's last. <kbd>Enter</kbd> on an `<a href>` navigated at the key press and again at the click that the browser makes of it. A link whose own handler closed its menu opened nothing, and one that is an `<a href>` loaded the page anew. Svelte's `use:link` had the same four, the second with a `<Link>` for the link inside. Solid's had the first two and, for an `<a href>` that an `on:click` took off the page, the page load. A `realLink` in a `realLink` had the second. A `<Link>` read `defaultPrevented` only when it had an `onClick` of its own, so a button inside it could not call the click off.
+
+**Solution.** A link opens its route in its turn: after the handlers of what is inside it and its own, but for Angular's. By then a prevented event is taken, by a handler that called it off or by a link inside that opened its own route. The event is the link's then: the browser does not follow the `href`, and a link around it opens nothing. `isLinkActivation` (`shared/dom-utils/link-utils.ts`) answers for the three directives, and each `<Link>` reads `defaultPrevented` itself. <kbd>Enter</kbd> counts when it is pressed on the element itself, and only where the browser makes no click of it.
+
+**Where the turn comes from.**
+
+- **Vue** calls the handlers of an element where the element is, so `v-link` has two listeners there, one added before the template's own and one after them.
+- **Solid** keeps an `onClick` in the element's `$$click` and calls the handlers of a page from one listener at `document`. The directive puts an accessor there and calls the consumer's handler itself, so its turn is a step of Solid's own walk.
+- **Svelte** calls the `onclick` handlers of a page from one listener above them all, so a listener of the link itself would run before every one of them. The action keeps its place, `document`, behind the handlers of the page, and learns there what they did. A second listener at `document`, in the capture phase, finds the link and gives the event a `preventDefault`, a `stopPropagation` and a `stopImmediatePropagation` that note whose handler calls them; a listener that the link has for this one event tells it where the capture phase ends. An event that is stopped does not get to `document`, so the turn comes in a task of its own then: in a microtask it would run before the next listener of the element that stopped the event. The action runs no handler and changes no order. Any number of links cost four listeners.
+
+**Why a closed link still navigates.** When a user clicks, a browser runs microtasks between two listeners, so Vue and Svelte can take the link off the page before its turn; `element.click()` and jsdom run none there, and a unit test does not see it. The browser follows the `href` of an `<a>` that has left the page, by a full load. So the directive takes the click as it comes, and the link's own handler can close its menu. A handler inside the link that closes it, as the × of a card does, was what the click was for, and the card opens nothing. An `<a href>` that leads to a page opens its route then too, because the browser would.
+
+**What Svelte's action cannot tell.** `v-link` has a listener between the handlers inside the link and the link's own, so it sees which of them closed it. Svelte's `onclick` handlers have all run by the turn and the page has been rendered once, so a × in a card and an icon in a menu item look the same: the clicked thing is gone, and the link with it. The action then opens nothing, as the release did, and it opens the route when the click was on the link itself, where there is no × to take it for. A link that Svelte has not destroyed has gone with something around it, such as the popup of a map: there the release opened the route, and so does the action. A menu item with an icon inside opens as an `<a href use:link>` or as a `<Link>`.
+
+**Why Angular goes by a mark of its own.** Angular prevents an event itself in two cases: when a `(click)` of a template returns `false`, as `(click)="open = false"` does, or throws, and when it replays a click on a block that it has hydrated for it (`@defer (hydrate on interaction)`). A `realLink` that read `defaultPrevented` opened nothing for the first inside it and for the second on itself, in the three engines. Its own `(click)` is no part of this: the link hears the click first. So a click that a handler called off still opens its route there, as with Angular's `RouterLink`; the links of React Router, TanStack Router, Vue Router and `@solidjs/router` read the flag. A link inside another is the part that needs no flag: each `realLink` records the click it takes, and one around it leaves that click alone.
+
+**What it takes away.**
+
+- A library that prevents the click before the link does now keeps the route closed, as Bootstrap's `data-bs-dismiss` on a link. On <kbd>Enter</kbd> over an `<a href>` a library that prevents the key does too, because the browser then makes no click.
+- <kbd>Enter</kbd> in a field inside a card no longer opens the card, nor on anything else there that the browser does not click for it.
+- In Solid the `onClick` handlers run before the navigation, so one that calls `router.navigate()` itself loses to the link. A native listener around such a link hears a click that nobody has prevented yet, and can call it off.
+
+**What it leaves.**
+
+- A listener added after the link's own prevents too late.
+- Svelte: a menu that the link's own handler, or one around it, closes opens nothing when the click was on something inside a `<button>` or a `<div>` with `use:link`. Where a card stays on the page after its × has closed it, under a `transition:`, the card opens; `preventDefault()` in the handler of the × keeps it closed. A listener that was at `document` before the first link hears the click un-prevented, before the route opens, and a script that loads the page of a link itself, as Plausible's tagged events do, loads it.
+- Solid: an `on:click` written after `use:link` listens before the directive, so one that closes a `<button>` there keeps its route closed. A `<Link>` under an element that stops the click natively is left to the browser. The × of a card with an `onClick` opens the card, for Solid has no moment between the two.
+- Vue and Solid: a listener that calls `stopImmediatePropagation()` can keep the link from its turn, and the browser then loads the page of an `<a href>`.
+- A portal into another document is not handled.
+- The `<a xlink:href>` of an old drawing does not count as a link inside a card.
+
+**The guard.** `target-predicate-authority-1834.test.ts` reads every function of the adapters and of `link-utils.ts` that calls `shouldNavigate`, and fails one that does not ask for `defaultPrevented`, or asks only under another condition, as the `<Link>`s did after an `onClick` of their own. Angular's is the one exemption.
+
+**Rejected.**
+
+- For Svelte, `defaultPrevented` read in the delegated listener alone: a handler around the link that only prevents the click would keep the route closed, which the release does not do, and a link that has gone, or whose own handler stopped the click, would still lose it.
+- For Svelte, listeners at the elements that the event passes, added for that event through `on()` of `svelte/events`. `on()` calls the `onclick` handlers below its element first, so the page's handlers ran earlier than the page itself would have run them. A carousel stops the click that ends a drag above the links (Glide, slick), and the button of a card in it answered all the same.
+- For Svelte, the turn at `<html>`, before every listener at `document`. They then hear the click when the route is open and find it prevented: a "Just Links" trigger of Google Tag Manager that names the page of the link never fired, and an action that closes a menu on a click outside, but not on a prevented one, left the menu open.
+- For Svelte, the order of microtasks to tell a × from an icon. Svelte reads `event.cancelBubble` past each element of its round, and an accessor of that name can look at the page then. It is not enough: Svelte 4's `on:click` runs before the round, so a × with an icon opened the card it had just removed; so did a × that closes after an `await` while the link's own handler changes the page; and Svelte 5.63 reads the flag once more, before the round.
+- For Svelte, a list of what a user clicks for its own sake (`button`, `[role=button]`, `[tabindex="0"]` …) to tell a × from an icon. A × written as a `<span onclick>` opened the card, which the release does not do, and a menu whose own handler closes it opened nothing for a click on a `<button>` inside.
+- For Svelte, a pair of listeners on each node: it runs before every `onclick`, the link's own among them, and brings back a cost per link.
+- `a[*|href]` for what a browser follows, which would count the `xlink:href` of an old drawing too. The three browsers and jsdom know the selector, and happy-dom 21, where applications run unit tests, throws on it: no click on a `use:link` of Solid opened its route there.
+- For Solid, the accessor without the element's own listener: a click that somebody stops at the element never gets to `document`, and nothing tells that the link was closed from inside.
+
+## The core CodSpeed suite reads a route with a codec, in a match and in `start()` (#3017, 2026-12-24)
+
+**Problem.** No CodSpeed benchmark matched a URL of a route with `encodeParams` and `decodeParams`, none measured `start()`, and none set `rewritePathOnMatch: false`. A change that calls a codec one time more in a match, or prints the URL of a match that kept its source path, moved no number.
+
+**Solution.** Four benchmarks over one route, `codecRoutes()` in `fixtures.ts`. `matchPath/codec` and `start/codec` stand last in `default.bench.ts`; `matchPath/source-path-codec` and `start/source-path-codec` are the same two under `rewritePathOnMatch: false`, in `source-path.bench.ts`, since the suite keeps one matcher form to a file. The codec only turns the id into a number and back, so what the arms weigh is the router around it.
+
+**Why `start()` at all.** The consolidated record leaves async paths out, since application code dominates them, and `start()` with them. This route awaits nothing, and #3017 changes what a start costs.
+
+**Why `start()` is awaited.** It commits before it returns, but a `stop()` before its promise settles rejects it with `CANCELLED`, and the arm would measure the rejection. `batchedAsync` awaits each call, and CodSpeed's plugin measures an async task to its end.
+
+**Why these counts.** Under `--no-opt --no-maglev --predictable` a batch of each takes about 1.0 ms, as a batch of `matchPath/flat` does (0.97). The simulated mass is inferred from that; the first run on `master` is the reading.
+
+**What they see.** The same suite was run three times on this tree and on the branch of #3017, which calls the encoder and prints the state on every match: `matchPath/source-path-codec` +40 % and `start/source-path-codec` +17 %, by the best median of the three. Under the default form, where a match already did both, `matchPath/codec` and `start/codec` stay within the noise.
+
+⚠ The suite's composition changes, so the benchmarks that run after the new ones may step once in that first comparison (GC schedule, «CodSpeed benchmark gate — consolidated record»).
+
 ## A failed navigation leaves by one exit, and what was thrown arrives as it was thrown (#3088, 2026-12-22)
 
 **Problem.**

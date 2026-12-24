@@ -145,4 +145,46 @@ describe("link-action stress tests (Svelte)", () => {
 
     unmount();
   });
+
+  it("4.5: 4000 clicks on one createLinkAction node — an event leaves nothing behind, bounded heap", async () => {
+    const { container, unmount } = renderWithRouter(router, ManyLinkActions, {
+      count: 1,
+    });
+    const element = container.querySelector("[data-testid='action-0']")!;
+    const inside = document.createElement("span");
+    // The link points at the route the router shows, so no click opens a page. What
+    // the action keeps of an event goes with it, also when a handler inside the link
+    // stops it in a way that the action does not see, and its turn never comes.
+    const click4000Times = async (): Promise<void> => {
+      for (let i = 0; i < 2000; i++) {
+        for (const target of [element, inside]) {
+          target.dispatchEvent(
+            new MouseEvent("click", { bubbles: true, cancelable: true }),
+          );
+        }
+
+        await Promise.resolve();
+      }
+    };
+
+    inside.addEventListener("click", (event) => {
+      // eslint-disable-next-line @typescript-eslint/no-deprecated -- old code of a page writes it
+      event.cancelBubble = true;
+    });
+    element.append(inside);
+    await tick();
+    await click4000Times();
+
+    const heapBefore = takeHeapSnapshot();
+
+    await click4000Times();
+
+    const heapAfter = takeHeapSnapshot();
+
+    unmount();
+
+    // The threshold sits between max(3× the healthy delta, 256 KB) and a third of the
+    // delta with the record of every stopped event left in place.
+    expect(heapAfter - heapBefore).toBeLessThan(0.5 * MB);
+  });
 });

@@ -71,7 +71,7 @@ src/
 │   └── vLink.ts                # v-link directive, and the stack of the providers on the page
 ├── dom-utils/                  # Symlink → shared/dom-utils/ (cross-adapter DOM helpers)
 │   ├── index.ts                # barrel
-│   ├── link-utils.ts           # shouldNavigate, targetsAnotherContext, anchorTargetsAnotherContext, buildHref, navigateWithHash, buildActiveClassName, shallowEqual, applyLinkA11y
+│   ├── link-utils.ts           # shouldNavigate, targetsAnotherContext, anchorTargetsAnotherContext, isLinkActivation, isInHyperlink, leadsAway, isPropagationStopped, buildHref, navigateWithHash, buildActiveClassName, shallowEqual, applyLinkA11y
 │   ├── route-announcer.ts      # createRouteAnnouncer — WCAG aria-live announcements
 │   ├── scroll-restore.ts       # createScrollRestoration — opt-in scroll capture + restore
 │   ├── scroll-spy.ts           # createScrollSpy — IntersectionObserver → URL hash (#575)
@@ -711,7 +711,12 @@ adds the listener that runs it, before Vue adds the handlers that the template
 gives the element. When a user clicks, a browser runs microtasks between two
 listeners, so one of those handlers can put the page to sleep before the next one
 runs. The same listener takes the link's value. The navigation starts in a second
-listener, after the handlers, if the element is still a link that opens in this tab.
+listener, after the handlers of the element and of what is inside it, unless one of
+them called the event off, took the route away or gave the element a `target`. The
+element's own handler can take it off the page, as a menu that closes does, and the
+route opens. One inside it, as the × of a card, cannot: the click was for that. An
+`<a href>` that leads to a page opens its route then too, because the browser would
+load that page (#3328).
 
 **Where nothing tells.** Some layouts leave a sleeping page outside its provider in
 the DOM too. A `<Teleport>` keeps its content where it was. Vue moves what a provider

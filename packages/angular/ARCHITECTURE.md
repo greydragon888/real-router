@@ -77,7 +77,7 @@ src/                            # Main entry — client API
 │   ├── NavigationAnnouncer.ts  # WCAG aria-live announcer
 │   └── index.ts
 ├── dom-utils/                  # Symlink → shared/dom-utils/
-│   ├── link-utils.ts           # buildHref, buildActiveClassName, applyLinkA11y, shouldNavigate, targetsAnotherContext, anchorTargetsAnotherContext, navigateWithHash, shallowEqual
+│   ├── link-utils.ts           # buildHref, buildActiveClassName, applyLinkA11y, shouldNavigate, targetsAnotherContext, anchorTargetsAnotherContext, isLinkActivation, isInHyperlink, leadsAway, isPropagationStopped, navigateWithHash, shallowEqual
 │   ├── route-announcer.ts      # createRouteAnnouncer
 │   ├── scroll-restore.ts       # createScrollRestoration (opt-in scroll capture + restore)
 │   ├── scroll-spy.ts           # createScrollSpy (opt-in IntersectionObserver → URL hash)
@@ -273,7 +273,7 @@ RealLink (@Directive, selector: a[realLink])
 ├── effect((onCleanup) => createActiveSource(..., stableParams(), ...) + subscribeSourceToSignal + skip-same-value branch)
 ├── updateHref() → el.setAttribute("href", ...) iff href !== prevHref
 ├── updateActiveClass() → classList.toggle(activeClass, isActive()) iff active flipped
-└── onClick(event) → shouldNavigate(event) ∧ ¬targetsAnotherContext(anchor.target) → navigateWithHash(...).catch(NOOP_CATCH)
+└── onClick(event) → ¬taken.has(event) ∧ shouldNavigate(event) ∧ ¬targetsAnotherContext(anchor.target) → navigateWithHash(...).catch(NOOP_CATCH)
 ```
 
 Subscription setup runs inside `effect(...)` scheduled from the **constructor** — signal inputs are readable inside the effect's first execution, so reading `routeName()`/`stableParams()`/`hash()` makes the source creation reactive. Setup in `ngOnInit` would capture the inputs once at mount and drift under AOT signal-input bindings. `routeParams` is routed through `createStableParams` (`computed` + `shallowEqual`) so a binding that hands a fresh object of the same content (a method call in the template, a `@for` refreshed with equal items) does not re-create the source or re-run `buildHref` until the param content actually changes — the Vue `<Link>` stabilizes its params the same way, and the stabilized params are always content-equal to the input.

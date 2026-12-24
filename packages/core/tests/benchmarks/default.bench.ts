@@ -10,16 +10,22 @@
  *            (splat backtracking, percent-decode, wide tree, deep nesting,
  *            constraints, optional params). HARVESTED from the removed
  *            path-matcher / route-tree leaf benches (§6.5 / §9.1).
+ *   A route with a codec — `matchPath/codec` and `start/codec`; their twins
+ *            under `rewritePathOnMatch: false` are in `source-path.bench.ts`.
  *
  * Different route data under the SAME (default) options is realistic
  * polymorphism, not megamorphism — option-specific forms (strict-query /
- * trailing-preserve / encoding) live in their own files (§9.2). Setup (routers
- * built + started, states captured) happens outside the measured task fns.
+ * trailing-preserve / source-path / encoding) live in their own files (§9.2).
+ * Setup (routers built + started, states captured) happens outside the measured
+ * task fns.
  */
 import { createRouter } from "../../src";
 import { getLifecycleApi, getPluginApi } from "../../src/api";
 import {
   batched,
+  batchedAsync,
+  CODEC_URL,
+  codecRoutes,
   deepName,
   deepPath,
   deepRoutes,
@@ -1008,6 +1014,13 @@ export async function run(): Promise<void> {
       start: "/route0",
       url: "/route250/extra",
     },
+    {
+      batch: 128,
+      name: "matchPath/codec",
+      routes: codecRoutes(),
+      start: "/",
+      url: CODEC_URL,
+    },
   ];
 
   for (const matchCase of matchCases) {
@@ -1020,6 +1033,20 @@ export async function run(): Promise<void> {
       matchCase.name,
       batched(matchCase.batch, () => {
         keep(api.matchPath(matchCase.url));
+      }),
+    );
+  }
+
+  // start: the page's first URL, read and committed. `stop()` puts the router
+  // back where the next `start()` finds no state.
+  {
+    const router = createRouter(codecRoutes());
+
+    bench.add(
+      "start/codec",
+      batchedAsync(60, async () => {
+        keep(await router.start(CODEC_URL));
+        router.stop();
       }),
     );
   }

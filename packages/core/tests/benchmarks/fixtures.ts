@@ -147,6 +147,21 @@ export function batched(iterations: number, fn: () => void): () => void {
 }
 
 /**
+ * `batched` for an operation that settles later: each call is awaited before
+ * the next one starts.
+ */
+export function batchedAsync(
+  iterations: number,
+  fn: () => Promise<void>,
+): () => Promise<void> {
+  return async () => {
+    for (let i = 0; i < iterations; i++) {
+      await fn();
+    }
+  };
+}
+
+/**
  * Retires heap debt BEFORE the first measured task of a suite.
  *
  * The process's first full GC is its heaviest (tsx compilation + suite-setup
@@ -263,4 +278,32 @@ export function splatRoutes(staticChildren: number): Route[] {
   children.push({ name: "catch", path: "/*path" });
 
   return [{ name: "base", path: "/base", children }];
+}
+
+/** The URL the codec arms read, `orders/:id` of {@link codecRoutes}. */
+export const CODEC_URL = "/orders/42?tab=items";
+
+/**
+ * A route whose codec reads its path param as a number and prints it back.
+ *
+ * The codec does next to nothing, so the arms weigh what the router does
+ * around it.
+ */
+export function codecRoutes(): Route[] {
+  return [
+    { name: "home", path: "/" },
+    {
+      name: "order",
+      path: "/orders/:id?tab",
+      decodeParams: ({ params, search }) => ({
+        params: { id: Number(params.id) },
+        search,
+      }),
+      encodeParams: ({ params, search }) => {
+        const id = params.id as number;
+
+        return { params: { id: String(id) }, search };
+      },
+    },
+  ];
 }

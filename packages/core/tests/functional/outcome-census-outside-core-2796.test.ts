@@ -1346,6 +1346,7 @@ const UNSUPPORTED_Z12 =
 
 const LEDGER: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   "packages/angular/src/directives/RealLink.ts": {
+    "<module> › slot:taken": NO,
     "onClick › reject:navigateWithHash (swallowed)": NO,
     "RealLink › slot:prevActiveClass": NO,
     "RealLink › slot:prevHref": NO,
@@ -1510,8 +1511,11 @@ const LEDGER: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "routeSelector › slot:entry": NO,
   },
   "packages/solid/src/directives/link.tsx": {
-    "handleClick › reject:navigate (swallowed)": NO,
-    "handleClick › sign:navigate": NO,
+    "<module> › slot:activations": NO,
+    "<module> › slot:links": NO,
+    "link › reject:navigate (swallowed)": NO,
+    "link › sign:navigate": NO,
+    "listen › slot:own": NO,
   },
   "packages/solid/src/hooks/useRouteExit.tsx": {
     "useRouteExit › sign:subscribeLeave": SIGNAL,
@@ -1614,10 +1618,12 @@ const LEDGER: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "hydrate › slot:startAt": NO,
   },
   "packages/svelte/src/actions/link.svelte.ts": {
-    "<module> › slot:delegationByRouter": NO,
-    "findRegisteredNode › slot:element": NO,
-    "getDelegation › slot:count": NO,
-    "getDelegation › slot:nodes": NO,
+    "<module> › slot:count": NO,
+    "<module> › slot:links": NO,
+    "<module> › slot:turns": NO,
+    "arrive › slot:isCaptured": NO,
+    "arrive › slot:isStopped": NO,
+    "arrive › slot:preventedBy": NO,
     "navigate › reject:navigate (swallowed)": NO,
     "navigate › sign:navigate": NO,
   },
