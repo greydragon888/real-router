@@ -1,5 +1,14 @@
 # @real-router/angular
 
+## 0.26.2
+
+### Patch Changes
+
+- [#3333](https://github.com/greydragon888/real-router/pull/3333) [`d50c06b`](https://github.com/greydragon888/real-router/commit/d50c06bf9d6cc233b377d9a0440675c91456457f) Thanks [@greydragon888](https://github.com/greydragon888)! - Of two `realLink`s that open in this tab, one inside the other, only the inner one opens its route ([#3328](https://github.com/greydragon888/real-router/issues/3328))
+
+  - A click on the inner link opened both routes, the outer one last, so the page ended there.
+  - A click event is taken once, by one link. A test that sends the same event object again opens nothing the second time: make an object for each click.
+
 ## 0.26.1
 
 ### Patch Changes
