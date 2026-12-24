@@ -1016,7 +1016,7 @@ const NARRATION_BASELINE: readonly Row[] = [
   {
     file: "packages/core/src/engine/path-matcher/registration/errors.ts",
     form: "was/were + state",
-    count: 2,
+    count: 1,
   },
   {
     file: "packages/core/src/engine/path-matcher/registration/trie.ts",

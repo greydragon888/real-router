@@ -91,11 +91,12 @@ function throwOptionalRemoved(segment: string): never {
 
 /**
  * `constraint-removed` (M1): a `<re>` constraint or a stray `<`/`>`. The backstop
- * tier — a short recipe (the gate's rich tier names the offending segment). Regex
- * constraints were dropped; validate the value in a guard instead.
+ * tier — a short recipe (the gate's rich tier names the route too). What answers
+ * a value that does not fit is `noMatch()`, from the `decodeParams` of each route
+ * whose URL carries it: a match asks the matched route's alone, no ancestor's.
  */
 function throwConstraintRemoved(segment: string): never {
-  throw at.plain`Regex constraints are not supported: '<' and '>' are reserved in path segments ("${segment}"). Match it as a plain string and validate the value in a canActivate guard.`;
+  throw at.plain`Regex constraints are not supported: '<' and '>' are reserved in path segments ("${segment}"). Match it as a plain string and, for a value that does not fit, throw noMatch() from the decodeParams of every route whose URL carries it.`;
 }
 
 export function throwNonAsciiStatic(segment: string): never {

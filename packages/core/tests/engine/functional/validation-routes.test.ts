@@ -313,6 +313,14 @@ describe("validateRoutePath (via public validateRoute)", () => {
         }).toThrow(/'<' and '>' are reserved in path segments/u);
       });
 
+      it("advises noMatch() from decodeParams for a value that does not fit (#3017)", () => {
+        expect(() => {
+          validatePath(String.raw`/:id<\d+>`, routeName, methodName);
+        }).toThrow(
+          "for a value that does not fit, throw noMatch() from the decodeParams of every route whose URL carries it",
+        );
+      });
+
       it("the recipe is a route-contextual TypeError", () => {
         expect(() => {
           validatePath(String.raw`/:id<\d+>`, routeName, methodName);

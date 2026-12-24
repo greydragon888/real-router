@@ -616,6 +616,14 @@ describe("SegmentMatcher", () => {
         );
       }
     });
+
+    it("advises noMatch() from decodeParams for a value that does not fit (#3017)", () => {
+      expect(() =>
+        createMatcher([{ name: "r", path: String.raw`/:id<\d+>` }]),
+      ).toThrow(
+        "for a value that does not fit, throw noMatch() from the decodeParams of every route whose URL carries it",
+      );
+    });
   });
 
   // A param name repeated within one route (`/:id/:id`, a param+splat clash
@@ -4132,10 +4140,7 @@ describe("SegmentMatcher", () => {
       // revision of this cell pinned the opposite — "rethrow anything that is
       // not a `URIError`". That makes the default fail-OPEN, and the contract
       // then rests on an enumeration of every thrower reachable from the parse
-      // being complete; it was not, twice. `match()` must never throw on INPUT,
-      // and no caller of `matchPath` catches — `browser-plugin`, `hash-plugin`,
-      // four sites in `navigation-plugin`, `ssr-utils.getStaticPaths`, and
-      // `preload-plugin`'s `mouseover` listener.
+      // being complete; it was not, twice. `match()` must never throw on INPUT.
       //
       // So: an UNTAGGED error, of any class, is swallowed like the `URIError`.
       const onUntaggedConfigLookalike = build(() => {

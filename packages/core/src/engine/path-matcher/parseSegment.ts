@@ -41,7 +41,7 @@ export type SegmentErrorCode =
   | "trailing-marker" // #1324 — a param name ending in a bare `:`/`*`
   | "fused-marker" // #1050 — a marker glued after a static prefix
   | "optional-removed" // M1 — a `:x?`/`*x?` optional modifier (removed; two sibling routes)
-  | "constraint-removed"; // M1 — a `<re>` constraint or stray `<`/`>` (removed; validate in a guard)
+  | "constraint-removed"; // M1 — a `<re>` constraint or stray `<`/`>` (removed; `noMatch()` from `decodeParams`)
 
 export interface SegmentError {
   readonly error: SegmentErrorCode;

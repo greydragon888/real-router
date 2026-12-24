@@ -556,6 +556,9 @@ export interface Route<
    *   (`/*rest`), or to no route;
    * - any other throw refuses the URL: the operation that read it fails.
    *
+   * A child's URL, an index child's too, runs the child's decoder alone: a
+   * child that carries a param this one checks needs a check of its own.
+   *
    * Only the URL side runs it: `navigate`, `buildPath` and `makeState` take
    * params in the form it returns. So it must undo `encodeParams` and add no
    * key — a key only the decoder writes is in the state after a reload and
