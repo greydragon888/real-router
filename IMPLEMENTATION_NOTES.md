@@ -18147,7 +18147,7 @@ A battery of 48 mutants (`.claude/prompts/mutants.mjs`, the whole `door-census` 
 - **One `try` over the whole body.** The lookup's throws — a route codec that refuses an entry the lookup reads among them —, the check at `navigateToState:entry` and `REENTRANT_NAVIGATION` from a router listener all leave as a rejection: a `try` that leaves out the lookup fails 28 cells of `tests/functional`, one that leaves out `#stage` fails 6, `pending-traverse-retired-1802.test.ts` among them.
 - **`start()`'s policy for the plugin's own refusals** (owner decision 2 of #3195): one line when nothing handles the refusal, none when the caller handles it before yielding. "No history entry" stays a plain `Error`.
 - **What changed besides.** The navigation path settles one microtask earlier, as `router.navigate()` does. The plugin's own refusals settle later — `.catch` at the second hop, `await` at the third — and come as a `WatchedPromise`. On a router that has not started, the call hands out core's frozen cached rejection, the object `router.navigate()` returns.
-- **A codec's throw on an entry is not caught in `entryToState`.** An entry whose URL a route's `decodeParams` refuses makes each history extension that reaches it throw, as before, and the `traverseToLast` lookup rejects with that error through the net. A catch there, like the one `printedPagePath` has for the page, was written in this change and taken out by the owner (2026-12-11): the history extensions are doors of the class "`matchPath` is total on its input", and the owner's decision (c) of #3017 puts one boundary in core and leaves the doors untouched. With the catch put back, both cells of the `REFUSALS` row "a route codec refuses an entry the lookup reads" fail. **Updated on 2026-12-24 (#3017):** (a) replaced (c), and the rule stands: a door reads its address with `PluginApi.readPath`, so it has nothing to catch. `traverseToLast` reads its entries that way, and one it cannot read still rejects the call. The other extensions call `matchPath`, and a codec's throw leaves them.
+- **A codec's throw on an entry is not caught in `entryToState`.** An entry whose URL a route's `decodeParams` refuses makes each history extension that reaches it throw, as before, and the `traverseToLast` lookup rejects with that error through the net. A catch there, like the one `printedPagePath` has for the page, was written in this change and taken out by the owner (2026-12-11): the history extensions are doors of the class "`matchPath` is total on its input", and the owner's decision (c) of #3017 puts one boundary in core and leaves the doors untouched. With the catch put back, both cells of the `REFUSALS` row "a route codec refuses an entry the lookup reads" fail. **Updated on 2026-12-24 (#3017):** (a) replaced (c), and the rule stands: a door reads its address with `PluginApi.readPath`, so it has nothing to catch. `traverseToLast` and the other extensions read their entries that way and skip one they cannot read, with a line (the entry "A reader of an address answers without a throw").
 - **Measured on the fix:** rolling the whole fix back turns 17 cells of `tests/functional` red, all of them in `traverse-to-last-unawaited-2848.test.ts`.
 
 ## A test holds the shape of a package README (#3226, 2026-12-11)
@@ -19834,3 +19834,47 @@ await (state === undefined || state.name === UNKNOWN_ROUTE
 - `matchPath` under `rewritePathOnMatch: false` prints as well: 296 → 343 ns for a static path, 768 → 1103 ns with a param and a query, 844 → 1174 ns with a codec (tsx, one machine). At the default `true` the difference is noise.
 - A page whose state does not print no longer opens: a codec that needs a value the decoder leaves out, an `encodeParams` with no `decodeParams` that expects anything but the URL's text, a `forwardTo` whose target has a path param the source lacks and no default fills.
 - `replace()` throws what the print of the current state throws, after the new table is in place, as it does for a decoder (#3064).
+
+## A reader of an address answers without a throw, and names what threw (#2853, #3017, 2026-12-24)
+
+**Problem.**
+
+A reader asks the router about a route and starts no navigation: a predicate, a link's `href`, a preload under the pointer, the history helpers, the reads hydration makes. A callback of the application runs there — `decodeParams`, `encodeParams`, `forwardTo`, an interceptor — and each reader had an answer of its own for its throw:
+
+- **preload-plugin** let it out of a DOM listener, as a window error.
+- **The history helpers of navigation-plugin** threw to the render that called them, and an unreadable entry newer than the one sought failed `traverseToLast()`.
+- **`buildHref`** said "is not defined" about any throw, and without a URL plugin it printed the literal path of the route instead, where the click did not lead.
+- **`canNavigateTo()`** was silent about an `encodeParams` that throws, and hydration about a payload whose state does not print.
+- **`completeHydration()`** did not read an address the application had left, by a redirect to sign in, and so nothing named a codec that refuses the page a visitor opened.
+
+**Solution.**
+
+A reader gives the answer the failed operation would end in, and one line carries the error:
+
+| reader | answer | line |
+| --- | --- | --- |
+| `canNavigateTo()` | `false` | `warn` of core |
+| `href` of a link | no attribute | `console.error` |
+| the state of a hydration payload | not adopted | `warn` of ssr-utils |
+| preload | nothing is loaded | `warn` of preload-plugin |
+| history helpers, the lookup of `traverseToLast()` | the entry is no route's | `warn` of navigation-plugin |
+| the reads of the address in hydration | as for an address that shows another page | the line of `completeHydration()`'s rejection, written by core |
+
+- **`api.readPath()` reads the address.** It hands the refusal back in `refused`, so a reader has nothing to catch (the entry "`traverseToLast` hands back core's promise").
+- **`router.urlToPath(url)`**, a member of the three URL plugins, turns a link's URL into a router path and answers `undefined` for one of another origin or outside `base`. hash-plugin does not compare the path before `#`, as its `matchUrl` does not, so a link to another hash router of the origin reads as its own.
+- **`door-census/route-callback-callers.test.ts`** holds a verdict for every place outside core that calls a member which runs a callback of a route, the navigating members aside. It refuses a `catch` around a read of an address, and names each one that stands further up the call.
+
+**Why.**
+
+- **An answer and not a throw.** A render and a DOM listener have no caller that could handle it. The operations keep theirs: `matchPath`, `matchUrl`, `buildPath` and `buildUrl` throw to a caller who asked for the value.
+- **No `catch` around a read of an address.** The owner's rule of #2848: the place that knows what a callback threw is core, and a copy of that knowledge in each reader is what this class of defects was made of. A reader that prints a route — `buildHref`, `canNavigateTo()`, the payload — keeps its `catch`: no door hands back a refused print.
+- **Core's refusal and an encoder's throw are told apart by who threw.** A param nobody gave is an answer, `false` without a line (#725). The head of the message does not tell the two apart: an encoder that prints another route throws a refusal of core's own. `encoderThrows.ts` records the object at the one place that calls an encoder.
+- **`urlToPath` and not `matchUrl` for a preload.** `matchUrl` reads the path of any URL, so a link to another site could preload a route of this one. A login in the URL is left out of the comparison of origins: on a page opened as `https://user:pass@host/` the links carry it and `location.href` does not.
+- **The step reads the address after the application has left.** The start answers from the payload, so no other reader names the refusal. The rejection is core's, and the router stays where it is.
+
+**The price.**
+
+- A reader called in a render writes its line on every render, as the `href` line always did.
+- `completeHydration()` reads the address of a page the application has left: one more call of its route's callbacks per page load.
+- `TRANSITION_ERROR` carries that refusal, so an adapter's `RouterErrorBoundary` shows it over the page the application went to.
+- preload-plugin needs a URL plugin with `urlToPath`. With an earlier one it preloads nothing and says so at the start.

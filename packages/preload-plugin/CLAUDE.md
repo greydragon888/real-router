@@ -18,7 +18,7 @@
 2. On `mouseover`: finds the closest `<a href>` ancestor, debounces by `delay` ms
 3. On `touchstart`: finds the anchor, starts a `TOUCH_PRELOAD_DELAY` (100ms) timer
 4. On `touchmove`: cancels the touch timer if vertical scroll > `TOUCH_SCROLL_THRESHOLD` (10px)
-5. On the `mouseover` / `touchstart` itself, before the timer: `router.matchUrl?.(anchor.href)` → `api.getRouteConfig(name)?.preload`, a factory compiled via `factory(router, getDependency)` and cached by route name until the route leaves the tree or its `preload` changes (see "Preload function caching")
+5. On the `mouseover` / `touchstart` itself, before the timer: `router.urlToPath?.(anchor.href)` → `api.readPath(path)` → `api.getRouteConfig(name)?.preload`, a factory compiled via `factory(router, getDependency)` and cached by route name until the route leaves the tree or its `preload` changes (see "Preload function caching")
 6. On timer fire: calls the compiled `preload({ params, search })` as fire-and-forget; errors silently caught (async rejection, synchronous throw, or non-Promise return)
 
 Ghost mouse event suppression: touch devices fire a synthetic `mouseover` after `touchstart`. The plugin records the last touch target/timestamp and suppresses any `mouseover` from the same target within 2500ms.
@@ -64,7 +64,11 @@ All three listeners attach to `document` with `{ capture: true, passive: true }`
 
 ### URL-plugin dependency is duck-typed
 
-`router.matchUrl` is added by the installed URL plugin — `@real-router/browser-plugin`, `@real-router/hash-plugin` or `@real-router/navigation-plugin`. The preload plugin uses optional chaining (`router.matchUrl?.()`) so it degrades gracefully without one — preloads simply never fire.
+`router.urlToPath` is added by the installed URL plugin — `@real-router/browser-plugin`, `@real-router/hash-plugin` or `@real-router/navigation-plugin`. It answers `undefined` for a URL the application does not print — another origin, a path outside `base`, under hash-plugin a URL whose fragment is no path — so such a link preloads nothing, and the route table is not asked about it. The preload plugin uses optional chaining (`router.urlToPath?.()`) so it degrades gracefully without a URL plugin — preloads simply never fire. A URL plugin that adds `matchUrl` and no `urlToPath`, a third-party one or an earlier release, leaves every link unread too, and `onStart` says so with one `warn`.
+
+### A link that cannot be read (#3017)
+
+`api.readPath` hands back what a callback of the link's route threw — `decodeParams`, `encodeParams`, `forwardTo`, an interceptor. The plugin preloads nothing and writes one `warn` per hover or touch, `The link "<href>" cannot be read, so it is not preloaded`, with the error. Nothing leaves the DOM listener, so there is no window error. `tests/functional/unreadable-link-3017.test.ts` owns the table.
 
 ### SSR safety
 
@@ -74,7 +78,7 @@ The factory function checks `typeof document === "undefined"` before instantiati
 
 `#compiledPreloads` caches compiled preload functions by `state.name`. A `PreloadFnFactory(router, getDependency)` call that answers a function happens once per route name while its entry stays, and the function it answers is not read. **Config-change invalidation is lazy:** on the next hover/touch, `#resolvePreload` re-reads `getRouteConfig` and recompiles when the `factory` reference differs (so `update`/`replace` that swap the factory are picked up automatically). If the factory throws, or answers a thenable — an async function written in place of the factory, refused as core's `compileGuardFactory` refuses one, its promise consumed (#3113) — the result is not cached and the factory is retried on next hover/touch.
 
-**Removed-route cleanup (TREE_CHANGED):** the plugin subscribes to `getRoutesApi(router).subscribeChanges()` and deletes `#compiledPreloads` entries for routes removed via `remove`/`replace`, and clears the whole map on `clear`. Without this, those entries would be unreachable dead memory until teardown (`matchUrl` never resolves a removed route, so the lazy path can't reclaim them). `add`/`update` need no `#compiledPreloads` handling — lazy revalidation covers them. (The href-keyed `#stateCache` is different: it has no lazy path, so the same `TREE_CHANGED` handler clears it wholesale on **every** structural op — see the State-cache gotcha above, #805.)
+**Removed-route cleanup (TREE_CHANGED):** the plugin subscribes to `getRoutesApi(router).subscribeChanges()` and deletes `#compiledPreloads` entries for routes removed via `remove`/`replace`, and clears the whole map on `clear`. Without this, those entries would be unreachable dead memory until teardown (a link's reading never answers a removed route, so the lazy path can't reclaim them). `add`/`update` need no `#compiledPreloads` handling — lazy revalidation covers them. (The href-keyed `#stateCache` is different: it has no lazy path, so the same `TREE_CHANGED` handler clears it wholesale on **every** structural op — see the State-cache gotcha above, #805.)
 
 ### Module augmentation
 
@@ -83,5 +87,5 @@ The factory function checks `typeof document === "undefined"` before instantiati
 ## See Also
 
 - [ARCHITECTURE.md](ARCHITECTURE.md) — Design decisions and data flow
-- [packages/browser-plugin/CLAUDE.md](../browser-plugin/CLAUDE.md) — Provides `router.matchUrl`
+- [packages/browser-plugin/CLAUDE.md](../browser-plugin/CLAUDE.md) — Provides `router.urlToPath`
 - [Plugin Architecture](https://github.com/greydragon888/real-router/wiki/plugin-architecture) — How plugins integrate with the router

@@ -72,9 +72,9 @@ const routerIn = (mode: Mode, options: Options = {}): Router => {
 /** The warning the plugin prints for `key` handed in the path bag of `route`. */
 const misChanneled = (route: string, key: string): string =>
   `[router] Route "${route}" declares \`${key}\` as a query param, but it was given in the ` +
-  `\`params\` bag — the path channel. The URL is built without it, so the href does not match ` +
-  `what you asked for; a plain click throws, but a ⌘-click, a copied link and server-rendered ` +
-  `markup all follow the wrong URL in silence. Pass it in \`search\` instead.`;
+  `\`params\` bag — the path channel. \`router.buildPath\` prints the URL without it and ` +
+  `\`router.isActiveRoute\` does not compare it with the page's query, while \`router.navigate\` ` +
+  `throws on the same arguments. Pass it in \`search\` instead.`;
 
 describe("#2388 — the render-path doors, as this plugin consumes the channels", () => {
   beforeEach(() => {

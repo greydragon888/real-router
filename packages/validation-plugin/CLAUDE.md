@@ -121,11 +121,11 @@ A declared QUERY name carrying a value in the `params` bag is reported at
 `IS_ACTIVE_ROUTE`**, raised after the door's `:entry` checks. One reporter
 handles both, so a route and key warn once across the two doors.
 
-⚠ **The silence it closes reaches only the paths that never click.** A plain
-left-click throws — `<Link>` hands the same bag to `router.navigate`, and P1's
-throw is synchronous, so the component's own `.catch(() => {})` does not see it.
-What follows the wrong href instead is ⌘/ctrl/shift/middle-click, `target="_blank"`,
-a copied link, and server-rendered markup.
+⚠ **The silence it closes is that of a direct caller of the two doors.** A
+`<Link>` is not silent: its href comes from the resolving door, which refuses
+the key, so it renders none and logs why, and its click throws from
+`router.navigate`. A caller that prints `router.buildPath()` into markup of its
+own gets a URL without the key, and only this report says so.
 
 ⚠ **A warning, not a throw**, because neither door has an error channel — one
 returns a string, the other a boolean — and #2124 measured that wiring core's

@@ -104,7 +104,7 @@ navigationPluginFactory(opts?, browser?)   ← factory.ts
                 │           │
                 │           │  Constructor:
                 │           │  - registers start interceptor
-                │           │  - calls api.extendRouter({buildUrl, matchUrl, getLocation, holdAddress, replaceHistoryState, ...9 exclusive})
+                │           │  - calls api.extendRouter({buildUrl, matchUrl, urlToPath, getLocation, holdAddress, replaceHistoryState, ...9 exclusive})
                 │           │  - creates navigate event handler and lifecycle
                 │           │
                 │           └── .getPlugin()  → Plugin { onStart, onStop, ... }
@@ -274,6 +274,7 @@ declare module "@real-router/core" {
       options?: { hash?: string },
     ) => string;
     matchUrl: (url: string) => State | undefined;
+    urlToPath: (url: string) => string | undefined;
     replaceHistoryState: (
       name: string,
       params?: Params,
@@ -304,6 +305,7 @@ this.#removeExtensions = api.extendRouter({
   buildUrl: pluginBuildUrl,
   matchUrl: (url: string) =>
     api.matchPath(urlToPath(url, options.base)) ?? undefined,
+  urlToPath: (url: string) => ownUrlToPath(url, options.base),
   getLocation: () => browser.getLocation(),
   holdAddress: this.#addressHold.holdAddress,
   replaceHistoryState: createReplaceHistoryState(
@@ -345,7 +347,7 @@ router.usePlugin(navigationPluginFactory(opts))
         │     │     getPreviousState() are both undefined, stages the record of
         │     │     the router's first transition or commit
         │     │     (cross-document load: F5/back-forward/typed URL — see C9)
-        │     └── api.extendRouter({buildUrl, matchUrl, getLocation, holdAddress, replaceHistoryState, ...9 exclusive})
+        │     └── api.extendRouter({buildUrl, matchUrl, urlToPath, getLocation, holdAddress, replaceHistoryState, ...9 exclusive})
         │           → stores returned unsubscribe as #removeExtensions
         │
         ├── plugin.getPlugin() → { onStart, onStop, onTransitionStart, onTransitionSuccess, teardown }
@@ -675,16 +677,18 @@ publishes its own.
 
 ## History Extensions
 
-All history extensions in `history-extensions.ts` use `entryToState()` to convert `NavigationHistoryEntry` objects to `State`:
+The history extensions that answer about a route convert `NavigationHistoryEntry` objects to `State` with `entryToState()`; the lookup of `traverseToLast` makes the same reading through `readEntryUrl()`:
 
 ```typescript
 function entryToState(entry, api, base): State | undefined {
   if (!entry?.url) return undefined;
-  return (
-    api.matchPath(extractPathFromAbsoluteUrl(entry.url, base)) ?? undefined
-  );
+  // api.readPath; a refusal is one warn and no reading
+  const reading = readEntryUrl(entry.url, api, base);
+  return routeStateOf(reading); // the not-found page is no route's state
 }
 ```
+
+An entry whose URL a callback of its route throws on — `decodeParams`, `forwardTo`, an interceptor, an `encodeParams` that cannot print what was read — is no route's: `peekBack` and `peekForward` answer `undefined` for it, and the others go on without it. Each reading of it writes one `warn` with the URL and the error. `api.readPath` hands the refusal back instead of throwing it, so no reader here has a `catch`.
 
 `extractPathFromAbsoluteUrl` delegates to `safeParseUrl` — never throws,
 returns a string path for any input (malformed URL → best-effort path the
@@ -711,7 +715,7 @@ URL matching is always authoritative — it reflects the current route config.
 
 ### traverseToLast
 
-`traverseToLast(routeName)` finds the last history entry matching the route that is not the page the router shows: it skips the current entry, and every entry of that page. The page's path is matched and printed as each entry's URL is — `matchPath`, then `forwardState` and `buildPathResolved` — and an entry whose state prints the same path is of the page, whatever trailing slash either URL keeps. A page that cannot be read so — no route matches its path, or reading it throws — keeps its own path. It stages a record — `navigationType: "traverse"` metadata, the entry's key and its fragment — for the `navigate()` of the reading the lookup made of that entry, which commits the state a Back onto that entry commits. On `onTransitionSuccess` of the transition that call starts, the plugin calls `browser.traverseTo(key)` instead of `browser.navigate()`.
+`traverseToLast(routeName)` finds the last history entry matching the route that is not the page the router shows: it skips the current entry, and every entry of that page. The page's path is read and printed as each entry's URL is — `readPath`, then `buildPathResolved` — and an entry whose state prints the same path is of the page, whatever trailing slash either URL keeps. A page that cannot be read so — no route matches its path, or a callback refuses it — keeps its own path, without a line. An entry that cannot be read is skipped, with one. It stages a record — `navigationType: "traverse"` metadata, the entry's key and its fragment — for the `navigate()` of the reading the lookup made of that entry, which commits the state a Back onto that entry commits. On `onTransitionSuccess` of the transition that call starts, the plugin calls `browser.traverseTo(key)` instead of `browser.navigate()`.
 
 The call hands back the promise of that `navigate()` as it is, so once the navigation starts, a call nobody awaits leaves what `router.navigate()` leaves. Its body runs inside one `try`: anything thrown before that promise exists — among them no entry of the route, a browser without a current entry, a synchronous refusal of the call — rejects through `reportUnawaited` from `@real-router/core/utils`, which logs it once unless the caller handles it before yielding.
 

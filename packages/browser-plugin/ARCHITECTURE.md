@@ -12,7 +12,7 @@ Contains no navigation business logic — only URL synchronization and browser e
 **Integration points with the core:**
 
 - `addInterceptor("start", ...)` — makes `path` in `router.start()` optional
-- `extendRouter()` — formally registers `buildUrl`, `matchUrl`, `getLocation`, `holdAddress`, `replaceHistoryState` on the router instance with conflict detection and automatic cleanup
+- `extendRouter()` — formally registers `buildUrl`, `matchUrl`, `urlToPath`, `getLocation`, `holdAddress`, `replaceHistoryState` on the router instance with conflict detection and automatic cleanup
 - `declare module "@real-router/core"` — adds compile-time types for the above methods to the `Router` interface
 - Plugin hooks (`onStart`, `onStop`, `onTransitionSuccess`, `teardown`) — react to router events
 
@@ -83,7 +83,7 @@ browserPluginFactory(opts?, browser?)         ← public
                             │    mutable {name, params, search, path} buffer (the
                             │    History API gets a stamped copy, so reuse is safe)
                             │  - createStartInterceptor (via browser-env)
-                            │  - api.extendRouter({buildUrl, matchUrl, getLocation, holdAddress, replaceHistoryState})
+                            │  - api.extendRouter({buildUrl, matchUrl, urlToPath, getLocation, holdAddress, replaceHistoryState})
                             │  - createPopstateHandler + createPopstateLifecycle
                             │  - REGISTERED.add(router); teardown deletes it
                             │
@@ -190,6 +190,7 @@ declare module "@real-router/core" {
   interface Router {
     buildUrl: (name: string, params?: Params) => string;
     matchUrl: (url: string) => State | undefined;
+    urlToPath: (url: string) => string | undefined;
     replaceHistoryState: (name: string, params?: Params) => void;
     start(path?: string): Promise<State>; // overload — makes path optional
   }
@@ -215,6 +216,7 @@ const removeExtensions = api.extendRouter({
   buildUrl: pluginBuildUrl,
   matchUrl: (url: string) =>
     api.matchPath(urlToPath(url, options.base)) ?? undefined,
+  urlToPath: (url: string) => ownUrlToPath(url, options.base),
   getLocation: () => browser.getLocation(),
   holdAddress: addressHold.holdAddress,
   replaceHistoryState: (...args) => {
@@ -240,7 +242,7 @@ const lifecycle = createPopstateLifecycle({
   handler,
   cleanup: () => {
     removeStartInterceptor();
-    removeExtensions(); // ← removes buildUrl, matchUrl, getLocation, holdAddress, replaceHistoryState
+    removeExtensions(); // ← removes buildUrl, matchUrl, urlToPath, getLocation, holdAddress, replaceHistoryState
     claim.release();
     urlClaim.release(); // ← releases the shared "url" hash namespace
   },
@@ -494,7 +496,7 @@ router.usePlugin(browserPluginFactory(opts))
               ├── Claims context namespace ("browser")
               ├── Creates updateState = createUpdateBrowserState() (per-instance buffer)
               ├── Registers start interceptor (closure-captured removeStartInterceptor)
-              ├── api.extendRouter({buildUrl, matchUrl, getLocation, holdAddress, replaceHistoryState})
+              ├── api.extendRouter({buildUrl, matchUrl, urlToPath, getLocation, holdAddress, replaceHistoryState})
               │     → closure-captured removeExtensions
               ├── REGISTERED.add(router); teardown deletes it
               └── Returns Plugin { onStart, onStop, onTransitionSuccess, teardown }

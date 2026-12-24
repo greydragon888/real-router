@@ -238,12 +238,12 @@ browser-plugin imports from `browser-env`:
 - `createAddressHold` — the `holdAddress()` extension and the verdict `onTransitionSuccess` asks (#3234)
 - `createPopstateHandler`, `createPopstateLifecycle` — popstate lifecycle
 - `shouldReplaceHistory`, `createUpdateBrowserState`, `canSkipPopstateHistoryWrite` — transition handling
-- `urlToPath` — URL parsing (it wraps `safeParseUrl`)
+- `urlToPath` — URL parsing (it wraps `safeParseUrl`), and `ownUrlToPath`, the router's `urlToPath`: the same for a URL of the application, `undefined` for any other
 - `extractPath`, `buildUrl` — the location's path with `base` stripped, and a path with `base` prefixed
 - `getDecodedHash`, `normalizeHashInput`, `encodeHashFragment` — the URL fragment
 - `sharedUrlPluginDefaults`, `createOptionsValidator`, `safeBaseRule` — options, their defaults and validation
 
-Plugin uses `api.extendRouter()` to formally register `buildUrl`, `matchUrl`, `getLocation`, `holdAddress`, `replaceHistoryState` on the router instance. The returned unsubscribe function is called in `teardown` to remove them. `declare module` augmentation in `index.ts` provides compile-time types for these methods.
+Plugin uses `api.extendRouter()` to formally register `buildUrl`, `matchUrl`, `urlToPath`, `getLocation`, `holdAddress`, `replaceHistoryState` on the router instance. The returned unsubscribe function is called in `teardown` to remove them. `declare module` augmentation in `index.ts` provides compile-time types for these methods.
 
 ### Router Extensions
 
@@ -251,6 +251,7 @@ Plugin uses `api.extendRouter()` to formally register `buildUrl`, `matchUrl`, `g
 | ------------------------------------------------------------------ | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `buildUrl(name, params?, search?, options?: { hash? })`            | `string`             | Build full URL with base path. Query channel at position 3, options at position 4 (#1548). Optional `hash` (decoded, no leading `#`) is encoded via `encodeURI(s).replace(/#/g, "%23")` and appended. |
 | `matchUrl(url)`                                                    | `State \| undefined` | Parse URL to router state                                                                                                                                                                                    |
+| `urlToPath(url)`                                                   | `string \| undefined` | The router path a link of this application names, `undefined` for a URL of another origin or outside `base`. Looks up no route and calls no callback of one, so it never throws (#3017) |
 | `getLocation()`                                                    | `string`             | The router path of the address the browser shows — what `start()` starts from without a path (#3234) |
 | `holdAddress()`                                                    | `() => void`         | Holds the address until the returned function runs or the router commits another state — see "The address hold" (#3234) |
 | `replaceHistoryState(name, params?, search?, options?: { hash? })` | `void`               | Update browser URL without triggering navigation. Tri-state `hash`: `undefined` preserves, `""` clears, value sets.                                                                                          |

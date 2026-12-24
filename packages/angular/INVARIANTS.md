@@ -47,15 +47,15 @@ are the same code.
 
 | # | Invariant | Why it must hold |
 |---|-----------|-----------------|
-| 1 | **Fallback to the RESOLVING door** — when `router.buildUrl` returns `undefined`, the helper falls back to `forwardState` + `buildPath` | Memory/console runtimes have no URL plugin; the fallback keeps `<a realLink>` usable everywhere, and resolves `forwardTo` so the href is where the click lands (#2250) |
-| 2 | **Prefers `buildUrl` when available** — when `buildUrl` returns a string, that wins over `buildPath` | URL-aware plugins need to control the rendered href format |
+| 1 | **Fallback to the RESOLVING door** — when `router.buildUrl` returns `undefined`, the helper falls back to `forwardState` + `buildPathResolved` | Memory/console runtimes have no URL plugin; the fallback keeps `<a realLink>` usable everywhere, and resolves `forwardTo` so the href is where the click lands (#2250) |
+| 2 | **Prefers `buildUrl` when available** — when `buildUrl` returns a string, that wins over core's own print | URL-aware plugins need to control the rendered href format |
 | 3 | **Idempotence** — same args produce the same result; no side effects on success | Referential transparency is required for memoization and Angular signal-based change detection |
-| 4 | **Invalid routeName → `undefined` + `console.error`** — when both `buildUrl` and `buildPath` throw, the helper returns `undefined` and logs a single error | Directive renders without `href` (defensive UX) instead of crashing the tree |
+| 4 | **A throw → `undefined` + one `console.error`** — "Route … is not defined" for a route the table lacks, "The href of route … could not be built" with the error for any other | Directive renders without `href` (defensive UX) instead of crashing the tree; the line tells a missing route from a callback that threw |
 | 5 | **Hash encoding (RFC 3986 + defensive `%23`)** — fallback path appends `encodeURI(hash).replaceAll("#", "%23")` | `encodeURI` does NOT touch `#`; without the defensive replacement, `<a realLink hash="a#b">` would produce `…#a#b`, a different fragment |
 | 6 | **Leading `#` stripped** — `<a realLink hash="#section">` and `<a realLink hash="section">` produce identical href | Convenience for consumers pasting a literal fragment |
 | 7 | **`buildUrl` options shape** — no-hash calls pass `options=undefined`; with-hash calls pass `{ hash: <stripped> }`, never `{ hash: undefined }` | Plugins distinguish "no hash intent" from "explicit empty hash" |
 | 8 | **Route name verbatim** — extended-ASCII names (digits, `-`, `_`) and Unicode names pass through without sanitization | The helper is content-agnostic; any pre-validation belongs to the router layer |
-| 9 | **buildPath alone throws → undefined + console.error** — isolates the URL-plugin-absent error path | A regression that silently swallowed buildPath errors only would surface here |
+| 9 | **`buildPath` of a router `getPluginApi` refuses throws → `undefined` + one `console.error`** — "could not be built", with the error | A test double or a `Proxy` over a router has no resolving door, so `buildPath` prints its links; a regression that swallowed the errors of that arm alone would surface here |
 | 10 | **Non-string params (BigInt, Symbol, Date) pass through verbatim** — forwarded by reference, no coercion | Locks the verbatim-passthrough contract |
 | 11 | **Long routeName + Unicode pass through verbatim** | If the helper ever URL-encoded the name, Unicode-routed pages would break |
 | 12 | **encodeFragmentInline matches the documented RFC 3986 + `%23` formula** | `encodeFragmentInline` (dom-utils) and `encodeHashFragment` (browser-env) are two independent copies of the same formula — drift sentinel |

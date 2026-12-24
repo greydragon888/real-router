@@ -177,6 +177,7 @@ This document lists all invariants that must hold in `@real-router/navigation-pl
 **Postcondition:**
 - `entryToState(entry, api, base)` returns `{ name: "users.view", params: { id: "123" }, search: {}, path: "/users/123", ... }` under the default `queryParamsMode`
 - If entry URL doesn't match any route, returns `undefined`
+- If a callback of the entry's route throws on its URL, returns `undefined` and writes one `warn` with the error; it never throws (#3017). `noMatch()` from `decodeParams` is no match, without a line
 - Base path is correctly stripped before matching
 - The entry's query goes to matching with its path (#449): the default mode drops the undeclared `sort`, as above; `strict` matches no route (`undefined`); `loose`, or a route declaring `?sort`, puts it in `search` and `path`
 
@@ -276,7 +277,7 @@ This document lists all invariants that must hold in `@real-router/navigation-pl
 ### B7. findLastEntryForRoute Correctness
 **Category:** History Extensions  
 **Testable:** PBT-testable  
-**Description:** `findLastEntryForRoute()` must return the last entry matching the route that is not the page the router shows: neither the current entry nor an entry of that page. The page's path is read as an entry's URL is — matched, then printed (`forwardState`, then `buildPathResolved`) — and an entry is of the page when its state prints the same path. A page that cannot be read so — no route matches its path, or reading it throws — keeps its own path.
+**Description:** `findLastEntryForRoute()` must return the last entry matching the route that is not the page the router shows: neither the current entry nor an entry of that page. The page's path is read as an entry's URL is — `readPath`, then printed (`buildPathResolved`) — and an entry is of the page when its state prints the same path. A page that cannot be read so — no route matches its path, or a callback refuses it — keeps its own path. An entry that cannot be read is no candidate.
 
 **Precondition:**
 - History: `[/home, /users/view/1, /users/view/2, /users/view/2#reviews]`

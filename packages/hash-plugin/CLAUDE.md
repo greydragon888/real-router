@@ -218,7 +218,7 @@ src/
 ├── plugin.ts      — HashPlugin class (wires browser-env helpers with hash URL logic)
 ├── factory.ts     — hashPluginFactory (validation, browser creation, prefixRegex pre-computation, instance creation)
 ├── types.ts       — HashPluginOptions (hashPrefix, base, forceDeactivate)
-├── hash-utils.ts  — Hash URL parsing (extractHashPath, hashUrlToPath, createHashPrefixRegex)
+├── hash-utils.ts  — Hash URL parsing (extractHashPath, hashUrlToPath, ownHashUrlToPath, createHashPrefixRegex)
 ├── validation.ts  — Options validation (delegates to createOptionsValidator from browser-env)
 ├── constants.ts   — Constants (defaultOptions = sharedUrlPluginDefaults from browser-env + local hashPrefix, source, LOGGER_CONTEXT)
 └── index.ts       — Public exports + module augmentation
@@ -236,10 +236,11 @@ hash-plugin imports from `browser-env`:
 - `createAddressHold` — the `holdAddress()` extension and the verdict `onTransitionSuccess` asks (#3234)
 - `createPopstateHandler`, `createHashSyncLifecycle` — popstate + hashchange lifecycle
 - `shouldReplaceHistory`, `updateBrowserState`, `canSkipPopstateHistoryWrite` — transition handling
-- `safeParseUrl` — URL parsing in `hashUrlToPath`
+- `safeParseUrl` — URL parsing in `hashUrlToPath` and `ownHashUrlToPath`
+- `isPageOriginUrl` — the origin check of `urlToPath`
 - `sharedUrlPluginDefaults`, `createOptionsValidator`, `safeBaseRule`, `safeHashPrefixRule` — options, their defaults and validation
 
-Plugin uses `api.extendRouter()` to formally register `buildUrl`, `matchUrl`, `getLocation`, `holdAddress`, `replaceHistoryState` on the router instance. The returned unsubscribe function is called in `teardown` to remove them. `declare module` augmentation in `index.ts` provides compile-time types for these methods.
+Plugin uses `api.extendRouter()` to formally register `buildUrl`, `matchUrl`, `urlToPath`, `getLocation`, `holdAddress`, `replaceHistoryState` on the router instance. The returned unsubscribe function is called in `teardown` to remove them. `declare module` augmentation in `index.ts` provides compile-time types for these methods.
 
 ### Key difference from browser-plugin: pre-computed regex
 

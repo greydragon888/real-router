@@ -23,7 +23,7 @@
 
 - `buildActiveClassName` — токен-дедупликация через `Set`, O(n+m);
 - `applyLinkA11y` — `hasAttribute` (не `getAttribute`); элемент передаёт каждый вызывающий, `null` тип не принимает;
-- `buildHref` — optional `buildUrl` + undefined-fallback на резолвящую дверь `forwardState` + `buildPathResolved` (#2250; `buildPath` остаётся правой частью `??` — там, где реестр не держит роутер или маршрут неизвестен);
+- `buildHref` — `buildUrl` URL-плагина, без него — резолвящая дверь `forwardState` + `buildPathResolved` (#2250). Бросок любого шага — нет `href` и одна строка `console.error` (#2853): «is not defined» — у маршрута, которого нет в таблице, «could not be built» с ошибкой — у остальных. Литеральный `buildPath` — только для роутера, которого не принимает `getPluginApi` (двойник, `Proxy`);
 - `createRouteAnnouncer` — double `requestAnimationFrame` + Safari-ready буферизация через `pendingText`.
 
 «Рефактор ради чистоты» здесь запрещён — микро-изменение ломает сразу 6 bundle'ов. Изменение кода требует: конкретный баг/юз-кейс, тест на него и проверку каждого адаптера-потребителя (полный граф прогоняет pre-push).

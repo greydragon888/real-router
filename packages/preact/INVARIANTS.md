@@ -79,9 +79,9 @@ File: `tests/property/linkUtils.properties.ts`
 
 | # | Invariant | Why it must hold |
 |---|-----------|-----------------|
-| 1 | **`buildUrl=()=>undefined` falls back to the RESOLVING door** | Memory-plugin and console UIs have no `buildUrl`; the helper must still produce an href, and it comes from `forwardState` + `buildPath` so `forwardTo` resolves without the commit-time diagnostic (#2250 / #2248) |
+| 1 | **`buildUrl=()=>undefined` falls back to the RESOLVING door** | Memory-plugin and console UIs have no `buildUrl`; the helper must still produce an href, and it comes from `forwardState` + `buildPathResolved` so `forwardTo` resolves without the commit-time diagnostic (#2250 / #2248) |
 | 2 | **Prefers `buildUrl` when it returns a string** | Browser/Navigation/Hash plugins own URL encoding; their result must win over the core fallback |
-| 3 | **Returns `undefined` and logs when both throw** | Render-time recovery: bad `routeName` must not crash the tree; `<a>` renders without `href` |
+| 3 | **A throw → `undefined` and one `console.error`** — "Route … is not defined" for a route the table lacks, "The href of route … could not be built" with the error for any other | Render-time recovery: neither a bad `routeName` nor a callback that throws may crash the tree; `<a>` renders without `href`, and the line says which of the two it was |
 | 4 | **Hash encoding (RFC 3986 + `%23` for `#`)** — the no-URL-plugin fallback path appends `#${encodeURI(stripped).replaceAll("#", "%23")}`; `#` must not appear in the fragment portion | #532; guards against a future refactor swapping in a less strict encoder |
 | 5 | **Leading `#` is stripped** — `<Link hash="#x">` and `<Link hash="x">` produce identical href | The leading `#` is a consumer convenience, not part of the fragment |
 | 6 | **`buildUrl` receives `options=undefined` (no-hash) or `{ hash: <stripped> }` (with-hash)** — never `{ hash: undefined }` | Plugins distinguish "no hash intent" (`options === undefined`) from "explicit empty fragment" (`{ hash: "" }`); the helper must preserve that distinction |
@@ -182,7 +182,7 @@ locks the modular contract so regressions surface with a meaningful failure.
 | # | Invariant | Why it must hold |
 |---|-----------|-----------------|
 | 1 | **No literal `#` in output** — for any input (ASCII or full-Unicode), every `#` becomes `%23` | `encodeURI` does NOT escape `#` (reserved fragment delimiter in the source spec); the helper's defensive `.replaceAll` exists precisely to guarantee this. A regression dropping it would break the URL parser at the next hop |
-| 2 | **Totality** — never throws on any well-formed Unicode input (ASCII + grapheme units) | Called from buildHref's fallback on every Link render with `hash`; a runtime throw would surface as a misleading "Route … is not defined" error in the console (caught by `buildHref`'s try/catch) |
+| 2 | **Totality** — never throws on any well-formed Unicode input (ASCII + grapheme units) | Called from buildHref's fallback on every Link render with `hash`; a runtime throw would leave the link without an `href` ("could not be built" in the console, from `buildHref`'s try/catch) |
 | 3 | **Empty string round-trip** — `encodeFragmentInline("") === ""` | Defensive: `buildHref` skips the `#fragment` suffix on falsy `normHash`, so this should never actually be invoked with `""` — but the contract is locked for robustness |
 | 4 | **Sub-delims preserved verbatim** — `& = ? :` survive unchanged | RFC 3986 fragment grammar permits these; `encodeURI` already preserves them. Locking guards against a refactor that swaps in `encodeURIComponent` (which would percent-encode them and break query-style fragments like `#tab=1&q=x`) |
 | 5 | **NOT idempotent over already-encoded input** — `%E0…` becomes `%25E0…` (double-encoded); contract requires DECODED input | Locks the documented gotcha so a consumer who passes already-encoded input gets predictable (if wrong) output rather than silent "looks decoded" coincidence |
