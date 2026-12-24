@@ -185,6 +185,19 @@ function resolveBuildTrailingSlash(
   return hasTrailingSlash ? "always" : "never";
 }
 
+/**
+ * The route of a path that ends on `node`: its index child before its own. Once
+ * a codec declined the path, neither — see {@link SegmentMatcher.match}.
+ */
+function endpointOf(
+  node: SegmentNode,
+  declined: ReadonlySet<string> | undefined,
+): CompiledRoute | undefined {
+  return declined === undefined
+    ? (node.slashChildRoute ?? node.route)
+    : undefined;
+}
+
 export class SegmentMatcher {
   get options(): ResolvedMatcherOptions {
     return this.#options;
@@ -315,7 +328,12 @@ export class SegmentMatcher {
     );
   }
 
-  match(path: string): MatchResult | undefined {
+  /**
+   * `declined` names the routes whose codec answered that `path` is not
+   * theirs. Only a catch-all the walk falls back to takes such a path: no other
+   * route does, the parent of an index child that declined it included.
+   */
+  match(path: string, declined?: ReadonlySet<string>): MatchResult | undefined {
     if (!this.#preparePath(path)) {
       return undefined;
     }
@@ -326,7 +344,9 @@ export class SegmentMatcher {
       ? normalized
       : // Stryker disable next-line MethodExpression: equivalent — the case-insensitive cache key only governs a hit; a miss falls through to #traverse (also case-insensitive), same result (proven by injection)
         normalized.toLowerCase();
-    const cached = this.#staticCache.get(cacheKey);
+    // The cache holds no catch-all, so a declined path has nothing to read there.
+    const cached =
+      declined === undefined ? this.#staticCache.get(cacheKey) : undefined;
 
     // ⚠ More than a shortcut at `"/"`: with a pathless group (`path: ""`) in the
     // table the trie answers the group there, and only the cache the page.
@@ -347,7 +367,7 @@ export class SegmentMatcher {
     }
 
     const params: Record<string, string> = {};
-    const route = this.#traverse(normalized, params);
+    const route = this.#traverse(normalized, params, declined);
 
     if (!route) {
       return undefined;
@@ -824,19 +844,18 @@ export class SegmentMatcher {
   #traverse(
     path: string,
     params: Record<string, string>,
+    declined: ReadonlySet<string> | undefined,
   ): CompiledRoute | undefined {
     if (path.length === 1) {
       /*
        * Ordinary traffic, not a corner: `"/"` is in #staticCache only when some
-       * route NORMALISES to it, so every table without one arrives here. The
-       * `?? route` arm is the trie's own answer for a route at `"/"`: the cache
-       * holds each such route, so deleting the arm keeps this suite green
+       * route NORMALISES to it, so every table without one arrives here
        * (#2206, `root-slash-traverse-2206.test.ts`).
        */
-      return this.#root.slashChildRoute ?? this.#root.route;
+      return endpointOf(this.#root, declined);
     }
 
-    return this.#traverseFrom(this.#root, path, 1, params);
+    return this.#traverseFrom(this.#root, path, 1, params, declined);
   }
 
   // The core match hot loop. The #1288 param+splat junction is inlined here
@@ -848,6 +867,7 @@ export class SegmentMatcher {
     path: string,
     start: number,
     params: Record<string, string>,
+    declined: ReadonlySet<string> | undefined,
   ): CompiledRoute | undefined {
     let node = startNode;
     const length = path.length;
@@ -884,6 +904,7 @@ export class SegmentMatcher {
             path,
             segmentEnd + 1,
             childParams,
+            declined,
           );
 
           if (taken !== undefined) {
@@ -893,7 +914,13 @@ export class SegmentMatcher {
             return taken;
           }
 
-          return this.#matchSplat(node.splatChild, path, start, params);
+          return this.#matchSplat(
+            node.splatChild,
+            path,
+            start,
+            params,
+            declined,
+          );
         }
 
         next = staticChild;
@@ -914,6 +941,7 @@ export class SegmentMatcher {
             path,
             segmentEnd + 1,
             childParams,
+            declined,
           );
 
           if (taken !== undefined) {
@@ -926,7 +954,13 @@ export class SegmentMatcher {
             return taken;
           }
 
-          return this.#matchSplat(node.splatChild, path, start, params);
+          return this.#matchSplat(
+            node.splatChild,
+            path,
+            start,
+            params,
+            declined,
+          );
         }
 
         next = pc.node;
@@ -936,7 +970,7 @@ export class SegmentMatcher {
         // beside a non-empty `path`.
         putField(params, pc.name, segment);
       } else if (node.splatChild) {
-        return this.#matchSplat(node.splatChild, path, start, params);
+        return this.#matchSplat(node.splatChild, path, start, params, declined);
       } else {
         return undefined;
       }
@@ -945,7 +979,7 @@ export class SegmentMatcher {
       start = segmentEnd + 1;
     }
 
-    return node.slashChildRoute ?? node.route;
+    return endpointOf(node, declined);
   }
 
   #matchSplat(
@@ -953,18 +987,23 @@ export class SegmentMatcher {
     path: string,
     start: number,
     params: Record<string, string>,
+    declined: ReadonlySet<string> | undefined,
   ): CompiledRoute | undefined {
     const sn = splatChild.node;
+    const catchAll =
+      sn.route !== undefined && declined?.has(sn.route.name)
+        ? undefined
+        : sn.route;
 
     // Stryker disable next-line BlockStatement: equivalent — leaf-splat fast path; the #traverseFrom fallback returns the same route+params (proven via hasChildren injection)
     if (!sn.hasChildren) {
       putField(params, splatChild.name, path.slice(start));
 
-      return sn.route;
+      return catchAll;
     }
 
     const childParams: Record<string, string> = {};
-    const specific = this.#traverseFrom(sn, path, start, childParams);
+    const specific = this.#traverseFrom(sn, path, start, childParams, declined);
 
     // #1288: a structurally-complete specific child wins over the wildcard
     // capture; otherwise the splat captures the rest of the path.
@@ -977,7 +1016,7 @@ export class SegmentMatcher {
 
     putField(params, splatChild.name, path.slice(start));
 
-    return sn.route;
+    return catchAll;
   }
 
   #decodeParams(params: Record<string, string>): boolean {

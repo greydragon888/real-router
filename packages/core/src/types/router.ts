@@ -535,8 +535,8 @@ export interface Route<
    *
    * `matchPath` runs it too, on the state it makes of a URL, and a throw here
    * refuses that URL (#3017). So it must print what {@link decodeParams}
-   * returns, the URL's own values where the route has no decoder, and what a
-   * route that forwards here brings.
+   * returns, a key it left out included, the URL's own values where the route
+   * has no decoder, and what a route that forwards here brings.
    */
   encodeParams?: (channels: ParamsSearch) => ParamsSearch;
   /**
@@ -546,6 +546,15 @@ export interface Route<
    * such as a `Date` (#2834). Runs inside `matchPath`, **before** any
    * search-schema plugin validation — the v1 transformation order (engine
    * codec → plugin).
+   *
+   * It answers a URL in one of three ways (#3017):
+   *
+   * - it returns the channels. A query value it cannot read, and the route can
+   *   do without, it leaves out: the URL opens as one without the key;
+   * - `throw noMatch()` — the URL is not this route's, as `2026-13-45` is no
+   *   date. It then goes where a URL no route matches goes: to a catch-all
+   *   (`/*rest`), or to no route;
+   * - any other throw refuses the URL: the operation that read it fails.
    *
    * Only the URL side runs it: `navigate`, `buildPath` and `makeState` take
    * params in the form it returns. So it must undo `encodeParams` and add no

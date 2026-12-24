@@ -219,7 +219,7 @@ function createMatcher(options?: CreateMatcherOptions): Matcher {
 ```
 createMatcher(options) → matcher
 matcher.registerTree(tree) → ready for matching
-matcher.match(path) → MatchResult | undefined
+matcher.match(path, declined?) → MatchResult | undefined
 matcher.buildPath(name, params, search, opts) → string
 matcher.getSegmentsByName(name) → RouteTree[] | undefined
 matcher.getMetaByName(name) → RouteTreeStateMeta | undefined
@@ -388,7 +388,7 @@ const { tree, matcher } = rebuildTree(definitions, rootPath, matcherOptions);
 
 | Facade method                        | Delegates to                                      | route-tree API                          |
 | ------------------------------------ | ------------------------------------------------- | --------------------------------------- |
-| `matchPath(path)`                    | `matcher.match(path)`                             | `MatchResult` extraction                |
+| `matchPath(path)`                    | `matcher.match(path, declined?)`                  | `MatchResult` extraction                |
 | `buildPath(route, params, search)`   | `matcher.buildPath(route, params, search, opts)`  | Path string building                    |
 | `hasRoute(name)`                     | `matcher.hasRoute(name)`                          | Boolean check                           |
 | `getUrlParams(name)`                 | `matcher.getSegmentsByName(name)`                 | `segment.paramMeta.urlParams` iteration |

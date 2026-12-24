@@ -998,6 +998,13 @@ const LEDGER = new Map<string, string>([
     NOT,
   ],
 
+  // `noMatch()`: which route takes a URL, not how a navigation ends (#3017).
+  ["namespaces/RoutesNamespace/noMatch.ts › isNoMatch › read:registry", NOT],
+  [
+    "namespaces/RoutesNamespace/RoutesNamespace.ts › matchPath › call:isNoMatch",
+    NOT,
+  ],
+
   // Predicates handed on through the wiring.
   ["wiring/wireNamespaces.ts › isIdle › phase:isIdle", NOT],
   ["wiring/wireNamespaces.ts › isStarting › phase:isStarting", NOT],

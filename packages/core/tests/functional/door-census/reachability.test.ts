@@ -221,6 +221,7 @@ describe("reachability census (#2303)", () => {
         "errorCodes",
         "events",
         "getNavigator",
+        "noMatch",
         "resolveForwardChain",
         "Router",
         "RouterError",

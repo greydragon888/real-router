@@ -640,7 +640,7 @@ function replaceRoutes<
   // ⚠ The `finally` is load-bearing exactly as the preparing flag's is: left
   // raised, every later CRUD call and every later navigation on this router is
   // refused. And it cannot be skipped on the happy path — the codec is not
-  // isolated, so a throw from it leaves through `replace()` itself.
+  // isolated, so its throw, `noMatch()` aside, leaves through `replace()` itself.
   store.revalidating = true;
 
   // ⚑ Read where the window opens, not at `replace()`'s entry (#2786):
@@ -786,14 +786,13 @@ function replaceRoutes<
           }
         }
       } else {
-        // The active route no longer exists in the new tree — surface it as
-        // not-found (commits UNKNOWN_ROUTE + emits TRANSITION_SUCCESS) so the
-        // change is observable, rather than silently clearing the state.
+        // No route of the new tree takes the active path: its route is gone or
+        // moved, or a codec answered `noMatch()`. Surface it as not-found
+        // (commits UNKNOWN_ROUTE + emits TRANSITION_SUCCESS) so the change is
+        // observable, rather than silently clearing the state.
         //
-        // No deactivation consult (#1643): the route whose guard would be asked
-        // is the one that just stopped existing. There is nothing to refuse on
-        // behalf of, and a guard closure over a removed route is not a contract
-        // this can honour.
+        // No deactivation consult (#1643): the application swapped the tree, the
+        // user chose no departure, and there is no "stay" to offer.
         ctx.revalidateToNotFound(currentState.path);
       }
     }

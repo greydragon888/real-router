@@ -13,16 +13,11 @@ import type { Route } from "@real-router/core";
  * route that NORMALISES to `"/"`. A table without one leaves the key absent,
  * `match()` misses, and the block answers: ordinary traffic, not a corner.
  *
- * A and B both execute the block and take a different arm of the `??`. In C the
- * cache answers and the block is never entered. D is the shape the two answer
- * differently: a pathless group (`path: ""`) sits in the root's slash-child
- * slot, which the block reads first, so only the cache answers the page.
- *
- * ⚠ The `?? this.#root.route` arm is NOT redundant, and the trap is that this
- * suite cannot say so: every route at `"/"` is cached, so the arm is never
- * VALUED, and deleting it leaves the suite green and reads as dead-code
- * removal. It is the trie's own answer for such a table: with the cache write
- * disabled D reddens, and with the arm removed as well C does too.
+ * A and B both execute the block: in A the root holds no route, in B its slash
+ * child answers. In C the cache answers and the block is never entered. D is the
+ * shape the two answer differently: a pathless group (`path: ""`) sits in the
+ * root's slash-child slot, which the block reads first, so only the cache
+ * answers the page, and with the cache write disabled D reddens.
  */
 
 const page: Route = { name: "page", path: "/" };

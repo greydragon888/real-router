@@ -36,6 +36,7 @@ import {
   urlParamsOf,
   printedQueryParamsFor,
 } from "./helpers";
+import { isNoMatch } from "./noMatch";
 import {
   createRoutesStore,
   applyRootPath,
@@ -479,15 +480,19 @@ export class RoutesNamespace<
   /**
    * Matches a URL path to a route in the tree.
    * Note: Argument validation is done by facade (Router.ts) via validateMatchPathArgs.
+   *
+   * `declined` is this method's own: the routes whose codec answered
+   * `noMatch()` for this path.
    */
   matchPath<P extends Params = Params>(
     path: string,
     options?: AnyOptions,
+    declined?: ReadonlySet<string>,
   ): State<P> | undefined {
     // eslint-disable-next-line @typescript-eslint/no-non-null-assertion -- Router.ts always passes options
     const opts = options!;
 
-    const matchResult = this.#store.matcher.match(path);
+    const matchResult = this.#store.matcher.match(path, declined);
 
     if (!matchResult) {
       return undefined;
@@ -495,6 +500,12 @@ export class RoutesNamespace<
 
     const routeState = createRouteState(matchResult);
     const { name } = routeState;
+
+    // ⚠ Ends the re-match below whatever the matcher answers: a route's codec
+    // is asked at most once per path.
+    if (declined?.has(name)) {
+      return undefined;
+    }
 
     // ⚑ `withoutUnsafeKey` BEFORE the decoder, not after it, and on BOTH
     // channels (#1904). Everything below this line — the route's own
@@ -524,7 +535,17 @@ export class RoutesNamespace<
     let decoded: { params: Params; search: SearchParams };
 
     if (typeof decoder === "function") {
-      decoded = decoder({ params, search });
+      try {
+        decoded = decoder({ params, search });
+      } catch (error: unknown) {
+        // `noMatch()` leaves the path to a catch-all, or to no route. Any other
+        // throw refuses it.
+        if (isNoMatch(error)) {
+          return this.matchPath<P>(path, options, new Set(declined).add(name));
+        }
+
+        throw error;
+      }
 
       // ⚑ ONE read of each slot the decoder handed back (#2085 / #2254). A codec
       // is application code and may return a container backed by accessors, so
