@@ -13,4 +13,6 @@ A Back or a Forward to an entry another script wrote is read from its URL. When 
 
 A guard that throws on a Back to a route is now logged too, as one line of the router. Nothing in the log showed it (#3088).
 
+Under `allowNotFound: false`, a redirect that `onTransitionError` defers with `queueMicrotask()` can now commit before a URL no route matches goes back, as it can after a guard's refusal. One that pushes leaves that URL one Back behind its page, and Back to it is refused again. Pass `{ replace: true }` to put the page in its place.
+
 Update `@real-router/core` along with the plugin: it calls `PluginApi.readPath()`, which earlier versions do not have.

@@ -15,4 +15,6 @@ When a callback threw on the URL — `decodeParams`, a `forwardTo` callback, a `
 
 A guard that throws on a navigation to a route is now logged too, as one line of the router. Nothing in the log showed it (#3088).
 
+Under `allowNotFound: false`, a redirect that `onTransitionError` defers with `queueMicrotask()` can now commit before the browser returns from a URL no route matches, as it can after a guard's refusal. One that pushes leaves that URL one Back behind its page, and Back to it is refused again. One with `{ replace: true }` takes the place of that URL, where it took that of the page the user was on.
+
 Update `@real-router/core` along with the plugin: it calls `PluginApi.readPath()`, which earlier versions do not have.

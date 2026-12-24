@@ -623,6 +623,26 @@ describe("a browser navigation the router refuses returns to the entry it starte
     expect(entries[index ?? -1]).toBe("/users/list");
   });
 
+  it("strict mode: a redirect a TRANSITION_ERROR listener defers owns the URL of an address no route matches (#3017)", async () => {
+    const { mock, router: r } = await setup({ allowNotFound: false });
+
+    await r.navigate("users.view", { id: "42" });
+    getPluginApi(r).addEventListener(events.TRANSITION_ERROR, () => {
+      queueMicrotask(() => {
+        void r.navigate("users.list").catch(() => undefined);
+      });
+    });
+
+    mock.historyPushState("http://localhost/nowhere");
+    await settle();
+
+    expect({ route: r.getState()?.name, ...history(mock) }).toStrictEqual({
+      route: "users.list",
+      entries: ["/home", "/users/view/42", "/nowhere", "/users/list"],
+      index: 3,
+    });
+  });
+
   it("a redirect a TRANSITION_ERROR listener starts, held by a guard of its own, writes its entry after the origin rather than after the refused one", async () => {
     const { mock, router: r } = await setup();
 

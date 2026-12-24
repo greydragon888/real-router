@@ -548,6 +548,39 @@ describe("a traversal the router refuses returns to the entry it started from (#
     expect(at()).toStrictEqual({ path: "/users/list", route: "users.list" });
   });
 
+  it("strict mode: a redirect a TRANSITION_ERROR listener defers owns the URL of an address no route matches (#3017)", async () => {
+    // Another script's entry: the plugin reads its address from the URL.
+    const r = await setup({ allowNotFound: false, before: ["/nowhere"] });
+
+    await r.navigate("users.view", { id: "42" });
+    const off = getPluginApi(r).addEventListener(
+      events.TRANSITION_ERROR,
+      () => {
+        queueMicrotask(() => {
+          void r.navigate("users.list").catch(() => undefined);
+        });
+      },
+    );
+
+    globalThis.history.go(-2);
+    await settle();
+    off();
+
+    expect(at()).toStrictEqual({ path: "/users/list", route: "users.list" });
+
+    // The redirect was pushed after the unknown address, so Back asks for that
+    // address again.
+    errors.length = 0;
+    globalThis.history.back();
+    await settle();
+
+    expect({ ...at(), errors }).toStrictEqual({
+      path: "/users/list",
+      route: "users.list",
+      errors: ["ROUTE_NOT_FOUND"],
+    });
+  });
+
   it("a redirect deferred after a refused go(-2) leaves the next Back to the user", async () => {
     const r = await setup();
 
