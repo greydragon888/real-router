@@ -328,7 +328,8 @@ export class SegmentMatcher {
         normalized.toLowerCase();
     const cached = this.#staticCache.get(cacheKey);
 
-    // Stryker disable next-line BlockStatement: equivalent — emptying the cache-hit block routes through #traverse, which resolves the same route (cache is a pure optimization)
+    // ⚠ More than a shortcut at `"/"`: with a pathless group (`path: ""`) in the
+    // table the trie answers the group there, and only the cache the page.
     if (cached) {
       if (
         this.#options.strictTrailingSlash &&
@@ -828,10 +829,9 @@ export class SegmentMatcher {
       /*
        * Ordinary traffic, not a corner: `"/"` is in #staticCache only when some
        * route NORMALISES to it, so every table without one arrives here. The
-       * `?? route` arm is the cache-MISS fallback that every `Stryker disable`
-       * reason arguing "a miss falls through to #traverse" rests on — deleting
-       * it keeps this suite green and falsifies each of them (#2206).
-       * `root-slash-traverse-2206.test.ts` owns that set.
+       * `?? route` arm is the trie's own answer for a route at `"/"`: the cache
+       * holds each such route, so deleting the arm keeps this suite green
+       * (#2206, `root-slash-traverse-2206.test.ts`).
        */
       return this.#root.slashChildRoute ?? this.#root.route;
     }
