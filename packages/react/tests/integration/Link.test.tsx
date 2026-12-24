@@ -624,8 +624,7 @@ describe("Link - Integration Tests", () => {
         </RouterProvider>,
       );
 
-      // areLinkPropsEqual must include the `hash` field so the memoized
-      // component re-renders when the prop changes.
+      // The memoized link renders again when `hash` alone changes.
       expect(screen.getByTestId("link")).toHaveAttribute("href", "/url#b");
     });
 

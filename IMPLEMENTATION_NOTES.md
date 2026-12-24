@@ -19730,6 +19730,27 @@ And a correction could not reach the page: it waited for the next green weekly r
 
 ⚠ The suite's composition changes, so the benchmarks that run after the new ones may step once in that first comparison (GC schedule, «CodSpeed benchmark gate — consolidated record»).
 
+## A link compares every prop that it is given (#3249, 2026-12-24)
+
+**Problem.** The `<Link>` of React and of Preact sits in a `memo()`, and its comparator had a list of the props to compare. The others went to the `<a>` through `...props`: `title`, `aria-*`, `data-*`, `id`, `rel`, and every handler but `onClick`. A render of the parent that changed only such a prop was skipped, so the `<a>` kept the old attribute and ran the old closure until a prop on the list changed too. An unread count in a `title` stood still, and a link that got `data-no-preload` was preloaded all the same. The property tests compared the props with a copy of the comparator, so they were green.
+
+**Solution.** `areLinkPropsEqual` in `shared/dom-utils/link-utils.ts` is the one comparator of the three memoized links, `InkLink` included, whose own list was complete. It has no list of what to compare: it takes the keys from the two objects and compares their number, their names and their values, with `Object.is`, as the `memo()` of React does by default. It has a list of what to compare by content, one level deep: the props that hold an object a parent often writes inline.
+
+**Why not the comparison that `memo()` has by default.** `routeParams={{ id }}` is a new object on every render, so a link with it would never skip one. A render of a parent with 1,000 links takes 0.3 ms when they all skip it, and 2 to 4 ms when they all render (jsdom, production build).
+
+**Why not a longer list.** A link hands on whatever it is given, and `data-*` has no list to copy.
+
+**Why the html is compared by content.** React 19.2, the oldest that the main entry takes, builds the content of an `<a>` again for each new `dangerouslySetInnerHTML`, with the same html too; 18.3, 19.3 and Preact look at the html. By identity, every render of the parent would replace the nodes inside the link. The released link skipped those renders, and every change of the html with them.
+
+**What it costs.**
+
+- A link that skips a render pays for reading its keys: the 0.3 ms above were 0.2. A navigation in the React and Preact apps of `benchmarks/adapter-bench` takes 1.7 to 2.7 % more instructions without the optimizing compiler, which is how CodSpeed runs them.
+- A link with a new function or object in any other prop renders with its parent, as it did before for `onClick`, `style` and `children`. Nothing is written to the DOM.
+- An explicit `undefined` in the place of an absent prop is a change, as in the default comparison, and costs one render.
+- An inline `to` with params holds an object inside an object, so that link renders with its parent, as it did before.
+
+**The guard.** `tests/property/link.properties.ts` of both adapters asks the comparator about any name and value, and holds the `<a>` of a link against the same `<a>` written by the page. The name of a handler in the list of what to compare by content would bring the defect back for that handler: `shallowEqual` compares keys, and a function has none of its own, so a new handler can pass for the old one. The comment at the list says so, and the properties ask about the common handlers by name.
+
 ## A failed navigation leaves by one exit, and what was thrown arrives as it was thrown (#3088, 2026-12-22)
 
 **Problem.**

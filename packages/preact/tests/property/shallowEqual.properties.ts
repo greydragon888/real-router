@@ -3,8 +3,8 @@
 /**
  * Property-based tests for `shallowEqual` from `shared/dom-utils/link-utils.ts`.
  *
- * The function is the comparator used by `areLinkPropsEqual` for `routeParams`
- * and `routeOptions`. It must hold:
+ * The function is the comparator used by `areLinkPropsEqual` for the props that
+ * it compares by content. It must hold:
  *
  * - **Reflexivity:** `shallowEqual(o, o) === true` (Object.is fast-path).
  * - **Symmetry:** `shallowEqual(a, b) === shallowEqual(b, a)` — iterating keys
@@ -121,8 +121,9 @@ describe("shallowEqual — Property Tests", () => {
     );
   });
 
-  describe("Invariant 6: key-order insensitivity (CLAUDE.md L222-235)", () => {
-    // Documented public contract: `{a:1, b:2}` ≡ `{b:2, a:1}`.
+  describe("Invariant 6: key-order insensitivity", () => {
+    // Documented public contract (CLAUDE.md, "Object Params and Memoization"):
+    // `{a:1, b:2}` ≡ `{b:2, a:1}`.
     test.prop([arbExtendedRecord], { numRuns: NUM_RUNS.thorough })(
       "reversing key insertion order does not change equality",
       (o) => {
@@ -267,8 +268,8 @@ describe("shallowEqual — Property Tests", () => {
   });
 
   describe("Invariant 11: prototype-pollution lock — inherited keys do not count as own", () => {
-    // The implementation uses `Object.prototype.hasOwnProperty.call(next, key)`
-    // for each key from `prev`. A regression to plain `key in next` would
+    // The implementation looks each key from `prev` up in the list of the own
+    // keys of `next`. A regression to plain `key in next` would
     // accept inherited properties — so an object with `own=1` would falsely
     // match a record that inherits `own` from a prototype rather than owning
     // it directly. `arbParams`/`arbExtendedRecord` only generate

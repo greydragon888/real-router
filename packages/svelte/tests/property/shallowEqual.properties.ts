@@ -18,9 +18,8 @@
  *   `false` without iterating values (perf invariant, also handles superset).
  * - **Key-order insensitivity:** `{a:1, b:2}` and `{b:2, a:1}` are equal —
  *   the loop iterates one side's keys and looks up in the other.
- * - **`hasOwnProperty` guard:** an explicit-undefined key on one side is NOT
- *   equal to a missing key on the other — locks the React-style hasOwnProperty
- *   check.
+ * - **Membership check:** an explicit-undefined key on one side is NOT equal
+ *   to a missing key on the other.
  *
  * Closes review §2.2 MEDIUM gaps for `shallowEqual`.
  */
@@ -151,9 +150,9 @@ describe("shallowEqual — Property Tests", () => {
   });
 
   describe("Invariant 6: key-order insensitivity", () => {
-    // The loop iterates one side's keys and looks up the other side via
-    // hasOwnProperty + Object.is — order of insertion in the literal must not
-    // affect the verdict.
+    // The loop iterates one side's keys and looks each one up in the key list
+    // of the other — order of insertion in the literal must not affect the
+    // verdict.
     test.prop([arbExtendedRecord], { numRuns: NUM_RUNS.thorough })(
       "reversing key insertion order does not change equality",
       (o) => {
@@ -264,13 +263,13 @@ describe("shallowEqual — Property Tests", () => {
   });
 
   describe("Invariant 10: explicit-undefined value counts as a present key", () => {
-    // The hasOwnProperty guard inside the loop is the difference between
-    // React's shallowEqual and a naïve `prev[k] === next[k]` loop. Without it,
+    // The membership check inside the loop is the difference between
+    // `shallowEqual` and a naïve `prev[k] === next[k]` loop. Without it,
     // a key missing in `next` reads as `undefined` and falsely matches
     // `prev[key] === undefined`. The length-mismatch short-circuit covers the
     // simple case (adding a key shifts `Object.keys.length`); the harder case
     // is two records with the same key count but where one has `{ a: 1, b: undefined }`
-    // and the other has `{ a: 1, c: undefined }`. The hasOwnProperty guard
+    // and the other has `{ a: 1, c: undefined }`. The membership check
     // makes these unequal even though both keys read as undefined.
     test.prop([arbExtendedRecord, fc.stringMatching(/^[a-z]{1,4}$/)], {
       numRuns: NUM_RUNS.standard,
@@ -292,11 +291,11 @@ describe("shallowEqual — Property Tests", () => {
       expect(shallowEqual({ a: 1 }, { a: 1, b: undefined })).toBe(false);
     });
 
-    test("hasOwnProperty guard: same key count but different keys with undefined values → false", () => {
+    test("membership check: same key count but different keys with undefined values → false", () => {
       // Both records have one own-property whose value is `undefined`, but
-      // the keys differ. Without the `hasOwnProperty` guard inside the loop,
+      // the keys differ. Without the membership check inside the loop,
       // `prev.b` (undefined, missing) would falsely match `next.b` (undefined,
-      // missing). The guard short-circuits to false.
+      // missing). The check short-circuits to false.
       expect(shallowEqual({ a: undefined }, { b: undefined })).toBe(false);
       expect(shallowEqual({ b: undefined }, { a: undefined })).toBe(false);
     });

@@ -99,12 +99,12 @@ Invariants verified by property-based tests in `tests/property/`.
 | 4 | **Nullable short-circuit** — `(undefined, {})` and `({}, undefined)` are both `false` | Without the early check the value loop would NPE |
 | 5 | **Key-count short-circuit** — different `Object.keys.length` → `false` | Performance + correctness: superset/subset must not pass |
 | 6 | **Key-order insensitivity** — `{a:1, b:2}` ≡ `{b:2, a:1}` | Loop iterates one side's keys and looks up by name on the other |
-| 7 | **Hostile keys are treated as ordinary string keys** — `__proto__`, dotted (`a.b`), Unicode keys do NOT confuse the loop with prototype lookups | `Object.prototype.hasOwnProperty.call(next, key)` guard prevents prototype-chain traversal |
+| 7 | **Hostile keys are treated as ordinary string keys** — `__proto__`, dotted (`a.b`), Unicode keys do NOT confuse the loop with prototype lookups | Each key is looked up in the list of the own keys of `next`, which prevents prototype-chain traversal |
 | 8 | **Transitivity** — `a≡b ∧ b≡c ⇒ a≡c` | Required for a well-formed equivalence relation |
 | 8a | **BigInt edge cases** (4 explicit pin-tests) — `1n === 1n` → true; `0n === -0n` → true (no signed-zero); `1n vs -1n` → false; `1n vs Number(1)` → false (no coercion) | Object.is on BigInt has no coercion to Number |
 | 9 | **Shallow-clone equivalence** — `shallowEqual(o, {...o}) === true` | Very common production pattern: spreading params before passing to navigate(). Clone has different identity but same own enumerable keys |
 | 10 | **Cyclic objects do not cause infinite recursion** (3 explicit pin-tests) — self-cyclic record is reflexive; two structurally-identical cycles are NOT equal (per-key Object.is fails on `b !== a`); cross-referenced records do not crash | shallowEqual is one-level-deep by contract; locking the no-recursion answer prevents a "deep equality" refactor from stack-overflowing |
-| 11 | **Undefined values vs missing keys at same length** — `{a: undefined, b: 1}` vs `{c: undefined, b: 1}` → false (hasOwnProperty guard prevents `undefined === undefined` silent match); positive control `{a: undefined}` vs `{a: undefined}` → true | Hot-spot bug-class: a naive `prev[key] === next[key]` without ownership check would collapse to true |
+| 11 | **Undefined values vs missing keys at same length** — `{a: undefined, b: 1}` vs `{c: undefined, b: 1}` → false (the membership check prevents an `undefined === undefined` silent match); positive control `{a: undefined}` vs `{a: undefined}` → true | Hot-spot bug-class: a naive `prev[key] === next[key]` without ownership check would collapse to true |
 
 ## navigateWithHash (`shared/dom-utils/link-utils.ts`, #532)
 

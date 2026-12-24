@@ -9,7 +9,8 @@ import { Link, RouterProvider } from "@real-router/react";
 
 import { createTestRouterWithADefaultRouter } from "../helpers";
 
-import type { Router } from "@real-router/core";
+import type { Params, Router } from "@real-router/core";
+import type { LinkProps } from "@real-router/react";
 import type { MouseEvent, ReactNode } from "react";
 
 describe("Link component", () => {
@@ -222,54 +223,35 @@ describe("Link component", () => {
     });
 
     it("should re-render when routeParams toggles between undefined and defined", () => {
-      const { rerender } = render(
+      // `routeParams={id ? { id } : undefined}`: this repository's
+      // `exactOptionalPropertyTypes` refuses it, a consumer's `strict` does not.
+      const item = (routeParams?: Params) => (
         <Link
           routeName="items.item"
+          {...({ routeParams } as { routeParams: Params })}
           activeClassName="active"
           data-testid="link"
         >
           Test
-        </Link>,
-        { wrapper },
+        </Link>
       );
-
+      const { rerender } = render(item(), { wrapper });
       const link = screen.getByTestId("link");
 
-      // No params → buildPath("items.item", undefined) fails (required :id missing) → no href.
+      // The route needs an `id`: without it the link has no href.
       expect(link.getAttribute("href")).toBeNull();
 
-      // undefined → defined: shallowEqual hits `!a || !b` branch → false → re-render.
-      rerender(
-        <Link
-          routeName="items.item"
-          routeParams={{ id: "7" }}
-          activeClassName="active"
-          data-testid="link"
-        >
-          Test
-        </Link>,
-      );
+      rerender(item({ id: "7" }));
 
-      // Href present, proving Link re-rendered with defined params.
       expect(link).toHaveAttribute("href", "/items/7");
 
-      // defined → undefined: same asymmetric branch on the other side.
-      rerender(
-        <Link
-          routeName="items.item"
-          activeClassName="active"
-          data-testid="link"
-        >
-          Test
-        </Link>,
-      );
+      rerender(item());
 
-      // Href gone again, proving Link re-rendered with undefined params.
       expect(link.getAttribute("href")).toBeNull();
     });
 
     it("should re-render when routeParams contain Symbol/Date/Map/nested-object values with different references", () => {
-      // Covers CLAUDE.md L388-394 gotcha: shallowEqual uses Object.is per key,
+      // The gotcha "Object Params and Memoization" of CLAUDE.md: `shallowEqual` uses Object.is per key,
       // so Symbol / Date / Map / nested-object values that look "the same"
       // structurally but are different references do NOT bail out memo().
       // Observable: `buildHref` runs on every Link render (no useMemo since
@@ -302,8 +284,8 @@ describe("Link component", () => {
           refA: new Map([["k", "v"]]),
           refB: new Map([["k", "v"]]),
         },
-        // Nested objects — CLAUDE.md L391-394 explicitly calls out "different
-        // refs → re-render". Consumers stabilize via useMemo if needed.
+        // Nested objects — CLAUDE.md, "Object Params and Memoization":
+        // "different refs → re-render". Consumers stabilize via useMemo if needed.
         {
           name: "nested object",
           refA: { filters: [1, 2] },
@@ -874,6 +856,149 @@ describe("Link component", () => {
         "Go home",
       );
     });
+  });
+
+  describe("a re-render that changes only the props of the <a> (#3249)", () => {
+    type AnchorProps = Pick<LinkProps, "title" | "aria-label" | "onMouseOver">;
+
+    const inbox = (props: AnchorProps) => (
+      <Link routeName="users.list" {...props} data-testid="link">
+        Inbox
+      </Link>
+    );
+
+    it.each<[string, "title" | "aria-label", AnchorProps, AnchorProps]>([
+      ["changes", "title", { title: "1 unread" }, { title: "2 unread" }],
+      ["comes", "aria-label", {}, { "aria-label": "1 unread" }],
+      ["goes", "aria-label", { "aria-label": "1 unread" }, {}],
+      [
+        "was undefined",
+        "aria-label",
+        { "aria-label": undefined },
+        { "aria-label": "1 unread" },
+      ],
+      [
+        "becomes undefined",
+        "aria-label",
+        { "aria-label": "1 unread" },
+        { "aria-label": undefined },
+      ],
+      [
+        "comes in the place of an undefined one",
+        "aria-label",
+        { title: undefined },
+        { "aria-label": "1 unread" },
+      ],
+    ])(
+      "should show an attribute that %s as the last render has it",
+      (_change, attribute, before, after) => {
+        const { rerender } = render(inbox(before), { wrapper });
+        const link = screen.getByTestId("link");
+
+        expect(link.getAttribute(attribute)).toBe(before[attribute] ?? null);
+
+        rerender(inbox(after));
+
+        expect(link.getAttribute(attribute)).toBe(after[attribute] ?? null);
+      },
+    );
+
+    it("should run the handler of the last render", () => {
+      const ran = vi.fn();
+      const hovered = (render: string): AnchorProps => ({
+        onMouseOver: () => {
+          ran(render);
+        },
+      });
+      const { rerender } = render(inbox(hovered("first")), { wrapper });
+      const link = screen.getByTestId("link");
+
+      rerender(inbox(hovered("last")));
+      fireEvent.mouseOver(link);
+
+      expect(ran.mock.calls).toStrictEqual([["last"]]);
+    });
+  });
+
+  describe("memoization (areLinkPropsEqual)", () => {
+    // The nested objects are compared by reference, so this one is kept.
+    const PARAMS = { id: "1" };
+
+    it.each([
+      [
+        "routeParams",
+        (className: string) => (
+          <Link
+            routeName="users.view"
+            routeParams={{ id: "1" }}
+            className={className}
+          />
+        ),
+      ],
+      [
+        "routeSearch",
+        (className: string) => (
+          <Link
+            routeName="users.list"
+            routeSearch={{ page: "2" }}
+            className={className}
+          />
+        ),
+      ],
+      [
+        "to",
+        (className: string) => (
+          <Link
+            to={{ name: "users.view", params: PARAMS }}
+            className={className}
+          />
+        ),
+      ],
+      [
+        "routeOptions",
+        (className: string) => (
+          <Link
+            routeName="users.list"
+            routeOptions={{ replace: true }}
+            className={className}
+          />
+        ),
+      ],
+      [
+        "dangerouslySetInnerHTML",
+        (className: string) => (
+          <Link
+            routeName="users.list"
+            // eslint-disable-next-line @eslint-react/dom-no-dangerously-set-innerhtml -- the prop under test, with a constant
+            dangerouslySetInnerHTML={{ __html: "<b>Users</b>" }}
+            className={className}
+          />
+        ),
+      ],
+    ])(
+      "should not render again when %s is a new object with the same content",
+      (_prop, link) => {
+        // The link asks for its href on every render.
+        const buildUrl = vi.fn(() => "/stub");
+
+        router.buildUrl = buildUrl;
+
+        const { container, rerender } = render(<>1{link("nav")}</>, {
+          wrapper,
+        });
+
+        buildUrl.mockClear();
+        rerender(<>2{link("nav")}</>);
+
+        expect(container).toHaveTextContent(/^2/);
+        expect(buildUrl).not.toHaveBeenCalled();
+
+        // Control: a render of this link does ask.
+        rerender(<>3{link("nav wide")}</>);
+
+        expect(buildUrl).toHaveBeenCalled();
+      },
+    );
   });
 
   describe("navigation to blocked route", () => {

@@ -71,7 +71,7 @@ src/
 │   └── vLink.ts                # v-link directive, and the stack of the providers on the page
 ├── dom-utils/                  # Symlink → shared/dom-utils/ (cross-adapter DOM helpers)
 │   ├── index.ts                # barrel
-│   ├── link-utils.ts           # shouldNavigate, targetsAnotherContext, anchorTargetsAnotherContext, isLinkActivation, isInHyperlink, leadsAway, isPropagationStopped, buildHref, navigateWithHash, buildActiveClassName, shallowEqual, applyLinkA11y
+│   ├── link-utils.ts           # shouldNavigate, targetsAnotherContext, anchorTargetsAnotherContext, isLinkActivation, isInHyperlink, leadsAway, isPropagationStopped, buildHref, navigateWithHash, resolveLinkTarget, buildActiveClassName, shallowEqual, areLinkPropsEqual, applyLinkA11y
 │   ├── route-announcer.ts      # createRouteAnnouncer — WCAG aria-live announcements
 │   ├── scroll-restore.ts       # createScrollRestoration — opt-in scroll capture + restore
 │   ├── scroll-spy.ts           # createScrollSpy — IntersectionObserver → URL hash (#575)

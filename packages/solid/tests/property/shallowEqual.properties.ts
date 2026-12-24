@@ -142,10 +142,10 @@ describe("shallowEqual — Property Tests (Solid)", () => {
 
   describe("Invariant 7: hostile keys are treated as ordinary string keys", () => {
     // Real-world params may legitimately carry `__proto__` / dotted /
-    // empty / Unicode keys. The implementation guards with
-    // `Object.prototype.hasOwnProperty.call(next, key)` so a key missing in
-    // `next` does NOT silently match `prev[key] === undefined` through the
-    // prototype chain. This invariant pins that defense.
+    // empty / Unicode keys. The implementation looks each key up in the list
+    // of the own keys of `next`, so a key missing there does NOT silently
+    // match `prev[key] === undefined` through the prototype chain. This
+    // invariant pins that defense.
     test.prop([arbHostileParams], { numRuns: NUM_RUNS.thorough })(
       "self-comparison holds for any hostile-key params dict",
       (params) => {
@@ -160,7 +160,7 @@ describe("shallowEqual — Property Tests (Solid)", () => {
     });
 
     test("missing own `__proto__` key is NOT confused with prototype lookup", () => {
-      // The implementation's `hasOwnProperty` guard prevents the value loop
+      // The implementation's membership check prevents the value loop
       // from silently reading `next.__proto__` (a getter on
       // `Object.prototype`) when `__proto__` is an own key on `prev` only.
       // Force an own `__proto__` key on `a` via `Reflect.defineProperty`
@@ -309,7 +309,7 @@ describe("shallowEqual — Property Tests (Solid)", () => {
     // The dangerous edge: two records with the SAME number of own keys,
     // BUT one of those keys is missing on one side and present (with
     // undefined value) on the other. A naive implementation that compares
-    // `prev[key] === next[key]` without a `hasOwnProperty` guard would
+    // `prev[key] === next[key]` without a membership check would
     // silently match `undefined === undefined` and return true.
     //
     // shallowEqual must answer FALSE in this case — the records are
@@ -325,7 +325,7 @@ describe("shallowEqual — Property Tests (Solid)", () => {
       expect(Object.keys(a)).toHaveLength(2);
       expect(Object.keys(b)).toHaveLength(2);
 
-      // Without `hasOwnProperty.call(next, key)`, the loop would lookup
+      // Without the membership check, the loop would lookup
       // `b['a']` → undefined and match `a['a']` → undefined silently.
       // The guard breaks that — final answer must be false (symmetric).
       expect(shallowEqual(a, b)).toBe(false);
@@ -335,8 +335,8 @@ describe("shallowEqual — Property Tests (Solid)", () => {
     test("{ a: undefined } and { a: undefined } DO compare equal (same key, same value)", () => {
       // Control case for the negative above — when the key IS owned by
       // both sides AND the value is `undefined`, shallowEqual must answer
-      // true (Object.is(undefined, undefined) === true, hasOwnProperty
-      // returns true for both).
+      // true (Object.is(undefined, undefined) === true, and both sides have
+      // the key).
       const a: Record<string, unknown> = { a: undefined };
       const b: Record<string, unknown> = { a: undefined };
 

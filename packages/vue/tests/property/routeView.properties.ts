@@ -125,7 +125,7 @@ describe("isSegmentMatch — Property Tests (Vue RouteView)", () => {
     test("isSegmentMatch('', '', false) === false (startsWithSegment rejects empty)", () => {
       // `startsWithSegment` returns false for any empty input — both empty
       // route name and empty segment short-circuit there. This is the path
-      // the documented `segment=""` gotcha (CLAUDE.md L301-314) relies on.
+      // the documented `segment=""` gotcha in CLAUDE.md relies on.
       expect(isSegmentMatch("", "", false)).toBe(false);
     });
 

@@ -3,8 +3,8 @@
 /**
  * Property-based tests for `shallowEqual` from `shared/dom-utils/link-utils.ts`.
  *
- * The function is the comparator used by `areLinkPropsEqual` for `routeParams`
- * and `routeOptions`. It must hold:
+ * The function is the comparator used by `areLinkPropsEqual` for the props that
+ * it compares by content. It must hold:
  *
  * - **Reflexivity:** `shallowEqual(o, o) === true` (Object.is fast-path).
  * - **Symmetry:** `shallowEqual(a, b) === shallowEqual(b, a)` — iterating keys
@@ -131,8 +131,9 @@ describe("shallowEqual — Property Tests", () => {
     });
   });
 
-  describe("Invariant 6: key-order insensitivity (CLAUDE.md L376)", () => {
-    // Documented public contract: `{a:1, b:2}` ≡ `{b:2, a:1}`.
+  describe("Invariant 6: key-order insensitivity", () => {
+    // Documented public contract (CLAUDE.md, "Object Params and Memoization"):
+    // `{a:1, b:2}` ≡ `{b:2, a:1}`.
     test.prop([arbExtendedRecord], { numRuns: NUM_RUNS.thorough })(
       "reversing key insertion order does not change equality",
       (o) => {

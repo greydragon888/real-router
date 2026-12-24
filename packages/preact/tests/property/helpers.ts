@@ -8,13 +8,10 @@ import { fc } from "@fast-check/vitest";
 
 /**
  * Run counts per tier:
- * - `standard` = 100 — for 11-field comparators (areLinkPropsEqual) the 50-run
- *   baseline is too low; bump gives adequate sensitivity coverage without
- *   slowing the property suite materially.
- * - `thorough` = 200 — for invariants whose combinatorics scale with field
- *   count (areLinkPropsEqual reflexivity/symmetry over hash + 10 other fields)
- *   or whose generator domains are wide (shallowEqual over Object.is edge
- *   cases including Symbol, Date, BigInt, NaN, ±0).
+ * - `standard` = 100
+ * - `thorough` = 200 — for invariants whose generator domains are wide: the
+ *   names and the values of a link's props (areLinkPropsEqual), or the
+ *   Object.is edge cases (shallowEqual over Symbol, Date, BigInt, NaN, ±0).
  */
 export const NUM_RUNS = {
   standard: 100,
@@ -197,8 +194,9 @@ export const arbDate: fc.Arbitrary<Date> = fc
 /**
  * Record carrying values from `arbExtendedPrimitive` PLUS nested objects and
  * Date instances. Used to lock the documented "shallowEqual does NOT deep
- * compare" contract (CLAUDE.md L230): two records with structurally identical
- * but distinctly-allocated nested objects must compare unequal.
+ * compare" contract (CLAUDE.md, "Object Params and Memoization"): two records
+ * with structurally identical but distinctly-allocated nested objects must
+ * compare unequal.
  *
  * Keys are 1–4 lowercase letters (same shape as `arbExtendedRecord`). Values
  * are either an extended primitive, a fresh Date, or a `{ x: number }` object

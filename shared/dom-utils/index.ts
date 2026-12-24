@@ -23,6 +23,7 @@ export {
   navigateWithHash,
   resolveLinkTarget,
   shallowEqual,
+  areLinkPropsEqual,
   applyLinkA11y,
 } from "./link-utils.js";
 

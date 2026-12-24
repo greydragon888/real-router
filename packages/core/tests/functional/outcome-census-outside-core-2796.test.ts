@@ -1728,6 +1728,7 @@ const LEDGER: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "createDirectionTracker › slot:replay": EQ_REPLAY,
   },
   "shared/dom-utils/link-utils.ts": {
+    "<module> › slot:COMPARED_BY_CONTENT": NO,
     "buildActiveClassName › slot:seen": NO,
     "buildHref › slot:normHash": NO,
     "buildHref › slot:path": NO,

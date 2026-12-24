@@ -4,18 +4,17 @@ Invariants verified by property-based tests in `tests/property/`.
 
 ## areLinkPropsEqual (Link memo comparator)
 
-File: `tests/property/link.properties.ts`
+File: `tests/property/link.properties.ts`. Each comparison is asked in both directions.
 
 | # | Invariant | Why it must hold |
 |---|-----------|-----------------|
-| 1 | **Reflexivity** — `areLinkPropsEqual(p, p) === true` | Prevents unnecessary re-renders when props haven't changed |
-| 2 | **Symmetry** — `areLinkPropsEqual(a, b) === areLinkPropsEqual(b, a)` | Comparison order must not affect memoization decisions |
-| 3 | **Structural equality** — identical fields yield `true` (even fresh objects) | `shallowEqual` for `routeParams`/`routeOptions` enables inline objects in JSX without breaking memo |
-| 4 | **Sensitivity (routeName)** — differing `routeName` yields `false` | Cross-route navigation must invalidate the memo |
-| 4b | **Per-field sensitivity** — flipping any single field (`className`, `activeClassName`, `activeStrict`, `ignoreQueryParams`, `target`, `routeParams`, `routeOptions`) yields `false` | Protects against regressions that drop a field from the comparator's `&&` chain |
-| 5 | **`hash` prop sensitivity (#532)** — `hash` differs (`undefined` vs string, or two distinct strings) → `false`; identical `hash` → `true` | `<Link hash>` drives `navigateWithHash` and hash-aware active state; sibling tab Links with different `hash` must re-render independently |
-| 6 | **Wide-depth routeName** (1–6 segments) preserves reflexivity / sensitivity | `arbRouteName` only emits a fixed 6-name set; edge-route depths (single segment, deeply nested 4+) must also obey the comparator's contract |
-| 7 | **Nested `routeParams` compared by reference** — structurally-identical nested objects with distinct refs → `false`; shared ref → `true` | Locks the documented "no deep compare" gotcha (CLAUDE.md L228-233); a future "improvement" cannot silently switch to deep equality |
+| 1 | **Same values, same content** — props are equal when each holds the same value (`Object.is`) and each content prop (`routeParams`, `routeSearch`, `to`, `routeOptions`, `dangerouslySetInnerHTML`) an object with the same content, in any order | A parent that writes its objects inline must not render every link |
+| 2 | **Another value** of any other prop makes them unequal, whether or not the link knows the prop | The link hands the props it does not know to its `<a>`, which would keep the old attribute or run the old handler |
+| 3 | **A prop that comes or goes** makes them unequal, whatever its value | The `<a>` must get the attribute, or lose it |
+| 4 | **One undefined prop in the place of another** makes them unequal | The same number of props does not mean the same props |
+| 5 | **Content props, one level deep** — equal to a new object with the same content; unequal when a value inside is another one, when the prop is `undefined`, or when an object inside is a new one | Locks the documented "no deep compare" gotcha (CLAUDE.md, "Object Params and Memoization") |
+| 6 | **Identity in the other props** — an object in any other prop equals itself alone | A function has no keys of its own, so by content a new handler can pass for the old one |
+| 7 | **The link is its `<a>`** — after the first render, and after one that changes one prop or two, the `<a>` of a `<Link>` has the attributes, the html and the `onMouseOver` of the `<a>` that the page would write itself | What the comparator is for: a skipped render must not show |
 
 ## isSegmentMatch (RouteView helper)
 
@@ -33,7 +32,7 @@ File: `tests/property/routeView.properties.ts`
 | 8 | **Wide-depth route names** (1–6 segments) preserve Inv 1, 3 | Deeply nested names exercise the regex-construction path of `startsWithSegment` (escape + dotOrEnd) at depths the default 1–4-segment generator misses |
 | 9 | **Strict monotonicity** — `isSegmentMatch(a, b, true) === true` ⇒ `isSegmentMatch(a, b, false) === true` | Exact match is a specialisation of non-exact (a route that matches `name === segment` always satisfies `startsWithSegment(name, segment)`). A regression that broke this would mean a route exactly matches a segment but is rejected by the prefix check — impossible by the segment-boundary regex construction; the invariant locks the relationship |
 
-## shallowEqual (DOM-utils comparator for `routeParams` / `routeOptions`)
+## shallowEqual (DOM-utils comparator for the content props of a link)
 
 File: `tests/property/shallowEqual.properties.ts`
 
@@ -41,15 +40,15 @@ File: `tests/property/shallowEqual.properties.ts`
 |---|-----------|-----------------|
 | 1 | **Reflexivity** — `shallowEqual(o, o) === true` (Object.is fast-path) | Same-reference comparisons must short-circuit without iterating keys |
 | 2 | **Symmetry** — `shallowEqual(a, b) === shallowEqual(b, a)` | Memo verdict must not depend on which side is iterated |
-| 3 | **NaN-aware (Object.is, not `===`)** — `NaN === NaN` records compare equal; `+0` vs `-0` records compare unequal | `Object.is` semantics are documented in CLAUDE.md L222-235; strict equality would invert both cases |
+| 3 | **NaN-aware (Object.is, not `===`)** — `NaN === NaN` records compare equal; `+0` vs `-0` records compare unequal | `Object.is` semantics are documented in CLAUDE.md, "Object Params and Memoization"; strict equality would invert both cases |
 | 4 | **Nullable short-circuit** — `(undefined, record)` and `(record, undefined)` both `false`; `(undefined, undefined)` `true` | Guards against NPE in the iteration loop and preserves Object.is fast-path on both-nil |
 | 5 | **Key-count short-circuit** — different `Object.keys.length` → immediate `false` | Perf invariant; also rejects supersets without per-key iteration |
-| 6 | **Key-order insensitivity** — `{a:1, b:2}` ≡ `{b:2, a:1}` | Documented public contract (CLAUDE.md L222-235); iteration uses one side's keys with lookups in the other |
+| 6 | **Key-order insensitivity** — `{a:1, b:2}` ≡ `{b:2, a:1}` | Documented public contract (CLAUDE.md, "Object Params and Memoization"); iteration uses one side's keys with lookups in the other |
 | 7 | **Symbol values (Object.is by reference)** — same Symbol ref → `true`; distinct Symbol refs → `false` | Symbols are identity-only; `===` and `Object.is` agree on them, but coverage must explicitly exercise the path |
 | 8 | **Date values (Object.is by reference, not by epoch)** — same Date ref → `true`; distinct Date with identical `valueOf()` → `false` | Locks the no-value-equality contract for objects passed as params; consumers stabilize Date refs themselves if they want memo reuse |
 | 9 | **Nested objects compared by reference (no deep compare)** — structurally-identical nested objects with distinct refs → `false`; shared nested ref → `true` | Documented gotcha (CLAUDE.md "Object Params and Memoization"); a deep-compare regression would silently change Link re-render behaviour |
 | 10 | **Explicit-undefined value counts as a present key** — `shallowEqual({a:1, b:undefined}, {a:1}) === false` (symmetric) | `Object.keys` includes own-properties whose value is `undefined`, so the length short-circuit fires. A "fix" that filtered undefined values would break the contract on consumers who toggle an optional field between absent and explicitly-`undefined` (e.g. controlled vs. uncontrolled form binding) |
-| 11 | **Prototype-pollution lock — inherited keys do not count as own** — `shallowEqual(Object.create({shared:1}), {own:1, shared:1}) === false` | Implementation uses `Object.prototype.hasOwnProperty.call(next, key)` for each `prev` key. A regression to plain `key in next` would accept inherited properties; the generator alphabet (`[a-z]{1,4}`) never exercises this path, so the lock is a reified example covering the prototype chain |
+| 11 | **Prototype-pollution lock — inherited keys do not count as own** — `shallowEqual(Object.create({shared:1}), {own:1, shared:1}) === false` | Implementation looks each `prev` key up in the list of the own keys of `next`. A regression to plain `key in next` would accept inherited properties; the generator alphabet (`[a-z]{1,4}`) never exercises this path, so the lock is a reified example covering the prototype chain |
 
 ## buildActiveClassName (DOM-utils CSS-class composer)
 

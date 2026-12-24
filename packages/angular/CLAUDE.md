@@ -56,7 +56,7 @@ src/                            # Main entry — client API
 │   ├── RouterErrorBoundary.ts  # Error handling component
 │   └── NavigationAnnouncer.ts  # Accessibility announcer
 ├── dom-utils/                  # Symlink → shared/dom-utils/, as in the other adapters (#2552)
-│   ├── link-utils.ts           # buildHref, buildActiveClassName, applyLinkA11y, navigateWithHash, shallowEqual, shouldNavigate, targetsAnotherContext, anchorTargetsAnotherContext, isLinkActivation, isInHyperlink, leadsAway, isPropagationStopped
+│   ├── link-utils.ts           # buildHref, buildActiveClassName, applyLinkA11y, navigateWithHash, resolveLinkTarget, shallowEqual, areLinkPropsEqual, shouldNavigate, targetsAnotherContext, anchorTargetsAnotherContext, isLinkActivation, isInHyperlink, leadsAway, isPropagationStopped
 │   ├── route-announcer.ts      # createRouteAnnouncer
 │   ├── scroll-restore.ts       # createScrollRestoration
 │   ├── scroll-spy.ts           # createScrollSpy — IntersectionObserver → URL hash (#575)
