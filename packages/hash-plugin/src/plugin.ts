@@ -11,7 +11,7 @@ import {
   withEntryPositions,
 } from "./browser-env";
 import { LOGGER_CONTEXT, source as POPSTATE_SOURCE } from "./constants";
-import { hashUrlToPath } from "./hash-utils";
+import { hashUrlToPath, ownHashUrlToPath } from "./hash-utils";
 
 import type { AddressHold, Browser, SharedFactoryState } from "./browser-env";
 import type { HashPluginOptions } from "./types";
@@ -151,6 +151,7 @@ export class HashPlugin {
       buildUrl: pluginBuildUrl,
       matchUrl: (url: string) =>
         api.matchPath(hashUrlToPath(url, prefixRegex)) ?? undefined,
+      urlToPath: (url: string) => ownHashUrlToPath(url, prefixRegex),
       getLocation: () => browser.getLocation(),
       holdAddress: this.#addressHold.holdAddress,
       // #532/#1230: hash-plugin ignores URL fragments (`#` is the route

@@ -227,12 +227,9 @@ describe("which door a URL producer outside core asks (#2250)", () => {
     // manifest against a URL no link renders, which is the defect it exists to
     // catch. `printsPath` is the same kind: `navigateWithHash` asks it which
     // path a link's navigation would build, to compare it with the committed
-    // one (#3040). So is navigation-plugin's `printedPath`: `traverseToLast`
-    // asks it which path a history entry's state prints and which the page's
-    // state prints, to skip the entries of that page (#3048, #3051).
+    // one (#3040).
     expect(doors.fallback).toStrictEqual([
       "packages/hash-plugin/src/plugin.ts::pluginBuildUrl",
-      "packages/navigation-plugin/src/history-extensions.ts::printedPath",
       "packages/ssr-utils/src/getStaticPaths.ts::forwardedHref",
       "shared/browser-env/plugin-utils.ts::(anonymous)",
       "shared/dom-utils/link-utils.ts::buildHref",
@@ -240,7 +237,7 @@ describe("which door a URL producer outside core asks (#2250)", () => {
     ]);
   });
 
-  it("the LITERAL door is asked in two files: an open decision, and a print of resolved states", () => {
+  it("the LITERAL door is asked in three files: an open decision, and prints of resolved states", () => {
     // ⚠ Not a defect: `getStaticPaths` is an explicit, leaf-only enumerator —
     // #608 closed the auto-discovery class as NOT_PLANNED, so a manifest that
     // resolved `forwardTo` would infer a page the author did not enumerate.
@@ -256,7 +253,12 @@ describe("which door a URL producer outside core asks (#2250)", () => {
     // (#3234). `servedPathOf` prints the one the server committed; `printOf` runs
     // inside the adoption's own `forwardState` interceptor and prints what the
     // chain below it answered: the resolving door would re-enter the interceptor.
+    //
+    // So does navigation-plugin's `printedPath`: `traverseToLast` asks it which
+    // path the state read off a history entry prints and which the page's prints,
+    // to skip the entries of that page (#3048, #3051). The reading resolved both.
     expect(doors.standalone).toStrictEqual([
+      "packages/navigation-plugin/src/history-extensions.ts::printedPath",
       "packages/ssr-utils/src/adoption.ts::printOf",
       "packages/ssr-utils/src/adoption.ts::servedPathOf",
       "packages/ssr-utils/src/getStaticPaths.ts::getStaticPaths",

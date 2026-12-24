@@ -377,7 +377,7 @@ const HOPS = new Map<string, string>([
   ["packages/preact/src/context.ts", OWN],
   ["packages/preact/src/hooks", OWN],
   ["packages/preact/src/useSyncExternalStore.ts", OWN],
-  ["packages/preload-plugin/src/plugin.ts › Router.matchUrl", URL_PLUGINS],
+  ["packages/preload-plugin/src/plugin.ts › UrlRouter.urlToPath", URL_PLUGINS],
   [
     "packages/preload-plugin/src/plugin.ts › PreloadPlugin.#removeChangesSubscription",
     CORES,

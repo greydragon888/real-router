@@ -128,7 +128,8 @@ function reportFailure(api: PluginApi, error: unknown): void {
  * shows, and then ends the hold. It waits for the start and for any navigation
  * that runs, and moves only while the router is still on the server's state
  * and the browser on the address it opened: a navigation that takes the router
- * elsewhere ends it, and after a newer navigation supersedes the step's own,
+ * elsewhere ends it — with what refuses an address that cannot be read, which
+ * only the step names — and after a newer navigation supersedes the step's own,
  * it moves once more. A failure of the start's own transition removes the
  * step and ends the hold at once, so a navigation that commits in its place
  * writes its address. Stopping the router removes the step and ends the hold.
@@ -151,6 +152,8 @@ export function installCompletion(
   const removers: (() => void)[] = [];
   let removeMember: (() => void) | undefined;
   let starting = true;
+  // A router started again after a stop has a state too, and no step.
+  let stopped = false;
   let startContext: object | undefined;
   // The start's failure, which a step taken while the start ran rejects with.
   let failure: { readonly error: unknown } | undefined;
@@ -168,7 +171,7 @@ export function installCompletion(
   const settling: (() => void)[] = [];
   // The step, taken once.
   let step: Promise<void> | undefined;
-  // The rejections of the step's navigation core writes its line for.
+  // The rejections the step leaves to core to report.
   const reportedByCore = new Set<unknown>();
 
   const keep = (remove: () => void): void => {
@@ -281,6 +284,27 @@ export function installCompletion(
     throw cancelled.error;
   };
 
+  // What refuses the address, once the application has taken the router off the
+  // server's state. Where it did so before the step moved, nothing else names
+  // it: the step's move, which reads the address, does not run. The rejection is
+  // core's, which starts no transition, so the router stays where it is. A stop
+  // ended the step, so nothing is read after one.
+  const refuseUnreadableAddress = async (): Promise<void> => {
+    if (stopped) {
+      return;
+    }
+
+    const reading = api.readPath(address);
+
+    if (reading.refused === undefined) {
+      return;
+    }
+
+    reportedByCore.add(reading.refused);
+
+    await reading.navigate();
+  };
+
   const takeStep = async (): Promise<void> => {
     if (starting) {
       await new Promise<void>((resolve) => {
@@ -328,6 +352,8 @@ export function installCompletion(
         superseded = cancelled.error;
         supersedes += 1;
       }
+
+      await refuseUnreadableAddress();
     } catch (error) {
       // Each failure is one line at most. The start's failure is the start's
       // to report, and core reports an error of the step's navigation it does
@@ -406,6 +432,7 @@ export function installCompletion(
     );
     keep(
       api.addEventListener(events.ROUTER_STOP, () => {
+        stopped = true;
         uninstall();
         release();
       }),

@@ -3,7 +3,7 @@ import { runInNewContext } from "node:vm";
 import { createRouter } from "@real-router/core";
 import { getPluginApi } from "@real-router/core/api";
 
-import type { Route, State } from "@real-router/core";
+import type { Route } from "@real-router/core";
 
 // Its promise is another realm's, so `instanceof Promise` answers false.
 export const rejectInAnotherRealm = runInNewContext(
@@ -79,19 +79,10 @@ export function createTestRouter(routes?: Route[]): {
   return { router };
 }
 
-export function setupMatchUrl(router: ReturnType<typeof createRouter>): void {
-  const api = getPluginApi(router);
-
-  api.extendRouter({
-    matchUrl: (url: string): State | undefined => {
-      try {
-        const { pathname } = new URL(url);
-
-        return api.matchPath(pathname);
-      } catch {
-        return undefined;
-      }
-    },
+/** The member of a URL plugin the preload plugin asks for, without a plugin. */
+export function setupUrlToPath(router: ReturnType<typeof createRouter>): void {
+  getPluginApi(router).extendRouter({
+    urlToPath: (url: string): string => new URL(url).pathname,
   });
 }
 

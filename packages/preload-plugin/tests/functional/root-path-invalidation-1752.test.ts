@@ -7,7 +7,7 @@ import { preloadPluginFactory } from "@real-router/preload-plugin";
 import {
   createAnchor,
   fireMouseOver,
-  setupMatchUrl,
+  setupUrlToPath,
   waitForTimer,
 } from "../helpers/testUtils";
 
@@ -39,7 +39,7 @@ const HREF = "http://localhost/a";
 const boot = async (): Promise<ReturnType<typeof createRouter>> => {
   const router = createRouter([...ROUTES], { defaultRoute: "home" });
 
-  setupMatchUrl(router);
+  setupUrlToPath(router);
   router.usePlugin(preloadPluginFactory({ delay: 0 }));
 
   await router.start("/");

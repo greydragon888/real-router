@@ -68,6 +68,15 @@ declare module "@real-router/core" {
     matchUrl(url: string): State | undefined;
 
     /**
+     * The router path a URL carries in its fragment, and `undefined` for a URL
+     * of another origin, without a fragment, or whose fragment is no path
+     * (`#section`). The path before `#` is not compared. It matches no route
+     * and calls no callback of one, so it never throws.
+     * Added by hash plugin.
+     */
+    urlToPath(url: string): string | undefined;
+
+    /**
      * The router path of the address the browser shows: what `start()`
      * starts from when it is given no path. Added by hash plugin.
      */

@@ -1437,7 +1437,6 @@ const LEDGER: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "withRecovery › code:instanceof RouterError": NO,
   },
   "packages/navigation-plugin/src/plugin.ts": {
-    "#takesActivation › slot:shown": NO,
     "createNavigateLifecycle › slot:myRemover": NO,
     "NavigationPlugin › slot:#activation": CONTRACT_ACTIVATION,
     "NavigationPlugin › slot:#staged": EXTENT,
@@ -1601,8 +1600,10 @@ const LEDGER: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "installCompletion › slot:starting": EQ_FIRST_START,
     "installCompletion › slot:starts": EQ_SUPERSEDE,
     "installCompletion › slot:step": NO,
+    "installCompletion › slot:stopped": NO,
     "isCancellation › code:.code(TRANSITION_CANCELLED)": NO,
     "isCancellation › code:instanceof RouterError": NO,
+    "refuseUnreadableAddress › sign:navigate": NO,
     "takeStep › slot:superseded": NO,
     "takeStep › slot:supersedes": NO,
   },
@@ -1748,7 +1749,6 @@ const LEDGER: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "createRouteAnnouncer › slot:pendingText": NO,
   },
   "shared/dom-utils/scroll-restore.ts": {
-    "addressKey › slot:matched": NO,
     "createScrollRestoration › read:transition": NO,
     "createScrollRestoration › sign:subscribe": NO,
     "createScrollRestoration › slot:destroyed": NO,

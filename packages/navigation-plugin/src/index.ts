@@ -47,6 +47,15 @@ declare module "@real-router/core" {
       options?: { hash?: string },
     ): string;
     matchUrl(url: string): State | undefined;
+
+    /**
+     * The router path of a URL `buildUrl` can print, and `undefined` for any
+     * other: one of another origin or outside `base`. It
+     * matches no route and calls no callback of one, so it never throws.
+     * Added by navigation plugin.
+     */
+    urlToPath(url: string): string | undefined;
+
     /**
      * The router path of the address the browser shows: what `start()`
      * starts from when it is given no path. Added by navigation plugin.

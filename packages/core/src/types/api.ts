@@ -731,18 +731,19 @@ export interface PluginApi {
   ) => SimpleState<P, S>;
 
   /**
-   * The state a path shows, for a caller that only looks: a preload, a list of
-   * history entries. What a route's callback throws leaves the call, a
-   * `noMatch()` from `decodeParams` aside. A caller that navigates to the
-   * address reads it with {@link readPath}.
+   * The state a path shows. What a route's callback throws leaves the call, a
+   * `noMatch()` from `decodeParams` aside, so it suits a caller that hands the
+   * throw on. One that navigates to the address, or answers without a throw,
+   * reads it with {@link readPath}.
    */
   matchPath: <P extends Params = Params>(path: string) => State<P> | undefined;
 
   /**
-   * Reads an address the plugin is about to navigate to — a `popstate`
-   * location, the destination of a `navigate` event — as `router.start()` reads
-   * its own. The answer tells what the address is before anything moves, and
-   * its `navigate` acts on that answer.
+   * Reads an address as `router.start()` reads its own, and moves nothing. What
+   * a route's callback throws comes back in the answer's `refused`, so a caller
+   * that only looks — a preload, a list of history entries — needs no `catch`.
+   * One about to navigate there — a `popstate` location, the destination of a
+   * `navigate` event — acts on the answer through its `navigate`.
    *
    * ```ts
    * const reading = api.readPath(browser.getLocation());

@@ -59,6 +59,8 @@ export { safeParseUrl } from "./url-parsing.js";
 export {
   extractPath,
   buildUrl,
+  isPageOriginUrl,
+  ownUrlToPath,
   urlToPath,
   urlToPathAndHash,
   extractPathFromAbsoluteUrl,

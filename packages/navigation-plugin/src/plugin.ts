@@ -5,6 +5,7 @@ import {
   shouldReplaceHistory,
   buildUrl,
   createAddressHold,
+  ownUrlToPath,
   urlToPath,
   createPluginBuildUrl,
   createStartInterceptor,
@@ -194,6 +195,7 @@ export class NavigationPlugin {
       buildUrl: pluginBuildUrl,
       matchUrl: (url: string) =>
         api.matchPath(urlToPath(url, options.base)) ?? undefined,
+      urlToPath: (url: string) => ownUrlToPath(url, options.base),
       getLocation: () => this.#browser.getLocation(),
       holdAddress: this.#addressHold.holdAddress,
       replaceHistoryState: createReplaceHistoryState(
@@ -578,15 +580,13 @@ export class NavigationPlugin {
     }
 
     const location = this.#browser.getLocation();
-    let shown: State | undefined;
+    const { state: shown, refused } = this.#api.readPath(location);
 
-    try {
-      shown = this.#api.matchPath(location);
-    } catch {
+    if (refused !== undefined) {
       return false;
     }
 
-    return shown === undefined
+    return shown === undefined || shown.name === UNKNOWN_ROUTE
       ? toState.name === UNKNOWN_ROUTE && toState.path === location
       : this.#router.areStatesEqual(toState, shown, false);
   }

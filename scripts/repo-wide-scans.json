@@ -63,6 +63,10 @@
       "reads": "the scan registry, and every authority file the census README names"
     },
     {
+      "file": "packages/core/tests/functional/door-census/route-callback-callers.test.ts",
+      "reads": "every package's src except core's, plus shared/"
+    },
+    {
       "file": "packages/core/tests/functional/door-census/total.test.ts",
       "reads": "every plugin's factory and options, React's provider, and shared/dom-utils"
     },

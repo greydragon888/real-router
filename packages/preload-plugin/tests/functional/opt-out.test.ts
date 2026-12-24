@@ -7,7 +7,7 @@ import {
   createTestRouter,
   fireMouseOver,
   fireTouchStart,
-  setupMatchUrl,
+  setupUrlToPath,
   waitForTimer,
 } from "../helpers/testUtils";
 
@@ -31,7 +31,7 @@ describe("preload-plugin — opt-out", () => {
       { name: "home", path: "/", preload: () => preloadFn },
     ]);
 
-    setupMatchUrl(router);
+    setupUrlToPath(router);
     cleanup = router.usePlugin(preloadPluginFactory());
     await router.start("/");
 
@@ -51,7 +51,7 @@ describe("preload-plugin — opt-out", () => {
       { name: "home", path: "/", preload: () => preloadFn },
     ]);
 
-    setupMatchUrl(router);
+    setupUrlToPath(router);
     cleanup = router.usePlugin(preloadPluginFactory());
     await router.start("/");
 
@@ -71,7 +71,7 @@ describe("preload-plugin — opt-out", () => {
       { name: "home", path: "/", preload: () => preloadFn },
     ]);
 
-    setupMatchUrl(router);
+    setupUrlToPath(router);
     cleanup = router.usePlugin(preloadPluginFactory());
     await router.start("/");
 

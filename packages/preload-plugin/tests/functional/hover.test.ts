@@ -7,7 +7,7 @@ import {
   createAnchor,
   createTestRouter,
   fireMouseOver,
-  setupMatchUrl,
+  setupUrlToPath,
   waitForTimer,
 } from "../helpers/testUtils";
 
@@ -32,7 +32,7 @@ describe("preload-plugin — hover", () => {
       { name: "about", path: "/about" },
     ]);
 
-    setupMatchUrl(router);
+    setupUrlToPath(router);
     cleanup = router.usePlugin(preloadPluginFactory());
     await router.start("/");
 
@@ -58,7 +58,7 @@ describe("preload-plugin — hover", () => {
       { name: "about", path: "/about" },
     ]);
 
-    setupMatchUrl(router);
+    setupUrlToPath(router);
     cleanup = router.usePlugin(preloadPluginFactory());
     await router.start("/");
 
@@ -82,7 +82,7 @@ describe("preload-plugin — hover", () => {
       { name: "home", path: "/", preload: () => preloadFn },
     ]);
 
-    setupMatchUrl(router);
+    setupUrlToPath(router);
     cleanup = router.usePlugin(preloadPluginFactory());
     await router.start("/");
 
@@ -102,7 +102,7 @@ describe("preload-plugin — hover", () => {
       { name: "home", path: "/", preload: () => preloadFn },
     ]);
 
-    setupMatchUrl(router);
+    setupUrlToPath(router);
     cleanup = router.usePlugin(preloadPluginFactory());
     await router.start("/");
 
@@ -130,7 +130,7 @@ describe("preload-plugin — hover", () => {
       { name: "about", path: "/about", preload: () => preloadB },
     ]);
 
-    setupMatchUrl(router);
+    setupUrlToPath(router);
     cleanup = router.usePlugin(preloadPluginFactory());
     await router.start("/");
 
@@ -154,7 +154,7 @@ describe("preload-plugin — hover", () => {
       { name: "home", path: "/", preload: () => preloadFn },
     ]);
 
-    setupMatchUrl(router);
+    setupUrlToPath(router);
     cleanup = router.usePlugin(preloadPluginFactory());
     await router.start("/");
 
@@ -176,7 +176,7 @@ describe("preload-plugin — hover", () => {
       { name: "home", path: "/", preload: () => preloadFn },
     ]);
 
-    setupMatchUrl(router);
+    setupUrlToPath(router);
     cleanup = router.usePlugin(preloadPluginFactory());
     await router.start("/");
 
@@ -197,7 +197,7 @@ describe("preload-plugin — hover", () => {
       { name: "home", path: "/", preload: () => preloadFn },
     ]);
 
-    setupMatchUrl(router);
+    setupUrlToPath(router);
     cleanup = router.usePlugin(preloadPluginFactory());
     await router.start("/");
 
@@ -222,7 +222,7 @@ describe("preload-plugin — hover", () => {
       { name: "home", path: "/", preload: () => preloadFn },
     ]);
 
-    setupMatchUrl(router);
+    setupUrlToPath(router);
     cleanup = router.usePlugin(preloadPluginFactory());
     await router.start("/");
 
@@ -246,7 +246,7 @@ describe("preload-plugin — hover", () => {
       { name: "home", path: "/", preload: () => preloadFn },
     ]);
 
-    setupMatchUrl(router);
+    setupUrlToPath(router);
     cleanup = router.usePlugin(preloadPluginFactory());
     await router.start("/");
 
@@ -268,7 +268,7 @@ describe("preload-plugin — hover", () => {
       { name: "home", path: "/", preload: () => preloadFn },
     ]);
 
-    setupMatchUrl(router);
+    setupUrlToPath(router);
     cleanup = router.usePlugin(preloadPluginFactory({ delay: 200 }));
     await router.start("/");
 
@@ -298,7 +298,7 @@ describe("preload-plugin — hover", () => {
       },
     ]);
 
-    setupMatchUrl(router);
+    setupUrlToPath(router);
     cleanup = router.usePlugin(preloadPluginFactory());
     await router.start("/");
 
@@ -321,7 +321,7 @@ describe("preload-plugin — hover", () => {
       { name: "home", path: "/", preload: () => preloadFn },
     ]);
 
-    setupMatchUrl(router);
+    setupUrlToPath(router);
     cleanup = router.usePlugin(preloadPluginFactory());
     await router.start("/");
 
@@ -339,7 +339,7 @@ describe("preload-plugin — hover", () => {
       { name: "home", path: "/", preload: () => preloadFn },
     ]);
 
-    setupMatchUrl(router);
+    setupUrlToPath(router);
     cleanup = router.usePlugin(preloadPluginFactory({ delay: 200 }));
     await router.start("/");
 
@@ -362,7 +362,7 @@ describe("preload-plugin — hover", () => {
       { name: "home", path: "/", preload: () => preloadFn },
     ]);
 
-    setupMatchUrl(router);
+    setupUrlToPath(router);
     cleanup = router.usePlugin(preloadPluginFactory());
     await router.start("/");
 
@@ -391,7 +391,7 @@ describe("preload-plugin — hover", () => {
       { name: "home", path: "/", preload: () => preloadFn },
     ]);
 
-    setupMatchUrl(router);
+    setupUrlToPath(router);
     cleanup = router.usePlugin(preloadPluginFactory({ delay: 0 }));
     await router.start("/");
 
@@ -413,7 +413,7 @@ describe("preload-plugin — hover", () => {
       { name: "home", path: "/", preload: () => preloadFn },
     ]);
 
-    setupMatchUrl(router);
+    setupUrlToPath(router);
     cleanup = router.usePlugin(preloadPluginFactory());
     await router.start("/");
 
@@ -454,7 +454,7 @@ describe("preload-plugin — hover", () => {
       },
     ]);
 
-    setupMatchUrl(router);
+    setupUrlToPath(router);
     cleanup = router.usePlugin(preloadPluginFactory());
     await router.start("/");
 
@@ -488,7 +488,7 @@ describe("preload-plugin — hover", () => {
       },
     ]);
 
-    setupMatchUrl(router);
+    setupUrlToPath(router);
     cleanup = router.usePlugin(preloadPluginFactory());
     await router.start("/");
 
@@ -523,7 +523,7 @@ describe("preload-plugin — hover", () => {
       },
     ]);
 
-    setupMatchUrl(router);
+    setupUrlToPath(router);
     cleanup = router.usePlugin(preloadPluginFactory());
     await router.start("/");
 
@@ -567,7 +567,7 @@ describe("preload-plugin — hover", () => {
       },
     ]);
 
-    setupMatchUrl(router);
+    setupUrlToPath(router);
     cleanup = router.usePlugin(preloadPluginFactory());
     await router.start("/");
 
@@ -612,8 +612,8 @@ describe("preload-plugin — hover", () => {
       },
     );
 
-    setupMatchUrl(router1);
-    setupMatchUrl(router2);
+    setupUrlToPath(router1);
+    setupUrlToPath(router2);
 
     const unsub1 = router1.usePlugin(preloadPluginFactory());
     const unsub2 = router2.usePlugin(preloadPluginFactory());

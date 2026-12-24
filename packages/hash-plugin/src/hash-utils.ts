@@ -1,6 +1,6 @@
 // packages/hash-plugin/src/hash-utils.ts
 
-import { safelyEncodePath, safeParseUrl } from "./browser-env";
+import { isPageOriginUrl, safelyEncodePath, safeParseUrl } from "./browser-env";
 
 function escapeRegExp(str: string): string {
   return str.replaceAll(/[$()*+.?[\\\]^{|}-]/g, String.raw`\$&`);
@@ -39,6 +39,28 @@ export function hashUrlToPath(url: string, prefixRegex: RegExp | null): string {
   const hashPath = extractHashPath(parsedUrl.hash, prefixRegex);
 
   return hashPath.includes("?") ? hashPath : hashPath + parsedUrl.search;
+}
+
+/**
+ * `hashUrlToPath`, and `undefined` for a URL of another origin and for one whose
+ * fragment is not the configured prefix and a path — no fragment, or an anchor
+ * of the page (`#section`). An empty fragment (`#`) is the root path, as it is
+ * for `matchUrl`. The path before `#` is not compared, as `matchUrl` compares
+ * none: a link to another hash router of the origin reads as this one's.
+ */
+export function ownHashUrlToPath(
+  url: string,
+  prefixRegex: RegExp | null,
+): string | undefined {
+  if (!url.startsWith("#") && !isPageOriginUrl(url)) {
+    return undefined;
+  }
+
+  const { hash } = safeParseUrl(url);
+
+  return hash !== "" && extractHashPath(hash, prefixRegex).startsWith("/")
+    ? hashUrlToPath(url, prefixRegex)
+    : undefined;
 }
 
 /**

@@ -611,18 +611,12 @@ function holdOf(router: Router): Hold | undefined {
 }
 
 /**
- * The key of the state the held address shows. An address no route matches
- * shows the not-found page, whose path is the address; one whose matching
- * throws shows no state, and the address keys its entry too.
+ * The key of the state the held address shows. An address that shows none — no
+ * route matches it, or it cannot be read — keys its entry itself, as the path
+ * of the not-found page would.
  */
 function addressKey(router: Router, hold: Hold): string {
-  let matched: State | undefined;
+  const { state } = getPluginApi(router).readPath(hold.location);
 
-  try {
-    matched = getPluginApi(router).matchPath(hold.location);
-  } catch {
-    // The entry shows no state, and the address keys it.
-  }
-
-  return matched === undefined ? hold.location : keyOf(matched);
+  return state === undefined ? hold.location : keyOf(state);
 }

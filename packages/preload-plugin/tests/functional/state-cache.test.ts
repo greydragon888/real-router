@@ -6,7 +6,7 @@ import {
   createAnchor,
   createTestRouter,
   fireMouseOver,
-  setupMatchUrl,
+  setupUrlToPath,
   waitForTimer,
 } from "../helpers/testUtils";
 
@@ -56,7 +56,7 @@ describe("preload-plugin — getPreloadedState cache", () => {
       { name: "about", path: "/about", preload: () => preloadFn },
     ]);
 
-    setupMatchUrl(router);
+    setupUrlToPath(router);
     cleanup = router.usePlugin(preloadPluginFactory());
     await router.start("/");
 
@@ -77,7 +77,7 @@ describe("preload-plugin — getPreloadedState cache", () => {
       { name: "about", path: "/about" },
     ]);
 
-    setupMatchUrl(router);
+    setupUrlToPath(router);
     cleanup = router.usePlugin(preloadPluginFactory());
     await router.start("/");
 
@@ -91,10 +91,10 @@ describe("preload-plugin — getPreloadedState cache", () => {
     expect(cached?.name).toBe("about");
   });
 
-  it("does not populate cache when matchUrl returns undefined", async () => {
+  it("does not populate the cache for a link no route matches", async () => {
     const { router } = createTestRouter([{ name: "home", path: "/" }]);
 
-    setupMatchUrl(router);
+    setupUrlToPath(router);
     cleanup = router.usePlugin(preloadPluginFactory());
     await router.start("/");
 
@@ -112,7 +112,7 @@ describe("preload-plugin — getPreloadedState cache", () => {
       { name: "about", path: "/about" },
     ]);
 
-    setupMatchUrl(router);
+    setupUrlToPath(router);
     cleanup = router.usePlugin(preloadPluginFactory());
     await router.start("/");
 
@@ -134,7 +134,7 @@ describe("preload-plugin — getPreloadedState cache", () => {
       { name: "about", path: "/about" },
     ]);
 
-    setupMatchUrl(router);
+    setupUrlToPath(router);
     cleanup = router.usePlugin(preloadPluginFactory());
     await router.start("/");
 
@@ -164,7 +164,7 @@ describe("preload-plugin — getPreloadedState cache", () => {
     ];
     const { router } = createTestRouter(routes);
 
-    setupMatchUrl(router);
+    setupUrlToPath(router);
     cleanup = router.usePlugin(preloadPluginFactory());
     await router.start("/");
 
@@ -197,7 +197,7 @@ describe("preload-plugin — getPreloadedState cache", () => {
     ];
     const { router } = createTestRouter(routes);
 
-    setupMatchUrl(router);
+    setupUrlToPath(router);
     cleanup = router.usePlugin(preloadPluginFactory());
     await router.start("/");
 
@@ -244,7 +244,7 @@ describe("preload-plugin — getPreloadedState cache", () => {
       { name: "about", path: "/about" },
     ]);
 
-    setupMatchUrl(router);
+    setupUrlToPath(router);
     cleanup = router.usePlugin(preloadPluginFactory());
     await router.start("/");
 
