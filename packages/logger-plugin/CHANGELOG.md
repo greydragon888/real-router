@@ -1,5 +1,20 @@
 # @real-router/logger-plugin
 
+## 0.9.0
+
+### Minor Changes
+
+- [#3339](https://github.com/greydragon888/real-router/pull/3339) [`b9dbd36`](https://github.com/greydragon888/real-router/commit/b9dbd36c39830ac57939431065dc31d3e06e5d22) Thanks [@greydragon888](https://github.com/greydragon888)! - List a param as changed only when the router tells its two values apart ([#3171](https://github.com/greydragon888/real-router/issues/3171))
+
+  On a navigation that stays on its route, the `params` and `search` lines compared the old and the new value of each key with `!==`. A new array of the same elements, or `page: "1"` after the `1` parsed from the URL, was listed under `Changed`. The lines now compare values as `router.areStatesEqual(from, to, false)` does, by the rule the plugin imports from `@real-router/core/validation`:
+
+  - Arrays compare element by element, plain objects by their JSON text, dates by time. A number or a boolean equals its text, and an array of one element equals that element.
+  - A channel with no other difference prints no line, as on a `reload` with the same filters.
+
+  **Breaking Change:** the documentation called the comparison shallow, and it no longer is. A key whose value changed only its form — `1` → `"1"`, `"a"` → `["a"]`, a new plain object of the same JSON text, a new `Date` of the same time — is not listed, even where the two forms print different URLs, for example `?tags=a` and `?tags[]=a` under `arrayFormat: "brackets"`.
+
+  **Migration:** code that reads such a change from the log takes it from the second argument of the `Transition:` call, `{ from, to }`, whose states hold the raw values. In text captured from Node, an array or an object inside them prints as `[Array]` or `[Object]`.
+
 ## 0.8.1
 
 ### Patch Changes
