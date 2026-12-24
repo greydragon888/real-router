@@ -142,6 +142,9 @@ function wireRoutes<Dependencies extends DefaultDependencies>(
   const deps: RoutesDependencies<Dependencies> = {
     logger: getInternals(ns.router).logger,
     checks: getInternals(ns.router).checks,
+    emitDiagnostic: (key, ...args) => {
+      ns.eventBus.emitDiagnostic(key, ...args);
+    },
     port,
     addActivateGuard: (name, handler, precompiledFn) => {
       ns.routeLifecycle.addCanActivate(name, handler, true, precompiledFn);

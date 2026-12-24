@@ -428,6 +428,60 @@ describe("noMatch(): the URL is not the codec's route's (#3017)", () => {
     );
   });
 
+  describe("each answer is reported on the diagnostic channel", () => {
+    const reportsOf = (router: Router): unknown[][] => {
+      const reports: unknown[][] = [];
+
+      getPluginApi(router).subscribeDiagnostic(
+        "CODEC_DECLINED",
+        (...report) => {
+          reports.push(report);
+        },
+      );
+
+      return reports;
+    };
+
+    it("CODEC_DECLINED: the route and the URL it was asked about, in the order asked", () => {
+      const router = createRouter([
+        declining("file", "/files/:name?v"),
+        declining("files", "/files/*path?v"),
+        taking("notFound", "/*rest"),
+      ]);
+      const reports = reportsOf(router);
+
+      expect(answerOf(router, "/files/x?v=1")).toStrictEqual([
+        "notFound",
+        { rest: "files/x" },
+      ]);
+      expect(reports).toStrictEqual([
+        ["file", "/files/x?v=1"],
+        ["files", "/files/x?v=1"],
+      ]);
+    });
+
+    it("no other throw is, and no URL a codec takes", () => {
+      const router = createRouter([
+        {
+          name: "day",
+          path: "/day/:day",
+          decodeParams: () => {
+            throw new TypeError("decoder boom");
+          },
+        },
+        REST,
+      ]);
+      const reports = reportsOf(router);
+
+      expect(() => answerOf(router, "/day/x")).toThrow("decoder boom");
+      expect(answerOf(router, "/other")).toStrictEqual([
+        "notFound",
+        { rest: "other" },
+      ]);
+      expect(reports).toStrictEqual([]);
+    });
+  });
+
   describe("the codec contract: a query value the route can do without", () => {
     const PAGE = /^\d+$/;
 

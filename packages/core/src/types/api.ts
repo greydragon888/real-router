@@ -229,6 +229,14 @@ export type DiagnosticEventMap = {
     },
     pathSlots: readonly string[],
   ];
+
+  /**
+   * The `decodeParams` of route `routeName` answered `noMatch()` for `path`, so
+   * the path goes to a catch-all or matches no route (#3017). Raised by every
+   * match, `PluginApi.matchPath` included, once per route that answered, in the
+   * order the match asked them.
+   */
+  CODEC_DECLINED: [routeName: string, path: string];
 };
 
 /**

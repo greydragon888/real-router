@@ -17,6 +17,7 @@ Core asks every refusal at a check position and raises every report as a diagnos
 | `DROPPED_QUERY_KEY`    | `reportDroppedQueryKey` — the mode gate's opt-in diagnostic (#1575); what it reports and why it warns once per route+key is its docblock in `src/validators/state.ts`                                                                                                                                                                                                                                                                                                                                                                  |
 | `UNDECLARED_PARAM_KEY` | `reportUndeclaredParamKey` — the undeclared-params-bag diagnostic (#1579, the params half of #1553): a key the route declares NOWHERE — no path slot its URL prints, the root's included, and no query param — stays in `state.params` as app-level data but never reaches the URL, so the state does not round-trip through its own `state.path`. Core keeps the key: dropping it would retire a documented capability, and the predicate cannot tell a typo from `navigate("users", { id })` on a parent whose child declares `:id`. |
 | `CODEC_ROUND_TRIP`     | `reportCodecRoundTrip` — the codec round-trip diagnostic (#2905), which reloads a state's path through `PluginApi.matchPath`; what it reloads, compares and reports — a reload that throws included — and that it judges a state before the navigation commits are the docblocks of `roundTripLosses` and `createCodecRoundTripReporter` in `src/validators/state.ts`                                                                                                                                                                  |
+| `CODEC_DECLINED`       | Read by `reportCodecRoundTrip` alone, while it reloads a path (#3017); the docblock of `createCodecRoundTripReporter` says for what                                                                                                                                                                                                                                                                                                                                                                                                    |
 
 Which producers raise the first two kinds, and why they differ: gotcha "The two diagnostics answer the predicates differently"; their de-dup scope: "Diagnostic de-dup is per router". ⚠ **Neither of the two says anything about a route that does not exist (#1584)** — core gates both on the route being real, because the declaration registries answer `[]` for a missing route exactly as they do for a route with no declarations, and reporting that would blame the caller's bag for a typo in the ROUTE name.
 
@@ -346,7 +347,8 @@ handler's throw would.
 The reports of _Where core asks this plugin_ above are the
 `DROPPED_QUERY_KEY`, `UNDECLARED_PARAM_KEY` and `CODEC_ROUND_TRIP` kinds, and
 the plugin subscribes to each. `validator-boundary-authority-2322.test.ts`
-names, call by call, the file that reds without it.
+names, call by call, the file that reds without it. `CODEC_DECLINED` is
+`matchPath`'s own kind, not the resolver's: a codec's `noMatch()` raises it.
 
 ⚠ **Absence is still the gate.** The route resolver's three sinks answer
 `undefined` while their kind has no listener, so a router without one walks no

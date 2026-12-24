@@ -530,6 +530,7 @@ export const DIAGNOSTIC = {
   DROPPED_QUERY_KEY: "DROPPED_QUERY_KEY",
   UNDECLARED_PARAM_KEY: "UNDECLARED_PARAM_KEY",
   CODEC_ROUND_TRIP: "CODEC_ROUND_TRIP",
+  CODEC_DECLINED: "CODEC_DECLINED",
 } as const satisfies {
   [K in keyof DiagnosticEventMap]: DiagnosticEventMap[K] extends readonly [
     unknown?,

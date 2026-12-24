@@ -983,8 +983,23 @@ export function validationPlugin<
       api.logger,
     );
     // The codec diagnostic reloads a link's URL the way the router reloads one:
-    // `PluginApi.matchPath`, under the router's own options.
-    const reloadPath: ReloadPath = (path) => api.matchPath(path);
+    // `PluginApi.matchPath`, under the router's own options. Only for the length
+    // of a reload does it listen to the codecs that decline that URL (#3017).
+    const reloadPath: ReloadPath = (path) => {
+      const declined: [routeName: string, path: string][] = [];
+      const removeCodecDeclinedDiagnostic = api.subscribeDiagnostic(
+        "CODEC_DECLINED",
+        (...answer) => {
+          declined.push(answer);
+        },
+      );
+
+      try {
+        return { state: api.matchPath(path), declined };
+      } finally {
+        removeCodecDeclinedDiagnostic();
+      }
+    };
     const reportCodecRoundTrip = createCodecRoundTripReporter(
       api.logger,
       reloadPath,

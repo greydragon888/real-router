@@ -12,7 +12,7 @@ import {
   recordsShallowEqual,
   withoutUnsafeKey,
 } from "../../helpers";
-import { POSITION, runChecks } from "../../internals";
+import { DIAGNOSTIC, POSITION, runChecks } from "../../internals";
 import {
   buildURL,
   canonicalize,
@@ -541,6 +541,8 @@ export class RoutesNamespace<
         // `noMatch()` leaves the path to a catch-all, or to no route. Any other
         // throw refuses it.
         if (isNoMatch(error)) {
+          this.#deps.emitDiagnostic(DIAGNOSTIC.CODEC_DECLINED, name, path);
+
           return this.matchPath<P>(path, options, new Set(declined).add(name));
         }
 

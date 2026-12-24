@@ -1,7 +1,7 @@
 /// <reference lib="esnext.temporal" />
 // ⚑ The package's `lib` is ES2023; `MIGRATED` decodes into a `Temporal.PlainDate`.
 
-import { createRouter } from "@real-router/core";
+import { createRouter, noMatch } from "@real-router/core";
 import { cloneRouter, getPluginApi } from "@real-router/core/api";
 import { describe, it, expect, vi } from "vitest";
 
@@ -121,6 +121,34 @@ async function startedWithArgs(
 }
 
 const HOME: Route = { name: "home", path: "/home" };
+
+const declineUrl = (): never => {
+  throw noMatch();
+};
+
+/** A route whose decoder takes a day alone, and answers `noMatch()` to others. */
+const STRICT_DAY: Route = {
+  name: "day",
+  path: "/day/:day",
+  decodeParams: (channels) =>
+    /^\d{4}-(?:0\d|1[0-2])-\d{2}$/.test(channels.params.day)
+      ? channels
+      : declineUrl(),
+};
+
+const NOT_FOUND: Route = { name: "notFound", path: "/*rest" };
+
+/** A catch-all an application links to, with a codec that undoes itself. */
+const WIKI: Route = {
+  name: "wiki",
+  path: "/*page",
+  decodeParams: (channels) => channels,
+};
+
+const declines = (routeName: string, path: string, outcome: string): string =>
+  `Route "${routeName}": its decodeParams answers noMatch() for "${path}", the URL a link ` +
+  `builds, so a reload of that URL ${outcome}. Navigate with params whose URL decodeParams ` +
+  `takes, or have it take every URL a link to the route builds.`;
 
 /** An inverse pair on a top-level route: a number in the state, its string in the URL. */
 const PRODUCT: Route = {
@@ -2695,6 +2723,77 @@ describe("validation-plugin — codec round-trip diagnostic (#2905)", () => {
       router.stop();
     });
 
+    it("a URL the route's own decoder declines: a reload matches no route (#3017)", async () => {
+      const { router, warnings } = await started([HOME, STRICT_DAY]);
+
+      const state = await router.navigate("day", { day: "2026-13-45" });
+
+      expect(state.path).toBe("/day/2026-13-45");
+      expect(getPluginApi(router).matchPath(state.path)).toBeUndefined();
+      expect(warnings).toStrictEqual([
+        ["router", declines("day", state.path, "matches no route")],
+      ]);
+
+      router.stop();
+    });
+
+    it("a URL the route's own decoder declines: a reload opens the catch-all (#3017)", async () => {
+      const { router, warnings } = await started([HOME, STRICT_DAY, NOT_FOUND]);
+
+      const state = await router.navigate("day", { day: "2026-13-45" });
+
+      expect(reloadOf(router, state).name).toBe("notFound");
+      expect(warnings).toStrictEqual([
+        [
+          "router",
+          declines(
+            "day",
+            state.path,
+            'goes to a catch-all and opens route "notFound"',
+          ),
+        ],
+      ]);
+
+      router.stop();
+    });
+
+    it("a URL the route's own decoder declines, under a catch-all that forwards to the route: no key is blamed on its codec (#3017)", async () => {
+      const { router, warnings } = await started([
+        HOME,
+        {
+          name: "list",
+          path: "/list?page",
+          decodeParams: (channels) =>
+            channels.search.page === "abc" ? declineUrl() : channels,
+        },
+        { ...NOT_FOUND, forwardTo: "list" },
+      ]);
+
+      const state = await router.navigate("list", {}, { page: "abc" });
+
+      expect(reloadOf(router, state)).toMatchObject({
+        name: "list",
+        params: { rest: "list" },
+      });
+
+      // The second link is silent too: the catch-all brought "rest", not the codec.
+      await router.navigate("home");
+      await router.navigate("list", {}, { page: "abc" });
+
+      expect(warnings).toStrictEqual([
+        [
+          "router",
+          declines(
+            "list",
+            "/list?page=abc",
+            'goes to a catch-all and opens route "list"',
+          ),
+        ],
+      ]);
+
+      router.stop();
+    });
+
     it("a decoder that throws on the link's URL, and the navigation is unaffected (#2386)", async () => {
       const { router, warnings } = await started(ROUTES);
 
@@ -2961,6 +3060,43 @@ describe("validation-plugin — codec round-trip diagnostic (#2905)", () => {
       router.stop();
     });
 
+    it("a catch-all's URL that a route's decoder declines on the way to it (#3017)", async () => {
+      const { router, warnings } = await started([HOME, STRICT_DAY, WIKI]);
+
+      const state = await router.navigate("wiki", { page: "day/of-the-dead" });
+
+      expect(state.path).toBe("/day/of-the-dead");
+      expect(reloadOf(router, state)).toMatchObject({
+        name: "wiki",
+        params: { page: "day/of-the-dead" },
+      });
+      expect(warnings).toStrictEqual([]);
+
+      router.stop();
+    });
+
+    it("another URL of the route, which its decoder declines during the reload (#3017)", async () => {
+      const { router, warnings } = await started([HOME, STRICT_DAY, NOT_FOUND]);
+      const api = getPluginApi(router);
+      const nested: (string | undefined)[] = [];
+
+      api.addInterceptor("forwardState", (next, name, params, search) => {
+        if (name === "day") {
+          nested.push(api.matchPath("/day/tomorrow")?.name);
+        }
+
+        return next(name, params, search);
+      });
+
+      await router.navigate("day", { day: "2026-12-24" });
+
+      // Once for the link, once for the reload the diagnostic makes.
+      expect(nested).toStrictEqual(["notFound", "notFound"]);
+      expect(warnings).toStrictEqual([]);
+
+      router.stop();
+    });
+
     it("a state whose encoder answers a channel that is not a bag is not judged", async () => {
       const { router, warnings } = await started([
         ...ROUTES,
@@ -3122,6 +3258,37 @@ describe("validation-plugin — codec round-trip diagnostic (#2905)", () => {
         ["router", reloadThrows("sorted", "decoder")],
         ["router", reloadThrows("trimmed", "decoder")],
       ]);
+
+      router.stop();
+    });
+
+    it("once per route whose decoder declines its link's URL, whichever URL that is (#3017)", async () => {
+      const { router, warnings } = await started([HOME, STRICT_DAY]);
+
+      await router.navigate("day", { day: "2026-13-45" });
+      await router.navigate("day", { day: "tomorrow" });
+
+      expect(warnings).toStrictEqual([
+        ["router", declines("day", "/day/2026-13-45", "matches no route")],
+      ]);
+
+      router.stop();
+    });
+
+    it("and leaves no listener behind a reload (#3017)", async () => {
+      const maxListeners = 5;
+      const { router, warnings } = await started([HOME, STRICT_DAY], {
+        limits: { maxListeners },
+      });
+      const api = getPluginApi(router);
+
+      // A listener left by each reload would fill the kind, and the next reload
+      // would throw on the limit.
+      for (let turn = 0; turn <= maxListeners; turn++) {
+        api.buildNavigationState("day", { day: "2026-12-24" });
+      }
+
+      expect(warnings).toStrictEqual([]);
 
       router.stop();
     });

@@ -136,6 +136,7 @@ const REGISTRATION_OWNER: Record<string, string> = {
   "UNDECLARED_PARAM_KEY › reportUndeclaredParamKey":
     "undeclared-param-key.test.ts",
   "CODEC_ROUND_TRIP › reportCodecRoundTrip": "codec-round-trip.test.ts",
+  "CODEC_DECLINED › declined.push": "codec-round-trip.test.ts",
   "addActivateGuard:entry › validateHandler": "lifecycle.validation.test.ts",
   "addActivateGuard:entry › validateRouteName": "lifecycle.validation.test.ts",
   "addDeactivateGuard:entry › validateHandler": SELF,
