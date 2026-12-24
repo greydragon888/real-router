@@ -289,7 +289,7 @@ The event shows a write by what it lacks: a write that changes the fragment alon
 
 `peekBack`/`peekForward`/`hasVisited`/`getVisitedRoutes`/`getRouteVisitCount`/`canGoBackTo` and the `traverseToLast` lookup use URL matching to resolve `NavigationHistoryEntry` → `State`. They do NOT read `entry.getState()`. Reason: entries before plugin init have no state; entries may be stale after route reconfiguration; entries from other SPAs have foreign state.
 
-An entry whose matching throws — a route's `decodeParams` that refuses its URL — makes each of them that reaches it throw, and `traverseToLast` rejects with that error: making `matchPath` total on its input belongs to core (#3017).
+An entry whose matching throws — a route's `decodeParams` that refuses its URL, or an `encodeParams` that cannot print what was read — makes each of them that reaches it throw, and `traverseToLast` rejects with that error: making `matchPath` total on its input belongs to core (#3017).
 
 ### Explicit `replace: false` on first navigation → push
 

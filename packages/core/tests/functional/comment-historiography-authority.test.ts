@@ -1056,7 +1056,7 @@ const NARRATION_BASELINE: readonly Row[] = [
   {
     file: "packages/core/src/namespaces/RoutesNamespace/RoutesNamespace.ts",
     form: "was/were + state",
-    count: 2,
+    count: 1,
   },
   {
     file: "packages/core/src/namespaces/RoutesNamespace/routesStore.ts",

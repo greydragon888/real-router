@@ -24,6 +24,7 @@ import type {
   Route,
   SearchParams,
   SimpleState,
+  State,
 } from "@real-router/core";
 
 describe("pluginApi.buildNavigationState Properties", () => {
@@ -366,65 +367,152 @@ describe("pluginApi.matchPath Properties", () => {
   });
 
   /**
-   * How the rewrite meets the values the decoder below makes of a URL:
-   * `identity` prints them, `inPlace` edits the channels it is handed, and
-   * each other encoder fails the rewrite on some of them, in its own way.
+   * The routes a URL is matched against, by where a state fails to print: in
+   * the route's encoder, in the query format, or for a path param the state
+   * lacks. The control below names the shapes that print, value by value.
    *
    * ⚠ An encoder that edits a NESTED value in place is outside the domain: the
    * copy is shallow, as `buildPath`'s is, so `search.tags.sort()` reaches the
-   * state with the option on.
+   * state.
    */
-  const ENCODERS: Record<string, (channels: ParamsSearch) => ParamsSearch> = {
-    identity: (channels) => channels,
+  const SHAPES: Record<string, readonly Route[]> = {
+    "an identity encoder": [codecRoute((channels) => channels)],
     // edits its argument in place and returns it, as `buildPath` lets it
-    // (#3016)
-    inPlace: (channels) => {
-      channels.params.v = "edited";
-      channels.search.q = "edited";
+    "an encoder that edits its argument": [
+      codecRoute((channels) => {
+        channels.params.v = "edited";
+        channels.search.q = "edited";
 
-      return channels;
-    },
-    // throws on an Invalid Date (#3016)
-    day: ({ params, search }) => ({
-      params: {
-        ...params,
-        v:
-          params.v instanceof Date
-            ? params.v.toISOString().slice(0, 10)
-            : params.v,
+        return channels;
+      }),
+    ],
+    // throws on an Invalid Date
+    "an encoder that throws on a path value": [
+      codecRoute(({ params, search }) => ({
+        params: {
+          ...params,
+          v:
+            params.v instanceof Date
+              ? params.v.toISOString().slice(0, 10)
+              : params.v,
+        },
+        search,
+      })),
+    ],
+    // reads a field of a value the decoder leaves out without `?q`
+    "an encoder that throws on an absent key": [
+      codecRoute(({ params, search }) => ({
+        params,
+        search: { ...search, q: (search.q as { n: string }).n },
+      })),
+    ],
+    "an encoder whose query value has no printed form": [
+      codecRoute(({ params, search }) => ({
+        params,
+        search: { ...search, q: [undefined] as unknown as string[] },
+      })),
+    ],
+    "a decoder whose query value has no printed form": [
+      {
+        name: "c",
+        path: "/c/:v?q",
+        decodeParams: ({ params, search }) => ({
+          params,
+          search: { ...search, q: [undefined] as unknown as string[] },
+        }),
       },
-      search,
-    }),
-    // reads a field of a value the decoder leaves out when `?q` is absent or
-    // not a string (#3016)
-    field: ({ params, search }) => ({
-      params,
-      search: { ...search, q: (search.q as { n: string }).n },
-    }),
-    // hands the printer a query value it cannot serialise (#1157)
-    unprintable: ({ params, search }) => ({
-      params,
-      search: { ...search, q: [undefined] as unknown as string[] },
-    }),
+    ],
+    "a decoder that leaves out a path param it cannot read": [
+      {
+        name: "c",
+        path: "/c/:v?q",
+        decodeParams: ({ params, search }) => ({
+          params: {
+            ...params,
+            v: Number.isNaN(Date.parse(params.v)) ? undefined : params.v,
+          },
+          search,
+        }),
+      },
+    ],
+    "a forward to a route with a param its source lacks": [
+      { name: "c", path: "/c/:v?q", forwardTo: "target" },
+      { name: "target", path: "/t/:id" },
+    ],
+    "a forward to a route with the param of its source": [
+      { name: "c", path: "/c/:v?q", forwardTo: "target" },
+      { name: "target", path: "/t/:v?q" },
+    ],
   };
 
-  /** What `matchPath` answers for `url`, the path left out. */
-  function verdictOf(
-    route: Route,
+  function codecRoute(encodeParams: NonNullable<Route["encodeParams"]>): Route {
+    return {
+      name: "c",
+      path: "/c/:v?q",
+      decodeParams: ({ params, search }) => ({
+        params: { ...params, v: new Date(params.v) },
+        search: {
+          ...search,
+          q: typeof search.q === "string" ? { n: search.q } : undefined,
+        },
+      }),
+      encodeParams,
+    };
+  }
+
+  /** What `matchPath` answers for `url`: a refusal, or the state and its print. */
+  function matched(
+    shape: string,
     url: string,
     rewritePathOnMatch: boolean,
-  ): string {
-    const router = createRouter([route], { rewritePathOnMatch });
+  ): {
+    verdict: string;
+    path?: string;
+    printed?: string;
+    /** How many times the match ran the route's encoder. */
+    encoded: number;
+    /** Whether the state differs from the channels the encoder was handed. */
+    edited: boolean;
+  } {
+    let encoded = 0;
+    let handed: string | undefined;
+    const router = createRouter(
+      SHAPES[shape].map((route) => {
+        const { encodeParams } = route;
+
+        return encodeParams === undefined
+          ? route
+          : {
+              ...route,
+              encodeParams: (channels: ParamsSearch) => {
+                encoded += 1;
+                handed = JSON.stringify(channels);
+
+                return encodeParams(channels);
+              },
+            };
+      }),
+      { rewritePathOnMatch },
+    );
+    let state: State | undefined;
 
     try {
-      const state = getPluginApi(router).matchPath(url);
-
-      return state === undefined
-        ? "no match"
-        : JSON.stringify([state.name, state.params, state.search]);
+      state = getPluginApi(router).matchPath(url);
     } catch (error) {
-      return `throws ${String(error)}`;
+      return { verdict: `refuses: ${String(error)}`, encoded, edited: false };
     }
+
+    const { name, params, search, path } = state!;
+    const answer = {
+      verdict: JSON.stringify([name, params, search]),
+      path,
+      encoded,
+      edited:
+        handed !== undefined && handed !== JSON.stringify({ params, search }),
+    };
+
+    // Throws, and fails the property, on a state that does not print.
+    return { ...answer, printed: router.buildPath(name, params, search) };
   }
 
   test.prop(
@@ -434,41 +522,75 @@ describe("pluginApi.matchPath Properties", () => {
         fc.stringMatching(/^\w[\w.~-]{0,11}$/),
       ),
       fc.option(fc.stringMatching(/^\w{1,8}$/), { nil: undefined }),
-      fc.constantFrom(...Object.keys(ENCODERS)),
+      fc.constantFrom(...Object.keys(SHAPES)),
     ],
-    { numRuns: NUM_RUNS.standard },
+    {
+      numRuns: NUM_RUNS.standard,
+      // Every shape, on a value its codec reads and on one it does not.
+      examples: Object.keys(SHAPES).flatMap(
+        (shape): [string, string | undefined, string][] => [
+          ["2024-03-15", "abc", shape],
+          ["garbage", undefined, shape],
+        ],
+      ),
+    },
   )(
-    "rewritePathOnMatch decides only the path: the match and its values are the same without it",
-    (segment, query, encoder) => {
-      let calls = 0;
-      const route: Route = {
-        name: "c",
-        path: "/c/:v?q",
-        decodeParams: ({ params, search }) => ({
-          params: { ...params, v: new Date(params.v) },
-          search: {
-            ...search,
-            q: typeof search.q === "string" ? { n: search.q } : undefined,
-          },
-        }),
-        encodeParams: (channels) => {
-          calls += 1;
-
-          return ENCODERS[encoder](channels);
-        },
-      };
+    "a state matchPath hands out prints, and rewritePathOnMatch decides only its path",
+    (segment, query, shape) => {
       const url = `/c/${encodeURIComponent(segment)}${
         query === undefined ? "" : `?q=${query}`
       }`;
+      const kept = matched(shape, url, false);
+      const rewritten = matched(shape, url, true);
 
-      const off = verdictOf(route, url, false);
+      expect(rewritten.verdict).toBe(kept.verdict);
+      expect(kept.path).toBe(kept.printed === undefined ? undefined : url);
+      expect(rewritten.path).toBe(rewritten.printed);
+      // The encoder gets a copy of each channel, so its edits reach the URL alone.
+      expect([kept.edited, rewritten.edited]).toStrictEqual([false, false]);
 
-      // The control arm matches without running the encoder, so equal verdicts
-      // are not two throws alike, and the other arm is the one that rewrites.
-      expect(off).toMatch(/^\["c",/);
-      expect(calls).toBe(0);
-      expect(verdictOf(route, url, true)).toBe(off);
-      expect(calls).toBe(1);
+      const encoders = SHAPES[shape].filter(
+        ({ encodeParams }) => encodeParams !== undefined,
+      );
+
+      expect([kept.encoded, rewritten.encoded]).toStrictEqual([
+        encoders.length,
+        encoders.length,
+      ]);
     },
   );
+
+  it("CONTROL — the property meets both a printed state and a refusal", () => {
+    const outcomes = (value: string, query: string): string[] =>
+      Object.keys(SHAPES).map((shape) =>
+        matched(shape, `/c/${value}${query}`, true).verdict.startsWith(
+          "refuses",
+        )
+          ? "refuses"
+          : "prints",
+      );
+
+    expect(outcomes("2024-03-15", "?q=abc")).toStrictEqual([
+      "prints",
+      "prints",
+      "prints",
+      "prints",
+      "refuses",
+      "refuses",
+      "prints",
+      "refuses",
+      "prints",
+    ]);
+    expect(outcomes("garbage", "")).toStrictEqual([
+      "prints",
+      "prints",
+      "refuses",
+      "refuses",
+      "refuses",
+      "refuses",
+      "refuses",
+      "refuses",
+      "prints",
+    ]);
+  });
 });

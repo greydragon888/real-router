@@ -238,6 +238,9 @@ export interface Options<
    * When `trailingSlash: "preserve"`, the source path's trailing-slash choice
    * is kept on the rewritten path.
    *
+   * The option decides only which path the state carries: a match prints the
+   * state at either value, and refuses a URL whose state does not print (#3017).
+   *
    * @default true
    */
   rewritePathOnMatch: boolean;
@@ -529,6 +532,11 @@ export interface Route<
    * `{ params, search }` — transform whichever channel you own and pass the
    * other through. The path slots are built from the returned `params`, the
    * query string from the returned `search`.
+   *
+   * `matchPath` runs it too, on the state it makes of a URL, and a throw here
+   * refuses that URL (#3017). So it must print what {@link decodeParams}
+   * returns, the URL's own values where the route has no decoder, and what a
+   * route that forwards here brings.
    */
   encodeParams?: (channels: ParamsSearch) => ParamsSearch;
   /**

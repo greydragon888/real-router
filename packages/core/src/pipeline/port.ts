@@ -35,8 +35,8 @@ import type { Params, SearchParams, State } from "../types";
  * mode gate (#1575 / #1932), `pathNames` and two sinks with the diagnostics
  * (#1579 / #1584), a third sink with the codec diagnostic (#2905). One
  * member the design (RFC §4.5) listed never arrived at all: `encode`. The route
- * codecs stayed with the entry points that own their direction (`buildPath`
- * calls `config.encoders`, `matchPath` calls `config.decoders`), so the port
+ * codecs stayed with the entry points that own their direction (`buildPath` and
+ * `matchPath` call `config.encoders`, `matchPath` `config.decoders`), so the port
  * never grew a stage for them — which is the case for adding a member only
  * together with its caller, since one added early is dead weight nothing
  * detects (knip has no issue type for unused members of an interface).

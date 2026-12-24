@@ -452,9 +452,9 @@ interface RoundTrip {
 
 /**
  * Whether the encoder prints a decoded value as it printed the given one. The
- * value is encoded in the state in place of the given one, so a key the encoder
- * cannot print does not fail the comparison of another; an encoder that cannot
- * print it did not get it back.
+ * value is encoded in the state in place of the given one, so a key the reload
+ * loses does not fail the comparison of another. A value the encoder refuses
+ * beside the given ones counts as printed differently.
  */
 function printsAlike(
   trip: RoundTrip,
@@ -587,8 +587,8 @@ function channelLosses(
  * run, and the route's defaults merge, as on a real reload. A value comes back
  * when `areParamValuesEqual` says so — the rule `areStatesEqual(…, false)`
  * compares values by (#1554, #2905) — and an object only when the encoder
- * also prints it as it printed the given value, because a real reload prints
- * its URL from what it decodes (`rewritePathOnMatch`, on by default).
+ * also prints it as it printed the given value, because the reloaded page
+ * prints its links from what the reload decodes.
  *
  * ⚑ **A params key outside `pathSlots` is never reported as dropped.** It is
  * app-level data no URL carries (#1553), and the undeclared-key diagnostic
@@ -616,8 +616,8 @@ function channelLosses(
  * ⚠ **The interceptors run again on the reload**, once more when it adds keys,
  * and once more when an object prints alike without comparing equal.
  *
- * ⚠ **Each reload runs `encodeParams` too**, over what it decoded, when the
- * router rebuilds the path it matched (`rewritePathOnMatch`, on by default).
+ * ⚠ **Each reload runs `encodeParams` too**, over what it decoded: a match
+ * prints the state it hands out, and throws when that state does not print.
  *
  * ⚠ A path that matches no route, or another route, is not judged.
  */
@@ -723,14 +723,29 @@ function describeLoss(
   }
 }
 
+/** What a reload runs, with the halves of the codec the route has. */
+function reloadSteps(codec: RouteCodec): string {
+  const steps =
+    "the forwardState interceptors over that URL, then prints the state they make";
+
+  if (codec.decode === undefined) {
+    return `${steps} through encodeParams, with no decodeParams to undo it`;
+  }
+
+  return codec.encode === undefined
+    ? `decodeParams and ${steps}`
+    : `decodeParams and ${steps} through encodeParams`;
+}
+
 /**
- * The warning for a reload that throws. It names the decoder and the
- * interceptors rather than the codec: either can throw there.
+ * The warning for a reload that throws. It names each callback the reload runs
+ * rather than the codec: any of them can throw there, and so can the print of
+ * the state they make.
  */
-function describeReloadThrow(routeName: string): string {
+function describeReloadThrow(routeName: string, codec: RouteCodec): string {
   return (
     `Route "${routeName}": a reload of the URL a link builds throws. The reload runs ` +
-    `decodeParams and the forwardState interceptors over that URL; the error follows.`
+    `${reloadSteps(codec)}; the error follows.`
   );
 }
 
@@ -746,9 +761,11 @@ function describeReloadThrow(routeName: string): string {
  * give back.
  *
  * ⚑ **A reload that throws is reported (#2386)**, with what it threw as the
- * warning's argument, and nothing else of that state is judged. The decoder
- * can throw there, an interceptor can, and so can a check that refuses what
- * they return, this plugin's included.
+ * warning's argument, and nothing else of that state is judged. The decoder,
+ * an interceptor and the encoder can throw there, and so can a check that
+ * refuses what they return, this plugin's included. A reload throws too when
+ * the state it makes does not print: without a path param its route declares,
+ * say.
  *
  * ⚠ **A state is judged before its navigation commits.** On the navigation
  * that removes a param an interceptor carries over from the state the router
@@ -792,7 +809,7 @@ export function createCodecRoundTripReporter(
     } catch (error) {
       if (!reloadThrew.has(state.name)) {
         reloadThrew.add(state.name);
-        logger.warn("router", describeReloadThrow(state.name), error);
+        logger.warn("router", describeReloadThrow(state.name, codec), error);
       }
 
       // What the gate of `roundTripLosses` answers too: no route came back.

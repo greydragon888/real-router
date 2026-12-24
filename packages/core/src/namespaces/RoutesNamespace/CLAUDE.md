@@ -136,11 +136,11 @@ Refusing to CREATE the shape makes every reader correct by construction.
 
 ⚑ **The window between the swap and the commit refuses route-CRUD and
 navigation.** Both arms run application code there — the survivor arm through the
-route's own `decodeParams`, the identity arm additionally through the guards it
-consults, and both after the `TREE_CHANGED` dispatch — while the router still
-holds a state it has not revalidated. All six route-CRUD doors answer
-`REENTRANT_TREE_MUTATION`, and the navigate family and a `start()` after
-`stop()` `REENTRANT_NAVIGATION`, both synchronously and both naming
+route's own `decodeParams` and `encodeParams`, the identity arm additionally
+through the guards it consults, and both after the `TREE_CHANGED` dispatch —
+while the router still holds a state it has not revalidated. All six route-CRUD
+doors answer `REENTRANT_TREE_MUTATION`, and the navigate family and a `start()`
+after `stop()` `REENTRANT_NAVIGATION`, both synchronously and both naming
 `queueMicrotask` as the remedy.
 
 ⚠ The rule is about the PHASE, not about what the mutation touches: an unrelated

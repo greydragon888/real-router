@@ -15,6 +15,9 @@ import type { LifecycleApi } from "@real-router/core/api";
 let router: Router;
 let lifecycle: LifecycleApi;
 
+/** Both values of `rewritePathOnMatch`. */
+const REWRITES = [true, false];
+
 describe("router.start() - path string scenarios", () => {
   beforeEach(() => {
     router = createTestRouter();
@@ -82,33 +85,68 @@ describe("router.start() - path string scenarios", () => {
       expect(currentState?.params).toStrictEqual({ id: "456" });
     });
 
-    it("boots on a URL whose path rewrite the route's encoder cannot print (#3016)", async () => {
-      // `garbage` decodes to an Invalid Date, and `toISOString` throws on it
-      // when the default `rewritePathOnMatch` re-encodes what was decoded.
-      getRoutesApi(router).add({
-        name: "day",
-        path: "/day/:day",
-        decodeParams: ({ params, search }) => ({
-          params: { ...params, day: new Date(params.day) },
-          search,
-        }),
-        encodeParams: ({ params, search }) => ({
-          params: {
-            ...params,
-            day:
-              params.day instanceof Date
-                ? params.day.toISOString().slice(0, 10)
-                : params.day,
-          },
-          search,
-        }),
-      });
-
-      const state = await router.start("/day/garbage");
-
-      expect(state.name).toBe("day");
-      expect(state.path).toBe("/day/garbage");
+    it("CONTROL — both values of rewritePathOnMatch register a cell", () => {
+      expect(REWRITES).toHaveLength(2);
     });
+
+    it.each(REWRITES)(
+      "refuses a URL whose state the route's encoder cannot print, at rewritePathOnMatch: %s",
+      async (rewritePathOnMatch) => {
+        // `garbage` decodes to an Invalid Date, and `toISOString` throws on it.
+        const thrown: unknown[] = [];
+        const heard: unknown[] = [];
+
+        router = createTestRouter({ rewritePathOnMatch });
+        router.usePlugin(() => ({
+          onTransitionError: (_to, _from, error) => {
+            heard.push(error);
+          },
+        }));
+        getRoutesApi(router).add({
+          name: "day",
+          path: "/day/:day",
+          decodeParams: ({ params, search }) => ({
+            params: { ...params, day: new Date(params.day) },
+            search,
+          }),
+          encodeParams: ({ params, search }) => {
+            try {
+              return {
+                params: {
+                  ...params,
+                  day: (params.day as Date).toISOString().slice(0, 10),
+                },
+                search,
+              };
+            } catch (error) {
+              thrown.push(error);
+
+              throw error;
+            }
+          },
+        });
+
+        const refusal = await router.start("/day/garbage").then(
+          () => "resolved",
+          (error: unknown) => error,
+        );
+
+        expect(refusal).toBeInstanceOf(RangeError);
+        // One object: what the encoder threw, at the caller and at the hook.
+        expect(thrown).toHaveLength(1);
+        expect(refusal).toBe(thrown[0]);
+        expect(heard).toHaveLength(1);
+        expect(heard[0]).toBe(thrown[0]);
+        expect(router.getState()).toBeUndefined();
+        expect(router.isActive()).toBe(false);
+
+        // The control: the same codec opens a URL it can print.
+        const state = await router.start("/day/2024-03-15");
+
+        expect(state.name).toBe("day");
+        expect(state.path).toBe("/day/2024-03-15");
+      },
+    );
   });
 
   describe("unsuccessful path matching with defaultRoute", () => {

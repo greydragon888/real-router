@@ -391,9 +391,9 @@ export class SegmentMatcher {
     // colliding name (`/items/:id?id` with `buildPath("items", {id:5}, {id:7})`)
     // emits `/items/5?id=7` — path wins its slot, query wins its own. With no
     // `search`, `search ?? params` takes the query half from `params`. No core
-    // caller reaches that arm — `RoutesNamespace.buildPath` requires `search`
-    // and the `matchPath` rebuild passes `canonical.query` — so it serves only
-    // a caller of the matcher itself, such as the engine's tests.
+    // caller reaches that arm — `RoutesNamespace` prints through one method,
+    // which requires `search` — so it serves only a caller of the matcher
+    // itself, such as the engine's tests.
     const queryBag = search ?? params;
     const queryString = this.#buildQueryStringForBuild(
       route,

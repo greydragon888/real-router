@@ -250,8 +250,8 @@ describe("SegmentMatcher", () => {
   // is written under the NAME recorded on that position. Two routes sharing a
   // position under DIFFERENT names is unrepresentable — first registration wins
   // the name and the second route silently captures under the wrong key, which
-  // through core's rewritePathOnMatch becomes a hard start() crash. Registration
-  // must reject the ambiguity loudly instead of corrupting matches.
+  // core's print of the matched state turns into a hard start() crash.
+  // Registration must reject the ambiguity loudly instead of corrupting matches.
 
   describe("registerTree — param-name conflict detection (#736)", () => {
     /** Builds a root with two sibling top-level routes. */

@@ -375,58 +375,7 @@ export class RoutesNamespace<
       return typeof params.path === "string" ? params.path : "";
     }
 
-    // The route codec sees BOTH channels — `encodeParams({ params, search })` →
-    // `{ params, search }` (§4) — so an encoder can shape the query as well as
-    // the path.
-    // ⚑ BOUND ONCE, and the two lines are the whole of #1889. `route` is the
-    // caller's own argument, used here as a PROPERTY KEY, so `typeof …[route]`
-    // and `…[route](…)` were two `ToPropertyKey` calls into application code
-    // with a gap between them. Three failure modes, all measured on bare core:
-    //
-    //   • the route's `encodeParams` RAN before a refusal that was already
-    //     guaranteed — the caller's own function, invoked for work whose result
-    //     nobody can observe (5 coercions where a string caller has 0);
-    //   • a DRIFTING name type-checked one route's encoder and invoked
-    //     another's — reads `C,C,C,A` tested C and ran A;
-    //   • a drift landing on a route with NO encoder threw the raw
-    //     `this[#store].config.encoders[route] is not a function`, leaking a
-    //     mangled private-field expression to the caller. The single bind closes
-    //     that one too, without a line of its own.
-    //
-    // ⚠ One divergence of two survives and this does NOT claim otherwise: a
-    // drift can still split the ENCODER read from the MATCHER read below, so
-    // `C,C,C,A` runs C's encoder and builds for A. Closing that is the terminal
-    // question #1883 owns.
-    const encoder = this.#store.config.encoders[route];
-
-    if (typeof encoder === "function") {
-      // A channel the codec does not return — `undefined` or `null` — keeps the
-      // value it was handed: the return type requires both, which binds a
-      // TypeScript codec only, and the matcher would build an absent `search`
-      // from the path bag. The decode side and the `matchPath` rebuild below
-      // take the same fallback; `codec-channels.test.ts` pins each site.
-      const encoded: Partial<ParamsSearch> = encoder({
-        // BOTH channels spread, and the symmetry is the point. Only `search`
-        // arrives frozen: `path` is frozen by `materialize` at the publication
-        // boundary and is still live here (#1928, measured from inside the
-        // interceptor). Without the copy, a codec that edits its argument in
-        // place — legal before this entry point joined the pipeline — would be a
-        // silent no-op (sloppy mode) or a `TypeError` (ESM) on ONE half of one
-        // documented hook and work on the other. Copying both is what keeps the
-        // two halves behaving alike.
-        params: { ...params },
-        search: { ...search },
-      });
-
-      return this.#store.matcher.buildPath(
-        route,
-        encoded.params ?? params,
-        encoded.search ?? search,
-        this.#getBuildPathOptions(options),
-      );
-    }
-
-    return this.#store.matcher.buildPath(
+    return this.#print(
       route,
       params,
       search,
@@ -555,10 +504,10 @@ export class RoutesNamespace<
     // here, where core stops owning the container.
     //
     // ⚠ `params` is NOT redundant beside `search`. A route may declare a path
-    // SLOT named `__proto__` (`/q/:__proto__` — registration accepts it), and
-    // measured there, the decoder receives `params` with own keys `["__proto__"]`
-    // while the committed state has `[]`. ⚠ A probe on a fixture with no such
-    // slot shows `params` clean and clears nothing — it never builds the shape.
+    // SLOT named `__proto__` (`/q/:__proto__` — registration accepts it), and its
+    // decoder runs before the match refuses the state for the slot it lacks.
+    // ⚠ A probe on a fixture with no such slot shows `params` clean and clears
+    // nothing — it never builds the shape.
     const params = withoutUnsafeKey(routeState.params);
     // The matcher always carries a search bag (a frozen `{}` when empty) but types
     // its values as `unknown`; narrow it to the parser's value type once here so
@@ -651,15 +600,14 @@ export class RoutesNamespace<
       decoded.params,
       decoded.search,
     );
-    const routeName = canonical.name;
 
     // The canonical channels, ready for BOTH halves of the state: `canonical.path`
     // is path-only (the seam REFUSED any declared `?key` a plugin injection or a
     // decoder left in the params bag, and stage ③ layered the route's own
     // defaults under it, each slot in its own channel — #1549),
     // `canonical.query` is the full canonical query with the mode gate already
-    // applied (#1575). Both are read from ONE object, so the
-    // rebuilt `state.path` and the committed `state.search` cannot derive from
+    // applied (#1575). Both are read from ONE object, so the printed
+    // `state.path` and the committed `state.search` cannot derive from
     // differently-merged bags (`searchPathConsistency.properties.ts`, blocks 4
     // and 7).
     assertShippedChannelCorrect(
@@ -669,87 +617,36 @@ export class RoutesNamespace<
       this.getQueryParams(canonical.name),
     );
 
-    const routeParams = canonical.path;
-    const forwardedSearch = canonical.query;
+    let statePath = path;
 
-    let builtPath = path;
+    // ⚑ Every match PRINTS the state it hands out (#3017): one that does not
+    // print refuses the match with the printer's own error, as a decoder's throw
+    // does. `rewritePathOnMatch` decides only which path the state carries.
+    //
+    // ⚠ `UNKNOWN_ROUTE` is no route of the matcher and its URL is its payload,
+    // so a state a `forwardState` interceptor turned into one keeps the URL
+    // matched.
+    if (canonical.name !== constants.UNKNOWN_ROUTE) {
+      const ts = opts.trailingSlash;
+      // The bag is built here rather than taken from `#getBuildPathOptions`:
+      // {@link narrowTrailingSlash} says why.
+      const printed = this.#print(
+        canonical.name,
+        canonical.path,
+        canonical.query,
+        {
+          trailingSlash: narrowTrailingSlash(ts),
+          queryParamsMode: resolveQueryParamsMode(opts.queryParamsMode),
+        },
+      );
 
-    if (opts.rewritePathOnMatch) {
-      // Two-channel encode for the URL rebuild (RFC-4 M2 / #1548, §4): path slots
-      // from `routeParams` (canonical, path-only), the query string from
-      // `forwardedSearch` (the full canonical query) — never the raw matched
-      // query — so the rebuilt `state.path` stays in step with `state.search`.
-      // ⚑ The TWIN of the bind above (#1889). `routeName` is `canonical.name`,
-      // which a plugin's `forwardState` interceptor may hand back as a
-      // non-string, and every use of it coerces again — the local holds the
-      // OBJECT, not a name.
-      //
-      // ⚠ What this bind closes here is the `typeof`/invoke pair, and NOT the
-      // divergence that matters most at this site. Measured by sweeping the read
-      // index (flip the answer after read N, N = 0…7): before the bind, flips 4
-      // and 5 published a State named for one route and BUILT WITH ANOTHER
-      // ROUTE'S ENCODER; after it, flips 3 and 4 still do. The window moved by
-      // one read and did not close, because the surviving split is between the
-      // ENCODER read and the read that produces the published `state.name` —
-      // a different pair, and the criterion's "an object whose own fields
-      // disagree" rather than a refusal on the way out.
-      //
-      // That residue is the terminal question #1883 owns, at a second door: this
-      // one publishes a State whose `name` IS the interceptor's object. Recorded
-      // here so the next reader does not take the bind for a closure it is not.
-      try {
-        const encoder = this.#store.config.encoders[routeName];
-        // `buildPath`'s rule on both counts: the encoder gets a shallow copy of
-        // each channel, so writing a channel's keys cannot reach
-        // `state.params`, and a channel it does not return keeps the
-        // canonical one. A route with no encoder names both channels as own
-        // keys, because on `{}` the `??` below would read an ambient
-        // `Object.prototype.params` / `.search`.
-        const encoded: Partial<ParamsSearch> =
-          typeof encoder === "function"
-            ? encoder({
-                params: { ...routeParams },
-                search: { ...forwardedSearch },
-              })
-            : { params: routeParams, search: forwardedSearch };
-        const ts = opts.trailingSlash;
-
-        // Explicit two-channel build (RFC-4 M2 / #1548): path slots from
-        // `encoded.params`, the query string from `encoded.search`. The channels
-        // stay separate, so a `/coll/:id?id` collision keeps its path slot and
-        // query twin independent — no single-bag reunification, no
-        // search-wins-for-declared-query fixup.
-        // ⚑ The narrowing is {@link narrowTrailingSlash}'s, shared with
-        // `#getBuildPathOptions` — the rule has ONE home. The BAG is built here
-        // rather than taken from that cache, and the difference is not stylistic:
-        // `#getBuildPathOptions` caches its first input forever, and `opts` here
-        // is whatever the caller of `RouterInternals.matchPath` passed. Feeding
-        // it to the cache lets one doctored bag rewrite what
-        // `router.buildPath()` prints for the rest of the router's life, while
-        // `getOptions()` keeps reporting the real value.
-        builtPath = this.#store.matcher.buildPath(
-          routeName,
-          encoded.params ?? routeParams,
-          encoded.search ?? forwardedSearch,
-          {
-            trailingSlash: narrowTrailingSlash(ts),
-            queryParamsMode: resolveQueryParamsMode(opts.queryParamsMode),
-          },
-        );
-
-        // The value the narrowing drops, and this arc's own business: the
-        // matcher never sees it, so it is read from the RAW option.
-        if (resolveTrailingSlash(ts) === "preserve") {
-          builtPath = matchSourceTrailingSlash(path, builtPath);
-        }
-      } catch {
-        // The match already succeeded (route found, params decoded); only the
-        // post-match path rewrite threw. Keep the source path un-rewritten
-        // rather than discard a valid match (#1157, #3016). Opposite of the
-        // parse side (#737): there a throw means "URL not understood" →
-        // unmatched; here the URL WAS matched and only re-canonicalisation
-        // failed.
-        builtPath = path;
+      if (opts.rewritePathOnMatch) {
+        // `preserve` is the value the narrowing drops, so it is read from the
+        // RAW option.
+        statePath =
+          resolveTrailingSlash(ts) === "preserve"
+            ? matchSourceTrailingSlash(path, printed)
+            : printed;
       }
     }
 
@@ -759,7 +656,7 @@ export class RoutesNamespace<
     // exactly the work ⑤a above just did. The generic rides through
     // (`matchPath<P>` → `materialize<P>` → `State<P>`), so a consumer's typed
     // params survive the migration.
-    return materialize<P>(canonical, builtPath);
+    return materialize<P>(canonical, statePath);
   }
 
   /**
@@ -1371,6 +1268,54 @@ export class RoutesNamespace<
         EMPTY_SEARCH,
       ),
     };
+  }
+
+  /**
+   * Prints a route's channels: its `encodeParams`, then the matcher.
+   * {@link buildPath} and {@link matchPath} both print here, so a state a match
+   * hands out is one `buildPath` prints (#3017).
+   */
+  #print(
+    route: string,
+    params: Params,
+    search: SearchParams,
+    options: CachedBuildPathOpts,
+  ): string {
+    // ⚑ BOUND ONCE (#1889). On a match `route` can be an object a `forwardState`
+    // interceptor answered, and as a PROPERTY KEY each read of it runs its
+    // `toString`. A second read could name another route, and the function
+    // checked would not be the one called. The matcher looks the name up without
+    // coercing it, so it refuses such a name.
+    const encoder = this.#store.config.encoders[route];
+
+    if (typeof encoder !== "function") {
+      return this.#store.matcher.buildPath(route, params, search, options);
+    }
+
+    // The route codec sees BOTH channels — `encodeParams({ params, search })` →
+    // `{ params, search }` (§4) — so an encoder can shape the query as well as
+    // the path. A channel it does not return — `undefined` or `null` — keeps the
+    // value it was handed: the return type requires both, which binds a
+    // TypeScript codec only, and the matcher would build an absent `search` from
+    // the path bag. The decode side takes the same fallback;
+    // `codec-channels.test.ts` pins each site.
+    const encoded: Partial<ParamsSearch> = encoder({
+      // BOTH channels spread, and the symmetry is the point. Only `search`
+      // arrives frozen: `params` is frozen by `materialize` at the publication
+      // boundary and is still live here (#1928). Without the copy, a codec that
+      // edits its argument in place would be a silent no-op (sloppy mode) or a
+      // `TypeError` (ESM) on ONE half of one documented hook, and on a match
+      // would edit the state on the other.
+      params: { ...params },
+      search: { ...search },
+    });
+
+    return this.#store.matcher.buildPath(
+      route,
+      encoded.params ?? params,
+      encoded.search ?? search,
+      options,
+    );
   }
 
   #getBuildPathOptions(options?: AnyOptions): CachedBuildPathOpts {

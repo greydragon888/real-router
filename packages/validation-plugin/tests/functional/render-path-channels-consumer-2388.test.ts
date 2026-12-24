@@ -17,7 +17,7 @@ const ROUTES = [
   { name: "list", path: "/list?q" },
   {
     name: "dec",
-    path: "/dec/:id",
+    path: "/dec",
     decodeParams: () => ({ params: ["x"], search: {} }),
   },
 ];
@@ -124,7 +124,7 @@ describe("#2388 — the render-path doors, as this plugin consumes the channels"
       [
         "matchPath:decoded",
         {},
-        (router) => getPluginApi(router).matchPath("/dec/1"),
+        (router) => getPluginApi(router).matchPath("/dec"),
       ],
       [
         "makeState:state",

@@ -532,7 +532,7 @@ function commitRevalidated<
   // above: the NEW batch's
   // guard factories (`compileArtifactGuards` → `compileFactory`, which is
   // `factory(router, getDependency)`), the `TREE_CHANGED` handlers, the route's
-  // own `decodeParams` invoked by the revalidating `matchPath`, and the new
+  // own codec invoked by the revalidating `matchPath`, and the new
   // route's activation guards it consults (#1201). ⚠ A fix's scope is not the
   // window's scope, and reading one for the other is what makes the question
   // above look unnecessary (#1753). ⚑ "At least four" on purpose: an
@@ -627,7 +627,7 @@ function replaceRoutes<
   // ⚑ The window OPENS here (#1758 / #1759) — before the emit, because the
   // emit is its FIRST actor. Everything until the commit runs application code
   // the router cannot see into (a `subscribeChanges` handler, the route's
-  // `decodeParams` invoked by the revalidating `matchPath`, the new route's
+  // codec invoked by the revalidating `matchPath`, the new route's
   // activation guards) while the tree has already been swapped and the committed
   // state has NOT been revalidated. Unguarded, route-CRUD from there commits a
   // bag the route cannot build (#1758) and a navigation leaves the state on a
@@ -639,7 +639,7 @@ function replaceRoutes<
   //
   // ⚠ The `finally` is load-bearing exactly as the preparing flag's is: left
   // raised, every later CRUD call and every later navigation on this router is
-  // refused. And it cannot be skipped on the happy path — `decodeParams` is not
+  // refused. And it cannot be skipped on the happy path — the codec is not
   // isolated, so a throw from it leaves through `replace()` itself.
   store.revalidating = true;
 

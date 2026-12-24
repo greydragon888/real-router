@@ -346,8 +346,8 @@ const REFUSALS: readonly PolicyOutcome<Env>[] = [
       ),
     "Error: currentEntry refused",
   ),
-  // `matchPath` keeps the source path when its rewrite throws, so the entry is
-  // read, and the lookup's own print of its state is what throws.
+  // `matchPath` prints the state it hands out, so reading the entry runs its
+  // route's `encodeParams` (#3017).
   refusal(
     "a route that cannot print the state an entry decodes",
     () => behindView("print"),

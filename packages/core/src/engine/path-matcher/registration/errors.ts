@@ -20,9 +20,9 @@ const at = raiser("router");
  * recorded on that position. When two *different* routes share a position under
  * *different* names (e.g. `/user/:id` and `/user/:slug/profile`),
  * first-registration wins the name, so the second route silently captures its
- * value under the wrong key. Through `rewritePathOnMatch` that silent key-swap
- * becomes a hard `start()` crash on a legitimate config — so we reject the
- * ambiguity loudly at registration instead of corrupting matches.
+ * value under the wrong key. A match prints the state it makes, so that silent
+ * key-swap becomes a hard `start()` crash on a legitimate config — so we reject
+ * the ambiguity loudly at registration instead of corrupting matches.
  *
  * The conflict is strictly **cross-route**. Under the 3-token grammar (M1, #1516)
  * insertion is a strict linear walk — a route never revisits a slot it created

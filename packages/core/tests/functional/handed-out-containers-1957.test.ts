@@ -370,21 +370,26 @@ describe("#1957 — no door hands out a container that swaps a merge target", ()
 
   describe("doors that were already safe — the controls for the table", () => {
     it("nothing else in the sweep swaps", async () => {
+      // ⚠ The slot is an ordinary one: no state of a route with a `:__proto__`
+      // slot prints, so a match of its URL is refused (#3017).
       const router = createRouter(
         [
           parse(
-            '{"name":"__proto__","path":"/p/:__proto__","__proto__":{"pwned":"YES"}}',
+            '{"name":"__proto__","path":"/p/:id","__proto__":{"pwned":"YES"}}',
           ) as never,
           { name: "away", path: "/away" },
         ],
         { queryParamsMode: "loose" },
       );
       const internals = getInternals(router);
+      // ⚠ Two values: the parser makes them an array, which a merge takes as a
+      // prototype. One value is a primitive, and the setter ignores it.
+      const poison = "?__proto__=1&__proto__=2";
 
-      await router.start("/p/1");
+      await router.start(`/p/1${poison}`);
 
       const matched = internals.matchPath(
-        "/p/9?__proto__=1",
+        `/p/9${poison}`,
         getPluginApi(router).getOptions(),
       );
 
