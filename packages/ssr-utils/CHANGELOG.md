@@ -1,5 +1,24 @@
 # @real-router/ssr-utils
 
+## 0.11.0
+
+### Minor Changes
+
+- [#3362](https://github.com/greydragon888/real-router/pull/3362) [`b7515fe`](https://github.com/greydragon888/real-router/commit/b7515feb529ae0a7fb12f55c7382fb837a5bfde5) Thanks [@greydragon888](https://github.com/greydragon888)! - `hydrateRouter()` does not take another navigation's page for the server's ([#3294](https://github.com/greydragon888/real-router/issues/3294))
+
+  A guard that lets the server in and redirects in the browser, by `router.navigate("login")`, made `hydrateRouter()` reject with `CANCELLED` over the login page. It now resolves with the login page, as `router.start()` does.
+
+  **Breaking Change:** the wiki said that `completeHydration()` is there until it runs, the router stops, or `hydrateRouter()` rejects. After such a redirect `hydrateRouter()` resolves, and the router has no `completeHydration()`: there is nothing to complete. Call it as `router.completeHydration?.()`, and compare `state.path` if your code acts on the page the server rendered.
+
+  When the browser's routes cannot show the server's path — its codec throws, or no route matches it under `allowNotFound: false` — a navigation the application makes on the next line, or in a microtask of `onTransitionError`, opens its page and writes its URL, and `completeHydration()` does not move the router off it. The navigation was refused with `NOT_STARTED`.
+
+  Update `@real-router/core` along with this package: over earlier versions `hydrateRouter()` rejects as before.
+
+### Patch Changes
+
+- Updated dependencies [[`b7515fe`](https://github.com/greydragon888/real-router/commit/b7515feb529ae0a7fb12f55c7382fb837a5bfde5)]:
+  - @real-router/core@0.191.0
+
 ## 0.10.0
 
 ### Minor Changes
