@@ -7,11 +7,13 @@ import { loggerPluginFactory } from "@real-router/logger-plugin";
 import type { Router, State } from "@real-router/core";
 import type { LoggerPluginConfig } from "@real-router/logger-plugin";
 
-// Core reports a refusal that starts no transition on `TRANSITION_ERROR`, with
-// no `TRANSITION_START` before it (#2779). "home" is the committed route.
+// Core reports a failure that starts no transition on `TRANSITION_ERROR`, with
+// no `TRANSITION_START` before it (#2779). "home" is the committed route, and a
+// key is what names the failure in the error line.
 const REFUSALS: Record<string, (router: Router) => Promise<unknown>> = {
   SAME_STATES: (router) => router.navigate("home").catch(() => {}),
   ROUTE_NOT_FOUND: (router) => router.navigate("nowhere").catch(() => {}),
+  TypeError: (router) => router.navigate("moved").catch(() => {}),
 };
 
 const WINDOWS = ["before the leave", "after the leave"] as const;
@@ -75,6 +77,13 @@ function createFixtureRouter(): Router {
     [
       { name: "home", path: "/" },
       { name: "users", path: "/users" },
+      {
+        name: "moved",
+        path: "/moved",
+        forwardTo: () => {
+          throw new TypeError("forwardTo");
+        },
+      },
     ],
     { defaultRoute: "home", logger: { level: "none" } },
   );
