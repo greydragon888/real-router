@@ -1,5 +1,37 @@
 # @real-router/browser-plugin
 
+## 0.31.0
+
+### Minor Changes
+
+- [#3341](https://github.com/greydragon888/real-router/pull/3341) [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2) Thanks [@greydragon888](https://github.com/greydragon888)! - `onTransitionError` hears a Back or a Forward that fails while its URL is read ([#3017](https://github.com/greydragon888/real-router/issues/3017))
+
+  A Back or a Forward to an entry another script wrote is read from its URL. When a callback threw on that URL — `decodeParams`, a `forwardTo` callback, a `forwardState` interceptor — the plugin put the address back and wrote `[browser-plugin] Critical error in onPopState` to the console, and nothing else heard of it. The address still goes back. The error is now reported as that of a failed `router.navigate()`: `onTransitionError` hears it once, the adapters' `RouterErrorBoundary` shows its fallback, and the router's logger writes one line, `[router] Unexpected navigation error`.
+
+  **Breaking Change:**
+
+  - The plugin no longer writes `Critical error in onPopState` for an error the router reports, one a `subscribeLeave` listener throws on Back among them. A log filter or a test that waits for that line should wait for the router's, which goes through the `logger` option. The plugin's line is left for a failure of its own, such as a `history.replaceState()` the browser refuses while the address goes back. It replaces `Failed to recover from critical error`, and is no longer lost when that happens after a guard's refusal.
+  - Under `allowNotFound: false`, a Back or a Forward to an entry recorded as a not-found page reads its URL, as a reload does: a route that matches it opens. The traversal was refused with `ROUTE_NOT_FOUND`.
+
+  A guard that throws on a Back to a route is now logged too, as one line of the router. Nothing in the log showed it ([#3088](https://github.com/greydragon888/real-router/issues/3088)).
+
+  Under `allowNotFound: false`, a redirect that `onTransitionError` defers with `queueMicrotask()` can now commit before a URL no route matches goes back, as it can after a guard's refusal. One that pushes leaves that URL one Back behind its page, and Back to it is refused again. Pass `{ replace: true }` to put the page in its place.
+
+  Update `@real-router/core` along with the plugin: it calls `PluginApi.readPath()`, which earlier versions do not have.
+
+- [#3341](https://github.com/greydragon888/real-router/pull/3341) [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2) Thanks [@greydragon888](https://github.com/greydragon888)! - Add `router.urlToPath(url)`: the router path of a link the application prints ([#3017](https://github.com/greydragon888/real-router/issues/3017))
+
+  `urlToPath()` takes a URL, such as `anchor.href`, and answers the path the router knows it by, with `base` removed: `/app/users/1?tab=posts` is `/users/1?tab=posts` under `base: "/app"`. For a URL of another origin or outside `base` it answers `undefined`. It matches no route and runs none of its callbacks, so it does not throw.
+
+  `matchUrl()` is unchanged. It reads the path of any URL, one of another site included, and throws what a callback of the route throws.
+
+  `@real-router/preload-plugin` reads links with the new method from this release on. Update the two together.
+
+### Patch Changes
+
+- Updated dependencies [[`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2)]:
+  - @real-router/core@0.190.0
+
 ## 0.30.1
 
 ### Patch Changes

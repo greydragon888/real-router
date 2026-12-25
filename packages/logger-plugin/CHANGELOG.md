@@ -1,5 +1,26 @@
 # @real-router/logger-plugin
 
+## 0.10.0
+
+### Minor Changes
+
+- [#3341](https://github.com/greydragon888/real-router/pull/3341) [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2) Thanks [@greydragon888](https://github.com/greydragon888)! - Label an error that has no string `code` with its name, not with `undefined` ([#3088](https://github.com/greydragon888/real-router/issues/3088))
+
+  The error line printed `Transition error: undefined` for an error of the application, such as a `TypeError` a `subscribeLeave` listener throws: only the router's own errors are sure to carry a `code`. It now reads `Transition error: TypeError`. An error with a string `code`, the application's own included, keeps it as its label.
+
+  `@real-router/core` now hands on what was thrown, so a guard's own error is labelled by the same rule, where its line read `Transition error: CANNOT_ACTIVATE`. A navigation that fails before its transition starts, as when a `forwardTo` callback throws, has a line too.
+
+  **Breaking Change:** a number is no longer a label. An `AbortError`, a `DOMException` whose `code` is `20`, was labelled `20` and is labelled `AbortError`. Change a log filter or an alert that matches the number, `undefined`, or `CANNOT_ACTIVATE` for a guard that throws: match the error's `code` or name.
+
+### Patch Changes
+
+- [#3341](https://github.com/greydragon888/real-router/pull/3341) [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2) Thanks [@greydragon888](https://github.com/greydragon888)! - Close the group of a transition whose error Node's console cannot print ([#3244](https://github.com/greydragon888/real-router/issues/3244))
+
+  In Node, `console.error` throws when it is handed an error it cannot print, such as an `Error` whose `cause` is a revoked `Proxy`. The plugin's line about the failed transition threw with it and left the transition's console group open, so everything logged until the next transition ended was indented under it. The group now closes with the transition that failed.
+
+- Updated dependencies [[`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2)]:
+  - @real-router/core@0.190.0
+
 ## 0.9.0
 
 ### Minor Changes

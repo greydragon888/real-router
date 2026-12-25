@@ -1,5 +1,30 @@
 # @real-router/sources
 
+## 0.20.0
+
+### Minor Changes
+
+- [#3341](https://github.com/greydragon888/real-router/pull/3341) [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2) Thanks [@greydragon888](https://github.com/greydragon888)! - The error snapshots hold the error as it was thrown, typed `RouterError | Error | null` ([#3088](https://github.com/greydragon888/real-router/issues/3088))
+
+  **Breaking Change:** `RouterErrorSnapshot.error` and `DismissableErrorSnapshot.error` were typed `RouterError | null`. `@real-router/core` now hands on what was thrown, so the `AuthError` of a `canActivate` guard is in the snapshot itself, where a `RouterError` coded `CANNOT_ACTIVATE` stood for it. Code that reads `snapshot.error?.code`, or passes `snapshot.error` on as a `RouterError`, stops compiling.
+
+  - `createErrorSource`, `getErrorSource` and `createDismissableError` also show a navigation that fails before its transition starts. When a `forwardTo` callback throws, or `navigateToDefault()` has no default route, `toRoute` is `null`.
+
+  **Migration:** ask for the class before the code.
+
+  ```diff
+  + import { RouterError } from "@real-router/core";
+
+    const { error } = getErrorSource(router).getSnapshot();
+  - const label = error?.code;
+  + const label = error instanceof RouterError ? error.code : error?.name;
+  ```
+
+### Patch Changes
+
+- Updated dependencies [[`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2)]:
+  - @real-router/core@0.190.0
+
 ## 0.19.1
 
 ### Patch Changes

@@ -1,5 +1,49 @@
 # @real-router/preact
 
+## 0.26.0
+
+### Minor Changes
+
+- [#3341](https://github.com/greydragon888/real-router/pull/3341) [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2) Thanks [@greydragon888](https://github.com/greydragon888)! - `<RouterErrorBoundary>` passes the thrown error itself to `fallback` and `onError` ([#3088](https://github.com/greydragon888/real-router/issues/3088))
+
+  **Breaking Change:** `RouterErrorBoundaryProps` types the first parameter of `fallback` and `onError` as `RouterError | Error`, not `RouterError`. `@real-router/core` now hands on what was thrown, so an error thrown by a guard reaches both callbacks as it is, where they got a `RouterError` coded `CANNOT_ACTIVATE` or `CANNOT_DEACTIVATE`. A callback that reads `error.code`, or declares the parameter as `RouterError`, stops compiling; in JavaScript `error.code` is `undefined` for an error that has none.
+
+  - `fallback` is also shown for a navigation that fails before its transition starts, as when a `forwardTo` callback throws or `navigateToDefault()` has no default route; `toRoute` of `onError` is `null` then.
+
+  **Migration:**
+
+  ```diff
+  + import { RouterError } from "@real-router/core";
+
+    <RouterErrorBoundary
+      fallback={(error, resetError) => (
+        <div class="error-toast">
+  -       {error.code} <button onClick={resetError}>×</button>
+  +       {error instanceof RouterError ? error.code : error.name}
+  +       <button onClick={resetError}>×</button>
+        </div>
+      )}
+    >
+  ```
+
+- [#3341](https://github.com/greydragon888/real-router/pull/3341) [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2) Thanks [@greydragon888](https://github.com/greydragon888)! - The console names the error that leaves a `<Link>` without an `href` ([#2853](https://github.com/greydragon888/real-router/issues/2853))
+
+  When the URL of a `<Link>` cannot be built, the anchor renders without an `href`. The line in the console blamed the route name for it, `Route "user" is not defined`, also when the route exists and a path param is missing or its `encodeParams` throws. For a route the router has, the line is now `[real-router] The href of route "user" could not be built. The element will render without an href attribute.`, and the error follows as the second argument. A misspelled route name is logged as before.
+
+  A router without a URL plugin gave three kinds of links the path of the route they name, though a click on them fails. These links have no `href` now, and the console says why:
+
+  - `routeParams` holds a query param of the route: pass it in `routeSearch`;
+  - the route's `forwardTo` callback throws, or returns something other than the name of a route;
+  - the route forwards to one whose URL cannot be built.
+
+  **Breaking Change:** a log filter or a test that matches `is not defined` for a route the router has should match `could not be built`. A test that fails on any `console.error` can now fail on the three kinds of links above.
+
+### Patch Changes
+
+- Updated dependencies [[`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2)]:
+  - @real-router/core@0.190.0
+  - @real-router/sources@0.20.0
+
 ## 0.25.7
 
 ### Patch Changes

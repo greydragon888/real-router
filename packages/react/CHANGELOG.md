@@ -1,5 +1,49 @@
 # @real-router/react
 
+## 0.40.0
+
+### Minor Changes
+
+- [#3341](https://github.com/greydragon888/real-router/pull/3341) [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2) Thanks [@greydragon888](https://github.com/greydragon888)! - `<RouterErrorBoundary>` hands `fallback` and `onError` the error as it was thrown ([#3088](https://github.com/greydragon888/real-router/issues/3088))
+
+  **Breaking Change:** the `error` both callbacks receive was typed `RouterError` and is `RouterError | Error`, in the main, `/legacy` and `/ink` entries. `@real-router/core` now hands on what was thrown: when a `canActivate` guard throws an `AuthError`, or its `fetch` fails with a `TypeError`, the boundary gets that error, where it got a `RouterError` coded `CANNOT_ACTIVATE`. A callback that reads `error.code`, or declares its parameter as `RouterError`, stops compiling; in JavaScript the `code` of such an error is `undefined`.
+
+  - The boundary also shows `fallback` for a navigation that fails before its transition starts: a `forwardTo` callback that throws, `navigateToDefault()` with no default route. `onError` then gets `null` for `toRoute`.
+
+  **Migration:**
+
+  ```diff
+  + import { RouterError } from "@real-router/core";
+
+    <RouterErrorBoundary
+      fallback={(error, resetError) => (
+        <div role="alert">
+  -       <h2>Navigation error: {error.code}</h2>
+  +       <h2>Navigation error: {error instanceof RouterError ? error.code : error.name}</h2>
+          <button onClick={resetError}>Dismiss</button>
+        </div>
+      )}
+    >
+  ```
+
+- [#3341](https://github.com/greydragon888/real-router/pull/3341) [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2) Thanks [@greydragon888](https://github.com/greydragon888)! - `<Link>` logs why it has no `href`, and has none where the click would fail ([#2853](https://github.com/greydragon888/real-router/issues/2853))
+
+  A `<Link>` whose URL cannot be built renders without an `href`. The console said `Route "user" is not defined` whatever the cause was. It now says so only about a route the router does not have. Any other cause, such as a missing path param or an `encodeParams` that throws, is logged as `[real-router] The href of route "user" could not be built. The element will render without an href attribute.`, with the error as the second argument.
+
+  Without a URL plugin, some links got the path of the route they name, and no line, though a click on them fails. They now have no `href`, and the line says why:
+
+  - a query param given in `routeParams`: move it to `routeSearch`;
+  - a `forwardTo` callback that throws, or that returns something other than the name of a route;
+  - a route that forwards to one whose URL cannot be built.
+
+  **Breaking Change:** the text of the line. A log filter or a test that looks for `is not defined` about a route the router has should look for `could not be built`. A test that fails on any `console.error` can now fail on the links listed above.
+
+### Patch Changes
+
+- Updated dependencies [[`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2)]:
+  - @real-router/core@0.190.0
+  - @real-router/sources@0.20.0
+
 ## 0.39.6
 
 ### Patch Changes

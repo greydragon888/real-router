@@ -1,5 +1,43 @@
 # @real-router/vue
 
+## 0.29.0
+
+### Minor Changes
+
+- [#3341](https://github.com/greydragon888/real-router/pull/3341) [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2) Thanks [@greydragon888](https://github.com/greydragon888)! - `<RouterErrorBoundary>` calls `fallback` and `onError` with the error as it was thrown ([#3088](https://github.com/greydragon888/real-router/issues/3088))
+
+  **Breaking Change:** the two function props take a `RouterError | Error`, where they took a `RouterError`. `@real-router/core` now hands on what was thrown, so a `canActivate` guard's own error, an `AuthError` for one, arrives itself and not as a `RouterError` coded `CANNOT_ACTIVATE`. A function declared with `error: RouterError` no longer fits either prop, in a template under `vue-tsc` and in `h()` alike; declare the parameter as `RouterError | Error` and ask for the class before reading `code`.
+
+  - `fallback` also renders for a navigation that fails before its transition starts, such as a `forwardTo` callback that throws or `navigateToDefault()` with no default route. `onError` gets `null` for `toRoute` then.
+
+  **Migration:**
+
+  ```diff
+  - import type { RouterError } from "@real-router/core";
+  + import { RouterError } from "@real-router/core";
+
+  - function errorFallback(error: RouterError, resetError: () => void) {
+  + function errorFallback(error: RouterError | Error, resetError: () => void) {
+      return h("div", { class: "error-toast" }, [
+  -     error.code,
+  +     error instanceof RouterError ? error.code : error.name,
+        h("button", { onClick: resetError }, "×"),
+      ]);
+    }
+  ```
+
+### Patch Changes
+
+- [#3341](https://github.com/greydragon888/real-router/pull/3341) [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2) Thanks [@greydragon888](https://github.com/greydragon888)! - `<Link>` no longer calls an existing route undefined when its URL cannot be built ([#2853](https://github.com/greydragon888/real-router/issues/2853))
+
+  `<Link>` renders no `href` when its URL cannot be built, and logged `Route "user" is not defined` for every cause. For a route the router has, it now logs `[real-router] The href of route "user" could not be built. The element will render without an href attribute.` with the error itself: a missing path param, an `encodeParams` or a `forwardTo` callback that throws.
+
+  Without a URL plugin, a link the click would fail on could still get an `href`, the path of the route it names. It has none now, and the console says why. This is a link with a query param in `routeParams`, which belongs in `routeSearch`, and a link to a route whose `forwardTo` fails or leads to a route whose URL cannot be built. A test that fails on any `console.error` can now fail on such a link.
+
+- Updated dependencies [[`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2)]:
+  - @real-router/core@0.190.0
+  - @real-router/sources@0.20.0
+
 ## 0.28.6
 
 ### Patch Changes

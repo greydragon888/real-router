@@ -1,6 +1,6 @@
 {
   "name": "@real-router/preload-plugin",
-  "version": "0.9.1",
+  "version": "0.10.0",
   "type": "commonjs",
   "description": "Preload plugin — trigger data preloading on navigation intent (hover, touch)",
   "main": "./dist/cjs/index.js",
@@ -61,6 +61,6 @@
     "jsdom": "31.2.0"
   },
   "peerDependencies": {
-    "@real-router/core": "workspace:>=0.189.0"
+    "@real-router/core": "workspace:>=0.190.0"
   }
 }
