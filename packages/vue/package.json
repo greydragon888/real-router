@@ -86,7 +86,7 @@
     "vue": "~3.5.39"
   },
   "peerDependencies": {
-    "@real-router/core": "workspace:>=0.190.0",
+    "@real-router/core": "workspace:>=0.191.0",
     "vue": ">=3.3.0"
   }
 }

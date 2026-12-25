@@ -7,6 +7,93 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [2026-12-25]
 
+### @real-router/angular@0.28.0
+
+### Minor Changes
+
+- [#3362](https://github.com/greydragon888/real-router/pull/3362) [`b7515fe`](https://github.com/greydragon888/real-router/commit/b7515feb529ae0a7fb12f55c7382fb837a5bfde5) Thanks [@greydragon888](https://github.com/greydragon888)! - `provideClientRouter()` boots the application when its first page does not open ([#3294](https://github.com/greydragon888/real-router/issues/3294))
+
+  A guard that refused the first page in the browser made `bootstrapApplication()` reject, and the application did not start. It now renders over a router that runs and shows no page, and a link, Back or `router.navigate("login")` opens one. The same holds when no route matches the address under `allowNotFound: false`, and when a guard or a route's codec throws. A refusal writes nothing; an error that a guard or a codec threw goes to the router's logger as `[angular] the first page did not open`.
+
+  **Breaking Change:**
+
+  - A `catch` on `bootstrapApplication()` does not hear of such a page. Listen to `onTransitionError`, or ask `router.getState()`.
+  - The application can render before the router shows a page. `injectRoute()`, `injectRouteEnter()` and `injectDeferred()` throw then, so a root component that calls one still fails the bootstrap, now with that error. Read the page there through `injectRouteNode("")`, whose `route` may be `undefined`.
+  - `startServerRouter()` resolves when a guard redirects by `router.navigate("login")`, and the server renders the login page at the address the request asked for. It rejected with `CANCELLED`. To answer with an HTTP redirect, let the guard refuse, and redirect where the server handles that rejection.
+
+  State from the server that does not parse, and a loader that fails after its page opened, reject the bootstrap as before.
+
+  Update `@real-router/core` along with this package: over earlier versions both functions reject as before.
+
+### Patch Changes
+
+- Updated dependencies [[`b7515fe`](https://github.com/greydragon888/real-router/commit/b7515feb529ae0a7fb12f55c7382fb837a5bfde5), [`b7515fe`](https://github.com/greydragon888/real-router/commit/b7515feb529ae0a7fb12f55c7382fb837a5bfde5)]:
+  - @real-router/core@0.191.0
+  - @real-router/ssr-utils@0.11.0
+
+### @real-router/core@0.191.0
+
+### Minor Changes
+
+- [#3362](https://github.com/greydragon888/real-router/pull/3362) [`b7515fe`](https://github.com/greydragon888/real-router/commit/b7515feb529ae0a7fb12f55c7382fb837a5bfde5) Thanks [@greydragon888](https://github.com/greydragon888)! - A router whose first page did not open keeps running ([#3294](https://github.com/greydragon888/real-router/issues/3294))
+
+  When a guard refused the first page, `start()` rejected and stopped the router again. A redirect made a task later and a click on a link then failed with `NOT_STARTED`, and Back moved the address bar alone. Whether the router is started no longer depends on its first navigation: `start()` still rejects with the same error, `isActive()` is `true`, `getState()` is `undefined`, and `router.navigate("login")`, links and Back open a page. It is the same for an error a guard throws, a path no route matches under `allowNotFound: false`, a route's codec that throws, a missing path, and a `start` interceptor that fails before `next()`. Only `stop()` and `dispose()` stop the router.
+
+  **Breaking Change:**
+
+  - `if (!router.isActive()) await router.start("/home")` does nothing after a first page that did not open. Ask `router.getState() === undefined`, or call `router.navigate()`.
+  - A `start()` that another navigation superseded settles as that navigation does: it resolves with its page, or rejects with its failure. It rejected with `CANCELLED`. A server whose guard calls `navigate("login")` gets the login page from `await router.start(url)`: to answer with an HTTP redirect, compare `state.path` with the path of the request. For a `start` interceptor `next()` resolves with that page too, so a plugin that loads data on start loads that page's.
+  - A guard of the page that supersedes a `start()` must not await the promise of that `start()`: neither settles.
+  - Plugins do not hear `onStop` after a first page that did not open. They hear `onStart` before the error in every case; for a path that shows no page, a missing path and an interceptor that fails before `next()` they heard the error alone.
+  - `onTransitionError` hears a path that shows no page as soon as the path is refused. A `start` interceptor that then opens another page, or rethrows an error of its own, no longer hides the refusal from it.
+  - A router you give up on after such a start needs `stop()` or `dispose()`. Until then its URL plugin listens to Back and Forward.
+  - `usePlugin(validationPlugin())` after such a start throws `VALIDATION_PLUGIN_AFTER_START`. Install the plugin before `start()`.
+  - A `dispose()` before the first navigation, from an `onStart` hook for one, makes `start()` reject with `DISPOSED`. It was `NOT_STARTED`, `ROUTE_NOT_FOUND` or the codec's own error.
+
+  A second `start()` on a router that runs and shows no page begins anew, `onStop` and then `onStart`. It works in the `catch` of the first and from a microtask of `onTransitionError`, where a guard's refusal made it `ALREADY_STARTED`. Called synchronously from `onTransitionError` it throws `REENTRANT_NAVIGATION`.
+
+  - `start(path)` matches the routes an `onStart` hook adds. The route's codec and a `forwardTo` callback of the first path run after `onStart`; they ran before it.
+  - A navigation made on the line after a `start()` whose path shows no page opens its page, `start()` resolves with it, and `onTransitionError` hears nothing of the path. The navigation was refused with `NOT_STARTED`.
+  - An async `start` interceptor that answers without calling `next()` leaves a router that navigates. Every navigation was refused with `NOT_STARTED`.
+  - `start(); stop(); start()` in one go rejects the first call with `CANCELLED`, whatever its page would have been.
+  - A `start()` that waits for an async guard, is refused or is redirected settles up to three microtasks later. One whose page opens without an async guard settles when it did.
+
+### @real-router/ssr-utils@0.11.0
+
+### Minor Changes
+
+- [#3362](https://github.com/greydragon888/real-router/pull/3362) [`b7515fe`](https://github.com/greydragon888/real-router/commit/b7515feb529ae0a7fb12f55c7382fb837a5bfde5) Thanks [@greydragon888](https://github.com/greydragon888)! - `hydrateRouter()` does not take another navigation's page for the server's ([#3294](https://github.com/greydragon888/real-router/issues/3294))
+
+  A guard that lets the server in and redirects in the browser, by `router.navigate("login")`, made `hydrateRouter()` reject with `CANCELLED` over the login page. It now resolves with the login page, as `router.start()` does.
+
+  **Breaking Change:** the wiki said that `completeHydration()` is there until it runs, the router stops, or `hydrateRouter()` rejects. After such a redirect `hydrateRouter()` resolves, and the router has no `completeHydration()`: there is nothing to complete. Call it as `router.completeHydration?.()`, and compare `state.path` if your code acts on the page the server rendered.
+
+  When the browser's routes cannot show the server's path — its codec throws, or no route matches it under `allowNotFound: false` — a navigation the application makes on the next line, or in a microtask of `onTransitionError`, opens its page and writes its URL, and `completeHydration()` does not move the router off it. The navigation was refused with `NOT_STARTED`.
+
+  Update `@real-router/core` along with this package: over earlier versions `hydrateRouter()` rejects as before.
+
+### Patch Changes
+
+- Updated dependencies [[`b7515fe`](https://github.com/greydragon888/real-router/commit/b7515feb529ae0a7fb12f55c7382fb837a5bfde5)]:
+  - @real-router/core@0.191.0
+
+### @real-router/rsc-server-plugin@0.8.4
+
+### Patch Changes
+
+- Updated dependencies [[`b7515fe`](https://github.com/greydragon888/real-router/commit/b7515feb529ae0a7fb12f55c7382fb837a5bfde5), [`b7515fe`](https://github.com/greydragon888/real-router/commit/b7515feb529ae0a7fb12f55c7382fb837a5bfde5)]:
+  - @real-router/core@0.191.0
+  - @real-router/ssr-utils@0.11.0
+
+### @real-router/ssr-data-plugin@0.10.4
+
+### Patch Changes
+
+- Updated dependencies [[`b7515fe`](https://github.com/greydragon888/real-router/commit/b7515feb529ae0a7fb12f55c7382fb837a5bfde5), [`b7515fe`](https://github.com/greydragon888/real-router/commit/b7515feb529ae0a7fb12f55c7382fb837a5bfde5)]:
+  - @real-router/core@0.191.0
+  - @real-router/ssr-utils@0.11.0
+
+
 ### @real-router/vue@0.29.2
 
 ### Patch Changes
