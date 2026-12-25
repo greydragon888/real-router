@@ -1,6 +1,6 @@
 {
   "name": "@real-router/svelte",
-  "version": "0.26.0",
+  "version": "0.27.0",
   "type": "module",
   "description": "Svelte 5 integration for Real-Router",
   "svelte": "./dist/index.js",
@@ -78,7 +78,7 @@
     "svelte-check": "4.7.9"
   },
   "peerDependencies": {
-    "@real-router/core": "workspace:>=0.189.0",
+    "@real-router/core": "workspace:>=0.190.0",
     "svelte": ">=5.7.0"
   }
 }

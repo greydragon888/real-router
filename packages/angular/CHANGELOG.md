@@ -1,5 +1,50 @@
 # @real-router/angular
 
+## 0.27.0
+
+### Minor Changes
+
+- [#3341](https://github.com/greydragon888/real-router/pull/3341) [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2) Thanks [@greydragon888](https://github.com/greydragon888)! - `<router-error-boundary>` gives the error template and `(onError)` the error as it was thrown ([#3088](https://github.com/greydragon888/real-router/issues/3088))
+
+  **Breaking Change:** `ErrorContext.$implicit` and the `error` of the `onError` payload were typed `RouterError` and are `RouterError | Error`; so is the `error` of the re-exported `RouterErrorSnapshot`, beside its `null`. `@real-router/core` now hands on what was thrown: when a `canActivate` guard throws an `AuthError`, the boundary gets it as it is, where it got a `RouterError` coded `CANNOT_ACTIVATE`. A handler that reads `payload.error.code`, or declares `error: RouterError`, stops compiling, unless `strictTemplates` is off.
+
+  A template keeps compiling: `let-error` is `any` there, and `{{ error.code }}` renders nothing for an error without a `code`. Look for it by hand.
+
+  - The template is also shown for a navigation that fails before its transition starts, such as a `forwardTo` callback that throws or `navigateToDefault()` with no default route. The payload's `toRoute` is `null` then.
+
+  **Migration:**
+
+  ```diff
+  + import { RouterError } from "@real-router/core";
+
+    template: `
+      <router-error-boundary [errorTemplate]="errorTpl"></router-error-boundary>
+      <ng-template #errorTpl let-error>
+  -     <p>{{ error.code }}</p>
+  +     <p>{{ labelOf(error) }}</p>
+      </ng-template>
+    `,
+
+  + labelOf(error: RouterError | Error): string {
+  +   return error instanceof RouterError ? error.code : error.name;
+  + }
+  ```
+
+### Patch Changes
+
+- [#3341](https://github.com/greydragon888/real-router/pull/3341) [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2) Thanks [@greydragon888](https://github.com/greydragon888)! - `realLink` removes an `href` it can no longer build, and logs the error ([#2853](https://github.com/greydragon888/real-router/issues/2853))
+
+  - An `<a realLink>` whose URL stopped being buildable, when its `routeParams` lost a path param for one, kept the `href` of its previous target. The attribute is removed now, and comes back with the next URL that can be built. An anchor without an `href` takes no focus.
+  - The console said `Route "user" is not defined` for any URL that could not be built. It says so only about a route the router does not have now. For any other cause it logs `[real-router] The href of route "user" could not be built. The element will render without an href attribute.` with the error.
+  - Without a URL plugin, an anchor whose click fails got the path of the route it names. It gets no `href` now, and the cause is logged: a query param in `routeParams`, which belongs in `routeSearch`, a `forwardTo` callback that throws or returns something other than the name of a route, or a forward to a route whose URL cannot be built.
+
+  A test that fails on any `console.error` can now fail on the anchors of the last item.
+
+- Updated dependencies [[`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2)]:
+  - @real-router/ssr-utils@0.10.0
+  - @real-router/core@0.190.0
+  - @real-router/sources@0.20.0
+
 ## 0.26.2
 
 ### Patch Changes

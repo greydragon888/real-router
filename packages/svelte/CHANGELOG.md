@@ -1,5 +1,47 @@
 # @real-router/svelte
 
+## 0.27.0
+
+### Minor Changes
+
+- [#3341](https://github.com/greydragon888/real-router/pull/3341) [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2) Thanks [@greydragon888](https://github.com/greydragon888)! - The `fallback` snippet and `onError` of `<RouterErrorBoundary>` get the error as it was thrown ([#3088](https://github.com/greydragon888/real-router/issues/3088))
+
+  **Breaking Change:** the error both receive was typed `RouterError` and is `RouterError | Error`; so is the `error` of the re-exported `RouterErrorSnapshot`, beside its `null`. `@real-router/core` now hands on what was thrown, so a `canActivate` guard that throws an `AuthError` renders the snippet with that `AuthError`, not with a `RouterError` coded `CANNOT_ACTIVATE`. `svelte-check` refuses `{error.code}` and a parameter declared as `RouterError`. A build without it does not, and `{error.code}` renders nothing for such an error.
+
+  - The snippet also renders for a navigation that fails before its transition starts: a `forwardTo` callback that throws, `navigateToDefault()` with no default route. `onError` gets `toRoute` `null` for it.
+
+  **Migration:**
+
+  ```diff
+    <script lang="ts">
+      import { RouterErrorBoundary } from "@real-router/svelte";
+  +   import { RouterError } from "@real-router/core";
+    </script>
+
+    <RouterErrorBoundary>
+      {#snippet fallback(error, resetError)}
+        <div class="error-toast">
+  -       {error.code}
+  +       {error instanceof RouterError ? error.code : error.name}
+          <button onclick={resetError}>×</button>
+        </div>
+      {/snippet}
+  ```
+
+- [#3341](https://github.com/greydragon888/real-router/pull/3341) [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2) Thanks [@greydragon888](https://github.com/greydragon888)! - `<Link>` tells a route that does not exist from a URL that cannot be built ([#2853](https://github.com/greydragon888/real-router/issues/2853))
+
+  Either way the anchor has no `href`, and the console said `Route "user" is not defined` for both. When the router has the route, the line is now `[real-router] The href of route "user" could not be built. The element will render without an href attribute.`, followed by the error: the path param that is missing, or what the route's `encodeParams` or `forwardTo` threw.
+
+  With no URL plugin, a `<Link>` with a query param in `routeParams`, or to a route whose forward fails, pointed at the path of the route it names, while its click failed. It renders without an `href` now, and logs the cause. Pass the query param in `routeSearch`.
+
+  **Breaking Change:** a log filter or a test that looks for `is not defined` about a route the router has should look for `could not be built`. A test that fails on any `console.error` can now fail on a link that got an `href` without a URL plugin and gets none now.
+
+### Patch Changes
+
+- Updated dependencies [[`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2)]:
+  - @real-router/core@0.190.0
+  - @real-router/sources@0.20.0
+
 ## 0.26.0
 
 ### Minor Changes

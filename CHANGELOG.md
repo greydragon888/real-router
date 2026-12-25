@@ -5,6 +5,711 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2026-12-25]
+
+### @real-router/angular@0.27.0
+
+### Minor Changes
+
+- [#3341](https://github.com/greydragon888/real-router/pull/3341) [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2) Thanks [@greydragon888](https://github.com/greydragon888)! - `<router-error-boundary>` gives the error template and `(onError)` the error as it was thrown ([#3088](https://github.com/greydragon888/real-router/issues/3088))
+
+  **Breaking Change:** `ErrorContext.$implicit` and the `error` of the `onError` payload were typed `RouterError` and are `RouterError | Error`; so is the `error` of the re-exported `RouterErrorSnapshot`, beside its `null`. `@real-router/core` now hands on what was thrown: when a `canActivate` guard throws an `AuthError`, the boundary gets it as it is, where it got a `RouterError` coded `CANNOT_ACTIVATE`. A handler that reads `payload.error.code`, or declares `error: RouterError`, stops compiling, unless `strictTemplates` is off.
+
+  A template keeps compiling: `let-error` is `any` there, and `{{ error.code }}` renders nothing for an error without a `code`. Look for it by hand.
+
+  - The template is also shown for a navigation that fails before its transition starts, such as a `forwardTo` callback that throws or `navigateToDefault()` with no default route. The payload's `toRoute` is `null` then.
+
+  **Migration:**
+
+  ```diff
+  + import { RouterError } from "@real-router/core";
+
+    template: `
+      <router-error-boundary [errorTemplate]="errorTpl"></router-error-boundary>
+      <ng-template #errorTpl let-error>
+  -     <p>{{ error.code }}</p>
+  +     <p>{{ labelOf(error) }}</p>
+      </ng-template>
+    `,
+
+  + labelOf(error: RouterError | Error): string {
+  +   return error instanceof RouterError ? error.code : error.name;
+  + }
+  ```
+
+### Patch Changes
+
+- [#3341](https://github.com/greydragon888/real-router/pull/3341) [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2) Thanks [@greydragon888](https://github.com/greydragon888)! - `realLink` removes an `href` it can no longer build, and logs the error ([#2853](https://github.com/greydragon888/real-router/issues/2853))
+
+  - An `<a realLink>` whose URL stopped being buildable, when its `routeParams` lost a path param for one, kept the `href` of its previous target. The attribute is removed now, and comes back with the next URL that can be built. An anchor without an `href` takes no focus.
+  - The console said `Route "user" is not defined` for any URL that could not be built. It says so only about a route the router does not have now. For any other cause it logs `[real-router] The href of route "user" could not be built. The element will render without an href attribute.` with the error.
+  - Without a URL plugin, an anchor whose click fails got the path of the route it names. It gets no `href` now, and the cause is logged: a query param in `routeParams`, which belongs in `routeSearch`, a `forwardTo` callback that throws or returns something other than the name of a route, or a forward to a route whose URL cannot be built.
+
+  A test that fails on any `console.error` can now fail on the anchors of the last item.
+
+- Updated dependencies [[`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2)]:
+  - @real-router/ssr-utils@0.10.0
+  - @real-router/core@0.190.0
+  - @real-router/sources@0.20.0
+
+### @real-router/browser-plugin@0.31.0
+
+### Minor Changes
+
+- [#3341](https://github.com/greydragon888/real-router/pull/3341) [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2) Thanks [@greydragon888](https://github.com/greydragon888)! - `onTransitionError` hears a Back or a Forward that fails while its URL is read ([#3017](https://github.com/greydragon888/real-router/issues/3017))
+
+  A Back or a Forward to an entry another script wrote is read from its URL. When a callback threw on that URL — `decodeParams`, a `forwardTo` callback, a `forwardState` interceptor — the plugin put the address back and wrote `[browser-plugin] Critical error in onPopState` to the console, and nothing else heard of it. The address still goes back. The error is now reported as that of a failed `router.navigate()`: `onTransitionError` hears it once, the adapters' `RouterErrorBoundary` shows its fallback, and the router's logger writes one line, `[router] Unexpected navigation error`.
+
+  **Breaking Change:**
+
+  - The plugin no longer writes `Critical error in onPopState` for an error the router reports, one a `subscribeLeave` listener throws on Back among them. A log filter or a test that waits for that line should wait for the router's, which goes through the `logger` option. The plugin's line is left for a failure of its own, such as a `history.replaceState()` the browser refuses while the address goes back. It replaces `Failed to recover from critical error`, and is no longer lost when that happens after a guard's refusal.
+  - Under `allowNotFound: false`, a Back or a Forward to an entry recorded as a not-found page reads its URL, as a reload does: a route that matches it opens. The traversal was refused with `ROUTE_NOT_FOUND`.
+
+  A guard that throws on a Back to a route is now logged too, as one line of the router. Nothing in the log showed it ([#3088](https://github.com/greydragon888/real-router/issues/3088)).
+
+  Under `allowNotFound: false`, a redirect that `onTransitionError` defers with `queueMicrotask()` can now commit before a URL no route matches goes back, as it can after a guard's refusal. One that pushes leaves that URL one Back behind its page, and Back to it is refused again. Pass `{ replace: true }` to put the page in its place.
+
+  Update `@real-router/core` along with the plugin: it calls `PluginApi.readPath()`, which earlier versions do not have.
+
+- [#3341](https://github.com/greydragon888/real-router/pull/3341) [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2) Thanks [@greydragon888](https://github.com/greydragon888)! - Add `router.urlToPath(url)`: the router path of a link the application prints ([#3017](https://github.com/greydragon888/real-router/issues/3017))
+
+  `urlToPath()` takes a URL, such as `anchor.href`, and answers the path the router knows it by, with `base` removed: `/app/users/1?tab=posts` is `/users/1?tab=posts` under `base: "/app"`. For a URL of another origin or outside `base` it answers `undefined`. It matches no route and runs none of its callbacks, so it does not throw.
+
+  `matchUrl()` is unchanged. It reads the path of any URL, one of another site included, and throws what a callback of the route throws.
+
+  `@real-router/preload-plugin` reads links with the new method from this release on. Update the two together.
+
+### Patch Changes
+
+- Updated dependencies [[`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2)]:
+  - @real-router/core@0.190.0
+
+### @real-router/core@0.190.0
+
+### Minor Changes
+
+- [#3341](https://github.com/greydragon888/real-router/pull/3341) [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2) Thanks [@greydragon888](https://github.com/greydragon888)! - A URL whose state its route cannot print is refused ([#3017](https://github.com/greydragon888/real-router/issues/3017))
+
+  `matchPath()` prints the state it makes of a URL, through the route's `encodeParams`, and throws when the print fails. Such a URL used to open: the page showed a state that `buildPath()` and `navigate()` refuse. Now `start()` rejects with the error, on the server too, `matchUrl()` of the URL plugins throws it, and a navigation the browser starts to such a URL is refused. In `@real-router/ssr-utils`, `completeHydration()` rejects, and so does `getStaticPaths()` for an entry whose URL is one of these, which fails the build.
+
+  **Breaking Change:** these URLs opened, or gave a 404, and are refused now, whatever `rewritePathOnMatch` is:
+
+  - The route has `encodeParams` and no `decodeParams`, and the encoder does not take the URL's strings: `params.day.toISOString()`. Its links work, a reload fails. Add `decodeParams`.
+  - A route without `decodeParams` forwards to one whose encoder does not take strings, `/old/:day` to `/day/:day`, even when the target has a decoder: a URL runs the decoder of the route it matched, not the target's. Give the forwarding route the same `decodeParams`.
+  - `decodeParams` or `encodeParams` leaves out a path param, a parent's included: `({ params, search }) => ({ params: { id: Number(params.id) }, search })` on a child of `/shop/:shopId`. Spread the rest: `{ ...params, id: Number(params.id) }`.
+  - `decodeParams` returns a value `encodeParams` throws on, such as the Invalid Date it makes of `/day/garbage`. Throw `noMatch()` for a value that is not the route's.
+  - `encodeParams` reads an optional query key without checking that it is there, or returns a promise.
+  - `forwardTo` leads to a route with a path param that neither the URL nor a default supplies.
+  - The query holds a value its format does not print, such as a list of dates, whether `decodeParams`, a `forwardState` interceptor or `defaultSearch` put it there.
+  - A `forwardState` interceptor names a route that does not exist.
+
+  Under `rewritePathOnMatch: false` a match did not call `encodeParams`. It does now, once, and the option decides only which path the state carries.
+
+  A Back to an entry that `@real-router/browser-plugin` or `@real-router/hash-plugin` wrote is unchanged: it restores the state the entry holds and runs no codec. `@real-router/navigation-plugin` reads the URL of every entry, so there a Back to a page of this list is refused, even when a link opened it.
+
+  `replace()` of the routes API throws the same error when the current URL is one of these under the new routes. The new routes are in place by then, and the router keeps the state it had.
+
+- [#3341](https://github.com/greydragon888/real-router/pull/3341) [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2) Thanks [@greydragon888](https://github.com/greydragon888)! - Add `noMatch()`: a route's `decodeParams` can answer that a URL is not the route's ([#3017](https://github.com/greydragon888/real-router/issues/3017))
+
+  A decoder that met `/day/2026-13-45` could only throw, which refuses the URL, or let the value through. `throw noMatch()` sends the URL where a URL no route matches goes: to the nearest catch-all route (`/*rest`), or else to the not-found page, or to `ROUTE_NOT_FOUND` under `allowNotFound: false`. The 404 is decided before the page renders.
+
+  ```ts
+  import { noMatch, type Route } from "@real-router/core";
+
+  const day: Route = {
+    name: "day",
+    path: "/day/:date",
+    decodeParams: ({ params, search }) => {
+      const date = new Date(`${params.date}T00:00:00Z`);
+
+      // Date reads 2026-02-30 as March 2, so compare what it made of the text.
+      if (
+        Number.isNaN(date.getTime()) ||
+        date.toISOString().slice(0, 10) !== params.date
+      ) {
+        throw noMatch();
+      }
+
+      return { params: { ...params, date }, search };
+    },
+    encodeParams: ({ params, search }) => ({
+      params: {
+        ...params,
+        date: (params.date as Date).toISOString().slice(0, 10),
+      },
+      search,
+    }),
+  };
+  ```
+
+  - Only a catch-all takes the URL: no other route is tried, the parent of an index route included.
+  - The router asks the decoder of the route the URL matched, not those of its parents, nor that of a route it forwards to: `noMatch()` on `/users/:id` covers neither `/users/abc/edit` nor an old `/people/abc` that forwards there. A child that carries the param and a route that forwards here need the check too.
+  - Any other error a decoder throws still refuses the URL, and `noMatch()` thrown anywhere else is an ordinary error, whose message says where it belongs.
+  - The error for a regex constraint in a path, `/users/:id<\d+>`, now advises `noMatch()` instead of a check in a guard.
+  - `PluginApi.subscribeDiagnostic("CODEC_DECLINED", (routeName, path) => …)` hears each `noMatch()` a match gets.
+
+- [#3341](https://github.com/greydragon888/real-router/pull/3341) [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2) Thanks [@greydragon888](https://github.com/greydragon888)! - Add `PluginApi.readPath()` for a plugin that reads an address, and remove `PluginApi.emitTransitionError()` ([#3017](https://github.com/greydragon888/real-router/issues/3017))
+
+  `getPluginApi(router).readPath(path)` reads an address the way `router.start()` reads its own, and answers `{ state, refused, navigate(options) }` before anything moves:
+
+  - `state` is what the address shows: the matched state, or the not-found page under `allowNotFound`.
+  - `refused` is what reading the address failed with: an error a callback threw, the route's `decodeParams` for one, or the refusal of a state that does not print. A plugin that only looks, as a preload does, needs no `catch`; `matchPath()` throws the same error.
+  - `navigate()` commits `state`. Without one it rejects, with `refused` or with `ROUTE_NOT_FOUND`, and `onTransitionError` hears the rejection, as it hears a failed `router.navigate()`.
+
+  **Breaking Change:** `emitTransitionError()` is gone. A plugin called it to report a URL no route matches, after it had matched the URL itself. Navigate the reading instead:
+
+  ```diff
+  - const state = api.matchPath(path);
+  -
+  - if (state) {
+  -   await api.navigateToState(state, options);
+  - } else if (api.getOptions().allowNotFound) {
+  -   router.navigateToNotFound(path);
+  - } else {
+  -   api.emitTransitionError(new RouterError(errorCodes.ROUTE_NOT_FOUND, { path }));
+  - }
+  + await api.readPath(path).navigate(options);
+  ```
+
+  - `navigate(options)` rejects where `emitTransitionError()` only reported, so catch what it rejects with.
+  - Without options, the not-found page is committed as `router.navigateToNotFound()` commits it, and one already shown at this address stays. With options it is a transition, as for any other state: it rejects with `SAME_STATES` at the address already shown, and a URL plugin pushes a history entry unless the options say `replace: true`.
+  - An error of the plugin's own no longer reaches `onTransitionError`. Write it to `api.logger`.
+
+  Update `@real-router/browser-plugin`, `@real-router/hash-plugin` and `@real-router/navigation-plugin` along with core: under `allowNotFound: false` their earlier versions call the removed method for a URL no route matches.
+
+- [#3341](https://github.com/greydragon888/real-router/pull/3341) [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2) Thanks [@greydragon888](https://github.com/greydragon888)! - A failed navigation hands on what was thrown: a guard's error no longer arrives as `CANNOT_ACTIVATE` ([#3088](https://github.com/greydragon888/real-router/issues/3088))
+
+  An error a guard throws or rejects with — an `AuthError`, the `TypeError` of a failed `fetch` — reached the caller, `onTransitionError` and `TRANSITION_ERROR` listeners as a `RouterError` coded `CANNOT_ACTIVATE` or `CANNOT_DEACTIVATE`, with its message but without its class and fields: a refusal and a crash read alike. They now receive the error itself. The two codes are the router's answer to a guard that does not answer `true`.
+
+  **Breaking Change:**
+
+  - A handler that takes `CANNOT_ACTIVATE` or `CANNOT_DEACTIVATE` for "a guard stopped this" no longer matches a guard that threw, and the thrown error carries no `segment`. To refuse, answer `false`; to refuse with a message or data, throw a `RouterError` with that code: its fields arrive, and nothing is logged. A `RouterError` with another code, your own or `ROUTE_NOT_FOUND`, keeps it, where it was re-coded.
+  - `err` of `onTransitionError` and of a `TRANSITION_ERROR` listener is typed `RouterError | Error`. Code that reads `err.code` without asking for the class, or declares the parameter as `RouterError`, stops compiling. Update the adapter, `@real-router/sources`, `@real-router/rx` and `@real-router/logger-plugin` along with core: their earlier versions still take the error for a `RouterError`.
+  - An error a guard throws is logged, as any error the router does not expect, a `RouterError` with a code of your own among them: `navigate()` writes `[router] Unexpected navigation error` whether or not the caller catches the rejection, `start()` writes `[router.start] Unexpected start error` only when nothing handles it.
+  - A thrown value that is not an `Error`, or that the router cannot read — a revoked `Proxy`, a `RouterError` whose `code` getter throws — arrives as the `cause` of an `Error`. The fields of a plain object a guard throws are on `error.cause`; they were copied onto the `RouterError`.
+  - `navigateToNotFound()` throws the error a synchronous `canDeactivate` guard throws and logs it as an error. It threw `CANNOT_DEACTIVATE` and logged a warning. A `RouterError` coded `TRANSITION_CANCELLED` comes out of it too, with no event and no line in the log.
+  - `onTransitionError` and `TRANSITION_ERROR` listeners also hear a navigation that fails before its transition starts, with `toState` `undefined`: a `forwardTo`, `encodeParams` or `default*` callback that throws, a missing path param, `navigateToDefault()` with no default route, among others.
+  - The `reason` on the `TRANSITION_CANCELLED` of a navigation whose synchronous guard redirected and then threw, and the `signal.reason` a `subscribeLeave` listener reads once the navigation fails, are the thrown error too. Both were the `RouterError`.
+
+  **Migration:**
+
+  ```diff
+  + import { errorCodes, RouterError } from "@real-router/core";
+
+    // a guard that throws to refuse; `return false` refuses without a message
+  - if (!session) throw new AuthError("not signed in");
+  + if (!session) {
+  +   throw new RouterError(errorCodes.CANNOT_ACTIVATE, { message: "not signed in" });
+  + }
+
+    // a plugin that reads the code
+    onTransitionError: (toState, fromState, err) => {
+  -   report(err.code);
+  +   report(err instanceof RouterError ? err.code : err.name);
+    },
+  ```
+
+  Unchanged: a `RouterError` coded `TRANSITION_CANCELLED` that a guard throws cancels `navigate()` and `start()` quietly; a guard that rejects after its navigation was cancelled, as an aborted `fetch` does, leaves it `TRANSITION_CANCELLED`, and its error is not logged; a guard that lets out the refusal of another `navigate()` it awaited, a redirect's `SAME_STATES` for one, fails with `CANNOT_ACTIVATE` or `CANNOT_DEACTIVATE`; `canNavigateTo()` answers `false` for a guard that throws; what a `start` interceptor throws once `next()` has resolved, such as a loader's `Response`, reaches the caller as it is.
+
+### Patch Changes
+
+- [#3341](https://github.com/greydragon888/real-router/pull/3341) [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2) Thanks [@greydragon888](https://github.com/greydragon888)! - A URL that spells a route's marker keeps the param ([#3017](https://github.com/greydragon888/real-router/issues/3017))
+
+  A link written with the pattern in place of the value, `/users/:id/edit`, opened the child route `edit` of `/users/:id` with no `id` in `params`. It now opens with `id` equal to `":id"`, as `/users/:id` itself does.
+
+- [#3341](https://github.com/greydragon888/real-router/pull/3341) [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2) Thanks [@greydragon888](https://github.com/greydragon888)! - `canNavigateTo()` logs an `encodeParams` that throws ([#2853](https://github.com/greydragon888/real-router/issues/2853))
+
+  `canNavigateTo()` answers `false` when the route's `encodeParams` throws, and said nothing about it. It now also writes one `warn` with the error, as it does for a `forwardTo` callback that throws: `[router.canNavigateTo] Printing route "day" threw while answering the predicate; treating the route as unreachable.` A path param that is not given is still answered with `false` alone.
+
+  The line comes with every call. A menu that asks while it renders, about a route whose encoder reads a param without checking it, `params.day.toISOString()`, logs it on every render: pass the param, or check it in the encoder.
+
+- [#3341](https://github.com/greydragon888/real-router/pull/3341) [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2) Thanks [@greydragon888](https://github.com/greydragon888)! - An error that Node's console cannot print no longer breaks the call that reports it ([#3244](https://github.com/greydragon888/real-router/issues/3244))
+
+  In Node, `console.error` throws when it is handed an error it cannot print, such as an `Error` whose `cause` is a revoked `Proxy`. The router's line about such an error threw with it:
+
+  - When a listener or a plugin hook threw the error, `navigate()` and `start()` rejected with the console's `TypeError`, `stop()` and the routes API's `add()` threw it, and the listeners after that one heard nothing, even where the navigation had committed. The same error thrown by the logger's `callback` did the same.
+  - When an async listener or `callback` rejected with it, or a `subscribeLeave` listener threw it, an unhandled rejection was left, which ends a Node process.
+
+  The line is now written again, with what the console threw in place of the error, and the router goes on as it does after any other error it reports.
+
+### @real-router/hash-plugin@0.21.0
+
+### Minor Changes
+
+- [#3341](https://github.com/greydragon888/real-router/pull/3341) [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2) Thanks [@greydragon888](https://github.com/greydragon888)! - `onTransitionError` hears an edited hash that fails while it is read ([#3017](https://github.com/greydragon888/real-router/issues/3017))
+
+  A hash the user edits, a native `<a href="#/…">` and a Back to an entry another script wrote are read from the URL. When a callback threw on that URL — `decodeParams`, a `forwardTo` callback, a `forwardState` interceptor — the plugin put the address back and wrote `[hash-plugin] Critical error in onPopState` to the console, and nothing else heard of it. The address still goes back. The error is now reported as that of a failed `router.navigate()`: `onTransitionError` hears it once, the adapters' `RouterErrorBoundary` shows its fallback, and the router's logger writes one line, `[router] Unexpected navigation error`.
+
+  **Breaking Change:**
+
+  - The plugin no longer writes `Critical error in onPopState` for an error the router reports, one a `subscribeLeave` listener throws on Back among them. A log filter or a test that waits for that line should wait for the router's, which goes through the `logger` option. The plugin's line is left for a failure of its own, such as a `history.replaceState()` the browser refuses while the address goes back. It replaces `Failed to recover from critical error`, and is no longer lost when that happens after a guard's refusal.
+  - Under `allowNotFound: false`, a Back or a Forward to an entry recorded as a not-found page reads its URL, as a reload does: a route that matches it opens. The traversal was refused with `ROUTE_NOT_FOUND`.
+
+  A guard that throws on a Back to a route is now logged too, as one line of the router. Nothing in the log showed it ([#3088](https://github.com/greydragon888/real-router/issues/3088)).
+
+  Under `allowNotFound: false`, a redirect that `onTransitionError` defers with `queueMicrotask()` can now commit before a URL no route matches goes back, as it can after a guard's refusal. One that pushes leaves that URL one Back behind its page, and Back to it is refused again. Pass `{ replace: true }` to put the page in its place.
+
+  Update `@real-router/core` along with the plugin: it calls `PluginApi.readPath()`, which earlier versions do not have.
+
+- [#3341](https://github.com/greydragon888/real-router/pull/3341) [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2) Thanks [@greydragon888](https://github.com/greydragon888)! - Add `router.urlToPath(url)`: the router path a link's fragment holds ([#3017](https://github.com/greydragon888/real-router/issues/3017))
+
+  `urlToPath()` takes a URL, such as `anchor.href`, and answers the path after the `#` and the `hashPrefix`: `/users/1` for `https://app.example/#!/users/1` under `hashPrefix: "!"`. It answers `undefined` for a URL of another origin, and for one whose fragment is no path: a link without a fragment, or an anchor of the page such as `#section`. It matches no route and runs none of its callbacks, so it does not throw.
+
+  The path before the `#` is not compared, as `matchUrl()` compares none. A link to another hash application of the same origin, `/admin/#/users/1`, answers `/users/1`.
+
+  `@real-router/preload-plugin` reads links with the new method from this release on. Update the two together.
+
+### Patch Changes
+
+- Updated dependencies [[`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2)]:
+  - @real-router/core@0.190.0
+
+### @real-router/logger-plugin@0.10.0
+
+### Minor Changes
+
+- [#3341](https://github.com/greydragon888/real-router/pull/3341) [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2) Thanks [@greydragon888](https://github.com/greydragon888)! - Label an error that has no string `code` with its name, not with `undefined` ([#3088](https://github.com/greydragon888/real-router/issues/3088))
+
+  The error line printed `Transition error: undefined` for an error of the application, such as a `TypeError` a `subscribeLeave` listener throws: only the router's own errors are sure to carry a `code`. It now reads `Transition error: TypeError`. An error with a string `code`, the application's own included, keeps it as its label.
+
+  `@real-router/core` now hands on what was thrown, so a guard's own error is labelled by the same rule, where its line read `Transition error: CANNOT_ACTIVATE`. A navigation that fails before its transition starts, as when a `forwardTo` callback throws, has a line too.
+
+  **Breaking Change:** a number is no longer a label. An `AbortError`, a `DOMException` whose `code` is `20`, was labelled `20` and is labelled `AbortError`. Change a log filter or an alert that matches the number, `undefined`, or `CANNOT_ACTIVATE` for a guard that throws: match the error's `code` or name.
+
+### Patch Changes
+
+- [#3341](https://github.com/greydragon888/real-router/pull/3341) [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2) Thanks [@greydragon888](https://github.com/greydragon888)! - Close the group of a transition whose error Node's console cannot print ([#3244](https://github.com/greydragon888/real-router/issues/3244))
+
+  In Node, `console.error` throws when it is handed an error it cannot print, such as an `Error` whose `cause` is a revoked `Proxy`. The plugin's line about the failed transition threw with it and left the transition's console group open, so everything logged until the next transition ended was indented under it. The group now closes with the transition that failed.
+
+- Updated dependencies [[`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2)]:
+  - @real-router/core@0.190.0
+
+### @real-router/navigation-plugin@0.23.0
+
+### Minor Changes
+
+- [#3341](https://github.com/greydragon888/real-router/pull/3341) [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2) Thanks [@greydragon888](https://github.com/greydragon888)! - A link to a URL that fails while it is read is refused, not loaded from the server ([#3017](https://github.com/greydragon888/real-router/issues/3017))
+
+  When a callback threw on the URL — `decodeParams`, a `forwardTo` callback, a `forwardState` interceptor — the error left the plugin's `navigate` listener as an uncaught one. The browser then loaded a link's page from the server, and after a Back, a Forward or another script's `history.pushState()` it kept the new URL over the old page. Such a navigation is now refused as a guard refuses one: the router stays, the browser returns to the entry it came from, and `finished` rejects with the error. `onTransitionError` hears it, the adapters' `RouterErrorBoundary` shows its fallback, and the router's logger writes one line, `[router] Unexpected navigation error`.
+
+  **Breaking Change:**
+
+  - A link that reached the server because its decoder threw no longer does. With `base` set, a link outside it whose path matches a route with such a decoder is refused too. Throw `noMatch()` for a URL that is not the route's: the browser then loads the page, unless a catch-all route takes the URL.
+  - A Back or a Forward to a page whose URL `@real-router/core` now refuses is refused, even when a link opened the page: a route with `encodeParams` and no `decodeParams`, or a decoder that leaves out a parent's param. The changelog of core lists these URLs with the fix for each.
+  - The plugin no longer writes `Critical error in navigate handler` for an error the router reports, one a `subscribeLeave` listener throws among them. A log filter or a test that waits for that line should wait for the router's.
+  - A navigation to the URL of the not-found page the router already shows commits nothing. A link to another fragment of that page leaves `state.context.url.hash` as it was.
+
+  A guard that throws on a navigation to a route is now logged too, as one line of the router. Nothing in the log showed it ([#3088](https://github.com/greydragon888/real-router/issues/3088)).
+
+  Under `allowNotFound: false`, a redirect that `onTransitionError` defers with `queueMicrotask()` can now commit before the browser returns from a URL no route matches, as it can after a guard's refusal. One that pushes leaves that URL one Back behind its page, and Back to it is refused again. One with `{ replace: true }` takes the place of that URL, where it took that of the page the user was on.
+
+  Update `@real-router/core` along with the plugin: it calls `PluginApi.readPath()`, which earlier versions do not have.
+
+- [#3341](https://github.com/greydragon888/real-router/pull/3341) [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2) Thanks [@greydragon888](https://github.com/greydragon888)! - The history helpers answer about an entry whose URL cannot be read, instead of throwing ([#3017](https://github.com/greydragon888/real-router/issues/3017))
+
+  One entry whose URL the route's `decodeParams` refuses, or whose `forwardTo` callback or `forwardState` interceptor throws, made `peekBack()`, `peekForward()`, `hasVisited()`, `getVisitedRoutes()`, `getRouteVisitCount()` and `canGoBackTo()` throw, often from a render. `traverseToLast()` rejected with that error when the entry was newer than the one it looks for.
+
+  The helpers now read such an entry as one no route matches: `peekBack()` and `peekForward()` answer `undefined` for it, and the others go on without it. Each reading of it logs one `warn` with the error: `[navigation-plugin] The history entry "…" cannot be read, so it is skipped`. `traverseToLast()` goes to the last entry of the route it can read, and with none it rejects with `No history entry for route "…"`.
+
+  **Breaking Change:**
+
+  - A `try` around a helper no longer catches the codec's error. Read it from the router's logger, or call `matchUrl()` with the URL, which throws it.
+  - An entry whose state its route cannot print counts as unreadable too. The helpers used to answer with that state. The changelog of `@real-router/core` lists these URLs with the fix for each.
+  - `traverseToLast()` compares an entry with the current page by the state it reads, and does not pass that state through the `forwardState` interceptors a second time.
+
+- [#3341](https://github.com/greydragon888/real-router/pull/3341) [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2) Thanks [@greydragon888](https://github.com/greydragon888)! - Add `router.urlToPath(url)`: the router path of a link inside the application ([#3017](https://github.com/greydragon888/real-router/issues/3017))
+
+  `urlToPath()` answers the path the router knows a URL by, `base` removed, and `undefined` for a URL of another origin or outside `base`. It only reads the URL: no route is matched, no callback of a route runs, and nothing is thrown. `matchUrl()` is unchanged: it answers with a state, reads the path of any URL, and throws what a callback of the route throws.
+
+  `@real-router/preload-plugin` reads links with the new method from this release on. Update the two together.
+
+### Patch Changes
+
+- Updated dependencies [[`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2)]:
+  - @real-router/core@0.190.0
+
+### @real-router/preact@0.26.0
+
+### Minor Changes
+
+- [#3341](https://github.com/greydragon888/real-router/pull/3341) [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2) Thanks [@greydragon888](https://github.com/greydragon888)! - `<RouterErrorBoundary>` passes the thrown error itself to `fallback` and `onError` ([#3088](https://github.com/greydragon888/real-router/issues/3088))
+
+  **Breaking Change:** `RouterErrorBoundaryProps` types the first parameter of `fallback` and `onError` as `RouterError | Error`, not `RouterError`. `@real-router/core` now hands on what was thrown, so an error thrown by a guard reaches both callbacks as it is, where they got a `RouterError` coded `CANNOT_ACTIVATE` or `CANNOT_DEACTIVATE`. A callback that reads `error.code`, or declares the parameter as `RouterError`, stops compiling; in JavaScript `error.code` is `undefined` for an error that has none.
+
+  - `fallback` is also shown for a navigation that fails before its transition starts, as when a `forwardTo` callback throws or `navigateToDefault()` has no default route; `toRoute` of `onError` is `null` then.
+
+  **Migration:**
+
+  ```diff
+  + import { RouterError } from "@real-router/core";
+
+    <RouterErrorBoundary
+      fallback={(error, resetError) => (
+        <div class="error-toast">
+  -       {error.code} <button onClick={resetError}>×</button>
+  +       {error instanceof RouterError ? error.code : error.name}
+  +       <button onClick={resetError}>×</button>
+        </div>
+      )}
+    >
+  ```
+
+- [#3341](https://github.com/greydragon888/real-router/pull/3341) [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2) Thanks [@greydragon888](https://github.com/greydragon888)! - The console names the error that leaves a `<Link>` without an `href` ([#2853](https://github.com/greydragon888/real-router/issues/2853))
+
+  When the URL of a `<Link>` cannot be built, the anchor renders without an `href`. The line in the console blamed the route name for it, `Route "user" is not defined`, also when the route exists and a path param is missing or its `encodeParams` throws. For a route the router has, the line is now `[real-router] The href of route "user" could not be built. The element will render without an href attribute.`, and the error follows as the second argument. A misspelled route name is logged as before.
+
+  A router without a URL plugin gave three kinds of links the path of the route they name, though a click on them fails. These links have no `href` now, and the console says why:
+
+  - `routeParams` holds a query param of the route: pass it in `routeSearch`;
+  - the route's `forwardTo` callback throws, or returns something other than the name of a route;
+  - the route forwards to one whose URL cannot be built.
+
+  **Breaking Change:** a log filter or a test that matches `is not defined` for a route the router has should match `could not be built`. A test that fails on any `console.error` can now fail on the three kinds of links above.
+
+### Patch Changes
+
+- Updated dependencies [[`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2)]:
+  - @real-router/core@0.190.0
+  - @real-router/sources@0.20.0
+
+### @real-router/preload-plugin@0.10.0
+
+### Minor Changes
+
+- [#3341](https://github.com/greydragon888/real-router/pull/3341) [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2) Thanks [@greydragon888](https://github.com/greydragon888)! - A link whose URL cannot be read preloads nothing, and neither does a link to another site ([#3017](https://github.com/greydragon888/real-router/issues/3017))
+
+  - Pointing at a link whose URL the route's `decodeParams` refuses, or whose `forwardTo` throws, raised an uncaught error in the window. The plugin now preloads nothing and logs one `warn` with the error: `[preload-plugin] The link "…" cannot be read, so it is not preloaded`.
+  - A link to another origin, or outside the application's `base`, was read by its path alone, so `https://other.example/users/1` ran the `preload` of this application's `/users/:id`. It is skipped now. Under `@real-router/hash-plugin`, so is a link whose fragment is no path.
+  - A link inside an SVG image raised an uncaught error too, and is skipped.
+
+  **Breaking Change:** the plugin reads links with `router.urlToPath()`, which the URL plugins add from this release on, and no longer with `router.matchUrl()`. Update `@real-router/browser-plugin`, `@real-router/hash-plugin` or `@real-router/navigation-plugin` along with it. A URL plugin without the method preloads nothing, and one `warn` says so when the router starts. A URL plugin of your own should add the method.
+
+  It also needs the `@real-router/core` of this release, for `PluginApi.readPath()`.
+
+### Patch Changes
+
+- Updated dependencies [[`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2)]:
+  - @real-router/core@0.190.0
+
+### @real-router/react@0.40.0
+
+### Minor Changes
+
+- [#3341](https://github.com/greydragon888/real-router/pull/3341) [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2) Thanks [@greydragon888](https://github.com/greydragon888)! - `<RouterErrorBoundary>` hands `fallback` and `onError` the error as it was thrown ([#3088](https://github.com/greydragon888/real-router/issues/3088))
+
+  **Breaking Change:** the `error` both callbacks receive was typed `RouterError` and is `RouterError | Error`, in the main, `/legacy` and `/ink` entries. `@real-router/core` now hands on what was thrown: when a `canActivate` guard throws an `AuthError`, or its `fetch` fails with a `TypeError`, the boundary gets that error, where it got a `RouterError` coded `CANNOT_ACTIVATE`. A callback that reads `error.code`, or declares its parameter as `RouterError`, stops compiling; in JavaScript the `code` of such an error is `undefined`.
+
+  - The boundary also shows `fallback` for a navigation that fails before its transition starts: a `forwardTo` callback that throws, `navigateToDefault()` with no default route. `onError` then gets `null` for `toRoute`.
+
+  **Migration:**
+
+  ```diff
+  + import { RouterError } from "@real-router/core";
+
+    <RouterErrorBoundary
+      fallback={(error, resetError) => (
+        <div role="alert">
+  -       <h2>Navigation error: {error.code}</h2>
+  +       <h2>Navigation error: {error instanceof RouterError ? error.code : error.name}</h2>
+          <button onClick={resetError}>Dismiss</button>
+        </div>
+      )}
+    >
+  ```
+
+- [#3341](https://github.com/greydragon888/real-router/pull/3341) [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2) Thanks [@greydragon888](https://github.com/greydragon888)! - `<Link>` logs why it has no `href`, and has none where the click would fail ([#2853](https://github.com/greydragon888/real-router/issues/2853))
+
+  A `<Link>` whose URL cannot be built renders without an `href`. The console said `Route "user" is not defined` whatever the cause was. It now says so only about a route the router does not have. Any other cause, such as a missing path param or an `encodeParams` that throws, is logged as `[real-router] The href of route "user" could not be built. The element will render without an href attribute.`, with the error as the second argument.
+
+  Without a URL plugin, some links got the path of the route they name, and no line, though a click on them fails. They now have no `href`, and the line says why:
+
+  - a query param given in `routeParams`: move it to `routeSearch`;
+  - a `forwardTo` callback that throws, or that returns something other than the name of a route;
+  - a route that forwards to one whose URL cannot be built.
+
+  **Breaking Change:** the text of the line. A log filter or a test that looks for `is not defined` about a route the router has should look for `could not be built`. A test that fails on any `console.error` can now fail on the links listed above.
+
+### Patch Changes
+
+- Updated dependencies [[`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2)]:
+  - @real-router/core@0.190.0
+  - @real-router/sources@0.20.0
+
+### @real-router/rx@0.6.0
+
+### Minor Changes
+
+- [#3341](https://github.com/greydragon888/real-router/pull/3341) [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2) Thanks [@greydragon888](https://github.com/greydragon888)! - The `TRANSITION_ERROR` event of `events$` carries the error as it was thrown ([#3088](https://github.com/greydragon888/real-router/issues/3088))
+
+  **Breaking Change:** the `error` of that `RouterEvent` was typed `RouterError` and is `RouterError | Error`. `@real-router/core` now hands on what was thrown: a `canActivate` guard that throws an `AuthError` puts that error on the event, which carried a `RouterError` coded `CANNOT_ACTIVATE`. A stream that reads `event.error.code`, or passes `event.error` on as a `RouterError`, stops compiling.
+
+  - A navigation that fails before its transition starts, as when a `forwardTo` callback throws, now emits `TRANSITION_ERROR` too, with no `TRANSITION_START` before it.
+
+  **Migration:**
+
+  ```diff
+  + import { RouterError } from "@real-router/core";
+
+    events$(router).subscribe({
+      next: (event) => {
+        if (event.type === "TRANSITION_ERROR") {
+  -       report(event.error.code);
+  +       report(event.error instanceof RouterError ? event.error.code : event.error.name);
+        }
+      },
+    });
+  ```
+
+### Patch Changes
+
+- Updated dependencies [[`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2)]:
+  - @real-router/core@0.190.0
+
+### @real-router/solid@0.29.0
+
+### Minor Changes
+
+- [#3341](https://github.com/greydragon888/real-router/pull/3341) [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2) Thanks [@greydragon888](https://github.com/greydragon888)! - `<RouterErrorBoundary>` gives `fallback` and `onError` what was thrown ([#3088](https://github.com/greydragon888/real-router/issues/3088))
+
+  **Breaking Change:** both props of `RouterErrorBoundaryProps` take a `RouterError | Error`, where they took a `RouterError`. `@real-router/core` now hands on what was thrown: a `canActivate` guard that throws an `AuthError` puts that `AuthError` into the fallback, not a `RouterError` coded `CANNOT_ACTIVATE`. A callback that reads `error.code`, or annotates its parameter as `RouterError`, stops compiling. Without a type check it renders nothing where the code was.
+
+  - A navigation that fails before its transition starts shows the fallback too — a `forwardTo` callback that throws, `navigateToDefault()` with no default route — and calls `onError` with `toRoute` `null`.
+
+  **Migration:**
+
+  ```diff
+  + import { RouterError } from "@real-router/core";
+
+    <RouterErrorBoundary
+      fallback={(error, resetError) => (
+        <div class="error-toast">
+  -       {error.code} <button onClick={resetError}>×</button>
+  +       {error instanceof RouterError ? error.code : error.name}
+  +       <button onClick={resetError}>×</button>
+        </div>
+      )}
+    >
+  ```
+
+### Patch Changes
+
+- [#3341](https://github.com/greydragon888/real-router/pull/3341) [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2) Thanks [@greydragon888](https://github.com/greydragon888)! - `<Link>` and `use:link` log the error that leaves an anchor without an `href` ([#2853](https://github.com/greydragon888/real-router/issues/2853))
+
+  Both logged `Route "user" is not defined` for any URL they could not build, a missing path param or an `encodeParams` that throws included. That line is left for a route the router does not have. Otherwise the console gets `[real-router] The href of route "user" could not be built. The element will render without an href attribute.` and the error.
+
+  Under a router without a URL plugin, both also gave an `href` to an anchor whose click fails: the path of the route it names. Such an anchor has none now, and its cause is logged:
+
+  - a query param in `routeParams`: `<Link>` takes it in `routeSearch`;
+  - a `forwardTo` callback that throws or returns something other than the name of a route;
+  - a forward to a route whose URL cannot be built.
+
+  A test that fails on any `console.error` can now fail on these.
+
+- Updated dependencies [[`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2)]:
+  - @real-router/core@0.190.0
+  - @real-router/sources@0.20.0
+
+### @real-router/sources@0.20.0
+
+### Minor Changes
+
+- [#3341](https://github.com/greydragon888/real-router/pull/3341) [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2) Thanks [@greydragon888](https://github.com/greydragon888)! - The error snapshots hold the error as it was thrown, typed `RouterError | Error | null` ([#3088](https://github.com/greydragon888/real-router/issues/3088))
+
+  **Breaking Change:** `RouterErrorSnapshot.error` and `DismissableErrorSnapshot.error` were typed `RouterError | null`. `@real-router/core` now hands on what was thrown, so the `AuthError` of a `canActivate` guard is in the snapshot itself, where a `RouterError` coded `CANNOT_ACTIVATE` stood for it. Code that reads `snapshot.error?.code`, or passes `snapshot.error` on as a `RouterError`, stops compiling.
+
+  - `createErrorSource`, `getErrorSource` and `createDismissableError` also show a navigation that fails before its transition starts. When a `forwardTo` callback throws, or `navigateToDefault()` has no default route, `toRoute` is `null`.
+
+  **Migration:** ask for the class before the code.
+
+  ```diff
+  + import { RouterError } from "@real-router/core";
+
+    const { error } = getErrorSource(router).getSnapshot();
+  - const label = error?.code;
+  + const label = error instanceof RouterError ? error.code : error?.name;
+  ```
+
+### Patch Changes
+
+- Updated dependencies [[`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2)]:
+  - @real-router/core@0.190.0
+
+### @real-router/ssr-utils@0.10.0
+
+### Minor Changes
+
+- [#3341](https://github.com/greydragon888/real-router/pull/3341) [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2) Thanks [@greydragon888](https://github.com/greydragon888)! - `completeHydration()` logs that the router stays on the server's page only while it does ([#3017](https://github.com/greydragon888/real-router/issues/3017))
+
+  A `completeHydration()` whose navigation is refused or cancelled logs `[ssr-utils] completeHydration: the router stays on the page the server rendered`. The line was also written when the application had left that page by then — an `onTransitionError` that calls `router.navigate("login")` from a microtask, for one — or had stopped the router. It is now written only if the router is still on the server's State.
+
+  **Breaking Change:** the wiki gave each failure of the step one line of the router's logger. A refusal after which the application has already moved the router, or stopped it, now writes none. The promise rejects with it as before, and `onTransitionError` hears it: read the refusal there rather than from the log.
+
+  - With `@real-router/validation-plugin`, stopping the router while the step waits for a navigation of the application, or while its own runs, resolves the promise, as it does without that plugin. The promise rejected with `TypeError: [router.areStatesEqual] Invalid state1: …`, which was logged as `Unexpected completeHydration error`.
+  - A guard of the target that throws rejects the promise with the error it threw, and core logs that error ([#3088](https://github.com/greydragon888/real-router/issues/3088)). It rejected with `CANNOT_ACTIVATE` and logged the line above.
+
+- [#3341](https://github.com/greydragon888/real-router/pull/3341) [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2) Thanks [@greydragon888](https://github.com/greydragon888)! - `completeHydration()` rejects for an address that cannot be read, also when the application has left the server's page ([#3017](https://github.com/greydragon888/real-router/issues/3017))
+
+  An application can navigate before the step runs, by a redirect to sign in, for one. The step then moved nothing and resolved, so an address the route's `decodeParams` refuses went unnoticed. It now reads the address and rejects with the error the callback threw. `onTransitionError` hears it, and the router logs it once as `Unexpected navigation error`. The router stays where the application took it.
+
+  **Breaking Change:**
+
+  - A `completeHydration()` that resolved after such a navigation can now reject. The adapters call it without waiting, and nothing changes there. A call of your own that awaits it should catch the error.
+  - An adapter's `RouterErrorBoundary` shows its fallback for this error over the page the application went to, until the next navigation or a reset. Throw `noMatch()` from `decodeParams` for a value that is not the route's: the address then matches no route, and the step resolves.
+
+  When the address can be read, the step resolves as before. The callbacks of its route run one more time than they did.
+
+### Patch Changes
+
+- [#3341](https://github.com/greydragon888/real-router/pull/3341) [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2) Thanks [@greydragon888](https://github.com/greydragon888)! - `onTransitionError` hears a `completeHydration()` whose address shows no page ([#3017](https://github.com/greydragon888/real-router/issues/3017))
+
+  `completeHydration()` rejects, and the router stays on the page the server rendered, when a callback of the address's route throws — `decodeParams` for one — or when no route matches the address under `allowNotFound: false`. Only the caller and the log knew. `onTransitionError` now hears both, as it hears a failed `router.navigate()`.
+
+  - What a callback throws is logged by the router, `[router] Unexpected navigation error`, in place of `[ssr-utils] Unexpected completeHydration error`.
+  - The message of `ROUTE_NOT_FOUND` is the code, as `router.start()` gives it. It was `completeHydration: no route matches "/…"`; the address is in `error.path`.
+
+  Update `@real-router/core` along with this package: it calls `PluginApi.readPath()`, which earlier versions do not have.
+
+- [#3341](https://github.com/greydragon888/real-router/pull/3341) [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2) Thanks [@greydragon888](https://github.com/greydragon888)! - `hydrateRouter()` logs a payload whose state its route cannot print ([#2853](https://github.com/greydragon888/real-router/issues/2853))
+
+  `hydrateRouter()` fills in from the payload what the URL does not carry. It does so only when the payload's `params` and `search` print the URL the server rendered, and when the route's `encodeParams` threw on them it took nothing and said nothing. It now writes one `warn` with the error: `[ssr-utils] The server's state of route "day" cannot be printed, so its params and search are read from the URL alone.` The page starts as before.
+
+  A route whose codec holds a `Date` writes this line in every visitor's console: `JSON.parse` gives the encoder a string. Keep the type through the payload with a pair of functions, `serializeRouterState(state, { serialize })` on the server and `hydrateRouter(router, source, { deserialize })` in the browser.
+
+- Updated dependencies [[`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2)]:
+  - @real-router/core@0.190.0
+
+### @real-router/svelte@0.27.0
+
+### Minor Changes
+
+- [#3341](https://github.com/greydragon888/real-router/pull/3341) [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2) Thanks [@greydragon888](https://github.com/greydragon888)! - The `fallback` snippet and `onError` of `<RouterErrorBoundary>` get the error as it was thrown ([#3088](https://github.com/greydragon888/real-router/issues/3088))
+
+  **Breaking Change:** the error both receive was typed `RouterError` and is `RouterError | Error`; so is the `error` of the re-exported `RouterErrorSnapshot`, beside its `null`. `@real-router/core` now hands on what was thrown, so a `canActivate` guard that throws an `AuthError` renders the snippet with that `AuthError`, not with a `RouterError` coded `CANNOT_ACTIVATE`. `svelte-check` refuses `{error.code}` and a parameter declared as `RouterError`. A build without it does not, and `{error.code}` renders nothing for such an error.
+
+  - The snippet also renders for a navigation that fails before its transition starts: a `forwardTo` callback that throws, `navigateToDefault()` with no default route. `onError` gets `toRoute` `null` for it.
+
+  **Migration:**
+
+  ```diff
+    <script lang="ts">
+      import { RouterErrorBoundary } from "@real-router/svelte";
+  +   import { RouterError } from "@real-router/core";
+    </script>
+
+    <RouterErrorBoundary>
+      {#snippet fallback(error, resetError)}
+        <div class="error-toast">
+  -       {error.code}
+  +       {error instanceof RouterError ? error.code : error.name}
+          <button onclick={resetError}>×</button>
+        </div>
+      {/snippet}
+  ```
+
+- [#3341](https://github.com/greydragon888/real-router/pull/3341) [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2) Thanks [@greydragon888](https://github.com/greydragon888)! - `<Link>` tells a route that does not exist from a URL that cannot be built ([#2853](https://github.com/greydragon888/real-router/issues/2853))
+
+  Either way the anchor has no `href`, and the console said `Route "user" is not defined` for both. When the router has the route, the line is now `[real-router] The href of route "user" could not be built. The element will render without an href attribute.`, followed by the error: the path param that is missing, or what the route's `encodeParams` or `forwardTo` threw.
+
+  With no URL plugin, a `<Link>` with a query param in `routeParams`, or to a route whose forward fails, pointed at the path of the route it names, while its click failed. It renders without an `href` now, and logs the cause. Pass the query param in `routeSearch`.
+
+  **Breaking Change:** a log filter or a test that looks for `is not defined` about a route the router has should look for `could not be built`. A test that fails on any `console.error` can now fail on a link that got an `href` without a URL plugin and gets none now.
+
+### Patch Changes
+
+- Updated dependencies [[`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2)]:
+  - @real-router/core@0.190.0
+  - @real-router/sources@0.20.0
+
+### @real-router/validation-plugin@0.48.0
+
+### Minor Changes
+
+- [#3341](https://github.com/greydragon888/real-router/pull/3341) [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2) Thanks [@greydragon888](https://github.com/greydragon888)! - Warn about a link whose URL its own route declines with `noMatch()` ([#3017](https://github.com/greydragon888/real-router/issues/3017))
+
+  `router.navigate("user", { id: "abc" })` opens the page even when the `decodeParams` of `user` answers `noMatch()` for `/users/abc`: a navigation by name runs no decoder. A reload of that page is a 404. The plugin now says so, once per route:
+
+  ```text
+  [router] Route "user": its decodeParams answers noMatch() for "/users/abc", the URL a link builds, so a reload of that URL matches no route. Navigate with params whose URL decodeParams takes, or have it take every URL a link to the route builds.
+  ```
+
+  With a catch-all route the warning names the route the reload opens. A URL that another route takes, as `/users/new` beside `/users/:id`, is not reported, as before.
+
+- [#3341](https://github.com/greydragon888/real-router/pull/3341) [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2) Thanks [@greydragon888](https://github.com/greydragon888)! - The warning about a reload that throws names `encodeParams` too ([#3017](https://github.com/greydragon888/real-router/issues/3017))
+
+  `@real-router/core` now refuses a URL whose state does not print, so a reload runs `encodeParams` and can throw there. The warning names the half of the codec the route has:
+
+  ```text
+  [router] Route "day": a reload of the URL a link builds throws. The reload runs decodeParams and the forwardState interceptors over that URL, then prints the state they make through encodeParams; the error follows.
+  ```
+
+  **Breaking Change:** a codec whose reload throws now gets this warning, with the error, where it got one about a key. A decoder that leaves out a parent's path param read `its codec drops "shopId" from state.params`, and an encoder with no decoder `its codec changes "day" in state.params`. A test or a log filter that matches those texts, or the earlier text of this one, needs the new text.
+
+### Patch Changes
+
+- [#3341](https://github.com/greydragon888/real-router/pull/3341) [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2) Thanks [@greydragon888](https://github.com/greydragon888)! - The warning about a query param given in `params` names the calls it is about ([#2853](https://github.com/greydragon888/real-router/issues/2853))
+
+  `buildPath()` and `isActiveRoute()` do not refuse a query param of the route in the `params` argument, so the plugin warns about it. The warning said that a ⌘-click, a copied link and server-rendered markup follow the wrong URL. A link of the adapters has no `href` in that case now, and logs why. The warning says instead what holds for the call itself: `router.buildPath` prints the URL without the param, `router.isActiveRoute` does not compare it with the page's query, and `router.navigate` throws on the same arguments.
+
+  A log filter or a test that matches the old text needs the new one.
+
+- Updated dependencies [[`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2)]:
+  - @real-router/core@0.190.0
+
+### @real-router/vue@0.29.0
+
+### Minor Changes
+
+- [#3341](https://github.com/greydragon888/real-router/pull/3341) [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2) Thanks [@greydragon888](https://github.com/greydragon888)! - `<RouterErrorBoundary>` calls `fallback` and `onError` with the error as it was thrown ([#3088](https://github.com/greydragon888/real-router/issues/3088))
+
+  **Breaking Change:** the two function props take a `RouterError | Error`, where they took a `RouterError`. `@real-router/core` now hands on what was thrown, so a `canActivate` guard's own error, an `AuthError` for one, arrives itself and not as a `RouterError` coded `CANNOT_ACTIVATE`. A function declared with `error: RouterError` no longer fits either prop, in a template under `vue-tsc` and in `h()` alike; declare the parameter as `RouterError | Error` and ask for the class before reading `code`.
+
+  - `fallback` also renders for a navigation that fails before its transition starts, such as a `forwardTo` callback that throws or `navigateToDefault()` with no default route. `onError` gets `null` for `toRoute` then.
+
+  **Migration:**
+
+  ```diff
+  - import type { RouterError } from "@real-router/core";
+  + import { RouterError } from "@real-router/core";
+
+  - function errorFallback(error: RouterError, resetError: () => void) {
+  + function errorFallback(error: RouterError | Error, resetError: () => void) {
+      return h("div", { class: "error-toast" }, [
+  -     error.code,
+  +     error instanceof RouterError ? error.code : error.name,
+        h("button", { onClick: resetError }, "×"),
+      ]);
+    }
+  ```
+
+### Patch Changes
+
+- [#3341](https://github.com/greydragon888/real-router/pull/3341) [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2) Thanks [@greydragon888](https://github.com/greydragon888)! - `<Link>` no longer calls an existing route undefined when its URL cannot be built ([#2853](https://github.com/greydragon888/real-router/issues/2853))
+
+  `<Link>` renders no `href` when its URL cannot be built, and logged `Route "user" is not defined` for every cause. For a route the router has, it now logs `[real-router] The href of route "user" could not be built. The element will render without an href attribute.` with the error itself: a missing path param, an `encodeParams` or a `forwardTo` callback that throws.
+
+  Without a URL plugin, a link the click would fail on could still get an `href`, the path of the route it names. It has none now, and the console says why. This is a link with a query param in `routeParams`, which belongs in `routeSearch`, and a link to a route whose `forwardTo` fails or leads to a route whose URL cannot be built. A test that fails on any `console.error` can now fail on such a link.
+
+- Updated dependencies [[`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2)]:
+  - @real-router/core@0.190.0
+  - @real-router/sources@0.20.0
+
+### @real-router/rsc-server-plugin@0.8.3
+
+### Patch Changes
+
+- Updated dependencies [[`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2)]:
+  - @real-router/ssr-utils@0.10.0
+  - @real-router/core@0.190.0
+
+### @real-router/ssr-data-plugin@0.10.3
+
+### Patch Changes
+
+- Updated dependencies [[`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2)]:
+  - @real-router/ssr-utils@0.10.0
+  - @real-router/core@0.190.0
+
 ## [2026-12-24]
 
 ### @real-router/logger-plugin@0.9.0
