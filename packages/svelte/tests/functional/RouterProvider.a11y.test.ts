@@ -4,6 +4,7 @@ import { describe, beforeEach, afterEach, it, expect, vi } from "vitest";
 
 import { createTestRouterWithADefaultRouter } from "../helpers";
 import RouterProviderAnnounceTest from "../helpers/RouterProviderAnnounceTest.svelte";
+import RouterProviderReplacedOptions from "../helpers/RouterProviderReplacedOptions.svelte";
 
 import type { Router, State } from "@real-router/core";
 
@@ -134,6 +135,33 @@ describe("RouterProvider — announceNavigation", () => {
     );
   });
 
+  it("announces once the option is turned on, and is gone once it is turned off", async () => {
+    const { component } = render(RouterProviderReplacedOptions, {
+      props: {
+        router,
+        options: (step: number) => ({ announceNavigation: step === 1 }),
+      },
+    });
+
+    flushSync();
+
+    expect(document.querySelector(ANNOUNCER_SEL)).toBeNull();
+
+    component.next();
+    flushSync();
+    vi.advanceTimersByTime(100);
+    await router.navigate("about");
+
+    expect(document.querySelector(ANNOUNCER_SEL)?.textContent).toBe(
+      "Navigated to about",
+    );
+
+    component.next();
+    flushSync();
+
+    expect(document.querySelector(ANNOUNCER_SEL)).toBeNull();
+  });
+
   it("falls back to default resolution when getAnnouncementText returns empty", async () => {
     render(RouterProviderAnnounceTest, {
       props: { router, announceNavigation: { getAnnouncementText: () => "" } },
@@ -201,5 +229,81 @@ describe("RouterProvider — announceNavigation", () => {
     );
 
     errSpy.mockRestore();
+  });
+
+  // ── announceNavigation that the app replaces (#3335) ──────────────────────
+
+  it.each([
+    [
+      "another function",
+      { getAnnouncementText: (route: State) => `Now on ${route.name}` },
+      { getAnnouncementText: (route: State) => `Jetzt auf ${route.name}` },
+    ],
+    ["another prefix", { prefix: "Now on " }, { prefix: "Jetzt auf " }],
+  ])(
+    "announces in the language the app was switched to — %s",
+    async (_, first, last) => {
+      const frames: FrameRequestCallback[] = [];
+
+      vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) =>
+        frames.push(cb),
+      );
+
+      const { component } = render(RouterProviderReplacedOptions, {
+        props: {
+          router,
+          options: (step) => ({
+            announceNavigation: step === 0 ? first : last,
+          }),
+        },
+      });
+
+      flushSync();
+      vi.advanceTimersByTime(100);
+
+      // The announcement waits for its two frames when the language changes.
+      await router.navigate("about");
+      component.next();
+      flushSync();
+
+      while (frames.length > 0) {
+        frames.shift()?.(0);
+      }
+
+      expect(document.querySelector(ANNOUNCER_SEL)?.textContent).toBe(
+        "Jetzt auf about",
+      );
+    },
+  );
+
+  it("announces with the default text once an option can answer no more", async () => {
+    const reported = vi.spyOn(console, "error").mockReturnValue();
+    let isSignedIn = true;
+    const announceNavigation = {
+      get prefix(): string {
+        if (!isSignedIn) {
+          throw new TypeError("nobody is signed in");
+        }
+
+        return "Ann: ";
+      },
+    };
+
+    render(RouterProviderReplacedOptions, {
+      props: { router, options: () => ({ announceNavigation }) },
+    });
+    flushSync();
+    vi.advanceTimersByTime(100);
+
+    isSignedIn = false;
+    await router.navigate("about");
+
+    expect(document.querySelector(ANNOUNCER_SEL)?.textContent).toBe(
+      "Navigated to about",
+    );
+    expect(reported).toHaveBeenCalledWith(
+      expect.stringContaining("announceNavigation threw"),
+      expect.any(TypeError),
+    );
   });
 });

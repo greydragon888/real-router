@@ -22,10 +22,8 @@ export class NavigationAnnouncer implements OnInit {
    * options exposed by the react/preact/vue/solid/svelte adapters.
    * `prefix` overrides the default `"Navigated to "`; `getAnnouncementText`
    * computes the full announcement from the resolved route (falling back to
-   * the default `h1 → title → route-name` chain on empty/throw). Read once in
-   * `ngOnInit` — after the input bindings have fired — because signal inputs
-   * are not yet bound at field-initialization time (same pattern as the SSR
-   * `<http-status-code>` component).
+   * the default `h1 → title → route-name` chain on empty/throw). Both are read
+   * at each announcement, so a binding that changes changes the text (#3335).
    */
   readonly prefix = input<string>();
   readonly getAnnouncementText = input<(route: State) => string>();
@@ -40,20 +38,22 @@ export class NavigationAnnouncer implements OnInit {
   }
 
   ngOnInit(): void {
+    this.announcer = createRouteAnnouncer(
+      skipPageLoadCommits(this.router),
+      () => this.readOptions(),
+    );
+  }
+
+  private readOptions(): RouteAnnouncerOptions {
     const prefix = this.prefix();
     const getAnnouncementText = this.getAnnouncementText();
 
-    // Build the options object omitting unset fields so it stays assignable to
+    // Omit unset fields so the object stays assignable to
     // `RouteAnnouncerOptions` under exactOptionalPropertyTypes (`{ prefix:
     // undefined }` is rejected). An empty object is equivalent to no options.
-    const options: RouteAnnouncerOptions = {
+    return {
       ...(prefix !== undefined && { prefix }),
       ...(getAnnouncementText !== undefined && { getAnnouncementText }),
     };
-
-    this.announcer = createRouteAnnouncer(
-      skipPageLoadCommits(this.router),
-      options,
-    );
   }
 }

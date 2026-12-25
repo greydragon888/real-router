@@ -75,6 +75,60 @@ describe("provideRealRouter — scrollRestoration", () => {
     expect(history.scrollRestoration).toBe("auto");
   });
 
+  it('mode: "native" leaves the scroll to the browser', () => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRealRouter(router, { scrollRestoration: { mode: "native" } }),
+      ],
+    });
+    TestBed.inject(EnvironmentInjector);
+
+    expect(history.scrollRestoration).toBe("auto");
+  });
+
+  it("scrolls and saves by the options that the app gives", async () => {
+    const anchor = document.createElement("div");
+    const list = document.createElement("div");
+    const anchorScrollIntoView = vi.fn();
+    const listScrollTo = vi.fn();
+
+    anchor.id = "part";
+    anchor.scrollIntoView = anchorScrollIntoView;
+    document.body.append(anchor);
+    list.scrollTo = listScrollTo;
+    list.scrollTop = 700;
+    TestBed.configureTestingModule({
+      providers: [
+        provideRealRouter(router, {
+          scrollRestoration: {
+            anchorScrolling: false,
+            behavior: "smooth",
+            storageKey: "app-a:scroll",
+            scrollContainer: () => list,
+          },
+        }),
+      ],
+    });
+    TestBed.inject(EnvironmentInjector);
+
+    globalThis.location.hash = "#part";
+    await router.navigate("users");
+    globalThis.location.hash = "";
+    anchor.remove();
+
+    expect({
+      anchor: anchorScrollIntoView.mock.calls,
+      list: listScrollTo.mock.calls,
+      own: sessionStorage.getItem("app-a:scroll"),
+      shared: sessionStorage.getItem(STORAGE_KEY),
+    }).toStrictEqual({
+      anchor: [],
+      list: [[{ top: 0, left: 0, behavior: "smooth" }]],
+      own: JSON.stringify({ "/": 700 }),
+      shared: null,
+    });
+  });
+
   it("pagehide captures position when scrollRestoration is enabled", () => {
     Object.defineProperty(globalThis, "scrollY", {
       value: 512,
@@ -97,5 +151,48 @@ describe("provideRealRouter — scrollRestoration", () => {
     ) as Record<string, number>;
 
     expect(Object.values(saved)).toContain(512);
+  });
+
+  it("keeps to the container it was given at bootstrap", () => {
+    const list = document.createElement("div");
+    const other = document.createElement("div");
+    const scrollRestoration = { scrollContainer: () => list };
+
+    list.scrollTop = 700;
+    TestBed.configureTestingModule({
+      providers: [provideRealRouter(router, { scrollRestoration })],
+    });
+    TestBed.inject(EnvironmentInjector);
+
+    scrollRestoration.scrollContainer = () => other;
+    globalThis.dispatchEvent(new Event("pagehide"));
+
+    expect(
+      JSON.parse(sessionStorage.getItem(STORAGE_KEY) ?? "null"),
+    ).toStrictEqual({ "/": 700 });
+  });
+
+  it("takes the container that an instance of a class names", () => {
+    const list = document.createElement("div");
+
+    class ListScroll {
+      get scrollContainer(): () => HTMLElement {
+        return () => list;
+      }
+    }
+
+    list.scrollTop = 700;
+    TestBed.configureTestingModule({
+      providers: [
+        provideRealRouter(router, { scrollRestoration: new ListScroll() }),
+      ],
+    });
+    TestBed.inject(EnvironmentInjector);
+
+    globalThis.dispatchEvent(new Event("pagehide"));
+
+    expect(
+      JSON.parse(sessionStorage.getItem(STORAGE_KEY) ?? "null"),
+    ).toStrictEqual({ "/": 700 });
   });
 });

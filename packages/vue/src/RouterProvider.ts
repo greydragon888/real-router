@@ -92,26 +92,17 @@ export const RouterProvider = defineComponent({
     // the prop only inside onMounted, so toggling it post-mount silently no-op'd.
     // `announceNavigation` accepts `true` (default announcer) or a
     // `RouteAnnouncerOptions` object (`{ prefix, getAnnouncementText }`) for
-    // custom announcement text. `false` / `undefined` disables it. Watched by
-    // primitives (enabled + prefix) so inline-object identity churn doesn't
-    // re-create the announcer; getAnnouncementText is captured once by the
-    // utility (same rationale as scrollContainer below).
+    // custom announcement text. `false` / `undefined` disables it. The utility
+    // asks for the options at each announcement (#3335).
     watchToggleableUtility(
-      () => {
-        const nav = props.announceNavigation;
-        const enabled = nav !== false;
-        const prefix = typeof nav === "object" ? nav.prefix : undefined;
-
-        return [props.router, enabled, prefix] as const;
-      },
-      ([router, enabled]) => {
-        const nav = props.announceNavigation;
-        const options = typeof nav === "object" ? nav : undefined;
-
-        return enabled
-          ? createRouteAnnouncer(skipPageLoadCommits(router), options)
-          : undefined;
-      },
+      () => [props.router, props.announceNavigation !== false] as const,
+      ([router, enabled]) =>
+        enabled
+          ? createRouteAnnouncer(
+              skipPageLoadCommits(router),
+              () => props.announceNavigation,
+            )
+          : undefined,
     );
 
     // Watch by primitives so inline `{ mode: "restore" }` doesn't thrash.

@@ -106,12 +106,13 @@ describe("RouterProvider scrollRestoration over a real router", () => {
 
   const RESTORE: Options = { mode: "restore" };
 
-  const mount = (options: Options = RESTORE) =>
-    render(
-      <RouterProvider router={router} scrollRestoration={options}>
-        <div />
-      </RouterProvider>,
-    );
+  const provider = (options: Options) => (
+    <RouterProvider router={router} scrollRestoration={options}>
+      <div />
+    </RouterProvider>
+  );
+
+  const mount = (options: Options = RESTORE) => render(provider(options));
 
   /** A memory-plugin router started at `at`. */
   const memoryRouter = async (at: string): Promise<void> => {
@@ -240,6 +241,40 @@ describe("RouterProvider scrollRestoration over a real router", () => {
         window: [],
       });
     });
+
+    it("scrollContainer: Back restores the position of the container that the app gives now (#3335)", async () => {
+      const createPane = (): HTMLElement => {
+        const pane = document.createElement("div");
+
+        pane.scrollTo = (opts?: ScrollToOptions | number) => {
+          pane.scrollTop = (opts as ScrollToOptions).top ?? 0;
+        };
+
+        return pane;
+      };
+      const first = createPane();
+      const last = createPane();
+
+      await memoryRouter("/cars");
+
+      const { rerender } = mount({ scrollContainer: () => first });
+
+      rerender(provider({ scrollContainer: () => last }));
+      last.scrollTop = 1200;
+      await router.navigate("car", { id: "x" });
+      flush();
+
+      const opened = last.scrollTop;
+
+      await back("/cars");
+      flush();
+
+      expect({
+        opened,
+        back: last.scrollTop,
+        first: first.scrollTop,
+      }).toStrictEqual({ opened: 0, back: 1200, first: 0 });
+    });
   });
 
   describe("a sessionStorage that fails", () => {
@@ -306,30 +341,40 @@ describe("RouterProvider scrollRestoration over a real router", () => {
 
     // The container is rendered by the route a frame after the restore
     // starts; meanwhile the window takes the scroll.
-    it("a container getter that resolves nothing yet keeps the restore running until the container mounts", async () => {
-      let pane: HTMLElement | null = null;
-      const paneScrollTo = vi.fn();
+    it.each([
+      ["the mount", false],
+      ["a later render (#3335)", true],
+    ])(
+      "a container getter of %s that resolves nothing yet keeps the restore running until the container mounts",
+      async (_from, later) => {
+        let pane: HTMLElement | null = null;
+        const paneScrollTo = vi.fn();
+        const options: Options = { ...RESTORE, scrollContainer: () => pane };
 
-      await memoryRouter("/cars");
-      mount({ mode: "restore", scrollContainer: () => pane });
-      y = 1200;
-      await router.navigate("car", { id: "x" });
-      flush();
-      await back("/cars");
-      frame();
+        await memoryRouter("/cars");
 
-      expect(y, "the window stands in, and the page holds 1200").toBe(1200);
+        const { rerender } = mount(later ? RESTORE : options);
 
-      pane = document.createElement("div");
-      pane.scrollTo = paneScrollTo;
-      flush();
+        rerender(provider(options));
+        y = 1200;
+        await router.navigate("car", { id: "x" });
+        flush();
+        await back("/cars");
+        frame();
 
-      expect(paneScrollTo).toHaveBeenLastCalledWith({
-        top: 1200,
-        left: 0,
-        behavior: "auto",
-      });
-    });
+        expect(y, "the window stands in, and the page holds 1200").toBe(1200);
+
+        pane = document.createElement("div");
+        pane.scrollTo = paneScrollTo;
+        flush();
+
+        expect(paneScrollTo).toHaveBeenLastCalledWith({
+          top: 1200,
+          left: 0,
+          behavior: "auto",
+        });
+      },
+    );
   });
 
   describe("a commit while the restore still waits", () => {

@@ -1,13 +1,47 @@
-import { render } from "@solidjs/testing-library";
+import { render, screen } from "@solidjs/testing-library";
+import {
+  createContext,
+  createResource,
+  createSignal,
+  onMount,
+  Suspense,
+  useContext,
+} from "solid-js";
 import { describe, beforeEach, afterEach, it, expect, vi } from "vitest";
 
 import { RouterProvider } from "@real-router/solid";
 
 import { createTestRouterWithADefaultRouter } from "../helpers";
 
-import type { Router } from "@real-router/core";
+import type { Router, State } from "@real-router/core";
+import type { Accessor, ComponentProps, ParentProps } from "solid-js";
 
 const ANNOUNCER_SEL = "[data-real-router-announcer]";
+
+type AnnounceNavigation = NonNullable<
+  ComponentProps<typeof RouterProvider>["announceNavigation"]
+>;
+type RouteAnnouncerOptions = Exclude<AnnounceNavigation, boolean>;
+type Lang = "en" | "de";
+
+const LEAD: Record<Lang, string> = { en: "Now on ", de: "Jetzt auf " };
+const SAY: Record<Lang, (route: State) => string> = {
+  en: (route) => `Now on ${route.name}`,
+  de: (route) => `Jetzt auf ${route.name}`,
+};
+
+// Options whose field is on the prototype.
+class Lead {
+  readonly lang: Lang;
+
+  get prefix(): string {
+    return LEAD[this.lang];
+  }
+
+  constructor(lang: Lang) {
+    this.lang = lang;
+  }
+}
 
 describe("RouterProvider — announceNavigation", () => {
   let router: Router;
@@ -420,4 +454,202 @@ describe("RouterProvider — announceNavigation", () => {
     errSpy.mockRestore();
     document.title = "";
   });
+
+  // ── announceNavigation that the app replaces (#3335) ──────────────────────
+
+  it.each<[form: string, options: (lang: Lang) => AnnounceNavigation]>([
+    ["another function", (lang) => ({ getAnnouncementText: SAY[lang] })],
+    ["another prefix", (lang) => ({ prefix: LEAD[lang] })],
+    ["an instance of a class", (lang) => new Lead(lang)],
+  ])(
+    "announces in the language the app was switched to — %s",
+    async (_, options) => {
+      const [lang, setLang] = createSignal<Lang>("en");
+
+      render(() => (
+        <RouterProvider router={router} announceNavigation={options(lang())}>
+          <div />
+        </RouterProvider>
+      ));
+      vi.advanceTimersByTime(100);
+
+      setLang("de");
+      await router.navigate("about");
+
+      expect(document.querySelector(ANNOUNCER_SEL)?.textContent).toBe(
+        "Jetzt auf about",
+      );
+    },
+  );
+
+  it("reads nothing but its options from the props that a component of the app hands over", async () => {
+    let pagesBuilt = 0;
+
+    const Page = () => {
+      pagesBuilt += 1;
+
+      return <div />;
+    };
+
+    const Announced = (props: ParentProps<RouteAnnouncerOptions>) => (
+      <RouterProvider router={router} announceNavigation={props}>
+        {props.children}
+      </RouterProvider>
+    );
+
+    render(() => (
+      <Announced prefix={LEAD.de}>
+        <Page />
+      </Announced>
+    ));
+    vi.advanceTimersByTime(100);
+
+    await router.navigate("about");
+
+    expect({
+      pagesBuilt,
+      said: document.querySelector(ANNOUNCER_SEL)?.textContent,
+    }).toStrictEqual({ pagesBuilt: 1, said: "Jetzt auf about" });
+  });
+
+  it("finds the contexts of the app in the expression of the option", async () => {
+    const LeadContext = createContext<Accessor<string>>(() => "");
+    const [lead, setLead] = createSignal(LEAD.en);
+
+    const App = () => (
+      <RouterProvider
+        router={router}
+        announceNavigation={{ prefix: useContext(LeadContext)() }}
+      >
+        <div />
+      </RouterProvider>
+    );
+
+    render(() => (
+      <LeadContext.Provider value={lead}>
+        <App />
+      </LeadContext.Provider>
+    ));
+    vi.advanceTimersByTime(100);
+
+    setLead(LEAD.de);
+    await router.navigate("about");
+
+    expect(document.querySelector(ANNOUNCER_SEL)?.textContent).toBe(
+      "Jetzt auf about",
+    );
+  });
+
+  it.each<
+    [form: string, options: (prefix: () => string) => AnnounceNavigation]
+  >([
+    ["an object literal", (prefix) => ({ prefix: prefix() })],
+    [
+      "a getter, as splitProps and a store give",
+      (prefix) => ({
+        get prefix() {
+          return prefix();
+        },
+      }),
+    ],
+  ])(
+    "keeps the last answer of an expression that can answer no more — %s",
+    async (_form, options) => {
+      const [user, setUser] = createSignal<{ lang: Lang } | null>({
+        lang: "en",
+      });
+
+      render(() => (
+        <RouterProvider
+          router={router}
+          announceNavigation={options(
+            () => LEAD[(user() as { lang: Lang }).lang],
+          )}
+        >
+          <div />
+        </RouterProvider>
+      ));
+      vi.advanceTimersByTime(100);
+
+      setUser(null);
+      await router.navigate("about");
+
+      const signedOut = document.querySelector(ANNOUNCER_SEL)?.textContent;
+
+      setUser({ lang: "de" });
+      await router.navigate("home");
+
+      expect({
+        signedOut,
+        signedIn: document.querySelector(ANNOUNCER_SEL)?.textContent,
+      }).toStrictEqual({
+        signedOut: "Now on about",
+        signedIn: "Jetzt auf home",
+      });
+    },
+  );
+
+  it("announces while a Suspense around the provider waits", async () => {
+    const Late = () => {
+      const [mounted, setMounted] = createSignal(false);
+      const [text] = createResource(
+        mounted,
+        () => new Promise<string>(() => undefined),
+      );
+
+      onMount(() => {
+        setMounted(true);
+      });
+
+      return <p>{text()}</p>;
+    };
+
+    render(() => (
+      <Suspense fallback={<i data-testid="splash" />}>
+        <RouterProvider router={router} announceNavigation>
+          <Late />
+        </RouterProvider>
+      </Suspense>
+    ));
+    vi.advanceTimersByTime(100);
+    await router.navigate("about");
+
+    expect({
+      waits: screen.queryByTestId("splash") !== null,
+      said: document.querySelector(ANNOUNCER_SEL)?.textContent,
+    }).toStrictEqual({ waits: true, said: "Navigated to about" });
+  });
+
+  it.each<[form: string, off: { announceNavigation?: false }]>([
+    ["false", { announceNavigation: false }],
+    ["no option", {}],
+  ])(
+    "is silent once the app has turned announceNavigation off — %s",
+    async (_form, off) => {
+      const [enabled, setEnabled] = createSignal(true);
+
+      render(() => (
+        <RouterProvider
+          router={router}
+          {...(enabled() ? { announceNavigation: true } : off)}
+        >
+          <div />
+        </RouterProvider>
+      ));
+      vi.advanceTimersByTime(100);
+      await router.navigate("home");
+
+      const on = document.querySelector(ANNOUNCER_SEL)?.textContent;
+
+      vi.advanceTimersByTime(7000);
+      setEnabled(false);
+      await router.navigate("about");
+
+      expect({
+        on,
+        off: document.querySelector(ANNOUNCER_SEL)?.textContent,
+        page: router.getState()?.name,
+      }).toStrictEqual({ on: "Navigated to home", off: "", page: "about" });
+    },
+  );
 });

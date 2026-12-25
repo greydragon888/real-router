@@ -1,16 +1,15 @@
 /**
  * Stress tests for `announceNavigation` under rapid navigations (§7.2 #14, HIGH).
  *
- * Closes the §7.2 #14 review item: "announceNavigation rapid navigations —
- * pendingText buffer держит только LAST text. 7-sec auto-clear + новые
- * announces overlap. lastAnnouncedText dedupe + clearTimeout interaction
- * unverified."
+ * The surfaces: the `pendingRoute` buffer keeps only the LAST page, the
+ * 7-second auto-clear overlaps new announcements, and the
+ * `lastAnnouncedText` dedupe meets `clearTimeout`.
  *
  * Counterpart: `packages/preact/tests/stress/announce-navigation-rapid.stress.tsx`.
  *
  * Background — `createRouteAnnouncer` (`shared/dom-utils/route-announcer.ts`):
- *   - 100 ms `SAFARI_READY_DELAY` window during which announcements queue
- *     into `pendingText` (last write wins)
+ *   - 100 ms `SAFARI_READY_DELAY` window during which a page waits in
+ *     `pendingRoute` (last write wins)
  *   - 7000 ms `CLEAR_DELAY` after each announce — `clearTimeout` must reset
  *     when a new announce arrives so the previous text isn't blanked
  *     mid-stream
@@ -219,7 +218,7 @@ describe("§7.2 #14 — announceNavigation rapid navigations (Vue)", () => {
     });
 
     // Do NOT pre-cross the ready window — this is the point of the test.
-    // Fire navs immediately so the first few queue into pendingText.
+    // Fire navs immediately so the first few land in pendingRoute.
     for (let i = 1; i <= 30; i++) {
       await router.navigate(`route${i % 9}`).catch(() => {});
       await flushAnnouncerPipeline();

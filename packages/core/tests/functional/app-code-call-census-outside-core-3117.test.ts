@@ -1267,15 +1267,7 @@ const RESULTS = new Map<string, string>([
     TYPED_VALUE,
   ],
   [
-    "shared/dom-utils/scroll-restore.ts › attempt › call:ScrollRestorationOptions.scrollContainer",
-    TYPED_VALUE,
-  ],
-  [
-    "shared/dom-utils/scroll-restore.ts › readPos › call:ScrollRestorationOptions.scrollContainer",
-    TYPED_VALUE,
-  ],
-  [
-    "shared/dom-utils/scroll-restore.ts › writePos › call:ScrollRestorationOptions.scrollContainer",
+    "shared/dom-utils/scroll-restore.ts › resolveContainer › call:ScrollRestorationOptions.scrollContainer",
     TYPED_VALUE,
   ],
   [
@@ -1528,6 +1520,7 @@ const TOKEN_NAMES = new Set([
   "operator",
   "predicate",
   "project",
+  "scrollContainer",
   "serialize",
   "serializeError",
   "ssr",

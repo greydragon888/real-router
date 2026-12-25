@@ -240,7 +240,7 @@ Template renders `<ng-content>` (always) plus the error template alongside it wh
 
 ### NavigationAnnouncer
 
-Minimal component. Constructor injects `injectRouter()` and `inject(DestroyRef)`, calls `createRouteAnnouncer(router)` from `dom-utils`, and registers `announcer.destroy()` on `DestroyRef`. No template content — the announcer creates its own `aria-live` DOM node.
+Minimal component. `ngOnInit` creates the announcer with `createRouteAnnouncer` from `dom-utils`, which reads the `prefix` and `getAnnouncementText` inputs at each announcement; `DestroyRef` destroys it. No template content — the announcer creates its own `aria-live` DOM node.
 
 ### Scroll Restoration
 

@@ -43,7 +43,7 @@ describe("announcer rapid navigation (Angular)", () => {
   });
 
   it("100 rapid navigations — no duplicate announcer elements", async () => {
-    const announcer = createRouteAnnouncer(router);
+    const announcer = createRouteAnnouncer(router, () => true);
 
     vi.advanceTimersByTime(150);
 
@@ -66,7 +66,7 @@ describe("announcer rapid navigation (Angular)", () => {
 
   it("destroy after 50 rapid navigations cleans up all timers and its router subscription", async () => {
     const live = countLiveSubscriptions(router);
-    const announcer = createRouteAnnouncer(router);
+    const announcer = createRouteAnnouncer(router, () => true);
 
     expect(live()).toBe(1);
 
@@ -94,9 +94,9 @@ describe("announcer rapid navigation (Angular)", () => {
   });
 
   it("3 announcers attached to same router — single shared announcer element", async () => {
-    const a1 = createRouteAnnouncer(router);
-    const a2 = createRouteAnnouncer(router);
-    const a3 = createRouteAnnouncer(router);
+    const a1 = createRouteAnnouncer(router, () => true);
+    const a2 = createRouteAnnouncer(router, () => true);
+    const a3 = createRouteAnnouncer(router, () => true);
 
     vi.advanceTimersByTime(150);
 
@@ -115,9 +115,9 @@ describe("announcer rapid navigation (Angular)", () => {
   });
 
   it("custom getAnnouncementText returning identical text deduplicates", async () => {
-    const announcer = createRouteAnnouncer(router, {
+    const announcer = createRouteAnnouncer(router, () => ({
       getAnnouncementText: () => "Identical announcement",
-    });
+    }));
     const element = document.querySelector(`[${ANNOUNCER_ATTR}]`)!;
 
     vi.advanceTimersByTime(150);

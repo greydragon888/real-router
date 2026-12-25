@@ -680,7 +680,7 @@ All components use `defineComponent` + `h()` in plain `.ts` files. There are no 
 
 ### Reactive `announceNavigation`
 
-`announceNavigation` is reactive — toggling the prop at runtime creates or destroys the announcer. `RouterProvider` routes it through `watchToggleableUtility`, which watches the primitives `[router, enabled, prefix]`: changing the router, the on/off state or `prefix` re-runs the setup with cleanup, while a fresh inline options object carrying the same values does not (`getAnnouncementText` is captured once by the utility).
+`announceNavigation` is reactive — toggling the prop at runtime creates or destroys the announcer. `RouterProvider` routes it through `watchToggleableUtility`, which watches `[router, enabled]`. The announcer reads the options at each announcement (#3335), so a new `prefix` or `getAnnouncementText` needs no new announcer. A new options object makes one all the same (#3336).
 
 ### Nested RouterProviders — Which Router a `v-link` Navigates
 

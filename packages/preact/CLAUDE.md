@@ -46,6 +46,8 @@ import {
 | `scrollSpy`          | `ScrollSpyOptions`                 | `undefined` | Opt into router-coordinated `IntersectionObserver`-driven URL hash spy (#575). `{ selector, rootMargin?, scrollContainer? }`. Empty `selector` / `undefined` = off. Requires `browser-plugin` or `navigation-plugin`; under hash-plugin / memory-plugin → warn-once + NOOP.               |
 | `viewTransitions`    | `boolean`                          | `false`     | Opt into View Transitions API integration via `createViewTransitions` utility. No-op on SSR and browsers without `document.startViewTransition`. CSS customization via `::view-transition-*` pseudo-elements                                                                              |
 
+The announcer asks for `prefix` and `getAnnouncementText`, and the scroll restoration for `scrollContainer`, when they need them (#3335). `latestRef` holds what the last commit gave, and they read it, so a new function takes effect without a dependency and without a new helper. The scroll spy keeps the `scrollContainer` it was created with.
+
 ### Source Structure
 
 ```

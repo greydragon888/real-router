@@ -5,8 +5,10 @@ import { flushSync } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createTestRouterWithADefaultRouter } from "../helpers";
+import RouterProviderReplacedOptions from "../helpers/RouterProviderReplacedOptions.svelte";
 import RouterProviderScrollReactivity from "../helpers/RouterProviderScrollReactivity.svelte";
 import RouterProviderScrollTest from "../helpers/RouterProviderScrollTest.svelte";
+import RouterProviderSignOut from "../helpers/RouterProviderSignOut.svelte";
 
 import type { Router } from "@real-router/core";
 import type { ComponentProps } from "svelte";
@@ -59,6 +61,13 @@ function createPlainRouter(): Router {
 }
 
 const STORAGE_KEY = "real-router:scroll";
+
+// The boxes an app names in turn as its `scrollContainer`.
+type Box = "first" | "last";
+
+type Boxes = Record<Box, () => HTMLElement>;
+
+const boxOf = (boxes: Boxes, name: Box | undefined) => name && boxes[name];
 
 function setScrollY(y: number): void {
   Object.defineProperty(globalThis, "scrollY", {
@@ -390,6 +399,138 @@ describe("RouterProvider — scrollRestoration", () => {
     expect(scrollTo).toHaveBeenCalledWith(
       expect.objectContaining({ left: 0, behavior: "auto" }),
     );
+  });
+
+  // ── scrollContainer that the app replaces (#3335) ─────────────────────────
+
+  it.each<
+    [form: string, from: Box | undefined, to: Box | undefined, scrolls: string]
+  >([
+    ["another function", "first", "last", "last"],
+    ["a function given later", undefined, "last", "last"],
+    ["no function any more", "first", undefined, "window"],
+  ])(
+    "scrolls what the app names now — %s",
+    async (_form, from, to, expected) => {
+      const scrolled: string[] = [];
+      const box = (name: Box) => {
+        const element = document.createElement("div");
+
+        element.scrollTo = () => {
+          scrolled.push(name);
+        };
+
+        return () => element;
+      };
+      const boxes = { first: box("first"), last: box("last") };
+
+      vi.spyOn(globalThis, "scrollTo").mockImplementation(() => {
+        scrolled.push("window");
+      });
+
+      const { component } = render(RouterProviderReplacedOptions, {
+        props: {
+          router,
+          options: (step) => ({
+            scrollRestoration: {
+              mode: "restore",
+              scrollContainer: boxOf(boxes, step === 0 ? from : to),
+            },
+          }),
+        },
+      });
+
+      flushSync();
+      component.next();
+      flushSync();
+      await router.navigate("about");
+
+      expect(scrolled).toStrictEqual([expected]);
+    },
+  );
+
+  it("saves the position of the page on the screen when the state of the app is ahead of it", async () => {
+    const elements = {
+      first: document.createElement("div"),
+      last: document.createElement("div"),
+    };
+    const boxes = { first: () => elements.first, last: () => elements.last };
+    const app: { next?: () => void } = {};
+
+    // The app hears a navigation before its provider does, and names the box of
+    // the page that comes while the one that goes is still on the screen.
+    router.subscribe(() => app.next?.());
+
+    const { component } = render(RouterProviderReplacedOptions, {
+      props: {
+        router,
+        options: (step) => ({
+          scrollRestoration: {
+            mode: "restore",
+            scrollContainer: boxOf(boxes, step === 1 ? "last" : "first"),
+          },
+        }),
+      },
+    });
+
+    app.next = component.next;
+    flushSync();
+
+    elements.first.scrollTop = 700;
+    await router.navigate("about");
+    flushSync();
+
+    elements.last.scrollTop = 320;
+    await router.navigate("home");
+
+    expect(JSON.parse(sessionStorage.getItem(STORAGE_KEY) ?? "")).toStrictEqual(
+      { "/": 700, "/about": 320 },
+    );
+  });
+
+  it("saves the position of the page on the screen when the app has written the next container into its options", async () => {
+    const [list, item] = [
+      document.createElement("div"),
+      document.createElement("div"),
+    ];
+    const { component } = render(RouterProviderSignOut, {
+      props: { router, boxes: [() => list, () => item] },
+    });
+
+    flushSync();
+
+    list.scrollTop = 700;
+    item.scrollTop = 11;
+    component.nextBox();
+    await router.navigate("about");
+
+    expect(JSON.parse(sessionStorage.getItem(STORAGE_KEY) ?? "")).toStrictEqual(
+      { "/": 700 },
+    );
+  });
+
+  it("does not run an effect of the app that navigates again for another function", () => {
+    const element = document.createElement("div");
+    const { component } = render(RouterProviderSignOut, {
+      props: { router, boxes: [() => element, () => element] },
+    });
+
+    flushSync();
+    component.signOut();
+    flushSync();
+
+    const signedOut = {
+      page: router.getState()?.name,
+      runs: component.effectRuns(),
+    };
+
+    component.nextBox();
+    flushSync();
+
+    expect({ signedOut, runs: component.effectRuns() }).toStrictEqual({
+      signedOut: { page: "about", runs: 2 },
+      runs: 2,
+    });
   });
 
   // ── options ───────────────────────────────────────────────────────────────

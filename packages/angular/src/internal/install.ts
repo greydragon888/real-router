@@ -27,7 +27,14 @@ export function installScrollRestoration(
   options: ScrollRestorationOptions,
 ): void {
   const router = inject(ROUTER);
-  const sr = createScrollRestoration(router, options);
+  // A copy: the options stay the ones of the bootstrap.
+  const sr = createScrollRestoration(router, {
+    mode: options.mode,
+    anchorScrolling: options.anchorScrolling,
+    behavior: options.behavior,
+    storageKey: options.storageKey,
+    scrollContainer: options.scrollContainer,
+  });
 
   inject(DestroyRef).onDestroy(() => {
     sr.destroy();

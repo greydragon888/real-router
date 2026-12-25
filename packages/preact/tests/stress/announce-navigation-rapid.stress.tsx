@@ -3,14 +3,13 @@
 /**
  * Stress tests for `announceNavigation` under rapid navigations.
  *
- * Closes §7.2 #14 review item: "announceNavigation rapid navigations —
- * pendingText buffer держит только LAST text. 7-sec auto-clear + новые
- * announces overlap. lastAnnouncedText dedupe + clearTimeout interaction
- * unverified."
+ * The surfaces: the `pendingRoute` buffer keeps only the LAST page, the
+ * 7-second auto-clear overlaps new announcements, and the
+ * `lastAnnouncedText` dedupe meets `clearTimeout`.
  *
  * Background — `createRouteAnnouncer` (`shared/dom-utils/route-announcer.ts`):
- *   - 100 ms `SAFARI_READY_DELAY` window during which announcements queue
- *     into `pendingText` (last write wins)
+ *   - 100 ms `SAFARI_READY_DELAY` window during which a page waits in
+ *     `pendingRoute` (last write wins)
  *   - 7000 ms `CLEAR_DELAY` after each announce — `clearTimeout` must reset
  *     when a new announce arrives so the previous text isn't blanked
  *     mid-stream
@@ -241,7 +240,7 @@ describe("R — announceNavigation rapid (§7.2 #14)", () => {
 
   it("rapid burst across the Safari-ready window — announcer non-empty after the burst (no buffer leak)", async () => {
     // 30 navs fired across the 100ms ready window. The announcer's
-    // `isReady` guard either buffers them into `pendingText` (window not
+    // `isReady` guard either buffers them into `pendingRoute` (window not
     // yet expired) or routes through the post-ready path. In either case
     // the final state must have announcer.textContent non-empty —
     // regression would manifest as a buffer leak (empty content) or a
@@ -253,7 +252,7 @@ describe("R — announceNavigation rapid (§7.2 #14)", () => {
     );
 
     // Don't pre-cross the ready window here — that's the point of this
-    // test. Fire navs IMMEDIATELY, so the first few queue into pendingText.
+    // test. Fire navs IMMEDIATELY, so the first few land in pendingRoute.
     for (let i = 1; i <= 30; i++) {
       await act(async () => {
         await router.navigate(`route${i % 9}`).catch(() => {});

@@ -234,7 +234,7 @@ describe("Lifecycle factories — destroy idempotency PBT (audit-2026-05-17 §6 
       (n) => {
         document.body.innerHTML = "";
         const { router } = createMockRouter();
-        const handle = createRouteAnnouncer(router);
+        const handle = createRouteAnnouncer(router, () => true);
 
         expect(document.querySelectorAll(ANNOUNCER_SEL)).toHaveLength(1);
 
@@ -255,7 +255,7 @@ describe("Lifecycle factories — destroy idempotency PBT (audit-2026-05-17 §6 
         const mock = createMockRouter();
 
         for (let i = 0; i < k; i++) {
-          const handle = createRouteAnnouncer(mock.router);
+          const handle = createRouteAnnouncer(mock.router, () => true);
 
           handle.destroy();
         }
@@ -585,7 +585,7 @@ describe("Lifecycle factories — destroy idempotency PBT (audit-2026-05-17 §6 
 
       const { router } = createMockRouter();
       const refs = Array.from({ length: 5 }, () =>
-        createRouteAnnouncer(router),
+        createRouteAnnouncer(router, () => true),
       );
 
       // All references identical → singleton.

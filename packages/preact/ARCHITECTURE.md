@@ -247,7 +247,7 @@ hash navigation, lazy-loaded RouteView, polyfill race conditions, and the announ
 | Combined SPA                  | `combined-spa.stress.tsx`                                                | Full app with RouteView + Links + useRouteNode + 200 navs; transition progress; tab layout; remount after unmount                                                                                       |
 | Suspense + lazy RouteView     | `suspense-lazy-routeview.stress.tsx`                                     | RouteView.Match with `fallback` + `lazy()` under rapid navigation churn                                                                                                                                 |
 | useSyncExternalStore race     | `use-sync-external-store-race.stress.tsx`                                | Polyfill race between `useState(getSnapshot)` render and `useEffect` commit phase across 50+ concurrent mounts                                                                                          |
-| Route announcer rapid nav     | `announce-navigation-rapid.stress.tsx`                                   | 30 navs across Safari-ready window, repeat-dedup, double rAF + pendingText buffering                                                                                                                    |
+| Route announcer rapid nav     | `announce-navigation-rapid.stress.tsx`                                   | 30 navs across Safari-ready window, repeat-dedup, double rAF + pendingRoute buffering                                                                                                                   |
 
 ## See Also
 

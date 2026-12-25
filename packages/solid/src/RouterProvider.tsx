@@ -1,6 +1,6 @@
 import { getNavigator } from "@real-router/core";
 import { primeErrorSource } from "@real-router/sources";
-import { onCleanup, onMount } from "solid-js";
+import { createEffect, onCleanup, onMount } from "solid-js";
 
 import { RouterContext, RouteContext } from "./context";
 import { createRouteSelector } from "./createRouteSelector";
@@ -51,6 +51,19 @@ function mountFeature(
   });
 }
 
+// A copy, for the fields of the app's object can be reactive, as `splitProps`
+// and a store make them. By name: the object can hold more, such as the
+// `children` of a component that hands over its own props.
+function copyAnnouncerOptions({
+  prefix,
+  getAnnouncementText,
+}: RouteAnnouncerOptions): RouteAnnouncerOptions {
+  return {
+    ...(prefix !== undefined && { prefix }),
+    ...(getAnnouncementText !== undefined && { getAnnouncementText }),
+  };
+}
+
 export function RouterProvider(
   props: ParentProps<RouteProviderProps>,
 ): JSX.Element {
@@ -69,17 +82,45 @@ export function RouterProvider(
   const { routeSignal, routeSelector } = createRouteSelector(props.router);
 
   // Opt-in features wired through the shared mountFeature helper.
-  mountFeature(props.announceNavigation, () =>
-    createRouteAnnouncer(
+  mountFeature(props.announceNavigation, () => {
+    // What the app gives now: the announcer asks for it in a later frame
+    // (#3335).
+    const read = (): RouteProviderProps["announceNavigation"] => {
+      const given = props.announceNavigation;
+
+      return !given || given === true ? given : copyAnnouncerOptions(given);
+    };
+
+    let latest = read();
+
+    createEffect(() => {
+      try {
+        latest = read();
+      } catch {
+        // Options that can answer no more, as ones over a user who has signed
+        // out, leave their last answer.
+      }
+    });
+
+    return createRouteAnnouncer(
       skipPageLoadCommits(props.router),
-      typeof props.announceNavigation === "object"
-        ? props.announceNavigation
-        : undefined,
-    ),
-  );
-  mountFeature(props.scrollRestoration, () =>
-    createScrollRestoration(props.router, props.scrollRestoration),
-  );
+      () => latest,
+    );
+  });
+  // A copy: the options stay the ones of the mount. The signals of the app are
+  // ahead of the listener that saves a position, so a `scrollContainer` read
+  // there would be the one of the next page.
+  mountFeature(props.scrollRestoration, () => {
+    const given = props.scrollRestoration;
+
+    return createScrollRestoration(props.router, {
+      mode: given?.mode,
+      anchorScrolling: given?.anchorScrolling,
+      behavior: given?.behavior,
+      storageKey: given?.storageKey,
+      scrollContainer: given?.scrollContainer,
+    });
+  });
   onMount(() => {
     const spyOpts = props.scrollSpy;
 
