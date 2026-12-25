@@ -1,5 +1,9 @@
 import { createRouter, UNKNOWN_ROUTE } from "@real-router/core";
-import { getLifecycleApi, getRoutesApi } from "@real-router/core/api";
+import {
+  getLifecycleApi,
+  getPluginApi,
+  getRoutesApi,
+} from "@real-router/core/api";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { loggerPluginFactory } from "@real-router/logger-plugin";
@@ -436,15 +440,30 @@ describe("logger-plugin — an end without a start (#3194)", () => {
   });
 
   describe("a not-found commit", () => {
-    it("navigateToNotFound() is a success with no timing, no mark and no measure", async () => {
-      const { router, output } = await onUsers();
+    it.each<[door: string, open: (router: Router) => unknown]>([
+      [
+        "navigateToNotFound()",
+        (router) => router.navigateToNotFound("/nowhere"),
+      ],
+      // What a URL plugin calls on a Back to an address no route matches.
+      [
+        "readPath().navigate()",
+        (router) => getPluginApi(router).readPath("/nowhere").navigate(),
+      ],
+    ])(
+      "%s is a success with no timing, no mark and no measure",
+      async (_door, open) => {
+        const { router, output } = await onUsers();
 
-      router.navigateToNotFound("/nowhere");
+        await open(router);
 
-      expect(output).toStrictEqual(["log [logger-plugin] Transition success"]);
+        expect(output).toStrictEqual([
+          "log [logger-plugin] Transition success",
+        ]);
 
-      router.stop();
-    });
+        router.stop();
+      },
+    );
 
     it("start() on a URL no route matches marks the router's start alone", async () => {
       const output = captureOutput();

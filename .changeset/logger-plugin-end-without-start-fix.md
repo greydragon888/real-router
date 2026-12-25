@@ -4,7 +4,7 @@
 
 Time and measure a transition only from the start the plugin heard, and name a revalidation in the log (#3194)
 
-The plugin took every success for the end of the last transition it had heard start. A success also comes with no start before it: from `getRoutesApi(router).replace()`, which announces the state it revalidated, from `navigateToNotFound()`, and from a `start()` that opens a not-found page. With `usePerformanceMarks: true` each of these printed `Failed to create performance measure: router:transition:` and made a `router:transition-end:` mark with no route in its name.
+The plugin took every success for the end of the last transition it had heard start. A success also comes with no start before it: from `getRoutesApi(router).replace()`, which announces the state it revalidated, from `navigateToNotFound()`, and from a `start()`, a Back or a Forward that opens a not-found page. With `usePerformanceMarks: true` each of these printed `Failed to create performance measure: router:transition:` and made a `router:transition-end:` mark with no route in its name.
 
 An event now belongs to a transition only when its state carries the `context` that the start carried. Any other end is one line in the console, with no time, mark or measure:
 
