@@ -142,11 +142,11 @@ describe("preact/auth-guards — router", () => {
         defaultRoute: "home",
         allowNotFound: true,
       });
-      const errors: string[] = [];
+      const errors: Error[] = [];
 
       router.usePlugin(signInRedirectPluginFactory, () => ({
         onTransitionError(_toState, _fromState, error) {
-          errors.push(error.code);
+          errors.push(error);
         },
       }));
       store.set("user", {

@@ -88,9 +88,11 @@
       Dismiss manually or navigate successfully to auto-reset.
     </p>
     <RouterErrorBoundary>
-      {#snippet fallback(error: RouterError, resetError: () => void)}
+      {#snippet fallback(error: Error, resetError: () => void)}
         <div class="toast error" style="position: relative">
-          {error.code}: cart is empty
+          {error instanceof RouterError
+            ? `${error.code}: cart is empty`
+            : error.name}
           <button onclick={resetError} style="margin-left: 8px">✕</button>
         </div>
       {/snippet}

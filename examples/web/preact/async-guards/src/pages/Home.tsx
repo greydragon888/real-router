@@ -95,7 +95,9 @@ export function Home(): JSX.Element {
         <RouterErrorBoundary
           fallback={(error, resetError) => (
             <div className="toast error" style={{ position: "relative" }}>
-              {error.code}: cart is empty{" "}
+              {error instanceof RouterError
+                ? `${error.code}: cart is empty`
+                : error.name}{" "}
               <button onClick={resetError} style={{ marginLeft: "8px" }}>
                 ✕
               </button>

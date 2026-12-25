@@ -53,9 +53,9 @@ function fireAndForget() {
   showToast("Fire-and-forget sent (error suppressed internally)", "success");
 }
 
-function errorFallback(error: RouterError, resetError: () => void) {
+function errorFallback(error: Error, resetError: () => void) {
   return h("div", { class: "toast error", style: { position: "relative" } }, [
-    error.code,
+    error instanceof RouterError ? error.code : error.name,
     " ",
     h("button", { onClick: resetError, style: { marginLeft: "8px" } }, "✕"),
   ]);

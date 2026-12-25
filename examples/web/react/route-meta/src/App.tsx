@@ -1,4 +1,4 @@
-import { errorCodes } from "@real-router/core";
+import { errorCodes, RouterError } from "@real-router/core";
 import {
   RouterErrorBoundary,
   RouteView,
@@ -26,7 +26,6 @@ import { switchRole } from "./router";
 
 import type { Role } from "./roles";
 import type { AccessNotice } from "./router";
-import type { RouterError } from "@real-router/core";
 import type { JSX } from "react";
 
 const menu = ["home", "projects", "reports", "admin"];
@@ -51,8 +50,12 @@ export function App({
     };
   });
 
-  const refusal = (error: RouterError, dismiss: () => void) => {
-    if (error.code !== errorCodes.CANNOT_ACTIVATE || !error.segment) {
+  const refusal = (error: Error, dismiss: () => void) => {
+    if (
+      !(error instanceof RouterError) ||
+      error.code !== errorCodes.CANNOT_ACTIVATE ||
+      !error.segment
+    ) {
       return null;
     }
 

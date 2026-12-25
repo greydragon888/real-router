@@ -1,8 +1,9 @@
+import { RouterError } from "@real-router/core";
+
 import type { State } from "@real-router/core";
-// The interface the plugin hooks pass; `@real-router/core` exports the class.
-import type { RouterError } from "@real-router/core/types";
 
 export interface ErrorEntry {
+  /** The code of the router's refusal; the name of an error a guard threw. */
   code: string;
   message: string;
   path: string | undefined;
@@ -19,13 +20,16 @@ function notify(): void {
 }
 
 export const errorStore = {
-  add(err: RouterError) {
+  // What a guard throws arrives as it was thrown, with no `code` or `path`.
+  add(err: Error) {
+    const refusal = err instanceof RouterError ? err : undefined;
+
     entries = [
       ...entries,
       {
-        code: err.code,
+        code: refusal?.code ?? err.name,
         message: err.message,
-        path: err.path,
+        path: refusal?.path,
         time: Date.now(),
       },
     ];

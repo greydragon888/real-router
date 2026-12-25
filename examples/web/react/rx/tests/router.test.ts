@@ -134,6 +134,21 @@ describe("the rx example's streams", () => {
       expect(store.get(REFUSAL_KEY)).toBeNull();
     });
 
+    it("names the error of a guard whose request failed", async () => {
+      const failure = new TypeError("Failed to fetch");
+
+      vi.spyOn(api, "getUser").mockRejectedValueOnce(failure);
+      await router.start("/");
+
+      await expect(router.navigate("admin")).rejects.toBe(failure);
+
+      expect(store.get(REFUSAL_KEY)).toStrictEqual({
+        path: "/admin",
+        code: "TypeError",
+      });
+      expect(events()[0]).toBe("TRANSITION_ERROR /admin TypeError");
+    });
+
     it("takes no navigation to the page on screen for a refusal", async () => {
       await router.start("/");
 

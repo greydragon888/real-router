@@ -42,9 +42,9 @@ function toggleCart() {
   cartState.hasItems = next;
 }
 
-function errorFallback(error: RouterError, resetError: () => void) {
+function errorFallback(error: Error, resetError: () => void) {
   return h("div", { class: "toast error", style: { position: "relative" } }, [
-    `${error.code}: cart is empty`,
+    error instanceof RouterError ? `${error.code}: cart is empty` : error.name,
     " ",
     h("button", { onClick: resetError, style: { marginLeft: "8px" } }, "✕"),
   ]);

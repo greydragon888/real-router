@@ -105,11 +105,11 @@ describe("error-handling tests", () => {
 
   describe("Error logger plugin — onTransitionError / onTransitionCancel", () => {
     it("onTransitionError receives CANNOT_ACTIVATE errors", async () => {
-      const errors: { code: string }[] = [];
+      const errors: Error[] = [];
 
       const errorLoggerPlugin: PluginFactory = () => ({
         onTransitionError(_toState, _fromState, err) {
-          errors.push({ code: err.code });
+          errors.push(err);
         },
       });
 
@@ -123,7 +123,43 @@ describe("error-handling tests", () => {
       await router.navigate("protected").catch(() => {});
 
       expect(errors).toHaveLength(1);
-      expect(errors[0]?.code).toBe(errorCodes.CANNOT_ACTIVATE);
+      expect(errors[0]).toMatchObject({ code: errorCodes.CANNOT_ACTIVATE });
+    });
+
+    it("onTransitionError receives what a guard throws, as it was thrown", async () => {
+      const failure = new TypeError("No session");
+      const errors: Error[] = [];
+
+      router = createRouter(
+        [
+          ...routes,
+          {
+            name: "broken",
+            path: "/broken",
+            canActivate: () => () => {
+              throw failure;
+            },
+          },
+        ],
+        { defaultRoute: "home", allowNotFound: true },
+      );
+      router.usePlugin(() => ({
+        onTransitionError(_toState, _fromState, err) {
+          errors.push(err);
+          errorStore.add(err);
+        },
+      }));
+      await router.start("/");
+
+      const error = await captureRejection(router.navigate("broken"));
+
+      expect(error).toBe(failure);
+      expect(errors).toStrictEqual([failure]);
+      expect(errorStore.getAll().at(-1)).toMatchObject({
+        code: "TypeError",
+        message: "No session",
+        path: undefined,
+      });
     });
 
     it("onTransitionCancel receives TRANSITION_CANCELLED", async () => {
@@ -158,6 +194,7 @@ describe("error-handling tests", () => {
 
   describe("errorStore integration", () => {
     it("accumulates errors via plugin callbacks", async () => {
+      const before = errorStore.getAll().length;
       const errorLoggerPlugin: PluginFactory = () => ({
         onTransitionError(_toState, _fromState, err) {
           errorStore.add(err);
@@ -174,7 +211,7 @@ describe("error-handling tests", () => {
       await router.navigate("protected").catch(() => {});
       await router.navigate("@@missing").catch(() => {});
 
-      const entries = errorStore.getAll();
+      const entries = errorStore.getAll().slice(before);
 
       expect(entries).toHaveLength(2);
       expect(entries[0]?.code).toBe(errorCodes.CANNOT_ACTIVATE);

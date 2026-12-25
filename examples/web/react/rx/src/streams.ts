@@ -1,4 +1,4 @@
-import { errorCodes } from "@real-router/core";
+import { errorCodes, RouterError } from "@real-router/core";
 import {
   distinctUntilChanged,
   events$,
@@ -27,13 +27,14 @@ const EVENTS_KEPT = 8;
 
 export interface Refusal {
   path: string;
+  /** The code of the router's refusal; the name of an error a guard threw. */
   code: string;
 }
 
 export interface LoggedEvent {
   id: number;
   type: RouterEvent["type"];
-  /** The path the event is about, and an error's code. */
+  /** The path the event is about, and an error's code or name. */
   detail: string;
 }
 
@@ -63,6 +64,12 @@ const SETTLED = new Set<RouterEvent["type"]>([
   "TRANSITION_CANCEL",
 ]);
 
+// What a guard throws — its request failed, say — arrives as it was thrown,
+// with no `code`.
+function codeOf(error: Error): string {
+  return error instanceof RouterError ? error.code : error.name;
+}
+
 function detailOf(event: RouterEvent): string {
   switch (event.type) {
     case "ROUTER_START":
@@ -70,7 +77,7 @@ function detailOf(event: RouterEvent): string {
       return "";
     }
     case "TRANSITION_ERROR": {
-      return `${event.toState?.path ?? ""} ${event.error.code}`.trim();
+      return `${event.toState?.path ?? ""} ${codeOf(event.error)}`.trim();
     }
     default: {
       return event.toState.path;
@@ -118,11 +125,11 @@ export function connectStreams(
         (event) =>
           event.type === "TRANSITION_START" ||
           (event.type === "TRANSITION_ERROR" &&
-            event.error.code !== errorCodes.SAME_STATES),
+            codeOf(event.error) !== errorCodes.SAME_STATES),
       ),
       map((event): Refusal | null =>
         event.type === "TRANSITION_ERROR"
-          ? { path: event.toState?.path ?? "", code: event.error.code }
+          ? { path: event.toState?.path ?? "", code: codeOf(event.error) }
           : null,
       ),
       takeUntil(stop$),
