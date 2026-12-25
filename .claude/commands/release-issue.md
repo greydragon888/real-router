@@ -14,7 +14,7 @@ $ARGUMENTS
 ## Почему такой порядок
 
 - **Коммит первым.** Pre-push отказывает, если рабочее дерево не пусто; `pnpm lint:security` берёт дельту из коммитов ветки; PR и комментарий описывают закоммиченный код.
-- **Rebase до пуша.** Пока ветки нет на remote, `git rebase origin/master` обходится без force-push, и pre-push собирает ту базу, в которую уйдёт PR. `/create-pr` (Фаза 0 п. 5) перебазирует только ветку, которой ещё нет на remote.
+- **Rebase до пуша.** Пока ветки нет на remote, `git rebase origin/master` обходится без force-push, и pre-push собирает ту базу, в которую уйдёт PR.
 - **PR до комментария.** Комментарий ссылается на номер PR.
 
 Под `EnterWorktree` харнесс отклоняет команду, которую не может проверить, — git с переменной или в цикле, heredoc: `git -C <worktree>` с буквальным путём, длинное — скриптом-файлом в scratchpad.
@@ -46,7 +46,7 @@ $ARGUMENTS
 Каждое число, что пойдёт в тело PR или в комментарий, — и «fail before / pass after» изменённых тестов, которого ждёт Test plan `/create-pr`, — снимается здесь, до пуша, на коде после шага 2: лог годится, если его файлы равны файлам коммита — хеши в шапке лога или исходники в отчёте; у проверки всего пакета (lint, tsc, сьют) — весь пакет: rebase или коммит самой ветки, принёсший в него файлы после прогона, требует прогона снова. Иначе гони прогон сейчас; «до» в нём — база ветки (`origin/master`): после шага 1 `HEAD` — сам фикс. Правка по его итогу — новый коммит, а не второй пуш.
 
 1. `pnpm --dir <wt> lint:security` — на закоммиченном фиксе: без коммитов ветки скан отвечает «No branch delta» с кодом 0, а в pre-push он идёт только после сборки.
-2. `TURBO_CACHE=local:r git -C <wt> push -u origin HEAD > <log> 2>&1; echo "exit=$?" >> <log>` — в фоне: pre-push — полная сборка и колонка линтеров. Вердикт — строка `exit=` в логе и `git ls-remote --heads origin <branch>`, а не статус фоновой задачи. Обрыв SSH и падение не от ветки (тест; `lint:audit`, красный и на `origin/master`) — по `/create-pr` Фаза 4 п. 2; фикс `master` проверь на копии и предложи владельцу. Файл пользователя pre-push не пропустит: пушь `git push origin HEAD:refs/heads/<branch>` из `git worktree add --detach <путь> HEAD` после `pnpm install --frozen-lockfile` там, затем `branch --set-upstream-to` в `<wt>` и `worktree remove`.
+2. `TURBO_CACHE=local:r git -C <wt> push -u origin HEAD > <log> 2>&1; echo "exit=$?" >> <log>` — в фоне. Перед пушем и пока идёт хук — `git fetch`: `origin/master` ушёл и конфликтует — останови свой пуш и вернись к шагу 2. Вердикт — строка `exit=` в логе и `git ls-remote --heads origin <branch>`, а не статус фоновой задачи. Обрыв SSH и падение не от ветки (тест; `lint:audit`, красный и на `origin/master`) — по `/create-pr` Фаза 4 п. 2; фикс `master` проверь на копии и предложи владельцу. Файл пользователя pre-push не пропустит: пушь `git push origin HEAD:refs/heads/<branch>` из `git worktree add --detach <путь> HEAD` после `pnpm install --frozen-lockfile` там, затем `branch --set-upstream-to` в `<wt>` и `worktree remove`.
 3. Падение pre-push настоящее: чини новым коммитом через шаг 1 и пушь снова. Pre-push собирает `dist` в worktree: перед следующими тестами там — `rm -rf packages/*/dist && pnpm install`.
 
 ## Шаг 4 — PR
