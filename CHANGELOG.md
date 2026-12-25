@@ -7,6 +7,75 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [2026-12-25]
 
+### @real-router/angular@0.27.1
+
+### Patch Changes
+
+- [#3347](https://github.com/greydragon888/real-router/pull/3347) [`2c4fea7`](https://github.com/greydragon888/real-router/commit/2c4fea7004777e3759652ca947176c8e5919ce50) Thanks [@greydragon888](https://github.com/greydragon888)! - `<navigation-announcer>` follows its `[prefix]` and `[getAnnouncementText]` bindings ([#3335](https://github.com/greydragon888/real-router/issues/3335))
+
+  - The component read both inputs once, when it was created. A binding that changed later, as with the language, had no effect, and every page was still announced in the old one. Both are now read at each announcement, so even one that is already waiting has the new text. An `@if` that was there to create the component again is no longer needed.
+  - A page opened right after the component is created is announced once the first 100 ms are over. Its text is now written at that moment, with the heading that the page has then. When several pages wait, `getAnnouncementText` is called for the last one only.
+  - Within seven seconds of an announcement, another `prefix` or `getAnnouncementText` can give the same page another text, as after a language switch. The next change of the query or of the hash then announces the page again and moves the focus to its heading.
+
+### @real-router/preact@0.26.1
+
+### Patch Changes
+
+- [#3347](https://github.com/greydragon888/real-router/pull/3347) [`2c4fea7`](https://github.com/greydragon888/real-router/commit/2c4fea7004777e3759652ca947176c8e5919ce50) Thanks [@greydragon888](https://github.com/greydragon888)! - Page announcements follow a language switch, and scroll restoration finds a container that a component keeps in its state ([#3335](https://github.com/greydragon888/real-router/issues/3335))
+
+  - `RouterProvider` kept calling the `getAnnouncementText` of its first render. A function written inline sees the state of its own render, so after a language switch every page was still announced in the old language. The provider now calls the function of the last render. A `key` that was there to mount the provider again on such a switch is no longer needed.
+  - A page whose announcement was still waiting when `prefix` changed was announced with the old one, or not at all. It is now announced with the new one.
+  - `scrollRestoration` kept the `scrollContainer` of the first render too. For an element from `useState` that function returned `null` for good, so the window was scrolled in place of the container. The next page could open where the last one had been left, and Back did not restore the position. With the provider mounted before `router.start()`, a reload under `navigation-plugin` did not restore it either. The function of the last render is used now.
+  - A page opened right after the mount is announced once the first 100 ms are over. Its text is now written at that moment, with the heading that the page has then. When several pages wait, `getAnnouncementText` is called for the last one only.
+  - Within seven seconds of an announcement, another `getAnnouncementText` can give the same page another text, as after a language switch. The next change of the query or of the hash then announces the page again and moves the focus to its heading. Another `prefix` already did so.
+
+### @real-router/react@0.40.1
+
+### Patch Changes
+
+- [#3347](https://github.com/greydragon888/real-router/pull/3347) [`2c4fea7`](https://github.com/greydragon888/real-router/commit/2c4fea7004777e3759652ca947176c8e5919ce50) Thanks [@greydragon888](https://github.com/greydragon888)! - Page announcements follow a language switch, and scroll restoration finds a container that a component keeps in its state ([#3335](https://github.com/greydragon888/real-router/issues/3335))
+
+  - `RouterProvider` kept calling the `getAnnouncementText` of its first render. A function written inline sees the state of its own render, so after a language switch every page was still announced in the old language. The provider now calls the function of the last render. A `key` that was there to mount the provider again on such a switch is no longer needed.
+  - A page whose announcement was still waiting when `prefix` changed was announced with the old one, or not at all. It is now announced with the new one.
+  - `scrollRestoration` kept the `scrollContainer` of the first render too. For an element from `useState` that function returned `null` for good, so the window was scrolled in place of the container. The next page could open where the last one had been left, and Back did not restore the position. With the provider mounted before `router.start()`, a reload under `navigation-plugin` did not restore it either. The function of the last render is used now.
+  - A page opened right after the mount is announced once the first 100 ms are over. Its text is now written at that moment, with the heading that the page has then. When several pages wait, `getAnnouncementText` is called for the last one only.
+  - Within seven seconds of an announcement, another `getAnnouncementText` can give the same page another text, as after a language switch. The next change of the query or of the hash then announces the page again and moves the focus to its heading. Another `prefix` already did so.
+
+### @real-router/solid@0.29.1
+
+### Patch Changes
+
+- [#3347](https://github.com/greydragon888/real-router/pull/3347) [`2c4fea7`](https://github.com/greydragon888/real-router/commit/2c4fea7004777e3759652ca947176c8e5919ce50) Thanks [@greydragon888](https://github.com/greydragon888)! - Page announcements follow the signals that `announceNavigation` is built from ([#3335](https://github.com/greydragon888/real-router/issues/3335))
+
+  - `RouterProvider` read the option once, on mount. With `announceNavigation={{ prefix: t(lang()) }}` every page was announced in the language of the mount, and another `getAnnouncementText` was never called. The option is now read again when its signals change, so the next announcement has the new text, even one that is already waiting.
+  - An option that a signal turns off silences the announcements, and they come back with it. It must still be on when the provider mounts.
+  - When the expression of the option throws after the mount, as one over a user who has signed out does, the last options stay. And while a `<Suspense>` around the provider waits, a change is heard from the next page on.
+  - A page opened right after the mount is announced once the first 100 ms are over. Its text is now written at that moment, with the heading that the page has then. When several pages wait, `getAnnouncementText` is called for the last one only.
+  - Within seven seconds of an announcement, another `prefix` or `getAnnouncementText` can give the same page another text, as after a language switch. The next change of the query or of the hash then announces the page again and moves the focus to its heading.
+
+### @real-router/svelte@0.27.1
+
+### Patch Changes
+
+- [#3347](https://github.com/greydragon888/real-router/pull/3347) [`2c4fea7`](https://github.com/greydragon888/real-router/commit/2c4fea7004777e3759652ca947176c8e5919ce50) Thanks [@greydragon888](https://github.com/greydragon888)! - Page announcements and scroll restoration follow another function in the options of `RouterProvider` ([#3335](https://github.com/greydragon888/real-router/issues/3335))
+
+  - `RouterProvider` kept calling the first `getAnnouncementText` that it was given. An app that gives a function for each language, as in `{ getAnnouncementText: texts[lang] }`, heard every page in the first one. The provider now calls the function given last. A `{#key}` that was there to mount the provider again for a new function is no longer needed.
+  - A page whose announcement was still waiting when `prefix` changed was not announced. It now is, with the new `prefix`.
+  - `scrollRestoration` kept the first `scrollContainer` too. When an app gave another function, or gave one only later, the position was still saved and restored in the first container, or in the window. The function given last is used now.
+  - A page opened right after the mount is announced once the first 100 ms are over. Its text is now written at that moment, with the heading that the page has then. When several pages wait, `getAnnouncementText` is called for the last one only.
+  - Within seven seconds of an announcement, another `getAnnouncementText` can give the same page another text, as after a language switch. The next change of the query or of the hash then announces the page again and moves the focus to its heading. Another `prefix` already did so.
+
+### @real-router/vue@0.29.1
+
+### Patch Changes
+
+- [#3347](https://github.com/greydragon888/real-router/pull/3347) [`2c4fea7`](https://github.com/greydragon888/real-router/commit/2c4fea7004777e3759652ca947176c8e5919ce50) Thanks [@greydragon888](https://github.com/greydragon888)! - Page announcements follow an options object that changes in place ([#3335](https://github.com/greydragon888/real-router/issues/3335))
+
+  - `RouterProvider` kept the `getAnnouncementText` that a `reactive` options object held at first: another function written into the object was never called. And a `prefix` written into it silenced a page whose announcement was still waiting. Both are now read at each announcement.
+  - A page opened right after the mount is announced once the first 100 ms are over. Its text is now written at that moment, with the heading that the page has then. When several pages wait, `getAnnouncementText` is called for the last one only.
+  - Within seven seconds of an announcement, another `getAnnouncementText` in the object can give the same page another text, as after a language switch. The next change of the query or of the hash then announces the page again and moves the focus to its heading. Another `prefix` already did so.
+
+
 ### @real-router/logger-plugin@0.11.0
 
 ### Minor Changes
