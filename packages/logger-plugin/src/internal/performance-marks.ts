@@ -7,26 +7,38 @@ export const supportsPerformanceAPI = (): boolean => {
   return (
     typeof performance !== "undefined" &&
     typeof performance.mark === "function" &&
-    typeof performance.measure === "function"
+    typeof performance.measure === "function" &&
+    typeof performance.getEntriesByName === "function"
   );
 };
 
 /**
- * Performance tracker interface with mark and measure methods.
+ * An interval on the User Timing timeline and the marks inside it.
+ */
+export interface PerformanceSpan {
+  /** Marks a moment of the interval. */
+  mark: (name: string) => void;
+  /** Marks the end, measures the interval and clears its entries. */
+  end: (endMark: string, measureName: string) => void;
+  /** Clears the marks of an interval that will not end. */
+  drop: () => void;
+}
+
+/**
+ * Performance tracker interface.
  */
 export interface PerformanceTracker {
-  mark: (name: string) => void;
-  measure: (measureName: string, startMark: string, endMark: string) => void;
-  clearMarks: (name: string) => void;
+  /** Opens an interval with its start mark; opens none when marks are off. */
+  start: (startMark: string) => PerformanceSpan | undefined;
 }
 
 /**
  * Creates a tracker for working with the Performance API.
- * Ignores calls if the API is unavailable.
+ * Opens no interval if the API is unavailable.
  *
  * @param enabled - Whether the functionality is enabled (from config)
  * @param context - Context for error logging
- * @returns Object with mark and measure methods
+ * @returns Object with the start method
  */
 export const createPerformanceTracker = (
   enabled: boolean,
@@ -35,59 +47,71 @@ export const createPerformanceTracker = (
   const isSupported = enabled && supportsPerformanceAPI();
 
   return {
-    /**
-     * Creates a performance mark with the specified name.
-     */
-    mark(name: string): void {
+    start(startMark: string): PerformanceSpan | undefined {
       if (!isSupported) {
-        return;
+        return undefined;
       }
 
-      performance.mark(name);
-    },
+      const names: string[] = [];
+      const mark = (name: string): PerformanceMark => {
+        names.push(name);
 
-    /**
-     * Creates a performance measure between two marks, then clears the two
-     * marks and the measure by name.
-     *
-     * The User Timing buffer is unbounded per spec, so leaving entries behind
-     * accumulates thousands over a long dev session. Clearing happens in a
-     * `finally` (so a failed measure still reclaims its input marks) and only
-     * targets our own names — the app's marks/measures are never touched. The
-     * trace events for an in-progress DevTools recording were already emitted
-     * when the mark/measure was created, so clearing does not erase them from
-     * the timeline. Logs a warning if the marks don't exist. (#795)
-     */
-    measure(measureName: string, startMark: string, endMark: string): void {
-      if (!isSupported) {
-        return;
-      }
+        return performance.mark(name);
+      };
+      const drop = (): void => {
+        for (const name of names) {
+          performance.clearMarks(name);
+        }
+      };
+      // Firefox before 101 returns nothing from `performance.mark()`.
+      const start = mark(startMark) as PerformanceMark | undefined;
 
-      try {
-        performance.measure(measureName, startMark, endMark);
-      } catch (error) {
-        console.warn(
-          `[${context}] Failed to create performance measure: ${measureName}`,
-          error,
-        );
-      } finally {
-        performance.clearMarks(startMark);
-        performance.clearMarks(endMark);
-        performance.clearMeasures(measureName);
-      }
-    },
+      return {
+        mark,
 
-    /**
-     * Clears a single performance mark by name. Used for standalone marks that
-     * are never an endpoint of a measure (e.g. `router:leave-approved:*`), so
-     * `measure()`'s name-based cleanup cannot reclaim them. (#795)
-     */
-    clearMarks(name: string): void {
-      if (!isSupported) {
-        return;
-      }
+        /**
+         * Measures from the start mark to the end one: by name while the last
+         * mark of the start's name is this interval's own, by time when it is
+         * another router's — the page shares the names — or the application has
+         * cleared it (#3194). Not by time throughout: the engine rounds the
+         * times it reports, and a short transition would be zero long in a
+         * DevTools recording.
+         *
+         * The User Timing buffer is unbounded per spec, so leaving entries
+         * behind accumulates thousands over a long dev session. Clearing
+         * happens in a `finally` (so a failed measure still reclaims the marks)
+         * and only targets our own names — the app's marks/measures are never
+         * touched. The trace events for an in-progress DevTools recording were
+         * already emitted when the mark/measure was created, so clearing does
+         * not erase them from the timeline. (#795)
+         */
+        end(endMark: string, measureName: string): void {
+          const end = mark(endMark);
 
-      performance.clearMarks(name);
+          try {
+            const last = performance.getEntriesByName(startMark, "mark").at(-1);
+
+            if (!start || last === start) {
+              performance.measure(measureName, startMark, endMark);
+            } else {
+              performance.measure(measureName, {
+                start: start.startTime,
+                end: end.startTime,
+              });
+            }
+          } catch (error) {
+            console.warn(
+              `[${context}] Failed to create performance measure: ${measureName}`,
+              error,
+            );
+          } finally {
+            drop();
+            performance.clearMeasures(measureName);
+          }
+        },
+
+        drop,
+      };
     },
   };
 };

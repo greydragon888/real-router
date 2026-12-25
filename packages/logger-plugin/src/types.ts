@@ -15,12 +15,15 @@ export interface LoggerPluginConfig {
    * Enables integration with browser DevTools Performance tab.
    *
    * Creates marks:
+   * - `router:start` and `router:stop`
    * - `router:transition-start:{from}→{to}`
+   * - `router:leave-approved:{from}→{to}`
    * - `router:transition-end:{from}→{to}` (success)
    * - `router:transition-cancel:{from}→{to}` (cancelled)
    * - `router:transition-error:{from}→{to}` (error)
    *
    * Creates measures:
+   * - `router:lifetime` (from start to stop)
    * - `router:transition:{from}→{to}` (success)
    * - `router:transition-cancelled:{from}→{to}` (cancelled)
    * - `router:transition-failed:{from}→{to}` (error)

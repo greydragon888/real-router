@@ -19728,3 +19728,34 @@ And a correction could not reach the page: it waited for the next green weekly r
 - An inline `to` with params holds an object inside an object, so that link renders with its parent, as it did before.
 
 **The guard.** `tests/property/link.properties.ts` of both adapters asks the comparator about any name and value, and holds the `<a>` of a link against the same `<a>` written by the page. The name of a handler in the list of what to compare by content would bring the defect back for that handler: `shallowEqual` compares keys, and a function has none of its own, so a new handler can pass for the old one. The comment at the list says so, and the properties ask about the common handlers by name.
+
+## logger-plugin: an end is measured from the start the plugin heard (#3194, 2026-12-25)
+
+**Problem.** Core announces a success with no `TRANSITION_START` before it: the revalidation after `replace()`, `navigateToNotFound()`, a `start()` that opens a not-found page. The logger took every success for the end of the transition it had last heard start, and `performance.measure()` looked that start up by the name of its mark. Measured on `ba1aad9ee` with `usePerformanceMarks: true`:
+
+- **No start.** Each of the three marked `router:transition-end:` with an empty label and warned `Failed to create performance measure: router:transition:`. A plugin registered after `start()` warned for `router:lifetime` at `stop()`, and one registered while a `canDeactivate` held a navigation left `router:leave-approved:` in the User Timing buffer for good.
+- **The end of another transition.** A `replace()` made from the `onTransitionError` or `onTransitionCancel` of a plugin registered earlier is announced inside that dispatch, before the logger hears the end. The refused or cancelled navigation was measured as `router:transition:{from}→{to}` and logged as `Transition success` with its time, and its own line came after the group had closed.
+- **A name the page shares.** Two routers that ran one transition at the same time shared the names of its marks: the first end was measured from the second router's start, 100 ms of a 200 ms transition in Chromium, Firefox and WebKit, and the second end warned. A `performance.clearMarks()` of the application cost the measure of the transition in flight and of the lifetime.
+
+**Solution.**
+
+- `#transition` is one record — the `context`, the start time, the label and the span — from the start the plugin hears to its end. `#transitionOf(toState)` hands it to an event that carries its `context`. An end that belongs to no record is one console line.
+- `onTransitionStart` drops the record before it opens one. A plugin registered earlier can cancel a transition as it starts; the logger then hears the end first, and each such start would leave its mark in the buffer.
+- `PerformanceTracker.start()` returns a `PerformanceSpan` that owns its marks. `end()` measures by name while the last mark of the start's name is the span's own, and by the times of its marks otherwise.
+- A success with `opts.revalidate` is logged as `State revalidated: {from} → {to}`.
+
+**Why not the gate of #793 on the success branch.** The issue named it as the shape of the fix. Measured, it ends the warnings of `replace()` and of a not-found page and leaves the rest: the lifetime's warning, the unlabelled leave mark, the refused navigation recorded as a success, and both defects of the shared names.
+
+**Why not longer names.** The `context` option in the names of the marks would tell two routers apart only where the application sets it, and would change names the wiki documents.
+
+**Why by name first.** `measure(name, { start, end })` alone would do for the page, but the engine rounds the times it reports, and a DevTools recording takes them as given: of 200 synchronous transitions of about 4 µs, a Chromium trace showed all 200 as intervals when they were measured by name, and about a dozen when they were measured by times. Firefox before 101 leaves no choice: its `performance.mark()` returns nothing.
+
+**Why a revalidation is named.** Core sets the marker so that a listener can tell it from a navigation (#1201), and a change of the route table is no navigation in Vue Router, React Router and TanStack Router, measured on the versions `cross-router-bench` pins: `addRoute` of Vue Router 5.6.1 runs no `afterEach`, `patchRoutes` of React Router 8.5.3 at most publishes a new state, and `update()` of TanStack router-core 1.171.39 emits no event. A not-found page keeps `Transition success`: the user went to an address, and only the pipeline did not run.
+
+**What it took.** A logger removed and registered again on a running router measures no `router:lifetime`, since it heard no start. By name it found the mark that its predecessor had left; teardown now clears it.
+
+**What it does not cover.** A `stop()` carries no `context`, so a lifetime is told by order alone. A plugin registered earlier that restarts the router from `onStop`, or stops it from every `onStart`, hands the logger the stop of one run while it holds the start of another, and the measure is wrong as it was before. A logger removed inside such a plugin's `onStart` or `onTransitionStart` still hears that dispatch and leaves its mark.
+
+**What still takes a revalidation for an end.** The direction tracker of the adapters settles on every success, and settling twice is not settling once: it spends the flag that a second Back is waiting for. Under browser-plugin and hash-plugin, a `replace()` from a success listener as one Back lands, with another Back behind it, labels the second one `forward`. The label is cosmetic, and how the tracker reads a step through history is open on its own (#2886, #2887), so it is not changed here.
+
+**The guard.** `tests/functional/end-without-start-3194.test.ts` holds the cases, and `tests/property/transitionEnds.properties.ts` random sequences of them on one router and on two: every measure against the time of the start it belongs to. In the census of #2796 the success, the cancel and the leave approval of the logger stand on the identity of the transition. The tracker's success is `unsupported` there: the equivalence it stood on held for a listener that only asks whether a transition still runs.
