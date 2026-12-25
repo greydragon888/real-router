@@ -9,8 +9,8 @@ import type { Mock } from "vitest";
 /**
  * With `usePerformanceMarks`, a transition marks its start, its leave approval
  * and its end under its route names, measures start to end, and clears its own
- * entries. Without the option, or where the User Timing API lacks `mark` or
- * `measure`, the plugin calls none of it.
+ * entries. Without the option, or where the User Timing API lacks `mark`,
+ * `measure` or `getEntriesByName`, the plugin calls none of it.
  */
 
 function makeRouter(config?: Partial<LoggerPluginConfig>) {
@@ -43,7 +43,25 @@ function captureConsole(): string[] {
   return lines;
 }
 
-const USER_TIMING = ["mark", "measure", "clearMarks", "clearMeasures"] as const;
+const USER_TIMING = [
+  "mark",
+  "measure",
+  "getEntriesByName",
+  "clearMarks",
+  "clearMeasures",
+] as const;
+
+/** A stand-in for `performance` with every function of `USER_TIMING` but one. */
+const without = (absent: (typeof USER_TIMING)[number]) => () => {
+  const fns = Object.fromEntries(
+    USER_TIMING.filter((name) => name !== absent).map((name) => [
+      name,
+      vi.fn(),
+    ]),
+  );
+
+  return { api: fns, fns: Object.values(fns) };
+};
 
 /** [label, a stand-in for `performance` and the functions it carries] */
 const PARTIAL_APIS: readonly (readonly [
@@ -51,30 +69,9 @@ const PARTIAL_APIS: readonly (readonly [
   () => { api: object | undefined; fns: Mock[] },
 ])[] = [
   ["no performance", () => ({ api: undefined, fns: [] })],
-  [
-    "a performance without mark",
-    () => {
-      const fns = {
-        measure: vi.fn(),
-        clearMarks: vi.fn(),
-        clearMeasures: vi.fn(),
-      };
-
-      return { api: fns, fns: Object.values(fns) };
-    },
-  ],
-  [
-    "a performance without measure",
-    () => {
-      const fns = {
-        mark: vi.fn(),
-        clearMarks: vi.fn(),
-        clearMeasures: vi.fn(),
-      };
-
-      return { api: fns, fns: Object.values(fns) };
-    },
-  ],
+  ["a performance without mark", without("mark")],
+  ["a performance without measure", without("measure")],
+  ["a performance without getEntriesByName", without("getEntriesByName")],
 ];
 
 /** [label, config, the warning's prefix] */
@@ -214,8 +211,8 @@ describe("logger-plugin User Timing marks", () => {
   );
 
   it("CONTROL: the tables hold their rows", () => {
-    expect(PARTIAL_APIS).toHaveLength(3);
+    expect(PARTIAL_APIS).toHaveLength(4);
     expect(CONTEXTS).toHaveLength(2);
-    expect(USER_TIMING).toHaveLength(4);
+    expect(USER_TIMING).toHaveLength(5);
   });
 });

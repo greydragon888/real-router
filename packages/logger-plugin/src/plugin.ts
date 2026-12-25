@@ -15,9 +15,26 @@ import { createPerformanceTracker } from "./internal/performance-marks";
 import { now } from "./internal/timing";
 
 import type { GroupManager } from "./internal/console-groups";
-import type { PerformanceTracker } from "./internal/performance-marks";
+import type {
+  PerformanceSpan,
+  PerformanceTracker,
+} from "./internal/performance-marks";
 import type { LoggerPluginConfig } from "./types";
-import type { Plugin, RouterError, State } from "@real-router/core";
+import type {
+  NavigationOptions,
+  Plugin,
+  RouterError,
+  State,
+} from "@real-router/core";
+
+/** A transition whose start the plugin heard and whose end it has not. */
+interface HeardTransition {
+  /** Every event of one transition carries this object in its state (#2779). */
+  readonly context: State["context"];
+  readonly startTime: number | null;
+  readonly label: string;
+  readonly span: PerformanceSpan | undefined;
+}
 
 export class LoggerPlugin {
   readonly #logLifecycle: boolean;
@@ -26,7 +43,6 @@ export class LoggerPlugin {
 
   readonly #shouldLogParams: boolean;
   readonly #shouldShowTiming: boolean;
-  readonly #usePerf: boolean;
 
   readonly #prefix: string;
   readonly #context: string;
@@ -34,12 +50,9 @@ export class LoggerPlugin {
   readonly #groups: GroupManager;
   readonly #perf: PerformanceTracker;
 
-  // Transition state
-  // The `toState` the last `onTransitionStart` carried.
-  #announced: State | undefined = undefined;
-  #transitionStartTime: number | null = null;
-  #transitionLabel = "";
-  #startMarkName = "";
+  // Opened by `onStart`, which a plugin registered after `start()` does not hear.
+  #lifetime: PerformanceSpan | undefined = undefined;
+  #transition: HeardTransition | undefined = undefined;
 
   constructor(config: Required<LoggerPluginConfig>) {
     this.#logLifecycle = config.level === "all";
@@ -48,7 +61,6 @@ export class LoggerPlugin {
 
     this.#shouldLogParams = this.#logTransition && config.showParamsDiff;
     this.#shouldShowTiming = config.showTiming;
-    this.#usePerf = config.usePerformanceMarks;
 
     this.#prefix = `[${config.context}]`;
     this.#context = config.context;
@@ -63,7 +75,7 @@ export class LoggerPlugin {
   getPlugin(): Plugin {
     return {
       onStart: () => {
-        this.#perf.mark("router:start");
+        this.#lifetime = this.#perf.start("router:start");
 
         if (this.#logLifecycle) {
           console.log(`${this.#prefix} Router started`);
@@ -73,8 +85,8 @@ export class LoggerPlugin {
       onStop: () => {
         this.#groups.close();
 
-        this.#perf.mark("router:stop");
-        this.#perf.measure("router:lifetime", "router:start", "router:stop");
+        this.#lifetime?.end("router:stop", "router:lifetime");
+        this.#lifetime = undefined;
 
         if (this.#logLifecycle) {
           console.log(`${this.#prefix} Router stopped`);
@@ -82,6 +94,11 @@ export class LoggerPlugin {
       },
 
       onTransitionStart: (toState: State, fromState?: State) => {
+        // A plugin registered earlier can cancel a transition as it starts. Its
+        // end is then heard before its start, and the group and the mark of that
+        // start are left to the next one.
+        this.#resetTransitionState();
+
         // A console.group is itself console output — open it only when the
         // transition log below will populate it, so level "none"/"errors" stay
         // silent instead of emitting an empty expandable group per transition
@@ -90,17 +107,16 @@ export class LoggerPlugin {
           this.#groups.open("Router transition");
         }
 
-        this.#announced = toState;
-        this.#transitionStartTime = this.#shouldShowTiming ? now() : null;
-
         const fromRoute = formatRouteName(fromState);
         const toRoute = formatRouteName(toState);
+        const label = createTransitionLabel(fromRoute, toRoute);
 
-        if (this.#usePerf) {
-          this.#transitionLabel = createTransitionLabel(fromRoute, toRoute);
-          this.#startMarkName = `router:transition-start:${this.#transitionLabel}`;
-          this.#perf.mark(this.#startMarkName);
-        }
+        this.#transition = {
+          context: toState.context,
+          startTime: this.#shouldShowTiming ? now() : null,
+          label,
+          span: this.#perf.start(`router:transition-start:${label}`),
+        };
 
         if (this.#logTransition) {
           console.log(`${this.#prefix} Transition: ${fromRoute} → ${toRoute}`, {
@@ -113,9 +129,9 @@ export class LoggerPlugin {
       },
 
       onTransitionLeaveApprove: (toState: State, fromState?: State) => {
-        if (this.#usePerf) {
-          this.#perf.mark(`router:leave-approved:${this.#transitionLabel}`);
-        }
+        const transition = this.#transitionOf(toState);
+
+        transition?.span?.mark(`router:leave-approved:${transition.label}`);
 
         if (this.#logTransition) {
           console.log(`${this.#prefix} Leave approved`, {
@@ -125,54 +141,47 @@ export class LoggerPlugin {
         }
       },
 
-      onTransitionSuccess: (toState: State, fromState?: State) => {
-        if (this.#usePerf) {
-          const label = this.#transitionLabel;
-          const endMark = `router:transition-end:${label}`;
+      onTransitionSuccess: (
+        toState: State,
+        fromState: State | undefined,
+        opts: NavigationOptions,
+      ) => {
+        const transition = this.#transitionOf(toState);
 
-          this.#perf.mark(endMark);
-          this.#perf.measure(
-            `router:transition:${label}`,
-            this.#startMarkName,
-            endMark,
-          );
-        }
+        transition?.span?.end(
+          `router:transition-end:${transition.label}`,
+          `router:transition:${transition.label}`,
+        );
 
         if (this.#logTransition) {
-          const timing = this.#shouldShowTiming
-            ? formatTiming(this.#transitionStartTime, now)
-            : "";
+          const timing = formatTiming(transition?.startTime ?? null, now);
+          // `replace()` announces the state it revalidated as a success, and no
+          // transition ends with it.
+          const line = opts.revalidate
+            ? `State revalidated: ${formatRouteName(fromState)} → ${formatRouteName(toState)}`
+            : `Transition success${timing}`;
 
-          console.log(`${this.#prefix} Transition success${timing}`, {
+          console.log(`${this.#prefix} ${line}`, {
             to: toState,
             from: fromState,
           });
         }
 
-        this.#resetTransitionState();
+        if (transition) {
+          this.#resetTransitionState();
+        }
       },
 
       onTransitionCancel: (toState: State, fromState?: State) => {
-        // Skip the perf branch when the slot was already cleared by a prior
-        // terminal (e.g. a redirect target's success) — an out-of-band cancel
-        // has no start mark to measure against, only an unpaired empty-label
-        // mark + a failing measure (#793).
-        if (this.#usePerf && this.#startMarkName !== "") {
-          const label = this.#transitionLabel;
-          const cancelMark = `router:transition-cancel:${label}`;
+        const transition = this.#transitionOf(toState);
 
-          this.#perf.mark(cancelMark);
-          this.#perf.measure(
-            `router:transition-cancelled:${label}`,
-            this.#startMarkName,
-            cancelMark,
-          );
-        }
+        transition?.span?.end(
+          `router:transition-cancel:${transition.label}`,
+          `router:transition-cancelled:${transition.label}`,
+        );
 
         if (this.#logTransition) {
-          const timing = this.#shouldShowTiming
-            ? formatTiming(this.#transitionStartTime, now)
-            : "";
+          const timing = formatTiming(transition?.startTime ?? null, now);
 
           console.warn(`${this.#prefix} Transition cancelled${timing}`, {
             to: toState,
@@ -180,6 +189,7 @@ export class LoggerPlugin {
           });
         }
 
+        // Core runs one transition at a time, so a cancel leaves none running.
         this.#resetTransitionState();
       },
 
@@ -193,31 +203,18 @@ export class LoggerPlugin {
         // carries a `toState` with that transition's `context`, so another one
         // is logged without the transition's timing or marks and leaves its
         // group open (#2779).
-        const endsTransition = toState?.context === this.#announced?.context;
+        const transition = this.#transitionOf(toState);
 
-        // Skip the perf branch when there is no start mark to measure against —
-        // the plugin heard no start and the error carries no `toState` — since
-        // measuring would only emit an empty-label mark + a console.warn (#793).
-        if (endsTransition && this.#usePerf && this.#startMarkName !== "") {
-          const label = this.#transitionLabel;
-          const errorMark = `router:transition-error:${label}`;
-
-          this.#perf.mark(errorMark);
-          this.#perf.measure(
-            `router:transition-failed:${label}`,
-            this.#startMarkName,
-            errorMark,
-          );
-        }
+        transition?.span?.end(
+          `router:transition-error:${transition.label}`,
+          `router:transition-failed:${transition.label}`,
+        );
 
         // A console may throw on an error it cannot print, and the group of the
         // transition that ended closes all the same. Core logs the throw.
         try {
           if (this.#logError) {
-            const timing =
-              endsTransition && this.#shouldShowTiming
-                ? formatTiming(this.#transitionStartTime, now)
-                : "";
+            const timing = formatTiming(transition?.startTime ?? null, now);
 
             console.error(
               `${this.#prefix} Transition error: ${formatErrorLabel(err)}${timing}`,
@@ -230,13 +227,16 @@ export class LoggerPlugin {
             );
           }
         } finally {
-          if (endsTransition) {
+          if (transition) {
             this.#resetTransitionState();
           }
         }
       },
 
       teardown: () => {
+        // Removed from a running router, the plugin hears no end that would
+        // clear its marks.
+        this.#lifetime?.drop();
         this.#resetTransitionState();
       },
     };
@@ -265,20 +265,21 @@ export class LoggerPlugin {
     }
   }
 
+  /**
+   * The transition in flight, when an event that carries `toState` is its own.
+   * Core also announces ends no start came before — a revalidation, a
+   * not-found commit — and a plugin registered while a transition runs hears
+   * its end alone (#3194).
+   */
+  #transitionOf(toState: State | undefined): HeardTransition | undefined {
+    return toState?.context === this.#transition?.context
+      ? this.#transition
+      : undefined;
+  }
+
   #resetTransitionState(): void {
     this.#groups.close();
-
-    // The leave-approved mark is a standalone timeline marker — never an
-    // endpoint of a measure — so measure()'s name-based cleanup cannot reclaim
-    // it. Clear it here (the single chokepoint every terminal runs through) so
-    // the User Timing buffer stays bounded across navigations. Skipped when the
-    // slot was already cleared by a prior terminal (empty label). (#795)
-    if (this.#usePerf && this.#transitionLabel !== "") {
-      this.#perf.clearMarks(`router:leave-approved:${this.#transitionLabel}`);
-    }
-
-    this.#transitionLabel = "";
-    this.#startMarkName = "";
-    this.#transitionStartTime = null;
+    this.#transition?.span?.drop();
+    this.#transition = undefined;
   }
 }

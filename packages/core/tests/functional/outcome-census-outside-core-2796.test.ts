@@ -1314,7 +1314,7 @@ const EXTENT = "identity:call-extent";
 const GENERATION = "identity:generation";
 const LANDED = "identity:landed-position";
 const EQ_END =
-  "equivalent:Ф1–Ф3 — an end event ends the transition whose start the listener heard last";
+  "equivalent:Ф1–Ф3 — at an end event the transition whose start the listener heard last is over";
 const EQ_VT =
   "equivalent:Ф2–Ф3 — every success follows its own leave or a cancel that cleared the slot";
 const EQ_RESTART =
@@ -1343,6 +1343,8 @@ const EQ_SUPERSEDE =
   "equivalent:#3234 — a transition that starts while another runs supersedes it, and its start comes before the superseded navigation's promise settles";
 const UNSUPPORTED_Z12 =
   "unsupported:Z12 — a scroll-spy emit superseded by a commit that starts no transition";
+const UNSUPPORTED_REVALIDATION =
+  "unsupported:#2886 — a revalidation of replace() spends the flag of a Back that waits";
 
 const LEDGER: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   "packages/angular/src/directives/RealLink.ts": {
@@ -1391,18 +1393,16 @@ const LEDGER: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "onTransitionSuccess › hook:onTransitionSuccess": NO,
   },
   "packages/logger-plugin/src/plugin.ts": {
-    "LoggerPlugin › slot:#announced": CONTEXT,
+    "LoggerPlugin › slot:#lifetime": NO,
     "LoggerPlugin › slot:#shouldLogParams": NO,
-    "LoggerPlugin › slot:#startMarkName": NO,
-    "LoggerPlugin › slot:#transitionLabel": NO,
-    "LoggerPlugin › slot:#transitionStartTime": NO,
+    "LoggerPlugin › slot:#transition": CONTEXT,
     "onStart › hook:onStart": NO,
     "onStop › hook:onStop": NO,
-    "onTransitionCancel › hook:onTransitionCancel": EQ_END,
+    "onTransitionCancel › hook:onTransitionCancel": CONTEXT,
     "onTransitionError › hook:onTransitionError": CONTEXT,
-    "onTransitionLeaveApprove › hook:onTransitionLeaveApprove": NO,
+    "onTransitionLeaveApprove › hook:onTransitionLeaveApprove": CONTEXT,
     "onTransitionStart › hook:onTransitionStart": NO,
-    "onTransitionSuccess › hook:onTransitionSuccess": EQ_END,
+    "onTransitionSuccess › hook:onTransitionSuccess": CONTEXT,
   },
   "packages/memory-plugin/src/plugin.ts": {
     "#go › reject:navigateToState": EXTENT,
@@ -1720,7 +1720,7 @@ const LEDGER: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "createDirectionTracker › sign:addEventListener(TRANSITION_ERROR)": CONTEXT,
     "createDirectionTracker › sign:addEventListener(TRANSITION_START)": NO,
     "createDirectionTracker › sign:addEventListener(TRANSITION_SUCCESS)":
-      EQ_END,
+      UNSUPPORTED_REVALIDATION,
     "createDirectionTracker › sign:subscribeLeave": EQ_REPLAY,
     "createDirectionTracker › slot:inFlight": CONTEXT,
     "createDirectionTracker › slot:passedOn": EQ_REPLAY,
@@ -1835,6 +1835,8 @@ const CORE_NAV = "packages/core/tests/functional/navigation";
 const SUPERSEDED_TRAVERSAL = `${BROWSER_PLUGIN}/superseded-traversal-2802.test.ts`;
 const SUPERSEDED_RESTORE =
   "packages/memory-plugin/tests/functional/superseded-restore-2802.test.ts";
+const LOGGER_END =
+  "packages/logger-plugin/tests/functional/end-without-start-3194.test.ts";
 
 /** Cells, each a test file and the title of an `it` in it. */
 const CELL = {
@@ -1842,6 +1844,9 @@ const CELL = {
     "packages/sources/tests/functional/guardLeaveListener.test.ts › skips when the signal is already aborted (reentrant-abort pre-check)",
   logger:
     "packages/logger-plugin/tests/functional/early-refusal-2779.test.ts › a SAME_STATES refusal equal to the transition in flight in all but its context leaves its group open",
+  loggerSuccess: `${LOGGER_END} › a not-found commit after it is one line, and stop() closes the group left open`,
+  loggerLeave: `${LOGGER_END} › its success leaves no mark and no measure`,
+  loggerCancel: `${LOGGER_END} › a cancel heard before its start is one line, the second in a row too`,
   memoryRefused: `${MEMORY} › a second back() its guard refuses leaves the stack on the entry the router shows`,
   memoryStaged: `${MEMORY} › a second back() refused inside the first one's announce leaves the first one's restore`,
   memoryListener: `${MEMORY} › a second back() from a listener that runs before the plugin's own leaves the first one's restore`,
@@ -1986,7 +1991,19 @@ const CELLS = new Map<string, string>([
     CELL.logger,
   ],
   [
-    "packages/logger-plugin/src/plugin.ts › LoggerPlugin › slot:#announced",
+    "packages/logger-plugin/src/plugin.ts › onTransitionSuccess › hook:onTransitionSuccess",
+    CELL.loggerSuccess,
+  ],
+  [
+    "packages/logger-plugin/src/plugin.ts › onTransitionLeaveApprove › hook:onTransitionLeaveApprove",
+    CELL.loggerLeave,
+  ],
+  [
+    "packages/logger-plugin/src/plugin.ts › onTransitionCancel › hook:onTransitionCancel",
+    CELL.loggerCancel,
+  ],
+  [
+    "packages/logger-plugin/src/plugin.ts › LoggerPlugin › slot:#transition",
     CELL.logger,
   ],
   [`${MEMORY_PLUGIN} › #go › sign:navigateToState`, CELL.memoryListener],

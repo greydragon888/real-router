@@ -26,7 +26,7 @@ logger-plugin/
 │       ├── console-groups.ts          — GroupManager (closure): open/close with duplicate guard
 │       ├── formatting.ts             — Route name, timing, label formatting
 │       ├── params-diff.ts            — Params diff by core's value comparison + formatted logging
-│       ├── performance-marks.ts      — PerformanceTracker: mark/measure with env detection
+│       ├── performance-marks.ts      — PerformanceTracker: a PerformanceSpan per interval, with env detection
 │       └── timing.ts                 — now() provider: performance.now() or monotonic Date.now() fallback
 ```
 
@@ -37,7 +37,7 @@ graph LR
     LP["@real-router/logger-plugin"] -.->|peer| CORE["@real-router/core"]
 
     CORE -.->|provides| PF[PluginFactory]
-    CORE -.->|provides| TYPES["State, Params, RouterError"]
+    CORE -.->|provides| TYPES["Plugin, State, NavigationOptions, RouterError"]
     CORE -.->|provides| FNS["areParamValuesEqual, putField"]
 
     subgraph plugin [Plugin Instance]
@@ -45,10 +45,10 @@ graph LR
     end
 ```
 
-| Import source         | What it uses                     | Purpose                                                                          |
-| --------------------- | -------------------------------- | -------------------------------------------------------------------------------- |
-| **@real-router/core** | `PluginFactory` type             | Plugin factory return type                                                       |
-| **@real-router/core** | `State`, `RouterError`, `Params` | Lifecycle hook parameter types; `onTransitionError` takes `RouterError \| Error` |
+| Import source         | What it uses                                | Purpose                                                                          |
+| --------------------- | ------------------------------------------- | -------------------------------------------------------------------------------- |
+| **@real-router/core** | `PluginFactory`, `Plugin`                   | Types of the factory and of what it returns                                      |
+| **@real-router/core** | `State`, `NavigationOptions`, `RouterError` | Lifecycle hook parameter types; `onTransitionError` takes `RouterError \| Error` |
 
 The plugin takes two functions from core at run time, both in `internal/params-diff.ts`: `areParamValuesEqual` from `@real-router/core/validation` tells a changed value from an unchanged one, and `putField` from `@real-router/core/utils` writes an entry of the diff.
 
@@ -74,29 +74,35 @@ Not exported — used internally by `loggerPluginFactory` to merge with user opt
 // Computed once in LoggerPlugin constructor — no runtime condition checks
 readonly #logLifecycle = config.level === "all";
 readonly #logTransition = config.level !== "none" && config.level !== "errors";
-readonly #logWarning = this.#logTransition;
 readonly #logError = config.level !== "none";
 readonly #shouldLogParams = this.#logTransition && config.showParamsDiff;
 readonly #shouldShowTiming = config.showTiming;
 readonly #prefix = `[${config.context}]`;
 ```
 
-| Level           | logLifecycle | logTransition | logWarning | logError |
-| --------------- | ------------ | ------------- | ---------- | -------- |
-| `"all"`         | true         | true          | true       | true     |
-| `"transitions"` | false        | true          | true       | true     |
-| `"errors"`      | false        | false         | false      | true     |
-| `"none"`        | false        | false         | false      | false    |
+| Level           | logLifecycle | logTransition | logError |
+| --------------- | ------------ | ------------- | -------- |
+| `"all"`         | true         | true          | true     |
+| `"transitions"` | false        | true          | true     |
+| `"errors"`      | false        | false         | true     |
+| `"none"`        | false        | false         | false    |
 
 ### Plugin Instance State
 
 ```typescript
 // Private fields on LoggerPlugin — created per router instance
-#announced: State | undefined = undefined; // toState of the last onTransitionStart
-#transitionStartTime: number | null = null;
-#transitionLabel = "";
-#startMarkName = "";
+#lifetime: PerformanceSpan | undefined = undefined; // from onStart to onStop
+#transition: HeardTransition | undefined = undefined; // from onTransitionStart to its end
+
+interface HeardTransition {
+  readonly context: State["context"]; // every event of the transition carries it
+  readonly startTime: number | null; // null without showTiming
+  readonly label: string; // "{from}→{to}"
+  readonly span: PerformanceSpan | undefined; // undefined without usePerformanceMarks
+}
 ```
+
+An event is the transition's **own** when its `toState` carries the record's `context`. Core announces ends with no start before them — a failure that starts no transition, a revalidation of `replace()`, a not-found commit — and a plugin registered on a running router hears ends whose starts it missed. Such an end is one console line, without marks, measures or timing.
 
 ### Internal Managers
 
@@ -109,7 +115,7 @@ readonly #perf: PerformanceTracker = createPerformanceTracker(
 );
 ```
 
-Both use the **capability detection + no-op pattern**: if the environment lacks `console.group` or `performance.mark`, all calls become no-ops.
+Both use the **capability detection + no-op pattern**: if the environment lacks `console.group`, or its `performance` has no `mark`, `measure` or `getEntriesByName`, the calls become no-ops.
 
 ## Core Algorithm
 
@@ -129,14 +135,14 @@ router.usePlugin(loggerPluginFactory(options))
                     └── getPlugin() returns plugin object with 7 hooks:
 
 onStart()
-    ├── perf.mark("router:start")
+    ├── #lifetime = perf.start("router:start")
     └── if logLifecycle → console.log("[ctx] Router started")
 
 onTransitionStart(toState, fromState?)
-    ├── groups.open("Router transition")
-    ├── transitionStartTime = now()
-    ├── transitionLabel = "{from}→{to}"
-    ├── perf.mark("router:transition-start:{label}")
+    ├── resetTransitionState()   (what is left of a start heard after its own end)
+    ├── if logTransition → groups.open("Router transition")
+    ├── #transition = { context, startTime: now(), label: "{from}→{to}",
+    │                   span: perf.start("router:transition-start:{label}") }
     └── if logTransition:
             ├── console.log("[ctx] Transition: {from} → {to}", { from, to })
             └── if shouldLogParams && sameRoute:
@@ -144,36 +150,34 @@ onTransitionStart(toState, fromState?)
                     └── diff state.search → log "search …" line if changed
 
 onTransitionLeaveApprove(toState, fromState?)
-    ├── perf.mark("router:leave-approved:{label}")
+    ├── if own → span.mark("router:leave-approved:{label}")
     └── if logTransition → console.log("[ctx] Leave approved", { to, from })
 
-onTransitionSuccess(toState, fromState?)
-    ├── perf.mark("router:transition-end:{label}")
-    ├── perf.measure("router:transition:{label}", start, end)
-    ├── if logTransition → console.log("[ctx] Transition success (Xms)", { to, from })
-    └── resetTransitionState()
+onTransitionSuccess(toState, fromState?, opts)
+    ├── if own → span.end("router:transition-end:{label}", "router:transition:{label}")
+    ├── if logTransition:
+    │       ├── opts.revalidate → console.log("[ctx] State revalidated: {from} → {to}", { to, from })
+    │       └── otherwise → console.log("[ctx] Transition success (Xms when own)", { to, from })
+    └── if own → resetTransitionState()
 
 onTransitionCancel(toState, fromState?)
-    ├── perf.mark("router:transition-cancel:{label}")
-    ├── perf.measure("router:transition-cancelled:{label}", start, cancel)
-    ├── if logWarning → console.warn("[ctx] Transition cancelled (Xms)", { to, from })
+    ├── if own → span.end("router:transition-cancel:{label}", "router:transition-cancelled:{label}")
+    ├── if logTransition → console.warn("[ctx] Transition cancelled (Xms when own)", { to, from })
     └── resetTransitionState()
 
 onTransitionError(toState?, fromState?, err)
-    ├── ends = toState?.context === #announced?.context   (not for a failure that starts no transition)
-    ├── if ends → perf.mark("router:transition-error:{label}")
-    ├── if ends → perf.measure("router:transition-failed:{label}", start, error)
-    ├── if logError → console.error("[ctx] Transition error: {code or name} (Xms when ends)", { error, stack, to, from })
-    └── if ends → resetTransitionState()   (in a finally: a console may throw on an error it cannot print)
+    ├── if own → span.end("router:transition-error:{label}", "router:transition-failed:{label}")
+    ├── if logError → console.error("[ctx] Transition error: {code or name} (Xms when own)", { error, stack, to, from })
+    └── if own → resetTransitionState()   (in a finally: a console may throw on an error it cannot print)
 
 onStop()
     ├── groups.close()
-    ├── perf.mark("router:stop")
-    ├── perf.measure("router:lifetime", "router:start", "router:stop")
+    ├── #lifetime?.end("router:stop", "router:lifetime")
     └── if logLifecycle → console.log("[ctx] Router stopped")
 
 teardown()
     ├── REGISTERED.delete(router)
+    ├── #lifetime?.drop()
     └── resetTransitionState()
 ```
 
@@ -182,13 +186,12 @@ teardown()
 ```typescript
 #resetTransitionState(): void {
   this.#groups.close();
-  this.#transitionLabel = "";
-  this.#startMarkName = "";
-  this.#transitionStartTime = null;
+  this.#transition?.span?.drop();
+  this.#transition = undefined;
 }
 ```
 
-Called **after** timing is read — preserves `transitionStartTime` until log message is formatted.
+Called **after** the log line, which reads the record's start time. A cancel always calls it: core runs one transition at a time, so none is left running. A start calls it first: a plugin registered earlier can cancel a transition as it starts, and the logger then hears the end before the start.
 
 ## Internal Utilities
 
@@ -235,16 +238,23 @@ Only triggered for **same-route navigation** (`toState.name === fromState.name`)
 
 ### console-groups.ts — Group Manager
 
-Closure-based `isOpened` flag prevents duplicate `console.group()` calls. Opens on `onTransitionStart`, closes on `resetTransitionState` (success/cancel/the transition's own error/stop/teardown).
+Closure-based `isOpened` flag prevents duplicate `console.group()` calls. Opens on `onTransitionStart`, closes on `resetTransitionState` (the transition's own success or error, a cancel, the next start, teardown) and on `onStop`.
 
 ### performance-marks.ts — Performance Tracker
 
 ```
 createPerformanceTracker(enabled, context)
     ├── isSupported = enabled && supportsPerformanceAPI()
-    ├── mark(name) → performance.mark(name) if supported
-    └── measure(name, start, end) → try { performance.measure } catch → console.warn
+    └── start(startMark) → performance.mark(startMark) → PerformanceSpan, or undefined if unsupported
+            ├── mark(name) → performance.mark(name)
+            ├── end(endMark, measureName)
+            │       ├── performance.mark(endMark)
+            │       ├── try { performance.measure } catch → console.warn
+            │       └── clear the marks of the span and the measure, by name
+            └── drop() → clear the marks of the span, by name
 ```
+
+A span measures between its own two marks. The page shares their names, so `end()` looks up the last mark of the start's name: while it is the span's own, `performance.measure(measureName, startMark, endMark)` goes by name; when it is another router's, or the application has cleared it, the measure takes `{ start, end }`, the times of the span's marks. An engine whose `performance.mark()` returns nothing (Firefox before 101) has the name alone. Times do not come first: the engine rounds the ones it reports, and a DevTools recording would show a transition shorter than the rounding as a point.
 
 ## Performance API Marks
 
@@ -254,12 +264,13 @@ When `usePerformanceMarks: true`:
 | ------------------ | -------------------------------------- | ----------------------------------------- |
 | Router start       | `router:start`                         | —                                         |
 | Transition start   | `router:transition-start:{from}→{to}`  | —                                         |
+| Leave approval     | `router:leave-approved:{from}→{to}`    | —                                         |
 | Transition success | `router:transition-end:{from}→{to}`    | `router:transition:{from}→{to}`           |
 | Transition cancel  | `router:transition-cancel:{from}→{to}` | `router:transition-cancelled:{from}→{to}` |
 | Transition error   | `router:transition-error:{from}→{to}`  | `router:transition-failed:{from}→{to}`    |
 | Router stop        | `router:stop`                          | `router:lifetime`                         |
 
-All marks/measures are visible in browser DevTools Performance tab.
+All marks/measures are visible in browser DevTools Performance tab. A leave approval and an end are marked, and an end is measured, only when the plugin heard the start.
 
 ## Console Output
 
@@ -268,19 +279,21 @@ All marks/measures are visible in browser DevTools Performance tab.
 | `onStart`             | `console.log`   | `logLifecycle`    | `[ctx] Router started`                  |
 | `onStop`              | `console.log`   | `logLifecycle`    | `[ctx] Router stopped`                  |
 | `onTransitionStart`   | `console.log`   | `logTransition`   | `[ctx] Transition: {from} → {to}`       |
-| `onTransitionSuccess` | `console.log`   | `logTransition`   | `[ctx] Transition success (Xms)`        |
-| `onTransitionCancel`  | `console.warn`  | `logWarning`      | `[ctx] Transition cancelled (Xms)`      |
+| `onTransitionLeaveApprove` | `console.log` | `logTransition` | `[ctx] Leave approved`                 |
+| `onTransitionSuccess` | `console.log`   | `logTransition`   | `[ctx] Transition success (Xms)` — no timing on a not-found commit |
+| `onTransitionSuccess` of a revalidation | `console.log` | `logTransition` | `[ctx] State revalidated: {from} → {to}` |
+| `onTransitionCancel`  | `console.warn`  | `logTransition`   | `[ctx] Transition cancelled (Xms)`      |
 | `onTransitionError`   | `console.error` | `logError`        | `[ctx] Transition error: {code or name} (Xms)` — the error's own `code` when it is a string, its `name` otherwise; no timing on a failure that starts no transition |
 | params diff (`state.params`) | `console.log` | `shouldLogParams` | `[ctx]  params Changed: { ... }` |
 | search diff (`state.search`) | `console.log` | `shouldLogParams` | `[ctx]  search Changed: { ... }` |
 
 ## Environment Detection
 
-| API                | Check                                                                   | Fallback                        |
-| ------------------ | ----------------------------------------------------------------------- | ------------------------------- |
-| `console.group`    | `typeof console !== "undefined"` + `group` + `groupEnd` are functions   | Groups disabled (no-op)         |
-| `performance.mark` | `typeof performance !== "undefined"` + `mark` + `measure` are functions | Marks/measures disabled (no-op) |
-| `performance.now`  | `typeof performance !== "undefined"` + `now` is a function              | Monotonic `Date.now()` wrapper  |
+| API                | Check                                                                                         | Fallback                        |
+| ------------------ | --------------------------------------------------------------------------------------------- | ------------------------------- |
+| `console.group`    | `typeof console !== "undefined"` + `group` + `groupEnd` are functions                         | Groups disabled (no-op)         |
+| `performance.mark` | `typeof performance !== "undefined"` + `mark`, `measure` and `getEntriesByName` are functions | Marks/measures disabled (no-op) |
+| `performance.now`  | `typeof performance !== "undefined"` + `now` is a function                                    | Monotonic `Date.now()` wrapper  |
 
 All checks happen once (at manager/provider creation), not per call.
 

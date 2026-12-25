@@ -1084,11 +1084,6 @@ const NARRATION_BASELINE: readonly Row[] = [
     count: 1,
   },
   {
-    file: "packages/logger-plugin/src/plugin.ts",
-    form: "was/were + state",
-    count: 2,
-  },
-  {
     file: "packages/navigation-plugin/src/navigation-browser.ts",
     form: "was/were + state",
     count: 1,

@@ -131,7 +131,7 @@ import type {
 | Package | Description |
 |---------|-------------|
 | [@real-router/core](https://www.npmjs.com/package/@real-router/core) | Core router (uses logger internally) |
-| [@real-router/logger-plugin](https://www.npmjs.com/package/@real-router/logger-plugin) | Transition logging plugin (uses logger internally) |
+| [@real-router/logger-plugin](https://www.npmjs.com/package/@real-router/logger-plugin) | Transition logging plugin (writes to `console` itself, not through this logger) |
 
 ## Contributing
 

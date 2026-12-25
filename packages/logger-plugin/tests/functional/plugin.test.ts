@@ -683,7 +683,7 @@ describe("@real-router/logger-plugin", () => {
     it("does not create an empty-label error mark or warn on ROUTE_NOT_FOUND after a successful transition", async () => {
       router.usePlugin(loggerPluginFactory({ usePerformanceMarks: true }));
       await router.start("/");
-      // A successful transition clears the perf slot (#startMarkName = "").
+      // A successful transition leaves the logger none in flight.
       await router.navigate("users");
 
       perfMarkSpy.mockClear();
