@@ -3,8 +3,9 @@
 //
 // In the jit project these directives' signal-input bindings are rejected
 // (NG0303) and `routeName` stays at its "" default, so the subscription
-// callback never sees an active-state flip, `buildHref` never yields an href,
-// and the class-toggle paths are unreachable (CLAUDE.md "Coverage Ceiling").
+// callback never sees an active-state flip, `buildHref` yields an href only when
+// a URL plugin gives one, and the class-toggle paths are unreachable (CLAUDE.md
+// "Coverage Ceiling").
 // Here the bindings compile for real: active flips fire the source
 // subscription (also covering `subscribeSourceToSignal`'s emission callback),
 // href lands on the anchor, and the class add/remove transitions execute.

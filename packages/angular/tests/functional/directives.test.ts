@@ -9,6 +9,7 @@ import {
 import { TestBed } from "@angular/core/testing";
 import { By } from "@angular/platform-browser";
 import { createRouter } from "@real-router/core";
+import { getPluginApi } from "@real-router/core/api";
 import { createActiveRouteSource } from "@real-router/sources";
 import { describe, beforeEach, afterEach, it, expect } from "vitest";
 
@@ -606,6 +607,34 @@ describe("RealLink directive", () => {
       ) as HTMLAnchorElement;
 
       expect(anchor.hasAttribute("href")).toBe(false);
+    });
+
+    it("the href that a URL plugin gives lands on the anchor", () => {
+      // The plugin answers ahead of core's own print, which has no href for
+      // the "" that `routeName` stays at here.
+      router.usePlugin((pluginRouter) => ({
+        teardown: getPluginApi(pluginRouter).extendRouter({
+          buildUrl: () => "/app/",
+        }),
+      }));
+
+      @Component({
+        template: `<a realLink>Link</a>`,
+        imports: [RealLink],
+      })
+      class TestHost {}
+      TestBed.configureTestingModule({
+        imports: [TestHost],
+        providers: [provideRealRouter(router)],
+      });
+      const fixture = TestBed.createComponent(TestHost);
+
+      fixture.detectChanges();
+      const anchor = fixture.nativeElement.querySelector(
+        "a",
+      ) as HTMLAnchorElement;
+
+      expect(anchor.getAttribute("href")).toBe("/app/");
     });
 
     it("a no-params <a realLink> shares the canonical undefined-params source (cache key '', not '{}') (#776)", () => {
