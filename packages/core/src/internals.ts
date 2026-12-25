@@ -6,6 +6,7 @@ import { adoptThenable, ignoreRejection } from "./utils/thenable";
 import type { DependenciesStore } from "./dependenciesStore";
 import type { RouteTree } from "./engine";
 import type { RoutesStore } from "./namespaces/RoutesNamespace";
+import type { UnresolvedAddress } from "./namespaces/RoutesNamespace/readAddress";
 import type { RouteResolver } from "./pipeline";
 import type { Router as RouterClass } from "./Router";
 import type {
@@ -144,8 +145,6 @@ export interface RouterInternals<
    */
   readonly port: () => RouteResolver;
 
-  readonly emitTransitionError: (error: Error) => void;
-
   /**
    * Commits the not-found (`UNKNOWN_ROUTE`) state for `path` and emits
    * `TRANSITION_SUCCESS` — the `NavigationNamespace.navigateToNotFound`
@@ -173,10 +172,12 @@ export interface RouterInternals<
    * Plugin-only navigation entry point — delegates to
    * `NavigationNamespace.navigateToState` (`getPluginApi(router).navigateToState`).
    * Hidden from `Router`/`Navigator` to keep the userland surface minimal;
-   * see `types/api.ts` for usage docs.
+   * see `types/api.ts` for usage docs. `PluginApi.readPath` hands it an address
+   * that gave no route's state as well, which it hands on to
+   * `NavigationNamespace.navigateToUnresolved`.
    */
   readonly navigateToState: (
-    state: State,
+    target: State | UnresolvedAddress,
     options?: NavigationOptions,
   ) => Promise<State>;
 
@@ -530,6 +531,7 @@ export const DIAGNOSTIC = {
   DROPPED_QUERY_KEY: "DROPPED_QUERY_KEY",
   UNDECLARED_PARAM_KEY: "UNDECLARED_PARAM_KEY",
   CODEC_ROUND_TRIP: "CODEC_ROUND_TRIP",
+  CODEC_DECLINED: "CODEC_DECLINED",
 } as const satisfies {
   [K in keyof DiagnosticEventMap]: DiagnosticEventMap[K] extends readonly [
     unknown?,

@@ -43,6 +43,39 @@ describe("createErrorSource", () => {
     expect(Object.isFrozen(source.getSnapshot())).toBe(true);
   });
 
+  it("holds what a guard threw, as the object the caller gets (#3088)", async () => {
+    const thrown = new TypeError("Failed to fetch");
+
+    getLifecycleApi(router).addActivateGuard(
+      "dashboard",
+      () => () => Promise.reject(thrown),
+    );
+
+    const source = createErrorSource(router);
+
+    await expect(router.navigate("dashboard")).rejects.toBe(thrown);
+
+    expect(source.getSnapshot().error).toBe(thrown);
+  });
+
+  it("holds an error the router reports before it has a state, with no route on either side", async () => {
+    const cold = createRouter([{ name: "home", path: "/" }]);
+    const source = createErrorSource(cold);
+
+    // No `defaultRoute`: refused before the router asks whether it runs.
+    const refusal: unknown = await cold
+      .navigateToDefault()
+      .catch((error: unknown) => error);
+
+    expect(source.getSnapshot()).toStrictEqual({
+      error: refusal,
+      toRoute: null,
+      fromRoute: null,
+      version: 1,
+    });
+    expect(source.getSnapshot().error).toBe(refusal);
+  });
+
   it("TRANSITION_ERROR updates snapshot", async () => {
     const lifecycle = getLifecycleApi(router);
 
@@ -55,7 +88,7 @@ describe("createErrorSource", () => {
     const snapshot = source.getSnapshot();
 
     expect(snapshot.error).not.toBeNull();
-    expect(snapshot.error!.code).toBe(errorCodes.CANNOT_ACTIVATE);
+    expect(snapshot.error).toHaveProperty("code", errorCodes.CANNOT_ACTIVATE);
     expect(snapshot.toRoute).not.toBeNull();
     expect(snapshot.toRoute!.name).toBe("dashboard");
     expect(snapshot.fromRoute).not.toBeNull();
@@ -149,12 +182,18 @@ describe("createErrorSource", () => {
 
     await router.navigate("dashboard").catch(() => {});
 
-    expect(source.getSnapshot().error!.code).toBe(errorCodes.CANNOT_ACTIVATE);
+    expect(source.getSnapshot().error).toHaveProperty(
+      "code",
+      errorCodes.CANNOT_ACTIVATE,
+    );
     expect(source.getSnapshot().version).toBe(1);
 
     await router.navigate("settings").catch(() => {});
 
-    expect(source.getSnapshot().error!.code).toBe(errorCodes.CANNOT_ACTIVATE);
+    expect(source.getSnapshot().error).toHaveProperty(
+      "code",
+      errorCodes.CANNOT_ACTIVATE,
+    );
     expect(source.getSnapshot().version).toBe(2);
   });
 
@@ -201,7 +240,7 @@ describe("createErrorSource", () => {
     const snapshot = source.getSnapshot();
 
     expect(snapshot.error).not.toBeNull();
-    expect(snapshot.error!.code).toBe(errorCodes.ROUTE_NOT_FOUND);
+    expect(snapshot.error).toHaveProperty("code", errorCodes.ROUTE_NOT_FOUND);
     expect(snapshot.toRoute).toBeNull();
     expect(snapshot.fromRoute).not.toBeNull();
     expect(snapshot.fromRoute!.name).toBe("home");
@@ -265,7 +304,10 @@ describe("createErrorSource", () => {
     source.destroy();
 
     expect(source.getSnapshot().error).not.toBeNull();
-    expect(source.getSnapshot().error!.code).toBe(errorCodes.CANNOT_ACTIVATE);
+    expect(source.getSnapshot().error).toHaveProperty(
+      "code",
+      errorCodes.CANNOT_ACTIVATE,
+    );
   });
 
   it("post-destroy: subscribe returns no-op", () => {
@@ -374,7 +416,7 @@ describe("primeErrorSource (#778)", () => {
     // subscribed in time, so it captured the error.
     const snap = getErrorSource(router).getSnapshot();
 
-    expect(snap.error?.code).toBe(errorCodes.ROUTE_NOT_FOUND);
+    expect(snap.error).toHaveProperty("code", errorCodes.ROUTE_NOT_FOUND);
   });
 
   it("is a no-op (does not throw) for a router with no internals-registry entry", () => {

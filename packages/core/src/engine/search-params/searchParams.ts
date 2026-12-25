@@ -297,11 +297,10 @@ export const parseQuery = (
  *
  * The split exists so a long-lived consumer can resolve once and keep the result
  * (#1796 follow-up): `resolveStrategies` is what refuses an invalid `queryParams`
- * format. Resolved per call, that refusal arrives from inside `matchPath` — on
- * the parse path, where `SegmentMatcher`'s `#737` catch swallows it and where
- * consumers call from popstate and `navigate`-event handlers that have nobody to
- * catch for them. `createMatcher` resolves at construction instead, so a config
- * error surfaces from `createRouter` and this function cannot raise one.
+ * format. Resolved per call, that refusal would come from inside `matchPath`, on
+ * the parse path, and refuse a URL for a mistake in the options. `createMatcher`
+ * resolves at construction instead, so a config error surfaces from
+ * `createRouter` and this function cannot raise one.
  *
  * Second effect, measured: resolved per call with a customised format,
  * `makeOptions` re-resolves all four strategies on EVERY parse and allocates a

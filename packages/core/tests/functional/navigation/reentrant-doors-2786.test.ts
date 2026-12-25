@@ -4,7 +4,7 @@ import { constants, createRouter, errorCodes, events } from "@real-router/core";
 import { getPluginApi, getRoutesApi } from "@real-router/core/api";
 
 import { getInternals } from "../../../src/internals";
-import { captureSyncThrow } from "../../helpers";
+import { captureSyncThrow, labelOf } from "../../helpers";
 
 import type {
   NavigationOptions,
@@ -109,7 +109,9 @@ function createFixture(routes: Route[] = ROUTES): Fixture {
       log.push(`SUCCESS ${toState.name}<-${nameOf(fromState)}`);
     },
     onTransitionError: (toState, fromState, error) => {
-      log.push(`ERROR ${nameOf(toState)}<-${nameOf(fromState)} ${error.code}`);
+      log.push(
+        `ERROR ${nameOf(toState)}<-${nameOf(fromState)} ${labelOf(error)}`,
+      );
     },
     onTransitionCancel: (toState) => {
       log.push(`CANCEL ${toState.name}`);
@@ -199,7 +201,7 @@ describe("#2786 — the logger's callback is a window of its own", () => {
     expect(log).toStrictEqual(["CANCEL slow", "$stop"]);
   });
 
-  it("refuses a navigation from the warning a consulted guard's throw logs (navigateToNotFound)", async () => {
+  it("refuses a navigation from the warning a consulted guard's throw logs (canNavigateTo)", async () => {
     let thrown = false;
     const { router, hooks, log } = createFixture([
       ...ROUTES,
@@ -223,21 +225,17 @@ describe("#2786 — the logger's callback is a window of its own", () => {
     once(
       hooks,
       (context, message) =>
-        context === "router.navigateToNotFound" && message.includes("threw"),
+        context === "router.canNavigateTo" && message.includes("threw"),
       () => {
         nested = attempt(() => router.navigate("c"));
       },
     );
     log.length = 0;
 
-    const outer = codeOf(
-      captureSyncThrow(() => router.navigateToNotFound("/nowhere")),
-    );
-
+    expect(router.canNavigateTo("a")).toBe(false);
     expect(nested).toBe(errorCodes.REENTRANT_NAVIGATION);
-    expect(outer).toBe(errorCodes.CANNOT_DEACTIVATE);
     expect(router.getState()?.name).toBe("x");
-    expect(log).toStrictEqual(["ERROR undefined<-x CANNOT_DEACTIVATE"]);
+    expect(log).toStrictEqual([]);
   });
 
   it("refuses a navigation from a warning replace() logs before its revalidation window", async () => {
@@ -549,7 +547,7 @@ describe("#2786 — navigateToNotFound() consults the departing route inside a w
     expect(log).toStrictEqual([`SUCCESS ${constants.UNKNOWN_ROUTE}<-x`]);
   });
 
-  it("a guard that redirects — navigate(), then return false — is refused at the redirect, and so is the 404", async () => {
+  it("a guard that redirects — navigate(), then return false — is refused at the redirect, and that refusal is the 404's", async () => {
     let fired = false;
     const { router, log } = await onX((r, toState) => {
       // Leaving for the redirect is allowed; leaving for the 404 redirects.
@@ -571,9 +569,11 @@ describe("#2786 — navigateToNotFound() consults the departing route inside a w
 
     await settle();
 
-    expect(outer).toBe(errorCodes.CANNOT_DEACTIVATE);
+    // The ban's throw leaves the guard, which never reaches its `return false`,
+    // and the door hands a guard's throw on.
+    expect(outer).toBe(errorCodes.REENTRANT_NAVIGATION);
     expect(router.getState()?.name).toBe("x");
-    expect(log).toStrictEqual(["ERROR undefined<-x CANNOT_DEACTIVATE"]);
+    expect(log).toStrictEqual(["ERROR undefined<-x REENTRANT_NAVIGATION"]);
   });
 
   it("refuses a navigation onto a route an async guard holds — the 404 still commits", async () => {
@@ -763,7 +763,8 @@ describe("#2786 — the entry reads the caller's `opts` before `fromState`", () 
 
     await expect(router.navigate("a", {}, {}, opts)).rejects.toBe(boom);
     expect(router.getState()?.name).toBe("home");
-    expect(log).toStrictEqual([]);
+    // Nothing started, and the observers of a failure hear it.
+    expect(log).toStrictEqual(["ERROR undefined<-home Error"]);
   });
 });
 

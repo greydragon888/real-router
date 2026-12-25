@@ -7,6 +7,7 @@ import { defineComponent, h } from "vue";
 import { Link } from "../../src/components/Link";
 import { RouterErrorBoundary } from "../../src/components/RouterErrorBoundary";
 import { RouterProvider } from "../../src/RouterProvider";
+import { labelOf } from "../helpers";
 
 import type { Router, RouterError } from "@real-router/core";
 
@@ -43,8 +44,8 @@ describe("RouterErrorBoundary - Integration Tests", () => {
       h(
         RouterErrorBoundary,
         {
-          fallback: (error: RouterError) =>
-            h("div", { "data-testid": "fallback" }, error.code),
+          fallback: (error: RouterError | Error) =>
+            h("div", { "data-testid": "fallback" }, labelOf(error)),
         },
         {
           default: () => [
@@ -90,8 +91,8 @@ describe("RouterErrorBoundary - Integration Tests", () => {
       h(
         RouterErrorBoundary,
         {
-          fallback: (error: RouterError) =>
-            h("div", { "data-testid": "fallback" }, error.code),
+          fallback: (error: RouterError | Error) =>
+            h("div", { "data-testid": "fallback" }, labelOf(error)),
         },
         {
           default: () => [
@@ -132,8 +133,8 @@ describe("RouterErrorBoundary - Integration Tests", () => {
       h(
         RouterErrorBoundary,
         {
-          fallback: (error: RouterError) =>
-            h("div", { "data-testid": "fallback" }, error.code),
+          fallback: (error: RouterError | Error) =>
+            h("div", { "data-testid": "fallback" }, labelOf(error)),
         },
         {
           default: () => h("div", { "data-testid": "children" }, "App"),

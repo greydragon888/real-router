@@ -461,7 +461,7 @@ describe("Link component", () => {
   });
 
   // Documents buildHref behavior when routeName is an empty string.
-  // router.buildPath("") throws in core, buildHref catches it and returns undefined
+  // Core throws on printing the route "", buildHref catches it and returns undefined
   // while logging a console.error. Consumers that pass routeName="" should expect
   // an anchor without href — this test locks the contract.
   it("should render without href and log error for empty routeName", () => {

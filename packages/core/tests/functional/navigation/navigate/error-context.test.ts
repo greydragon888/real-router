@@ -7,7 +7,7 @@ import {
   getRoutesApi,
 } from "@real-router/core/api";
 
-import { createTestRouter } from "../../../helpers";
+import { carries, createTestRouter } from "../../../helpers";
 
 import type { Router } from "@real-router/core";
 import type { LifecycleApi } from "@real-router/core/api";
@@ -53,24 +53,22 @@ describe("router.navigate() - error context", () => {
       });
     });
 
-    it("should include segment info in canActivate error", async () => {
-      lifecycle.addActivateGuard("users", () => () => {
-        throw new Error("Guard error");
-      });
+    it("should include segment info in a canActivate refusal", async () => {
+      lifecycle.addActivateGuard("users", () => () => false);
 
       await expect(router.navigate("users")).rejects.toMatchObject({
+        code: errorCodes.CANNOT_ACTIVATE,
         segment: "users",
       });
     });
 
-    it("should include segment info in canDeactivate error", async () => {
+    it("should include segment info in a canDeactivate refusal", async () => {
       await router.navigate("users");
 
-      lifecycle.addDeactivateGuard("users", () => () => {
-        throw new Error("Guard error");
-      });
+      lifecycle.addDeactivateGuard("users", () => () => false);
 
       await expect(router.navigate("home")).rejects.toMatchObject({
+        code: errorCodes.CANNOT_DEACTIVATE,
         segment: "users",
       });
     });
@@ -88,18 +86,14 @@ describe("router.navigate() - error context", () => {
       });
     });
 
-    it("should handle Promise rejection with plain object", async () => {
-      lifecycle.addActivateGuard(
-        "users",
-        () => () => Promise.reject({ reason: "auth_failed", userId: 123 }),
-      );
+    it("should hand on a Promise rejection with a plain object as the cause of an Error", async () => {
+      const rejected = { reason: "auth_failed", userId: 123 };
 
-      // Custom properties should be preserved (except reserved)
-      await expect(router.navigate("users")).rejects.toMatchObject({
-        code: errorCodes.CANNOT_ACTIVATE,
-        reason: "auth_failed",
-        userId: 123,
-      });
+      lifecycle.addActivateGuard("users", () => () => Promise.reject(rejected));
+
+      await expect(router.navigate("users")).rejects.toSatisfy(
+        carries(rejected),
+      );
     });
   });
 

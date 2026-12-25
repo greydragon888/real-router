@@ -36,7 +36,7 @@ onTransitionStart()        → resetTransitionState + groups.open + #transition 
 onTransitionLeaveApprove() → log "Leave approved" if logTransition; for the transition's own leave also span.mark("router:leave-approved:{label}")
 onTransitionSuccess()      → log the success, or "State revalidated" for a revalidation; for the transition's own success also span.end + timing + resetTransitionState
 onTransitionCancel()       → warn + resetTransitionState; for the transition's own cancel also span.end + timing
-onTransitionError()        → error with code; for the transition's own error also span.end + timing + resetTransitionState
+onTransitionError()        → error with its code, or its name; for the transition's own error also span.end + timing + resetTransitionState
 onStop()                   → groups.close + #lifetime.end("router:stop", "router:lifetime") if onStart was heard + log if logLifecycle
 teardown()                 → REGISTERED.delete(router) + drop the marks of #lifetime + resetTransitionState
 ```
@@ -53,13 +53,13 @@ All `config.level` checks are resolved once in the constructor into boolean flag
 
 ### `#resetTransitionState()` ordering
 
-Called **after** the log line, which reads the start time from `#transition`. Closes the group, clears the marks and drops the record. A cancel always calls it, since core runs one transition at a time; a success or an error calls it only when it is the transition's own. `onTransitionStart` calls it first: a plugin registered earlier can cancel a transition as it starts, and the logger then hears the end before the start.
+Called **after** the log line, which reads the start time from `#transition`. Closes the group, clears the marks and drops the record. A cancel always calls it, since core runs one transition at a time; a success or an error calls it only when it is the transition's own, and an error in a `finally`: a console may throw on an error it cannot print, and the group closes all the same. `onTransitionStart` calls it first: a plugin registered earlier can cancel a transition as it starts, and the logger then hears the end before the start.
 
 ### An event belongs to the transition whose `context` it carries
 
 `#transition` is the record of a transition from the start the plugin hears to its end. `#transitionOf(toState)` hands it to an event only when `toState` carries its `context`. An end that belongs to no record is one console line: no mark, no measure, no timing.
 
-- A refusal that starts no transition (`SAME_STATES`, for one) comes on `onTransitionError`, possibly while another transition is in flight (#2779); `tests/functional/early-refusal-2779.test.ts` holds the cases.
+- A failure that starts no transition (`SAME_STATES`, or a `forwardTo` callback that throws) comes on `onTransitionError`, possibly while another transition is in flight (#2779); `tests/functional/early-refusal-2779.test.ts` holds the cases.
 - A revalidation of `replace()` and a not-found commit come on `onTransitionSuccess` with no start before them, and a plugin registered on a running router has missed the start of the router and of the navigation in flight (#3194); `tests/functional/end-without-start-3194.test.ts` holds the cases, `tests/property/transitionEnds.properties.ts` random sequences of them.
 
 ### Monotonic time fallback
@@ -116,7 +116,7 @@ src/
 ├── index.ts                — Public exports: loggerPluginFactory, types
 └── internal/
     ├── console-groups.ts   — GroupManager (closure): open/close with duplicate guard
-    ├── formatting.ts       — formatRouteName, formatTiming (adaptive μs/ms), createTransitionLabel
+    ├── formatting.ts       — formatRouteName, formatErrorLabel, formatTiming (adaptive μs/ms), createTransitionLabel
     ├── params-diff.ts      — getParamsDiff (channel-agnostic, values by core's areParamValuesEqual), logParamsDiff (channel-labelled: params/search)
     ├── performance-marks.ts — PerformanceTracker (closure): opens a PerformanceSpan per interval, with env detection
     └── timing.ts           — now() provider: performance.now() or monotonic Date.now() fallback

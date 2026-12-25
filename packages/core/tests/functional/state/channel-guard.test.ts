@@ -84,7 +84,7 @@ describe("channel guard (#1572)", () => {
         context: {},
       } as unknown as State;
 
-      const errors: RouterError[] = [];
+      const errors: (RouterError | Error)[] = [];
 
       router.usePlugin(() => ({
         onTransitionError: (_toState, _fromState, error) => {
@@ -107,7 +107,7 @@ describe("channel guard (#1572)", () => {
       expect(rejection?.message).toContain("page");
       expect(rejection?.message).toContain("search");
       // Observable to plugins, exactly like the ROUTE_NOT_FOUND sibling.
-      expect(errors.at(-1)?.code).toBe(errorCodes.WRONG_CHANNEL);
+      expect(errors.at(-1)).toBe(rejection);
     });
 
     it("passes a State produced by core itself — the guard costs nothing", async () => {

@@ -36,7 +36,6 @@ const MEMBERS = [
   "addEventListener",
   "subscribeDiagnostic",
   "port",
-  "emitTransitionError",
   "navigateToNotFound",
   "revalidateToNotFound",
   "start",

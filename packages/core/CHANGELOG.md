@@ -1,5 +1,153 @@
 # @real-router/core
 
+## 0.190.0
+
+### Minor Changes
+
+- [#3341](https://github.com/greydragon888/real-router/pull/3341) [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2) Thanks [@greydragon888](https://github.com/greydragon888)! - A URL whose state its route cannot print is refused ([#3017](https://github.com/greydragon888/real-router/issues/3017))
+
+  `matchPath()` prints the state it makes of a URL, through the route's `encodeParams`, and throws when the print fails. Such a URL used to open: the page showed a state that `buildPath()` and `navigate()` refuse. Now `start()` rejects with the error, on the server too, `matchUrl()` of the URL plugins throws it, and a navigation the browser starts to such a URL is refused. In `@real-router/ssr-utils`, `completeHydration()` rejects, and so does `getStaticPaths()` for an entry whose URL is one of these, which fails the build.
+
+  **Breaking Change:** these URLs opened, or gave a 404, and are refused now, whatever `rewritePathOnMatch` is:
+
+  - The route has `encodeParams` and no `decodeParams`, and the encoder does not take the URL's strings: `params.day.toISOString()`. Its links work, a reload fails. Add `decodeParams`.
+  - A route without `decodeParams` forwards to one whose encoder does not take strings, `/old/:day` to `/day/:day`, even when the target has a decoder: a URL runs the decoder of the route it matched, not the target's. Give the forwarding route the same `decodeParams`.
+  - `decodeParams` or `encodeParams` leaves out a path param, a parent's included: `({ params, search }) => ({ params: { id: Number(params.id) }, search })` on a child of `/shop/:shopId`. Spread the rest: `{ ...params, id: Number(params.id) }`.
+  - `decodeParams` returns a value `encodeParams` throws on, such as the Invalid Date it makes of `/day/garbage`. Throw `noMatch()` for a value that is not the route's.
+  - `encodeParams` reads an optional query key without checking that it is there, or returns a promise.
+  - `forwardTo` leads to a route with a path param that neither the URL nor a default supplies.
+  - The query holds a value its format does not print, such as a list of dates, whether `decodeParams`, a `forwardState` interceptor or `defaultSearch` put it there.
+  - A `forwardState` interceptor names a route that does not exist.
+
+  Under `rewritePathOnMatch: false` a match did not call `encodeParams`. It does now, once, and the option decides only which path the state carries.
+
+  A Back to an entry that `@real-router/browser-plugin` or `@real-router/hash-plugin` wrote is unchanged: it restores the state the entry holds and runs no codec. `@real-router/navigation-plugin` reads the URL of every entry, so there a Back to a page of this list is refused, even when a link opened it.
+
+  `replace()` of the routes API throws the same error when the current URL is one of these under the new routes. The new routes are in place by then, and the router keeps the state it had.
+
+- [#3341](https://github.com/greydragon888/real-router/pull/3341) [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2) Thanks [@greydragon888](https://github.com/greydragon888)! - Add `noMatch()`: a route's `decodeParams` can answer that a URL is not the route's ([#3017](https://github.com/greydragon888/real-router/issues/3017))
+
+  A decoder that met `/day/2026-13-45` could only throw, which refuses the URL, or let the value through. `throw noMatch()` sends the URL where a URL no route matches goes: to the nearest catch-all route (`/*rest`), or else to the not-found page, or to `ROUTE_NOT_FOUND` under `allowNotFound: false`. The 404 is decided before the page renders.
+
+  ```ts
+  import { noMatch, type Route } from "@real-router/core";
+
+  const day: Route = {
+    name: "day",
+    path: "/day/:date",
+    decodeParams: ({ params, search }) => {
+      const date = new Date(`${params.date}T00:00:00Z`);
+
+      // Date reads 2026-02-30 as March 2, so compare what it made of the text.
+      if (
+        Number.isNaN(date.getTime()) ||
+        date.toISOString().slice(0, 10) !== params.date
+      ) {
+        throw noMatch();
+      }
+
+      return { params: { ...params, date }, search };
+    },
+    encodeParams: ({ params, search }) => ({
+      params: {
+        ...params,
+        date: (params.date as Date).toISOString().slice(0, 10),
+      },
+      search,
+    }),
+  };
+  ```
+
+  - Only a catch-all takes the URL: no other route is tried, the parent of an index route included.
+  - The router asks the decoder of the route the URL matched, not those of its parents, nor that of a route it forwards to: `noMatch()` on `/users/:id` covers neither `/users/abc/edit` nor an old `/people/abc` that forwards there. A child that carries the param and a route that forwards here need the check too.
+  - Any other error a decoder throws still refuses the URL, and `noMatch()` thrown anywhere else is an ordinary error, whose message says where it belongs.
+  - The error for a regex constraint in a path, `/users/:id<\d+>`, now advises `noMatch()` instead of a check in a guard.
+  - `PluginApi.subscribeDiagnostic("CODEC_DECLINED", (routeName, path) => …)` hears each `noMatch()` a match gets.
+
+- [#3341](https://github.com/greydragon888/real-router/pull/3341) [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2) Thanks [@greydragon888](https://github.com/greydragon888)! - Add `PluginApi.readPath()` for a plugin that reads an address, and remove `PluginApi.emitTransitionError()` ([#3017](https://github.com/greydragon888/real-router/issues/3017))
+
+  `getPluginApi(router).readPath(path)` reads an address the way `router.start()` reads its own, and answers `{ state, refused, navigate(options) }` before anything moves:
+
+  - `state` is what the address shows: the matched state, or the not-found page under `allowNotFound`.
+  - `refused` is what reading the address failed with: an error a callback threw, the route's `decodeParams` for one, or the refusal of a state that does not print. A plugin that only looks, as a preload does, needs no `catch`; `matchPath()` throws the same error.
+  - `navigate()` commits `state`. Without one it rejects, with `refused` or with `ROUTE_NOT_FOUND`, and `onTransitionError` hears the rejection, as it hears a failed `router.navigate()`.
+
+  **Breaking Change:** `emitTransitionError()` is gone. A plugin called it to report a URL no route matches, after it had matched the URL itself. Navigate the reading instead:
+
+  ```diff
+  - const state = api.matchPath(path);
+  -
+  - if (state) {
+  -   await api.navigateToState(state, options);
+  - } else if (api.getOptions().allowNotFound) {
+  -   router.navigateToNotFound(path);
+  - } else {
+  -   api.emitTransitionError(new RouterError(errorCodes.ROUTE_NOT_FOUND, { path }));
+  - }
+  + await api.readPath(path).navigate(options);
+  ```
+
+  - `navigate(options)` rejects where `emitTransitionError()` only reported, so catch what it rejects with.
+  - Without options, the not-found page is committed as `router.navigateToNotFound()` commits it, and one already shown at this address stays. With options it is a transition, as for any other state: it rejects with `SAME_STATES` at the address already shown, and a URL plugin pushes a history entry unless the options say `replace: true`.
+  - An error of the plugin's own no longer reaches `onTransitionError`. Write it to `api.logger`.
+
+  Update `@real-router/browser-plugin`, `@real-router/hash-plugin` and `@real-router/navigation-plugin` along with core: under `allowNotFound: false` their earlier versions call the removed method for a URL no route matches.
+
+- [#3341](https://github.com/greydragon888/real-router/pull/3341) [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2) Thanks [@greydragon888](https://github.com/greydragon888)! - A failed navigation hands on what was thrown: a guard's error no longer arrives as `CANNOT_ACTIVATE` ([#3088](https://github.com/greydragon888/real-router/issues/3088))
+
+  An error a guard throws or rejects with — an `AuthError`, the `TypeError` of a failed `fetch` — reached the caller, `onTransitionError` and `TRANSITION_ERROR` listeners as a `RouterError` coded `CANNOT_ACTIVATE` or `CANNOT_DEACTIVATE`, with its message but without its class and fields: a refusal and a crash read alike. They now receive the error itself. The two codes are the router's answer to a guard that does not answer `true`.
+
+  **Breaking Change:**
+
+  - A handler that takes `CANNOT_ACTIVATE` or `CANNOT_DEACTIVATE` for "a guard stopped this" no longer matches a guard that threw, and the thrown error carries no `segment`. To refuse, answer `false`; to refuse with a message or data, throw a `RouterError` with that code: its fields arrive, and nothing is logged. A `RouterError` with another code, your own or `ROUTE_NOT_FOUND`, keeps it, where it was re-coded.
+  - `err` of `onTransitionError` and of a `TRANSITION_ERROR` listener is typed `RouterError | Error`. Code that reads `err.code` without asking for the class, or declares the parameter as `RouterError`, stops compiling. Update the adapter, `@real-router/sources`, `@real-router/rx` and `@real-router/logger-plugin` along with core: their earlier versions still take the error for a `RouterError`.
+  - An error a guard throws is logged, as any error the router does not expect, a `RouterError` with a code of your own among them: `navigate()` writes `[router] Unexpected navigation error` whether or not the caller catches the rejection, `start()` writes `[router.start] Unexpected start error` only when nothing handles it.
+  - A thrown value that is not an `Error`, or that the router cannot read — a revoked `Proxy`, a `RouterError` whose `code` getter throws — arrives as the `cause` of an `Error`. The fields of a plain object a guard throws are on `error.cause`; they were copied onto the `RouterError`.
+  - `navigateToNotFound()` throws the error a synchronous `canDeactivate` guard throws and logs it as an error. It threw `CANNOT_DEACTIVATE` and logged a warning. A `RouterError` coded `TRANSITION_CANCELLED` comes out of it too, with no event and no line in the log.
+  - `onTransitionError` and `TRANSITION_ERROR` listeners also hear a navigation that fails before its transition starts, with `toState` `undefined`: a `forwardTo`, `encodeParams` or `default*` callback that throws, a missing path param, `navigateToDefault()` with no default route, among others.
+  - The `reason` on the `TRANSITION_CANCELLED` of a navigation whose synchronous guard redirected and then threw, and the `signal.reason` a `subscribeLeave` listener reads once the navigation fails, are the thrown error too. Both were the `RouterError`.
+
+  **Migration:**
+
+  ```diff
+  + import { errorCodes, RouterError } from "@real-router/core";
+
+    // a guard that throws to refuse; `return false` refuses without a message
+  - if (!session) throw new AuthError("not signed in");
+  + if (!session) {
+  +   throw new RouterError(errorCodes.CANNOT_ACTIVATE, { message: "not signed in" });
+  + }
+
+    // a plugin that reads the code
+    onTransitionError: (toState, fromState, err) => {
+  -   report(err.code);
+  +   report(err instanceof RouterError ? err.code : err.name);
+    },
+  ```
+
+  Unchanged: a `RouterError` coded `TRANSITION_CANCELLED` that a guard throws cancels `navigate()` and `start()` quietly; a guard that rejects after its navigation was cancelled, as an aborted `fetch` does, leaves it `TRANSITION_CANCELLED`, and its error is not logged; a guard that lets out the refusal of another `navigate()` it awaited, a redirect's `SAME_STATES` for one, fails with `CANNOT_ACTIVATE` or `CANNOT_DEACTIVATE`; `canNavigateTo()` answers `false` for a guard that throws; what a `start` interceptor throws once `next()` has resolved, such as a loader's `Response`, reaches the caller as it is.
+
+### Patch Changes
+
+- [#3341](https://github.com/greydragon888/real-router/pull/3341) [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2) Thanks [@greydragon888](https://github.com/greydragon888)! - A URL that spells a route's marker keeps the param ([#3017](https://github.com/greydragon888/real-router/issues/3017))
+
+  A link written with the pattern in place of the value, `/users/:id/edit`, opened the child route `edit` of `/users/:id` with no `id` in `params`. It now opens with `id` equal to `":id"`, as `/users/:id` itself does.
+
+- [#3341](https://github.com/greydragon888/real-router/pull/3341) [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2) Thanks [@greydragon888](https://github.com/greydragon888)! - `canNavigateTo()` logs an `encodeParams` that throws ([#2853](https://github.com/greydragon888/real-router/issues/2853))
+
+  `canNavigateTo()` answers `false` when the route's `encodeParams` throws, and said nothing about it. It now also writes one `warn` with the error, as it does for a `forwardTo` callback that throws: `[router.canNavigateTo] Printing route "day" threw while answering the predicate; treating the route as unreachable.` A path param that is not given is still answered with `false` alone.
+
+  The line comes with every call. A menu that asks while it renders, about a route whose encoder reads a param without checking it, `params.day.toISOString()`, logs it on every render: pass the param, or check it in the encoder.
+
+- [#3341](https://github.com/greydragon888/real-router/pull/3341) [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2) Thanks [@greydragon888](https://github.com/greydragon888)! - An error that Node's console cannot print no longer breaks the call that reports it ([#3244](https://github.com/greydragon888/real-router/issues/3244))
+
+  In Node, `console.error` throws when it is handed an error it cannot print, such as an `Error` whose `cause` is a revoked `Proxy`. The router's line about such an error threw with it:
+
+  - When a listener or a plugin hook threw the error, `navigate()` and `start()` rejected with the console's `TypeError`, `stop()` and the routes API's `add()` threw it, and the listeners after that one heard nothing, even where the navigation had committed. The same error thrown by the logger's `callback` did the same.
+  - When an async listener or `callback` rejected with it, or a `subscribeLeave` listener threw it, an unhandled rejection was left, which ends a Node process.
+
+  The line is now written again, with what the console threw in place of the error, and the router goes on as it does after any other error it reports.
+
 ## 0.189.0
 
 ### Minor Changes

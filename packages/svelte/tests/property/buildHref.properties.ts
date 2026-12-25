@@ -145,8 +145,9 @@ describe("buildHref — Property Tests", () => {
       expect(buildHref(router, name, {})).toBeUndefined();
       expect(errSpy).toHaveBeenCalledWith(
         expect.stringMatching(
-          /^\[real-router\] Route ".+" is not defined\. The element will render without an href attribute\.$/,
+          /^\[real-router\] The href of route ".+" could not be built\. The element will render without an href attribute\.$/,
         ),
+        new Error("no"),
       );
 
       errSpy.mockRestore();
@@ -409,8 +410,9 @@ describe("buildHref — Property Tests", () => {
         expect(errSpy).toHaveBeenCalledTimes(1);
         expect(errSpy).toHaveBeenCalledWith(
           expect.stringContaining(
-            `[real-router] Route "${name}" is not defined`,
+            `[real-router] The href of route "${name}" could not be built`,
           ),
+          new Error("invalid route"),
         );
 
         errSpy.mockRestore();
@@ -548,8 +550,8 @@ describe("buildHref — Property Tests", () => {
     test("router that JSON.stringify's params with BigInt → TypeError → undefined + console.error", () => {
       // Realistic: many URL plugins serialize params via JSON.stringify
       // (which throws on BigInt: "Do not know how to serialize a BigInt").
-      // The helper's try/catch must surface that as the standard "Route not
-      // defined" error path — no leaked TypeError to the consumer's render.
+      // The helper reports the TypeError and answers `undefined`: nothing leaks
+      // to the consumer's render.
       const router = {
         buildUrl: undefined,
         buildPath: (_name: string, params: object) => {
@@ -568,7 +570,10 @@ describe("buildHref — Property Tests", () => {
       expect(result).toBeUndefined();
       expect(errSpy).toHaveBeenCalledTimes(1);
       expect(errSpy).toHaveBeenCalledWith(
-        expect.stringContaining(`[real-router] Route "test" is not defined`),
+        expect.stringContaining(
+          `[real-router] The href of route "test" could not be built`,
+        ),
+        expect.any(TypeError),
       );
 
       errSpy.mockRestore();

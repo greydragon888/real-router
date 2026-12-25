@@ -20,9 +20,9 @@ const at = raiser("router");
  * recorded on that position. When two *different* routes share a position under
  * *different* names (e.g. `/user/:id` and `/user/:slug/profile`),
  * first-registration wins the name, so the second route silently captures its
- * value under the wrong key. Through `rewritePathOnMatch` that silent key-swap
- * becomes a hard `start()` crash on a legitimate config — so we reject the
- * ambiguity loudly at registration instead of corrupting matches.
+ * value under the wrong key. A match prints the state it makes, so that silent
+ * key-swap becomes a hard `start()` crash on a legitimate config — so we reject
+ * the ambiguity loudly at registration instead of corrupting matches.
  *
  * The conflict is strictly **cross-route**. Under the 3-token grammar (M1, #1516)
  * insertion is a strict linear walk — a route never revisits a slot it created
@@ -91,11 +91,12 @@ function throwOptionalRemoved(segment: string): never {
 
 /**
  * `constraint-removed` (M1): a `<re>` constraint or a stray `<`/`>`. The backstop
- * tier — a short recipe (the gate's rich tier names the offending segment). Regex
- * constraints were dropped; validate the value in a guard instead.
+ * tier — a short recipe (the gate's rich tier names the route too). What answers
+ * a value that does not fit is `noMatch()`, from the `decodeParams` of each route
+ * whose URL carries it: a match asks the matched route's alone, no ancestor's.
  */
 function throwConstraintRemoved(segment: string): never {
-  throw at.plain`Regex constraints are not supported: '<' and '>' are reserved in path segments ("${segment}"). Match it as a plain string and validate the value in a canActivate guard.`;
+  throw at.plain`Regex constraints are not supported: '<' and '>' are reserved in path segments ("${segment}"). Match it as a plain string and, for a value that does not fit, throw noMatch() from the decodeParams of every route whose URL carries it.`;
 }
 
 export function throwNonAsciiStatic(segment: string): never {

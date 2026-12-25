@@ -22,7 +22,7 @@ Router Navigation:
   navigate() → Promise<State> → onTransitionSuccess → pushState/replaceState
 
 Browser Back/Forward:
-  popstate → handler (browser-env) → api.navigateToState()/navigateToNotFound()/$$error → pushState/replaceState
+  popstate → handler (browser-env) → api.navigateToState() / api.readPath().navigate() → pushState/replaceState
 ```
 
 ### Promise-Based API
@@ -30,9 +30,9 @@ Browser Back/Forward:
 All navigation methods return `Promise<State>`:
 
 - `router.start(path?)` — path made optional via `createStartInterceptor` from `browser-env` which injects `browser.getLocation()` when no path given
-- `api.navigateToState()` — what the popstate handler calls for a matched URL, awaited inside try/catch; it skips the `forwardState`/`buildPath` round-trip (#525)
-- `router.navigateToNotFound(path?)` — called when `allowNotFound: true` and URL doesn't match any route on popstate (synchronous, returns `State`)
-- `allowNotFound: false` + an unmatched URL — the handler emits `$$error` with `ROUTE_NOT_FOUND` via `api.emitTransitionError()` and recovers as for a refused traversal (see "A refused traversal returns to the entry it started from"). No silent `navigateToDefault()` fallback (#483)
+- `api.navigateToState()` — what the popstate handler calls for an entry the plugin recorded, with the state `history.state` holds: no callback of the route runs (#525). Under `allowNotFound: true` a recorded not-found page is committed by `router.navigateToNotFound()`, unless the router shows it already
+- `api.readPath(location).navigate()` — what it calls for any other address. Core decides what the address is: a route's state is navigated to, an unmatched one commits the not-found page under `allowNotFound: true` and rejects with `ROUTE_NOT_FOUND` without it, and what a route's codec, `forwardTo` or a `forwardState` interceptor throws rejects with that object. No silent `navigateToDefault()` fallback (#483)
+- A rejection of either is recovered from as a refused traversal (see "A refused traversal returns to the entry it started from"). Core has reported it by then — `onTransitionError`, and one log line for an unexpected failure — so the handler writes none. Its own line, `Critical error in onPopState`, is for what core does not hear of: a history write the browser refuses during the recovery, and a call that throws before its navigation begins. A call core refuses, from inside a router notification among others, gets no line, unless its address could not be read: then the line carries what reading it threw
 
 ## Gotchas
 
@@ -54,7 +54,7 @@ The queue is emptied on `stop()` and `teardown()` too, via `PopstateHandler.disc
 
 ### Not-Found Popstate Same-State Short-Circuit (#1448)
 
-`navigateToNotFound` is synchronous and **bypasses the navigate pipeline**, so it has no `SAME_STATES` guard of its own — the deferred queue above never engages for a not-found storm (each event fully commits before the next runs). The popstate handler adds the missing guard: a back/forward popstate that resolves to the `UNKNOWN_ROUTE` **already committed for the exact same path** is skipped. A storm of identical not-found popstates therefore collapses to a **single** commit, parity with the matched-route branch (where `navigateToState` suppresses the same-state case). The guard is **path-specific** — a popstate to a _different_ unmatched path still navigates. Shared via `browser-env`, so hash-plugin gets the same short-circuit.
+A not-found page is committed outside the transition pipeline, so no `SAME_STATES` stops a second commit of it. `readPath().navigate()` does, and so does the handler for an entry that recorded the page: at an address whose not-found page the router **already shows for the exact same path** the state stays in place and nothing is committed. A storm of identical not-found popstates therefore collapses to a **single** commit, as a storm onto one route does. The rule is **path-specific** — a popstate to a _different_ unmatched path still commits.
 
 ### Base Path Normalization
 
@@ -99,8 +99,8 @@ See [IMPLEMENTATION_NOTES.md](../../IMPLEMENTATION_NOTES.md) section "URL Fragme
 
 External code can corrupt `history.state` — a previous page, another script, or
 an entry written by an older version of the app. The plugin validates it via
-`isStateStrict` (from browser-env) and falls back to `matchPath(location)` when
-it does not hold up. Four things that guard does (#1837 / #1838):
+`isStateStrict` (from browser-env) and has core read the address when it does not
+hold up. Four things that guard does (#1837 / #1838):
 
 - **Both restored channels are screened by VALUE**, with one validator. A
   function, Symbol, BigInt, cycle or class instance other than a `Date` or an
@@ -121,8 +121,10 @@ it does not hold up. Four things that guard does (#1837 / #1838):
   inside either could answer the verdict one thing and the commit another. That
   nested copy is SHAPE-PRESERVING: a non-object bag is handed on untouched, or a
   copy would turn every shape the guard exists to refuse into an acceptable one.
-- **A persisted `UNKNOWN_ROUTE` is not special-cased past `allowNotFound`.** It
-  takes the same branch a live unmatched URL takes.
+- **A persisted `UNKNOWN_ROUTE` answers to `allowNotFound`.** Under `true` the
+  page is restored without a look at its address, which can be a route's: an
+  application shows its 404 there for a record its API does not have. Under
+  `false` the address is read as any other.
 
 ⚠ Only the first of those is visible in a real browser without help:
 `history.pushState` serialises, so an accessor, a Proxy or a drifting entry
@@ -236,12 +238,12 @@ browser-plugin imports from `browser-env`:
 - `createAddressHold` — the `holdAddress()` extension and the verdict `onTransitionSuccess` asks (#3234)
 - `createPopstateHandler`, `createPopstateLifecycle` — popstate lifecycle
 - `shouldReplaceHistory`, `createUpdateBrowserState`, `canSkipPopstateHistoryWrite` — transition handling
-- `urlToPath` — URL parsing (it wraps `safeParseUrl`)
+- `urlToPath` — URL parsing (it wraps `safeParseUrl`), and `ownUrlToPath`, the router's `urlToPath`: the same for a URL of the application, `undefined` for any other
 - `extractPath`, `buildUrl` — the location's path with `base` stripped, and a path with `base` prefixed
 - `getDecodedHash`, `normalizeHashInput`, `encodeHashFragment` — the URL fragment
 - `sharedUrlPluginDefaults`, `createOptionsValidator`, `safeBaseRule` — options, their defaults and validation
 
-Plugin uses `api.extendRouter()` to formally register `buildUrl`, `matchUrl`, `getLocation`, `holdAddress`, `replaceHistoryState` on the router instance. The returned unsubscribe function is called in `teardown` to remove them. `declare module` augmentation in `index.ts` provides compile-time types for these methods.
+Plugin uses `api.extendRouter()` to formally register `buildUrl`, `matchUrl`, `urlToPath`, `getLocation`, `holdAddress`, `replaceHistoryState` on the router instance. The returned unsubscribe function is called in `teardown` to remove them. `declare module` augmentation in `index.ts` provides compile-time types for these methods.
 
 ### Router Extensions
 
@@ -249,6 +251,7 @@ Plugin uses `api.extendRouter()` to formally register `buildUrl`, `matchUrl`, `g
 | ------------------------------------------------------------------ | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `buildUrl(name, params?, search?, options?: { hash? })`            | `string`             | Build full URL with base path. Query channel at position 3, options at position 4 (#1548). Optional `hash` (decoded, no leading `#`) is encoded via `encodeURI(s).replace(/#/g, "%23")` and appended. |
 | `matchUrl(url)`                                                    | `State \| undefined` | Parse URL to router state                                                                                                                                                                                    |
+| `urlToPath(url)`                                                   | `string \| undefined` | The router path a link of this application names, `undefined` for a URL of another origin or outside `base`. Looks up no route and calls no callback of one, so it never throws (#3017) |
 | `getLocation()`                                                    | `string`             | The router path of the address the browser shows — what `start()` starts from without a path (#3234) |
 | `holdAddress()`                                                    | `() => void`         | Holds the address until the returned function runs or the router commits another state — see "The address hold" (#3234) |
 | `replaceHistoryState(name, params?, search?, options?: { hash? })` | `void`               | Update browser URL without triggering navigation. Tri-state `hash`: `undefined` preserves, `""` clears, value sets.                                                                                          |

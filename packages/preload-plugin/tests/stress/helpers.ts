@@ -1,7 +1,7 @@
 import { createRouter } from "@real-router/core";
 import { getPluginApi } from "@real-router/core/api";
 
-import type { Route, Router, State } from "@real-router/core";
+import type { Route, Router } from "@real-router/core";
 
 // =============================================================================
 // Router helpers
@@ -9,18 +9,9 @@ import type { Route, Router, State } from "@real-router/core";
 
 export function createStressRouter(routes: Route[]): Router {
   const router = createRouter(routes, { defaultRoute: routes[0].name });
-  const api = getPluginApi(router);
 
-  api.extendRouter({
-    matchUrl: (url: string): State | undefined => {
-      try {
-        const { pathname } = new URL(url);
-
-        return api.matchPath(pathname);
-      } catch {
-        return undefined;
-      }
-    },
+  getPluginApi(router).extendRouter({
+    urlToPath: (url: string): string => new URL(url).pathname,
   });
 
   return router;

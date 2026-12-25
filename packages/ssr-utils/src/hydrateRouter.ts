@@ -189,7 +189,9 @@ function fieldsOf(payload: object): SerializedRouterState {
  * Whether the address shows the server's state: the state it matches is the
  * one the payload's path commits, the same route with the same params and
  * query. A not-found page shows it when the address matches no route either
- * and its path is the payload's. A throw while matching shows nothing.
+ * and its path is the payload's. An address or a path that cannot be read
+ * shows nothing: the start rejects with what refused the path, and the step,
+ * after a start that committed, with what refused the address.
  */
 function showsServerState(
   api: PluginApi,
@@ -197,16 +199,21 @@ function showsServerState(
   payload: SerializedRouterState,
   address: string,
 ): boolean {
-  try {
-    const shown = api.matchPath(address);
-    const served = api.matchPath(payload.path);
+  const shown = api.readPath(address);
 
-    if (shown === undefined || served === undefined) {
-      return shown === served && address === payload.path;
-    }
-
-    return isSameState(router, shown, served);
-  } catch {
+  if (shown.refused !== undefined) {
     return false;
   }
+
+  const served = api.readPath(payload.path);
+
+  if (served.refused !== undefined) {
+    return false;
+  }
+
+  if (shown.state === undefined || served.state === undefined) {
+    return shown.state === served.state && address === payload.path;
+  }
+
+  return isSameState(router, shown.state, served.state);
 }

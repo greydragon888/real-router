@@ -1452,6 +1452,9 @@ const GROUPS: Readonly<Record<string, readonly string[]>> = {
   "PluginApi.navigateToState()": [
     "packages/core/src/types/api.ts#PluginApi.navigateToState",
   ],
+  "PathReading.navigate()": [
+    "packages/core/src/types/api.ts#PathReading.navigate",
+  ],
   "a start interceptor's next()": [
     "packages/core/src/types/api.ts#InterceptableMethodMap.start",
   ],
@@ -1780,8 +1783,8 @@ const BATTERIES: Readonly<Record<string, Battery>> = {
 
 /**
  * The departure of `router.completeHydration()`: a refusal or a cancel the
- * router expects is one line of the router's logger, because the router then
- * stays on a state the address does not show (#3234).
+ * router expects is one line of the router's logger while the router stays on
+ * a state the address does not show (#3234).
  */
 const COMPLETE_REFUSAL_CELL: CellRef = {
   file: COMPLETE,
@@ -3917,6 +3920,51 @@ const DRIVERS: Readonly<Record<string, Driver>> = {
     },
     outcomes: NAVIGATION_OUTCOMES,
   },
+  "PathReading.navigate()": {
+    group: "PathReading.navigate()",
+    call: (router) => getPluginApi(router).readPath("/admin").navigate(),
+    outcomes: [
+      ...NAVIGATION_OUTCOMES,
+      {
+        name: "a canDeactivate guard refuses the not-found page",
+        arrange: async (router) => {
+          await router.start("/");
+          getLifecycleApi(router).addDeactivateGuard("home", () => () => false);
+        },
+        call: (router) => getPluginApi(router).readPath("/nowhere").navigate(),
+        rejection: errorCodes.CANNOT_DEACTIVATE,
+      },
+      {
+        name: "a canDeactivate guard of the not-found page throws",
+        arrange: async (router) => {
+          await router.start("/");
+          getLifecycleApi(router).addDeactivateGuard("home", () => () => {
+            throw new Error("guard failed");
+          });
+        },
+        call: (router) => getPluginApi(router).readPath("/nowhere").navigate(),
+        rejection: "Error: guard failed",
+        line: `${NAVIGATION_LINE} — Error: guard failed`,
+      },
+      {
+        name: "reading the address throws",
+        arrange: async (router) => {
+          await router.start("/");
+          getRoutesApi(router).add({
+            name: "refusing",
+            path: "/refusing/:id",
+            decodeParams: () => {
+              throw new Error("decode failed");
+            },
+          });
+        },
+        call: (router) =>
+          getPluginApi(router).readPath("/refusing/1").navigate(),
+        rejection: "Error: decode failed",
+        line: `${NAVIGATION_LINE} — Error: decode failed`,
+      },
+    ],
+  },
   "reportUnawaited()": {
     group: "reportUnawaited()",
     call: (router) =>
@@ -4620,7 +4668,7 @@ describe("the promises the router hands to the application (#3200)", () => {
     {
       group: "router.completeHydration()",
       reason:
-        "an expected refusal or cancel is one line of the router's logger: the router then stays on a state the address does not show (#3234)",
+        "an expected refusal or cancel is one line of the router's logger while the router stays on a state the address does not show (#3234)",
       broken: missingIn(COMPLETE_REFUSAL_CELL),
     },
     {
@@ -4842,7 +4890,7 @@ describe("the promises the router hands to the application (#3200)", () => {
   });
 
   it("each place of core's is driven to an outcome core expects and to one it does not, and each battery fills its slots", () => {
-    expect(CORE_CELLS).toHaveLength(18);
+    expect(CORE_CELLS).toHaveLength(24);
     expect(
       Object.entries(DRIVERS)
         .filter(

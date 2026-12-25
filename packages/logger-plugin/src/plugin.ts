@@ -5,6 +5,7 @@ import {
   supportsConsoleGroups,
 } from "./internal/console-groups";
 import {
+  formatErrorLabel,
   formatRouteName,
   formatTiming,
   createTransitionLabel,
@@ -195,9 +196,9 @@ export class LoggerPlugin {
       onTransitionError: (
         toState: State | undefined,
         fromState: State | undefined,
-        err: RouterError,
+        err: RouterError | Error,
       ) => {
-        // Core also reports a refusal that starts no transition here, and
+        // Core also reports a failure that starts no transition here, and
         // may do so while another transition runs. A transition's own error
         // carries a `toState` with that transition's `context`, so another one
         // is logged without the transition's timing or marks and leaves its
@@ -209,22 +210,26 @@ export class LoggerPlugin {
           `router:transition-failed:${transition.label}`,
         );
 
-        if (this.#logError) {
-          const timing = formatTiming(transition?.startTime ?? null, now);
+        // A console may throw on an error it cannot print, and the group of the
+        // transition that ended closes all the same. Core logs the throw.
+        try {
+          if (this.#logError) {
+            const timing = formatTiming(transition?.startTime ?? null, now);
 
-          console.error(
-            `${this.#prefix} Transition error: ${err.code}${timing}`,
-            {
-              error: err,
-              stack: err.stack,
-              to: toState,
-              from: fromState,
-            },
-          );
-        }
-
-        if (transition) {
-          this.#resetTransitionState();
+            console.error(
+              `${this.#prefix} Transition error: ${formatErrorLabel(err)}${timing}`,
+              {
+                error: err,
+                stack: err.stack,
+                to: toState,
+                from: fromState,
+              },
+            );
+          }
+        } finally {
+          if (transition) {
+            this.#resetTransitionState();
+          }
         }
       },
 

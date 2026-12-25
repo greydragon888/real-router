@@ -1263,7 +1263,7 @@ describe("@real-router/lifecycle-plugin", () => {
       {
         cause: "the target's canActivate throws",
         act: async (r) => [await settle(r.navigate("throwing"))],
-        outcomes: [errorCodes.CANNOT_ACTIVATE],
+        outcomes: ["guard boom"],
         pendingEntered: 0,
       },
       {

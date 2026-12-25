@@ -60,14 +60,13 @@ export function createErrorSource(
         (
           toState: State | undefined,
           fromState: State | undefined,
-          err: RouterError,
+          err: RouterError | Error,
         ) => {
           errorVersion++;
           hasError = true;
           source.updateSnapshot({
             error: err,
             toRoute: toState ?? null,
-            /* v8 ignore next -- @preserve: fromState undefined only during start() error; unreachable via navigate() */
             fromRoute: fromState ?? null,
             version: errorVersion,
           });

@@ -1,5 +1,14 @@
-import { createRouter, events, UNKNOWN_ROUTE } from "@real-router/core";
-import { getLifecycleApi, getPluginApi } from "@real-router/core/api";
+import {
+  createRouter,
+  errorCodes,
+  events,
+  UNKNOWN_ROUTE,
+} from "@real-router/core";
+import {
+  getLifecycleApi,
+  getPluginApi,
+  getRoutesApi,
+} from "@real-router/core/api";
 import { describe, beforeEach, afterEach, it, expect, vi } from "vitest";
 
 import { navigationPluginFactory } from "@real-router/navigation-plugin";
@@ -52,16 +61,36 @@ describe("Navigation Plugin — Navigate", () => {
     // A same-document navigation reaches the not-found arm; one that would load
     // a new document is the browser's (#2724).
     it("handles a same-document navigation to an unknown URL with allowNotFound", async () => {
-      const navigateToNotFoundSpy = vi.spyOn(router, "navigateToNotFound");
-
       const { finished } = mockNav.historyPushState(
         "http://localhost/nonexistent-path",
       );
 
       await finished;
 
-      expect(navigateToNotFoundSpy).toHaveBeenCalled();
-      expect(router.getState()?.name).toBe(UNKNOWN_ROUTE);
+      expect(router.getState()).toMatchObject({
+        name: UNKNOWN_ROUTE,
+        path: "/nonexistent-path",
+      });
+    });
+
+    it("a navigation to the not-found page the router shows commits nothing, and finishes (#1448)", async () => {
+      await mockNav.historyPushState("http://localhost/nowhere").finished;
+
+      const shown = router.getState();
+      const commits: string[] = [];
+
+      router.subscribe(({ route }) => {
+        commits.push(route.path);
+      });
+
+      await expect(
+        mockNav.historyPushState("http://localhost/nowhere").finished,
+      ).resolves.toBeDefined();
+      expect(router.getState()).toBe(shown);
+
+      await mockNav.historyPushState("http://localhost/elsewhere").finished;
+
+      expect(commits).toStrictEqual(["/elsewhere"]);
     });
 
     // #1643 gave `navigateToNotFound` a deactivation consult, and #1646 found
@@ -679,23 +708,22 @@ describe("Error Recovery", () => {
     unsub = router.usePlugin(navigationPluginFactory({}, browser));
     await router.start();
 
-    // ⚑ A REAL failure, not a stubbed door: a leave listener that throws makes
-    // the navigation reject with what it threw, and a non-`RouterError` is what
-    // sends the handler down its critical-error arm.
+    const crash = new TypeError("unexpected crash");
+
     router.subscribeLeave(() => {
-      throw new TypeError("unexpected crash");
+      throw crash;
     });
 
     const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
 
     const { finished } = mockNav.navigate("http://localhost/users/list");
 
-    await expect(finished).rejects.toThrow("unexpected crash");
+    await expect(finished).rejects.toBe(crash);
 
-    expect(consoleSpy).toHaveBeenCalledWith(
-      "[navigation-plugin] Critical error in navigate handler",
-      expect.any(TypeError),
-    );
+    // Core reports what its navigation failed with; the handler adds nothing.
+    expect(consoleSpy.mock.calls).toStrictEqual([
+      ["[router] Unexpected navigation error", crash],
+    ]);
 
     // Back on the entry the navigation started from, the refused one ahead
     // (#2740).
@@ -708,8 +736,113 @@ describe("Error Recovery", () => {
     consoleSpy.mockRestore();
   });
 
-  // Obsolete after #483: strict-mode path no longer invokes navigateToDefault,
-  // so there is no "navigateToDefault crash" code path to recover from.
+  it.each([
+    ["a link", (url: string) => mockNav.navigate(url)],
+    ["history.pushState()", (url: string) => mockNav.historyPushState(url)],
+  ])(
+    "%s to an address its route's decodeParams refuses stays the router's: one line of core's, and the entry it started from",
+    async (_how, go) => {
+      const refusal = new Error("decode refused");
+      const errors: unknown[] = [];
+
+      unsub = router.usePlugin(navigationPluginFactory({}, browser));
+      router.usePlugin(() => ({
+        onTransitionError: (_toState, _fromState, error) => {
+          errors.push(error);
+        },
+      }));
+      await router.start();
+      getRoutesApi(router).add({
+        name: "refusing",
+        path: "/refusing/:id",
+        decodeParams: () => {
+          throw refusal;
+        },
+      });
+
+      const before = router.getState();
+      const consoleSpy = vi
+        .spyOn(console, "error")
+        .mockImplementation(() => {});
+
+      await expect(go("http://localhost/refusing/1").finished).rejects.toBe(
+        refusal,
+      );
+
+      expect(consoleSpy.mock.calls).toStrictEqual([
+        ["[router] Unexpected navigation error", refusal],
+      ]);
+      expect(errors).toStrictEqual([refusal]);
+      expect(router.getState()).toBe(before);
+      expect(mockNav.currentUrl).toBe("http://localhost/");
+
+      consoleSpy.mockRestore();
+    },
+  );
+
+  it("a call refused before its navigation begins is the handler's line: core has nothing to report", async () => {
+    const refused = new TypeError("not this state");
+
+    unsub = router.usePlugin(navigationPluginFactory({}, browser));
+    await router.start();
+    getPluginApi(router).addCheck("navigateToState:entry", () => {
+      throw refused;
+    });
+
+    const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    await expect(
+      mockNav.navigate("http://localhost/users/list").finished,
+    ).rejects.toBe(refused);
+
+    expect(consoleSpy.mock.calls).toStrictEqual([
+      ["[navigation-plugin] Critical error in navigate handler", refused],
+    ]);
+    expect(mockNav.currentUrl).toBe("http://localhost/");
+
+    consoleSpy.mockRestore();
+  });
+
+  it("a pushState from a router notification to an address that could not be read: the handler's line carries what the codec threw", async () => {
+    // Core refuses the call itself, REENTRANT_NAVIGATION, and hears nothing of
+    // the address.
+    const refusal = new Error("decode refused");
+
+    unsub = router.usePlugin(navigationPluginFactory({}, browser));
+    await router.start();
+    getRoutesApi(router).add({
+      name: "refusing",
+      path: "/refusing/:id",
+      decodeParams: () => {
+        throw refusal;
+      },
+    });
+    mockNav.runHandlersWithinCall();
+
+    let pushed: Promise<unknown> | undefined;
+
+    router.subscribe(() => {
+      pushed ??= mockNav.historyPushState(
+        "http://localhost/refusing/1",
+      ).finished;
+    });
+
+    const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    await router.navigate("users.list");
+
+    await expect(pushed).rejects.toMatchObject({
+      code: errorCodes.REENTRANT_NAVIGATION,
+    });
+
+    expect(consoleSpy.mock.calls).toStrictEqual([
+      ["[navigation-plugin] Critical error in navigate handler", refusal],
+    ]);
+    expect(router.getState()?.name).toBe("users.list");
+    expect(mockNav.currentUrl).toBe("http://localhost/users/list");
+
+    consoleSpy.mockRestore();
+  });
 
   it("RouterError returns to the entry the navigation started from, without critical-error logging (#524, #2740)", async () => {
     unsub = router.usePlugin(
@@ -729,12 +862,8 @@ describe("Error Recovery", () => {
     // (#2740).
     await expect(finished).rejects.toMatchObject({ code: "CANNOT_DEACTIVATE" });
 
-    // Negative: the critical-error logging path (for non-RouterError crashes)
-    // must stay quiet.
-    expect(consoleSpy).not.toHaveBeenCalledWith(
-      "[navigation-plugin] Critical error in navigate handler",
-      expect.anything(),
-    );
+    // A guard's refusal is an expected outcome: nobody writes a line.
+    expect(consoleSpy).not.toHaveBeenCalled();
 
     // Positive: a regression that "handles RouterError silently" — no
     // recovery, the URL left on the refused destination (#524) — fails here.
@@ -765,11 +894,8 @@ describe("Error Recovery", () => {
 
     await expect(finished).rejects.toMatchObject({ code: "ROUTE_NOT_FOUND" });
 
-    // RouterError does not trigger the critical-recovery console.error path
-    expect(consoleSpy).not.toHaveBeenCalledWith(
-      "[navigation-plugin] Critical error in navigate handler",
-      expect.anything(),
-    );
+    // An expected outcome: nobody writes a line.
+    expect(consoleSpy).not.toHaveBeenCalled();
 
     // Back on the entry the navigation started from, without a rewrite
     // (#2740).
@@ -800,17 +926,11 @@ describe("Error Recovery", () => {
 
     await expect(finished).rejects.toThrow("crash");
 
-    expect(consoleSpy).toHaveBeenCalledWith(
-      "[navigation-plugin] Critical error in navigate handler",
-      expect.any(TypeError),
-    );
-
-    // Nothing to write, and nothing failed on the way.
+    // Core's line for the crash, and nothing to write or to fail on the way.
+    expect(consoleSpy.mock.calls).toStrictEqual([
+      ["[router] Unexpected navigation error", expect.any(TypeError)],
+    ]);
     expect(browserNavigateSpy).not.toHaveBeenCalled();
-    expect(consoleSpy).not.toHaveBeenCalledWith(
-      "[navigation-plugin] Failed to sync URL to router state",
-      expect.anything(),
-    );
 
     consoleSpy.mockRestore();
   });
@@ -835,14 +955,13 @@ describe("Error Recovery", () => {
 
     await expect(finished).rejects.toThrow("crash");
 
-    expect(consoleSpy).toHaveBeenCalledWith(
-      "[navigation-plugin] Critical error in navigate handler",
-      expect.any(TypeError),
-    );
-    expect(consoleSpy).toHaveBeenCalledWith(
-      "[navigation-plugin] Failed to sync URL to router state",
-      expect.any(Error),
-    );
+    expect(consoleSpy.mock.calls).toStrictEqual([
+      ["[router] Unexpected navigation error", expect.any(TypeError)],
+      [
+        "[navigation-plugin] Failed to sync URL to router state",
+        expect.objectContaining({ message: "navigate failed" }),
+      ],
+    ]);
 
     consoleSpy.mockRestore();
   });

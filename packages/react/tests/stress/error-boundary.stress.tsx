@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { Link, RouterErrorBoundary, RouterProvider } from "@real-router/react";
 
+import { labelOf } from "../helpers";
 import { createStressRouter, takeHeapSnapshot, MB } from "./helpers";
 
 import type { Router, RouterError } from "@real-router/core";
@@ -38,11 +39,11 @@ describe("R4 — RouterErrorBoundary stress", () => {
 
     render(
       <RouterErrorBoundary
-        fallback={(error: RouterError) => {
-          return <div data-testid="fallback">{error.code}</div>;
+        fallback={(error: RouterError | Error) => {
+          return <div data-testid="fallback">{labelOf(error)}</div>;
         }}
         onError={(error) => {
-          seenCodes.push(error.code);
+          seenCodes.push(labelOf(error));
         }}
       >
         <div data-testid="children">App</div>
@@ -79,7 +80,7 @@ describe("R4 — RouterErrorBoundary stress", () => {
             <button
               type="button"
               data-testid="reset"
-              data-code={error.code}
+              data-code={labelOf(error)}
               onClick={resetError}
             >
               Dismiss
@@ -117,8 +118,8 @@ describe("R4 — RouterErrorBoundary stress", () => {
     for (let i = 0; i < 100; i++) {
       const { unmount } = render(
         <RouterErrorBoundary
-          fallback={(error: RouterError) => (
-            <div data-testid="fallback">{error.code}</div>
+          fallback={(error: RouterError | Error) => (
+            <div data-testid="fallback">{labelOf(error)}</div>
           )}
         >
           <Link routeName="route1" data-testid="link">
@@ -151,10 +152,10 @@ describe("R4 — RouterErrorBoundary stress", () => {
     const CountingBoundary: FC<{ id: "a" | "b" | "c" }> = ({ id }) => {
       return (
         <RouterErrorBoundary
-          fallback={(error: RouterError) => {
+          fallback={(error: RouterError | Error) => {
             boundaryRenders[id]++;
 
-            return <div data-testid={`fallback-${id}`}>{error.code}</div>;
+            return <div data-testid={`fallback-${id}`}>{labelOf(error)}</div>;
           }}
         >
           <div />

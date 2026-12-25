@@ -259,9 +259,9 @@ describe("Link component", () => {
       // bail-out would keep it flat.
       //
       // ⚠ The probe sits on the `buildUrl` door, not `buildPath` (#2250). The
-      // no-plugin fallback now asks `buildNavigationState`, which lives on the
-      // frozen plugin surface and cannot be spied — and this cell is about
-      // `memo`, not about which door answers.
+      // no-plugin fallback asks `forwardState`, which lives on the frozen plugin
+      // surface and cannot be spied — and this cell is about `memo`, not about
+      // which door answers.
       const buildHrefSpy = vi.fn(() => "/stub");
 
       router.buildUrl = buildHrefSpy;
@@ -707,7 +707,7 @@ describe("Link component", () => {
         { wrapper: wrapperWithoutBuildUrl },
       );
 
-      // Without buildUrl, Link falls back to buildPath
+      // Without buildUrl, core prints the path
       expect(screen.getByTestId("link")).toHaveAttribute("href", "/users");
 
       routerWithoutBuildUrl.stop();

@@ -1,5 +1,5 @@
 import { assertShippedChannelCorrect } from "../channels";
-import { errorCodes } from "../constants";
+import { errorCodes, UNKNOWN_ROUTE } from "../constants";
 import {
   assertCheckPosition,
   assertExtensionsShape,
@@ -13,17 +13,25 @@ import {
   throwIfDisposed,
   throwOnMisChanneledKey,
 } from "../internals";
+import { asFailure } from "../namespaces/NavigationNamespace/transition/errorHandling";
 import { urlParamsOf } from "../namespaces/RoutesNamespace/helpers";
+import {
+  readAddress,
+  refusalOf,
+  unresolvedAddress,
+} from "../namespaces/RoutesNamespace/readAddress";
 import { validateSetRootPath } from "../namespaces/RoutesNamespace/routeGuards";
 import { buildURL, canonicalize, materialize } from "../pipeline";
 import { raiser } from "../RouterError";
 import { copyFields, emptyRecord, putField } from "../utils/ingest";
 import { throwIfReentrantTreeMutation } from "./helpers";
 
+import type { RouterInternals } from "../internals";
 import type {
   ContextNamespaceClaim,
   DefaultDependencies,
   Params,
+  PathReading,
   Router,
   RouterLogger,
   SearchParams,
@@ -133,6 +141,7 @@ export function getPluginApi<
     matchPath: (path) => {
       return ctx.matchPath(path, ctx.getOptions());
     },
+    readPath: (path) => readPath(ctx, path),
     navigateToState: (state, options) => {
       return ctx.navigateToState(state, options);
     },
@@ -448,10 +457,6 @@ export function getPluginApi<
         }
       };
     },
-    emitTransitionError: (error) => {
-      throwIfDisposed(ctx.isDisposed);
-      ctx.emitTransitionError(error);
-    },
     claimContextNamespace: (namespace: string) => {
       throwIfDisposed(ctx.isDisposed);
 
@@ -522,4 +527,53 @@ export function getPluginApi<
   cache.set(router, frozen);
 
   return frozen;
+}
+
+/**
+ * `PluginApi.readPath`: the address is read and decided as `start()` reads and
+ * decides its own.
+ *
+ * ⚑ The throw goes through `asFailure` here, once, so `refused`, the rejection
+ * and what the observers get are one object: the exit hands an `Error` on as it
+ * is, and would wrap any other value a second time.
+ */
+function readPath<Dependencies extends DefaultDependencies>(
+  ctx: RouterInternals<Dependencies>,
+  path: string,
+): PathReading {
+  const options = ctx.getOptions();
+  const { state: matched, thrown } = readAddress(
+    (address) => ctx.matchPath(address, options),
+    path,
+  );
+
+  if (matched !== undefined) {
+    return freeze<PathReading>({
+      state: matched,
+      refused: undefined,
+      navigate: (navOptions) => ctx.navigateToState(matched, navOptions),
+    });
+  }
+
+  const refused = thrown && asFailure(thrown.error);
+  const refusal = refusalOf(
+    { state: matched, thrown: refused && { error: refused } },
+    options.allowNotFound,
+    path,
+  );
+  const address = unresolvedAddress(path, refusal);
+  const notFound =
+    refusal === undefined
+      ? ctx.makeState(UNKNOWN_ROUTE, {}, {}, path)
+      : undefined;
+
+  return freeze<PathReading>({
+    state: notFound,
+    refused,
+    navigate: (navOptions) =>
+      ctx.navigateToState(
+        navOptions === undefined ? address : (notFound ?? address),
+        navOptions,
+      ),
+  });
 }

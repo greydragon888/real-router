@@ -87,9 +87,9 @@ export interface CompiledRoute {
   readonly buildParamNamesSet: ReadonlySet<string>;
 
   // Required (not optional) so every CompiledRoute literal initializes it — a
-  // static route sets the cached result, a param route leaves it `undefined`,
-  // but both share ONE hidden class (an optional added post-construction made
-  // the two megamorphic). #1009
+  // route whose whole path has no marker sets the cached result, any other
+  // leaves it `undefined`, but both share ONE hidden class (an optional added
+  // post-construction made the two megamorphic). #1009
   cachedResult: MatchResult | undefined;
 }
 

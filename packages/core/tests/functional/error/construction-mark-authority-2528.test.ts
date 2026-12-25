@@ -259,10 +259,6 @@ function sites(root: string): Site[] {
  */
 const DEFERRED: ReadonlyMap<string, string> = new Map([
   [
-    "namespaces/RouterLifecycleNamespace/RouterLifecycleNamespace.ts · ROUTE_NOT_FOUND · const err",
-    "thrown through `markThrownError` below, with no report in between — the comment above the site says why none is emitted",
-  ],
-  [
     "namespaces/NavigationNamespace/transition/errorHandling.ts · code as string · const copy",
     "a re-coded copy: `setCode` and `stack` are written after construction, and `markThrownError` takes the copy at its return",
   ],
@@ -285,7 +281,6 @@ const DEFERRED: ReadonlyMap<string, string> = new Map([
  * tag's bag reaches the error through that spread, so it is listed like a site.
  */
 const FIELDS: readonly string[] = [
-  "namespaces/EventBusNamespace/EventBusNamespace.ts · onAbort · TRANSITION_CANCELLED · reason",
   "namespaces/NavigationNamespace/NavigationNamespace.ts · #navigate · ROUTE_NOT_FOUND · routeName",
   "namespaces/NavigationNamespace/NavigationNamespace.ts · #navigateToState · ROUTE_NOT_FOUND · routeName",
   "namespaces/NavigationNamespace/NavigationNamespace.ts · #navigateToState · WRONG_CHANNEL · routeName",
@@ -293,14 +288,11 @@ const FIELDS: readonly string[] = [
   "namespaces/NavigationNamespace/transition/errorHandling.ts · asCancellation · TRANSITION_CANCELLED · reason",
   "namespaces/NavigationNamespace/transition/errorHandling.ts · recodedCopy · code as string · ...meta",
   "namespaces/NavigationNamespace/transition/errorHandling.ts · resolveAsyncGuard · errorCode · segment",
-  "namespaces/NavigationNamespace/transition/errorHandling.ts · rethrowAsRouterError · errorCode · <wrapSyncError(error, segment)>",
   "namespaces/NavigationNamespace/transition/executeNavigation.ts · abortPreviousNavigation · TRANSITION_CANCELLED · reason",
   "namespaces/NavigationNamespace/transition/executeNavigation.ts · finishAsyncNavigation · TRANSITION_CANCELLED · reason",
   "namespaces/NavigationNamespace/transition/guardPhase.ts · runStep · errorCode · segment",
-  "namespaces/NavigationNamespace/transition/navigateToNotFound.ts · commitNotFound · CANNOT_DEACTIVATE · path",
-  // Two sites, one per match: before the boot window and after it moved the root.
-  "namespaces/RouterLifecycleNamespace/RouterLifecycleNamespace.ts · start · ROUTE_NOT_FOUND · path",
-  "namespaces/RouterLifecycleNamespace/RouterLifecycleNamespace.ts · start · ROUTE_NOT_FOUND · path",
+  "namespaces/NavigationNamespace/transition/navigateToNotFound.ts · refusalToLeave · CANNOT_DEACTIVATE · path",
+  "namespaces/RoutesNamespace/readAddress.ts · refusalOf · ROUTE_NOT_FOUND · path",
   "Router.ts · systemCommit · ROUTE_NOT_FOUND · routeName",
   "RouterError.ts · code · code · ...fields",
 ];

@@ -4,6 +4,8 @@
 
   import TestRouterProvider from "./TestRouterProvider.svelte";
 
+  import { labelOf } from ".";
+
   import type { Router, RouterError } from "@real-router/core";
 
   let { router }: { router: Router } = $props();
@@ -13,8 +15,8 @@
   <RouterErrorBoundary>
     <Link routeName="dashboard" data-testid="link-dashboard">Dashboard</Link>
     <Link routeName="settings" data-testid="link-settings">Settings</Link>
-    {#snippet fallback(error: RouterError)}
-      <div data-testid="fallback">{error.code}</div>
+    {#snippet fallback(error: RouterError | Error)}
+      <div data-testid="fallback">{labelOf(error)}</div>
     {/snippet}
   </RouterErrorBoundary>
 </TestRouterProvider>

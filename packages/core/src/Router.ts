@@ -50,6 +50,7 @@ import {
   StateNamespace,
 } from "./namespaces";
 import { isAsyncResult } from "./namespaces/NavigationNamespace/constants";
+import { asFailure } from "./namespaces/NavigationNamespace/transition/errorHandling";
 import {
   adoptOptionBags,
   weakOrigins,
@@ -60,6 +61,9 @@ import {
 } from "./namespaces/OptionsNamespace/limits";
 import { deriveMatcherOptions } from "./namespaces/OptionsNamespace/matcherOptions";
 import { CACHED_ALREADY_STARTED_ERROR } from "./namespaces/RouterLifecycleNamespace/constants";
+import { isEncoderThrow } from "./namespaces/RoutesNamespace/encoderThrows";
+import { isUnresolvedAddress } from "./namespaces/RoutesNamespace/readAddress";
+import { recordNavigationEnd } from "./navigationEnds";
 import { buildURL, canonicalize, materialize } from "./pipeline";
 import { raiser, RouterError, markThrownError } from "./RouterError";
 import { createRouterFSM } from "./routerFSM";
@@ -641,10 +645,9 @@ export class Router<
 
         // ⚠ No channel assert, and that is inherited rather than overlooked:
         // the facade's printer has none either, because render-path predicates
-        // are not instrumented (#1572 / #1581). The href door's `??` fallback
-        // depends on it — a declared query name handed in the PATH bag makes
-        // the RESOLVING door throw and this one print, which is the href that
-        // arm has always rendered.
+        // are not instrumented (#1572 / #1581). The channels arrive resolved,
+        // and it is the RESOLVING door that refuses a declared query name
+        // handed in the PATH bag.
         //
         // ⚑ Core does not hold the refusals here — it asks whether anyone
         // objects (#2388): about the caller's two bags, then at the position
@@ -706,17 +709,6 @@ export class Router<
       },
       subscribeDiagnostic: (key, handler) =>
         this.#eventBus.subscribeDiagnostic(key, handler),
-      emitTransitionError: (error) => {
-        // Channel (b): a REPORT to observers, not a machine failure. It comes
-        // from a plugin, at a moment core does not control, so it must never
-        // drive a transition that could collide with one in flight.
-        this.#eventBus.emitTransitionError(
-          undefined,
-          this.#state.get(),
-          // eslint-disable-next-line @typescript-eslint/no-unsafe-class-instance-assignment -- #3088: the door accepts any Error
-          error as RouterError,
-        );
-      },
       navigateToNotFound: (path) => {
         // The facade's ban, in the facade's order: no window reaches the
         // commit through this door either (#2786).
@@ -742,18 +734,32 @@ export class Router<
       // The facade, not the chain: `canStart()` and the ban run first, as they
       // do for `router.start()` (#2786). `#runStart` runs `#startChain`.
       start: (path) => this.start(path),
-      navigateToState: (state, navOpts) => {
+      navigateToState: (target, navOpts) => {
         // Plugin-only navigation primitive (#525). Fire-and-forget safe like the
         // public facade methods — popstate handlers call it without awaiting —
         // but the safety belongs to the namespace that creates the promise,
         // so this closure only owes callers the Promise shape.
         throwIfDisposed(internals.isDisposed);
-        runChecks(checksMap, POSITION["navigateToState:entry"], state, navOpts);
+
+        if (isUnresolvedAddress(target)) {
+          this.#assertNotReentrant();
+
+          return Router.#asPromise(
+            this.#navigation.navigateToUnresolved(target),
+          );
+        }
+
+        runChecks(
+          checksMap,
+          POSITION["navigateToState:entry"],
+          target,
+          navOpts,
+        );
 
         this.#assertNotReentrant();
 
         return Router.#asPromise(
-          this.#navigation.navigateToState(state, navOpts ?? EMPTY_OPTS),
+          this.#navigation.navigateToState(target, navOpts ?? EMPTY_OPTS),
         );
       },
       interceptors: interceptorsMap,
@@ -1260,10 +1266,11 @@ export class Router<
     // `forwardState`, not the seam). Left bare, this one would make the two
     // render-path predicates disagree about what a throwing resolution means.
     //
-    // A separate `try` rather than widening the one below: that one is SILENT by
-    // design (an unbuildable path is a normal "unreachable with this input"
-    // answer, #725), while user code crashing is an operational fault that must
-    // never vanish — the same split #959 draws for a throwing guard.
+    // A separate `try` rather than widening the one below: that one is SILENT
+    // about core's refusal (an unbuildable path is a normal "unreachable with
+    // this input" answer, #725), while user code crashing is an operational
+    // fault that must never vanish — the same split #959 draws for a throwing
+    // guard.
     // Stages ① + ③ + the mode gate, one pass through the pipeline (nav-pipeline
     // Phase 2, step 2-3). `canonicalize` reaches the `forwardState` seam through
     // `port.resolveForward`, which IS `ctx.forwardState` — so the resolution,
@@ -1315,14 +1322,24 @@ export class Router<
     // A capability predicate must answer, not throw: if the target path can't be
     // built from these params (e.g. a required path param is missing), the route
     // is simply unreachable with this input — return `false` rather than letting
-    // `buildPath` throw (#725).
+    // `buildPath` throw (#725). The route's `encodeParams` runs here too, and
+    // its throw is a crash of user code, not such an answer.
     let toState: State;
 
     try {
       // ⑤a then ⑤b, from the SAME canonical intent — so `toState.search` and
       // `toState.path` cannot drift.
       toState = materialize(canonical, buildURL(canonical, port));
-    } catch {
+    } catch (error) {
+      // An encoder's throw is reported as the resolution's throw above is.
+      if (isEncoderThrow(error)) {
+        ctx.logger.warn(
+          "router.canNavigateTo",
+          `Printing route "${name}" threw while answering the predicate; treating the route as unreachable.`,
+          error,
+        );
+      }
+
       return false;
     }
 
@@ -1632,7 +1649,7 @@ export class Router<
           atStart.type`a \`start\` interceptor returned without calling next(). Every start interceptor must return \`next(path)\`.`,
         );
     } catch (syncError: unknown) {
-      // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- preserve original throw shape from user-provided start interceptor
+      // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- the interceptor's own value: `#unwindFailedStart` decides what the caller gets
       internalStart = Promise.reject(syncError);
     }
 
@@ -1663,7 +1680,13 @@ export class Router<
    */
   #refuseStoppedStart(): void {
     if (this.#eventBus.isIdle()) {
-      throw markThrownError(new RouterError(errorCodes.TRANSITION_CANCELLED));
+      const cancelled = markThrownError(
+        new RouterError(errorCodes.TRANSITION_CANCELLED),
+      );
+
+      recordNavigationEnd(cancelled);
+
+      throw cancelled;
     }
   }
 
@@ -1785,14 +1808,29 @@ export class Router<
    *   TRANSITION_SUCCESS (the SSR/RSC loader window). Keep the committed state —
    *   rolling back would retract an observed success ("phantom success", #763);
    *   the error still surfaces via the re-throw.
+   *
+   * `STARTING` is the one case this method reports, so there the exit's rule
+   * holds (#3088): the caller gets the object the observers get, a value that
+   * is not an `Error`, or cannot be read, wrapped in one. On `READY` it rethrows
+   * the error it was handed.
    */
   #unwindFailedStart(error: unknown): never {
     this.#refuseStoppedStart();
 
+    // An end like any other navigation's: a guard of another router may wait
+    // on this start.
+    recordNavigationEnd(error);
+
+    if (this.#eventBus.isStarting()) {
+      const failure = asFailure(error);
+
+      this.#eventBus.sendFail(undefined, failure);
+
+      throw failure;
+    }
+
     if (this.#eventBus.isReady() && this.#state.get() === undefined) {
       this.#eventBus.sendStop();
-    } else if (this.#eventBus.isStarting()) {
-      this.#eventBus.sendFail(undefined, error);
     }
 
     throw error;

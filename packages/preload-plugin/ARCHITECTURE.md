@@ -45,7 +45,12 @@ DOM event (mouseover / touchstart)
     │
     ├── networkAware && isSlowConnection()? → skip
     │
-    ├── router.matchUrl?.(href) → State | undefined (duck-typed from the URL plugin)
+    ├── router.urlToPath?.(href) → path | undefined (duck-typed from the URL plugin)
+    │   └── undefined: a URL the application does not print → skip
+    │
+    ├── api.readPath(path) → { state, refused }
+    │   ├── refused: a callback of the route threw → one warn with the error, skip
+    │   └── no state, or the not-found page → skip
     │
     ├── api.getRouteConfig(state.name)?.preload → factory reference
     │   ├── no factory → delete stale cache entry, return
@@ -81,13 +86,15 @@ Cost: one `getRouteConfig()` call per hover event (simple property lookup). Read
 
 No error thrown — fail-open design consistent with `delay: 0` behavior (fires on next tick).
 
-## Why Duck-Type for matchUrl
+## Why Duck-Type for urlToPath
 
-`matchUrl` is provided by the installed URL plugin — `@real-router/browser-plugin`, `@real-router/hash-plugin` or `@real-router/navigation-plugin`. Rather than declaring a hard dependency on one, the plugin uses optional chaining (`router.matchUrl?.(href)`). This:
+`urlToPath` is provided by the installed URL plugin — `@real-router/browser-plugin`, `@real-router/hash-plugin` or `@real-router/navigation-plugin`. Rather than declaring a hard dependency on one, the plugin uses optional chaining (`router.urlToPath?.(href)`). This:
 
 - Avoids installing a URL plugin in SSR-only environments
-- Works with any plugin that adds `matchUrl`
-- Degrades gracefully (preloads simply never fire without matchUrl)
+- Works with any plugin that adds `urlToPath`
+- Degrades gracefully (preloads simply never fire without `urlToPath`; a URL plugin that adds `matchUrl` alone is reported by one `warn` at the start)
+
+`matchUrl` does not serve here: it reads the path of any URL, so a link to another site could preload a route of this one, and it throws what a callback of the route throws, which in a DOM listener is a window error.
 
 ## Why No Adapter Changes
 
@@ -96,5 +103,5 @@ The plugin reads `preload` via `api.getRouteConfig(name)` — the same mechanism
 ## See Also
 
 - [CLAUDE.md](CLAUDE.md) — Public API and gotchas
-- [browser-plugin ARCHITECTURE.md](../browser-plugin/ARCHITECTURE.md) — Provides matchUrl
+- [browser-plugin ARCHITECTURE.md](../browser-plugin/ARCHITECTURE.md) — Provides `urlToPath`
 - [lifecycle-plugin ARCHITECTURE.md](../lifecycle-plugin/ARCHITECTURE.md) — Same getRouteConfig + factory reference cache pattern

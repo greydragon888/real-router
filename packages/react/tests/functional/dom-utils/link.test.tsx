@@ -1,6 +1,8 @@
+import { format } from "node:util";
+
 import { browserPluginFactory } from "@real-router/browser-plugin";
 import { createRouter } from "@real-router/core";
-import { getPluginApi } from "@real-router/core/api";
+import { getPluginApi, getRoutesApi } from "@real-router/core/api";
 import { validationPlugin } from "@real-router/validation-plugin";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -512,6 +514,221 @@ describe("<Link> through the adapter", () => {
     });
   });
 
+  describe("<Link> whose href cannot be built (#2853)", () => {
+    const failure = new Error("a callback's own");
+    const boom = (): never => {
+      throw failure;
+    };
+
+    const ROUTES: Route[] = [
+      { name: "home", path: "/" },
+      { name: "item", path: "/item/:id?q" },
+      { name: "toItem", path: "/to-item", forwardTo: "item" },
+      { name: "forward", path: "/forward", forwardTo: boom },
+      { name: "toForward", path: "/to-forward", forwardTo: "forward" },
+      { name: "encoder", path: "/encoder/:id", encodeParams: boom },
+      { name: "toEncoder", path: "/to-encoder/:id", forwardTo: "encoder" },
+      { name: "open", path: "/open" },
+      { name: "toOpen", path: "/to-open", forwardTo: "open" },
+      { name: "list", path: "/list?tab" },
+      { name: "toList", path: "/to-list", forwardTo: "list" },
+      {
+        name: "users",
+        path: "/users",
+        children: [{ name: "view", path: "/:id" }],
+      },
+    ];
+
+    /** A started router whose interceptor throws for "open" and mis-channels "list". */
+    async function routerOf(urlPlugin: boolean): Promise<Router> {
+      const target = await startedRouter(ROUTES, "/", {}, urlPlugin);
+
+      getPluginApi(target).addInterceptor("forwardState", (next, n, p, s) => {
+        const state = next(n, p, s);
+
+        if (state.name === "open") {
+          return boom();
+        }
+
+        return state.name === "list"
+          ? { ...state, params: { ...state.params, tab: "a" } }
+          : state;
+      });
+
+      return target;
+    }
+
+    /**
+     * What one render of the link gives: its `href` and what the console
+     * printed. The console formats its arguments as Node's does and throws what
+     * that throws: a stub that ignores them prints any error.
+     */
+    function mounted(
+      target: Router,
+      props: LinkProps,
+    ): { href: string | null; printed: unknown[][] } {
+      const printed: unknown[][] = [];
+
+      vi.spyOn(console, "error").mockImplementation((...line: unknown[]) => {
+        format(...line);
+        printed.push(line);
+      });
+
+      return {
+        href: mountLink(target, props, false).getAttribute("href"),
+        printed,
+      };
+    }
+
+    const unbuilt = (name: string): string =>
+      `[real-router] The href of route "${name}" could not be built. The element will render without an href attribute.`;
+    const notDefined = (name: string): string =>
+      `[real-router] Route "${name}" is not defined. The element will render without an href attribute.`;
+
+    const id = { id: "1" };
+
+    /** A callback on the way to the href throws, on the route or on its target. */
+    const THROWS: readonly (readonly [string, LinkProps])[] = [
+      ["forwardTo", { routeName: "forward" }],
+      ["forwardTo of an alias's target", { routeName: "toForward" }],
+      ["an interceptor", { routeName: "open" }],
+      ["an interceptor, on an alias's target", { routeName: "toOpen" }],
+      ["encodeParams", { routeName: "encoder", routeParams: id }],
+      [
+        "encodeParams of an alias's target",
+        { routeName: "toEncoder", routeParams: id },
+      ],
+    ];
+
+    /** Core refuses the channels, and the message says why. */
+    const REFUSALS: readonly (readonly [string, LinkProps, string])[] = [
+      [
+        "a path param nobody gave (#725)",
+        { routeName: "item" },
+        "Missing required param 'id'",
+      ],
+      [
+        "a path param an alias's target lacks",
+        { routeName: "toItem" },
+        "Missing required param 'id'",
+      ],
+      [
+        "a path param of a nested route",
+        { routeName: "users.view" },
+        "Missing required param 'id'",
+      ],
+      [
+        "a query key in the params bag (#1572)",
+        { routeName: "item", routeParams: { id: "1", q: "x" } },
+        "declares `q` as a query param",
+      ],
+      [
+        "an interceptor's query key in the params bag",
+        { routeName: "list" },
+        "declares `tab` as a query param",
+      ],
+      [
+        "the same on an alias's target",
+        { routeName: "toList" },
+        "declares `tab` as a query param",
+      ],
+    ];
+
+    it("CONTROL — the tables have not shrunk", () => {
+      expect(THROWS).toHaveLength(6);
+      expect(REFUSALS).toHaveLength(6);
+    });
+
+    describe.each([
+      ["no URL plugin", false],
+      ["browser-plugin", true],
+    ])("%s", (_config, urlPlugin) => {
+      it.each(THROWS)(
+        "%s throws: no href, and one line with the error",
+        async (_callback, props) => {
+          const result = mounted(await routerOf(urlPlugin), props);
+
+          expect(result).toStrictEqual({
+            href: null,
+            printed: [[unbuilt(props.routeName!), failure]],
+          });
+          expect(result.printed[0][1]).toBe(failure);
+        },
+      );
+
+      it.each(REFUSALS)(
+        "%s: no href, and one line with core's refusal",
+        async (_refusal, props, message) => {
+          const { href, printed } = mounted(await routerOf(urlPlugin), props);
+
+          expect(href).toBeNull();
+          expect(printed).toStrictEqual([
+            [unbuilt(props.routeName!), expect.any(Error)],
+          ]);
+          expect(String(printed[0][1])).toContain(message);
+        },
+      );
+
+      it.each(["nope", "users.nope", "nope.view"])(
+        "%s is in no table: no href, and the line says so",
+        async (routeName) => {
+          expect(
+            mounted(await routerOf(urlPlugin), { routeName }),
+          ).toStrictEqual({
+            href: null,
+            printed: [[notDefined(routeName)]],
+          });
+        },
+      );
+
+      // A server render is a Node process, and its console throws on such an
+      // error: the link renders, and the line goes out with what it threw.
+      it("an error the console cannot print: one line, and the render goes on", async () => {
+        const { proxy, revoke } = Proxy.revocable({}, {});
+        const target = await routerOf(urlPlugin);
+
+        revoke();
+        getRoutesApi(target).update("encoder", {
+          encodeParams: () => {
+            throw new Error("unprintable", { cause: proxy });
+          },
+        });
+
+        expect(
+          mounted(target, { routeName: "encoder", routeParams: id }),
+        ).toStrictEqual({
+          href: null,
+          printed: [[unbuilt("encoder"), expect.any(TypeError)]],
+        });
+      });
+
+      it("CONTROL — a link whose href builds says nothing", async () => {
+        expect(
+          mounted(await routerOf(urlPlugin), {
+            routeName: "toItem",
+            routeParams: id,
+          }),
+        ).toStrictEqual({ href: "/item/1", printed: [] });
+      });
+    });
+
+    // Core reads no table of a router it did not build, so the line does not
+    // say the route is missing from it.
+    it("a Router-shaped double that throws: no href, and one line with the error", () => {
+      const stub = {
+        getState: () => undefined,
+        subscribe: () => () => {},
+        isActiveRoute: () => false,
+        buildPath: boom,
+      } as unknown as Router;
+
+      expect(mounted(stub, { routeName: "home" })).toStrictEqual({
+        href: null,
+        printed: [[unbuilt("home"), failure]],
+      });
+    });
+  });
+
   describe("<Link> under a Router-shaped double", () => {
     // An application's own tests can hand the provider a stub that is not a
     // router core built. The link renders the literal path and says nothing:
@@ -599,19 +816,6 @@ describe("<Link> through the adapter", () => {
       expect(
         mountLink(target, { routeName: "list" }).getAttribute("href"),
       ).toBe("/list?lang=en");
-    });
-
-    // Core refuses the query name in the path bag; the link still renders,
-    // with the path printed from what it was given.
-    it("renders the literal path when the route refuses the params bag", async () => {
-      const target = await startedRouter(ROUTES, "/");
-
-      expect(
-        mountLink(target, {
-          routeName: "item",
-          routeParams: { id: "1", q: "x" },
-        }).getAttribute("href"),
-      ).toBe("/item/1");
     });
 
     it("renders no href for a route whose path is empty, and says why", async () => {

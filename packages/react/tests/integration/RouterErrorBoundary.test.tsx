@@ -6,6 +6,8 @@ import { describe, beforeEach, afterEach, it, expect } from "vitest";
 
 import { Link, RouterErrorBoundary, RouterProvider } from "@real-router/react";
 
+import { labelOf } from "../helpers";
+
 import type { Router } from "@real-router/core";
 import type { ReactNode } from "react";
 
@@ -37,7 +39,7 @@ describe("RouterErrorBoundary - Integration Tests", () => {
 
     render(
       <RouterErrorBoundary
-        fallback={(error) => <div data-testid="fallback">{error.code}</div>}
+        fallback={(error) => <div data-testid="fallback">{labelOf(error)}</div>}
       >
         <Link routeName="dashboard" data-testid="link-dashboard">
           Dashboard
@@ -78,7 +80,7 @@ describe("RouterErrorBoundary - Integration Tests", () => {
 
     render(
       <RouterErrorBoundary
-        fallback={(error) => <div data-testid="fallback">{error.code}</div>}
+        fallback={(error) => <div data-testid="fallback">{labelOf(error)}</div>}
       >
         <Link routeName="dashboard" data-testid="link-dashboard">
           Dashboard
@@ -112,7 +114,7 @@ describe("RouterErrorBoundary - Integration Tests", () => {
   it("error without transition (SAME_STATES)", async () => {
     render(
       <RouterErrorBoundary
-        fallback={(error) => <div data-testid="fallback">{error.code}</div>}
+        fallback={(error) => <div data-testid="fallback">{labelOf(error)}</div>}
       >
         <div data-testid="children">App</div>
       </RouterErrorBoundary>,

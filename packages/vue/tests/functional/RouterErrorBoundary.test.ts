@@ -6,6 +6,8 @@ import { defineComponent, h, ref } from "vue";
 
 import { Link, RouterErrorBoundary, RouterProvider } from "@real-router/vue";
 
+import { labelOf } from "../helpers";
+
 import type { Router, RouterError } from "@real-router/core";
 
 function mountWithProvider(router: Router, content: () => unknown) {
@@ -37,8 +39,8 @@ describe("RouterErrorBoundary", () => {
       h(
         RouterErrorBoundary,
         {
-          fallback: (error: RouterError) =>
-            h("div", { "data-testid": "fallback" }, error.code),
+          fallback: (error: RouterError | Error) =>
+            h("div", { "data-testid": "fallback" }, labelOf(error)),
         },
         {
           default: () => h("div", { "data-testid": "children" }, "App Content"),
@@ -59,8 +61,8 @@ describe("RouterErrorBoundary", () => {
       h(
         RouterErrorBoundary,
         {
-          fallback: (error: RouterError) =>
-            h("div", { "data-testid": "fallback" }, error.code),
+          fallback: (error: RouterError | Error) =>
+            h("div", { "data-testid": "fallback" }, labelOf(error)),
         },
         {
           default: () => h("div", { "data-testid": "children" }, "App Content"),
@@ -85,8 +87,8 @@ describe("RouterErrorBoundary", () => {
 
     const wrapper = mountWithProvider(router, () =>
       h(RouterErrorBoundary, {
-        fallback: (error: RouterError) =>
-          h("div", { "data-testid": "fallback" }, error.code),
+        fallback: (error: RouterError | Error) =>
+          h("div", { "data-testid": "fallback" }, labelOf(error)),
       }),
     );
 
@@ -112,8 +114,8 @@ describe("RouterErrorBoundary", () => {
       h(
         RouterErrorBoundary,
         {
-          fallback: (error: RouterError) =>
-            h("div", { "data-testid": "fallback" }, error.code),
+          fallback: (error: RouterError | Error) =>
+            h("div", { "data-testid": "fallback" }, labelOf(error)),
         },
         { default: () => h("div", "App") },
       ),
@@ -139,8 +141,8 @@ describe("RouterErrorBoundary", () => {
       h(
         RouterErrorBoundary,
         {
-          fallback: (error: RouterError) =>
-            h("div", { "data-testid": "fallback" }, error.code),
+          fallback: (error: RouterError | Error) =>
+            h("div", { "data-testid": "fallback" }, labelOf(error)),
         },
         {
           default: () => h("div", { "data-testid": "children" }, "App"),
@@ -172,9 +174,9 @@ describe("RouterErrorBoundary", () => {
       h(
         RouterErrorBoundary,
         {
-          fallback: (error: RouterError, resetError: () => void) =>
+          fallback: (error: RouterError | Error, resetError: () => void) =>
             h("div", { "data-testid": "fallback" }, [
-              error.code,
+              labelOf(error),
               h(
                 "button",
                 { "data-testid": "dismiss", onClick: resetError },
@@ -213,9 +215,9 @@ describe("RouterErrorBoundary", () => {
       h(
         RouterErrorBoundary,
         {
-          fallback: (error: RouterError, resetError: () => void) =>
+          fallback: (error: RouterError | Error, resetError: () => void) =>
             h("div", { "data-testid": "fallback" }, [
-              error.code,
+              labelOf(error),
               h(
                 "button",
                 { "data-testid": "dismiss", onClick: resetError },
@@ -260,8 +262,8 @@ describe("RouterErrorBoundary", () => {
       h(
         RouterErrorBoundary,
         {
-          fallback: (error: RouterError) =>
-            h("div", { "data-testid": "fallback" }, error.code),
+          fallback: (error: RouterError | Error) =>
+            h("div", { "data-testid": "fallback" }, labelOf(error)),
           onError,
         },
         { default: () => h("div", "App") },
@@ -301,8 +303,8 @@ describe("RouterErrorBoundary", () => {
           h(
             RouterErrorBoundary,
             {
-              fallback: (error: RouterError) =>
-                h("div", { "data-testid": "fallback" }, error.code),
+              fallback: (error: RouterError | Error) =>
+                h("div", { "data-testid": "fallback" }, labelOf(error)),
               onError,
             },
             {
@@ -347,8 +349,8 @@ describe("RouterErrorBoundary", () => {
       h(
         RouterErrorBoundary,
         {
-          fallback: (error: RouterError) =>
-            h("div", { "data-testid": "fallback" }, error.code),
+          fallback: (error: RouterError | Error) =>
+            h("div", { "data-testid": "fallback" }, labelOf(error)),
         },
         {
           default: () =>
@@ -381,16 +383,16 @@ describe("RouterErrorBoundary", () => {
       h(
         RouterErrorBoundary,
         {
-          fallback: (error: RouterError) =>
-            h("div", { "data-testid": "outer-fallback" }, error.code),
+          fallback: (error: RouterError | Error) =>
+            h("div", { "data-testid": "outer-fallback" }, labelOf(error)),
         },
         {
           default: () =>
             h(
               RouterErrorBoundary,
               {
-                fallback: (error: RouterError) =>
-                  h("div", { "data-testid": "inner-fallback" }, error.code),
+                fallback: (error: RouterError | Error) =>
+                  h("div", { "data-testid": "inner-fallback" }, labelOf(error)),
               },
               {
                 default: () => h("div", { "data-testid": "children" }, "App"),
@@ -427,8 +429,8 @@ describe("RouterErrorBoundary", () => {
       h(
         RouterErrorBoundary,
         {
-          fallback: (error: RouterError) =>
-            h("div", { "data-testid": "fallback" }, error.code),
+          fallback: (error: RouterError | Error) =>
+            h("div", { "data-testid": "fallback" }, labelOf(error)),
           onError,
         },
         { default: () => h("div", "App") },
@@ -451,9 +453,9 @@ describe("RouterErrorBoundary", () => {
       h(
         RouterErrorBoundary,
         {
-          fallback: (error: RouterError, resetError: () => void) =>
+          fallback: (error: RouterError | Error, resetError: () => void) =>
             h("div", { "data-testid": "fallback" }, [
-              error.code,
+              labelOf(error),
               h(
                 "button",
                 { "data-testid": "dismiss", onClick: resetError },

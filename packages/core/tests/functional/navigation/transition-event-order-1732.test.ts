@@ -82,8 +82,8 @@ describe("#1732 — a navigation's CANCEL never precedes its own START", () => {
    * announce — an `AbortController` aborted before `navigate()` never gets here,
    * because the pre-check refuses it and nothing is announced at all (measured:
    * zero events). A `forceDeactivate` getter is the documented door: `opts` is
-   * accessor-backed by contract, and that field is read inside
-   * `beginTransition`, after the pre-check and before `startTransition`.
+   * accessor-backed by contract, and the entry walks its fields after the
+   * pre-check and before `startTransition`.
    */
   it("announces the navigation before cancelling it — signal aborted between the pre-check and the announce", async () => {
     const { router, events } = recordingRouter();

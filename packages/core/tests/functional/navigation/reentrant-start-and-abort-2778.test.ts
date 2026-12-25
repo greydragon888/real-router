@@ -3,7 +3,7 @@ import { describe, it, expect } from "vitest";
 import { createRouter, errorCodes } from "@real-router/core";
 import { getPluginApi, getRoutesApi } from "@real-router/core/api";
 
-import { captureSyncThrow } from "../../helpers";
+import { captureSyncThrow, labelOf } from "../../helpers";
 
 import type { Router, State } from "@real-router/core";
 
@@ -123,7 +123,7 @@ function createFixture(): Fixture {
       hooks.onTransitionSuccess?.(toState);
     },
     onTransitionError: (toState, _fromState, error) => {
-      log.push(`ERROR ${toState?.name} ${error.code}`);
+      log.push(`ERROR ${toState?.name} ${labelOf(error)}`);
       hooks.onTransitionError?.(toState);
     },
     onTransitionCancel: (toState) => {

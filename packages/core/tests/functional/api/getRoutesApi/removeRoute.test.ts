@@ -7,7 +7,7 @@ import {
   getRoutesApi,
 } from "@real-router/core/api";
 
-import { createTestRouter } from "../../../helpers";
+import { createTestRouter, labelOf } from "../../../helpers";
 
 import type { Router, RouterError } from "@real-router/core";
 import type { LifecycleApi, RoutesApi } from "@real-router/core/api";
@@ -1405,9 +1405,9 @@ describe("removing the route you are navigating TO (#1756)", () => {
   });
 
   it("the failure code is ROUTE_NOT_FOUND on both arcs", async () => {
-    // ⚠ The cell that pins the message honest. The door's own `FAIL` is not a
-    // cancellation, so `handleNavigateError` hands the synchronous walk the same
-    // `ROUTE_NOT_FOUND` the asynchronous one carries (#2788).
+    // ⚠ The cell that pins the message honest. The commit door's refusal is not
+    // a cancellation, so `handleNavigateError` hands the synchronous walk the
+    // same `ROUTE_NOT_FOUND` the asynchronous one carries (#2788).
     const run = async (asyncGuard: boolean): Promise<string | undefined> => {
       const r = createRouter(routes, { allowNotFound: true });
 
@@ -1457,9 +1457,9 @@ describe("removing the route you are navigating TO (#1756)", () => {
         onTransitionError: (
           _toState: unknown,
           _fromState: unknown,
-          error: RouterError,
+          error: RouterError | Error,
         ) => {
-          hooks.push(`error:${error.code}`);
+          hooks.push(`error:${labelOf(error)}`);
         },
         onTransitionCancel: () => {
           hooks.push("cancel");

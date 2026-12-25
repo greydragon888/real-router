@@ -12,7 +12,7 @@ Contains no navigation business logic — only hash URL synchronization and brow
 **Integration points with the core:**
 
 - `addInterceptor("start", ...)` — makes `path` in `router.start()` optional
-- `extendRouter()` — formally registers `buildUrl`, `matchUrl`, `getLocation`, `holdAddress`, `replaceHistoryState` on the router instance with conflict detection and automatic cleanup
+- `extendRouter()` — formally registers `buildUrl`, `matchUrl`, `urlToPath`, `getLocation`, `holdAddress`, `replaceHistoryState` on the router instance with conflict detection and automatic cleanup
 - `declare module "@real-router/core"` — adds compile-time types for the above methods to the `Router` interface
 - Plugin hooks (`onStart`, `onStop`, `onTransitionSuccess`, `teardown`) — react to router events
 
@@ -25,7 +25,7 @@ hash-plugin/
 │   ├── factory.ts         — hashPluginFactory (validation, normalization, instance creation)
 │   ├── plugin.ts          — HashPlugin class (runtime behavior)
 │   ├── types.ts           — Types (HashPluginOptions)
-│   ├── hash-utils.ts      — Hash URL utility functions (extractHashPath, hashUrlToPath, createHashPrefixRegex)
+│   ├── hash-utils.ts      — Hash URL utility functions (extractHashPath, hashUrlToPath, ownHashUrlToPath, createHashPrefixRegex)
 │   ├── validation.ts      — Options validation (delegates to browser-env)
 │   └── constants.ts       — Constants (defaultOptions = sharedUrlPluginDefaults from browser-env + local hashPrefix, source, LOGGER_CONTEXT)
 ```
@@ -83,7 +83,7 @@ hashPluginFactory(opts?, browser?)   ← factory.ts
                 │           │  Constructor:
                 │           │  - registers start interceptor (via browser-env)
                 │           │  - pre-computes urlPrefix = `${base}#${hashPrefix}`
-                │           │  - calls api.extendRouter({buildUrl, matchUrl, getLocation, holdAddress, replaceHistoryState})
+                │           │  - calls api.extendRouter({buildUrl, matchUrl, urlToPath, getLocation, holdAddress, replaceHistoryState})
                 │           │  - creates popstate handler + hash-sync lifecycle (popstate & hashchange, via browser-env)
                 │           │
                 │           └── .getPlugin()  → Plugin { onStart, onStop, ... }
@@ -209,6 +209,7 @@ declare module "@real-router/core" {
   interface Router {
     buildUrl: (name: string, params?: Params, search?: SearchParams) => string;
     matchUrl: (url: string) => State | undefined;
+    urlToPath: (url: string) => string | undefined;
     replaceHistoryState: (
       name: string,
       params?: Params,
@@ -258,6 +259,7 @@ this.#removeExtensions = api.extendRouter({
   buildUrl: pluginBuildUrl,
   matchUrl: (url: string) =>
     api.matchPath(hashUrlToPath(url, prefixRegex)) ?? undefined,
+  urlToPath: (url: string) => ownHashUrlToPath(url, prefixRegex),
   getLocation: () => browser.getLocation(),
   holdAddress: this.#addressHold.holdAddress,
   replaceHistoryState: (name, params, search, opts) => {
@@ -286,7 +288,7 @@ this.#lifecycle = createHashSyncLifecycle({
   handler,
   cleanup: () => {
     this.#removeStartInterceptor();
-    this.#removeExtensions(); // ← removes buildUrl, matchUrl, getLocation, holdAddress, replaceHistoryState
+    this.#removeExtensions(); // ← removes buildUrl, matchUrl, urlToPath, getLocation, holdAddress, replaceHistoryState
   },
 });
 ```
@@ -395,19 +397,18 @@ User clicks back/forward (popstate) OR changes the fragment externally (hashchan
         │
         ├── start = { position: positions.current, state: router.getState() }
         │
-        ├── getRouteFromEvent(evt, api, location)
-        │     │
-        │     ├── "state" in evt && isState(evt.state)?   (popstate carries history.state;
-        │     │     YES: { name, params, search, path }       hashchange never does → fallback)
-        │     │
-        │     └── NO: api.matchPath(location)
-        │               └── Hash URL matching as fallback
+        ├── recorded = getRouteFromEvent(evt, api)
+        │     "state" in evt && isState(evt.state)? (a hashchange carries none)
+        │       api.makeState(name, params, search, path) of it : undefined
         │
-        ├── route found?
-        │     YES: await api.navigateToState(route, transitionOptions)
-        │     NO + allowNotFound: router.navigateToNotFound(location)
-        │     NO + !allowNotFound: api.emitTransitionError(ROUTE_NOT_FOUND) + returnOrRollback(start)
-        │                          (no silent navigateToDefault)
+        ├── recorded?
+        │     a route's state: await api.navigateToState(recorded, transitionOptions)
+        │     the not-found page, under allowNotFound: restoreNotFound(location) —
+        │       router.navigateToNotFound(), unless the router shows that page
+        │     otherwise: await api.readPath(location).navigate(…) — core commits
+        │       the route's state or the not-found page, or rejects
+        │     a throw before the navigation begins, not a RouterError → its line,
+        │       "Critical error in onPopState"
         │
         ├── catch (error):
         │     SAME_STATES → rollbackUrlToCurrentState() (nothing refused)
@@ -420,7 +421,8 @@ User clicks back/forward (popstate) OR changes the fragment externally (hashchan
         │       teardown drop the wait
         │       (a router that refused the watch → rollbackUrlToCurrentState())
         │     other RouterError → returnOrRollback(start)
-        │     otherwise: recoverFromCriticalError(error) → returnOrRollback(start)
+        │     otherwise → returnOrRollback(start); core has logged the error
+        │     a write that throws on the way → "Critical error in onPopState"
         │
         └── finally:
               newer.stop() unless the traversal waits on it
@@ -545,7 +547,7 @@ router.usePlugin(hashPluginFactory(opts))
         ├── REGISTERED.has(router)? → throws, nothing registered
         ├── new HashPlugin(...)
         │     ├── Registers start interceptor
-        │     └── api.extendRouter({buildUrl, matchUrl, getLocation, holdAddress, replaceHistoryState})
+        │     └── api.extendRouter({buildUrl, matchUrl, urlToPath, getLocation, holdAddress, replaceHistoryState})
         │           → stores returned unsubscribe as #removeExtensions
         │
         ├── plugin.getPlugin() → { onStart, onStop, onTransitionSuccess, teardown }

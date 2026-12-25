@@ -198,11 +198,19 @@ export class RealLink {
   private updateHref(): void {
     const href = this.href();
 
-    if (href !== undefined && href !== this.prevHref) {
-      this.anchor.setAttribute("href", href);
+    if (href === this.prevHref) {
+      return;
     }
 
     this.prevHref = href;
+
+    if (href === undefined) {
+      this.anchor.removeAttribute("href");
+
+      return;
+    }
+
+    this.anchor.setAttribute("href", href);
   }
 
   private updateActiveClass(): void {

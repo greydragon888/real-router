@@ -295,7 +295,8 @@ export class RouterLogger {
    * Features:
    * - Formats message with context: "[Context] message"
    * - Uses appropriate console method (log/warn/error)
-   * - Safe: checks for console existence (for non-browser environments)
+   * - Safe with no console, and with an argument the console cannot print
+   *   (`writeToHostConsole`)
    *
    * @param level - Console method to use ('log' | 'warn' | 'error')
    * @param context - Context identifier (prepended to message if present)
@@ -310,19 +311,11 @@ export class RouterLogger {
     message: string,
     args: unknown[],
   ): void {
-    // Safety check: ensure console exists and has the required method
-    // This is important for environments like Node.js tests or edge cases
-    if (
-      typeof console !== "undefined" &&
-      typeof console[level] === "function"
-    ) {
-      // Format message with context bracket notation for visual clarity
-      // Note: formatting is done inside the check to avoid unnecessary string allocation
-      // when console is not available
-      const formattedMessage = context ? `[${context}] ${message}` : message;
-
-      console[level](formattedMessage, ...args);
-    }
+    writeToHostConsole(
+      level,
+      context ? `[${context}] ${message}` : message,
+      args,
+    );
   }
 
   /**
@@ -394,12 +387,33 @@ export class RouterLogger {
 /**
  * The host console's `error`, where the host has one, for a line no logger can
  * carry: a callback failure of this logger (#1161) — never through the logger,
- * which would recurse — and a report of core's nets (`reportUnexpected`) that
- * threw, in the logger's `error` or in a read of the rejection. Core reads the
- * console in this module alone (`env-read-census.test.mjs`).
+ * which would recurse — and a report (`reportUnexpected`) that threw, in the
+ * logger's `error` or in a read of the failure. Core reads the console in this
+ * module alone (`env-read-census.test.mjs`).
  */
 export function reportToHostConsole(message: string, ...args: unknown[]): void {
-  if (typeof console !== "undefined" && typeof console.error === "function") {
-    console.error(message, ...args);
+  writeToHostConsole("error", message, args);
+}
+
+/**
+ * Core's one write to the host console, where the host has one. A console may
+ * throw on an argument it cannot print — Node's does on an `Error` whose
+ * `cause` is a revoked `Proxy` — and the line then goes out with what the
+ * console threw in place of the arguments. A console that throws on that too
+ * throws out of here.
+ */
+function writeToHostConsole(
+  level: LogLevel,
+  line: string,
+  args: unknown[],
+): void {
+  if (typeof console === "undefined" || typeof console[level] !== "function") {
+    return;
+  }
+
+  try {
+    console[level](line, ...args);
+  } catch (printError: unknown) {
+    console[level](line, printError);
   }
 }

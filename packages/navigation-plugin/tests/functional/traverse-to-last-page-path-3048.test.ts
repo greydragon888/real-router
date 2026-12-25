@@ -109,6 +109,41 @@ const PERSISTED_LANG = (() => {
 })();
 
 /**
+ * A `forwardState` interceptor that parses `sort` off the URL's text and refuses
+ * anything else, its own answer included. So a match reads a page of `list`, and
+ * a second pass of the interceptors over the state it made throws.
+ */
+const PARSED_SORT = {
+  routes: [
+    ...routerConfig,
+    {
+      name: "list",
+      path: "/list?sort",
+      encodeParams: ({ params, search }) => ({
+        params,
+        search: { ...search, sort: (search.sort as string[]).join(".") },
+      }),
+    },
+  ] satisfies Route[],
+  setup: (router: Router): void => {
+    getPluginApi(router).addInterceptor(
+      "forwardState",
+      (next, name, params, search) => {
+        if (name !== "list") {
+          return next(name, params, search);
+        }
+
+        if (typeof search?.sort !== "string") {
+          throw new TypeError("sort is not the URL's text");
+        }
+
+        return next(name, params, { ...search, sort: search.sort.split(".") });
+      },
+    );
+  },
+};
+
+/**
  * Two routes whose codec throws on a URL the route matches: `day` prints an
  * invalid date by throwing, and `filter` reads a value that is not JSON by
  * throwing.
@@ -381,11 +416,24 @@ const KEPT: readonly Cell[] = [
     expected: { outcome: "resolved /users/view/2", browser: "/users/view/2" },
   },
   {
-    // The router shows the page, and printing it throws: its route's codec
-    // cannot print the invalid date it read from the URL.
+    // The router printed the page's path from the text a link passed, and
+    // reading it back throws: the route's codec cannot print the invalid date
+    // it decodes from that text.
     name: "an earlier user, the page at a day its route's codec cannot print",
     routes: codecRouterConfig,
-    steps: [link("/users/view/1/"), link("/home"), link("/day/garbage")],
+    steps: [
+      link("/users/view/1/"),
+      link("/home"),
+      go("day", { day: "garbage" }),
+    ],
+    target: "users.view",
+    expected: { outcome: "resolved /users/view/1/", browser: "/users/view/1/" },
+  },
+  {
+    // The page is read, and printing it as an entry is printed throws.
+    name: "an earlier user, the page at a list whose interceptor refuses its own answer",
+    ...PARSED_SORT,
+    steps: [link("/users/view/1/"), link("/home"), link("/list?sort=a.b")],
     target: "users.view",
     expected: { outcome: "resolved /users/view/1/", browser: "/users/view/1/" },
   },
@@ -407,7 +455,7 @@ const KEPT: readonly Cell[] = [
 describe("navigation-plugin — traverseToLast skips the page the router shows (#3048, #3051)", () => {
   it("has a cell per shape — the tables are not vacuously green", () => {
     expect(SKIPPED).toHaveLength(13);
-    expect(KEPT).toHaveLength(9);
+    expect(KEPT).toHaveLength(10);
   });
 
   it.each(SKIPPED)(

@@ -153,7 +153,7 @@ export function createDirectionTracker(router: Router): DirectionTracker {
     replay = undefined;
   };
 
-  // Core also reports a refusal that starts no transition on
+  // Core also reports a failure that starts no transition on
   // `TRANSITION_ERROR`, and may do so while another transition runs. A
   // transition's own error carries a `toState` with that transition's
   // `context`, so another one does not settle it (#2779). With nothing in

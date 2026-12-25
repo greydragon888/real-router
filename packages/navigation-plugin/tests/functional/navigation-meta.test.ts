@@ -230,18 +230,17 @@ describe("Navigation Plugin — NavigationMeta", () => {
       expect(state.name).toBe("users.list");
     });
 
-    it("the navigation after one a throwing guard refused derives its own metadata", async () => {
+    it("the navigation after one a throwing guard failed derives its own metadata", async () => {
       await router.start();
 
       const lifecycle = getLifecycleApi(router);
+      const thrown = new Error("guard error");
 
       lifecycle.addActivateGuard("users.list", () => () => {
-        throw new Error("guard error");
+        throw thrown;
       });
 
-      await expect(router.navigate("users.list")).rejects.toMatchObject({
-        code: errorCodes.CANNOT_ACTIVATE,
-      });
+      await expect(router.navigate("users.list")).rejects.toBe(thrown);
 
       // router.navigate() stages no record, so nothing of the refused
       // attempt reaches the next navigation: it derives its own metadata

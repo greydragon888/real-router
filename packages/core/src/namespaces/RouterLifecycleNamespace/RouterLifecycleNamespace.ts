@@ -2,6 +2,7 @@
 
 import { errorCodes } from "../../constants";
 import { raiser, RouterError, markThrownError } from "../../RouterError";
+import { readAddress, refusalOf } from "../RoutesNamespace/readAddress";
 
 import type { NavigationOptions, State } from "../../types";
 import type { RouterLifecycleDependencies } from "./types";
@@ -16,7 +17,7 @@ const REPLACE_OPTS: NavigationOptions = Object.freeze({ replace: true });
  *
  * The commit door fails the start navigation `ROUTE_NOT_FOUND` on either arc:
  * `handleNavigateError` restates a failure as `TRANSITION_CANCELLED` only for a
- * navigation the machine cancelled, and the door's own `FAIL` is not a cancel.
+ * navigation the machine cancelled, and the door's failure cancels nothing.
  *
  * ⚠ Narrow on purpose: a `TRANSITION_CANCELLED` — a real supersede, a `stop()`
  * — is not a missing route and is rethrown.
@@ -96,30 +97,36 @@ export class RouterLifecycleNamespace {
     // Read BEFORE the window opens — the comparison below is the whole trigger,
     // and a single string read is what it costs a boot that moves nothing.
     const rootBeforeWindow = deps.getRootPath();
-    let matchedState = deps.matchPath(startPath);
+    // Read and decided as `PluginApi.readPath` reads and decides.
+    const read = (): State | undefined => {
+      const reading = readAddress(deps.matchPath, startPath);
+      const refusal = refusalOf(reading, options.allowNotFound, startPath);
 
-    if (!matchedState && !options.allowNotFound) {
-      const err = new RouterError(errorCodes.ROUTE_NOT_FOUND, {
-        path: startPath,
-      });
+      if (refusal !== undefined) {
+        const { error } = refusal;
 
-      // No report is emitted here, deliberately. `#unwindFailedStart` already
-      // sends FAIL for a start that threw while STARTING, and that is the edge
-      // which names no navigation — the two sibling refusals above (the
-      // cancelled-mid-window one and the path type guard) have always relied on
-      // it. Reporting here as well put a SECOND navigation-less FAIL on the
-      // table, and once the machine had moved on it landed on an in-band edge
-      // and stole it from a live navigation.
-      throw markThrownError(err);
-    }
+        throw error;
+      }
+
+      return reading.state;
+    };
+
+    // No report is emitted here, deliberately. `#unwindFailedStart` already
+    // sends FAIL for a start that threw while STARTING, and that is the edge
+    // which names no navigation — the two sibling refusals above (the
+    // cancelled-mid-window one and the path type guard) have always relied on
+    // it. Reporting here as well put a SECOND navigation-less FAIL on the
+    // table, and once the machine had moved on it landed on an in-band edge
+    // and stole it from a live navigation.
+    let matchedState = read();
 
     deps.completeStart();
 
-    // ⚑ The boot window may have MOVED THE ROOT, and then `matchedState` describes
-    // a URL this router no longer routes (#1752 gap D). `applyRootPath` rebuilds
-    // tree and matcher, so every path moves at once: committing the pre-move
-    // match announces a state naming a real route whose `path` matches nothing,
-    // as a healthy `TRANSITION_SUCCESS`.
+    // ⚑ The boot window may have MOVED THE ROOT, and then `matchedState`
+    // describes a URL this router no longer routes (#1752 gap D).
+    // `applyRootPath` rebuilds tree and matcher, so every path moves at once:
+    // committing the pre-move match announces a state naming a real route whose
+    // `path` matches nothing, as a healthy `TRANSITION_SUCCESS`.
     //
     // ⚑ **Degrade, not gate — #1750's rule applied, not contradicted.** The move
     // APPLIES; what was missing is the report. Re-deriving what the boot is about
@@ -136,13 +143,7 @@ export class RouterLifecycleNamespace {
     // and the `allowNotFound` fallback taking over. The root is different because
     // it leaves every route in place — nothing fails, so nothing reports.
     if (matchedState !== undefined && deps.getRootPath() !== rootBeforeWindow) {
-      matchedState = deps.matchPath(startPath);
-
-      if (!matchedState && !options.allowNotFound) {
-        throw markThrownError(
-          new RouterError(errorCodes.ROUTE_NOT_FOUND, { path: startPath }),
-        );
-      }
+      matchedState = read();
     }
 
     if (matchedState) {
@@ -164,12 +165,10 @@ export class RouterLifecycleNamespace {
       // matching nothing gets, and the same thing `replace()` does on a RUNNING
       // router when it drops the route the user is on (#950 / #1201).
       //
-      // ⚠ The `instanceof` is the TYPE narrowing, not a runtime term: `error` is
-      // `unknown`, and without it `error.code` does not compile. It is redundant
-      // at runtime — anything that is not a `RouterError` has no matching `code`
-      // and rethrows on the next clause anyway — so no test pins it and removing
-      // it leaves the whole tier green. What it reds is `type-check`. Named here
-      // because a silent redundancy reads as a guard that guards nothing.
+      // ⚑ The code alone does not say the route is gone: what a guard threw
+      // arrives here as the exit hands it on (#3088), and it may be a
+      // `RouterError` the application gave that code. So the tree is asked too,
+      // and a guard's failure on a route that is still there reaches the caller.
       //
       // ⚑ `options` is read once at the top of this method and the window cannot
       // change it: the options object is frozen per instance and `allowNotFound`
@@ -185,11 +184,11 @@ export class RouterLifecycleNamespace {
       // unreachable through them, and the widening that would reach it is pinned
       // by the `CANNOT_ACTIVATE` cell.
       //
-      // ⚠ Narrow deliberately, on BOTH runtime terms. Without `allowNotFound` there is
+      // ⚠ Narrow deliberately, on every term. Without `allowNotFound` there is
       // no state to degrade into and the rejection is correct, so the option the
-      // caller already chose decides. And only `ROUTE_NOT_FOUND` is caught: a
+      // caller already chose decides. And only a route that is gone is caught: a
       // guard refusing the boot, a cancellation or a plugin throwing are other
-      // failures and keep their codes.
+      // failures and reach the caller.
       //
       // ⚑ Window ONE needs nothing here and never did: it runs before
       // `matchPath`, so a wipe there leaves no match at all and the
@@ -203,7 +202,11 @@ export class RouterLifecycleNamespace {
       try {
         return await deps.navigateToState(matchedState, REPLACE_OPTS);
       } catch (error) {
-        if (!options.allowNotFound || !isMissingRoute(error)) {
+        if (
+          !options.allowNotFound ||
+          !isMissingRoute(error) ||
+          deps.hasRoute(matchedState.name)
+        ) {
           throw error;
         }
 

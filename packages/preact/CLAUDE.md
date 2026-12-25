@@ -513,18 +513,24 @@ that strips `undefined` values before passing to `<Link>`.
 Lock: `shallowEqual.properties.ts` Inv 10 + reified single-example test for
 the documented case pair.
 
-### `buildHref` Graceful Fallback on Plugin Error
+### `buildHref` Graceful Fallback on a Throw
 
-`shared/dom-utils/link-utils.ts:buildHref` wraps the call to
-`router.buildUrl?.()` + `router.buildPath()` in a `try/catch`: when either
-throws (typically `Route "…" is not defined` from a typo in `routeName`),
-the helper logs `[real-router] Route "<name>" is not defined. The element
-will render without an href attribute.` to `console.error` and returns
-`undefined`. `<Link>` then renders `<a>` **without** an `href` attribute —
-the page stays alive instead of crashing the render tree.
+`shared/dom-utils/link-utils.ts:buildHref` builds the whole href in one
+`try/catch`. On a throw it returns `undefined` and writes one line to
+`console.error`, and `<Link>` renders `<a>` **without** an `href` attribute —
+the page stays alive instead of crashing the render tree. The line says which
+of the two it was:
+
+- `[real-router] Route "<name>" is not defined. The element will render
+  without an href attribute.` — the route table has no such route, typically a
+  typo in `routeName`;
+- `[real-router] The href of route "<name>" could not be built. The element
+  will render without an href attribute.`, with the error as the second
+  argument — a route of the table that cannot be printed: a param nobody gave,
+  a query key in `routeParams`, an `encodeParams` or a `forwardTo` that threw.
 
 ```tsx
-// Typo in routeName → buildPath throws → buildHref returns undefined
+// Typo in routeName → no such route → buildHref returns undefined
 <Link routeName="usres">Users</Link>
 // Renders: <a class="..." onClick=...>Users</a>
 // Console:  [real-router] Route "usres" is not defined. The element will render without an href attribute.

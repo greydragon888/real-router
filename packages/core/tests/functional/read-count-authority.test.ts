@@ -2111,7 +2111,6 @@ describe("the public door inventory (#1901)", () => {
     "getPluginApi.buildNavigationState",
     "getPluginApi.buildPathResolved",
     "getPluginApi.claimContextNamespace",
-    "getPluginApi.emitTransitionError",
     "getPluginApi.extendRouter",
     "getPluginApi.forwardState",
     "getPluginApi.getAdoptedOrigins",
@@ -2128,6 +2127,7 @@ describe("the public door inventory (#1901)", () => {
     "getPluginApi.makeState",
     "getPluginApi.matchPath",
     "getPluginApi.navigateToState",
+    "getPluginApi.readPath",
     "getPluginApi.setRootPath",
     "getPluginApi.subscribeDiagnostic",
     "getRoutesApi.add",
@@ -2340,11 +2340,11 @@ describe("the forwardTo fold's no-default arm (#1952)", () => {
 /**
  * How many times core reads a caller-owned SCALAR slot (#2085).
  *
- * These four doors read a single slot — a State's `name`, a thrown Error's three
- * fields, an array's `length` — and each of them asked once to DECIDE and again
- * to USE. The scalar shape is not new to this file (`#1882` counts a free
- * function's name reads, `#1843` a dependency name's coercions); what is new is
- * that the slot is read for one purpose and used for another.
+ * These doors read a single slot — a State's `name`, an array's `length` — and
+ * each of them asked once to DECIDE and again to USE. The scalar shape is not
+ * new to this file (`#1882` counts a free function's name reads, `#1843` a
+ * dependency name's coercions); what is new is that the slot is read for one
+ * purpose and used for another.
  *
  * ⚑ One table, one assertion, so a door that starts asking twice again reds
  * here rather than in whichever test happens to exercise it. The OUTCOMES those
@@ -2609,51 +2609,6 @@ describe("how many times core reads a caller-owned SCALAR slot (#2085)", () => {
       router.dispose();
     }
 
-    // ── wrapSyncError · the three slots it copies off a thrown Error ──────
-    {
-      const router = createRouter([
-        { name: "home", path: "/home" },
-        { name: "g", path: "/g" },
-      ]);
-
-      await router.start("/home");
-
-      const order: string[] = [];
-      const counts: Record<string, number> = {
-        cause: 0,
-        message: 0,
-        stack: 0,
-      };
-      const thrown = new Error("boom");
-
-      for (const key of ["message", "stack", "cause"]) {
-        Object.defineProperty(thrown, key, {
-          configurable: true,
-          get(): unknown {
-            counts[key] += 1;
-            order.push(key);
-
-            return key;
-          },
-        });
-      }
-
-      getLifecycleApi(router).addActivateGuard("g", () => () => {
-        throw thrown;
-      });
-
-      await router.navigate("g").catch(() => undefined);
-
-      table["wrapSyncError · thrown.cause"] = counts.cause;
-      table["wrapSyncError · thrown.message"] = counts.message;
-      table["wrapSyncError · thrown.stack"] = counts.stack;
-      // ⚑ The ORDER is behaviour too: these are the caller's getters, and a
-      // hoist that reads `cause` first would run application code in a sequence
-      // the plain literal never produced.
-      table["wrapSyncError · read ORDER"] = order;
-      router.dispose();
-    }
-
     // ── areParamValuesEqual · val.length, through a proxied array ─────────
     {
       const router = createRouter([{ name: "s", path: "/s?a" }]);
@@ -2687,10 +2642,6 @@ describe("how many times core reads a caller-owned SCALAR slot (#2085)", () => {
     expect(table).toStrictEqual({
       "navigateToState · state.name": 1,
       "areStatesEqual · state1.name": 1,
-      "wrapSyncError · thrown.cause": 1,
-      "wrapSyncError · thrown.message": 1,
-      "wrapSyncError · thrown.stack": 1,
-      "wrapSyncError · read ORDER": ["message", "stack", "cause"],
       "areParamValuesEqual · val1.length": 1,
     });
   });
@@ -2698,7 +2649,7 @@ describe("how many times core reads a caller-owned SCALAR slot (#2085)", () => {
   const liveClass = liveClassSites();
 
   it("DERIVED — the live class across every package, each site classified", () => {
-    // ⚑ The table above MEASURES four doors. This one ENUMERATES the class they
+    // ⚑ The table above MEASURES some doors. This one ENUMERATES the class they
     // belong to, by walking every package's `src` and the bare `shared/`
     // sources rather than by trusting a sweep run once.
     //

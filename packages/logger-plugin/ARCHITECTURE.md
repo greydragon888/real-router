@@ -45,10 +45,10 @@ graph LR
     end
 ```
 
-| Import source         | What it uses                                | Purpose                                     |
-| --------------------- | ------------------------------------------- | ------------------------------------------- |
-| **@real-router/core** | `PluginFactory`, `Plugin`                   | Types of the factory and of what it returns |
-| **@real-router/core** | `State`, `NavigationOptions`, `RouterError` | Lifecycle hook parameter types              |
+| Import source         | What it uses                                | Purpose                                                                          |
+| --------------------- | ------------------------------------------- | -------------------------------------------------------------------------------- |
+| **@real-router/core** | `PluginFactory`, `Plugin`                   | Types of the factory and of what it returns                                      |
+| **@real-router/core** | `State`, `NavigationOptions`, `RouterError` | Lifecycle hook parameter types; `onTransitionError` takes `RouterError \| Error` |
 
 The plugin takes two functions from core at run time, both in `internal/params-diff.ts`: `areParamValuesEqual` from `@real-router/core/validation` tells a changed value from an unchanged one, and `putField` from `@real-router/core/utils` writes an entry of the diff.
 
@@ -102,7 +102,7 @@ interface HeardTransition {
 }
 ```
 
-An event is the transition's **own** when its `toState` carries the record's `context`. Core announces ends with no start before them — a refusal, a revalidation of `replace()`, a not-found commit — and a plugin registered on a running router hears ends whose starts it missed. Such an end is one console line, without marks, measures or timing.
+An event is the transition's **own** when its `toState` carries the record's `context`. Core announces ends with no start before them — a failure that starts no transition, a revalidation of `replace()`, a not-found commit — and a plugin registered on a running router hears ends whose starts it missed. Such an end is one console line, without marks, measures or timing.
 
 ### Internal Managers
 
@@ -167,8 +167,8 @@ onTransitionCancel(toState, fromState?)
 
 onTransitionError(toState?, fromState?, err)
     ├── if own → span.end("router:transition-error:{label}", "router:transition-failed:{label}")
-    ├── if logError → console.error("[ctx] Transition error: {code} (Xms when own)", { error, stack, to, from })
-    └── if own → resetTransitionState()
+    ├── if logError → console.error("[ctx] Transition error: {code or name} (Xms when own)", { error, stack, to, from })
+    └── if own → resetTransitionState()   (in a finally: a console may throw on an error it cannot print)
 
 onStop()
     ├── groups.close()
@@ -283,7 +283,7 @@ All marks/measures are visible in browser DevTools Performance tab. A leave appr
 | `onTransitionSuccess` | `console.log`   | `logTransition`   | `[ctx] Transition success (Xms)` — no timing on a not-found commit |
 | `onTransitionSuccess` of a revalidation | `console.log` | `logTransition` | `[ctx] State revalidated: {from} → {to}` |
 | `onTransitionCancel`  | `console.warn`  | `logTransition`   | `[ctx] Transition cancelled (Xms)`      |
-| `onTransitionError`   | `console.error` | `logError`        | `[ctx] Transition error: {code} (Xms)` — no timing on a refusal that starts no transition |
+| `onTransitionError`   | `console.error` | `logError`        | `[ctx] Transition error: {code or name} (Xms)` — the error's own `code` when it is a string, its `name` otherwise; no timing on a failure that starts no transition |
 | params diff (`state.params`) | `console.log` | `shouldLogParams` | `[ctx]  params Changed: { ... }` |
 | search diff (`state.search`) | `console.log` | `shouldLogParams` | `[ctx]  search Changed: { ... }` |
 

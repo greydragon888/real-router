@@ -39,7 +39,7 @@ The API reference lives on the wiki: [browser-plugin](https://github.com/greydra
 | Topic | Wiki section |
 | ----- | ------------ |
 | Options and their validation | [Configuration Options](https://github.com/greydragon888/real-router/wiki/browser-plugin#3-configuration-options) |
-| `buildUrl`, `matchUrl`, `getLocation`, `holdAddress`, `replaceHistoryState` and `start()` | [Router Interaction](https://github.com/greydragon888/real-router/wiki/browser-plugin#5-router-interaction) |
+| `buildUrl`, `matchUrl`, `urlToPath`, `getLocation`, `holdAddress`, `replaceHistoryState` and `start()` | [Router Interaction](https://github.com/greydragon888/real-router/wiki/browser-plugin#5-router-interaction) |
 | Navigation source and direction | [`state.context.browser`](https://github.com/greydragon888/real-router/wiki/browser-plugin#5a-state-context-statecontextbrowser) |
 | URL fragments | [`state.context.url`](https://github.com/greydragon888/real-router/wiki/browser-plugin#5b-state-context-statecontexturl) |
 | `isState` and the exported types | [Additional Exports](https://github.com/greydragon888/real-router/wiki/browser-plugin#5c-additional-exports) |

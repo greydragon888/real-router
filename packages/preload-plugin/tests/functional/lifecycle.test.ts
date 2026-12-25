@@ -9,7 +9,7 @@ import {
   createTestRouter,
   fireMouseOver,
   fireTouchStart,
-  setupMatchUrl,
+  setupUrlToPath,
   waitForTimer,
 } from "../helpers/testUtils";
 
@@ -33,7 +33,7 @@ describe("preload-plugin — lifecycle", () => {
       { name: "home", path: "/", preload: () => preloadFn },
     ]);
 
-    setupMatchUrl(router);
+    setupUrlToPath(router);
     cleanup = router.usePlugin(preloadPluginFactory());
 
     const anchor = createAnchor("/");
@@ -52,7 +52,7 @@ describe("preload-plugin — lifecycle", () => {
       { name: "home", path: "/", preload: () => preloadFn },
     ]);
 
-    setupMatchUrl(router);
+    setupUrlToPath(router);
     cleanup = router.usePlugin(preloadPluginFactory());
     await router.start("/");
 
@@ -72,7 +72,7 @@ describe("preload-plugin — lifecycle", () => {
       { name: "home", path: "/", preload: () => preloadFn },
     ]);
 
-    setupMatchUrl(router);
+    setupUrlToPath(router);
     cleanup = router.usePlugin(preloadPluginFactory());
     await router.start("/");
     router.stop();
@@ -91,7 +91,7 @@ describe("preload-plugin — lifecycle", () => {
       { name: "home", path: "/", preload: () => preloadFn },
     ]);
 
-    setupMatchUrl(router);
+    setupUrlToPath(router);
     cleanup = router.usePlugin(preloadPluginFactory());
     await router.start("/");
     router.stop();
@@ -110,7 +110,7 @@ describe("preload-plugin — lifecycle", () => {
   it("teardown removes listeners and router extension", () => {
     const { router } = createTestRouter([{ name: "home", path: "/" }]);
 
-    setupMatchUrl(router);
+    setupUrlToPath(router);
     const unsubscribe = router.usePlugin(preloadPluginFactory());
 
     expect("getPreloadSettings" in router).toBe(true);
@@ -195,7 +195,7 @@ describe("preload-plugin — lifecycle", () => {
     unsubscribe();
   });
 
-  it("gracefully does nothing without browser-plugin (matchUrl unavailable)", async () => {
+  it("does nothing without a URL plugin", async () => {
     const preloadFn = vi.fn().mockResolvedValue(undefined);
     const { router } = createTestRouter([
       { name: "home", path: "/", preload: () => preloadFn },
@@ -220,7 +220,7 @@ describe("preload-plugin — lifecycle", () => {
       { name: "home", path: "/", preload: () => preloadFn },
     ]);
 
-    setupMatchUrl(router);
+    setupUrlToPath(router);
     cleanup = router.usePlugin(preloadPluginFactory());
     await router.start("/");
 
@@ -245,7 +245,7 @@ describe("preload-plugin — lifecycle", () => {
       { name: "home", path: "/", preload: () => preloadFn },
     ]);
 
-    setupMatchUrl(router);
+    setupUrlToPath(router);
     const unsubscribe = router.usePlugin(preloadPluginFactory());
 
     await router.start("/");
@@ -271,7 +271,7 @@ describe("preload-plugin — lifecycle", () => {
       { name: "home", path: "/", preload: () => preloadV1 },
     ]);
 
-    setupMatchUrl(router);
+    setupUrlToPath(router);
     cleanup = router.usePlugin(preloadPluginFactory());
     await router.start("/");
 
@@ -313,7 +313,7 @@ describe("preload-plugin — lifecycle", () => {
       { name: "home", path: "/", preload: () => preloadV1 },
     ]);
 
-    setupMatchUrl(router);
+    setupUrlToPath(router);
     cleanup = router.usePlugin(preloadPluginFactory());
     await router.start("/");
 
@@ -354,7 +354,7 @@ describe("preload-plugin — lifecycle", () => {
       { name: "other", path: "/other", preload: () => vi.fn() },
     ]);
 
-    setupMatchUrl(router);
+    setupUrlToPath(router);
     cleanup = router.usePlugin(preloadPluginFactory());
     await router.start("/");
 
@@ -395,7 +395,7 @@ describe("preload-plugin — lifecycle", () => {
       { name: "foo", path: "/foo" },
     ]);
 
-    setupMatchUrl(router);
+    setupUrlToPath(router);
     cleanup = router.usePlugin(preloadPluginFactory());
     await router.start("/");
 
@@ -429,7 +429,7 @@ describe("preload-plugin — lifecycle", () => {
       },
     ]);
 
-    setupMatchUrl(router);
+    setupUrlToPath(router);
     cleanup = router.usePlugin(preloadPluginFactory());
     await router.start("/");
 
@@ -461,7 +461,7 @@ describe("preload-plugin — lifecycle", () => {
       { name: "catchall", path: "/*rest" },
     ]);
 
-    setupMatchUrl(router);
+    setupUrlToPath(router);
     cleanup = router.usePlugin(preloadPluginFactory());
     await router.start("/");
 
@@ -473,8 +473,8 @@ describe("preload-plugin — lifecycle", () => {
 
     expect(router.getPreloadedState?.(anchor.href)?.name).toBe("catchall");
 
-    // Re-hover to repopulate, then add a more-specific /promo route. matchUrl
-    // now resolves /promo to the new exact route, so the catch-all snapshot is
+    // Re-hover to repopulate, then add a more-specific /promo route. The link
+    // now leads to the new exact route, so the catch-all snapshot is
     // stale and must be dropped.
     fireMouseOver(createAnchor("/promo"));
     getRoutesApi(router).add({ name: "promo", path: "/promo" });

@@ -238,6 +238,9 @@ export interface Options<
    * When `trailingSlash: "preserve"`, the source path's trailing-slash choice
    * is kept on the rewritten path.
    *
+   * The option decides only which path the state carries: a match prints the
+   * state at either value, and refuses a URL whose state does not print (#3017).
+   *
    * @default true
    */
   rewritePathOnMatch: boolean;
@@ -296,16 +299,26 @@ export interface Plugin {
   onTransitionLeaveApprove?: (toState: State, fromState?: State) => unknown;
   onTransitionCancel?: (toState: State, fromState?: State) => unknown;
   /**
-   * Also called for a navigation refused before it starts — `SAME_STATES`,
-   * for one — and for a plugin's `emitTransitionError`, and that may happen
-   * while another transition is in flight. A transition's own error carries a
-   * `toState` with the `context` its `onTransitionStart` received; a refusal's
-   * `toState` is `undefined` or a state with a `context` of its own (#2779).
+   * Also called for a failure that starts no transition — a refusal
+   * (`SAME_STATES`, for one), a `forwardTo` callback that throws, an address a
+   * URL plugin could not read, a `navigateToNotFound()` that does not leave —
+   * and that may happen while another transition is in flight. A transition's
+   * own error carries a `toState` with the `context` its `onTransitionStart`
+   * received; the `toState` of such a failure is `undefined` or a state with a
+   * `context` of its own (#2779).
+   *
+   * `err` is the object the caller's promise rejects with (#3088): a
+   * `RouterError` when the router decided — a guard answering `false`, no
+   * route, the same state — and otherwise what was thrown: by application or
+   * plugin code, a guard's throw included, or by the router itself on input it
+   * cannot use — a missing path param, a `forwardTo` callback that names no
+   * route. A value that is not an `Error`, or cannot be read, arrives as an
+   * `Error` whose `cause` it is.
    */
   onTransitionError?: (
     toState: State | undefined,
     fromState: State | undefined,
-    err: RouterError,
+    err: RouterError | Error,
   ) => unknown;
   onTransitionSuccess?: (
     toState: State,
@@ -519,6 +532,11 @@ export interface Route<
    * `{ params, search }` — transform whichever channel you own and pass the
    * other through. The path slots are built from the returned `params`, the
    * query string from the returned `search`.
+   *
+   * `matchPath` runs it too, on the state it makes of a URL, and a throw here
+   * refuses that URL (#3017). So it must print what {@link decodeParams}
+   * returns, a key it left out included, the URL's own values where the route
+   * has no decoder, and what a route that forwards here brings.
    */
   encodeParams?: (channels: ParamsSearch) => ParamsSearch;
   /**
@@ -528,6 +546,18 @@ export interface Route<
    * such as a `Date` (#2834). Runs inside `matchPath`, **before** any
    * search-schema plugin validation — the v1 transformation order (engine
    * codec → plugin).
+   *
+   * It answers a URL in one of three ways (#3017):
+   *
+   * - it returns the channels. A query value it cannot read, and the route can
+   *   do without, it leaves out: the URL opens as one without the key;
+   * - `throw noMatch()` — the URL is not this route's, as `2026-13-45` is no
+   *   date. It then goes where a URL no route matches goes: to a catch-all
+   *   (`/*rest`), or to no route;
+   * - any other throw refuses the URL: the operation that read it fails.
+   *
+   * A child's URL, an index child's too, runs the child's decoder alone: a
+   * child that carries a param this one checks needs a check of its own.
    *
    * Only the URL side runs it: `navigate`, `buildPath` and `makeState` take
    * params in the form it returns. So it must undo `encodeParams` and add no

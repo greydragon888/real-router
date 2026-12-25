@@ -1,9 +1,15 @@
 import { describe, it, expect, vi } from "vitest";
 
-import { createRouter, errorCodes, events } from "@real-router/core";
+import {
+  createRouter,
+  errorCodes,
+  events,
+  RouterError,
+} from "@real-router/core";
 import { getLifecycleApi, getPluginApi } from "@real-router/core/api";
 
 import { createTestRouter } from "../../helpers";
+import { watchProcess } from "../../helpers/thenables";
 
 const codeOf = (error: unknown): string | undefined =>
   (error as { code?: string }).code;
@@ -162,6 +168,32 @@ describe("commit-gate #1169 — stop/dispose/abort from a transition listener", 
   });
 });
 
+/** What an application may hand `abort()`, and a read by core throws on. */
+const UNREADABLE_REASONS: readonly (readonly [
+  kind: string,
+  build: () => unknown,
+])[] = [
+  [
+    "a revoked Proxy",
+    () => {
+      const { proxy, revoke } = Proxy.revocable({}, {});
+
+      revoke();
+
+      return proxy;
+    },
+  ],
+  [
+    "a RouterError whose code getter throws",
+    () =>
+      Object.defineProperty(new RouterError("APP"), "code", {
+        get: (): never => {
+          throw new Error("code getter");
+        },
+      }),
+  ],
+];
+
 describe("#1197 — external abort during async subscribeLeave canonicalizes", () => {
   it("rejects RouterError(TRANSITION_CANCELLED), not the raw reason, with no spurious error", async () => {
     const router = createTestRouter();
@@ -195,28 +227,67 @@ describe("#1197 — external abort during async subscribeLeave canonicalizes", (
     expect(onError).not.toHaveBeenCalled();
   });
 
+  it("the table registers its cells", () => {
+    expect(UNREADABLE_REASONS).toHaveLength(2);
+  });
+
+  it.each(UNREADABLE_REASONS)(
+    "a reason core cannot read — %s: the cancellation carries it, and nothing goes uncaught (#3244)",
+    async (_kind, build) => {
+      const router = createTestRouter();
+      const controller = new AbortController();
+      const reason = build();
+      let failure: unknown;
+
+      await router.start("/home");
+      router.subscribeLeave(() => new Promise<void>(() => undefined));
+
+      const seen = await watchProcess(async () => {
+        const nav = router.navigate("items", { id: "1" }, undefined, {
+          signal: controller.signal,
+        });
+
+        controller.abort(reason);
+        failure = await nav.catch((error: unknown) => error);
+      });
+
+      // The identity as a boolean: the report of a failed comparison reads the
+      // value, and that read throws in place of the report.
+      expect({
+        code: codeOf(failure),
+        carriesTheReason: (failure as { reason?: unknown }).reason === reason,
+        ...seen,
+      }).toStrictEqual({
+        code: errorCodes.TRANSITION_CANCELLED,
+        carriesTheReason: true,
+        unhandled: [],
+        uncaught: [],
+      });
+    },
+  );
+
   it("threads an internal cancel (RouterError) through unchanged (#943 reason preserved)", async () => {
     const router = createTestRouter();
+    let left: AbortSignal | undefined;
 
     await router.start("/home");
 
     // Async leave parks; a second navigate supersedes → internal cancel whose
     // reason is already a RouterError(TRANSITION_CANCELLED) — passed through.
-    router.subscribeLeave(
-      () => new Promise<void>((resolve) => setTimeout(resolve, 50)),
-    );
+    router.subscribeLeave(({ signal }) => {
+      left ??= signal;
+
+      return new Promise<void>((resolve) => setTimeout(resolve, 50));
+    });
 
     const first = router.navigate("items", { id: "1" });
 
     await new Promise((r) => setTimeout(r, 5));
     const second = router.navigate("index");
+    const failure = await first.catch((error: unknown) => error);
 
-    const code = await first.then(
-      () => undefined,
-      (error: unknown) => codeOf(error),
-    );
-
-    expect(code).toBe(errorCodes.TRANSITION_CANCELLED);
+    expect(codeOf(failure)).toBe(errorCodes.TRANSITION_CANCELLED);
+    expect(failure).toBe(left?.reason);
 
     await second;
   });

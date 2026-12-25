@@ -121,11 +121,11 @@ describe("nav-pipeline Phase 2 — producer agreement", () => {
   });
 
   /**
-   * The `matchPath` rebuild under `rewritePathOnMatch` hands the same codec the
-   * channels the match publishes: `canonical.path` becomes `state.params`, so
-   * an edit in place there would publish the ENCODED value (#3016).
+   * A match prints its state through the same codec, over the channels it
+   * publishes: `canonical.path` becomes `state.params`, so an edit in place
+   * there would publish the ENCODED value (#3016).
    */
-  it("gives the route codec a MUTABLE copy of both channels on the matchPath rebuild", () => {
+  it("gives the route codec a MUTABLE copy of both channels on a match", () => {
     const r = createRouter([
       {
         name: "e",
@@ -142,7 +142,7 @@ describe("nav-pipeline Phase 2 — producer agreement", () => {
     const state = getPluginApi(r).matchPath("/e/1?q=z");
 
     expect(state?.path).toBe("/e/P?q=S");
-    // The edit reaches the rebuilt path and nothing else.
+    // The edit reaches the printed path and nothing else.
     expect(state?.params).toStrictEqual({ id: "1" });
     expect(state?.search).toStrictEqual({ q: "z" });
   });

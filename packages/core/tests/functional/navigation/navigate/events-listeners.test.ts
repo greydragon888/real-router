@@ -3,7 +3,7 @@ import { describe, beforeEach, afterEach, it, expect } from "vitest";
 import { events, errorCodes } from "@real-router/core";
 import { getPluginApi, getLifecycleApi } from "@real-router/core/api";
 
-import { captureSyncThrow, createTestRouter } from "../../../helpers";
+import { captureSyncThrow, createTestRouter, labelOf } from "../../../helpers";
 
 import type { Router, State, RouterError } from "@real-router/core";
 
@@ -145,9 +145,9 @@ describe("router.navigate() - events listeners", () => {
           (
             _toState: State | undefined,
             _fromState: State | undefined,
-            error: RouterError,
+            error: RouterError | Error,
           ) => {
-            errorLog.push(`error:${error.code}`);
+            errorLog.push(`error:${labelOf(error)}`);
           },
         );
 

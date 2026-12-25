@@ -121,7 +121,7 @@ describe("createDismissableError dismissal vs new-error race (Angular)", () => {
 
         expect(boundary.errorContext()).not.toBeNull();
       } else {
-        expect(after.$implicit.code).toBe("ROUTE_NOT_FOUND");
+        expect(after.$implicit).toHaveProperty("code", "ROUTE_NOT_FOUND");
       }
       /* eslint-enable vitest/no-conditional-expect */
     }

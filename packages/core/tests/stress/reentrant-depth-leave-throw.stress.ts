@@ -10,7 +10,7 @@
 // The sync subscribeLeave dispatch is the ONE case that actually load-bears it: a
 // sync leave throw is caught into `firstSyncError` and RE-THROWN *after* the
 // `finally` (EventBusNamespace `#dispatchDepth--` at the leave dispatch → `throw
-// ensureError(firstSyncError)`). Drop that `finally` decrement and the throw leaks
+// firstSyncError`). Drop that `finally` decrement and the throw leaks
 // the increment — depth stays > 0, and every subsequent top-level navigate() is
 // permanently, falsely rejected with REENTRANT_NAVIGATION. Functionally covered
 // 1-shot (leave-approve-integration); this pins it across N navigations.

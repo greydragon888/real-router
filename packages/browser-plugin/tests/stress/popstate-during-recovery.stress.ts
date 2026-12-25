@@ -96,19 +96,9 @@ describe("B7.7 — popstate during CANNOT_DEACTIVATE recovery", () => {
       expect(replaceStateSpy).toHaveBeenCalledTimes(3);
       expect(router.getState()).toStrictEqual(pinnedState);
 
-      // Plugin-specific critical logs (`Critical error in onPopState` /
-      // `Failed to recover`) must NOT fire — CANNOT_DEACTIVATE is a
-      // RouterError, rollback path handles it silently. Core may still
-      // log `Unexpected navigation error` at its own level; we filter
-      // those out and only fail on browser-plugin's own loud paths.
-      const pluginCriticalCalls = errorSpy.mock.calls.filter(
-        ([msg]) =>
-          typeof msg === "string" &&
-          (msg.includes("Critical error in onPopState") ||
-            msg.includes("Failed to recover")),
-      );
-
-      expect(pluginCriticalCalls).toHaveLength(0);
+      // A guard's refusal is an expected outcome: neither core nor the plugin
+      // writes a line.
+      expect(errorSpy).not.toHaveBeenCalled();
     } finally {
       router.stop();
       unsubscribe();

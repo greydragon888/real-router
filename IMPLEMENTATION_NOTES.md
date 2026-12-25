@@ -6435,6 +6435,8 @@ Added `decodeURIComponent()` to both key and value extraction in `defaultParseQu
 
 ## Unified Strict-Mode Behavior on Unmatched URLs (#483)
 
+> **Superseded in part (2026-12-24, #3017).** The contract stands; the copies of it in the doors do not. A door reads its address with `PluginApi.readPath(path)`, core decides what the address is, and the refusal reaches the observers through the exit of #3088. `PluginApi.emitTransitionError` is removed. See "An address is read in one place of core, a codec can say that a URL is not its route's, and a matched state prints".
+
 ### Problem
 
 `allowNotFound: false` had inconsistent semantics depending on the entry point:
@@ -6479,6 +6481,8 @@ router.usePlugin(() => ({
 ```
 
 > **Updated (2026-12-07).** The sample does not land on the default route. `onTransitionError` runs inside the failed navigation's event dispatch, so the synchronous `navigateToDefault` throws `REENTRANT_NAVIGATION` (the reentrancy ban of #1035); the router logs it as an error in a `$$error` listener and stays where it was. Deferred with `queueMicrotask(() => void router.navigateToDefault({ replace: true }))`, the call lands on the default route.
+>
+> **Updated (2026-12-22, #3088).** `err` is `RouterError | Error`, and the sample's `err.code` does not compile: the check is `"code" in err && err.code === "ROUTE_NOT_FOUND"`.
 
 ### Why this matters
 
@@ -6639,6 +6643,8 @@ The owner of #2067 (`#recordOwner`, `#traverseSeq`), both retirements in `traver
 
 ## sources, dom-utils, logger-plugin: a Refusal That Starts No Transition Is Not the End of the One in Flight (#2779)
 
+> **Updated (2026-12-24, #3017).** A plugin has no `emitTransitionError`. What it reported comes from core now: an address `PluginApi.readPath` could not read, or one no route matches under `allowNotFound: false`. It starts no transition either, so the rule below covers it.
+
 ### Problem
 
 Core reports a refusal that starts no transition — `SAME_STATES`, an unknown route name, a mis-channelled key at `navigateToState` — and a plugin's `emitTransitionError` on the same `TRANSITION_ERROR` a transition's own failure uses, and may report them while another transition is in flight. `createTransitionSource` reset its snapshot to idle on any `TRANSITION_ERROR`; `createDirectionTracker` took one for the end of the transition in flight, so a Back was published as `forward` when the refusal came in while an async `canDeactivate` held it, or while a navigation the Back then cancelled was in flight; `logger-plugin` measured the refusal against the running transition's start mark and closed its console group.
@@ -6688,6 +6694,8 @@ Each listener ends the transition only on an error whose `toState` carries that 
 - **Left open, measured during the sweep.** Application code core runs mid-navigation outside any counted window: accessor reads of the caller's `opts` and `signal` (a signal with an own `aborted` accessor), the logger's callback, a start interceptor and the boot's own `matchPath`, a `$stop` listener of `dispose()`, which boots a router about to be disposed, and `getInternals(router).start`, which takes neither `canStart()` nor the ban. Separately, a guard's quiet cancel (`TRANSITION_CANCELLED` or an `AbortError` thrown on a live navigation) emits no terminal event and leaves the machine in the transition, and a guard that redirects to a route an async guard holds and then refuses gets its own refusal on the promise while `TRANSITION_CANCEL` announced it cancelled. The first is closed by #2787 (next section).
 
 ## core: a Quiet Cancel Leaves the Band Through `CANCEL` (#2787)
+
+> **Updated (2026-12-22, #3088).** `completeTransition` sends no `FAIL` of its own, and `handleGuardError` recognises no quiet cancel: `failNavigation` sends one `CANCEL` or `FAIL` for a failure, whichever arc it came by. `mayFail` refuses a stale `FAIL` on one arc, a commit that throws after another navigation started inside it. The band check below stands for such a commit too: a restart begun inside it is not failed by what it then throws. See "A failed navigation leaves by one exit, and what was thrown arrives as it was thrown".
 
 ### Problem
 
@@ -6951,6 +6959,8 @@ The original RFC proposed adding `wrapWrite?: (write: () => void) => void` to `c
 
 ## `getPluginApi(router).navigateToState(state, opts)` — plugin-only bypass for `buildNavigateState` (#525)
 
+> **Superseded in part (2026-12-24, #3017).** A plugin hands `navigateToState` a state it holds: a history entry it recorded, a stack of its own. An address goes through `PluginApi.readPath(path)`, whose `navigate()` commits the matched state the same way, and `getRouteFromEvent` reads the recorded entry alone. See "An address is read in one place of core, a codec can say that a URL is not its route's, and a matched state prints".
+
 > ⚠ Superseded in part on 2026-09-10 (#2144): the copy `navigateToState` makes
 > is sealed before the pipeline sees it, and `completeTransition` builds a
 > second frozen state for the commit instead of writing `transition` into this
@@ -7094,6 +7104,8 @@ For hash, both URL plugins use a **lazy read** in `onTransitionSuccess`: on the 
 `#` is the route delimiter in hash-plugin → URL fragments are structurally incompatible. `pluginBuildUrl` accepts `hash` option for typing parity (TS interface merge needs identical signatures across all 3 URL plugins) but ignores it at runtime + emits one-time `console.warn`. Inline `let warned = false` pattern — existing `createWarnOnce` from `shared/browser-env/ssr-fallback.ts` has SSR-specific signature `(context) => (method) => void` and didn't fit.
 
 ## `hashchange` listener for hash-plugin — external fragment changes (#759)
+
+> **Updated (2026-12-24, #3017).** `getRouteFromEvent` has no `matchPath` fallback. It answers `undefined` for a `hashchange`, and the handler reads the address with `PluginApi.readPath`.
 
 **Problem.** `hash-plugin` synced the router only on `popstate`. But per [MDN](https://developer.mozilla.org/en-US/docs/Web/API/Window/popstate_event), `popstate` fires only on history **traversal** (back/forward). A same-document **fragment navigation** — a native `<a href="#/users">`, a manual address-bar hash edit, or `location.hash = "..."` from app/third-party code — fires `hashchange`, not `popstate`. So an external hash change updated the URL while the router stayed on the old route. (browser-plugin is unaffected: for it a path change is a full navigation / popstate.)
 
@@ -16089,6 +16101,8 @@ Two kinds of ignored paths under `.claude/` stay visible to knip, none of them c
 
 ## Where core runs the application's code: the cheap wave closes its windows, and a census of the calls holds them (#2786, #2797, 2026-10-23)
 
+> **Superseded in part (2026-12-22, #3088).** A refusal a synchronous guard consulted by `navigateToNotFound()` lets escape is what the guard threw, and the caller gets it — `REENTRANT_NAVIGATION`, not `CANNOT_DEACTIVATE` ("A failed navigation leaves by one exit, and what was thrown arrives as it was thrown"). The router still stays where it was.
+
 **Problem.**
 
 - Core calls the application's code from the middle of its own operations, and a navigation or a `stop()` + `start()` started there ran to completion while the operation went on with what it had read before. #2786 measured six places on `master` @ `1e359490f`: an own getter of the caller's `opts`, an own `aborted` getter of `opts.signal`, the logger's `callback`, a `start` interceptor and the boot's `decodeParams`, a `$stop` listener of `dispose()`, and `getInternals(router).start`. The class census (B1, B2 of `.claude/class-chain-2778-2026-10-21/`) found more of the kind: the guards `navigateToNotFound()` consults, the `getInternals` doors that commit, a second read of the name `systemCommit` checked, the caller's signal during the bridge's registration, the guard factories `replace()` compiles before its revalidation window, and a `subscribeLeave` listener that fails with another navigation's end.
@@ -17460,6 +17474,8 @@ plugins: [angular({ tsconfig, disableTypeChecking: true }), aotScope]
 > unhandled; adopting it would take a second path beside the one read of
 > `then`.
 
+> **Superseded in part (2026-12-22, #3088).** At `navigateToNotFound()` a guard's throw and its rejection land apart: the throw is what the door throws, and the rejection stays a warning after the refusal, because the door has answered by then. See "A failed navigation leaves by one exit, and what was thrown arrives as it was thrown".
+
 ### Problem
 
 A callback core calls may return a thenable whatever its type declares, and its rejection is the callback failing (class #3109). At `e9bab90aa` nine places of core met such a value, and all but two carried a copy of their own: a `?.then` read and `then.call(…)` in the emitter, a duck test and `Promise.resolve` in the log callback, a duck test and `Promise.allSettled` at the leave listeners, a `?.then` read and `Promise.resolve` at the synchronous guard check, a module-local adopter in the guard walk, a duck test and `.then` on the interceptor's own value at `start`, `consumeThenable` at checks and teardowns, and a duck test that refused an async plugin factory without consuming its promise at `usePlugin`. Measured on `e9bab90aa`, each a cell of `thenable-adoption-3110.test.ts`:
@@ -17533,7 +17549,7 @@ Each place takes the answer through `adoptThenable` and refuses a thenable in th
 ### Why
 
 - **Refuse and consume: owner decision 2 of 2026-12-07 (#3109)**, with its measurement of the standalone routers. It is the form `runChecks` already takes, the rejection's reason dropped.
-- **The channel of the callback's own throw, swallowing doors included: parity, owner decision 2 of 2026-10-25 (#3109).** A door that catches the callback's throw catches the refusal: an async `encodeParams` leaves `canNavigateTo` answering `false`, `start()` and `matchPath` on the source path and a `<Link>` without an `href`, and is loud at `buildPath` and `navigate`.
+- **The channel of the callback's own throw, swallowing doors included: parity, owner decision 2 of 2026-10-25 (#3109).** A door that catches the callback's throw catches the refusal: an async `encodeParams` leaves `canNavigateTo` answering `false`, `start()` and `matchPath` on the source path and a `<Link>` without an `href`, and is loud at `buildPath` and `navigate`. **Superseded in part on 2026-12-24 (#3017):** `matchPath` throws the refusal and `start()` rejects with it, because a match prints the state it hands out.
 - **Every hop, not the exit alone.** The seam rebuilds `{ name, params, search }` from each hop's answer before the interceptor outside reads it, so an inner interceptor's thenable would become a plain object there; only a check at the hop sees it.
 - **What it costs.** One `then` read on an object or function answer per place, none on a primitive, none on the function a guard factory returns; a `then` getter that throws ends the call as the callback's own throw does, and a thenable that is not a native promise has its `then` called inside the call, before the refusal. The seam with no interceptor registered reads nothing. The time is not measured.
 - **Recorded as unsupported.** A thenable that reaches core other than as a callback's answer: a static option value — TypeScript rejects it too, and core calls nothing there — a getter or a proxy trap, a value nested in the answer, a platform coercion (among them `toJSON` in `objectComparisonKey`'s JSON arm, a query value's ToPrimitive, `String()` in a message). A codec wrapper `getRoutesApi` hands out and an application installs on another route reads `then` twice, and its refusal names the route it came from. `assertForwardToShape` still reads `constructor.name` through the function and judges a wrapper by its own source, so a plain function wrapping a transpiled `async` `forwardTo` passes registration and is refused at its first call. A `Function.prototype.call` replaced after load decides that check as well, since the captured intrinsic is called through it; such a callback, too, is refused at its first call.
@@ -17587,6 +17603,8 @@ Each historical form, printed and run with CONTROL green: `13dbedae1^` (the abor
   - found by the walk: a function or an array carrying a `then` of its own where core narrows the answer by `typeof` or `Array.isArray`. The guard factory takes a function as the guard, and `usePlugin` refuses a function as no object; the walk takes such a value for no thenable.
 
 ## A guard's `AbortError` is a failure, and liveness alone decides a cancel (#3119, 2026-12-07)
+
+> **Superseded in part (2026-12-22, #3088).** The `AbortError` still fails a live navigation, and it arrives as the guard threw it: the one error of a guard still re-coded is the `RouterError` core ended another navigation with. See "A failed navigation leaves by one exit, and what was thrown arrives as it was thrown".
 
 **Problem.**
 
@@ -17943,6 +17961,8 @@ Of 169 solving runs from 2026-09-07 to 2026-12-10, 58 (34 %) ran while a related
 
 ## `start()`'s net and the predicate it asks are published from `@real-router/core/utils` (#3196, 2026-12-10)
 
+> **Superseded in part (2026-12-23, #3088).** A console that throws on an argument it cannot print, as Node's does, does not end the report: `RouterLogger.ts` writes the line again with what the console threw in place of its arguments. A console that throws on that line too still leaves its throw unhandled. See "A failed navigation leaves by one exit, and what was thrown arrives as it was thrown".
+
 ### Problem
 
 A promise a package hands the application kept core's unhandled-rejection policy only when it was core's own promise, passed on by identity (class D′, #3195). `traverseToLast`'s own refusals (#2848) and `hydrateRouter`'s `async` body (#3198) are promises of their packages, and a package could not reach the policy: `@real-router/core/utils` held seven names, neither the net nor the predicate among them; `PluginApi` has no such member; a wrapper installed through `extendRouter` reports twice. A copy meant a `WatchedPromise` over the unexported `IntrinsicPromise` and a second list of the codes. Measured on `94893fd7f` by the umbrella's probe: `void traverseToLast(…)` and `void hydrateRouter(…)` raised `unhandledRejection`, and `navigate` and `start` did not.
@@ -18127,7 +18147,7 @@ A battery of 48 mutants (`.claude/prompts/mutants.mjs`, the whole `door-census` 
 - **One `try` over the whole body.** The lookup's throws — a route codec that refuses an entry the lookup reads among them —, the check at `navigateToState:entry` and `REENTRANT_NAVIGATION` from a router listener all leave as a rejection: a `try` that leaves out the lookup fails 28 cells of `tests/functional`, one that leaves out `#stage` fails 6, `pending-traverse-retired-1802.test.ts` among them.
 - **`start()`'s policy for the plugin's own refusals** (owner decision 2 of #3195): one line when nothing handles the refusal, none when the caller handles it before yielding. "No history entry" stays a plain `Error`.
 - **What changed besides.** The navigation path settles one microtask earlier, as `router.navigate()` does. The plugin's own refusals settle later — `.catch` at the second hop, `await` at the third — and come as a `WatchedPromise`. On a router that has not started, the call hands out core's frozen cached rejection, the object `router.navigate()` returns.
-- **A codec's throw on an entry is not caught in `entryToState`.** An entry whose URL a route's `decodeParams` refuses makes each history extension that reaches it throw, as before, and the `traverseToLast` lookup rejects with that error through the net. A catch there, like the one `printedPagePath` has for the page, was written in this change and taken out by the owner (2026-12-11): the history extensions are doors of the class "`matchPath` is total on its input", and the owner's decision (c) of #3017 puts one boundary in core and leaves the doors untouched. With the catch put back, both cells of the `REFUSALS` row "a route codec refuses an entry the lookup reads" fail.
+- **A codec's throw on an entry is not caught in `entryToState`.** An entry whose URL a route's `decodeParams` refuses makes each history extension that reaches it throw, as before, and the `traverseToLast` lookup rejects with that error through the net. A catch there, like the one `printedPagePath` has for the page, was written in this change and taken out by the owner (2026-12-11): the history extensions are doors of the class "`matchPath` is total on its input", and the owner's decision (c) of #3017 puts one boundary in core and leaves the doors untouched. With the catch put back, both cells of the `REFUSALS` row "a route codec refuses an entry the lookup reads" fail. **Updated on 2026-12-24 (#3017):** (a) replaced (c), and the rule stands: a door reads its address with `PluginApi.readPath`, so it has nothing to catch. `traverseToLast` and the other extensions read their entries that way and skip one they cannot read, with a line (the entry "A reader of an address answers without a throw").
 - **Measured on the fix:** rolling the whole fix back turns 17 cells of `tests/functional` red, all of them in `traverse-to-last-unawaited-2848.test.ts`.
 
 ## A test holds the shape of a package README (#3226, 2026-12-11)
@@ -18153,6 +18173,8 @@ A battery of 62 mutants (`.claude/prompts/mutants.mjs`, 25 tests) met its expect
 The check reads `#` headings, fenced code blocks and pipe tables. Options written as a paragraph or a list inside a section pass it, as do a setext heading and an HTML table: the rule holds those.
 
 ## `hydrateRouter` hands back `start()`'s net over its body (#3198, 2026-12-11)
+
+> **Superseded in part (2026-12-22, #3088).** A start's navigation passes `#settle` by, through `bootToState`, so the rejection of the `onStart` example under "Why" gives one line and not two: the line of the net, and only when nobody awaits the call. See "A failed navigation leaves by one exit, and what was thrown arrives as it was thrown".
 
 ### Problem
 
@@ -18343,7 +18365,7 @@ try {
 - **The start's own transition is told by its `context` object.** Core gives every transition a fresh one; the first `TRANSITION_START` while the start runs is the start's, and a start that commits a not-found page starts none, so its commit counts as the start's. A cancel or an error of that transition ends the hold at once: a guard's redirect, and a redirect a listener of the start's error defers to a microtask — measured to commit before `hydrateRouter` rejects — write their own URL. A refusal of another navigation (`SAME_STATES` while the step runs, #2779) changes nothing.
 - **The step runs once, a microtask after the first call.** `completeHydration()` assigns its promise before any of the body runs, so every call returns it. Two calls made while the start runs — two roots over one router, an application's call beside an adapter's — both navigated otherwise: the second superseded the first, and its claim of the `hydration` namespace failed, so the one commit went unmarked. A call through a reference taken earlier, made from a listener of the step's own navigation, gets the same promise rather than a second run, which core refused with two warnings. The member goes when the body runs. Code after the call in the same synchronous pass still reads the server's state, and a leave listener that returns the step's own promise waits on itself (exotic, unsupported).
 - **The application's navigations come first, and the step waits for them.** While a transition runs — from its `TRANSITION_START` to the end event with the same `context` — the step waits; with none running, it moves while the router is still on the server's state and the browser on the address it opened. An application that redirects on mount keeps its redirect, and a navigation the step waited for that is then refused no longer leaves the router on the server's state under the opened address: the step moves after it. A transition that starts after the step's own supersedes it, and the step moves once more. Counting starts is what tells a supersede from a cancel nothing took over — a guard's or a listener's — which fails the step: taken for a supersede, such a cancel looped with no task between the moves. The address is the one `hydrateRouter` read, matched at each move: re-read while the URL plugin returns the browser from a refused Back, it committed the refused page or wrote over its entry, so a step whose browser no longer shows the opened address fails instead, unless the address it shows is the server's path. The check reads the address, not the entry: under `browser-plugin` and `hash-plugin` an entry pushed at the same address before the step — a dialog that opens on mount and pushes its own entry — is the one the step's commit replaces; `navigation-plugin` takes such a push as a navigation of its own.
-- **The step's promise rejects when the router stays on the server's state.** A caller that awaits it learns that the step failed and why: `ROUTE_NOT_FOUND` for an address no route matches under `allowNotFound: false`, the rejection of its navigation, the cancel nothing took over or a second supersede, a `TRANSITION_CANCELLED` when the browser no longer shows the opened address, the start's error for a step taken while a failing start ran. Each failure is one line of the router's logger — the step's `warn` for what core does not log, core's `error` for an unexpected rejection, to which the step adds nothing — and a failed start is reported by `hydrateRouter`'s rejection alone. The `warn` on an expected refusal departs from class D′'s silence (#3195) on purpose: the router then stays on a state the address does not show. The step's own promise carries a rejection handler, so a dropped call raises no unhandled rejection; a promise derived from it without one does, as one derived from `navigate()` does. **Superseded in part on 2026-12-15 (#3267):** a failure of the step's own that core does not report is the step's `error`, and its `warn` is for a refusal or a cancel the router expects — "The step of `completeHydration()` writes a line for a failure of its own" below.
+- **The step's promise rejects when the router stays on the server's state.** A caller that awaits it learns that the step failed and why: `ROUTE_NOT_FOUND` for an address no route matches under `allowNotFound: false`, the rejection of its navigation, the cancel nothing took over or a second supersede, a `TRANSITION_CANCELLED` when the browser no longer shows the opened address, the start's error for a step taken while a failing start ran. Each failure is one line of the router's logger — the step's `warn` for what core does not log, core's `error` for an unexpected rejection, to which the step adds nothing — and a failed start is reported by `hydrateRouter`'s rejection alone. The `warn` on an expected refusal departs from class D′'s silence (#3195) on purpose: the router then stays on a state the address does not show. The step's own promise carries a rejection handler, so a dropped call raises no unhandled rejection; a promise derived from it without one does, as one derived from `navigate()` does. **Superseded in part on 2026-12-15 (#3267):** a failure of the step's own that core does not report is the step's `error`, and its `warn` is for a refusal or a cancel the router expects, when the router is still on the server's state (#3017, 2026-12-22) — "The step of `completeHydration()` writes a line for a failure of its own" below.
 - **Scroll restoration keys the entry the browser shows while the address is held, and the router's state as well.** Installed while `completeHydration` is on the router, or learning the hold at the router's first commit (the Angular order), it keeps the key of the server's state and the address the URL plugin reads then. A commit that leaves the server's state for another, and a `pagehide`, save the position under the router's key, as without the hold, and under the key of the state that address shows — the address itself when no route matches it or its matching throws, the path of the not-found page the step commits there — so under `browser-plugin` and `navigation-plugin` a Back to the opened entry restores the position, and under `navigation-plugin`, the one plugin that restores on a reload, an F5 of it too. Both read the address the hold began with: at a commit the URL plugin has already written the next one, and at a `pagehide` under `navigation-plugin` the address may already be that of a link the router has not committed, whose reload then restored this page's offset (measured in Chromium 159 and WebKit 27.2). The router's key keeps the position when a script rewrites the address in place to the server's path, which no commit reports: keyed by the opened address alone, a Back or an F5 after an analytics script stripped `utm_*` restored 0. A commit that keeps the server's state, a reload, writes the router's key alone. The hold ends at the first commit to another key, or at a commit after which the address differs from the one it began with.
 - **The mark lives in `state.context`.** Every listener reads it from the state it is handed, and the namespace claim keeps another plugin from writing the key. The adapters read it through `shared/dom-utils/page-load.ts`, which casts `state.context` and does not import `ssr-utils`; the loader scaffolding in `shared/ssr` imports `ssr-utils` and reads it through the `StateContext` augmentation. A program that augments `StateContext` with a `hydration` of its own no longer compiles beside `ssr-utils`.
 - **Angular takes the step in `afterNextRender`.** The step's body runs a microtask after the call, after the render pass: its commit reaches the view transitions' `appRef.tick()`, which Angular refuses inside a render pass (NG0101).
@@ -18426,14 +18448,14 @@ The step wrote a line where it decided to fail and where its navigation rejected
 ### Solution
 
 - **One point writes the step's line.** The `catch` around the step's body writes it for every failure but two: the start's, which `hydrateRouter` reports, and a rejection of the step's navigation core does not expect, for which core writes its `error`. `complete()` puts that rejection in a set the `catch` reads, and does so before it answers a cancel: the step takes any value whose `code` is the cancel's for one, and core logs such a value when it is not a `RouterError`. It tells that rejection from its own throws by a flag set once `api.navigateToState()` has returned its promise: a check refuses by throwing from the call, before core's net holds the navigation.
-- **The line follows the class's split.** A refusal or a cancel the router expects is the step's `warn`, the departure of #3195's decision 6; anything else is `error [ssr-utils] Unexpected completeHydration error`. A `forwardTo` that throws as the step reads the address, which the step's `warn` reported, is an error line now.
+- **The line follows the class's split.** A refusal or a cancel the router expects is the step's `warn`, the departure of #3195's decision 6; anything else is `error [ssr-utils] Unexpected completeHydration error`. A `forwardTo` that throws as the step reads the address, which the step's `warn` reported, is an error line now. **Superseded in part on 2026-12-22 (#3017):** the `warn` is written only when the router is on the server's state as the step fails. An application whose answer has committed by then — a redirect to another page that `onTransitionError` defers by a microtask, with no guard or leave listener to wait for — gets the rejection and no line: the reason for the departure, a router that stays on a state the address does not show, does not hold there. A redirect that still runs leaves the line, which is true when it is written. A step that waited for its end would hold the caller's promise, which that redirect may itself wait for; a line that waited alone would keep the step's listeners past the step. **Superseded in part on 2026-12-24 (#3017):** the line of a `forwardTo` that throws as the step reads the address is core's. The step reads it with `PluginApi.readPath`, and what the read threw is a rejection of the step's navigation.
 - **The outcome census of #2796 reads an awaited promise a declaration holds.** `awaitedSign` takes an awaited identifier to its sources, as `rejectOf` does for `.catch`, so `complete()`'s handler of its navigation's rejection — the call held in a `const`, then awaited — stays a `reject:navigateToState (try)` place with its `identity:call-extent` verdict. A spelling cell holds the form.
 
 ### Why
 
 - **Each failure is one line** (#3195, decision 6), and the code the step calls decides where it can fail. A line at each throw site misses the next site; the `catch` around the body covers one the step does not have yet.
 - **An error line for a failure the router does not expect.** Class D′ writes such a failure at `error` — core's `Unexpected navigation error`, the lines of `hydrateRouter()` and `traverseToLast()` — and decision 6 departs from it for an expected refusal or cancel alone. Vue Router 5.6.1, on `cross-router-bench`'s pin, splits the same way: a navigation failure it expects prints nothing, and any other error goes to `console.error` (`triggerError` in `dist/vue-router.js`).
-- **What it does not hold** — exotic, unsupported, no issue: a value whose prototype cannot be read, thrown at one of the step's reads. `isExpectedRejection` throws on it, so the step rejects with that throw and writes no line; at the address read the step's `warn` reported it before. Closing it takes an isolated report like core's `reportUnexpected`, which core does not export. A throw of a URL plugin's `release()` in the step's `finally` escapes the line too; the shipped plugins' release only clears a field.
+- **What it does not hold** — exotic, unsupported, no issue: a value whose prototype cannot be read, or a `RouterError` whose `code` cannot, thrown at one of the step's reads. `isExpectedRejection` throws on it, so the step rejects with that throw and writes no line; at the address read the step's `warn` reported it before. Closing it takes an isolated report like core's `reportUnexpected`, which core does not export. A throw of a URL plugin's `release()` in the step's `finally` escapes the line too; the shipped plugins' release only clears a field.
 - **Measured on the change:** each of the 15 mutants of the 13 terms the fix adds or moves turns from 1 to 21 of `ssr-utils`' 369 cells red, and the fix reverted turns 8 red; a renamed row of the battery turns the census of #3200 red, and `awaitedSign` reverted turns two cells of #2796's red.
 
 ## A workaround carries its removal condition, and a report reads it (#3241, 2026-12-15)
@@ -18509,7 +18531,7 @@ export function lockSharedError(error: RouterError): void {
 ```
 
 - `markThrownError` records the error as one core built, which is what `navigationEnds.ts` asks, and freezes nothing. It is core-internal. The raiser's `code` tag calls it, so the validation plugin's refusal is marked and open without a change of its own.
-- `@real-router/core/utils` keeps `freezeThrownError`, `@deprecated`, returning its argument. Every release of the URL plugins since September 2026 imports it — the latest are browser 0.29.0, hash 0.19.0 and navigation 0.21.0 — and so did the validation plugin's 0.15.0 to 0.28.1; each one's peer range admits this core. Measured on the three latest dists from npm against this core's source with the export removed: each fails to link, `SyntaxError: The requested module '@real-router/core/utils' does not provide an export named 'freezeThrownError'`; with the no-op, each loads. Removing it breaks a core-only upgrade of an application that holds one of those releases. The plugins in this repository build their unmatched-URL error with `new RouterError(...)` and call nothing: that error reaches `emitTransitionError` and the Navigation API intercept, and neither records a navigation's end.
+- `@real-router/core/utils` keeps `freezeThrownError`, `@deprecated`, returning its argument. Every release of the URL plugins since September 2026 imports it — the latest are browser 0.29.0, hash 0.19.0 and navigation 0.21.0 — and so did the validation plugin's 0.15.0 to 0.28.1; each one's peer range admits this core. Measured on the three latest dists from npm against this core's source with the export removed: each fails to link, `SyntaxError: The requested module '@real-router/core/utils' does not provide an export named 'freezeThrownError'`; with the no-op, each loads. Removing it breaks a core-only upgrade of an application that holds one of those releases. The plugins in this repository build their unmatched-URL error with `new RouterError(...)` and call nothing: that error reaches `emitTransitionError` and the Navigation API intercept, and neither records a navigation's end: core records only an error it built.
 - The four cached errors go through `lockSharedError`: a write or a `delete` of a field core wrote is refused, and the object stays extensible for the tools.
 - The cached rejections are `new IntrinsicPromise(executor)`, frozen after their suppression as before. `IntrinsicPromise` is the class core's own `async` functions return, so where the global name holds a replacement installed before core loads and `async` is native, the frozen promise is the engine's, whose `then` writes nothing on it. Through the constructor, not a static: `replaced-global-promise-3106.test.ts` installs a class there that has no `reject`.
 - `thrown-error-open-authority-2775.test.ts` drives one producer behind each door its tables list — the doors consumer code receives an error through — and writes into what arrives as the two tools do. Two static scans judge `src`: no call closes a value the type checker types `RouterError` — a helper's return, a binding and a type parameter alike, the closer reached through an alias or a destructure — and every error a module holds at its top level, derived from the constructions rather than from a name, is locked by a statement of its own file. The first is typed because a closer at the call site of a helper that returns the error was invisible to a scan that walks up from each construction: measured, freezing at `EventBusNamespace`'s `#refuseSystemCommit` call left that scan green.
@@ -19728,6 +19750,155 @@ And a correction could not reach the page: it waited for the next green weekly r
 - An inline `to` with params holds an object inside an object, so that link renders with its parent, as it did before.
 
 **The guard.** `tests/property/link.properties.ts` of both adapters asks the comparator about any name and value, and holds the `<a>` of a link against the same `<a>` written by the page. The name of a handler in the list of what to compare by content would bring the defect back for that handler: `shallowEqual` compares keys, and a function has none of its own, so a new handler can pass for the old one. The comment at the list says so, and the properties ask about the common handlers by name.
+
+## A failed navigation leaves by one exit, and what was thrown arrives as it was thrown (#3088, 2026-12-22)
+
+**Problem.**
+
+- **Each door reported its own failures.** Nine places reported to the observers, and six ways out told them nothing: a dynamic `forwardTo`, a `defaultRoute` callback or a descriptor's getter that threw, the three refusals of `navigateToDefault()`, a throw inside `executeNavigation` before the announce, and a `start()` whose boot window moved the root.
+- **"Application code threw" came in three shapes.** A guard that returned `false`, one that threw an `AuthError` and one that rejected with `TypeError: Failed to fetch` gave the caller and `onTransitionError` the same `CANNOT_ACTIVATE`, and the thrown object was out of reach. A leave listener, a codec on `start()` and a plugin's `emitTransitionError` put the thrown object on the channel as it was, and `logger-plugin` printed `Transition error: undefined`. A `forwardTo` that threw on `navigate()` reached no observer.
+- **The type promised a `RouterError` for all of it:** `Plugin.onTransitionError`, two snapshots of `sources`, rx `events$`, the `RouterErrorBoundary` of six adapters, Angular's `ErrorContext` and the `$$error` event behind them.
+
+**Solution.**
+
+```ts
+// A guard of "admin" throws `expired`, an AuthError.
+const failure = await router.navigate("admin").catch((error) => error);
+
+// Before: a RouterError coded CANNOT_ACTIVATE, here and in onTransitionError
+// After:  failure === expired, here and in onTransitionError
+```
+
+- **One exit.** `failNavigation` (`transition/errorHandling.ts`) takes the failure of every navigation a door makes and returns the object the door rejects with, or throws. Inside the transition it reports through the machine — `FAIL`, or `CANCEL` for a cancellation — and outside it past the machine, a cancellation to no observer. The doors report nothing themselves, and `completeTransition` sends no `FAIL` of its own. One point stays beside the exit: `STARTING --FAIL--> IDLE`, which `Router.#unwindFailedStart` sends for a start that fails before `completeStart()`. `failure-report-authority-3088.test.ts` holds the calls that can report as a list.
+- **A guard's throw is not re-coded.** `rethrowAsRouterError` and `wrapSyncError` are gone: a guard's `CANNOT_ACTIVATE` or `CANNOT_DEACTIVATE` says that it answered something other than `true`. One thrown value is still re-coded, on a copy: the `RouterError` core ended another navigation with (#1606, #2796). A thrown `RouterError(TRANSITION_CANCELLED)` still cancels quietly (#933). A value that is not an `Error` arrives as the `cause` of one, and so does one core cannot read: its prototype throws (#3244), or it is a `RouterError` whose `code` does (owner decision, 2026-12-22).
+- **The 404 door hands on what the guard threw.** `navigateToNotFound()` asks `canDeactivate` synchronously, and `#checkGuardSync` took a throw for a refusal and logged a warning. The throw now leaves the check: `canNavigateTo()` and `replace()`'s revalidation answer `false` with the same warning, and the door gives it to the exit and throws it. A synchronous guard that starts a navigation there and lets the ban's refusal escape gives the caller `REENTRANT_NAVIGATION`. An async guard is still a refusal, and its rejection a warning.
+- **`start()`'s navigation has a door of its own, `bootToState`:** `navigateToState` without the `#settle` checkpoint.
+- **The type is `RouterError | Error`** in each of those places, and nothing in `src` casts the channel to `RouterError`. `logger-plugin` labels a failure by its own `code` when that is a string, and otherwise by its `name`.
+- **The exit records what it hands out as a navigation's end** (`navigationEnds.ts`) where core built it, a refusal before the announce included.
+
+**Why.**
+
+- **The standalone routers hand on what was thrown** (`cross-router-bench` pins, measured). Vue Router 5.6.1 rejects `push()` with the guard's error and passes the same object to `onError`; TanStack Router (router-core 1.171.39) keeps it in `match.error`; React Router 8.5.3 gives a loader's error to the error boundary.
+- **The exit writes no log line** (owner decision, 2026-12-20). `#settle` logs each unexpected rejection of the `navigate` family, caught or not, because the adapters' links drop the rejection and the line is what a developer sees of it. `start()`'s net logs a rejection only when nobody subscribed to it (#2868), and that is why `bootToState` exists: through `#settle`, a start nobody awaits would write two lines and an awaited one would write one. A bug a guard throws is unexpected, so it gets the line of its door.
+- **The 404 door logs for itself.** It throws past `#settle`, navigation-plugin's handler prints nothing of what it throws, and the History plugins' handlers nothing of a `RouterError`. Without a line, a bug in `canDeactivate` would hold the user on the page with no trace, where the warning had been one.
+- **A refusal before the announce is an end too.** A guard that awaits `router.navigate()` to the current page would otherwise fail its own navigation with that inner `SAME_STATES`, which the Back and Forward handlers of the three URL plugins read as "the router is already there".
+- **`start()` asks the tree before it falls back to a 404.** Under `allowNotFound` it commits `UNKNOWN_ROUTE` for a `ROUTE_NOT_FOUND`, and an application's `RouterError` with that code, thrown by a guard of a live route, arrives as thrown.
+- **What a `start` interceptor throws past `STARTING` reaches the caller as it is**, whatever the value. No observer hears it, and a server may tell a loader's `Response` by its class.
+- **The read of `code` stands in a condition.** Rollup 4.69.3 with `treeshake: "smallest"` and Rolldown 1.5.0 with `propertyReadSideEffects: false` drop a bare `void error.code` (measured), and core goes through the application's bundler.
+- **`mayFail` has one arc left to refuse:** a navigation that has committed and then fails, because the caller's signal starts another navigation and throws inside `removeEventListener`. For the failure of a cancelled one the exit sends no `FAIL`.
+- **A line the console cannot print goes out again without its arguments** (2026-12-23). For a value core cannot read, the exit hands out an `Error` with that value as its `cause`, and Node 26.15 cannot print one whose `cause` is a revoked `Proxy`, or a `Proxy` whose `getPrototypeOf` trap throws: `console.error` throws. `reportUnexpected` answered with a second line that carried the same error and threw as well. `navigate()`, and a `start()` or `hydrateRouter()` that nobody awaited, left an unhandled rejection, which ends a Node process, and no line; `navigateToNotFound()` threw the console's error in place of the failure; the logger's `callback` heard nothing. Chromium, Firefox and WebKit print the error. The guard stands in `RouterLogger.ts`, which writes every line of core's to the console, and not in `reportUnexpected`. There the callback would still hear nothing, and a `subscribe()` listener that throws such an error would still fail a navigation that has committed and keep the next listeners from hearing it. `logger-plugin` writes to the console itself, and closes the group of its transition in a `finally`. `InkLink` writes to it as well and is not covered: an `onSelect` that throws such an error, or rejects with it, ends the CLI, and that is left unsupported.
+- **The cells of `net-report-isolated-3244.test.ts` print as Node does** (`tests/helpers/nodeConsole.ts`). On a stub of `console.error` that ignored its arguments all 115 passed; with the arguments formatted 46 of them failed.
+
+**Measured.** 34 cases over the six doors, each with the caller, the observers and both loggers. Everyone who holds the failure holds one object in 28 cases before and in 32 after; the two left are a quiet cancel, which `onTransitionCancel` hears, and the start whose boot window moved the root (#3294). The thrown object was out of reach in 12 cases and is in one, another navigation's end. `Transition error: undefined` went from 10 lines to none.
+
+**The price.**
+
+- `navigate/same-state-reject` takes 8.5 to 10.4 % longer than on `master` (p25 of three series, `node --no-opt --no-maglev`). The owner accepted it: what would take most of it back is a report past the exit.
+- An application whose `fallback` or hook reads `error.code` without a check stops compiling.
+- A `RouterError` an application throws keeps its `code`, and core and the URL plugins read it as the router's own. One coded `SAME_STATES` is not supported: it tells a URL plugin that the router stands where the browser went.
+
+## An address is read in one place of core, a codec can say that a URL is not its route's, and a matched state prints (#3017, 2026-12-24)
+
+**Problem.**
+
+- **Each door read its address itself.** `start()`, a popstate, a `hashchange`, the `navigate` event of navigation-plugin, the step of `completeHydration()` and `traverseToLast()` each called `matchPath` and decided what its answer meant. The rule for an address no route matches had four copies. One throw of a route's `decodeParams` ended in a rejected `start()`, in a console line of the popstate handler that no observer heard, or in an error on `window`; for a link under navigation-plugin the browser then loaded the address as a new document.
+- **A codec could not say that a URL is not its route's.** A throw meant that and a defect at once, and a not-found page on a matched route took a detour: `navigateToNotFound()` from the page, `LoaderNotFound` from a loader, a parse of the address on the server.
+- **A URL opened a state that does not print.** A match ran `encodeParams` only to rewrite the path, and a `try` around the rewrite kept the source path whatever failed there (#1157, #3016). Under `rewritePathOnMatch: false` nothing printed. `navigate("user", {})` is refused for the missing `id`, and a URL whose decoder dropped the `id` was committed; that page could not build a link to itself.
+
+**Solution.**
+
+```ts
+// Before, in short, in the popstate handler
+const state = getRouteFromEvent(evt, api, location); // the recorded entry, else api.matchPath(location)
+
+if (state) {
+  await api.navigateToState(state, options);
+} else if (allowNotFound) {
+  router.navigateToNotFound(location);
+} else {
+  api.emitTransitionError(new RouterError("ROUTE_NOT_FOUND", { path: location }));
+}
+
+// After, for an address the entry does not record
+const reading = api.readPath(location);
+const { state } = reading;
+
+await (state === undefined || state.name === UNKNOWN_ROUTE
+  ? reading.navigate() // the not-found page, or the refusal
+  : reading.navigate(options));
+```
+
+- **One place.** `readAddress` and `refusalOf` (`RoutesNamespace/readAddress.ts`) read an address and decide it for `start()` and for `PluginApi.readPath(path)`. The plugin's member answers `{ state, refused, navigate }` before anything moves; `navigate()` acts on that answer, and a refusal leaves by the exit of #3088, one object for the caller and the observers. The not-found page is committed without a transition, as `navigateToNotFound()` commits it, unless the door passes options. The doors keep what is theirs: how to take the browser back, and which addresses the browser loads itself (#2724). `PluginApi.emitTransitionError` has no caller left and is removed (#2339).
+- **`throw noMatch()`** from `decodeParams` sends the URL to a catch-all route, or to no route. Any other throw refuses it. validation-plugin warns about a link whose URL the link's own route declines: core raises a `CODEC_DECLINED` diagnostic for each such answer.
+- **A match prints each route's state it makes**, through the route's `encodeParams`, and throws what the print throws, at both values of `rewritePathOnMatch`. The option decides only which path the state carries. The policies of #1157 and #3016 are withdrawn.
+- **The error for a regex constraint in a path advises `noMatch()`**, where it advised a guard: a value that does not fit is a not-found page or a catch-all, and not a refusal of a page already chosen. It names every route whose URL carries the value: a match asks the decoder of the matched route alone, where a guard on the parent held its children too.
+
+**Why.**
+
+- **A throw is a refusal and not a 404** (owner decision, 2026-12-20). A codec's defect shown as "page not found" hides the defect, and TanStack Router says the same of its own parser: "Thrown parse errors should be surfaced on the selected match … not used as fallback route selection".
+- **Each of the standalone routers has an answer for it** (`cross-router-bench` pins, measured). Vue Router's experimental parser throws `miss()`, and in TanStack Router `params.parse` returns `false`: both hand the URL to the next entry. `throw notFound()` in TanStack Router and `throw data(…, { status: 404 })` in a loader of React Router give a 404 on the route already chosen. `noMatch()` hands the URL to a catch-all alone, so an application that shows its 404 by a `/*rest` route and one that shows `UNKNOWN_ROUTE` get, at the default options, the same page for a declined URL and for an unknown one, `/` aside, which no `/*rest` matches. A parent whose index child declined the URL does not get it either.
+- **The answer is known by identity.** `isNoMatch` asks a `WeakSet` of the answers this copy of core made. A test that took any `Error` for one would turn every codec defect into a 404.
+- **A match that prints is a departure from TanStack and Vue**, whose encoders do not decide a URL entry, and it has a reason: a page a URL opens can print a link to itself. Whether that link reads back is the contract of the route's codec pair, which validation-plugin checks.
+- **`readPath` is synchronous and separate from the navigation.** The Navigation API wants `event.intercept()` called inside the event, so the handler has to know what the address is before a transition can start. `refused` holds only what the read threw. An address no route matches is `state === undefined` or the not-found state, because #2724 leaves that one, and not a refused one, to the browser.
+- **An unresolved address goes to the pipeline through `navigateToState`.** `RouterInternals` takes no member (#2387), so the member's first parameter takes an `UnresolvedAddress` as well.
+- **Two places compare a not-found page with the one the router shows (#1448).** Core does it for an address it reads. The popstate handler does it for an entry that recorded a not-found page, and returns that page without a read: an application shows one at a route's address too, when its API answers 404, and a read would open the route on Forward. The owner accepted the second place on 2026-12-24.
+- **The static cache of the matcher holds a route only when no marker stands in its whole path.** An address that spells the pattern of a child, `/users/:id/edit`, matched from the cache without the parent's `id`, and the print would have refused a page that opened.
+
+**Measured.**
+
+- Six doors at both values of `allowNotFound`: `noMatch()` ends as an unknown address in 12 rows of 12, and on the three of them tried with a catch-all route it goes there in 6 of 6.
+- A codec's throw is a refusal the observers hear, with the state and the address in place, at seven doors of seven; before, at two, `start()` and the page load of browser-plugin. The doors print no line of their own for it. `traverseToLast()` is not among the seven: an entry it cannot read refuses the call while it looks for the entry, and `onTransitionError` does not hear it.
+- States `matchPath` handed out and `buildPath` refused, over 20 pairs of a codec and a URL at both values of `rewritePathOnMatch`: 16 of 40 before, none after.
+
+**The price.**
+
+- `matchPath` under `rewritePathOnMatch: false` prints as well: 296 → 343 ns for a static path, 768 → 1103 ns with a param and a query, 844 → 1174 ns with a codec (tsx, one machine). At the default `true` the difference is noise.
+- A page whose state does not print no longer opens: a codec that needs a value the decoder leaves out, an `encodeParams` with no `decodeParams` that expects anything but the URL's text, a `forwardTo` whose target has a path param the source lacks and no default fills.
+- `replace()` throws what the print of the current state throws, after the new table is in place, as it does for a decoder (#3064).
+
+## A reader of an address answers without a throw, and names what threw (#2853, #3017, 2026-12-24)
+
+**Problem.**
+
+A reader asks the router about a route and starts no navigation: a predicate, a link's `href`, a preload under the pointer, the history helpers, the reads hydration makes. A callback of the application runs there — `decodeParams`, `encodeParams`, `forwardTo`, an interceptor — and each reader had an answer of its own for its throw:
+
+- **preload-plugin** let it out of a DOM listener, as a window error.
+- **The history helpers of navigation-plugin** threw to the render that called them, and an unreadable entry newer than the one sought failed `traverseToLast()`.
+- **`buildHref`** said "is not defined" about any throw, and without a URL plugin it printed the literal path of the route instead, where the click did not lead.
+- **`canNavigateTo()`** was silent about an `encodeParams` that throws, and hydration about a payload whose state does not print.
+- **`completeHydration()`** did not read an address the application had left, by a redirect to sign in, and so nothing named a codec that refuses the page a visitor opened.
+
+**Solution.**
+
+A reader gives the answer the failed operation would end in, and one line carries the error:
+
+| reader | answer | line |
+| --- | --- | --- |
+| `canNavigateTo()` | `false` | `warn` of core |
+| `href` of a link | no attribute | `console.error` |
+| the state of a hydration payload | not adopted | `warn` of ssr-utils |
+| preload | nothing is loaded | `warn` of preload-plugin |
+| history helpers, the lookup of `traverseToLast()` | the entry is no route's | `warn` of navigation-plugin |
+| the reads of the address in hydration | as for an address that shows another page | the line of `completeHydration()`'s rejection, written by core |
+
+- **`api.readPath()` reads the address.** It hands the refusal back in `refused`, so a reader has nothing to catch (the entry "`traverseToLast` hands back core's promise").
+- **`router.urlToPath(url)`**, a member of the three URL plugins, turns a link's URL into a router path and answers `undefined` for one of another origin or outside `base`. hash-plugin does not compare the path before `#`, as its `matchUrl` does not, so a link to another hash router of the origin reads as its own.
+- **`door-census/route-callback-callers.test.ts`** holds a verdict for every place outside core that calls a member which runs a callback of a route, the navigating members aside. It refuses a `catch` around a read of an address, and names each one that stands further up the call.
+
+**Why.**
+
+- **An answer and not a throw.** A render and a DOM listener have no caller that could handle it. The operations keep theirs: `matchPath`, `matchUrl`, `buildPath` and `buildUrl` throw to a caller who asked for the value.
+- **No `catch` around a read of an address.** The owner's rule of #2848: the place that knows what a callback threw is core, and a copy of that knowledge in each reader is what this class of defects was made of. A reader that prints a route — `buildHref`, `canNavigateTo()`, the payload — keeps its `catch`: no door hands back a refused print.
+- **Core's refusal and an encoder's throw are told apart by who threw.** A param nobody gave is an answer, `false` without a line (#725). The head of the message does not tell the two apart: an encoder that prints another route throws a refusal of core's own. `encoderThrows.ts` records the object at the one place that calls an encoder.
+- **`urlToPath` and not `matchUrl` for a preload.** `matchUrl` reads the path of any URL, so a link to another site could preload a route of this one. A login in the URL is left out of the comparison of origins: on a page opened as `https://user:pass@host/` the links carry it and `location.href` does not.
+- **The step reads the address after the application has left.** The start answers from the payload, so no other reader names the refusal. The rejection is core's, and the router stays where it is.
+
+**The price.**
+
+- A reader called in a render writes its line on every render, as the `href` line always did.
+- `completeHydration()` reads the address of a page the application has left: one more call of its route's callbacks per page load.
+- `TRANSITION_ERROR` carries that refusal, so an adapter's `RouterErrorBoundary` shows it over the page the application went to.
+- preload-plugin needs a URL plugin with `urlToPath`. With an earlier one it preloads nothing and says so at the start.
 
 ## logger-plugin: an end is measured from the start the plugin heard (#3194, 2026-12-25)
 

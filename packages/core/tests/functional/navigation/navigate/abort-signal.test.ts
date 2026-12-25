@@ -325,14 +325,14 @@ describe("router.navigate() - AbortController / AbortSignal integration", () => 
       vi.useRealTimers();
     });
 
-    it("9. Guard throws an AbortError of its own → a guard failure, CANNOT_ACTIVATE", async () => {
+    it("9. Guard throws an AbortError of its own → a guard failure, that error", async () => {
+      const aborted = new DOMException("Aborted", "AbortError");
+
       lifecycle.addActivateGuard("users", () => () => {
-        throw new DOMException("Aborted", "AbortError");
+        throw aborted;
       });
 
-      await expect(router.navigate("users")).rejects.toMatchObject({
-        code: errorCodes.CANNOT_ACTIVATE,
-      });
+      await expect(router.navigate("users")).rejects.toBe(aborted);
     });
 
     it("10. Guard ignores signal (doesn't use it) → works as before", async () => {

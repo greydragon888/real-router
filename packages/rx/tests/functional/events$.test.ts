@@ -201,11 +201,30 @@ describe("events$()", () => {
       (event) => event.type === "TRANSITION_ERROR",
     );
 
-    expect(errorEvent).toBeDefined();
-    expect(errorEvent?.type).toBe("TRANSITION_ERROR");
-    expect(
-      errorEvent?.type === "TRANSITION_ERROR" ? errorEvent.error.code : null,
-    ).toBe("ROUTE_NOT_FOUND");
+    expect(errorEvent).toMatchObject({
+      type: "TRANSITION_ERROR",
+      error: { code: "ROUTE_NOT_FOUND" },
+    });
+  });
+
+  it("emits what a guard threw as the object the caller gets (#3088)", async () => {
+    const thrown = new TypeError("Failed to fetch");
+    const seen: RouterEvent[] = [];
+
+    getLifecycleApi(router).addActivateGuard("about", () => () => {
+      throw thrown;
+    });
+    await router.start("/");
+    events$(router)
+      .pipe(filter((event) => event.type === "TRANSITION_ERROR"))
+      .subscribe({
+        next: (event) => seen.push(event),
+      });
+
+    await expect(router.navigate("about")).rejects.toBe(thrown);
+
+    expect(seen).toHaveLength(1);
+    expect((seen[0] as { error: unknown }).error).toBe(thrown);
   });
 
   it("should emit TRANSITION_ERROR with correct fromState", async () => {

@@ -2,7 +2,12 @@ import vm from "node:vm";
 
 import { describe, expect, it, vi } from "vitest";
 
-import { createRouter, errorCodes, UNKNOWN_ROUTE } from "@real-router/core";
+import {
+  createRouter,
+  errorCodes,
+  RouterError,
+  UNKNOWN_ROUTE,
+} from "@real-router/core";
 import {
   getLifecycleApi,
   getPluginApi,
@@ -76,8 +81,9 @@ describe("the fault watch the cells below rely on", () => {
 });
 
 /**
- * The calls that ask a guard synchronously (G1–G4). `ask` registers `guard`
- * where the call consults it and answers what the call answered.
+ * The calls that ask a guard synchronously and answer for its throw (G1, G2,
+ * G4). `ask` registers `guard` where the call consults it and answers what the
+ * call answered.
  */
 const SYNC_CONSULTATIONS: readonly {
   place: string;
@@ -106,20 +112,6 @@ const SYNC_CONSULTATIONS: readonly {
     },
   },
   {
-    place: "G3",
-    call: "navigateToNotFound",
-    guarded: "home",
-    ask: (router, guard) => {
-      getLifecycleApi(router).addDeactivateGuard("home", () => guard as never);
-
-      try {
-        return router.navigateToNotFound("/nowhere").name;
-      } catch (error: unknown) {
-        return (error as { code?: unknown }).code;
-      }
-    },
-  },
-  {
     place: "G4",
     call: "replace",
     guarded: "landing",
@@ -133,6 +125,20 @@ const SYNC_CONSULTATIONS: readonly {
     },
   },
 ];
+
+/**
+ * `navigateToNotFound` asks synchronously too (G3), and fails with what a guard
+ * throws: the answer is the committed name, the refusal's code, or the throw.
+ */
+const askForNotFound = (router: Router, guard: () => unknown): unknown => {
+  getLifecycleApi(router).addDeactivateGuard("home", () => guard as never);
+
+  try {
+    return router.navigateToNotFound("/nowhere").name;
+  } catch (error: unknown) {
+    return error instanceof RouterError ? error.code : error;
+  }
+};
 
 async function consult(
   ask: (router: Router, guard: () => unknown) => unknown,
@@ -189,13 +195,58 @@ describe("a guard asked synchronously: its rejection is logged as its throw (#31
     },
   );
 
-  it("CONTROL — the table holds the four consultations, G1–G4", () => {
-    expect(SYNC_CONSULTATIONS).toHaveLength(4);
+  it("CONTROL — the table holds the consultations that answer for a throw: G1, G2 and G4", () => {
+    expect(SYNC_CONSULTATIONS).toHaveLength(3);
+    expect(SYNC_CONSULTATIONS.map(({ place }) => place)).toStrictEqual([
+      "G1",
+      "G2",
+      "G4",
+    ]);
+  });
+
+  it("G3 — navigateToNotFound fails with a throw, and logs a rejection it cannot wait for as the guard's", async () => {
+    const failure = new Error("guard failure");
+
+    const thrown = await consult(askForNotFound, () => {
+      throw failure;
+    });
+    const rejected = await consult(askForNotFound, () =>
+      Promise.reject(failure),
+    );
+    const unread = await consult(askForNotFound, () => unreadable(failure));
+
+    expect(thrown).toStrictEqual({
+      answer: failure,
+      logged: [
+        [
+          "error",
+          "router.navigateToNotFound",
+          "Unexpected navigation error",
+          failure,
+        ],
+      ],
+      unhandled: [],
+      uncaught: [],
+    });
+    expect(unread).toStrictEqual(thrown);
+    expect(rejected).toStrictEqual({
+      answer: errorCodes.CANNOT_DEACTIVATE,
+      logged: [
+        [
+          "warn",
+          "router.navigateToNotFound",
+          'Guard for "home" threw — treated as navigation-blocking (returned false)',
+          failure,
+        ],
+      ],
+      unhandled: [],
+      uncaught: [],
+    });
   });
 
   it("CONTROL — G4 lands on UNKNOWN_ROUTE when refused and on `landing` when allowed", async () => {
-    const refused = await consult(SYNC_CONSULTATIONS[3].ask, () => false);
-    const allowed = await consult(SYNC_CONSULTATIONS[3].ask, () => true);
+    const refused = await consult(SYNC_CONSULTATIONS[2].ask, () => false);
+    const allowed = await consult(SYNC_CONSULTATIONS[2].ask, () => true);
 
     expect([refused.answer, allowed.answer]).toStrictEqual([
       UNKNOWN_ROUTE,

@@ -1,9 +1,8 @@
 import { describe, beforeEach, afterEach, it, expect } from "vitest";
 
-import { errorCodes } from "@real-router/core";
 import { getLifecycleApi } from "@real-router/core/api";
 
-import { createTestRouter } from "../../../helpers";
+import { carries, createTestRouter } from "../../../helpers";
 
 import type { Router } from "@real-router/core";
 import type { LifecycleApi } from "@real-router/core/api";
@@ -39,11 +38,8 @@ describe("router.navigate() - promise reject", () => {
 
         rejectingGuard.mockClear();
 
-        // Navigate away - should be blocked with error
-        await expect(router.navigate("profile")).rejects.toMatchObject({
-          code: errorCodes.CANNOT_DEACTIVATE,
-          message: expect.stringContaining("Deactivate guard failed"),
-        });
+        // Navigate away - blocked, and the caller gets the guard's own error
+        await expect(router.navigate("profile")).rejects.toBe(testError);
 
         expect(rejectingGuard).toHaveBeenCalledTimes(1);
       });
@@ -61,10 +57,7 @@ describe("router.navigate() - promise reject", () => {
         rejectingGuard.mockClear();
         nextGuard.mockClear();
 
-        await expect(router.navigate("profile")).rejects.toMatchObject({
-          code: errorCodes.CANNOT_DEACTIVATE,
-          message: expect.stringContaining("First guard error"),
-        });
+        await expect(router.navigate("profile")).rejects.toBe(testError);
 
         // Based on current implementation order (child first)
         expect(nextGuard).toHaveBeenCalledTimes(1);
@@ -79,10 +72,7 @@ describe("router.navigate() - promise reject", () => {
 
         lifecycle.addActivateGuard("profile", () => rejectingGuard);
 
-        await expect(router.navigate("profile")).rejects.toMatchObject({
-          code: errorCodes.CANNOT_ACTIVATE,
-          message: expect.stringContaining("Activate guard failed"),
-        });
+        await expect(router.navigate("profile")).rejects.toBe(testError);
 
         expect(rejectingGuard).toHaveBeenCalledTimes(1);
       });
@@ -95,11 +85,8 @@ describe("router.navigate() - promise reject", () => {
         lifecycle.addActivateGuard("settings", () => rejectingGuard);
         lifecycle.addActivateGuard("settings.account", () => nextGuard);
 
-        await expect(router.navigate("settings.account")).rejects.toMatchObject(
-          {
-            code: errorCodes.CANNOT_ACTIVATE,
-            message: expect.stringContaining("Activation blocked"),
-          },
+        await expect(router.navigate("settings.account")).rejects.toBe(
+          testError,
         );
 
         expect(rejectingGuard).toHaveBeenCalledTimes(1);
@@ -172,7 +159,7 @@ describe("router.navigate() - promise reject", () => {
       });
     });
 
-    describe("Error.cause handling (ES2022+) - processLifecycleResult line 64", () => {
+    describe("Error.cause handling (ES2022+)", () => {
       it("should preserve Error.cause from canActivate rejection", async () => {
         const originalCause = new Error("Original database error");
         const testError = new Error("Activate guard failed", {
@@ -182,17 +169,9 @@ describe("router.navigate() - promise reject", () => {
 
         lifecycle.addActivateGuard("profile", () => rejectingGuard);
 
-        let err: any;
+        await expect(router.navigate("profile")).rejects.toBe(testError);
 
-        try {
-          await router.navigate("profile", {}, undefined, {});
-        } catch (error: any) {
-          err = error;
-        }
-
-        expect(err?.code).toBe(errorCodes.CANNOT_ACTIVATE);
-        expect(err?.message).toContain("Activate guard failed");
-        expect(err?.cause).toBe(originalCause);
+        expect(testError.cause).toBe(originalCause);
       });
 
       it("should preserve Error.cause from middleware rejection", async () => {
@@ -216,7 +195,7 @@ describe("router.navigate() - promise reject", () => {
         expect(rejectingMiddleware).toHaveBeenCalledTimes(1);
       });
 
-      it("should handle Error with undefined cause (line 64 false branch)", async () => {
+      it("should hand on an Error whose cause is undefined as it is", async () => {
         // Error with cause property but set to undefined
         const testError = new Error("Error with undefined cause");
 
@@ -229,25 +208,14 @@ describe("router.navigate() - promise reject", () => {
 
         lifecycle.addActivateGuard("profile", () => rejectingGuard);
 
-        let err: any;
-
-        try {
-          await router.navigate("profile", {}, undefined, {});
-        } catch (error: any) {
-          err = error;
-        }
-
-        expect(err?.code).toBe(errorCodes.CANNOT_ACTIVATE);
-        expect(err?.message).toContain("Error with undefined cause");
-        // cause should NOT be copied when it's undefined
-        expect(err?.cause).toBeUndefined();
+        await expect(router.navigate("profile")).rejects.toBe(testError);
       });
     });
   });
 
   describe("guards and middleware returning Promise.reject(non-Error)", () => {
     describe("canDeactivate returns Promise.reject(non-Error)", () => {
-      it("should wrap string rejection in RouterError", async () => {
+      it("should hand on a string rejection as the cause of an Error", async () => {
         const rejectString = "Guard failed with string";
         const rejectingGuard = vi.fn().mockRejectedValue(rejectString);
 
@@ -258,26 +226,15 @@ describe("router.navigate() - promise reject", () => {
 
         rejectingGuard.mockClear();
 
-        // Navigate away - should be blocked with wrapped error
-        let err: any;
-
-        try {
-          await router.navigate("profile", {}, undefined, {});
-        } catch (error: any) {
-          err = error;
-        }
-
-        expect(err?.code).toBe(errorCodes.CANNOT_DEACTIVATE);
-        // String rejection should be wrapped in RouterError
-        expect(err).toBeInstanceOf(Error);
-        // Wrapper carries the blocking segment and defaults its message to the code
-        expect(err?.segment).toBe("orders.pending");
-        expect(err?.message).toContain(errorCodes.CANNOT_DEACTIVATE);
+        // Navigate away - blocked, and the string is the cause of an Error
+        await expect(router.navigate("profile")).rejects.toSatisfy(
+          carries(rejectString),
+        );
 
         expect(rejectingGuard).toHaveBeenCalledTimes(1);
       });
 
-      it("should wrap number rejection in RouterError", async () => {
+      it("should hand on a number rejection as the cause of an Error", async () => {
         const rejectNumber = 404;
         const rejectingGuard = vi.fn().mockRejectedValue(rejectNumber);
 
@@ -286,24 +243,14 @@ describe("router.navigate() - promise reject", () => {
         await router.navigate("orders.pending");
         rejectingGuard.mockClear();
 
-        let err: any;
-
-        try {
-          await router.navigate("profile", {}, undefined, {});
-        } catch (error: any) {
-          err = error;
-        }
-
-        expect(err?.code).toBe(errorCodes.CANNOT_DEACTIVATE);
-        expect(err).toBeInstanceOf(Error);
-        // Wrapper carries the blocking segment and defaults its message to the code
-        expect(err?.segment).toBe("orders.pending");
-        expect(err?.message).toContain(errorCodes.CANNOT_DEACTIVATE);
+        await expect(router.navigate("profile")).rejects.toSatisfy(
+          carries(rejectNumber),
+        );
 
         expect(rejectingGuard).toHaveBeenCalledTimes(1);
       });
 
-      it("should wrap null rejection in RouterError", async () => {
+      it("should hand on a null rejection as the cause of an Error", async () => {
         const rejectingGuard = vi.fn().mockRejectedValue(null);
 
         lifecycle.addDeactivateGuard("orders.pending", () => rejectingGuard);
@@ -311,89 +258,49 @@ describe("router.navigate() - promise reject", () => {
         await router.navigate("orders.pending");
         rejectingGuard.mockClear();
 
-        let err: any;
-
-        try {
-          await router.navigate("profile", {}, undefined, {});
-        } catch (error: any) {
-          err = error;
-        }
-
-        expect(err?.code).toBe(errorCodes.CANNOT_DEACTIVATE);
-        expect(err).toBeInstanceOf(Error);
-        // Wrapper carries the blocking segment and defaults its message to the code
-        expect(err?.segment).toBe("orders.pending");
-        expect(err?.message).toContain(errorCodes.CANNOT_DEACTIVATE);
+        await expect(router.navigate("profile")).rejects.toSatisfy(
+          carries(null),
+        );
 
         expect(rejectingGuard).toHaveBeenCalledTimes(1);
       });
     });
 
     describe("canActivate returns Promise.reject(non-Error)", () => {
-      it("should wrap string rejection in RouterError", async () => {
+      it("should hand on a string rejection as the cause of an Error", async () => {
         const rejectString = "Activation failed";
         const rejectingGuard = vi.fn().mockRejectedValue(rejectString);
 
         lifecycle.addActivateGuard("profile", () => rejectingGuard);
 
-        let err: any;
-
-        try {
-          await router.navigate("profile", {}, undefined, {});
-        } catch (error: any) {
-          err = error;
-        }
-
-        expect(err?.code).toBe(errorCodes.CANNOT_ACTIVATE);
-        expect(err).toBeInstanceOf(Error);
-        // Wrapper carries the blocking segment and defaults its message to the code
-        expect(err?.segment).toBe("profile");
-        expect(err?.message).toContain(errorCodes.CANNOT_ACTIVATE);
+        await expect(router.navigate("profile")).rejects.toSatisfy(
+          carries(rejectString),
+        );
 
         expect(rejectingGuard).toHaveBeenCalledTimes(1);
       });
 
-      it("should wrap number rejection in RouterError", async () => {
+      it("should hand on a number rejection as the cause of an Error", async () => {
         const rejectNumber = 403;
         const rejectingGuard = vi.fn().mockRejectedValue(rejectNumber);
 
         lifecycle.addActivateGuard("profile", () => rejectingGuard);
 
-        let err: any;
-
-        try {
-          await router.navigate("profile", {}, undefined, {});
-        } catch (error: any) {
-          err = error;
-        }
-
-        expect(err?.code).toBe(errorCodes.CANNOT_ACTIVATE);
-        expect(err).toBeInstanceOf(Error);
-        // Wrapper carries the blocking segment and defaults its message to the code
-        expect(err?.segment).toBe("profile");
-        expect(err?.message).toContain(errorCodes.CANNOT_ACTIVATE);
+        await expect(router.navigate("profile")).rejects.toSatisfy(
+          carries(rejectNumber),
+        );
 
         expect(rejectingGuard).toHaveBeenCalledTimes(1);
       });
 
-      it("should wrap undefined rejection in RouterError", async () => {
+      it("should hand on an undefined rejection as the cause of an Error", async () => {
         const rejectingGuard = vi.fn().mockRejectedValue(undefined);
 
         lifecycle.addActivateGuard("profile", () => rejectingGuard);
 
-        let err: any;
-
-        try {
-          await router.navigate("profile", {}, undefined, {});
-        } catch (error: any) {
-          err = error;
-        }
-
-        expect(err?.code).toBe(errorCodes.CANNOT_ACTIVATE);
-        expect(err).toBeInstanceOf(Error);
-        // Wrapper carries the blocking segment and defaults its message to the code
-        expect(err?.segment).toBe("profile");
-        expect(err?.message).toContain(errorCodes.CANNOT_ACTIVATE);
+        await expect(router.navigate("profile")).rejects.toSatisfy(
+          carries(undefined),
+        );
 
         expect(rejectingGuard).toHaveBeenCalledTimes(1);
       });

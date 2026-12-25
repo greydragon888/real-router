@@ -141,7 +141,7 @@ const NULL_PROTO =
  *
  * `Array.prototype.push` writes at `length`, an index the array never owns, so
  * it always consults the chain. There are ~100 such calls across the packages
- * and two are reachable from a public door, measured on bare core: with a
+ * and some are reachable from a public door, measured on bare core: with a
  * getter-only `Object.prototype["0"]`, `createRouter([...])` throws out of the
  * tree builder; with a getter+setter on the next index, `matchPath` of a
  * repeated query key either stops matching the route or substitutes the raw URL

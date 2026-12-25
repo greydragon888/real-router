@@ -10,9 +10,9 @@
 
   interface Props {
     children: Snippet;
-    fallback: Snippet<[RouterError, () => void]>;
+    fallback: Snippet<[RouterError | Error, () => void]>;
     onError?: (
-      error: RouterError,
+      error: RouterError | Error,
       toRoute: State | null,
       fromRoute: State | null,
     ) => void;

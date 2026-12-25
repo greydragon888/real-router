@@ -356,6 +356,45 @@ const PLACES: readonly Place[] = [
     },
   },
   {
+    place: "R3 — encodeParams of a definition, start",
+    succeeds: ["resolved", "/e/n1"],
+    fails: "rejected",
+    logged: [],
+    refusal: codecRefusal("encodeParams", "e"),
+    door: async (answer, options) => {
+      const router = createRouter(
+        withRoute({
+          name: "e",
+          path: "/e/:id",
+          encodeParams: (channels) => answer(toTagged(channels)) as never,
+        }),
+        options,
+      );
+
+      return () => router.start("/e/1").then((state) => state.path);
+    },
+  },
+  {
+    // The match prints the state here too; only its path stays the URL's.
+    place: "R3 — encodeParams of a definition, start that keeps the URL",
+    succeeds: ["resolved", "/e/1"],
+    fails: "rejected",
+    logged: [],
+    refusal: codecRefusal("encodeParams", "e"),
+    door: async (answer, options) => {
+      const router = createRouter(
+        withRoute({
+          name: "e",
+          path: "/e/:id",
+          encodeParams: (channels) => answer(toTagged(channels)) as never,
+        }),
+        { ...options, rewritePathOnMatch: false },
+      );
+
+      return () => router.start("/e/1").then((state) => state.path);
+    },
+  },
+  {
     place: "R3 — decodeParams of update(), start",
     succeeds: ["resolved", 1],
     fails: "rejected",
@@ -647,7 +686,9 @@ const SWALLOWING: readonly Swallowing[] = [
     channel: "returned",
     succeeds: true,
     swallowed: false,
-    logged: [],
+    logged: [
+      'warn [router.canNavigateTo] Printing route "e" threw while answering the predicate; treating the route as unreachable.',
+    ],
     door: async (answer, options) => {
       const router = createRouter(
         withRoute({
@@ -661,25 +702,6 @@ const SWALLOWING: readonly Swallowing[] = [
       await router.start("/");
 
       return () => router.canNavigateTo("e", { id: "1" });
-    },
-  },
-  {
-    place: "R3 — encodeParams, the path start rewrites",
-    channel: "resolved",
-    succeeds: "/e/n1",
-    swallowed: "/e/1",
-    logged: [],
-    door: async (answer, options) => {
-      const router = createRouter(
-        withRoute({
-          name: "e",
-          path: "/e/:id",
-          encodeParams: (channels) => answer(toTagged(channels)) as never,
-        }),
-        options,
-      );
-
-      return () => router.start("/e/1").then((state) => state.path);
     },
   },
   {
@@ -726,9 +748,9 @@ const READS: readonly (readonly [string, number])[] = [
 
 describe("the tables (#3111)", () => {
   it("CONTROL — every place and every shape registers its cells", () => {
-    expect(PLACES).toHaveLength(20);
+    expect(PLACES).toHaveLength(22);
     expect(THENABLES).toHaveLength(8);
-    expect(SWALLOWING).toHaveLength(3);
+    expect(SWALLOWING).toHaveLength(2);
     expect(READS).toHaveLength(8);
   });
 });

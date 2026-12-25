@@ -348,8 +348,14 @@ function holdsObject(value: unknown): boolean {
   return typeof value === "object" && value !== null;
 }
 
-/** What a reload of a path commits: the route's `matchPath` (#2905). */
-export type ReloadPath = (path: string) => State | undefined;
+/** What a reload of a path gives: what the router's `matchPath` answers (#2905). */
+export interface Reload {
+  readonly state: State | undefined;
+  /** Each `noMatch()` a codec answered meanwhile: its route and the path (#3017). */
+  readonly declined: readonly (readonly [routeName: string, path: string])[];
+}
+
+export type ReloadPath = (path: string) => Reload;
 
 /**
  * A second read of a URL, which may fail where the first did not: it then
@@ -357,7 +363,7 @@ export type ReloadPath = (path: string) => State | undefined;
  */
 function tryReload(reload: ReloadPath, path: string): State | undefined {
   try {
-    return reload(path);
+    return reload(path).state;
   } catch {
     return undefined;
   }
@@ -452,9 +458,9 @@ interface RoundTrip {
 
 /**
  * Whether the encoder prints a decoded value as it printed the given one. The
- * value is encoded in the state in place of the given one, so a key the encoder
- * cannot print does not fail the comparison of another; an encoder that cannot
- * print it did not get it back.
+ * value is encoded in the state in place of the given one, so a key the reload
+ * loses does not fail the comparison of another. A value the encoder refuses
+ * beside the given ones counts as printed differently.
  */
 function printsAlike(
   trip: RoundTrip,
@@ -587,8 +593,8 @@ function channelLosses(
  * run, and the route's defaults merge, as on a real reload. A value comes back
  * when `areParamValuesEqual` says so — the rule `areStatesEqual(…, false)`
  * compares values by (#1554, #2905) — and an object only when the encoder
- * also prints it as it printed the given value, because a real reload prints
- * its URL from what it decodes (`rewritePathOnMatch`, on by default).
+ * also prints it as it printed the given value, because the reloaded page
+ * prints its links from what the reload decodes.
  *
  * ⚑ **A params key outside `pathSlots` is never reported as dropped.** It is
  * app-level data no URL carries (#1553), and the undeclared-key diagnostic
@@ -616,10 +622,10 @@ function channelLosses(
  * ⚠ **The interceptors run again on the reload**, once more when it adds keys,
  * and once more when an object prints alike without comparing equal.
  *
- * ⚠ **Each reload runs `encodeParams` too**, over what it decoded, when the
- * router rebuilds the path it matched (`rewritePathOnMatch`, on by default).
+ * ⚠ **Each reload runs `encodeParams` too**, over what it decoded: a match
+ * prints the state it hands out, and throws when that state does not print.
  *
- * ⚠ A path that matches no route, or another route, is not judged.
+ * ⚠ A path that matches no route, or another route, has no keys to compare.
  */
 function roundTripLosses(
   state: State,
@@ -723,14 +729,46 @@ function describeLoss(
   }
 }
 
+/** What a reload runs, with the halves of the codec the route has. */
+function reloadSteps(codec: RouteCodec): string {
+  const steps =
+    "the forwardState interceptors over that URL, then prints the state they make";
+
+  if (codec.decode === undefined) {
+    return `${steps} through encodeParams, with no decodeParams to undo it`;
+  }
+
+  return codec.encode === undefined
+    ? `decodeParams and ${steps}`
+    : `decodeParams and ${steps} through encodeParams`;
+}
+
 /**
- * The warning for a reload that throws. It names the decoder and the
- * interceptors rather than the codec: either can throw there.
+ * The warning for a reload that throws. It names each callback the reload runs
+ * rather than the codec: any of them can throw there, and so can the print of
+ * the state they make.
  */
-function describeReloadThrow(routeName: string): string {
+function describeReloadThrow(routeName: string, codec: RouteCodec): string {
   return (
     `Route "${routeName}": a reload of the URL a link builds throws. The reload runs ` +
-    `decodeParams and the forwardState interceptors over that URL; the error follows.`
+    `${reloadSteps(codec)}; the error follows.`
+  );
+}
+
+/**
+ * The warning for a URL the route's own `decodeParams` declines. `back` is what
+ * a reload of it commits: the route of a catch-all, or the one it forwards to.
+ */
+function describeDeclined(state: State, back: State | undefined): string {
+  const outcome =
+    back === undefined
+      ? "matches no route"
+      : `goes to a catch-all and opens route "${back.name}"`;
+
+  return (
+    `Route "${state.name}": its decodeParams answers noMatch() for "${state.path}", the URL a link ` +
+    `builds, so a reload of that URL ${outcome}. Navigate with params whose URL decodeParams ` +
+    `takes, or have it take every URL a link to the route builds.`
   );
 }
 
@@ -746,9 +784,11 @@ function describeReloadThrow(routeName: string): string {
  * give back.
  *
  * ⚑ **A reload that throws is reported (#2386)**, with what it threw as the
- * warning's argument, and nothing else of that state is judged. The decoder
- * can throw there, an interceptor can, and so can a check that refuses what
- * they return, this plugin's included.
+ * warning's argument, and nothing else of that state is judged. The decoder,
+ * an interceptor and the encoder can throw there, and so can a check that
+ * refuses what they return, this plugin's included. A reload throws too when
+ * the state it makes does not print: without a path param its route declares,
+ * say.
  *
  * ⚠ **A state is judged before its navigation commits.** On the navigation
  * that removes a param an interceptor carries over from the state the router
@@ -758,9 +798,13 @@ function describeReloadThrow(routeName: string): string {
  * after the commit matches the state, and the reload can throw on the value
  * the navigation removes.
  *
- * ⚠ **A URL that reloads onto another route is reported only when the reload
- * throws**, and under the route of the link: a reload that throws hands back
- * no route.
+ * ⚑ **A URL the route's own decoder declines is reported (#3017)**: the
+ * decoder answers `noMatch()`, so a reload goes to a catch-all or matches no
+ * route. The keys it brings back are not compared: the codec made none of them.
+ *
+ * ⚠ **A URL that reloads onto another route, or onto none, is reported only
+ * when the route's own decoder declines it or the reload throws**, and under
+ * the route of the link: a reload that throws hands back no route.
  *
  * ⚠ **A reload that fails past `matchPath` is not reported** — a guard that
  * refuses it, or a check at `start:entry`.
@@ -772,8 +816,8 @@ function describeReloadThrow(routeName: string): string {
  * while the navigation commits.
  *
  * De-duplicated per `route + channel + key`, and per route for a reload that
- * throws, once per registration, i.e. per ROUTER, by the factory shape of its
- * siblings above (#1583).
+ * throws and for a URL its decoder declines, once per registration, i.e. per
+ * ROUTER, by the factory shape of its siblings above (#1583).
  */
 export function createCodecRoundTripReporter(
   logger: RouterLogger,
@@ -783,19 +827,33 @@ export function createCodecRoundTripReporter(
 ): ReportCodecRoundTrip {
   const reported = new Set<string>();
   const reloadThrew = new Set<string>();
+  const urlDeclined = new Set<string>();
 
   return function reportCodecRoundTrip(state, codec, pathSlots): void {
-    let back: State | undefined;
+    let back: Reload;
 
     try {
       back = reload(state.path);
     } catch (error) {
       if (!reloadThrew.has(state.name)) {
         reloadThrew.add(state.name);
-        logger.warn("router", describeReloadThrow(state.name), error);
+        logger.warn("router", describeReloadThrow(state.name, codec), error);
       }
 
       // What the gate of `roundTripLosses` answers too: no route came back.
+      return;
+    }
+
+    const ownDeclined = back.declined.some(
+      ([routeName, path]) => routeName === state.name && path === state.path,
+    );
+
+    if (ownDeclined) {
+      if (!urlDeclined.has(state.name)) {
+        urlDeclined.add(state.name);
+        logger.warn("router", describeDeclined(state, back.state));
+      }
+
       return;
     }
 
@@ -806,7 +864,7 @@ export function createCodecRoundTripReporter(
         state,
         codec,
         pathSlots,
-        back,
+        back.state,
         reload,
         forward,
         queryFormat,

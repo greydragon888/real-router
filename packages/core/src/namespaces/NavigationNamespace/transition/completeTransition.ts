@@ -61,21 +61,18 @@ export function completeTransition(
   deps: NavigationDependencies,
   nav: NavigationContext,
 ): State {
-  const { toState, fromState, toDeactivate, toActivate } = nav;
+  const { toState, toDeactivate, toActivate } = nav;
 
   if (
     toState.name !== constants.UNKNOWN_ROUTE &&
     !deps.hasRoute(toState.name)
   ) {
-    const err = markThrownError(
+    // The failure arc hands it to the exit, which reports it.
+    throw markThrownError(
       new RouterError(errorCodes.ROUTE_NOT_FOUND, {
         routeName: toState.name,
       }),
     );
-
-    deps.sendTransitionFail(fromState, err, nav);
-
-    throw err;
   }
 
   // ⚑ No literal: the navigation's own context IS the commit payload (#1648) —
@@ -95,9 +92,8 @@ export function completeTransition(
   //
   // ⚠ Not "no application code runs in `completeTransition`" — the ANNOUNCE
   // below the verdict runs plenty, synchronously into every plugin hook and
-  // every `router.subscribe` listener, and so does the `ROUTE_NOT_FOUND` arm
-  // above. The claim is narrower: between the ask and the send there is
-  // bookkeeping and nothing else.
+  // every `router.subscribe` listener. The claim is narrower: between the ask
+  // and the send there is bookkeeping and nothing else.
 
   // A SECOND literal, deliberately (#2144). Every door that hands the pending
   // target to application code seals it, so the shell arrives frozen and

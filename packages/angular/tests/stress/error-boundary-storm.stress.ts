@@ -53,7 +53,7 @@ describe("error boundary storm (Angular)", () => {
     const snap = errorSource.getSnapshot();
 
     expect(snap.error).not.toBeNull();
-    expect(snap.error!.code).toBe("ROUTE_NOT_FOUND");
+    expect(snap.error).toHaveProperty("code", "ROUTE_NOT_FOUND");
     expect(snap.version).toBeGreaterThanOrEqual(50);
 
     fixture.destroy();

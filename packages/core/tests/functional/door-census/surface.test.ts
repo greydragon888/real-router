@@ -50,7 +50,6 @@ describe("surface census (#2303)", () => {
     "checks",
     "contextClaimRecords",
     "dependenciesGetStore",
-    "emitTransitionError",
     "forwardState",
     "getAdoptedOrigins",
     "getCloneState",
@@ -85,7 +84,6 @@ describe("surface census (#2303)", () => {
     "buildNavigationState",
     "buildPathResolved",
     "claimContextNamespace",
-    "emitTransitionError",
     "extendRouter",
     "forwardState",
     "getAdoptedOrigins",
@@ -103,6 +101,7 @@ describe("surface census (#2303)", () => {
     "makeState",
     "matchPath",
     "navigateToState",
+    "readPath",
     "setRootPath",
     "subscribeDiagnostic",
   ];

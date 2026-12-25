@@ -7,7 +7,7 @@ import {
   createTestRouter,
   fireTouchMove,
   fireTouchStart,
-  setupMatchUrl,
+  setupUrlToPath,
   waitForTimer,
 } from "../helpers/testUtils";
 
@@ -36,7 +36,7 @@ describe("preload-plugin — touch", () => {
       { name: "home", path: "/", preload: () => preloadFn },
     ]);
 
-    setupMatchUrl(router);
+    setupUrlToPath(router);
     cleanup = router.usePlugin(preloadPluginFactory());
     await router.start("/");
 
@@ -60,7 +60,7 @@ describe("preload-plugin — touch", () => {
       { name: "home", path: "/", preload: () => preloadFn },
     ]);
 
-    setupMatchUrl(router);
+    setupUrlToPath(router);
     cleanup = router.usePlugin(preloadPluginFactory({ delay: 300 }));
     await router.start("/");
 
@@ -80,7 +80,7 @@ describe("preload-plugin — touch", () => {
       { name: "home", path: "/", preload: () => preloadFn },
     ]);
 
-    setupMatchUrl(router);
+    setupUrlToPath(router);
     cleanup = router.usePlugin(preloadPluginFactory());
     await router.start("/");
 
@@ -102,7 +102,7 @@ describe("preload-plugin — touch", () => {
       { name: "home", path: "/", preload: () => preloadFn },
     ]);
 
-    setupMatchUrl(router);
+    setupUrlToPath(router);
     cleanup = router.usePlugin(preloadPluginFactory());
     await router.start("/");
 
@@ -124,7 +124,7 @@ describe("preload-plugin — touch", () => {
       { name: "home", path: "/", preload: () => preloadFn },
     ]);
 
-    setupMatchUrl(router);
+    setupUrlToPath(router);
     cleanup = router.usePlugin(preloadPluginFactory());
     await router.start("/");
 
@@ -148,7 +148,7 @@ describe("preload-plugin — touch", () => {
       { name: "about", path: "/about", preload: () => preloadB },
     ]);
 
-    setupMatchUrl(router);
+    setupUrlToPath(router);
     cleanup = router.usePlugin(preloadPluginFactory());
     await router.start("/");
 
@@ -172,7 +172,7 @@ describe("preload-plugin — touch", () => {
       { name: "home", path: "/", preload: () => preloadFn },
     ]);
 
-    setupMatchUrl(router);
+    setupUrlToPath(router);
     cleanup = router.usePlugin(preloadPluginFactory());
     await router.start("/");
 
@@ -199,7 +199,7 @@ describe("preload-plugin — touch", () => {
       { name: "home", path: "/", preload: () => preloadFn },
     ]);
 
-    setupMatchUrl(router);
+    setupUrlToPath(router);
     cleanup = router.usePlugin(preloadPluginFactory());
     await router.start("/");
 
@@ -239,7 +239,7 @@ describe("preload-plugin — touch", () => {
       { name: "home", path: "/", preload: () => preloadFn },
     ]);
 
-    setupMatchUrl(router);
+    setupUrlToPath(router);
     cleanup = router.usePlugin(preloadPluginFactory());
     await router.start("/");
 
@@ -268,7 +268,7 @@ describe("preload-plugin — touch", () => {
       { name: "home", path: "/", preload: () => preloadFn },
     ]);
 
-    setupMatchUrl(router);
+    setupUrlToPath(router);
     cleanup = router.usePlugin(preloadPluginFactory());
     await router.start("/");
 
@@ -288,7 +288,7 @@ describe("preload-plugin — touch", () => {
       { name: "home", path: "/", preload: () => preloadFn },
     ]);
 
-    setupMatchUrl(router);
+    setupUrlToPath(router);
     cleanup = router.usePlugin(preloadPluginFactory());
     await router.start("/");
 
@@ -309,7 +309,7 @@ describe("preload-plugin — touch", () => {
       { name: "home", path: "/", preload: () => preloadFn },
     ]);
 
-    setupMatchUrl(router);
+    setupUrlToPath(router);
     cleanup = router.usePlugin(preloadPluginFactory());
     await router.start("/");
 
@@ -326,7 +326,7 @@ describe("preload-plugin — touch", () => {
   it("touchstart on anchor with no preload config does not preload", async () => {
     const { router } = createTestRouter([{ name: "home", path: "/" }]);
 
-    setupMatchUrl(router);
+    setupUrlToPath(router);
     cleanup = router.usePlugin(preloadPluginFactory());
     await router.start("/");
 
@@ -352,7 +352,7 @@ describe("preload-plugin — touch", () => {
       { name: "home", path: "/", preload: () => preloadFn },
     ]);
 
-    setupMatchUrl(router);
+    setupUrlToPath(router);
     cleanup = router.usePlugin(preloadPluginFactory());
     await router.start("/");
 
@@ -377,7 +377,7 @@ describe("preload-plugin — touch", () => {
       { name: "home", path: "/", preload: () => preloadFn },
     ]);
 
-    setupMatchUrl(router);
+    setupUrlToPath(router);
     cleanup = router.usePlugin(preloadPluginFactory());
     await router.start("/");
 
@@ -398,7 +398,7 @@ describe("preload-plugin — touch", () => {
       { name: "home", path: "/", preload: () => preloadFn },
     ]);
 
-    setupMatchUrl(router);
+    setupUrlToPath(router);
     cleanup = router.usePlugin(preloadPluginFactory());
     await router.start("/");
 
@@ -420,7 +420,7 @@ describe("preload-plugin — touch", () => {
       { name: "home", path: "/", preload: () => preloadFn },
     ]);
 
-    setupMatchUrl(router);
+    setupUrlToPath(router);
     cleanup = router.usePlugin(preloadPluginFactory());
     await router.start("/");
 
@@ -446,7 +446,7 @@ describe("preload-plugin — touch", () => {
       { name: "home", path: "/", preload: () => preloadFn },
     ]);
 
-    setupMatchUrl(router);
+    setupUrlToPath(router);
     cleanup = router.usePlugin(preloadPluginFactory());
     await router.start("/");
 

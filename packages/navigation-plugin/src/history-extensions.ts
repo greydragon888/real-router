@@ -1,14 +1,49 @@
+import { UNKNOWN_ROUTE } from "@real-router/core";
+
 import { extractPathFromAbsoluteUrl } from "./browser-env";
+import { LOGGER_CONTEXT } from "./constants";
 
 import type { NavigationBrowser } from "./types";
-import type { State } from "@real-router/core";
+import type { PathReading, State } from "@real-router/core";
 import type { PluginApi } from "@real-router/core/api";
 
-/** An entry `findLastEntryForRoute` found, its URL and the state it matches. */
+/** An entry `findLastEntryForRoute` found, its URL and the router's reading of it. */
 export interface RouteEntry {
   entry: NavigationHistoryEntry;
   url: string;
-  state: State;
+  reading: PathReading;
+}
+
+/**
+ * Reads the URL of an entry. An entry whose reading a callback of its route
+ * refuses is reported and answers `undefined`, so the lookup goes on without
+ * it.
+ */
+function readEntryUrl(
+  url: string,
+  api: PluginApi,
+  base: string,
+): PathReading | undefined {
+  const reading = api.readPath(extractPathFromAbsoluteUrl(url, base));
+
+  if (reading.refused === undefined) {
+    return reading;
+  }
+
+  api.logger.warn(
+    LOGGER_CONTEXT,
+    `The history entry "${url}" cannot be read, so it is skipped`,
+    reading.refused,
+  );
+
+  return undefined;
+}
+
+/** The state of a route `reading` gives: the not-found page is no route's. */
+function routeStateOf(reading: PathReading | undefined): State | undefined {
+  const state = reading?.state;
+
+  return state?.name === UNKNOWN_ROUTE ? undefined : state;
 }
 
 /**
@@ -18,8 +53,7 @@ export interface RouteEntry {
  * - Entries after getRoutesApi(router).replace(routes) may have stale state
  * - Entries from other SPAs on the same origin have foreign state
  *
- * A throw of `matchPath` — a route codec that refuses the URL — reaches the
- * caller: making `matchPath` total on its input belongs to core (#3017).
+ * `undefined` for an entry no route matches and for one that cannot be read.
  */
 export function entryToState(
   entry: NavigationHistoryEntry | undefined,
@@ -30,9 +64,7 @@ export function entryToState(
     return undefined;
   }
 
-  return (
-    api.matchPath(extractPathFromAbsoluteUrl(entry.url, base)) ?? undefined
-  );
+  return routeStateOf(readEntryUrl(entry.url, api, base));
 }
 
 function peekAt(
@@ -117,10 +149,11 @@ export function getRouteVisitCount(
 /**
  * Finds the last NavigationHistoryEntry matching the given route name that is
  * not the page the router shows at `shownPath`: neither the current entry nor
- * an entry of that page (#3048). The page is read as every entry is, through
- * `matchPath`, and an entry is of that page when its state prints the path the
- * page's state prints — whatever trailing slash either path keeps (#3051).
- * It answers with the URL and the state it matched the entry by.
+ * an entry of that page (#3048). The page is matched as every entry is, and an
+ * entry is of that page when its state prints the path the page's state prints
+ * — whatever trailing slash either path keeps (#3051). It answers with the
+ * reading it chose the entry by, whose navigation the caller commits. An entry
+ * that cannot be read is no candidate.
  */
 export function findLastEntryForRoute(
   entries: NavigationHistoryEntry[],
@@ -141,10 +174,15 @@ export function findLastEntryForRoute(
       continue;
     }
 
-    const state = api.matchPath(extractPathFromAbsoluteUrl(url, base));
+    const reading = readEntryUrl(url, api, base);
+    const state = routeStateOf(reading);
 
-    if (state?.name === routeName && printedPath(state, api) !== page) {
-      return { entry, url, state };
+    if (
+      reading !== undefined &&
+      state?.name === routeName &&
+      printedPath(state, api) !== page
+    ) {
+      return { entry, url, reading };
     }
   }
 
@@ -152,35 +190,23 @@ export function findLastEntryForRoute(
 }
 
 /**
- * The path the page at `shownPath` prints, read as an entry is: matched, then
- * printed. A page that cannot be read so keeps its own path — one no route
- * matches, or one whose reading throws, as a route codec that cannot print
- * what it read does: the router shows that page already, so the call compares
- * the entries with the path it shows rather than failing on it.
+ * The path the page at `shownPath` prints, read as an entry is. A page no route
+ * matches, or one that cannot be read, keeps its own path: the router shows
+ * that page already, so the entries are compared with the path it shows.
  */
 function printedPagePath(shownPath: string, api: PluginApi): string {
-  try {
-    const shown = api.matchPath(shownPath);
+  const shown = routeStateOf(api.readPath(shownPath));
 
-    return shown ? printedPath(shown, api) : shownPath;
-  } catch {
-    return shownPath;
-  }
+  return shown === undefined ? shownPath : printedPath(shown, api);
 }
 
 /**
- * The path a navigation to `state` builds: `forwardState`, then
- * `buildPathResolved`. It carries no trailing slash `trailingSlash: "preserve"`
- * keeps from a URL.
+ * The path a state read off a URL prints. It carries no trailing slash
+ * `trailingSlash: "preserve"` keeps from that URL. The reading resolved the
+ * state and printed it once, so this neither forwards it again nor throws.
  */
 function printedPath(state: State, api: PluginApi): string {
-  const forwarded = api.forwardState(state.name, state.params, state.search);
-
-  return api.buildPathResolved(
-    forwarded.name,
-    forwarded.params,
-    forwarded.search,
-  );
+  return api.buildPathResolved(state.name, state.params, state.search);
 }
 
 export function canGoBack(browser: NavigationBrowser): boolean {

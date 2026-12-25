@@ -1,6 +1,6 @@
 import { describe, beforeEach, afterEach, it, expect, vi } from "vitest";
 
-import { errorCodes, events } from "@real-router/core";
+import { createRouter, errorCodes, events } from "@real-router/core";
 import { getLifecycleApi, getPluginApi } from "@real-router/core/api";
 
 import { createTestRouter } from "../../../helpers";
@@ -403,18 +403,18 @@ describe("router.start() - error handling", () => {
         // A guard that throws blocks the transition. Use the route NAME
         // "users.list" (not the path "/users/list", which would be an unknown
         // route name → ROUTE_NOT_FOUND before the guard even runs) so the guard
-        // actually fires and the rejection is a genuine CANNOT_ACTIVATE.
+        // actually fires and the rejection is the guard's own error.
+        const blocked = new Error("Blocked");
+
         lifecycle.addActivateGuard("users.list", () => () => {
-          throw new Error("Blocked");
+          throw blocked;
         });
 
         // Issue #44: the guard block surfaces as a REJECTED navigate() — core
         // must NOT silently fall back to defaultRoute. (The previous version was
         // `try { … expect.fail() } catch { /* empty */ }` — the empty catch
         // swallowed the AssertionError, so it passed regardless of behavior.)
-        await expect(router.navigate("users.list")).rejects.toMatchObject({
-          code: errorCodes.CANNOT_ACTIVATE,
-        });
+        await expect(router.navigate("users.list")).rejects.toBe(blocked);
 
         // State stayed at "home" (from beforeEach) — no fallback navigation ran.
         expect(router.getState()?.name).toBe("home");
@@ -697,6 +697,66 @@ describe("router.start() - error handling", () => {
     });
   });
 
+  // A server loader may throw a `Response`, and an interceptor may answer a
+  // refused boot with one.
+  describe("a value that is not an Error, thrown by an interceptor after next(), reaches the caller alone (#3088)", () => {
+    const redirect = { status: 302, location: "/login" };
+
+    /** What the observers of `router`'s failures hear. */
+    function observe(router: Router): unknown[] {
+      const heard: unknown[] = [];
+
+      router.usePlugin(() => ({
+        onTransitionError: (_toState, _fromState, error) => {
+          heard.push(error);
+        },
+      }));
+
+      return heard;
+    }
+
+    it("over a committed page, which stays", async () => {
+      const localRouter = createTestRouter();
+      const heard = observe(localRouter);
+
+      getPluginApi(localRouter).addInterceptor("start", async (next, path) => {
+        await next(path);
+
+        // eslint-disable-next-line @typescript-eslint/only-throw-error -- the value under test
+        throw redirect;
+      });
+
+      await expect(localRouter.start("/home")).rejects.toBe(redirect);
+
+      expect(heard).toStrictEqual([]);
+      expect(localRouter.getState()?.name).toBe("home");
+
+      localRouter.stop();
+    });
+
+    it("over a boot a guard refused, whose refusal the observers heard", async () => {
+      const localRouter = createRouter([
+        { name: "home", path: "/home", canActivate: () => () => false },
+      ]);
+      const heard = observe(localRouter);
+
+      getPluginApi(localRouter).addInterceptor("start", async (next, path) => {
+        try {
+          return await next(path);
+        } catch {
+          // eslint-disable-next-line @typescript-eslint/only-throw-error -- the value under test
+          throw redirect;
+        }
+      });
+
+      await expect(localRouter.start("/home")).rejects.toBe(redirect);
+
+      expect(heard).toHaveLength(1);
+      expect(heard[0]).toMatchObject({ code: errorCodes.CANNOT_ACTIVATE });
+      expect(localRouter.isActive()).toBe(false);
+    });
+  });
+
   // #8 / #4: start(undefined) with NO browser-plugin. Core is platform-agnostic:
   // `start(path)` requires a string, and without browser-plugin's `start`
   // interceptor nothing injects a location. The actionable error shape is now
@@ -825,8 +885,8 @@ describe("router.start() - error handling", () => {
   });
 
   // `STARTING --FAIL--> IDLE` is how a thrown start unwinds, and it is NOT a
-  // navigation failure — there is no target to name, and both of its senders
-  // (`Router.#unwindFailedStart`, `RouterLifecycleNamespace`) pass `undefined`.
+  // navigation failure — there is no target to name, and its one sender,
+  // `Router.#unwindFailedStart`, names none.
   //
   // Since #1671 that distinction is carried by the TABLE rather than by the
   // caller: the two IN-BAND FAIL edges read the target off `ctx.inflight` (the
@@ -883,13 +943,12 @@ describe("router.start() - error handling", () => {
       localRouter.stop();
     });
 
-    // The same rule, on the edge the split does NOT separate. `mayFail` admits
-    // a navigation-less FAIL from anywhere in the band, so this one does not
-    // take the `STARTING` edge above — it rides `TRANSITION_STARTED --FAIL-->
-    // READY`, whose action reads the context. The context there belongs to a
-    // LIVE navigation, and naming it would report somebody else's target as the
-    // thing that failed.
-    it("names no route when the failing start rides an IN-BAND edge either", async () => {
+    // A start that fails once the machine has moved on sends no `FAIL`:
+    // `#unwindFailedStart` asks `isStarting()`. `mayFail` admits a
+    // navigation-less FAIL from anywhere in the band, so one sent here would
+    // ride `TRANSITION_STARTED --FAIL--> READY`, report the LIVE navigation's
+    // target as the thing that failed and take the band from it.
+    it("reports nothing when the start fails inside a live navigation's band", async () => {
       // `allowNotFound: false` is load-bearing: the default fixture routes an
       // unmatched start into the 404 COMMIT, not the ROUTE_NOT_FOUND failure
       // this edge needs.
@@ -966,9 +1025,7 @@ describe("router.start() - error handling", () => {
 
       // Nothing may be reported ABOUT the live navigation — and nothing may be
       // taken from it either.
-      for (const call of onError.mock.calls) {
-        expect(call[0]).toBeUndefined();
-      }
+      expect(onError).not.toHaveBeenCalled();
 
       releaseGuard();
 

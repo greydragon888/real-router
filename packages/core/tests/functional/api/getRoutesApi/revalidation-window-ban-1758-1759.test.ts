@@ -197,10 +197,9 @@ describe("#1758 / #1759 — the revalidation window refuses tree mutation and na
     }).toThrow(/REENTRANT_TREE_MUTATION|revalidat/u);
   });
 
-  it("an encoder's unswallowed refusal stays inside the path rebuild (#3016)", async () => {
-    // The revalidating match runs the route's `encodeParams` too, to rebuild
-    // `state.path` under the default `rewritePathOnMatch`. A throw there keeps
-    // the source path, so the refusal does not reach `replace()`.
+  it("an encoder's unswallowed refusal leaves replace() itself too", async () => {
+    // The revalidating match runs the route's `encodeParams` as well: it prints
+    // the state it hands out (#3017).
     const router = createRouter([{ name: "x", path: "/x/:id" }], {
       allowNotFound: true,
     });
@@ -210,7 +209,7 @@ describe("#1758 / #1759 — the revalidation window refuses tree mutation and na
     let armed = true;
     let caught: unknown;
 
-    expect(() => {
+    const refusal = syncThrow(() => {
       getRoutesApi(router).replace([
         {
           name: "x",
@@ -228,11 +227,12 @@ describe("#1758 / #1759 — the revalidation window refuses tree mutation and na
           },
         },
       ]);
-    }).not.toThrow();
+    });
 
     armed = false;
 
     expect((caught as { code?: string })?.code).toBe("REENTRANT_TREE_MUTATION");
+    expect(refusal).toBe(caught);
     // Refused rather than applied: the tree still has the slot the batch named.
     expect(getPluginApi(router).matchPath("/x/2")?.params).toStrictEqual({
       id: "2",

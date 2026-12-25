@@ -15,6 +15,7 @@ import {
 } from "@real-router/core/api";
 
 import { getInternals } from "../../src/internals";
+import { labelOf } from "../helpers";
 import { writeLikeTools } from "../helpers/toolWrites";
 
 /**
@@ -295,8 +296,8 @@ describe("every refusal a caller can reach names a door (#2459)", () => {
       events.TRANSITION_ERROR,
       // ⚠ Positional, not a payload object: `emitTransitionError` sends
       // `(toState, fromState, error)`.
-      (_to: unknown, _from: unknown, error: RouterError) => {
-        atListener = { closed: closedToTools(error), code: error.code };
+      (_to: unknown, _from: unknown, error: RouterError | Error) => {
+        atListener = { closed: closedToTools(error), code: labelOf(error) };
       },
     );
 

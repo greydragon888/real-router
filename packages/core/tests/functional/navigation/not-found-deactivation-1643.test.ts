@@ -13,12 +13,21 @@
 
 import { describe, expect, it, vi } from "vitest";
 
-import { constants, createRouter, errorCodes, events } from "@real-router/core";
+import {
+  constants,
+  createRouter,
+  errorCodes,
+  events,
+  RouterError,
+} from "@real-router/core";
 import {
   getLifecycleApi,
   getPluginApi,
   getRoutesApi,
 } from "@real-router/core/api";
+
+import { captureSyncThrow, carries } from "../../helpers";
+import { settle } from "../../helpers/thenables";
 
 import type { Router } from "@real-router/core";
 
@@ -146,6 +155,297 @@ describe("#1643 — leaving a state always asks canDeactivate", () => {
       expect(router.getState()?.name).toBe("edit");
     });
 
+    describe("from a nested route: every segment the 404 leaves is asked", () => {
+      /** A router on `p.c`, where `p`'s guard runs `parent` and its own `own`. */
+      async function onChild(
+        parent: () => boolean,
+        own: () => boolean = () => true,
+      ): Promise<Router> {
+        const router = createRouter(
+          [{ name: "p", path: "/p", children: [{ name: "c", path: "/c" }] }],
+          { allowNotFound: true, logger: { level: "none" } },
+        );
+        const lifecycle = getLifecycleApi(router);
+
+        lifecycle.addDeactivateGuard("p.c", () => own);
+        lifecycle.addDeactivateGuard("p", () => parent);
+        await router.start("/p/c");
+
+        return router;
+      }
+
+      it("a parent that refuses holds the state", async () => {
+        const router = await onChild(() => false);
+
+        expect(
+          captureSyncThrow(() => router.navigateToNotFound("/no/such/url")),
+        ).toMatchObject({ code: errorCodes.CANNOT_DEACTIVATE });
+        expect(router.getState()?.name).toBe("p.c");
+      });
+
+      it("the route itself refusing, under a parent that allows, holds the state", async () => {
+        const router = await onChild(
+          () => true,
+          () => false,
+        );
+
+        expect(
+          captureSyncThrow(() => router.navigateToNotFound("/no/such/url")),
+        ).toMatchObject({ code: errorCodes.CANNOT_DEACTIVATE });
+        expect(router.getState()?.name).toBe("p.c");
+      });
+
+      it("a parent that throws holds the state", async () => {
+        const failure = new Error("the draft could not be read");
+        const router = await onChild(() => {
+          throw failure;
+        });
+
+        expect(
+          captureSyncThrow(() => router.navigateToNotFound("/no/such/url")),
+        ).toBe(failure);
+        expect(router.getState()?.name).toBe("p.c");
+      });
+
+      it("they are asked from the leaf up to the first refusal, each with the 404 and the committed state", async () => {
+        const router = createRouter(
+          [
+            {
+              name: "p",
+              path: "/p",
+              children: [
+                {
+                  name: "c",
+                  path: "/c",
+                  children: [{ name: "d", path: "/d" }],
+                },
+              ],
+            },
+          ],
+          { allowNotFound: true, logger: { level: "none" } },
+        );
+        const lifecycle = getLifecycleApi(router);
+        const asked: unknown[][] = [];
+
+        for (const [name, answer] of [
+          ["p", true],
+          ["p.c", false],
+          ["p.c.d", true],
+        ] as const) {
+          lifecycle.addDeactivateGuard(name, () => (toState, fromState) => {
+            asked.push([name, toState.name, toState.path, fromState]);
+
+            return answer;
+          });
+        }
+
+        const committed = await router.start("/p/c/d");
+
+        expect(
+          captureSyncThrow(() => router.navigateToNotFound("/no/such/url")),
+        ).toMatchObject({ code: errorCodes.CANNOT_DEACTIVATE });
+        expect(asked).toStrictEqual([
+          ["p.c.d", constants.UNKNOWN_ROUTE, "/no/such/url", committed],
+          ["p.c", constants.UNKNOWN_ROUTE, "/no/such/url", committed],
+        ]);
+        expect(router.getState()).toBe(committed);
+      });
+
+      it("CONTROL — a parent that allows lets the 404 commit", async () => {
+        const router = await onChild(() => true);
+
+        router.navigateToNotFound("/no/such/url");
+
+        expect(router.getState()?.name).toBe(constants.UNKNOWN_ROUTE);
+      });
+    });
+
+    describe("a guard that throws (#3088)", () => {
+      /** A router on `edit` whose guard runs `answer`; what it logs and reports. */
+      async function onEditAnswering(answer: () => unknown): Promise<{
+        router: Router;
+        logged: unknown[][];
+        observed: unknown[];
+      }> {
+        const logged: unknown[][] = [];
+        const observed: unknown[] = [];
+        const router = createRouter(ROUTES, {
+          allowNotFound: true,
+          logger: {
+            level: "none",
+            callbackIgnoresLevel: true,
+            callback: (...entry) => {
+              logged.push(entry);
+            },
+          },
+        });
+
+        getLifecycleApi(router).addDeactivateGuard(
+          "edit",
+          () => answer as () => boolean,
+        );
+        await router.start("/edit");
+        router.usePlugin(() => ({
+          onTransitionError: (_toState, _fromState, error) => {
+            observed.push(error);
+          },
+          onTransitionCancel: (toState) => {
+            observed.push(["cancel", toState.name]);
+          },
+        }));
+        logged.length = 0;
+
+        return { router, logged, observed };
+      }
+
+      const leave = (router: Router): unknown =>
+        captureSyncThrow(() => router.navigateToNotFound("/no/such/url"));
+
+      /** The line of `navigate`'s net, under the name of this door. */
+      const lineAbout = (failure: unknown): unknown[] => [
+        "error",
+        "router.navigateToNotFound",
+        "Unexpected navigation error",
+        failure,
+      ];
+
+      it("the caller and the observers get what it threw, one object, and core logs it once", async () => {
+        const failure = new TypeError("the draft could not be read");
+        const { router, logged, observed } = await onEditAnswering(() => {
+          throw failure;
+        });
+
+        expect(leave(router)).toBe(failure);
+        expect(observed).toHaveLength(1);
+        expect(observed[0]).toBe(failure);
+        expect(logged).toStrictEqual([lineAbout(failure)]);
+        expect(logged[0][3]).toBe(failure);
+        expect(router.getState()?.name).toBe("edit");
+      });
+
+      it("a value that is not an Error arrives as the cause of one", async () => {
+        const { router, logged, observed } = await onEditAnswering(() => {
+          // eslint-disable-next-line @typescript-eslint/only-throw-error -- a thrown non-Error is the subject
+          throw "unsaved";
+        });
+        const thrown = leave(router);
+
+        expect(thrown).toSatisfy(carries("unsaved"));
+        expect(observed).toHaveLength(1);
+        expect(observed[0]).toBe(thrown);
+        expect(logged).toStrictEqual([lineAbout(thrown)]);
+      });
+
+      it("a guard that redirects gets the ban's sentence, and so does the log", async () => {
+        const redirecting: { router?: Router } = {};
+        const { router, logged, observed } = await onEditAnswering(() => {
+          void redirecting.router?.navigate("home");
+
+          return false;
+        });
+
+        redirecting.router = router;
+
+        const thrown = leave(router);
+
+        expect(thrown).toMatchObject({
+          code: errorCodes.REENTRANT_NAVIGATION,
+          message: expect.stringMatching(
+            /navigateToNotFound\(\) consults.*return false to stay.*queueMicrotask/su,
+          ) as string,
+        });
+        expect(observed).toStrictEqual([thrown]);
+        expect(logged).toStrictEqual([lineAbout(thrown)]);
+        expect(router.getState()?.name).toBe("edit");
+      });
+
+      it("another navigation's end is a refusal of this one, on a copy", async () => {
+        const other = createRouter([
+          { name: "home", path: "/" },
+          { name: "closed", path: "/closed", canActivate: () => () => false },
+        ]);
+
+        await other.start("/");
+
+        const end: unknown = await other
+          .navigate("closed")
+          .catch((error: unknown) => error);
+        const { router, logged, observed } = await onEditAnswering(() => {
+          throw end;
+        });
+        const thrown = leave(router);
+
+        expect(thrown).toMatchObject({ code: errorCodes.CANNOT_DEACTIVATE });
+        expect(thrown).not.toBe(end);
+        expect(end).toMatchObject({ code: errorCodes.CANNOT_ACTIVATE });
+        expect(observed).toHaveLength(1);
+        expect(observed[0]).toBe(thrown);
+        expect(logged).toStrictEqual([]);
+
+        other.dispose();
+      });
+
+      it("a quiet cancel of its own reaches the caller, and no observer", async () => {
+        const cancel = new RouterError(errorCodes.TRANSITION_CANCELLED);
+        const { router, logged, observed } = await onEditAnswering(() => {
+          throw cancel;
+        });
+
+        expect(leave(router)).toBe(cancel);
+        expect(observed).toStrictEqual([]);
+        expect(logged).toStrictEqual([]);
+        expect(router.getState()?.name).toBe("edit");
+      });
+
+      it("CONTROL — a guard that answers false is a refusal, and nothing is logged", async () => {
+        const { router, logged, observed } = await onEditAnswering(() => false);
+        const thrown = leave(router);
+
+        expect(thrown).toMatchObject({ code: errorCodes.CANNOT_DEACTIVATE });
+        expect(observed).toStrictEqual([thrown]);
+        expect(logged).toStrictEqual([]);
+      });
+
+      it("CONTROL — an async guard's rejection is a refusal, and a line of the log", async () => {
+        const failure = new Error("the draft could not be read");
+        const { router, logged, observed } = await onEditAnswering(() =>
+          Promise.reject(failure),
+        );
+        const thrown = leave(router);
+
+        await settle();
+
+        expect(thrown).toMatchObject({ code: errorCodes.CANNOT_DEACTIVATE });
+        expect(observed).toStrictEqual([thrown]);
+        expect(logged).toStrictEqual([
+          [
+            "warn",
+            "router.navigateToNotFound",
+            'Guard for "edit" threw — treated as navigation-blocking (returned false)',
+            failure,
+          ],
+        ]);
+      });
+
+      it("CONTROL — canNavigateTo, asked of the same guard, answers false and logs the throw", async () => {
+        const failure = new Error("the draft could not be read");
+        const { router, logged, observed } = await onEditAnswering(() => {
+          throw failure;
+        });
+
+        expect(router.canNavigateTo("home")).toBe(false);
+        expect(observed).toStrictEqual([]);
+        expect(logged).toStrictEqual([
+          [
+            "warn",
+            "router.canNavigateTo",
+            'Guard for "edit" threw — treated as navigation-blocking (returned false)',
+            failure,
+          ],
+        ]);
+      });
+    });
+
     it("start() with allowNotFound is untouched — nothing is committed to leave", async () => {
       const router = createRouter([{ name: "home", path: "/" }], {
         allowNotFound: true,
@@ -196,6 +496,24 @@ describe("#1643 — leaving a state always asks canDeactivate", () => {
       ]);
 
       expect(calls()).toBe(0);
+      expect(router.getState()?.name).toBe(constants.UNKNOWN_ROUTE);
+    });
+
+    // `replace()` returns nothing to reject, so a guard's throw is its refusal.
+    it("an activation guard that throws falls back to not-found too, and does not throw out of replace()", async () => {
+      const { router } = await onGuardedEdit();
+
+      getRoutesApi(router).replace([
+        {
+          name: "other",
+          path: "/edit",
+          canActivate: () => () => {
+            throw new Error("the guard failed");
+          },
+        },
+        { name: "home", path: "/" },
+      ]);
+
       expect(router.getState()?.name).toBe(constants.UNKNOWN_ROUTE);
     });
 

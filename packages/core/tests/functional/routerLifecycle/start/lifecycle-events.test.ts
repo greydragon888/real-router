@@ -152,13 +152,11 @@ describe("router.start() - lifecycle events", () => {
       });
     });
 
-    describe("CANNOT_ACTIVATE should emit TRANSITION_ERROR", () => {
+    describe("a guard that stops start() should emit TRANSITION_ERROR", () => {
       it("should emit TRANSITION_ERROR when guard blocks transition", async () => {
         const transitionErrorListener = vi.fn();
 
-        lifecycle.addActivateGuard("users.list", () => () => {
-          throw new Error("Blocked");
-        });
+        lifecycle.addActivateGuard("users.list", () => () => false);
 
         getPluginApi(router).addEventListener(
           events.TRANSITION_ERROR,
@@ -181,9 +179,7 @@ describe("router.start() - lifecycle events", () => {
       it("should emit TRANSITION_ERROR with toState information", async () => {
         const transitionErrorListener = vi.fn();
 
-        lifecycle.addActivateGuard("users.view", () => () => {
-          throw new Error("Blocked");
-        });
+        lifecycle.addActivateGuard("users.view", () => () => false);
 
         getPluginApi(router).addEventListener(
           events.TRANSITION_ERROR,
@@ -208,11 +204,12 @@ describe("router.start() - lifecycle events", () => {
         expect(error.code).toBe(errorCodes.CANNOT_ACTIVATE);
       });
 
-      it("should return error to callback AND emit TRANSITION_ERROR", async () => {
+      it("should reject with what the guard throws AND emit TRANSITION_ERROR with the same object", async () => {
+        const blocked = new Error("Blocked");
         const transitionErrorListener = vi.fn();
 
         lifecycle.addActivateGuard("users.list", () => () => {
-          throw new Error("Blocked");
+          throw blocked;
         });
 
         getPluginApi(router).addEventListener(
@@ -220,17 +217,10 @@ describe("router.start() - lifecycle events", () => {
           transitionErrorListener,
         );
 
-        try {
-          await router.start("/users/list");
-        } catch {
-          // Expected to fail
-        }
+        await expect(router.start("/users/list")).rejects.toBe(blocked);
 
         expect(transitionErrorListener).toHaveBeenCalledTimes(1);
-
-        const eventError = transitionErrorListener.mock.calls[0][2];
-
-        expect(eventError.code).toBe(errorCodes.CANNOT_ACTIVATE);
+        expect(transitionErrorListener.mock.calls[0][2]).toBe(blocked);
       });
     });
 
@@ -272,9 +262,7 @@ describe("router.start() - lifecycle events", () => {
       it("should have consistent event signature (toState, fromState, error) for CANNOT_ACTIVATE", async () => {
         const transitionErrorListener = vi.fn();
 
-        lifecycle.addActivateGuard("users.list", () => () => {
-          throw new Error("Blocked");
-        });
+        lifecycle.addActivateGuard("users.list", () => () => false);
 
         getPluginApi(router).addEventListener(
           events.TRANSITION_ERROR,
@@ -296,7 +284,7 @@ describe("router.start() - lifecycle events", () => {
         expect(toState).toBeDefined();
         expect(toState.name).toBe("users.list");
         expect(fromState).toBeUndefined();
-        expect(error).toBeInstanceOf(Error);
+        expect(error).toBeInstanceOf(RouterError);
         expect(error.code).toBe(errorCodes.CANNOT_ACTIVATE);
       });
     });
@@ -331,9 +319,7 @@ describe("router.start() - lifecycle events", () => {
         const transitionSuccessListener = vi.fn();
         const transitionErrorListener = vi.fn();
 
-        lifecycle.addActivateGuard("users.list", () => () => {
-          throw new Error("Blocked");
-        });
+        lifecycle.addActivateGuard("users.list", () => () => false);
 
         getPluginApi(router).addEventListener(
           events.TRANSITION_SUCCESS,

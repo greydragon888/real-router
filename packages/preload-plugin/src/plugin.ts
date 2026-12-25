@@ -1,9 +1,11 @@
+import { UNKNOWN_ROUTE } from "@real-router/core";
 import { getRoutesApi } from "@real-router/core/api";
 import { adoptThenable } from "@real-router/core/utils";
 
 import {
   GHOST_EVENT_THRESHOLD,
   LISTENER_OPTIONS,
+  LOGGER_CONTEXT,
   TOUCH_PRELOAD_DELAY,
   TOUCH_SCROLL_THRESHOLD,
 } from "./constants";
@@ -26,11 +28,15 @@ import type {
 } from "@real-router/core";
 import type { PluginApi } from "@real-router/core/api";
 
-declare module "@real-router/core" {
-  interface Router {
-    matchUrl?: (url: string) => State | undefined;
-  }
-}
+/**
+ * What this plugin asks of the members a URL plugin adds, any of which may be
+ * absent. Not `Router`: where a URL plugin's types are in the program, that
+ * type holds them as always present.
+ */
+type UrlRouter = Pick<Router, "getState"> & {
+  readonly urlToPath?: (url: string) => string | undefined;
+  readonly matchUrl?: unknown;
+};
 
 const STATE_CACHE_LIMIT = 32;
 
@@ -39,6 +45,7 @@ const ignoreRejection = (): undefined => undefined;
 
 export class PreloadPlugin {
   readonly #router: Router;
+  readonly #url: UrlRouter;
   readonly #api: PluginApi;
   readonly #options: Required<PreloadPluginOptions>;
   readonly #getDependency: Parameters<PluginFactory>[1];
@@ -49,7 +56,7 @@ export class PreloadPlugin {
     { fn: PreloadFn; factory: PreloadFnFactory }
   >();
   // Pre-resolved State cache keyed by anchor href. Populated when a hover/touch
-  // resolves a route via router.matchUrl, consumed once via
+  // reads a route off the link, consumed once via
   // router.getPreloadedState(href). Single-use semantics (delete-on-read) keep
   // the cache from drifting out of sync with current world state — once the
   // consumer commits the snapshot via api.navigateToState, the entry is gone.
@@ -70,6 +77,7 @@ export class PreloadPlugin {
     getDependency: Parameters<PluginFactory>[1],
   ) {
     this.#router = router;
+    this.#url = router;
     this.#api = api;
     this.#options = options;
     this.#getDependency = getDependency;
@@ -90,10 +98,10 @@ export class PreloadPlugin {
     });
 
     // Drop compiled-preload entries for routes removed from the tree. Without
-    // this, `#resolvePreload` can never reach them again (matchUrl returns
-    // undefined for a removed route), so the entry would be dead memory until
-    // teardown. `add`/`update` need no `#compiledPreloads` handling —
-    // `#resolvePreload` revalidates it lazily via the cached `factory` reference.
+    // this, `#resolvePreload` can never reach them again (no link reads as a
+    // removed route), so the entry would be dead memory until teardown.
+    // `add`/`update` need no `#compiledPreloads` handling — `#resolvePreload`
+    // revalidates it lazily via the cached `factory` reference.
     // (`#stateCache` IS invalidated for them in `#onTreeChanged`'s `default`
     // branch — it has no lazy path; see #805.)
     this.#removeChangesSubscription = getRoutesApi(router).subscribeChanges(
@@ -106,6 +114,8 @@ export class PreloadPlugin {
   getPlugin(): Plugin {
     return {
       onStart: () => {
+        this.#reportMissingUrlToPath();
+
         document.addEventListener(
           "mouseover",
           this.#handleMouseOver,
@@ -277,9 +287,10 @@ export class PreloadPlugin {
   }
 
   #findAnchor(target: EventTarget | null): HTMLAnchorElement | null {
-    return target instanceof Element
-      ? target.closest<HTMLAnchorElement>("a[href]")
-      : null;
+    const anchor = target instanceof Element ? target.closest("a[href]") : null;
+
+    // The `href` of an SVG link is an object, not a URL.
+    return anchor instanceof HTMLAnchorElement ? anchor : null;
   }
 
   #resolveAnchorPreload(
@@ -300,10 +311,52 @@ export class PreloadPlugin {
     return this.#resolvePreload(anchor);
   }
 
+  /**
+   * A URL plugin that matches URLs and has no `urlToPath` leaves every link
+   * unread, so the start says so once. Without a URL plugin there is nothing to
+   * read a link with, by design, and the start says nothing.
+   */
+  #reportMissingUrlToPath(): void {
+    if (this.#url.matchUrl !== undefined && this.#url.urlToPath === undefined) {
+      this.#api.logger.warn(
+        LOGGER_CONTEXT,
+        "The URL plugin of this router adds no `urlToPath`, so no link is preloaded",
+      );
+    }
+  }
+
+  /**
+   * The state of the route `href` leads to. A URL the application does not
+   * print, and one no route matches, lead to none. An address whose reading a
+   * callback of its route refuses leads to none either, and the refusal is
+   * reported.
+   */
+  #readLink(href: string): State | undefined {
+    const path = this.#url.urlToPath?.(href);
+
+    if (path === undefined) {
+      return undefined;
+    }
+
+    const { state, refused } = this.#api.readPath(path);
+
+    if (refused !== undefined) {
+      this.#api.logger.warn(
+        LOGGER_CONTEXT,
+        `The link "${href}" cannot be read, so it is not preloaded`,
+        refused,
+      );
+
+      return undefined;
+    }
+
+    return state?.name === UNKNOWN_ROUTE ? undefined : state;
+  }
+
   #resolvePreload(
     anchor: HTMLAnchorElement,
   ): { fn: PreloadFn; params: Params; search: SearchParams } | undefined {
-    const state = this.#router.matchUrl?.(anchor.href);
+    const state = this.#readLink(anchor.href);
 
     if (!state) {
       return undefined;

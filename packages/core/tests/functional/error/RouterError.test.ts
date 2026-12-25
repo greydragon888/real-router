@@ -749,8 +749,8 @@ describe("errorCodes", () => {
   describe("a custom field writes through putField, which must not REDEFINE (#1852)", () => {
     // ⚑ This pins the `&& !hasOwn(target, key)` half of `putField`'s predicate,
     // and it exists because nothing else did: removing that term left the entire
-    // 4571-test core suite green, while changing the shape of every error the
-    // router builds out of a thrown one.
+    // 4571-test core suite green, while changing the shape of an error handed a
+    // `stack` of another.
     //
     // `putField` guards a write by DEFINING when the key resolves up the
     // prototype chain. On a key the target already OWNS that is the wrong tool:
@@ -760,8 +760,8 @@ describe("errorCodes", () => {
     //
     // `RouterError` is where that becomes observable, because it is the one
     // `putField` target whose existing own keys are not plain data: `stack` is a
-    // non-enumerable ACCESSOR on a V8 `Error`, and `wrapSyncError` routes a
-    // thrown error's `stack` through the constructor's custom-field loop.
+    // non-enumerable ACCESSOR on a V8 `Error`, and the constructor's
+    // custom-field loop writes any key its caller's bag names, `stack` included.
     it("an existing own `stack` keeps its descriptor — it does not become enumerable data", () => {
       const err = new RouterError(errorCodes.TRANSITION_ERR, {
         stack: "SYNTHETIC",

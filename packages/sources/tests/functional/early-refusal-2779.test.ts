@@ -9,7 +9,7 @@ import type { Router, State } from "@real-router/core";
 
 // Core reports a refusal that starts no transition on `TRANSITION_ERROR`, with
 // no `TRANSITION_START` before it, and it may do so while another transition
-// is in flight (#2779). Each refusal below reaches a different emission site.
+// is in flight (#2779). Each refusal below comes from a door of its own.
 const REFUSALS: Record<string, (router: Router) => Promise<unknown> | void> = {
   SAME_STATES: (router) => router.navigate("home").catch(() => {}),
   ROUTE_NOT_FOUND: (router) => router.navigate("nowhere").catch(() => {}),
@@ -23,8 +23,15 @@ const REFUSALS: Record<string, (router: Router) => Promise<unknown> | void> = {
       // The refusal is the point.
     }
   },
-  "a plugin's emitTransitionError": (router) => {
-    getPluginApi(router).emitTransitionError(new Error("plugin report"));
+  "an address that could not be read": async (router) => {
+    const api = getPluginApi(router);
+    const remove = api.addInterceptor("forwardState", () => {
+      throw new Error("reading failed");
+    });
+    const reading = api.readPath("/users");
+
+    remove();
+    await reading.navigate().catch(() => {});
   },
 };
 
@@ -55,7 +62,7 @@ function createFixtureRouter(): Router {
       { name: "users", path: "/users" },
       { name: "search", path: "/search?q" },
     ],
-    // The WRONG_CHANNEL refusal is not an expected rejection, so core logs it.
+    // Core logs WRONG_CHANNEL and the unread address: it expects neither.
     { defaultRoute: "home", logger: { level: "none" } },
   );
 }

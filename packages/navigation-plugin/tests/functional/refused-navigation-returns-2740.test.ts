@@ -1,4 +1,4 @@
-import { createRouter, events } from "@real-router/core";
+import { createRouter, events, RouterError } from "@real-router/core";
 import { getLifecycleApi, getPluginApi } from "@real-router/core/api";
 import { describe, afterEach, it, expect } from "vitest";
 
@@ -51,7 +51,7 @@ async function setup(
         started.push(toState.name);
       },
       onTransitionError: (_toState, _fromState, error) => {
-        errors.push(error.code);
+        errors.push(error instanceof RouterError ? error.code : error.name);
       },
     }),
   );
@@ -135,6 +135,54 @@ describe("a browser navigation the router refuses returns to the entry it starte
         index: 1,
       });
       expect(r.getState()?.name).toBe("users.view");
+    });
+
+    // The guard's redirect is refused as `SAME_STATES`, which is the redirect's
+    // end and not the traversal's: the router does not stand on the entry the
+    // traversal reached.
+    it("Back refused by a guard that redirects to the page the router is on", async () => {
+      const { mock, router: r, errors } = await setup();
+
+      await r.navigate("users.view", { id: "42" });
+      getLifecycleApi(r).addActivateGuard("home", (target) => async () => {
+        await target.navigate("users.view", { id: "42" });
+
+        return true;
+      });
+
+      mock.back();
+      await settle();
+
+      expect(history(mock)).toStrictEqual({
+        entries: ["/home", "/users/view/42"],
+        index: 1,
+      });
+      expect(r.getState()?.name).toBe("users.view");
+      expect(errors).toStrictEqual(["SAME_STATES", "CANNOT_ACTIVATE"]);
+    });
+
+    // Core hands such a failure on as the `cause` of an `Error` (#3244).
+    it("Back failed by a guard that throws a RouterError whose code cannot be read", async () => {
+      const { mock, router: r, errors } = await setup();
+
+      await r.navigate("users.view", { id: "42" });
+      getLifecycleApi(r).addDeactivateGuard("users.view", () => () => {
+        throw Object.defineProperty(new RouterError("APP"), "code", {
+          get: (): never => {
+            throw new Error("code getter");
+          },
+        });
+      });
+
+      mock.back();
+      await settle();
+
+      expect(history(mock)).toStrictEqual({
+        entries: ["/home", "/users/view/42"],
+        index: 1,
+      });
+      expect(r.getState()?.name).toBe("users.view");
+      expect(errors).toStrictEqual(["Error"]);
     });
 
     it("Forward refused, and the page ahead is still one Forward away", async () => {
@@ -573,6 +621,26 @@ describe("a browser navigation the router refuses returns to the entry it starte
 
     expect(r.getState()?.name).toBe("users.list");
     expect(entries[index ?? -1]).toBe("/users/list");
+  });
+
+  it("strict mode: a redirect a TRANSITION_ERROR listener defers owns the URL of an address no route matches (#3017)", async () => {
+    const { mock, router: r } = await setup({ allowNotFound: false });
+
+    await r.navigate("users.view", { id: "42" });
+    getPluginApi(r).addEventListener(events.TRANSITION_ERROR, () => {
+      queueMicrotask(() => {
+        void r.navigate("users.list").catch(() => undefined);
+      });
+    });
+
+    mock.historyPushState("http://localhost/nowhere");
+    await settle();
+
+    expect({ route: r.getState()?.name, ...history(mock) }).toStrictEqual({
+      route: "users.list",
+      entries: ["/home", "/users/view/42", "/nowhere", "/users/list"],
+      index: 3,
+    });
   });
 
   it("a redirect a TRANSITION_ERROR listener starts, held by a guard of its own, writes its entry after the origin rather than after the refused one", async () => {

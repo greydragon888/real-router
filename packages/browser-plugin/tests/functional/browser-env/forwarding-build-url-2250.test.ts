@@ -15,7 +15,7 @@ import type { Route, Router } from "@real-router/core";
  * from one shared factory (`createPluginBuildUrl`) — hash-plugin builds its own
  * locally, pinned in
  * `packages/hash-plugin/tests/functional/forwarding-build-url-2250.test.ts`. The
- * `router.buildPath` fallback in `shared/dom-utils` is reached only when no URL
+ * fallback in `shared/dom-utils`, core's own print, is reached only when no URL
  * plugin is installed. A fix that lands on the fallback alone is
  * green in the adapter suites and dead in production, which is why the two arms
  * are pinned separately; the sibling file is

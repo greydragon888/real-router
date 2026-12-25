@@ -79,11 +79,18 @@ async function outcomeOf(
   }
 }
 
+/** An address of a route and one of none: a disposed router matches neither. */
+const DISPOSED_AT = ["/", "/none"] as const;
+
 function codeOf(value: unknown): unknown {
   return (value as { code?: unknown } | undefined)?.code;
 }
 
 describe("a start() whose router is stopped during it rejects with CANCELLED (#2976)", () => {
+  it("the table of disposed starts holds its rows", () => {
+    expect(DISPOSED_AT).toHaveLength(2);
+  });
+
   describe("stop() while a start interceptor waits after next()", () => {
     it("the chain then resolves: CANCELLED, no log line, and the router starts again", async () => {
       const { router, lines } = makeRouter();
@@ -151,6 +158,34 @@ describe("a start() whose router is stopped during it rejects with CANCELLED (#2
       router.dispose();
     });
   });
+
+  it.each(DISPOSED_AT)(
+    "dispose() while a start interceptor waits before next(), at %s: the caller gets ROUTER_DISPOSED, and a handled promise leaves no log line",
+    async (path) => {
+      const { router, lines } = makeRouter();
+      const reached = deferred();
+      const gate = deferred();
+
+      getPluginApi(router).addInterceptor("start", async (next, address) => {
+        reached.resolve();
+        await gate.promise;
+
+        return next(address);
+      });
+
+      const rejection = router.start(path).then(
+        () => undefined,
+        (error: unknown) => error,
+      );
+
+      await reached.promise;
+      router.dispose();
+      gate.resolve();
+
+      expect(codeOf(await rejection)).toBe(errorCodes.ROUTER_DISPOSED);
+      expect(lines).toStrictEqual([]);
+    },
+  );
 
   it("stop() while a start interceptor waits before next(), which then rejects without calling next(): CANCELLED, no log line", async () => {
     const { router, lines } = makeRouter();

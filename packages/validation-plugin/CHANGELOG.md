@@ -1,5 +1,40 @@
 # @real-router/validation-plugin
 
+## 0.48.0
+
+### Minor Changes
+
+- [#3341](https://github.com/greydragon888/real-router/pull/3341) [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2) Thanks [@greydragon888](https://github.com/greydragon888)! - Warn about a link whose URL its own route declines with `noMatch()` ([#3017](https://github.com/greydragon888/real-router/issues/3017))
+
+  `router.navigate("user", { id: "abc" })` opens the page even when the `decodeParams` of `user` answers `noMatch()` for `/users/abc`: a navigation by name runs no decoder. A reload of that page is a 404. The plugin now says so, once per route:
+
+  ```text
+  [router] Route "user": its decodeParams answers noMatch() for "/users/abc", the URL a link builds, so a reload of that URL matches no route. Navigate with params whose URL decodeParams takes, or have it take every URL a link to the route builds.
+  ```
+
+  With a catch-all route the warning names the route the reload opens. A URL that another route takes, as `/users/new` beside `/users/:id`, is not reported, as before.
+
+- [#3341](https://github.com/greydragon888/real-router/pull/3341) [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2) Thanks [@greydragon888](https://github.com/greydragon888)! - The warning about a reload that throws names `encodeParams` too ([#3017](https://github.com/greydragon888/real-router/issues/3017))
+
+  `@real-router/core` now refuses a URL whose state does not print, so a reload runs `encodeParams` and can throw there. The warning names the half of the codec the route has:
+
+  ```text
+  [router] Route "day": a reload of the URL a link builds throws. The reload runs decodeParams and the forwardState interceptors over that URL, then prints the state they make through encodeParams; the error follows.
+  ```
+
+  **Breaking Change:** a codec whose reload throws now gets this warning, with the error, where it got one about a key. A decoder that leaves out a parent's path param read `its codec drops "shopId" from state.params`, and an encoder with no decoder `its codec changes "day" in state.params`. A test or a log filter that matches those texts, or the earlier text of this one, needs the new text.
+
+### Patch Changes
+
+- [#3341](https://github.com/greydragon888/real-router/pull/3341) [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2) Thanks [@greydragon888](https://github.com/greydragon888)! - The warning about a query param given in `params` names the calls it is about ([#2853](https://github.com/greydragon888/real-router/issues/2853))
+
+  `buildPath()` and `isActiveRoute()` do not refuse a query param of the route in the `params` argument, so the plugin warns about it. The warning said that a ⌘-click, a copied link and server-rendered markup follow the wrong URL. A link of the adapters has no `href` in that case now, and logs why. The warning says instead what holds for the call itself: `router.buildPath` prints the URL without the param, `router.isActiveRoute` does not compare it with the page's query, and `router.navigate` throws on the same arguments.
+
+  A log filter or a test that matches the old text needs the new one.
+
+- Updated dependencies [[`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2)]:
+  - @real-router/core@0.190.0
+
 ## 0.47.0
 
 ### Minor Changes

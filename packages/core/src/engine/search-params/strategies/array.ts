@@ -68,8 +68,8 @@ const encodeValue = (value: unknown): string => {
     // so `type` names the offender directly (`undefined`, `object`, `symbol`, …).
     // ⚑ Bare `[router]`, not `[router.buildPath]`. This is a diagnosis of a
     // VALUE, and the URL build it sits in is reached from `navigate`,
-    // `navigateToDefault`, `makeState` and `buildNavigationState` as well as
-    // from `buildPath`; `canNavigateTo` and `printsNoQueryKey` on
+    // `navigateToDefault`, `makeState`, `buildNavigationState` and `matchPath`
+    // as well as from `buildPath`; `canNavigateTo` and `printsNoQueryKey` on
     // `@real-router/core/validation` reach it too and answer `false` instead of
     // letting it out (#3037). The sibling refusals name a call because they
     // HAVE one; this one does not, so it names none rather than naming the

@@ -228,8 +228,7 @@ function compileAndRegisterRoute(
     cachedResult: undefined,
   };
 
-  // Stryker disable next-line ConditionalExpression,EqualityOperator,BlockStatement: equivalent — cachedResult is a pure match() optimization; #buildResult recomputes the same value on a miss (proven: disabling the whole static cache keeps the unit+property suite green)
-  if (node.paramMeta.urlParams.length === 0) {
+  if (bindsNothing(normalizedPath)) {
     compiled.cachedResult = freeze({
       segments: compiled.matchSegments,
       params: EMPTY_PARAMS,
@@ -243,10 +242,19 @@ function compileAndRegisterRoute(
   if (slashChild) {
     registerSlashChild(state, compiled, parentPath);
   } else {
-    registerStandardRoute(state, compiled, matchPath, normalizedPath, node);
+    registerStandardRoute(state, compiled, matchPath, normalizedPath);
   }
 
   return compiled;
+}
+
+/**
+ * Whether a full path has no marker, an ancestor's included. The static cache
+ * keys a route by that text, and a URL that spells a marker (`/users/:id/edit`)
+ * is a value of the param, not a path without one.
+ */
+function bindsNothing(path: string): boolean {
+  return !path.includes("/:") && !path.includes("/*");
 }
 
 function buildMeta(
@@ -318,12 +326,10 @@ function registerStandardRoute(
   compiled: CompiledRoute,
   matchPath: string,
   normalizedPath: string,
-  node: MatcherInputNode,
 ): void {
   insertIntoTrie(state, compiled, matchPath);
 
-  // Stryker disable next-line ConditionalExpression,EqualityOperator,BlockStatement: equivalent — staticCache is a pure match() optimization; #traverse resolves the same route on a miss (proven: disabling the whole static cache keeps the unit+property suite green)
-  if (node.paramMeta.urlParams.length === 0) {
+  if (compiled.cachedResult !== undefined) {
     const cacheKey = state.options.caseSensitive
       ? normalizedPath
       : // Stryker disable next-line MethodExpression: equivalent — the case-insensitive cache key only governs a hit; a miss falls through to #traverse, which is also case-insensitive

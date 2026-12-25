@@ -18,7 +18,7 @@
 // - `openController` aborts a controller it has just created, so nothing has
 //   had the chance to listen to it;
 // - `finishAsyncNavigation` releases its controller in a `finally`, after
-//   `routeTransitionError`, so a navigation started from that abort is a new
+//   `failNavigation`, so a navigation started from that abort is a new
 //   one (pinned in the behavioural file).
 //
 // ⚠ The scan reads NAMES. An abort reached through a key held in a variable
@@ -49,7 +49,7 @@ const RAW_ABORT_OWNERS = new Map([
   ],
   [
     "namespaces/NavigationNamespace/transition/executeNavigation.ts › finishAsyncNavigation",
-    "a release after routeTransitionError",
+    "a release after failNavigation",
   ],
 ]);
 

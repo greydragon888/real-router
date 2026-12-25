@@ -14,8 +14,8 @@
 // The set, over what git tracks under `packages/*/src` (core's excluded) and
 // `shared/`, symlinks left out so a shared file counts once:
 // - a call of `addEventListener`, `subscribe`, `subscribeLeave`,
-//   `navigateToState`, `navigateToNotFound`, `navigate` or `start` on a router
-//   or a plugin API;
+//   `navigateToState`, `navigateToNotFound`, `navigate` or `start` on a router,
+//   a plugin API or the reading of an address (`PathReading`);
 // - a hook of a plugin (`onStart`, `onStop`, `onTransition*`);
 // - a code check: `errorCodes.`, a `.code` comparison, `instanceof RouterError`,
 //   a comparison of a `name` with `"AbortError"`;
@@ -36,9 +36,11 @@
 // keeps for a sign elsewhere, as `shared/ssr/staleRegistry.ts` does, is not a
 // place of its own.
 //
-// ⚠ A sign reached through a computed member name, or a router handed on under
-// a name the syntax does not know and a type the checker cannot resolve, is
-// out of reach of both halves.
+// ⚠ A sign reached through a computed member name, a member taken out by a
+// binding pattern, or a router handed on under a name the syntax does not know
+// and a type the checker cannot resolve, is out of reach of both halves.
+// `door-census/consumers.test.ts` keeps a register of the patterns that take
+// an address read, or the navigation of one, out of its object.
 //
 // ⚠ The census reads the checks a place writes, not the ones it leaves out: a
 // plugin that logs its own abort as an error, because it filters nothing, adds
@@ -66,7 +68,7 @@ const SIGN_MEMBERS = new Set([
 ]);
 
 /** The types a sign's receiver is, to the type checker. */
-const SIGN_TYPES = new Set(["Router", "PluginApi"]);
+const SIGN_TYPES = new Set(["Router", "PluginApi", "PathReading"]);
 
 const HOOKS = new Set([
   "onStart",
@@ -91,8 +93,8 @@ const HISTORY_WRITES = new Set([
 
 const CONTAINERS = new Set(["WeakMap", "Map", "WeakSet", "Set"]);
 
-/** The receivers the syntactic half takes for a router or a plugin API. */
-const ROUTERISH = /(?:^|[.#])(?:router|api|_router|pluginApi)$/iu;
+/** The receivers the syntactic half takes for one of those. */
+const ROUTERISH = /(?:^|[.#])(?:router|api|_router|pluginApi|reading)$/iu;
 
 const HISTORYISH = /history|navigation|browser|location/iu;
 
@@ -372,7 +374,7 @@ interface Sign {
   readonly syntactic: boolean;
 }
 
-/** A call of a sign member on a router or a plugin API. */
+/** A call of a sign member on a router, a plugin API or a reading. */
 function signOfCall(node: ts.Node, unit: Unit): Sign | undefined {
   if (!ts.isCallExpression(node)) {
     return undefined;
@@ -501,6 +503,12 @@ const calleeOf = (
 const declarationId = (node: ts.Node): string =>
   `${repoPath(node.getSourceFile().fileName)}:${node.pos}`;
 
+/** The arms of a conditional, or the expression itself. */
+const armsOf = (expression: ts.Expression): ts.Expression[] =>
+  ts.isConditionalExpression(expression)
+    ? [...armsOf(expression.whenTrue), ...armsOf(expression.whenFalse)]
+    : [expression];
+
 /** The functions whose return value is a sign call's promise. */
 function forwarders(units: readonly Unit[]): Set<string> {
   const ids = new Set<string>();
@@ -516,7 +524,8 @@ function forwarders(units: readonly Unit[]): Set<string> {
             .filter((statement) => ts.isReturnStatement(statement))
             .map((statement) => statement.expression)
             .filter((expression) => expression !== undefined)
-        : [node.body];
+            .flatMap((expression) => armsOf(expression))
+        : armsOf(node.body);
 
       if (returned.some((value) => signOfCall(unwrap(value), unit))) {
         ids.add(declarationId(node));
@@ -1419,17 +1428,15 @@ const LEDGER: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "onTransitionSuccess › hook:onTransitionSuccess": CONTEXT,
   },
   "packages/navigation-plugin/src/navigate-handler.ts": {
+    "begin › code:instanceof RouterError": NO,
     "createNavigateHandler › slot:taken": OBJECT,
-    "handler › code:errorCodes.ROUTE_NOT_FOUND": NO,
-    "handler › sign:navigateToNotFound": CONTRACT_2751,
-    "handler › sign:navigateToState": CONTRACT_2751,
+    "navigate › sign:navigate": CONTRACT_2751,
     "returnToOrigin › writer:traverseTo": OBJECT,
     "withRecovery › code:.code(SAME_STATES)": SIGNAL,
     "withRecovery › code:.code(TRANSITION_CANCELLED)": EQ_ARM,
     "withRecovery › code:instanceof RouterError": NO,
   },
   "packages/navigation-plugin/src/plugin.ts": {
-    "#takesActivation › slot:shown": NO,
     "createNavigateLifecycle › slot:myRemover": NO,
     "NavigationPlugin › slot:#activation": CONTRACT_ACTIVATION,
     "NavigationPlugin › slot:#staged": EXTENT,
@@ -1442,7 +1449,7 @@ const LEDGER: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "onTransitionSuccess › slot:meta": NO,
     "onTransitionSuccess › writer:traverseTo": CONTEXT,
     "onTransitionSuccess › writer:updateCurrentEntry": EQ_ABORTED,
-    "traverseToLast › sign:navigateToState": EXTENT,
+    "traverseToLast › sign:navigate": EXTENT,
   },
   "packages/persistent-params-plugin/src/plugin.ts": {
     "#onTransitionSuccess › slot:newParams": NO,
@@ -1572,10 +1579,9 @@ const LEDGER: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "readReloadFlag › read:transition": NO,
   },
   "packages/ssr-utils/src/completeHydration.ts": {
-    "addressState › code:errorCodes.ROUTE_NOT_FOUND": NO,
     "attempt › code:errorCodes.TRANSITION_CANCELLED": NO,
-    "complete › reject:navigateToState (try)": EXTENT,
-    "complete › sign:navigateToState": NO,
+    "complete › reject:navigate (try)": EXTENT,
+    "complete › sign:navigate": NO,
     "complete › slot:claim": NO,
     "complete › slot:navigating": NO,
     "complete › slot:restore": NO,
@@ -1594,7 +1600,10 @@ const LEDGER: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "installCompletion › slot:starting": EQ_FIRST_START,
     "installCompletion › slot:starts": EQ_SUPERSEDE,
     "installCompletion › slot:step": NO,
+    "installCompletion › slot:stopped": NO,
     "isCancellation › code:.code(TRANSITION_CANCELLED)": NO,
+    "isCancellation › code:instanceof RouterError": NO,
+    "refuseUnreadableAddress › sign:navigate": NO,
     "takeStep › slot:superseded": NO,
     "takeStep › slot:supersedes": NO,
   },
@@ -1679,15 +1688,18 @@ const LEDGER: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "createPopstateHandler › slot:isTransitioning": EXTENT,
     "createPopstateHandler › slot:waitedOn": OBJECT,
     "createPopstateLifecycle › slot:myRemover": NO,
-    "onPopState › code:errorCodes.ROUTE_NOT_FOUND": NO,
+    "enter › sign:navigate": NO,
+    "enter › sign:navigateToState": NO,
     "onPopState › code:instanceof RouterError": NO,
-    "onPopState › reject:navigateToState (try)": EXTENT,
-    "onPopState › sign:navigateToNotFound": NO,
-    "onPopState › sign:navigateToState": LANDED,
+    "onPopState › reject:enter (try)": LANDED,
+    "onPopState › slot:navigating": NO,
     "onStart › hook:onStart": NO,
     "onStop › hook:onStop": NO,
-    "recoverFromRouterError › code:.code(SAME_STATES)": NO,
-    "recoverFromRouterError › code:.code(TRANSITION_CANCELLED)": EQ_ARM,
+    "recover › code:errorCodes.SAME_STATES": NO,
+    "recover › code:errorCodes.TRANSITION_CANCELLED": EQ_ARM,
+    "recover › code:instanceof RouterError": NO,
+    "refuse › sign:navigate": NO,
+    "restoreNotFound › sign:navigateToNotFound": NO,
     "returnOrRollback › writer:go": OBJECT,
   },
   "shared/browser-env/popstate-utils.ts": {
@@ -1719,7 +1731,8 @@ const LEDGER: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "<module> › slot:COMPARED_BY_CONTENT": NO,
     "buildActiveClassName › slot:seen": NO,
     "buildHref › slot:normHash": NO,
-    "buildHref › slot:resolved": NO,
+    "buildHref › slot:path": NO,
+    "lacksRoute › slot:node": NO,
     "navigateWithHash › sign:navigate": NO,
     "navigateWithHash › slot:navigatedSearch": NO,
   },
@@ -1737,7 +1750,7 @@ const LEDGER: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "createRouteAnnouncer › slot:pendingText": NO,
   },
   "shared/dom-utils/scroll-restore.ts": {
-    "addressKey › slot:matched": NO,
+    "addressKey › slot:api": NO,
     "createScrollRestoration › read:transition": NO,
     "createScrollRestoration › sign:subscribe": NO,
     "createScrollRestoration › slot:destroyed": NO,
@@ -1922,7 +1935,7 @@ const HELD_BY = new Map<string, readonly string[]>([
     EQ_SUPERSEDE,
     [CELL.f2, CELL.hydrationSuperseded, CELL.hydrationQuietCancel],
   ],
-  [CONTRACT_2751, [CELL.scroll]],
+  [CONTRACT_2751, [CELL.scroll, CELL.scrollNotFound]],
   [CONTRACT_RESET, [CELL.errorReset]],
   [CONTRACT_COMMIT, [CELL.recordCommit]],
   [CONTRACT_ACTIVATION, [CELL.activation]],
@@ -2020,8 +2033,7 @@ const CELLS = new Map<string, string>([
   [`${MEMORY_PLUGIN} › #waitFor › slot:looks`, CELL.memoryBatch],
   [`${MEMORY_PLUGIN} › MemoryPlugin › slot:#waiting`, CELL.memoryLateEnd],
   [`${HANDLER} › createNavigateHandler › slot:taken`, CELL.taken],
-  [`${HANDLER} › handler › sign:navigateToNotFound`, CELL.scrollNotFound],
-  [`${HANDLER} › handler › sign:navigateToState`, CELL.scroll],
+  [`${HANDLER} › navigate › sign:navigate`, CELL.scroll],
   [`${HANDLER} › returnToOrigin › writer:traverseTo`, CELL.origin],
   [
     `${HANDLER} › withRecovery › code:.code(TRANSITION_CANCELLED)`,
@@ -2039,7 +2051,7 @@ const CELLS = new Map<string, string>([
     `${NAVIGATION} › onTransitionSuccess › writer:traverseTo`,
     CELL.recordTraverse,
   ],
-  [`${NAVIGATION} › traverseToLast › sign:navigateToState`, CELL.recordGuard],
+  [`${NAVIGATION} › traverseToLast › sign:navigate`, CELL.recordGuard],
   [
     "packages/sources/src/createRouteEnterGate.ts › createRouteEnterGate › read:transition",
     CELL.gateInitial,
@@ -2077,10 +2089,9 @@ const CELLS = new Map<string, string>([
   [`${NEWER} › watchNewerNavigations › slot:running`, CELL.newerEarlyRefusal],
   [`${POPSTATE} › createPopstateHandler › slot:isTransitioning`, CELL.deferred],
   [`${POPSTATE} › createPopstateHandler › slot:waitedOn`, CELL.newerEnds],
-  [`${POPSTATE} › onPopState › reject:navigateToState (try)`, CELL.deferred],
-  [`${POPSTATE} › onPopState › sign:navigateToState`, CELL.overlapping],
+  [`${POPSTATE} › onPopState › reject:enter (try)`, CELL.overlapping],
   [
-    `${POPSTATE} › recoverFromRouterError › code:.code(TRANSITION_CANCELLED)`,
+    `${POPSTATE} › recover › code:errorCodes.TRANSITION_CANCELLED`,
     CELL.quietCancel,
   ],
   [`${POPSTATE} › returnOrRollback › writer:go`, CELL.rollback],
@@ -2111,7 +2122,7 @@ const CELLS = new Map<string, string>([
   [`${VT} › sign:subscribeLeave`, CELL.vtSignal],
   [`${VT} › slot:currentVT`, CELL.vtCurrent],
   [
-    "packages/ssr-utils/src/completeHydration.ts › complete › reject:navigateToState (try)",
+    "packages/ssr-utils/src/completeHydration.ts › complete › reject:navigate (try)",
     "packages/ssr-utils/tests/functional/hydrate-adopt-then-move-3234.test.ts › is not reported when a newer navigation supersedes it",
   ],
   [`${SSR} › createSsrLoaderPlugin › sign:subscribeLeave`, CELL.ssrSignal],
@@ -2121,10 +2132,9 @@ const CELLS = new Map<string, string>([
 
 /** This batch's places that stand on no identity form: they name a cell too. */
 const BATCH = [
-  `${HANDLER} › handler › sign:navigateToNotFound`,
-  `${HANDLER} › handler › sign:navigateToState`,
+  `${HANDLER} › navigate › sign:navigate`,
   `${HANDLER} › withRecovery › code:.code(TRANSITION_CANCELLED)`,
-  `${POPSTATE} › recoverFromRouterError › code:.code(TRANSITION_CANCELLED)`,
+  `${POPSTATE} › recover › code:errorCodes.TRANSITION_CANCELLED`,
   "shared/dom-utils/route-announcer.ts › createRouteAnnouncer › sign:subscribe",
   "shared/dom-utils/route-announcer.ts › createRouteAnnouncer › slot:initialLoadPending",
   `${TRACKER} › sign:subscribeLeave`,
@@ -2141,6 +2151,7 @@ const DIFFERENCE = {
     "packages/react/src/components/Link.tsx › handleClick › reject:navigateWithHash (swallowed)",
     "packages/solid/src/components/Link.tsx › handleClick › reject:navigateWithHash (swallowed)",
     "packages/vue/src/components/Link.ts › handleClick › reject:navigateWithHash (swallowed)",
+    "shared/browser-env/popstate-handler.ts › onPopState › reject:enter (try)",
   ],
   // A `transition` read through a cast to a loose shape is not a State's.
   syntacticOnly: [
@@ -2158,7 +2169,7 @@ const A2_ROWS: readonly (readonly [string, readonly string[]])[] = [
   ["I1", [`${POPSTATE} › returnOrRollback`]],
   ["I2", [`${HANDLER} › createNavigateHandler`]],
   ["I3", [`${HANDLER} › returnToOrigin`]],
-  ["I4", [`${HANDLER} › handler`]],
+  ["I4", [`${HANDLER} › navigate`]],
   ["I5", [`${HANDLER} › withRecovery`]],
   ["I6", [`${NAVIGATION} › onTransitionStart`]],
   [
@@ -2187,7 +2198,7 @@ const A2_ROWS: readonly (readonly [string, readonly string[]])[] = [
   ["I14", [VT]],
   ["I15", [`${SSR} › createSsrLoaderPlugin`]],
   ["I16", ["packages/logger-plugin/src/plugin.ts › onTransitionError"]],
-  ["Z1", [`${POPSTATE} › recoverFromRouterError`]],
+  ["Z1", [`${POPSTATE} › recover`]],
   ["Z2", [`${HANDLER} › withRecovery`]],
   [
     "Z3",
@@ -2207,7 +2218,7 @@ const A2_ROWS: readonly (readonly [string, readonly string[]])[] = [
   ["Z10", [TRACKER]],
   ["Z11", [TRACKER]],
   ["Z12", ["shared/dom-utils/scroll-spy.ts › createScrollSpy"]],
-  ["Z13", [`${HANDLER} › handler`]],
+  ["Z13", [`${HANDLER} › navigate`]],
   ["Z14", ["packages/sources/src/createErrorSource.ts › createErrorSource"]],
   ["Z15", [`${NAVIGATION} › NavigationPlugin`]],
   ["E1", [TRANSITION_SOURCE]],
@@ -2571,6 +2582,9 @@ const TYPES = `
     addEventListener(event: string, fn: (toState: State) => void): () => void;
     navigateToState(state: State): Promise<State>;
   }
+  export interface PathReading {
+    navigate(): Promise<State>;
+  }
   export interface Plugin {
     onStart?(): void;
     onTransitionSuccess?(toState: State): void;
@@ -2583,13 +2597,19 @@ const TYPES = `
 
 const SPELLINGS = `
   import { errorCodes, RouterError } from "./types";
-  import type { Plugin, PluginApi, Router, State } from "./types";
+  import type { PathReading, Plugin, PluginApi, Router, State } from "./types";
 
   export function typedOnly(r: Router): void {
     r.subscribe(() => undefined);
   }
   export function syntacticOnly(router: any): void {
     void router.navigate("a");
+  }
+  export function readAddress(address: PathReading): void {
+    void address.navigate();
+  }
+  export function namedReading(reading: any): void {
+    void reading.navigate();
   }
   export function element(router: Router): void {
     void router["navigate"]("a");
@@ -2634,6 +2654,14 @@ const SPELLINGS = `
   }
   export function go(router: Router): Promise<State> {
     return router.navigate("a");
+  }
+  export function goEither(router: Router, home: boolean): Promise<State> {
+    return home ? router.navigate("a") : router.navigate("b");
+  }
+  export function forwardedEither(router: Router): void {
+    goEither(router, true).catch((error: unknown) => {
+      throw error;
+    });
   }
   export function forwarded(router: Router): void {
     go(router).catch((error: unknown) => {
@@ -2793,6 +2821,12 @@ describe("the census reads every spelling (#2796)", () => {
     expect(halves(at("spellings.ts", "syntacticOnly › sign:navigate"))).toBe(
       "-/syntactic",
     );
+    expect(halves(at("spellings.ts", "readAddress › sign:navigate"))).toBe(
+      "typed/-",
+    );
+    expect(halves(at("spellings.ts", "namedReading › sign:navigate"))).toBe(
+      "-/syntactic",
+    );
     expect(halves(at("spellings.ts", "element › sign:navigate"))).toBe(
       "typed/syntactic",
     );
@@ -2825,6 +2859,9 @@ describe("the census reads every spelling (#2796)", () => {
       halves(at("spellings.ts", "awaitsHeld › reject:navigateToState (try)")),
     ).toBe("typed/syntactic");
     expect(halves(at("spellings.ts", "forwarded › reject:go"))).toBe("typed/-");
+    expect(
+      halves(at("spellings.ts", "forwardedEither › reject:goEither")),
+    ).toBe("typed/-");
   });
 
   it("a rejection handler on a promise a declaration holds, at the end of a chain, and as then's second argument", () => {

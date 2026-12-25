@@ -1,5 +1,49 @@
 # @real-router/ssr-utils
 
+## 0.10.0
+
+### Minor Changes
+
+- [#3341](https://github.com/greydragon888/real-router/pull/3341) [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2) Thanks [@greydragon888](https://github.com/greydragon888)! - `completeHydration()` logs that the router stays on the server's page only while it does ([#3017](https://github.com/greydragon888/real-router/issues/3017))
+
+  A `completeHydration()` whose navigation is refused or cancelled logs `[ssr-utils] completeHydration: the router stays on the page the server rendered`. The line was also written when the application had left that page by then — an `onTransitionError` that calls `router.navigate("login")` from a microtask, for one — or had stopped the router. It is now written only if the router is still on the server's State.
+
+  **Breaking Change:** the wiki gave each failure of the step one line of the router's logger. A refusal after which the application has already moved the router, or stopped it, now writes none. The promise rejects with it as before, and `onTransitionError` hears it: read the refusal there rather than from the log.
+
+  - With `@real-router/validation-plugin`, stopping the router while the step waits for a navigation of the application, or while its own runs, resolves the promise, as it does without that plugin. The promise rejected with `TypeError: [router.areStatesEqual] Invalid state1: …`, which was logged as `Unexpected completeHydration error`.
+  - A guard of the target that throws rejects the promise with the error it threw, and core logs that error ([#3088](https://github.com/greydragon888/real-router/issues/3088)). It rejected with `CANNOT_ACTIVATE` and logged the line above.
+
+- [#3341](https://github.com/greydragon888/real-router/pull/3341) [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2) Thanks [@greydragon888](https://github.com/greydragon888)! - `completeHydration()` rejects for an address that cannot be read, also when the application has left the server's page ([#3017](https://github.com/greydragon888/real-router/issues/3017))
+
+  An application can navigate before the step runs, by a redirect to sign in, for one. The step then moved nothing and resolved, so an address the route's `decodeParams` refuses went unnoticed. It now reads the address and rejects with the error the callback threw. `onTransitionError` hears it, and the router logs it once as `Unexpected navigation error`. The router stays where the application took it.
+
+  **Breaking Change:**
+
+  - A `completeHydration()` that resolved after such a navigation can now reject. The adapters call it without waiting, and nothing changes there. A call of your own that awaits it should catch the error.
+  - An adapter's `RouterErrorBoundary` shows its fallback for this error over the page the application went to, until the next navigation or a reset. Throw `noMatch()` from `decodeParams` for a value that is not the route's: the address then matches no route, and the step resolves.
+
+  When the address can be read, the step resolves as before. The callbacks of its route run one more time than they did.
+
+### Patch Changes
+
+- [#3341](https://github.com/greydragon888/real-router/pull/3341) [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2) Thanks [@greydragon888](https://github.com/greydragon888)! - `onTransitionError` hears a `completeHydration()` whose address shows no page ([#3017](https://github.com/greydragon888/real-router/issues/3017))
+
+  `completeHydration()` rejects, and the router stays on the page the server rendered, when a callback of the address's route throws — `decodeParams` for one — or when no route matches the address under `allowNotFound: false`. Only the caller and the log knew. `onTransitionError` now hears both, as it hears a failed `router.navigate()`.
+
+  - What a callback throws is logged by the router, `[router] Unexpected navigation error`, in place of `[ssr-utils] Unexpected completeHydration error`.
+  - The message of `ROUTE_NOT_FOUND` is the code, as `router.start()` gives it. It was `completeHydration: no route matches "/…"`; the address is in `error.path`.
+
+  Update `@real-router/core` along with this package: it calls `PluginApi.readPath()`, which earlier versions do not have.
+
+- [#3341](https://github.com/greydragon888/real-router/pull/3341) [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2) Thanks [@greydragon888](https://github.com/greydragon888)! - `hydrateRouter()` logs a payload whose state its route cannot print ([#2853](https://github.com/greydragon888/real-router/issues/2853))
+
+  `hydrateRouter()` fills in from the payload what the URL does not carry. It does so only when the payload's `params` and `search` print the URL the server rendered, and when the route's `encodeParams` threw on them it took nothing and said nothing. It now writes one `warn` with the error: `[ssr-utils] The server's state of route "day" cannot be printed, so its params and search are read from the URL alone.` The page starts as before.
+
+  A route whose codec holds a `Date` writes this line in every visitor's console: `JSON.parse` gives the encoder a string. Keep the type through the payload with a pair of functions, `serializeRouterState(state, { serialize })` on the server and `hydrateRouter(router, source, { deserialize })` in the browser.
+
+- Updated dependencies [[`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2), [`ca43f74`](https://github.com/greydragon888/real-router/commit/ca43f74cb68507d7c0f730c3be255195e35841c2)]:
+  - @real-router/core@0.190.0
+
 ## 0.9.0
 
 ### Minor Changes

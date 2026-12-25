@@ -1,3 +1,5 @@
+import { format } from "node:util";
+
 import { createRouter, errorCodes } from "@real-router/core";
 import { getLifecycleApi } from "@real-router/core/api";
 import { describe, beforeEach, afterEach, it, expect, vi } from "vitest";
@@ -189,6 +191,25 @@ describe("@real-router/logger-plugin", () => {
       }
 
       expect(consoleGroupEndSpy).toHaveBeenCalled();
+    });
+
+    it("closes the group when the console cannot print the error", async () => {
+      const { proxy, revoke } = Proxy.revocable({}, {});
+
+      revoke();
+      errorSpy.mockImplementation((...line: unknown[]) => {
+        format(...line);
+      });
+      lifecycle.addActivateGuard("admin", () => () => {
+        throw new Error("application", { cause: proxy });
+      });
+      router.usePlugin(loggerPluginFactory());
+      await router.start("/");
+      consoleGroupEndSpy.mockClear();
+
+      await expect(router.navigate("admin")).rejects.toThrow("application");
+
+      expect(consoleGroupEndSpy).toHaveBeenCalledTimes(1);
     });
 
     it("should close group on transition cancel", async () => {
@@ -719,6 +740,84 @@ describe("@real-router/logger-plugin", () => {
         expect.stringContaining("Failed to create performance measure"),
         expect.anything(),
       );
+    });
+  });
+
+  describe("what names a failure in the error line (#3088)", () => {
+    const THROWN: readonly (readonly [
+      label: string,
+      thrown: Error,
+      name: string,
+    ])[] = [
+      [
+        "an Error that carries no code: its name",
+        new TypeError("Failed to fetch"),
+        "TypeError",
+      ],
+      [
+        "an Error with a string code of its own: that code",
+        Object.assign(new Error("connect"), { code: "ECONNREFUSED" }),
+        "ECONNREFUSED",
+      ],
+      [
+        "an AbortError, whose code is a number: its name",
+        new DOMException("aborted", "AbortError"),
+        "AbortError",
+      ],
+      [
+        "an Error whose code cannot be read: its name",
+        Object.defineProperty(new TypeError("trapped"), "code", {
+          get: (): never => {
+            throw new Error("the code getter");
+          },
+        }),
+        "TypeError",
+      ],
+    ];
+
+    /** The first argument of each error line the plugin wrote. */
+    const errorLines = (): unknown[] =>
+      (errorSpy.mock.calls as unknown[][])
+        .map(([line]) => line)
+        .filter((line) => String(line).startsWith("[logger-plugin]"));
+
+    beforeEach(async () => {
+      router.usePlugin(loggerPluginFactory({ showTiming: false }));
+      await router.start("/");
+    });
+
+    it("the table registers its cells", () => {
+      expect(THROWN).toHaveLength(4);
+    });
+
+    it.each(THROWN)(
+      "%s, and its group closes",
+      async (_label, thrown, name) => {
+        lifecycle.addActivateGuard("admin", () => () => {
+          throw thrown;
+        });
+
+        await expect(router.navigate("admin")).rejects.toBe(thrown);
+
+        expect(errorLines()).toStrictEqual([
+          `[logger-plugin] Transition error: ${name}`,
+        ]);
+        expect(consoleGroupEndSpy).toHaveBeenCalledTimes(
+          consoleGroupSpy.mock.calls.length,
+        );
+      },
+    );
+
+    it("the router's own refusal: its code", async () => {
+      lifecycle.addActivateGuard("admin", () => () => false);
+
+      await expect(router.navigate("admin")).rejects.toMatchObject({
+        code: errorCodes.CANNOT_ACTIVATE,
+      });
+
+      expect(errorLines()).toStrictEqual([
+        "[logger-plugin] Transition error: CANNOT_ACTIVATE",
+      ]);
     });
   });
 

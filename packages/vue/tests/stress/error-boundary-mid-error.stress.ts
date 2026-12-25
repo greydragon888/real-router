@@ -31,6 +31,7 @@ import { defineComponent, h, nextTick } from "vue";
 
 import { RouterErrorBoundary } from "../../src/components/RouterErrorBoundary";
 import { RouterProvider } from "../../src/RouterProvider";
+import { labelOf } from "../helpers";
 import { createStressRouter } from "./helpers";
 
 import type { Router, RouterError, State } from "@real-router/core";
@@ -39,9 +40,9 @@ import type { VNode } from "vue";
 function mountBoundary(
   router: Router,
   options: {
-    fallback: (error: RouterError, resetError: () => void) => VNode;
+    fallback: (error: RouterError | Error, resetError: () => void) => VNode;
     onError?: (
-      error: RouterError,
+      error: RouterError | Error,
       toRoute: State | null,
       fromRoute: State | null,
     ) => void;
@@ -99,10 +100,10 @@ describe("§7.2 #8 — RouterErrorBoundary mount/unmount under active error (Vue
     let fallbackRenders = 0;
 
     const initialView = mountBoundary(router, {
-      fallback: (error: RouterError) => {
+      fallback: (error: RouterError | Error) => {
         fallbackRenders++;
 
-        return h("div", { "data-testid": "fallback-initial" }, error.code);
+        return h("div", { "data-testid": "fallback-initial" }, labelOf(error));
       },
       childrenTestId: "children-initial",
     });
@@ -123,10 +124,10 @@ describe("§7.2 #8 — RouterErrorBoundary mount/unmount under active error (Vue
     // via the WeakMap-cached source.
     for (let i = 0; i < 50; i++) {
       const view = mountBoundary(router, {
-        fallback: (error: RouterError) => {
+        fallback: (error: RouterError | Error) => {
           fallbackRenders++;
 
-          return h("div", { "data-testid": `fallback-${i}` }, error.code);
+          return h("div", { "data-testid": `fallback-${i}` }, labelOf(error));
         },
         childrenTestId: `children-${i}`,
       });
@@ -151,7 +152,7 @@ describe("§7.2 #8 — RouterErrorBoundary mount/unmount under active error (Vue
     const ref: { reset: (() => void) | null } = { reset: null };
 
     const view = mountBoundary(router, {
-      fallback: (_error: RouterError, resetError: () => void) => {
+      fallback: (_error: RouterError | Error, resetError: () => void) => {
         ref.reset = resetError;
 
         return h("div", { "data-testid": "fallback-1" }, "err");
@@ -201,14 +202,14 @@ describe("§7.2 #8 — RouterErrorBoundary mount/unmount under active error (Vue
     }[] = [];
 
     const view = mountBoundary(router, {
-      fallback: (error: RouterError) => h("div", null, error.code),
+      fallback: (error: RouterError | Error) => h("div", null, labelOf(error)),
       onError: (
-        error: RouterError,
+        error: RouterError | Error,
         to: State | null,
         from: State | null,
       ): void => {
         onErrorCalls.push({
-          code: error.code,
+          code: labelOf(error),
           to: to?.name ?? null,
           from: from?.name ?? null,
         });
@@ -238,8 +239,8 @@ describe("§7.2 #8 — RouterErrorBoundary mount/unmount under active error (Vue
     // The cached dismissable source must still hold the error so the fresh
     // boundary lights up immediately on first paint.
     const view1 = mountBoundary(router, {
-      fallback: (error: RouterError) =>
-        h("div", { "data-testid": "fallback-a" }, error.code),
+      fallback: (error: RouterError | Error) =>
+        h("div", { "data-testid": "fallback-a" }, labelOf(error)),
       childrenTestId: "children-a",
     });
 
@@ -255,8 +256,8 @@ describe("§7.2 #8 — RouterErrorBoundary mount/unmount under active error (Vue
 
     // Fresh boundary — must see the persisted error from the cached source.
     const view2 = mountBoundary(router, {
-      fallback: (error: RouterError) =>
-        h("div", { "data-testid": "fallback-b" }, error.code),
+      fallback: (error: RouterError | Error) =>
+        h("div", { "data-testid": "fallback-b" }, labelOf(error)),
       childrenTestId: "children-b",
     });
 

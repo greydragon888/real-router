@@ -373,9 +373,18 @@ importers:
 
   packages/preload-plugin:
     devDependencies:
+      '@real-router/browser-plugin':
+        specifier: workspace:^
+        version: link:../browser-plugin
       '@real-router/core':
         specifier: workspace:^
         version: link:../core
+      '@real-router/hash-plugin':
+        specifier: workspace:^
+        version: link:../hash-plugin
+      '@real-router/navigation-plugin':
+        specifier: workspace:^
+        version: link:../navigation-plugin
       '@real-router/validation-plugin':
         specifier: workspace:^
         version: link:../validation-plugin
@@ -581,6 +590,9 @@ importers:
       '@real-router/core':
         specifier: workspace:^
         version: link:../core
+      '@real-router/navigation-plugin':
+        specifier: workspace:^
+        version: link:../navigation-plugin
       '@real-router/validation-plugin':
         specifier: workspace:^
         version: link:../validation-plugin

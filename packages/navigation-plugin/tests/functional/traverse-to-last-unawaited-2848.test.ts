@@ -45,60 +45,28 @@ interface Env extends PolicyEnv {
   readonly target: string;
 }
 
-interface Refuse {
-  print: boolean;
-  decode: boolean;
-}
-
-/**
- * The routes, with `users.view` refusing to decode its URL while
- * `refuse.decode` holds and to print its state while `refuse.print` holds.
- */
-function createRoutes(refuse: Refuse): Route[] {
-  return [
-    {
-      name: "users",
-      path: "/users",
-      children: [
-        {
-          name: "view",
-          path: "/view/:id",
-          decodeParams: (channels) => {
-            if (refuse.decode) {
-              throw new Error("decodeParams refused");
-            }
-
-            return channels;
-          },
-          encodeParams: (channels) => {
-            if (refuse.print) {
-              throw new Error("encodeParams refused");
-            }
-
-            return channels;
-          },
-        },
-        { name: "list", path: "/list" },
-      ],
-    },
-    { name: "home", path: "/home" },
-    { name: "index", path: "/" },
-  ];
-}
+const routes: Route[] = [
+  {
+    name: "users",
+    path: "/users",
+    children: [
+      { name: "view", path: "/view/:id" },
+      { name: "list", path: "/list" },
+    ],
+  },
+  { name: "home", path: "/home" },
+  { name: "index", path: "/" },
+];
 
 function createEnv(
   options: {
     readonly mock?: MockNavigation;
-    readonly refuse?: Refuse;
     readonly adapt?: (browser: NavigationBrowser) => NavigationBrowser;
     readonly target?: string;
   } = {},
 ): Env {
   const lines: string[] = [];
-  const router = createRouter(
-    createRoutes(options.refuse ?? { print: false, decode: false }),
-    { logger: linesLogger(lines) },
-  );
+  const router = createRouter(routes, { logger: linesLogger(lines) });
   const browser = createMockNavigationBrowser(
     options.mock ?? new MockNavigation("http://localhost/"),
   );
@@ -118,22 +86,6 @@ async function onHome(env: Env = createEnv()): Promise<Env> {
   await env.router.start("/users/list");
   await env.router.navigate("home");
   env.lines.length = 0;
-
-  return env;
-}
-
-/**
- * The router shows `home`, a `users.view` entry is behind it, and its route
- * refuses from then on.
- */
-async function behindView(refusal: keyof Refuse): Promise<Env> {
-  const refuse: Refuse = { print: false, decode: false };
-  const env = createEnv({ refuse, target: "users.view" });
-
-  await env.router.start("/users/view/1");
-  await env.router.navigate("home");
-  env.lines.length = 0;
-  refuse[refusal] = true;
 
   return env;
 }
@@ -206,7 +158,8 @@ const NAVIGATION_OUTCOMES: readonly PolicyOutcome<Env>[] = [
         throw new Error("guard failed");
       });
     }),
-    rejection: "CANNOT_DEACTIVATE",
+    rejection: "Error: guard failed",
+    line: `${NAVIGATION_LINE} — Error: guard failed`,
   },
   {
     name: "a canActivate guard of the target refuses",
@@ -344,20 +297,6 @@ const REFUSALS: readonly PolicyOutcome<Env>[] = [
         ),
       ),
     "Error: currentEntry refused",
-  ),
-  // `matchPath` keeps the source path when its rewrite throws, so the entry is
-  // read, and the lookup's own print of its state is what throws.
-  refusal(
-    "a route that cannot print the state an entry decodes",
-    () => behindView("print"),
-    "Error: encodeParams refused",
-  ),
-  // `entryToState` lets a throw of `matchPath` through to the lookup: making
-  // `matchPath` total on its input belongs to core (#3017).
-  refusal(
-    "a route codec refuses an entry the lookup reads",
-    () => behindView("decode"),
-    "Error: decodeParams refused",
   ),
   refusal(
     "a check at navigateToState:entry refuses",

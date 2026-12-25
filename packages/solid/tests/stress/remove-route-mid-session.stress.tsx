@@ -17,7 +17,7 @@ import type { RouterError } from "@real-router/core";
  *   - `Link` captures `routeName` reactively in the fast path via
  *     `ctx.routeSelector(local.routeName)`.
  *   - `href` recomputes via `buildHref(router, local.routeName, ...)` — if the
- *     route is gone, `router.buildPath` throws, and `buildHref` catches the
+ *     route is gone, printing it throws, and `buildHref` catches the
  *     error and returns `undefined` + logs `console.error`.
  *   - Clicks on a now-invalid Link call `router.navigate(removedName, ...)`
  *     which rejects. Link's fire-and-forget `.catch(() => {})` swallows the

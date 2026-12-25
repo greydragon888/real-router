@@ -8,7 +8,7 @@ import {
   useRouteNode,
 } from "@real-router/solid";
 
-import { createTestRouterWithADefaultRouter } from "../helpers";
+import { createTestRouterWithADefaultRouter, labelOf } from "../helpers";
 
 import type { Router } from "@real-router/core";
 
@@ -86,7 +86,7 @@ describe("reactive lifecycle (#778)", () => {
       <RouterProvider router={router}>
         <Show when={show()} fallback={<div>app</div>}>
           <RouterErrorBoundary
-            fallback={(error) => <div data-testid="fb">{error.code}</div>}
+            fallback={(error) => <div data-testid="fb">{labelOf(error)}</div>}
           >
             <div>app</div>
           </RouterErrorBoundary>

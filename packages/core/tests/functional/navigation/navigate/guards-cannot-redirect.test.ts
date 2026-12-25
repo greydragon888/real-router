@@ -174,17 +174,23 @@ describe("router.navigate() - guards cannot redirect", () => {
         vi.useRealTimers();
       });
 
-      it("should reject with CANNOT_ACTIVATE for auth-protected routes", async () => {
+      it("should reject start() for auth-protected routes with what the guard rejected with", async () => {
         router.stop();
 
-        // `auth-protected`'s async canActivate rejects, so start() cannot commit
-        // and rejects with CANNOT_ACTIVATE — guards cannot redirect; the rejected
-        // object's `attemptedRedirect` is merely carried as RouterError metadata.
-        // The previous either-outcome catch accepted BOTH a "home" fallback AND
-        // any error (`toBeDefined`), so it pinned neither code nor behaviour.
+        // `auth-protected`'s async canActivate rejects with an object that names
+        // a redirect. Guards cannot redirect: start() commits nothing, and the
+        // object is the `cause` of the rejection.
         await expect(router.start("/auth-protected")).rejects.toMatchObject({
-          code: errorCodes.CANNOT_ACTIVATE,
+          cause: {
+            attemptedRedirect: {
+              name: "sign-in",
+              params: {},
+              path: "/sign-in",
+            },
+          },
         });
+
+        expect(router.getState()).toBeUndefined();
       });
     });
 
