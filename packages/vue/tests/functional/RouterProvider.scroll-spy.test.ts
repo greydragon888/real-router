@@ -2,7 +2,7 @@ import { createRouter } from "@real-router/core";
 import { getTransitionSource } from "@real-router/sources";
 import { mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createSSRApp, defineComponent, h } from "vue";
+import { createSSRApp, defineComponent, h, nextTick, ref } from "vue";
 import { renderToString } from "vue/server-renderer";
 
 import { RouterProvider } from "@real-router/vue";
@@ -10,6 +10,7 @@ import { RouterProvider } from "@real-router/vue";
 import { createTestRouterWithADefaultRouter } from "../helpers";
 
 import type { Router } from "@real-router/core";
+import type { Ref } from "vue";
 
 // Controllable IntersectionObserver — captures the callback so tests can
 // `trigger(entries)` to exercise scroll-spy's pickTopmost / debounce / emit
@@ -176,6 +177,14 @@ function setupAnchors(ids: readonly string[]): HTMLElement[] {
 
   return elements;
 }
+
+/** A scroll container of an app that has two. */
+type Box = "first" | "last";
+
+/** The `scrollSpy` prop of the public `RouterProvider`. */
+type ScrollSpyOptions = NonNullable<
+  InstanceType<typeof RouterProvider>["$props"]["scrollSpy"]
+>;
 
 describe("RouterProvider — scrollSpy", () => {
   let router: Router;
@@ -594,6 +603,102 @@ describe("RouterProvider — scrollSpy", () => {
     });
 
     expect(ioInstances.at(-1)?.options?.root).toBeNull();
+  });
+
+  // ── options that the app replaces (#3336) ─────────────────────────────────
+
+  describe.each<
+    [
+      where: string,
+      give: (
+        options: Ref<ScrollSpyOptions>,
+        scrollContainer: ScrollSpyOptions["scrollContainer"],
+      ) => void,
+    ]
+  >([
+    [
+      "in a new options object",
+      (options, scrollContainer) => {
+        options.value = { selector: "section", scrollContainer };
+      },
+    ],
+    [
+      "in its reactive options",
+      (options, scrollContainer) => {
+        options.value.scrollContainer = scrollContainer;
+      },
+    ],
+  ])("watches what the app names now, given %s", (_where, give) => {
+    it.each<
+      [
+        form: string,
+        from: Box | undefined,
+        to: Box | undefined,
+        watches: string,
+      ]
+    >([
+      ["another function", "first", "last", "last"],
+      ["a function given later", undefined, "last", "last"],
+      ["no function any more", "first", undefined, "the window"],
+    ])("%s", async (_form, from, to, expected) => {
+      const box = (id: Box) => {
+        const element = document.createElement("div");
+
+        element.id = id;
+
+        return () => element;
+      };
+      const boxes = { first: box("first"), last: box("last") };
+      const options = ref<ScrollSpyOptions>({
+        selector: "section",
+        scrollContainer: from && boxes[from],
+      });
+
+      mount(
+        defineComponent({
+          setup: () => () =>
+            h(
+              RouterProvider,
+              { router, scrollSpy: options.value },
+              { default: () => h("div") },
+            ),
+        }),
+      );
+
+      give(options, to && boxes[to]);
+      await nextTick();
+
+      const watched = ioInstances.at(-1)?.options;
+      const root = watched?.root as HTMLElement | null | undefined;
+
+      expect(watched && (root?.id ?? "the window")).toBe(expected);
+    });
+  });
+
+  it("watches by the selector and the margin that the app gives now", async () => {
+    const options = ref<ScrollSpyOptions>({ selector: "h2" });
+
+    setupAnchors(["section-1"]);
+    mount(
+      defineComponent({
+        setup: () => () =>
+          h(
+            RouterProvider,
+            { router, scrollSpy: options.value },
+            { default: () => h("div") },
+          ),
+      }),
+    );
+
+    options.value = { selector: "section", rootMargin: "10px" };
+    await nextTick();
+
+    const observer = ioInstances.at(-1);
+
+    expect({
+      anchors: Array.from(observer?.observed ?? [], ({ id }) => id),
+      rootMargin: observer?.options?.rootMargin,
+    }).toStrictEqual({ anchors: ["section-1"], rootMargin: "10px" });
   });
 
   // ── MutationObserver reconciliation ───────────────────────────────────────

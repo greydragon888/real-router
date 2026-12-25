@@ -431,6 +431,86 @@ describe("RouterProvider — announceNavigation", () => {
       "Navigated to about",
     );
   });
+
+  // ── a shell that renders with the page (#3336) ────────────────────────────
+
+  // Each render of the shell gives the provider an options object of its own.
+  // The announcer speaks two frames after the page has opened, and the shell
+  // has rendered by then.
+  describe("in a shell that renders with the page", () => {
+    const page = ref("");
+    let shell: ReturnType<typeof mount>;
+    const shown = () => ({
+      header: shell.get("header").text(),
+      announced: document.querySelector(ANNOUNCER_SEL)?.textContent,
+    });
+
+    beforeEach(() => {
+      vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) =>
+        setTimeout(() => {
+          cb(0);
+        }, 16),
+      );
+      page.value = "home";
+      router.subscribe(({ route }) => {
+        page.value = route.name;
+      });
+      shell = mount(
+        defineComponent({
+          setup: () => () => [
+            h("header", page.value),
+            h(
+              RouterProvider,
+              { router, announceNavigation: { getAnnouncementText: SAY.en } },
+              { default: () => h("div") },
+            ),
+          ],
+        }),
+      );
+    });
+
+    // The announcers of a document share its live region.
+    afterEach(() => {
+      shell.unmount();
+    });
+
+    it("announces the page", async () => {
+      vi.advanceTimersByTime(100);
+      await router.navigate("about");
+      await nextTick();
+      vi.advanceTimersByTime(100);
+
+      expect(shown()).toStrictEqual({
+        header: "about",
+        announced: "Now on about",
+      });
+    });
+
+    it("announces a page that opens before the announcer is ready", async () => {
+      await router.navigate("about");
+      await nextTick();
+      vi.advanceTimersByTime(200);
+
+      expect(shown()).toStrictEqual({
+        header: "about",
+        announced: "Now on about",
+      });
+    });
+
+    it("keeps the announcement when the shell renders once more", async () => {
+      vi.advanceTimersByTime(100);
+      await router.navigate("about");
+      await nextTick();
+      vi.advanceTimersByTime(100);
+      page.value = "about, 3 new messages";
+      await nextTick();
+
+      expect(shown()).toStrictEqual({
+        header: "about, 3 new messages",
+        announced: "Now on about",
+      });
+    });
+  });
 });
 
 // Review §5.7 — announcer edge cases. The shared `createRouteAnnouncer`

@@ -176,9 +176,7 @@ describe("RouterProvider — scrollRestoration", () => {
     unmount();
   });
 
-  // Reactivity regression — guards primitive-deps rewrite against inline
-  // object thrash. If re-created on every render, prevScrollRestoration
-  // captures "manual", and the final unmount fails to restore "auto".
+  // The utility subscribes to the router as it is created.
   it("replacing the options ref with same fields — does NOT re-create the utility", async () => {
     let setOpts!: (o: { mode: "restore" | "top" | "native" }) => void;
 
@@ -196,17 +194,22 @@ describe("RouterProvider — scrollRestoration", () => {
       );
     };
 
-    const { unmount } = render(<Harness />);
-
-    expect(history.scrollRestoration).toBe("manual");
+    render(<Harness />);
+    const subscribe = vi.spyOn(router, "subscribe");
 
     await act(async () => {
       setOpts({ mode: "restore" });
     });
+    const withSameFields = subscribe.mock.calls.length;
 
-    unmount();
+    await act(async () => {
+      setOpts({ mode: "top" });
+    });
 
-    expect(history.scrollRestoration).toBe("auto");
+    expect({
+      withSameFields,
+      withAnotherMode: subscribe.mock.calls.length,
+    }).toStrictEqual({ withSameFields: 0, withAnotherMode: 1 });
   });
 
   // ── mode branches ─────────────────────────────────────────────────────────

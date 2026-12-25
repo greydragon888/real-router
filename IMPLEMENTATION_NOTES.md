@@ -19933,6 +19933,8 @@ A reader gives the answer the failed operation would end in, and one line carrie
 
 ## The announcer and the scroll restoration ask for the app's functions when they need them (#3335, 2026-12-25)
 
+> **Updated (2026-12-25, #3336).** What this record says of Vue no longer holds: a new options object keeps the announcer and the scroll restoration, and a function written into a `reactive` options object is taken over. The spy still follows another function, for the options object stays one of its sources. See "The provider of Vue watches each option by itself".
+
 **Problem.** A function that an app writes in the options of `RouterProvider` sees the state of the render that made it. A helper got the options once, as it was made, and went on calling the first function. After a language switch React and Preact announced every page in the old language, until a reload; Svelte, Solid and Angular did it too when the app gave another function, and Solid and Angular when it gave another `prefix`. `scrollContainer` of `scrollRestoration` had the same defect in React, Preact and Svelte. An element that a component keeps in its state is `null` in the first render, so in React and Preact the helper scrolled the window for good, and Back lost the position in the container. The `eslint-disable` comments of these effects said that the function may stay the first one.
 
 **Solution.** A helper asks when it needs the answer.
@@ -20023,3 +20025,47 @@ The tree held none of them.
 - The first reading of the lint is green: `master` of 2026-12-25 in a fresh clone, four minutes with the install. An error planted in `route-utils`, one that TypeScript accepts, turns it red.
 
 **To take the folders out.** Revert the commit of "The toolchain guard asks turbo what a task depends on and what it reads", then `50ed1a9e3`. In a clone on 2026-12-25 the first revert was clean and the second left four conflicts in three files: `ci.yml`, this file and `claim-census-ledger.json`. The root manifest then takes the versions that `toolchain/*` holds on that day, not the ones the revert brings back, and `pnpm install` writes the lockfile.
+
+## The provider of Vue watches each option by itself, and an inline options object keeps the utility (#3336, 2026-12-25)
+
+**Problem.** The shell of an app shows something that changes with the page, and the options of `RouterProvider` stand inline in the same template. No page was announced, a new page opened where the last one had been scrolled to, a link to a section did not scroll to it if the shell showed the hash, and Back lost the position in a page that brings a container of its own. An options object that holds a function or a value of the app is new at each render of the shell. (One of constants alone is not: a compiled template does not hand it on again.) `RouterProvider` handed `watch` one getter that returned a tuple, and Vue compares what a getter returns by identity: a tuple is new at every call. So each render destroyed the announcer and the scroll restoration and made them again. An announcement comes two frames after the navigation and a scroll one frame after it, and the new instance had not heard that navigation. The comment above the call and the `CLAUDE.md` of the package said the opposite. The test that was to hold them read `history.scrollRestoration` after the unmount, where a rebuild leaves the same value.
+
+**Solution.** `watchToggleableUtility` takes a list of sources, one per value, and Vue compares each of them with its last value.
+
+```ts
+// Before
+watch(() => [props.router, props.scrollRestoration?.mode], create);
+// After
+watch([() => props.router, () => props.scrollRestoration?.mode], create);
+```
+
+The utility lives longer, so it has to see another function of the app. The announcer asks for its options at each announcement (#3335). The scroll restoration reads `scrollContainer` through a getter over a variable, as in React, Preact and Svelte.
+
+**When the variable is written.**
+
+- The first function at once, as the utility is made. A page can navigate in the flush that turns the restoration on, and its position is saved there. The read stands in the callback of a `watch`, where Vue reports a getter of the app that throws. In `setup` such a getter took the whole page away, on a server as well.
+- A later one once Vue has patched the page, through `queuePostFlushCb`. The position of the page that leaves is saved inside `navigate()`. A page can navigate on the same change that names the next container, and at that moment the old page is still on the screen. When `mode` changes with the container, the utility is made again in between and keeps the function of the old page: hence `??=`. A plain read of the prop answers with the next container, and it makes an effect of the app that navigates track the prop: another function runs that effect, and its navigation, once more.
+- Not with `flush: "post"`. Vue hands such a callback to a `<Suspense>` above. While that one waits, the callback waits too, and Vue drops it when the app takes back the branch that was to load: the provider would keep the old function for good.
+- Not in a microtask. It comes after the hooks of the new page, so a page that navigates as it appears would have its position asked of the old function.
+
+`queuePostFlushCb` runs between the patch and those hooks and asks no `<Suspense>`. `vue` exports it with its type (read in 3.3.0, 3.4.38 and 3.5.46), and its API reference does not list it.
+
+**Why the spy keeps its rebuild.** The options object itself is one of the sources of the spy, as it was in effect before. The spy keeps the function that it is made with, so the function has to be a source, and that alone is not enough. With a function that the app names once, two pages that worked would break: one that Vue patches in place, `/products/1` into `/products/2`, keeps the section of the page before in the URL until the user scrolls, and one that brings a container of its own, with a loading bar that renders after it, leaves the spy in the old container. A new spy looks for its container and starts with a report of every anchor. Once the spy asks for the container each time (#3346), the object can leave its sources.
+
+**What an app with inline options sees for the first time.** The utilities do what they have always done for one object that the app makes in `setup`.
+
+- The announcement moves the focus to the first `<h1>`, also out of a search box that navigates as the user types. The same text within seven seconds is spoken once.
+- A push moves the page to its top, also one that only opens a panel beside a list.
+- `mode: "top"` moves the page at every navigation, to the section that it names if it names one. With a spy the page moves to the start of a section as the user scrolls into it.
+- A page that scrolls itself in `onMounted`, as a chat does to its last message, is moved to its top a frame later. One that does so in a `requestAnimationFrame` stays.
+- The utility hears a navigation before the listeners of the components below, for it subscribes first. One that a render had made again came after them. So a menu that locks the page and takes the lock away in `router.subscribe` is too late: the position is saved under the lock.
+
+**What it leaves.**
+
+- A `mode`, `behavior`, `anchorScrolling` or `storageKey` that changes with the page makes the restoration again, and that page does not go to its top.
+- Under `<Transition mode="out-in">` the frame comes while the old page is still on the screen. Its `<h1>` is announced, and the scroll does not reach the page that comes, so Back loses the position. So it was for one object; with inline options nothing was announced there and nothing scrolled.
+- An app that names the next container and then navigates past an async guard: the commit comes after the flush, and the position saved for the page that leaves is that of the next container. React, Preact and Svelte do the same. In Vue it was so for a new options object, and it is new for a `reactive` one, whose function was never taken over.
+- An effect of the app that navigates tracks what the app's own function reads. `() => main.value` runs the effect again when another `<main>` comes.
+- A function that the app swaps in a plain options object, which Vue does not track, stays unseen until the restoration is switched off and on. The release read it also when another router made the utility again.
+
+**The guard.** `RouterProvider.test.ts` counts how many utilities a change of an option makes and destroys, with the other utilities on. One `watch` for all four looks like less code, and each utility alone would pass with it. But it makes them all again for each new object of the spy, and the bug is back. `RouterProvider.a11y.test.ts`, `RouterProvider.scroll.test.ts` and `RouterProvider.scroll-spy.test.ts` hold what the user gets. The cell "does NOT re-create the utility" counts subscriptions now, in React, Preact, Svelte and Solid too, where the old one was as blind.

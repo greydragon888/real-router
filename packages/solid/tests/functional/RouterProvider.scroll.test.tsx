@@ -202,30 +202,23 @@ describe("RouterProvider — scrollRestoration", () => {
     unmount();
   });
 
-  // Reactivity regression — the react analogue guards a primitive-deps rewrite
-  // against inline-object thrash. Solid's `onMount` reads `scrollRestoration`
-  // exactly once and never re-runs (there are no renders), so the utility is
-  // structurally never re-created; replacing the signal ref with the same
-  // fields is a no-op for the wiring. The invariant still under test: the
-  // captured prev ("auto") survives to the final unmount restore.
+  // The utility subscribes to the router as it is created. Solid reads
+  // `scrollRestoration` in `onMount`, once, so a new object makes no other one.
   it("replacing the options ref with same fields — does NOT re-create the utility", () => {
-    const [opts, setOpts] = createSignal<{
-      mode: "restore" | "top" | "native";
-    }>({ mode: "restore" });
+    const [opts, setOpts] = createSignal<ScrollRestorationOptions>({
+      mode: "restore",
+    });
 
-    const { unmount } = render(() => (
+    render(() => (
       <RouterProvider router={router} scrollRestoration={opts()}>
         <div />
       </RouterProvider>
     ));
-
-    expect(history.scrollRestoration).toBe("manual");
+    const subscribe = vi.spyOn(router, "subscribe");
 
     setOpts({ mode: "restore" });
 
-    unmount();
-
-    expect(history.scrollRestoration).toBe("auto");
+    expect(subscribe).not.toHaveBeenCalled();
   });
 
   // ── mode branches ─────────────────────────────────────────────────────────

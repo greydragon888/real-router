@@ -6,7 +6,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createTestRouterWithADefaultRouter } from "../helpers";
 import RouterProviderReplacedOptions from "../helpers/RouterProviderReplacedOptions.svelte";
-import RouterProviderScrollReactivity from "../helpers/RouterProviderScrollReactivity.svelte";
 import RouterProviderScrollTest from "../helpers/RouterProviderScrollTest.svelte";
 import RouterProviderSignOut from "../helpers/RouterProviderSignOut.svelte";
 
@@ -199,27 +198,33 @@ describe("RouterProvider — scrollRestoration", () => {
     expect(Object.values(saved)).toContain(250);
   });
 
-  // Reactivity regression — guards primitive-deps rewrite against inline object
-  // thrash. If re-created on every render, prevScrollRestoration captures
-  // "manual", and the final unmount fails to restore "auto". Replacing the ref
-  // with a NEW object of identical fields must NOT re-run the $effect (srMode
-  // stays "restore" → $derived returns the same primitive → utility not
-  // rebuilt), so the initially-captured prev="auto" survives to unmount.
+  // The utility subscribes to the router as it is created. srMode stays
+  // "restore" with a new object of the same fields → $derived returns the same
+  // primitive → the $effect does not run again.
   it("replacing the options ref with same fields — does NOT re-create the utility", () => {
-    const { rerender, unmount } = render(RouterProviderScrollReactivity, {
-      props: { router, scrollRestoration: { mode: "restore" } },
+    const { component } = render(RouterProviderReplacedOptions, {
+      props: {
+        router,
+        options: (step) => ({
+          scrollRestoration: { mode: step === 2 ? "top" : "restore" },
+        }),
+      },
     });
 
     flushSync();
+    const subscribe = vi.spyOn(router, "subscribe");
 
-    expect(history.scrollRestoration).toBe("manual");
+    component.next();
+    flushSync();
+    const withSameFields = subscribe.mock.calls.length;
 
-    void rerender({ router, scrollRestoration: { mode: "restore" } });
+    component.next();
     flushSync();
 
-    unmount();
-
-    expect(history.scrollRestoration).toBe("auto");
+    expect({
+      withSameFields,
+      withAnotherMode: subscribe.mock.calls.length,
+    }).toStrictEqual({ withSameFields: 0, withAnotherMode: 1 });
   });
 
   // ── mode branches ─────────────────────────────────────────────────────────
@@ -571,6 +576,18 @@ describe("RouterProvider — scrollRestoration", () => {
       left: 0,
       behavior: "smooth",
     });
+  });
+
+  it("storageKey: the positions go under the given key, and none under the default one", async () => {
+    setScrollY(1200);
+    renderScroll(router, { storageKey: "app-a:scroll" });
+
+    await router.navigate("about");
+
+    expect({
+      own: sessionStorage.getItem("app-a:scroll"),
+      shared: sessionStorage.getItem(STORAGE_KEY),
+    }).toStrictEqual({ own: JSON.stringify({ "/": 1200 }), shared: null });
   });
 
   // ── hash fallback (no URL plugin → location.hash) ─────────────────────────
