@@ -52,6 +52,9 @@ overrides:
 # import the plugins from there, and a script finds a binary in its `.bin`. An
 # exact name each, so nothing else of the tree becomes importable. Declaring a
 # tool in the root manifest instead puts it into the hash of every turbo task.
+# The folders are on trial: `node .claude/prompts/toolchain-gate.mjs --lint`
+# takes the readings that decide whether they stay.
+# workaround: revisit:2027-01-11
 publicHoistPattern:
   # >>> sync-config: toolchain-hoist — the devDependencies of toolchain/*/package.json
   - "@changesets/changelog-github"

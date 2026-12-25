@@ -19990,3 +19990,36 @@ The tree held none of them.
 **Why turbo's answer.** A check of `dependsOn` in the packages' `turbo.json` takes a few lines and sees the first edit alone. The second has no `dependsOn`, the third is in another file, and the fourth has no entry in the root to compare with. A check that sees them all repeats the way turbo merges its configurations.
 
 **Measured.** Each edit was made on the tree: the old guard stayed green, the new one goes red and names the task or the file. A `dependsOn` that starts with `$TURBO_EXTENDS$` stays green. 12 mutants of the guard and of the query ran against the three test files, and all 12 were killed. The guard takes 2 s, where it took 1 s.
+
+## The `toolchain/` folders are on trial until 2027-01-25, and five readings decide (#2664, 2026-12-25)
+
+**Problem.** The folders save little. The history from 2026-10-04 to 2026-12-22 was replayed with them and without them: 37 of 1,239 commits and 18 of 476 runs of Post-Merge Build get cheaper, which is about 6 % of the checking time on the development machine and in that workflow. For it the repository carries their plumbing, a guard and a kind of failure that shows no sign. A replay does not say what the folders break in use, nor how often they need a repair.
+
+**Solution (owner decision, 2026-12-25).** The folders stay if five readings hold, and go if one fails. The thresholds were set before the trial began.
+
+| Reading                                                 | Holds when                                                                                                     | Read on                |
+| ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- | ---------------------- |
+| Lint of a clean copy, without a cache                   | it finds no error that the cache hid                                                                           | 2027-01-11, 2027-01-25 |
+| Releases, installs and the pull requests of Dependabot  | none failed because of the folders                                                                             | as it happens          |
+| What a bump of a tool runs                              | less than the whole graph, unless its commit edits code of core or moves what the root's own dependencies need | 2027-01-11, 2027-01-25 |
+| Repairs of the folders, their guard and the CI planners | at most one since the trial began                                                                              | 2027-01-25             |
+| Time saved in the hooks and in Post-Merge Build         | at least 20 minutes in four weeks                                                                              | 2027-01-25             |
+
+- One of the first two that fails ends the trial at once, any other on its date.
+- A period without a bump of a tool decides nothing and extends the trial, once, by four weeks.
+- When all five hold, the question is closed. The marker, the script and its line in `.gitignore` go then, and the folders stay.
+
+`node .claude/prompts/toolchain-gate.mjs --lint` takes the readings. It gives a verdict on the first, the third and the fifth, and for the others it lists what a person judges. The `revisit:` marker above `publicHoistPattern` brings the date into the weekly report of the workarounds; after the first date it moves to 2027-01-25.
+
+**Why two dates.** Bumps come in bursts. Of the 73 seven-day windows of the history 22 saved nothing, and two weeks saved from 0 to 98 minutes. Four weeks saved 20.7 at worst and 41 at the median. So two weeks can show harm, and it takes four to show the use.
+
+**Why 20 minutes.** It is just under the worst four weeks of the history. A lower reading means that the forecast was wrong, not that the month was quiet.
+
+**Measured.**
+
+- The script gives the history its numbers back: 31 commits that bump tools alone, 24 of them narrowed, one of the two reasons for each of the other seven, and the 18 runs of Post-Merge Build. None of the 52 windows of four weeks saves less than 20 minutes.
+- It fails where it must: on three bumps from before the folders, each of which ran 149 tasks of 149, and in a clone whose root manifest declares `syncpack` as well, where a bump of it ran 150 of 150. Without that line the same bump runs 1 of 150 and passes.
+- On the last day a month with that one bump fails the fifth reading, with 2 minutes, and a month without a bump gets `NO DATA`, not a failure.
+- The first reading of the lint is green: `master` of 2026-12-25 in a fresh clone, four minutes with the install. An error planted in `route-utils`, one that TypeScript accepts, turns it red.
+
+**To take the folders out.** Revert the commit of "The toolchain guard asks turbo what a task depends on and what it reads", then `50ed1a9e3`. In a clone on 2026-12-25 the first revert was clean and the second left four conflicts in three files: `ci.yml`, this file and `claim-census-ledger.json`. The root manifest then takes the versions that `toolchain/*` holds on that day, not the ones the revert brings back, and `pnpm install` writes the lockfile.

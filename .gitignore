@@ -84,6 +84,7 @@ packages/**/.eslintcache
 !/.claude/prompts/gen_diff.py
 !/.claude/prompts/perf-optimization-deep-analysis.md
 !/.claude/prompts/rfc-plan-contract.md
+!/.claude/prompts/toolchain-gate.mjs
 !/.claude/prompts/wiki.md
 !/.claude/prompts/work-gate.mjs
 !/.claude/prompts/worktree.md
