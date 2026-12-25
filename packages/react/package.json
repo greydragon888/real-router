@@ -145,7 +145,7 @@
     "@real-router/core": "workspace:>=0.191.0",
     "@types/react": ">=18.0.0",
     "@types/react-dom": ">=18.0.0",
-    "ink": ">=7.0.0",
+    "ink": ">=8.0.0",
     "react": ">=18.0.0",
     "react-dom": ">=18.0.0"
   },
