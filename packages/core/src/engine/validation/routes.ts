@@ -7,7 +7,6 @@ import {
 } from "../path-matcher";
 
 import type { RemovedForm, SegmentErrorCode } from "../path-matcher";
-import type { RouteTree } from "../types";
 
 /**
  * Creates a TypeError with consistent router error message format.
@@ -184,38 +183,38 @@ function removedFormMessage(removed: RemovedForm, routeName: string): string {
  * Prevents:
  * - Non-string values
  * - Double slashes (//)
- * - Absolute paths (~) under parameterized parent nodes
+ *
+ * ⚠ Whether a path keeps the params bound above it is not judged here: this
+ * check reads one path, and registration, which reads the ones above it too,
+ * refuses the loss (#2570).
  *
  * @param path - Route path to validate
  * @param routeName - Name of route (for error messages)
  * @param methodName - Name of calling method for error messages
- * @param parentNode - Optional parent node for context validation
  * @throws {TypeError} If path is invalid
  *
  * @example
  * // Valid paths
  * validateRoutePath("", "home", "add");              // ok (empty for grouping)
  * validateRoutePath("/users", "users", "add");       // ok (absolute)
- * validateRoutePath("~dashboard", "dash", "add");    // ok (absolute, if no parameterized parent)
+ * validateRoutePath("~dashboard", "dash", "add");    // ok (absolute)
  * validateRoutePath("?tab=1", "home", "add");        // ok (query)
  * validateRoutePath("profile", "profile", "add");    // ok (relative)
  *
  * @example
  * // Invalid paths (throws)
- * validateRoutePath("/users//list", "list", "add");                 // throws (double slash)
- * validateRoutePath("~dash", "dash", "add", paramParent);           // throws (~ under parameterized parent)
+ * validateRoutePath("/users//list", "list", "add");  // throws (double slash)
  */
 // A format-validation gate: a flat sequence of INDEPENDENT guard clauses (type,
 // whitespace, format, double-slash, dup-param, query-decl, the M1 removed-form
 // recipe, surviving grammar markers (name-less / fused / trailing), non-ASCII
-// static, absolute-under-param). Each is a simple early throw; extracting them
-// would only scatter one checklist.
+// static). Each is a simple early throw; extracting them would only scatter one
+// checklist.
 
 export function validateRoutePath(
   path: unknown,
   routeName: string,
   methodName: string,
-  parentNode?: RouteTree,
 ): asserts path is string {
   // Type check
   if (typeof path !== "string") {
@@ -318,16 +317,6 @@ export function validateRoutePath(
     throw createRouterError(
       methodName,
       `Invalid path for route "${routeName}": non-ASCII static segment in "${path}" — match compares static segments raw and rejects non-ASCII input, so this route would never match. Percent-encode it (e.g. '/caf%C3%A9') or use a param`,
-    );
-  }
-
-  // Absolute paths under parameterized parents
-  const hasUrlParams = parentNode && parentNode.paramMeta.urlParams.length > 0;
-
-  if (path.startsWith("~") && hasUrlParams) {
-    throw createRouterError(
-      methodName,
-      `Absolute path "${path}" cannot be used under parent route with URL parameters`,
     );
   }
 }

@@ -43,7 +43,7 @@ export const NUM_RUNS = {
  * Structure: root > users(/users) > profile(/:id)
  * Routes: "users", "users.profile"
  */
-export const PARAM_TREE: RouteTree = createRouteTree("", "", [
+const PARAM_TREE: RouteTree = createRouteTree("", "", [
   {
     name: "users",
     path: "/users",
@@ -403,7 +403,8 @@ function arbShape(depth: number): fc.Arbitrary<TreeShape> {
  *   collisions, so every node survives the children Map;
  * - param variety: plain, URL param (`/:p<id>`), query (`?q<id>`), both, or
  *   splat (`/*p<id>`) — exercises every `paramMeta` branch;
- * - absolute (`~`) flags at any level;
+ * - absolute (`~`) flags at any level — registration refuses a `~` path that
+ *   drops a param bound above it (#2570), so a forest is for `createRouteTree`;
  * - nesting up to 3 levels deep, up to 4 roots.
  *
  * Use this to verify STRUCTURE invariants (idempotency, immutability,

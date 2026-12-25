@@ -45,6 +45,12 @@ export const EMPTY_ROUTE_META: Readonly<
   Record<string, Record<string, "url" | "query">>
 > = Object.freeze({});
 
+/** A `:param` bound above a node, and the full path that binds it. */
+export interface BoundParam {
+  readonly name: string;
+  readonly boundBy: string;
+}
+
 export interface RegistrationState {
   readonly root: SegmentNode;
   readonly options: ResolvedMatcherOptions;

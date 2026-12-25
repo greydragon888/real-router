@@ -199,8 +199,8 @@ describe("Search schema plugin — the query channel is what gets validated (#15
     const router: Router = createRouter([
       { name: "home", path: "/" },
       {
-        name: "org",
-        path: "/org/:orgId",
+        name: "docs",
+        path: "/docs/*file",
         children: [
           {
             name: "search",
@@ -214,17 +214,17 @@ describe("Search schema plugin — the query channel is what gets validated (#15
     router.usePlugin(searchSchemaPlugin({ mode: "production" }));
     await router.start("/");
 
-    // `orgId` is not part of an absolute child's URL: core keeps it in
+    // `file` is not part of an absolute child's URL: core keeps it in
     // `state.params` and does not print it, so the schema, which lowercases
     // whatever it is handed, neither sees nor rewrites it.
     const state = await router.navigate(
-      "org.search",
-      { orgId: "ACME", id: "AB" },
+      "docs.search",
+      { file: "A/B", id: "AB" },
       { q: "X" },
     );
 
     expect(seen.at(-1)).toStrictEqual({ q: "X" });
-    expect(state.params).toStrictEqual({ orgId: "ACME", id: "AB" });
+    expect(state.params).toStrictEqual({ file: "A/B", id: "AB" });
     expect(state.path).toBe("/search/AB?q=x");
 
     router.stop();

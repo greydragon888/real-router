@@ -8108,6 +8108,8 @@ A **post-commit, fire-and-forget** event `TREE_CHANGED`, emitted after each stru
 - **Wrapper-level emission only.** Emission lives in the five public `getRoutesApi` wrappers, never in the shared internals (`adoptRouteArtifacts`, `commitTreeChanges`, `resetStore`) that `dispose()` / `cloneRouter()` / `setRootPath()` also call — so teardown and cloning stay silent. For `replace`, the event fires via an `onCommitted` callback threaded into the internal `replaceRoutes`, between the tree swap and state revalidation (handler sees the new tree, the still-old state).
 
   > **Updated (2026-12-07).** `setRootPath` is no longer silent: since #2355 (gap A of #1752) `getPluginApi`'s `setRootPath` emits `{ op: "rootPath", previous, next }` when the root actually moves. The internal root-path setter `cloneRouter()` uses still emits nothing, and neither does `dispose()`.
+
+  > **Updated (2026-12-25).** `cloneRouter()` calls no root-path setter: it writes the base's root path into the clone's store and builds the table once, under it (#2570). A clone built under an empty root path first refused a table the base holds — `~/login` beside `/login` under `/app`.
 - **Conditional payload construction.** All five wrappers gate payload building on `treeChangedListenerCount() > 0`, so a tree with no subscribers pays O(1) on the mutation path. `add` builds its payload from the input array in O(added); `replace` diffs before/after flat maps; `remove`/`clear` snapshot before the mutation.
 - **Cleanup of the dead `add` interceptor.** Once `search-schema-plugin` migrated to `subscribeChanges`, `addInterceptor("add")` had no consumers, so the `interceptableAdd` wrapper and the `add` key in `InterceptableMethodMap` were removed (first interceptor type retired via subscription migration).
 
@@ -16631,6 +16633,8 @@ The real pair gains five entries: `SubtreeExit`, a class both twins declare and 
 - 49 mutants of the reader, applied by a load hook with the file untouched, each fail at least one cell: a declaration form or binding skipped (11), comments compared (3), the members of one side or one file (7), an unplaced statement skipped (8), and the reader's other rules (20). A rewrite that changes nothing leaves all 36 cells green.
 
 ## Four exotic cases are recorded as unsupported, not fixed (#2581, #2398, #2578, #2580, 2026-11-11)
+
+> **Superseded in part (2026-12-25, #2570).** Core refuses at registration a `~` path that drops a `:param` of the path above it, the mount included. Of the #2578 case two slots are left, unsupported as before: the doubled one of a `~` path that declares it again, and the one of a splat above a `~` path, which its URL does not hold.
 
 **Problem.** Four open bugs needed code no application writes. The owner's rule of 2026-10-21 (root `CLAUDE.md` › Rules) closes such a case only by a cheap structural measure and otherwise records it as unsupported. The comments that closed #2581, #2578 and #2580 and narrowed #2398 hold that record. This entry keeps it where a later sweep looks before it files the same case again.
 

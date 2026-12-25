@@ -3,18 +3,16 @@ import { routeTreeToDefinitions } from "../engine";
 import { ingestDependencies } from "../guards";
 import { POSITION, getInternals, runChecks } from "../internals";
 import { assignConfigEntries } from "../namespaces/RoutesNamespace/helpers";
-import { adoptForwardState } from "../namespaces/RoutesNamespace/routesStore";
+import {
+  adoptForwardState,
+  rebuildTreeInPlace,
+} from "../namespaces/RoutesNamespace/routesStore";
 import { Router as RouterClass } from "../Router";
 import { raiser } from "../RouterError";
 import { putField } from "../utils/ingest";
 import { getLifecycleApi } from "./getLifecycleApi";
 
-import type {
-  DefaultDependencies,
-  LoggerConfig,
-  Router,
-  Route,
-} from "../types";
+import type { DefaultDependencies, LoggerConfig, Router } from "../types";
 
 /**
  * Intrinsics captured at module load (#1971).
@@ -256,8 +254,11 @@ export function cloneRouter<
   // ⚠ The clone's own `getOptions()` therefore reports the coerced key where the
   // base still reports the caller's value. That is a deliberate consequence, not
   // an oversight: only the clone honours the documented four-literal type.
+  //
+  // ⚑ No routes: the constructor registers them under an empty root path, and the
+  // table below goes in under the base's.
   const newRouter = new RouterClass<Dependencies>(
-    routes as Route<Dependencies>[],
+    [],
     {
       ...options,
       // Conditional spread for `exactOptionalPropertyTypes`: the slot may be
@@ -367,12 +368,11 @@ export function cloneRouter<
   assignConfigEntries(newStore.config, routeConfig);
   // ⚑ Through `adoptForwardState`, not a bare assign (#1800). The forward state
   // is TWO halves — the map and the derived `hasAnyForward` flag — and writing
-  // only the first is not enough. The clone's store is built from
-  // `routeTreeToDefinitions(sourceStore.tree)`, bare `{name, path, children}`
-  // with no `forwardTo`, so it starts at `hasAnyForward = false`; installing the
-  // config behind that flag leaves `isActiveRoute` answering `false` for every
-  // forwarding route on every clone — and `createRequestScope` clones per
-  // request, so that is every SSR render.
+  // only the first is not enough. The clone's store starts with no route, and
+  // the table below is bare `{name, path, children}` with no `forwardTo`, so the
+  // flag is `false`; installing the config behind it leaves `isActiveRoute`
+  // answering `false` for every forwarding route on every clone — and
+  // `createRequestScope` clones per request, so that is every SSR render.
   //
   // `Object.assign` stays INSIDE the call: it merges into the clone's own map
   // and returns it, so the clone keeps its own object. Passing
@@ -384,16 +384,12 @@ export function cloneRouter<
   );
   Object.assign(newStore.routeCustomFields, routeCustomFields);
 
-  // #1175: carry the source rootPath. It lives in the store (not options/config),
-  // and neither routeTreeToDefinitions nor getCloneState include it — so a clone
-  // of a base configured with `setRootPath("/app")` would otherwise build/match
-  // under "" and 404 every request of a sub-path SSR deployment. setRootPath
-  // rebuilds the tree in place with the just-copied config; the rebuild is only
-  // paid when a rootPath is actually set, and it runs before the definition-guard
-  // factories below so they observe the fully-built clone (rootPath included).
-  if (sourceStore.rootPath !== "") {
-    newCtx.setRootPath(sourceStore.rootPath);
-  }
+  // The table goes in under the root path it stands under in the base (#1175).
+  // The root path decides which URLs meet: under "" a table with both `~/login`
+  // and `/login` is refused, and under "/app" the two are different URLs (#2570).
+  // ⚠ Above the guard and plugin factories, which observe the fully-built clone.
+  newStore.rootPath = sourceStore.rootPath;
+  rebuildTreeInPlace(newStore, routes);
 
   const [definitionDeactivate, definitionActivate] = definitionFactories;
   const [externalDeactivate, externalActivate] = externalFactories;

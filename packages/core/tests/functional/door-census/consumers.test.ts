@@ -568,8 +568,8 @@ describe("consumer census (#2303)", () => {
      * The member a reach is recorded FOR — both spellings of a literal name.
      *
      * ⚠ **`obj["member"]` is the same reach as `obj.member`, and reading only
-     * the first makes a live member look unreached.** Measured: rewriting
-     * `api.getUrlParams(name)` — the member's only shipped site — into
+     * the first makes a live member look unreached.** Measured on a member with
+     * one shipped site: rewriting its `api.getUrlParams(name)` into
      * `api["getUrlParams"](name)` made the clause cell below report it as having
      * NO shipped caller, which is a wrong verdict presented as a derivation.
      * `seam-census-authority-2090` counts both spellings for the same reason.
@@ -806,7 +806,7 @@ describe("consumer census (#2303)", () => {
       },
       "getRoutesApi.get()": {
         src: [],
-        tests: ["defaultParams", "forwardTo", "path"],
+        tests: ["defaultParams", "forwardTo"],
       },
     });
   });

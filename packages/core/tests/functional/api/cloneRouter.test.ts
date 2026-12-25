@@ -11,6 +11,8 @@ import {
 
 import { createTestRouter } from "../../helpers";
 
+import type { Route, Router } from "@real-router/core";
+
 interface TestDeps {
   token?: string;
 }
@@ -76,6 +78,131 @@ describe("cloneRouter()", () => {
     await clone.start("/app/users/1");
 
     expect(clone.getState()?.name).toBe("user");
+  });
+
+  describe("the clone's table stands under the base's root path (#2570)", () => {
+    interface Table {
+      readonly rootPath: string;
+      readonly routes: readonly Route[];
+    }
+
+    const over = ({ rootPath, routes }: Table): Router => {
+      const router = createRouter();
+
+      getPluginApi(router).setRootPath(rootPath);
+      getRoutesApi(router).add([...routes]);
+
+      return router;
+    };
+
+    const stands = (table: Table): boolean => {
+      try {
+        over(table);
+
+        return true;
+      } catch {
+        return false;
+      }
+    };
+
+    // Each pair is two URLs under its root path, and one without it.
+    const PAIRS = [
+      {
+        what: "a page at the site root beside the index of the sub-path",
+        rootPath: "/app",
+        routes: [
+          { name: "landing", path: "~/" },
+          { name: "home", path: "/" },
+        ],
+        pages: { "/": "landing", "/app": "home" },
+      },
+      {
+        what: "a page outside the sub-path beside its namesake inside",
+        rootPath: "/app",
+        routes: [
+          { name: "login", path: "~/login" },
+          { name: "inner", path: "/login" },
+        ],
+        pages: { "/login": "login", "/app/login": "inner" },
+      },
+      {
+        what: "a page that repeats the root's param where a neighbour has its own",
+        rootPath: "/:lang",
+        routes: [
+          { name: "terms", path: "~/legal/:lang" },
+          { name: "legal", path: "/legal/:section" },
+        ],
+        pages: { "/legal/en": "terms", "/en/legal/privacy": "legal" },
+      },
+    ];
+
+    it.each(PAIRS)("clones $what", async ({ pages, ...table }) => {
+      const base = over(table);
+
+      for (const [url, name] of Object.entries(pages)) {
+        const state = await cloneRouter(base).start(url);
+
+        expect(state.name).toBe(name);
+      }
+    });
+
+    it("clones every table a base holds, and the clone answers each URL as the base", () => {
+      const PATHS = [
+        "/",
+        "~/",
+        "/x",
+        "~/x",
+        "/x/:id",
+        "~/x/:lang",
+        "~/:lang/x",
+        "/:id",
+        "~/app",
+        "~/app/x",
+      ];
+      const URLS = ["", "/app"].flatMap((prefix) =>
+        ["/", "/x", "/x/1", "/en", "/en/x", "/en/x/1", "/en/1"].map(
+          (url) => `${prefix}${url}`,
+        ),
+      );
+      const tables = ["", "/app", "/:lang", "/app/:lang", "/app?tab"].flatMap(
+        (rootPath) =>
+          PATHS.flatMap((first) =>
+            PATHS.map((second) => ({
+              rootPath,
+              routes: [
+                { name: "a", path: first },
+                { name: "b", path: second },
+              ],
+            })),
+          ),
+      );
+      const pages = (router: Router): unknown[] =>
+        URLS.map((url) => {
+          const state = getPluginApi(router).matchPath(url);
+
+          return [url, state?.name, state?.params];
+        });
+      const answers = (table: Table): unknown => {
+        try {
+          return pages(cloneRouter(over(table)));
+        } catch (error) {
+          return error;
+        }
+      };
+      const held = tables.filter((table) => stands(table));
+
+      expect(
+        held.map((table) => ({ ...table, answers: answers(table) })),
+      ).toStrictEqual(
+        held.map((table) => ({ ...table, answers: pages(over(table)) })),
+      );
+      // Anti-vacuum: the named pairs, and the tables only their root path lets a
+      // router hold.
+      expect(PAIRS).toHaveLength(3);
+      expect(
+        held.filter((table) => !stands({ ...table, rootPath: "" })).length,
+      ).toBeGreaterThan(20);
+    });
   });
 
   it("clone runs the same effective guard as the base — external wins over definition (#1174)", async () => {

@@ -1706,8 +1706,8 @@ export function createRoutesStore<
   const batch = routes;
 
   assertNoInternalNamesInBatch(batch, "addRoute");
-  // Both doors that reach here ARE the constructor — `createRouter` and
-  // `cloneRouter` — so the refusal names neither.
+  // The door that brings a batch here IS the constructor — `createRouter`;
+  // `cloneRouter` constructs without routes — so the refusal names none.
   assertNonEmptyNamesInBatch(batch, undefined);
   assertNoDottedNamesInBatch(batch, undefined);
   assertNoDuplicateNamesInBatch(batch, "", "addRoute");

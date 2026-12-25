@@ -117,7 +117,9 @@ const CLASSIFIED: Record<string, string> = {
   "namespaces/RoutesNamespace/routesStore.ts · rebuildTreeInPlace":
     "DELEGATE — the shared rebuild. Reached from `commitTreeChanges` " +
     "(remove / update, getRoutesApi) and from `clear`; every one of those " +
-    "doors consults the window, so it adds no entry point of its own.",
+    "doors consults the window, so it adds no entry point of its own. " +
+    "`cloneRouter` reaches it for the clone's own store, before anyone holds " +
+    "the clone.",
   "namespaces/RoutesNamespace/routesStore.ts · applyRootPath":
     "setRootPath (getPluginApi) — consults the window.",
   "namespaces/RoutesNamespace/routesStore.ts · adoptRouteArtifacts":

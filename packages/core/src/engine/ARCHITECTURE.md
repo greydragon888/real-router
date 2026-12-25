@@ -256,13 +256,13 @@ validateRoute(route, methodName, rootNode?, parentName?, seenNames?, seenPathsBy
 4. **Function properties** — `encodeParams`/`decodeParams` must be functions if present
 5. **Tree duplicate check** — name doesn't exist in current tree
 6. **Batch duplicate check** — name not seen in current batch
-7. **Path duplicate check** — path not already defined at same parent level (tree + batch)
+7. **Path duplicate check** — path not already defined at same parent level (tree + batch). An absolute path in the tree is left to registration, which compares URLs: the tree keeps it without its `~`, and `/x` beside `~/x` is one URL or two depending on the paths above
 8. **Recursive children** — validates each child with accumulated parent name
 
 ### validateRoutePath() — Path Format Validation
 
 ```
-validateRoutePath(path, routeName, methodName, parentNode?)
+validateRoutePath(path, routeName, methodName)
 ```
 
 **Valid formats:**
@@ -283,9 +283,8 @@ validateRoutePath(path, routeName, methodName, parentNode?)
 | -------------------------------- | ------------------------------- | ---------------------------------------------------------------------- |
 | Non-string                       | `null`, `123`                   | Type safety                                                            |
 | Whitespace (`\s`)                | `"/users /list"`                | Any whitespace rejected                                                |
-| Invalid path format              | `"#fragment"`                   | Must match `/^([/?~]\|[^/]+$)/`                                        |
+| Invalid path format              | `"a/b"`                         | Must match `/^([/?~]\|[^/]+$)/`                                        |
 | Double slashes                   | `"//users"`                     | Malformed URLs                                                         |
-| Tilde under parameterized parent | `"~/admin"` under `"/:id"`      | Ambiguous matching                                                     |
 | Optional modifier                | `"/:id?"`, `"/*rest?"`          | Optionality is expressed with sibling routes (`optional-removed`)      |
 | Regex constraint                 | `"/:id<\d+>"`, `"/a>b"`         | `<`/`>` reserved; `decodeParams` throws `noMatch()` (`constraint-removed`) |
 | Fused mid-segment marker         | `"/a:b"`, `"/x:id"`             | almost always a typo for `/a/:b`                                       |
@@ -293,12 +292,17 @@ validateRoutePath(path, routeName, methodName, parentNode?)
 | Non-ASCII static segment         | `"/café"`, `"/меню"`            | match compares statics raw and rejects non-ASCII input — never matches |
 | Malformed query declaration      | `"/a?fil<ter"`                  | a query name carrying `<`/`>` never round-trips                        |
 
+The gate reads one path, so it does not judge it against the ones above.
+Registration does: `registerTree` refuses a route whose path leaves out a
+`:param` bound by an ancestor or by the root path, so a `~` path repeats each
+of them (`assertKeepsParamsAbove` in `path-matcher/registration/index.ts`).
+
 ### Validation Errors
 
-Validation failures surface as `TypeError` — both the ten that go through
-`createRouterError` in `validation/routes.ts` and the ones `validation/route-batch.ts`
-throws directly; each head is built by the raiser. There is no
-package-specific error-subclass hierarchy.
+A malformed route surfaces as `TypeError`. A duplicate, which
+`validation/route-batch.ts` finds — a name in the tree or in the batch, a path at
+one level — surfaces as a plain `Error`. Each head is built by the raiser. There
+is no package-specific error-subclass hierarchy.
 
 ## Query Operations
 

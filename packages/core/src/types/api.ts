@@ -804,6 +804,9 @@ export interface PluginApi {
    * refused because a navigation is in flight and the root's PATH half would
    * move (#1755). A `teardown()` cannot wait for the navigation to settle, so it
    * needs the answer; every other caller may ignore it.
+   *
+   * Throws, and changes nothing, when the routes cannot stand under the new
+   * root: a `~` path, for one, has to repeat every `:param` the root binds.
    */
   setRootPath: (rootPath: string) => boolean;
   getRootPath: () => string;

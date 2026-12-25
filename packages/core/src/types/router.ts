@@ -506,7 +506,13 @@ export interface Route<
    * full dotted name instead (`users.view`).
    */
   name: string;
-  /** URL path pattern for this route. */
+  /**
+   * URL path pattern for this route, relative to the parent's. A path that
+   * starts with `~` is absolute: it leaves the whole path above it, the root
+   * path included, and has to repeat every `:param` bound there. Registration
+   * throws on one that leaves a param out, because the route's URL could not
+   * carry the value.
+   */
   path: string;
   /** Factory function that returns a guard for route activation. */
   canActivate?: GuardFnFactory<Dependencies>;

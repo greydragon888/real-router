@@ -3,6 +3,8 @@
 import { raiser } from "@real-router/core/utils";
 import { isAsyncFunction } from "@real-router/core/validation";
 
+import { missingForwardParams } from "./forwardTo";
+
 import type { RouteLookup } from "./forwardTo";
 import type { LimitsConfig } from "@real-router/core";
 import type { RouterLogger } from "@real-router/core/types";
@@ -108,15 +110,15 @@ function assertNotAsync(fn: Function, label: string, routeName: string): void {
 // =============================================================================
 
 /**
- * Validates every one-hop forward: the source has every path slot the target
- * requires.
+ * Validates every one-hop forward: the source's URL carries every param the
+ * target's needs.
  *
  * ⚠ Nothing else about a forward is asked here: core refuses a target the table
  * lacks, a cycle and a chain past its depth at every door that populates the
  * table, so a registered table holds none of them.
  *
  * @param forwardMap - The ONE-HOP forward map, from `PluginApi.getForwardMap()`
- * @param lookup - Path slots of routes that already exist
+ * @param lookup - Paths of routes that already exist
  * @throws {Error} If param incompatibility is detected across a forwardTo pair
  */
 export function validateForwardToConsistency(
@@ -124,12 +126,10 @@ export function validateForwardToConsistency(
   lookup: RouteLookup,
 ): void {
   for (const [fromRoute, targetRoute] of objectEntries(forwardMap)) {
-    const sourceParams = new Set(lookup.getUrlParams(fromRoute));
-    // A registered route lists each slot once: core refuses a name it declares
-    // twice.
-    const missingParams = lookup
-      .getUrlParams(targetRoute)
-      .filter((param) => !sourceParams.has(param));
+    const missingParams = missingForwardParams(
+      lookup.pathsTo(fromRoute),
+      lookup.pathsTo(targetRoute),
+    );
 
     if (missingParams.length > 0) {
       throw atValidationPlugin.plain`validateForwardToConsistency: forwardTo target "${targetRoute}" requires params [${missingParams.join(", ")}] not available in source route "${fromRoute}"`;

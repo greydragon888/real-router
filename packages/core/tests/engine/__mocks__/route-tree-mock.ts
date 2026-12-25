@@ -151,29 +151,5 @@ export function createMockRouteTree(
   return root as unknown as RouteTree;
 }
 
-/**
- * Creates a mock RouteTree with parameterized path.
- * Shorthand for testing absolute path validation under parameterized parents.
- *
- * @param name - Route name
- * @param path - Route path (should contain :param)
- * @returns Mock RouteTree with urlParams populated
- *
- * @example
- * ```typescript
- * const parentWithParams = createMockParameterizedTreeData("parent", "/users/:userId");
- * validateRoutePath("~/absolute", routeName, methodName, parentWithParams);
- * // → throws "Absolute path cannot be used under parent route with URL parameters"
- * ```
- */
-export function createMockParameterizedTreeData(
-  name: string,
-  path: string,
-): RouteTree {
-  return createMockRouteTree(name, path);
-}
-
-// Backwards compatibility aliases
+// Backwards compatibility alias
 export const createMockRouteNode = createMockRouteTree;
-
-export const createMockParameterizedNode = createMockParameterizedTreeData;

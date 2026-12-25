@@ -4,27 +4,19 @@ import { describe, it, expect } from "vitest";
 
 import { createRouteTree, validateRoute } from "../../../src/engine";
 
-import type { RouteTree } from "../../../src/engine";
-
 // White-box audit (whitebox-audit skill): these path-format cases exercise the
 // internal `validateRoutePath` gate through the PUBLIC `validateRoute` entry — the
 // only door core opens to it. `validatePath` wraps `validateRoute({ name, path }, …)`
 // so each `it` reads as a path assertion while the call is a genuine public-API
 // call: a valid `name` clears validateRoute's own name/type guards, so path
 // validation always runs and its thrown TypeError (message-identical to the direct
-// call) surfaces unchanged. The `~`-under-parameterized-parent branch uses a REAL
-// `createRouteTree` param root (not a mock), proven publicly reachable in the audit.
+// call) surfaces unchanged.
 describe("validateRoutePath (via public validateRoute)", () => {
   const methodName = "testMethod";
   const routeName = "testRoute";
 
-  function validatePath(
-    path: unknown,
-    name: string,
-    method: string,
-    parent?: RouteTree,
-  ): void {
-    validateRoute({ name, path }, method, parent);
+  function validatePath(path: unknown, name: string, method: string): void {
+    validateRoute({ name, path }, method);
   }
 
   describe("Valid paths", () => {
@@ -149,7 +141,7 @@ describe("validateRoutePath (via public validateRoute)", () => {
     });
 
     describe("Absolute paths", () => {
-      it("should accept absolute paths without parent", () => {
+      it("should accept absolute paths", () => {
         const paths = [
           "~/absolute",
           "~/admin/dashboard",
@@ -164,12 +156,16 @@ describe("validateRoutePath (via public validateRoute)", () => {
         });
       });
 
-      it("should accept absolute paths with non-parameterized parent", () => {
-        const parentNode = createRouteTree("parent", "/parent", []);
+      it("should accept absolute paths under a root with URL parameters", () => {
+        // The gate reads one path: what it leaves out of the ones above it is
+        // for registration to refuse (#2570).
+        const root = createRouteTree("", "/:lang", []);
 
-        expect(() => {
-          validatePath("~/absolute", routeName, methodName, parentNode);
-        }).not.toThrow();
+        for (const path of ["~/login", "~/login/:lang"]) {
+          expect(() => {
+            validateRoute({ name: routeName, path }, methodName, root);
+          }).not.toThrow();
+        }
       });
     });
 
@@ -549,51 +545,6 @@ describe("validateRoutePath (via public validateRoute)", () => {
         expect(() => {
           validatePath("/users?x:y", routeName, methodName);
         }).not.toThrow();
-      });
-    });
-
-    describe("Absolute paths with parameterized parent", () => {
-      it("should throw when parent has URL parameters", () => {
-        const parentWithParams = createRouteTree("parent", "/parent/:id", []);
-
-        expect(() => {
-          validatePath("~/absolute", routeName, methodName, parentWithParams);
-        }).toThrow(
-          /Absolute path .* cannot be used under parent route with URL parameters/,
-        );
-      });
-
-      it("should throw for various absolute paths under parameterized parent", () => {
-        const parentWithParams = createRouteTree(
-          "parent",
-          "/users/:userId",
-          [],
-        );
-
-        const absolutePaths = ["~/dashboard", "~/admin", "~/users/:id", "~/"];
-
-        absolutePaths.forEach((path) => {
-          expect(() => {
-            validatePath(path, routeName, methodName, parentWithParams);
-          }).toThrow(/cannot be used under parent route with URL parameters/);
-        });
-      });
-
-      it("should allow non-tilde paths under parameterized parent", () => {
-        const parentWithParams = createRouteTree(
-          "parent",
-          "/users/:userId",
-          [],
-        );
-
-        // These paths should be allowed (not absolute)
-        const relativePaths = ["/dashboard", "dashboard", "", ":id"];
-
-        relativePaths.forEach((path) => {
-          expect(() => {
-            validatePath(path, routeName, methodName, parentWithParams);
-          }).not.toThrow();
-        });
       });
     });
   });

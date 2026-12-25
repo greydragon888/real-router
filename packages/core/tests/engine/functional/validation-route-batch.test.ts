@@ -2,7 +2,7 @@
 
 import { describe, it, expect } from "vitest";
 
-import { validateRoute } from "../../../src/engine";
+import { createRouteTree, validateRoute } from "../../../src/engine";
 // eslint-disable-next-line vitest/no-mocks-import -- intentional: using mock factory, not vi.mock
 import { createMockRouteNode } from "../__mocks__/route-tree-mock";
 
@@ -336,6 +336,27 @@ describe("validateRoute", () => {
       expect(() => {
         validateRoute({ name: "people", path: "/users" }, methodName, rootNode);
       }).toThrow('[router.add] Path "/users" is already defined');
+    });
+
+    it("should not take an absolute path in the tree for the same path without `~`", () => {
+      // Under a parent with a path, or a root path, the two are different URLs.
+      // Where they are one, registration refuses the pair.
+      const rootNode = createRouteTree("", "", [
+        {
+          name: "users",
+          path: "/users",
+          children: [{ name: "login", path: "~/login" }],
+        },
+      ]);
+
+      expect(() => {
+        validateRoute(
+          { name: "signin", path: "/login" },
+          methodName,
+          rootNode,
+          "users",
+        );
+      }).not.toThrow();
     });
 
     it("should not throw when route does not exist", () => {

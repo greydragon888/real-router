@@ -890,7 +890,7 @@ describe("core/routes/routeQuery/isActiveRoute", () => {
 
     it("a definition guard compiled during the clone already sees the gate", async () => {
       // ⚑ Placement, and nothing pinned it: moving the forward-state install to
-      // the END of `cloneRouter` — past `setRootPath` and both guard-registration
+      // the END of `cloneRouter` — past the table and both guard-registration
       // loops — passes the suite. It is not equivalent. `compileFactory`
       // INVOKES definition-guard factories eagerly with the clone's router, so a
       // factory that reads the store observes the clone mid-construction. The

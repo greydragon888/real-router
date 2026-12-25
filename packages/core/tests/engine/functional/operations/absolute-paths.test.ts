@@ -4,7 +4,7 @@
 
 import { describe, it, expect } from "vitest";
 
-import { createRouteTree } from "../../../../src/engine";
+import { createMatcher, createRouteTree } from "../../../../src/engine";
 import { matchPath } from "./helpers";
 
 describe("New API - absolute paths", () => {
@@ -126,5 +126,37 @@ describe("New API - absolute paths", () => {
     expect(teamResult?.name).toBe("org.team");
     expect(memberResult?.name).toBe("org.team.member");
     expect(detailsResult?.name).toBe("org.team.member.details");
+  });
+
+  it("takes an absolute path equal to its parent's for a duplicate, not for the parent's index", () => {
+    const register = (path: string) => () => {
+      createMatcher().registerTree(
+        createRouteTree("", "", [
+          { name: "p", path: "/p", children: [{ name: "c", path }] },
+        ]),
+      );
+    };
+
+    expect(register("~/p")).toThrow(
+      '[router] Duplicate route path: routes "p" and "p.c" resolve to the same URL',
+    );
+    expect(register("/")).not.toThrow();
+  });
+
+  it("stands a bare `~` group at the root, beside the page there and the parent it leaves", () => {
+    const tree = createRouteTree("", "", [
+      { name: "home", path: "/" },
+      {
+        name: "p",
+        path: "/p",
+        children: [
+          { name: "g", path: "~", children: [{ name: "in", path: "/in" }] },
+        ],
+      },
+    ]);
+
+    expect(matchPath(tree, "/")?.name).toBe("home");
+    expect(matchPath(tree, "/p")?.name).toBe("p");
+    expect(matchPath(tree, "/in")?.name).toBe("p.g.in");
   });
 });
