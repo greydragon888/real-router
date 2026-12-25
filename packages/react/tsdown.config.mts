@@ -13,7 +13,7 @@ export default createIsomorphicConfig({
     },
 
     // `./ink` is deliberately ESM-only (see package.json exports): its CJS build
-    // would `require("ink")`, and ink@7 is an ESM-only package with top-level
+    // would `require("ink")`, and ink is an ESM-only package with top-level
     // await in its graph, so Node throws "require() cannot be used on an ESM
     // graph with top-level await" — the condition could never load. attw runs
     // under the `strict` profile, which requires EVERY entrypoint to resolve in

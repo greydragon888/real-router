@@ -28,6 +28,8 @@ export type {
 
 export type { RouterErrorBoundaryProps } from "./components/RouterErrorBoundary";
 
+export type { DirectionTracker } from "./dom-utils";
+
 export type { Navigator } from "@real-router/core";
 
 export type { RouterTransitionSnapshot } from "@real-router/sources";

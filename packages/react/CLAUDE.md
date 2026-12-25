@@ -14,8 +14,10 @@ Six entry points via `package.json` `exports` — five named subpaths plus a `re
 | SSR         | `@real-router/react/ssr`                              | React 19.2+          | DOM (SSR-aware) | `<ClientOnly>`, `<ServerOnly>`, `<Await>`, `<Streamed>`, `useDeferred`, `<HttpStatusCode>`, `<HttpStatusProvider>`, `createHttpStatusSink` — all components/hooks/utils that participate in the SSR pipeline |
 | Legacy      | `@real-router/react/legacy`                           | React 18+            | DOM             | Client API for React 18 (no `RouteView`, no SSR helpers)                                                                                                                                                     |
 | Legacy SSR  | `@real-router/react/legacy/ssr`                       | React 18+            | DOM (SSR-aware) | SSR-feature subset for React 18 — same as `/ssr` minus `<Await>` (which depends on React 19's `use(promise)`); includes `<HttpStatusCode>` + `<HttpStatusProvider>` + `createHttpStatusSink`                 |
-| Ink         | `@real-router/react/ink`                              | React 19.2+ & Ink 7+ | Terminal        | Hooks + `InkRouterProvider` + `InkLink`; no `Link`, no `RouteView`, no `announceNavigation`                                                                                                                  |
+| Ink         | `@real-router/react/ink`                              | React 19.3+ & Ink 8+ | Terminal        | Hooks + `RouteView` + `InkRouterProvider` + `InkLink`; no `Link`, no `announceNavigation`                                                                                                                    |
 | RSC         | `@real-router/react` (under `react-server` condition) | React 19+            | RSC bundler     | **Type-only re-exports** — no client runtime in Server Component bundles. The `/ssr` subpath also resolves to a type-only entry under the same condition                                                     |
+
+**A narrower entry offers what its full entry offers, values and types, except what its platform cannot run** (#3101). `tests/functional/entry-parity.test.ts` lists the exceptions of each pair with the reason: main against `/ink`, `/legacy` and its `react-server` entry, `/ssr` against `/legacy/ssr` and its own. A name added to `index.ts` or `ssr.ts` goes into the narrower entries too, or into their rows there.
 
 ```tsx
 // React 19.2+ (default — client API)
@@ -41,10 +43,10 @@ import {
   useDeferred,
 } from "@real-router/react/legacy/ssr";
 
-// Terminal UIs via Ink v7+
+// Terminal UIs via Ink v8+
 import {
   InkRouterProvider,
-  useRouteNode,
+  RouteView,
   InkLink,
 } from "@real-router/react/ink";
 
@@ -68,7 +70,7 @@ Bundle cost is ≈ 0 thanks to `"sideEffects": false` + tree-shaking — the spl
 
 Server Components can import **types only** from `@real-router/react`. Hooks, components, and `RouterProvider` are client-only and intentionally excluded from the `react-server` resolution. Re-exported types:
 
-- DOM types: `LinkProps`
+- DOM types: `LinkProps`, `DirectionTracker`
 - Hook option/handler types: `UseRouteExitOptions` / `RouteExitContext` / `RouteExitHandler`, `UseRouteEnterOptions` / `RouteEnterContext` / `RouteEnterHandler`
 - Component prop types: `RouteViewProps` / `RouteViewMatchProps` / `RouteViewSelfProps` / `RouteViewNotFoundProps`, `RouterErrorBoundaryProps`
 - Re-exported from peers: `Navigator` (from `@real-router/core`), `RouterTransitionSnapshot` (from `@real-router/sources`)
@@ -77,13 +79,13 @@ Implemented in `src/index.react-server.ts`. Mirrors the thin re-export pattern f
 
 **Architecture:** Flat structure. All shared code lives in `src/`. The `modern/` subfolder holds React 19.2-only components using `<Activity>` API. Entry points are pure re-export files — no duplicated logic.
 
-**Current state:** Hooks use `useContext` and RouterProvider uses `<Context.Provider value>` — React 18-compatible APIs. Both entry points share hooks and `Link`; `/legacy` excludes `RouteView` (which uses React 19.2's `<Activity>` for `keepAlive`).
+**Current state:** Hooks use `useContext` and RouterProvider uses `<Context.Provider value>` — React 18-compatible APIs. The main and `/legacy` entries share the hooks, `Link` and `createDirectionTracker`; `/legacy` excludes `RouteView` (which uses React 19.2's `<Activity>` for `keepAlive`). Phase 7 of `scripts/smoke-test-packages.sh` runs the packed `/legacy` entries on React 18.0.0.
 
 ### Source Structure
 
 ```
 src/
-├── hooks/                          # Shared hooks (main + /legacy)
+├── hooks/                          # Shared hooks (main + /legacy + /ink)
 │   ├── useRouter.tsx
 │   ├── useRoute.tsx                # Returns RouteHookResult<P> — route is non-nullable
 │   ├── useNavigator.tsx
@@ -133,7 +135,7 @@ src/
 ├── ssr.ts                          # SSR-feature subpath (React 19.2+) — splits from main entry
 ├── legacy.ts                       # Legacy entry: client API for React 18+
 ├── legacy.ssr.ts                   # Legacy SSR subpath (React 18+, no <Await>)
-├── ink.ts                          # Ink entry: hooks + InkRouterProvider + InkLink
+├── ink.ts                          # Ink entry: hooks + RouteView + InkRouterProvider + InkLink
 ├── index.react-server.ts           # RSC type-only entry (root, react-server condition)
 └── ssr.react-server.ts             # RSC type-only entry (/ssr, react-server condition)
 ```
@@ -240,7 +242,7 @@ The announcer asks for `prefix` and `getAnnouncementText`, and the scroll restor
 | `useRouteExit(handler, options?)`  | Wrap `router.subscribeLeave` with reentrant abort pre-check, same-route skip, latest-handler ref. Handler can return `Promise` — router blocks on it. Returns `void`.                                                                                                                                                                     | Never                          |
 | `useRouteEnter(handler, options?)` | Fire `handler` at mount and on each later navigation while mounted, with `{ route, previousRoute }`. Skip-initial / skip-same-route / StrictMode-immune — guards delegated to the shared `createRouteEnterGate` (`@real-router/sources`, #1435); the gate is held via `useState`'s lazy initializer so its dedupe survives StrictMode effect re-runs. Returns `void`. | Never                          |
 
-> **`/legacy` entry exports 6 hooks** (omits `useRouteExit` and `useRouteEnter`). Use `router.subscribeLeave()` / `useEffect` directly on React 18.
+> The main entry, `/legacy` and `/ink` export all of them.
 
 ## Promise-Based Navigation
 
@@ -284,7 +286,7 @@ All SSR-aware components and hooks live at the `/ssr` subpath. Eight exports tot
 | `<ClientOnly fallback={…}>`                   | component | Server emits `fallback` (default `null`); a single `useEffect` post-hydration swaps in `children`. For browser-API consumers (`window`/`document`), ad slots, dynamic widgets.                                                               |
 | `<ServerOnly fallback={…}>`                   | component | Symmetric inverse: server emits `children`; client swaps to `fallback` after mount. For SEO-only meta strips, zero-JS sections inside an otherwise-hydrated page.                                                                            |
 | `<Streamed fallback={…}>`                     | component | Cross-adapter alias for `<Suspense fallback={…}>` — symmetric naming with SvelteKit `{#await}` / Solid `<Await/>` boundaries.                                                                                                                |
-| `<Await<T> name="key">{(value) => …}</Await>` | component | Reads a deferred promise published by `defer({ deferred: { <name>: Promise } })` and hands the resolved value to the render-prop. Wraps `use(useDeferred(name))`. **Main entry only** — depends on React 19's `use(promise)`.                |
+| `<Await<T> name="key">{(value) => …}</Await>` | component | Reads a deferred promise published by `defer({ deferred: { <name>: Promise } })` and hands the resolved value to the render-prop. Wraps `use(useDeferred(name))`. **Not in `/legacy/ssr`** — depends on React 19's `use(promise)`.           |
 | `<HttpStatusCode code={N}/>`                  | component | Render-time HTTP status declaration. Writes `code` to the nearest `<HttpStatusProvider>`'s sink during render and returns `null`. Last write wins. No-op without provider.                                                                   |
 | `<HttpStatusProvider sink={...}>`             | component | Provides an `HttpStatusSink` to any descendant `<HttpStatusCode />` via React context.                                                                                                                                                       |
 | `useDeferred<T>(key)`                         | hook      | Reads `state.context.ssrDataDeferred[key]` published by `ssr-data-plugin`'s `defer()` API. Returns the deferred Promise; combine with `use(promise)` or `<Await>`.                                                                           |
@@ -369,7 +371,7 @@ const { navigator, route } = useRoute(); // Re-renders on every navigation
 
 ### useRouteExit / useRouteEnter
 
-Two hooks that wrap the `subscribeLeave` / mount-side route windows with the universal guards baked in (reentrant abort pre-check, same-route skip default, latest-handler ref, StrictMode-dedupe) — the guard logic itself is the shared `createRouteEnterGate` / `guardLeaveListener` from `@real-router/sources` (#1435), so react keeps only the effect wiring + latest-handler ref. Both ship in the main entry. `useRouteEnter` reads its route snapshot from `useRoute()`, so it inherits the post-commit timing guarantee; `useRouteExit` reads no snapshot — it registers a `router.subscribeLeave` listener from an effect.
+Two hooks that wrap the `subscribeLeave` / mount-side route windows with the universal guards baked in (reentrant abort pre-check, same-route skip default, latest-handler ref, StrictMode-dedupe) — the guard logic itself is the shared `createRouteEnterGate` / `guardLeaveListener` from `@real-router/sources` (#1435), so react keeps only the effect wiring + latest-handler ref. Both ship in the main entry, `/legacy` and `/ink`. `useRouteEnter` reads its route snapshot from `useRoute()`, so it inherits the post-commit timing guarantee; `useRouteExit` reads no snapshot — it registers a `router.subscribeLeave` listener from an effect.
 
 ```tsx
 useRouteExit(async ({ signal }) => {
@@ -604,13 +606,14 @@ an undefined `previousRoute` — see the PC2 regression in
 
 `@real-router/react/ink` is a **different runtime target** from main/legacy, not a different React version. Constraints:
 
-- **Ink v7+ pins React 19.2+** — the `/ink` entry is paired with the main entry's React version, not `/legacy`. Ink v7 cannot run on React 18.
+- **Ink v8+ pins React 19.3+** — the `/ink` entry is paired with the main entry's React version, not `/legacy`. Ink v8 cannot run on React 18.
 - **No `<Link>`** — DOM-only, uses `<a>` + `MouseEvent<HTMLAnchorElement>`. Use `InkLink` which keys off `useFocus` + `useInput`.
-- **No `RouteView`** — `<Activity>` in terminal UIs is untested. Compose routes via `useRouteNode("")` and a switch/case on `route.name`.
+- **`RouteView` is the main entry's, `keepAlive` included** — React hides a kept page through ink's host config and detaches its effects, so the page keeps its state, prints nothing, hears no key and holds no Tab stop. `tests/functional/RouteView.ink.test.tsx` holds it. The floor of the `ink` peer range stands on one of its cells: ink 7 prints a top-level element of the page that the app hides with `display="none"` once the page is shown again.
+- **The focus is ink's, and `keepAlive` does not keep it** — a page that leaves takes its links out of the focus ring, and a page entered again puts them at the end of it, as a hand-written `switch` does. `autoFocus` on a link takes the focus back if no other link holds it; `focus(id)` of ink's `useFocusManager`, called from `useRouteEnter`, takes it in either case.
 - **No `announceNavigation`** — `InkRouterProvider` composes `RouterProviderCore` (contexts + `useSyncExternalStore` wiring), **not** the DOM-aware `RouterProvider`, so it never forwards this prop; `createRouteAnnouncer` is unreachable from `/ink`. The DOM announcer uses `document.querySelector`/`requestAnimationFrame` and cannot run in Ink.
-- **Chunk isolation (#800)** — because the announcer / scroll-restore / scroll-spy / view-transitions factories are imported and _called_ only in `RouterProvider.tsx`, and `InkRouterProvider` reaches only `RouterProviderCore.tsx` (which imports none of them), the chunk behind `dist/esm/ink.mjs` carries **zero** dom-utils implementation — no `IntersectionObserver` / `startViewTransition` / `aria-live` / scroll code lands in the terminal bundle. Guarded by `tests/functional/ink-chunk-isolation.test.ts`, which walks the static module graph from `src/ink.ts` (a re-export barrel is tree-shakeable; only a live value import counts).
+- **Chunk isolation (#800)** — because the announcer / scroll-restore / scroll-spy / view-transitions factories are imported and _called_ only in `RouterProvider.tsx`, and `InkRouterProvider` reaches only `RouterProviderCore.tsx` (which imports none of them), the chunk behind `dist/esm/ink.mjs` carries none of them — no `IntersectionObserver` / `startViewTransition` / `aria-live` / scroll code lands in the terminal bundle. Guarded by `tests/functional/ink-chunk-isolation.test.ts`, which walks the static module graph from `src/ink.ts` (a re-export barrel is tree-shakeable; a live value import counts, and so does a re-export of `src/ink.ts` itself).
 - **`ink` is an optional peer** (`peerDependenciesMeta.ink.optional = true`) — DOM consumers won't be prompted to install it.
-- **ESM-only entry (#1628)** — `exports["./ink"]` declares `import` but no `require`. A CJS build of this entry is not constructible: it would `require("ink")`, and ink v7 is ESM-only with **top-level await** in its graph, so Node answers `require() cannot be used on an ESM graph with top-level await` on every version. `require("@real-router/react/ink")` therefore fails with `ERR_PACKAGE_PATH_NOT_EXPORTED`. A CJS consumer still reaches the entry with `await import("@real-router/react/ink")`, which resolves at runtime and type-checks in a CJS-mode TS file — only the `require` channel is closed. Consequence for the build: attw's `strict` profile demands a resolution in every mode, so `packages/react/tsdown.config.mts` carries `attw: { excludeEntrypoints: ["./ink"] }` — scoped to this one entry, so the six dual entries stay strictly checked. tsdown still emits `dist/cjs/ink.*` and that is deliberate: the node10 `typesVersions` fallback (`"ink": ["./dist/cjs/ink.d.ts"]`) points into it, so pruning the entry from the CJS build would break type resolution for `moduleResolution: node` consumers and leave a manifest entry pointing at a missing file. The runtime `dist/cjs/ink.js` is simply unreachable — no export condition references it.
+- **ESM-only entry (#1628)** — `exports["./ink"]` declares `import` but no `require`. A CJS build of this entry is not constructible: it would `require("ink")`, and ink is ESM-only with **top-level await** in its graph, so Node answers `require() cannot be used on an ESM graph with top-level await` on every version. `require("@real-router/react/ink")` therefore fails with `ERR_PACKAGE_PATH_NOT_EXPORTED`. A CJS consumer still reaches the entry with `await import("@real-router/react/ink")`, which resolves at runtime and type-checks in a CJS-mode TS file — only the `require` channel is closed. Consequence for the build: attw's `strict` profile demands a resolution in every mode, so `packages/react/tsdown.config.mts` carries `attw: { excludeEntrypoints: ["./ink"] }` — scoped to this one entry, so the six dual entries stay strictly checked. tsdown still emits `dist/cjs/ink.*` and that is deliberate: the node10 `typesVersions` fallback (`"ink": ["./dist/cjs/ink.d.ts"]`) points into it, so pruning the entry from the CJS build would break type resolution for `moduleResolution: node` consumers and leave a manifest entry pointing at a missing file. The runtime `dist/cjs/ink.js` is simply unreachable — no export condition references it.
 - **Navigation contract:** Tab moves focus across `InkLink`s (Ink's focus ring), Enter triggers `router.navigate(...)`. `ignoreQueryParams` defaults to `true` like DOM `Link`; `activeClassName` is replaced by `activeColor`/`activeInverse`, `onClick` by `onSelect`.
 - **`onSelect` failures are isolated:** a throwing `onSelect` is caught + logged via `console.error`, then navigation proceeds. An uncaught throw inside `useInput` would otherwise escape into ink's stdin handler as an `uncaughtException` (no browser event-listener safety net) **and** swallow the navigation — mirrors `route-announcer`'s consumer-callback isolation (#799). What `onSelect` returns goes through `adoptThenable` (`@real-router/core/utils`), and the rejection of a returned thenable is logged with the same message; a returned promise's rejection, left unhandled, would end the CLI under Node's default `--unhandled-rejections=throw`. The navigation does not wait for the promise (#3115). `onSelect` is typed `() => unknown`: under `() => void`, typed lint (`no-misused-promises`) flags an async `onSelect` and accepts `() => { void work(); }`, which drops the promise before `InkLink` sees it. `tests/functional/InkLink.test.tsx` holds both channels.
 - **A synchronous throw of `router.navigate` is not caught:** a disposed router, a declared query key passed in `routeParams` and a `validation-plugin` refusal are programmer errors core throws synchronously by design, and `InkLink` leaves them to the platform, as DOM `<Link>` leaves them to the browser. Ink 8 does not catch an exception in a `useInput` handler, so it ends the CLI.

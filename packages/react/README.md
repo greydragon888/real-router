@@ -13,7 +13,7 @@
 npm install @real-router/react @real-router/core @real-router/browser-plugin
 ```
 
-**Peer dependencies:** `@real-router/core`, `react-dom` beside `react`, and `@types/react` and `@types/react-dom` >= 18.0.0; the main entry requires `react` >= 19.2.0 (uses `<Activity>`); `@real-router/react/legacy` works with `react` >= 18.0.0; `@real-router/react/ink` requires `react` >= 19.2 **and** `ink` >= 7.0.0 (Ink v7 itself pins React 19.2+).
+**Peer dependencies:** `@real-router/core`, `react-dom` beside `react`, and `@types/react` and `@types/react-dom` >= 18.0.0; the main entry requires `react` >= 19.2.0 (uses `<Activity>`); `@real-router/react/legacy` works with `react` >= 18.0.0; `@real-router/react/ink` requires `ink` >= 8.0.0, which itself pins `react` >= 19.3.0.
 
 ## Quick Start
 
@@ -74,7 +74,7 @@ The API reference lives on the wiki: [React-Integration](https://github.com/grey
 | SSR: `<ClientOnly>`, `<ServerOnly>`, `<HttpStatusCode>` | [SSR](https://github.com/greydragon888/real-router/wiki/React-Integration#ssr) |
 | Deferred data: `<Streamed>`, `<Await>`, `useDeferred` | [Streaming SSR](https://github.com/greydragon888/real-router/wiki/Streaming-SSR) |
 | Server Components | [RSC Integration](https://github.com/greydragon888/real-router/wiki/RSC-Integration) |
-| Terminal UIs: `InkRouterProvider`, `InkLink` | [Ink Integration](https://github.com/greydragon888/real-router/wiki/Ink-Integration) |
+| Terminal UIs: `InkRouterProvider`, `InkLink`, `RouteView` | [Ink Integration](https://github.com/greydragon888/real-router/wiki/Ink-Integration) |
 | Screen reader announcements | [Accessibility](https://github.com/greydragon888/real-router/wiki/Accessibility) |
 | Scroll restoration and scroll spy | [Scroll Restoration](https://github.com/greydragon888/real-router/wiki/Scroll-Restoration) · [Scroll Spy](https://github.com/greydragon888/real-router/wiki/Scroll-Spy) |
 | View transitions and the direction tracker | [View Transitions](https://github.com/greydragon888/real-router/wiki/View-Transitions) · [Direction tracker](https://github.com/greydragon888/real-router/wiki/Routing-Animations#direction-tracker) |

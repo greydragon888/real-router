@@ -3,6 +3,9 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import {
   RouterErrorBoundary as MainRouterErrorBoundary,
+  RouteView as MainRouteView,
+  useRouteEnter as MainUseRouteEnter,
+  useRouteExit as MainUseRouteExit,
   useRouteNode as MainUseRouteNode,
   useRoute as MainUseRoute,
   useNavigator as MainUseNavigator,
@@ -14,8 +17,11 @@ import {
   InkLink,
   InkRouterProvider,
   RouterErrorBoundary,
+  RouteView,
   useNavigator,
   useRoute,
+  useRouteEnter,
+  useRouteExit,
   useRouteNode,
   useRouter,
   useRouterTransition,
@@ -51,6 +57,7 @@ describe("ink entry point (@real-router/react/ink)", () => {
       // Check function name so a renamed/stub export fails explicitly.
       expect(InkRouterProvider.name).toBe("InkRouterProvider");
       expect(RouterErrorBoundary).toBe(MainRouterErrorBoundary);
+      expect(RouteView).toBe(MainRouteView);
     });
 
     it("should export all hooks", () => {
@@ -60,6 +67,8 @@ describe("ink entry point (@real-router/react/ink)", () => {
       expect(useRouter).toBe(MainUseRouter);
       expect(useRouteUtils).toBe(MainUseRouteUtils);
       expect(useRouterTransition).toBe(MainUseRouterTransition);
+      expect(useRouteExit).toBe(MainUseRouteExit);
+      expect(useRouteEnter).toBe(MainUseRouteEnter);
     });
 
     it("should not export DOM-bound APIs", async () => {
@@ -67,8 +76,8 @@ describe("ink entry point (@real-router/react/ink)", () => {
 
       expect(inkModule).toHaveProperty("InkRouterProvider");
       expect(inkModule).not.toHaveProperty("Link");
-      expect(inkModule).not.toHaveProperty("RouteView");
       expect(inkModule).not.toHaveProperty("RouterProvider");
+      expect(inkModule).not.toHaveProperty("createDirectionTracker");
       expect(inkModule).not.toHaveProperty("createRouteAnnouncer");
     });
 

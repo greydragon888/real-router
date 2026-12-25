@@ -20,14 +20,14 @@ Six entry points via `package.json` subpath exports — five named subpaths plus
 @real-router/react/ssr          →  src/ssr.ts                    →  SSR-aware components/hooks (React 19.2+)
 @real-router/react/legacy       →  src/legacy.ts                 →  Client API for React 18+
 @real-router/react/legacy/ssr   →  src/legacy.ssr.ts             →  SSR subset for React 18+ (no <Await>)
-@real-router/react/ink          →  src/ink.ts                    →  Terminal target (Ink 7+, React 19.2+)
+@real-router/react/ink          →  src/ink.ts                    →  Terminal target (Ink 8+, React 19.3+)
 
 # Under the `react-server` bundler condition (Vite/Webpack RSC, Turbopack, Parcel):
 @real-router/react              →  src/index.react-server.ts    →  Type-only re-exports
 @real-router/react/ssr          →  src/ssr.react-server.ts      →  Type-only SSR prop types
 ```
 
-All client entries are thin re-export files — no duplicated logic. The `/legacy` entries exclude React 19.2-only primitives (`<Activity>` for `RouteView keepAlive`, `use(promise)` for `<Await>`). The `/ssr` split keeps server-only prop types out of the client TypeScript context for apps that don't touch SSR (bundle cost ≈ 0 thanks to `"sideEffects": false`).
+All client entries are thin re-export files — no duplicated logic. The `/legacy` entries exclude React 19.2-only primitives (`<Activity>` for `RouteView keepAlive`, `use(promise)` for `<Await>`), and `/ink` excludes what needs a DOM; `tests/functional/entry-parity.test.ts` lists every exclusion. The `/ssr` split keeps server-only prop types out of the client TypeScript context for apps that don't touch SSR (bundle cost ≈ 0 thanks to `"sideEffects": false`).
 
 **Build output** (tsdown multi-entry with shared chunks):
 
@@ -46,12 +46,12 @@ dist/
 │   ├── legacy.d.mts
 │   ├── legacy.ssr.mjs           # Legacy SSR subset
 │   ├── legacy.ssr.d.mts
-│   ├── ink.mjs                  # Ink entry (Ink 7+)
+│   ├── ink.mjs                  # Ink entry (Ink 8+)
 │   ├── ink.d.mts
 │   └── <module>-<hash>.mjs      # Shared code (auto-extracted), with .d.mts chunks for shared types
 └── cjs/                         # Mirror of esm/ for CJS consumers — except `./ink`,
                                  # which is ESM-only in the export map: its CJS
-                                 # build would require() ESM-only ink@7 (top-level await),
+                                 # build would require() ESM-only ink (top-level await),
                                  # which Node cannot load. cjs/ink.* is still emitted —
                                  # the node10 `typesVersions` fallback points at
                                  # cjs/ink.d.ts — but no export condition references

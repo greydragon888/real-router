@@ -342,7 +342,7 @@ function App() {
 }
 ```
 
-The main entry, `@real-router/react`, requires React 19.2+ (it uses React `<Activity>`). For React 18+, use `@real-router/react/legacy` — `Link` and the hooks except `useRouteEnter` / `useRouteExit`, no `RouteView`.
+The main entry, `@real-router/react`, requires React 19.2+ (it uses React `<Activity>`). For React 18+, use `@real-router/react/legacy` — the same API without `RouteView`.
 
 ## Packages
 

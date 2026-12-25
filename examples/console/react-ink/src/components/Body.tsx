@@ -1,4 +1,4 @@
-import { useRouteNode } from "@real-router/react/ink";
+import { RouteView } from "@real-router/react/ink";
 import { Box, Text } from "ink";
 
 import { UserList } from "./UserList";
@@ -19,25 +19,20 @@ const AboutPage: FC = () => (
   </Box>
 );
 
-export const Body: FC = () => {
-  // Root node: fires only on top-level segment change (home/users/about).
-  // Intra-subtree navigation (e.g. users → users.view) is handled inside
-  // UserList via useRouteNode("users").
-  const { route } = useRouteNode("");
-  const topSegment = route?.name.split(".", 1)[0];
-
-  switch (topSegment) {
-    case "home": {
-      return <HomePage />;
-    }
-    case "users": {
-      return <UserList />;
-    }
-    case "about": {
-      return <AboutPage />;
-    }
-    default: {
-      return <Text>Unknown route: {topSegment ?? "—"}</Text>;
-    }
-  }
-};
+export const Body: FC = () => (
+  <RouteView nodeName="">
+    <RouteView.Match segment="home">
+      <HomePage />
+    </RouteView.Match>
+    {/* keepAlive: the highlighted row is still there after a visit to another page */}
+    <RouteView.Match segment="users" keepAlive>
+      <UserList />
+    </RouteView.Match>
+    <RouteView.Match segment="about">
+      <AboutPage />
+    </RouteView.Match>
+    <RouteView.NotFound>
+      <Text>Unknown route</Text>
+    </RouteView.NotFound>
+  </RouteView>
+);

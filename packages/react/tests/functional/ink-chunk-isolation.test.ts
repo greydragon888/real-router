@@ -11,11 +11,12 @@
 // than on runtime behaviour: the runtime output is identical before and after the
 // fix, since the DOM effects are gated behind flags `InkRouterProvider` never sets.
 //
-// The four factories are DEFINED once in shared/dom-utils and imported as live
-// values in exactly one place. A pure re-export barrel (dom-utils/index.ts, reached
-// via InkLink's `areLinkPropsEqual`) is tree-shakeable and does NOT pull the factory
-// implementations — only a live *value import* does. Hence the assertion: no module
-// reachable from src/ink.ts may value-import any DOM-feature factory.
+// The factories are DEFINED once in shared/dom-utils. A pure re-export barrel
+// (dom-utils/index.ts, reached via InkLink's `areLinkPropsEqual`) is tree-shakeable
+// and does NOT pull the factory implementations — a live *value import* does, and so
+// does a re-export of the entry itself, which is the output nothing shakes off. Hence
+// the assertion: no module reachable from src/ink.ts value-imports a DOM-feature
+// factory, and src/ink.ts re-exports none.
 
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
@@ -33,6 +34,7 @@ const INK_ENTRY = path.resolve(SRC_DIR, "ink.ts");
 
 // The DOM-feature factories that must never be reachable as live code from /ink.
 const DOM_FEATURE_FACTORIES = new Set([
+  "createDirectionTracker",
   "createRouteAnnouncer",
   "createScrollRestoration",
   "createScrollSpy",
@@ -65,6 +67,15 @@ function resolveRelative(fromFile: string, specifier: string): string | null {
   return null;
 }
 
+/** Original names (`{ orig as name }`) of the value bindings in a specifier list. */
+function valueNames(
+  elements: ts.NodeArray<ts.ImportSpecifier | ts.ExportSpecifier>,
+): string[] {
+  return elements
+    .filter((element) => !element.isTypeOnly)
+    .map((element) => (element.propertyName ?? element.name).text);
+}
+
 /**
  * Original export names pulled in by a non-type-only value import. Type-only
  * imports are erased and never contribute runtime weight — TS 6 folds whole-clause
@@ -82,12 +93,7 @@ function namedValueImports(clause: ts.ImportClause): string[] {
     return [];
   }
 
-  return (
-    bindings.elements
-      .filter((element) => !element.isTypeOnly)
-      // propertyName is the ORIGINAL export name for `{ orig as local }`.
-      .map((element) => (element.propertyName ?? element.name).text)
-  );
+  return valueNames(bindings.elements);
 }
 
 interface ModuleInfo {
@@ -95,6 +101,8 @@ interface ModuleInfo {
   edges: string[];
   /** Original names pulled in by non-type-only value imports. */
   valueImportedNames: string[];
+  /** Original names of the values it re-exports. */
+  valueReexportedNames: string[];
 }
 
 function analyze(file: string): ModuleInfo {
@@ -109,6 +117,7 @@ function analyze(file: string): ModuleInfo {
 
   const edges: string[] = [];
   const valueImportedNames: string[] = [];
+  const valueReexportedNames: string[] = [];
 
   sf.forEachChild((node) => {
     if (
@@ -124,24 +133,33 @@ function analyze(file: string): ModuleInfo {
       return;
     }
 
-    // `export … from "…"` re-export: an edge for reachability, but a re-export is
-    // tree-shakeable and does NOT count as a live value import.
+    // `export … from "…"` re-export: an edge for reachability. Below the entry it
+    // is tree-shakeable and does NOT count as a live value import.
     if (
       ts.isExportDeclaration(node) &&
       node.moduleSpecifier &&
       ts.isStringLiteral(node.moduleSpecifier)
     ) {
       edges.push(node.moduleSpecifier.text);
+
+      if (
+        !node.isTypeOnly &&
+        node.exportClause &&
+        ts.isNamedExports(node.exportClause)
+      ) {
+        valueReexportedNames.push(...valueNames(node.exportClause.elements));
+      }
     }
   });
 
-  return { edges, valueImportedNames };
+  return { edges, valueImportedNames, valueReexportedNames };
 }
 
 describe("/ink chunk isolation (#800)", () => {
-  it("no module reachable from ink.ts value-imports a DOM-feature factory", () => {
+  it("no module reachable from ink.ts value-imports a DOM-feature factory, and ink.ts re-exports none", () => {
+    const entry = realpathSync(INK_ENTRY);
     const visited = new Set<string>();
-    const queue: string[] = [realpathSync(INK_ENTRY)];
+    const queue: string[] = [entry];
     const offenders: { module: string; factories: string[] }[] = [];
 
     while (queue.length > 0) {
@@ -153,11 +171,12 @@ describe("/ink chunk isolation (#800)", () => {
 
       visited.add(file);
 
-      const { edges, valueImportedNames } = analyze(file);
+      const { edges, valueImportedNames, valueReexportedNames } = analyze(file);
 
-      const leaked = valueImportedNames.filter((name) =>
-        DOM_FEATURE_FACTORIES.has(name),
-      );
+      const leaked = [
+        ...valueImportedNames,
+        ...(file === entry ? valueReexportedNames : []),
+      ].filter((name) => DOM_FEATURE_FACTORIES.has(name));
 
       if (leaked.length > 0) {
         offenders.push({

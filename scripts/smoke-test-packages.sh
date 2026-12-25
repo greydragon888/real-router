@@ -4,8 +4,8 @@ set -euo pipefail
 # Smoke test: pack all public packages, install from tarballs into
 # an isolated temp project, verify that every export resolves, check the
 # loader errors of @real-router/ssr-utils in its builds and copies and core's
-# `isExpectedRejection` in its builds, and check that every CommonJS file runs
-# as strict code.
+# `isExpectedRejection` in its builds, check that every CommonJS file runs as
+# strict code, and run the legacy entries of @real-router/react on React 18.
 #
 # Catches:
 # - Private packages leaking into dependencies (#413)
@@ -16,6 +16,7 @@ set -euo pipefail
 # - `isExpectedRejection` of @real-router/core/utils that does not recognise
 #   the RouterError of its own build's root entry (Phase 5)
 # - A CommonJS file that `require()` runs as sloppy code (Phase 6)
+# - A legacy entry of @real-router/react that needs React 19 (Phase 7)
 #
 # Usage: bash scripts/smoke-test-packages.sh
 
@@ -35,7 +36,7 @@ SKIP_IMPORT="@real-router/solid @real-router/svelte @real-router/angular"
 #
 # Currently EMPTY, and that is the point: its only entry was
 # @real-router/react/ink, whose `require` condition could never load (it requires
-# ESM-only ink@7, which has top-level await). The fix was to drop the condition —
+# ink, which is ESM-only and has top-level await). The fix was to drop the condition —
 # the subpath is now ESM-only, so this loop classifies it from the export map and
 # skips its CJS pass without needing an exception (#1628). An empty list must
 # match NOTHING; see the `grep -qxF` note at the call site.
@@ -116,7 +117,7 @@ fi
 # their subpath entries can be imported by Phase 3. A real consumer using
 # `@real-router/react/ink` would install `ink` themselves.
 OPTIONAL_PEERS=(
-  "ink@^7.0.0"
+  "ink@^8.0.0"
 )
 
 # Install with --install-strategy=hoisted to simulate flat npm layout
@@ -138,12 +139,17 @@ OPTIONAL_PEERS=(
 # lines: they name the package or version npm could not fetch, and the last
 # lines of the output do not.
 INSTALL_LOG="$TEMP_DIR/npm-install.log"
-if ! (cd "$PROJECT_DIR" && npm install --install-strategy=hoisted --strict-allow-scripts=true "${INSTALL_ARGS[@]}" "${OPTIONAL_PEERS[@]}") > "$INSTALL_LOG" 2>&1; then
-  echo "ERROR: npm install failed"
-  grep -E '^npm (error|ERR!)' "$INSTALL_LOG" || cat "$INSTALL_LOG"
-  exit 1
-fi
-tail -3 "$INSTALL_LOG"
+npm_install_in() {
+  local project="$1"
+  shift
+  if ! (cd "$project" && npm install --install-strategy=hoisted --strict-allow-scripts=true "$@") > "$INSTALL_LOG" 2>&1; then
+    echo "ERROR: npm install failed"
+    grep -E '^npm (error|ERR!)' "$INSTALL_LOG" || cat "$INSTALL_LOG"
+    exit 1
+  fi
+  tail -3 "$INSTALL_LOG"
+}
+npm_install_in "$PROJECT_DIR" "${INSTALL_ARGS[@]}" "${OPTIONAL_PEERS[@]}"
 
 echo ""
 echo "=== Phase 3: Verify all exports resolve ==="
@@ -367,5 +373,47 @@ if ! (cd "$PROJECT_DIR" && CHECK="$REPO_ROOT/tsdown.base.cjs-strict.mjs" node --
 "); then
   echo ""
   echo "Smoke test FAILED — a CommonJS file is not strict code (Phase 6)"
+  exit 1
+fi
+
+echo ""
+echo "=== Phase 7: The legacy entries of @real-router/react on React 18 ==="
+
+# `/legacy` and `/legacy/ssr` promise React 18, and every other check runs them
+# on 19. This one takes the floor of the peer range. Loading finds an import of
+# a name React 18 lacks, through `import` alone: under `require` the name is
+# `undefined`, and the entry loads. Rendering finds a React 19 form, such as
+# `<Context value>`. The main entry, which needs 19.2, is the CONTROL: it must
+# not load.
+REACT_18_DIR="$TEMP_DIR/react-18"
+mkdir -p "$REACT_18_DIR"
+echo '{ "private": true }' > "$REACT_18_DIR/package.json"
+npm_install_in "$REACT_18_DIR" react@18.0.0 react-dom@18.0.0
+cp -R "$PROJECT_DIR/node_modules/@real-router" "$REACT_18_DIR/node_modules/"
+
+if ! (cd "$REACT_18_DIR" && node --input-type=module -e "
+  import { createElement, version } from 'react';
+  import { renderToString } from 'react-dom/server';
+  import { createRouter } from '@real-router/core';
+
+  const { Link, RouterProvider, useRoute } = await import('@real-router/react/legacy');
+  await import('@real-router/react/legacy/ssr');
+
+  const router = createRouter([{ name: 'home', path: '/' }]);
+  await router.start('/');
+  const Page = () => createElement(Link, { routeName: useRoute().route.name }, 'Home');
+  const html = renderToString(createElement(RouterProvider, { router }, createElement(Page)));
+  if (!html.endsWith('>Home</a>')) {
+    throw new Error('/legacy rendered ' + html);
+  }
+
+  const mainLoads = await import('@real-router/react').then(() => true, () => false);
+  if (mainLoads) {
+    throw new Error('CONTROL: the main entry loads on React ' + version);
+  }
+  console.log('  /legacy renders and /legacy/ssr loads on React ' + version);
+"); then
+  echo ""
+  echo "Smoke test FAILED — a legacy entry of react failed on React 18 (Phase 7)"
   exit 1
 fi

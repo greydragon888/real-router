@@ -94,7 +94,7 @@ examples/
       react/                ← browser-plugin + tauri:// scheme
       react-navigation/     ← navigation-plugin + OS requirements README
   console/                  ← terminal runtime
-    react-ink/              ← React + Ink + memory-plugin; useFocus/useInput-driven
+    react-ink/              ← React + Ink + memory-plugin; RouteView with keepAlive, useFocus/useInput-driven
 ```
 
 Future platforms (`miniapps/`, `mobile/`, …) slot in as additional top-level folders under `examples/`.

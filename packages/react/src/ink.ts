@@ -1,6 +1,8 @@
-// Ink entry point — React 19.2+ & Ink 7+
+// Ink entry point — React 19.3+ & Ink 8+
 
 // Components
+export { RouteView } from "./components/modern/RouteView";
+
 export { InkLink } from "./components/InkLink";
 
 export { InkRouterProvider } from "./components/InkRouterProvider";
@@ -20,8 +22,31 @@ export { useRouteUtils } from "./hooks/useRouteUtils";
 
 export { useRouterTransition } from "./hooks/useRouterTransition";
 
+export { useRouteExit } from "./hooks/useRouteExit";
+
+export { useRouteEnter } from "./hooks/useRouteEnter";
+
 // Types
 export type { InkLinkProps, InkRouterProviderProps } from "./ink-types";
+
+export type {
+  RouteExitContext,
+  RouteExitHandler,
+  UseRouteExitOptions,
+} from "./hooks/useRouteExit";
+
+export type {
+  RouteEnterContext,
+  RouteEnterHandler,
+  UseRouteEnterOptions,
+} from "./hooks/useRouteEnter";
+
+export type {
+  RouteViewProps,
+  RouteViewMatchProps,
+  RouteViewSelfProps,
+  RouteViewNotFoundProps,
+} from "./components/modern/RouteView";
 
 export type { RouterErrorBoundaryProps } from "./components/RouterErrorBoundary";
 

@@ -5167,6 +5167,8 @@ tsdown generates a shared chunk for code common to both entries — no duplicati
 
 Full test suite runs against the main entry point. Legacy entry gets a single smoke test (export availability, basic render, navigation) — since both entries re-export the same code.
 
+> **Updated (2026-12-25).** `entry-parity.test.ts` holds the names of `/legacy` to those of the main entry, and the package smoke test runs `/legacy` on React 18.0.0: "A narrower entry of the react adapter is held to the full one, values and types".
+
 ### Details
 
 Architecture and design: [`packages/react/ARCHITECTURE.md`](packages/react/ARCHITECTURE.md)
@@ -20125,3 +20127,34 @@ In a browser the last row is every link after a refused first page, and a Back m
 - An unawaited `start()` whose redirect throws writes two lines, one from the net of `navigate()` and one from the net of `start()`.
 
 **The guard.** `refused-start-3294.test.ts` holds the tables, and `tests/property/firstPage.properties.ts` the two rules on random starts: only `stop()` stops a router, and a superseded start settles as the first navigation that was not superseded itself. Both fail on `4b7b69c89`.
+
+## A narrower entry of the react adapter is held to the full one, values and types (#3101, 2026-12-25)
+
+**Problem.** `@real-router/react` has entries for narrower platforms: `/ink` for a terminal, `/legacy` for React 18, two type-only entries for `react-server`. Each is a list of re-exports, and nothing compared the lists.
+
+- `useRouteExit` and `useRouteEnter` came to the main entry eight days after `/ink` and reached neither `/ink` nor `/legacy`. `RouteView` stayed out of `/ink` because nobody had run `<Activity>` in a terminal (#493). `createDirectionTracker` was missing from `/legacy`, and its type from the `react-server` entry.
+- An app on React 18 could not `import` them from the main entry: it does not load there, for React 18 exports no `Activity`.
+- An Ink app could take them from the main entry, as long as both entries came through `import`. A `require` of the main entry brings a second copy of the contexts, and a hook from it answers "useRouter must be used within a RouterProvider" under `InkRouterProvider`.
+
+**Solution.**
+
+- The three entries export what they lacked.
+- `entry-parity.test.ts` compares five pairs: main with `/ink`, `/legacy` and its `react-server` entry, `/ssr` with `/legacy/ssr` and its own. `omits` of a pair is the whole exception, and `lacks` is its reason: the DOM, `<Activity>`, `use()`, a client runtime. A name that only the full entry gains is red until it goes into the narrower one or into `omits`.
+- The `ink` peer range is `>=8.0.0` (owner decision of 2026-12-05). ink 7 prints a top-level element that a kept page hides with `display="none"` once the page is shown again. npm refuses an optional peer outside its range, so an app on ink 7 gets `ERESOLVE` until it takes ink 8 and the React 19.3 that ink 8 asks for.
+- `ink-chunk-isolation.test.ts` counts what `ink.ts` itself re-exports as live. It skipped every re-export as tree-shakeable, and that of an entry is its output. A DOM factory in both entries satisfies the parity of `/ink` and lands in the terminal chunk.
+- Phase 7 of the smoke test runs the packed `/legacy` entries on React 18.0.0, the floor of the peer range.
+
+**Why types as well as values.** The keys of two modules show no types. On values alone the test misses a type that stays behind, whether it came alone or with its hook.
+
+**Why each entry keeps a list of its own.** `index.ts` and `ink.ts` can both take `export *` from one shared file. The build is the same within four bytes, and the second list is gone. But a DOM export put into the shared file reaches `/ink`, and the pair still agrees. Two lists make each new name a decision, and the test asks for it.
+
+**Why the smoke test loads through `import` and renders.** No suite and no lockfile holds React 18. Through `import`, a name that React 18 lacks fails the load. Through `require` it is `undefined` and the load passes, that of the main entry included. The render is there for forms that load and do not work, `<Context value>` for one: "render is not a function".
+
+**Measured.**
+
+- The ESM chunks behind `/ink` went from 7.3 to 10.3 KB, with no DOM-feature code in them. Those behind `/legacy` went from 17.3 to 19.0 KB, and the main entry took 0.1 KB more. An app that uses none of the new names gets the same bundle within 54 bytes (esbuild).
+- `examples/console/react-ink` in a pseudo-terminal: highlight Bob, visit About, come back. The `switch` it had showed Alice, and `RouteView` with `keepAlive` shows Bob.
+- In both root modes of ink a hidden page prints nothing, hears no key and holds no Tab stop. On ink 7.1.1 the same build fails on `display="none"` alone.
+- Phase 7 is red on `RouteView` in `/legacy`, on `Await` in `/legacy/ssr` and on `<Context value>`. On React 19 its control is red.
+
+**What it leaves.** The focus is ink's. A page that leaves loses it, and the links of a page entered again come last in the Tab order, with `RouteView` and with a hand-written `switch` alike. `packages/react/CLAUDE.md` names two ways to give the focus back.

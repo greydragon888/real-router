@@ -2,8 +2,11 @@ import { renderHook, act } from "@testing-library/react";
 import { describe, beforeEach, afterEach, it, expect } from "vitest";
 
 import {
+  createDirectionTracker as mainCreateDirectionTracker,
   Link as MainLink,
   RouterErrorBoundary as MainRouterErrorBoundary,
+  useRouteEnter as MainUseRouteEnter,
+  useRouteExit as MainUseRouteExit,
   useRouteNode as MainUseRouteNode,
   useRoute as MainUseRoute,
   useNavigator as MainUseNavigator,
@@ -13,8 +16,11 @@ import {
   RouterProvider as MainRouterProvider,
 } from "@real-router/react";
 import {
+  createDirectionTracker,
   Link,
   RouterErrorBoundary,
+  useRouteEnter,
+  useRouteExit,
   useRouteNode,
   useRoute,
   useNavigator,
@@ -66,6 +72,12 @@ describe("legacy entry point (@real-router/react/legacy)", () => {
       expect(useRouter).toBe(MainUseRouter);
       expect(useRouteUtils).toBe(MainUseRouteUtils);
       expect(useRouterTransition).toBe(MainUseRouterTransition);
+      expect(useRouteExit).toBe(MainUseRouteExit);
+      expect(useRouteEnter).toBe(MainUseRouteEnter);
+    });
+
+    it("should export the DOM utilities", () => {
+      expect(createDirectionTracker).toBe(mainCreateDirectionTracker);
     });
 
     it("should not export raw context objects", async () => {
