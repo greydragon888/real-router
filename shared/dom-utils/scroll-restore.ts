@@ -89,7 +89,6 @@ export function createScrollRestoration(
   }
 
   const anchorEnabled = options?.anchorScrolling ?? true;
-  const getContainer = options?.scrollContainer;
   const behavior: ScrollBehavior = options?.behavior ?? "auto";
   const storageKey = options?.storageKey ?? DEFAULT_STORAGE_KEY;
 
@@ -167,16 +166,24 @@ export function createScrollRestoration(
 
   // Resolve the container lazily on every event so containers mounted AFTER
   // the provider still get correct scroll handling. Falls back to window when
-  // the getter is absent or returns null (pre-mount).
+  // the getter is absent or returns null (pre-mount). The getter itself is read
+  // from `options` each time as well: the app can give another one (#3335). It
+  // gets no receiver, so an unbound method fails aloud instead of falling back.
+  const resolveContainer = (): HTMLElement | null | undefined => {
+    const scrollContainer = options?.scrollContainer;
+
+    return scrollContainer?.();
+  };
+
   const readPos = (): number => {
-    const element = getContainer?.();
+    const element = resolveContainer();
 
     return element ? element.scrollTop : globalThis.scrollY;
   };
 
   // eslint-disable-next-line unicorn/no-unnecessary-parameters -- a position writer; every caller resets to the top
   const writePos = (top: number): void => {
-    const element = getContainer?.();
+    const element = resolveContainer();
 
     if (element) {
       element.scrollTo({ top, left: 0, behavior });
@@ -202,7 +209,7 @@ export function createScrollRestoration(
   // settles: the view layer can commit it after the subscribe's frame. Two
   // failures follow, each losing the saved position:
   //
-  //   1. Container not mounted yet → `getContainer()` is `null`, the scroll
+  //   1. Container not mounted yet → `resolveContainer()` is `null`, the scroll
   //      silently falls back to `window`, which on a container-only route has
   //      nothing to scroll.
   //   2. Content not laid out yet, in the container or in the document → a
@@ -233,7 +240,7 @@ export function createScrollRestoration(
         return;
       }
 
-      const element = getContainer?.();
+      const element = resolveContainer();
 
       if (element) {
         element.scrollTo({ top, left: 0, behavior });
@@ -245,7 +252,7 @@ export function createScrollRestoration(
         globalThis.scrollTo({ top, left: 0, behavior });
 
         if (
-          !getContainer &&
+          !options?.scrollContainer &&
           holds(document.scrollingElement ?? document.documentElement)
         ) {
           return;

@@ -119,7 +119,7 @@ describe("R9 — announceNavigation toggle stress", () => {
     // covers 200 navigations inside a single mount. The audit calls out
     // the combined surface: each provider lifecycle observes a handful of
     // navigations before tearing down, *repeated* many times. Failure mode:
-    // the announcer's `pendingText` + double-rAF + Safari 100ms buffer
+    // the announcer's `pendingRoute` + double-rAF + Safari 100ms buffer
     // could keep a timer alive across destroy(), causing the next mount to
     // observe a stale write.
     const router = createStressRouter(10);
@@ -164,9 +164,9 @@ describe("R9 — announceNavigation toggle stress", () => {
 
   it("9.4: 200 rapid navigations through the announcer state machine — single node, clean teardown (#14)", async () => {
     // The announcer is a four-state machine: `lastAnnouncedText` +
-    // `pendingText` + `safariTimeoutId` + double rAF. Rapid navigations
+    // `pendingRoute` + `safariTimeoutId` + double rAF. Rapid navigations
     // overlap announcement attempts; if the cleanup doesn't reset
-    // pendingText / clearTimeout the Safari buffer, the announcer can
+    // pendingRoute / clearTimeout the Safari buffer, the announcer can
     // mutate the DOM after destroy() or leave a stale timer.
     const router = createStressRouter(10);
 

@@ -171,7 +171,7 @@ describe("dom-utils reactive lifecycle — create→destroy leaks no resources",
     const live = instrumentRouter(router);
 
     for (let i = 0; i < CYCLES; i += 1) {
-      createRouteAnnouncer(router).destroy();
+      createRouteAnnouncer(router, () => true).destroy();
     }
 
     expect(live.sub).toBe(0);

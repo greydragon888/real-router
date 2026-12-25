@@ -1,15 +1,40 @@
 import { act, render } from "@testing-library/preact";
+import { useLayoutEffect } from "preact/hooks";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { RouterProvider } from "@real-router/preact";
 
 import { createTestRouterWithADefaultRouter } from "../helpers";
 
-import type { Router } from "@real-router/core";
+import type { Router, State } from "@real-router/core";
+import type { ComponentProps, FunctionComponent } from "preact";
 
 const ANNOUNCER_SEL = "[data-real-router-announcer]";
 const SAFARI_READY_DELAY = 100;
 const CLEAR_DELAY = 7000;
+
+type AnnounceNavigation = NonNullable<
+  ComponentProps<typeof RouterProvider>["announceNavigation"]
+>;
+type Lang = "en" | "de";
+
+const LEAD: Record<Lang, string> = { en: "Now on ", de: "Jetzt auf " };
+const SAY: Record<Lang, (route: State) => string> = {
+  en: (route) => `Now on ${route.name}`,
+  de: (route) => `Jetzt auf ${route.name}`,
+};
+
+// Runs the frame that waits, in the layout phase of a render with another `of`.
+const NextFrame: FunctionComponent<{
+  frames: FrameRequestCallback[];
+  of: Lang;
+}> = ({ frames, of }) => {
+  useLayoutEffect(() => {
+    frames.shift()?.(0);
+  }, [frames, of]);
+
+  return null;
+};
 
 function announcer(): Element | null {
   return document.querySelector(ANNOUNCER_SEL);
@@ -86,6 +111,34 @@ describe("RouterProvider — announceNavigation", () => {
     expect(announcer()).toBeNull();
   });
 
+  it("announces once the option is turned on, and is gone once it is turned off", async () => {
+    const app = (on: boolean) => (
+      <RouterProvider router={router} announceNavigation={on}>
+        <div />
+      </RouterProvider>
+    );
+    const { rerender } = render(app(false));
+
+    expect(announcer()).toBeNull();
+
+    rerender(app(true));
+    void act(() => {
+      vi.advanceTimersByTime(SAFARI_READY_DELAY + 1);
+    });
+    await act(async () => {
+      await router.navigate("about");
+    });
+    void act(() => {
+      vi.advanceTimersByTime(10);
+    });
+
+    expect(announcer()?.textContent).toBe("Navigated to about");
+
+    rerender(app(false));
+
+    expect(announcer()).toBeNull();
+  });
+
   // ── announce behaviour ──────────────────────────────────────────────────
   //
   // The router is started before the provider mounts — the canonical order —
@@ -123,8 +176,8 @@ describe("RouterProvider — announceNavigation", () => {
       </RouterProvider>,
     );
 
-    // No advance to isReady → the double rAF resolves the text but `isReady`
-    // is still false, so it is deferred into `pendingText`.
+    // No advance to isReady → the double rAF lands while `isReady` is still
+    // false, so the page waits in `pendingRoute`.
     await act(async () => {
       await router.navigate("about");
     });
@@ -374,6 +427,109 @@ describe("RouterProvider — announceNavigation", () => {
     });
 
     expect(announcer()?.textContent).toBe("Page: about");
+  });
+
+  // ── announceNavigation options that the app replaces (#3335) ──────────────
+
+  describe.each<[form: string, options: (lang: Lang) => AnnounceNavigation]>([
+    [
+      "a function written inline",
+      (lang) => ({ getAnnouncementText: (route) => LEAD[lang] + route.name }),
+    ],
+    ["another function", (lang) => ({ getAnnouncementText: SAY[lang] })],
+    ["another prefix", (lang) => ({ prefix: LEAD[lang] })],
+  ])("announces in the language the app was switched to — %s", (_, options) => {
+    const app = (lang: Lang) => (
+      <RouterProvider router={router} announceNavigation={options(lang)}>
+        <div />
+      </RouterProvider>
+    );
+
+    it("switched before the navigation", async () => {
+      const { rerender } = render(app("en"));
+
+      void act(() => {
+        vi.advanceTimersByTime(SAFARI_READY_DELAY + 1);
+      });
+      rerender(app("de"));
+      await act(async () => {
+        await router.navigate("about");
+      });
+      void act(() => {
+        vi.advanceTimersByTime(SAFARI_READY_DELAY + 10);
+      });
+
+      expect(announcer()?.textContent).toBe("Jetzt auf about");
+    });
+
+    it("switched while the announcement waits for its two frames", async () => {
+      const { rerender } = render(app("en"));
+
+      void act(() => {
+        vi.advanceTimersByTime(SAFARI_READY_DELAY + 1);
+      });
+      await act(async () => {
+        await router.navigate("about");
+      });
+      rerender(app("de"));
+      void act(() => {
+        vi.advanceTimersByTime(SAFARI_READY_DELAY + 10);
+      });
+
+      expect(announcer()?.textContent).toBe("Jetzt auf about");
+    });
+
+    it("switched while the announcement waits for the Safari-ready window", async () => {
+      const { rerender } = render(app("en"));
+
+      await act(async () => {
+        await router.navigate("about");
+      });
+      void act(() => {
+        vi.advanceTimersByTime(10);
+      });
+      rerender(app("de"));
+      void act(() => {
+        vi.advanceTimersByTime(SAFARI_READY_DELAY);
+      });
+
+      expect(announcer()?.textContent).toBe("Jetzt auf about");
+    });
+  });
+
+  it("takes the options of a render with its commit, not with its effects", async () => {
+    // The frames are run by hand: one can come after a commit and before the
+    // passive effects of its render. Here it comes in the layout phase, after
+    // the provider's own part of it.
+    const frames: FrameRequestCallback[] = [];
+
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) =>
+      frames.push(cb),
+    );
+
+    const app = (lang: Lang) => (
+      <>
+        <RouterProvider
+          router={router}
+          announceNavigation={{ getAnnouncementText: SAY[lang] }}
+        >
+          <div />
+        </RouterProvider>
+        <NextFrame frames={frames} of={lang} />
+      </>
+    );
+    const { rerender } = render(app("en"));
+
+    void act(() => {
+      vi.advanceTimersByTime(SAFARI_READY_DELAY + 1);
+    });
+    await act(async () => {
+      await router.navigate("about");
+    });
+    frames.shift()?.(0);
+    rerender(app("de"));
+
+    expect(announcer()?.textContent).toBe("Jetzt auf about");
   });
 
   it("falls through to the pathname for an unknown (internal @@) route", async () => {

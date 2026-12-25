@@ -19930,3 +19930,38 @@ A reader gives the answer the failed operation would end in, and one line carrie
 **What still takes a revalidation for an end.** The direction tracker of the adapters settles on every success, and settling twice is not settling once: it spends the flag that a second Back is waiting for. Under browser-plugin and hash-plugin, a `replace()` from a success listener as one Back lands, with another Back behind it, labels the second one `forward`. The label is cosmetic, and how the tracker reads a step through history is open on its own (#2886, #2887), so it is not changed here.
 
 **The guard.** `tests/functional/end-without-start-3194.test.ts` holds the cases, and `tests/property/transitionEnds.properties.ts` random sequences of them on one router and on two: every measure against the time of the start it belongs to. In the census of #2796 the success, the cancel and the leave approval of the logger stand on the identity of the transition. The tracker's success is `unsupported` there: the equivalence it stood on held for a listener that only asks whether a transition still runs.
+
+## The announcer and the scroll restoration ask for the app's functions when they need them (#3335, 2026-12-25)
+
+**Problem.** A function that an app writes in the options of `RouterProvider` sees the state of the render that made it. A helper got the options once, as it was made, and went on calling the first function. After a language switch React and Preact announced every page in the old language, until a reload; Svelte, Solid and Angular did it too when the app gave another function, and Solid and Angular when it gave another `prefix`. `scrollContainer` of `scrollRestoration` had the same defect in React, Preact and Svelte. An element that a component keeps in its state is `null` in the first render, so in React and Preact the helper scrolled the window for good, and Back lost the position in the container. The `eslint-disable` comments of these effects said that the function may stay the first one.
+
+**Solution.** A helper asks when it needs the answer.
+
+- `createRouteAnnouncer(router, getOptions)` calls `getOptions` once at each announcement. A page that opens in the first 100 ms waits as a route and not as a text, so its text is of the moment it is spoken too.
+- `createScrollRestoration` reads `scrollContainer` from its options at each use. React, Preact and Svelte give it a getter. Solid and Angular give it a copy of the options of the mount.
+
+**Where the getter takes its answer.** A plain read of the prop is not enough in four frameworks.
+
+- React and Preact: from a ref that each commit writes. The rules of React forbid a write during a render, which React may throw away. A passive effect can come after a frame, and that frame would speak the old language. `useLayoutEffect` comes in time, but React 18, which `/legacy` takes, warns about it on a server, so React writes the ref in `useInsertionEffect`. The server renderer of Preact does not warn.
+- Svelte: from a plain variable that an effect writes. The announcer could read the prop, the scroll restoration could not. A listener of the router runs when the state of the app is new and the page is still the old one: read from the prop, the position of the page that leaves was the position of the next container. The variable holds the function, for an options object in `$state` answers with the state. And an effect of the app that navigates runs the helper inside itself: a plain read makes that effect track the prop, so another function runs the effect, and its navigation, once more.
+- Solid, the announcer: from a variable that an effect writes. Read at the announcement, the expression of the option runs outside every owner: a condition in it makes a memo that nobody frees, it finds no context of the app, and it throws in a timer once it reads a user who has signed out. The effect keeps the last value then. It keeps a copy, for the fields of the object can be reactive themselves, as `splitProps` and a store make them. The first value is read as the announcer is made, because an effect does not run while a `<Suspense>` around the provider waits.
+
+**Why the copies name the fields.** `{ ...options }` reads whatever the object holds. A Solid component that hands over its own `props` has `children` there, and each reading of them builds the page once more, outside the provider. And a spread leaves out what an instance of a class has on its prototype. So Solid and Angular name the fields, as the other four do, and a new scroll option is a line in each adapter.
+
+**A field that throws.** The fields are read outside a render now, so an error of the app's getter would lose the announcement and the focus. The announcer reports it and says the default text, as it does when `getAnnouncementText` throws.
+
+**Why Solid and Angular keep the scroll options of the mount.** Solid changes its signals and the page before the listener that saves the position runs. An app that gives another function for each route (`route.name === "list" ? listBox : itemBox`) has the position of the list saved with the function of the mount. With the function of the moment the position of the next page was saved under the address of the list, and Back opened the list at its top (measured in Chromium, Firefox and WebKit). An options object with reactive fields does the same through its fields, hence the copy. In Angular the options are those of the bootstrap.
+
+**Why not a new helper for new options.** An inline options object is new on every render. A new announcer loses the announcement that waits, and a new restoration ends a restore that is under way. Vue makes a new announcer for each new object, and loses the announcement: #3336.
+
+**Why one function for the whole option.** The app can also turn the option off between a navigation and its announcement. Two getters, for the text and for the prefix, would not say so.
+
+**What it leaves.**
+
+- The scroll spy takes `scrollContainer` as it is made (#3346). A fresh function alone is not enough for it: it looks for its container again only when something changes inside the one it watches, or at a navigation that finds that one off the page. A view layer mostly renders the next page after the navigation, so a page that comes with a container of its own is watched through the container of the page before it. In Vue the spy follows another function because the provider makes a new spy for each new options object: with one source for each value (#3336) it would stop.
+- Solid decides once, on mount, whether there is an announcer: `false` that becomes an object makes none.
+- While a `<Suspense>` around the provider waits for the data of a page, Solid holds its effects back. A language switched in that time is heard from the next page on.
+- Vue keeps the `scrollContainer` that a `reactive` options object held as the restoration was made. Another function written into the object is not seen, and a new object is (#3336).
+- A falsy value that the types forbid, such as `null`, is off. In React and Preact `null` gave the default text, and in Svelte and Vue it threw at the mount.
+
+**The guard.** Invariant 5 of `tests/property/dom-utils/routeAnnouncer.properties.ts` in React runs navigations, frames, waits and new options in any order against a model of the region. The `eslint-disable` comments of the two effects are gone, so the lint refuses one that reads an option and does not list it. The cells are in the `RouterProvider` tests of each adapter, and in `components.test.ts` and `provideRealRouter.scroll.test.ts` of Angular.

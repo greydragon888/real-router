@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useInsertionEffect, useRef } from "react";
 
 import {
   completeHydration,
@@ -42,14 +42,21 @@ export const RouterProvider: FC<RouteProviderProps> = ({
   scrollSpy,
   viewTransitions,
 }) => {
+  // What the app gives now, for the helpers below, which ask for it in a later
+  // frame or event (#3335). The commit writes it, before any such frame. On a
+  // server React 18 warns about `useLayoutEffect`, and not about this effect.
+  const srContainer = scrollRestoration?.scrollContainer;
+  const latestRef = useRef({ announceNavigation, srContainer });
+
+  useInsertionEffect(() => {
+    latestRef.current = { announceNavigation, srContainer };
+  });
+
   // `announceNavigation` accepts `true` (default announcer) or a
   // `RouteAnnouncerOptions` object (`{ prefix, getAnnouncementText }`) for
   // custom announcement text. `false` / `undefined` disables it.
   const announceEnabled =
     announceNavigation !== undefined && announceNavigation !== false;
-  const announceOptions =
-    typeof announceNavigation === "object" ? announceNavigation : undefined;
-  const announcePrefix = announceOptions?.prefix;
 
   useEffect(() => {
     if (!announceEnabled) {
@@ -58,22 +65,16 @@ export const RouterProvider: FC<RouteProviderProps> = ({
 
     const announcer = createRouteAnnouncer(
       skipPageLoadCommits(router),
-      announceOptions,
+      () => latestRef.current.announceNavigation,
     );
 
     return () => {
       announcer.destroy();
     };
-    // announceOptions (for getAnnouncementText) omitted — inline-object identity
-    // churn shouldn't re-create the announcer; the callback is captured once by
-    // the utility (same rationale as scrollContainer below).
-    // eslint-disable-next-line @eslint-react/exhaustive-deps
-  }, [router, announceEnabled, announcePrefix]);
+  }, [router, announceEnabled]);
 
   // Primitive deps so inline `{ mode: "restore" }` doesn't thrash on every
-  // render. scrollContainer is a getter invoked lazily on every event inside
-  // the utility — swapping its reference doesn't change the resolved element,
-  // so we intentionally omit it from deps to keep inline getters stable.
+  // render. `scrollContainer` is no dep: the utility reads it at every use.
   const srMode = scrollRestoration?.mode;
   const srAnchor = scrollRestoration?.anchorScrolling;
   const srBehavior = scrollRestoration?.behavior;
@@ -90,15 +91,14 @@ export const RouterProvider: FC<RouteProviderProps> = ({
       anchorScrolling: srAnchor,
       behavior: srBehavior,
       storageKey: srStorageKey,
-      // srEnabled check above guarantees scrollRestoration is defined.
-      scrollContainer: scrollRestoration.scrollContainer,
+      get scrollContainer() {
+        return latestRef.current.srContainer;
+      },
     });
 
     return () => {
       sr.destroy();
     };
-    // scrollRestoration (for scrollContainer) omitted — see comment above.
-    // eslint-disable-next-line @eslint-react/exhaustive-deps
   }, [router, srEnabled, srMode, srAnchor, srBehavior, srStorageKey]);
 
   const spySelector = scrollSpy?.selector;
@@ -114,15 +114,15 @@ export const RouterProvider: FC<RouteProviderProps> = ({
     const spy = createScrollSpy(router, {
       selector: spySelector,
       rootMargin: spyRootMargin,
+      // spyEnabled check above guarantees scrollSpy is defined.
       scrollContainer: scrollSpy.scrollContainer,
     });
 
     return () => {
       spy.destroy();
     };
-    // scrollSpy (for scrollContainer) omitted — same rationale as
-    // scrollRestoration above: getter is invoked lazily inside the utility,
-    // identity changes don't affect resolution.
+    // `scrollSpy` (for `scrollContainer`) omitted: inline-object identity churn
+    // shouldn't re-create the spy. It keeps the function it was created with.
     // eslint-disable-next-line @eslint-react/exhaustive-deps
   }, [router, spyEnabled, spySelector, spyRootMargin]);
 

@@ -39,20 +39,29 @@
     viewTransitions?: boolean | undefined;
   } = $props();
 
+  // What the app gives now, for the helpers below, which ask for it in a later
+  // frame or event (#3335). An effect writes it, so it is as old as the page on
+  // the screen: a navigation can come when the state has changed and the page
+  // has not. A container is kept as its function: an options object in `$state`
+  // is ahead of the page too, and an effect of the app that navigates would
+  // track the read.
+  let latest: {
+    announceNavigation: typeof announceNavigation;
+    srContainer: ScrollRestorationOptions["scrollContainer"];
+  };
+
+  $effect(() => {
+    latest = {
+      announceNavigation,
+      srContainer: scrollRestoration?.scrollContainer,
+    };
+  });
+
   // `announceNavigation` accepts `true` (default announcer) or a
   // `RouteAnnouncerOptions` object (`{ prefix, getAnnouncementText }`) for
-  // custom announcement text. Derive primitives (enabled + prefix) so inline
-  // `{ getAnnouncementText }` identity churn (new object ref, same prefix)
-  // doesn't re-create the announcer — mirrors the scrollRestoration pattern
-  // below. getAnnouncementText is read once via `untrack`, captured by the
-  // utility (same rationale as scrollContainer).
+  // custom announcement text.
   const anEnabled = $derived(
     announceNavigation !== false && announceNavigation !== undefined,
-  );
-  const anPrefix = $derived(
-    typeof announceNavigation === "object"
-      ? announceNavigation.prefix
-      : undefined,
   );
 
   $effect(() => {
@@ -60,13 +69,9 @@
       return;
     }
 
-    void anPrefix;
-    const options = untrack(() =>
-      typeof announceNavigation === "object" ? announceNavigation : undefined,
-    );
     const announcer = createRouteAnnouncer(
       skipPageLoadCommits(router),
-      options,
+      () => latest.announceNavigation,
     );
 
     return () => {
@@ -96,10 +101,8 @@
     // dependency set — the next change to any of them re-runs the effect
     // and the utility gets rebuilt. Without these reads, the dependency
     // tracking would depend on Svelte's argument-evaluation order inside
-    // the factory call, which is brittle. Non-primitive refs (like
-    // `scrollContainer` — a DOM element that changes ref every render but
-    // is identity-equal in practice) are deliberately read via `untrack`
-    // to keep this effect from re-running on every parent re-render.
+    // the factory call, which is brittle. `scrollContainer` is no dependency:
+    // the utility reads it from `latest` at every use.
     void srMode;
     void srAnchor;
     void srBehavior;
@@ -109,7 +112,9 @@
       anchorScrolling: srAnchor,
       behavior: srBehavior,
       storageKey: srStorageKey,
-      scrollContainer: untrack(() => scrollRestoration?.scrollContainer),
+      get scrollContainer() {
+        return latest.srContainer;
+      },
     });
 
     return () => {
@@ -132,6 +137,8 @@
     const spy = createScrollSpy(router, {
       selector: spySelector,
       rootMargin: spyRootMargin,
+      // `untrack`: a new function shouldn't re-create the spy. It keeps the one
+      // it was created with.
       scrollContainer: untrack(() => scrollSpy?.scrollContainer),
     });
 

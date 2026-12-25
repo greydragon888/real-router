@@ -10,7 +10,7 @@
  * location.pathname). Не покрыта PBT."
  *
  * Fallback chain (read top-down — first non-empty wins, prefix prepended):
- *   1. `getCustomText(route)` if defined and doesn't throw
+ *   1. `getCustomText(route)` if it returns a non-empty text
  *   2. `h1?.textContent.trim()` if non-empty
  *   3. `document.title` if non-empty
  *   4. `route.name` (filtered to "" when starts with `@@` — internal-route prefix)
@@ -50,7 +50,11 @@ function resolveText(
 ): string {
   if (getCustomText) {
     try {
-      return getCustomText(route);
+      const customText = getCustomText(route);
+
+      if (customText) {
+        return customText;
+      }
     } catch {
       // Replicated as no-op (the source logs via console.error); the
       // post-catch fallback path is the focus of the lock.
@@ -118,10 +122,9 @@ describe("resolveText — Property Tests", () => {
     document.title = "";
   });
 
-  describe("Invariant 1: getCustomText wins when defined and does not throw", () => {
-    // First link in the fallback chain. Any return from the callback (even
-    // an empty string) is returned verbatim — no prefix prepended (the
-    // source path returns directly, see line 170 of route-announcer.ts).
+  describe("Invariant 1: getCustomText wins when it returns a text", () => {
+    // First link in the fallback chain. A non-empty return is announced
+    // verbatim, with no prefix.
     test.prop([arbPublicRouteName, arbPrefix, arbNonEmptyText], {
       numRuns: NUM_RUNS.standard,
     })(
@@ -138,15 +141,16 @@ describe("resolveText — Property Tests", () => {
     );
 
     test.prop([arbPublicRouteName, arbPrefix], { numRuns: NUM_RUNS.standard })(
-      "getCustomText returning '' is propagated verbatim (consumer override wins)",
+      "getCustomText returning '' falls through to the built-in chain",
       (routeName, prefix) => {
+        const h1 = setH1("hero");
         const route = asState(routeName);
 
-        const result = resolveText(route, prefix, () => "", null);
+        const result = resolveText(route, prefix, () => "", h1);
 
-        // Empty consumer override wins — fallback chain does NOT engage.
-        // A regression that treated "" as missing would surface here.
-        expect(result).toBe("");
+        // An app that looks the text up in a map returns "" for a page it has
+        // no text for. The page is announced all the same.
+        expect(result).toBe(`${prefix}hero`);
       },
     );
   });

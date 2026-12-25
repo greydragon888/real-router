@@ -2,8 +2,8 @@
 //
 // `createRouteAnnouncer` has three sensitive surfaces under high-volume
 // navigation:
-//   1. Safari-ready 100ms `pendingText` buffer — rapid navs during the
-//      bootstrap window get coalesced into the last-pending text.
+//   1. Safari-ready 100ms `pendingRoute` buffer — rapid navs during the
+//      bootstrap window get coalesced into the last page.
 //   2. Same-text dedup — N navs that resolve to the same announcement
 //      string must not announce it again or move focus again.
 //   3. Double-mount collision — `getOrCreateAnnouncer` reuses the single
@@ -101,10 +101,10 @@ describe("Stress: announceNavigation rapid navigations", () => {
       flushSync();
     }
 
-    // Announcer is still empty (pendingText buffered, not yet flushed).
+    // The region is still empty (pendingRoute holds the page, not yet announced).
     expect(document.querySelector(ANNOUNCER_SEL)?.textContent).toBe("");
 
-    // Advance past the window — pendingText flushes.
+    // Advance past the window — pendingRoute is announced.
     vi.advanceTimersByTime(200);
 
     const text = document.querySelector(ANNOUNCER_SEL)?.textContent ?? "";

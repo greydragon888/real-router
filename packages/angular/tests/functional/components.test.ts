@@ -1,5 +1,10 @@
 /* eslint-disable @typescript-eslint/no-extraneous-class -- Angular test host components use empty classes with @Component decorators */
-import { Component, Injector, runInInjectionContext } from "@angular/core";
+import {
+  Component,
+  Injector,
+  runInInjectionContext,
+  signal,
+} from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { By } from "@angular/platform-browser";
 import { createRouter } from "@real-router/core";
@@ -869,6 +874,39 @@ describe("NavigationAnnouncer — announcer options", () => {
       "Page: home",
     );
   });
+
+  it.each([
+    [
+      "getAnnouncementText",
+      (route: State) => `Now on ${route.name}`,
+      (route: State) => `Jetzt auf ${route.name}`,
+    ],
+    ["prefix", "Now on ", "Jetzt auf "],
+  ])(
+    "announces with the %s that the app gives now (#3335)",
+    async (name, first, last) => {
+      TestBed.configureTestingModule({
+        providers: [provideRealRouter(router)],
+      });
+
+      const cmp = runInInjectionContext(
+        TestBed.inject(Injector),
+        () => new NavigationAnnouncer(),
+      );
+      const bound = signal(first);
+
+      Object.defineProperty(cmp, name, { value: bound });
+      cmp.ngOnInit();
+      vi.advanceTimersByTime(100);
+
+      bound.set(last);
+      await router.navigate("users");
+
+      expect(document.querySelector(ANNOUNCER_SEL)?.textContent).toBe(
+        "Jetzt auf users",
+      );
+    },
+  );
 });
 
 // Closes [#630] — RouteView source-creation also captured at ngOnInit;

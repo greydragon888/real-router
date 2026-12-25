@@ -90,6 +90,16 @@ File: `tests/property/dom-utils/navigateWithHash-same-page.properties.ts`. A rea
 | 1   | Fresh `code === undefined` | Every factory call returns `{ code: undefined }`. A module-level singleton would leak HTTP status across concurrent SSR requests; writes to a previous sink must not affect subsequent fresh sinks. |
 | 2   | Distinct identity per call | N calls produce N distinct object references. `<HttpStatusCode>` writes through to the sink — sharing a reference across requests cross-pollinates response codes between concurrent renders.       |
 
+## Route Announcer (createRouteAnnouncer)
+
+| #   | Invariant                 | Description                                                                                                                                                                 |
+| --- | ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | One region                | Any number of announcers on a page share one `aria-live` element.                                                                                                           |
+| 2   | A prefix is always said   | A navigation under a non-empty `prefix` is announced, and the text contains it.                                                                                             |
+| 3   | Create and destroy        | When each announcer is destroyed, the element is gone.                                                                                                                      |
+| 4   | One of many               | While another announcer lives, destroying one keeps the element (#783).                                                                                                     |
+| 5   | The options of the moment | In any order of navigations, frames, waits and new options, the region says of a page what the options given at its announcement say, or nothing when they are off (#3335). |
+
 ## RouteView Pipeline (collectElements / buildRenderList / processMatch)
 
 Issue [#626](https://github.com/greydragon888/real-router/issues/626). Covers
@@ -151,6 +161,7 @@ between passes.
 | `tests/property/dom-utils/linkUtils.properties.ts` | 6          | `shared/dom-utils` white-box (react hosts the dir's white-box tests) — `shouldNavigate` purity, `targetsAnotherContext` browsing-context split (#1834: absent / `""` / `_self` are the router's, every other value the browser's), `buildActiveClassName`, `applyLinkA11y` idempotence + attribute preservation, `buildHref` never throws |
 | `tests/property/navigateWithHash.properties.ts`    | 8          | `navigateWithHash` (#532) — same-route same/different hash, cross-route, propagation, no-state, tandem, params by value, ask-and-navigate (#1925)                                                                                                                                                                                |
 | `tests/property/dom-utils/navigateWithHash-same-page.properties.ts` | 6 | `navigateWithHash` against core's `SAME_STATES` on a real router (#3040) — no dead link, value arm, page re-commit, as written, 404, #1925 on the state's own link |
+| `tests/property/dom-utils/routeAnnouncer.properties.ts` | 5 | `createRouteAnnouncer` — one region, prefix, create and destroy, one of many (#783), the options of the moment against a model of the region (#3335) |
 | `tests/property/httpStatusSink.properties.ts`      | 2          | `createHttpStatusSink` — fresh code, distinct identity per call                                                                                                                                                                                                                                                                  |
 | `tests/property/routeView.properties.ts`           | 8          | `isSegmentMatch` — exact, monotonicity, self-match, dot boundary, empty segment, multi-segment depth, empty routeName, deep names                                                                                                                                                                                                |
 | `tests/property/routeView.pipeline.properties.ts`  | 14 + 1     | RouteView pipeline (#626, #1220) — `collectElements` (3: order, flatness, termination), `buildRenderList` (7: first-match, first-Self, first-NotFound, Self priority, activeMatchFound, stability, large arrays), `processMatch` (4: sticky, alreadyActive, monotonicity, falsy routeName) + cross-check                         |

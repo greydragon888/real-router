@@ -2,15 +2,22 @@ import { browserPluginFactory } from "@real-router/browser-plugin";
 import { createRouter } from "@real-router/core";
 import { mount } from "@vue/test-utils";
 import { describe, beforeEach, afterEach, it, expect, vi } from "vitest";
-import { defineComponent, h, ref } from "vue";
+import { defineComponent, h, nextTick, reactive, ref, shallowRef } from "vue";
 
 import { RouterProvider } from "@real-router/vue";
 
 import { createTestRouterWithADefaultRouter } from "../helpers";
 
-import type { Router } from "@real-router/core";
+import type { Router, State } from "@real-router/core";
 
 const ANNOUNCER_SEL = "[data-real-router-announcer]";
+
+type Lang = "en" | "de";
+
+const SAY: Record<Lang, (route: State) => string> = {
+  en: (route) => `Now on ${route.name}`,
+  de: (route) => `Jetzt auf ${route.name}`,
+};
 
 describe("RouterProvider — announceNavigation", () => {
   let router: Router;
@@ -303,6 +310,127 @@ describe("RouterProvider — announceNavigation", () => {
       "Page: home",
     );
   });
+
+  // ── announceNavigation that the app replaces (#3335) ──────────────────────
+
+  it("announces with the getAnnouncementText that the app gives now", async () => {
+    const lang = ref<Lang>("en");
+
+    mount(
+      defineComponent({
+        setup: () => () =>
+          h(
+            RouterProvider,
+            {
+              router,
+              announceNavigation: { getAnnouncementText: SAY[lang.value] },
+            },
+            { default: () => h("div") },
+          ),
+      }),
+    );
+
+    vi.advanceTimersByTime(100);
+
+    lang.value = "de";
+    await nextTick();
+    vi.advanceTimersByTime(100);
+    await router.navigate("about");
+
+    expect(document.querySelector(ANNOUNCER_SEL)?.textContent).toBe(
+      "Jetzt auf about",
+    );
+  });
+
+  it("announces with a getAnnouncementText replaced in a reactive object", async () => {
+    const options = reactive({ getAnnouncementText: SAY.en });
+
+    mount(
+      defineComponent({
+        setup: () => () =>
+          h(
+            RouterProvider,
+            { router, announceNavigation: options },
+            { default: () => h("div") },
+          ),
+      }),
+    );
+
+    vi.advanceTimersByTime(100);
+
+    options.getAnnouncementText = SAY.de;
+    await nextTick();
+    await router.navigate("about");
+
+    expect(document.querySelector(ANNOUNCER_SEL)?.textContent).toBe(
+      "Jetzt auf about",
+    );
+  });
+
+  it("announces with the default text once an option can answer no more", async () => {
+    const reported = vi.spyOn(console, "error").mockReturnValue();
+    const user = shallowRef<{ name: string } | undefined>({ name: "Ann" });
+    const options = reactive({
+      get prefix(): string {
+        if (user.value === undefined) {
+          throw new TypeError("nobody is signed in");
+        }
+
+        return `${user.value.name}: `;
+      },
+    });
+
+    mount(
+      defineComponent({
+        setup: () => () =>
+          h(
+            RouterProvider,
+            { router, announceNavigation: options },
+            { default: () => h("div") },
+          ),
+      }),
+    );
+    vi.advanceTimersByTime(100);
+
+    user.value = undefined;
+    await nextTick();
+    await router.navigate("about");
+
+    expect(document.querySelector(ANNOUNCER_SEL)?.textContent).toBe(
+      "Navigated to about",
+    );
+    expect(reported).toHaveBeenCalledWith(
+      expect.stringContaining("announceNavigation threw"),
+      expect.any(TypeError),
+    );
+  });
+
+  it("announces the pages of another router that the app gives", async () => {
+    const other = createTestRouterWithADefaultRouter();
+    const current = shallowRef(router);
+
+    await other.start("/");
+    mount(
+      defineComponent({
+        setup: () => () =>
+          h(
+            RouterProvider,
+            { router: current.value, announceNavigation: true },
+            { default: () => h("div") },
+          ),
+      }),
+    );
+
+    current.value = other;
+    await nextTick();
+    vi.advanceTimersByTime(100);
+    await other.navigate("about");
+    other.stop();
+
+    expect(document.querySelector(ANNOUNCER_SEL)?.textContent).toBe(
+      "Navigated to about",
+    );
+  });
 });
 
 // Review §5.7 — announcer edge cases. The shared `createRouteAnnouncer`
@@ -457,27 +585,27 @@ describe("RouterProvider — announceNavigation edge cases", () => {
     expect(h1.getAttribute("tabindex")).toBe("0");
   });
 
-  it("rapid navigations within SAFARI_READY_DELAY (100ms) — `pendingText` overwrite silently drops the first text", async () => {
-    // The announcer buffers pre-ready announcements in `pendingText`. A
+  it("rapid navigations within SAFARI_READY_DELAY (100ms) — `pendingRoute` overwrite silently drops the first page", async () => {
+    // The announcer keeps a page that lands before it is ready in `pendingRoute`. A
     // *second* navigation arriving in the same window overwrites the first
     // — by design, since voiceOver only has one slot. Pin the drop.
     mountAnnouncer(baseRouter);
 
     // The Safari-ready timeout has not fired yet (default state after mount).
     // Each navigation runs the subscribe callback synchronously through the
-    // stubbed rAF, so both will land in pendingText before isReady flips.
+    // stubbed rAF, so both will land in pendingRoute before isReady flips.
     // Advance time by 50ms between them to assert we are still in-window.
-    await baseRouter.navigate("about"); // buffered in pendingText
+    await baseRouter.navigate("about"); // buffered in pendingRoute
     vi.advanceTimersByTime(50);
-    await baseRouter.navigate("home"); // replaces it in pendingText
+    await baseRouter.navigate("home"); // replaces it in pendingRoute
     vi.advanceTimersByTime(40); // still within 100ms window
-    await baseRouter.navigate("items"); // second real → overwrites pendingText
+    await baseRouter.navigate("items"); // second real → overwrites pendingRoute
 
-    // Now flush the Safari-ready timer (100ms total) so the buffered text
-    // is committed to the live region.
+    // Now flush the Safari-ready timer (100ms total) so the buffered page
+    // is announced in the live region.
     vi.advanceTimersByTime(20);
 
-    // Only the latest pending text reaches the announcer — the "home"
+    // Only the latest pending page reaches the announcer — the "home"
     // navigation was silently dropped.
     expect(document.querySelector(ANNOUNCER_SEL)?.textContent).toBe(
       "Navigated to items",

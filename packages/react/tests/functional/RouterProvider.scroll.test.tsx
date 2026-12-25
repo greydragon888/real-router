@@ -1,6 +1,6 @@
 import { createRouter } from "@real-router/core";
 import { getPluginApi } from "@real-router/core/api";
-import { act, render } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import { useState, type FC } from "react";
 import { describe, beforeEach, afterEach, it, expect, vi } from "vitest";
 
@@ -53,6 +53,9 @@ function createPlainRouter(): Router {
 }
 
 const STORAGE_KEY = "real-router:scroll";
+
+// The boxes an app names in turn as its `scrollContainer`.
+type Box = "first" | "last";
 
 function setScrollY(y: number): void {
   Object.defineProperty(globalThis, "scrollY", {
@@ -478,6 +481,122 @@ describe("RouterProvider — scrollRestoration", () => {
     expect(scrollTo).toHaveBeenCalledWith(
       expect.objectContaining({ left: 0, behavior: "auto" }),
     );
+  });
+
+  // ── scrollContainer that the app replaces (#3335) ─────────────────────────
+
+  it("scrolls the container that the app keeps in its state", async () => {
+    const windowScrollTo = vi.spyOn(globalThis, "scrollTo");
+
+    // The getter of the first render returns null for good: only the one of
+    // the next render sees the element.
+    const App: FC = () => {
+      const [list, setList] = useState<HTMLElement | null>(null);
+
+      return (
+        <RouterProvider
+          router={router}
+          scrollRestoration={{ mode: "restore", scrollContainer: () => list }}
+        >
+          <main ref={setList} />
+        </RouterProvider>
+      );
+    };
+
+    render(<App />);
+
+    const mainScrollTo = vi.fn();
+
+    screen.getByRole("main").scrollTo = mainScrollTo;
+
+    await act(async () => {
+      await router.navigate("about");
+    });
+
+    expect(mainScrollTo).toHaveBeenCalledWith({
+      top: 0,
+      left: 0,
+      behavior: "auto",
+    });
+    expect(windowScrollTo).not.toHaveBeenCalled();
+  });
+
+  it.each<
+    [form: string, from: Box | undefined, to: Box | undefined, scrolls: string]
+  >([
+    ["another function", "first", "last", "last"],
+    ["a function given later", undefined, "last", "last"],
+    ["no function any more", "first", undefined, "window"],
+  ])(
+    "scrolls what the app names now — %s",
+    async (_form, from, to, expected) => {
+      const scrolled: string[] = [];
+      const box = (name: Box) => {
+        const element = document.createElement("div");
+
+        element.scrollTo = () => {
+          scrolled.push(name);
+        };
+
+        return () => element;
+      };
+      const boxes = { first: box("first"), last: box("last") };
+
+      vi.spyOn(globalThis, "scrollTo").mockImplementation(() => {
+        scrolled.push("window");
+      });
+
+      const app = (name: Box | undefined) => (
+        <RouterProvider
+          router={router}
+          scrollRestoration={{
+            mode: "restore",
+            scrollContainer: name && boxes[name],
+          }}
+        >
+          <div />
+        </RouterProvider>
+      );
+      const { rerender } = render(app(from));
+
+      rerender(app(to));
+      await act(async () => {
+        await router.navigate("about");
+      });
+
+      expect(scrolled).toStrictEqual([expected]);
+    },
+  );
+
+  it("calls scrollContainer with no receiver, so an unbound method fails aloud", async () => {
+    class Layout {
+      readonly list = document.createElement("div");
+
+      container(): HTMLElement {
+        return this.list;
+      }
+    }
+
+    const reported = vi.spyOn(console, "error").mockReturnValue();
+    const layout = new Layout();
+
+    render(
+      <RouterProvider
+        router={router}
+        scrollRestoration={{ scrollContainer: layout.container }}
+      >
+        <div />
+      </RouterProvider>,
+    );
+
+    await act(async () => {
+      await router.navigate("about");
+    });
+
+    expect({
+      saved: sessionStorage.getItem(STORAGE_KEY),
+      isReported: reported.mock.calls.length > 0,
+    }).toStrictEqual({ saved: null, isReported: true });
   });
 
   // ── options ───────────────────────────────────────────────────────────────

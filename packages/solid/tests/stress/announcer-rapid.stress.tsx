@@ -11,10 +11,10 @@ const ANNOUNCER_SEL = "[data-real-router-announcer]";
  * §7.2 audit scenario #14 — announceNavigation rapid navigations under
  * the Safari-ready buffer.
  *
- * `createRouteAnnouncer` queues the latest announcement in `pendingText`
- * during the 100ms Safari-ready window. Under rapid navigation this
- * field is overwritten on every nav — only the LATEST text should be
- * flushed when the window elapses. Lock the property:
+ * `createRouteAnnouncer` keeps the latest page in `pendingRoute` during the
+ * 100ms Safari-ready window. Under rapid navigation this field is
+ * overwritten on every nav — only the LATEST page should be announced when
+ * the window elapses. Lock the property:
  *   - 100+ navigations within the window → exactly 1 announcement fires
  *   - announcement === text from the last navigation
  *   - no listener buildup that would force every queued nav to fire
@@ -55,7 +55,7 @@ describe("A1 — announceNavigation rapid navigations (§7.2 #14)", () => {
     const ITERATIONS = 200;
 
     // Stay strictly inside the 100ms Safari-ready window — every nav
-    // overwrites `pendingText`.
+    // overwrites `pendingRoute`.
     vi.advanceTimersByTime(0);
 
     // Burst loop — 200 navigations, ALL completing pre-ready. Use a route
@@ -70,11 +70,11 @@ describe("A1 — announceNavigation rapid navigations (§7.2 #14)", () => {
       await router.navigate(`route${idx}`);
     }
 
-    // Announcer must still hold an empty buffer — pendingText keeps the
-    // latest, NOT flushed yet.
+    // The region must still be empty — pendingRoute keeps the latest page,
+    // NOT announced yet.
     expect(announcer?.textContent).toBe("");
 
-    // Open the gate — Safari-ready timeout fires, flushes pendingText ONCE.
+    // Open the gate — Safari-ready timeout fires, announces pendingRoute ONCE.
     vi.advanceTimersByTime(100);
 
     // The flush carries the last pending text: the last of the 200

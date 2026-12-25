@@ -9,6 +9,32 @@ import { RouterProvider } from "@real-router/solid";
 import { createTestRouterWithADefaultRouter } from "../helpers";
 
 import type { Router } from "@real-router/core";
+import type { ComponentProps, ParentProps } from "solid-js";
+
+type ScrollRestorationProps = Pick<
+  ComponentProps<typeof RouterProvider>,
+  "scrollRestoration"
+>;
+
+type ScrollRestorationOptions = NonNullable<
+  ScrollRestorationProps["scrollRestoration"]
+>;
+
+// The boxes of an app with two scrolled panes.
+type Box = "first" | "last";
+
+// Options whose field is on the prototype.
+class Container {
+  readonly box: () => HTMLElement;
+
+  get scrollContainer(): () => HTMLElement {
+    return this.box;
+  }
+
+  constructor(box: () => HTMLElement) {
+    this.box = box;
+  }
+}
 
 // A router whose navigation metadata (`state.context.navigation`) is written by
 // a minimal test plugin — exactly how navigation-plugin publishes direction /
@@ -419,6 +445,111 @@ describe("RouterProvider — scrollRestoration", () => {
     );
   });
 
+  // ── options that the app replaces ─────────────────────────────────────────
+
+  // The signals of an app are ahead of the listener that saves the position, so
+  // a function read there would be the one of the page that comes.
+  it.each<
+    [
+      form: string,
+      props: (
+        boxes: Record<Box, () => HTMLElement>,
+        name: () => Box,
+      ) => ScrollRestorationProps,
+    ]
+  >([
+    [
+      "another function",
+      (boxes, name) => ({
+        scrollRestoration: { scrollContainer: boxes[name()] },
+      }),
+    ],
+    [
+      "no option any more",
+      (boxes, name) =>
+        name() === "first"
+          ? { scrollRestoration: { scrollContainer: boxes.first } }
+          : {},
+    ],
+    [
+      "a getter, as splitProps and a store give",
+      (boxes, name) => ({
+        scrollRestoration: {
+          get scrollContainer() {
+            return boxes[name()];
+          },
+        },
+      }),
+    ],
+    [
+      "an instance of a class",
+      (boxes, name) => ({ scrollRestoration: new Container(boxes[name()]) }),
+    ],
+  ])(
+    "saves the position of the container it was mounted with — %s",
+    async (_form, props) => {
+      const elements = {
+        first: document.createElement("div"),
+        last: document.createElement("div"),
+      };
+      const boxes = { first: () => elements.first, last: () => elements.last };
+      const [name, setName] = createSignal<Box>("first");
+      const windowScrollTo = vi.spyOn(globalThis, "scrollTo");
+
+      elements.first.scrollTo = () => undefined;
+      router.subscribe(() => {
+        setName("last");
+      });
+      render(() => (
+        <RouterProvider router={router} {...props(boxes, name)}>
+          <div />
+        </RouterProvider>
+      ));
+
+      elements.first.scrollTop = 700;
+      await router.navigate("about");
+
+      expect({
+        saved: JSON.parse(
+          sessionStorage.getItem(STORAGE_KEY) ?? "null",
+        ) as unknown,
+        scrolledWindow: windowScrollTo.mock.calls.length,
+      }).toStrictEqual({ saved: { "/": 700 }, scrolledWindow: 0 });
+    },
+  );
+
+  it("reads nothing but its options from the props that a component of the app hands over", async () => {
+    const list = document.createElement("div");
+    let pagesBuilt = 0;
+
+    const Page = () => {
+      pagesBuilt += 1;
+
+      return <div />;
+    };
+
+    const Scrolled = (props: ParentProps<ScrollRestorationOptions>) => (
+      <RouterProvider router={router} scrollRestoration={props}>
+        {props.children}
+      </RouterProvider>
+    );
+
+    render(() => (
+      <Scrolled scrollContainer={() => list}>
+        <Page />
+      </Scrolled>
+    ));
+
+    list.scrollTop = 700;
+    list.scrollTo = () => undefined;
+    await router.navigate("about");
+
+    expect({
+      pagesBuilt,
+      saved: sessionStorage.getItem(STORAGE_KEY),
+    }).toStrictEqual({ pagesBuilt: 1, saved: JSON.stringify({ "/": 700 }) });
+  });
+
   // ── options ───────────────────────────────────────────────────────────────
 
   it("anchorScrolling: false — hash navigation scrolls to top instead of the anchor", async () => {
@@ -471,6 +602,25 @@ describe("RouterProvider — scrollRestoration", () => {
       left: 0,
       behavior: "smooth",
     });
+  });
+
+  it("storageKey: the positions go under the given key, and none under the default one", async () => {
+    setScrollY(1200);
+    render(() => (
+      <RouterProvider
+        router={router}
+        scrollRestoration={{ storageKey: "app-a:scroll" }}
+      >
+        <div />
+      </RouterProvider>
+    ));
+
+    await router.navigate("about");
+
+    expect({
+      own: sessionStorage.getItem("app-a:scroll"),
+      shared: sessionStorage.getItem(STORAGE_KEY),
+    }).toStrictEqual({ own: JSON.stringify({ "/": 1200 }), shared: null });
   });
 
   // ── hash fallback (no URL plugin → location.hash) ─────────────────────────

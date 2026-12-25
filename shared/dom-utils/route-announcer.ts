@@ -49,9 +49,13 @@ function writeCount(element: HTMLElement, value: number): void {
   element.setAttribute(REFS_ATTR, String(value));
 }
 
+/**
+ * `getOptions` answers with the app's `announceNavigation` as it is now. Each
+ * announcement asks for it anew, so its text follows a language switch (#3335).
+ */
 export function createRouteAnnouncer(
   router: Router,
-  options?: RouteAnnouncerOptions,
+  getOptions: () => boolean | RouteAnnouncerOptions | undefined,
 ): { destroy: () => void } {
   // Defensive SSR / non-browser guard: in SSR (Node.js) or non-DOM
   // environments, `document` is undefined and the announcer cannot
@@ -66,20 +70,36 @@ export function createRouteAnnouncer(
     return NOOP_INSTANCE;
   }
 
-  const prefix = options?.prefix ?? "Navigated to ";
-  const getCustomText = options?.getAnnouncementText;
-
   let isReady = false;
   let isDestroyed = false;
   let lastAnnouncedText = "";
-  let pendingText: string | null = null;
+  let pendingRoute: State | null = null;
   let clearTimeoutId: ReturnType<typeof setTimeout> | undefined;
 
   const announcer = getOrCreateAnnouncer();
 
   writeCount(announcer, readCount(announcer) + 1);
 
-  const doAnnounce = (text: string, h1: HTMLElement | null): void => {
+  const announce = (route: State): void => {
+    const given = getOptions();
+
+    if (!given) {
+      return;
+    }
+
+    const { prefix, getAnnouncementText } = readOptions(given);
+    const h1 = document.querySelector<HTMLElement>("h1");
+    const text = resolveText(
+      route,
+      prefix ?? "Navigated to ",
+      getAnnouncementText,
+      h1,
+    );
+
+    if (!text || text === lastAnnouncedText) {
+      return;
+    }
+
     lastAnnouncedText = text;
     clearTimeout(clearTimeoutId);
     announcer.textContent = text;
@@ -94,15 +114,15 @@ export function createRouteAnnouncer(
   // Safari-ready delay: announcing before VoiceOver wires up the aria-live region
   // causes the first announcement to be silently dropped. Wait SAFARI_READY_DELAY ms
   // before marking the announcer "ready" — any navigation during that window is
-  // buffered in pendingText and flushed once the delay expires.
+  // buffered in pendingRoute and flushed once the delay expires.
   const safariTimeoutId = setTimeout(() => {
     isReady = true;
 
-    if (pendingText !== null) {
-      const text = pendingText;
+    if (pendingRoute !== null) {
+      const route = pendingRoute;
 
-      pendingText = null;
-      doAnnounce(text, document.querySelector<HTMLElement>("h1"));
+      pendingRoute = null;
+      announce(route);
     }
   }, SAFARI_READY_DELAY);
 
@@ -130,21 +150,14 @@ export function createRouteAnnouncer(
           return;
         }
 
-        const h1 = document.querySelector<HTMLElement>("h1");
-        const text = resolveText(route, prefix, getCustomText, h1);
-
-        if (!text || text === lastAnnouncedText) {
-          return;
-        }
-
         if (!isReady) {
           // Defer announcement until Safari-ready window elapses (see safariTimeoutId).
-          pendingText = text;
+          pendingRoute = route;
 
           return;
         }
 
-        doAnnounce(text, h1);
+        announce(route);
       });
     });
   });
@@ -199,6 +212,30 @@ function getOrCreateAnnouncer(): HTMLElement {
 
 function removeAnnouncer(element: HTMLElement): void {
   element.remove();
+}
+
+// The fields are the app's as well: a getter over a user who has signed out can
+// throw. The page is announced all the same.
+function readOptions(given: true | RouteAnnouncerOptions): {
+  prefix?: string | undefined;
+  getAnnouncementText?: ((route: State) => string) | undefined;
+} {
+  if (given === true) {
+    return {};
+  }
+
+  try {
+    const { prefix, getAnnouncementText } = given;
+
+    return { prefix, getAnnouncementText };
+  } catch (error) {
+    console.error(
+      "[real-router] announceNavigation threw; falling back to the default text.",
+      error,
+    );
+
+    return {};
+  }
 }
 
 function resolveText(
