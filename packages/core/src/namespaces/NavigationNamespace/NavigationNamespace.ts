@@ -15,7 +15,10 @@ import {
   isAsyncResult,
   PRE_SUPPRESSED,
 } from "./constants";
-import { failNavigation } from "./transition/errorHandling";
+import {
+  failNavigation,
+  isTransitionCancelled,
+} from "./transition/errorHandling";
 import { executeNavigation } from "./transition/executeNavigation";
 import {
   navigateToNotFound,
@@ -52,7 +55,8 @@ function refuseUnstarted(deps: NavigationDependencies): Promise<State> {
 /**
  * The navigation entry points, their fire-and-forget checkpoint and the DI bag —
  * and NO per-navigation state: the controller is a field of the plan the machine
- * carries (#1684), the supersession token is the plan's identity (#1664).
+ * carries (#1684), the supersession token is the plan's identity (#1664). What it
+ * holds for a `start()`, `#bootAnswers`, belongs to the start, not to a navigation.
  *
  * Performance: navigate() runs optimistically synchronously — guards run inline
  * until one returns a Promise — so the common case pays for no Promise and no
@@ -68,6 +72,12 @@ export class NavigationNamespace {
 
   // Depth of the 404 door — see `isCommittingNotFound`.
   #notFoundDepth = 0;
+
+  // What the navigation of `start()` and each one made since answered, in order:
+  // a page, or the promise of one — see `#settleBoot`. `undefined` while no
+  // start asks for it: a list left open would keep the answer of every
+  // navigation.
+  #bootAnswers: (State | Promise<State>)[] | undefined;
 
   // =========================================================================
   // Dependency injection
@@ -110,7 +120,7 @@ export class NavigationNamespace {
       return this.settleRejection(error);
     }
 
-    return this.#settle(result);
+    return this.#handOut(result);
   }
 
   /**
@@ -147,7 +157,7 @@ export class NavigationNamespace {
       return this.settleRejection(error);
     }
 
-    return this.#settle(result);
+    return this.#handOut(result);
   }
 
   navigateToDefault(opts: NavigationOptions): State | Promise<State> {
@@ -160,7 +170,7 @@ export class NavigationNamespace {
       return this.settleRejection(error);
     }
 
-    return this.#settle(result);
+    return this.#handOut(result);
   }
 
   /**
@@ -170,6 +180,8 @@ export class NavigationNamespace {
    * `navigateToState` or `navigateToDefault`, their refusals included.
    */
   settleRejection(error: unknown): State | Promise<State> {
+    // Not through `#handOut`: a navigation that ends here has cancelled none,
+    // so a `start()` under way does not follow it.
     return this.#settle(
       // eslint-disable-next-line sonarjs/prefer-promise-shorthand -- the executor turns a throw out of the report into the rejection as well (#3244)
       new Promise<State>((_resolve, reject) => {
@@ -193,13 +205,25 @@ export class NavigationNamespace {
    * `navigateToState` past the checkpoint, for `start()`'s boot navigation:
    * `start()`'s own net reports what it rejects with (#2868), and the
    * checkpoint would log that failure a second time, an awaited one included.
+   *
+   * A boot navigation another one superseded settles as that one does (#3294).
    */
   bootToState(state: State, opts: NavigationOptions): State | Promise<State> {
-    try {
-      return this.#navigateToState(state, opts);
-    } catch (error: unknown) {
-      throw this.reportFailure(error);
-    }
+    return this.#boot(() => this.#navigateToState(state, opts));
+  }
+
+  /**
+   * A start whose address shows no page has no navigation, and `refusal`
+   * rejects in its place: with the refusal, or with a cancellation when a
+   * navigation superseded the start before anyone was told.
+   */
+  bootToRefusal(refusal: Promise<never>): State | Promise<State> {
+    return this.#boot(() => refusal);
+  }
+
+  /** A newer `start()` takes the router, and the last one follows nothing of it. */
+  endBoot(): void {
+    this.#bootAnswers = undefined;
   }
 
   /**
@@ -312,14 +336,100 @@ export class NavigationNamespace {
     return this.#preparingDepth > 0;
   }
 
+  /** `begin` starts what `start()` waits for: its navigation, or its refusal. */
+  #boot(begin: () => State | Promise<State>): State | Promise<State> {
+    // Open when an interceptor called `next()` again before its first one ended.
+    const earlier = this.#bootAnswers;
+    const answers: (State | Promise<State>)[] = [];
+
+    this.#bootAnswers = answers;
+
+    let result = begin();
+
+    if (isAsyncResult(result)) {
+      // First, though a redirect inside a guard has answered before it.
+      answers.unshift(result);
+      result = this.#settleBoot(answers);
+    } else {
+      this.#bootAnswers = undefined;
+    }
+
+    earlier?.push(result);
+
+    return result;
+  }
+
+  /**
+   * The outcome of `start()`: of its own navigation, or, once that one is
+   * cancelled, of the one that took its place — a guard's redirect, a link the
+   * user clicked while a guard waited (#3294).
+   *
+   * The first of `answers` that is not cancelled itself decides, with its page
+   * or with its failure. With none, it is a page opened before an interceptor
+   * called `next()` again. With no page either, nothing took the place, and the
+   * start's own cancellation stands.
+   */
+  async #settleBoot(
+    answers: readonly (State | Promise<State>)[],
+  ): Promise<State> {
+    let cancelled: unknown;
+
+    try {
+      // The list grows while it is walked: a navigation it holds may be
+      // superseded in its turn.
+      for (const answer of answers) {
+        try {
+          return await answer;
+        } catch (error: unknown) {
+          if (!isTransitionCancelled(error)) {
+            throw error;
+          }
+
+          cancelled ??= error;
+        }
+      }
+
+      // The page of a newer start, or of another `next()`, is not this one's.
+      const page =
+        this.#bootAnswers === answers ? this.#deps.getState() : undefined;
+
+      if (page === undefined) {
+        throw cancelled;
+      }
+
+      return page;
+    } finally {
+      if (this.#bootAnswers === answers) {
+        this.#bootAnswers = undefined;
+      }
+    }
+  }
+
   #leaveForNotFound(path: string): State {
     this.#notFoundDepth++;
 
     try {
-      return navigateToNotFound(this.#deps, path);
+      const page = navigateToNotFound(this.#deps, path);
+
+      this.#bootAnswers?.push(page);
+
+      return page;
     } finally {
       this.#notFoundDepth--;
     }
+  }
+
+  /**
+   * The result of a navigation that got as far as the pipeline, on its way out:
+   * it may have taken the place of `start()`'s, which then settles as it does
+   * (`#settleBoot`). A cached refusal took no place.
+   */
+  #handOut(result: State | Promise<State>): State | Promise<State> {
+    if (this.#bootAnswers !== undefined && !PRE_SUPPRESSED.has(result)) {
+      this.#bootAnswers.push(result);
+    }
+
+    return this.#settle(result);
   }
 
   /**

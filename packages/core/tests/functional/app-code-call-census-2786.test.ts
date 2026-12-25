@@ -237,6 +237,10 @@ const HOPS = new Map([
     "the router's state identity, which `Router` passes in",
   ],
   [
+    "namespaces/NavigationNamespace/NavigationNamespace.ts › NavigationNamespace.#boot().begin",
+    "a closure of core's, one for each thing a start waits for",
+  ],
+  [
     "namespaces/NavigationNamespace/transition/errorHandling.ts › { isError }.isError",
     "the platform's `Error.isError`, typed for an engine that lacks it",
   ],
@@ -433,6 +437,10 @@ const OWN_PROTOCOL = new Map([
   [
     `${RLN} › warnWhenRejected › then:catch`,
     "the promise `adoptThenable` returns",
+  ],
+  [
+    "namespaces/RouterLifecycleNamespace/RouterLifecycleNamespace.ts › #refuseAddress › then:Promise.resolve",
+    "a promise of nothing, the microtask a start waits",
   ],
   [
     "Router.ts › #asPromise › then:Promise.resolve",

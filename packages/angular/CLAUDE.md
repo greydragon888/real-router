@@ -303,9 +303,9 @@ The same ban applies to `injectRouteEnter` handlers.
 ### injectRoute throws when route is undefined
 
 `injectRoute()` returns `{ navigator, routeState: Signal<{route: State<P>; previousRoute?: State}> }` —
-`route` inside the snapshot is **non-nullable**. The function throws when
-called before `await router.start()` resolves (or after the router is
-stopped/disposed). `injectRouteNode(name)` keeps its nullable `route` — node
+`route` inside the snapshot is **non-nullable**. The function throws while
+the router shows no page: before the first one opens, and after a stop or a
+dispose. `injectRouteNode(name)` keeps its nullable `route` — node
 inactivity is a legitimate business state, not a lifecycle error.
 
 ```ts
@@ -563,7 +563,7 @@ A plugin that touches `window.history` / `window.location` (`browser-plugin`, `n
 5. It starts the router at the request's path and query. While the start runs, the request closing stops the router, and the start rejects with `CANCELLED`. Once the start resolves, the request closing leaves the router's state alone until Angular destroys the platform, and `abortSignal` aborts, so loaders and deferred data learn that the client left.
 6. It resolves to an `ApplicationConfig` of three parts: `provideRealRouter(router)`, the internal `SERVER_ROUTER` mark, and a write of `serializeRouterState(state)` to `TransferState`.
 
-**A start that rejects** reaches the server through the bootstrap function, which rejects with it. Angular, not created yet, prints nothing, and the adapter holds no predicate or list of codes. `@angular/ssr` destroys the platform and with it the router, and `AngularNodeAppEngine.handle()` rejects with that value: the server's `.catch` maps its `code` to the response (`examples/web/angular/ssr-examples/ssr/src/server.ts`: `CANNOT_ACTIVATE` → 302, `LOADER_REDIRECT` → its status, `LOADER_NOT_FOUND` → 404, `LOADER_TIMEOUT` → 504). When the client left, `handle()` rejects with Angular's own `AbortError`, and a `.catch` that returns on `request.signal.aborted` prints nothing.
+**A start that rejects** reaches the server through the bootstrap function, which rejects with it. Angular, not created yet, prints nothing, and the adapter holds no predicate or list of codes. `@angular/ssr` destroys the platform and with it the router, and `AngularNodeAppEngine.handle()` rejects with that value: the server's `.catch` maps its `code` to the response (`examples/web/angular/ssr-examples/ssr/src/server.ts`: `CANNOT_ACTIVATE` → 302, `LOADER_REDIRECT` → its status, `LOADER_NOT_FOUND` → 404, `LOADER_TIMEOUT` → 504). A guard's own redirect rejects nothing (docblock), so the 302 takes a guard that refuses. When the client left, `handle()` rejects with Angular's own `AbortError`, and a `.catch` that returns on `request.signal.aborted` prints nothing.
 
 ### Server: the build's renders and `RenderMode.Prerender`
 
@@ -576,6 +576,8 @@ The build's route extraction and app shell, and each `RenderMode.Prerender` page
 - with the server's state in `TransferState` — `hydrateRouter(router, json)`, then removes the key;
 - otherwise, under a URL plugin (one that adds `buildUrl`) — `router.start()` without a path: the plugin reads the address, its `base` included;
 - otherwise — `router.start()` at `location.pathname + location.search`, or at `"/"` where there is no `window`.
+
+A first page that does not open does not reject the bootstrap (#3294): the router runs, `getState()` is `undefined`, and the application renders over it, or over the page a listener that heard the refusal opened. A refusal the router expects — a guard's, `ROUTE_NOT_FOUND` — writes nothing; any other failure, a guard that threw for one, goes to the router's logger as `[angular] the first page did not open`. ⚠ `injectRoute()` throws while the router shows no page, and with it `injectRouteEnter()` and `injectDeferred()`, so a root component that calls one still fails the bootstrap: read the page there through `injectRouteNode("")`, whose `route` may be `undefined`. The initializer rejects when the router does not run — a payload that does not parse — and when the page did open and its loader failed.
 
 ### Configuration errors
 

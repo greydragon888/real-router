@@ -487,16 +487,18 @@ function wireRouterLifecycle<Dependencies extends DefaultDependencies>(
   const deps: RouterLifecycleDependencies = {
     getOptions: () => ns.options.get(),
     navigateToState: (state, opts) => ns.navigation.bootToState(state, opts),
+    bootToRefusal: (refusal) => ns.navigation.bootToRefusal(refusal),
     // No opts: `start()` commits before anything is committed, so the
     // deactivation consult (#1643) short-circuits on an absent `fromState`.
     navigateToNotFound: (path) => ns.navigation.bootToNotFound(path),
     matchPath: (path) => ns.routes.matchPath(path, ns.options.get()),
     hasRoute: (name) => ns.routes.hasRoute(name),
-    getRootPath: () => ns.routes.getStore().rootPath,
+    reportFailure: (error) => ns.navigation.reportFailure(error),
     completeStart: () => {
       ns.eventBus.sendStarted();
     },
-    isIdle: () => ns.eventBus.isIdle(),
+    isDisposed: () => ns.eventBus.isDisposed(),
+    isVacant: () => ns.eventBus.isReady() && ns.state.get() === undefined,
   };
 
   ns.lifecycle.setDependencies(deps);

@@ -308,7 +308,7 @@ describe("an address the role may not open", () => {
     });
 
     await expect(startApp(router, "/moved")).rejects.toThrow();
-    expect(router.isActive()).toBe(false);
+    expect(router.getState()).toBeUndefined();
   });
 
   it("a refusal by a route's own guard starts on Home as well", async () => {

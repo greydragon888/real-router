@@ -7,9 +7,9 @@ import type { Router, State } from "@real-router/core";
 
 /**
  * A `start()` whose router is stopped during it rejects with `CANCELLED`, and
- * the router's logger writes nothing for it (#2976). Core asks the machine at
- * the exit of the `start` interceptor chain, on both of its outcomes: `IDLE`
- * there means the router was stopped during this start.
+ * the router's logger writes nothing for it (#2976). Core asks at the exit of
+ * the `start` interceptor chain, on both of its outcomes, whether a `stop()` ran
+ * during this start.
  *
  * ⚠ `dispose()` is not a stop. Its outcome is decided by the phase: before
  * the start transition `ROUTER_DISPOSED` (#1186), after the commit the outcome
@@ -344,7 +344,8 @@ describe("a start() whose router is stopped during it rejects with CANCELLED (#2
       const outcome = await outcomeOf(router.start("/closed"));
 
       expect(codeOf(outcome.rejected)).toBe(errorCodes.CANNOT_ACTIVATE);
-      expect(router.isActive()).toBe(false);
+      expect(router.isActive()).toBe(true);
+      expect(router.getState()).toBeUndefined();
 
       router.dispose();
     });
@@ -355,7 +356,8 @@ describe("a start() whose router is stopped during it rejects with CANCELLED (#2
       const outcome = await outcomeOf(router.start("/nowhere"));
 
       expect(codeOf(outcome.rejected)).toBe(errorCodes.ROUTE_NOT_FOUND);
-      expect(router.isActive()).toBe(false);
+      expect(router.isActive()).toBe(true);
+      expect(router.getState()).toBeUndefined();
 
       router.dispose();
     });
@@ -372,7 +374,8 @@ describe("a start() whose router is stopped during it rejects with CANCELLED (#2
 
       expect(outcome.rejected).toBe(thrown);
       expect(lines).toStrictEqual([UNEXPECTED_START]);
-      expect(router.isActive()).toBe(false);
+      expect(router.isActive()).toBe(true);
+      expect(router.getState()).toBeUndefined();
 
       router.dispose();
     });

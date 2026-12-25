@@ -1,4 +1,4 @@
-import { createRouter, errorCodes, UNKNOWN_ROUTE } from "@real-router/core";
+import { createRouter, UNKNOWN_ROUTE } from "@real-router/core";
 import { getLifecycleApi, getPluginApi } from "@real-router/core/api";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -786,9 +786,7 @@ describe("a navigation that leaves the document is redirected to the router's UR
     await settle();
     release?.(true);
 
-    await expect(started).resolves.toMatchObject({
-      code: errorCodes.TRANSITION_CANCELLED,
-    });
+    await expect(started).resolves.toMatchObject({ path: kase.landsOn });
     expect(router.getState()?.path).toBe(kase.landsOn);
     expect(mock.scrolls).toStrictEqual([`${ORIGIN}${kase.landsOn}`]);
   });

@@ -54,7 +54,7 @@ or removed there too.
   reason than `subscribeLeave`'s: rx exposes the Observable pattern for
   transitions, and a tree change is not one.
 - **`navigateToNotFound(path)`** — `typeof path === "string"`. ⚑ **Nothing commits
-  before the start navigation does, and that is the WINDOW's rule rather than this
+  before the start navigation begins, and that is the WINDOW's rule rather than this
   primitive's**: there the call is refused, because a 404 landing in that window
   is a phantom the boot overwrites a tick later. A `navigateToNotFound` from a
   guard OF the start navigation still commits — it aborts that navigation first.

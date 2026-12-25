@@ -14,8 +14,13 @@ import {
 import { TestBed } from "@angular/core/testing";
 import { By } from "@angular/platform-browser";
 import { browserPluginFactory } from "@real-router/browser-plugin";
-import { createRouter } from "@real-router/core";
-import { getDependenciesApi } from "@real-router/core/api";
+import {
+  createRouter,
+  errorCodes,
+  events,
+  RouterError,
+} from "@real-router/core";
+import { getDependenciesApi, getPluginApi } from "@real-router/core/api";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -23,6 +28,8 @@ import {
   ROUTE,
   ROUTER,
   RouterErrorBoundary,
+  injectRoute,
+  injectRouteNode,
 } from "@real-router/angular";
 import { provideClientRouter } from "@real-router/angular/ssr";
 
@@ -230,6 +237,260 @@ describe("provideClientRouter", () => {
         params: { id: "999" },
         stored: null,
       });
+    });
+  });
+
+  describe("a first page that does not open (#3294)", () => {
+    const guardFailure = new Error("the guard failed");
+    const loaderFailure = new Error("the loader failed");
+    const lines = vi.fn();
+
+    /** `/users` guarded by `guard`, and a router that logs into `lines`. */
+    const guarded = (guard: (router: Router) => boolean): Router =>
+      createRouter(
+        [
+          { name: "home", path: "/" },
+          {
+            name: "users",
+            path: "/users",
+            canActivate: (router) => () => guard(router as Router),
+          },
+        ],
+        {
+          allowNotFound: false,
+          logger: {
+            level: "none",
+            callback: (level, context, message, ...args) => {
+              lines(level, context, message, ...args);
+            },
+            callbackIgnoresLevel: true,
+          },
+        },
+      );
+
+    /** How the application initializers ended: `"booted"`, or the rejection. */
+    const boot = (
+      base: Router,
+      plugins: readonly PluginFactory[] = [],
+    ): Promise<unknown> => {
+      TestBed.configureTestingModule({
+        providers: [provideClientRouter({ baseRouter: base, plugins })],
+      });
+
+      return TestBed.inject(ApplicationInitStatus).donePromise.then(
+        () => "booted",
+        (error: unknown) => error,
+      );
+    };
+
+    const refusal = [
+      "error",
+      "angular",
+      "the first page did not open",
+      guardFailure,
+    ];
+
+    beforeEach(() => {
+      lines.mockClear();
+      history.replaceState(null, "", "/users");
+    });
+
+    it.each([
+      ["a guard refuses it", "/users", () => false, []],
+      [
+        "a guard throws",
+        "/users",
+        () => {
+          throw guardFailure;
+        },
+        [refusal],
+      ],
+      ["no route matches the address", "/none", () => true, []],
+      [
+        "a guard cancels it quietly",
+        "/users",
+        () => {
+          throw new RouterError(errorCodes.TRANSITION_CANCELLED);
+        },
+        [],
+      ],
+    ])(
+      "%s: the application boots over a started router",
+      async (_label, address, guard, logged) => {
+        history.replaceState(null, "", address);
+
+        const base = guarded(guard);
+
+        await expect(boot(base)).resolves.toBe("booted");
+
+        const router = TestBed.inject(ROUTER);
+
+        expect(router.isActive()).toBe(true);
+        expect(router.getState()).toBeUndefined();
+        expect(lines.mock.calls).toStrictEqual(logged);
+
+        await expect(router.navigate("home")).resolves.toMatchObject({
+          name: "home",
+        });
+
+        base.dispose();
+      },
+    );
+
+    it('with no page open, injectRouteNode("") hands no route, and injectRoute() throws', async () => {
+      const base = guarded(() => false);
+
+      await expect(boot(base)).resolves.toBe("booted");
+
+      runInInjectionContext(TestBed.inject(Injector), () => {
+        const { routeState } = injectRouteNode("");
+
+        expect(routeState().route).toBeUndefined();
+        expect(() => injectRoute()).toThrow(/no active route/);
+
+        void TestBed.inject(ROUTER).navigate("home");
+
+        expect(routeState().route?.name).toBe("home");
+      });
+
+      base.dispose();
+    });
+
+    it.each([
+      ["a guard refuses it", "/users", () => false, []],
+      [
+        "a guard throws",
+        "/users",
+        () => {
+          throw guardFailure;
+        },
+        [refusal],
+      ],
+      ["no route matches the address", "/none", () => true, []],
+    ])(
+      "%s, and a listener opens another page at once: the application boots on it",
+      async (_label, address, guard, logged) => {
+        history.replaceState(null, "", address);
+
+        const base = guarded(guard);
+        const redirects: PluginFactory = (router) => ({
+          onTransitionError: () => {
+            queueMicrotask(() => {
+              void router.navigate("home");
+            });
+          },
+        });
+
+        await expect(boot(base, [redirects])).resolves.toBe("booted");
+
+        expect(TestBed.inject(ROUTER).getState()?.name).toBe("home");
+        expect(lines.mock.calls).toStrictEqual(logged);
+
+        base.dispose();
+      },
+    );
+
+    it("a guard redirects: the application boots on the page it led to", async () => {
+      const base = guarded((router) => {
+        void router.navigate("home");
+
+        return false;
+      });
+
+      await expect(boot(base)).resolves.toBe("booted");
+
+      expect(TestBed.inject(ROUTER).getState()?.name).toBe("home");
+
+      base.dispose();
+    });
+
+    it("refused while hydrating: the application boots, and the server's state is removed", async () => {
+      const base = guarded(() => false);
+
+      TestBed.configureTestingModule({
+        providers: [
+          provideAppInitializer(() => {
+            inject(TransferState).set(
+              STATE_KEY,
+              JSON.stringify({
+                name: "users",
+                params: {},
+                path: "/users",
+                context: {},
+              }),
+            );
+          }),
+        ],
+      });
+
+      await expect(boot(base)).resolves.toBe("booted");
+
+      expect(TestBed.inject(ROUTER).isActive()).toBe(true);
+      expect(TestBed.inject(TransferState).get(STATE_KEY, null)).toBeNull();
+
+      base.dispose();
+    });
+
+    it("the bootstrap leaves no listener of its own on the router", async () => {
+      const LIMIT = 5;
+      const base = createRouter([{ name: "home", path: "/" }], {
+        limits: { maxListeners: LIMIT },
+      });
+
+      await expect(boot(base)).resolves.toBe("booted");
+
+      const api = getPluginApi(TestBed.inject(ROUTER));
+      const listen = () =>
+        api.addEventListener(events.TRANSITION_ERROR, () => undefined);
+
+      // The error source of `provideRealRouter` holds one.
+      for (let i = 0; i < LIMIT - 1; i++) {
+        expect(listen).not.toThrow();
+      }
+
+      expect(listen).toThrow("Listener limit");
+
+      base.dispose();
+    });
+
+    it("CONTROL — a page that opened and whose loader failed rejects the bootstrap", async () => {
+      const base = guarded(() => true);
+      const loader: PluginFactory = (_router) => {
+        const remove = getPluginApi(_router).addInterceptor(
+          "start",
+          async (next, path) => {
+            await next(path);
+
+            throw loaderFailure;
+          },
+        );
+
+        return { teardown: remove };
+      };
+
+      await expect(boot(base, [loader])).resolves.toBe(loaderFailure);
+
+      expect(TestBed.inject(ROUTER).getState()?.name).toBe("users");
+
+      base.dispose();
+    });
+
+    it("CONTROL — a server's state that cannot be read rejects the bootstrap over a router that is not started", async () => {
+      const base = guarded(() => true);
+
+      TestBed.configureTestingModule({
+        providers: [
+          provideAppInitializer(() => {
+            inject(TransferState).set(STATE_KEY, "{");
+          }),
+        ],
+      });
+
+      await expect(boot(base)).resolves.toBeInstanceOf(Error);
+
+      expect(TestBed.inject(ROUTER).isActive()).toBe(false);
+
+      base.dispose();
     });
   });
 

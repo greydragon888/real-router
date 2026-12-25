@@ -172,7 +172,8 @@ export function createPopstateHandler(
   function rollbackUrlToCurrentState(): void {
     const currentState = deps.router.getState();
 
-    /* v8 ignore next -- @preserve: router always has state after start(); defensive guard for edge cases */
+    // A router whose first page did not open shows none, and has no URL of its
+    // own to write (#3294).
     if (!currentState) {
       return;
     }

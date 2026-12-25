@@ -1339,6 +1339,8 @@ const CONTRACT_ACTIVATION =
   "contract:#531 — the first transition or commit the plugin hears takes the activation's record";
 const CONTRACT_INITIAL_LOAD =
   "contract:the initial page load is the start() commit of a router that had committed nothing when the announcer was created";
+const CONTRACT_3294 =
+  "contract:#3294 — the application boots over a start whose failure the observers were told of";
 const EQ_SUPERSEDE =
   "equivalent:#3234 — a transition that starts while another runs supersedes it, and its start comes before the superseded navigation's promise settles";
 const UNSUPPORTED_Z12 =
@@ -1361,6 +1363,8 @@ const LEDGER: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "installViewTransitions › slot:offTick": NO,
   },
   "packages/angular/src/ssr/functions/provideClientRouter.ts": {
+    "provideClientRouter › sign:addEventListener(TRANSITION_ERROR)": NO,
+    "provideClientRouter › slot:reported": CONTRACT_3294,
     "startAtAddress › sign:start": NO,
   },
   "packages/angular/src/ssr/functions/startServerRouter.ts": {
@@ -1905,6 +1909,8 @@ const CELL = {
     "packages/ssr-data-plugin/tests/functional/data-loader.test.ts › preserves the flag when navigation is cancelled mid-loader — next nav refreshes",
   ssrStale:
     "packages/ssr-data-plugin/tests/functional/stale-flag-cleared-by-its-commit.test.ts › a navigation refused after its leave leaves the refresh to the next one",
+  angularBoots:
+    "packages/angular/tests/functional/provideClientRouter.test.ts › %s, and a listener opens another page at once: the application boots on it",
   // Core's facts Ф1–Ф3 (A2 §4) and the others an equivalence rests on.
   f1: `${CORE_NAV}/quiet-cancel-leaves-the-band-2787.test.ts › a quiet-cancelling guard superseded by a navigation still in flight: only the superseded one is cancelled`,
   f2: `${CORE_NAV}/transition-event-order-1732.test.ts › orders a supersede: the loser starts, then cancels, then the winner starts`,
@@ -1940,6 +1946,7 @@ const HELD_BY = new Map<string, readonly string[]>([
   [CONTRACT_COMMIT, [CELL.recordCommit]],
   [CONTRACT_ACTIVATION, [CELL.activation]],
   [CONTRACT_INITIAL_LOAD, [CELL.announcer, CELL.announcerRestart]],
+  [CONTRACT_3294, [CELL.angularBoots]],
 ]);
 
 const HANDLER = "packages/navigation-plugin/src/navigate-handler.ts";

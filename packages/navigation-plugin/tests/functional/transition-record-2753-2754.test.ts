@@ -1296,7 +1296,7 @@ describe("the activation's record reaches the router's first transition or commi
     env.release();
     await settle();
 
-    await expect(started).resolves.toBe(errorCodes.TRANSITION_CANCELLED);
+    await expect(started).resolves.toBe("resolved");
     expect(env.router.getState()?.name).toBe("other");
     expect(env.router.getState()?.context.navigation?.navigationType).toBe(
       "push",
@@ -1557,9 +1557,9 @@ describe("the activation's record reaches the router's first transition or commi
     router.stop();
   });
 
-  // The boundary of the rule above: the plugin asks the router for a current
-  // and a previous state, and a start that commits nothing leaves neither.
-  it("a plugin installed after a restart that committed nothing primes it", async () => {
+  // The rule above holds over a start that shows no page: the router keeps the
+  // page it showed before as its previous state (#3294).
+  it("a plugin installed after a restart that committed nothing primes nothing", async () => {
     const mock = new MockNavigation(`${ORIGIN}/home`);
 
     mock.activation = {
@@ -1582,9 +1582,9 @@ describe("the activation's record reaches the router's first transition or commi
     await expect(codeOf(router.start("/about"))).resolves.toBe(
       errorCodes.CANNOT_ACTIVATE,
     );
-    expect([router.getState(), router.getPreviousState()]).toStrictEqual([
+    expect([router.getState(), router.getPreviousState()?.name]).toStrictEqual([
       undefined,
-      undefined,
+      "home",
     ]);
 
     router.usePlugin(
@@ -1593,7 +1593,7 @@ describe("the activation's record reaches the router's first transition or commi
     await router.start("/home");
 
     expect(router.getState()?.context.navigation?.navigationType).toBe(
-      "reload",
+      "replace",
     );
 
     router.stop();

@@ -453,9 +453,8 @@
       "60c6a9238c42",
       "402b811496db",
       "b714fc471a16",
-      "a114139ec37a",
-      "5924dcd6c598",
-      "5f6f9fa043b6"
+      "4f9a2a6e955c",
+      "be42960e9dde"
     ],
     "packages/core/src/namespaces/EventBusNamespace/types.ts": [
       "25d7fcacd30e"
@@ -493,7 +492,6 @@
     "packages/core/src/namespaces/NavigationNamespace/transition/errorHandling.ts": [
       "f34082b7895a",
       "6fcfdef8dd76",
-      "a7da3bc703be",
       "d86754bbed5f",
       "74ffa8e90321",
       "518088e70cd4",
@@ -626,15 +624,10 @@
     ],
     "packages/core/src/namespaces/RouterLifecycleNamespace/RouterLifecycleNamespace.ts": [
       "97f1fc027783",
-      "8d6cf9012529",
-      "7613b2caa503",
-      "321d351964d2",
-      "a7aad1759b8e",
+      "03c428706b95",
+      "09eb1de56030",
       "08105527f94e",
-      "dfae1bf4356a",
-      "4f5accc1194f",
-      "ce33a5deb413",
-      "bbc42a462d5c",
+      "17de2a641574",
       "c38118c675cc"
     ],
     "packages/core/src/namespaces/RoutesNamespace/constants.ts": [
@@ -870,8 +863,7 @@
       "caf0e5a01254",
       "e678adc0e42e",
       "b7d38fb89d29",
-      "d9e1ac85b034",
-      "c1e9c76a481a",
+      "49dddaa4b2c2",
       "00cf20bf6aaa",
       "ebe67c50ad0a",
       "a89e2e9eb92d",
@@ -912,15 +904,15 @@
       "aebde1114262",
       "b841a8bba907",
       "fc0eac7e0470",
-      "5cb718e4c216",
+      "d1abc00de40a",
       "7e1c5c29e383",
       "cea13a6303c7",
       "64fb06702963",
       "2b0941091f07",
       "1329412995bd",
       "fe036932ef46",
-      "6ae5326bb77a",
-      "1abb7c4e8b66",
+      "978e4b36f25e",
+      "c798d0cb5c44",
       "37a6e93bcc23",
       "5d1edf1d1bc2",
       "11a57a298a02",
@@ -2026,7 +2018,8 @@
       "c98dc02e8edd",
       "78fee6639e0e",
       "209506b2a07d",
-      "520b6368f7d2"
+      "520b6368f7d2",
+      "9e35e504018f"
     ],
     "packages/browser-plugin/CLAUDE.md": [
       "0e3f2797b8cf",
@@ -2039,9 +2032,9 @@
     ],
     "packages/core/ARCHITECTURE.md": [
       "314b45b722ac",
-      "68283e361ba0",
       "38af782a4bc5",
-      "8ea6be66cba2",
+      "2554903761e9",
+      "36434dbf8eac",
       "ff67da65bae4",
       "3fa8356e7921",
       "d5a964e64d00",
@@ -2062,7 +2055,7 @@
     ],
     "packages/core/CLAUDE.md": [
       "7a2d1382b7c6",
-      "833a016b61ea",
+      "7ae473611fc6",
       "052ab94e7a6f",
       "f27269ba98dd",
       "f63d566713b2",
@@ -2136,17 +2129,17 @@
       "8365ffe7c44a",
       "6fc6085a52dd",
       "ba65a52d5830",
-      "d2366fa87df4",
+      "4f9e8b8ccce5",
       "e1b7d8e6da44",
-      "57737527754e",
-      "39e104df347b",
+      "0b7c3f219bc4",
+      "6c27c53ce2df",
       "2a70486434a4",
       "b48ef019f6c1",
       "d3074c24628c",
       "23b367096d4f",
       "f3043589c680",
       "090805907b51",
-      "401bebc3e86e",
+      "041871222eef",
       "8da0051899ff",
       "aa26b0e5ec97",
       "ec33eb0bfe53",
@@ -2204,6 +2197,7 @@
       "46ed6a9d3b1d"
     ],
     "packages/core/src/namespaces/NavigationNamespace/CLAUDE.md": [
+      "b1322150f931",
       "2981d6f93d76",
       "727251bdafcd",
       "7e8df41b98e4",
@@ -2303,7 +2297,7 @@
     ],
     "packages/ssr-utils/CLAUDE.md": [
       "0e1f82c27593",
-      "7969144a4206",
+      "f57948f9ebaf",
       "3d61de94b4f8",
       "c80b17d178d2",
       "d0562eb5cd02",

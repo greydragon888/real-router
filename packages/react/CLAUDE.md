@@ -391,9 +391,9 @@ useRouteEnter(({ route, previousRoute }) => {
 ### useRoute throws when route is undefined
 
 `useRoute()` returns `{ navigator, route: State<P>, previousRoute?: State }` —
-`route` is **non-nullable**. The hook throws when the router has no active state
-(unstarted, stopped, or disposed), so a consumer never guards against
-`undefined`:
+`route` is **non-nullable**. The hook throws while the router shows no page —
+before the first one opens, and after a stop or a dispose — so a consumer never
+guards against `undefined`:
 
 ```tsx
 // Unnecessary — `route` is never undefined here:
@@ -407,10 +407,9 @@ const id = route.params.id;
 ```
 
 Throws with `"useRoute called with no active route. Did you forget to await
-router.start() before rendering, or is the router stopped/disposed?"` if
-mounted before `await router.start()` resolves. `useRouteNode(name)` keeps the
-nullable shape — `route === undefined` there means "node inactive", a
-legitimate business state, not lifecycle misuse.
+router.start() before rendering, or is the router stopped/disposed?"`.
+`useRouteNode(name)` keeps the nullable shape — `route === undefined` there means
+"node inactive", a legitimate business state, not lifecycle misuse.
 
 ### Typed route params via generic
 

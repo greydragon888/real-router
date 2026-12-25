@@ -37,8 +37,7 @@ describe("router.start() - lifecycle events", () => {
         expect(startListener).toHaveBeenCalledTimes(1);
       });
 
-      // Issue: Two-phase start - ROUTER_START emits AFTER successful transition
-      it("should emit ROUTER_START event after transition succeeds (two-phase start)", async () => {
+      it("should emit ROUTER_START before the start navigation begins", async () => {
         const startListener = vi.fn();
         const transitionStartListener = vi.fn();
         const transitionSuccessListener = vi.fn();
@@ -68,9 +67,7 @@ describe("router.start() - lifecycle events", () => {
         const transitionSuccessOrder =
           transitionSuccessListener.mock.invocationCallOrder[0];
 
-        // R3: completeStart() fires ROUTER_START BEFORE navigateToState(),
-        // so ROUTER_START now comes BEFORE TRANSITION_START (reversed from R2).
-        // Order: ROUTER_START → TRANSITION_START → TRANSITION_SUCCESS
+        // ROUTER_START → TRANSITION_START → TRANSITION_SUCCESS
         expect(startOrder).toBeLessThan(transitionStartOrder);
         expect(transitionStartOrder).toBeLessThan(transitionSuccessOrder);
       });
@@ -223,11 +220,6 @@ describe("router.start() - lifecycle events", () => {
         expect(transitionErrorListener.mock.calls[0][2]).toBe(blocked);
       });
     });
-
-    // Note: TRANSITION_CANCELLED tests were removed because they required mocking
-    // navigateToState which is now called directly via dependency injection.
-    // TRANSITION_CANCELLED during start() is not a realistic scenario since
-    // start() is synchronous and can't be cancelled by another navigation.;
 
     describe("consistency of TRANSITION_ERROR event parameters", () => {
       it("should have consistent event signature (toState, fromState, error) for ROUTE_NOT_FOUND", async () => {

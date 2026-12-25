@@ -241,12 +241,12 @@ describe("router.start() - boundary gaps (#1190)", () => {
 
       router.subscribe(({ route }) => announced.push(route.name));
 
-      await expect(router.start("/a")).rejects.toMatchObject({
-        code: errorCodes.TRANSITION_CANCELLED,
-      });
+      // The start settles as the navigation that superseded it (#3294).
+      const state = await router.start("/a");
 
       expect(announced).toStrictEqual(["b"]);
-      expect(router.getState()?.name).toBe("b");
+      expect(state.name).toBe("b");
+      expect(state).toBe(router.getState());
 
       router.dispose();
     });
@@ -325,7 +325,8 @@ describe("router.start() - boundary gaps (#1190)", () => {
       await expect(router.start("/home")).rejects.toThrow(
         /returned without calling next/,
       );
-      expect(router.isActive()).toBe(false);
+      expect(router.isActive()).toBe(true);
+      expect(router.getState()).toBeUndefined();
 
       router.dispose();
     });

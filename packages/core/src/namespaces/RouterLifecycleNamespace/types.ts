@@ -2,6 +2,19 @@
 
 import type { AnyOptions, NavigationOptions, Params, State } from "../../types";
 
+/** One `start()`, from its call to the settling of its promise (#3294). */
+export interface StartRun {
+  /**
+   * It has neither begun its navigation nor told why it has none. The exit of
+   * the chain completes a start that ends so.
+   */
+  isPending: boolean;
+  /** A `stop()` ended it, and it rejects with `CANCELLED`. */
+  isStopped: boolean;
+  /** It rejected, or a newer `start()` took the router from it. */
+  isOver: boolean;
+}
+
 export interface RouterLifecycleDependencies {
   // The erased view: these namespaces READ configuration (`defaultRoute`
   // truthiness, `allowNotFound`) — they never resolve a callback, which is
@@ -28,16 +41,16 @@ export interface RouterLifecycleDependencies {
     state: State,
     opts: NavigationOptions,
   ) => State | Promise<State>;
+  /** Rejects as `refusal` does, or settles as what superseded the start (#3294). */
+  bootToRefusal: (refusal: Promise<never>) => State | Promise<State>;
   navigateToNotFound: (path: string) => State;
   matchPath: <P extends Params = Params>(path: string) => State<P> | undefined;
   /** Is the route in the tree? Read when the boot navigation has failed. */
   hasRoute: (name: string) => boolean;
-  /**
-   * The root currently in force. Read on both sides of the boot window so the
-   * commit can tell whether a plugin moved it (#1752).
-   */
-  getRootPath: () => string;
+  /** The exit of a failed navigation, for an address that shows no page (#3088). */
+  reportFailure: (error: unknown) => Error;
   completeStart: () => void;
-  /** True when the FSM is back at IDLE — for detecting a stop() that cancelled a parked start (#1185). */
-  isIdle: () => boolean;
+  isDisposed: () => boolean;
+  /** Does the router run, show no page and open none? */
+  isVacant: () => boolean;
 }

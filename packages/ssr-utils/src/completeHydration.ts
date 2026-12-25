@@ -49,8 +49,11 @@ export type UrlRouter = Router & {
 
 /** What {@link installCompletion} hands to the start it wraps. */
 export interface Completion {
-  /** The start committed `state`, the server's state the step moves from. */
-  readonly started: (state: State) => void;
+  /**
+   * The start answered `state`: the server's state, which the step moves from,
+   * another page's, or what a `start` interceptor answered in its place.
+   */
+  readonly started: (state: State | undefined) => void;
   /**
    * The start failed with `error`: the step is removed, the hold ends, and a
    * step taken while the start ran rejects with `error`.
@@ -132,7 +135,8 @@ function reportFailure(api: PluginApi, error: unknown): void {
  * only the step names — and after a newer navigation supersedes the step's own,
  * it moves once more. A failure of the start's own transition removes the
  * step and ends the hold at once, so a navigation that commits in its place
- * writes its address. Stopping the router removes the step and ends the hold.
+ * writes its address. So does a navigation made in the place of a start whose
+ * path shows no page, and a stop of the router after that transition began.
  *
  * A listener or a name the router refuses throws before the address is
  * held, with nothing left registered: the router has one hold, and the one
@@ -203,17 +207,32 @@ export function installCompletion(
     }
   };
 
-  // The start's own transition is the first to start while it runs; a start
-  // that commits a not-found page starts none, and its commit comes first.
-  const takesStart = (toState: State): void => {
-    startContext ??= toState.context;
+  const letGo = (): void => {
+    dropMember();
+    release();
   };
 
   // A cancel or an error of the start's own transition.
   const failsStart = (toState: State): void => {
     if (toState.context === startContext) {
-      dropMember();
-      release();
+      letGo();
+    }
+  };
+
+  // The start's own transition is the first to start while it runs; a start
+  // that commits a not-found page starts none, and its commit comes first. Over
+  // a path that shows no page the start has neither, and the first is that of a
+  // navigation made in its place.
+  const takesStart = (toState: State): void => {
+    if (startContext !== undefined) {
+      return;
+    }
+
+    if (api.readPath(payload.path).state === undefined) {
+      startContext = {};
+      letGo();
+    } else {
+      startContext = toState.context;
     }
   };
 
@@ -432,6 +451,14 @@ export function installCompletion(
     );
     keep(
       api.addEventListener(events.ROUTER_STOP, () => {
+        // Before the start's own transition a stop is the one `start()` makes
+        // of a router that shows no page, and the step belongs to the start
+        // that follows. One that ends this start rejects it, and `abandon`
+        // removes the step.
+        if (startContext === undefined) {
+          return;
+        }
+
         stopped = true;
         uninstall();
         release();
@@ -448,7 +475,12 @@ export function installCompletion(
 
   return {
     started: (state) => {
-      adopted = state;
+      // A guard that redirects makes the start resolve with the page it led to,
+      // which is not the server's, and a `start` interceptor may answer nothing.
+      if (state?.context === startContext) {
+        adopted = state;
+      }
+
       endStart();
     },
     abandon: (error) => {

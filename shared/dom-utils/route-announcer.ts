@@ -126,8 +126,9 @@ export function createRouteAnnouncer(
     }
   }, SAFARI_READY_DELAY);
 
-  // The initial page load is the commit with no previous route — `start()`'s
-  // — of a router that shows no state when the announcer is created. The
+  // The initial page load is the commit with no previous route — `start()`'s,
+  // or, when its page did not open, that of the navigation that opens one — of a
+  // router that shows no state when the announcer is created. The
   // canonical mount order creates it after that commit; a `start()` after
   // `stop()` changes the page with no load, and is announced.
   let initialLoadPending = router.getState() === undefined;

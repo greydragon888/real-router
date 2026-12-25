@@ -248,12 +248,12 @@ describe("#1644 — nothing commits before the start navigation does", () => {
     const commits = recordCommits(router);
 
     // The start navigation is aborted by the primitive, so its own commit never
-    // lands and the 404 is the final word — one commit, not two.
-    await expect(router.start("/a")).rejects.toMatchObject({
-      code: errorCodes.TRANSITION_CANCELLED,
-    });
+    // lands and the 404 is the final word — one commit, not two — and the start
+    // resolves with it (#3294).
+    const state = await router.start("/a");
 
-    expect(router.getState()?.name).toBe(constants.UNKNOWN_ROUTE);
+    expect(state.name).toBe(constants.UNKNOWN_ROUTE);
+    expect(state).toBe(router.getState());
     expect(commits).toStrictEqual([`${constants.UNKNOWN_ROUTE}@/from-guard`]);
 
     router.dispose();

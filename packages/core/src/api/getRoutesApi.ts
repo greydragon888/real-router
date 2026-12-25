@@ -1069,9 +1069,9 @@ export function getRoutesApi<
       // nothing to tear down out from under anyone (#1612). Dropping the
       // committed state to `undefined` silently leaves every `router.subscribe`
       // consumer rendering a route the router has discarded, and the router
-      // `isActive() === true` with no state — a shape that
-      // otherwise exists only *during* `start()`, which is why an always-on
-      // guard misreads it (path-less `navigateToNotFound()` answers
+      // `isActive() === true` with no state — a shape that otherwise lasts
+      // only until the first page opens, which is why an always-on guard
+      // misreads it (path-less `navigateToNotFound()` answers
       // ROUTER_NOT_STARTED on a started router).
       //
       // Announcing the reset instead was considered and rejected: it would make

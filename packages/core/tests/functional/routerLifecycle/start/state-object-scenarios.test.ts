@@ -126,8 +126,8 @@ describe("router.start() - state object scenarios", () => {
           code: errorCodes.ROUTE_NOT_FOUND,
         });
 
-        // Router should not be started, state should remain undefined
-        expect(router.isActive()).toBe(false);
+        // The router runs and shows no page
+        expect(router.isActive()).toBe(true);
         expect(router.getState()).toBeUndefined();
       });
 
@@ -139,7 +139,7 @@ describe("router.start() - state object scenarios", () => {
           code: errorCodes.ROUTE_NOT_FOUND,
         });
 
-        expect(router.isActive()).toBe(false);
+        expect(router.isActive()).toBe(true);
         expect(router.getState()).toBeUndefined();
       });
 
@@ -166,7 +166,7 @@ describe("router.start() - state object scenarios", () => {
           code: errorCodes.ROUTE_NOT_FOUND,
         });
 
-        expect(router.isActive()).toBe(false);
+        expect(router.isActive()).toBe(true);
         expect(router.getState()).toBeUndefined();
       });
 
@@ -619,7 +619,7 @@ describe("router.start() - state object scenarios", () => {
         });
       });
 
-      it("should not start router when invalid state object is provided", async () => {
+      it("should start the router and show no page when invalid state object is provided", async () => {
         const invalidState = {
           name: "nonexistent.route",
           params: {},
@@ -638,8 +638,9 @@ describe("router.start() - state object scenarios", () => {
           // Expected error
         }
 
-        expect(router.isActive()).toBe(false);
-        expect(startListener).not.toHaveBeenCalled();
+        expect(router.isActive()).toBe(true);
+        expect(router.getState()).toBeUndefined();
+        expect(startListener).toHaveBeenCalledTimes(1);
       });
 
       it("should emit TRANSITION_ERROR event for invalid state object", async () => {
@@ -829,9 +830,11 @@ describe("router.start() - state object scenarios", () => {
         expect(pathError.code).toBe(errorCodes.ROUTE_NOT_FOUND);
         expect(stateError.code).toBe(errorCodes.ROUTE_NOT_FOUND);
 
-        // Both routers should not be started
-        expect(router1.isActive()).toBe(false);
-        expect(router2.isActive()).toBe(false);
+        // Both routers run and show no page
+        expect(router1.isActive()).toBe(true);
+        expect(router1.getState()).toBeUndefined();
+        expect(router2.isActive()).toBe(true);
+        expect(router2.getState()).toBeUndefined();
 
         router1.stop();
         router2.stop();

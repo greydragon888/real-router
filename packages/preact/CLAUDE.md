@@ -239,9 +239,10 @@ const { navigator, route } = useRoute(); // Re-renders on every navigation
 ### useRoute throws when route is undefined
 
 `useRoute()` returns `{ navigator, route: State<P>, previousRoute?: State }` —
-`route` is **non-nullable**. The hook throws if the router has no active state
-(unstarted, stopped, disposed). `useRouteNode(name)` stays nullable — node
-inactivity is a legitimate business state, not a lifecycle error.
+`route` is **non-nullable**. The hook throws while the router shows no page:
+before the first one opens, and after a stop or a dispose. `useRouteNode(name)`
+stays nullable — node inactivity is a legitimate business state, not a lifecycle
+error.
 
 ```tsx
 // Unnecessary — `route` is never undefined here:

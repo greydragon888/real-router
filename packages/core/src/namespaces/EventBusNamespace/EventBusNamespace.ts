@@ -598,7 +598,7 @@ export class EventBusNamespace {
     this.#fsm.send(routerEvents.LEAVE_APPROVE, payload);
   }
 
-  sendFail(fromState?: State, error?: Error, nav?: object): void {
+  sendFail(fromState: State | undefined, error: Error, nav: object): void {
     this.#fsm.send(routerEvents.FAIL, { nav, fromState, error });
   }
 
@@ -814,10 +814,6 @@ export class EventBusNamespace {
 
   isStarting(): boolean {
     return this.#fsm.getState() === routerStates.STARTING;
-  }
-
-  isIdle(): boolean {
-    return this.#fsm.getState() === routerStates.IDLE;
   }
 
   /**
@@ -1444,31 +1440,16 @@ export class EventBusNamespace {
 
     fsm.on(routerStates.READY, routerEvents.SYSTEM_COMMIT, handleSystemCommit);
 
-    // ⚑ The FAIL action is SPLIT BY EDGE (#1671), and that split is what let
-    // `toState` leave the payload. The two in-band edges report a navigation's
-    // failure, so the target is the machine's own `inflight` — measured
-    // identical to what the payload carried on every one of 206 in-band FAILs
-    // across the functional tier. `STARTING --FAIL--> IDLE` is not a navigation
-    // failure at all: it is how a thrown `start()` unwinds, its sender names no
-    // navigation, and reading the context there would name whatever a
-    // previously CANCELLED navigation left behind. The table carries that
-    // distinction instead of the caller.
-    //
-    // ⚠ Reading the context here is only safe while EVERY sender that reaches
-    // an in-band edge names its navigation — the split is by EDGE, and the edge
-    // cannot tell a navigation's failure from a report that merely happened
-    // during one. A `ROUTE_NOT_FOUND` sent from `RouterLifecycleNamespace.start`
-    // through the table would be exactly that second thing: a `start()` resuming
-    // inside the band would report the LIVE navigation's target as the thing
-    // that failed, and take the band away from it. No such sender exists —
-    // `#unwindFailedStart` reports instead — which keeps this line honest. See `mayFail` on what a new one would cost.
+    // ⚑ Both FAIL edges are in the band and `mayFail` admits the navigation the
+    // machine carries alone, so the target is the machine's own `inflight` and
+    // the payload has no `toState` (#1671). A failure with no navigation behind
+    // it goes to the observers past the machine, through `failNavigation`.
     const emitNavigationFail = (payload: RouterPayloads["FAIL"]): void => {
       const inflight = this.#fsm.getContext().inflight;
 
       // ⚑ Close the scope (#1716) — same position and same reasoning as the
-      // `CANCEL` action above. Registered on the two IN-BAND edges only, which
-      // is what makes the read safe; `STARTING --FAIL--> IDLE` has its own
-      // action precisely because it is not a navigation's failure.
+      // `CANCEL` action above. Registered on in-band edges only, which is what
+      // makes the read safe.
       inflight?.detachExternalBridge?.();
 
       this.emitTransitionError(
@@ -1484,9 +1465,5 @@ export class EventBusNamespace {
       routerEvents.FAIL,
       emitNavigationFail,
     );
-
-    fsm.on(routerStates.STARTING, routerEvents.FAIL, (payload) => {
-      this.emitTransitionError(undefined, payload.fromState, payload.error);
-    });
   }
 }

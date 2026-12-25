@@ -50,7 +50,6 @@ import {
   StateNamespace,
 } from "./namespaces";
 import { isAsyncResult } from "./namespaces/NavigationNamespace/constants";
-import { asFailure } from "./namespaces/NavigationNamespace/transition/errorHandling";
 import {
   adoptOptionBags,
   weakOrigins,
@@ -79,6 +78,7 @@ import type {
   DependencyDiagnostics,
 } from "./dependenciesStore";
 import type { RouterInternals } from "./internals";
+import type { StartRun } from "./namespaces/RouterLifecycleNamespace";
 import type { TreeChangedChannel } from "./namespaces/RoutesNamespace";
 import type {
   AdoptedOrigins,
@@ -185,8 +185,16 @@ export class Router<
    * member takes those checks too (#2786). `unknown`, because an
    * interceptor that skips `next()` returns whatever it returns, and
    * `#runStart` asks for a thenable.
+   *
+   * `run` is the start it is built for: an interceptor may call `next()` when
+   * the router has gone on to another.
    */
-  readonly #startChain: (path: string) => unknown;
+  readonly #startChain: (path: string, run: StartRun) => unknown;
+
+  // The last `start()` that took the router, read only once there was one. A
+  // start asks its own record, and not the machine, whether it still holds the
+  // router: the machine may carry a newer one by then (#3294).
+  #lastStart!: StartRun;
 
   /**
    * The href door's own run of the `forwardState` chain, above the route-default
@@ -596,13 +604,12 @@ export class Router<
       );
     };
 
-    this.#startChain = createInterceptable(
-      SEAM.start,
-      (path: string) => {
-        return this.#lifecycle.start(path);
-      },
-      interceptorsMap,
-    );
+    this.#startChain = (startPath, run) =>
+      createInterceptable(
+        SEAM.start,
+        (path: string) => this.#lifecycle.start(path, run),
+        interceptorsMap,
+      )(startPath);
 
     // ⚑ Named rather than passed as a literal, so an adapter below can reach
     // `internals.checks` at CALL time without a WeakMap hop per call. The
@@ -1119,10 +1126,11 @@ export class Router<
     // `isStarting()` is included (#1185): a stop() while `start()` is parked in
     // an async start-interceptor (FSM STARTING, before `next()`) must cancel the
     // start, not silently no-op. `sendStop()` takes STARTING → IDLE (FSM table),
-    // and `RouterLifecycleNamespace.start` re-checks `isIdle()` after the
-    // interceptor chain and rejects with TRANSITION_CANCELLED — mirroring the
-    // guard-phase behavior (which already cancels from TRANSITION_STARTED). A
-    // stop after the commit is caught at the chain's exit (#refuseStoppedStart).
+    // and `RouterLifecycleNamespace.start` asks after the interceptor chain
+    // whether its start is over and rejects with TRANSITION_CANCELLED —
+    // mirroring the guard-phase behavior (which already cancels from
+    // TRANSITION_STARTED). A stop after the commit is caught at the chain's
+    // exit (#refuseStoppedStart).
     if (
       !this.#eventBus.isReady() &&
       !this.#eventBus.isTransitioning() &&
@@ -1131,6 +1139,7 @@ export class Router<
       return this;
     }
 
+    this.#lastStart.isStopped = true;
     // The STOP edge's `update` shifts the pair — the facade only sends.
     this.#eventBus.sendStop();
 
@@ -1570,15 +1579,15 @@ export class Router<
     const current = this.#state.get();
 
     // #1172: a path-less call derives the default path from the committed state.
-    // During the two-phase start window the router is active (`isActive()` true)
-    // while `getState()` is still undefined, so throw an actionable RouterError
-    // instead of a cryptic `TypeError` from dereferencing the absent state —
-    // same class as the #939 always-on invariant guards. Unconditional on the
-    // in-flight question above: there is no path to derive either way.
+    // An active router has none before its first page opens and after one that
+    // did not (#3294), so throw an actionable RouterError instead of a cryptic
+    // `TypeError` from dereferencing the absent state — same class as the #939
+    // always-on invariant guards. Unconditional on the in-flight question
+    // above: there is no path to derive either way.
     if (current === undefined) {
       throw atNavigateToNotFound.code(
         errorCodes.ROUTER_NOT_STARTED,
-      )`cannot derive the path before the start navigation commits — pass an explicit path`;
+      )`cannot derive the path while the router shows no page — pass an explicit path`;
     }
 
     return this.#navigation.navigateToNotFound(current.path);
@@ -1601,46 +1610,72 @@ export class Router<
     return isAsyncResult(result) ? result : Promise.resolve(result);
   }
 
+  /**
+   * May a `start()` begin the router's lifecycle anew (#3294)? It may where the
+   * router runs and shows no page, because its first page did not open. Not
+   * while a navigation runs, nor before the last start has begun its own or
+   * told why it has none: its `onStart` hooks run there.
+   */
+  #canRestart(): boolean {
+    return (
+      this.#eventBus.isReady() &&
+      this.#state.get() === undefined &&
+      !this.#lastStart.isPending
+    );
+  }
+
   #runStart(startPath: string): Promise<State> {
-    if (!this.#eventBus.canStart()) {
+    const restarts = this.#canRestart();
+
+    if (!restarts && !this.#eventBus.canStart()) {
       return Promise.reject(CACHED_ALREADY_STARTED_ERROR);
     }
 
-    // BELOW the `canStart()` refusal (#2778): the ban refuses a restart, and a
-    // `start()` on a started router restarts nothing, so it keeps the
-    // rejection it gets everywhere else.
+    // BELOW the refusal (#2778): the ban is for a `start()` the router would
+    // take, and one it would not keeps the rejection it gets everywhere else.
     this.#assertNotReentrant();
 
     // ⚑ Before the interceptor chain, which may supply the path: a check here
     // refuses synchronously, and the always-on guard after the chain rejects.
     runChecks(getInternals(this).checks, POSITION["start:entry"], startPath);
 
+    if (restarts) {
+      // Before the `onStop` hooks: one of them may start the router itself.
+      this.#lastStart.isOver = true;
+      this.#eventBus.sendStop();
+
+      // An `onStop` hook may have started the router itself, or disposed it.
+      if (!this.#eventBus.canStart()) {
+        return Promise.reject(CACHED_ALREADY_STARTED_ERROR);
+      }
+    }
+
+    const run: StartRun = { isPending: true, isStopped: false, isOver: false };
+
+    this.#lastStart = run;
+    this.#navigation.endBoot();
+
     // FSM bookkeeping is split across the facade and RouterLifecycleNamespace by
     // design, NOT a missed consolidation (#940): `sendStart()` runs HERE, before
-    // the interceptor chain, so the STARTING window spans the whole start
-    // pipeline. A pre-`next()` interceptor throw then unwinds via STARTING →
-    // `sendFail`, which emits TRANSITION_ERROR from STARTING (EventBusNamespace
-    // FAIL action) for `onTransitionError` plugins. Moving `sendStart()` into the
-    // namespace (the interceptor *target*) would skip STARTING on a pre-`next()`
-    // throw — the namespace is never reached — silently dropping that
-    // TRANSITION_ERROR: a #668 regression. The commit (`completeStart`) lives in
-    // the namespace; recovery needs facade state (`#state`, `#lifecycle`), so it
-    // stays here in `#unwindFailedStart`.
+    // the interceptor chain, so the STARTING window covers each interceptor up to its
+    // `next()` and a navigation from there is refused. The launch
+    // (`completeStart`) lives in the namespace, the chain's target; a chain that
+    // ends before it completes the launch at its exit (`#completeLaunch`).
     this.#eventBus.sendStart();
 
-    // Convert sync interceptor throws to rejections so the recovery path is
+    // Convert sync interceptor throws to rejections so `#unwindFailedStart` is
     // reachable; otherwise the throw escapes synchronously, the FSM is left in
     // STARTING, and the router is permanently bricked (#668).
     let internalStart: Promise<State>;
 
     try {
-      const chainResult: unknown = this.#startChain(startPath);
+      const chainResult: unknown = this.#startChain(startPath, run);
 
       // A `start` interceptor that returns without calling next() yields a
       // non-thenable (typically undefined); the `.then` below would then throw
       // a cryptic `TypeError: ...reading 'then'` and leave the FSM stuck in
-      // STARTING. Reject with an actionable message so recovery unwinds via
-      // #unwindFailedStart — the same deferred-crash class as the #939
+      // STARTING. Reject with an actionable message, which
+      // #unwindFailedStart reports — the same deferred-crash class as the #939
       // start-path guard (#1411). What it does return is adopted, so the `.then`
       // below runs on core's promise, never on the interceptor's value (#3110).
       internalStart =
@@ -1655,31 +1690,31 @@ export class Router<
 
     return internalStart.then(
       (state) => {
-        this.#refuseStoppedStart();
+        this.#refuseStoppedStart(run);
+
+        if (run.isPending) {
+          this.#completeLaunch(run);
+        }
 
         return state;
       },
-      (error: unknown) => this.#unwindFailedStart(error),
+      (error: unknown) => this.#unwindFailedStart(error, run),
     );
   }
 
   /**
-   * `IDLE` at the exit of the `start` interceptor chain means `stop()` ran
-   * during this start, so the start rejects with `CANCELLED` whatever the chain
-   * settled with (#2976). The target of the chain asks the same question when
-   * `next()` reaches it, before the commit (#1185); asked at the exit, it also
-   * covers a stop after the commit and one under an interceptor that never
-   * calls `next()`.
+   * A `stop()` that ran while this start was the router's last one makes it
+   * reject with `CANCELLED` whatever the chain settled with (#2976), a router
+   * started again since included. The target of the chain asks as well, when
+   * `next()` reaches it and before the commit (#1185); asked at the exit of the
+   * chain, the question also covers a stop after the commit and one under an
+   * interceptor that never calls `next()`.
    *
-   * ⚠ `DISPOSED` is not `IDLE`: a `dispose()` during the start is not a stop,
-   * and the rest of the pipeline decides its outcome (#1186).
-   *
-   * ⚠ A `stop()` and a new `start()` before the first start's promise settles
-   * are unsupported, an interceptor of the first still running or not: the
-   * first one's exit reads the machine, which the second start has moved.
+   * ⚠ A `dispose()` during the start is not a stop, and the rest of the pipeline
+   * decides its outcome (#1186).
    */
-  #refuseStoppedStart(): void {
-    if (this.#eventBus.isIdle()) {
+  #refuseStoppedStart(run: StartRun): void {
+    if (run.isStopped) {
       const cancelled = markThrownError(
         new RouterError(errorCodes.TRANSITION_CANCELLED),
       );
@@ -1788,50 +1823,50 @@ export class Router<
   }
 
   /**
-   * Settles the FSM after a failed start pipeline, then re-throws so the
-   * rejection still surfaces to the caller. Four cases, by what the pipeline
-   * reached before throwing:
-   *
-   * - **Stopped, IDLE**: `stop()` ran during this start, so the start rejects
-   *   with `CANCELLED` instead of the chain's error and nothing is left to
-   *   unwind — `#refuseStoppedStart`, asked before the branches below.
-   * - **Pre-commit, READY** (`isReady()` and no committed state): an interceptor
-   *   threw after `completeStart()` reached READY but before any state committed
-   *   (e.g. an activation guard blocked the start navigation) — return READY →
-   *   IDLE via `stop()` so the router is reusable.
-   * - **Pre-commit, STARTING** (`isStarting()`): the pipeline threw before
-   *   `completeStart()` — a sync interceptor throw before `next()`, or a throw
-   *   inside the namespace before commit — so unwind STARTING → IDLE via
-   *   `sendFail`, which also emits TRANSITION_ERROR from STARTING (#668).
-   * - **Post-commit, READY with committed state** (neither branch fires): a
-   *   loader/interceptor threw AFTER `navigateToState` committed and emitted
-   *   TRANSITION_SUCCESS (the SSR/RSC loader window). Keep the committed state —
-   *   rolling back would retract an observed success ("phantom success", #763);
-   *   the error still surfaces via the re-throw.
-   *
-   * `STARTING` is the one case this method reports, so there the exit's rule
-   * holds (#3088): the caller gets the object the observers get, a value that
-   * is not an `Error`, or cannot be read, wrapped in one. On `READY` it rethrows
-   * the error it was handed.
+   * Completes the launch of a start whose chain ended before the start reached
+   * its address: an interceptor threw before `next()` or answered without
+   * calling it, or nothing supplied a path. A router that was asked to start
+   * runs (#3294).
    */
-  #unwindFailedStart(error: unknown): never {
-    this.#refuseStoppedStart();
+  #completeLaunch(run: StartRun): void {
+    this.#eventBus.sendStarted();
+    // An `onStart` hook may have stopped the router.
+    this.#refuseStoppedStart(run);
+    run.isPending = false;
+  }
 
-    // An end like any other navigation's: a guard of another router may wait
-    // on this start.
-    recordNavigationEnd(error);
+  /**
+   * Rejects a start that did not open its page, and leaves the router running:
+   * only `stop()` and `dispose()` stop it (#3294).
+   * - **Stopped**: the start rejects with `CANCELLED` instead of the chain's
+   *   error — `#refuseStoppedStart`.
+   * - **Pending**: nobody was told yet. The launch is completed, `onStart`
+   *   first, and the failure leaves through the exit of every failed navigation
+   *   (#3088): the caller gets the object the observers get, a value that is not
+   *   an `Error`, or cannot be read, wrapped in one.
+   * - **Otherwise** the start has told its own failure, and an error an
+   *   interceptor threw after `next()` reaches the caller alone. A page the
+   *   navigation committed stays: taking it back would retract a success the
+   *   observers were told of (#763).
+   */
+  #unwindFailedStart(error: unknown, run: StartRun): never {
+    this.#refuseStoppedStart(run);
+    run.isOver = true;
 
-    if (this.#eventBus.isStarting()) {
-      const failure = asFailure(error);
+    if (run.isPending) {
+      this.#completeLaunch(run);
 
-      this.#eventBus.sendFail(undefined, failure);
+      const failure = this.#navigation.reportFailure(error);
+
+      // An observer that heard it may have stopped the router.
+      this.#refuseStoppedStart(run);
 
       throw failure;
     }
 
-    if (this.#eventBus.isReady() && this.#state.get() === undefined) {
-      this.#eventBus.sendStop();
-    }
+    // An end like any other navigation's: a guard of another router may wait
+    // on this start.
+    recordNavigationEnd(error);
 
     throw error;
   }

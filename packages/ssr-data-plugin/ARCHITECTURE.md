@@ -171,7 +171,7 @@ router.start(url)
         └── return state
 ```
 
-The interceptor runs **after** route resolution. If guards block the navigation, `next()` rejects and the loader never runs.
+The loader runs **after** the page has opened. When a guard refuses the page, `next()` rejects and no loader runs. When one redirects, `next()` resolves with the page it leads to, and that page's loader runs.
 
 ### subscribeLeave handler — CSR revalidation
 

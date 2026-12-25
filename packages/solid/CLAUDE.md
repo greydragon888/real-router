@@ -316,8 +316,8 @@ const { route } = routeState(); // Read inside reactive context
 ### useRoute throws when route is undefined
 
 `useRoute()` returns `Accessor<{ route: State<P>; previousRoute?: State }>` —
-`route` is **non-nullable**. The hook throws if the router has no active state
-(unstarted, stopped, disposed) at the point of subscription.
+`route` is **non-nullable**. The hook throws if the router shows no page at the
+point of subscription: before the first one opens, and after a stop or a dispose.
 `useRouteNode(name)` and `useRouteStore()` stay nullable — node inactivity is
 a legitimate business state, not a lifecycle error.
 

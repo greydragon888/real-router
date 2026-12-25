@@ -454,6 +454,11 @@ const PLACES: Readonly<Record<string, Row>> = {
     "door",
     "the hydration step, once the application has left the server's page",
   ],
+  "packages/ssr-utils/src/completeHydration.ts › takesStart": [
+    "readPath",
+    "reader",
+    "whether the start has a page of its own: the start names the refusal",
+  ],
   "packages/ssr-utils/src/getStaticPaths.ts › forwardedHref": [
     "buildPath, forwardState",
     "operation",
@@ -540,6 +545,8 @@ const PLACES: Readonly<Record<string, Row>> = {
 const CATCHES: Readonly<Record<string, string>> = {
   "packages/navigation-plugin/src/plugin.ts › traverseToLast":
     "turns a synchronous throw into the rejection of its promise",
+  "packages/ssr-utils/src/completeHydration.ts › installCompletion":
+    "takes back what it registered; the listener that reads runs later, outside it",
   "packages/ssr-utils/src/completeHydration.ts › takeStep":
     "reports what core does not, and rejects with the same object",
   "packages/ssr-utils/src/hydrateRouter.ts › hydrate":

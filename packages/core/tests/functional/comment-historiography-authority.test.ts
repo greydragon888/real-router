@@ -1049,11 +1049,6 @@ const NARRATION_BASELINE: readonly Row[] = [
     count: 1,
   },
   {
-    file: "packages/core/src/namespaces/RouterLifecycleNamespace/RouterLifecycleNamespace.ts",
-    form: "had + participle",
-    count: 1,
-  },
-  {
     file: "packages/core/src/namespaces/RoutesNamespace/RoutesNamespace.ts",
     form: "was/were + state",
     count: 1,

@@ -429,7 +429,7 @@ describe("#2787 — a quiet cancel leaves the band through CANCEL", () => {
     expectSettled(router);
   });
 
-  it("a quiet cancel of the START navigation unwinds the router as a refusal does", async () => {
+  it("a quiet cancel of the START navigation leaves the router started with no page, as a refusal does", async () => {
     const quiet = createFixture([
       {
         name: "t",
@@ -446,15 +446,17 @@ describe("#2787 — a quiet cancel leaves the band through CANCEL", () => {
       (error) => codeOf(error) === errorCodes.CANNOT_ACTIVATE,
     );
 
-    expect(quiet.log).toStrictEqual(["$start", "START:t", "CANCEL:t", "$stop"]);
+    expect(quiet.log).toStrictEqual(["$start", "START:t", "CANCEL:t"]);
     expect(refused.log).toStrictEqual([
       "$start",
       "START:t",
       "ERROR:t:CANNOT_ACTIVATE",
-      "$stop",
     ]);
-    expect(quiet.router.isActive()).toBe(false);
-    expect(refused.router.isActive()).toBe(false);
+
+    for (const { router } of [quiet, refused]) {
+      expect(router.isActive()).toBe(true);
+      expect(router.getState()).toBeUndefined();
+    }
   });
 
   it("a navigation started from the signal's abort listener is refused on both arcs", async () => {

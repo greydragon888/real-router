@@ -187,8 +187,9 @@ describe("router.start() - error handling", () => {
           // Expected to throw
         }
 
-        // Router should NOT be started (route not found)
-        expect(router.isActive()).toBe(false);
+        // The router runs and shows no page (route not found)
+        expect(router.isActive()).toBe(true);
+        expect(router.getState()).toBeUndefined();
 
         // Error should be logged
         expect(errorSpy).toHaveBeenCalledWith(
@@ -369,7 +370,7 @@ describe("router.start() - error handling", () => {
         expect(router.getState()?.name).toBe("home");
       });
 
-      it("should allow start() after failed async transition resets isActive", async () => {
+      it("should allow start() after a failed async transition left no page", async () => {
         lifecycle.addActivateGuard(
           "home",
           () => () => Promise.reject(new Error("Guard error")),
@@ -381,7 +382,8 @@ describe("router.start() - error handling", () => {
           // Expected to fail
         }
 
-        expect(router.isActive()).toBe(false);
+        expect(router.isActive()).toBe(true);
+        expect(router.getState()).toBeUndefined();
 
         await router.start("/users");
 
@@ -490,8 +492,8 @@ describe("router.start() - error handling", () => {
         expect(transitionSuccessListener).not.toHaveBeenCalled();
       });
 
-      // Two-phase start - Router is NOT started if transition fails
-      it("should NOT start router when transition fails (two-phase start)", async () => {
+      // The launch does not depend on the first navigation (#3294)
+      it("should start router and show no page when transition fails", async () => {
         router.stop();
 
         lifecycle.addActivateGuard("users.list", () => () => {
@@ -511,13 +513,10 @@ describe("router.start() - error handling", () => {
           // Expected
         }
 
-        expect(router.isActive()).toBe(false);
+        expect(router.isActive()).toBe(true);
+        expect(router.getState()).toBeUndefined();
         expect(startListener).toHaveBeenCalledTimes(1);
       });
-
-      // Note: TRANSITION_CANCELLED test was removed because it required mocking
-      // navigateToState. TRANSITION_CANCELLED during start() is not a realistic
-      // scenario since start() is synchronous.
     });
   });
 
@@ -597,9 +596,9 @@ describe("router.start() - error handling", () => {
     });
   });
 
-  // #668: a misbehaving start interceptor must not brick the router. The
-  // catch block in Router.start() now recovers from STARTING by emitting
-  // sendFail() (FSM → IDLE), so a subsequent start() can succeed.
+  // #668: a misbehaving start interceptor must not brick the router. The start
+  // completes the launch and then rejects (#3294), so a subsequent start() can
+  // succeed.
   describe("start-pipeline recovery from stuck STARTING", () => {
     it("recovers FSM after sync-throwing start interceptor — subsequent start() succeeds", async () => {
       const localRouter = createTestRouter();
@@ -615,7 +614,8 @@ describe("router.start() - error handling", () => {
         "sync interceptor throw",
       );
 
-      expect(localRouter.isActive()).toBe(false);
+      expect(localRouter.isActive()).toBe(true);
+      expect(localRouter.getState()).toBeUndefined();
 
       // Drop the bad interceptor and retry — router must be usable
       removeInterceptor();
@@ -644,7 +644,8 @@ describe("router.start() - error handling", () => {
         "async interceptor reject",
       );
 
-      expect(localRouter.isActive()).toBe(false);
+      expect(localRouter.isActive()).toBe(true);
+      expect(localRouter.getState()).toBeUndefined();
 
       removeInterceptor();
 
@@ -753,25 +754,28 @@ describe("router.start() - error handling", () => {
 
       expect(heard).toHaveLength(1);
       expect(heard[0]).toMatchObject({ code: errorCodes.CANNOT_ACTIVATE });
-      expect(localRouter.isActive()).toBe(false);
+      expect(localRouter.isActive()).toBe(true);
+      expect(localRouter.getState()).toBeUndefined();
+
+      localRouter.stop();
     });
   });
 
   // #8 / #4: start(undefined) with NO browser-plugin. Core is platform-agnostic:
   // `start(path)` requires a string, and without browser-plugin's `start`
-  // interceptor nothing injects a location. The actionable error shape is now
-  // pinned by the #939 guard tests above; this test pins the orthogonal
-  // invariant that must NOT regress: the Bug #1 FSM recovery that unwinds
-  // STARTING back to IDLE on a start-pipeline throw, so the router is reusable.
+  // interceptor nothing injects a location. The actionable error shape is
+  // pinned by the #939 guard tests below; this test pins the orthogonal
+  // invariant: a start-pipeline throw does not leave the FSM in STARTING, so
+  // the router is reusable.
   describe("#8: start(undefined) without browser-plugin recovers the FSM", () => {
-    it("rejects, leaves the FSM recovered (isActive false), and a later start() succeeds", async () => {
+    it("rejects, leaves the router running with no page, and a later start() succeeds", async () => {
       const localRouter = createTestRouter(); // no browser-plugin
 
       await expect(localRouter.start(undefined as never)).rejects.toThrow();
 
-      // Regression we pin (#1 fix): the half-started FSM unwound STARTING → IDLE
-      // instead of getting stuck, so the router is not bricked.
-      expect(localRouter.isActive()).toBe(false);
+      // The launch was completed instead of getting stuck in STARTING, so the
+      // router is not bricked.
+      expect(localRouter.isActive()).toBe(true);
       expect(localRouter.getState()).toBeUndefined();
 
       // Recovery: a subsequent well-formed start() must succeed.
@@ -853,8 +857,8 @@ describe("router.start() - error handling", () => {
         /\[router\.start\] path must be a string, got undefined/,
       );
 
-      // No regression of the #1 FSM recovery: STARTING unwound back to IDLE.
-      expect(localRouter.isActive()).toBe(false);
+      // Not stuck in STARTING: the router runs and shows no page.
+      expect(localRouter.isActive()).toBe(true);
       expect(localRouter.getState()).toBeUndefined();
 
       // The guarded rejection is a plain TypeError (a programmer-error invariant,
@@ -884,16 +888,10 @@ describe("router.start() - error handling", () => {
     });
   });
 
-  // `STARTING --FAIL--> IDLE` is how a thrown start unwinds, and it is NOT a
-  // navigation failure — there is no target to name, and its one sender,
-  // `Router.#unwindFailedStart`, names none.
-  //
-  // Since #1671 that distinction is carried by the TABLE rather than by the
-  // caller: the two IN-BAND FAIL edges read the target off `ctx.inflight` (the
-  // payload stopped carrying one), while THIS edge has its own action that names
-  // none. The difference is only observable after a CANCELLED navigation,
-  // because cancelling no longer clears `inflight` — so a start that fails
-  // afterwards would report the cancelled route as the thing that failed.
+  // A start that throws before its navigation has no target to name, and its
+  // report goes to the observers past the machine. The FAIL edges read theirs
+  // off `ctx.inflight`, which cancelling does not clear — so a report sent
+  // through one would name the route of a navigation cancelled before.
   describe("#1671: a failed start names no route, even after a cancelled navigation", () => {
     it("emits TRANSITION_ERROR with toState undefined, not the cancelled navigation's target", async () => {
       const localRouter = createTestRouter();
@@ -928,7 +926,7 @@ describe("router.start() - error handling", () => {
 
       onError.mockClear();
 
-      // Now fail the start itself: STARTING --FAIL--> IDLE.
+      // Now fail the start itself.
       getPluginApi(localRouter).addInterceptor("start", () => {
         throw new Error("interceptor blew up");
       });
@@ -943,15 +941,10 @@ describe("router.start() - error handling", () => {
       localRouter.stop();
     });
 
-    // A start that fails once the machine has moved on sends no `FAIL`:
-    // `#unwindFailedStart` asks `isStarting()`. `mayFail` admits a
-    // navigation-less FAIL from anywhere in the band, so one sent here would
-    // ride `TRANSITION_STARTED --FAIL--> READY`, report the LIVE navigation's
-    // target as the thing that failed and take the band from it.
-    it("reports nothing when the start fails inside a live navigation's band", async () => {
-      // `allowNotFound: false` is load-bearing: the default fixture routes an
-      // unmatched start into the 404 COMMIT, not the ROUTE_NOT_FOUND failure
-      // this edge needs.
+    // A start that was stopped, whose interceptor then resumes over the next
+    // start's lifecycle: it is over, so it reads no address, reports nothing
+    // and takes the band from no navigation that is live.
+    it("a stopped start that resumes inside a live navigation's band is CANCELLED, and leaves that navigation alone", async () => {
       const localRouter = createTestRouter({ allowNotFound: false });
       const onError = vi.fn();
       const onSuccess = vi.fn();
@@ -1016,11 +1009,11 @@ describe("router.start() - error handling", () => {
       onError.mockClear();
       onSuccess.mockClear();
 
-      // The doomed start resumes INSIDE the band and fails ROUTE_NOT_FOUND.
+      // The stopped start resumes INSIDE the band.
       releaseStart();
 
       await expect(doomed).rejects.toMatchObject({
-        code: errorCodes.ROUTE_NOT_FOUND,
+        code: errorCodes.TRANSITION_CANCELLED,
       });
 
       // Nothing may be reported ABOUT the live navigation — and nothing may be
@@ -1029,9 +1022,8 @@ describe("router.start() - error handling", () => {
 
       releaseGuard();
 
-      // THE discriminating assertion: the live navigation still commits. The
-      // doomed start must not take the band away from it — a FAIL that names no
-      // navigation must not move the machine out from under one that is live.
+      // THE discriminating assertion: the live navigation still commits. A start
+      // that is over must not move the machine out from under it.
       await expect(live).resolves.toMatchObject({ name: "users" });
       expect(localRouter.getState()?.name).toBe("users");
       expect(onSuccess).toHaveBeenCalledTimes(1);

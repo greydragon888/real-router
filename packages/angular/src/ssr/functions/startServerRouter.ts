@@ -75,6 +75,11 @@ export interface ServerRouterSetup<
  * rejects the start with `CANCELLED`; once the start resolves, the router
  * keeps its state until the platform is destroyed.
  *
+ * A guard that redirects with `router.navigate()` refuses nothing: the render
+ * shows the page the redirect opened, at the address the request asked for. To
+ * answer with an HTTP redirect, let the guard refuse, and redirect where the
+ * rejection is handled.
+ *
  * A caller that does not await the promise leaves its rejection to the base
  * router's logger: one line for a rejection core does not expect, none for
  * one it does.
