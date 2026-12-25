@@ -31,13 +31,14 @@
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync } from "node:fs";
 import { dirname, join, posix } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import ts from "typescript";
+
+import { cachedTasks } from "../cached-tasks.mjs";
 
 const repoRoot = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
 
@@ -302,70 +303,6 @@ const git = (...args) =>
 
 const readRepo = (path) => readFileSync(join(repoRoot, path), "utf8");
 
-const TURBO = join(repoRoot, "node_modules", ".bin", "turbo");
-
-/** turbo with no remote cache and no telemetry, writing nothing to the repo. */
-const turbo = (args, cacheDir) =>
-  execFileSync(
-    TURBO,
-    [...args, ...(cacheDir ? ["--cache-dir", cacheDir] : [])],
-    {
-      cwd: repoRoot,
-      encoding: "utf8",
-      maxBuffer: 64 * 1024 * 1024,
-      env: Object.fromEntries(
-        Object.entries(process.env).filter(
-          ([key]) => !key.startsWith("TURBO_"),
-        ),
-      ),
-    },
-  );
-
-/**
- * Every task turbo would run with a cache, with its key. The task names are
- * every cached task of the `turbo.json` at the root and in each workspace `turbo
- * ls` lists; a package without the script is listed with `<NONEXISTENT>` and
- * runs nothing.
- *
- * @returns {{ id: string, keyed: Set<string> }[]}
- */
-function cachedTasks() {
-  const workspaces = JSON.parse(turbo(["ls", "--output=json"])).packages.items;
-  const configs = [
-    "turbo.json",
-    ...workspaces.map((workspace) => `${workspace.path}/turbo.json`),
-  ].filter((config) => existsSync(join(repoRoot, config)));
-  const names = new Set();
-  for (const config of configs) {
-    for (const [name, task] of Object.entries(
-      JSON.parse(readRepo(config)).tasks ?? {},
-    )) {
-      if (task.cache !== false) names.add(name);
-    }
-  }
-
-  // A key also names whatever an earlier local run left under an input glob
-  // (`.svelte-kit/`, `.vitest-cache/`); a clean checkout, as in CI, has none of
-  // it, so only tracked files are read.
-  const tracked = new Set(git("ls-files"));
-  const cacheDir = mkdtempSync(join(tmpdir(), "scripts-lib-reach-"));
-  try {
-    const dry = JSON.parse(turbo(["run", ...names, "--dry=json"], cacheDir));
-    return dry.tasks
-      .filter((task) => task.command !== "<NONEXISTENT>")
-      .map((task) => ({
-        id: task.taskId,
-        keyed: new Set(
-          Object.keys(task.inputs)
-            .map((path) => posix.normalize(posix.join(task.directory, path)))
-            .filter((path) => tracked.has(path)),
-        ),
-      }));
-  } finally {
-    rmSync(cacheDir, { recursive: true, force: true });
-  }
-}
-
 const SCANS = new Set(
   JSON.parse(readRepo("scripts/repo-wide-scans.json")).scans.map(
     (scan) => scan.file,
@@ -376,7 +313,7 @@ const SCANS = new Set(
 let repositoryRead;
 const repository = () =>
   (repositoryRead ??= {
-    tasks: cachedTasks(),
+    tasks: cachedTasks(repoRoot),
     lib: git("ls-files", "--", "scripts/lib"),
   });
 

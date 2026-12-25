@@ -7,7 +7,9 @@
 // a member's into its own tasks alone. The tools of `toolchain/*` are declared
 // there so that a bump of one re-runs what reads it: `toolchain-lint#versions`
 // is a dependency of the lint tasks, and no package task depends on
-// `toolchain-repo#versions`.
+// `toolchain-repo#versions`. What a task depends on and which files its key
+// holds are turbo's answer (`cached-tasks.mjs`), so an entry for one package,
+// in the root `turbo.json` or in its own, counts like any other.
 //
 // ⚠ A misplaced tool fails nothing by itself. pnpm links every tool into the
 // root `node_modules`, so a test that imports one runs, and a bump of it then
@@ -21,6 +23,7 @@ import { basename, dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { cachedTasks } from "../cached-tasks.mjs";
 import { withoutGitEnv } from "../git-env.mjs";
 import { LINT_TASK_ROLES, LINT_TOOLCHAIN } from "../lint-tasks.mjs";
 import { render, toolchains } from "../toolchain-hoist.mjs";
@@ -36,6 +39,8 @@ const TOOLS = toolchains(ROOT);
 const LINT_TOOLS = Object.keys(TOOLS.get(LINT));
 const REPO_TOOLS = Object.keys(TOOLS.get(REPO));
 const TASKS = json("turbo.json").tasks;
+const VERSIONS = `${LINT_TOOLCHAIN}#versions`;
+const CACHED = cachedTasks(ROOT);
 
 /** Tracked files of the root workspace; the other two hold their own tools. */
 const FILES = execFileSync("git", ["ls-files", "-z"], {
@@ -103,16 +108,45 @@ export function ran(command, tools) {
   );
 }
 
+/**
+ * The tools the cached tasks run and their hashes miss: a lint tool in a task
+ * without `toolchain-lint#versions`, a tool of `toolchain/repo` in any.
+ *
+ * @param {{ id: string, command: string, dependencies: string[] }[]} tasks
+ * @returns {string[]}
+ */
+export function unhashed(tasks) {
+  return tasks.flatMap(({ id, command, dependencies }) =>
+    ran(
+      command,
+      dependencies.includes(VERSIONS)
+        ? REPO_TOOLS
+        : [...REPO_TOOLS, ...LINT_TOOLS],
+    ).map((name) => `${id}: ${name}`),
+  );
+}
+
 /** Modules a tool loads or a person runs, none of them read by a cached task. */
 const CONFIG =
   /(?:^|\/)(?:eslint|prettier|vitest\.stryker|stryker)\.config\.\w+$/;
 
-/** Code a package task reads: the members' own, and the root configs they extend. */
+/** The files turbo keys the tasks on that do not hold the tools in their hash. */
+const KEYED = new Set(
+  CACHED.filter(({ dependencies }) => !dependencies.includes(VERSIONS)).flatMap(
+    ({ keyed }) => [...keyed],
+  ),
+);
+
+/**
+ * Code a package task reads: the members' own, the root configs they extend,
+ * and whatever else such a task is keyed on, `scripts/lib/` among it.
+ */
 const TASK_CODE = FILES.filter(
   (file) =>
     /\.(?:[cm]?[jt]sx?|svelte|vue)$/.test(file) &&
     !CONFIG.test(file) &&
-    (/^(?:packages|shared|benchmarks)\//.test(file) ||
+    (KEYED.has(file) ||
+      /^(?:packages|shared|benchmarks)\//.test(file) ||
       /^(?:vitest|tsdown)\.[^/]+$/.test(file)),
 );
 
@@ -153,8 +187,10 @@ test("a binary is found where a script runs it, and its name as an argument is n
 });
 
 test("no code a package task reads loads a tool of toolchain/", () => {
-  // The control: the scan reads the packages' code and finds what it names.
+  // The control: the scan reads the packages' code, what they share from
+  // scripts/, and finds what a file names.
   assert.ok(CODE.size > 1000, `${CODE.size} files read`);
+  assert.ok(CODE.has("scripts/lib/raiser-head.mjs"));
   assert.ok([...CODE.values()].some((text) => loaded(text, ["vitest"]).length));
 
   const offenders = [...CODE].flatMap(([file, text]) =>
@@ -169,27 +205,31 @@ test("no code a package task reads loads a tool of toolchain/", () => {
   );
 });
 
-test("a cached task of a member runs a lint tool only when it depends on toolchain-lint#versions, and no tool of toolchain/repo", () => {
-  const linting = new Set();
-  const offenders = [];
-
-  for (const file of FILES.filter((path) => /\/package\.json$/.test(path))) {
-    for (const [script, command] of Object.entries(json(file).scripts ?? {})) {
-      const task = TASKS[script];
-      if (task === undefined || task.cache === false) continue;
-      for (const name of ran(command, REPO_TOOLS)) {
-        offenders.push(`${file} ${script}: ${name}`);
-      }
-      if (ran(command, LINT_TOOLS).length === 0) continue;
-      linting.add(script);
-      if (!task.dependsOn?.includes(`${LINT_TOOLCHAIN}#versions`)) {
-        offenders.push(`${file} ${script}: no ${LINT_TOOLCHAIN}#versions`);
-      }
-    }
+test("a task that runs a lint tool is refused without toolchain-lint#versions, one that runs a tool of toolchain/repo always", () => {
+  const lint = { id: "a#lint", command: "eslint .", dependencies: ["b#test"] };
+  assert.deepEqual(unhashed([lint]), ["a#lint: eslint"]);
+  assert.deepEqual(unhashed([{ ...lint, dependencies: [VERSIONS] }]), []);
+  for (const dependencies of [[], [VERSIONS]]) {
+    assert.deepEqual(
+      unhashed([{ id: "a#test", command: "knip", dependencies }]),
+      ["a#test: knip"],
+    );
   }
+});
 
-  assert.deepEqual(offenders, []);
-  assert.deepEqual([...linting].sort(), Object.keys(LINT_TASK_ROLES).sort());
+test("no cached task runs a tool its hash misses", () => {
+  assert.deepEqual(
+    unhashed(CACHED),
+    [],
+    `a task that runs a lint tool depends on ${VERSIONS}; a package's turbo.json that lists dependsOn starts it with $TURBO_EXTENDS$`,
+  );
+  const linting = CACHED.filter(
+    ({ command }) => ran(command, LINT_TOOLS).length > 0,
+  ).map(({ task }) => task);
+  assert.deepEqual(
+    [...new Set(linting)].sort(),
+    Object.keys(LINT_TASK_ROLES).sort(),
+  );
 });
 
 test("the manifests are the members the tasks name", () => {

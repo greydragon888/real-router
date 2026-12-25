@@ -19965,3 +19965,28 @@ A reader gives the answer the failed operation would end in, and one line carrie
 - A falsy value that the types forbid, such as `null`, is off. In React and Preact `null` gave the default text, and in Svelte and Vue it threw at the mount.
 
 **The guard.** Invariant 5 of `tests/property/dom-utils/routeAnnouncer.properties.ts` in React runs navigations, frames, waits and new options in any order against a model of the region. The `eslint-disable` comments of the two effects are gone, so the lint refuses one that reads an option and does not list it. The cells are in the `RouterProvider` tests of each adapter, and in `components.test.ts` and `provideRealRouter.scroll.test.ts` of Angular.
+
+## The toolchain guard asks turbo what a task depends on and what it reads (#2664, 2026-12-25)
+
+**Problem.** `toolchain-authority.test.mjs` is the only guard of a tool's place ("The lint and repository tools leave the root manifest, and turbo keys each task by the tools it loads"). It read the root `turbo.json` and a fixed list of directories. Six edits passed it, and after each of them a bump of a lint tool left the hash of a task that loads such tools where it was:
+
+| Edit                                                                           | The task that replays an old verdict |
+| ------------------------------------------------------------------------------ | ------------------------------------ |
+| A package's `turbo.json` lists `dependsOn` of `lint` without `$TURBO_EXTENDS$` | `lint` of the package                |
+| It defines `lint` anew, with `"extends": false`                                | `lint` of the package                |
+| The root `turbo.json` gets an entry for `lint` of one package                  | `lint` of the package                |
+| A package gets a lint task that the root `turbo.json` does not name            | that task                            |
+| A module of `scripts/lib/` loads a tool                                        | the tests that load the module       |
+| `scripts/shared-coverage.mjs` loads a tool                                     | `test` of `shared`                   |
+
+The tree held none of them.
+
+**Solution.**
+
+- `scripts/cached-tasks.mjs` asks `turbo run <every cached task> --dry=json` and returns each task with its command, its dependencies and the tracked files of its key. The query comes from `scripts-lib-reach.test.mjs`, which imports it now.
+- The guard refuses a task that runs a lint tool and does not depend on `toolchain-lint#versions`, whichever file defines the task.
+- To the directories that it lists the guard adds the files turbo keys the other tasks on.
+
+**Why turbo's answer.** A check of `dependsOn` in the packages' `turbo.json` takes a few lines and sees the first edit alone. The second has no `dependsOn`, the third is in another file, and the fourth has no entry in the root to compare with. A check that sees them all repeats the way turbo merges its configurations.
+
+**Measured.** Each edit was made on the tree: the old guard stayed green, the new one goes red and names the task or the file. A `dependsOn` that starts with `$TURBO_EXTENDS$` stays green. 12 mutants of the guard and of the query ran against the three test files, and all 12 were killed. The guard takes 2 s, where it took 1 s.
