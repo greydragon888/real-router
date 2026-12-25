@@ -6,6 +6,7 @@ import {
   onMounted,
   onScopeDispose,
   provide,
+  queuePostFlushCb,
   watch,
 } from "vue";
 
@@ -34,25 +35,27 @@ interface Disposable {
 }
 
 /**
- * Watch a dependency tuple and (re)create a toggleable utility (announcer /
- * scroll-restorer / view-transitions). The factory returns `undefined` to
- * mean "feature disabled" — no utility is created and no cleanup is wired.
- * When a utility IS returned, its `destroy()` is registered via `onCleanup`,
- * so flipping any dep (incl. the feature flag) tears down the previous
- * instance before constructing the next.
+ * Create a toggleable utility (announcer / scroll-restorer / scroll-spy /
+ * view-transitions), and create it again when one of its sources changes. The
+ * factory returns `undefined` to mean "feature disabled" — no utility is
+ * created and no cleanup is wired. When a utility IS returned, its `destroy()`
+ * is registered via `onCleanup`, so flipping any source (incl. the feature
+ * flag) tears down the previous instance before constructing the next.
  *
- * Extracted from three near-identical `watch(... { immediate: true })` blocks
- * (announceNavigation / scrollRestoration / viewTransitions) — DRY without
- * losing the per-utility dep tuple shape.
+ * One source per value, never one getter for them all: Vue compares each source
+ * of a list with its last value, but a tuple is a new array each time a getter
+ * returns it. An app that writes its options inline can give a new object at
+ * each render, and a utility created again for it has not heard the navigation
+ * that the last one was to announce or to scroll in a later frame.
  */
-function watchToggleableUtility<D extends readonly unknown[]>(
-  deps: () => D,
-  factory: (current: D) => Disposable | undefined,
+function watchToggleableUtility<V extends unknown[]>(
+  sources: { [K in keyof V]: () => V[K] },
+  factory: (current: V) => Disposable | undefined,
 ): void {
   watch(
-    deps,
+    sources,
     (current, _prev, onCleanup) => {
-      const utility = factory(current);
+      const utility = factory(current as V);
 
       if (utility) {
         onCleanup(() => {
@@ -88,14 +91,13 @@ export const RouterProvider = defineComponent({
   },
   setup(props, { slots }) {
     // Reactive announceNavigation: setting prop true/false at runtime
-    // creates/destroys the announcer accordingly. Prior implementation read
-    // the prop only inside onMounted, so toggling it post-mount silently no-op'd.
+    // creates/destroys the announcer accordingly.
     // `announceNavigation` accepts `true` (default announcer) or a
     // `RouteAnnouncerOptions` object (`{ prefix, getAnnouncementText }`) for
     // custom announcement text. `false` / `undefined` disables it. The utility
     // asks for the options at each announcement (#3335).
     watchToggleableUtility(
-      () => [props.router, props.announceNavigation !== false] as const,
+      [() => props.router, () => props.announceNavigation !== false],
       ([router, enabled]) =>
         enabled
           ? createRouteAnnouncer(
@@ -105,61 +107,73 @@ export const RouterProvider = defineComponent({
           : undefined,
     );
 
-    // Watch by primitives so inline `{ mode: "restore" }` doesn't thrash.
-    // scrollContainer is a getter invoked lazily on every event inside the
-    // utility — swapping its reference doesn't change the resolved element,
-    // so we intentionally omit it from watched sources.
+    // The container's function: the first one as the utility is created, and a
+    // later one once Vue has patched the page for it. The utility asks for it
+    // inside `navigate()` too, to save the position of the page that leaves. By
+    // then the app can have written the function of the next page, and an effect
+    // of the app that navigates would track a read of the prop.
+    let srContainer: ScrollRestorationOptions["scrollContainer"];
+
+    watch(
+      () => props.scrollRestoration?.scrollContainer,
+      (container) => {
+        // Not `flush: "post"`: a `<Suspense>` above that waits holds such a
+        // callback, and drops it when the user comes back before it has loaded.
+        queuePostFlushCb(() => {
+          srContainer = container;
+        });
+      },
+    );
+
     watchToggleableUtility(
-      () =>
-        [
-          props.router,
-          props.scrollRestoration !== undefined,
-          props.scrollRestoration?.mode,
-          props.scrollRestoration?.anchorScrolling,
-          props.scrollRestoration?.behavior,
-          props.scrollRestoration?.storageKey,
-        ] as const,
+      [
+        () => props.router,
+        () => props.scrollRestoration !== undefined,
+        () => props.scrollRestoration?.mode,
+        () => props.scrollRestoration?.anchorScrolling,
+        () => props.scrollRestoration?.behavior,
+        () => props.scrollRestoration?.storageKey,
+      ],
       ([router, enabled, mode, anchorScrolling, behavior, storageKey]) => {
         if (!enabled) {
           return;
         }
+
+        srContainer ??= props.scrollRestoration?.scrollContainer;
 
         return createScrollRestoration(router, {
           mode,
           anchorScrolling,
           behavior,
           storageKey,
-          scrollContainer: props.scrollRestoration?.scrollContainer,
+          get scrollContainer() {
+            return srContainer;
+          },
         });
       },
     );
 
-    // Reactive scrollSpy: watch by primitives, omit scrollContainer getter
-    // identity for the same reason scrollRestoration does.
+    // The options object itself is a source here, so each new one makes a new
+    // spy. The spy keeps the function it was created with (#3346), and a new one
+    // reports the anchors of a page that Vue has patched in place, which the old
+    // one does only as the user scrolls.
     watchToggleableUtility(
-      () =>
-        [
-          props.router,
-          props.scrollSpy !== undefined && props.scrollSpy.selector !== "",
-          props.scrollSpy?.selector,
-          props.scrollSpy?.rootMargin,
-        ] as const,
-      ([router, enabled, selector, rootMargin]) => {
-        if (!enabled || !selector) {
-          return;
-        }
-
-        return createScrollSpy(router, {
-          selector,
-          rootMargin,
-          scrollContainer: props.scrollSpy?.scrollContainer,
-        });
-      },
+      [
+        () => props.router,
+        () => props.scrollSpy?.selector,
+        () => props.scrollSpy?.rootMargin,
+        () => props.scrollSpy?.scrollContainer,
+        () => props.scrollSpy,
+      ],
+      ([router, selector, rootMargin, scrollContainer]) =>
+        selector
+          ? createScrollSpy(router, { selector, rootMargin, scrollContainer })
+          : undefined,
     );
 
     // Reactive viewTransitions: toggling prop creates/destroys the utility.
     watchToggleableUtility(
-      () => [props.router, props.viewTransitions] as const,
+      [() => props.router, () => props.viewTransitions],
       ([router, enabled]) =>
         enabled
           ? createViewTransitions(skipPageLoadCommits(router))

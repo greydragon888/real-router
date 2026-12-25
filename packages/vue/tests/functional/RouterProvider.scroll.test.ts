@@ -2,13 +2,24 @@ import { createRouter } from "@real-router/core";
 import { getPluginApi } from "@real-router/core/api";
 import { mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { defineComponent, h, ref } from "vue";
+import {
+  createApp,
+  defineComponent,
+  h,
+  nextTick,
+  onMounted,
+  ref,
+  Suspense,
+  watch,
+  watchEffect,
+} from "vue";
 
 import { RouterProvider } from "@real-router/vue";
 
 import { createTestRouterWithADefaultRouter } from "../helpers";
 
 import type { Router } from "@real-router/core";
+import type { Component, Ref } from "vue";
 
 // A router whose navigation metadata (`state.context.navigation`) is written by
 // a minimal test plugin — exactly how navigation-plugin publishes direction /
@@ -132,6 +143,9 @@ function unmountAll(): void {
   mountedWrappers.length = 0;
 }
 
+/** A scroll container of an app that has two. */
+type Box = "first" | "last";
+
 /** The `scrollRestoration` prop of the public `RouterProvider`. */
 type ScrollRestorationOptions = NonNullable<
   InstanceType<typeof RouterProvider>["$props"]["scrollRestoration"]
@@ -161,6 +175,36 @@ describe("RouterProvider — scrollRestoration", () => {
     document.body.innerHTML = "";
     vi.unstubAllGlobals();
   });
+
+  // An app that changes the options of its provider. `setup` is its own code,
+  // `page` the component that it shows.
+  function mountShell(
+    options: () => ScrollRestorationOptions | undefined,
+    {
+      setup,
+      page = "div",
+    }: { setup?: () => void; page?: Component | "div" } = {},
+  ): void {
+    mountedWrappers.push(
+      mount(
+        defineComponent({
+          setup: () => {
+            setup?.();
+
+            return () => {
+              const scrollRestoration = options();
+
+              return h(
+                RouterProvider,
+                { router, ...(scrollRestoration && { scrollRestoration }) },
+                { default: () => h(page) },
+              );
+            };
+          },
+        }),
+      ),
+    );
+  }
 
   it("no scrollRestoration prop — history.scrollRestoration unchanged", () => {
     mountRouterProvider(router);
@@ -202,36 +246,60 @@ describe("RouterProvider — scrollRestoration", () => {
     expect(Object.values(saved)).toContain(250);
   });
 
-  // Reactivity regression — guards primitive-deps rewrite against inline
-  // object thrash. If re-created on every render, prevScrollRestoration
-  // captures "manual", and the final unmount fails to restore "auto".
+  // The utility subscribes to the router as it is created.
   it("replacing the options ref with same fields — does NOT re-create the utility", async () => {
     const opts = ref<ScrollRestorationOptions>({ mode: "restore" });
 
-    const wrapper = mount(
-      defineComponent({
-        setup: () => () =>
-          h(
-            RouterProvider,
-            { router, scrollRestoration: opts.value },
-            { default: () => h("div") },
-          ),
-      }),
-    );
+    mountShell(() => opts.value);
+    const subscribe = vi.spyOn(router, "subscribe");
 
-    mountedWrappers.push(wrapper);
-
-    expect(history.scrollRestoration).toBe("manual");
-
-    // Replace with a NEW object ref, identical fields. If the watch were
-    // reference-based this would destroy + re-create, and instance #2's
-    // prevScrollRestoration would capture "manual".
     opts.value = { mode: "restore" };
-    await wrapper.vm.$nextTick();
+    await nextTick();
+    const withSameFields = subscribe.mock.calls.length;
 
-    wrapper.unmount();
+    opts.value = { mode: "top" };
+    await nextTick();
 
-    expect(history.scrollRestoration).toBe("auto");
+    // One that leaves gives the browser its mode back, so it leaves first.
+    expect({
+      withSameFields,
+      withAnotherMode: subscribe.mock.calls.length,
+      browser: history.scrollRestoration,
+    }).toStrictEqual({
+      withSameFields: 0,
+      withAnotherMode: 1,
+      browser: "manual",
+    });
+  });
+
+  it("works by the values that the app gives now", async () => {
+    const anchor = Object.assign(document.createElement("div"), {
+      id: "section-3",
+      scrollIntoView: vi.fn(),
+    });
+    const scrollTo = vi.spyOn(globalThis, "scrollTo").mockReturnValue();
+    const options = ref<ScrollRestorationOptions>({ mode: "native" });
+
+    document.body.append(anchor);
+    setScrollY(250);
+    mountShell(() => options.value);
+
+    options.value = {
+      mode: "restore",
+      anchorScrolling: false,
+      behavior: "smooth",
+      storageKey: "mine",
+    };
+    await nextTick();
+    await router.navigate("about", {}, undefined, { hash: "section-3" });
+
+    expect({
+      saved: sessionStorage.getItem("mine"),
+      scrolledTo: scrollTo.mock.calls,
+    }).toStrictEqual({
+      saved: JSON.stringify({ "/": 250 }),
+      scrolledTo: [[{ top: 0, left: 0, behavior: "smooth" }]],
+    });
   });
 
   // ── mode branches ─────────────────────────────────────────────────────────
@@ -415,6 +483,297 @@ describe("RouterProvider — scrollRestoration", () => {
     expect(scrollTo).toHaveBeenCalledWith(
       expect.objectContaining({ left: 0, behavior: "auto" }),
     );
+  });
+
+  // ── scrollContainer that the app replaces (#3336) ─────────────────────────
+
+  describe.each<
+    [
+      where: string,
+      give: (
+        options: Ref<ScrollRestorationOptions>,
+        scrollContainer: ScrollRestorationOptions["scrollContainer"],
+      ) => void,
+    ]
+  >([
+    [
+      "in a new options object",
+      (options, scrollContainer) => {
+        options.value = { scrollContainer };
+      },
+    ],
+    [
+      "in its reactive options",
+      (options, scrollContainer) => {
+        options.value.scrollContainer = scrollContainer;
+      },
+    ],
+  ])("scrolls what the app names now, given %s", (_where, give) => {
+    it.each<
+      [
+        form: string,
+        from: Box | undefined,
+        to: Box | undefined,
+        scrolls: string,
+      ]
+    >([
+      ["another function", "first", "last", "last"],
+      ["a function given later", undefined, "last", "last"],
+      ["no function any more", "first", undefined, "window"],
+    ])("%s", async (_form, from, to, expected) => {
+      const scrolled: string[] = [];
+      const box = (name: Box) => {
+        const element = document.createElement("div");
+
+        element.scrollTo = () => {
+          scrolled.push(name);
+        };
+
+        return () => element;
+      };
+      const boxes = { first: box("first"), last: box("last") };
+      const options = ref<ScrollRestorationOptions>({
+        scrollContainer: from && boxes[from],
+      });
+
+      vi.spyOn(globalThis, "scrollTo").mockImplementation(() => {
+        scrolled.push("window");
+      });
+      mountShell(() => options.value);
+
+      give(options, to && boxes[to]);
+      await nextTick();
+      await router.navigate("about");
+
+      expect(scrolled).toStrictEqual([expected]);
+    });
+  });
+
+  // While it waits, a <Suspense> holds the callbacks that Vue would run after a
+  // patch, and it drops them when the app takes back what it waits for.
+  it("scrolls what the app names while a <Suspense> above the provider waits in vain", async () => {
+    const element = Object.assign(document.createElement("div"), {
+      scrollTo: vi.fn(),
+    });
+    const waits = vi.fn();
+    const tab = ref<"pages" | "report">("pages");
+    const options = ref<ScrollRestorationOptions>({});
+    const Pages = defineComponent({
+      setup: () => () =>
+        h(RouterProvider, { router, scrollRestoration: options.value }),
+    });
+    const Report = defineComponent({
+      setup: () => new Promise<never>(() => undefined),
+    });
+
+    vi.spyOn(globalThis, "scrollTo").mockImplementation(() => undefined);
+    mountedWrappers.push(
+      mount(
+        defineComponent({
+          setup: () => () =>
+            h(
+              Suspense,
+              { onPending: waits },
+              { default: () => h(tab.value === "pages" ? Pages : Report) },
+            ),
+        }),
+      ),
+    );
+
+    tab.value = "report";
+    await nextTick();
+    options.value = { scrollContainer: () => element };
+    await nextTick();
+    tab.value = "pages";
+    await nextTick();
+    await router.navigate("about");
+
+    expect(waits).toHaveBeenCalledTimes(1);
+    expect(element.scrollTo).toHaveBeenCalledTimes(1);
+  });
+
+  describe("saves the position of the page on the screen", () => {
+    const list = document.createElement("div");
+    const item = document.createElement("div");
+    const showsList = () => list;
+    const savedPositions = (): unknown =>
+      JSON.parse(sessionStorage.getItem(STORAGE_KEY) ?? "null");
+
+    beforeEach(() => {
+      list.scrollTop = 700;
+      item.scrollTop = 11;
+    });
+
+    it("the app writes the next container into its options, then navigates", async () => {
+      const options = ref<ScrollRestorationOptions>({
+        scrollContainer: () => list,
+      });
+
+      mountShell(() => options.value);
+
+      options.value.scrollContainer = () => item;
+      await router.navigate("about");
+      await nextTick();
+      await router.navigate("test");
+
+      expect(savedPositions()).toStrictEqual({ "/": 700, "/about": 11 });
+    });
+
+    it.each<[names: string, next: ScrollRestorationOptions]>([
+      ["the next container", {}],
+      ["the next container and another mode", { mode: "top" }],
+    ])(
+      "the page navigates on the change that names %s",
+      async (_names, next) => {
+        const showsItem = ref(false);
+
+        mountShell(
+          () =>
+            showsItem.value
+              ? { ...next, scrollContainer: () => item }
+              : { scrollContainer: showsList },
+          {
+            page: defineComponent({
+              setup: () => {
+                watch(showsItem, () => {
+                  void router.navigate("about");
+                });
+
+                return () => h("div");
+              },
+            }),
+          },
+        );
+
+        showsItem.value = true;
+        await nextTick();
+        await router.navigate("test");
+
+        expect(savedPositions()).toStrictEqual({ "/": 700, "/about": 11 });
+      },
+    );
+
+    it("the next page navigates as it appears", async () => {
+      const showsItem = ref(false);
+      const Item = defineComponent({
+        setup: () => {
+          onMounted(() => {
+            void router.navigate("about");
+          });
+
+          return () => h("div");
+        },
+      });
+
+      mountShell(
+        () => ({ scrollContainer: showsItem.value ? () => item : showsList }),
+        {
+          page: defineComponent({
+            setup: () => () => (showsItem.value ? h(Item) : h("div")),
+          }),
+        },
+      );
+
+      showsItem.value = true;
+      await nextTick();
+
+      expect(savedPositions()).toStrictEqual({ "/": 11 });
+    });
+
+    it("the page navigates on the change that turns the restoration on", async () => {
+      const signedIn = ref(false);
+
+      mountShell(
+        () => (signedIn.value ? { scrollContainer: showsList } : undefined),
+        {
+          page: defineComponent({
+            setup: () => {
+              watch(signedIn, () => {
+                void router.navigate("about");
+              });
+
+              return () => h("div");
+            },
+          }),
+        },
+      );
+
+      signedIn.value = true;
+      await nextTick();
+
+      expect(savedPositions()).toStrictEqual({ "/": 700 });
+    });
+  });
+
+  // `mount` of the test utils throws an error that Vue has reported.
+  it("shows the page when the app cannot tell its container yet", () => {
+    const user = ref<{ wide: boolean }>();
+    const host = document.createElement("div");
+    const app = createApp(
+      defineComponent({
+        setup: () => () =>
+          h(
+            RouterProvider,
+            {
+              router,
+              scrollRestoration: {
+                get scrollContainer() {
+                  return user.value!.wide ? () => host : () => null;
+                },
+              },
+            },
+            { default: () => h("p", "page") },
+          ),
+      }),
+    );
+    const reported: unknown[] = [];
+
+    app.config.errorHandler = (error) => {
+      reported.push(String(error));
+    };
+    app.mount(host);
+    const page = host.textContent;
+
+    app.unmount();
+
+    expect({ page, reported: reported[0] }).toStrictEqual({
+      page: "page",
+      reported: expect.stringContaining("'wide'"),
+    });
+  });
+
+  it("does not run an effect of the app that navigates again for another function", async () => {
+    const element = document.createElement("div");
+    const options = ref({ scrollContainer: () => element });
+    const signedIn = ref(true);
+    const runs = vi.fn();
+
+    mountShell(() => options.value, {
+      setup: () => {
+        watchEffect(() => {
+          runs();
+
+          if (!signedIn.value) {
+            void router.navigate("about");
+          }
+        });
+      },
+    });
+
+    signedIn.value = false;
+    await nextTick();
+    const signedOut = {
+      page: router.getState()?.name,
+      runs: runs.mock.calls.length,
+    };
+
+    options.value.scrollContainer = () => element;
+    await nextTick();
+
+    expect({ signedOut, runs: runs.mock.calls.length }).toStrictEqual({
+      signedOut: { page: "about", runs: 2 },
+      runs: 2,
+    });
   });
 
   // ── options ───────────────────────────────────────────────────────────────
@@ -602,6 +961,24 @@ describe("RouterProvider — scrollRestoration", () => {
     });
 
     navRouter.stop();
+  });
+
+  // With no `scrollContainer` the window is the target, and the first scroll
+  // that it can hold is the last one.
+  it("scrolls the window once on a back navigation when the app names no container", async () => {
+    const navRouter = createNavRouter({ direction: "back" });
+    const scrollTo = vi.spyOn(globalThis, "scrollTo").mockReturnValue();
+
+    await navRouter.start("/");
+    setScrollY(0);
+    mountRouterProvider(navRouter, { scrollRestoration: { mode: "restore" } });
+    await navRouter.navigate("about");
+    scrollTo.mockClear();
+
+    await navRouter.navigate("test");
+    navRouter.stop();
+
+    expect(scrollTo).toHaveBeenCalledTimes(1);
   });
 
   it("restores the saved position on a traverse navigation", async () => {
@@ -969,6 +1346,42 @@ describe("RouterProvider — scrollRestoration (destroyed guard)", () => {
     vi.advanceTimersByTime(10);
 
     expect(scrollTo).not.toHaveBeenCalled();
+  });
+
+  it("scrolls a new page to its top when the shell renders before the frame runs (#3336)", async () => {
+    const list = document.createElement("div");
+    const listScrollTo = vi.fn();
+    const page = ref("home");
+
+    list.scrollTo = listScrollTo;
+    router.subscribe(({ route }) => {
+      page.value = route.name;
+    });
+    const shell = mount(
+      defineComponent({
+        setup: () => () => [
+          h("header", page.value),
+          h(
+            RouterProvider,
+            { router, scrollRestoration: { scrollContainer: () => list } },
+            { default: () => h("div") },
+          ),
+        ],
+      }),
+    );
+
+    mountedWrappers.push(shell);
+
+    await router.navigate("about");
+    await nextTick();
+    const header = shell.get("header").text();
+
+    vi.advanceTimersByTime(10);
+
+    expect({ header, scrolledTo: listScrollTo.mock.calls }).toStrictEqual({
+      header: "about",
+      scrolledTo: [[{ top: 0, left: 0, behavior: "auto" }]],
+    });
   });
 
   it("skips capture for a second navigation before the first frame settles (#782)", async () => {
