@@ -126,7 +126,7 @@ The transition table is a nested record: `state → event → nextState`.
 ```typescript
 // Two states of the router's table; the diagram under "Router FSM States" draws all of it
 {
-  STARTING: { STARTED: "READY", FAIL: "IDLE", STOP: "IDLE", DISPOSE: "DISPOSED" },
+  STARTING: { STARTED: "READY", STOP: "IDLE", DISPOSE: "DISPOSED" },
   DISPOSED: {}, // terminal — no outgoing transitions
 }
 ```
@@ -380,7 +380,6 @@ stateDiagram-v2
     IDLE --> DISPOSED : DISPOSE
 
     STARTING --> READY : STARTED
-    STARTING --> IDLE : FAIL
     STARTING --> IDLE : STOP
     STARTING --> DISPOSED : DISPOSE
 

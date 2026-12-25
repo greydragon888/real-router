@@ -138,7 +138,7 @@ describe("router.start() - path string scenarios", () => {
         expect(heard).toHaveLength(1);
         expect(heard[0]).toBe(thrown[0]);
         expect(router.getState()).toBeUndefined();
-        expect(router.isActive()).toBe(false);
+        expect(router.isActive()).toBe(true);
 
         // The control: the same codec opens a URL it can print.
         const state = await router.start("/day/2024-03-15");
@@ -166,8 +166,8 @@ describe("router.start() - path string scenarios", () => {
 
         expect.fail("Should have thrown");
       } catch (error: any) {
-        expect(router.isActive()).toBe(false);
-        expect(startListener).not.toHaveBeenCalled();
+        expect(router.isActive()).toBe(true);
+        expect(startListener).toHaveBeenCalledTimes(1);
         expect(transitionErrorListener).toHaveBeenCalledTimes(1);
         expect(error).toBeDefined();
         expect(error.code).toBe(errorCodes.ROUTE_NOT_FOUND);
@@ -190,8 +190,8 @@ describe("router.start() - path string scenarios", () => {
 
         expect.fail("Should have thrown");
       } catch (error: any) {
-        expect(router.isActive()).toBe(false);
-        expect(startListener).not.toHaveBeenCalled();
+        expect(router.isActive()).toBe(true);
+        expect(startListener).toHaveBeenCalledTimes(1);
         expect(transitionErrorListener).toHaveBeenCalledTimes(1);
         expect(error).toBeDefined();
         expect(error.code).toBe(errorCodes.ROUTE_NOT_FOUND);
@@ -219,8 +219,8 @@ describe("router.start() - path string scenarios", () => {
 
         expect.fail("Should have thrown");
       } catch (error: any) {
-        expect(router.isActive()).toBe(false);
-        expect(startListener).not.toHaveBeenCalled();
+        expect(router.isActive()).toBe(true);
+        expect(startListener).toHaveBeenCalledTimes(1);
         expect(transitionErrorListener).toHaveBeenCalledTimes(1);
         expect(error).toBeDefined();
         expect(error.code).toBe(errorCodes.ROUTE_NOT_FOUND);

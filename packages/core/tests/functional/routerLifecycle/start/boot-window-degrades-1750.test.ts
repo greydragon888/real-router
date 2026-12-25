@@ -31,12 +31,10 @@ import type { Router, State } from "@real-router/core";
  * nothing, and exactly what `replace()` already does on a RUNNING router when it
  * drops the route the user is on (#950 / #1201).
  *
- * ⚑ The two windows disagreed, and only one of them was wrong. `matchPath` runs
- * BEFORE `completeStart()`, so a wipe in window 1 leaves no match and the
- * `allowNotFound` branch takes over — that arm has always degraded. Window 2
- * opens at `completeStart()`, i.e. AFTER the match, so `matchedState` survives
- * as a stale object and `navigateToState` fails on it with nothing to catch the
- * failure. `allowNotFound` never got a say.
+ * ⚑ The address is read after `completeStart()` (#3294), so a wipe in either
+ * window leaves no match and the `allowNotFound` branch takes over. A route
+ * removed later, by a guard of the start navigation, fails the commit, and the
+ * same not-found page answers it: the cell of the third arm holds that.
  *
  * ⚠ These are written as a COMPARISON between the windows rather than as an
  * expected value. The comparison holds whatever the not-found state is named
@@ -129,15 +127,18 @@ describe("the boot window degrades rather than failing the start (#1750)", () =>
     ...rest
   }: Outcome): Omit<Outcome, "events"> => rest;
 
-  it("a root moved in the window: what the route's codec throws on the second read rejects the start", async () => {
+  it("a root moved in the window: the address is read once, under the new root, and what the route's codec throws rejects the start", async () => {
     const refusal = new Error("decode refused");
     let moved = false;
+    let reads = 0;
     const router = createRouter(
       [
         {
           name: "item",
           path: "/item/:id",
           decodeParams: (channels) => {
+            reads += 1;
+
             if (moved) {
               throw refusal;
             }
@@ -158,8 +159,11 @@ describe("the boot window degrades rather than failing the start (#1750)", () =>
     }));
 
     await expect(router.start("/item/1")).rejects.toBe(refusal);
+    expect(reads).toBe(1);
     expect(router.getState()).toBeUndefined();
-    expect(router.isActive()).toBe(false);
+    expect(router.isActive()).toBe(true);
+
+    router.dispose();
   });
 
   describe.each(["clear", "replace", "remove"] as (keyof typeof OPS)[])(
@@ -170,12 +174,12 @@ describe("the boot window degrades rather than failing the start (#1750)", () =>
         const inOnStart = await bootWith("onStart", op, true);
         const inListener = await bootWith("$start listener", op, true);
 
-        // The CLASS: the arm that has always degraded is the reference, and both
-        // arms in front of the transition must match it. `onStart` is the one the
-        // fix changes; the raw `$start` listener is the same dispatch reached
-        // without the plugin sugar, and a defect in one must show in the other.
-        expect(settlement(inOnStart)).toStrictEqual(settlement(baseline));
-        expect(settlement(inListener)).toStrictEqual(settlement(baseline));
+        // The CLASS: the interceptor's window is the reference, and both arms of
+        // the `$start` dispatch must match it, the event stream included. The raw
+        // `$start` listener is that dispatch reached without the plugin sugar, and
+        // a defect in one must show in the other.
+        expect(inOnStart).toStrictEqual(baseline);
+        expect(inListener).toStrictEqual(baseline);
 
         // Names what they landed on, so a change that degrades ALL arms into
         // something else fails here instead of passing a comparison of three
@@ -186,26 +190,10 @@ describe("the boot window degrades rather than failing the start (#1750)", () =>
           path: "/a",
         });
 
-        // ⚠ The STATE settles alike; the EVENT STREAM does NOT, and the
-        // difference is asserted rather than smoothed over — it was found by
-        // adding events to the comparison, and the first reading of it was
-        // wrong in both directions before it was measured per window.
-        //
-        // Window 1 has no match to commit — `matchPath` runs after the
-        // interceptor — so nothing fails and only the success fires. Windows 2
-        // and 3 commit a stale match first, so the failure is ANNOUNCED before
-        // the recovery: a plugin logging `onTransitionError` sees a
-        // `ROUTE_NOT_FOUND` the router then recovered from. Suppressing it means
-        // reaching inside the navigation pipeline, a wider change than this fix,
-        // so it is pinned as a known boundary instead of left to drift.
+        // No window has a match to commit, so nothing fails on the way.
         expect(baseline.events).toStrictEqual([
           `success:${constants.UNKNOWN_ROUTE}`,
         ]);
-        expect(inOnStart.events).toStrictEqual([
-          `error:${errorCodes.ROUTE_NOT_FOUND}`,
-          `success:${constants.UNKNOWN_ROUTE}`,
-        ]);
-        expect(inListener.events).toStrictEqual(inOnStart.events);
       });
 
       it(`CONTROL — ${op}() without allowNotFound rejects, and alike`, async () => {
@@ -222,29 +210,27 @@ describe("the boot window degrades rather than failing the start (#1750)", () =>
 
   it("the 404 keeps the URL the caller started with, not the rebuilt one", async () => {
     // ⚠ `startPath` and `matchedState.path` are NOT the same string whenever the
-    // match rebuilds the path — a `forwardTo`, a `defaultParams` fill. Measured:
+    // match rebuilds the path — a `forwardTo`, a `defaultParams` fill:
     // `start("/old")` matches `neu` at `/new`. The fallback must keep `/old`,
-    // the URL the user actually came with, and that is also what the no-match
-    // branch beside it uses. Every other cell here uses a path where the two
-    // coincide, so without this one a "simplification" to the stale state's path
-    // would pass the whole file.
+    // the URL the user actually came with, and that is also what an address with
+    // no match gets. The route goes from a guard of the start navigation: gone
+    // any earlier, it leaves no match, and no second path to mistake for the
+    // first.
     const router = createRouter(
       [
         { name: "old", path: "/old", forwardTo: "neu" },
-        { name: "neu", path: "/new" },
+        {
+          name: "neu",
+          path: "/new",
+          canActivate: () => () => {
+            getRoutesApi(router).remove("neu");
+
+            return true;
+          },
+        },
       ],
       { allowNotFound: true },
     );
-    let fired = false;
-
-    router.usePlugin(() => ({
-      onStart: () => {
-        if (!fired) {
-          fired = true;
-          getRoutesApi(router).clear();
-        }
-      },
-    }));
 
     await router.start("/old");
 
@@ -254,10 +240,33 @@ describe("the boot window degrades rather than failing the start (#1750)", () =>
     router.dispose();
   });
 
-  it("a boot the window BLOCKS with a guard still rejects — the catch is narrow", async () => {
-    // ⚠ The other half of the narrowing. Widening the catch to every error would
-    // turn an application's own refusal into a silent 404, and nothing else in
-    // this file would notice.
+  it("a guard that drops its own route and refuses is a refusal, not a missing page", async () => {
+    // The route is gone, so the failure's code is all that keeps the refusal
+    // from turning into a silent 404.
+    const router = createRouter(
+      [
+        {
+          name: "beta",
+          path: "/beta",
+          canActivate: () => () => {
+            getRoutesApi(router).remove("beta");
+
+            return false;
+          },
+        },
+      ],
+      { allowNotFound: true },
+    );
+
+    await expect(router.start("/beta")).rejects.toMatchObject({
+      code: errorCodes.CANNOT_ACTIVATE,
+    });
+    expect(router.getState()).toBeUndefined();
+
+    router.dispose();
+  });
+
+  it("a boot the window BLOCKS with a guard still rejects", async () => {
     const router = createRouter([{ name: "a", path: "/a" }], {
       allowNotFound: true,
     });

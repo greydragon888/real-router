@@ -671,10 +671,49 @@ describe("a start() that failed has an end too", () => {
         return booted;
       },
     ],
+    [
+      "disposed while its interceptor waited",
+      errorCodes.ROUTER_DISPOSED,
+      () => {
+        const child = createRouter([{ name: "x", path: "/x" }]);
+
+        getPluginApi(child).addInterceptor("start", async (next, path) => {
+          await Promise.resolve();
+
+          return next(path);
+        });
+
+        const booted = child.start("/x");
+
+        child.dispose();
+
+        return booted;
+      },
+    ],
+    [
+      "replaced by a new start() before its interceptor tried another page",
+      errorCodes.TRANSITION_CANCELLED,
+      () => {
+        const child = createRouter([
+          { name: "home", path: "/" },
+          { name: "x", path: "/x", canActivate: () => () => false },
+        ]);
+
+        getPluginApi(child).addInterceptor("start", (next, path) =>
+          next(path).catch(async () => {
+            await child.start("/");
+
+            return next("/");
+          }),
+        );
+
+        return child.start("/x");
+      },
+    ],
   ];
 
   it("the table registers its cells", () => {
-    expect(STARTS).toHaveLength(2);
+    expect(STARTS).toHaveLength(4);
   });
 
   it.each(STARTS)(

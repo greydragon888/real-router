@@ -601,8 +601,8 @@ describe("#1609 — a torn-down navigation's synchronous throw", () => {
 
     await expect(router.navigate("a")).rejects.toBeDefined();
 
-    // The stale FAIL used to land here, while the FSM sat in `STARTING` —
-    // `STARTING --FAIL--> IDLE` cancelled the restart before it could commit.
+    // The failure of the guard's own navigation settles here, while the restart
+    // still waits in `STARTING`, and must not end it.
     release();
     await tick(30);
 

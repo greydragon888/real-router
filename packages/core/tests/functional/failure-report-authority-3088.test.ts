@@ -47,6 +47,7 @@ const NAVIGATION = "namespaces/NavigationNamespace";
 const DOORS = `${NAVIGATION}/NavigationNamespace.ts`;
 const EXECUTOR = `${NAVIGATION}/transition/executeNavigation.ts`;
 const EXIT = `${NAVIGATION}/transition/errorHandling.ts`;
+const START = "namespaces/RouterLifecycleNamespace/RouterLifecycleNamespace.ts";
 const BUS = "namespaces/EventBusNamespace/EventBusNamespace.ts";
 
 /** Every place that may report, a row for each, and what it is. */
@@ -83,10 +84,6 @@ const PLACES: readonly (readonly [place: string, what: string])[] = [
     "an address whose reading was refused",
   ],
   [
-    `${DOORS} › bootToState › reportFailure`,
-    "what a start's navigation throws before its announce",
-  ],
-  [
     "Router.ts › navigate › settleRejection",
     "a descriptor field that throws as it is read",
   ],
@@ -101,8 +98,16 @@ const PLACES: readonly (readonly [place: string, what: string])[] = [
     "the exit, outside the band",
   ],
   [
-    "Router.ts › #unwindFailedStart › sendFail",
-    "a start that fails before its navigation: the FAIL edge out of STARTING",
+    "Router.ts › #unwindFailedStart › reportFailure",
+    "a start that fails before its address",
+  ],
+  [
+    `${START} › #refuseAddress › reportFailure`,
+    "a start whose address shows no page",
+  ],
+  [
+    "wiring/wireNamespaces.ts › reportFailure › reportFailure",
+    "the start's dependency, over the exit",
   ],
   [
     "wiring/wireNamespaces.ts › sendTransitionFail › sendFail",
@@ -117,10 +122,6 @@ const PLACES: readonly (readonly [place: string, what: string])[] = [
   [
     `${BUS} › emitNavigationFail › emitTransitionError`,
     "the action of the band's FAIL edges",
-  ],
-  [
-    `${BUS} › #setupFSMActions › emitTransitionError`,
-    "the action of the FAIL edge out of STARTING",
   ],
 ];
 

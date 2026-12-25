@@ -204,17 +204,15 @@ export interface RouterPayloads {
   FAIL: {
     /**
      * The navigation this failure belongs to — the plan object itself, compared
-     * by reference against {@link RouterFSMContext.inflight}. `undefined` is
-     * legal and means "not a navigation failure at all": the one no-navigation
-     * sender (`Router.#unwindFailedStart`) takes `STARTING --FAIL--> IDLE`,
-     * which carries no `when`. A failure before the announce sends no `FAIL`:
+     * by reference against {@link RouterFSMContext.inflight}. A failure with no
+     * plan, a `start()`'s before its navigation among them, sends no `FAIL`:
      * `failNavigation` reports it past the machine.
      *
      * Typed `object` rather than `NavigationPlan` deliberately: the table needs
      * IDENTITY, not structure, and the machine must not learn the pipeline's
      * types to compare two references.
      */
-    nav?: object | undefined;
+    nav: object;
     fromState?: State | undefined;
     error?: Error | undefined;
   };
@@ -279,10 +277,7 @@ export interface RouterFSMContext {
    * The readers, and the gate each is under — check this list before adding one:
    * - the CANCEL action, declared on `TRANSITION_STARTED` / `LEAVE_APPROVED`
    *   only, so it runs in-band by construction;
-   * - the two IN-BAND FAIL actions, same argument. The third FAIL edge,
-   *   `STARTING --FAIL--> IDLE`, has its OWN action precisely because it is
-   *   outside the band: a failed `start()` is not a navigation failure and has
-   *   no target to name, so it emits `undefined` rather than reading here;
+   * - the two FAIL actions, same argument;
    * - `mayCommit` / `mayFail`, which compare against it by reference.
    *
    * ⚠ Declaring `CANCEL` or `FAIL` from a state outside the band would make
@@ -330,10 +325,9 @@ export function createInitialRouterFSMContext(): RouterFSMContext {
 }
 
 /**
- * A FAIL naming no navigation is legal (start-unwind); one naming a navigation
- * that is no longer in flight is stale, and letting it through would move the
- * machine out from under the live one, whose commit the table then refuses
- * (#1609).
+ * A FAIL naming a navigation that is no longer in flight is stale, and letting
+ * it through would move the machine out from under the live one, whose commit
+ * the table then refuses (#1609).
  *
  * ⚑ **The question is IDENTITY, asked by reference (#1648):** the payload names
  * its navigation by handing back the plan object, and `ctx.inflight` is the plan
@@ -353,27 +347,14 @@ export function createInitialRouterFSMContext(): RouterFSMContext {
  * decides what `navigate()` rejects with; this predicate, whether a report moves
  * the machine out from under another navigation.
  *
- * The `nav === undefined` half is dead: the one navigation-less sender
- * (`Router.#unwindFailedStart`) takes `STARTING --FAIL--> IDLE`, which carries
- * no `when`.
- *
- * ⚠ **The first disjunct ADMITS rather than refuses, and it rests on an
- * INVENTORY, not on an argument: every navigation-less FAIL must reach the
- * table only from `STARTING`.** One sender satisfies it — `#unwindFailedStart`
- * — gated on `isStarting()` and declared on that edge alone. A second one is
- * the edit this predicate cannot survive: admitted from inside the band, its
- * FAIL takes `TRANSITION_STARTED/LEAVE_APPROVED --FAIL--> READY`, whose action
- * names the LIVE navigation as the failure and moves the machine out from under
- * it, so its commit is refused. Tightening this disjunct is NOT the fix for such
- * a sender — a `nav !== undefined &&` form can only be covered while such a
- * sender exists, so the guard would live off the very defect it guards against.
- * `failure-report-authority-3088.test.ts` holds the inventory; an early refusal
- * goes to `failNavigation`, which reports it without moving the machine.
+ * ⚠ A failure with no plan to name has no business here: the payload's type
+ * asks for one, and `failNavigation` reports such a failure without moving the
+ * machine. `failure-report-authority-3088.test.ts` holds the places that report.
  */
 const mayFail = (
   ctx: RouterFSMContext,
   payload: RouterPayloads["FAIL"] | undefined,
-): boolean => payload?.nav === undefined || payload.nav === ctx.inflight;
+): boolean => payload?.nav === ctx.inflight;
 
 /**
  * The commit gate, as a condition on the edge the commit takes. A superseded
@@ -536,6 +517,9 @@ type UnconditionalBandCancel = Readonly<
  *   the pre-boot window (#1647): a navigation or a 404 commit attempted from a
  *   start interceptor is refused by the table itself, so the window needs no
  *   facade predicate of its own.
+ * - **`STARTING` has no `FAIL`.** A start that fails before its navigation
+ *   completes the launch and then reports: only `STOP` and `DISPOSE` take a
+ *   router that was asked to start out of it (#3294).
  * - **`READY` has no `FAIL`.** No transition is in flight there to fail, so a
  *   stale `FAIL` is a table no-op structurally — stronger than a `when` predicate.
  * - **The band has no `STOP`.** `stop()` from inside a transition is routed
@@ -553,7 +537,9 @@ type DeclaredAbsences = Readonly<{
   [routerStates.STARTING]: Readonly<
     Partial<
       Record<
-        typeof routerEvents.NAVIGATE | typeof routerEvents.SYSTEM_COMMIT,
+        | typeof routerEvents.NAVIGATE
+        | typeof routerEvents.SYSTEM_COMMIT
+        | typeof routerEvents.FAIL,
         never
       >
     >
@@ -575,7 +561,7 @@ type DeclaredAbsences = Readonly<{
  *
  * Transitions:
  * - IDLE → STARTING (START), DISPOSED (DISPOSE)
- * - STARTING → READY (STARTED), IDLE (FAIL, STOP), DISPOSED (DISPOSE)
+ * - STARTING → READY (STARTED), IDLE (STOP), DISPOSED (DISPOSE)
  * - READY → TRANSITION_STARTED (NAVIGATE), READY (SYSTEM_COMMIT, self-loop for the two commits that are not transitions), IDLE (STOP), DISPOSED (DISPOSE)
  * - TRANSITION_STARTED → LEAVE_APPROVED (LEAVE_APPROVE), TRANSITION_STARTED (NAVIGATE, self-loop), READY (CANCEL, FAIL), DISPOSED (DISPOSE)
  * - LEAVE_APPROVED → READY (COMPLETE, CANCEL, FAIL), TRANSITION_STARTED (NAVIGATE), DISPOSED (DISPOSE)
@@ -584,15 +570,15 @@ type DeclaredAbsences = Readonly<{
  * DISPOSE is wired from every non-DISPOSED state so `router.dispose()` always
  * settles the FSM at DISPOSED. The facade orchestrates cleanup through IDLE
  * for healthy flows; the direct transitions guarantee the FSM is not left
- * stuck if cleanup is skipped (e.g. dispose mid-STARTING when the start
- * pipeline threw before STARTED/FAIL).
+ * stuck if cleanup is skipped (e.g. dispose mid-STARTING, while a start
+ * interceptor waits).
  *
  * ⛔ **THIS GRAPH MAY NOT BE CLEANED BY TRACE COVERAGE.** Read this before
  * deleting an edge that "nothing ever takes". It was established by
- * measurement, not caution: an `onTransition` recorder over all 4469 tests of
- * the three tiers traversed **15 of 20** edges, and every one of the other five
- * was then mutated away individually. Not one was dead. An edge belongs to
- * exactly one of three categories, and only the first is removable:
+ * measurement, not caution: an `onTransition` recorder over the test tiers
+ * leaves five edges untraversed, and every one of them was mutated away
+ * individually. Not one was dead. An edge belongs to exactly one of three
+ * categories, and only the first is removable:
  *
  * 1. **No sender** — nothing in core can send the event from this state.
  *    Removable, and the inventory of senders is the proof. A trace is not: an
@@ -615,8 +601,9 @@ type DeclaredAbsences = Readonly<{
  *    with them (#1672): re-read it from the code rather than quoting this line,
  *    which is how a stale figure reaches an analysis that cites the docblock.
  * 3. **Fail-safe** — dead on every healthy flow and there precisely for the
- *    unhealthy one. The three direct `DISPOSE` edges (#660) are these: 3881
- *    tests pass without them because no test reaches the state they exist for.
+ *    unhealthy one. The `DISPOSE` edges of `READY` and of the band (#660) are
+ *    these: no test reaches the state they exist for. The one of `STARTING` is
+ *    taken, by a `dispose()` while a start interceptor waits.
  *
  * The corollary for the two `NAVIGATE` self-loops specifically: their `update`
  * is dead code (the machine adopts the navigation on the READY edge, the only
@@ -640,10 +627,11 @@ const routerTransitions: TransitionTable<
     },
   },
   [routerStates.STARTING]: {
-    // ⚑ Neither `NAVIGATE` nor `SYSTEM_COMMIT` is declared here — see
+    // ⚑ `NAVIGATE`, `SYSTEM_COMMIT` and `FAIL` are not declared here — see
     // `DeclaredAbsences` above the table, which refuses to compile them back.
-    // WHY they are absent is measured, and that part belongs at the edge: the
-    // two arcs a `STARTING` `SYSTEM_COMMIT` would exist for do not reach it.
+    // WHY the first two are absent is measured, and that part belongs at the
+    // edge: the two arcs a `STARTING` `SYSTEM_COMMIT` would exist for do not
+    // reach it.
     // "`start()` with `allowNotFound` commits its 404 while still STARTING" is
     // false against this code — `RouterLifecycleNamespace.start` calls
     // `completeStart()`, which sends STARTED and leaves STARTING, BEFORE
@@ -665,7 +653,6 @@ const routerTransitions: TransitionTable<
     // STARTING and "not started at all" → `ROUTER_NOT_STARTED`, each with its
     // own message (the boot window's is #1647).
     [routerEvents.STARTED]: routerStates.READY,
-    [routerEvents.FAIL]: routerStates.IDLE,
     [routerEvents.STOP]: { target: routerStates.IDLE, update: clearCurrent },
     [routerEvents.DISPOSE]: {
       target: routerStates.DISPOSED,

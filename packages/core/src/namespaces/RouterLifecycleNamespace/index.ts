@@ -3,3 +3,5 @@
 export { RouterLifecycleNamespace } from "./RouterLifecycleNamespace";
 
 export type { RouterLifecycleDependencies } from "./types";
+
+export type { StartRun } from "./types";

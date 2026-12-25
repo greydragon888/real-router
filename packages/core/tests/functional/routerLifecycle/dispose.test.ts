@@ -157,12 +157,8 @@ describe("dispose", () => {
     });
 
     it("dispose() after a failed start settles FSM at DISPOSED", async () => {
-      // Historically this scenario left the FSM stuck in STARTING (no
-      // recovery in Router.start().catch — #668). #660 added a direct
-      // STARTING → DISPOSED transition as a safety net; #668 then made the
-      // recovery automatic so the FSM returns to IDLE on failure. Either
-      // arm should keep dispose() correct: after a failed start, dispose()
-      // must settle the FSM at DISPOSED.
+      // A start that fails before `next()` leaves a router that runs (#3294),
+      // and dispose() settles it at DISPOSED.
       getPluginApi(router).addInterceptor("start", () => {
         throw new Error("sync interceptor throw");
       });

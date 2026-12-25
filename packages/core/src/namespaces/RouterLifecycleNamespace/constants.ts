@@ -19,7 +19,8 @@ import { RouterError, lockSharedError } from "../../RouterError";
 // =============================================================================
 
 /**
- * Cached error for start() called when router is already started/starting.
+ * Cached error for a `start()` the router does not take — `Router.#runStart`
+ * decides.
  */
 export const CACHED_ALREADY_STARTED_ERROR = new RouterError(
   errorCodes.ROUTER_ALREADY_STARTED,

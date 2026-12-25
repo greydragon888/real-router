@@ -3,7 +3,8 @@
 // (#2796, the class of #2740 → #2798).
 //
 // A place decides by IDENTITY when it asks its own navigation — the plan the
-// machine carries, its own controller, its own record — and by a SUBSTITUTE
+// machine carries, its own controller, its own record, the record of its start
+// — and by a SUBSTITUTE
 // when it asks something any navigation could answer: a phase of the machine,
 // an error's code. The census derives every place from the code and holds the
 // set by equality, so a new place reds on the day it is written and is given a
@@ -739,7 +740,7 @@ function census(
  * lapses when its place gains an identity form.
  */
 const VERDICT =
-  /^(?:identity:(?:plan|own-controller|plan-record|end-record)|slot-intent|equivalent:.+|ban-equivalent:.+|unsupported:.+|contract:.+|not-outcome)$/u;
+  /^(?:identity:(?:plan|own-controller|own-run|plan-record|end-record)|slot-intent|equivalent:.+|ban-equivalent:.+|unsupported:.+|contract:.+|not-outcome)$/u;
 
 const EBN = "namespaces/EventBusNamespace/EventBusNamespace.ts";
 const NAV = "namespaces/NavigationNamespace";
@@ -755,29 +756,29 @@ const BAN_BRIDGE = "ban-equivalent:the bridge closes with its navigation";
 const BAN_REVALIDATION =
   "ban-equivalent:the revalidation window refuses navigation";
 const BAN_NOT_FOUND = "ban-equivalent:the 404 consultation refuses navigation";
-const EQ_UNWIND =
-  "equivalent:a start in READY without a state is the one unwinding";
+const EQ_RUN = "equivalent:each sender asks its start's record first";
+const EQ_VACANT =
+  "equivalent:a start asks its record, and that nobody moved the router, before it degrades to 404";
 const EQ_EDGE =
   "equivalent:the code picks the edge, and identity decides inside it";
 const EQ_FENCED =
   "equivalent:runStep calls it behind its own controller's fence";
-const N1 = "unsupported:N1 — a restart in the middle of a held start (#2798)";
-const N5 = "unsupported:N5 — a stopped start degrading to 404 (#2798)";
-const R2798 = "unsupported:#2798";
 const CONTRACT_933 =
   "contract:#933 — a RouterError(TRANSITION_CANCELLED) application code raises is a quiet cancel";
+
+const CONTRACT_3294 =
+  "contract:#3294 — a cancelled start settles as the navigation that took its place";
 
 /** Every place, with its verdict. The A1 row is in the comment. */
 const LEDGER = new Map<string, string>([
   // The machine's edges (A1 §2).
   [`${EDGE}:IDLE.START(-)`, NOT],
   [`${EDGE}:IDLE.DISPOSE(-)`, SLOT],
-  [`${EDGE}:STARTING.STARTED(-)`, N1], // row 5
-  [`${EDGE}:STARTING.FAIL(-)`, R2798], // row 4
+  [`${EDGE}:STARTING.STARTED(-)`, EQ_RUN], // row 5
   [`${EDGE}:STARTING.STOP(-)`, SLOT],
   [`${EDGE}:STARTING.DISPOSE(-)`, SLOT],
   [`${EDGE}:READY.NAVIGATE(-)`, NOT],
-  [`${EDGE}:READY.SYSTEM_COMMIT(-)`, N5], // row 7
+  [`${EDGE}:READY.SYSTEM_COMMIT(-)`, EQ_VACANT], // row 7
   [`${EDGE}:READY.STOP(-)`, SLOT],
   [`${EDGE}:READY.DISPOSE(-)`, SLOT],
   [`${EDGE}:TRANSITION_STARTED.NAVIGATE(-)`, NOT],
@@ -793,18 +794,10 @@ const LEDGER = new Map<string, string>([
   ["routerFSM.ts › mayCommit › read:aborted", "identity:own-controller"], // row 2
 
   // Router.
-  ["Router.ts › #refuseStoppedStart › phase:isIdle", N1],
+  ["Router.ts › #canRestart › phase:isReady", SLOT], // row 20
   ["Router.ts › #runStart › send:sendStart", NOT],
-  ["Router.ts › #unwindFailedStart › phase:isStarting", R2798], // row 19
-  ["Router.ts › #unwindFailedStart › send:sendFail", R2798], // row 19
-  [
-    "Router.ts › #unwindFailedStart › phase:isReady",
-    EQ_UNWIND, // row 20
-  ],
-  [
-    "Router.ts › #unwindFailedStart › send:sendStop",
-    EQ_UNWIND, // row 20
-  ],
+  ["Router.ts › #runStart › send:sendStop", SLOT], // row 20
+  ["Router.ts › #completeLaunch › send:sendStarted", "identity:own-run"], // row 19
   ["Router.ts › systemCommit › gate:systemCommit", NOT],
   ["Router.ts › dispose › phase:isReady", SLOT], // row 9
   ["Router.ts › dispose › phase:isTransitioning", SLOT], // row 9
@@ -853,9 +846,13 @@ const LEDGER = new Map<string, string>([
   [`${EBN} › sendCancelIfInFlight › bus:sendCancelIfPossible`, "identity:plan"], // row 13
   [`${EBN} › sendCancelIfPossible › bus:sendCancel`, SLOT], // row 3
   [`${EBN} › sendCancelIfPossible › phase:canCancel`, SLOT], // row 3
-  [`${EBN} › systemCommit › phase:canSend`, N5], // row 7
+  [`${EBN} › systemCommit › phase:canSend`, EQ_VACANT], // row 7
 
   // Navigation.
+  [
+    `${NAV}/NavigationNamespace.ts › #settleBoot › call:isTransitionCancelled`,
+    CONTRACT_3294,
+  ],
   [`${NAV}/NavigationNamespace.ts › refuseUnstarted › phase:isStarting`, NOT],
   [
     `${NAV}/constants.ts › isExpectedRejection › code:instanceof RouterError`,
@@ -894,10 +891,6 @@ const LEDGER = new Map<string, string>([
     `${TRANSITION}/errorHandling.ts › routeTransitionError › call:isTransitionCancelled`,
     EQ_EDGE, // row 27
   ],
-  [
-    `${TRANSITION}/errorHandling.ts › routeTransitionError › phase:isTransitioning`,
-    "identity:plan",
-  ], // row 14
   [
     `${TRANSITION}/errorHandling.ts › routeTransitionError › send:cancelIfInFlight`,
     "identity:plan",
@@ -986,9 +979,8 @@ const LEDGER = new Map<string, string>([
   // The start.
   [`${LIFECYCLE} › isMissingRoute › code:.code`, NOT], // row 31
   [`${LIFECYCLE} › isMissingRoute › code:instanceof RouterError`, NOT], // row 31
-  [`${LIFECYCLE} › start › call:isMissingRoute`, N5], // row 22
-  [`${LIFECYCLE} › start › phase:isIdle`, N1], // row 21
-  [`${LIFECYCLE} › start › send:completeStart`, N1], // row 21
+  [`${LIFECYCLE} › start › call:isMissingRoute`, "identity:own-run"], // row 22
+  [`${LIFECYCLE} › start › send:completeStart`, "identity:own-run"], // row 21
 
   // The report of both nets: `start()`'s, which `@real-router/core/utils`
   // publishes (#3196), and the `navigate` family's (#3244).
@@ -1017,7 +1009,7 @@ const LEDGER = new Map<string, string>([
   ["Router.ts › canNavigateTo › call:isEncoderThrow", NOT],
 
   // Predicates handed on through the wiring.
-  ["wiring/wireNamespaces.ts › isIdle › phase:isIdle", NOT],
+  ["wiring/wireNamespaces.ts › isVacant › phase:isReady", NOT],
   ["wiring/wireNamespaces.ts › isStarting › phase:isStarting", NOT],
   ["wiring/wireNamespaces.ts › isTransitioning › phase:isTransitioning", NOT],
 ]);
@@ -1044,8 +1036,12 @@ const HELD_BY = new Map<string, string>([
     "functional/navigation/reentrant-doors-2786.test.ts › refuses a navigation a consulted guard starts; the guard's own verdict then decides",
   ],
   [
-    EQ_UNWIND,
-    "functional/routerLifecycle/start/error-handling.test.ts › should allow start() after failed async transition resets isActive",
+    EQ_RUN,
+    "functional/routerLifecycle/start/refused-start-3294.test.ts › its interceptor calls next() while the interceptor of the new start waits: the launch stays the new one's",
+  ],
+  [
+    EQ_VACANT,
+    "functional/routerLifecycle/start/refused-start-3294.test.ts › the not-found page of a removed route does not replace the page %s opened",
   ],
   [
     EQ_EDGE,
@@ -1054,6 +1050,10 @@ const HELD_BY = new Map<string, string>([
   [
     EQ_FENCED,
     "functional/leave-approve-integration.test.ts › supersede: the LEAVE_APPROVE event names the SURVIVING navigation, not the superseded one",
+  ],
+  [
+    CONTRACT_3294,
+    "functional/routerLifecycle/start/refused-start-3294.test.ts › a not-found page the guard shows resolves the start with it",
   ],
   [
     CONTRACT_933,
@@ -1082,8 +1082,9 @@ const FORWARDERS: readonly string[] = [
  * Each place of the A1 census (§7), as the declaration it is found under: a
  * function as `file › owner`, an edge as `edge:STATE.EVENT` whatever its
  * `when`. A place is found while any sign is read there, so a place that
- * changes how it decides stays found and the ledger is what reds. Row 17 has no
- * place: a commit that fails leaves through the exit, row 14.
+ * changes how it decides stays found and the ledger is what reds. Row 4 has no
+ * place, for a start that fails completes its launch, and neither has row 17: a
+ * commit that fails leaves through the exit, row 14.
  */
 const A1_ROWS: readonly (readonly [number, readonly string[]])[] = [
   [1, ["edge:TRANSITION_STARTED.FAIL", "edge:LEAVE_APPROVED.FAIL"]],
@@ -1096,7 +1097,6 @@ const A1_ROWS: readonly (readonly [number, readonly string[]])[] = [
       `${EBN} › sendCancelIfPossible`,
     ],
   ],
-  [4, ["edge:STARTING.FAIL"]],
   [5, ["edge:STARTING.STARTED"]],
   [
     6,
@@ -1122,8 +1122,8 @@ const A1_ROWS: readonly (readonly [number, readonly string[]])[] = [
   [15, [`${TRANSITION}/navigateToNotFound.ts › commitNotFound`]],
   [16, ["api/getRoutesApi.ts › commitRevalidated"]],
   [18, [`${TRANSITION}/completeTransition.ts › completeTransition`]],
-  [19, ["Router.ts › #unwindFailedStart"]],
-  [20, ["Router.ts › #unwindFailedStart"]],
+  [19, ["Router.ts › #completeLaunch"]],
+  [20, ["Router.ts › #canRestart", "Router.ts › #runStart"]],
   [21, [`${LIFECYCLE} › start`]],
   [22, [`${LIFECYCLE} › start`]],
   [23, [`${TRANSITION}/executeNavigation.ts › beginTransition`]],
@@ -1182,8 +1182,14 @@ const handsOnPlan = (node: ts.Node): boolean =>
     (argument) => ts.isIdentifier(argument) && PLAN_NAMES.has(argument.text),
   );
 
+/** A start's record, handed to the question that reads it. A write to it asks nothing. */
+const asksOwnRun = (node: ts.Node): boolean =>
+  ts.isCallExpression(node) &&
+  node.arguments.some((argument) => argument.getText() === "run");
+
 const FORMS: Readonly<Record<string, (node: ts.Node) => boolean>> = {
   plan: (node) => comparesWithPlan(node) || handsOnPlan(node),
+  "own-run": asksOwnRun,
   "own-controller": (node) => identityReadOf(node) === "read:aborted",
   "plan-record": (node) => identityReadOf(node) === "read:cancelReason",
   "end-record": (node) => identityReadOf(node) === "read:registry",

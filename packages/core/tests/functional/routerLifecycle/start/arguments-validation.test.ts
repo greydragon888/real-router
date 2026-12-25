@@ -91,7 +91,7 @@ describe("router.start() - arguments validation", () => {
       expect(currentState?.path).toBe("/users/list");
     });
 
-    it("should not handle start with invalid path when defaultRoute is present", async () => {
+    it("should start and show no page for an invalid path when defaultRoute is present", async () => {
       router = createTestRouter({ allowNotFound: false });
 
       const startListener = vi.fn();
@@ -107,8 +107,8 @@ describe("router.start() - arguments validation", () => {
         code: errorCodes.ROUTE_NOT_FOUND,
       });
 
-      expect(router.isActive()).toBe(false);
-      expect(startListener).not.toHaveBeenCalled();
+      expect(router.isActive()).toBe(true);
+      expect(startListener).toHaveBeenCalledTimes(1);
       expect(transitionErrorListener).toHaveBeenCalledTimes(1);
       expect(router.getState()).toBeUndefined();
     });
@@ -163,7 +163,7 @@ describe("router.start() - arguments validation", () => {
       expect(state?.path).toBe("/users/list");
     });
 
-    it("should not handle start with invalid path when defaultRoute is present", async () => {
+    it("should start and show no page for an invalid path when defaultRoute is present", async () => {
       router = createTestRouter({ allowNotFound: false });
 
       const startListener = vi.fn();
@@ -179,8 +179,8 @@ describe("router.start() - arguments validation", () => {
         code: errorCodes.ROUTE_NOT_FOUND,
       });
 
-      expect(router.isActive()).toBe(false);
-      expect(startListener).not.toHaveBeenCalled();
+      expect(router.isActive()).toBe(true);
+      expect(startListener).toHaveBeenCalledTimes(1);
       expect(transitionErrorListener).toHaveBeenCalledTimes(1);
       expect(router.getState()).toBeUndefined();
     });

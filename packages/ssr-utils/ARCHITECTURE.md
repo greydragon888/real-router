@@ -114,7 +114,8 @@ shows, once the application has left a page whose address can be read, or once
 the router has stopped. A step that fails rejects it with the failure, also
 when the application then moves the router or stops it. A failure of the
 start's own transition removes the step and ends the hold at once, so a
-navigation that commits in its place writes its URL.
+navigation that commits in its place writes its URL. So does a navigation made in
+the place of a start whose path shows no page.
 
 ## The promise `hydrateRouter` returns
 

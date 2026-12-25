@@ -279,7 +279,7 @@ describe("router.navigateToNotFound()", () => {
       expect(() => router.navigateToNotFound()).toThrow();
     });
 
-    it("should throw ROUTER_NOT_STARTED (not a cryptic TypeError) when called without a path during the STARTING window (#1172)", async () => {
+    it("should throw ROUTER_NOT_STARTED (not a cryptic TypeError) when called without a path while the first page waits for its guard (#1172)", async () => {
       let release!: () => void;
       const gate = new Promise<void>((resolve) => {
         release = resolve;
@@ -300,8 +300,8 @@ describe("router.navigateToNotFound()", () => {
         { allowNotFound: true },
       );
 
-      // start() parks on the async activation guard: the FSM is STARTING, so
-      // isActive() is true while getState() is still undefined (two-phase start).
+      // start() parks on the async activation guard: isActive() is true while
+      // getState() is still undefined.
       const startPromise = router.start("/a");
 
       await new Promise((resolve) => {

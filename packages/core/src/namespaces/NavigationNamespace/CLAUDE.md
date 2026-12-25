@@ -46,19 +46,38 @@ While the machine carries the navigation, the exit reports through it: `FAIL`, o
 address `PluginApi.readPath` could not read go to the observers past the machine,
 and a cancellation there goes to no observer. A call the router refuses before it has a
 navigation is not reported: one refused as `ROUTER_NOT_STARTED`, one made inside a
-window of the reentrancy ban, a `start()` on a running router, and what the facade
-refuses synchronously — a query key in `params`, a plugin's check, a non-string
+window of the reentrancy ban, a `start()` refused as `ROUTER_ALREADY_STARTED`, and
+what the facade refuses synchronously — a query key in `params`, a plugin's check, a non-string
 path for `navigateToNotFound()`. `failure-report-authority-3088.test.ts` holds the
 places that report.
 
 **`start()`'s navigation goes through `bootToState`**, which is `navigateToState`
 without the `#settle` checkpoint below: `start()` has a net of its own, which logs
 a rejection core does not expect only when nothing subscribed to it. A start that
-fails while the router is still `STARTING` is reported by `STARTING --FAIL-->`,
-from `Router.#unwindFailedStart`, with the object the caller gets, a cancellation
-included. Past `STARTING`, what a `start` interceptor throws reaches the caller as
-it was thrown, and no observer; a `stop()` during the start outranks both, and the
-start rejects with `TRANSITION_CANCELLED`.
+fails before its navigation leaves through the same exit, over a router that
+already runs. `RouterLifecycleNamespace.start` completes the launch before it
+reads the address, and `#refuseAddress` reports one that shows no page a
+microtask later. `Router.#unwindFailedStart` completes the launch of a chain that
+failed before `next()`, and reports the failure. What a `start` interceptor
+throws after either, or after the start's navigation has begun, reaches the
+caller as it was thrown, and no observer; a `stop()` while the start is the
+router's last one outranks both, and the start rejects with
+`TRANSITION_CANCELLED`.
+
+**A superseded `start()` settles as the navigation that superseded it.** While the
+start's navigation runs, or the microtask that stands for one over an address
+that shows no page (`bootToRefusal`), `#bootAnswers` lists what it and each
+navigation made since answered, a page or the promise of one: `#handOut` records
+`navigate`, `navigateToState` and `navigateToDefault`, `#leaveForNotFound` the
+not-found page, and `#boot` an interceptor's second `next()`. The start settles as
+the first of them that is not cancelled itself (`#settleBoot`), with its page or
+its failure. With none, a page opened before that second `next()` answers, and
+without one the cancellation stands: a `stop()`, a `dispose()`, a newer `start()`,
+which takes the list away (`endBoot`), a guard that cancelled quietly, or a
+superseding navigation its own signal ended.
+⚠ A guard of the superseding navigation must not wait on `start()`'s promise: each
+would wait for the other.
+`tests/property/firstPage.properties.ts` holds the rule.
 
 **Cached error fast paths.** `SAME_STATES` and `ROUTER_NOT_STARTED` return
 pre-allocated rejections, frozen because under the platform `Promise` every
@@ -294,9 +313,8 @@ throws or rejects with an end fails its navigation the same way,
 rejects with that `RouterError`. `routeTransitionError` picks the edge by the
 outcome, and sends each only while the machine still carries the navigation:
 `sendCancelIfInFlight` compares `ctx.inflight` by reference, as `mayFail` does for
-`FAIL`. `FAIL` is sent only inside the band: outside it the navigation has
-committed, and no failure follows a commit — while `STARTING`'s `FAIL` edge, which
-asks nothing, would end a restart begun inside that commit. A guard that redirects
+`FAIL`. `FAIL` is declared inside the band alone, and outside it the navigation has
+committed: no failure follows a commit. A guard that redirects
 and then cancels quietly has handed the band to the redirect, which a band-only
 ask would cancel. Pinned by `quiet-cancel-leaves-the-band-2787.test.ts`.
 

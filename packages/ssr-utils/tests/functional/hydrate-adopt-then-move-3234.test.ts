@@ -8,7 +8,7 @@ import {
   UNKNOWN_ROUTE,
 } from "@real-router/core";
 import { getPluginApi, getRoutesApi } from "@real-router/core/api";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   getHydrationState,
@@ -1284,24 +1284,335 @@ describe("hydration adopts the server's state, then moves to the address (#3234)
         { name: "login", path: "/login" },
       ]);
 
-      const rejected = await hydrateRouter(
+      const outcome = await hydrateRouter(
         client,
         await payloadFor("/products"),
       ).then(
-        () => undefined,
+        ({ name }) => name,
         (error: unknown) => (error as RouterError).code,
       );
 
       expect({
-        rejected,
+        outcome,
         name: client.getState()?.name,
         address: address(),
         entry: entryPath(),
       }).toStrictEqual({
-        rejected: "CANCELLED",
+        outcome: "login",
         name: "login",
         address: "/login",
         entry: "/login",
+      });
+    });
+
+    it("names an address nobody can read when it is called while the start's guard redirects", async () => {
+      const refusal = new Error("decode refused");
+      const client = clientAt("/products?page=bad", [
+        ...guardedOn("products", async () => {
+          await later();
+          void router?.navigate("login").catch(() => undefined);
+
+          return false;
+        }).map((route) =>
+          route.name === "products"
+            ? {
+                ...route,
+                decodeParams: (channels: ParamsSearch) => {
+                  if (channels.search.page === "bad") {
+                    throw refusal;
+                  }
+
+                  return channels;
+                },
+              }
+            : route,
+        ),
+        { name: "login", path: "/login" },
+      ]);
+      const hydration = hydrateRouter(client, await payloadFor("/products"));
+      const step = outcomeOf(client);
+
+      await hydration;
+
+      await expect(step).resolves.toBe("decode refused");
+      expect(client.getState()?.name).toBe("login");
+    });
+
+    it("writes the address of a redirect a listener makes when the server's page cannot be read", async () => {
+      const client = clientAt("/products?page=2", [
+        {
+          name: "products",
+          path: "/products?page",
+          decodeParams: () => {
+            throw new Error("decode refused");
+          },
+        },
+        { name: "login", path: "/login" },
+      ]);
+
+      client.usePlugin((own) => ({
+        onTransitionError: () => {
+          queueMicrotask(() => {
+            void own.navigate("login");
+          });
+        },
+      }));
+
+      await expect(
+        hydrateRouter(client, await payloadFor("/products")),
+      ).rejects.toThrow("decode refused");
+
+      expect({
+        name: client.getState()?.name,
+        address: address(),
+        completion: typeof client.completeHydration,
+      }).toStrictEqual({
+        name: "login",
+        address: "/login",
+        completion: "undefined",
+      });
+    });
+
+    describe("when the server's path shows no page on the client", () => {
+      const login: Route = { name: "login", path: "/login" };
+      const unreadable = (): Route[] => [
+        {
+          name: "products",
+          path: "/products?page",
+          decodeParams: ({ params, search }) => {
+            if (search.page === undefined) {
+              throw new Error("decode refused");
+            }
+
+            return { params, search };
+          },
+        },
+        login,
+      ];
+      const CLIENTS: readonly (readonly [string, () => Route[]])[] = [
+        ["its codec throws", unreadable],
+        ["the client lacks its route", () => [login]],
+      ];
+
+      const DOORS: readonly (readonly [
+        string,
+        (client: Router, payload: string) => Promise<State>,
+      ])[] = [
+        [
+          "on the line after hydrateRouter()",
+          async (client, payload) => {
+            const hydration = hydrateRouter(client, payload);
+
+            await client.navigate("login");
+
+            return hydration;
+          },
+        ],
+        [
+          "deferred out of onStart",
+          (client, payload) => {
+            client.usePlugin((own) => ({
+              onStart: () => {
+                queueMicrotask(() => {
+                  void own.navigate("login");
+                });
+              },
+            }));
+
+            return hydrateRouter(client, payload);
+          },
+        ],
+      ];
+
+      it("the tables hold their rows", () => {
+        expect(CLIENTS).toHaveLength(2);
+        expect(DOORS).toHaveLength(2);
+      });
+
+      describe.each(CLIENTS)("%s", (_why, clientRoutes) => {
+        it.each(DOORS)(
+          "a page the application opens %s writes its address, and stays",
+          async (_when, open) => {
+            const client = clientAt("/products?page=2", clientRoutes(), {
+              allowNotFound: false,
+            });
+
+            const state = await open(client, await payloadFor("/products"));
+
+            expect({ name: state.name, address: address() }).toStrictEqual({
+              name: "login",
+              address: "/login",
+            });
+
+            await client.completeHydration?.();
+
+            expect({
+              name: client.getState()?.name,
+              address: address(),
+            }).toStrictEqual({ name: "login", address: "/login" });
+          },
+        );
+      });
+
+      it("the navigations that follow do not read the server's path again", async () => {
+        const decodeParams = vi.fn<NonNullable<Route["decodeParams"]>>(() => {
+          throw new Error("decode refused");
+        });
+        const client = clientAt("/login", [
+          { name: "products", path: "/products", decodeParams },
+          { name: "home", path: "/" },
+          login,
+        ]);
+        const hydration = hydrateRouter(client, await payloadFor("/products"));
+
+        await client.navigate("login");
+        await hydration;
+
+        const { length } = decodeParams.mock.calls;
+
+        await client.navigate("home");
+        await client.navigate("login");
+
+        expect(length).toBeGreaterThan(0);
+        expect(decodeParams).toHaveBeenCalledTimes(length);
+      });
+
+      it("a step taken while the start runs names an address nobody can read, and leaves the page the application opens", async () => {
+        const client = clientAt("/products", unreadable());
+        const hydration = hydrateRouter(client, await payloadFor("/products"));
+        const step = outcomeOf(client);
+
+        await client.navigate("login");
+        await hydration;
+
+        await expect(step).resolves.toBe("decode refused");
+        expect({
+          name: client.getState()?.name,
+          address: address(),
+        }).toStrictEqual({ name: "login", address: "/login" });
+      });
+
+      it("an interceptor that adds the route and tries again: the step moves to the address", async () => {
+        const client = clientAt("/late?page=2", [{ name: "home", path: "/" }], {
+          allowNotFound: false,
+        });
+
+        getPluginApi(client).addInterceptor("start", async (next, path) => {
+          try {
+            return await next(path);
+          } catch {
+            getRoutesApi(client).add({ name: "late", path: "/late?page" });
+
+            return next(path);
+          }
+        });
+
+        await hydrateRouter(client, {
+          name: "late",
+          params: {},
+          search: {},
+          path: "/late",
+        } as SerializedRouterState);
+
+        expect(address()).toBe("/late?page=2");
+
+        await completeHydration(client);
+
+        expect(client.getState()?.path).toBe("/late?page=2");
+      });
+    });
+
+    it("resolves with what a start interceptor answers, nothing included", async () => {
+      const client = clientAt("/products?page=2");
+
+      getPluginApi(client).addInterceptor("start", async (next, path) => {
+        await next(path);
+
+        return undefined as unknown as State;
+      });
+
+      await expect(
+        hydrateRouter(client, await payloadFor("/products")),
+      ).resolves.toBeUndefined();
+      expect(client.getState()?.path).toBe("/products");
+    });
+
+    describe("on a router whose first page was refused before", () => {
+      /** A client whose guard refuses `/products` once. */
+      const refusedOnce = async (): Promise<Router> => {
+        let open = false;
+        const client = clientAt(
+          "/products?page=2",
+          guardedOn("products", () => {
+            const answer = open;
+
+            open = true;
+
+            return answer;
+          }),
+        );
+
+        await expect(
+          hydrateRouter(client, await payloadFor("/products")),
+        ).rejects.toMatchObject({ code: errorCodes.CANNOT_ACTIVATE });
+
+        return client;
+      };
+
+      it("keeps the address, and moves to it", async () => {
+        const client = await refusedOnce();
+
+        await hydrateRouter(client, await payloadFor("/products"));
+
+        const adopted = { path: client.getState()?.path, address: address() };
+
+        await completeHydration(client);
+
+        expect({
+          adopted,
+          path: client.getState()?.path,
+          address: address(),
+        }).toStrictEqual({
+          adopted: { path: "/products", address: "/products?page=2" },
+          path: "/products?page=2",
+          address: "/products?page=2",
+        });
+      });
+
+      it("ends with a stop, as on a fresh one", async () => {
+        const client = await refusedOnce();
+
+        await hydrateRouter(client, await payloadFor("/products"));
+
+        client.stop();
+        await client.start("/products");
+
+        expect({
+          completion: typeof client.completeHydration,
+          address: address(),
+        }).toStrictEqual({ completion: "undefined", address: "/products" });
+      });
+    });
+
+    it("removes itself when an onStart hook stops the router", async () => {
+      const client = clientAt("/products?page=2");
+
+      client.usePlugin((own) => ({
+        onStart: () => {
+          own.stop();
+        },
+      }));
+
+      await expect(
+        hydrateRouter(client, await payloadFor("/products")),
+      ).rejects.toMatchObject({ code: errorCodes.TRANSITION_CANCELLED });
+
+      expect({
+        completion: typeof client.completeHydration,
+        address: address(),
+      }).toStrictEqual({
+        completion: "undefined",
+        address: "/products?page=2",
       });
     });
 

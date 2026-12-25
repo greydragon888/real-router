@@ -5,7 +5,7 @@ import { raiser, RouterError, markThrownError } from "../../RouterError";
 import { readAddress, refusalOf } from "../RoutesNamespace/readAddress";
 
 import type { NavigationOptions, State } from "../../types";
-import type { RouterLifecycleDependencies } from "./types";
+import type { RouterLifecycleDependencies, StartRun } from "./types";
 
 /** One binding per door this module refuses behind (#2487). */
 const atStart = raiser("router", "start");
@@ -28,6 +28,16 @@ function isMissingRoute(error: unknown): boolean {
   );
 }
 
+/** An interceptor's `next()` moves nothing of the router for such a start. */
+function hasEnded({ isOver, isStopped }: StartRun): boolean {
+  return isOver || isStopped;
+}
+
+/** The rejection of a start that has lost its router. */
+function startCancelled(): RouterError {
+  return markThrownError(new RouterError(errorCodes.TRANSITION_CANCELLED));
+}
+
 /**
  * Independent namespace for the router's START lifecycle.
  *
@@ -35,7 +45,8 @@ function isMissingRoute(error: unknown): boolean {
  * it: stopping is the facade sending `STOP`, whose edge `update`
  * (`clearCurrent`) shifts the committed pair — a namespace method would be a
  * second writer of state the table owns. Lifecycle state is the machine's for
- * the same reason: `isActive()` reads the FSM, this namespace holds no flags.
+ * the same reason: `isActive()` reads the FSM, and this namespace holds none.
+ * What one `start()` knows of itself is its `StartRun`, made by the facade.
  */
 export class RouterLifecycleNamespace {
   #deps!: RouterLifecycleDependencies;
@@ -57,26 +68,22 @@ export class RouterLifecycleNamespace {
   // =========================================================================
 
   /**
-   * Starts the router with the given path.
+   * Starts the router with the given path: completes the launch, then reads the
+   * address and navigates to what it shows. The launch does not depend on the
+   * first navigation, so a page that does not open — a guard's refusal, an
+   * address no route matches, a codec that throws — leaves a router that runs
+   * and shows no page (#3294).
    *
-   * Guards (concurrent start, already started) are handled by the facade via
-   * RouterFSM state checks before this method is called.
+   * Whether a `start()` may begin at all — a concurrent one, a router that shows
+   * a page — `Router.#runStart` decides before this method is called.
    */
-  async start(startPath: string): Promise<State> {
+  async start(startPath: string, run: StartRun): Promise<State> {
     const deps = this.#deps;
 
-    // #1185: this method is the start-interceptor target — it runs AFTER the
-    // whole interceptor chain. A stop() during that window sent STOP
-    // (STARTING → IDLE via the FSM table), so if the router is back at IDLE the
-    // start was cancelled mid-window; reject instead of committing a state on a
-    // stopped router (mirrors the guard phase, which cancels from
-    // TRANSITION_STARTED). `isIdle()` is deliberate — a dispose() mid-window
-    // leaves the FSM DISPOSED, which the navigateToState / navigateToNotFound
-    // liveness gate rejects as ROUTER_DISPOSED (#1186), not conflated with a
-    // cancel.
-    if (deps.isIdle()) {
-      throw markThrownError(new RouterError(errorCodes.TRANSITION_CANCELLED));
-    }
+    // #1185: this method is the start-interceptor target, and an interceptor may
+    // call `next()` long after the call — on a router stopped or started anew
+    // since. Nothing of this start may move it then.
+    this.#refuseEnded(run);
 
     const options = deps.getOptions();
 
@@ -94,57 +101,28 @@ export class RouterLifecycleNamespace {
       throw atStart.type`path must be a string, got ${typeof startPath}`;
     }
 
-    // Read BEFORE the window opens — the comparison below is the whole trigger,
-    // and a single string read is what it costs a boot that moves nothing.
-    const rootBeforeWindow = deps.getRootPath();
-    // Read and decided as `PluginApi.readPath` reads and decides.
-    const read = (): State | undefined => {
-      const reading = readAddress(deps.matchPath, startPath);
-      const refusal = refusalOf(reading, options.allowNotFound, startPath);
-
-      if (refusal !== undefined) {
-        const { error } = refusal;
-
-        throw error;
-      }
-
-      return reading.state;
-    };
-
-    // No report is emitted here, deliberately. `#unwindFailedStart` already
-    // sends FAIL for a start that threw while STARTING, and that is the edge
-    // which names no navigation — the two sibling refusals above (the
-    // cancelled-mid-window one and the path type guard) have always relied on
-    // it. Reporting here as well put a SECOND navigation-less FAIL on the
-    // table, and once the machine had moved on it landed on an in-band edge
-    // and stole it from a live navigation.
-    let matchedState = read();
-
     deps.completeStart();
 
-    // ⚑ The boot window may have MOVED THE ROOT, and then `matchedState`
-    // describes a URL this router no longer routes (#1752 gap D).
-    // `applyRootPath` rebuilds tree and matcher, so every path moves at once:
-    // committing the pre-move match announces a state naming a real route whose
-    // `path` matches nothing, as a healthy `TRANSITION_SUCCESS`.
-    //
-    // ⚑ **Degrade, not gate — #1750's rule applied, not contradicted.** The move
-    // APPLIES; what was missing is the report. Re-deriving what the boot is about
-    // to announce produces one, through the channel the caller already chose:
-    // the not-found state under `allowNotFound`, and otherwise the same
-    // `ROUTE_NOT_FOUND` the pre-window gate raises for a path that routes
-    // nowhere. Refusing the call instead would split that philosophy across two
-    // doors in one layer — and would gate a window no shipped plugin enters:
-    // `persistent-params-plugin` sets its root from the factory body at
-    // `usePlugin()` time, which runs before `start()`.
-    //
-    // ⚠ Scoped to the ROOT, not to tree-CRUD. A route removed in this window is
-    // #1750's case and is already answered one screen down, by the commit failing
-    // and the `allowNotFound` fallback taking over. The root is different because
-    // it leaves every route in place — nothing fails, so nothing reports.
-    if (matchedState !== undefined && deps.getRootPath() !== rootBeforeWindow) {
-      matchedState = read();
+    // Asked again: an `onStart` hook may have stopped or disposed the router,
+    // and the address is nobody's then — reading it would call the route's codec
+    // for a start that is over.
+    this.#refuseEnded(run);
+
+    // ⚑ Read AFTER the launch, so what an `onStart` hook does to the tree — a
+    // route it adds or removes, a root it moves (#1750, #1752) — is what the
+    // address is matched against. Read and decided as `PluginApi.readPath`
+    // reads and decides, and a refusal leaves through the exit of every failed
+    // navigation (#3088).
+    const reading = readAddress(deps.matchPath, startPath);
+    const refusal = refusalOf(reading, options.allowNotFound, startPath);
+
+    if (refusal !== undefined) {
+      return deps.bootToRefusal(this.#refuseAddress(refusal.error, run));
     }
+
+    run.isPending = false;
+
+    const matchedState = reading.state;
 
     if (matchedState) {
       // navigateToState commits matchedState's VALUES — same primitive URL
@@ -152,48 +130,27 @@ export class RouterLifecycleNamespace {
       // and any other source-URL flavor that matchPath produced; skips the
       // redundant forwardState+buildPath round-trip in buildNavigateState.
       //
-      // ⚑ The match above ran BEFORE `completeStart()`, and `completeStart()` is
-      // what opens the second boot window — a plugin's `onStart`, a raw `$start`
-      // listener. Route-CRUD is ungated there (`isTransitioning()` is `false`),
-      // so `matchedState` can be a stale object by the time it is committed, and
-      // the commit then fails on a route that no longer exists (#1750).
-      //
-      // The owner's decision for that window is DEGRADE, not gate: the mutation
-      // the application asked for applies, and the boot reports the consequence
-      // through the channel the caller already handles. Under `allowNotFound`
-      // that channel is the router's own not-found state — the same answer a URL
-      // matching nothing gets, and the same thing `replace()` does on a RUNNING
-      // router when it drops the route the user is on (#950 / #1201).
+      // ⚑ The tree can still change under the boot navigation: an activation
+      // guard that waits holds it open while the application removes the route,
+      // and the commit then fails `ROUTE_NOT_FOUND`. The owner's decision for a
+      // route that is gone is DEGRADE, not gate (#1750): the mutation applies,
+      // and under `allowNotFound` the boot answers with the router's own
+      // not-found state — the same answer a URL matching nothing gets, and the
+      // same thing `replace()` does on a RUNNING router when it drops the route
+      // the user is on (#950 / #1201).
       //
       // ⚑ The code alone does not say the route is gone: what a guard threw
       // arrives here as the exit hands it on (#3088), and it may be a
       // `RouterError` the application gave that code. So the tree is asked too,
       // and a guard's failure on a route that is still there reaches the caller.
       //
-      // ⚑ `options` is read once at the top of this method and the window cannot
-      // change it: the options object is frozen per instance and `allowNotFound`
-      // sits on it, so a write from
-      // `onStart` throws (measured). The gate therefore reads the value the
-      // CALLER configured, not one the boot window could have flipped under it.
-      //
-      // ⚑ And the fallback cannot swap the reported failure. Measured on the four
-      // arms where the window stops or disposes the router: every one of them
-      // fails `NOT_STARTED`, never `ROUTE_NOT_FOUND`, so they are rethrown
-      // untouched and `navigateToNotFound` is not reached. The pairing that would
-      // matter — `ROUTE_NOT_FOUND` on a router the window already stopped — is
-      // unreachable through them, and the widening that would reach it is pinned
-      // by the `CANNOT_ACTIVATE` cell.
-      //
       // ⚠ Narrow deliberately, on every term. Without `allowNotFound` there is
       // no state to degrade into and the rejection is correct, so the option the
-      // caller already chose decides. And only a route that is gone is caught: a
+      // caller already chose decides. Only a route that is gone is caught: a
       // guard refusing the boot, a cancellation or a plugin throwing are other
-      // failures and reach the caller.
-      //
-      // ⚑ Window ONE needs nothing here and never did: it runs before
-      // `matchPath`, so a wipe there leaves no match at all and the
-      // `allowNotFound` branch below has always taken over. The two windows
-      // disagreed for that reason alone.
+      // failures and reach the caller. And only a router nobody else has moved
+      // since the failure gets the page: a navigation from `onTransitionError`,
+      // or a new start, has opened its own.
       // ⚠ `try`/`await`, not `.catch()`: the collaborator is declared
       // `State | Promise<State>` and the guard-free boot really does take the
       // synchronous arc (cut A, #1588), where a bare `State` comes back and
@@ -205,15 +162,51 @@ export class RouterLifecycleNamespace {
         if (
           !options.allowNotFound ||
           !isMissingRoute(error) ||
-          deps.hasRoute(matchedState.name)
+          deps.hasRoute(matchedState.name) ||
+          !deps.isVacant() ||
+          hasEnded(run)
         ) {
           throw error;
         }
-
-        return deps.navigateToNotFound(startPath);
       }
     }
 
     return deps.navigateToNotFound(startPath);
+  }
+
+  /**
+   * Rejects a start whose address shows no page. A microtask later, so an
+   * observer the application attaches on the line after `router.start()` hears
+   * it, and a navigation that runs or has opened a page by then supersedes the
+   * start as it does one whose guard waits.
+   */
+  async #refuseAddress(error: unknown, run: StartRun): Promise<never> {
+    await Promise.resolve();
+    this.#refuseEnded(run);
+    run.isPending = false;
+
+    if (!this.#deps.isVacant()) {
+      throw startCancelled();
+    }
+
+    throw this.#deps.reportFailure(error);
+  }
+
+  /**
+   * Refuses a start that has lost its router before its navigation: `CANCELLED`
+   * after a `stop()` or a newer `start()` (#1185, #2976) and once its promise has
+   * rejected, `ROUTER_DISPOSED` after a `dispose()`, whatever the address would
+   * have shown (#1186).
+   */
+  #refuseEnded(run: StartRun): void {
+    if (hasEnded(run)) {
+      throw startCancelled();
+    }
+
+    if (this.#deps.isDisposed()) {
+      throw atStart.code(
+        errorCodes.ROUTER_DISPOSED,
+      )`the router was disposed during the start — dispose() is terminal`;
+    }
   }
 }

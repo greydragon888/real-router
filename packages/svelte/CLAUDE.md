@@ -438,9 +438,9 @@ const routeName = route.current?.name; // Read .current in reactive context
 
 `useRoute()` returns `{ navigator, route: { current: State<P> }, previousRoute: { current: State|undefined } }` —
 `route.current` is **non-nullable** at the time `useRoute()` is called. The
-composable throws when the router has no active state (unstarted, stopped,
-disposed). `useRouteNode(name)` keeps its nullable `current` — node inactivity
-is a legitimate business state, not lifecycle misuse.
+composable throws while the router shows no page: before the first one opens,
+and after a stop or a dispose. `useRouteNode(name)` keeps its nullable
+`current` — node inactivity is a legitimate business state, not lifecycle misuse.
 
 ```svelte
 <!-- Unnecessary — route.current is never undefined here -->

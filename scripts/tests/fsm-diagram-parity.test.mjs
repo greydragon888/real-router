@@ -177,7 +177,7 @@ test("the table itself parses into something non-trivial", () => {
 
   assert.strictEqual(states.size, 6, "the router FSM has six states");
   assert.ok(
-    edges.size >= 20,
+    edges.size >= 19,
     `expected the full table, parsed only ${edges.size} edges`,
   );
 });

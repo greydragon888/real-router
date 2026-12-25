@@ -166,8 +166,8 @@ before it is not announced.
 **`clear()` is a teardown primitive, and its atomicity is a different CLASS.**
 
 - **Precondition.** It throws `ROUTER_NOT_STOPPED` while a state is committed —
-  legal before `start()` and after `stop()`. `replace(routes)` is the tool for
-  swapping the tree on a running router.
+  legal before `start()`, after `stop()` and after a first page that did not open.
+  `replace(routes)` is the tool for swapping the tree on a running router.
 - **Atomicity class.** `replace` / `add` / `update` are prepare-then-commit with
   pre-flighted validation — a **declared** contract. `clear()`'s is
   **structural**: two steps with no try/catch that hold together only because no

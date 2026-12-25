@@ -160,19 +160,6 @@ const ARCS: readonly Arc[] = [
   },
   {
     from: "STARTING",
-    event: "FAIL",
-    to: "IDLE",
-    // An unmatched path with allowNotFound OFF makes the start pipeline throw
-    // after the chain — the unwind this edge exists for.
-    options: { allowNotFound: false },
-    run: async (router) => {
-      await expect(router.start("/no/such/url")).rejects.toMatchObject({
-        code: errorCodes.ROUTE_NOT_FOUND,
-      });
-    },
-  },
-  {
-    from: "STARTING",
     event: "STOP",
     to: "IDLE",
     // #1185 — stop() while start() is parked in an async interceptor.
@@ -489,14 +476,14 @@ function actionEdges(): Set<string> {
  * neither reached nor announcing and appear in both.
  */
 const MUTE: Record<string, string> = {
-  // Entering STARTING announces nothing, because the start can still fail:
-  // `STARTING --FAIL--> IDLE` must not leave a `$start` behind it. The
-  // announcement rides the SUCCESS edge instead — `STARTING --STARTED-->`, whose
-  // action is `emitRouterStart()` (`EventBusNamespace.ts`).
-  "IDLE|START": "$start rides STARTING--STARTED-->, after the start succeeded",
+  // Entering STARTING announces nothing: the `start` interceptors run next, and
+  // a stop() under them must not leave a `$start` behind it. The announcement
+  // rides the launch instead — `STARTING --STARTED-->`, whose action is
+  // `emitRouterStart()` (`EventBusNamespace.ts`).
+  "IDLE|START": "$start rides STARTING--STARTED-->, once the launch completes",
 
-  // `$stop` is announced only from READY (`EventBusNamespace.ts`), where a
-  // start had succeeded. A `stop()` that cancels a start still parked in an async
+  // `$stop` is announced only from READY (`EventBusNamespace.ts`), where
+  // `$start` was announced. A `stop()` that cancels a start still parked in an async
   // interceptor (#1185) unwinds something that never announced `$start`, so a
   // `$stop` here would pair with nothing.
   "STARTING|STOP": "cancels a start that never announced $start (#1185)",

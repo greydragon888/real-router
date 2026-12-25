@@ -34,10 +34,11 @@ function safely(check: () => boolean): boolean {
  * Is this value already the router's quiet-cancel outcome?
  *
  * Asked by {@link asCancellation}, which must not re-wrap one, by
- * {@link routeTransitionError}, which sends one through `CANCEL` (#2787), and
- * by {@link failNavigation}, which reports none outside the band.
+ * {@link routeTransitionError}, which sends one through `CANCEL` (#2787), by
+ * {@link failNavigation}, which reports none outside the band, and by the boot
+ * navigation, which follows the one that superseded it (#3294).
  */
-function isTransitionCancelled(error: unknown): error is RouterError {
+export function isTransitionCancelled(error: unknown): error is RouterError {
   return safely(
     () =>
       error instanceof RouterError &&
@@ -85,11 +86,10 @@ export function asCancellation(error: unknown): RouterError {
  * Another navigation's end is not such a cancel: {@link handleGuardError} and
  * {@link leaveFailure} re-code it before it reaches here.
  *
- * ⚠ The `FAIL` arm asks only for the band: the band's `FAIL` edges ask the
- * identity (`mayFail`), `STARTING`'s asks nothing, and a `FAIL` sent there would
- * end a restart begun inside the commit. Outside the band the navigation has
- * committed, and what threw is the rest of the commit: a commit stands, and no
- * `FAIL` follows it (#1609).
+ * The `FAIL` arm asks nothing: only the band declares the edge, and it asks the
+ * identity (`mayFail`). Outside the band the navigation has committed, and what
+ * threw is the rest of the commit: a commit stands, and no `FAIL` follows it
+ * (#1609).
  */
 function routeTransitionError(
   deps: NavigationDependencies,
@@ -99,7 +99,7 @@ function routeTransitionError(
 ): void {
   if (isTransitionCancelled(error)) {
     deps.cancelIfInFlight(nav, error);
-  } else if (deps.isTransitioning()) {
+  } else {
     deps.sendTransitionFail(fromState, error, nav);
   }
 }
@@ -139,12 +139,11 @@ export function asFailure(error: unknown): Error {
  * object, reported once: inside the band through the machine (`FAIL`, or
  * `CANCEL` for a cancellation), outside it straight to the observers, and a
  * cancellation outside it to nobody. `failure-report-authority-3088.test.ts`
- * holds the places that report a failure, `start()`'s own among them: one that
- * fails while the router is still `STARTING` is reported by
- * `STARTING --FAIL-->`. A call the router refuses before it has a navigation is
- * reported to nobody: one refused as `ROUTER_NOT_STARTED`, one made where
- * `Router.#assertNotReentrant` bans it, a `start()` on a running router, and
- * what the facade refuses synchronously.
+ * holds the places that report a failure, `start()`'s own among them. A call
+ * the router refuses before it has a navigation is reported to nobody: one
+ * refused as `ROUTER_NOT_STARTED`, one made where `Router.#assertNotReentrant`
+ * bans it, a `start()` refused with `ROUTER_ALREADY_STARTED`, and what the
+ * facade refuses synchronously.
  *
  * ⚑ What it hands out, where core built it, is the navigation's END, recorded
  * whether or not the navigation started: a guard waiting on one refused as
