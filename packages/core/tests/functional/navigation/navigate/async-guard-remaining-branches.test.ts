@@ -58,17 +58,16 @@ describe("async-tail branches (resumeFrom → runFrom)", () => {
   });
 
   it("should handle sync guard error after async guard", async () => {
+    const failure = new Error("guard error");
     const ordersAsyncGuard = vi.fn().mockResolvedValue(true);
     const pendingSyncGuard = vi.fn().mockImplementation(() => {
-      throw new Error("guard error");
+      throw failure;
     });
 
     lifecycle.addActivateGuard("orders", () => ordersAsyncGuard);
     lifecycle.addActivateGuard("orders.pending", () => pendingSyncGuard);
 
-    await expect(router.navigate("orders.pending")).rejects.toMatchObject({
-      code: errorCodes.CANNOT_ACTIVATE,
-    });
+    await expect(router.navigate("orders.pending")).rejects.toBe(failure);
 
     expect(ordersAsyncGuard).toHaveBeenCalledTimes(1);
     expect(pendingSyncGuard).toHaveBeenCalledTimes(1);
@@ -104,20 +103,18 @@ describe("async-tail branches (resumeFrom → runFrom)", () => {
     });
   });
 
-  it("re-codes an AbortError thrown by a sync guard in the async tail, keeping its message", async () => {
-    // The tail-loop catch routes through handleGuardError, which wraps the
-    // thrown DOMException into CANNOT_ACTIVATE with its message. Emptying that
-    // catch (BlockStatement mutant) surfaces the bare refusal instead — the
-    // same code with the code as its message — so the message kills it.
+  it("hands on an AbortError thrown by a sync guard in the async tail", async () => {
+    // The tail-loop catch routes through handleGuardError, which hands the
+    // thrown DOMException on. Emptying that catch (BlockStatement mutant)
+    // surfaces the router's bare refusal instead, `CANNOT_ACTIVATE`.
+    const aborted = new DOMException("aborted", "AbortError");
+
     lifecycle.addActivateGuard("orders", () => vi.fn().mockResolvedValue(true));
     lifecycle.addActivateGuard("orders.pending", () => () => {
-      throw new DOMException("aborted", "AbortError");
+      throw aborted;
     });
 
-    await expect(router.navigate("orders.pending")).rejects.toMatchObject({
-      code: errorCodes.CANNOT_ACTIVATE,
-      message: "aborted",
-    });
+    await expect(router.navigate("orders.pending")).rejects.toBe(aborted);
   });
 
   it("should cancel when navigation superseded during remaining guard iteration (sync path)", async () => {

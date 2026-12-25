@@ -138,7 +138,8 @@ const START_OUTCOMES: readonly StartOutcome[] = [
         throw new Error("guard failed");
       });
     },
-    rejection: "CANNOT_ACTIVATE",
+    rejection: "Error: guard failed",
+    logged: true,
   },
   {
     name: "the router has started already",

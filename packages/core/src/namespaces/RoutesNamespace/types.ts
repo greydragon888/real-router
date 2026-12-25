@@ -4,6 +4,7 @@ import type { RouterInternals } from "../../internals";
 import type { RouteResolver } from "../../pipeline";
 import type {
   DefaultDependencies,
+  DiagnosticEventMap,
   ForwardToCallback,
   GuardFn,
   Params,
@@ -33,6 +34,12 @@ export interface RoutesDependencies<
    * a value core then builds a state from (a route's `decodeParams`).
    */
   checks: RouterInternals["checks"];
+
+  /** Raises a diagnostic kind (#2388): a codec's `noMatch()`, by `matchPath`. */
+  emitDiagnostic: <K extends keyof DiagnosticEventMap>(
+    key: K,
+    ...args: DiagnosticEventMap[K]
+  ) => void;
 
   /**
    * The pipeline's read-model (`RouteResolver`), shared with NavigationNamespace

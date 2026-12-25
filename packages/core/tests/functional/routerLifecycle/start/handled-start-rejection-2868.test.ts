@@ -16,6 +16,8 @@ import type { Router, State } from "@real-router/core";
 
 const UNEXPECTED_START = "[router.start] Unexpected start error";
 
+const GUARD_FAILURE = new Error("the session could not be read");
+
 interface LoggedRouter {
   router: Router;
   /** `[context] message` of every entry the router's logger wrote. */
@@ -31,6 +33,13 @@ function makeRouter(): LoggedRouter {
     [
       { name: "home", path: "/" },
       { name: "closed", path: "/closed", canActivate: () => () => false },
+      {
+        name: "failing",
+        path: "/failing",
+        canActivate: () => () => {
+          throw GUARD_FAILURE;
+        },
+      },
     ],
     {
       logger: {
@@ -155,6 +164,32 @@ describe("a start() rejection is logged only when nobody handles the promise (#2
     expect(details).toHaveLength(1);
     expect(details[0]).toBe(thrown);
     expect(unhandled).toStrictEqual([]);
+
+    router.dispose();
+  });
+
+  // The navigation of a start fails inside the start: one failure, and one net.
+  it("a guard of the start route that throws: the caller that awaits gets the error, and core logs nothing", async () => {
+    const { router, lines } = makeRouter();
+
+    await expect(router.start("/failing")).rejects.toBe(GUARD_FAILURE);
+
+    await macrotask();
+
+    expect(lines).toStrictEqual([]);
+
+    router.dispose();
+  });
+
+  it("a guard of the start route that throws in a start() nobody handles is logged once, under router.start", async () => {
+    const { router, lines, details } = makeRouter();
+
+    void router.start("/failing");
+    await macrotask();
+
+    expect(lines).toStrictEqual([UNEXPECTED_START]);
+    expect(details).toHaveLength(1);
+    expect(details[0]).toBe(GUARD_FAILURE);
 
     router.dispose();
   });

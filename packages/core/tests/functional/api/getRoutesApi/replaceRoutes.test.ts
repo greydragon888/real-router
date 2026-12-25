@@ -1795,75 +1795,6 @@ describe("the revalidation window refuses what the commit door used to catch (#1
       r.dispose();
     });
 
-    it("the same shape on DEFAULT options — the #1157 rebuild fallback", async () => {
-      // No option involved: `buildPath("user", {})` throws for the missing
-      // `:id`, and #1157 keeps the source path rather than discarding a valid
-      // match. Committed state is again `{ terminal, sourceUrl }`.
-      const routes: Route[] = [
-        { name: "legacy", path: "/legacy", forwardTo: "user" },
-        { name: "user", path: "/user/:id" },
-      ];
-      const r = createRouter(routes);
-
-      await r.start("/legacy");
-
-      expect(r.getState()?.path).toBe("/legacy");
-
-      getRoutesApi(r).replace(routes);
-
-      expect(r.getState()?.name).toBe("user");
-
-      r.dispose();
-    });
-
-    it("the same fallback when the route's encoder throws on the app's own URL (#3016)", async () => {
-      // The application prints an empty tag list as no `filter` at all, and its
-      // encoder does not handle the absent value the decoder makes of that URL.
-      // Re-matching the committed path re-encodes it after the swap.
-      const routes: Route[] = [
-        { name: "home", path: "/" },
-        {
-          name: "tagged",
-          path: "/tagged?filter",
-          decodeParams: ({ params, search }) => ({
-            params,
-            search: {
-              ...search,
-              filter:
-                typeof search.filter === "string"
-                  ? { tags: search.filter.split(",") }
-                  : undefined,
-            },
-          }),
-          encodeParams: ({ params, search }) => ({
-            params,
-            search: {
-              ...search,
-              filter:
-                (search.filter as { tags: string[] }).tags.join(",") ||
-                undefined,
-            },
-          }),
-        },
-      ];
-      const r = createRouter(routes);
-
-      await r.start("/");
-      await r.navigate("tagged", {}, { filter: { tags: [] } });
-
-      expect(r.getState()?.path).toBe("/tagged");
-
-      getRoutesApi(r).replace(routes);
-
-      expect(r.getState()?.name).toBe("tagged");
-      expect(r.getState()?.path).toBe("/tagged");
-      // Committed from the re-match rather than kept: the decoder makes no
-      // `filter` of that URL.
-      expect(r.getState()?.search).toStrictEqual({});
-
-      r.dispose();
-    });
-
     it("a forwardTo INSTALLED by the replace — the state crosses at the SOURCE url", async () => {
       // The two forwardTo controls above never exercise the rewrite across the
       // replace boundary: `start("/s")` already resolves the chain, so the
@@ -1927,6 +1858,98 @@ describe("the revalidation window refuses what the commit door used to catch (#1
       expect(r.getState()?.path).toBe("/t/");
 
       r.dispose();
+    });
+  });
+
+  describe("a state the new table cannot print leaves through replace() (#3064)", () => {
+    // The re-match prints the state it hands out (#3017), and it runs after the
+    // swap: `replace()` throws what the printer threw, over the new table, and
+    // the router keeps the state object it held.
+    const added: Route = { name: "added", path: "/added" };
+
+    const replaceOver = (
+      r: Router,
+      next: Route[],
+    ): { thrown: unknown; kept: boolean; swapped: boolean } => {
+      const held = r.getState();
+      let thrown: unknown;
+
+      try {
+        getRoutesApi(r).replace([...next, added]);
+      } catch (error) {
+        thrown = error;
+      }
+
+      const outcome = {
+        thrown,
+        kept: held !== undefined && r.getState() === held,
+        swapped: getRoutesApi(r).has("added"),
+      };
+
+      r.dispose();
+
+      return outcome;
+    };
+
+    it("the route's encoder throws on the app's own URL (#3016)", async () => {
+      // The application prints an empty tag list as no `filter` at all, and its
+      // encoder does not handle the absent value the decoder makes of that URL.
+      const routes: Route[] = [
+        { name: "home", path: "/" },
+        {
+          name: "tagged",
+          path: "/tagged?filter",
+          decodeParams: ({ params, search }) => ({
+            params,
+            search: {
+              ...search,
+              filter:
+                typeof search.filter === "string"
+                  ? { tags: search.filter.split(",") }
+                  : undefined,
+            },
+          }),
+          encodeParams: ({ params, search }) => ({
+            params,
+            search: {
+              ...search,
+              filter:
+                (search.filter as { tags: string[] }).tags.join(",") ||
+                undefined,
+            },
+          }),
+        },
+      ];
+      const r = createRouter(routes);
+
+      await r.start("/");
+      await r.navigate("tagged", {}, { filter: { tags: [] } });
+
+      expect(r.getState()?.path).toBe("/tagged");
+      expect(replaceOver(r, routes)).toStrictEqual({
+        thrown: expect.any(TypeError) as TypeError,
+        kept: true,
+        swapped: true,
+      });
+    });
+
+    it("the batch installs a forward to a route with a param the source lacks", async () => {
+      const r = createRouter([
+        { name: "cur", path: "/c" },
+        { name: "user", path: "/user/:id" },
+      ]);
+
+      await r.start("/c");
+
+      const outcome = replaceOver(r, [
+        { name: "cur", path: "/c", forwardTo: "user" },
+        { name: "user", path: "/user/:id" },
+      ]);
+
+      expect(outcome).toMatchObject({ kept: true, swapped: true });
+      expect((outcome.thrown as Error).message).toMatch(
+        /Missing required param 'id'$/,
+      );
     });
   });
 });

@@ -542,7 +542,10 @@ describe("forwardState", () => {
       // spreading a partial result must not put `undefined` into `state.params`
       // and crash every consumer downstream — so the net is pinned rather than
       // deleted along with the mechanism that used to exercise it.
-      const router = createRouter([{ name: "a", path: "/a/:id" }], {
+      //
+      // ⚠ The route declares no path param: a state without a declared one does
+      // not print, and the match is refused before the net shows (#3017).
+      const router = createRouter([{ name: "a", path: "/a" }], {
         defaultRoute: "a",
       });
       const api = getPluginApi(router);
@@ -553,10 +556,10 @@ describe("forwardState", () => {
         return { ...result, params: undefined as never };
       });
 
-      await router.start("/a/1");
+      await router.start("/a");
 
       expect(router.getState()?.params).toStrictEqual({});
-      expect(router.getState()?.path).toBe("/a/1");
+      expect(router.getState()?.path).toBe("/a");
 
       router.stop();
     });

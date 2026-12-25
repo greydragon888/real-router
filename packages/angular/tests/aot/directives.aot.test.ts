@@ -3,8 +3,9 @@
 //
 // In the jit project these directives' signal-input bindings are rejected
 // (NG0303) and `routeName` stays at its "" default, so the subscription
-// callback never sees an active-state flip, `buildHref` never yields an href,
-// and the class-toggle paths are unreachable (CLAUDE.md "Coverage Ceiling").
+// callback never sees an active-state flip, `buildHref` yields an href only when
+// a URL plugin gives one, and the class-toggle paths are unreachable (CLAUDE.md
+// "Coverage Ceiling").
 // Here the bindings compile for real: active flips fire the source
 // subscription (also covering `subscribeSourceToSignal`'s emission callback),
 // href lands on the anchor, and the class add/remove transitions execute.
@@ -97,6 +98,45 @@ describe("RealLink / RealLinkActive (AOT)", () => {
     // href resolves from the descriptor's { name, params }, not the (absent)
     // channel props.
     expect(anchor.getAttribute("href")).toBe("/users/7");
+  });
+
+  // The anchor outlives the target it was built for: the address of the last one
+  // would lead to another page than the link names.
+  it("a realLink whose href cannot be built any more drops the attribute (#2853)", async () => {
+    @Component({
+      template: `<a realLink routeName="users.profile" [routeParams]="params()"
+        >Profile</a
+      >`,
+      imports: [RealLink],
+    })
+    class TestHost {
+      readonly params = signal<Params>({ id: "1" });
+    }
+
+    const printed = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    onTestFinished(() => {
+      printed.mockRestore();
+    });
+
+    const fixture = mount(TestHost);
+    const anchor = fixture.nativeElement.querySelector(
+      "a",
+    ) as HTMLAnchorElement;
+    const hrefWith = async (params: Params): Promise<string | null> => {
+      fixture.componentInstance.params.set(params);
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      return anchor.getAttribute("href");
+    };
+
+    expect(anchor.getAttribute("href")).toBe("/users/1");
+
+    await expect(hrefWith({})).resolves.toBeNull();
+    expect(printed).toHaveBeenCalledTimes(1);
+
+    await expect(hrefWith({ id: "1" })).resolves.toBe("/users/1");
   });
 
   it("realLink `to` click navigates via the decomposed descriptor (#1548)", async () => {

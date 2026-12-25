@@ -161,14 +161,14 @@ function gateGrammarMessage(
  * RICH tier (the matcher backstop uses a shorter, path-free recipe). For an
  * optional it names the offending segment and the two concrete sibling paths that
  * replace it (computed from the actual path by `describeRemovedForm`); for a
- * constraint it names the offending segment and points to a guard.
+ * constraint it names the offending segment and points to `noMatch()`.
  */
 function removedFormMessage(removed: RemovedForm, routeName: string): string {
   if (removed.code === "optional-removed") {
     return `Invalid path for route "${routeName}": optional params are not supported — "${removed.segment}". Declare two sibling routes instead: "${removed.withoutSegment}" and "${removed.requiredForm}" (the route hierarchy already expresses optionality)`;
   }
 
-  return `Invalid path for route "${routeName}": regex constraints are not supported — '<' and '>' are reserved in path segments ("${removed.segment}"). Match the segment as a plain string and validate the value in a guard (canActivate) or app code`;
+  return `Invalid path for route "${routeName}": regex constraints are not supported — '<' and '>' are reserved in path segments ("${removed.segment}"). Match the segment as a plain string and, for a value that does not fit, throw noMatch() from the decodeParams of every route whose URL carries it`;
 }
 
 /**

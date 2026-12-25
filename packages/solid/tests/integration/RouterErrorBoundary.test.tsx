@@ -6,6 +6,8 @@ import { describe, beforeEach, afterEach, it, expect } from "vitest";
 
 import { Link, RouterErrorBoundary, RouterProvider } from "@real-router/solid";
 
+import { labelOf } from "../helpers";
+
 import type { Router, RouterError } from "@real-router/core";
 import type { JSX } from "solid-js";
 
@@ -38,7 +40,9 @@ describe("RouterErrorBoundary - Integration Tests", () => {
     render(
       () => (
         <RouterErrorBoundary
-          fallback={(error) => <div data-testid="fallback">{error.code}</div>}
+          fallback={(error) => (
+            <div data-testid="fallback">{labelOf(error)}</div>
+          )}
         >
           <Link routeName="dashboard" data-testid="link-dashboard">
             Dashboard
@@ -81,7 +85,9 @@ describe("RouterErrorBoundary - Integration Tests", () => {
     render(
       () => (
         <RouterErrorBoundary
-          fallback={(error) => <div data-testid="fallback">{error.code}</div>}
+          fallback={(error) => (
+            <div data-testid="fallback">{labelOf(error)}</div>
+          )}
         >
           <Link routeName="dashboard" data-testid="link-dashboard">
             Dashboard
@@ -117,7 +123,9 @@ describe("RouterErrorBoundary - Integration Tests", () => {
     render(
       () => (
         <RouterErrorBoundary
-          fallback={(error) => <div data-testid="fallback">{error.code}</div>}
+          fallback={(error) => (
+            <div data-testid="fallback">{labelOf(error)}</div>
+          )}
         >
           <div data-testid="children">App</div>
         </RouterErrorBoundary>

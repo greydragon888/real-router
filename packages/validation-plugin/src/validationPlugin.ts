@@ -291,10 +291,9 @@ export function validationPlugin<
     const removeInterceptor = api.addInterceptor("start", (next, path) => {
       // ⚠ The diagnostic must NEVER be worse than its own absence. A start
       // interceptor WRAPS the call, so an unguarded throw here rejects
-      // `start()` and leaves the router inactive — measured, core turns it
-      // into "a `start` interceptor returned without calling next()". A
-      // `$start` listener would have swallowed it instead, so this catch is
-      // what buys the same safety explicitly rather than by accident.
+      // `start()` with the diagnostic's own error and leaves the router
+      // inactive. A `$start` listener would have swallowed it instead, so this
+      // catch is what buys the same safety explicitly rather than by accident.
       /* v8 ignore start -- @preserve: the catch exists so a bug in the
            diagnostic cannot reject `start()`; by construction nothing above it
            throws, so the arm has no reachable input. Removing it is the change
@@ -984,8 +983,23 @@ export function validationPlugin<
       api.logger,
     );
     // The codec diagnostic reloads a link's URL the way the router reloads one:
-    // `PluginApi.matchPath`, under the router's own options.
-    const reloadPath: ReloadPath = (path) => api.matchPath(path);
+    // `PluginApi.matchPath`, under the router's own options. Only for the length
+    // of a reload does it listen to the codecs that decline that URL (#3017).
+    const reloadPath: ReloadPath = (path) => {
+      const declined: [routeName: string, path: string][] = [];
+      const removeCodecDeclinedDiagnostic = api.subscribeDiagnostic(
+        "CODEC_DECLINED",
+        (...answer) => {
+          declined.push(answer);
+        },
+      );
+
+      try {
+        return { state: api.matchPath(path), declined };
+      } finally {
+        removeCodecDeclinedDiagnostic();
+      }
+    };
     const reportCodecRoundTrip = createCodecRoundTripReporter(
       api.logger,
       reloadPath,

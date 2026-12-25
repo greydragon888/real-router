@@ -20,6 +20,9 @@ const SRC_DIR = path.resolve(__dirname, "../../../src");
  * and `navigateToState` — the last of them the door whose producer this very fix
  * changed. The cell below is what found them, and it is what keeps this list
  * honest; no total is written down, because the list IS the total.
+ *
+ * `state` is `PathReading.state`: what `readPath` hands back holds the state
+ * rather than being it.
  */
 const DOORS = [
   "buildNavigationState",
@@ -32,6 +35,7 @@ const DOORS = [
   "navigateToNotFound",
   "navigateToState",
   "start",
+  "state",
 ] as const;
 
 /**
@@ -82,6 +86,7 @@ const SURFACE_DECLARATIONS = new Set([
   "Router", // the facade class and its interface
   "Navigator",
   "PluginApi",
+  "PathReading",
   "RoutesApi",
   "LifecycleApi",
   "SubscribeState",
@@ -350,6 +355,9 @@ describe("every door hands back a State carrying transition (#1976)", () => {
 
     // ⚠ `matchPath` is on the PLUGIN surface, not the facade.
     table["matchPath()"] = shape(getPluginApi(router).matchPath("/q?filter=a"));
+    table["readPath().state"] = shape(
+      getPluginApi(router).readPath("/q?filter=a").state,
+    );
     table["makeState()"] = shape(
       getPluginApi(router).makeState("next", {}, {}, "/next"),
     );
@@ -377,6 +385,7 @@ describe("every door hands back a State carrying transition (#1976)", () => {
       "getState() after navigate": "TransitionMeta",
       "getPreviousState()": "TransitionMeta",
       "matchPath()": "TransitionMeta",
+      "readPath().state": "TransitionMeta",
       "makeState()": "TransitionMeta",
       "buildNavigationState()": "TransitionMeta",
       "navigateToState(foreign) resolves": "TransitionMeta",
@@ -397,6 +406,11 @@ describe("every door hands back a State carrying transition (#1976)", () => {
     await router.start("/home");
 
     expect(shape(router.navigateToNotFound("/nope"))).toBe("TransitionMeta");
+    // The page a reading answers an address no route matches with is built, and
+    // committed by nothing yet.
+    expect(shape(getPluginApi(router).readPath("/other").state)).toBe(
+      "TransitionMeta",
+    );
 
     router.dispose();
   });

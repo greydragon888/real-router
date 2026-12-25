@@ -45,10 +45,10 @@ graph LR
     end
 ```
 
-| Import source         | What it uses                     | Purpose                        |
-| --------------------- | -------------------------------- | ------------------------------ |
-| **@real-router/core** | `PluginFactory` type             | Plugin factory return type     |
-| **@real-router/core** | `State`, `RouterError`, `Params` | Lifecycle hook parameter types |
+| Import source         | What it uses                     | Purpose                                                                          |
+| --------------------- | -------------------------------- | -------------------------------------------------------------------------------- |
+| **@real-router/core** | `PluginFactory` type             | Plugin factory return type                                                       |
+| **@real-router/core** | `State`, `RouterError`, `Params` | Lifecycle hook parameter types; `onTransitionError` takes `RouterError \| Error` |
 
 The plugin takes two functions from core at run time, both in `internal/params-diff.ts`: `areParamValuesEqual` from `@real-router/core/validation` tells a changed value from an unchanged one, and `putField` from `@real-router/core/utils` writes an entry of the diff.
 
@@ -160,11 +160,11 @@ onTransitionCancel(toState, fromState?)
     └── resetTransitionState()
 
 onTransitionError(toState?, fromState?, err)
-    ├── ends = toState?.context === #announced?.context   (not for a refusal that starts no transition)
+    ├── ends = toState?.context === #announced?.context   (not for a failure that starts no transition)
     ├── if ends → perf.mark("router:transition-error:{label}")
     ├── if ends → perf.measure("router:transition-failed:{label}", start, error)
-    ├── if logError → console.error("[ctx] Transition error: {code} (Xms when ends)", { error, stack, to, from })
-    └── if ends → resetTransitionState()
+    ├── if logError → console.error("[ctx] Transition error: {code or name} (Xms when ends)", { error, stack, to, from })
+    └── if ends → resetTransitionState()   (in a finally: a console may throw on an error it cannot print)
 
 onStop()
     ├── groups.close()
@@ -270,7 +270,7 @@ All marks/measures are visible in browser DevTools Performance tab.
 | `onTransitionStart`   | `console.log`   | `logTransition`   | `[ctx] Transition: {from} → {to}`       |
 | `onTransitionSuccess` | `console.log`   | `logTransition`   | `[ctx] Transition success (Xms)`        |
 | `onTransitionCancel`  | `console.warn`  | `logWarning`      | `[ctx] Transition cancelled (Xms)`      |
-| `onTransitionError`   | `console.error` | `logError`        | `[ctx] Transition error: {code} (Xms)` — no timing on a refusal that starts no transition |
+| `onTransitionError`   | `console.error` | `logError`        | `[ctx] Transition error: {code or name} (Xms)` — the error's own `code` when it is a string, its `name` otherwise; no timing on a failure that starts no transition |
 | params diff (`state.params`) | `console.log` | `shouldLogParams` | `[ctx]  params Changed: { ... }` |
 | search diff (`state.search`) | `console.log` | `shouldLogParams` | `[ctx]  search Changed: { ... }` |
 

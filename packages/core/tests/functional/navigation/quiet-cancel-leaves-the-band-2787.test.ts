@@ -26,15 +26,22 @@ import type { Route, Router } from "@real-router/core";
  * same.
  *
  * The CONTROLS hold the other half: a navigation the machine has already moved
- * past — superseded by a redirect or by a newer navigation, or reported by
- * `completeTransition` itself — is not moved a second time, and whatever the
- * machine carries by then keeps running.
+ * past — superseded by a redirect or by a newer navigation, or left behind by
+ * its own `FAIL` — is not moved a second time, and whatever the machine carries
+ * by then keeps running.
  */
 
 type Timing = "sync" | "async";
 
 const codeOf = (error: unknown): unknown =>
   (error as { code?: unknown } | undefined)?.code;
+
+/** What the log calls an error: its string `code`, or its `name`. */
+const codeOrName = (error: Error): string => {
+  const code = codeOf(error);
+
+  return typeof code === "string" ? code : error.name;
+};
 
 const cancelled = (error: unknown): boolean =>
   codeOf(error) === errorCodes.TRANSITION_CANCELLED;
@@ -135,7 +142,7 @@ function createFixture(routes: Route[], defaultRoute = "home"): Fixture {
     onTransitionStart: (to) => log.push(`START:${to.name}`),
     onTransitionCancel: (to) => log.push(`CANCEL:${to.name}`),
     onTransitionError: (to, _from, error) =>
-      log.push(`ERROR:${to?.name}:${String(codeOf(error))}`),
+      log.push(`ERROR:${to?.name}:${codeOrName(error)}`),
     onTransitionSuccess: (to) => log.push(`SUCCESS:${to.name}`),
   }));
 
@@ -203,12 +210,14 @@ function parkStarts(router: Router): {
 
 /**
  * A caller's signal whose `removeEventListener` stops and restarts the router —
- * application code the `FAIL` action reaches as it closes the bridge, outside
- * any counted dispatch.
+ * application code the `FAIL` and `COMPLETE` actions reach as they close the
+ * bridge, outside any counted dispatch — and then throws `failure` when there
+ * is one.
  */
 function signalThatRestarts(
   router: Router,
   path: string,
+  failure?: Error,
 ): { signal: AbortSignal; restart: () => Promise<unknown> | undefined } {
   const signal = new AbortController().signal;
   const remove = signal.removeEventListener.bind(signal);
@@ -218,6 +227,10 @@ function signalThatRestarts(
     value: (...args: Parameters<AbortSignal["removeEventListener"]>) => {
       remove(...args);
       restart ??= restartRouter(router, path);
+
+      if (failure !== undefined) {
+        throw failure;
+      }
     },
   });
 
@@ -230,10 +243,14 @@ function restartRouter(router: Router, path: string): Promise<unknown> {
   return router.start(path).then((state) => state.name, codeOf);
 }
 
-/** The same kind of signal, whose `removeEventListener` starts a navigation instead. */
+/**
+ * The same kind of signal, whose `removeEventListener` starts a navigation
+ * instead, and then throws `failure` when there is one.
+ */
 function signalThatNavigates(
   router: Router,
   name: string,
+  failure?: Error,
 ): { signal: AbortSignal; started: () => Promise<unknown> | undefined } {
   const signal = new AbortController().signal;
   const remove = signal.removeEventListener.bind(signal);
@@ -243,6 +260,10 @@ function signalThatNavigates(
     value: (...args: Parameters<AbortSignal["removeEventListener"]>) => {
       remove(...args);
       started ??= router.navigate(name).then((state) => state.name, codeOf);
+
+      if (failure !== undefined) {
+        throw failure;
+      }
     },
   });
 
@@ -483,18 +504,12 @@ describe("#2787 — a guard's AbortError on its live navigation is a failure, an
     async ({ phase, timing }) => {
       const fixture = createFixture([{ name: "t", path: "/t" }]);
       const { router, log } = fixture;
-      const code =
-        phase === "activate"
-          ? errorCodes.CANNOT_ACTIVATE
-          : errorCodes.CANNOT_DEACTIVATE;
+      const aborted = new DOMException("aborted", "AbortError");
 
       installGuard(
         router,
         phase,
-        guardFailingOnce(
-          () => new DOMException("aborted", "AbortError"),
-          timing,
-        ),
+        guardFailingOnce(() => aborted, timing),
       );
 
       await router.start("/");
@@ -504,11 +519,9 @@ describe("#2787 — a guard's AbortError on its live navigation is a failure, an
 
       expect(getInternals(router).isTransitioning()).toBe(timing === "async");
 
-      await expect(navigation).rejects.toSatisfy(
-        (error) => codeOf(error) === code,
-      );
+      await expect(navigation).rejects.toBe(aborted);
 
-      expect(log).toStrictEqual(["START:t", `ERROR:t:${code}`]);
+      expect(log).toStrictEqual(["START:t", "ERROR:t:AbortError"]);
 
       expectSettled(router);
 
@@ -692,7 +705,7 @@ describe("#2787 — controls: a navigation the machine has moved past is not mov
     expect(router.getState()?.name).toBe("held");
   });
 
-  it("a navigation started inside completeTransition's own FAIL keeps running: the stale FAIL is refused", async () => {
+  it("a navigation started inside the FAIL of a commit refused ROUTE_NOT_FOUND keeps running", async () => {
     const { router, log } = createFixture([
       { name: "page", path: "/page" },
       { name: "held", path: "/held" },
@@ -728,7 +741,57 @@ describe("#2787 — controls: a navigation the machine has moved past is not mov
     ]);
   });
 
-  it("completeTransition's own ROUTE_NOT_FOUND is reported once, and a restart started inside its FAIL is not failed", async () => {
+  it("a navigation started inside the COMPLETE of a commit that then throws keeps running", async () => {
+    const { router, log } = createFixture([
+      { name: "page", path: "/page" },
+      { name: "held", path: "/held" },
+    ]);
+    const held = heldGuard();
+
+    getLifecycleApi(router).addActivateGuard("held", () => held.guard);
+
+    await router.start("/");
+    log.length = 0;
+
+    const failure = new Error("the signal refused");
+    const { signal, started } = signalThatNavigates(router, "held", failure);
+
+    await expect(
+      router.navigate("page", {}, undefined, { signal }),
+    ).rejects.toBe(failure);
+
+    // `page` stands committed, and `held` is the navigation in flight.
+    expect(router.getState()?.name).toBe("page");
+    expect(getInternals(router).isTransitioning()).toBe(true);
+
+    held.release(true);
+
+    await expect(started()).resolves.toBe("held");
+    expect(log).toStrictEqual(["START:page", "START:held", "SUCCESS:held"]);
+  });
+
+  it("a restart begun inside a commit is not failed by what the commit then throws", async () => {
+    const { router, log } = createFixture([{ name: "page", path: "/page" }]);
+    const starts = parkStarts(router);
+    const failure = new Error("the signal refused");
+
+    await router.start("/");
+    starts.park();
+    log.length = 0;
+
+    const { signal, restart } = signalThatRestarts(router, "/b", failure);
+
+    await expect(
+      router.navigate("page", {}, undefined, { signal }),
+    ).rejects.toBe(failure);
+
+    starts.release();
+
+    await expect(restart()).resolves.toBe("b");
+    expect(log.filter((entry) => entry.startsWith("ERROR"))).toStrictEqual([]);
+  });
+
+  it("a commit refused ROUTE_NOT_FOUND is reported once, and a restart started inside its FAIL is not failed", async () => {
     const { router, log } = createFixture([{ name: "page", path: "/page" }]);
     const starts = parkStarts(router);
     const page = heldGuard();

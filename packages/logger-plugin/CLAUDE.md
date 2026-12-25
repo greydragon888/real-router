@@ -36,7 +36,7 @@ onTransitionStart()        → groups.open + record timing + perf.mark + log + p
 onTransitionLeaveApprove() → perf.mark("router:leave-approved:{label}") + log "Leave approved" if logTransition
 onTransitionSuccess()      → perf.mark + perf.measure + log with timing + resetTransitionState
 onTransitionCancel()       → perf.mark + perf.measure + warn + resetTransitionState
-onTransitionError()        → error with code; for the transition's own error also perf.mark + perf.measure + timing + resetTransitionState
+onTransitionError()        → error with its code, or its name; for the transition's own error also perf.mark + perf.measure + timing + resetTransitionState
 onStop()                   → groups.close + perf.mark + perf.measure("router:lifetime") + log if logLifecycle
 teardown()                 → REGISTERED.delete(router) + resetTransitionState
 ```
@@ -53,11 +53,11 @@ All `config.level` checks are resolved once in the constructor into boolean flag
 
 ### `#resetTransitionState()` ordering
 
-Called **after** timing is read — preserves `#transitionStartTime` until the log message is formatted. Clears: `#groups.close()`, `#transitionLabel = ""`, `#startMarkName = ""`, `#transitionStartTime = null`.
+Called **after** timing is read — preserves `#transitionStartTime` until the log message is formatted. Clears: `#groups.close()`, `#transitionLabel = ""`, `#startMarkName = ""`, `#transitionStartTime = null`. `onTransitionError` calls it in a `finally`: a console may throw on an error it cannot print, and the group closes all the same.
 
-### A refusal is not the transition's error
+### A failure that starts no transition is not the transition's error
 
-Core reports a refusal that starts no transition (`SAME_STATES`, for one) on `onTransitionError`, possibly while another transition is in flight. `#announced` holds the `toState` the last `onTransitionStart` received, and an error ends the transition only when its `toState` carries that state's `context`. Any other error is logged without timing and leaves the marks and the group to the transition's own end (#2779); `tests/functional/early-refusal-2779.test.ts` holds the cases.
+Core reports a failure that starts no transition (`SAME_STATES`, or a `forwardTo` callback that throws) on `onTransitionError`, possibly while another transition is in flight. `#announced` holds the `toState` the last `onTransitionStart` received, and an error ends the transition only when its `toState` carries that state's `context`. Any other error is logged without timing and leaves the marks and the group to the transition's own end (#2779); `tests/functional/early-refusal-2779.test.ts` holds the cases.
 
 ### Monotonic time fallback
 
@@ -109,7 +109,7 @@ src/
 ├── index.ts                — Public exports: loggerPluginFactory, types
 └── internal/
     ├── console-groups.ts   — GroupManager (closure): open/close with duplicate guard
-    ├── formatting.ts       — formatRouteName, formatTiming (adaptive μs/ms), createTransitionLabel
+    ├── formatting.ts       — formatRouteName, formatErrorLabel, formatTiming (adaptive μs/ms), createTransitionLabel
     ├── params-diff.ts      — getParamsDiff (channel-agnostic, values by core's areParamValuesEqual), logParamsDiff (channel-labelled: params/search)
     ├── performance-marks.ts — PerformanceTracker (closure): mark/measure with env detection
     └── timing.ts           — now() provider: performance.now() or monotonic Date.now() fallback

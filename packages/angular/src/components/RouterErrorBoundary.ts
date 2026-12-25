@@ -27,7 +27,7 @@ export class RouterErrorBoundary {
   readonly errorTemplate = input<TemplateRef<ErrorContext>>();
 
   readonly onError = output<{
-    error: RouterError;
+    error: RouterError | Error;
     toRoute: State | null;
     fromRoute: State | null;
   }>();

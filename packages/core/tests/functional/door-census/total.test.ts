@@ -441,6 +441,7 @@ describe("door total (#2303)", () => {
     InterceptableMethodMap: "surface",
     LifecycleApi: "surface",
     Navigator: "surface",
+    PathReading: "surface",
     PluginApi: "surface",
     Router: "surface",
     RouterError: "surface",
@@ -1582,7 +1583,7 @@ describe("door total (#2303)", () => {
       "inline bag: withTimeout(options)": 1,
       "plugin augmentations": 15,
       "plugin factory params": 14,
-      "plugin augmentations: Router": 20,
+      "plugin augmentations: Router": 21,
       "props: InkLink": 6,
       "props: InkRouterProvider": 1,
       "props: Link": 10,
@@ -1595,6 +1596,6 @@ describe("door total (#2303)", () => {
   it("the total", () => {
     // ⚠ The bucket table above is what a reader diffs; this line exists so the
     // headline is a test rather than a sentence somebody wrote down once.
-    expect(union.size).toBe(267);
+    expect(union.size).toBe(268);
   });
 });

@@ -139,7 +139,7 @@ describe("B1 — Popstate Storm", () => {
     expect(router.getState()?.name).toBe("home");
   });
 
-  it("1.4 — 50 null-state events with allowNotFound=true: storm collapses to a single navigateToNotFound (#1448)", async () => {
+  it("1.4 — 50 null-state events with allowNotFound=true: storm collapses to a single commit (#1448)", async () => {
     const result = createStressRouter({ allowNotFound: true });
 
     router = result.router;
@@ -152,7 +152,11 @@ describe("B1 — Popstate Storm", () => {
     await router.start();
     globalThis.history.replaceState({}, "", "/nonexistent");
 
-    const spy = vi.spyOn(router, "navigateToNotFound");
+    const commits: string[] = [];
+
+    router.subscribe(({ route }) => {
+      commits.push(route.path);
+    });
 
     for (let i = 0; i < 50; i++) {
       dispatchPopstate(null);
@@ -162,11 +166,8 @@ describe("B1 — Popstate Storm", () => {
 
     // Same-state short-circuit (#1448): the first popstate commits UNKNOWN_ROUTE
     // for /nonexistent; every following identical popstate is a no-op — parity
-    // with the matched-route SAME_STATES suppression. Without it the spy fires
-    // ~50 times (navigateToNotFound is synchronous, so the deferred-popstate
-    // queue never engages for a not-found storm).
-    expect(spy).toHaveBeenCalledTimes(1);
-    expect(spy).toHaveBeenCalledWith("/nonexistent");
+    // with the matched-route SAME_STATES suppression.
+    expect(commits).toStrictEqual(["/nonexistent"]);
   });
 
   it("1.5 — 50 same-state popstate events: SAME_STATES suppressed, state stable", async () => {
@@ -213,20 +214,19 @@ describe("B1 — Popstate Storm", () => {
     const navigateDefaultSpy = vi.spyOn(router, "navigateToDefault");
     const replaceStateSpy = vi.spyOn(browser, "replaceState");
 
-    // Each event lands on the unmatched URL: a rollback restores the router's
-    // URL, so the loop writes the unmatched entry again before each event.
+    // Each event lands on the unmatched URL, in a task of its own, as the
+    // browser delivers them: a rollback restores the router's URL, so the loop
+    // writes the unmatched entry again before each event.
     for (let i = 0; i < 50; i++) {
       globalThis.history.replaceState({}, "", "/nonexistent");
       dispatchPopstate(null);
+      await waitForTransitions(0);
     }
-
-    await waitForTransitions(200);
 
     // No silent fallback
     expect(navigateDefaultSpy).not.toHaveBeenCalled();
 
-    // Every popstate produced a ROUTE_NOT_FOUND error + URL rollback: the
-    // strict branch awaits nothing, so no event queues behind another.
+    // Every popstate produced a ROUTE_NOT_FOUND error + URL rollback.
     expect(
       errorHook.mock.calls.map((call) => (call[2] as { code?: string }).code),
     ).toStrictEqual(

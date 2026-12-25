@@ -288,12 +288,10 @@ const ARCS: readonly Arc[] = [
       await router.start("/a");
 
       getLifecycleApi(router).addActivateGuard("b", () => () => {
-        throw new Error("boom");
+        throw new Error("guard boom");
       });
 
-      await expect(router.navigate("b")).rejects.toMatchObject({
-        code: errorCodes.CANNOT_ACTIVATE,
-      });
+      await expect(router.navigate("b")).rejects.toThrow("guard boom");
     },
   },
   {

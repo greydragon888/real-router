@@ -525,7 +525,7 @@ describe("router.navigate() - concurrent navigation", () => {
 
       // stop() at 10ms precedes the guard's rejection at 20ms; the guard await is
       // raced against the abort (#1018), so cancellation wins (this test's name:
-      // "prioritise cancellation errors") instead of the guard's CANNOT_ACTIVATE.
+      // "prioritise cancellation errors") instead of the guard's rejection.
       await expect(promise).rejects.toMatchObject({
         code: errorCodes.TRANSITION_CANCELLED,
       });

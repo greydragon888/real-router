@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import { createRouter, errorCodes, RouterError } from "@real-router/core";
+import { getLifecycleApi, getPluginApi } from "@real-router/core/api";
+
+import { labelOf } from "../../helpers";
 
 import type { Route, Router, State } from "@real-router/core";
 
@@ -65,15 +68,14 @@ const ABORTS: readonly Abort[] = [
   "the AbortError the superseded navigation's caller aborted it with, giving no reason",
 ];
 
-const codeOf = (error: unknown): unknown =>
-  (error as { code?: unknown } | undefined)?.code;
-
 const tick = (ms = 0): Promise<void> =>
   new Promise((resolve) => setTimeout(resolve, ms));
 
 interface Run {
   readonly first: unknown;
   readonly second: unknown;
+  /** What `p`'s caller was rejected with. */
+  readonly failure: unknown;
   readonly state: string | undefined;
   readonly log: string[];
 }
@@ -172,7 +174,7 @@ async function supersede(options: {
       toState: State | undefined,
       _fromState: State | undefined,
       error: unknown,
-    ) => log.push(`ERROR:${toState?.name}:${String(codeOf(error))}`),
+    ) => log.push(`ERROR:${toState?.name}:${labelOf(error)}`),
   }));
 
   const controller = new AbortController();
@@ -184,7 +186,7 @@ async function supersede(options: {
     options.callerAborts ? { signal: controller.signal } : {},
   );
 
-  const firstOutcome = first.then(() => "resolved").catch(codeOf);
+  const firstOutcome = first.then(() => "resolved").catch(labelOf);
 
   await tick();
 
@@ -193,16 +195,22 @@ async function supersede(options: {
     await firstOutcome;
   }
 
+  let failure: unknown;
   const second = await router
     .navigate("p")
     .then(() => "resolved")
-    .catch(codeOf);
+    .catch((error: unknown) => {
+      failure = error;
+
+      return labelOf(error);
+    });
 
   await tick(40);
 
   const run: Run = {
     first: await firstOutcome,
     second,
+    failure,
     state: router.getState()?.name,
     log,
   };
@@ -302,13 +310,15 @@ describe("controls — a guard's own cancellation is still a quiet cancel (#933)
         return;
       }
       case "the request rejects a plain Error": {
+        const boom = new Error("boom");
+
         run = await supersede({
-          settleOnAbort: () => new Error("boom"),
+          settleOnAbort: () => boom,
           wait: ({ request }) => request.then(() => true),
         });
 
-        expect(run.second).toBe(errorCodes.CANNOT_ACTIVATE);
-        expect(run.log.at(-1)).toBe(`ERROR:p:${errorCodes.CANNOT_ACTIVATE}`);
+        expect(run.failure).toBe(boom);
+        expect(run.log.at(-1)).toBe("ERROR:p:Error");
 
         return;
       }
@@ -384,14 +394,14 @@ describe("controls — a guard's own cancellation is still a quiet cancel (#933)
     const own = router
       .navigate("p")
       .then(() => "resolved")
-      .catch(codeOf);
+      .catch(labelOf);
 
     await tick();
 
     const next = await router
       .navigate("q")
       .then(() => "resolved")
-      .catch(codeOf);
+      .catch(labelOf);
 
     await expect(own).resolves.toBe(errorCodes.TRANSITION_CANCELLED);
     expect(next).toBe("resolved");
@@ -437,12 +447,12 @@ describe("an AbortError on the navigation still running is a failure, whoever mi
       }
 
       expect(run.first).toBe(errorCodes.TRANSITION_CANCELLED);
-      expect(run.second).toBe(errorCodes.CANNOT_ACTIVATE);
+      expect(run.second).toBe("AbortError");
       expect(run.log).toStrictEqual([
         "START:p0",
         "CANCEL:p0",
         "START:p",
-        `ERROR:p:${errorCodes.CANNOT_ACTIVATE}`,
+        "ERROR:p:AbortError",
       ]);
       expect(run.state).toBe("home");
     },
@@ -489,7 +499,7 @@ describe("the promise of a navigation that failed on the synchronous arc", () =>
         toState: State | undefined,
         _fromState: State | undefined,
         error: unknown,
-      ) => log.push(`ERROR:${toState?.name}:${String(codeOf(error))}`),
+      ) => log.push(`ERROR:${toState?.name}:${labelOf(error)}`),
     }));
 
     first = router.navigate("p0");
@@ -510,6 +520,276 @@ describe("the promise of a navigation that failed on the synchronous arc", () =>
 
     router.dispose();
   });
+});
+
+describe("a navigation refused before it starts has an end too", () => {
+  /** A navigation the router refuses with no start, and the code it refuses with. */
+  const REFUSED: readonly (readonly [
+    label: string,
+    code: string,
+    ask: (router: Router) => Promise<State>,
+  ])[] = [
+    [
+      "the state already current",
+      errorCodes.SAME_STATES,
+      (r) => r.navigate("home"),
+    ],
+    [
+      "a route the tree lacks",
+      errorCodes.ROUTE_NOT_FOUND,
+      (r) => r.navigate("gone"),
+    ],
+    [
+      "a default the router lacks",
+      errorCodes.ROUTE_NOT_FOUND,
+      (r) => r.navigateToDefault(),
+    ],
+  ];
+
+  /** The application code a navigation from `home` to `p` waits on. */
+  const WAITING: readonly (readonly [
+    label: string,
+    code: string,
+    install: (router: Router, wait: () => Promise<boolean>) => void,
+  ])[] = [
+    [
+      "canActivate",
+      errorCodes.CANNOT_ACTIVATE,
+      (r, wait) => {
+        getLifecycleApi(r).addActivateGuard("p", () => wait);
+      },
+    ],
+    [
+      "canDeactivate",
+      errorCodes.CANNOT_DEACTIVATE,
+      (r, wait) => {
+        getLifecycleApi(r).addDeactivateGuard("home", () => wait);
+      },
+    ],
+    [
+      "a leave listener",
+      errorCodes.CANNOT_DEACTIVATE,
+      (r, wait) => {
+        // The dispatch that calls it refuses a navigation; a later task does not.
+        r.subscribeLeave(async () => {
+          await tick();
+          await wait();
+        });
+      },
+    ],
+  ];
+
+  it("the tables register their cells", () => {
+    expect(REFUSED).toHaveLength(3);
+    expect(WAITING).toHaveLength(3);
+  });
+
+  describe.each(WAITING)("%s waits on it", (_waiting, refusal, install) => {
+    it.each(REFUSED)(
+      "%s: the navigation still running is refused on a copy",
+      async (_refused, code, ask) => {
+        const router = createRouter([
+          { name: "home", path: "/" },
+          { name: "p", path: "/p" },
+        ]);
+        const log: string[] = [];
+        let end: unknown;
+
+        await router.start("/");
+        install(router, () =>
+          ask(router).then(
+            () => true,
+            (error: unknown) => {
+              end = error;
+
+              throw error;
+            },
+          ),
+        );
+        router.usePlugin(() => ({
+          onTransitionStart: (toState: State) =>
+            log.push(`START:${toState.name}`),
+          onTransitionCancel: (toState: State) =>
+            log.push(`CANCEL:${toState.name}`),
+          onTransitionError: (
+            _toState: State | undefined,
+            _fromState: State | undefined,
+            error: unknown,
+          ) => log.push(`ERROR:${labelOf(error)}`),
+        }));
+
+        const failure: unknown = await router
+          .navigate("p")
+          .catch((error: unknown) => error);
+
+        expect(end).toMatchObject({ code });
+        expect(failure).toMatchObject({ code: refusal });
+        expect(failure).not.toBe(end);
+        expect(log).toStrictEqual([
+          "START:p",
+          `ERROR:${code}`,
+          `ERROR:${refusal}`,
+        ]);
+        expect(router.getState()?.name).toBe("home");
+
+        router.dispose();
+      },
+    );
+  });
+});
+
+describe("a start() that failed has an end too", () => {
+  /** A router whose `start()` rejects, and the code it rejects with. */
+  const STARTS: readonly (readonly [
+    label: string,
+    code: string,
+    boot: () => Promise<State>,
+  ])[] = [
+    [
+      "on a path no route matches",
+      errorCodes.ROUTE_NOT_FOUND,
+      () =>
+        createRouter([{ name: "x", path: "/x" }], {
+          allowNotFound: false,
+        }).start("/nope"),
+    ],
+    [
+      "stopped while its guard was asked",
+      errorCodes.TRANSITION_CANCELLED,
+      () => {
+        const child = createRouter([
+          {
+            name: "x",
+            path: "/x",
+            canActivate: () => () => new Promise<boolean>(() => {}),
+          },
+        ]);
+        const booted = child.start("/x");
+
+        child.stop();
+
+        return booted;
+      },
+    ],
+  ];
+
+  it("the table registers its cells", () => {
+    expect(STARTS).toHaveLength(2);
+  });
+
+  it.each(STARTS)(
+    "%s: a navigation whose guard waits on it is refused on a copy",
+    async (_label, code, boot) => {
+      const booted = boot();
+      const end: unknown = await booted.catch((error: unknown) => error);
+      const log: string[] = [];
+      const router = createRouter([
+        { name: "home", path: "/" },
+        {
+          name: "p",
+          path: "/p",
+          canActivate: () => () => booted.then(() => true),
+        },
+      ]);
+
+      await router.start("/");
+      router.usePlugin(() => ({
+        onTransitionCancel: (toState: State) =>
+          log.push(`CANCEL:${toState.name}`),
+        onTransitionError: (
+          _toState: State | undefined,
+          _fromState: State | undefined,
+          error: unknown,
+        ) => log.push(`ERROR:${labelOf(error)}`),
+      }));
+
+      const failure: unknown = await router
+        .navigate("p")
+        .catch((error: unknown) => error);
+
+      expect(end).toMatchObject({ code });
+      expect(failure).toMatchObject({ code: errorCodes.CANNOT_ACTIVATE });
+      expect(failure).not.toBe(end);
+      expect(log).toStrictEqual([`ERROR:${errorCodes.CANNOT_ACTIVATE}`]);
+
+      router.dispose();
+    },
+  );
+});
+
+describe("a call refused because its router is not running, or is already, is no navigation's end", () => {
+  const child = (): Router => createRouter([{ name: "x", path: "/x" }]);
+
+  /** A call its router refuses before any navigation, and the code it refuses with. */
+  const REFUSING: readonly (readonly [
+    label: string,
+    code: string,
+    build: () => Promise<() => Promise<State>>,
+  ])[] = [
+    [
+      "navigate() on a router never started",
+      errorCodes.ROUTER_NOT_STARTED,
+      async () => {
+        const router = child();
+
+        return () => router.navigate("x");
+      },
+    ],
+    [
+      "navigate() while start() has not reached its navigation",
+      errorCodes.ROUTER_NOT_STARTED,
+      async () => {
+        const router = child();
+
+        getPluginApi(router).addInterceptor(
+          "start",
+          () => new Promise<State>(() => {}),
+        );
+        void router.start("/x");
+
+        return () => router.navigate("x");
+      },
+    ],
+    [
+      "start() on a started router",
+      errorCodes.ROUTER_ALREADY_STARTED,
+      async () => {
+        const router = child();
+
+        await router.start("/x");
+
+        return () => router.start("/x");
+      },
+    ],
+  ];
+
+  it("the table registers its cells", () => {
+    expect(REFUSING).toHaveLength(3);
+  });
+
+  it.each(REFUSING)(
+    "%s: a guard that passes the refusal on fails with that object, each time",
+    async (_label, code, build) => {
+      const ask = await build();
+      const refusal: unknown = await ask().catch((error: unknown) => error);
+      const router = createRouter([
+        { name: "home", path: "/" },
+        {
+          name: "p",
+          path: "/p",
+          canActivate: () => () => ask().then(() => true),
+        },
+      ]);
+
+      await router.start("/");
+
+      expect(refusal).toMatchObject({ code });
+      await expect(router.navigate("p")).rejects.toBe(refusal);
+      await expect(router.navigate("p")).rejects.toBe(refusal);
+
+      router.dispose();
+    },
+  );
 });
 
 describe("a value the application handed in stays its own, whichever navigation ended with it", () => {
@@ -539,12 +819,12 @@ describe("a value the application handed in stays its own, whichever navigation 
         toState: State | undefined,
         _fromState: State | undefined,
         error: unknown,
-      ) => log.push(`ERROR:${toState?.name}:${String(codeOf(error))}`),
+      ) => log.push(`ERROR:${toState?.name}:${labelOf(error)}`),
     }));
 
     const codes = [
-      await router.navigate("p").catch(codeOf),
-      await router.navigate("p").catch(codeOf),
+      await router.navigate("p").catch(labelOf),
+      await router.navigate("p").catch(labelOf),
     ];
 
     router.dispose();
@@ -594,7 +874,7 @@ describe("a value the application handed in stays its own, whichever navigation 
       async (router) => {
         const slow = router
           .navigate("slow", {}, undefined, { signal: session.signal })
-          .catch(codeOf);
+          .catch(labelOf);
 
         await tick();
         session.abort(reason);
@@ -612,11 +892,8 @@ describe("a value the application handed in stays its own, whichever navigation 
 
   it("the AbortError of such a signal aborted without a reason fails every navigation it comes back to", async () => {
     await expect(afterSessionAbort()).resolves.toStrictEqual({
-      codes: [errorCodes.CANNOT_ACTIVATE, errorCodes.CANNOT_ACTIVATE],
-      log: [
-        `ERROR:p:${errorCodes.CANNOT_ACTIVATE}`,
-        `ERROR:p:${errorCodes.CANNOT_ACTIVATE}`,
-      ],
+      codes: ["AbortError", "AbortError"],
+      log: ["ERROR:p:AbortError", "ERROR:p:AbortError"],
     });
   });
 });

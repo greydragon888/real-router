@@ -7,6 +7,7 @@ import {
 } from "../../../constants";
 import { raiser } from "../../../RouterError";
 import { nameToIDs } from "../../../transitionPath";
+import { failNavigation, leaveFailure } from "./errorHandling";
 import { abortPreviousNavigation } from "./executeNavigation";
 
 import type { NavigationOptions, State, TransitionMeta } from "../../../types";
@@ -34,6 +35,31 @@ const FROZEN_ACTIVATED: string[] = Object.freeze([
   constants.UNKNOWN_ROUTE,
 ]) as unknown as string[];
 const FROZEN_REPLACE_OPTS: NavigationOptions = Object.freeze({ replace: true });
+
+/**
+ * Why the committed state may not be left for `path`, `undefined` when it may:
+ * what a `canDeactivate` guard threw, as {@link leaveFailure} hands it on, or
+ * the router's own refusal for a guard that answered anything but `true`.
+ */
+function refusalToLeave(
+  deps: NavigationDependencies,
+  path: string,
+  deactivated: string[],
+  toState: State,
+  fromState: State,
+): Error | undefined {
+  try {
+    if (deps.canDeactivateCurrent(deactivated, toState, fromState)) {
+      return undefined;
+    }
+  } catch (error: unknown) {
+    return leaveFailure(error);
+  }
+
+  return atNavigateToNotFound.code(errorCodes.CANNOT_DEACTIVATE, {
+    path,
+  })`a canDeactivate guard on "${fromState.name}" refused to leave for ${path}`;
+}
 
 function commitNotFound(
   deps: NavigationDependencies,
@@ -90,12 +116,10 @@ function commitNotFound(
 
   // ⚑ The 404 is a DEPARTURE, and one the user can refuse (#1643). Only the
   // ACTIVATION half of "bypasses the pipeline" follows from being a 404; the
-  // gap was reachable by pressing Back, since the shipped URL plugins call this
-  // from their popstate handlers — an editor with unsaved changes lost them to
-  // any URL that no longer matched a route, with the app's own confirm dialog
-  // never shown. Refusing is what those handlers ALREADY expect: the
-  // matched-route branch beside this one rejects and its `catch` rolls the URL
-  // back, and the strict-mode branch throws for the same purpose.
+  // page is one press of Back away — the shipped URL plugins commit it for a
+  // traversal onto an address of no route — and an editor with unsaved changes
+  // keeps the confirm dialog of its guard there too. The plugins take the
+  // browser back on a refusal, as they do for one of a transition.
   //
   // Which of the two doors called decides this, and the doors are NAMED, so no
   // caller tells them apart by a flag (#1981): `revalidateToNotFound` does not
@@ -106,21 +130,15 @@ function commitNotFound(
   // What the split removes is the shared door where an ARGUMENT chose the lane:
   // there is no longer a call one can write correctly-looking and get the other
   // behaviour from.
-  if (
-    !revalidation &&
-    fromState !== undefined &&
-    !deps.canDeactivateCurrent(deactivated, state, fromState)
-  ) {
-    const error = atNavigateToNotFound.code(errorCodes.CANNOT_DEACTIVATE, {
-      path,
-    })`a canDeactivate guard on "${fromState.name}" refused to leave for ${path}`;
+  const refusal =
+    revalidation || fromState === undefined
+      ? undefined
+      : refusalToLeave(deps, path, deactivated, state, fromState);
 
-    // Report before throwing, so an observer sees the refusal on the same
-    // channel a blocked `navigate` uses — the popstate handler's own `catch`
-    // is written against "navigate() already emitted $$error".
-    deps.emitTransitionError(undefined, fromState, error);
-
-    throw error;
+  if (refusal !== undefined) {
+    // Reported by the exit before the throw, so an observer sees the refusal
+    // on the same channel a blocked `navigate` uses.
+    throw failNavigation(deps, refusal, undefined, fromState, undefined);
   }
 
   // Write AND announce as one table fact — this is the second of the two

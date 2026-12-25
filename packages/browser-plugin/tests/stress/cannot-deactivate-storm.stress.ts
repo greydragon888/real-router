@@ -90,12 +90,11 @@ describe("B4 — Cannot Deactivate Storm", () => {
     expect(router.getState()?.name).toBe("users.list");
   });
 
-  it("4.3 — a throwing leave listener (TypeError) × 50 popstate: recoverFromCriticalError calls replaceState once per processed event", async () => {
+  it("4.3 — a throwing leave listener (TypeError) × 50 popstate: the URL is rewritten once per processed event", async () => {
     const replaceStateSpy = vi.spyOn(browser, "replaceState");
 
     // ⚑ A REAL failure, not a stubbed door: a leave listener that throws makes
-    // every navigation of the storm reject with what it threw, and a
-    // non-`RouterError` is what sends the handler down its critical arm.
+    // every navigation of the storm reject with what it threw.
     router.subscribeLeave(() => {
       throw new TypeError("Guard throws");
     });
@@ -110,12 +109,11 @@ describe("B4 — Cannot Deactivate Storm", () => {
     expect(replaceStateSpy).toHaveBeenCalledTimes(2);
   });
 
-  it("4.4 — critical error in recovery × 20: console.error logged, no unhandled exceptions", async () => {
+  it("4.4 — a rewrite that throws × 20: a line of the plugin's for each, no unhandled exceptions", async () => {
     const consoleSpy = vi.spyOn(console, "error").mockImplementation(noop);
 
     // ⚑ A REAL failure, not a stubbed door: a leave listener that throws makes
-    // every navigation of the storm reject with what it threw, and a
-    // non-`RouterError` is what sends the handler down its critical arm.
+    // every navigation of the storm reject with what it threw.
     router.subscribeLeave(() => {
       throw new TypeError("Navigate throws");
     });
@@ -134,16 +132,19 @@ describe("B4 — Cannot Deactivate Storm", () => {
 
     await waitForTransitions();
 
-    // The first event and the last, which the queue keeps, each fail to
-    // recover.
-    const failedRecoveries = consoleSpy.mock.calls.filter(
-      ([message, error]) =>
-        typeof message === "string" &&
-        message.includes("Failed to recover") &&
-        error instanceof Error,
-    );
-
-    expect(failedRecoveries).toHaveLength(2);
+    // The first event and the last, which the queue keeps: core's line for the
+    // navigation, then the plugin's for the write.
+    expect(
+      consoleSpy.mock.calls.map(([line, error]) => [
+        line,
+        (error as Error).message,
+      ]),
+    ).toStrictEqual([
+      ["[router] Unexpected navigation error", "Navigate throws"],
+      ["[browser-plugin] Critical error in onPopState", "ReplaceState throws"],
+      ["[router] Unexpected navigation error", "Navigate throws"],
+      ["[browser-plugin] Critical error in onPopState", "ReplaceState throws"],
+    ]);
 
     consoleSpy.mockRestore();
   });

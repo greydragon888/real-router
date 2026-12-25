@@ -8,43 +8,22 @@ import type { State, Params, SearchParams } from "@real-router/core";
 import type { PluginApi } from "@real-router/core/api";
 
 /**
- * Resolves the popstate event into a navigation-ready `State`.
+ * The state a popstate event restores, when this plugin recorded the entry it
+ * lands on.
  *
- * - If `history.state` is a valid router state ({name, params, search, path}
- *   written by browser-plugin/hash-plugin during their previous navigation),
- *   it is the source of truth — synthesize a fully-typed `State` from it via
- *   `api.makeState`. The synthesized `transition`/`context` fields are
- *   placeholders; the navigation pipeline (`completeTransition` and plugin
- *   claim writes) replaces them.
- * - Otherwise (e.g. manually entered URL with no recorded state), fall back
- *   to `api.matchPath(location)`. `location` is the route location the caller
- *   captured when the popstate event fired — each plugin derives it from its
- *   own `browser.getLocation()`, and both return a path the matcher understands
- *   (browser-plugin: the History pathname; hash-plugin: the hash route via
- *   `buildHashLocation(location.hash, ...)`), so the fallback works for both.
- *   (#760)
- * - `undefined` when neither path produces a match.
+ * `history.state` in the shape browser-plugin and hash-plugin write —
+ * `{ name, params, search, path }` — is the source of truth: `api.makeState`
+ * builds a full `State` of it, which the caller hands to
+ * `api.navigateToState(state, opts)`, and no callback of the route runs (#525).
+ * Its `transition` and `context` are placeholders the navigation replaces.
  *
- * The caller passes the location it snapshotted at event time rather than
- * letting this function re-read `browser.getLocation()`: a deferred popstate
- * is processed only after the in-flight navigation's `replaceState` has
- * already overwritten the live location, so a late read would resolve the
- * wrong target (#757).
- *
- * Replaces the previous `{ name, params }` shape so the caller can hand
- * the State directly to `router.navigateToState(state, opts)` and skip
- * the redundant `forwardState`/`buildPath` round-trip in
- * `buildNavigateState` (issue #525).
- *
- * Accepts `HashChangeEvent` too (#759): a `hashchange` carries no history
- * `state`, so it always resolves via the `matchPath(location)` fallback — the
- * correct source of truth for an external fragment change, where the URL, not
- * a plugin-recorded entry, defines the target.
+ * `undefined` for any other entry: a URL typed by hand, an entry another
+ * script wrote, and a `hashchange`, which carries no history `state` (#759).
+ * The address is then the source of truth, and `api.readPath` reads it.
  */
 export function getRouteFromEvent(
   evt: PopStateEvent | HashChangeEvent,
   api: PluginApi,
-  location: string,
 ): State | undefined {
   const raw: unknown = "state" in evt ? evt.state : undefined;
 
@@ -64,8 +43,8 @@ export function getRouteFromEvent(
   // the reason both are closed together rather than one of them.
   //
   // The snapshot is itself a read, so it sits inside a `try`: a throwing
-  // accessor here must take the same `matchPath` fallback an unreadable entry
-  // takes, not escape into the handler's critical-error path.
+  // accessor here leaves the address to be read, as an unreadable entry does,
+  // instead of escaping into the handler.
   let snapshot: unknown = raw;
 
   if (raw !== null && typeof raw === "object") {
@@ -102,7 +81,7 @@ export function getRouteFromEvent(
     );
   }
 
-  return api.matchPath(location);
+  return undefined;
 }
 
 /**

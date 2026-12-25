@@ -18,7 +18,7 @@ import {
   createTestRouter,
   fireMouseOver,
   rejectInAnotherRealm,
-  setupMatchUrl,
+  setupUrlToPath,
   thenableWith,
   wait,
   watchProcess,
@@ -61,7 +61,7 @@ describe("an async function written in place of a preload factory (#3113)", () =
       { name: "a", path: "/a", preload: counted as PreloadFnFactory },
     ]);
 
-    setupMatchUrl(router);
+    setupUrlToPath(router);
     cleanup = router.usePlugin(
       preloadPluginFactory({ delay: 1, networkAware: false }),
     );
@@ -217,7 +217,7 @@ describe("what a preload function returns is adopted by core's rule (#3113)", ()
       },
     ]);
 
-    setupMatchUrl(router);
+    setupUrlToPath(router);
     cleanup = router.usePlugin(
       preloadPluginFactory({ delay: 1, networkAware: false }),
     );

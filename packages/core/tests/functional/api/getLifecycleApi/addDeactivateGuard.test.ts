@@ -2,6 +2,7 @@ import { describe, beforeEach, afterEach, it, expect, vi } from "vitest";
 
 import { getLifecycleApi } from "@real-router/core/api";
 
+import { carries } from "../../../helpers";
 import {
   createLifecycleTestRouter,
   errorCodes,
@@ -28,10 +29,9 @@ describe("core/route-lifecycle/addDeactivateGuard", () => {
 
     await router.navigate("users.list");
 
-    await expect(router.navigate("users")).rejects.toMatchObject({
-      code: errorCodes.CANNOT_DEACTIVATE,
-      segment: "users.list",
-    });
+    await expect(router.navigate("users")).rejects.toSatisfy(
+      carries(undefined),
+    );
 
     expect(pickRouteIdentity(router.getState())).toStrictEqual({
       name: "users.list",
@@ -65,16 +65,18 @@ describe("core/route-lifecycle/addDeactivateGuard", () => {
     await router.navigate("users");
   });
 
-  it("should block navigation if canDeactivate returns an Error", async () => {
+  it("should block navigation if canDeactivate throws an Error", async () => {
+    const blocked = new Error("blocked");
+
     lifecycle.addDeactivateGuard("users.list", () => () => {
-      throw new Error("blocked");
+      throw blocked;
     });
 
     await router.navigate("users.list");
 
-    await expect(router.navigate("users")).rejects.toMatchObject({
-      code: errorCodes.CANNOT_DEACTIVATE,
-    });
+    await expect(router.navigate("users")).rejects.toBe(blocked);
+
+    expect(router.getState()?.name).toBe("users.list");
   });
 
   it("should return error when canDeactivate returns false", async () => {

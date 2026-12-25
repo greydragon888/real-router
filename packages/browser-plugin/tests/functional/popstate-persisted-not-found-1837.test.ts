@@ -1,31 +1,17 @@
-// #1837 finding 3 — a PERSISTED not-found answers to `allowNotFound` like a
-// live one.
+// #1837 — a not-found page the plugin RECORDED answers to `allowNotFound`.
 //
-// `allowNotFound: false` means "an unmatched URL is an error; do not commit
-// `UNKNOWN_ROUTE`". The popstate handler enforces it on exactly one of its two
-// entry paths:
+// The plugin records the page like any state: with `allowNotFound: true` every
+// unmatched URL leaves an entry whose `history.state` says
+// `@@router/UNKNOWN_ROUTE`, and so does `router.navigateToNotFound()` at the
+// address of a route, for a record the application's API does not have.
 //
-//     const matched = getRouteFromEvent(evt, api, location);
-//     if (matched)                 -> navigateToState(...)     <- no gate
-//     else if (deps.allowNotFound) -> navigateToNotFound(...)  <- the gate
-//     else                         -> ROUTE_NOT_FOUND + rollback
-//
-// `getRouteFromEvent` returns a state whenever `isStateStrict` passes, and the
-// guard waves through a name starting with `@@` — core's system namespace,
-// deliberately, because that is what `UNKNOWN_ROUTE` is. So an entry whose
-// `history.state` says `@@router/UNKNOWN_ROUTE` takes the FIRST branch and
-// commits, whatever `allowNotFound` says.
-//
-// ⚠ Not an adversarial shape. It is what THIS PLUGIN writes: with
-// `allowNotFound: true` every unmatched URL persists such an entry. Flip the
-// option in the next deploy, and Back to that entry still commits the 404 the
-// option now forbids.
-//
-// ⚑ The fix routes a restored `UNKNOWN_ROUTE` through the same branch a LIVE
-// unmatched URL takes, rather than adding a second gate beside the first. One
-// rule, one place: whether the not-found arrived from the address bar or from
-// `history.state`, `allowNotFound` decides it.
+// - `allowNotFound: true`: the page is restored as recorded. Its address is not
+//   read: it can be a route's, and the page is not that route.
+// - `allowNotFound: false`: the page is not restored — turn the option off in
+//   the next deploy, and it is the page the option forbids. The address is read
+//   as a live one's: an unmatched one is `ROUTE_NOT_FOUND` and a return.
 import { createRouter } from "@real-router/core";
+import { getLifecycleApi } from "@real-router/core/api";
 import {
   afterEach,
   beforeAll,
@@ -38,7 +24,12 @@ import {
 
 import { browserPluginFactory } from "@real-router/browser-plugin";
 
-import { createMockedBrowser, routerConfig, noop } from "../helpers/testUtils";
+import {
+  createJsdomBrowser,
+  createMockedBrowser,
+  routerConfig,
+  noop,
+} from "../helpers/testUtils";
 
 import type { Browser } from "@real-router/browser-plugin";
 import type { Router } from "@real-router/core";
@@ -126,6 +117,175 @@ describe("#1837 — a persisted UNKNOWN_ROUTE answers to allowNotFound", () => {
 
     expect(router.getState()?.name).toBe("@@router/UNKNOWN_ROUTE");
     expect(router.getState()?.path).toBe("/nope");
+  });
+
+  describe("a page the application shows at a route's address", () => {
+    /**
+     * `/users/view/1`, the application's 404 there, then Back: the entry ahead
+     * records the page. `ran` counts the callbacks of the route from then on.
+     */
+    async function behindIt(
+      allowNotFound: boolean,
+    ): Promise<{ live: Router; ran: string[] }> {
+      const ran: string[] = [];
+      const live = createRouter(
+        [
+          { name: "home", path: "/" },
+          {
+            name: "view",
+            path: "/users/view/:id",
+            decodeParams: (channels) => {
+              ran.push("decodeParams");
+
+              return channels;
+            },
+            canActivate: () => () => {
+              ran.push("canActivate");
+
+              return true;
+            },
+          },
+        ],
+        { allowNotFound },
+      );
+
+      router = live;
+      live.usePlugin(browserPluginFactory({}, createJsdomBrowser()));
+      await live.start("/");
+      await live.navigate("view", { id: "1" });
+      live.navigateToNotFound();
+      await travel(-1);
+
+      expect(live.getState()?.name).toBe("home");
+
+      ran.length = 0;
+
+      return { live, ran };
+    }
+
+    async function travel(distance: number): Promise<void> {
+      globalThis.history.go(distance);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+
+    it("allowNotFound:true — Forward restores the page, and no callback of the route runs", async () => {
+      const { live, ran } = await behindIt(true);
+
+      await travel(1);
+
+      expect(live.getState()).toMatchObject({
+        name: "@@router/UNKNOWN_ROUTE",
+        path: "/users/view/1",
+      });
+      expect(ran).toStrictEqual([]);
+    });
+
+    it("allowNotFound:true — a traversal onto the page the router shows commits nothing (#1448)", async () => {
+      const { live } = await behindIt(true);
+
+      await travel(1);
+
+      const shown = live.getState();
+      const commits: string[] = [];
+
+      live.subscribe(({ route }) => {
+        commits.push(route.path);
+      });
+      globalThis.dispatchEvent(
+        new PopStateEvent("popstate", { state: globalThis.history.state }),
+      );
+      await new Promise((resolve) => setTimeout(resolve, 20));
+
+      expect(live.getState()).toBe(shown);
+      expect(commits).toStrictEqual([]);
+    });
+
+    it("allowNotFound:true — the page's own link to its fragment, then Back: the page again, not the route", async () => {
+      const { live } = await behindIt(true);
+
+      await travel(1);
+      // What the browser does for `<a href="#main">`. The address is a route's,
+      // and the entry records nothing yet, so the route opens.
+      globalThis.history.pushState(null, "", "/users/view/1#main");
+      globalThis.dispatchEvent(new PopStateEvent("popstate", { state: null }));
+      await new Promise((resolve) => setTimeout(resolve, 20));
+
+      expect(live.getState()?.name).toBe("view");
+
+      await travel(-1);
+
+      expect(live.getState()).toMatchObject({
+        name: "@@router/UNKNOWN_ROUTE",
+        path: "/users/view/1",
+      });
+    });
+
+    it("allowNotFound:true — a guard of the page it leaves refuses, and the browser returns", async () => {
+      const { live } = await behindIt(true);
+      const errors: unknown[] = [];
+
+      getLifecycleApi(live).addDeactivateGuard("home", () => () => false);
+      live.usePlugin(() => ({
+        onTransitionError: (_t, _f, error) => errors.push(error),
+      }));
+      await travel(1);
+
+      expect(live.getState()?.name).toBe("home");
+      expect(globalThis.location.pathname).toBe("/");
+      expect(errors).toStrictEqual([
+        expect.objectContaining({ code: "CANNOT_DEACTIVATE" }),
+      ]);
+    });
+
+    it("allowNotFound:true — a guard of the page it leaves throws: core's line alone, and the browser returns", async () => {
+      const crash = new TypeError("guard crashed");
+      const { live } = await behindIt(true);
+      const lines = vi.spyOn(console, "error").mockImplementation(noop);
+
+      getLifecycleApi(live).addDeactivateGuard("home", () => () => {
+        throw crash;
+      });
+      lines.mockClear();
+      await travel(1);
+
+      expect(lines.mock.calls).toStrictEqual([
+        ["[router.navigateToNotFound] Unexpected navigation error", crash],
+      ]);
+      expect(globalThis.location.pathname).toBe("/");
+    });
+
+    it("allowNotFound:false — Forward opens the address, as a reload does", async () => {
+      const { live, ran } = await behindIt(false);
+
+      await travel(1);
+
+      expect(live.getState()?.name).toBe("view");
+      expect(ran).toContain("canActivate");
+    });
+  });
+
+  it("allowNotFound:true — Back from one recorded page to another shows the one it reached", async () => {
+    const live = createRouter(routerConfig, { allowNotFound: true });
+
+    router = live;
+    live.usePlugin(browserPluginFactory({}, createJsdomBrowser()));
+    await live.start("/");
+
+    for (const url of ["/gone-1", "/gone-2"]) {
+      globalThis.history.pushState(null, "", url);
+      globalThis.dispatchEvent(new PopStateEvent("popstate", { state: null }));
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+
+    expect(live.getState()?.path).toBe("/gone-2");
+
+    globalThis.history.back();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(live.getState()).toMatchObject({
+      name: "@@router/UNKNOWN_ROUTE",
+      path: "/gone-1",
+    });
   });
 
   it("CONTROL — an ordinary route entry is unaffected by either setting", async () => {

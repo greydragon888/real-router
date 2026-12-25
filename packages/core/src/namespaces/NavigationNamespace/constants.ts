@@ -1,7 +1,12 @@
 // packages/core/src/namespaces/NavigationNamespace/constants.ts
 
 import { errorCodes } from "../../constants";
-import { RouterError, lockSharedError, raiser } from "../../RouterError";
+import {
+  RouterError,
+  lockSharedError,
+  markThrownError,
+  raiser,
+} from "../../RouterError";
 import { IntrinsicPromise } from "../../utils/thenable";
 
 import type { State } from "../../types";
@@ -25,7 +30,12 @@ export const CACHED_NOT_STARTED_ERROR = new RouterError(
   errorCodes.ROUTER_NOT_STARTED,
 );
 
-export const CACHED_SAME_STATES_ERROR = new RouterError(errorCodes.SAME_STATES);
+// Marked as one core built, which is what `failNavigation` records an end by.
+// The not-started refusals above and below stay unmarked: the refused call is
+// no navigation, so there is no end to record.
+export const CACHED_SAME_STATES_ERROR = markThrownError(
+  new RouterError(errorCodes.SAME_STATES),
+);
 
 /**
  * The boot window's sentence. Same code as `CACHED_NOT_STARTED_ERROR` — this IS
@@ -37,9 +47,14 @@ export const CACHED_SAME_STATES_ERROR = new RouterError(errorCodes.SAME_STATES);
  * refusal site, by `deps.isStarting()` — an ordinary never-started router keeps
  * the plain error (#1647).
  */
-export const CACHED_PRE_BOOT_COMMIT_ERROR = atRouter.code(
+export const CACHED_PRE_BOOT_COMMIT_ERROR = new RouterError(
   errorCodes.ROUTER_NOT_STARTED,
-)`cannot commit before the start navigation does — the boot would overwrite it; defer with queueMicrotask/await, or navigate after start() resolves`;
+  {
+    message:
+      atRouter.plain`cannot commit before the start navigation does — the boot would overwrite it; defer with queueMicrotask/await, or navigate after start() resolves`
+        .message,
+  },
+);
 
 // One instance per process, handed to every router and to every consumer of
 // it (every `.catch()`, `onTransitionError`), so its own fields are locked: a
@@ -113,8 +128,9 @@ Object.freeze(CACHED_PRE_BOOT_COMMIT_REJECTION);
  * is a LIFECYCLE precondition (#1605), and it is the same kind of thing:
  * `start()` called twice says "already done", exactly as `SAME_STATES` does for
  * `navigate()`. Silence is the symmetric answer; logging it would report a
- * caller's own no-op as an internal fault. It costs nothing on the navigation
- * side — `navigate()` cannot produce that code.
+ * caller's own no-op as an internal fault. `navigate()` rejects with that code
+ * only when application code it runs raises it — a guard or a leave listener
+ * waiting on a `start()` its router refuses, say.
  *
  * Read by `isExpectedRejection` alone: the function, not the set, is what
  * core's nets share and `@real-router/core/utils` publishes (#3196).

@@ -164,17 +164,6 @@ that cannot round-trip through a URL path (a `Symbol` path param, a lossy
 `BigInt`, a percent-encoded control char). These are exotic programmer errors, so
 the plugin rejects them rather than core paying a per-navigate value scan.
 
-### A door deliberately left unguarded (#2303)
-
-One member of the handed-out surfaces carries no guard, and it does not meet
-the criterion above:
-
-- **`PluginApi.emitTransitionError`'s argument is checked by no tier.** Core
-  asserts nothing and asks no check position about it, so the plugin cannot
-  cover it either; every shape reaches `$$error` subscribers verbatim.
-  ⚠ Its sibling `navigateToNotFound` distrusts its own declared type at the same
-  layer — the asymmetry is real, and it is this door that is the exception.
-
 ### Who refuses — core or the analyser (#2322)
 
 > **Core refuses an input only when it cannot keep working correctly without
@@ -209,22 +198,20 @@ answers without it diverges between the build the author tests and the build
 the user runs. That is the intended shape — the analyser is stricter — and it
 is the reason a refusal belongs to the plugin only where core can keep working.
 
-⚑ **Worked application — four plugin-facing doors (#2247).** The rule answers
+⚑ **Worked application — three plugin-facing doors (#2247).** The rule answers
 each without a check position:
 
-| door                              | outcome                                          | measured reason                                                                                                                                                                           |
-| --------------------------------- | ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `PluginApi.addInterceptor`        | always-on                                        | `assertInterceptableSeam` — core cannot run a seam it cannot call                                                                                                                         |
-| `PluginApi.claimContextNamespace` | always-on                                        | a non-string or empty namespace would key the claim registry on nothing, so core cannot keep working                                                                                      |
-| `PluginApi.getRouteConfig`        | neither — core stays neutral                     | `hasRoute` gates before the lookup, so `__proto__`, `constructor`, `toString`, a Symbol, `42`, `null` and an unknown name all answer `undefined`. Nothing to corrupt and nothing to print |
-| `PluginApi.emitTransitionError`   | neither — the record is the `#2303` bullet above | —                                                                                                                                                                                         |
+| door                              | outcome                      | measured reason                                                                                                                                                                           |
+| --------------------------------- | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PluginApi.addInterceptor`        | always-on                    | `assertInterceptableSeam` — core cannot run a seam it cannot call                                                                                                                         |
+| `PluginApi.claimContextNamespace` | always-on                    | a non-string or empty namespace would key the claim registry on nothing, so core cannot keep working                                                                                      |
+| `PluginApi.getRouteConfig`        | neither — core stays neutral | `hasRoute` gates before the lookup, so `__proto__`, `constructor`, `toString`, a Symbol, `42`, `null` and an unknown name all answer `undefined`. Nothing to corrupt and nothing to print |
 
-⚠ **`claim.write(state, value)`'s VALUE is unchecked by every tier, and that is
-the same shape as the door above it rather than a fifth case.** Measured: a
-function, a `Symbol`, `undefined` and a `__proto__`-carrying bag are all accepted
-and stored BY REFERENCE. `Object.prototype` is not reached — the bag lands as
-data in `state.context`, the documented plugin carve-out — so the radius is the
-writing plugin's own namespace, which is what the `#2303` criterion turns on.
+⚠ **`claim.write(state, value)`'s VALUE is unchecked by every tier, and it does
+not meet the guard criterion.** Measured: a function, a `Symbol`, `undefined` and
+a `__proto__`-carrying bag are all accepted and stored BY REFERENCE.
+`Object.prototype` is not reached — the bag lands as data in `state.context`, the
+documented plugin carve-out — so the radius is the writing plugin's own namespace.
 
 ## Supported Input Shapes
 
@@ -414,8 +401,8 @@ guard row 8 owns the rule.
 ⚠ **The async half is a THENABLE, not `Promise.prototype` (#2251).** A promise
 from another realm — a `vm` context, an iframe, a worker bridge, a federated
 module — is awaited exactly as a native one is, and a `then` that throws on read
-fails the navigation the way a throwing guard does rather than reaching the
-caller as a bare `TypeError`. `INVARIANTS.md` guard row 5 owns the rule.
+fails the navigation as a throw of the guard's own does: the caller gets what it
+threw. `INVARIANTS.md` guard row 5 owns the rule.
 
 ```typescript
 // WRONG — a State is not `true`: the navigation is refused, not redirected
@@ -570,12 +557,25 @@ const p2 = router.navigate("admin"); // p1 rejects with TRANSITION_CANCELLED
 
 Register plugins BEFORE `start()` — `onStart` will not be called otherwise.
 
-### `trailingSlash: "preserve"` + `rewritePathOnMatch: true`
+### A match prints the state it hands out (#3017)
 
-Both default to on. `matchPath()` rebuilds `state.path` via `buildPath()`, then
-re-attaches the source path's trailing-slash choice via
-`matchSourceTrailingSlash()`. The reverse case is unreachable with the current
+`matchPath()` prints each route's state it makes, with the printer `buildPath()`
+uses, and a state that does not print refuses the URL: an `encodeParams` that
+throws, a path param the decoder left out. The rule holds at both values of
+`rewritePathOnMatch`, which decides only whether `state.path` is the printed URL
+or the one matched. INVARIANTS "pluginApi — matchPath" #3 owns it.
+
+Under `rewritePathOnMatch: true` with `trailingSlash: "preserve"`, the defaults,
+the source path's trailing slash goes back onto the printed URL
+(`matchSourceTrailingSlash()`). The reverse case is unreachable with the current
 matcher.
+
+### A codec says "not my URL" with `noMatch()` (#3017)
+
+`throw noMatch()` from a route's `decodeParams` sends the URL where one no route
+matches goes: to a catch-all route, or to no route. Any other throw refuses the
+URL, under `allowNotFound` too — a door that navigates rejects with it, and
+`matchPath()` throws it. INVARIANTS "pluginApi — matchPath" #4 owns the rule.
 
 ## Code Conventions
 

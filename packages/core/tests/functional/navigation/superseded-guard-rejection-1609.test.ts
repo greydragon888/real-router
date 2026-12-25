@@ -3,6 +3,8 @@ import { describe, it, expect } from "vitest";
 import { createRouter, errorCodes } from "@real-router/core";
 import { getLifecycleApi, getPluginApi } from "@real-router/core/api";
 
+import { labelOf } from "../../helpers";
+
 import type { Router } from "@real-router/core";
 
 /**
@@ -22,9 +24,6 @@ import type { Router } from "@real-router/core";
  * navigation) on the arm that fix declared clean; it was clean only while the
  * abort won the race.
  */
-
-const codeOf = (error: unknown): string | undefined =>
-  (error as { code?: string }).code;
 
 const tick = async (n: number): Promise<void> => {
   for (let i = 0; i < n; i++) {
@@ -69,7 +68,7 @@ function createFixture(options: { guardOnB: boolean }): Fixture {
     onTransitionSuccess: (to) => log.push(`SUCCESS:${to.name}`),
     onTransitionCancel: (to) => log.push(`CANCEL:${to?.name}`),
     onTransitionError: (to, _from, error) =>
-      log.push(`ERROR:${to?.name}:${codeOf(error)}`),
+      log.push(`ERROR:${to?.name}:${labelOf(error)}`),
   }));
 
   router.subscribe(({ route }) => log.push(`UI-render:${route.name}`));
@@ -113,7 +112,7 @@ describe("#1609 — a superseded navigation's rejecting async guard", () => {
     "SUCCESS:home",
     "UI-render:home",
     "START:a",
-    `ERROR:a:${errorCodes.CANNOT_ACTIVATE}`,
+    "ERROR:a:Error",
     "START:b",
     "SUCCESS:b",
     "UI-render:b",
@@ -176,7 +175,7 @@ describe("#1609 — a superseded navigation's rejecting async guard", () => {
       seen.add(
         await first.then(
           () => undefined,
-          (error: unknown) => codeOf(error),
+          (error: unknown) => labelOf(error),
         ),
       );
 
@@ -197,14 +196,19 @@ describe("#1609 — a superseded navigation's rejecting async guard", () => {
 
     // `a` was superseded at some delays and failed on its own at the others.
     expect(seen).toStrictEqual(
-      new Set([errorCodes.TRANSITION_CANCELLED, errorCodes.CANNOT_ACTIVATE]),
+      new Set([errorCodes.TRANSITION_CANCELLED, "Error"]),
     );
   });
 
   const RAISED = [
-    { kind: "an Error", raise: (): unknown => new Error("boom") },
+    {
+      kind: "an Error",
+      label: "Error",
+      raise: (): unknown => new Error("boom"),
+    },
     {
       kind: "an AbortError (#3119)",
+      label: "AbortError",
       raise: (): unknown => new DOMException("aborted", "AbortError"),
     },
   ];
@@ -215,7 +219,7 @@ describe("#1609 — a superseded navigation's rejecting async guard", () => {
 
   it.each(RAISED)(
     "outcome 1: rejects as the terminal event announced — CANCELLED once superseded, not the stale guard verdict — at any microtask delay — $kind",
-    async ({ raise }) => {
+    async ({ label, raise }) => {
       const seen = new Set<string>();
 
       for (const delay of DELAYS) {
@@ -235,7 +239,7 @@ describe("#1609 — a superseded navigation's rejecting async guard", () => {
         const second = router.navigate("b");
         const code = await first.then(
           () => undefined,
-          (error: unknown) => codeOf(error),
+          (error: unknown) => labelOf(error),
         );
 
         await second;
@@ -245,9 +249,7 @@ describe("#1609 — a superseded navigation's rejecting async guard", () => {
           (entry) => entry === "CANCEL:a" || entry.startsWith("ERROR:a:"),
         );
         const expected =
-          terminal === "CANCEL:a"
-            ? errorCodes.TRANSITION_CANCELLED
-            : errorCodes.CANNOT_ACTIVATE;
+          terminal === "CANCEL:a" ? errorCodes.TRANSITION_CANCELLED : label;
 
         expect(terminal, `delay=${delay}: ${log.join(" ")}`).toBeDefined();
         expect(`${terminal} → ${code}`, `delay=${delay}`).toBe(
@@ -259,9 +261,7 @@ describe("#1609 — a superseded navigation's rejecting async guard", () => {
 
       // Both terminals: the boundary, and the window before it, are inside
       // the sweep.
-      expect(seen).toStrictEqual(
-        new Set(["CANCEL:a", `ERROR:a:${errorCodes.CANNOT_ACTIVATE}`]),
-      );
+      expect(seen).toStrictEqual(new Set(["CANCEL:a", `ERROR:a:${label}`]));
     },
   );
 
@@ -274,15 +274,13 @@ describe("#1609 — a superseded navigation's rejecting async guard", () => {
 
     await tick(8);
 
-    rejectGuardA(new Error("boom"));
+    const boom = new Error("boom");
 
-    const code = await first.then(
-      () => undefined,
-      (error: unknown) => codeOf(error),
-    );
+    rejectGuardA(boom);
 
-    expect(code).toBe(errorCodes.CANNOT_ACTIVATE);
-    expect(log).toContain(`ERROR:a:${errorCodes.CANNOT_ACTIVATE}`);
+    await expect(first).rejects.toBe(boom);
+
+    expect(log).toContain("ERROR:a:Error");
   });
 
   it("does not re-wrap an outcome that already is a cancellation (#1197 keeps its reason)", async () => {
@@ -365,7 +363,7 @@ describe("#1609 — a cancelled navigation's rejecting async guard, by source", 
     router.usePlugin(() => ({
       onTransitionCancel: (to) => log.push(`CANCEL:${to?.name}`),
       onTransitionError: (to, _from, error) =>
-        log.push(`ERROR:${to?.name}:${codeOf(error)}`),
+        log.push(`ERROR:${to?.name}:${labelOf(error)}`),
     }));
 
     let rejectGuard!: (reason: unknown) => void;
@@ -389,8 +387,8 @@ describe("#1609 — a cancelled navigation's rejecting async guard, by source", 
     log: ["CANCEL:a"],
   };
   const REPORTED: Omit<Row, "delay"> = {
-    code: errorCodes.CANNOT_ACTIVATE,
-    log: [`ERROR:a:${errorCodes.CANNOT_ACTIVATE}`],
+    code: "Error",
+    log: ["ERROR:a:Error"],
   };
 
   /**
@@ -423,7 +421,7 @@ describe("#1609 — a cancelled navigation's rejecting async guard, by source", 
 
       const code = await nav.then(
         () => undefined,
-        (error: unknown) => codeOf(error),
+        (error: unknown) => labelOf(error),
       );
 
       await tick(30);
@@ -496,13 +494,10 @@ describe("#1609 — a cancelled navigation's rejecting async guard, by source", 
  * also restart the router do it from a guard: a restart from a leave listener
  * is refused `REENTRANT_NAVIGATION` (#2778), and a guard's is not.
  *
- * It asks whether the FSM still holds this transition rather than reading
- * `controller.signal.aborted`, and that is a deliberate difference of QUESTION,
- * not of availability: "has the machine left my transition" is the precondition
- * for sending `FAIL`. (It was also once a fact this arc could not read — the
- * guard-free leave arc kept its controller local and released it before the
- * error arrived — but since #1684 the controller is a field of the plan, so the
- * asymmetry now stands on its own merit.)
+ * It asks the navigation's own record rather than `controller.signal.aborted`:
+ * `cancelReason`, which the `CANCEL` action alone writes, onto the plan it
+ * cancels. "Did the machine cancel THIS navigation" is what decides whether the
+ * throw is a failure to report.
  */
 describe("#1609 — a torn-down navigation's synchronous throw", () => {
   const setup = (): { router: Router; log: string[] } => {
@@ -519,7 +514,7 @@ describe("#1609 — a torn-down navigation's synchronous throw", () => {
       onTransitionSuccess: (to) => log.push(`SUCCESS:${to.name}`),
       onTransitionCancel: (to) => log.push(`CANCEL:${to?.name}`),
       onTransitionError: (to, _from, error) =>
-        log.push(`ERROR:${to?.name}:${codeOf(error)}`),
+        log.push(`ERROR:${to?.name}:${labelOf(error)}`),
     }));
 
     return { router, log };
@@ -538,7 +533,7 @@ describe("#1609 — a torn-down navigation's synchronous throw", () => {
 
     const code = await router.navigate("a").then(
       () => undefined,
-      (error: unknown) => codeOf(error),
+      (error: unknown) => labelOf(error),
     );
 
     await tick(30);
@@ -564,7 +559,7 @@ describe("#1609 — a torn-down navigation's synchronous throw", () => {
 
     const code = await router.navigate("a").then(
       () => undefined,
-      (error: unknown) => codeOf(error),
+      (error: unknown) => labelOf(error),
     );
 
     await tick(30);
@@ -634,6 +629,6 @@ describe("#1609 — a torn-down navigation's synchronous throw", () => {
     // error and emits TRANSITION_ERROR. Untouched — only a torn-down
     // navigation is silenced.
     expect(outcome).toBe("sync-leave-boom");
-    expect(log).toContain("ERROR:a:undefined");
+    expect(log).toContain("ERROR:a:Error");
   });
 });

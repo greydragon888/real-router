@@ -335,6 +335,7 @@ export type {
   DiagnosticEventMap,
   CheckFn,
   ContextNamespaceClaim,
+  PathReading,
 } from "./api";
 
 // Route-tree mutation event (observed via getRoutesApi().subscribeChanges)

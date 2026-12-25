@@ -516,10 +516,9 @@ describe("Browser-env Properties", () => {
       (name: string, params: Params) => {
         const validState = { name, params, path: "/test" };
         const evt = createMockPopStateEvent(validState);
-        const api = createMockPluginApi(undefined);
-        const browser = createSpyBrowser();
+        const api = createMockPluginApi();
 
-        const result = getRouteFromEvent(evt, api, browser.getLocation());
+        const result = getRouteFromEvent(evt, api);
 
         // Returns a State produced by api.makeState (#525). Source-of-truth
         // fields (name, params, path) come from history.state; the rest are
@@ -529,30 +528,28 @@ describe("Browser-env Properties", () => {
     );
   });
 
-  describe("getRouteFromEvent — fallback to matchPath", () => {
+  describe("getRouteFromEvent — an entry the plugin did not record", () => {
     test.prop(
       [
-        fc.stringMatching(/^[a-z]{1,5}$/),
-        fc.dictionary(
-          fc.stringMatching(/^[a-z]{1,3}$/),
-          fc.stringMatching(/^[a-z0-9]{1,5}$/),
-          { minKeys: 0, maxKeys: 3 },
+        fc.oneof(
+          fc.constant(null),
+          fc.integer(),
+          fc.string(),
+          fc.dictionary(
+            fc.stringMatching(/^[a-z]{1,3}$/),
+            fc.stringMatching(/^[a-z0-9]{1,5}$/),
+            { minKeys: 0, maxKeys: 3 },
+          ),
         ),
       ],
       { numRuns: NUM_RUNS.standard },
-    )(
-      "falls back to matchPath when history.state is invalid",
-      (name: string, params: Params) => {
-        const evt = createMockPopStateEvent(null);
-        const matchResult = { name, params, path: "/matched" };
-        const api = createMockPluginApi(matchResult);
-        const browser = createSpyBrowser();
-
-        const result = getRouteFromEvent(evt, api, browser.getLocation());
-
-        // matchPath's mock returns a full State; assert structural fields.
-        expect(result).toMatchObject({ name, params, path: "/matched" });
-      },
-    );
+    )("answers undefined: its address is the handler's to read", (state) => {
+      expect(
+        getRouteFromEvent(
+          createMockPopStateEvent(state),
+          createMockPluginApi(),
+        ),
+      ).toBeUndefined();
+    });
   });
 });

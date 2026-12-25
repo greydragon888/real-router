@@ -283,11 +283,12 @@ export interface NavigationDependencies {
    * May the router LEAVE the committed state? Deactivation guards only — the
    * 404 has no route to activate.
    *
-   * Routed through `RouteLifecycleNamespace.canNavigateTo` with an empty
-   * activate list rather than walking the guard Maps here, so there is ONE
-   * synchronous guard policy and `navigateToNotFound` cannot drift from
-   * `canNavigateTo`. The docblock of `RouteLifecycleNamespace#checkGuardSync`
-   * states that policy.
+   * Asked through `RouteLifecycleNamespace` rather than by walking the guard
+   * Maps here, so there is ONE synchronous guard policy and
+   * `navigateToNotFound` cannot drift from `canNavigateTo`. The docblock of
+   * `RouteLifecycleNamespace#checkGuardSync` states that policy.
+   *
+   * Throws what a guard throws (#3088), where `canNavigateTo` answers `false`.
    */
   canDeactivateCurrent: (
     deactivated: string[],
@@ -316,10 +317,11 @@ export interface NavigationDependencies {
    * the payload, so the machine adopts the plan object as the navigation it is
    * carrying (#1648). Nothing is read back — the identity IS the object.
    *
-   * **Returns whether the edge actually fired.** `false` means user code drove
-   * the machine out of the transition band between `canNavigate()` and this
-   * call (a `stop()` from a `forwardState` interceptor is the shipped way), so
-   * the navigation was never announced and must not proceed.
+   * **Returns whether the machine stands in `TRANSITION_STARTED` after the
+   * send.** `false` means user code moved it: before the send, a `stop()` from a
+   * `forwardState` interceptor, so the navigation is never announced; or inside
+   * the announce, a `stop()` from `onTransitionStart`. Either way the navigation
+   * must not proceed.
    */
   startTransition: (plan: NavigationPlan) => boolean;
 
@@ -387,13 +389,13 @@ export interface NavigationDependencies {
 
   /**
    * Send FAIL event to routerFSM, naming the navigation the report belongs to,
-   * so the table can refuse one from a navigation that has already been
-   * superseded. The name is the plan OBJECT — the same one the machine adopted
-   * on NAVIGATE — so there is no stamp to get wrong (#1648).
+   * so the table can refuse one that is no longer in flight. The name is the
+   * plan OBJECT — the same one the machine adopted on NAVIGATE — so there is no
+   * stamp to get wrong (#1648).
    */
   sendTransitionFail: (
     fromState: State | undefined,
-    error: unknown,
+    error: Error,
     nav: object,
   ) => void;
 
@@ -401,7 +403,7 @@ export interface NavigationDependencies {
   emitTransitionError: (
     toState: State | undefined,
     fromState: State | undefined,
-    error: unknown,
+    error: Error,
   ) => void;
 
   /** Send LEAVE_APPROVE event to routerFSM and emit to listeners */

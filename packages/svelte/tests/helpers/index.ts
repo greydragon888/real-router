@@ -1,9 +1,13 @@
 import { browserPluginFactory } from "@real-router/browser-plugin";
-import { createRouter, getNavigator } from "@real-router/core";
+import { createRouter, getNavigator, RouterError } from "@real-router/core";
 import { createRouteSource } from "@real-router/sources";
 import { render } from "@testing-library/svelte";
 
 import type { Router } from "@real-router/core";
+
+/** What a fallback shows for an error: a `RouterError`'s code, another error's name. */
+export const labelOf = (error: RouterError | Error): string =>
+  error instanceof RouterError ? error.code : error.name;
 
 export const createTestRouter = (): Router => {
   const router = createRouter([]);

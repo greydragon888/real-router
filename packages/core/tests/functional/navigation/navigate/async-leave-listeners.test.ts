@@ -3,7 +3,7 @@ import { describe, beforeEach, afterEach, it, expect, vi } from "vitest";
 import { errorCodes, events } from "@real-router/core";
 import { getLifecycleApi, getPluginApi } from "@real-router/core/api";
 
-import { captureSyncThrow, createTestRouter } from "../../../helpers";
+import { captureSyncThrow, carries, createTestRouter } from "../../../helpers";
 
 import type { Router } from "@real-router/core";
 import type { LifecycleApi } from "@real-router/core/api";
@@ -337,23 +337,13 @@ describe("router.navigate() — async subscribeLeave listeners", () => {
       expect(router.getState()?.name).toBe("home");
     });
 
-    it("non-Error async rejection is wrapped via ensureError", async () => {
-      // The settle path wraps `rejected.reason` with ensureError. A non-Error
-      // rejection (a bare string) exercises the `new Error(String(value))` arm —
-      // the navigation still rejects with a real Error carrying the stringified
-      // reason instead of leaking the raw string.
+    it("non-Error async rejection arrives as the cause of an Error", async () => {
       router.subscribeLeave(async () => {
-        // eslint-disable-next-line @typescript-eslint/only-throw-error -- intentional non-Error to exercise ensureError's wrapping arm
+        // eslint-disable-next-line @typescript-eslint/only-throw-error -- intentional non-Error: the value is the subject
         throw "boom";
       });
 
-      const error = await router.navigate("users").then(
-        () => undefined,
-        (error_: unknown) => error_,
-      );
-
-      expect(error).toBeInstanceOf(Error);
-      expect((error as Error).message).toContain("boom");
+      await expect(router.navigate("users")).rejects.toSatisfy(carries("boom"));
     });
 
     it("sync throw → other listeners still run", async () => {

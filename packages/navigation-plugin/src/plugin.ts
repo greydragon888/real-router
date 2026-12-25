@@ -5,6 +5,7 @@ import {
   shouldReplaceHistory,
   buildUrl,
   createAddressHold,
+  ownUrlToPath,
   urlToPath,
   createPluginBuildUrl,
   createStartInterceptor,
@@ -194,6 +195,7 @@ export class NavigationPlugin {
       buildUrl: pluginBuildUrl,
       matchUrl: (url: string) =>
         api.matchPath(urlToPath(url, options.base)) ?? undefined,
+      urlToPath: (url: string) => ownUrlToPath(url, options.base),
       getLocation: () => this.#browser.getLocation(),
       holdAddress: this.#addressHold.holdAddress,
       replaceHistoryState: createReplaceHistoryState(
@@ -243,12 +245,12 @@ export class NavigationPlugin {
   }
 
   /**
-   * Hands back the promise `api.navigateToState()` returns as it is, so a call
-   * nobody awaits keeps core's policy for a navigation's promise (#2848): an
+   * Hands back the promise the reading's `navigate()` returns as it is, so a
+   * call nobody awaits keeps core's policy for a navigation's promise (#2848): an
    * `async` body would hand back a promise of its own, without it.
    *
    * A throw before that promise exists — a refusal of the plugin's own, or of
-   * what it calls, `navigateToState`'s synchronous ones included — leaves as a
+   * what it calls, `navigate()`'s synchronous ones included — leaves as a
    * rejection through `reportUnawaited`, `start()`'s policy, and never as a
    * synchronous throw. `traverse-to-last-unawaited-2848.test.ts` holds both.
    */
@@ -269,7 +271,7 @@ export class NavigationPlugin {
         throw new Error(`No history entry for route "${routeName}"`);
       }
 
-      const { entry, url: entryUrl, state: matchedState } = found;
+      const { entry, url: entryUrl, reading } = found;
 
       const currentEntry = this.#browser.currentEntry;
 
@@ -300,7 +302,7 @@ export class NavigationPlugin {
       // to traverse to that very entry, and the matched path keeps its query
       // (#1586) and a trailing slash `trailingSlash: "preserve"` keeps, which a
       // navigation rebuilding the path from the route drops.
-      return this.#stage(record, () => this.#api.navigateToState(matchedState));
+      return this.#stage(record, () => reading.navigate());
     } catch (error: unknown) {
       return reportUnawaited(
         // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- the value the body threw, handed to the caller unchanged
@@ -578,15 +580,13 @@ export class NavigationPlugin {
     }
 
     const location = this.#browser.getLocation();
-    let shown: State | undefined;
+    const { state: shown, refused } = this.#api.readPath(location);
 
-    try {
-      shown = this.#api.matchPath(location);
-    } catch {
+    if (refused !== undefined) {
       return false;
     }
 
-    return shown === undefined
+    return shown === undefined || shown.name === UNKNOWN_ROUTE
       ? toState.name === UNKNOWN_ROUTE && toState.path === location
       : this.#router.areStatesEqual(toState, shown, false);
   }

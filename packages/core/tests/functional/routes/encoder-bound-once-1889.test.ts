@@ -16,20 +16,12 @@ import type { Route } from "@real-router/core/types";
  * ⚠ A STABLE `toString` is VACUOUS here and the issue says so: two reads of a
  * stable bag agree, so such a cell measures nothing. Every cell below drifts.
  *
- * ⚑ **Half of this issue's subject was superseded one commit later, and the file
- * says so rather than quietly going green.** #1883 coerces the route name ONCE at
- * the pipeline terminal, so at `buildPath` there is no second read left to split:
- * the drift cells that used to discriminate here became unconstructible, and the
- * bind at that site is now UNKILLABLE — measured, restoring its double read adds
- * zero failures across the whole suite. It is kept anyway (it is correct, it is
- * one property read instead of two, and it is the guard if the terminal ever
- * changes), and declared unkillable per this package's mutation conventions
- * rather than silenced.
- *
- * The TWIN in `matchPath` is a different matter and stays live: its `routeName`
- * is `canonical.name`, and a `forwardState` interceptor returns AFTER the
- * terminal's coercion, so a non-string still reaches it. Restoring its double
- * read reds the read-count cell below.
+ * ⚑ `buildPath` and `matchPath` print through one method, so there is one bind,
+ * and `matchPath` is the door that shows it. The pipeline terminal coerces the
+ * route name ONCE (#1883), so through `buildPath` the bind gets a string.
+ * `matchPath` prints `canonical.name`, and a `forwardState` interceptor returns
+ * AFTER the terminal's coercion, so a non-string arrives there. Restoring the
+ * double read reds the two `matchPath` cells below.
  */
 describe("buildPath binds the encoder once (#1889)", () => {
   const ran: string[] = [];
@@ -141,15 +133,12 @@ describe("buildPath binds the encoder once (#1889)", () => {
     );
   });
 
-  it("the TWIN in matchPath binds it too, at every read position", () => {
-    // `matchPath`'s `rewritePathOnMatch` branch carried the identical idiom,
-    // keyed by `canonical.name` — which a plugin's `forwardState` interceptor may
-    // hand back as a non-string. The discriminating input is a name that names a
-    // route WITH an encoder on one read and one WITHOUT on the next: the
-    // `typeof` then admits, and the invoke finds `undefined` and throws
-    // `this[#store].config.encoders[routeName] is not a function`. That throw
-    // lands inside the rewrite's `try`, which keeps the source path (#3016), so
-    // the read-count cell below is what tells the bind from the double read.
+  it("a match binds it too, at every read position", () => {
+    // `matchPath` prints under `canonical.name`, which a plugin's `forwardState`
+    // interceptor may hand back as a non-string. The discriminating input names a
+    // route WITH an encoder on one read and one WITHOUT on the next: with two
+    // reads the `typeof` admits, and the invoke finds `undefined` and throws
+    // `this[#store].config.encoders[route] is not a function` out of the match.
     //
     // ⚠ Swept across every read position rather than pinned to the one that
     // happened to split (read 3, measured). The position is an implementation
@@ -196,13 +185,15 @@ describe("buildPath binds the encoder once (#1889)", () => {
     }
 
     expect(outcomes).toHaveLength(9);
+    // The matcher looks a name up without coercing it, so each of them is refused
+    // as a route the table does not hold.
     expect(
-      outcomes.filter((o) => o.includes("#store")),
+      outcomes.filter((o) => !/'(?:A|noenc)' is not defined$/.test(o)),
       "no read position may leak the private field",
     ).toStrictEqual([]);
   });
 
-  it("the TWIN in matchPath costs no more reads of the name with an encoder than without", () => {
+  it("a match costs no more reads of the name with an encoder than without", () => {
     // The relation, as in the buildPath cell above: a double read adds one
     // for a route with an encoder only.
     const readsOf = (target: string, path: string): number => {
@@ -222,7 +213,11 @@ describe("buildPath binds the encoder once (#1889)", () => {
           } as unknown as string,
         }),
       );
-      getPluginApi(router).matchPath(path);
+
+      expect(() => getPluginApi(router).matchPath(path)).toThrow(
+        "is not defined",
+      );
+
       router.dispose();
 
       return count;
@@ -231,8 +226,8 @@ describe("buildPath binds the encoder once (#1889)", () => {
     ran.length = 0;
 
     expect(readsOf("A", "/a/7")).toBe(readsOf("noenc", "/n/7"));
-    // The control: the rewrite reached A's encoder, so the relation was taken
-    // on the read the bind guards.
+    // The control: the print reached A's encoder, so the relation was taken on
+    // the read the bind guards.
     expect(ran).toStrictEqual(["A"]);
   });
 

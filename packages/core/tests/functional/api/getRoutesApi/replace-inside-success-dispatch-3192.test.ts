@@ -603,11 +603,15 @@ describe("replace() inside a TRANSITION_SUCCESS dispatch (#3192)", () => {
   );
 
   it("a throw out of a dispatch drops what was deferred, and the next navigation is announced", async () => {
-    // The error sink itself throws once — a console that fails a test on its
-    // first error does — so the listener's throw escapes the dispatch.
-    const errorSpy = vi.spyOn(console, "error").mockImplementationOnce(() => {
-      throw new Error("console.error");
-    });
+    // The error sink itself throws — a console that fails a test on an error
+    // does — so the listener's throw escapes the dispatch.
+    const errorSpy = vi
+      .spyOn(console, "error")
+      .mockImplementation((line: unknown) => {
+        if (String(line).startsWith("[router] Error in listener")) {
+          throw new Error("console.error");
+        }
+      });
     const router = createRouter(START);
 
     await router.start("/a");

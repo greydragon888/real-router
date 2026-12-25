@@ -1,3 +1,4 @@
+import { isBrowserEnvironment } from "./detect.js";
 import { decodeHashFragment } from "./url-context.js";
 import { safeParseUrl } from "./url-parsing.js";
 
@@ -50,6 +51,54 @@ export function urlToPath(url: string, base: string): string {
   const parsedUrl = safeParseUrl(url);
 
   return extractPath(parsedUrl.pathname, base) + parsedUrl.search;
+}
+
+// The scheme and the authority an absolute URL starts with.
+const ORIGIN = /^([a-z][\d+.a-z-]*:\/\/)([^#/?]*)/i;
+// The login of an authority. A `\` ends the host in http(s), so what holds one
+// is no login: `https://evil.com\@host/` leads to evil.com.
+const LOGIN = /^[^@\\]*@/;
+
+const originOf = (url: string): string | undefined => {
+  const match = ORIGIN.exec(url);
+
+  return match === null ? undefined : match[1] + match[2].replace(LOGIN, "");
+};
+
+/**
+ * Whether `url` is on the page's origin: a path, or an absolute URL as the
+ * browser writes it (`anchor.href`). The scheme and the host are compared as
+ * text, so an application a desktop shell serves from `app://` or `file://` has
+ * an origin too. A login is left out: on a page opened as `https://user:pass@host/`
+ * the links carry it and `location.href` does not. Without a page, no absolute
+ * URL is on its origin.
+ */
+export function isPageOriginUrl(url: string): boolean {
+  const origin = originOf(url);
+
+  if (origin === undefined) {
+    return url.startsWith("/") && !HOST_PREFIX.test(url);
+  }
+
+  return (
+    isBrowserEnvironment() && origin === originOf(globalThis.location.href)
+  );
+}
+
+/**
+ * `urlToPath` for a URL `buildUrl` can print, and `undefined` for any other:
+ * one of another origin, one of no origin (`mailto:`), one outside `base`.
+ */
+export function ownUrlToPath(url: string, base: string): string | undefined {
+  if (!isPageOriginUrl(url)) {
+    return undefined;
+  }
+
+  const { pathname, search } = safeParseUrl(url);
+
+  return !base || pathname === base || pathname.startsWith(`${base}/`)
+    ? extractPath(pathname, base) + search
+    : undefined;
 }
 
 /**

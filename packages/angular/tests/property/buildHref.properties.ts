@@ -139,8 +139,9 @@ describe("buildHref — Property Tests", () => {
       expect(buildHref(router, name, {})).toBeUndefined();
       expect(errSpy).toHaveBeenCalledWith(
         expect.stringMatching(
-          /^\[real-router\] Route ".+" is not defined\. The element will render without an href attribute\.$/,
+          /^\[real-router\] The href of route ".+" could not be built\. The element will render without an href attribute\.$/,
         ),
+        new Error("no"),
       );
 
       errSpy.mockRestore();
@@ -310,8 +311,9 @@ describe("buildHref — Property Tests", () => {
         expect(errSpy).toHaveBeenCalledTimes(1);
         expect(errSpy).toHaveBeenCalledWith(
           expect.stringContaining(
-            `[real-router] Route "${name}" is not defined`,
+            `[real-router] The href of route "${name}" could not be built`,
           ),
+          new Error("invalid route"),
         );
 
         errSpy.mockRestore();
@@ -398,7 +400,10 @@ describe("buildHref — Property Tests", () => {
       expect(result).toBeUndefined();
       expect(errSpy).toHaveBeenCalledTimes(1);
       expect(errSpy).toHaveBeenCalledWith(
-        expect.stringContaining(`[real-router] Route "test" is not defined`),
+        expect.stringContaining(
+          `[real-router] The href of route "test" could not be built`,
+        ),
+        expect.any(TypeError),
       );
 
       errSpy.mockRestore();
@@ -557,8 +562,7 @@ describe("buildHref — Property Tests", () => {
   // Closes review-2026-05-10 §5.1 ⛔ ("hash control-chars / surrogate pairs
   // / lone surrogate" LOW). `encodeURI` throws `URIError` on a LONE
   // surrogate (high or low half without its pair). The helper's outer
-  // try/catch must swallow this and fall through to the documented
-  // "Route is not defined" path (undefined return + console.error).
+  // try/catch must report it and answer `undefined`.
   describe("Invariant 14: lone-surrogate hash → undefined + console.error (URIError caught)", () => {
     test("lone high surrogate → URIError caught, returns undefined + logs", () => {
       const router = {
@@ -568,15 +572,17 @@ describe("buildHref — Property Tests", () => {
       const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
 
       // U+D800 is a high surrogate WITHOUT its low-surrogate pair.
-      // encodeURI(loneSurrogate) throws URIError; the helper's try/catch
-      // converts that into the standard "route not defined" diagnostics
-      // path (returns undefined + emits one console.error).
+      // encodeURI(loneSurrogate) throws URIError; the helper returns undefined
+      // and emits one console.error that carries it.
       const result = buildHref(router, "any", {}, undefined, "\uD800");
 
       expect(result).toBeUndefined();
       expect(errSpy).toHaveBeenCalledTimes(1);
       expect(errSpy).toHaveBeenCalledWith(
-        expect.stringContaining('[real-router] Route "any" is not defined'),
+        expect.stringContaining(
+          '[real-router] The href of route "any" could not be built',
+        ),
+        expect.any(URIError),
       );
 
       errSpy.mockRestore();

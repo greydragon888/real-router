@@ -11,11 +11,11 @@ import type { ComponentChildren, VNode } from "preact";
 export interface RouterErrorBoundaryProps {
   readonly children: ComponentChildren;
   readonly fallback: (
-    error: RouterError,
+    error: RouterError | Error,
     resetError: () => void,
   ) => ComponentChildren;
   readonly onError?: (
-    error: RouterError,
+    error: RouterError | Error,
     toRoute: State | null,
     fromRoute: State | null,
   ) => void;

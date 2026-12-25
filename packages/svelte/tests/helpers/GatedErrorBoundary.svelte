@@ -3,6 +3,8 @@
 
   import TestRouterProvider from "./TestRouterProvider.svelte";
 
+  import { labelOf } from ".";
+
   import type { Router, RouterError } from "@real-router/core";
 
   // #778 P2 fixture: the RouterErrorBoundary mounts only when `show` is true, so
@@ -16,8 +18,8 @@
   {#if show}
     <RouterErrorBoundary>
       <div>app</div>
-      {#snippet fallback(error: RouterError)}
-        <div data-testid="fb">{error.code}</div>
+      {#snippet fallback(error: RouterError | Error)}
+        <div data-testid="fb">{labelOf(error)}</div>
       {/snippet}
     </RouterErrorBoundary>
   {:else}

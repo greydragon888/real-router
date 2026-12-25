@@ -32,6 +32,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { RouterErrorBoundary, RouterProvider } from "@real-router/preact";
 
+import { labelOf } from "../helpers";
 import { createStressRouter } from "./helpers";
 
 import type { Router, RouterError, State } from "@real-router/core";
@@ -65,10 +66,10 @@ describe("R — RouterErrorBoundary mount/unmount under active error (§7.2 #8)"
     const initialView = render(
       <RouterProvider router={router}>
         <RouterErrorBoundary
-          fallback={(error: RouterError) => {
+          fallback={(error: RouterError | Error) => {
             fallbackRenders++;
 
-            return <div data-testid="fallback-initial">{error.code}</div>;
+            return <div data-testid="fallback-initial">{labelOf(error)}</div>;
           }}
         >
           <div data-testid="children">App</div>
@@ -95,10 +96,10 @@ describe("R — RouterErrorBoundary mount/unmount under active error (§7.2 #8)"
       const view = render(
         <RouterProvider router={router}>
           <RouterErrorBoundary
-            fallback={(error: RouterError) => {
+            fallback={(error: RouterError | Error) => {
               fallbackRenders++;
 
-              return <div data-testid={`fallback-${i}`}>{error.code}</div>;
+              return <div data-testid={`fallback-${i}`}>{labelOf(error)}</div>;
             }}
           >
             <div data-testid="children">App</div>
@@ -128,7 +129,7 @@ describe("R — RouterErrorBoundary mount/unmount under active error (§7.2 #8)"
     const view = render(
       <RouterProvider router={router}>
         <RouterErrorBoundary
-          fallback={(_error: RouterError, resetError: () => void) => {
+          fallback={(_error: RouterError | Error, resetError: () => void) => {
             reset = resetError;
 
             return <div data-testid="fallback-1">err</div>;
@@ -192,14 +193,14 @@ describe("R — RouterErrorBoundary mount/unmount under active error (§7.2 #8)"
 
       return (
         <RouterErrorBoundary
-          fallback={(error: RouterError) => <div>{error.code}</div>}
+          fallback={(error: RouterError | Error) => <div>{labelOf(error)}</div>}
           onError={(
-            error: RouterError,
+            error: RouterError | Error,
             to: State | null,
             from: State | null,
           ) => {
             onErrorCalls.push({
-              code: error.code,
+              code: labelOf(error),
               to: to?.name ?? null,
               from: from?.name ?? null,
             });
@@ -234,7 +235,7 @@ describe("R — RouterErrorBoundary mount/unmount under active error (§7.2 #8)"
     expect(onErrorCalls).toHaveLength(20);
 
     for (const call of onErrorCalls) {
-      expect(call.code).toBe(errorCodes.CANNOT_ACTIVATE);
+      expect(call).toHaveProperty("code", errorCodes.CANNOT_ACTIVATE);
     }
   });
 
@@ -250,8 +251,8 @@ describe("R — RouterErrorBoundary mount/unmount under active error (§7.2 #8)"
    * navigations and mount/unmount churn.
    */
   it("two nested boundaries each fire onError exactly once per error event (no duplicates)", async () => {
-    const outerCalls: RouterError[] = [];
-    const innerCalls: RouterError[] = [];
+    const outerCalls: (RouterError | Error)[] = [];
+    const innerCalls: (RouterError | Error)[] = [];
     let rerender!: () => void;
 
     // The app re-renders both boundaries after each error; a render while
@@ -266,7 +267,7 @@ describe("R — RouterErrorBoundary mount/unmount under active error (§7.2 #8)"
       return (
         <RouterErrorBoundary
           fallback={(error) => (
-            <div data-testid="outer-fallback">{error.code}</div>
+            <div data-testid="outer-fallback">{labelOf(error)}</div>
           )}
           onError={(error) => {
             outerCalls.push(error);
@@ -274,7 +275,7 @@ describe("R — RouterErrorBoundary mount/unmount under active error (§7.2 #8)"
         >
           <RouterErrorBoundary
             fallback={(error) => (
-              <div data-testid="inner-fallback">{error.code}</div>
+              <div data-testid="inner-fallback">{labelOf(error)}</div>
             )}
             onError={(error) => {
               innerCalls.push(error);
@@ -313,7 +314,7 @@ describe("R — RouterErrorBoundary mount/unmount under active error (§7.2 #8)"
     expect(innerCalls).toHaveLength(30);
 
     for (const call of [...outerCalls, ...innerCalls]) {
-      expect(call.code).toBe(errorCodes.CANNOT_ACTIVATE);
+      expect(call).toHaveProperty("code", errorCodes.CANNOT_ACTIVATE);
     }
   });
 
@@ -326,7 +327,7 @@ describe("R — RouterErrorBoundary mount/unmount under active error (§7.2 #8)"
       <RouterProvider router={router}>
         <RouterErrorBoundary
           fallback={(error) => (
-            <div data-testid="outer-fallback">{error.code}</div>
+            <div data-testid="outer-fallback">{labelOf(error)}</div>
           )}
         >
           <div data-testid="children">App</div>
@@ -340,12 +341,12 @@ describe("R — RouterErrorBoundary mount/unmount under active error (§7.2 #8)"
         <RouterProvider router={router}>
           <RouterErrorBoundary
             fallback={(error) => (
-              <div data-testid="outer-fallback">{error.code}</div>
+              <div data-testid="outer-fallback">{labelOf(error)}</div>
             )}
           >
             <RouterErrorBoundary
               fallback={(error) => (
-                <div data-testid={`inner-fallback-${i}`}>{error.code}</div>
+                <div data-testid={`inner-fallback-${i}`}>{labelOf(error)}</div>
               )}
             >
               <div data-testid="children">App</div>
@@ -369,7 +370,7 @@ describe("R — RouterErrorBoundary mount/unmount under active error (§7.2 #8)"
         <RouterProvider router={router}>
           <RouterErrorBoundary
             fallback={(error) => (
-              <div data-testid="outer-fallback">{error.code}</div>
+              <div data-testid="outer-fallback">{labelOf(error)}</div>
             )}
           >
             <div data-testid="children">App</div>
@@ -403,14 +404,14 @@ describe("R — RouterErrorBoundary mount/unmount under active error (§7.2 #8)"
           fallback={(error, resetError) => {
             outerResetFn = resetError;
 
-            return <div data-testid="outer-fallback">{error.code}</div>;
+            return <div data-testid="outer-fallback">{labelOf(error)}</div>;
           }}
         >
           <RouterErrorBoundary
             fallback={(error, resetError) => {
               innerResetFn = resetError;
 
-              return <div data-testid="inner-fallback">{error.code}</div>;
+              return <div data-testid="inner-fallback">{labelOf(error)}</div>;
             }}
           >
             <div data-testid="children">App</div>

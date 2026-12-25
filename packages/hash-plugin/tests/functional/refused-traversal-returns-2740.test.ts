@@ -1,4 +1,4 @@
-import { createRouter } from "@real-router/core";
+import { createRouter, RouterError } from "@real-router/core";
 import { getLifecycleApi } from "@real-router/core/api";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -47,7 +47,7 @@ async function setup(options: { before?: string[] } = {}): Promise<Router> {
       started.push(toState.name);
     },
     onTransitionError: (_toState, _fromState, error) => {
-      errors.push(error.code);
+      errors.push(error instanceof RouterError ? error.code : error.name);
     },
   }));
   await created.start();
@@ -96,6 +96,55 @@ describe("a traversal the router refuses returns to the entry it started from (#
     await settle();
 
     expect(at()).toStrictEqual({ path: "/home", route: "home" });
+  });
+
+  // The guard's redirect is refused as `SAME_STATES`, which is the redirect's
+  // end and not the traversal's: the router does not stand on the entry the
+  // traversal reached.
+  it("Back refused by a guard that redirects to the page the router is on", async () => {
+    const r = await setup();
+    let redirecting = true;
+
+    await r.navigate("users.view", { id: "42" });
+    getLifecycleApi(r).addActivateGuard("home", (target) => async () => {
+      if (redirecting) {
+        await target.navigate("users.view", { id: "42" });
+      }
+
+      return true;
+    });
+
+    globalThis.history.back();
+    await settle();
+
+    expect(at()).toStrictEqual({ path: "/users/view/42", route: "users.view" });
+    expect(errors).toStrictEqual(["SAME_STATES", "CANNOT_ACTIVATE"]);
+
+    redirecting = false;
+    globalThis.history.back();
+    await settle();
+
+    expect(at()).toStrictEqual({ path: "/home", route: "home" });
+  });
+
+  // Core hands such a failure on as the `cause` of an `Error` (#3244).
+  it("Back failed by a guard that throws a RouterError whose code cannot be read", async () => {
+    const r = await setup();
+
+    await r.navigate("users.view", { id: "42" });
+    getLifecycleApi(r).addDeactivateGuard("users.view", () => () => {
+      throw Object.defineProperty(new RouterError("APP"), "code", {
+        get: (): never => {
+          throw new Error("code getter");
+        },
+      });
+    });
+
+    globalThis.history.back();
+    await settle();
+
+    expect(at()).toStrictEqual({ path: "/users/view/42", route: "users.view" });
+    expect(errors).toStrictEqual(["Error"]);
   });
 
   it("Forward refused, and the page ahead is still one Forward away", async () => {

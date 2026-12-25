@@ -79,6 +79,8 @@ describe("router.navigate() - error state recovery", () => {
     });
 
     it("should allow new navigation after guard error", async () => {
+      const failure = new Error("Async error");
+
       await router.navigate("users");
 
       lifecycle.addActivateGuard(
@@ -86,18 +88,16 @@ describe("router.navigate() - error state recovery", () => {
         () => () =>
           new Promise((_resolve, reject) =>
             setTimeout(() => {
-              reject(new Error("Async error"));
+              reject(failure);
             }, 10),
           ),
       );
 
-      // First navigation MUST reject with CANNOT_ACTIVATE. A bare try/catch with
+      // First navigation MUST reject with the guard's error. A bare try/catch with
       // `expect(error).toBeDefined()` was vacuous: if a regression resolved the
       // navigation the catch never runs, and the recovery check below stays green
       // regardless — so the rejection itself was never actually asserted.
-      await expect(router.navigate("home")).rejects.toMatchObject({
-        code: errorCodes.CANNOT_ACTIVATE,
-      });
+      await expect(router.navigate("home")).rejects.toBe(failure);
 
       // Can start new navigation after error (router is not stuck)
       // Navigate to a different route without guards
@@ -109,25 +109,26 @@ describe("router.navigate() - error state recovery", () => {
 
   describe("async error handling (analysis 10.5)", () => {
     it("should handle Promise rejection in canActivate guard", async () => {
+      const failure = new Error("Async canActivate error");
+
       lifecycle.addActivateGuard(
         "users",
         () => () =>
           new Promise((_resolve, reject) =>
             setTimeout(() => {
-              reject(new Error("Async canActivate error"));
+              reject(failure);
             }, 10),
           ),
       );
 
       // Must REJECT — a bare try/catch here would pass with zero assertions if a
       // regression resolved the navigation instead (the catch block never runs).
-      await expect(router.navigate("users")).rejects.toMatchObject({
-        code: errorCodes.CANNOT_ACTIVATE,
-        message: "Async canActivate error",
-      });
+      await expect(router.navigate("users")).rejects.toBe(failure);
     });
 
     it("should handle Promise rejection in canDeactivate guard", async () => {
+      const failure = new Error("Async canDeactivate error");
+
       await router.navigate("users");
 
       lifecycle.addDeactivateGuard(
@@ -135,17 +136,14 @@ describe("router.navigate() - error state recovery", () => {
         () => () =>
           new Promise((_resolve, reject) =>
             setTimeout(() => {
-              reject(new Error("Async canDeactivate error"));
+              reject(failure);
             }, 10),
           ),
       );
 
       // Must REJECT — see the canActivate sibling above; a masking catch would
       // make a swallowed-rejection regression pass vacuously.
-      await expect(router.navigate("home")).rejects.toMatchObject({
-        code: errorCodes.CANNOT_DEACTIVATE,
-        message: "Async canDeactivate error",
-      });
+      await expect(router.navigate("home")).rejects.toBe(failure);
     });
 
     it("should handle Promise rejection in middleware", async () => {

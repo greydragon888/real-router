@@ -489,7 +489,7 @@ describe("consumer census (#2303)", () => {
 
   const { hits, second, calls, files, readers } = scan();
 
-  const sorted = (s: Set<string>): string[] =>
+  const sorted = (s: Iterable<string>): string[] =>
     [...s].toSorted((a, b) => a.localeCompare(b));
 
   /** What each surface CONTAINS, read off the live object. */
@@ -529,7 +529,8 @@ describe("consumer census (#2303)", () => {
    *
    * ⚠ **Two spellings stay outside ANY walk of accesses, and they are watched
    * rather than described:** a computed member name (`api[pick]()`) and a
-   * surface taken apart by a binding pattern (`const { navigateToState } = api`).
+   * surface taken apart by a binding pattern (`const { navigateToState } = api`,
+   * a parameter's or a nested one included).
    * Neither can be attributed to a member, so a cell below keeps the REGISTER of
    * such sites — the residual is something this census watches, not a caveat a
    * reader has to carry. Today it holds one, and it is real reach.
@@ -624,13 +625,20 @@ describe("consumer census (#2303)", () => {
           opaque.push(`${relative}: computed member name`);
         }
 
-        if (
-          ts.isVariableDeclaration(node) &&
-          ts.isObjectBindingPattern(node.name) &&
-          node.initializer !== undefined &&
-          isSurface(node.initializer)
-        ) {
-          opaque.push(`${relative}: destructured surface`);
+        if (ts.isObjectBindingPattern(node)) {
+          const type = checker.getTypeAtLocation(node);
+          const bound = node.elements.map((element) =>
+            (element.propertyName ?? element.name).getText(),
+          );
+
+          if (
+            surfacesOf(type).length > 0 ||
+            // The navigation of an address read, off its reading.
+            (bound.includes("navigate") &&
+              type.getSymbol()?.getName() === "PathReading")
+          ) {
+            opaque.push(`${relative}: destructured surface`);
+          }
         }
 
         ts.forEachChild(node, visit);
@@ -687,7 +695,7 @@ describe("consumer census (#2303)", () => {
         "logger",
         "makeState",
         "matchPath",
-        "navigateToState",
+        "readPath",
         "setRootPath",
         "subscribeDiagnostic",
       ],
@@ -775,21 +783,26 @@ describe("consumer census (#2303)", () => {
         tests: ["name", "params", "search"],
       },
       "getPluginApi.getOptions()": {
-        src: ["allowNotFound", "defaultRoute", "limits", "queryParams"],
+        src: ["defaultRoute", "limits", "queryParams"],
         tests: ["queryParams"],
       },
       "getPluginApi.getResolvedLimits()": {
         src: ["maxDependencies"],
         tests: [],
       },
+      "getPluginApi.getTree()": { src: ["children"], tests: [] },
       "getPluginApi.logger": { src: ["error", "warn"], tests: [] },
       "getPluginApi.makeState()": {
         src: [],
         tests: ["name", "params"],
       },
       "getPluginApi.matchPath()": {
-        src: ["name", "params", "search"],
+        src: [],
         tests: ["name", "params", "path", "search"],
+      },
+      "getPluginApi.readPath()": {
+        src: ["navigate", "refused", "state"],
+        tests: ["navigate", "refused"],
       },
       "getRoutesApi.get()": {
         src: [],
@@ -978,7 +991,7 @@ describe("consumer census (#2303)", () => {
       getLifecycleApi: missed("getLifecycleApi"),
     }).toStrictEqual({
       getInternals: [],
-      getPluginApi: ["emitTransitionError"],
+      getPluginApi: ["navigateToState"],
       getRoutesApi: [],
       getNavigator: [],
       getDependenciesApi: [],

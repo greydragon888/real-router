@@ -154,8 +154,8 @@ export interface RoutesStore<
   /**
    * Is `replace()`'s revalidation window open (#1758 / #1759)?
    *
-   * ⚑ Application code runs inside it — the route's `decodeParams`, invoked by
-   * the revalidating `matchPath`, and the new route's activation guards — while
+   * ⚑ Application code runs inside it — the route's codec, invoked by the
+   * revalidating `matchPath`, and the new route's activation guards — while
    * the router holds a state it has not yet revalidated. Reached from there,
    * route-CRUD committed a bag the route could no longer build and a navigation
    * left the committed state on a route the batch had dropped. Both doors
@@ -1261,9 +1261,8 @@ export function adoptRouteArtifacts<Dependencies extends DefaultDependencies>(
  * (#1550 / #1551), which is what a non-adopted value collapses onto.
  *
  * ⚠ What this refuses to store is measured, not stylistic: `decodeParams: 0`
- * reached the decoder slot and turned `matchPath` into a thrower
- * (`decoder is not a function`), and `match()` may not throw on input — its
- * callers in the browser, hash, navigation and SSR packages do not catch.
+ * in the decoder slot makes `matchPath` throw `decoder is not a function`, and
+ * so refuses every URL of the route.
  */
 function adoptable<T>(value: T): T | undefined {
   if (value === null) {

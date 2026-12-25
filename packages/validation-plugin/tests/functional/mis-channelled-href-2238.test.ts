@@ -11,11 +11,11 @@ import type { Route, Router } from "@real-router/core";
  *
  * ⚑ **The committing doors already answer, which is why this is only about the
  * two that do not.** `navigate` throws a `TypeError` on the same bag and
- * `canNavigateTo` answers `false`; `buildPath` prints an href missing the key and
- * `isActiveRoute` answers about the location that href describes. Both of those
- * are correct for their own question and both are silent, so the caller learns
- * nothing until something clicks — and a ⌘-click, a copied link or SSR markup
- * never does.
+ * `canNavigateTo` answers `false`; `buildPath` prints a URL missing the key and
+ * `isActiveRoute` answers about the location that URL describes. Both of those
+ * are correct for their own question and both are silent, so a direct caller
+ * learns nothing from them. A `<Link>` renders no `href` for such a key and logs
+ * why.
  *
  * ⚠ **A warning, not a throw.** These are render-path doors: `buildPath` returns
  * a string and `isActiveRoute` a boolean, so neither has an error channel, and

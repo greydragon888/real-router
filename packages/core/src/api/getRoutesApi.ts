@@ -532,7 +532,7 @@ function commitRevalidated<
   // above: the NEW batch's
   // guard factories (`compileArtifactGuards` → `compileFactory`, which is
   // `factory(router, getDependency)`), the `TREE_CHANGED` handlers, the route's
-  // own `decodeParams` invoked by the revalidating `matchPath`, and the new
+  // own codec invoked by the revalidating `matchPath`, and the new
   // route's activation guards it consults (#1201). ⚠ A fix's scope is not the
   // window's scope, and reading one for the other is what makes the question
   // above look unnecessary (#1753). ⚑ "At least four" on purpose: an
@@ -627,7 +627,7 @@ function replaceRoutes<
   // ⚑ The window OPENS here (#1758 / #1759) — before the emit, because the
   // emit is its FIRST actor. Everything until the commit runs application code
   // the router cannot see into (a `subscribeChanges` handler, the route's
-  // `decodeParams` invoked by the revalidating `matchPath`, the new route's
+  // codec invoked by the revalidating `matchPath`, the new route's
   // activation guards) while the tree has already been swapped and the committed
   // state has NOT been revalidated. Unguarded, route-CRUD from there commits a
   // bag the route cannot build (#1758) and a navigation leaves the state on a
@@ -639,8 +639,9 @@ function replaceRoutes<
   //
   // ⚠ The `finally` is load-bearing exactly as the preparing flag's is: left
   // raised, every later CRUD call and every later navigation on this router is
-  // refused. And it cannot be skipped on the happy path — `decodeParams` is not
-  // isolated, so a throw from it leaves through `replace()` itself.
+  // refused. And it cannot be skipped on the happy path — the codec is not
+  // isolated, so its throw, a `noMatch()` from `decodeParams` aside, leaves
+  // through `replace()` itself.
   store.revalidating = true;
 
   // ⚑ Read where the window opens, not at `replace()`'s entry (#2786):
@@ -786,14 +787,13 @@ function replaceRoutes<
           }
         }
       } else {
-        // The active route no longer exists in the new tree — surface it as
-        // not-found (commits UNKNOWN_ROUTE + emits TRANSITION_SUCCESS) so the
-        // change is observable, rather than silently clearing the state.
+        // No route of the new tree takes the active path: its route is gone or
+        // moved, or a codec answered `noMatch()`. Surface it as not-found
+        // (commits UNKNOWN_ROUTE + emits TRANSITION_SUCCESS) so the change is
+        // observable, rather than silently clearing the state.
         //
-        // No deactivation consult (#1643): the route whose guard would be asked
-        // is the one that just stopped existing. There is nothing to refuse on
-        // behalf of, and a guard closure over a removed route is not a contract
-        // this can honour.
+        // No deactivation consult (#1643): the application swapped the tree, the
+        // user chose no departure, and there is no "stay" to offer.
         ctx.revalidateToNotFound(currentState.path);
       }
     }

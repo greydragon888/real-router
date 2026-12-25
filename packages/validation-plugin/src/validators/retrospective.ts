@@ -299,8 +299,8 @@ export function validateConfiguredDefaultRoute(
 /**
  * The runtime pass, for a `defaultRoute` configured as a CALLBACK. Reached from
  * `navigateToDefault()` alone, so the caller made a call they can look up and the
- * refusal names it. ⚠ It arrives as a rejected promise: the `catch` around
- * `resolveDefault()` preserves the user callback's throw shape.
+ * refusal names it. It arrives as a rejected promise, as whatever
+ * `navigateToDefault()` fails with does.
  */
 export function validateResolvedDefaultRoute(
   routeName: unknown,

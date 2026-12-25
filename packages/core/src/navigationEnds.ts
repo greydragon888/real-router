@@ -1,8 +1,11 @@
 // packages/core/src/navigationEnds.ts
 
+import type { RouterError } from "./RouterError";
+
 /**
  * The values core has handed out as the END of a navigation: what its signal
- * was aborted with, and what its promise rejected with.
+ * was aborted with, and what `failNavigation` or a failed `start()` rejected it
+ * with, a navigation refused before it started included.
  *
  * A guard or a `subscribeLeave` listener receives one of them only by waiting
  * on that navigation's work — a request bound to its signal and deduplicated
@@ -37,6 +40,7 @@ export function recordNavigationEnd(value: unknown): void {
   }
 }
 
-export function isNavigationEnd(value: unknown): boolean {
+/** An end is a `RouterError`: only `markThrownError` records a construction. */
+export function isNavigationEnd(value: unknown): value is RouterError {
   return ends.has(value as object);
 }

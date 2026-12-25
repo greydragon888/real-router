@@ -136,7 +136,7 @@ describe("Popstate Storm (Hash)", () => {
     expect(router.getState()?.name).toBe("home");
   });
 
-  it("50 null-state events with allowNotFound=true: navigateToNotFound called", async () => {
+  it("50 null-state events with allowNotFound=true: a single commit", async () => {
     const result = createStressRouter({ allowNotFound: true });
 
     router = result.router;
@@ -149,7 +149,11 @@ describe("Popstate Storm (Hash)", () => {
     // Set a non-matching hash AFTER start so browser.getLocation() returns it on null-state popstate
     globalThis.history.replaceState({}, "", "/#/nonexistent");
 
-    const spy = vi.spyOn(router, "navigateToNotFound");
+    const commits: string[] = [];
+
+    router.subscribe(({ route }) => {
+      commits.push(route.path);
+    });
 
     for (let i = 0; i < 50; i++) {
       dispatchPopstate(null);
@@ -160,12 +164,8 @@ describe("Popstate Storm (Hash)", () => {
     // Same-state short-circuit (#1448) collapses the 50-event storm into a
     // SINGLE not-found navigation: after the first commit the router sits at
     // UNKNOWN_ROUTE for this path, so every following identical popstate is a
-    // no-op — parity with the matched-route SAME_STATES suppression. The count
-    // is the real invariant here: without the short-circuit the spy fires ~50
-    // times (navigateToNotFound is synchronous, so the deferred-popstate queue
-    // never engages for a not-found storm).
-    expect(spy).toHaveBeenCalledTimes(1);
-    expect(spy).toHaveBeenCalledWith("/nonexistent");
+    // no-op — parity with the matched-route SAME_STATES suppression.
+    expect(commits).toStrictEqual(["/nonexistent"]);
   });
 
   it("50 same-state popstate events: SAME_STATES suppressed, state stable", async () => {

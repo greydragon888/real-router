@@ -52,7 +52,6 @@ describe("every door taking both channels validates both (#1972)", () => {
     addInterceptor: "not-a-channel-door",
     buildNavigationState: "both-channels",
     claimContextNamespace: "not-a-channel-door",
-    emitTransitionError: "not-a-channel-door",
     extendRouter: "not-a-channel-door",
     forwardState: "both-channels",
     getAdoptedOrigins: "not-a-channel-door",
@@ -70,6 +69,7 @@ describe("every door taking both channels validates both (#1972)", () => {
     makeState: "both-channels",
     matchPath: "not-a-channel-door",
     navigateToState: "not-a-channel-door",
+    readPath: "not-a-channel-door",
     setRootPath: "not-a-channel-door",
     subscribeDiagnostic: "not-a-channel-door",
   };

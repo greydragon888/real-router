@@ -398,6 +398,7 @@ describe("the membership rule, clause (b) (#2350)", () => {
     expect(unnamedOn("RouterInternals")).toStrictEqual([
       "dependenciesGetStore → DependenciesStore",
       "getCloneState → Limits",
+      "navigateToState → UnresolvedAddress",
       "port → RouteResolver",
       "routeGetStore → RoutesStore",
     ]);

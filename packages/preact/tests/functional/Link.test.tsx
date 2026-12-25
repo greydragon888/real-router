@@ -1189,7 +1189,7 @@ describe("Link component", () => {
       // that fall outside its URL universe (e.g. unmatched name, no-base
       // configuration). buildHref must not propagate `undefined` to the
       // anchor's `href` — it falls through to the resolving door
-      // (`buildNavigationState`, #2250) so the link still resolves to a
+      // (`forwardState`, #2250) so the link still resolves to a
       // navigable path. That door is on the frozen plugin surface and cannot be
       // spied, so the rendered attribute is the observable.
       router.buildUrl = ((): string | undefined =>

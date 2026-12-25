@@ -150,15 +150,9 @@ const requireStrategy = <T>(
 
     // ⚑ TAGGED, because the parse catch must recognise this by ORIGIN and not by
     // class. `match()` must never throw on INPUT, and the catch around the parse
-    // is that contract's backstop; narrowing it to "rethrow anything that is not
-    // a `URIError`" inverted the default from fail-safe to fail-open, and the
-    // enumeration of throwers behind that inversion was incomplete. `assignParam`
-    // writes `params[name] = value` with the name taken from the URL, so an
-    // application setter on `Object.prototype` for that name runs inside the
-    // guarded `try`, and its error is neither a `URIError` nor ours. Measured: a
-    // throwing setter for a key a URL supplies propagated out of `matchPath` —
-    // into the popstate handlers of the three URL plugins and `preload-plugin`'s
-    // hover path, none of which catch.
+    // is that contract's backstop: it swallows every error but this one. A catch
+    // that rethrew anything but a `URIError` would be fail-open: the contract
+    // would rest on a complete list of what the parse can throw.
     //
     // A marker on OUR error lets the catch rethrow exactly what it means to
     // rethrow — the config fault #1796 refuses to swallow — and go on swallowing

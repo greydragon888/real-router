@@ -42,6 +42,7 @@ import {
 } from "@real-router/core/api";
 import { freezeThrownError } from "@real-router/core/utils";
 
+import { labelOf } from "../../helpers";
 import { writeLikeTools } from "../../helpers/toolWrites";
 import { locksByName, refusalSites, sourceProgram } from "../helpers";
 
@@ -168,16 +169,18 @@ const CHANNELS = [
     },
   },
   {
-    // ⚠ BOTH ARMS of `rethrowAsRouterError`: a guard throwing a plain `Error`
-    // reaches `new RouterError(...)`, and a guard throwing a RouterError reaches
-    // the copy the function builds and re-codes.
-    name: "a guard that throws a plain Error",
+    // The end of another navigation is the one value a guard throws that core
+    // re-codes, and the caller gets the copy.
+    name: "a guard that rejects with another navigation's end",
     shared: false,
     produce: async () => {
       const router = createRouter(ROUTES);
+      const other = await started();
 
-      getLifecycleApi(router).addActivateGuard("blocked", () => () => {
-        throw new Error("boom");
+      getLifecycleApi(router).addActivateGuard("blocked", () => async () => {
+        await other.navigate("blocked");
+
+        return true;
       });
       await router.start("/home");
 
@@ -185,6 +188,7 @@ const CHANNELS = [
     },
   },
   {
+    // The guard's own instance: core hands it on, and closes nothing on it.
     name: "a guard that throws a RouterError",
     shared: false,
     produce: async () => {
@@ -255,9 +259,7 @@ const CHANNELS = [
   },
   {
     // The removal of "a route removed mid-transition", from a SYNCHRONOUS
-    // guard. The FAIL `completeTransition` sends ends the transition first, so
-    // the caller's promise carries `asCancellation`'s restatement instead of
-    // the refusal.
+    // guard: the refusal reaches the caller through `handleNavigateError`.
     name: "a route removed by a synchronous guard",
     shared: false,
     produce: async () => {
@@ -396,22 +398,6 @@ const ENDS: readonly End[] = [
     activate: async () => false,
   },
   {
-    name: "a synchronous guard throws",
-    code: errorCodes.CANNOT_ACTIVATE,
-    reachesLeave: true,
-    activate: () => {
-      throw new Error("boom");
-    },
-  },
-  {
-    name: "an async guard rejects",
-    code: errorCodes.CANNOT_ACTIVATE,
-    reachesLeave: true,
-    activate: async () => {
-      throw new Error("boom");
-    },
-  },
-  {
     name: "a deactivate guard refuses",
     code: errorCodes.CANNOT_DEACTIVATE,
     reachesLeave: false,
@@ -499,6 +485,33 @@ const HANDED_IN = [
       return { reason: guard?.reason, own };
     },
   },
+  ...(
+    ["synchronous guard that throws", "guard that rejects with"] as const
+  ).map((way) => ({
+    name: `a ${way} its own error`,
+    run: async () => {
+      const router = createRouter(ROUTES);
+      const own = new Error("the guard's own");
+      let guard: AbortSignal | undefined;
+
+      getLifecycleApi(router).addActivateGuard(
+        "blocked",
+        () => (_to, _from, signal) => {
+          guard = signal;
+
+          if (way === "guard that rejects with") {
+            return Promise.reject(own);
+          }
+
+          throw own;
+        },
+      );
+      await router.start("/home");
+      await catchError(() => router.navigate("blocked"));
+
+      return { reason: guard?.reason as unknown, own: own };
+    },
+  })),
   {
     name: "a guard cancelling quietly with its own RouterError",
     run: async () => {
@@ -858,9 +871,9 @@ describe("thrown-error open authority (#2775)", () => {
     // registers no cells and still exits green.
     expect(CHANNELS).toHaveLength(17);
     expect(SHARED_CHANNELS).toHaveLength(4);
-    expect(ENDS).toHaveLength(8);
-    expect(LEAVE_ENDS).toHaveLength(7);
-    expect(HANDED_IN).toHaveLength(4);
+    expect(ENDS).toHaveLength(6);
+    expect(LEAVE_ENDS).toHaveLength(5);
+    expect(HANDED_IN).toHaveLength(6);
   });
 
   it("the detector tells an open error from a closed one", () => {
@@ -987,6 +1000,23 @@ describe("thrown-error open authority (#2775)", () => {
     },
   );
 
+  it("the Error built for a thrown value that is not one is open to a tool", async () => {
+    const router = createRouter(ROUTES);
+
+    getLifecycleApi(router).addActivateGuard("blocked", () => () => {
+      // eslint-disable-next-line @typescript-eslint/only-throw-error -- a thrown non-Error is the subject
+      throw "boom";
+    });
+    await router.start("/home");
+
+    const error = await catchError(() => router.navigate("blocked"));
+
+    expect(error).toMatchObject({ cause: "boom" });
+    expect(() => {
+      writeLikeTools(error);
+    }).not.toThrow();
+  });
+
   it("a $$error listener receives a refusal it can write into", async () => {
     // ⚠ Written INSIDE the listener: the same object reaches the caller
     // afterwards, so a check made once the navigation settles cannot say what
@@ -996,7 +1026,7 @@ describe("thrown-error open authority (#2775)", () => {
 
     getPluginApi(router).addEventListener(
       events.TRANSITION_ERROR,
-      (_to: unknown, _from: unknown, error: RouterError) => {
+      (_to: unknown, _from: unknown, error: RouterError | Error) => {
         let open = true;
 
         try {
@@ -1005,7 +1035,7 @@ describe("thrown-error open authority (#2775)", () => {
           open = false;
         }
 
-        atListener = { open, code: error.code };
+        atListener = { open, code: labelOf(error) };
       },
     );
     getLifecycleApi(router).addActivateGuard("blocked", () => async () => {

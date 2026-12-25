@@ -13,7 +13,7 @@ let router: Router;
  * A navigation blocked by a `canDeactivate` guard fails while the FSM is still
  * in TRANSITION_STARTED (deactivation runs before LEAVE_APPROVED). That FAIL
  * transition is what emits TRANSITION_ERROR — wired by the
- * `fsm.on(TRANSITION_STARTED, FAIL, () => this.#emitPendingError())` action in
+ * `fsm.on(TRANSITION_STARTED, FAIL, …)` action in
  * EventBusNamespace. Emptying that action (a BlockStatement mutant) makes a
  * deactivation block silently swallow the error event while the navigate()
  * promise still rejects — so asserting the plugin hook fires is the precise

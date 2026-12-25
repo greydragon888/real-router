@@ -18,7 +18,7 @@ import type { Router } from "@real-router/core";
  * behind it: nothing else runs, and the router stays where it was. The plugin
  * treats it as the refusal it is and takes the browser back to the entry the
  * traversal started from, so the page the Back was for stays in history. A
- * guard's `AbortError` is a refusal, not a quiet cancel, and stands beside
+ * guard's `AbortError` is a failure, not a quiet cancel, and stands beside
  * `false` as a control. A traversal a NEWER navigation cancels is the other
  * case, held by `refused-traversal-returns-2740.test.ts`.
  */
@@ -27,13 +27,13 @@ type Verdict =
   | "refuses (control)"
   | "throws RouterError(TRANSITION_CANCELLED)"
   | "rejects with RouterError(TRANSITION_CANCELLED)"
-  | "throws an AbortError, a refusal (control)";
+  | "throws an AbortError, a failure (control)";
 
 const VERDICTS: readonly Verdict[] = [
   "refuses (control)",
   "throws RouterError(TRANSITION_CANCELLED)",
   "rejects with RouterError(TRANSITION_CANCELLED)",
-  "throws an AbortError, a refusal (control)",
+  "throws an AbortError, a failure (control)",
 ];
 
 // The traversal, the transition and the plugin's own return each take a task.
@@ -120,7 +120,7 @@ describe("#2796 — a Back a guard cancels quietly returns to the entry it start
               new RouterError(errorCodes.TRANSITION_CANCELLED),
             );
           }
-          case "throws an AbortError, a refusal (control)": {
+          case "throws an AbortError, a failure (control)": {
             throw new DOMException("aborted", "AbortError");
           }
         }

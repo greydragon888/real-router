@@ -50,8 +50,8 @@ declare module "@real-router/core" {
      * Present after `hydrateRouter` on a router a URL plugin extends, while
      * the address shows another state than the server's, until the step runs.
      * Every call returns one promise: it resolves once the router shows what
-     * the address shows, or has stopped, and rejects with what kept the
-     * router on the server's state otherwise.
+     * the address shows, or has stopped. A step that fails rejects it with the
+     * failure, also when the application then moves the router or stops it.
      */
     readonly completeHydration?: () => Promise<void>;
   }

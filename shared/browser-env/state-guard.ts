@@ -414,9 +414,8 @@ export function isStateStrict<P extends Params = Params>(
   // so all five reads need the boundary alike.
   //
   // A payload the guard cannot READ is not restorable, so the verdict is the
-  // same `false` any other malformed entry gets, and `onPopState` takes the
-  // `matchPath` fallback instead of logging a critical error about someone
-  // else's accessor.
+  // same `false` any other malformed entry gets, and `onPopState` reads the
+  // address instead of logging a critical error about someone else's accessor.
   try {
     // ⚠ `isRequiredFields` is a TWIN of validation-plugin's copy, locked in
     // step by `scripts/tests/twin-lockstep.test.mjs` — the extra members are

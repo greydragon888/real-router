@@ -84,12 +84,11 @@ function restoreSlot<T>(
 export type GuardClearScope = "definition" | "external" | "both";
 
 /**
- * #959: a guard that fails must not vanish silently. `navigate()` surfaces the
- * same failure via `handleGuardError` → TRANSITION_ERROR; a synchronous ask
- * hands the guard's error to no caller, so core logs it directly — a throw at
- * the call, a rejection once it settles (#3110). An OPERATIONAL signal, the
- * guard crashed, unlike the opt-in diagnostics a plugin chooses to print; the
- * ask answers `false` either way.
+ * #959: a guard that fails must not vanish silently. `navigate()` and the 404
+ * door hand what a guard threw to their caller and observers; `canNavigateTo`
+ * answers a boolean, and no synchronous ask waits for a rejection (#3110), so
+ * those two are logged here. An OPERATIONAL signal, the guard crashed, unlike
+ * the opt-in diagnostics a plugin chooses to print.
  */
 function warnGuardFailed(
   logger: RouterLogger,
@@ -540,6 +539,9 @@ export class RouteLifecycleNamespace<
   /**
    * `methodName` is the door the caller typed; it names a throwing guard's log
    * and travels with the synchronous ask's diagnostics (#2821).
+   *
+   * A guard's throw is logged and answers `false`: the caller gets a boolean,
+   * often inside a render.
    */
   canNavigateTo(
     toDeactivate: string[],
@@ -548,35 +550,70 @@ export class RouteLifecycleNamespace<
     fromState: State | undefined,
     methodName: string,
   ): boolean {
-    for (const segment of toDeactivate) {
-      if (
-        !this.#checkGuardSync(
-          this.#canDeactivateFunctions,
-          segment,
-          toState,
-          fromState,
-          methodName,
-        )
-      ) {
-        return false;
-      }
-    }
+    // The segment whose guard is being asked, for the log of its throw.
+    let asked = "";
 
-    for (const segment of toActivate) {
-      if (
-        !this.#checkGuardSync(
-          this.#canActivateFunctions,
-          segment,
-          toState,
-          fromState,
-          methodName,
-        )
-      ) {
-        return false;
+    try {
+      for (const segment of toDeactivate) {
+        asked = segment;
+
+        if (
+          !this.#checkGuardSync(
+            this.#canDeactivateFunctions,
+            segment,
+            toState,
+            fromState,
+            methodName,
+          )
+        ) {
+          return false;
+        }
       }
+
+      for (const segment of toActivate) {
+        asked = segment;
+
+        if (
+          !this.#checkGuardSync(
+            this.#canActivateFunctions,
+            segment,
+            toState,
+            fromState,
+            methodName,
+          )
+        ) {
+          return false;
+        }
+      }
+    } catch (error: unknown) {
+      warnGuardFailed(this.#deps.logger, methodName, asked, error);
+
+      return false;
     }
 
     return true;
+  }
+
+  /**
+   * The 404 door's question: do the `canDeactivate` guards let the router leave
+   * the committed state? A guard's throw leaves as it is — the door hands it to
+   * its caller and observers (#3088). Only `navigateToNotFound` asks, so its
+   * name is the one a guard's log carries (#2821).
+   */
+  canDeactivateCurrent(
+    toDeactivate: string[],
+    toState: State,
+    fromState: State,
+  ): boolean {
+    return toDeactivate.every((segment) =>
+      this.#checkGuardSync(
+        this.#canDeactivateFunctions,
+        segment,
+        toState,
+        fromState,
+        "navigateToNotFound",
+      ),
+    );
   }
 
   /**
@@ -890,10 +927,10 @@ export class RouteLifecycleNamespace<
   /**
    * Shared implementation for synchronous guard checks.
    * Only `true` allows (#2823); every other answer is `false`. A thenable cannot
-   * be waited for here, so it is adopted, its rejection is logged as a throw is
-   * (#3110), and a diagnostic says which of the two it met: a thenable, or an
-   * answer that is neither a boolean nor a thenable.
-   * Catches exceptions and treats them as navigation-blocking (`false`).
+   * be waited for here, so it is adopted, its rejection is logged rather than
+   * left unhandled (#3110), and a diagnostic says which of the two it met: a
+   * thenable, or an answer that is neither a boolean nor a thenable.
+   * What the guard throws leaves as it is, for each caller to answer for.
    *
    * @param functions - Map of compiled guard functions to look up
    * @param name - Route name to check the guard for
@@ -914,44 +951,38 @@ export class RouteLifecycleNamespace<
       return true;
     }
 
-    try {
-      const answer: unknown = guardFn(toState, fromState);
+    const answer: unknown = guardFn(toState, fromState);
 
-      if (typeof answer === "boolean") {
-        return answer;
-      }
-
-      // Adopted inside the guard's error channel, as the walk adopts it: a
-      // read of `then` that throws is the guard failing. A diagnostic is not a
-      // verdict: the emitter isolates a handler that throws and logs it
-      // through its `onListenerError`, so the ask answers `false` either way.
-      const pending = adoptThenable(answer);
-
-      if (pending === undefined) {
-        this.#deps.emitDiagnostic(
-          DIAGNOSTIC.SYNC_GUARD_NON_BOOLEAN,
-          name,
-          answer,
-          methodName,
-        );
-      } else {
-        // An async guard's promise is application code's, and this check
-        // cannot wait for it: its rejection is logged once it settles, which
-        // also consumes it (#2797).
-        warnWhenRejected(pending, this.#deps.logger, methodName, name);
-
-        this.#deps.emitDiagnostic(
-          DIAGNOSTIC.SYNC_GUARD_THENABLE,
-          name,
-          methodName,
-        );
-      }
-
-      return false;
-    } catch (error) {
-      warnGuardFailed(this.#deps.logger, methodName, name, error);
-
-      return false;
+    if (typeof answer === "boolean") {
+      return answer;
     }
+
+    // A read of `then` that throws is the guard failing, as the walk reads it.
+    // A diagnostic is not a verdict: the emitter isolates a handler that throws
+    // and logs it through its `onListenerError`, so the ask answers `false`
+    // either way.
+    const pending = adoptThenable(answer);
+
+    if (pending === undefined) {
+      this.#deps.emitDiagnostic(
+        DIAGNOSTIC.SYNC_GUARD_NON_BOOLEAN,
+        name,
+        answer,
+        methodName,
+      );
+    } else {
+      // An async guard's promise is application code's, and this check
+      // cannot wait for it: its rejection is logged once it settles, which
+      // also consumes it (#2797).
+      warnWhenRejected(pending, this.#deps.logger, methodName, name);
+
+      this.#deps.emitDiagnostic(
+        DIAGNOSTIC.SYNC_GUARD_THENABLE,
+        name,
+        methodName,
+      );
+    }
+
+    return false;
   }
 }

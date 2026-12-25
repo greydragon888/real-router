@@ -12,9 +12,9 @@
  * guards, exactly like `router.navigate()` does. A deliberate bypass stays
  * available per plugin via `forceDeactivate: true`, for a navigation that lands
  * on a route. One that lands on no route under `allowNotFound: true` commits
- * through `navigateToNotFound`, which takes no options and asks the guard, so
- * under `true` the two halves of one Back press still answer differently; a
- * catch-all route in place of `allowNotFound` takes the bypass there.
+ * the not-found page without options, which asks the guard, so under `true` the
+ * two halves of one Back press still answer differently; a catch-all route in
+ * place of `allowNotFound` takes the bypass there.
  *
  * The value lives in one place because "does Back honour `canDeactivate`?" is
  * one product decision for every URL-owning plugin (#1645, #1651), as the

@@ -1,6 +1,11 @@
 import { describe, it, expect, vi } from "vitest";
 
-import { createRouter, errorCodes, UNKNOWN_ROUTE } from "@real-router/core";
+import {
+  createRouter,
+  errorCodes,
+  RouterError,
+  UNKNOWN_ROUTE,
+} from "@real-router/core";
 import {
   getLifecycleApi,
   getPluginApi,
@@ -77,14 +82,20 @@ async function startedAtHome(): Promise<Router> {
   return router;
 }
 
-/** The route a navigation committed, or the code it was refused with. */
-async function settled(navigation: Promise<{ name: string }>): Promise<string> {
+/** The code the router refused with, or what the guard threw, as it came. */
+const refusalOf = (error: unknown): unknown =>
+  error instanceof RouterError ? error.code : error;
+
+/** The route a navigation committed, or what it was refused with. */
+async function settled(
+  navigation: Promise<{ name: string }>,
+): Promise<unknown> {
   try {
     const state = await navigation;
 
     return state.name;
   } catch (error) {
-    return (error as { code: string }).code;
+    return refusalOf(error);
   }
 }
 
@@ -95,14 +106,21 @@ interface Reader {
   readonly allowed: unknown;
   /** What it reports for every other answer. */
   readonly refused: unknown;
+  /**
+   * What it reports when the guard throws `failure`: the thrown object, or the
+   * refusal where the reader answers for the guard.
+   */
+  readonly crashed: (failure: Error) => unknown;
   /** The guard answers through a promise. */
   readonly awaited: boolean;
 }
 
+const itself = (failure: Error): unknown => failure;
+
 async function navigateWith(
   kind: "activate" | "deactivate",
   factory: GuardFnFactory,
-): Promise<string> {
+): Promise<unknown> {
   const router = await startedAtHome();
   const lifecycle = getLifecycleApi(router);
 
@@ -139,17 +157,17 @@ async function askWith(
   return answer;
 }
 
-async function leaveForNotFound(factory: GuardFnFactory): Promise<string> {
+async function leaveForNotFound(factory: GuardFnFactory): Promise<unknown> {
   const router = await startedAtHome();
 
   getLifecycleApi(router).addDeactivateGuard("home", factory);
 
-  let outcome: string;
+  let outcome: unknown;
 
   try {
     outcome = router.navigateToNotFound("/nope").name;
   } catch (error) {
-    outcome = (error as { code: string }).code;
+    outcome = refusalOf(error);
   }
 
   router.stop();
@@ -157,7 +175,7 @@ async function leaveForNotFound(factory: GuardFnFactory): Promise<string> {
   return outcome;
 }
 
-async function startWith(factory: GuardFnFactory): Promise<string> {
+async function startWith(factory: GuardFnFactory): Promise<unknown> {
   const router = createRouter([
     { name: "home", path: "/home" },
     { name: "admin", path: "/admin" },
@@ -172,7 +190,9 @@ async function startWith(factory: GuardFnFactory): Promise<string> {
   return outcome;
 }
 
-async function navigateToDefaultWith(factory: GuardFnFactory): Promise<string> {
+async function navigateToDefaultWith(
+  factory: GuardFnFactory,
+): Promise<unknown> {
   const router = createRouter(
     [
       { name: "home", path: "/home" },
@@ -191,7 +211,7 @@ async function navigateToDefaultWith(factory: GuardFnFactory): Promise<string> {
   return outcome;
 }
 
-async function navigateToStateWith(factory: GuardFnFactory): Promise<string> {
+async function navigateToStateWith(factory: GuardFnFactory): Promise<unknown> {
   const router = await startedAtHome();
   const api = getPluginApi(router);
 
@@ -226,66 +246,77 @@ const READERS: Readonly<Record<string, Reader>> = {
     read: (factory) => navigateWith("activate", factory),
     allowed: "admin",
     refused: errorCodes.CANNOT_ACTIVATE,
+    crashed: itself,
     awaited: false,
   },
   "navigate — canDeactivate": {
     read: (factory) => navigateWith("deactivate", factory),
     allowed: "admin",
     refused: errorCodes.CANNOT_DEACTIVATE,
+    crashed: itself,
     awaited: false,
   },
   "navigate — canActivate, through a promise": {
     read: (factory) => navigateWith("activate", factory),
     allowed: "admin",
     refused: errorCodes.CANNOT_ACTIVATE,
+    crashed: itself,
     awaited: true,
   },
   "navigate — canDeactivate, through a promise": {
     read: (factory) => navigateWith("deactivate", factory),
     allowed: "admin",
     refused: errorCodes.CANNOT_DEACTIVATE,
+    crashed: itself,
     awaited: true,
   },
   "canNavigateTo — canActivate": {
     read: (factory) => askWith("activate", factory),
     allowed: true,
     refused: false,
+    crashed: () => false,
     awaited: false,
   },
   "canNavigateTo — canDeactivate": {
     read: (factory) => askWith("deactivate", factory),
     allowed: true,
     refused: false,
+    crashed: () => false,
     awaited: false,
   },
   "navigateToNotFound — the leave check": {
     read: leaveForNotFound,
     allowed: UNKNOWN_ROUTE,
     refused: errorCodes.CANNOT_DEACTIVATE,
+    crashed: itself,
     awaited: false,
   },
   "replace() — the revalidation of the current route": {
     read: revalidateOnReplace,
     allowed: "landing",
     refused: UNKNOWN_ROUTE,
+    crashed: () => UNKNOWN_ROUTE,
     awaited: false,
   },
   "start — canActivate": {
     read: startWith,
     allowed: "admin",
     refused: errorCodes.CANNOT_ACTIVATE,
+    crashed: itself,
     awaited: false,
   },
   "navigateToDefault — canActivate": {
     read: navigateToDefaultWith,
     allowed: "admin",
     refused: errorCodes.CANNOT_ACTIVATE,
+    crashed: itself,
     awaited: false,
   },
   "navigateToState — canActivate": {
     read: navigateToStateWith,
     allowed: "admin",
     refused: errorCodes.CANNOT_ACTIVATE,
+    crashed: itself,
     awaited: false,
   },
 };
@@ -365,19 +396,26 @@ describe("#2823 — only `true` allows, on every reader of a guard's answer", ()
   });
 
   // Every reader handed the answer reads `then` in the guard's own error
-  // channel, so a `then` that throws is the guard failing — refused, never an
-  // escaping throw.
+  // channel, so a `then` that throws is the guard failing: it is reported as a
+  // guard that throws is.
   describe.each(DIRECT_ROWS)("%s — `then` throws on read", (_, reader) => {
-    it("is refused", async () => {
+    it("is the guard's own throw", async () => {
+      const failure = new Error("`then` threw");
       const answer = {
         // eslint-disable-next-line unicorn/no-thenable -- a hostile `then` accessor IS the subject
         get then(): never {
-          throw new Error("`then` threw");
+          throw failure;
         },
       };
+      const throwing: GuardFnFactory = () => () => {
+        throw failure;
+      };
 
+      await expect(reader.read(throwing)).resolves.toBe(
+        reader.crashed(failure),
+      );
       await expect(reader.read(answering(answer, false))).resolves.toBe(
-        reader.refused,
+        reader.crashed(failure),
       );
     });
   });

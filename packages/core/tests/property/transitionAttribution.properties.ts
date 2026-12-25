@@ -32,7 +32,7 @@ const REFUSALS = [
   "ROUTE_NOT_FOUND",
   "ROUTE_NOT_FOUND at navigateToState",
   "WRONG_CHANNEL",
-  "a plugin's emitTransitionError",
+  "an address that could not be read",
 ] as const;
 
 type Refusal = (typeof REFUSALS)[number];
@@ -119,8 +119,15 @@ function createHarness(): Harness {
       { name: "b", path: "/b" },
       { name: "search", path: "/search?q" },
       { name: "gone", path: "/gone" },
+      {
+        name: "refusing",
+        path: "/refusing/:id",
+        decodeParams: () => {
+          throw new Error("reading failed");
+        },
+      },
     ],
-    // WRONG_CHANNEL is not an expected rejection, so core logs it.
+    // Core logs WRONG_CHANNEL and the unread address: it expects neither.
     { defaultRoute: "home", logger: { level: "none" } },
   );
   const api = getPluginApi(router);
@@ -213,8 +220,8 @@ function createHarness(): Harness {
 
         break;
       }
-      case "a plugin's emitTransitionError": {
-        api.emitTransitionError(new Error("plugin report"));
+      case "an address that could not be read": {
+        void api.readPath("/refusing/1").navigate().catch(noop);
 
         break;
       }

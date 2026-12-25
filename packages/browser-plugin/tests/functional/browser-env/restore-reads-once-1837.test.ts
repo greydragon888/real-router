@@ -153,7 +153,7 @@ describe("#1837 — a restored entry is read ONCE per member", () => {
     globalThis.dispatchEvent(new PopStateEvent("popstate", { state: entry }));
     await new Promise((resolve) => setTimeout(resolve, 20));
 
-    // Falls back to `matchPath("/home")`, which is the `home` route.
+    // The address is read instead: `/home`, the `home` route.
     expect(router.getState()?.name).toBe("home");
 
     router.stop();

@@ -10,6 +10,7 @@ import { depositHydrationState } from "./hydrationScratchpad";
 
 import type { PluginApi } from "@real-router/core/api";
 import type {
+  PathReading,
   Router,
   SerializedRouterState,
   State,
@@ -74,7 +75,8 @@ export function urlRouterOf(router: Router): UrlRouter | undefined {
 
 /**
  * The same state: the same route with the same params and query, and for two
- * not-found states the same path.
+ * not-found states the same path. `left` is absent on a stopped router, and
+ * `validation-plugin` refuses to compare an absent state.
  */
 export function isSameState(
   router: Router,
@@ -83,17 +85,19 @@ export function isSameState(
 ): boolean {
   return right.name === UNKNOWN_ROUTE
     ? left?.name === UNKNOWN_ROUTE && left.path === right.path
-    : router.areStatesEqual(left, right, false);
+    : left !== undefined && router.areStatesEqual(left, right, false);
 }
 
+// A cancel, core's own or one a guard or a listener raised. An application's
+// error that only carries the code is a failure.
 const isCancellation = (error: unknown): boolean =>
-  (error as { code?: unknown } | null)?.code ===
-  errorCodes.TRANSITION_CANCELLED;
+  error instanceof RouterError &&
+  error.code === errorCodes.TRANSITION_CANCELLED;
 
 /** The reaction that keeps a dropped step from being reported unhandled. */
 const ignoreRejection = (): undefined => undefined;
 
-/** What {@link complete} answers when core cancels its navigation. */
+/** What {@link complete} answers when its navigation is cancelled. */
 interface Cancelled {
   readonly error: unknown;
 }
@@ -124,7 +128,8 @@ function reportFailure(api: PluginApi, error: unknown): void {
  * shows, and then ends the hold. It waits for the start and for any navigation
  * that runs, and moves only while the router is still on the server's state
  * and the browser on the address it opened: a navigation that takes the router
- * elsewhere ends it, and after a newer navigation supersedes the step's own,
+ * elsewhere ends it — with what refuses an address that cannot be read, which
+ * only the step names — and after a newer navigation supersedes the step's own,
  * it moves once more. A failure of the start's own transition removes the
  * step and ends the hold at once, so a navigation that commits in its place
  * writes its address. Stopping the router removes the step and ends the hold.
@@ -147,6 +152,8 @@ export function installCompletion(
   const removers: (() => void)[] = [];
   let removeMember: (() => void) | undefined;
   let starting = true;
+  // A router started again after a stop has a state too, and no step.
+  let stopped = false;
   let startContext: object | undefined;
   // The start's failure, which a step taken while the start ran rejects with.
   let failure: { readonly error: unknown } | undefined;
@@ -164,7 +171,7 @@ export function installCompletion(
   const settling: (() => void)[] = [];
   // The step, taken once.
   let step: Promise<void> | undefined;
-  // The rejections of the step's navigation core writes its line for.
+  // The rejections the step leaves to core to report.
   const reportedByCore = new Set<unknown>();
 
   const keep = (remove: () => void): void => {
@@ -228,7 +235,7 @@ export function installCompletion(
 
   // One move from `from`, the server's state. Answers the cancel of its
   // navigation when a newer navigation supersedes it, and `undefined` when
-  // the step is over. Throws when the router stays on the server's state.
+  // the step is over. Throws what the move fails with.
   const attempt = async (from: State): Promise<Cancelled | undefined> => {
     const here = router.getLocation();
 
@@ -250,13 +257,12 @@ export function installCompletion(
       });
     }
 
-    const target = addressState(api, address);
     const before = starts;
     const cancelled = await complete(
       router,
       api,
       from,
-      target,
+      api.readPath(address),
       payload,
       reportedByCore,
     );
@@ -276,6 +282,27 @@ export function installCompletion(
     // A cancel nothing took over — a guard's or a listener's — refuses the
     // move.
     throw cancelled.error;
+  };
+
+  // What refuses the address, once the application has taken the router off the
+  // server's state. Where it did so before the step moved, nothing else names
+  // it: the step's move, which reads the address, does not run. The rejection is
+  // core's, which starts no transition, so the router stays where it is. A stop
+  // ended the step, so nothing is read after one.
+  const refuseUnreadableAddress = async (): Promise<void> => {
+    if (stopped) {
+      return;
+    }
+
+    const reading = api.readPath(address);
+
+    if (reading.refused === undefined) {
+      return;
+    }
+
+    reportedByCore.add(reading.refused);
+
+    await reading.navigate();
   };
 
   const takeStep = async (): Promise<void> => {
@@ -325,11 +352,19 @@ export function installCompletion(
         superseded = cancelled.error;
         supersedes += 1;
       }
+
+      await refuseUnreadableAddress();
     } catch (error) {
-      // Each failure is one line. The start's failure is the start's to
-      // report, and core reports an error of the step's navigation it does
-      // not expect.
-      if (failure === undefined && !reportedByCore.has(error)) {
+      // Each failure is one line at most. The start's failure is the start's
+      // to report, and core reports an error of the step's navigation it does
+      // not expect. The line for a refusal or a cancel the router expects says
+      // that the router stays on the server's state, so there is none when the
+      // application has left it by now.
+      if (
+        failure === undefined &&
+        !reportedByCore.has(error) &&
+        !(isExpectedRejection(error) && onServerState() === undefined)
+      ) {
         reportFailure(api, error);
       }
 
@@ -373,14 +408,14 @@ export function installCompletion(
       api.addEventListener(
         events.TRANSITION_ERROR,
         (toState: State | undefined) => {
-          // Core reports a refusal that starts no transition on this event
+          // Core reports a failure that starts no transition on this event
           // too, while another transition runs (#2779): only a transition's
           // own error settles it.
           if (running === undefined || toState?.context === running.context) {
             settle(toState);
           }
 
-          // A refusal before any transition starts names no state.
+          // A failure before any transition starts names no state.
           if (toState !== undefined) {
             failsStart(toState);
           }
@@ -397,6 +432,7 @@ export function installCompletion(
     );
     keep(
       api.addEventListener(events.ROUTER_STOP, () => {
+        stopped = true;
         uninstall();
         release();
       }),
@@ -425,43 +461,49 @@ export function installCompletion(
 }
 
 /**
- * The step's move to `target`. A cancel of its navigation is answered, for
- * the step to judge. Any other failure leaves the router on the server's state
- * and rejects. A rejection of its navigation core does not expect goes into
- * `reportedByCore` first, whether or not it carries a cancel's code: core
- * writes its line for it.
+ * The step's move to the address: to the state it shows, the not-found page
+ * included, or into the refusal of an address that shows none. A cancel of its
+ * navigation is answered, for the step to judge. Any other failure rejects. A
+ * rejection of its navigation core does not expect goes into `reportedByCore`
+ * first, whether or not it carries a cancel's code: core writes its line for
+ * it.
  */
 async function complete(
   router: UrlRouter,
   api: PluginApi,
   adopted: State,
-  target: State,
+  reading: PathReading,
   payload: SerializedRouterState,
   reportedByCore: Set<unknown>,
 ): Promise<Cancelled | undefined> {
   let claim: Claim | undefined;
   let restore: (() => void) | undefined;
-  // `navigateToState` returned its promise: core's net holds what follows.
+  // `navigate` returned its promise: core's net holds what follows.
   let navigating = false;
 
   try {
+    const { state: target } = reading;
     // The same page: the same route with the same params. Two not-found
     // states are one page whatever their paths.
-    const mark = router.areStatesEqual(
-      { ...target, search: adopted.search },
-      adopted,
-      false,
-    )
-      ? KEEPS_PAGE
-      : LEAVES_PAGE;
+    const mark =
+      target !== undefined &&
+      router.areStatesEqual(
+        { ...target, search: adopted.search },
+        adopted,
+        false,
+      )
+        ? KEEPS_PAGE
+        : LEAVES_PAGE;
 
-    claim = claimNamespace(api);
-    claim?.write(target, mark);
-    restore = depositHydrationState(router, payload);
+    if (target !== undefined) {
+      claim = claimNamespace(api);
+      claim?.write(target, mark);
+      restore = depositHydrationState(router, payload);
+    }
 
     // A state that differs from the adopted one only in a key its path hides
     // prints the same path. A check that refuses it throws from the call.
-    const navigation = api.navigateToState(target, {
+    const navigation = reading.navigate({
       replace: true,
       force: true,
       forceDeactivate: true,
@@ -485,27 +527,6 @@ async function complete(
     restore?.();
     claim?.release();
   }
-}
-
-/**
- * The state the address `path` shows, or the not-found page at it under
- * `allowNotFound`. Throws when no route matches it otherwise.
- */
-function addressState(api: PluginApi, path: string): State {
-  const shown = api.matchPath(path);
-
-  if (shown !== undefined) {
-    return shown;
-  }
-
-  if (!api.getOptions().allowNotFound) {
-    throw new RouterError(errorCodes.ROUTE_NOT_FOUND, {
-      path,
-      message: `completeHydration: no route matches "${path}"`,
-    });
-  }
-
-  return api.makeState(UNKNOWN_ROUTE, {}, {}, path);
 }
 
 /** Claims the `hydration` namespace, or reports why it cannot. */

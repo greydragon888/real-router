@@ -198,10 +198,8 @@ export interface RouterPayloads {
     externalSignal?: AbortSignal | undefined;
   } & CancellabilityScope;
   /**
-   * RFC-10a §7.2 — FAIL and CANCEL carry their own data now. This is what kills
-   * the `#pending*` side channel (satellite S2): the action reads a parameter
-   * instead of instance fields written "just before send()", so the #949
-   * "valid only in this window" contract has no field left to attach to.
+   * `FAIL` and `CANCEL` carry their own data: the action reads a parameter, not
+   * an instance field that would be valid only around the `send` (#949).
    */
   FAIL: {
     /**
@@ -209,10 +207,8 @@ export interface RouterPayloads {
      * by reference against {@link RouterFSMContext.inflight}. `undefined` is
      * legal and means "not a navigation failure at all": the one no-navigation
      * sender (`Router.#unwindFailedStart`) takes `STARTING --FAIL--> IDLE`,
-     * which carries no `when`. Two others were retired rather than moved — the
-     * report in `RouterLifecycleNamespace` (a duplicate of that unwind) and the
-     * early validation errors, which emit `TRANSITION_ERROR` directly since the
-     * `READY→FAIL` edge went (RFC-10a §16.5).
+     * which carries no `when`. A failure before the announce sends no `FAIL`:
+     * `failNavigation` reports it past the machine.
      *
      * Typed `object` rather than `NavigationPlan` deliberately: the table needs
      * IDENTITY, not structure, and the machine must not learn the pipeline's
@@ -220,7 +216,7 @@ export interface RouterPayloads {
      */
     nav?: object | undefined;
     fromState?: State | undefined;
-    error?: unknown;
+    error?: Error | undefined;
   };
   /**
    * No `toState`: the ACTION reads it off the context instead (#1671). The
@@ -335,34 +331,27 @@ export function createInitialRouterFSMContext(): RouterFSMContext {
 
 /**
  * A FAIL naming no navigation is legal (start-unwind); one naming a navigation
- * that is no longer in flight is stale — it belongs to a navigation that has
- * already been superseded, and letting it through would move the machine out
- * from under the live one, turning its COMPLETE into a table no-op (#1609).
+ * that is no longer in flight is stale, and letting it through would move the
+ * machine out from under the live one, whose commit the table then refuses
+ * (#1609).
  *
  * ⚑ **The question is IDENTITY, asked by reference (#1648):** the payload names
  * its navigation by handing back the plan object, and `ctx.inflight` is the plan
- * the machine is carrying. Before that this compared two numbers, and the number
- * was one the sender had read out of the machine and stamped by hand — so the
- * table could only check what it was given honestly.
+ * the machine is carrying.
  *
- * ⚠ **It refuses a stale FAIL that `routeTransitionError` sends while another
- * navigation holds the band.** That sender sends `FAIL` whenever the machine is
- * in the band (#2787). A navigation the machine has moved past usually reaches
- * it restated by `asCancellation` as `TRANSITION_CANCELLED`, which goes to
- * `CANCEL` instead; it arrives raw where the liveness read answers for the other
- * navigation — a guard that redirects to a route an async guard holds and then
- * refuses (#2788) — and where application code starts a navigation inside
- * `completeTransition`'s own `FAIL`, through the caller's
- * `signal.removeEventListener`. Both are pinned in
- * `quiet-cancel-leaves-the-band-2787.test.ts`: with the predicate gone the stale
- * `FAIL` takes the other navigation's band, and that navigation's commit is
- * refused.
+ * ⚑ **What it refuses is the failure of a navigation that has COMMITTED.** The
+ * `COMPLETE` action runs application code, the caller's
+ * `signal.removeEventListener`, which may start a navigation and throw. The exit
+ * of a failed navigation (`failNavigation`) then names the committed one while
+ * the newer holds the band; admitted, that FAIL would end the newer one and
+ * refuse its commit — `quiet-cancel-leaves-the-band-2787.test.ts` holds it. A
+ * navigation that was CANCELLED does not arrive here: `asCancellation` restates
+ * its failure as `TRANSITION_CANCELLED`, and the exit sends no `FAIL` for that
+ * code (#2787).
  *
  * ⚑ **The division of labour with `asCancellation` (#1672).** The restatement
- * decides the half facing the CALLER — which code `navigate()` rejects with —
- * and this predicate the half facing SUBSCRIBERS: whether a stale report moves
- * the machine out from under the live navigation. The two controls above pin
- * this half; `mayFail → true` reds both.
+ * decides what `navigate()` rejects with; this predicate, whether a report moves
+ * the machine out from under another navigation.
  *
  * The `nav === undefined` half is dead: the one navigation-less sender
  * (`Router.#unwindFailedStart`) takes `STARTING --FAIL--> IDLE`, which carries
@@ -372,17 +361,14 @@ export function createInitialRouterFSMContext(): RouterFSMContext {
  * INVENTORY, not on an argument: every navigation-less FAIL must reach the
  * table only from `STARTING`.** One sender satisfies it — `#unwindFailedStart`
  * — gated on `isStarting()` and declared on that edge alone. A second one is
- * the edit this predicate cannot
- * survive: admitted from inside the band, its FAIL takes
- * `TRANSITION_STARTED/LEAVE_APPROVED --FAIL--> READY`, whose action names the
- * LIVE navigation as the failure and moves the machine out from under it —
- * committed, silently, with no `TRANSITION_SUCCESS` for anyone. Tightening
- * this disjunct is NOT the fix for such a sender — a
- * `nav !== undefined &&` form can only be covered while such a sender exists,
- * so the guard would live off the very defect it guards against. Check the
- * inventory when adding a `sendFail`; report early refusals through
- * `emitTransitionError` (channel (b) in `wireNamespaces`), which does not move
- * the machine.
+ * the edit this predicate cannot survive: admitted from inside the band, its
+ * FAIL takes `TRANSITION_STARTED/LEAVE_APPROVED --FAIL--> READY`, whose action
+ * names the LIVE navigation as the failure and moves the machine out from under
+ * it, so its commit is refused. Tightening this disjunct is NOT the fix for such
+ * a sender — a `nav !== undefined &&` form can only be covered while such a
+ * sender exists, so the guard would live off the very defect it guards against.
+ * `failure-report-authority-3088.test.ts` holds the inventory; an early refusal
+ * goes to `failNavigation`, which reports it without moving the machine.
  */
 const mayFail = (
   ctx: RouterFSMContext,
@@ -390,11 +376,10 @@ const mayFail = (
 ): boolean => payload?.nav === undefined || payload.nav === ctx.inflight;
 
 /**
- * The commit gate, as a condition on the edge the commit takes. Both halves of
- * the interim check it replaces are here: a superseded navigation is no longer
- * the object in `ctx.inflight` (the nested NAVIGATE replaced it), and a
- * terminated router has no COMPLETE edge at all — COMPLETE is declared from
- * LEAVE_APPROVED only.
+ * The commit gate, as a condition on the edge the commit takes. A superseded
+ * navigation is no longer the object in `ctx.inflight` (the nested NAVIGATE
+ * replaced it), and a terminated router has no COMPLETE edge at all — COMPLETE
+ * is declared from LEAVE_APPROVED only.
  *
  * ⚑ The `payload !== undefined` term is not defensive noise: `canSend(COMPLETE)`
  * may be asked WITHOUT a payload (engine INVARIANT "Totality over absence"), and
@@ -402,25 +387,22 @@ const mayFail = (
  * Spelling it out keeps the ask conservative, which is the direction this gate
  * must fail in.
  *
- * ⚑ **The IDENTITY term has no killing test, and it cannot have one:**
- * `completeTransition` reads no field of the caller's `opts` (#1719), so no
- * getter can start a second navigation after the outer one passes its last
- * liveness check, and the ⛔ below shows that no other carrier opens that
- * window. Measured 2026-09-08: dropping the term reds nothing. The tier's SIZE
- * is deliberately not quoted: it is not what the statement rests on, and it
- * goes stale weekly.
+ * ⚑ **No behaviour test reds when the IDENTITY term goes:** what does is
+ * `outcome-census-authority-2796.test.ts`, which reads the code. The term
+ * decides only for a second navigation parked in `LEAVE_APPROVED` between the
+ * outer one's last liveness check and its ask or its send.
  *
- * ⛔ **Not a coverage gap to close with a test — no test can reach it without
- * changing production code first.** Reaching it needs a second navigation parked
- * in `LEAVE_APPROVED` between the outer one's last liveness check and its ask,
- * and that window is empty by TWO independent constructions: above the ask stand
- * `hasRoute`, a `buildTransitionMeta` that reads the plan and `Object.freeze`,
- * none of which run application code; between the ask and the send stands only
+ * ⛔ **Not a coverage gap to close with a test.** The only application code in
+ * that window is the `aborted` accessor of a hand-made signal, which the checks
+ * themselves read, and navigating from one is not supported. The rest is empty by
+ * TWO independent constructions: above the ask stand `hasRoute`, a
+ * `buildTransitionMeta` that reads the plan and not the caller's `opts` (#1719),
+ * and `Object.freeze`; between the ask and the send stands only
  * `clearCanDeactivate`, which reads stored compiled forms rather than invoking
- * factories (#1649). The legal carriers were enumerated and each falls earlier:
- * an activation guard is caught by the liveness fence, `subscribeLeave` and
- * `onTransitionLeaveApprove` by the reentrancy ban, codecs and option callbacks
- * by the pre-start ban (#1610/#1665).
+ * factories (#1649). The legal carriers fall earlier: an activation guard is
+ * caught by the liveness fence, `subscribeLeave` and `onTransitionLeaveApprove`
+ * by the reentrancy ban, codecs and option callbacks by the pre-start ban
+ * (#1610/#1665).
  *
  * It stays for the day either of those two constructions changes — the table is
  * the last thing between a superseded navigation and a commit, and one reference
@@ -428,7 +410,7 @@ const mayFail = (
  * small: the superseded navigation's `COMPLETE` would fire, `commitNavigation`
  * would write ITS state over the live one and clear `inflight`, the announcement
  * would report that as a success, and the live navigation would then find no
- * edge and resolve a state nobody committed.
+ * edge: its caller gets `TRANSITION_CANCELLED`, its observers no end.
  *
  * ⚠ **The third term asks the SNAPSHOT, and re-reading the caller's object
  * instead is the one edit it cannot survive (#1717).** This predicate runs
@@ -554,10 +536,8 @@ type UnconditionalBandCancel = Readonly<
  *   the pre-boot window (#1647): a navigation or a 404 commit attempted from a
  *   start interceptor is refused by the table itself, so the window needs no
  *   facade predicate of its own.
- * - **`READY` has no `FAIL`.** Its absence is the answer to RFC-10a §16.5: the
- *   two senders it existed for are REPORTS to observers, not failures of a
- *   transition, so a stale `FAIL` there is a table no-op structurally — stronger
- *   than the `when` predicate that was drafted for it.
+ * - **`READY` has no `FAIL`.** No transition is in flight there to fail, so a
+ *   stale `FAIL` is a table no-op structurally — stronger than a `when` predicate.
  * - **The band has no `STOP`.** `stop()` from inside a transition is routed
  *   through `CANCEL` first; leaving `STOP` undeclared is what makes the
  *   terminate path go through the cancellation machinery instead of around it.
@@ -614,12 +594,10 @@ type DeclaredAbsences = Readonly<{
  * was then mutated away individually. Not one was dead. An edge belongs to
  * exactly one of three categories, and only the first is removable:
  *
- * 1. **No sender** — nothing left in core can send the event from this state.
- *    Removable, and the inventory of senders is the proof. The `READY→FAIL`
- *    edge was the one instance: it had two, both re-routed off the machine as
- *    reports, and the edge went with them (§16.5). Note that it was TRAVERSED
- *    while it lived — traversal did not make it necessary, and non-traversal
- *    does not make the others removable. The two facts are independent.
+ * 1. **No sender** — nothing in core can send the event from this state.
+ *    Removable, and the inventory of senders is the proof. A trace is not: an
+ *    edge it walks need not be necessary, and one it never walks need not be
+ *    removable.
  * 2. **Permission bit** — never traversed, load-bearing anyway, because it is
  *    read through `canSend()` rather than taken. The two `NAVIGATE` self-loops
  *    are these: `abortPreviousNavigation` walks the machine back to READY
@@ -743,15 +721,12 @@ const routerTransitions: TransitionTable<
       target: routerStates.TRANSITION_STARTED,
       update: beginNavigation,
     },
-    // ⚑ No FAIL edge from READY — the type refuses to compile one back
-    // (`DeclaredAbsences`), and RFC-10a §16.5 is answered by WHY: the edge
-    // existed for exactly two
-    // senders — early validation errors and the plugin-facing report — and both
-    // are channel (b): reports to observers, not failures of a transition. Once
-    // they emit directly, nothing legal is left to send FAIL from here, and a
-    // STALE one (a superseded navigation reporting late) becomes a table no-op
-    // structurally, which is stronger than the `mayFail` predicate the sketch
-    // proposed for it.
+    // ⚑ No FAIL edge from READY — the type refuses to compile one
+    // (`DeclaredAbsences`). What fails while the machine is here is no
+    // transition: a failure before the announce, the 404 door's and a plugin's
+    // report go to the observers past the machine, through `failNavigation`. So
+    // nothing legal sends FAIL from here, and a STALE one is a table no-op
+    // structurally, which is stronger than `mayFail`.
     [routerEvents.SYSTEM_COMMIT]: {
       target: routerStates.READY,
       update: commitSystemState,

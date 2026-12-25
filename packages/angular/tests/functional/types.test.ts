@@ -30,9 +30,9 @@ describe("RouteSignals type surface", () => {
 });
 
 describe("ErrorContext type surface", () => {
-  it("exposes $implicit RouterError + resetError callback", () => {
+  it("exposes the channel's error as $implicit, and a resetError callback", () => {
     expectTypeOf<ErrorContext>().toEqualTypeOf<{
-      $implicit: RouterError;
+      $implicit: RouterError | Error;
       resetError: () => void;
     }>();
   });

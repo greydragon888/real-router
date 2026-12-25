@@ -17,8 +17,8 @@ import { createStressRouter, noop, waitForTransitions } from "./helpers";
  * `isStateStrict` from `browser-env/state-guard` screens an entry's `params`
  * by prototype and by value: the bag must be a plain object, and each value, at
  * every level, a primitive, a `Date`, an array or a plain object — a top-level
- * value meets a fast-path check, a nested one the walk. An entry it refuses falls
- * through to the URL-matching fallback in `getRouteFromEvent`. Plain-object
+ * value meets a fast-path check, a nested one the walk. An entry it refuses
+ * leaves its address to be read. Plain-object
  * stress is already covered by `corrupted-state-storm.stress.ts` — this file
  * targets prototypes and values that only show up via reflection, each in an
  * entry that is otherwise a valid `users.view` record.

@@ -19,6 +19,7 @@ import {
   normalizeHashInput,
   safelyEncodePath,
   shouldReplaceHistory,
+  ownUrlToPath,
   urlToPath,
   withEntryPositions,
 } from "./browser-env";
@@ -182,6 +183,7 @@ function createBrowserPlugin(
     buildUrl: pluginBuildUrl,
     matchUrl: (url: string) =>
       api.matchPath(urlToPath(url, options.base)) ?? undefined,
+    urlToPath: (url: string) => ownUrlToPath(url, options.base),
     getLocation: () => browser.getLocation(),
     holdAddress: addressHold.holdAddress,
     replaceHistoryState: (
@@ -202,7 +204,6 @@ function createBrowserPlugin(
     router,
     api,
     browser,
-    allowNotFound: api.getOptions().allowNotFound,
     transitionOptions,
     loggerContext: LOGGER_CONTEXT,
     // The prefixing half only: the rollback is handed an already-resolved state

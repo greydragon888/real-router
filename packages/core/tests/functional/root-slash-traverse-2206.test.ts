@@ -3,34 +3,40 @@ import { describe, expect, it } from "vitest";
 import { createRouter } from "@real-router/core";
 import { getPluginApi } from "@real-router/core/api";
 
+import type { Route } from "@real-router/core";
+
 /**
- * #2206 — `SegmentMatcher.#traverse`'s root-`"/"` block carried
- * `/* v8 ignore start -- @preserve: root "/" is always in #staticCache *\/`.
+ * #2206 — what answers `matchPath("/")`: the static cache, or the root block of
+ * `SegmentMatcher.#traverse`.
  *
- * The premise is false, and not narrowly: instrumenting the block and running
- * the whole core suite reached it **284 times**, so it is ordinary traffic
- * rather than a corner. `"/"` enters `#staticCache` only from
- * `registerStandardRoute`, and only for a route that NORMALISES to `"/"`; a
- * table without one leaves the key absent, `match()` misses, and control
- * arrives here on every `matchPath("/")`.
+ * `"/"` enters `#staticCache` only from `registerStandardRoute`, and only for a
+ * route that NORMALISES to `"/"`. A table without one leaves the key absent,
+ * `match()` misses, and the block answers: ordinary traffic, not a corner.
  *
- * The three cells below are the three shapes that distinction produces. A and B
- * both execute the block and take a different arm of the `??`; C is the control
- * — the one shape the deleted comment described, where the cache answers and
- * the block is never entered.
- *
- * ⚠ The `?? this.#root.route` arm is NOT redundant, and the trap is that this
- * suite cannot say so: with the cache shipped as it is, that arm was never
- * VALUED once in those 284 hits (0/284), so deleting it leaves all 5227 tests
- * green and reads as dead-code removal. It is the cache-MISS fallback that the
- * `Stryker disable` reasons that argue "a miss falls through to #traverse"
- * rest on — two in `registration/index.ts` and two in this file, found by that
- * phrase rather than by a count carried here. The two beside them argue about
- * `cachedResult` instead and are not underwritten by this arm. Measured both
- * ways: with the cache write disabled, the arm present keeps the suite green
- * (5227 passed, their claim verbatim) and the arm removed fails 41 tests.
+ * A and B both execute the block: in A the root holds no route, in B its slash
+ * child answers. In C the cache answers and the block is never entered. D is the
+ * shape the two answer differently: a pathless group (`path: ""`) sits in the
+ * root's slash-child slot, which the block reads first, so only the cache
+ * answers the page, and with the cache write disabled D reddens.
  */
-describe("#2206 — matchPath('/') when no route normalises to '/'", () => {
+
+const page: Route = { name: "page", path: "/" };
+const about: Route = { name: "about", path: "/about" };
+
+/** A layout route: a segment of its own and no path of its own. */
+const group = (children: Route[]): Route => ({
+  name: "group",
+  path: "",
+  children,
+});
+
+const PAGE_AND_GROUP: readonly [string, Route[], string][] = [
+  ["inside it", [group([page, about])], "group.page"],
+  ["declared after it", [group([about]), page], "page"],
+  ["declared before it", [page, group([about])], "page"],
+];
+
+describe("#2206 — matchPath('/') from the cache and from the trie", () => {
   it("A · answers undefined when the root carries neither arm", () => {
     const router = createRouter([{ name: "x", path: "/x" }]);
 
@@ -54,6 +60,19 @@ describe("#2206 — matchPath('/') when no route normalises to '/'", () => {
 
     expect(getPluginApi(router).matchPath("/")?.name).toBe("home");
   });
+
+  it("D has a cell per place the page can stand in", () => {
+    expect(PAGE_AND_GROUP).toHaveLength(3);
+  });
+
+  it.each(PAGE_AND_GROUP)(
+    "D · the page at '/' wins over a pathless group: a page %s",
+    (_label, routes, name) => {
+      expect(getPluginApi(createRouter(routes)).matchPath("/")?.name).toBe(
+        name,
+      );
+    },
+  );
 
   it("B and C answer alike from opposite sides of the cache", () => {
     const viaTraverse = createRouter([{ name: "home", path: "" }]);

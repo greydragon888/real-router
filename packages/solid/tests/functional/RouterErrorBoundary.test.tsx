@@ -7,6 +7,8 @@ import { describe, beforeEach, afterEach, it, expect, vi } from "vitest";
 
 import { Link, RouterErrorBoundary, RouterProvider } from "@real-router/solid";
 
+import { labelOf } from "../helpers";
+
 import type { Router, RouterError, State } from "@real-router/core";
 import type { JSX } from "solid-js";
 
@@ -34,7 +36,9 @@ describe("RouterErrorBoundary", () => {
     render(
       () => (
         <RouterErrorBoundary
-          fallback={(error) => <div data-testid="fallback">{error.code}</div>}
+          fallback={(error) => (
+            <div data-testid="fallback">{labelOf(error)}</div>
+          )}
         >
           <div data-testid="children">App Content</div>
         </RouterErrorBoundary>
@@ -54,7 +58,9 @@ describe("RouterErrorBoundary", () => {
     render(
       () => (
         <RouterErrorBoundary
-          fallback={(error) => <div data-testid="fallback">{error.code}</div>}
+          fallback={(error) => (
+            <div data-testid="fallback">{labelOf(error)}</div>
+          )}
         >
           <div data-testid="children">App Content</div>
         </RouterErrorBoundary>
@@ -81,7 +87,9 @@ describe("RouterErrorBoundary", () => {
     render(
       () => (
         <RouterErrorBoundary
-          fallback={(error) => <div data-testid="fallback">{error.code}</div>}
+          fallback={(error) => (
+            <div data-testid="fallback">{labelOf(error)}</div>
+          )}
         >
           <div>App</div>
         </RouterErrorBoundary>
@@ -110,7 +118,9 @@ describe("RouterErrorBoundary", () => {
     render(
       () => (
         <RouterErrorBoundary
-          fallback={(error) => <div data-testid="fallback">{error.code}</div>}
+          fallback={(error) => (
+            <div data-testid="fallback">{labelOf(error)}</div>
+          )}
         >
           <div data-testid="children">App</div>
         </RouterErrorBoundary>
@@ -145,7 +155,7 @@ describe("RouterErrorBoundary", () => {
         <RouterErrorBoundary
           fallback={(error, resetError) => (
             <div data-testid="fallback">
-              {error.code}
+              {labelOf(error)}
               <button data-testid="dismiss" onClick={resetError}>
                 Dismiss
               </button>
@@ -183,7 +193,7 @@ describe("RouterErrorBoundary", () => {
         <RouterErrorBoundary
           fallback={(error, resetError) => (
             <div data-testid="fallback">
-              {error.code}
+              {labelOf(error)}
               <button data-testid="dismiss" onClick={resetError}>
                 Dismiss
               </button>
@@ -227,7 +237,9 @@ describe("RouterErrorBoundary", () => {
     render(
       () => (
         <RouterErrorBoundary
-          fallback={(error) => <div data-testid="fallback">{error.code}</div>}
+          fallback={(error) => (
+            <div data-testid="fallback">{labelOf(error)}</div>
+          )}
           onError={onError}
         >
           <div>App</div>
@@ -261,7 +273,9 @@ describe("RouterErrorBoundary", () => {
     render(
       () => (
         <RouterErrorBoundary
-          fallback={(error) => <div data-testid="fallback">{error.code}</div>}
+          fallback={(error) => (
+            <div data-testid="fallback">{labelOf(error)}</div>
+          )}
           onError={onError}
         >
           <div>App</div>
@@ -286,7 +300,9 @@ describe("RouterErrorBoundary", () => {
     render(
       () => (
         <RouterErrorBoundary
-          fallback={(error) => <div data-testid="fallback">{error.code}</div>}
+          fallback={(error) => (
+            <div data-testid="fallback">{labelOf(error)}</div>
+          )}
           onError={handler()}
         >
           <div>App</div>
@@ -349,7 +365,9 @@ describe("RouterErrorBoundary", () => {
     render(
       () => (
         <RouterErrorBoundary
-          fallback={(error) => <div data-testid="fallback">{error.code}</div>}
+          fallback={(error) => (
+            <div data-testid="fallback">{labelOf(error)}</div>
+          )}
         >
           <Link routeName="dashboard" data-testid="link">
             Go to Dashboard
@@ -381,12 +399,12 @@ describe("RouterErrorBoundary", () => {
       () => (
         <RouterErrorBoundary
           fallback={(error) => (
-            <div data-testid="outer-fallback">{error.code}</div>
+            <div data-testid="outer-fallback">{labelOf(error)}</div>
           )}
         >
           <RouterErrorBoundary
             fallback={(error) => (
-              <div data-testid="inner-fallback">{error.code}</div>
+              <div data-testid="inner-fallback">{labelOf(error)}</div>
             )}
           >
             <div data-testid="children">App</div>
@@ -426,7 +444,9 @@ describe("RouterErrorBoundary", () => {
     const { unmount } = render(
       () => (
         <RouterErrorBoundary
-          fallback={(error) => <div data-testid="fallback">{error.code}</div>}
+          fallback={(error) => (
+            <div data-testid="fallback">{labelOf(error)}</div>
+          )}
           onError={onError}
         >
           <div>App</div>
@@ -445,7 +465,7 @@ describe("RouterErrorBoundary", () => {
   });
 
   it("resetError then same cached error", async () => {
-    const observedErrors: RouterError[] = [];
+    const observedErrors: (RouterError | Error)[] = [];
 
     render(
       () => (
@@ -455,7 +475,7 @@ describe("RouterErrorBoundary", () => {
 
             return (
               <div data-testid="fallback">
-                {error.code}
+                {labelOf(error)}
                 <button data-testid="dismiss" onClick={resetError}>
                   Dismiss
                 </button>

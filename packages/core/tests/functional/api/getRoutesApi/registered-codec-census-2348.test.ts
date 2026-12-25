@@ -309,7 +309,6 @@ describe("a codec wrapper is recorded where it is stored and read back where a c
     ).toStrictEqual([
       "namespaces/RoutesNamespace/RoutesNamespace.ts · this.#store.config.decoders",
       "namespaces/RoutesNamespace/RoutesNamespace.ts · this.#store.config.encoders",
-      "namespaces/RoutesNamespace/RoutesNamespace.ts · this.#store.config.encoders",
       "wiring/wireNamespaces.ts · store.config.decoders",
       "wiring/wireNamespaces.ts · store.config.encoders",
     ]);

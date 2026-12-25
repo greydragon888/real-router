@@ -8,6 +8,6 @@ export interface RouteSignals<P extends Params = Params> {
 }
 
 export interface ErrorContext {
-  $implicit: RouterError;
+  $implicit: RouterError | Error;
   resetError: () => void;
 }

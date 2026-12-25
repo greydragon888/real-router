@@ -250,8 +250,8 @@ describe("SegmentMatcher", () => {
   // is written under the NAME recorded on that position. Two routes sharing a
   // position under DIFFERENT names is unrepresentable — first registration wins
   // the name and the second route silently captures under the wrong key, which
-  // through core's rewritePathOnMatch becomes a hard start() crash. Registration
-  // must reject the ambiguity loudly instead of corrupting matches.
+  // core's print of the matched state turns into a hard start() crash.
+  // Registration must reject the ambiguity loudly instead of corrupting matches.
 
   describe("registerTree — param-name conflict detection (#736)", () => {
     /** Builds a root with two sibling top-level routes. */
@@ -615,6 +615,14 @@ describe("SegmentMatcher", () => {
           /Regex constraints are not supported/u,
         );
       }
+    });
+
+    it("advises noMatch() from decodeParams for a value that does not fit (#3017)", () => {
+      expect(() =>
+        createMatcher([{ name: "r", path: String.raw`/:id<\d+>` }]),
+      ).toThrow(
+        "for a value that does not fit, throw noMatch() from the decodeParams of every route whose URL carries it",
+      );
     });
   });
 
@@ -4132,10 +4140,7 @@ describe("SegmentMatcher", () => {
       // revision of this cell pinned the opposite — "rethrow anything that is
       // not a `URIError`". That makes the default fail-OPEN, and the contract
       // then rests on an enumeration of every thrower reachable from the parse
-      // being complete; it was not, twice. `match()` must never throw on INPUT,
-      // and no caller of `matchPath` catches — `browser-plugin`, `hash-plugin`,
-      // four sites in `navigation-plugin`, `ssr-utils.getStaticPaths`, and
-      // `preload-plugin`'s `mouseover` listener.
+      // being complete; it was not, twice. `match()` must never throw on INPUT.
       //
       // So: an UNTAGGED error, of any class, is swallowed like the `URIError`.
       const onUntaggedConfigLookalike = build(() => {

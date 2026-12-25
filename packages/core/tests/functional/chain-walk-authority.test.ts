@@ -53,10 +53,10 @@ import { describe, expect, it } from "vitest";
  * recorded here as an unexamined member rather than a filed defect.
  *
  * ⚠ **Neither shape is wrong by itself**, and this table does not pretend
- * otherwise. Walking the chain is CORRECT on an `Error` (`"cause" in thrown`), on
- * the router instance (methods live on the prototype), and on any bag core built
- * a line earlier. Every entry therefore carries a verdict and a reason, and the
- * assertion is on the whole set: a new site must be classified, not merely added.
+ * otherwise. Walking the chain is CORRECT on the router instance (methods live on
+ * the prototype), and on any bag core built a line earlier. Every entry therefore
+ * carries a verdict and a reason, and the assertion is on the whole set: a new
+ * site must be classified, not merely added.
  *
  * ⚠ **Addressed by file + the matched text, never by line number** — the sites
  * this file exists to watch are edited often, and a `:NNN` citation rots on the
@@ -1085,10 +1085,6 @@ describe("where core walks a chain it does not own", () => {
       // does not own, so an inherited one has one more reason not to decide.
       "namespaces/RoutesNamespace/helpers.ts · for (const key in source) { #2":
         "for-in",
-      // An `Error`'s `cause` lives on the prototype for a subclass; own-only would
-      // be the bug here.
-      'namespaces/NavigationNamespace/transition/errorHandling.ts · "cause" in thrown':
-        "in-on-param",
       // `extendRouter`'s conflict check MUST see inherited members — the router's
       // methods are on its prototype, and that is exactly what it guards against.
       "api/getPluginApi.ts · key in router": "in-on-param",

@@ -74,10 +74,10 @@ Invariants verified by property-based tests in `tests/property/`.
 
 | # | Invariant | Why it must hold |
 |---|-----------|-----------------|
-| 1 | **Falls back to the RESOLVING door when `buildUrl` returns undefined** | URL plugins (`browser-plugin`, `navigation-plugin`) may bail; `Link` must still render an href, built from `forwardState` + `buildPath` so `forwardTo` resolves without the commit-time diagnostic (#2250 / #2248) |
+| 1 | **Falls back to the RESOLVING door when `buildUrl` returns undefined** | URL plugins (`browser-plugin`, `navigation-plugin`) may bail; `Link` must still render an href, built from `forwardState` + `buildPathResolved` so `forwardTo` resolves without the commit-time diagnostic (#2250 / #2248) |
 | 2 | **Falls back to the same door when `buildUrl` is absent** | Memory/console runtimes ship without a URL plugin |
 | 3 | **Prefers `buildUrl` when defined and non-undefined** | The URL plugin is authoritative on the rendered href |
-| 4 | **Throws → undefined + `console.error`** | `<Link>` must render without href rather than crash; error log helps consumers diagnose missing routes |
+| 4 | **A throw → `undefined` + one `console.error`** — "Route … is not defined" for a route the table lacks, "The href of route … could not be built" with the error for any other | `<Link>` must render without href rather than crash; the line tells a missing route from a callback that threw |
 | 5 | **Hash encoding (RFC 3986 + defensive `%23` for `#`)** — fallback path appends `encodeURI(hash).replaceAll("#", "%23")` | `encodeURI` does not encode `#`; without the defensive replace, a hash containing `#` produces an invalid URL |
 | 6 | **Leading `#` is stripped** — `hash="#x"` and `hash="x"` produce the same href | Convenience accepted defensively; the leading `#` is not part of the fragment |
 | 7 | **Empty hash → no `#` suffix** — `hash === ""` (or `"#"` after strip) returns the bare path | Avoids stray `/path#` in href attributes |

@@ -190,44 +190,42 @@ describe("a guard's promise is honoured from any realm (#2251)", () => {
 
   it("a hostile `then` fails the navigation through the guard's own channel", async () => {
     // Reading `then` runs application code — an accessor or a `Proxy` trap — and
-    // this is the FIRST read, so a throw originates here. It must reach the same
-    // error channel a throwing guard does, not escape as a bare `TypeError`. The
-    // refusal carries the throw's message, which a refusal of the answer as a
-    // non-boolean would not: its message is the code. It names the guarded
-    // segment, as a throwing guard's refusal does.
-    for (const [message, hostile] of [
-      [
-        "hostile accessor",
-        (): unknown => ({
-          // eslint-disable-next-line unicorn/no-thenable -- a hostile `then` accessor IS the subject
-          get then(): never {
-            throw new TypeError("hostile accessor");
-          },
-        }),
-      ],
-      [
-        "hostile trap",
-        (): unknown =>
-          new Proxy(
-            {},
-            {
-              get(): never {
-                throw new TypeError("hostile trap");
-              },
+    // this is the FIRST read, so a throw originates here. It leaves by the
+    // channel a throwing guard's error leaves by: the caller and
+    // `onTransitionError` get the thrown object, where a refusal of the answer
+    // as a non-boolean would be a `CANNOT_ACTIVATE`.
+    for (const hostile of [
+      (failure: TypeError): unknown => ({
+        // eslint-disable-next-line unicorn/no-thenable -- a hostile `then` accessor IS the subject
+        get then(): never {
+          throw failure;
+        },
+      }),
+      (failure: TypeError): unknown =>
+        new Proxy(
+          {},
+          {
+            get(): never {
+              throw failure;
             },
-          ),
-      ],
-    ] as const) {
+          },
+        ),
+    ]) {
+      const failure = new TypeError("hostile `then`");
+      const observed: unknown[] = [];
       const router = await started({
-        canActivate: () => hostile as never,
+        canActivate: () => (() => hostile(failure)) as never,
       });
 
-      await expect(router.navigate("gated")).rejects.toSatisfy(
-        (error: RouterError) =>
-          error.code === errorCodes.CANNOT_ACTIVATE &&
-          error.message === message &&
-          error.segment === "gated",
-      );
+      router.usePlugin(() => ({
+        onTransitionError: (_toState, _fromState, error) => {
+          observed.push(error);
+        },
+      }));
+
+      await expect(router.navigate("gated")).rejects.toBe(failure);
+
+      expect(observed).toStrictEqual([failure]);
 
       router.stop();
     }
@@ -267,6 +265,36 @@ describe("a guard's promise is honoured from any realm (#2251)", () => {
         error.code === errorCodes.CANNOT_ACTIVATE &&
         error.message === errorCodes.CANNOT_ACTIVATE,
     );
+
+    router.stop();
+  });
+});
+
+describe("an Error a guard throws arrives as itself from any realm (#3088)", () => {
+  it("a FOREIGN Error reaches the caller and the observers as the object it is", async () => {
+    // eslint-disable-next-line sonarjs/code-eval -- as above: the only way to mint an Error of another realm
+    const failure = vm.runInContext(
+      "new TypeError('Failed to fetch')",
+      context,
+    ) as Error;
+    const observed: unknown[] = [];
+    const router = await started({
+      canActivate: () => () => {
+        throw failure;
+      },
+    });
+
+    router.usePlugin(() => ({
+      onTransitionError: (_toState, _fromState, error) => {
+        observed.push(error);
+      },
+    }));
+
+    // What makes it foreign: a carrier would arrive if this alone decided.
+    expect(failure).not.toBeInstanceOf(Error);
+    await expect(router.navigate("gated")).rejects.toBe(failure);
+    expect(observed).toHaveLength(1);
+    expect(observed[0]).toBe(failure);
 
     router.stop();
   });

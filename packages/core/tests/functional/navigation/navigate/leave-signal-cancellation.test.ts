@@ -3,7 +3,7 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { createRouter, errorCodes, events } from "@real-router/core";
 import { getLifecycleApi, getPluginApi } from "@real-router/core/api";
 
-import { captureSyncThrow } from "../../../helpers";
+import { captureSyncThrow, carries } from "../../../helpers";
 
 import type { Route, Router } from "@real-router/core";
 
@@ -316,7 +316,7 @@ describe("subscribeLeave signal — cancellation contract (#722)", () => {
       expect(signal?.reason).toBe(boom);
     });
 
-    it("guard path: a rejecting activation guard aborts the signal with RouterError(CANNOT_ACTIVATE)", async () => {
+    it("guard path: a refusing activation guard aborts the signal with RouterError(CANNOT_ACTIVATE)", async () => {
       const router = (active = createRouter(ROUTES));
 
       getLifecycleApi(router).addActivateGuard("users", () => () => false);
@@ -349,7 +349,7 @@ describe("subscribeLeave signal — cancellation contract (#722)", () => {
      * `finally` left the whole tier green, because every existing case reached
      * the failure through the synchronous arc.
      */
-    it("guard path, ASYNC guard: the rejecting guard still aborts the captured signal", async () => {
+    it("guard path, ASYNC guard: the refusing guard still aborts the captured signal", async () => {
       const router = (active = createRouter(ROUTES));
 
       getLifecycleApi(router).addActivateGuard("users", () => async () => {
@@ -377,6 +377,79 @@ describe("subscribeLeave signal — cancellation contract (#722)", () => {
       expect((signal?.reason as { code?: string } | undefined)?.code).toBe(
         errorCodes.CANNOT_ACTIVATE,
       );
+    });
+
+    describe("a thrown value that is not an Error: the reason is the Error the caller gets (#3088)", () => {
+      /** Where application code fails the navigation to `users` with `value`. */
+      const FAILING: readonly (readonly [
+        label: string,
+        install: (router: Router, value: unknown) => void,
+      ])[] = [
+        [
+          "a guard throws it",
+          (router, value) => {
+            getLifecycleApi(router).addActivateGuard("users", () => () => {
+              throw value;
+            });
+          },
+        ],
+        [
+          "a guard rejects with it",
+          (router, value) => {
+            getLifecycleApi(router).addActivateGuard(
+              "users",
+              () => () => Promise.reject(value),
+            );
+          },
+        ],
+        [
+          "a leave listener throws it",
+          (router, value) => {
+            router.subscribeLeave(() => {
+              throw value;
+            });
+          },
+        ],
+        [
+          "a leave listener rejects with it",
+          (router, value) => {
+            router.subscribeLeave(() => Promise.reject(value));
+          },
+        ],
+      ];
+
+      const VALUES = [
+        ["a string", "expired"],
+        ["undefined", undefined],
+      ] as const;
+
+      it("the tables register their cells", () => {
+        expect(FAILING).toHaveLength(4);
+        expect(VALUES).toHaveLength(2);
+      });
+
+      describe.each(VALUES)("%s", (_value, value) => {
+        it.each(FAILING)("%s", async (_label, install) => {
+          const router = (active = createRouter(ROUTES, {
+            logger: { level: "none" },
+          }));
+          let signal: AbortSignal | undefined;
+
+          await router.start("/");
+          router.subscribeLeave((payload) => {
+            signal = payload.signal;
+          });
+          install(router, value);
+
+          const failure: unknown = await router
+            .navigate("users")
+            .catch((error: unknown) => error);
+
+          expect(failure).toSatisfy(carries(value));
+          expect(signal?.aborted).toBe(true);
+          expect(signal?.reason).toBe(failure);
+        });
+      });
     });
   });
 });

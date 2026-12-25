@@ -219,7 +219,7 @@ function createMatcher(options?: CreateMatcherOptions): Matcher {
 ```
 createMatcher(options) → matcher
 matcher.registerTree(tree) → ready for matching
-matcher.match(path) → MatchResult | undefined
+matcher.match(path, declined?) → MatchResult | undefined
 matcher.buildPath(name, params, search, opts) → string
 matcher.getSegmentsByName(name) → RouteTree[] | undefined
 matcher.getMetaByName(name) → RouteTreeStateMeta | undefined
@@ -287,7 +287,7 @@ validateRoutePath(path, routeName, methodName, parentNode?)
 | Double slashes                   | `"//users"`                     | Malformed URLs                                                         |
 | Tilde under parameterized parent | `"~/admin"` under `"/:id"`      | Ambiguous matching                                                     |
 | Optional modifier                | `"/:id?"`, `"/*rest?"`          | Optionality is expressed with sibling routes (`optional-removed`)      |
-| Regex constraint                 | `"/:id<\d+>"`, `"/a>b"`         | `<`/`>` reserved; validate the value in a guard (`constraint-removed`) |
+| Regex constraint                 | `"/:id<\d+>"`, `"/a>b"`         | `<`/`>` reserved; `decodeParams` throws `noMatch()` (`constraint-removed`) |
 | Fused mid-segment marker         | `"/a:b"`, `"/x:id"`             | almost always a typo for `/a/:b`                                       |
 | Duplicate param name             | `"/:id/:id"`, `"/:x/*x"`        | the second binding silently overwrites the first at match              |
 | Non-ASCII static segment         | `"/café"`, `"/меню"`            | match compares statics raw and rejects non-ASCII input — never matches |
@@ -388,7 +388,7 @@ const { tree, matcher } = rebuildTree(definitions, rootPath, matcherOptions);
 
 | Facade method                        | Delegates to                                      | route-tree API                          |
 | ------------------------------------ | ------------------------------------------------- | --------------------------------------- |
-| `matchPath(path)`                    | `matcher.match(path)`                             | `MatchResult` extraction                |
+| `matchPath(path)`                    | `matcher.match(path, declined?)`                  | `MatchResult` extraction                |
 | `buildPath(route, params, search)`   | `matcher.buildPath(route, params, search, opts)`  | Path string building                    |
 | `hasRoute(name)`                     | `matcher.hasRoute(name)`                          | Boolean check                           |
 | `getUrlParams(name)`                 | `matcher.getSegmentsByName(name)`                 | `segment.paramMeta.urlParams` iteration |
@@ -482,8 +482,12 @@ Tree diff algorithm — identify exactly which routes changed between two trees.
 #### Param value validation & typed params
 
 The path grammar has no inline regex constraints (`:id<\d+>`) — `<` and `>` are
-reserved in path segments. To restrict a param's values today, validate in a guard
-(`canActivate`) or app code. The planned direction for typed/validated params is
+reserved in path segments. To restrict the values a URL may carry, throw
+`noMatch()` from the `decodeParams` of every route whose URL carries the param:
+the URL goes to a catch-all route or to no route. A match asks the decoder of the
+matched route alone, so a parent's does not judge its children's URLs. The decoder
+judges URLs alone; the params a caller hands `navigate()` are for a guard
+(`canActivate`). The planned direction for typed/validated params is
 **typed params** ("type as data"), not composable regex constraints.
 
 ### Likely Not Worth Investigating

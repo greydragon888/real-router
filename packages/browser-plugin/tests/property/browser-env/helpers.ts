@@ -214,25 +214,9 @@ export function createSpyBrowser(): SpyBrowser {
 
 // --- getRouteFromEvent: mock PluginApi & PopStateEvent ---
 
-export function createMockPluginApi(
-  matchResult: { name: string; params: Params } | undefined,
-): PluginApi {
-  // popstate-utils now synthesizes a State via api.makeState when evt.state
-  // is structurally valid (#525), and matchPath now returns a full State as
-  // well. The mock surfaces both shapes so getRouteFromEvent can produce a
-  // structurally-correct State on either branch.
+/** The one member `getRouteFromEvent` calls: `api.makeState` (#525). */
+export function createMockPluginApi(): PluginApi {
   return {
-    matchPath: () =>
-      matchResult
-        ? {
-            name: matchResult.name,
-            params: matchResult.params,
-            search: {},
-            path: "/matched",
-            transition: STUB_TRANSITION,
-            context: {},
-          }
-        : undefined,
     makeState: (
       name: string,
       params: Params,

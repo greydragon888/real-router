@@ -395,11 +395,11 @@ export function validateBuildPathArgs(route: unknown): asserts route is string {
  *
  * A declared QUERY name carrying a value in the PATH bag is the v1 spelling the
  * channel split retired. The committing doors already answer — `navigate` throws
- * a `TypeError`, `canNavigateTo` returns `false` — but `buildPath` prints an
- * href without the key and `isActiveRoute` judges the location that href
- * describes. Both are right about their own question, and both leave the caller
- * with a wrong URL in the DOM that only a plain left-click ever complains about:
- * a ⌘-click, a copied link and SSR markup all follow it in silence.
+ * a `TypeError`, `canNavigateTo` returns `false` — but `buildPath` prints a
+ * URL without the key and `isActiveRoute` judges the location that URL
+ * describes. Both are right about their own question, and both leave a direct
+ * caller with an answer about another URL, in silence. A `<Link>` renders no
+ * `href` for such a key and says why.
  *
  * ⚠ **A warning, not a throw.** Neither door has an error channel — one returns a
  * string, the other a boolean — and #2124 measured that wiring core's guard here
@@ -449,9 +449,9 @@ export function createMisChanneledKeyReporter(
     logger.warn(
       "router",
       `Route "${routeName}" declares \`${key}\` as a query param, but it was given in the ` +
-        `\`params\` bag — the path channel. The URL is built without it, so the href does not match ` +
-        `what you asked for; a plain click throws, but a ⌘-click, a copied link and server-rendered ` +
-        `markup all follow the wrong URL in silence. Pass it in \`search\` instead.`,
+        `\`params\` bag — the path channel. \`router.buildPath\` prints the URL without it and ` +
+        `\`router.isActiveRoute\` does not compare it with the page's query, while \`router.navigate\` ` +
+        `throws on the same arguments. Pass it in \`search\` instead.`,
     );
   };
 }

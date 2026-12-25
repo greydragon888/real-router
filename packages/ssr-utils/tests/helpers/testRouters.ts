@@ -22,9 +22,8 @@ const routes: Route[] = [
   {
     name: "auth-protected",
     path: "/auth-protected",
-    // Guard rejects with a plain object (not an Error) — exercises the
-    // wrapSyncError plain-object path. Guards cannot redirect; the object's
-    // fields are merely carried as RouterError metadata.
+    // Guard rejects with a plain object (not an Error). Guards cannot redirect:
+    // the object is the `cause` of the `Error` the caller gets.
     canActivate: () => () =>
       // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors
       Promise.reject({

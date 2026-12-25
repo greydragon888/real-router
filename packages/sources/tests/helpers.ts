@@ -1,8 +1,13 @@
+import { RouterError } from "@real-router/core";
 import { vi } from "vitest";
 
 import type { Router, State } from "@real-router/core";
 
 type NavigateOptions = NonNullable<Parameters<Router["navigate"]>[3]>;
+
+/** What names a snapshot's error: a `RouterError`'s code, another error's name, `null` for none. */
+export const labelOf = (error: RouterError | Error | null): string | null =>
+  error instanceof RouterError ? error.code : (error?.name ?? null);
 
 /**
  * Stands in for a URL plugin: each transition publishes the fragment its

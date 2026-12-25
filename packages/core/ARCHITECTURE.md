@@ -62,7 +62,7 @@ core/
 │       ├── ingest.ts               — putField / copyFields: a write under a key core did not choose
 │       ├── logger/                 — RouterLogger — one instance per router
 │       ├── plainBag.ts             — isPlainBag / shapeOf: whether a caller's bag is a plain object, and how a refusal names it
-│       ├── reportUnhandled.ts      — reportUnawaited: start()'s net, which logs an unexpected rejection nothing subscribed to (every one, where the promise class refuses a subclass); reportUnexpected: the report of both nets
+│       ├── reportUnhandled.ts      — reportUnawaited: start()'s net, which logs an unexpected rejection nothing subscribed to (every one, where the promise class refuses a subclass); reportUnexpected: the report of both nets and of the 404 door
 │       └── thenable.ts             — adoptThenable: how core takes what a callback returned
 ```
 
@@ -90,7 +90,7 @@ graph TD
 | **src/types**                 | Shared type definitions (the `/types` subpath)                                                                                                                                                                                                                                                                                                                           | All modules                                                                                                                                                                                                        |
 | **src/utils/ingest**          | Ingestion primitives — one discipline for writing into a record under a key core did not choose (the `/utils` subpath)                                                                                                                                                                                                                                                   | Every layer, and the plugins                                                                                                                                                                                       |
 | **src/utils/thenable**        | `adoptThenable()` — takes what a callback returned: one read of `then`, and a promise core holds (the `/utils` subpath)                                                                                                                                                                                                                                                  | Listeners, hooks, the logger's callback, guards and their factories, both interceptor seams, checks, teardowns, the plugin factory, option callbacks, codecs, `forwardTo` callbacks and a param value's `toString` |
-| **src/utils/reportUnhandled** | `reportUnawaited()` — settles as its source does, and logs a rejection core does not expect when nothing subscribed to the promise it returned, or every one where the promise class refuses a subclass (the `/utils` subpath); `reportUnexpected()` — the report both nets make, which goes to `console.error` when the logger's `error` or the rejection's read throws | `start()`, and a plugin for a promise it hands out; `reportUnexpected`: `reportUnawaited` and the `navigate` family's `#settle`                                                                                    |
+| **src/utils/reportUnhandled** | `reportUnawaited()` — settles as its source does, and logs a rejection core does not expect when nothing subscribed to the promise it returned, or every one where the promise class refuses a subclass (the `/utils` subpath); `reportUnexpected()` — the report of both nets and the 404 door: to `console.error` if the logger's `error` or the failure's read throws | `start()`, and a plugin for a promise it hands out; `reportUnexpected`: `reportUnawaited`, the `navigate` family's `#settle` and `navigateToNotFound()`                                                            |
 
 (`package.json` names no other `@real-router/*` package in any dependency field, and there are no runtime `dependencies`.)
 
@@ -290,7 +290,7 @@ fsm.on("TRANSITION_STARTED", "CANCEL", handleCancel);
 fsm.on("LEAVE_APPROVED", "CANCEL", handleCancel);
 
 // FAIL — NOT on READY: everything reporting a failure from READY reports to
-// observers rather than failing a transition, so it emits directly.
+// observers rather than failing a transition, so it goes past the machine.
 //
 // ⚑ SPLIT BY EDGE, which is why the payload carries no `toState`. The two
 // in-band registrations read ctx.inflight; STARTING names NONE, because
@@ -320,8 +320,10 @@ net for a router that cannot be returned there. `STARTING` also accepts
 `STOP → IDLE`, so a `stop()` while `start()` is parked in an async interceptor
 cancels the start.
 
-All router events are consequences of FSM transitions, never manual calls. No
-boolean lifecycle flags.
+The events of a transition and of the router's lifecycle are consequences of FSM
+transitions, never manual calls. One report is made past the machine: a
+`TRANSITION_ERROR` for a failure that has no transition to fail
+([Error Routing](#error-routing)). No boolean lifecycle flags.
 
 **The table owns the committed state.** `current` / `previous` are fields of
 `RouterFSMContext`, written by four edge `update`s and nothing else — `readonly`
@@ -333,11 +335,11 @@ carries the two commits that are not transitions — `navigateToNotFound`'s bypa
 and the `replace()` revalidation. A `send` with no edge is a silent table no-op,
 which is why the commit sites ask `canSend` first and throw.
 
-⚠ **There is no `READY → FAIL` edge, and its absence is deliberate.** Early
-validation errors and the plugin-facing `emitTransitionError` are REPORTS to
-observers rather than failures of a transition, so they emit directly.
-`STARTING --FAIL--> IDLE` stays unconditional — that is how a failed `start()`
-unwinds.
+⚠ **There is no `READY → FAIL` edge, and its absence is deliberate.** A failure
+before the announce, the 404 door's and an address `PluginApi.readPath` could
+not read are REPORTS to observers rather than failures of a transition, so they
+go past the machine ([Error Routing](#error-routing)). `STARTING --FAIL--> IDLE`
+stays unconditional — that is how a failed `start()` unwinds.
 
 ## Navigation Pipeline
 
@@ -409,7 +411,7 @@ dropping either side silently regresses one case.
            ▼
 ┌──────────────────────┐
 │  Build target state  │  buildNavigateState(): the checks at navigate:state, then src/pipeline: canonicalize → buildURL + materialize
-│  + force replace     │  forceReplaceFromUnknown(opts, fromState)
+│  + force replace     │  substituteForcedReplace(opts, forcedReplace)
 │  + SAME_STATES check │  fromState.path === toState.path — canonical path comparison
 └──────────┬───────────┘
            │
@@ -452,6 +454,7 @@ dropping either side silently regresses one case.
 │  Deactivation guards │  for each segment in toDeactivate (innermost → outermost):
 │                      │    guardFn(toState, fromState, signal), a thenable awaited
 │                      │    anything but true → RouterError(CANNOT_DEACTIVATE)
+│                      │    a throw or a rejection → that error, as thrown
 └──────────┬───────────┘
            │
            ▼
@@ -468,6 +471,7 @@ dropping either side silently regresses one case.
 │  Activation guards   │  for each segment in toActivate (outermost → innermost):
 │                      │    guardFn(toState, fromState, signal), a thenable awaited
 │                      │    anything but true → RouterError(CANNOT_ACTIVATE)
+│                      │    a throw or a rejection → that error, as thrown
 └──────────┬───────────┘
            │
            ▼
@@ -507,16 +511,29 @@ dropping either side silently regresses one case.
 
 ### Error Routing
 
-Errors during navigation are routed through two different paths depending on FSM state:
+**A failed navigation leaves by one exit.** Every door hands the failure of its navigation to `failNavigation` (`transition/errorHandling.ts`) and the caller gets what comes back, so the caller and every observer get one object, reported once:
 
-| Path            | Method                  | When                                                                                                                                                 | Effect                                   |
-| --------------- | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
-| **Via FSM**     | `sendFail()` → FSM FAIL | A transition failed: FSM is in `STARTING`, `TRANSITION_STARTED` or `LEAVE_APPROVED`                                                                  | FSM transitions → action emits `$$error` |
-| **Direct emit** | `emitTransitionError()` | A REPORT to observers, not a transition failure: early refusals (ROUTE_NOT_FOUND, SAME_STATES, the P3 channel guard) and the plugin-facing primitive | Emits directly, FSM state unchanged      |
+| What failed the navigation                                                                                                    | What the caller and the observers get                                   |
+| ----------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| A decision of the router — a guard that answers anything but `true`, a route that is not there, a cancellation                | A `RouterError` with its `code`                                         |
+| What application or plugin code threw, or rejected with; what core threw on input it cannot use, such as a missing path param | That object, as it was thrown                                           |
+| A thrown value that is not an `Error`, or cannot be read                                                                      | An `Error` with the value as its `cause`                                |
+| The `RouterError` core ended another navigation with, thrown by a guard or a leave listener that waited on it                 | A copy of it coded `CANNOT_ACTIVATE` / `CANNOT_DEACTIVATE` by the phase |
 
-A listener tells a transition's failure from a direct emit by the `context` of the `toState`. The FAIL action on `TRANSITION_STARTED` / `LEAVE_APPROVED` emits `ctx.inflight.toState`: the object `TRANSITION_START` carried, or the committed copy once `completeTransition` has written it back — and both carry that transition's `context`. A direct emit carries `undefined` or a state with a `context` of its own, and may arrive while a transition is in flight. `tests/property/transitionAttribution.properties.ts` holds the rule against `isTransitioning()`.
+The exit takes one of two roads, by whether the code that hands it the failure holds the plan of an announced navigation:
 
-**The row is never chosen at runtime, and that is the design.** Each has a fixed set of senders: a sender that reports to observers without a transition to fail always emits directly, and it neither knows nor should decide whether one is in flight. There is no `READY --FAIL--> READY` edge for it to take, so a stale `FAIL` in `READY` is a table no-op structurally — and since the emit rides the edge's action, it emits nothing at all rather than being filtered.
+| Road                 | When                                                                                                                                                                                                                                                             | Effect                                                                                                                                           |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Via FSM**          | An announced navigation failed                                                                                                                                                                                                                                   | Inside the band, `FAIL`, whose action emits `$$error`; for a cancellation, `CANCEL`, whose action emits `$$cancel` — unless it has already fired |
+| **Past the machine** | A failure before the announce — a refusal (`ROUTE_NOT_FOUND`, `SAME_STATES`, the P3 channel guard) or application code that throws there; a navigation ended inside its own announce, which is a cancellation; the 404 door's; an address that could not be read | Emits `$$error`, FSM state unchanged; a cancellation emits nothing                                                                               |
+
+A `start()` that fails while the machine is `STARTING` is the one failure reported elsewhere: `Router.#unwindFailedStart` sends `STARTING --FAIL--> IDLE` with the object the caller gets. Once the start is past `STARTING`, what an interceptor throws reaches the caller alone, and a `stop()` during the start outranks both: the start rejects with `TRANSITION_CANCELLED`. `failure-report-authority-3088.test.ts` holds the places that report.
+
+A call the router refuses before it has a navigation is reported to nobody: one refused as `ROUTER_NOT_STARTED`, one made inside a window of the reentrancy ban, a `start()` on a running router, and the facade's synchronous refusals.
+
+A listener tells a transition's own failure from every other report by the `context` of the `toState`. The FAIL action on `TRANSITION_STARTED` / `LEAVE_APPROVED` emits `ctx.inflight.toState`: the object `TRANSITION_START` carried, or the committed copy once `completeTransition` has written it back — and both carry that transition's `context`. A report made past the machine carries `undefined` or a state with a `context` of its own, and may arrive while a transition is in flight. `tests/property/transitionAttribution.properties.ts` holds the rule against `isTransitioning()`.
+
+There is no `READY --FAIL--> READY` edge, so a stale `FAIL` in `READY` is a table no-op structurally — and since the emit rides the edge's action, it emits nothing at all rather than being filtered.
 
 ### navigateToNotFound() — Pipeline Bypass
 
@@ -525,11 +542,23 @@ A listener tells a transition's failure from a direct emit by the `context` of t
 1. Check `isActive()` → throw ROUTER_NOT_STARTED if false
 2. Resolve path → `path ?? currentState.path`
 3. Build the UNKNOWN_ROUTE state and freeze its shell and its `transition` meta; the channels are the frozen empty singletons, and `context` stays writable
-4. **Ask the current route's `canDeactivate`** → throw `CANNOT_DEACTIVATE` + emit `TRANSITION_ERROR` if it refuses
+4. **Ask the current route's `canDeactivate`** → `CANNOT_DEACTIVATE` if it refuses, what it threw if it throws. Either leaves by the exit ([Error Routing](#error-routing)): `TRANSITION_ERROR` carries the object the door throws, and a failure core does not expect is logged
 5. `systemCommit()` — a `SYSTEM_COMMIT` edge that writes the committed pair and announces it as ONE table fact
 6. Return State synchronously
 
-**No ACTIVATION guards, no AbortController, and only `TRANSITION_SUCCESS` is emitted** (no `TRANSITION_START`) — plugin authors must not assume every `onTransitionSuccess` is preceded by `onTransitionStart`. Only the ACTIVATION half of "bypasses the pipeline" follows from being a 404: there is nothing to activate at `UNKNOWN_ROUTE`, but there is very much something to deactivate, and this primitive is what the URL plugins call on an unmatched Back.
+**No ACTIVATION guards, no AbortController, and only `TRANSITION_SUCCESS` is emitted** (no `TRANSITION_START`) — plugin authors must not assume every `onTransitionSuccess` is preceded by `onTransitionStart`. Only the ACTIVATION half of "bypasses the pipeline" follows from being a 404: there is nothing to activate at `UNKNOWN_ROUTE`, but there is very much something to deactivate, and a Back onto an address of no route commits this page through `PluginApi.readPath`.
+
+### Reading an Address
+
+A door that navigates to an address — `start()`, and a URL plugin through `PluginApi.readPath(path)` — has it read by `readAddress` and decided by `refusalOf` (`namespaces/RoutesNamespace/readAddress.ts`): a route's state, the not-found page, or a refusal. The refusal is what the match threw, or `ROUTE_NOT_FOUND` when no route matches and `allowNotFound` is off.
+
+A match (`RoutesNamespace.matchPath`) ends in one of three ways:
+
+- **a state that prints.** The match prints each route's state it makes, with the printer `buildPath` uses, so the router commits no state from an address that `buildPath` would refuse to print. `rewritePathOnMatch` decides only whether the state carries the printed path or the one matched;
+- **no route.** A route's `decodeParams` says so for its own pattern by throwing `noMatch()`: the matcher is asked again without that route and offers only a catch-all;
+- **a throw:** a codec's, a `forwardTo` callback's, a `forwardState` interceptor's, core's refusal of what one of them returned, or the printer's for a state that does not print.
+
+`readPath` hands back a `PathReading` — `state`, `refused` and `navigate(options)` — and reports nothing by itself. `navigate()` acts on that reading without a second one: it commits the state, commits the not-found page unless the router shows it at that path, or rejects with the refusal through the exit. With options the not-found page is a transition's target, as a `State` handed to `navigateToState` is. An address with no route's state travels to the pipeline as an `UnresolvedAddress`, which `navigateToState` hands to `NavigationNamespace.navigateToUnresolved`. `PluginApi.matchPath` is for a caller that only looks; the register in `door-census/consumers.test.ts` holds which shipped code does.
 
 ### Transition Path Calculation
 
@@ -563,13 +592,13 @@ router.dispose()  ───────────┘      ▼
                                A guard failure after the abort → TRANSITION_CANCELLED
 ```
 
-**Every source reaches the machine, and one owner answers "was it already aborted?".** The caller's `opts.signal` reaches FSM `CANCEL` through a bridge registered at one of two moments — the `NAVIGATE` edge's action when the announce or the leave dispatch can abort, after the walk is planned when only guards can. The split is structural: `hasGuards` is unknowable when the edge fires, because `planPhases` runs after the announce so that a `TRANSITION_START` listener can still register a guard. A registration is only as good as the instant it happens, because `addEventListener` never fires retroactively, and there is a live window in front of the earliest one: `beginTransition` reads `opts.signal` and `opts.forceDeactivate` before the announce, and reading `opts` is a call into application code when it is accessor- or Proxy-backed. The pipeline closes that window by asking ONCE, inline immediately after the announce — the first moment the machine can answer, since `CANCEL` is declared on `TRANSITION_STARTED` / `LEAVE_APPROVED` only. Neither registration carries a copy of the question. A second ask later is refused rather than re-emitted (`sendCancelIfPossible` is `canCancel()`-guarded), so the navigation announces exactly one `TRANSITION_CANCEL`.
+**Every source reaches the machine, and one owner answers "was it already aborted?".** The caller's `opts.signal` reaches FSM `CANCEL` through a bridge registered at one of two moments — the `NAVIGATE` edge's action when the announce or the leave dispatch can abort, after the walk is planned when only guards can. The split is structural: `hasGuards` is unknowable when the edge fires, because `planPhases` runs after the announce so that a `TRANSITION_START` listener can still register a guard. A registration is only as good as the instant it happens, because `addEventListener` never fires retroactively, and there is a live window in front of the earliest one: after the entry has read `opts.signal` it walks the rest of the caller's `opts`, which is a call into application code when it is accessor- or Proxy-backed, and superseding a navigation in flight runs that one's listeners. The pipeline closes that window by asking ONCE, inline immediately after the announce — the first moment the machine can answer, since `CANCEL` is declared on `TRANSITION_STARTED` / `LEAVE_APPROVED` only. Neither registration carries a copy of the question. A second ask later is refused rather than re-emitted (`sendCancelIfPossible` is `canCancel()`-guarded), so the navigation announces exactly one `TRANSITION_CANCEL`.
 
 **The cancellability scope is opened and closed by the machine.** The scope travels with the plan; the `NAVIGATE` edge adopts it in its `update` and OPENS it in its action, and the ACTION of whichever terminal edge the navigation leaves the band through — `CANCEL`, `FAIL` or `COMPLETE` — closes it. The pipeline decides no part of that lifetime: it only asks for the late registration, which is a question about this transition's guards rather than about the scope's lifetime. Opening from the action is what makes that true — a `NAVIGATE` the table refuses fires no action, so the navigation the machine never adopts carries nothing to close, and the announce window stays covered because the action runs before `TRANSITION_START` is emitted. `DISPOSE` is not in the closing set, and its absence is architecture rather than an omission: its `update` zeroes `inflight` before an action would run and it carries no payload, and there is nothing there to close in any case, because `dispose()` and `stop()` both send `sendCancelIfPossible` before anything else, so the band is only ever left through an edge that does close. Both registration sites require the caller's snapshotted signal, and exactly one of them owns "is a bridge already standing?" — duplicating that test makes the owner's branch unreachable. A late registration is refused once the machine has cancelled the navigation, because a listener installed after the terminal edge is one nothing removes.
 
-**Fire-and-forget safety:** `navigate()`, `navigateToDefault()`, and the `navigateToState()` plugin primitive leave no rejection to the platform as unhandled: each promise they return carries core's `.catch()`. An expected error (`SAME_STATES`, `TRANSITION_CANCELLED`, `ROUTER_NOT_STARTED`, `ROUTE_NOT_FOUND`, `CANNOT_ACTIVATE`, `CANNOT_DEACTIVATE`, `ROUTER_ALREADY_STARTED`) is not logged; any other is logged once, `[router] Unexpected navigation error`, whether or not the caller catches it. A report that throws — the logger's `error`, or a rejection whose prototype or `code` cannot be read — goes to `console.error` with the rejection and the throw, as `start()`'s net does. Past the facade's own synchronous refusals, a throw out of the work of any of the three rejects the call rather than leaving it synchronously. A guard block is an expected outcome, not an internal error — `await` the call (or subscribe via an `onTransitionError` plugin) to observe a guard rejection.
+**Fire-and-forget safety:** `navigate()`, `navigateToDefault()`, and the `navigateToState()` plugin primitive leave no rejection to the platform as unhandled: each promise they return carries core's `.catch()`. An expected error (`SAME_STATES`, `TRANSITION_CANCELLED`, `ROUTER_NOT_STARTED`, `ROUTE_NOT_FOUND`, `CANNOT_ACTIVATE`, `CANNOT_DEACTIVATE`, `ROUTER_ALREADY_STARTED`) is not logged; any other is logged once, `[router] Unexpected navigation error`, whether or not the caller catches it. A line the console cannot print, as Node's cannot print an `Error` whose `cause` is a revoked `Proxy`, goes out again with what the console threw in place of the rejection; a console that throws on that line too leaves its throw unhandled. Past the facade's own synchronous refusals, a throw out of the work of any of the three rejects the call rather than leaving it synchronously. A guard's refusal is an expected outcome, not an internal error — `await` the call (or subscribe via an `onTransitionError` plugin) to observe it. What a guard throws is judged as any rejection is, so a bug in one is logged — unless the navigation was cancelled meanwhile: its caller then gets `TRANSITION_CANCELLED`, and the bug is neither reported nor logged.
 
-**Only a LIVE navigation reports.** Both failure arcs in `transition/executeNavigation.ts` — the asynchronous `finishAsyncNavigation` catch and the synchronous `handleNavigateError` — check liveness before `routeTransitionError`, and restate a lost-liveness failure as `TRANSITION_CANCELLED` via `errorHandling.asCancellation` (an outcome that already carries the code passes through, keeping its `reason`). Classifying by error CODE alone would let a guard verdict belonging to an already-cancelled navigation reach FSM `FAIL` — a real edge out of `TRANSITION_STARTED`/`LEAVE_APPROVED`, so the SUPERSEDING navigation's `COMPLETE` would become a table no-op and its `TRANSITION_SUCCESS` would never fire. Both arcs ask whether the machine cancelled THEIR navigation, from different facts: the async one owns its `AbortController` and reads `signal.aborted`; the sync one, which may run where no controller exists, reads the navigation's `cancelReason`, which only the `CANCEL` action writes. A phase read (`isTransitioning()`) would answer for whichever navigation the machine holds — after a guard redirects to a route an async guard holds and then refuses, the redirect's. A live failure that is itself a cancellation — a `RouterError(TRANSITION_CANCELLED)` from a guard or a `subscribeLeave` listener, unless the value is another navigation's end (`navigationEnds.ts`) — leaves through `CANCEL` and is announced with `TRANSITION_CANCEL`, as a navigation a newer one cancels is. An `AbortError` is not one: on a live navigation it fails like any other error, because liveness, not the value, says whether a navigation was cancelled. That send is taken only while the machine still carries the navigation, compared by reference as `FAIL`'s condition compares it, and `FAIL` is sent only inside the band, because `STARTING`'s `FAIL` edge, which unwinds a failed `start()`, compares nothing.
+**Only a LIVE navigation reports.** Both failure arcs in `transition/executeNavigation.ts` — the asynchronous `finishAsyncNavigation` catch and the synchronous `handleNavigateError` — check liveness before `failNavigation`, and restate a lost-liveness failure as `TRANSITION_CANCELLED` via `errorHandling.asCancellation` (an outcome that already carries the code passes through, keeping its `reason`). That navigation has announced its cancellation, so its caller gets it too, rather than the guard's verdict. Both arcs ask whether the machine cancelled THEIR navigation, from different facts: the async one owns its `AbortController` and reads `signal.aborted`; the sync one, which may run where no controller exists, reads the navigation's `cancelReason`, which only the `CANCEL` action writes. A phase read (`isTransitioning()`) would answer for whichever navigation the machine holds — after a guard redirects to a route an async guard holds and then refuses, the redirect's. A live failure that is itself a cancellation — a `RouterError(TRANSITION_CANCELLED)` from a guard or a `subscribeLeave` listener, unless the value is another navigation's end (`navigationEnds.ts`) — leaves through `CANCEL` and is announced with `TRANSITION_CANCEL`, as a navigation a newer one cancels is. An `AbortError` is not one: on a live navigation it fails like any other error, because liveness, not the value, says whether a navigation was cancelled. That send is taken only while the machine still carries the navigation, compared by reference as `FAIL`'s condition compares it. `FAIL` is sent only inside the band: outside it the navigation has committed, and no failure follows a commit — while `STARTING`'s `FAIL` edge, which unwinds a failed `start()`, compares nothing and would end a restart begun inside that commit.
 
 **Atomicity:** **State change is atomic** — `router.getState()` updates in one step via `completeTransition`. Either the full pipeline completes or nothing changes. The transition does have one observable intermediate phase: after deactivation guards pass and before activation guards run, the FSM sits in `LEAVE_APPROVED`. This is the moment for safe side-effects — scroll preservation, fetch abort, analytics. Route state has not yet changed.
 
@@ -589,7 +618,7 @@ Plugin hooks are bound to router events via `addEventListener()`:
 
 **Note:** `onTransitionSuccess` can fire without a preceding `onTransitionStart` — via `navigateToNotFound()`.
 
-**Note:** `onTransitionError` can fire without a preceding `onTransitionStart` — for a navigation refused before it starts, or a plugin's `emitTransitionError` — and while another transition is in flight. See [Error Routing](#error-routing) for how to tell the two apart.
+**Note:** `onTransitionError` can fire without a preceding `onTransitionStart` — for a navigation that fails before it starts, a `navigateToNotFound()` that does not leave, a `start()` that fails while the router is still `STARTING`, or an address a URL plugin could not read — and while another transition is in flight. See [Error Routing](#error-routing) for how to tell the two apart.
 
 #### What a plugin is
 
@@ -714,9 +743,10 @@ treat the leave as tentative for non-idempotent side effects. Payload:
 
 **Async semantics.** Listeners are **awaited** (`Promise.allSettled`) — the only
 subscription that blocks the pipeline. A sync throw rejects `navigate()` with that
-**original error** — a value that is not an `Error` arrives wrapped in one — and
-emits `TRANSITION_ERROR`; it is not converted to `TRANSITION_CANCELLED`, and the
-first sync throw wins. The exception is a listener throwing or rejecting with a
+**original error** — a value that is not an `Error`, or cannot be read, arrives
+wrapped in one — and emits `TRANSITION_ERROR`; it is not converted to
+`TRANSITION_CANCELLED`, and the first sync throw wins. The exception is a
+listener throwing or rejecting with a
 `RouterError(TRANSITION_CANCELLED)`: that cancels the navigation — `navigate()`
 rejects with the same error, and `TRANSITION_CANCEL` is emitted instead of
 `TRANSITION_ERROR`. Neither holds for the error the router ended ANOTHER

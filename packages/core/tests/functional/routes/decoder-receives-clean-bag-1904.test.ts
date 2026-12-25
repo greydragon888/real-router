@@ -25,7 +25,7 @@ import { describe, expect, it } from "vitest";
 import { createRouter } from "@real-router/core";
 import { getPluginApi } from "@real-router/core/api";
 
-import type { Params, SearchParams } from "@real-router/core/types";
+import type { Params, Route, SearchParams } from "@real-router/core/types";
 
 const UNSAFE = "__proto__";
 
@@ -83,8 +83,12 @@ function seamRecorder() {
  * The PATH channel's twin fixture: a route whose slot is literally named
  * `__proto__`. Registration accepts it, `/q/zzz` matches, and the matcher writes
  * the captured segment under that name.
+ *
+ * ⚠ The cleaned bag leaves the declared slot empty, so no state of the route
+ * prints and every match of it is refused (#3017), after both seams ran. With
+ * `forwardTo` the match commits a state of the route `t`, which has no such slot.
  */
-function pathSlotRecorder() {
+function pathSlotRecorder(forward: Partial<Route> = {}) {
   const seen: Record<string, { unsafe: boolean; keys: string[] }> = {};
   const note = (seam: string, bag: object): void => {
     seen[seam] = { unsafe: carriesUnsafe(bag), keys: Object.keys(bag) };
@@ -93,13 +97,15 @@ function pathSlotRecorder() {
   const router = createRouter([
     {
       name: "q",
-      path: "/q/:__proto__",
+      path: "/q/:__proto__/:id",
       decodeParams: (channels: { params: Params; search: SearchParams }) => {
         note("decodeParams", channels.params);
 
         return channels;
       },
+      ...forward,
     },
+    { name: "t", path: "/t/:id" },
   ]);
 
   const api = getPluginApi(router);
@@ -162,8 +168,9 @@ describe("core hands the URL-direction seams an already-clean bag (#1904)", () =
     // the shape it claimed to clear.
     const { api, seen } = pathSlotRecorder();
 
-    api.matchPath("/q/zzz");
-
+    expect(() => api.matchPath("/q/zzz/1")).toThrow(
+      /Missing required param '__proto__'$/,
+    );
     expect({
       decoder: seen.decodeParams.unsafe,
       seam: seen["forwardState.in"].unsafe,
@@ -171,17 +178,15 @@ describe("core hands the URL-direction seams an already-clean bag (#1904)", () =
   });
 
   it("the path channel's cleaned bag AGREES with the committed one", () => {
-    // The decoder used to see `["__proto__"]` where the commit had `[]` — one
-    // parse, two answers. Both are `[]` now, which is the point: the seam is
-    // handed what will actually be published.
-    const { api, seen } = pathSlotRecorder();
+    // One parse, one answer: the seam is handed what will actually be published.
+    const { api, seen } = pathSlotRecorder({ forwardTo: "t" });
 
-    const state = api.matchPath("/q/zzz");
+    const state = api.matchPath("/q/zzz/1");
 
     expect({
       decoder: seen.decodeParams.keys,
       committed: Object.keys(state?.params ?? {}),
-    }).toStrictEqual({ decoder: [], committed: [] });
+    }).toStrictEqual({ decoder: ["id"], committed: ["id"] });
   });
 
   it("CONTROL — the hazard is real: the parser DOES produce the own key", () => {

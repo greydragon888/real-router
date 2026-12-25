@@ -1,6 +1,6 @@
 // packages/logger-plugin/src/internal/formatting.ts
 
-import type { State } from "@real-router/core";
+import type { RouterError, State } from "@real-router/core";
 
 /**
  * Formats route name for logging output.
@@ -43,6 +43,23 @@ export const formatTiming = (
   const duration = durationMs.toFixed(2);
 
   return ` (${duration}ms)`;
+};
+
+/**
+ * What names a failure in the error line: its own `code` when that is a string,
+ * which a decision of the router always carries, else its name (#3088). The
+ * error may be the application's, so its `code` is read under `try`.
+ */
+export const formatErrorLabel = (error: RouterError | Error): string => {
+  try {
+    if ("code" in error && typeof error.code === "string") {
+      return error.code;
+    }
+  } catch {
+    // Named below, as an error without a code is.
+  }
+
+  return error.name;
 };
 
 /**

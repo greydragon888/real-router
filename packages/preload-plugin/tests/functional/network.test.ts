@@ -7,7 +7,7 @@ import {
   createTestRouter,
   fireMouseOver,
   fireTouchStart,
-  setupMatchUrl,
+  setupUrlToPath,
   waitForTimer,
 } from "../helpers/testUtils";
 
@@ -55,7 +55,7 @@ describe("preload-plugin — network", () => {
       { name: "home", path: "/", preload: () => preloadFn },
     ]);
 
-    setupMatchUrl(router);
+    setupUrlToPath(router);
     cleanup = router.usePlugin(preloadPluginFactory(options));
     await router.start("/");
 

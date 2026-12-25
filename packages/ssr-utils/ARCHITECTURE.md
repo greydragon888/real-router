@@ -96,8 +96,8 @@ Hydration therefore takes two steps, with the address held between them.
   puts `completeHydration()` on the router. The adapters take the step after
   the UI's first render; every call returns one promise, and the step runs
   once, a microtask after the first call. It moves the router to the state the
-  address `hydrateRouter` read shows, with a `navigateToState` that replaces
-  the entry, and marks the commit
+  address `hydrateRouter` read shows — core reads it, with `readPath` — by a
+  navigation that replaces the entry, and marks the commit
   `state.context.hydration = { completes: true, keepsPage }` while its
   listeners run. The adapters' announcer and view transitions skip a commit
   that keeps the page, scroll restoration captures nothing on it, and the
@@ -106,11 +106,15 @@ Hydration therefore takes two steps, with the address held between them.
 A navigation of the application wins over the step. The step waits for a
 navigation that runs, and moves only while the router is still on the
 server's state and the browser on the address it opened; after a newer
-navigation supersedes the step's own, it moves once more. Its promise resolves
-once the router shows what the address shows, or the router has stopped, and
-rejects with what kept the router on the server's state otherwise. A failure
-of the start's own transition removes the step and ends the hold at once, so
-a navigation that commits in its place writes its URL.
+navigation supersedes the step's own, it moves once more. Once the application
+has left the server's state, the step moves nothing and only reads the address:
+one a callback of its route refuses fails the step, since nothing else names
+that refusal. Its promise resolves once the router shows what the address
+shows, once the application has left a page whose address can be read, or once
+the router has stopped. A step that fails rejects it with the failure, also
+when the application then moves the router or stops it. A failure of the
+start's own transition removes the step and ends the hold at once, so a
+navigation that commits in its place writes its URL.
 
 ## The promise `hydrateRouter` returns
 

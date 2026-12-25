@@ -235,8 +235,7 @@ describe("core/routes — two-channel encode/decode (RFC-4 M2 §4)", () => {
         { name: "y", path: "/y/:id?a&b", encodeParams: searchOnly },
       ]);
 
-      // The rebuild prints `a` before `b`. A rebuild that throws keeps the
-      // source URL, `?b=1&a=2`.
+      // The print puts `a` before `b`, so the path is not the source URL's own.
       expect(getPluginApi(router).matchPath("/y/5?b=1&a=2")?.path).toBe(
         "/y/5?a=2&b=1",
       );

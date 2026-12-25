@@ -1016,7 +1016,7 @@ const NARRATION_BASELINE: readonly Row[] = [
   {
     file: "packages/core/src/engine/path-matcher/registration/errors.ts",
     form: "was/were + state",
-    count: 2,
+    count: 1,
   },
   {
     file: "packages/core/src/engine/path-matcher/registration/trie.ts",
@@ -1056,7 +1056,7 @@ const NARRATION_BASELINE: readonly Row[] = [
   {
     file: "packages/core/src/namespaces/RoutesNamespace/RoutesNamespace.ts",
     form: "was/were + state",
-    count: 2,
+    count: 1,
   },
   {
     file: "packages/core/src/namespaces/RoutesNamespace/routesStore.ts",
@@ -1177,16 +1177,6 @@ const MEASUREMENT_BASELINE: readonly Row[] = [
   {
     file: "packages/core/tests/functional/repo-scan-authority-2241.test.ts",
     form: "N tests/files/sends",
-    count: 1,
-  },
-  {
-    file: "packages/core/tests/functional/root-slash-traverse-2206.test.ts",
-    form: "N tests/files/sends",
-    count: 2,
-  },
-  {
-    file: "packages/core/tests/functional/root-slash-traverse-2206.test.ts",
-    form: "N/M",
     count: 1,
   },
   {

@@ -10,7 +10,7 @@ import {
   createTestRouter,
   fireMouseOver,
   rejectInAnotherRealm,
-  setupMatchUrl,
+  setupUrlToPath,
   thenableWith,
   wait,
   watchProcess,
@@ -332,7 +332,7 @@ describe("fire-and-forget safety", () => {
         },
       ]);
 
-      setupMatchUrl(router);
+      setupUrlToPath(router);
       const unsubscribe = router.usePlugin(
         preloadPluginFactory({ delay: 1, networkAware: false }),
       );

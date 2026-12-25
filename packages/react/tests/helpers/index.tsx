@@ -1,7 +1,11 @@
 import { browserPluginFactory } from "@real-router/browser-plugin";
-import { createRouter } from "@real-router/core";
+import { createRouter, RouterError } from "@real-router/core";
 
 import type { Router } from "@real-router/core";
+
+/** What a fallback shows for an error: a `RouterError`'s code, another error's name. */
+export const labelOf = (error: RouterError | Error): string =>
+  error instanceof RouterError ? error.code : error.name;
 
 export const createTestRouter = (): Router => {
   const router = createRouter([]);

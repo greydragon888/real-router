@@ -1087,8 +1087,8 @@ describe("Persistent params plugin", () => {
     });
 
     it("should propagate non-Error thrown values from params getters", async () => {
-      // Note: real-router core validates params in isParams() which reads all values.
-      // If a getter throws a non-Error value, it propagates directly.
+      // Core reads the caller's params while it prepares the navigation, and
+      // hands a thrown value that is not an Error on as the cause of one.
       router.usePlugin(persistentParamsPlugin(["mode"]));
       await router.start("/");
 
@@ -1101,9 +1101,9 @@ describe("Persistent params plugin", () => {
         },
       };
 
-      await expect(router.navigate("route1", maliciousParams)).rejects.toThrow(
-        /String error thrown/,
-      );
+      await expect(
+        router.navigate("route1", maliciousParams),
+      ).rejects.toMatchObject({ cause: "String error thrown" });
     });
   });
 

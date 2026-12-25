@@ -2,6 +2,7 @@ import { createRouter } from "@real-router/core";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 
 import { createDismissableError } from "../../src";
+import { labelOf } from "../helpers";
 
 import type { Router } from "@real-router/core";
 
@@ -63,7 +64,7 @@ describe("createDismissableError", () => {
     const snap = source.getSnapshot();
 
     expect(snap.error).not.toBeNull();
-    expect(snap.error!.code).toBe("ROUTE_NOT_FOUND");
+    expect(snap.error).toHaveProperty("code", "ROUTE_NOT_FOUND");
     expect(snap.version).toBeGreaterThan(0);
 
     unsub();
@@ -87,7 +88,7 @@ describe("createDismissableError", () => {
     const snap = source.getSnapshot();
 
     expect(snap.error).not.toBeNull();
-    expect(snap.error!.code).toBe("ROUTE_NOT_FOUND");
+    expect(snap.error).toHaveProperty("code", "ROUTE_NOT_FOUND");
     // The listener (added before onFirstSubscribe by BaseSource) observes the
     // catch-up notification.
     expect(notified).toBe(1);
@@ -166,7 +167,7 @@ describe("createDismissableError", () => {
     // "fired twice, still visible" holds for the same reason it always did.
     expect(secondSnap.error).not.toBe(firstError);
     expect(secondSnap.error).toMatchObject({
-      code: firstError?.code,
+      code: labelOf(firstError),
       routeName: "missing",
     });
 
@@ -178,7 +179,7 @@ describe("createDismissableError", () => {
     const notifications: (string | null)[] = [];
 
     const unsub = source.subscribe(() => {
-      notifications.push(source.getSnapshot().error?.code ?? null);
+      notifications.push(labelOf(source.getSnapshot().error));
     });
 
     await expect(router.navigate("nonexistent")).rejects.toThrow(
@@ -199,7 +200,7 @@ describe("createDismissableError", () => {
     const notifications: (string | null)[] = [];
 
     const unsub = source.subscribe(() => {
-      notifications.push(source.getSnapshot().error?.code ?? null);
+      notifications.push(labelOf(source.getSnapshot().error));
     });
 
     await expect(router.navigate("nonexistent")).rejects.toThrow(
@@ -248,7 +249,7 @@ describe("createDismissableError", () => {
     const snaps: (string | null)[] = [];
     const unsubs = Array.from({ length: 5 }, (_, i) =>
       source.subscribe(() => {
-        snaps[i] = source.getSnapshot().error?.code ?? null;
+        snaps[i] = labelOf(source.getSnapshot().error);
       }),
     );
 
