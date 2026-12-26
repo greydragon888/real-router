@@ -59,15 +59,15 @@ server/
   dev.ts              Express + Vite middleware (HMR), pipes stream to res
   index.ts            Express production server, pipes stream + Cache-Control
 src/
-  database.ts         In-memory mock store (products only)
-  entry-server.tsx    render(url) → { stream?, ssrJson, statusCode, cleanup, rawBody? }
+  database.ts         In-memory mock store (products, reviews, related items)
+  entry-server.tsx    render(url, ctx) → { stream?, ssrJson, statusCode, signal, cleanup, rawBody?, contentType?, deferBootstrap }
   entry-client.tsx    hydrateRouter() + Preact hydrate()
   App.tsx             Shared component tree
   components/
     ProductsList.tsx  Product list (renders state.context.data.products)
     ProductDetail.tsx Detail page (Reviews + RelatedItems + lazy ProductSpecs)
-    Reviews.tsx       Sync component reading module-level fixture
-    RelatedItems.tsx  Sync component reading module-level fixture
+    Reviews.tsx       Reads the deferred reviews through <Await>
+    RelatedItems.tsx  Reads the deferred related items through <Await>
     ProductSpecs.tsx  Loaded via lazy(() => import(…)) — separate chunk, code-split streaming
   pages/
     Home.tsx, NotFound.tsx
@@ -107,19 +107,18 @@ Client:
 pnpm dev          # Express + Vite middleware (HMR), http://localhost:3000
 pnpm build:app    # tsc + vite build (client + ssr bundles)
 pnpm preview      # NODE_ENV=production tsx server/index.ts
-pnpm test:e2e     # Playwright — 6 acceptance scenarios
+pnpm test:e2e     # Playwright tests
 ```
 
 ## E2e scenarios
 
 [`e2e/ssr-streaming.spec.ts`](e2e/ssr-streaming.spec.ts):
 
-1. Home page server-rendered with SSR state script
-2. Products list renders with critical loader data
-3. Product detail streams shell + sibling sections
-4. **`Transfer-Encoding: chunked`** present in response headers — empirical proof of streaming
-5. 404 for unknown product id (typed `LoaderNotFound` short-circuits)
-6. Hydration completes without console errors
+- **Pages** — home with the SSR state script; the products list with critical loader data and its links; a product with the shell and both deferred sections
+- **Streaming** — `Transfer-Encoding: chunked` on every page; concurrent requests stay isolated; without JavaScript the critical shell stands, and the deferred sections stay hidden
+- **`lazy()` + `<Suspense>`** — the tests listed under "Out-of-order streaming" above
+- **HTTP** — 404 for an unknown product id (typed `LoaderNotFound` short-circuits, no chunked transfer); `Cache-Control` per route
+- **Hydration** — no console errors; the shape of `__SSR_STATE__`; the loader skip (#596) and the per-route SSR mode (#597)
 
 ## Loader-driven HTTP
 
