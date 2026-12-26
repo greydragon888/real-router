@@ -8,7 +8,7 @@ import type { JSX } from "preact";
 // Code-split via dynamic import. Combined with `renderToStringAsync`
 // in entry-server.tsx, the import is awaited before the final HTML
 // is returned — Tagline renders inline, not as a deferred island.
-// This is the Preact-only "async-single-shot" SSR path: simpler
+// This is the "async-single-shot" SSR path: simpler
 // pipeline than renderToReadableStream, no chunked transfer, the
 // entire document caches as one CDN object.
 const Tagline = lazy(() => import("../components/Tagline"));

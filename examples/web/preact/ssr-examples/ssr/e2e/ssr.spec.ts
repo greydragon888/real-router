@@ -587,9 +587,9 @@ test.describe("Preact SSR — smoke", () => {
     });
   });
 
-  // -------- Preact-unique: renderToStringAsync single-shot async SSR -------- //
+  // -------- renderToStringAsync: single-shot async SSR -------- //
 
-  test.describe("renderToStringAsync — Preact-unique async-single-shot SSR", () => {
+  test.describe("renderToStringAsync — async single-shot SSR", () => {
     test("lazy() boundary in Home is awaited and INLINED in the response (not deferred)", async ({
       request,
     }) => {

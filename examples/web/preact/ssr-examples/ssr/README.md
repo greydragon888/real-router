@@ -64,7 +64,7 @@ Client (once):
 
 The client-side `ssrDataPluginFactory` registration handles **hydration**: `hydrateRouter(router, ssrState)` deposits the parsed state into an internal scratchpad in `@real-router/ssr-utils`, then starts the router on the server's state. The plugin's `start` interceptor reads the scratchpad and reuses the server-resolved `state.context.data` instead of re-running the loader (#596) — no flash, no mismatch, no second round-trip on first paint. Verified by `post-hydration loader skip (#596)` Playwright tests in [`e2e/ssr.spec.ts`](e2e/ssr.spec.ts).
 
-## `renderToStringAsync` — Preact-unique async-single-shot SSR
+## `renderToStringAsync` — async single-shot SSR
 
 `preact-render-to-string` exposes both `renderToString` (sync) and `renderToStringAsync` (async). This example uses **async** in `entry-server.tsx`, even though `ssr-data-plugin` already pre-awaits all loaders before render begins. The reason: `<Home />` mounts a `lazy(() => import("./components/Tagline"))` boundary wrapped in `<Suspense>`. With `renderToStringAsync`:
 
@@ -72,7 +72,7 @@ The client-side `ssrDataPluginFactory` registration handles **hydration**: `hydr
 - Resolved Tagline content is **inlined** into the final HTML (no fallback shipped to the consumer).
 - The response is a single complete string — `Content-Length` set, **no `Transfer-Encoding: chunked`**.
 
-This is a **Preact-only** SSR path. React 19's `react-dom/server` has no sync-with-async-data equivalent — to await in-tree promises you must opt into the streaming pipeline (`renderToReadableStream` or `renderToPipeableStream`). Preact gives you three choices, this example picks the middle one:
+React 19's `react-dom/server` has no equivalent — to await in-tree promises there you must opt into the streaming pipeline (`renderToReadableStream` or `renderToPipeableStream`). Preact gives you three choices, this example picks the middle one:
 
 | Renderer | Output | Lazy/Suspense behaviour | When to pick |
 |---|---|---|---|

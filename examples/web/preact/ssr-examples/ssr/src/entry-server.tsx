@@ -114,7 +114,7 @@ export async function render(
   try {
     const state = await scope.router.start(url);
 
-    // preact-render-to-string's `renderToStringAsync` — Preact-only
+    // preact-render-to-string's `renderToStringAsync` — a
     // single-shot async render. Critical data is already settled via
     // ssr-data-plugin's start() interceptor; the async path is here so
     // any in-tree dynamic imports (e.g. lazy() loaded Tagline in
