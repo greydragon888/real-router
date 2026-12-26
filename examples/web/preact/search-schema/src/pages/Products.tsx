@@ -16,7 +16,7 @@ export function Products(): JSX.Element {
 
   // The input shows what is typed; the URL's `q` follows after the pause.
   const [draft, setDraft] = useState(q);
-  const timer = useRef<ReturnType<typeof setTimeout>>();
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   // A new `q` — this input's own navigation, Back/Forward or a link — shows
   // in the input and drops a navigation still waiting on the debounce.

@@ -6,7 +6,7 @@
   "scripts": {
     "predev": "pnpm -w run use-checkout",
     "dev": "vite",
-    "build:app": "vite build && vite build --ssr src/entry-server.tsx --outDir dist/server && tsx scripts/ssg-build.ts",
+    "build:app": "tsc -b && vite build && vite build --ssr src/entry-server.tsx --outDir dist/server && tsx scripts/ssg-build.ts",
     "preview": "vite preview",
     "test:e2e": "playwright test",
     "lint:example": "eslint --cache . --max-warnings 0"

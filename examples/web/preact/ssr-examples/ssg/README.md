@@ -97,7 +97,7 @@ dist/
 
 ```bash
 pnpm dev          # Vite dev server (client-side only, no SSG)
-pnpm build:app    # vite build → SSR build → SSG script
+pnpm build:app    # tsc → vite build → SSR build → SSG script
 pnpm preview      # Serve pre-rendered static files (with per-route Cache-Control)
 pnpm test:e2e     # Playwright tests
 ```

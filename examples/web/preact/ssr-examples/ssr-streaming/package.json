@@ -6,7 +6,7 @@
   "scripts": {
     "predev": "pnpm -w run use-checkout",
     "dev": "tsx server/dev.ts",
-    "build:app": "vite build --outDir dist/client && vite build --ssr src/entry-server.tsx --outDir dist/server",
+    "build:app": "tsc -b && vite build --outDir dist/client && vite build --ssr src/entry-server.tsx --outDir dist/server",
     "preview": "NODE_ENV=production tsx server/index.ts",
     "test:e2e": "playwright test",
     "lint:example": "eslint --cache . --max-warnings 0"
@@ -17,8 +17,8 @@
     "@real-router/ssr-data-plugin": "*",
     "@real-router/ssr-utils": "*",
     "express": "5.3.0",
-    "preact": "~10.29.7",
-    "preact-render-to-string": "~6.8.1"
+    "preact": "~11.3.0",
+    "preact-render-to-string": "~6.8.2"
   },
   "devDependencies": {
     "@playwright/test": "1.66.0",

@@ -107,7 +107,7 @@ pnpm dev                            # Vite dev server (client-side only, no SSG)
                                     # `predev` hook runs `pnpm turbo run bundle --filter=...`
                                     # so workspace deps are rebuilt before vite starts.
 SITE_ORIGIN=https://your.site \
-  pnpm build:app                    # vite build → SSR build → SSG script
+  pnpm build:app                    # tsc → vite build → SSR build → SSG script
                                     # SITE_ORIGIN env var sets canonical URLs +
                                     # sitemap origins (default: https://example.com).
 pnpm preview                        # Serve pre-rendered static files

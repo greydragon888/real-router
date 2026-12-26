@@ -56,7 +56,7 @@ interface UseRouteAnimationOptions {
  * first paint and animation start).
  */
 export function useRouteAnimation(
-  ref: RefObject<HTMLElement>,
+  ref: RefObject<HTMLElement | null>,
   options: UseRouteAnimationOptions,
 ): void {
   const { entryClass, exitClass, skipSameRoute = true } = options;

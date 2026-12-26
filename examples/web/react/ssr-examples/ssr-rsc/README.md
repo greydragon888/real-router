@@ -18,7 +18,7 @@ End-to-end RSC application using real-router as the routing layer:
 
 ```bash
 pnpm dev          # Express + Vite middleware (HMR), http://localhost:3000
-pnpm build:app    # vite build (plugin-rsc auto-triggers Plugin.buildApp on Vite 7+)
+pnpm build:app    # tsc + vite build (plugin-rsc auto-triggers Plugin.buildApp on Vite 7+)
 pnpm preview      # NODE_ENV=production tsx server/index.ts
 pnpm test:e2e     # Playwright — 5 acceptance scenarios
 ```

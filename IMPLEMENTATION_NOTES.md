@@ -20409,3 +20409,27 @@ The peer range admits Preact 10.28 and later and all of 11, from one source and 
 - **An alias in the configs, not an import path in the tests.** The test files import `@testing-library/preact` as an app does, and a new one needs to know nothing of the helper.
 - **No entry in `dependabot.yml`.** Dependabot skips a dependency declared through an `npm:` alias, and `preact-10` moves by hand with the floor of the peer range, which `peer-range.test.ts` asks for.
 - **What it does not hold:** the property and the stress suites run on 11 only, and so does the type-check. The types of `src` were checked by hand on 10.28.0, 10.28.2, 10.29.8, 11.0.0 and 11.3.0.
+
+## The Preact examples run on Preact 11, and the Preact and React SSR examples type-check their build (#2659, 2026-12-26)
+
+### Problem
+
+Two of the Preact examples did not compile on Preact 11. Its `RefObject<T>` is `{ current: T }`, where 10 has `{ current: T | null }`, and its `useRef` requires an initial value.
+
+Dependabot's #3258 carried the bump. Its lockfile also recorded 17 `@real-router/*` packages at older releases than `master`: `preact` 0.25.4 for 0.26.0, `react` 0.39.3 for 0.40.0. Nothing shows that. The manifests say `*`, git merges the lockfile without a conflict, and CI installs the checkout's tarballs in place of the recorded releases. #3033 landed 13 packages that way on 2026-12-02.
+
+`build:app` of the Preact and React SSR examples ran `vite build` alone, so a type error planted in either left it green.
+
+### Solution
+
+- **The bump is made by hand:** the range in the 21 manifests, then `pnpm --dir examples install --lockfile-only` on `master`'s lockfile. It moves `preact` and nothing else.
+- **The two examples compile on both majors,** checked on 10.28.2, 10.29.8, 11.0.0 and 11.3.0. `useListFlip` declares no return type: `RefObject<T>` fails on 11, and `RefObject<T | null>` fails on 10.
+- **The SSR examples take `preact-render-to-string` from 6.8.2.** On Preact 11.3.0, 6.8.1 renders an empty string without an error.
+- **`build:app` starts with `tsc -b`** in the ten SSR examples of Preact and React, as Solid's does. Vue's and Svelte's run their own checkers, and `ng build` checks Angular's.
+
+### Why
+
+- **Not #3258 itself.** It rebases without a conflict, so `resolve:dependabot` keeps its lockfile, and the older releases with it.
+- **Why Dependabot's lockfile went back is not known.** Its commands, replayed on the same base under the same release-age gate, move `preact` alone, so a rebuilt PR may carry the older releases again. This prints them for a branch: `git diff master...<branch> -- examples/pnpm-lock.yaml | grep -E "^[-+]  '@real-router/[^(]*:$"`.
+- **Measured on 11.3.0.** The 20 examples type-check, build and lint, and their e2e passes 296 tests of 296, with this checkout's packages and with the recorded releases. The e2e of React's six SSR examples passes 134 of 134.
+- **What it does not hold.** No workflow runs the unit tests of the examples. The six Preact examples that have them pass on 11.3.0, 89 tests.

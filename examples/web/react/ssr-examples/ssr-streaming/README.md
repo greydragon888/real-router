@@ -107,7 +107,7 @@ Pick whichever style matches your codebase. The `<Streamed>`/`<Await>` pair give
 
 ```bash
 pnpm dev          # Express + Vite middleware (HMR), http://localhost:3000
-pnpm build:app    # vite build (client + ssr bundles)
+pnpm build:app    # tsc + vite build (client + ssr bundles)
 pnpm preview      # NODE_ENV=production tsx server/index.ts
 pnpm test:e2e     # Playwright — 18 acceptance scenarios
 ```

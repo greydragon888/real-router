@@ -16,7 +16,7 @@
     "@real-router/core": "*",
     "@real-router/preact": "*",
     "motion": "15.0.2",
-    "preact": "~10.29.7"
+    "preact": "~11.3.0"
   },
   "devDependencies": {
     "@playwright/test": "1.66.0",
