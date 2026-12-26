@@ -101,7 +101,7 @@ src/
 | `memo()`                    | `react`                            | `preact/compat`                                     |
 | `Children.toArray`          | `react`                            | `toChildArray` from `preact`                        |
 | `Activity` API / keepAlive  | React 19.2+                        | Not available — RouteView renders active match only |
-| `fallback` / `Suspense`     | `react`                            | `preact/compat` (experimental)                      |
+| `fallback` / `Suspense`     | `react`                            | `preact/compat`                                     |
 | Entry points                | Main + Legacy + `/ssr` + `/legacy/ssr` + `/ink` + RSC | Main + `/ssr`                            |
 
 ### useSyncExternalStore Polyfill
@@ -174,7 +174,7 @@ RouterErrorBoundary
 
 **RouteView (no keepAlive):** Renders only the first matching `<RouteView.Match>`. On navigation, the previous match unmounts completely — no state preservation. `<RouteView.NotFound>` renders on `UNKNOWN_ROUTE`.
 
-**RouteView.Match with `fallback`:** When `fallback` prop is provided, `Match` wraps its children in a `<Suspense>` boundary (from `preact/compat`) with that fallback. Use this with `lazy()` from `preact/compat` to code-split route components. **Note:** Suspense support in Preact is experimental — test thoroughly before shipping to production.
+**RouteView.Match with `fallback`:** When `fallback` prop is provided, `Match` wraps its children in a `<Suspense>` boundary (from `preact/compat`) with that fallback. Use this with `lazy()` from `preact/compat` to code-split route components. **Note:** on Preact 10 a lazy page that hydrates must render exactly one root node; Preact 11 has no such limit.
 
 ## Performance Optimizations
 

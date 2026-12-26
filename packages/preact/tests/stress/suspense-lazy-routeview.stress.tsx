@@ -2,12 +2,8 @@
 
 /**
  * Stress tests for Suspense + RouteView.Match `fallback` + lazy() under rapid
- * navigations.
- *
- * Closes §7.2 #12 (M22): "Suspense + RouteView + lazy() под stress — fallback
- * documented 'experimental'. Rapid navigations among lazy-loaded matches
- * uncovered. Risk: race lazy promise resolves после unmount →
- * uncaught rejection."
+ * navigations among lazy matches (§7.2 #12, M22). The risk: a lazy promise
+ * that resolves after its page has unmounted ends in an uncaught rejection.
  *
  * Background:
  *   RouteView.Match with `fallback` wraps children in `<Suspense>` from

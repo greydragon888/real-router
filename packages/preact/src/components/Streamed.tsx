@@ -13,8 +13,8 @@ export interface StreamedProps {
  * Pairs with `<Await>` for symmetry with the React/Solid/Svelte/Vue/Angular
  * SSR streaming naming.
  *
- * Preact's `Suspense` is part of `preact/compat` (experimental). For
- * production streaming the preact-render-to-string toolchain is required.
+ * Preact's `Suspense` is part of `preact/compat`. For production streaming
+ * the preact-render-to-string toolchain is required.
  */
 export function Streamed({
   fallback,

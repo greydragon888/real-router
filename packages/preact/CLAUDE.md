@@ -106,7 +106,7 @@ src/
 | ---------- | ------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `segment`  | `string`            | Yes      | Route segment to match                                                                                                                              |
 | `exact`    | `boolean`           | No       | When `true`, matches only the exact route (not descendants). Default: `false`                                                                       |
-| `fallback` | `ComponentChildren` | No       | Shown while children suspend. Wraps children in `<Suspense>` when provided. **Experimental** — requires `lazy` and `Suspense` from `preact/compat`. |
+| `fallback` | `ComponentChildren` | No       | Shown while children suspend. Wraps children in `<Suspense>` of `preact/compat` when provided.                                                      |
 
 ### Build (tsdown)
 
@@ -159,7 +159,7 @@ dist/
 | `memo()`                | `react`                                               | `preact/compat`                            |
 | Child iteration         | `Children.forEach` from `react`                       | `toChildArray` from `preact`               |
 | `keepAlive` / Activity  | React 19.2+                                           | Not available                              |
-| `fallback` / `Suspense` | `react`                                               | `preact/compat` (experimental)             |
+| `fallback` / `Suspense` | `react`                                               | `preact/compat`                            |
 | Entry points            | Main + Legacy + `/ssr` + `/legacy/ssr` + `/ink` + RSC | Main + `/ssr`                              |
 
 ## Promise-Based Navigation
@@ -325,12 +325,12 @@ RouteView renders only the active match. On navigation, the previous component u
 </RouteView>
 ```
 
-### fallback is Experimental
+### fallback and Lazy Pages
 
-`fallback` wraps children in `<Suspense>` from `preact/compat`. Preact's lazy loading support is experimental — test thoroughly before shipping:
+`fallback` wraps children in `<Suspense>` from `preact/compat`. On Preact 10 a lazy page that hydrates must render exactly one root node: with none, what follows the boundary appears twice; with two or more, only the first is on screen until the code of the page has loaded. Preact 11 has no such limit.
 
 ```tsx
-import { lazy, Suspense } from "preact/compat";
+import { lazy } from "preact/compat";
 
 const LazyDashboard = lazy(() => import("./Dashboard"));
 

@@ -72,7 +72,7 @@ The API reference lives on the wiki: [Preact-Integration](https://github.com/gre
 | `RouterProvider` and its options | [RouterProvider](https://github.com/greydragon888/real-router/wiki/RouterProvider) |
 | `<Link>`: props, active state, `hash`, `to` | [Link](https://github.com/greydragon888/real-router/wiki/Link) |
 | `<RouteView>`: `Match`, `Self`, `NotFound` | [RouteView](https://github.com/greydragon888/real-router/wiki/Preact-Integration#routeview-same-pattern-as-react) · [RouteView page](https://github.com/greydragon888/real-router/wiki/RouteView) |
-| Lazy loading with `fallback` (experimental) | [Lazy Loading with Suspense](https://github.com/greydragon888/real-router/wiki/Preact-Integration#lazy-loading-with-suspense-experimental) |
+| Lazy loading with `fallback` | [Lazy Loading with Suspense](https://github.com/greydragon888/real-router/wiki/Preact-Integration#lazy-loading-with-suspense) |
 | Navigation errors | [RouterErrorBoundary](https://github.com/greydragon888/real-router/wiki/RouterErrorBoundary) |
 | Work on leaving and entering a route | [useRouteExit](https://github.com/greydragon888/real-router/wiki/useRouteExit) · [useRouteEnter](https://github.com/greydragon888/real-router/wiki/useRouteEnter) |
 | SSR: `/ssr` components, deferred data, HTTP status | [SSR Feature Surface](https://github.com/greydragon888/real-router/wiki/Preact-Integration#ssr-feature-surface--real-routerpreactssr) |
