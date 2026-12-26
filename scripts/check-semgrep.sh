@@ -33,6 +33,9 @@
 # The rules are counted offline, on a fixture. A delta that changes no file
 # the scans read and no rule gets no scan.
 #
+# With a baseline the scans read a copy of the tree, so the checkout keeps its
+# files. A copy that git cannot make refuses with exit 3, in every stage.
+#
 # Usage: ./scripts/check-semgrep.sh   (from any directory)
 
 set -e
@@ -41,6 +44,7 @@ set -e
 # (#2544). From a subdirectory, `.semgrep/` and the targets would not resolve:
 # semgrep exits 7 for a missing config.
 cd "$(dirname "$0")/.."
+root="$PWD"
 
 # The version CI pins, held equal to ci.yml's by check-semgrep.test.mjs. A hook
 # runs it through uvx; a semgrep binary below it may read our rules otherwise.
@@ -153,11 +157,17 @@ fi
 # nothing, and the count of rules a scan ran is no sign either: a healthy set
 # on a delta without code runs none. Counted on a fixture, offline:
 # `semgrep --validate` would fetch a pack of lints from semgrep.dev.
-fixture_dir="$(mktemp -d)"
-trap 'rm -rf "$fixture_dir"' EXIT
-printf 'export const fixture = 1;\n' > "$fixture_dir/fixture.ts"
+scratch="$(mktemp -d "${TMPDIR:-/tmp}/semgrep-scan.XXXXXX")"
+copy="$scratch/tree"
+cleanup() {
+  cd "$root"
+  if [ -d "$copy" ]; then git worktree remove --force "$copy" || true; fi
+  rm -rf "$scratch"
+}
+trap cleanup EXIT
+printf 'export const fixture = 1;\n' > "$scratch/fixture.ts"
 set +e
-count_json="$("${SEMGREP[@]}" scan --config .semgrep/ --metrics=off --json --time "$fixture_dir/fixture.ts" 2>/dev/null)"
+count_json="$("${SEMGREP[@]}" scan --config .semgrep/ --metrics=off --json --time "$scratch/fixture.ts" 2>/dev/null)"
 count_exit=$?
 set -e
 # Written as a string: `console.log` colours a number when FORCE_COLOR is set,
@@ -197,9 +207,24 @@ if [ -n "$BASELINE" ]; then
   fi
 fi
 
+# ⚠ With a baseline, semgrep runs in a copy, never in the checkout: on a clean
+# tree it does `git reset --hard <baseline>` in the directory it runs in, scans
+# the baseline and resets back. An edit saved in between is lost, and whatever
+# reads the files meanwhile reads the old ones.
+#
+# The copy has the uncommitted edits of tracked files, so a fix can be checked
+# before it is committed. `git stash create` prints a commit that holds them,
+# or nothing when there are none, and adds no stash entry.
+# workaround: revisit:2027-06-14
 BASELINE_ARG=""
 if [ -n "$BASELINE" ]; then
   BASELINE_ARG="--baseline-commit $BASELINE"
+  if ! edits="$(git stash create)" ||
+    ! git worktree add --quiet --detach "$copy" "${edits:-HEAD}" ||
+    ! cd "$copy"; then
+    echo "❌ git could not copy the tree — nothing was scanned; this is not a finding."
+    exit 3
+  fi
 fi
 
 # One scan of the diff with one rule set; its exit code is the answer.

@@ -20162,3 +20162,31 @@ In a browser the last row is every link after a refused first page, and a Back m
 - Phase 7 is red on `RouteView` in `/legacy`, on `Await` in `/legacy/ssr` and on `<Context value>`. On React 19 its control is red.
 
 **What it leaves.** The focus is ink's. A page that leaves loses it, and the links of a page entered again come last in the Tab order, with `RouteView` and with a hand-written `switch` alike. `packages/react/CLAUDE.md` names two ways to give the focus back.
+
+## `lint:security` scans a copy of the tree, and the checkout keeps its files (2026-12-26)
+
+**Problem.** `check-semgrep.sh` ran semgrep in the checkout. With `--baseline-commit`, on a tree without edits, semgrep takes the baseline by `git reset --hard <merge-base>` in the directory it runs in, and resets back after it has scanned the baseline. Measured on the branch of #2570, in a clone, with another process that read one file of the branch every 4 ms:
+
+- 46 of 2,057 reads got the file of the merge-base, for 0.2 s.
+- A line saved to that file in that time was gone after the run, and the run ended with exit 0.
+
+It does not happen on every run. semgrep scans the baseline only when the rules find something in the files the branch changes, and an old finding is enough: that branch has eight, none of them new. Nothing reported it either. The guard of pre-push compares `HEAD` and `git status` before and after its steps, and after the second reset both are the same.
+
+**Solution.** The script makes a worktree in the temporary directory and runs both scans there. An `EXIT` trap removes it after a clean run, a finding, an error and a Ctrl-C alike.
+
+- The copy is of `git stash create`: a commit that holds the uncommitted edits of tracked files, with no stash entry. On a tree without edits it is of `HEAD`.
+- A copy that git cannot make is exit 3 in every stage. A scan in the checkout is not the fallback.
+- Without `origin/master` there is no baseline and no reset, so there is no copy.
+
+**Why.**
+
+- **A newer semgrep does the same.** 1.190.0 and the `develop` branch still reset a clean tree. The comment in its source names `SEMGREP_DIFF_SCAN_USES_GIT_RESET` as the switch, and no code reads that variable.
+- **A copy on a clean tree only leaves a gap.** On a tree with edits semgrep makes a worktree of its own. But each of the two scans looks at the tree anew, so a commit made between them brings the reset back.
+- **The copy has the edits, not `HEAD` alone.** A finding is corrected in the file, and the scan is run again before the commit. A copy of `HEAD` would report the finding again.
+- **An untracked file that keeps the tree from being clean is less code**, but it holds only as long as semgrep asks `git status` the way it does now.
+
+**Measured.** The old and the new script agree on a planted finding that is committed, edited into a file the branch changes, or staged. An edit in a file the branch does not change was reported only once it was staged, and is now reported at once. The copy takes 0.7 s to make and 0.45 s to remove, beside a run of about 8 s.
+
+**What it leaves.** A file git does not track is not scanned, as before. A tree with a merge conflict or a file added by `git add -N` is refused with exit 3, for git cannot make a commit of it. After `kill -9` the copy stays in the temporary directory, and `git worktree prune` drops its entry once the directory is gone.
+
+**The guard.** `check-semgrep.test.mjs`. Its semgrep does the two resets as the real one does, and logs what the checkout holds between them.
