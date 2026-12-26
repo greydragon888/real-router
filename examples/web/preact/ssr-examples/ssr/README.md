@@ -1,6 +1,6 @@
 # SSR Preact Example
 
-Server-side rendering with Real-Router, Preact 10, Express, and Vite.
+Server-side rendering with Real-Router, Preact, Express, and Vite.
 
 ## What This Demonstrates
 
@@ -128,7 +128,7 @@ pnpm test:e2e     # Playwright tests
 
 ## Differences from `react/ssr-examples/ssr/`
 
-- **Renderer**: `preact-render-to-string@6.6.7` `renderToStringAsync` instead of `react-dom/server` `renderToString`.
+- **Renderer**: `preact-render-to-string`'s `renderToStringAsync` instead of `react-dom/server` `renderToString`.
 - **Hydration**: Preact `hydrate(vnode, parent)` (parameter order reversed vs React's `hydrateRoot(container, vnode)`; no separate root object).
 - **Hooks**: `useId`, `useState` from `preact/hooks`. Preact's `useId` works since `preact-render-to-string@6.6.5` (Dec 2025).
 - **Vite plugin**: `@preact/preset-vite` instead of `@vitejs/plugin-react`. JSX import source set to `preact` via `tsconfig.json`'s `jsxImportSource`.

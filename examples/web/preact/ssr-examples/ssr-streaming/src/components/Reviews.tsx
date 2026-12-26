@@ -28,8 +28,8 @@ function ReviewList({ reviews }: { reviews: Review[] }): JSX.Element {
 /**
  * Reads the deferred reviews promise via `useDeferred`-backed `<Await>`.
  * Wrap in `<Streamed>` (preact/compat `<Suspense>` alias) for the fallback
- * boundary. Preact 10 throws the thenable for the surrounding Suspense to
- * catch — see `@real-router/preact/ssr` `<Await>` implementation.
+ * boundary: `<Await>` throws the promise for the surrounding Suspense to
+ * catch.
  */
 export function Reviews(): JSX.Element {
   return (

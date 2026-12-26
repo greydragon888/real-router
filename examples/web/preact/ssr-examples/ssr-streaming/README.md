@@ -1,12 +1,12 @@
 # Streaming SSR Preact Example
 
-> Real-Router with Preact 10 streaming SSR — `preact-render-to-string@6.6.7`'s `renderToReadableStream` over `Transfer-Encoding: chunked`.
+> Real-Router with Preact streaming SSR — `preact-render-to-string`'s `renderToReadableStream` over `Transfer-Encoding: chunked`.
 
 ## What This Demonstrates
 
 - **`@real-router/ssr-data-plugin` for critical + deferred data** — `state.context.data.product` resolves before shell renders; reviews and related items are deferred via `defer({ critical, deferred })` and stream in via inline `<script>__rrDefer__("key", json)</script>` settle scripts emitted by `injectDeferredScripts`
 - **`@real-router/preact/ssr` consumer surface** — `<Await name="reviews">{(reviews) => …}</Await>` + `<Streamed>` (Suspense alias) backed by `useDeferred(key)`. Preact has no `use(promise)` analogue; `<Await>` implements the React 19 `use()` semantics via thenable-throwing + status tracking on the promise object
-- **Preact 10 streaming primitive** — `renderToReadableStream` from `preact-render-to-string/stream` (since 6.5.x, Jan 2025)
+- **Preact streaming primitive** — `renderToReadableStream` from `preact-render-to-string/stream` (since 6.5.x, Jan 2025)
 - **HTTP-level streaming** — Express server pipes the readable-stream chunks; `Transfer-Encoding: chunked` confirmed in response headers; settle scripts ride the same chunked transfer
 - **Per-request `createRequestScope`** — each request gets an isolated router, disposed through `cleanup()` in the server's `finally`
 - **Typed `LoaderNotFound`** — short-circuits to plain-text 404 BEFORE constructing the stream (no leak)
@@ -14,9 +14,9 @@
 
 ## Honest divergence from React 19 streaming
 
-This example demonstrates what Preact 10 streaming SSR **actually can do**, with honest divergences from React 19 documented:
+This example demonstrates what Preact streaming SSR **actually can do**, with honest divergences from React 19 documented:
 
-| React 19 feature | Preact 10 status | This example's approach |
+| React 19 feature | Preact status | This example's approach |
 |---|---|---|
 | `renderToReadableStream` Web Stream output | ✅ since `preact-render-to-string@6.5.x` | **Used** as the pipeline |
 | `<Suspense>` + `lazy()` + dynamic import for code-split streaming | ✅ since `@6.6.x` (out-of-order via `<preact-island>` custom element) | **Used** for the specs section — see below |
@@ -45,11 +45,11 @@ This is functionally equivalent to React 19's `<!--$?-->` placeholder + `<templa
 
 The e2e suite asserts what holds **regardless of cache state** (resolved content present, code-split chunk on disk, fallback↔bootstrap consistency) plus filesystem-level proof that code-splitting really happened. We deliberately do not assert "fallback is always present" — that would be flaky against the cache.
 
-### What's still beyond Preact 10
+### What's still beyond Preact
 
 - **Native `use(promise)` for in-component data deferral** — design gap; v11 may add. **Workaround used here:** `<Await>` + `useDeferred()` from `@real-router/preact/ssr`. The mechanism is React 19's pre-`use()` Suspense-thenable convention — throw the promise from render, catch in `<Suspense>`, on second render-pass return tagged status. The same wire-format (`__rrDefer__("key", json)` settle scripts) used by React/Vue/Svelte/Solid/Angular's `defer()` flows through unchanged.
 - **True selective hydration of arbitrary Suspense boundaries** — only `lazy()` boundaries get the `<preact-island>` swap; broader story lands in v11.
-- **Async function components** — silent skip in `renderToReadableStream`; do not use them in Preact 10 streaming pipelines.
+- **Async function components** — silent skip in `renderToReadableStream`; do not use them in Preact streaming pipelines.
 
 ## Architecture
 
@@ -133,5 +133,5 @@ pnpm test:e2e     # Playwright — 6 acceptance scenarios
 - [`../ssr/`](../ssr) — classical Preact SSR (sync `renderToString`), full feature parity with React equivalent
 - [`../ssg/`](../ssg) — build-time pre-rendering
 - [`../../../react/ssr-examples/ssr-streaming/`](../../../react/ssr-examples/ssr-streaming) — React 19 reference with `use(promise)` + selective hydration
-- [Preact SSR Guide v10](https://preactjs.com/guide/v10/server-side-rendering/) — official docs noting v10 hydration limits
+- [Preact SSR guide](https://preactjs.com/guide/v11/server-side-rendering/) — official docs of the server renderers
 - [`preact-render-to-string` releases](https://github.com/preactjs/preact-render-to-string/releases) — streaming added in 6.5.x

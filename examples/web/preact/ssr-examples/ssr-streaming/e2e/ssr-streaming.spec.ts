@@ -208,7 +208,7 @@ test.describe("Preact streaming SSR — smoke", () => {
   });
 
   test.describe("lazy() + Suspense — code-split streaming via <preact-island>", () => {
-    // Note on Preact 10's module-level cache:
+    // Note on the module-level cache of `lazy()`:
     // `lazy(() => import("./X"))` caches the resolved module at module
     // scope. The Suspense fallback is therefore emitted ONLY on the
     // first SSR after the server starts; subsequent renders see the

@@ -219,16 +219,16 @@ Runs in **browser, terminal (Ink), and desktop (Electron, Tauri)** — same rout
 
 ### First-Class SSR · Streaming · SSG
 
-The only standalone router that ships the **same SSR contract** across React 19, Preact 10, Vue 3, Solid, Svelte 5, and Angular 22+ — without locking you into Next.js, Nuxt, SolidStart, or SvelteKit. 600+ e2e scenarios covering classical, streaming and mixed-mode SSR, SSG, and RSC pipelines.
+The only standalone router that ships the **same SSR contract** across React 19, Preact 10+, Vue 3, Solid, Svelte 5, and Angular 22+ — without locking you into Next.js, Nuxt, SolidStart, or SvelteKit. 600+ e2e scenarios covering classical, streaming and mixed-mode SSR, SSG, and RSC pipelines.
 
-| Adapter   | SSR | Streaming SSR                     | SSG | e2e scenarios |
-| --------- | --- | --------------------------------- | --- | ------------- |
-| React 19  | ✓   | OOO `<Suspense>` + `use()`        | ✓   | 120+          |
-| Preact 10 | ✓   | OOO `<preact-island>` + `<Await>` | ✓   | 90+           |
-| Vue 3     | ✓   | chunked + blocking Suspense       | ✓   | 110+          |
-| Solid     | ✓   | OOO + selective hydration         | ✓   | 110+          |
-| Svelte 5  | ✓   | deferred-data via `{#await}`      | ✓   | 100+          |
-| Angular   | ✓   | TransferState bridge              | ✓   | 100+          |
+| Adapter    | SSR | Streaming SSR                     | SSG | e2e scenarios |
+| ---------- | --- | --------------------------------- | --- | ------------- |
+| React 19   | ✓   | OOO `<Suspense>` + `use()`        | ✓   | 120+          |
+| Preact 10+ | ✓   | OOO `<preact-island>` + `<Await>` | ✓   | 90+           |
+| Vue 3      | ✓   | chunked + blocking Suspense       | ✓   | 110+          |
+| Solid      | ✓   | OOO + selective hydration         | ✓   | 110+          |
+| Svelte 5   | ✓   | deferred-data via `{#await}`      | ✓   | 100+          |
+| Angular    | ✓   | TransferState bridge              | ✓   | 100+          |
 
 **Unique primitives at the routing layer:**
 
@@ -264,7 +264,7 @@ Real-Router is benchmarked against the popular routers of five frameworks — Re
 ### Key Features
 
 - **Framework-agnostic** — React, Preact, Solid, Vue, Svelte, Angular, or vanilla JS
-- **First-class SSR / Streaming / SSG / RSC** — same primitives across React 19, Preact 10, Vue 3, Solid, Svelte 5, Angular 22+ — no meta-framework lock-in. [See above](#first-class-ssr--streaming--ssg)
+- **First-class SSR / Streaming / SSG / RSC** — same primitives across React 19, Preact 10+, Vue 3, Solid, Svelte 5, Angular 22+ — no meta-framework lock-in. [See above](#first-class-ssr--streaming--ssg)
 - **Named nested routes** — dot-notation hierarchy (`users.profile`)
 - **Typed path & query channels** — `state.params` (path) and `state.search` (query) are separate, each independently typed (`State<Params, Search>`); `navigate` / `buildPath` / `isActiveRoute` take path then query
 - **Lifecycle guards** — `canActivate` / `canDeactivate` per route, in the route config or registered at runtime via `getLifecycleApi()`

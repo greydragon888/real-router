@@ -19,10 +19,10 @@ function abs(path: string): string {
 
 const DEFAULTS: PageMeta = {
   title: "Real-Router — Preact SSG Example",
-  description: "Static site generation demo with Real-Router and Preact 10.",
+  description: "Static site generation demo with Real-Router and Preact.",
   canonical: SITE_ORIGIN,
   ogTitle: "Real-Router Preact SSG Example",
-  ogDescription: "Static site generation demo with Real-Router and Preact 10.",
+  ogDescription: "Static site generation demo with Real-Router and Preact.",
 };
 
 export const NOT_FOUND_META: PageMeta = {

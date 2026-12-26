@@ -52,7 +52,7 @@ real-router/
 │   ├── shared/                            # Shared store, API, abilities, styles
 │   ├── web/
 │   │   ├── react/      (29 vite apps)     # React 19.2+ (incl. animation-examples × 4 + hash-examples × 3 + ssr-examples × 6 [ssr, ssr-streaming, ssr-mixed, ssg, ssr-rsc, ssr-store])
-│   │   ├── preact/     (20 vite apps)     # Preact 10 (incl. animation-examples × 4 + ssr-examples × 4)
+│   │   ├── preact/     (20 vite apps)     # Preact 11 (incl. animation-examples × 4 + ssr-examples × 4)
 │   │   ├── solid/      (22 vite apps)     # Solid.js (incl. animation-examples × 4 + ssr-examples × 4)
 │   │   ├── vue/        (23 vite apps)     # Vue 3 SFC (incl. animation-examples × 4 + ssr-examples × 4)
 │   │   ├── svelte/     (23 vite apps)     # Svelte 5 (incl. animation-examples × 4 + ssr-examples × 4)

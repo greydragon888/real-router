@@ -1,6 +1,6 @@
 # SSG Preact Example
 
-Static site generation with Real-Router, Preact 10, and Vite.
+Static site generation with Real-Router, Preact, and Vite.
 
 > ⚠ **A route that declares `forwardTo` needs its TARGET enumerated too.** A `<Link>` renders where the click lands, so the href names the target's URL — an entry supplied for the source alone produces a file nobody visits and leaves the one they do visit missing. `getStaticPaths` fails the build rather than writing a short manifest (#2256).
 
@@ -116,7 +116,7 @@ The `ssgServe()` Vite plugin in `vite.config.ts` runs `getCachePolicy(url)` for 
 
 ## Differences from `react/ssr-examples/ssg/`
 
-- **Renderer**: `preact-render-to-string@6.6.7` `renderToString` instead of `react-dom/server`.
+- **Renderer**: `preact-render-to-string`'s `renderToString` instead of `react-dom/server`.
 - **Hydration**: `hydrate(vnode, parent)` from `preact` (parameter order reversed vs React); fresh-render path uses `render(vnode, parent)` from `preact` instead of React's `createRoot`.
 - **Vite plugin**: `@preact/preset-vite`. JSX import source set to `preact`.
 

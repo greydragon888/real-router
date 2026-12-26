@@ -28,11 +28,11 @@ function abs(path: string): string {
 const DEFAULTS: PageMeta = {
   title: "Real-Router Preact SSR Example",
   description:
-    "Server-side rendering with Real-Router and Preact 10 via Vite + Express.",
+    "Server-side rendering with Real-Router and Preact via Vite + Express.",
   canonical: SITE_ORIGIN,
   ogTitle: "Real-Router Preact SSR Example",
   ogDescription:
-    "Server-side rendering with Real-Router and Preact 10 via Vite + Express.",
+    "Server-side rendering with Real-Router and Preact via Vite + Express.",
 };
 
 export function getMetaForState(state: {
