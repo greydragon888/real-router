@@ -76,7 +76,7 @@ This is a **Preact-only** SSR path. React 19's `react-dom/server` has no sync-wi
 
 | Renderer | Output | Lazy/Suspense behaviour | When to pick |
 |---|---|---|---|
-| `renderToString` (sync) | full HTML string | fallback emitted; lazy boundary deferred | classical SSR with no in-tree async |
+| `renderToString` (sync) | full HTML string | throws on a boundary that waits | classical SSR with no in-tree async |
 | **`renderToStringAsync`** | **full HTML string** | **awaits, inlines resolved content** | **single-shot async SSR — this example** |
 | `renderToReadableStream` | `ReadableStream<Uint8Array>` | fallback inline + `<preact-island>` swap chunk | streaming with TTFB-sensitive UX (see `../ssr-streaming/`) |
 

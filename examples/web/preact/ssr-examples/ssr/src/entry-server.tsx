@@ -122,9 +122,8 @@ export async function render(
     // chunked transfer, no <preact-island> swap, just one coherent
     // string. Streaming variant lives in ../ssr-streaming/.
     //
-    // Why not `renderToString` (sync)? It would skip the lazy()
-    // boundary and ship the fallback in the final HTML — this app
-    // would still work but the demo of in-tree async would not.
+    // Why not `renderToString` (sync)? It throws on a boundary that
+    // waits, as the lazy() one does until its module has loaded.
     const html = await renderToStringAsync(
       <HttpStatusProvider sink={httpStatusSink}>
         <RouterProvider router={scope.router}>

@@ -131,7 +131,7 @@ pnpm test:e2e     # Playwright — 6 acceptance scenarios
 
 ## See Also
 
-- [`../ssr/`](../ssr) — classical Preact SSR (sync `renderToString`), full feature parity with React equivalent
+- [`../ssr/`](../ssr) — classical Preact SSR (`renderToStringAsync`), full feature parity with React equivalent
 - [`../ssg/`](../ssg) — build-time pre-rendering
 - [`../../../react/ssr-examples/ssr-streaming/`](../../../react/ssr-examples/ssr-streaming) — React 19 reference with `use(promise)` + selective hydration
 - [Preact SSR guide](https://preactjs.com/guide/v11/server-side-rendering/) — official docs of the server renderers

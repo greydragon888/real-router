@@ -41,7 +41,7 @@ examples/
       shared/Layout.tsx
       basic/
       ssr-examples/         ← (preact) thematic subgroup — four server-rendering approaches
-        ssr/                ← classical Express + Vite SSR (preact-render-to-string renderToString)
+        ssr/                ← classical Express + Vite SSR (preact-render-to-string renderToStringAsync)
         ssr-streaming/      ← Preact renderToReadableStream + chunked transfer, deferred data through <Await>
         ssr-mixed/
         ssg/                ← static site generation (build-time renderToString per route)
