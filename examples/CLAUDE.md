@@ -42,7 +42,7 @@ examples/
       basic/
       ssr-examples/         ← (preact) thematic subgroup — four server-rendering approaches
         ssr/                ← classical Express + Vite SSR (preact-render-to-string renderToString)
-        ssr-streaming/      ← Preact 10 renderToReadableStream + chunked transfer (no use(promise) — sync siblings)
+        ssr-streaming/      ← Preact renderToReadableStream + chunked transfer, deferred data through <Await>
         ssr-mixed/
         ssg/                ← static site generation (build-time renderToString per route)
                             ← NO ssr-rsc/ — Preact does not support RSC by design

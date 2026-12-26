@@ -34,8 +34,7 @@ test.describe("Preact streaming SSR — smoke", () => {
 
     // Critical product data:
     expect(html).toContain("Mechanical Keyboard");
-    // Sibling sections (sync-rendered from fixtures — Preact 10 has
-    // no use(promise) for true data-deferred Suspense streaming):
+    // Deferred sections, each streamed once its promise resolves:
     expect(html).toContain("reviews-section");
     expect(html).toContain("related-section");
     expect(html).toContain("Wrist rest");

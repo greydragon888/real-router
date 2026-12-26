@@ -292,7 +292,7 @@ Adapter consumers:
 - **Svelte** — native `{#await}` blocks have the same chunked-blocking semantics as Vue. The adapter exposes `<Await>` / `<Streamed>` via `@real-router/svelte/ssr` for symmetry, but the Svelte example uses `{#await}` directly.
 - **Angular** — uses `injectDeferred()` (signal-based, asymmetric — see [packages/angular/CLAUDE.md](../angular/CLAUDE.md)) when paired with `defer()`. The streaming example uses native `@defer` blocks + incremental hydration instead, since Angular's chunk loading and per-block hydration cover the same ground without needing the wire-format bridge.
 
-In short: `defer()` is an opt-in API for adapters whose framework lacks a native server-side promise integration (Preact) or whose ecosystem already aligns with the inline-settle-script transport (React via `<Suspense>` + `use()`). Pick the framework-native pattern when the adapter ships one.
+In short: `defer()` is an opt-in API for the frameworks that read a promise during the render and do not send its value to the client: React and Preact, through `<Suspense>`. Pick the framework-native pattern when the adapter ships one.
 
 `devalue` / `superjson` integration: pass `{ serialize: devalue.stringify }`
 to `injectDeferredScripts` for non-JSON deferred payloads. Pair with

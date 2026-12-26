@@ -3,7 +3,7 @@ import { Suspense } from "preact/compat";
 import type { ComponentChildren } from "preact";
 
 export interface StreamedProps {
-  /** Shown while any descendant `<Await>` / `use(promise)`-equivalent suspends. */
+  /** Shown while any descendant suspends: `<Await>`, `use(promise)`, `lazy()`. */
   readonly fallback: ComponentChildren;
   readonly children: ComponentChildren;
 }
