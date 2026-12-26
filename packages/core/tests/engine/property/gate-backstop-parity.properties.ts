@@ -30,8 +30,11 @@ import { NUM_RUNS } from "./helpers";
  * gap and this fails.
  *
  * Deliberately EXCLUDED — documented single-layer behaviour, NOT parity bugs:
- * - gate-only string-format checks (whitespace, non-string, `~`): the backstop
- *   consumes an already-segmented, well-formed path.
+ * - gate-only string-format checks (non-string, whitespace, a relative path
+ *   with a slash inside: `a/b`): the backstop consumes an already-segmented,
+ *   well-formed path;
+ * - the backstop-only check of the params bound above a route (#2570): a shape
+ *   here is a single path, with nothing above it.
  *
  * Two divergences that USED to be exclusions are scan classes below instead.
  * The trailing-marker `/:y*` one closed at #1324, when the backstop routed its

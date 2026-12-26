@@ -164,7 +164,8 @@ describe("a dotted route name is refused at registration (#1763)", () => {
       // that needed the flat spelling's path would look stranded. The absolute
       // marker answers it: same dotted name, same path as before. This is what
       // makes the refusal cost no capability, so it is pinned rather than
-      // asserted in the changeset alone.
+      // asserted in the changeset alone. Under a route that binds a `:param`
+      // the path has to repeat it, so there the URL changes (#2570).
       const r = createRouter([
         {
           name: "users",

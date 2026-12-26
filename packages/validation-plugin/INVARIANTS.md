@@ -114,7 +114,7 @@ Its params are named as words (`:id`) or not (`:user-id`): a route is read by co
 
 ## Route batches — forward params
 
-A forward is refused when its target needs a param its source does not hold (#2569). Tested in `param-names.properties.ts`.
+A forward is refused when its target's URL needs a param its source's URL does not carry (#2569, #2570). Tested in `param-names.properties.ts`, and over root paths, `~` paths and splats in `route-table-oracle.properties.ts`.
 
 | #   | Invariant | Runs |
 | --- | --------- | ---- |
@@ -126,7 +126,7 @@ The plugin's verdict on a route table is held to what bare core's resulting tabl
 
 | #   | Invariant | Runs |
 | --- | --------- | ---- |
-| 1   | One operation at one of five doors (`createRouter`, `add`, `add` under `{ parent }`, `replace`, `update`): where the plugin's verdict differs from bare core's table — every route builds with its own URL params and matches back to itself — the difference is a mechanism `KNOWN_DIVERGENCES` registers, with the issue that removes it | 500  |
+| 1   | One operation at one of five doors (`createRouter`, `add`, `add` under `{ parent }`, `replace`, `update`), under a root path with a param, without one or under none: where the plugin's verdict differs from bare core's table — every route builds with its own URL params and matches back to itself — the difference is a mechanism `KNOWN_DIVERGENCES` registers, with the issue that removes it | 500  |
 
 A registered mechanism that the anchor's sample no longer reaches fails the anchor, so the register only shrinks.
 

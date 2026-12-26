@@ -17,8 +17,8 @@ import type { Route } from "@real-router/core";
  * plain (`/c?name`) or with a marker in it (`/c?:name`, the query param
  * `:name`). A forward is owed a refusal exactly when the target's path declares
  * a path param the source's path does not. That holds for a target in the
- * table, read through `getUrlParams`, and for one in the batch, read from its
- * path — so the property asks both.
+ * table, read off the tree, and for one in the batch, read off its definition —
+ * so the property asks both.
  *
  * ⚑ The oracle leans on the pool: every drawn name is one core reads as a single
  * param of exactly that name, as a path param and as a query param. The anchor

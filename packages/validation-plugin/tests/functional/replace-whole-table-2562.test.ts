@@ -23,6 +23,7 @@ import type { Route, Router } from "@real-router/core";
  */
 
 const ACCEPTED = "accepted";
+const LOSES_LANG = `[router] Path "~/x" of route "x" drops ':lang' (bound by "/:lang"): the route's URL would read back without the value. Repeat ':lang' in the path, or declare the route where nothing above it binds ':lang'.`;
 
 interface Row {
   readonly what: string;
@@ -162,12 +163,21 @@ const ROWS: readonly Row[] = [
     bare: ACCEPTED,
   },
   {
-    // The root survives `replace`, so a check that reads it still applies.
-    what: "declares an absolute path under a parameterised root",
+    // The root survives `replace`, so an absolute path still leaves it. Core
+    // refuses the loss (#2570), and the plugin has no copy of that check.
+    what: "loses the root's param through an absolute path",
     before: [{ name: "home", path: "/" }],
     batch: [{ name: "x", path: "~x" }],
     rootPath: "/:lang",
-    plugin: `[router.addRoute] Absolute path "~x" cannot be used under parent route with URL parameters`,
+    plugin: LOSES_LANG,
+    bare: LOSES_LANG,
+  },
+  {
+    what: "repeats the root's param in an absolute path",
+    before: [{ name: "home", path: "/" }],
+    batch: [{ name: "x", path: "~x/:lang" }],
+    rootPath: "/:lang",
+    plugin: ACCEPTED,
     bare: ACCEPTED,
   },
   {
@@ -236,14 +246,22 @@ describe("replace() judges its batch as the whole new table (#2562)", () => {
 /**
  * WHEN a batch door reads the table it judges against.
  *
- * ⚑ The root is the one part of it `replace` keeps, and it can change after the
- * plugin is installed. And the check runs application code before it reads the
- * table: the plugin reads a route function's `constructor` to tell an async one
- * apart, so a getter of the application's own runs inside the check. Read
- * before that code, the table can be one the router no longer holds.
+ * ⚑ The plugin's check runs application code before that: it reads a route
+ * function's `constructor` to tell an async one apart, so a getter of the
+ * application's own runs inside the check. Read before that code, the table can
+ * be one the router no longer holds. Core reads the root path, and refuses the
+ * `~` path that drops its param; the plugin reads the routes.
  */
 describe("a batch door reads the table when it judges the batch (#2562)", () => {
-  const ABSOLUTE_UNDER_PARAMS = `[router.addRoute] Absolute path "~x" cannot be used under parent route with URL parameters`;
+  /** A codec that runs `act` when the check reads what kind of function it is. */
+  const codecRunning = (act: () => void): NonNullable<Route["decodeParams"]> =>
+    Object.defineProperty((channels) => channels, "constructor", {
+      get() {
+        act();
+
+        return Function;
+      },
+    });
 
   const DOORS = [
     {
@@ -261,40 +279,35 @@ describe("a batch door reads the table when it judges the batch (#2562)", () => 
   ] as const;
 
   it.each(DOORS)(
-    "$door reads a root set after the plugin was installed",
-    ({ run }) => {
-      const router = routerOver([{ name: "home", path: "/" }], true, undefined);
-
-      getPluginApi(router).setRootPath("/:lang");
-
-      expect(
-        verdict(() => {
-          run(router, [{ name: "x", path: "~x" }]);
-        }),
-      ).toBe(ABSOLUTE_UNDER_PARAMS);
-    },
-  );
-
-  it.each(DOORS)(
     "$door reads a root set by the batch's own function during the check",
     ({ run }) => {
       const router = routerOver([{ name: "home", path: "/" }], true, undefined);
-      const decodeParams: NonNullable<Route["decodeParams"]> = (channels) =>
-        channels;
-
-      Object.defineProperty(decodeParams, "constructor", {
-        get() {
-          getPluginApi(router).setRootPath("/:lang");
-
-          return Function;
-        },
+      const decodeParams = codecRunning(() => {
+        getPluginApi(router).setRootPath("/:lang");
       });
 
       expect(
         verdict(() => {
           run(router, [{ name: "x", path: "~x", decodeParams }]);
         }),
-      ).toBe(ABSOLUTE_UNDER_PARAMS);
+      ).toBe(LOSES_LANG);
     },
   );
+
+  it("add reads a route added by the batch's own function during the check", () => {
+    const router = routerOver([{ name: "home", path: "/" }], true, undefined);
+    const routes = getRoutesApi(router);
+    const decodeParams = codecRunning(() => {
+      if (!routes.has("taken")) {
+        routes.add({ name: "taken", path: "/x" });
+      }
+    });
+
+    // The plugin's words: core refuses the same batch as a "Duplicate route path".
+    expect(
+      verdict(() => {
+        routes.add({ name: "x", path: "/x", decodeParams });
+      }),
+    ).toBe(`[router.addRoute] Path "/x" is already defined`);
+  });
 });

@@ -96,7 +96,8 @@ graph LR
   grammar is the `parseSegment` tokenizer (`path-matcher/parseSegment.ts`).
 - **Gate ↔ backstop parity** — the route-tree validation gate (`validateRoutePath`) and the matcher's
   own `registerTree` backstop read the **same** tokenizer, so they cannot drift on which paths they
-  reject. Property tests lock the agreement (see `INVARIANTS.md`).
+  reject. Property tests lock the agreement (see `INVARIANTS.md`). The backstop alone refuses a
+  route whose path leaves out a `:param` bound above it: the gate reads one path at a time.
 - **Zero external dependencies** — no runtime deps, no `package.json`; bundled into core.
 
 ## Directory map

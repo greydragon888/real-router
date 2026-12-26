@@ -11,17 +11,20 @@ import type { Route, DefaultDependencies } from "@real-router/core";
 const atAddRoute = raiser("router", "addRoute");
 
 /**
- * What a route validator asks about routes that ALREADY exist (#2382).
+ * What a route validator asks about the table that ALREADY exists (#2382).
  *
  * ⚑ Two questions, both data — so the route matcher is not handed to them. For
- * the registered table both are answered from the curated surface: existence
- * walks `PluginApi.getTree()`, and the path slots come from
- * `PluginApi.getUrlParams`. The table a `replace()` batch joins holds no route,
- * and its lookup answers accordingly (#2562).
+ * the registered table both are answered by a walk of `PluginApi.getTree()`. The
+ * table a `replace()` batch joins holds the root path and no route, and its
+ * lookup answers accordingly (#2562).
  */
 export interface RouteLookup {
   hasRoute: (name: string) => boolean;
-  getUrlParams: (name: string) => readonly string[];
+  /**
+   * The paths from the root path down to a route the table holds, as declared.
+   * `""` is the root node's name, so it asks for the root path alone.
+   */
+  pathsTo: (name: string) => string[];
 }
 
 /**
@@ -122,21 +125,36 @@ export function validateRouteProperties<
 // ForwardTo Validation
 // ============================================================================
 
+/** A splat with a segment after it: a URL carries one only as its last segment. */
+const INNER_SPLAT = /\/\*[^/]+(?=\/+[^/])/gu;
+
 /**
- * The URL params a batch route's paths declare, read with core's
- * `buildParamMeta` — what `getUrlParams` is built from for a route the table
- * holds (#2569).
+ * The params a route's URL carries, given the paths from the root path down to
+ * it (#2570). A `~` path starts the URL over, and a splat inside it is left out,
+ * so these are not the params declared on the way: `PluginApi.getUrlParams` lists
+ * those, and leaves the root path's out. Each path is read with core's
+ * `buildParamMeta`, so a name is core's own reading of it (#2569).
  */
-function extractParamsFromPaths(paths: readonly string[]): Set<string> {
-  const params = new Set<string>();
+function urlParamsOf(paths: readonly string[]): Set<string> {
+  let url = "";
 
   for (const path of paths) {
-    for (const param of buildParamMeta(path).urlParams) {
-      params.add(param);
-    }
+    const above = path.startsWith("~") ? "" : url;
+
+    url = `${above}/${buildParamMeta(path).pathPattern}`;
   }
 
-  return params;
+  return new Set(buildParamMeta(url.replaceAll(INNER_SPLAT, "")).urlParams);
+}
+
+/** The params a forward's target needs that its source does not hold. */
+export function missingForwardParams(
+  sourcePaths: readonly string[],
+  targetPaths: readonly string[],
+): string[] {
+  const held = urlParamsOf(sourcePaths);
+
+  return [...urlParamsOf(targetPaths)].filter((param) => !held.has(param));
 }
 
 function collectPathsToRoute<Dependencies extends DefaultDependencies>(
@@ -215,23 +233,8 @@ function collectForwardMappings<Dependencies extends DefaultDependencies>(
   return mappings;
 }
 
-/** The paths from the parent down to a batch route, found by its full name. */
-type BatchPaths = (fullName: string) => string[];
-
-function getTargetParams(
-  targetRoute: string,
-  exists: boolean,
-  lookup: RouteLookup,
-  pathsTo: BatchPaths,
-): Set<string> {
-  if (exists) {
-    return new Set(lookup.getUrlParams(targetRoute));
-  }
-
-  return extractParamsFromPaths(pathsTo(targetRoute));
-}
-
-const EMPTY_PARENT_PARAMS: ReadonlySet<string> = new Set();
+/** `RouteLookup.pathsTo` for a route of the batch. */
+type BatchPaths = RouteLookup["pathsTo"];
 
 function validateSingleForward(
   fromRoute: string,
@@ -239,7 +242,6 @@ function validateSingleForward(
   pathsTo: BatchPaths,
   batchNames: Set<string>,
   lookup: RouteLookup,
-  parentParams: ReadonlySet<string>,
 ): void {
   const exists = lookup.hasRoute(targetRoute);
   const existsInBatch = batchNames.has(targetRoute);
@@ -250,16 +252,10 @@ function validateSingleForward(
     throw atAddRoute.plain`forwardTo target "${targetRoute}" does not exist for route "${fromRoute}"`;
   }
 
-  // A batch route added under { parent } inherits the parent's path params, so
-  // the forward source's available params are the parent's plus its own (#1224).
-  const fromParams = new Set<string>([
-    ...parentParams,
-    ...extractParamsFromPaths(pathsTo(fromRoute)),
-  ]);
-
-  const toParams = getTargetParams(targetRoute, exists, lookup, pathsTo);
-
-  const missingParams = [...toParams].filter((param) => !fromParams.has(param));
+  const missingParams = missingForwardParams(
+    pathsTo(fromRoute),
+    exists ? lookup.pathsTo(targetRoute) : pathsTo(targetRoute),
+  );
 
   if (missingParams.length > 0) {
     throw atAddRoute.plain`forwardTo target "${targetRoute}" requires params [${missingParams.join(", ")}] that are not available in source route "${fromRoute}"`;
@@ -280,19 +276,18 @@ export function validateForwardToTargets<
   // to one of them, the key its forward sits under — starts from the parent
   // (#1224, #2566).
   const batchNames = collectRouteNames(routes, parentName);
+  // The table holds the parent: the check at the batch position refuses one it
+  // does not hold before this walk runs.
+  const pathsAbove = lookup.pathsTo(parentName ?? "");
   // The paths walk starts inside the batch, so the parent is cut off the name
   // once here rather than joined to every name the walk compares.
-  const pathsTo: BatchPaths = (fullName) =>
-    collectPathsToRoute(
+  const pathsTo: BatchPaths = (fullName) => [
+    ...pathsAbove,
+    ...collectPathsToRoute(
       routes,
       parentName ? fullName.slice(parentName.length + 1) : fullName,
-    );
-  // `validateRoutes` throws on a missing parent before forwardTo validation runs,
-  // so these are the parent's own slots, never the empty answer `getUrlParams`
-  // gives for a route the tree does not hold.
-  const parentParams: ReadonlySet<string> = parentName
-    ? new Set(lookup.getUrlParams(parentName))
-    : EMPTY_PARENT_PARAMS;
+    ),
+  ];
 
   const batchForwards = collectForwardMappings(routes, parentName);
 
@@ -306,14 +301,7 @@ export function validateForwardToTargets<
   }
 
   for (const [fromRoute, targetRoute] of batchForwards) {
-    validateSingleForward(
-      fromRoute,
-      targetRoute,
-      pathsTo,
-      batchNames,
-      lookup,
-      parentParams,
-    );
+    validateSingleForward(fromRoute, targetRoute, pathsTo, batchNames, lookup);
   }
 
   for (const fromRoute of objectKeys(combinedForwardMap)) {

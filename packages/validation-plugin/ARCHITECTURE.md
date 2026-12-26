@@ -25,7 +25,8 @@ src/
     │                           shouldUpdateNode, addRoute, removeRoute, updateRoute,
     │                           forwardTo param compat + cycle detection, internal prefix guard
     ├── forwardTo.ts          — forwardTo helpers: target existence, param compatibility,
-    │                           the property shapes of a batch route (used by routes.ts)
+    │                           the property shapes of a batch route (used by routes.ts;
+    │                           retrospective.ts takes the param check)
     ├── options.ts            — OptionsNamespace: limits object shape, individual limit values
     ├── dependencies.ts       — getDependenciesApi + the store: name format, setDependency args,
     │                           full object structure, getter rejection

@@ -46,10 +46,9 @@ const EXEMPT: Record<string, string> = {
     // ⚠ The bag member runs neither guard the public door runs: the reentrancy
     // ban (#1751) and the navigation-in-flight gate (#1755).
     //
-    // It stays exempt because it is the DI closure every namespace method is
-    // reached through, and guarding it would double-guard the public door for
-    // every internal caller (`cloneRouter` among them). The bag is internal
-    // (#2386): in `src/` its callers are that door and `cloneRouter`.
+    // It stays exempt because it is the DI closure the public door calls after
+    // its own guards, and a guard here would run twice. The bag is internal
+    // (#2386): in `src/` that door is its one caller.
     "the internals-bag DI closure; the public door is `getPluginApi.setRootPath`, which guards before calling it. The bag is internal (#2386)",
 };
 

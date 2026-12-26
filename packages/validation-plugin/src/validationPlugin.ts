@@ -117,8 +117,10 @@ const EMPTY_OPTIONS: NavigationOptions = Object.freeze({});
  */
 const INSTALLED = new WeakSet<object>();
 
-/** The one question existence asks of a tree node: its children by segment. */
+/** What the walks of the published tree read of a node. */
 interface TreeNode {
+  path: string;
+  absolute: boolean;
   children: ReadonlyMap<string, TreeNode>;
 }
 
@@ -149,45 +151,43 @@ function createRouteLookup(api: PluginApi): RouteLookup {
 
       return true;
     },
-    getUrlParams: (name) => api.getUrlParams(name),
+    pathsTo: (name) => {
+      // The root node's name is "", which has no segment to go down by.
+      const segments = name === "" ? [] : name.split(".");
+      let node = api.getTree() as TreeNode;
+      const paths = [node.path];
+
+      for (const segment of segments) {
+        // eslint-disable-next-line @typescript-eslint/no-non-null-assertion -- asked only of a route the table holds
+        node = node.children.get(segment)!;
+        // The tree keeps an absolute path without its `~`.
+        paths.push(node.absolute ? `~${node.path}` : node.path);
+      }
+
+      return paths;
+    },
   };
 }
 
 /** What the route validators read about the table a batch joins. */
 interface JoinedTable {
-  tree: RouteTree;
+  tree: RouteTree | undefined;
   lookup: RouteLookup;
   forwardMap: Readonly<Record<string, string>>;
 }
 
 /**
- * The lookup of a table with no route in it. A `RouteLookup` is asked for the
- * path slots of a route that exists, so this one is never asked for them.
+ * The table a `replace()` batch joins (#2562): the root path, which `replace`
+ * keeps, and no route. `add` extends the registered table and `replace` discards
+ * it, so the route checks judge a replace batch as they judge the same batch
+ * added to an empty router — `replace-batch.properties.ts` holds the two doors
+ * to that.
  */
-const NO_ROUTES: RouteLookup = {
-  hasRoute: () => false,
-  /* v8 ignore next -- @preserve unreachable: the table holds no route to ask about */
-  getUrlParams: () => [],
-};
-
-/**
- * The table a `replace()` batch joins (#2562): the root the router keeps, with
- * no route and no forward under it. `add` extends the registered table and
- * `replace` discards it, so the route checks judge a replace batch as they judge
- * the same batch added to an empty router under that root —
- * `replace-batch.properties.ts` holds the two doors to that.
- *
- * ⚠ `children` and `nonAbsoluteChildren` both list the root's routes. Only
- * `children` is read by a validator today; the second is emptied too, so a
- * check that starts reading it does not get the discarded routes back.
- */
-function emptyTableUnder(root: RouteTree): JoinedTable {
-  return {
-    tree: { ...root, children: new Map(), nonAbsoluteChildren: [] },
-    lookup: NO_ROUTES,
-    forwardMap: {},
-  };
-}
+const emptyTable = (api: PluginApi): JoinedTable => ({
+  tree: undefined,
+  lookup: { hasRoute: () => false, pathsTo: () => [api.getRootPath()] },
+  forwardMap: {},
+});
 
 /**
  * Every top-level route, nested, as `RoutesApi.get` reports it — the config
@@ -448,7 +448,7 @@ export function validationPlugin<
           batch as readonly Route[],
           "replaceRoutes",
           undefined,
-          () => emptyTableUnder(api.getTree()),
+          () => emptyTable(api),
         );
       },
     );

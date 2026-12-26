@@ -112,15 +112,15 @@ describe("a URL that spells a marker holds it as the param's value (#3017)", () 
   it("CONTROL — an absolute child leaves the ancestor's marker out of its path", () => {
     const router = createRouter([
       {
-        name: "users",
-        path: "/users/:id",
-        children: [{ name: "all", path: "~/everyone" }],
+        name: "files",
+        path: "/files/*path",
+        children: [{ name: "all", path: "~/everything" }],
       },
     ]);
 
-    const state = getPluginApi(router).matchPath("/everyone");
+    const state = getPluginApi(router).matchPath("/everything");
 
-    expect(state?.name).toBe("users.all");
+    expect(state?.name).toBe("files.all");
     expect(state?.params).toStrictEqual({});
   });
 });

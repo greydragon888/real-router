@@ -360,7 +360,7 @@ Where the tests belong, given that:
 
 The ten events above are all about **transitions** (FSM state changes). A separate, **non-FSM** channel signals **structural route-tree mutations** (`add` / `remove` / `update` / `replace` / `clear` via `getRoutesApi`, and a root-path move via `getPluginApi`'s `setRootPath`). It reuses the same `EventEmitter` through an **internal-only** key — `TREE_CHANGED` lives in `RouterEventMap` but **not** in the public `EventName` union / `events.*` registry / `Plugin` interface — and is observed only via `getRoutesApi(router).subscribeChanges(handler)`:
 
-- **Post-commit, fire-and-forget** — emitted after the atomic commit from the door wrappers, the five `getRoutesApi` mutations and `getPluginApi`'s `setRootPath`, never from the shared internals that `dispose()`/`cloneRouter()` reuse, the internal root-path setter among them, so teardown and cloning stay silent.
+- **Post-commit, fire-and-forget** — emitted after the atomic commit from the door wrappers, the five `getRoutesApi` mutations and `getPluginApi`'s `setRootPath`, never from the shared internals that `dispose()`/`cloneRouter()` reuse, the in-place table rebuild among them, so teardown and cloning stay silent.
 - **Discriminated payload** (`TreeChangedEvent`, keyed by `op`); `update` emits only on structural fields (guard-only patches are silent).
 - Per-listener error isolation comes for free from the shared emitter. A handler cannot re-enter the channel: a tree mutator called from inside it throws `REENTRANT_TREE_MUTATION` before mutating.
 
@@ -571,7 +571,7 @@ These are deliberately designed constraints. Violating them will break the syste
 
 - **A transition's events are consequences of FSM transitions** — never manual calls. Its emits are FSM **actions** fired by `send()`, and `forceState()` is not used in core — so such an event can only fire when the table actually took the transition. No boolean flags. Two emits are deliberately made past the table: a `TRANSITION_ERROR` for a failure that has no transition to fail ([Failure and cancellation](#failure-and-cancellation)), and the `TREE_CHANGED` channel, which is orthogonal to the FSM — emitted by `getRoutesApi` mutations and `setRootPath`, not by state changes.
 - **`dispose()` is terminal — structurally, not by convention** — DISPOSED has no outbound table transitions, and core reaches every transition through `send()` (never `forceState()`), so a post-dispose `send(COMPLETE)`/`send(LEAVE_APPROVE)` is a table no-op: the FSM cannot be resurrected. All mutating methods throw `RouterError(ROUTER_DISPOSED)` after disposal.
-- **`TREE_CHANGED` is internal-only and wrapper-emitted** — never in the public `EventName` union, and emitted strictly from the door wrappers — the five `getRoutesApi` CRUD wrappers and `getPluginApi`'s `setRootPath` — never from shared internals (`adoptRouteArtifacts`/`commitTreeChanges`/`resetStore`, the internal root-path setter). This keeps `dispose()` and `cloneRouter()` from emitting it.
+- **`TREE_CHANGED` is internal-only and wrapper-emitted** — never in the public `EventName` union, and emitted strictly from the door wrappers — the five `getRoutesApi` CRUD wrappers and `getPluginApi`'s `setRootPath` — never from the internals (`adoptRouteArtifacts`/`commitTreeChanges`/`resetStore`/`rebuildTreeInPlace`, the internal root-path setter). This keeps `dispose()` and `cloneRouter()` from emitting it.
 
 ### Guards & Plugins
 

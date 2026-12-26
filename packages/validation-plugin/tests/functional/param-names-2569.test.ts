@@ -10,10 +10,9 @@ import type { Route, Router } from "@real-router/core";
  * A forward's param check reads each end's params by core's grammar (#2569).
  *
  * The check refuses a forward whose target needs a param its source does not
- * hold. A route already in the table is read through `getUrlParams`, which is
- * core's own reading of its path; a route of the batch is read from its path.
- * Both ends have to be read the same way, or a param name core accepts is seen
- * as two different names.
+ * hold. A route already in the table is read off the tree, and a route of the
+ * batch off its definition. Both ends have to be read the same way, or a param
+ * name core accepts is seen as two different names.
  *
  * ⚑ **A cell pins bare core's verdict next to the plugin's.** Bare core checks no
  * params, so it accepts every row below; the refusals it does not make are what

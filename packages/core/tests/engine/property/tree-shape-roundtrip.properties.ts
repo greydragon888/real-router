@@ -71,7 +71,9 @@ const arbTree = fc.array(arbSegment, { minLength: 1, maxLength: 4 });
 // lived here: a trailing slash on the mount point made EVERY route unmatchable.
 const arbRoot = fc.constantFrom("", "/app", "/app/", "/", "/a/b/");
 
-function segPath(segment: Seg, depth: number): string {
+function segPath(segments: readonly Seg[], depth: number): string {
+  const segment = segments[depth];
+
   if (segment.kind === "index") {
     return "/";
   }
@@ -94,11 +96,18 @@ function segPath(segment: Seg, depth: number): string {
   // removes pattern overlap at the source and leaves the axes this property is
   // about — trailing slash, absolute marker, query declaration, nesting depth —
   // fully generated.
-  const marker = segment.absolute && depth > 0 ? "~" : "";
+  const absolute = segment.absolute && depth > 0;
+  const marker = absolute ? "~" : "";
   const tail = segment.slash ? "/" : "";
   const query = segment.query ? `?q${depth}` : "";
+  // An absolute path repeats every param bound above it: registration refuses
+  // one that leaves a param out (#2570), and a refused tree is judged by nothing.
+  const repeated = segments
+    .slice(0, absolute ? depth : 0)
+    .map(({ kind }, above) => (kind === "param" ? `:p${above}/` : ""))
+    .join("");
 
-  return `${marker}/d${depth}/${BODY[segment.kind]}${tail}${query}`;
+  return `${marker}/d${depth}/${repeated}${BODY[segment.kind]}${tail}${query}`;
 }
 
 /**
@@ -163,7 +172,7 @@ describe("Tree-shape roundtrip properties (#2002)", () => {
   test.prop([arbTree, arbRoot], { numRuns: NUM_RUNS.thorough })(
     "a URL the router builds matches back to the route that built it",
     (segments: Seg[], rootPath: string) => {
-      const paths = segments.map((segment, index) => segPath(segment, index));
+      const paths = segments.map((_segment, index) => segPath(segments, index));
 
       let definition: Record<string, unknown> = {
         name: `n${segments.length - 1}`,
@@ -186,10 +195,13 @@ describe("Tree-shape roundtrip properties (#2002)", () => {
         if (rootPath !== "") {
           getPluginApi(router).setRootPath(rootPath);
         }
-      } catch {
-        // A shape registration legitimately refuses (a duplicate param name, an
-        // index under a splat parent, a tilde under a parameterised parent)
-        // carries no invariant.
+      } catch (error) {
+        // An index under a splat parent carries no invariant. Any other refusal
+        // would leave its trees judged by nothing, so it fails here.
+        if (!(error as Error).message.includes("under the splat parent")) {
+          throw error;
+        }
+
         return;
       }
 

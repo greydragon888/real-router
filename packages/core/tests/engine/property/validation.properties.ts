@@ -5,7 +5,7 @@ import { fc, test } from "@fast-check/vitest";
 import { createRouteTree } from "../../../src/engine/builder/createRouteTree";
 import { validateRoute } from "../../../src/engine/validation/route-batch";
 import { validateRoutePath } from "../../../src/engine/validation/routes";
-import { NUM_RUNS, PARAM_TREE } from "./helpers";
+import { NUM_RUNS } from "./helpers";
 
 import type { RouteDefinition } from "../../../src/engine/types";
 
@@ -93,7 +93,7 @@ const arbNonStringName: fc.Arbitrary<unknown> = fc.oneof(
  * Valid paths covering all acceptance branches:
  * - Empty string (grouping/root)
  * - Absolute (/path)
- * - Tilde absolute (~path) — without parameterized parent
+ * - Tilde absolute (~path)
  * - Query (?param)
  * - Relative segment
  */
@@ -131,11 +131,6 @@ const arbWhitespacePath = fc
  * Paths with consecutive slashes.
  */
 const arbDoubleSlashPath = arbSafeSegment.map((seg) => `/${seg}//${seg}`);
-
-/**
- * Tilde-prefixed paths for absolute-under-parameterized-parent test.
- */
-const arbTildePath = arbSafeSegment.map((seg) => `~${seg}`);
 
 /**
  * Param paths with a stray `<` (no closing `>`) or a stray `>` (no opening `<`)
@@ -376,22 +371,6 @@ describe("Route Path Validation", () => {
       (path: string) => {
         expect(() => {
           validateRoutePath(path, "test", "add");
-        }).toThrow(TypeError);
-      },
-    );
-  });
-
-  describe("5: absolute under parameterized parent — ~ path under URL-param parent throws TypeError (high)", () => {
-    // Profile node has paramTypeMap = { id: "url" }
-    const parentWithUrlParams = PARAM_TREE.children
-      .get("users")!
-      .children.get("profile")!;
-
-    test.prop([arbTildePath], { numRuns: NUM_RUNS.fast })(
-      "tilde-prefixed path under parent with URL params throws TypeError",
-      (path: string) => {
-        expect(() => {
-          validateRoutePath(path, "test", "add", parentWithUrlParams);
         }).toThrow(TypeError);
       },
     );

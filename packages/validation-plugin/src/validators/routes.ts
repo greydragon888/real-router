@@ -21,6 +21,7 @@ import {
   PARAM_VALUE_KINDS,
 } from "../type-guards";
 import {
+  missingForwardParams,
   nameInTable,
   validateForwardToTargets,
   validateRouteProperties,
@@ -480,18 +481,18 @@ export function validateShouldUpdateNodeArgs(
  * Validates a batch against the table it joins.
  * Checks duplicates and forwardTo targets/cycles.
  *
- * The table is the registered one for `add`, and an empty one under the kept
- * root for `replace` (#2562) — `validationPlugin.ts` picks it per door.
+ * The table is the registered one for `add`, and none for `replace`, which
+ * discards it (#2562) — `validationPlugin.ts` picks it per door.
  *
  * @param routes - Routes to validate
- * @param tree - The tree of the table the batch joins
- * @param lookup - Existence and path slots of that table's routes
+ * @param tree - The tree of the table the batch joins, if it joins one
+ * @param lookup - Existence and paths of that table's routes
  * @param forwardMap - That table's ONE-HOP forward map
  * @param parentName - Optional parent route fullName for nesting via `add(routes, { parent })`
  */
 export function validateRoutes<Dependencies extends DefaultDependencies>(
   routes: Route<Dependencies>[],
-  tree: RouteTree,
+  tree: RouteTree | undefined,
   lookup: RouteLookup,
   forwardMap: Readonly<Record<string, string>>,
   parentName?: string,
@@ -531,19 +532,17 @@ export function validateRoutes<Dependencies extends DefaultDependencies>(
  *
  * @param sourceName - Source route name
  * @param targetName - Target route name
- * @param lookup - Path slots of routes that already exist
+ * @param lookup - Paths of routes that already exist
  */
 export function validateForwardToParamCompatibility(
   sourceName: string,
   targetName: string,
   lookup: RouteLookup,
 ): void {
-  const sourceParams = new Set(lookup.getUrlParams(sourceName));
-
-  // Check if target requires params that source doesn't have
-  const missingParams = lookup
-    .getUrlParams(targetName)
-    .filter((param) => !sourceParams.has(param));
+  const missingParams = missingForwardParams(
+    lookup.pathsTo(sourceName),
+    lookup.pathsTo(targetName),
+  );
 
   if (missingParams.length > 0) {
     throw atUpdateRoute.plain`forwardTo target "${targetName}" requires params [${missingParams.join(", ")}] that are not available in source route "${sourceName}"`;
@@ -579,7 +578,7 @@ export function validateForwardToCycle(
  *
  * @param name - Route name (already validated by static method)
  * @param forwardTo - Cached forwardTo value
- * @param lookup - Existence and path slots of routes that already exist
+ * @param lookup - Existence and paths of routes that already exist
  * @param forwardMap - The ONE-HOP forward map
  */
 export function validateUpdateRoute<

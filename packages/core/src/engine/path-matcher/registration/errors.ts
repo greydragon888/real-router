@@ -5,6 +5,7 @@
 import { raiser } from "../../../RouterError";
 
 import type { SegmentErrorCode } from "../parseSegment";
+import type { BoundParam } from "./context";
 
 /**
  * Every refusal in this file is a registration fault a caller can provoke from
@@ -153,6 +154,25 @@ export function throwDuplicateParamName(
   // ⚠ No ':' prefix: the caller counts params AND splats, so a `/:x/*x` clash
   // arrives here with one position spelled `*x` (#1151).
   throw at.plain`Duplicate parameter name '${duplicate}' in route "${routeName}": a name must be unique within a route — the second position overwrites the first. Rename one.`;
+}
+
+/**
+ * ⚑ Same family as {@link throwDoubleSlashInPath}: the route registers, and its
+ * own matcher reads the URL it builds back as another state.
+ *
+ * @param path - the route's own path, with its `~` if it has one
+ */
+export function throwDroppedParams(
+  path: string,
+  routeName: string,
+  dropped: readonly BoundParam[],
+): never {
+  const names = dropped.map(({ name }) => `':${name}'`).join(", ");
+  const bound = dropped
+    .map(({ name, boundBy }) => `':${name}' (bound by "${boundBy}")`)
+    .join(", ");
+
+  throw at.plain`Path "${path}" of route "${routeName}" drops ${bound}: the route's URL would read back without the value. Repeat ${names} in the path, or declare the route where nothing above it binds ${names}.`;
 }
 
 export function throwInvalidQueryParamName(

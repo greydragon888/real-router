@@ -98,7 +98,7 @@ describe("forwardTo validators — coverage via router.addRoute", () => {
     }).not.toThrow();
   });
 
-  it("add route with params forwarding to param route — covers extractParamsFromPaths", () => {
+  it("add route with params forwarding to param route — its own path holds the param", () => {
     expect(() => {
       routes.add([
         { name: "newItems", path: "/new-items/:id", forwardTo: "items" },

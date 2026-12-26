@@ -338,7 +338,10 @@ function checkTreePathDuplicate(
   }
 
   for (const child of parentNode.children.values()) {
-    if (child.path === routePath) {
+    // The tree keeps an absolute path without its `~`, and its URL does not start
+    // from the parent: the same text is another path. Where the two URLs do meet,
+    // registration refuses the pair.
+    if (!child.absolute && child.path === routePath) {
       const at = raiser("router", methodName);
 
       throw at.plain`Path "${routePath}" is already defined`;
@@ -423,7 +426,7 @@ export function validateRoute(
   validateRouteName(routeDef, methodName);
 
   // Validate path structure
-  validateRoutePath(routeDef.path, routeDef.name, methodName, rootNode);
+  validateRoutePath(routeDef.path, routeDef.name, methodName);
 
   const routeName = routeDef.name;
   const fullName = parentName ? `${parentName}.${routeName}` : routeName;

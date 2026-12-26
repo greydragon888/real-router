@@ -18,9 +18,11 @@ import {
   EMPTY_ROUTE_META,
   EMPTY_STRINGS,
   EMPTY_STRING_SET,
+  type BoundParam,
   type RegistrationState,
 } from "./context";
 import {
+  throwDroppedParams,
   throwDuplicateParamName,
   throwInvalidQueryParamName,
   throwDoubleSlashInPath,
@@ -71,16 +73,58 @@ function assertNoDoubleSlash(declaredPath: string): void {
 }
 
 /**
- * Per-segment grammar backstop: every code `parseSegment` reports, over the
- * query-stripped pattern the tokenizer is written for.
+ * Per-segment grammar backstop: refuses every code `parseSegment` reports, over
+ * the query-stripped pattern the tokenizer is written for.
+ *
+ * Answers the params the routes below the node have to keep: the ones bound above
+ * it and its own.
+ *
+ * ⚠ Not a splat: it binds only as the last segment, so a route below does not
+ * inherit it (#1568).
  */
-function assertSegmentGrammar(rawNodePath: string): void {
+function bindParams(
+  rawNodePath: string,
+  matchPath: string,
+  paramsAbove: readonly BoundParam[],
+): readonly BoundParam[] {
+  let params = paramsAbove;
+
   for (const segment of splitPathSegments(rawNodePath)) {
     const token = parseSegment(segment);
 
     if ("error" in token) {
       throwSegmentGrammarError(token.error, segment);
     }
+
+    if (token.kind === "param") {
+      params = [
+        ...params.filter(({ name }) => name !== token.name),
+        { name: token.name, boundBy: matchPath },
+      ];
+    }
+  }
+
+  return params;
+}
+
+/**
+ * Refuses a route whose URL drops a `:param` bound above it, by the root path or
+ * by a route it is under (#2570): a `~` path that does not repeat it, or a path
+ * below a `~` one that repeats it as a splat.
+ */
+function assertKeepsParamsAbove(
+  node: MatcherInputNode,
+  carried: ReadonlySet<string>,
+  paramsAbove: readonly BoundParam[],
+): void {
+  const dropped = paramsAbove.filter(({ name }) => !carried.has(name));
+
+  if (dropped.length > 0) {
+    throwDroppedParams(
+      node.absolute ? `~${node.path}` : node.path,
+      node.fullName,
+      dropped,
+    );
   }
 }
 
@@ -90,6 +134,7 @@ export function registerNode(
   parentPath: string,
   segments: MatcherInputNode[],
   parentRoute: CompiledRoute | null,
+  paramsAbove: readonly BoundParam[],
 ): void {
   const isRoot = node.fullName === "";
 
@@ -111,6 +156,11 @@ export function registerNode(
       : pathPattern;
   const rawNodePath = isAbsolute ? strippedPattern : pathPattern;
 
+  // 3-token grammar (M1): no `<...>` constraint to strip before trie insertion.
+  const nodePath = rawNodePath;
+
+  const matchPath = isAbsolute ? nodePath : buildFullPath(parentPath, nodePath);
+
   // Per-segment grammar backstop: the trie's own grammar verdict reads the SAME
   // `parseSegment` tokenizer the route-tree gate reads (`findSegmentGrammarError`),
   // so backstop and gate cannot drift on a per-segment form. One pass over the RAW
@@ -120,12 +170,8 @@ export function registerNode(
   // grammatically valid `static | :param | *splat` segments — it asks the same
   // tokenizer for the kind rather than re-testing the leading character (#1998).
   assertNoDoubleSlash(node.path);
-  assertSegmentGrammar(rawNodePath);
 
-  // 3-token grammar (M1): no `<...>` constraint to strip before trie insertion.
-  const nodePath = rawNodePath;
-
-  const matchPath = isAbsolute ? nodePath : buildFullPath(parentPath, nodePath);
+  const paramsBelow = bindParams(rawNodePath, matchPath, paramsAbove);
 
   const compileParentPath = isAbsolute ? "" : parentPath;
 
@@ -140,8 +186,12 @@ export function registerNode(
         parentRoute,
       );
 
+  if (currentRoute !== null) {
+    assertKeepsParamsAbove(node, currentRoute.buildParamNamesSet, paramsAbove);
+  }
+
   for (const child of node.children.values()) {
-    registerNode(state, child, matchPath, segments, currentRoute);
+    registerNode(state, child, matchPath, segments, currentRoute, paramsBelow);
   }
 
   if (!isRoot) {
@@ -204,7 +254,7 @@ function compileAndRegisterRoute(
 
   // #1242 §5.1: validate query-param DECLARATIONS — reject a name that never
   // round-trips (`<`/`>` in the name). A `=` is tolerated (`?tab=1` declares
-  // `tab=1`, §5.2), a reverse-order `:b?<\d+>` never gets here (`assertSegmentGrammar`
+  // `tab=1`, §5.2), a reverse-order `:b?<\d+>` never gets here (`bindParams`
   // above refuses it as an optional), and a name shared with a path param
   // (`/a/:tab?tab`) is legal — separate params/search channels (#1548).
   validateQueryParamDeclarations(node.fullName, declaredQueryParams);

@@ -99,9 +99,11 @@ ADDRESSED — `get` / `update` / `remove` / `navigate` / `isActiveRoute` /
 `{ parent }` all take the full dotted form, and pinning that boundary is half of
 `dotted-leaf-names-1763.test.ts`.
 
-⚠ The migration is EXACT: the **absolute** marker keeps the URL
-(`children: [{ name: "view", path: "~/view" }]` yields the same `users.view` at
-the same `/view`), so the refusal buys correctness without retiring a capability.
+⚠ The migration is EXACT where no route above binds a `:param`: the **absolute**
+marker keeps the name and the URL (`children: [{ name: "view", path: "~/view" }]`
+yields the same `users.view` at the same `/view`; under a root path the `~` path
+repeats it). Where one does, the `~` path has to repeat the param, or registration
+refuses the route (#2570).
 
 **What it buys is structural.** A dotted LEAF is a standalone node whose name
 merely LOOKS like a path through the tree, and predicates in core and beyond it
