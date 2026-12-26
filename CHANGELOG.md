@@ -7,6 +7,48 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [2026-12-26]
 
+### @real-router/navigation-plugin@0.23.1
+
+### Patch Changes
+
+- [#3371](https://github.com/greydragon888/real-router/pull/3371) [`93d9d0c`](https://github.com/greydragon888/real-router/commit/93d9d0cb02613d34200402b5a88cbbc3d0904e60) Thanks [@greydragon888](https://github.com/greydragon888)! - The focus stays where it is after a navigation, as under browser-plugin ([#3354](https://github.com/greydragon888/real-router/issues/3354))
+
+  By default the browser resets the focus after a navigation the plugin intercepts: to the first element with `autofocus`, or to the `<body>`. So a search field that navigates on every input kept "c" of "cart" in Chromium and Firefox, and a `<select>` that navigates lost the focus at each choice.
+
+  The focus now stays after `router.navigate()`, `replaceHistoryState()`, `traverseToLast()`, a Back or a Forward, and another script's `history.pushState()` and `replaceState()`, refused ones included. It also stays on a link to a fragment no element has, such as `href="#"` used as a button. A plain `<a href>` to a page, a GET form, `location.assign()` and `navigation.navigate()` keep the reset, because browser-plugin loads a document for them. So does a write that ends one of them early, such as a guard's redirect. Where the browser scrolls to a fragment, the focus still goes along.
+
+  What an app may notice:
+
+  - `autofocus` on a page the router opens works as under browser-plugin: once per document, and in Chromium and Firefox only while nothing else has the focus. Focus the element when the page mounts instead, as React does for its `autoFocus`.
+  - A field that navigates and stays gets no `blur`, so validation or saving on `blur` does not run then.
+  - A menu that closes when it loses the focus stays open after a navigation from inside it. Close it when the route changes.
+  - A page that focuses its heading only when the focus is on the `<body>` leaves it on the router link the user followed, if that link is still on the page. Focus the heading without that check.
+  - A `navigate` listener that calls `event.intercept({ focusReset: "manual" })` to keep the focus can go. It also keeps the browser from loading the page of a link no route matches.
+
+- [#3371](https://github.com/greydragon888/real-router/pull/3371) [`93d9d0c`](https://github.com/greydragon888/real-router/commit/93d9d0cb02613d34200402b5a88cbbc3d0904e60) Thanks [@greydragon888](https://github.com/greydragon888)! - A link to the page without its fragment clears `state.context.url.hash` ([#3354](https://github.com/greydragon888/real-router/issues/3354))
+
+  On `/list#part`, a plain `<a href="/list">`, `location.href = "/list"` or `navigation.navigate("/list")` took the fragment off the address, and in Chromium and Firefox `state.context.url.hash` stayed `"part"`: a tab chosen by the fragment stayed open, and the router reported `SAME_STATES`. It now publishes `hash: ""` with `hashChanged: true`, as it did in WebKit.
+
+  In Firefox the fragment also stayed the old one after a link to a part of the page, pressed while a guard held another link. It follows the address now.
+
+- [#3371](https://github.com/greydragon888/real-router/pull/3371) [`93d9d0c`](https://github.com/greydragon888/real-router/commit/93d9d0cb02613d34200402b5a88cbbc3d0904e60) Thanks [@greydragon888](https://github.com/greydragon888)! - A second press on a slow link opens its page ([#3354](https://github.com/greydragon888/real-router/issues/3354))
+
+  While an async guard or a leave listener holds a link, a Back or a Forward, the next navigation of the browser could be lost: the plugin took the browser back to the page the router shows, and that return ended it. `router.navigate()` and `<Link>` were not affected.
+
+  - A slow link pressed twice opened nothing, and a second Back did nothing. The link opens now, and two Backs go two entries back.
+  - In Chromium and WebKit another slow link or a link to a fragment opened nothing either, and neither did any other link while a leave animation ran. After two slow links, a Back went to the page before the current one, or out of the application.
+  - In Chromium and WebKit a link that opened at once took the page it left out of the history.
+  - In Chromium a link followed while `canDeactivate` held a Back changed the address and not the page.
+  - In WebKit `location.assign()` and `location.replace()` loaded nothing: no page or file of the server, no other site. In Chromium `history.go()` onto a page of the server loaded nothing.
+  - In WebKit a Back over a held link loaded the document anew.
+  - A link the router refused could leave its URL in the address bar.
+  - A download the user started while a guard's redirect with `replace: true` was loading took the page behind out of the history.
+
+  A link that an earlier `navigate` listener of the app cancels no longer raises an `InvalidStateError`, whether or not anything is held.
+
+  When a script starts a file or a `mailto:` during a held navigation, the address can stay at the held URL until the next one: after `location.assign()` in WebKit, after `location.replace()` in every browser.
+
+
 ### @real-router/core@0.192.0
 
 ### Minor Changes
