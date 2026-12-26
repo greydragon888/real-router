@@ -50,6 +50,7 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -558,6 +559,19 @@ test("the scans read the uncommitted edits of tracked files, and leave them as t
     assert.deepEqual(scans.map(({ scanned }) => scanned), [edit, edit], `staged: ${staged}`);
     assert.equal(git(root, "status", "--porcelain"), state);
     assert.equal(git(root, "stash", "list"), "", "no stash entry");
+  }
+});
+
+test("a file saved again with the same text, or one git does not track, is no edit", () => {
+  for (const [what, change] of [
+    ["the same text", (root) => utimesSync(join(root, SOURCE), 0, 0)],
+    ["untracked", (root) => writeFileSync(join(root, "notes.txt"), "a note\n")],
+  ]) {
+    const { root } = fixture();
+    change(root);
+    const { status, output, scans } = run(root, { env: HOOK });
+    assert.equal(status, 0, `${what}: ${output}`);
+    assert.deepEqual(scans.map(({ scanned }) => scanned), [BRANCH, BRANCH], what);
   }
 });
 

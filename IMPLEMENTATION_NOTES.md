@@ -20174,7 +20174,7 @@ It does not happen on every run. semgrep scans the baseline only when the rules 
 
 **Solution.** The script makes a worktree in the temporary directory and runs both scans there. An `EXIT` trap removes it after a clean run, a finding, an error and a Ctrl-C alike.
 
-- The copy is of `git stash create`: a commit that holds the uncommitted edits of tracked files, with no stash entry. On a tree without edits it is of `HEAD`.
+- On a tree without edits the copy is of `HEAD`, and otherwise of `git stash create`: a commit that holds the uncommitted edits of tracked files, with no stash entry. `git status` tells the two apart. The exit code of `git stash create` does not: it is 1 for a failure, and also for a file saved again with the same text, and the first version refused such a tree.
 - A copy that git cannot make is exit 3 in every stage. A scan in the checkout is not the fallback.
 - Without `origin/master` there is no baseline and no reset, so there is no copy.
 
@@ -20185,7 +20185,7 @@ It does not happen on every run. semgrep scans the baseline only when the rules 
 - **The copy has the edits, not `HEAD` alone.** A finding is corrected in the file, and the scan is run again before the commit. A copy of `HEAD` would report the finding again.
 - **An untracked file that keeps the tree from being clean is less code**, but it holds only as long as semgrep asks `git status` the way it does now.
 
-**Measured.** The old and the new script agree on a planted finding that is committed, edited into a file the branch changes, or staged. An edit in a file the branch does not change was reported only once it was staged, and is now reported at once. The copy takes 0.7 s to make and 0.45 s to remove, beside a run of about 8 s.
+**Measured.** The old and the new script agree on a planted finding that is committed, edited into a file the branch changes, or staged. An edit in a file the branch does not change was reported only once it was staged, and is now reported at once. The copy takes 0.7 s to make and 0.45 s to remove, beside a run of about 8 s. In a Linux container, as the `ci` stage, the real scanner passed that branch and blocked a planted finding, and `HEAD` did not move.
 
 **What it leaves.** A file git does not track is not scanned, as before. A tree with a merge conflict or a file added by `git add -N` is refused with exit 3, for git cannot make a commit of it. After `kill -9` the copy stays in the temporary directory, and `git worktree prune` drops its entry once the directory is gone.
 

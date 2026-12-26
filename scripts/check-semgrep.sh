@@ -213,15 +213,19 @@ fi
 # reads the files meanwhile reads the old ones.
 #
 # The copy has the uncommitted edits of tracked files, so a fix can be checked
-# before it is committed. `git stash create` prints a commit that holds them,
-# or nothing when there are none, and adds no stash entry.
+# before it is committed: `git stash create` prints a commit that holds them, and
+# adds no stash entry. ⚠ `git status` says whether there are any, and not the
+# exit code of `git stash create`: that is 1 for a failure, and for a file saved
+# again with the same text. After a failure the name is empty, and `git worktree
+# add` refuses it.
 # workaround: revisit:2027-06-14
 BASELINE_ARG=""
 if [ -n "$BASELINE" ]; then
   BASELINE_ARG="--baseline-commit $BASELINE"
-  if ! edits="$(git stash create)" ||
-    ! git worktree add --quiet --detach "$copy" "${edits:-HEAD}" ||
-    ! cd "$copy"; then
+  edits="$(git status --porcelain --untracked-files=no)"
+  commit=HEAD
+  if [ -n "$edits" ]; then commit="$(git stash create || true)"; fi
+  if ! git worktree add --quiet --detach "$copy" "$commit" || ! cd "$copy"; then
     echo "❌ git could not copy the tree — nothing was scanned; this is not a finding."
     exit 3
   fi
